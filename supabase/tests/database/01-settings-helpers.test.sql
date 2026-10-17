@@ -1,7 +1,7 @@
 -- B03b: the check helpers (02 §1.4), the trigger helpers, the transition guard (02 §9), the P1 enums
 -- (02 §4), app_settings (02 §6.11.8) and get_public_config() (DM-2, T-GRANT-1). Rolled back.
 begin;
-select plan(55);
+select plan(59);
 
 -- 02 §1.4 check helpers
 select ok(private.is_clean_text('Hamra pickup', 60), 'is_clean_text: plain text');
@@ -10,6 +10,7 @@ select ok(not private.is_clean_text('', 60), 'is_clean_text: empty is refused');
 select ok(not private.is_clean_text(repeat('a', 61), 60), 'is_clean_text: over the maximum is refused');
 select ok(not private.is_clean_text('bell' || chr(7), 60), 'is_clean_text: a control character is refused');
 select ok(not private.is_clean_text(e'tab\there', 60), 'is_clean_text: a tab is refused');
+select ok(not private.is_clean_text('pickup' || chr(133), 60), 'is_clean_text: a C1 control character is refused (review round 1)');
 
 select ok(private.weekdays_ok('{1,3,5}'::smallint[]), 'weekdays_ok: Monday, Wednesday, Friday');
 select ok(not private.weekdays_ok('{}'::smallint[]), 'weekdays_ok: empty is refused');
@@ -100,6 +101,10 @@ select throws_ok($$insert into public.app_settings (key, value, value_schema, se
 select throws_ok($$insert into public.app_settings (key, value, value_schema, setting_group, phase, description_key) values ('probe.items', '[1,"a"]', '{"type":"array","items":{"type":"integer"}}', 'probe', 'P1', 'k')$$, '23514', null, 'an array item of the wrong type is refused');
 select throws_ok($$insert into public.app_settings (key, value, value_schema, setting_group, phase, description_key) values ('Bad Key', 'true', '{"type":"boolean"}', 'probe', 'P1', 'k')$$, '23514', null, 'a malformed key is refused');
 select throws_ok($$select private.validate_setting('auth.provider', '"github"')$$, 'PT400', 'invalid_input', 'validate_setting refuses a value outside the schema');
+-- Review round 1 (Codex): a malformed schema is refused when it is written, and a SQL NULL never matches.
+select throws_ok($$insert into public.app_settings (key, value, value_schema, setting_group, phase, description_key) values ('probe.bound', '[]', '{"type":"array","items":{"type":"integer","minimum":"oops"}}', 'probe', 'P1', 'k')$$, '23514', null, 'a schema with a non-numeric bound is refused, even under items of an empty array');
+select throws_ok($$insert into public.app_settings (key, value, value_schema, setting_group, phase, description_key) values ('probe.kind', 'true', '{"type":"bool"}', 'probe', 'P1', 'k')$$, '23514', null, 'a schema with an unknown type is refused');
+select ok(not private.value_matches(null, '{"type":"integer"}'), 'a SQL NULL never matches, not even an integer schema');
 
 -- DM-2 and T-GRANT-1: get_public_config() is the only function anon may execute
 set local role anon;
