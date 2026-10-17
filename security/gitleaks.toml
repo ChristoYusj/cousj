@@ -30,9 +30,9 @@ description = "A Lebanese mobile number (personal data; design 08 §22.3, 05 §8
 regex = '''(?:^|[^\w.,])((?:(?:\+|\b00)?961[\s-]?|0)?(?:3|7[01689]|81)[\s-]?\d{3}[\s-]?\d{3})\b'''
 secretGroup = 1
   [[rules.allowlists]]
-  description = "SVG path data (d=\"M… C…\") holds drawing coordinates, not phone numbers. Only a line made of tags alone is exempt: a line that also shows text is still scanned"
+  description = "SVG path data (d=\"M… C…\") holds drawing coordinates, not phone numbers. Only a line made of svg, g and path tags with drawing attributes is exempt: text, other tags and other attributes on the line are still scanned"
   regexTarget = "line"
-  regexes = ['''^\s*(?:<[^<>]*>\s*)*<[^<>]*\bd="[MmLlHhVvCcSsQqTtAaZz0-9 .,\-]*"[^<>]*>\s*(?:<[^<>]*>\s*)*$''']
+  regexes = ['''^\s*(?:</?(?:svg|g|path)(?:\s+(?:d|fill|fill-rule|clip-rule|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-dasharray|stroke-opacity|fill-opacity|opacity|transform|viewBox|width|height|xmlns)="[^"<>]*")*\s*/?>\s*)+$''']
 
 [[rules]]
 id = "lebanese-mobile-number-after-comma"
@@ -45,9 +45,9 @@ description = "A Lebanese mobile number in a comma-separated field, when it star
 regex = ''',((?:(?:\+|00)961[\s-]?|0)(?:3|7[01689]|81)[\s-]?\d{3}[\s-]?\d{3})\b'''
 secretGroup = 1
   [[rules.allowlists]]
-  description = "SVG path data (d=\"M… C…\") holds drawing coordinates, not phone numbers. Only a line made of tags alone is exempt: a line that also shows text is still scanned"
+  description = "SVG path data (d=\"M… C…\") holds drawing coordinates, not phone numbers. Only a line made of svg, g and path tags with drawing attributes is exempt: text, other tags and other attributes on the line are still scanned"
   regexTarget = "line"
-  regexes = ['''^\s*(?:<[^<>]*>\s*)*<[^<>]*\bd="[MmLlHhVvCcSsQqTtAaZz0-9 .,\-]*"[^<>]*>\s*(?:<[^<>]*>\s*)*$''']
+  regexes = ['''^\s*(?:</?(?:svg|g|path)(?:\s+(?:d|fill|fill-rule|clip-rule|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-dasharray|stroke-opacity|fill-opacity|opacity|transform|viewBox|width|height|xmlns)="[^"<>]*")*\s*/?>\s*)+$''']
 
 [[rules]]
 id = "usj-address"
