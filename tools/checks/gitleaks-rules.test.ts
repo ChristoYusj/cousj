@@ -42,6 +42,9 @@ const files: Record<string, string> = {
   'apps/mobile/assets/brand/icon.svg': `<svg><path d="M0 0 C196 ${j('70 174', ' 130')} 9 9"/></svg>\n`,
   // USJ's Entra tenant ID is public (its OpenID metadata); another GUID-shaped token is not.
   'tenant.md': `AUTH_ALLOWED_TIDS=${j('2ad96934-43e5-41c2-', '9761-f335fe214cc3')}\n`,
+  // USJ's public service mailboxes and the organiser's address published in the brief.
+  'docs/design/research/usj-roles.md': `Write to ${j('sti-sec@', 'usj.edu.lb')}, ${j('sti@', 'usj.edu.lb')}, ${j('adm-mail@', 'usj.edu.lb')} or ${j('dmarc@', 'usj.edu.lb')}.\n`,
+  'docs/design/research/organiser.md': `The organiser is ${j('ibrahim.bitar2@', 'usj.edu.lb')}.\n`,
   'token.md': `AUTH_TOKEN=${j('9f8b7c6d-5e4f-', '4a3b-2c1d-0e9f8a7b6c5d')}\n`,
 };
 
@@ -133,6 +136,11 @@ describe('usj-address', () => {
 
   it('allows the brief, which names the organiser', () => {
     expect(hits('usj-address')).not.toContain('docs/concept/00-brief-verbatim.md');
+  });
+
+  it("allows USJ's public service mailboxes and the organiser's published address anywhere", () => {
+    expect(hits('usj-address')).not.toContain('docs/design/research/usj-roles.md');
+    expect(hits('usj-address')).not.toContain('docs/design/research/organiser.md');
   });
 });
 
