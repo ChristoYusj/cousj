@@ -79,7 +79,7 @@ USJ runs a **security validation before any production release** and may require
 - user guide;
 - presentation and demonstration.
 
-Everything goes by email to **M. Ibrahim El Bitar** (ibrahim.bitar2@usj.edu.lb) before **18 Jan 2027, 13:00**. He is also the contact for questions.
+Everything goes by email to **M. Ibrahim El Bitar** (<organiser>@usj.edu.lb) before **18 Jan 2027, 13:00**. He is also the contact for questions.
 
 **If you win:**
 - $2,000;
@@ -293,7 +293,7 @@ So: be feature-complete before exams, use the holidays and the class-free 7–16
 | M-01 | "La participation est ouverte aux étudiants de l'USJ…" | Open to USJ students. | GATE (eligibility) | Proof of enrolment in the cover email (name, student number, faculty). | Submission cover | Cycle, part-time status, being employed elsewhere (Q-12) |
 | M-02 | "…individuellement ou en équipe." / "Le concours est ouvert aux candidatures individuelles ou en équipe" | Individual or team entry. | info | A solo entry, declared as such. | Cover email | Does an AI assistant affect "individual"? Changing the team later? (Q-11, Q-12) |
 | M-03 | "La date limite pour soumettre le projet finalisé avec tous les livrables est le lundi 18 janvier 2027 à 13h00" | Deadline: Mon 18 Jan 2027, 13:00. | GATE | Internal target Friday 15 Jan 2027; ask for an acknowledgement of receipt; freeze a Git tag at submission. | Email receipt; Git tag | Late policy; fixes after the deadline? (Q-34) |
-| M-04 | "…à M. Ibrahim El Bitar : ibrahim.bitar2@usj.edu.lb" | Submit by email to M. El Bitar. | GATE | One email: repository access, builds (APK, TestFlight link), PDF docs, video link, licence letter. | — | Format and size limits (Q-08) |
+| M-04 | "…à M. Ibrahim El Bitar : <organiser>@usj.edu.lb" | Submit by email to M. El Bitar. | GATE | One email: repository access, builds (APK, TestFlight link), PDF docs, video link, licence letter. | — | Format and size limits (Q-08) |
 | M-05 | "Pour toute information ou demande d'explication, prière de contacter M. Ibrahim El Bitar" | Questions go to the same contact. | info | Send the Q&A email early (Appendix A). | — | Are answers shared with all participants? (Q-30) |
 | M-06 | "Prix … 2000$" | $2,000 prize. | info | — | — | Tax, timing, split (Q-32) |
 | M-07 | "Adoption officielle de l'application par l'USJ avec mention des auteurs" | Official adoption, with the authors credited. | info / JUDGING | An "À propos / Crédits" screen and a NOTICE file prepared. | App "À propos" screen | — |

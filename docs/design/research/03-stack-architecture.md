@@ -479,7 +479,7 @@ Maestro CLI runs on Windows for Android; iOS runs need Xcode Simulators (macOS) 
 
 ---
 
-## 9. Questions for M. Ibrahim El Bitar (ibrahim.bitar2@usj.edu.lb)
+## 9. Questions for M. Ibrahim El Bitar (<organiser>@usj.edu.lb)
 
 **SSO / identity**
 - **Q-SSO-1:** Can STI create a **development** app registration in the USJ Entra tenant for competitors (single-tenant, Web redirect to our API callback), or authorize us in writing to create one? When could it be available?

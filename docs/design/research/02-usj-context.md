@@ -207,7 +207,7 @@ The v1 endpoint (`/usj.edu.lb/.well-known/openid-configuration`) returns issuer 
 
 Sources: [student IT services page](https://usj.edu.lb/etudiants/wifi.php), [USJNET Office 365 guide (PDF)](https://mail.usj.edu.lb/office365.pdf) (VERIFIED: "le login <login>@net.usj.edu.lb", password change "toujours à travers le portail https://etudiant.usj.edu.lb", support `adm-mail@usj.edu.lb`), and the 2024-25 rector's report, which mentions "USJ en ligne, Moodle, Teams" as the platforms used during the war.
 
-**E-mail formats.** Students use `…@net.usj.edu.lb` (VERIFIED, USJNET guide). Staff and teachers use `…@usj.edu.lb` (VERIFIED: the organizer is `ibrahim.bitar2@usj.edu.lb`; `sti@usj.edu.lb`, `adm-mail@usj.edu.lb`). Hospital staff use `…@hdf.usj.edu.lb` (VERIFIED by MX and realm). The exact local-part format (for example `prenom.nom`) is UNKNOWN and irrelevant if we key on `oid`.
+**E-mail formats.** Students use `…@net.usj.edu.lb` (VERIFIED, USJNET guide). Staff and teachers use `…@usj.edu.lb` (VERIFIED: the organizer is `<organiser>@usj.edu.lb`; `sti@usj.edu.lb`, `adm-mail@usj.edu.lb`). Hospital staff use `…@hdf.usj.edu.lb` (VERIFIED by MX and realm). The exact local-part format (for example `prenom.nom`) is UNKNOWN and irrelevant if we key on `oid`.
 
 ### 3.3 STI (Service des technologies de l'information)
 
@@ -429,7 +429,7 @@ Sources: `https://itunes.apple.com/search?term=carpool&entity=software&country=l
 - **Organizer profile:**
   - "Ibrahim BITAR (EL), Associate professor" appears in the **INCI** teacher directory ([INCI enseignants](https://usj.edu.lb/inci/enseignant.php?lang=2)). VERIFIED.
   - Public research profiles (ResearchGate, Google Scholar, DeepAI; snippet only, since ResearchGate returned 403) describe a PhD in computer engineering with interests in SOA, semantic web, web-service discovery and composition, AI and ML. He also has a Lebanese University Faculty of Science affiliation (snippet). *[corrected in verification]* OpenAlex ([author search API](https://api.openalex.org/authors?search=Ibrahim%20El%20Bitar)) confirms Lebanese University and LIP6 affiliations with SOA and semantic-web topics. It also lists a USJ-affiliated 2025 paper on **deep-learning SQL-injection detection** and one on the environmental cost of LLMs. Expect OWASP injection controls and credible CO₂ maths to be scrutinised.
-  - His e-mail `ibrahim.bitar2@` suggests a namesake exists at USJ.
+  - The "2" at the end of his e-mail's local part suggests a namesake exists at USJ.
   - What his role linking to STI is remains UNKNOWN.
 - **Institutional context:**
   - New rector **Fr. François Boëdec SJ since 2026-01-05**, with a stated vision of "transformation numérique maîtrisée", AI integration and integral ecology.

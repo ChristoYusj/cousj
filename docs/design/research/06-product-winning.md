@@ -745,7 +745,7 @@ Flashy things (live GPS maps, AI, gamification) score less with this jury than f
 
 ---
 
-## 9. Questions for M. Ibrahim El Bitar (ibrahim.bitar2@usj.edu.lb)
+## 9. Questions for M. Ibrahim El Bitar (<organiser>@usj.edu.lb)
 
 *Priority P1 = ask in the first email (they block design or build); P2 = ask within the first month.*
 

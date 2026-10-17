@@ -30,9 +30,9 @@ description = "A Lebanese mobile number (personal data; design 08 §22.3, 05 §8
 regex = '''(?:^|[^\w.,])((?:(?:\+|\b00)?961[\s-]?|0)?(?:3|7[01689]|81)[\s-]?\d{3}[\s-]?\d{3})\b'''
 secretGroup = 1
   [[rules.allowlists]]
-  description = "SVG path data (d=\"M… C…\") holds drawing coordinates, not phone numbers"
+  description = "SVG path data (d=\"M… C…\") holds drawing coordinates, not phone numbers. Only a line made of tags alone is exempt: a line that also shows text is still scanned"
   regexTarget = "line"
-  regexes = ['''\bd="[MmLlHhVvCcSsQqTtAaZz0-9 .,\-]*"''']
+  regexes = ['''^\s*(?:<[^<>]*>\s*)*<[^<>]*\bd="[MmLlHhVvCcSsQqTtAaZz0-9 .,\-]*"[^<>]*>\s*(?:<[^<>]*>\s*)*$''']
 
 [[rules]]
 id = "lebanese-mobile-number-after-comma"
@@ -45,9 +45,9 @@ description = "A Lebanese mobile number in a comma-separated field, when it star
 regex = ''',((?:(?:\+|00)961[\s-]?|0)(?:3|7[01689]|81)[\s-]?\d{3}[\s-]?\d{3})\b'''
 secretGroup = 1
   [[rules.allowlists]]
-  description = "SVG path data (d=\"M… C…\") holds drawing coordinates, not phone numbers"
+  description = "SVG path data (d=\"M… C…\") holds drawing coordinates, not phone numbers. Only a line made of tags alone is exempt: a line that also shows text is still scanned"
   regexTarget = "line"
-  regexes = ['''\bd="[MmLlHhVvCcSsQqTtAaZz0-9 .,\-]*"''']
+  regexes = ['''^\s*(?:<[^<>]*>\s*)*<[^<>]*\bd="[MmLlHhVvCcSsQqTtAaZz0-9 .,\-]*"[^<>]*>\s*(?:<[^<>]*>\s*)*$''']
 
 [[rules]]
 id = "usj-address"
@@ -55,11 +55,11 @@ description = "A real USJ e-mail address (personal data; design 08 §22.3). Pers
 regex = '''(?i)[A-Za-z0-9._%+-]+@(?:net\.|hdf\.)?usj\.edu\.lb'''
 keywords = ["usj.edu.lb"]
   [[rules.allowlists]]
-  description = "The brief names the organiser's address"
+  description = "The brief, kept verbatim, names the organiser's address; the design copies write it <organiser>@usj.edu.lb (S0-149)"
   paths = ['''(?:^|/)docs/concept/00-brief-[^/]*\.md$''']
   [[rules.allowlists]]
-  description = "Public addresses: USJ's service mailboxes on its website, and the organiser's address published in the brief"
-  regexes = ['''(?i)^(?:sti|sti-sec|adm-mail|dmarc|ibrahim\.bitar2)@usj\.edu\.lb$''']
+  description = "USJ's service mailboxes, published on its website: role addresses, not a person's"
+  regexes = ['''(?i)^(?:sti|sti-sec|adm-mail|dmarc)@usj\.edu\.lb$''']
 
 [[rules]]
 id = "real-format-plate"
