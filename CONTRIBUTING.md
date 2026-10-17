@@ -96,7 +96,7 @@ Sign-in, hooks and roles; any migration that changes a table, policy, grant, fun
 
 ### The docs gates (design 09 §9.4)
 
-They block in `static`, except the inventory check, which runs in `db`. Since B01b, `pnpm docs:check` runs rcm-check, fs-coverage (the card and `rcm.yaml` parts) and the generated-docs drift; `env:check` is its own command; the other gates join in the steps that add their sources (TODO(docs): those steps).
+They block in `static`, except the inventory check, which runs in `db`. Since B01b, `pnpm docs:check` runs rcm-check (with the step ids each row names), fs-coverage (the card and `rcm.yaml` parts, the shape of `docs/features.yaml`, no orphan card), the check of `docs/steps-status.yaml` (real steps, known statuses) and the generated-docs drift; it refuses an FS card whose hand markers are damaged rather than regenerate it; `env:check` is its own command; the other gates join in the steps that add their sources (TODO(docs): those steps).
 
 | Gate                 | Fails when                                                                                                                                                                                                                        | How to fix it                                                                                                      |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
