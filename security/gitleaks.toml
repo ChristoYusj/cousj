@@ -6,6 +6,14 @@ title = "CoUSJ gitleaks rules"
 [extend]
 useDefault = true
 
+# USJ's Microsoft Entra tenant ID is public: it is published in USJ's OpenID metadata
+# (login.microsoftonline.com/<domain>/.well-known/openid-configuration), so it is not a secret. The
+# design names it (AUTH_ALLOWED_TIDS). Only this exact value is allowed; any other GUID-shaped token is
+# still caught by the default rules.
+[[allowlists]]
+description = "USJ's public Entra tenant ID"
+regexes = ['''2ad96934-43e5-41c2-9761-f335fe214cc3''']
+
 [[rules]]
 id = "supabase-secret-key"
 description = "Supabase opaque secret key (server-side only)"
@@ -21,6 +29,10 @@ description = "A Lebanese mobile number (personal data; design 08 §22.3, 05 §8
 # matches (3600000): write such literals with separators (3_600_000) where the language allows it.
 regex = '''(?:^|[^\w.,])((?:(?:\+|\b00)?961[\s-]?|0)?(?:3|7[01689]|81)[\s-]?\d{3}[\s-]?\d{3})\b'''
 secretGroup = 1
+  [[rules.allowlists]]
+  description = "SVG path data (d=\"M… C…\") holds drawing coordinates, not phone numbers"
+  regexTarget = "line"
+  regexes = ['''\bd="[MmLlHhVvCcSsQqTtAaZz0-9 .,\-]*"''']
 
 [[rules]]
 id = "lebanese-mobile-number-after-comma"
@@ -32,6 +44,10 @@ description = "A Lebanese mobile number in a comma-separated field, when it star
 # rare and visible, while a missed phone number would be a privacy leak.
 regex = ''',((?:(?:\+|00)961[\s-]?|0)(?:3|7[01689]|81)[\s-]?\d{3}[\s-]?\d{3})\b'''
 secretGroup = 1
+  [[rules.allowlists]]
+  description = "SVG path data (d=\"M… C…\") holds drawing coordinates, not phone numbers"
+  regexTarget = "line"
+  regexes = ['''\bd="[MmLlHhVvCcSsQqTtAaZz0-9 .,\-]*"''']
 
 [[rules]]
 id = "usj-address"
