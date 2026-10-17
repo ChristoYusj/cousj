@@ -51,3 +51,42 @@ describe('the security-critical label covers the merge gate', () => {
     expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
   });
 });
+
+describe('the B02b scanners in static', () => {
+  const steps =
+    (
+      parse(repoFile('.github/workflows/pr-checks.yml')) as {
+        jobs: Record<string, { steps: { run?: string }[] }>;
+      }
+    ).jobs['static']?.steps.map((step) => step.run ?? '') ?? [];
+
+  it.each(['node tools/ci/semgrep.ts', 'node tools/ci/osv.ts', 'pnpm audit --audit-level high'])(
+    'runs %s',
+    (command) => {
+      expect(steps.some((run) => run.includes(command))).toBe(true);
+    },
+  );
+});
+
+describe('dependabot.yml', () => {
+  const config = parse(repoFile('.github/dependabot.yml')) as {
+    updates: {
+      'package-ecosystem': string;
+      cooldown?: Record<string, number>;
+      'commit-message'?: { prefix?: string };
+    }[];
+  };
+
+  it('waits at least 7 days, as pnpm refuses versions younger than that (minimumReleaseAge)', () => {
+    for (const update of config.updates) {
+      for (const [key, days] of Object.entries(update.cooldown ?? {})) {
+        expect(days, `${update['package-ecosystem']} ${key}`).toBeGreaterThanOrEqual(7);
+      }
+    }
+  });
+
+  it('writes PR titles the PR-title check accepts', () => {
+    const prefixes = config.updates.map((update) => update['commit-message']?.prefix);
+    expect(prefixes).toEqual(['build(deps)', 'ci(deps)']);
+  });
+});

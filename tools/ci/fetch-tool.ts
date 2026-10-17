@@ -189,3 +189,7 @@ if (import.meta.main) {
     process.exit(1);
   });
 }
+
+export function imageRef(_doc: unknown, _name: string): string {
+  return ''; // stub until the tests are written
+}
