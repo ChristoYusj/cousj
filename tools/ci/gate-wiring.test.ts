@@ -95,7 +95,8 @@ describe('dependabot.yml', () => {
 
   it('writes PR titles the PR-title check accepts', () => {
     const prefixes = config().updates.map((update) => update['commit-message']?.prefix);
-    expect(prefixes).toEqual(['build(deps)', 'ci(deps)']);
+    // B03a added the docker-compose ecosystem (build(deps)), as the B02b decision planned.
+    expect(prefixes).toEqual(['build(deps)', 'ci(deps)', 'build(deps)']);
   });
 });
 
@@ -138,4 +139,70 @@ describe('the B02c licence check and coverage floor', () => {
       expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
     },
   );
+});
+
+describe('the B03a db job, its static checks and the local stack', () => {
+  const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as {
+    jobs: Record<string, { steps: { run?: string }[]; 'timeout-minutes'?: number }>;
+  };
+  const runs = (job: string): string[] =>
+    workflow.jobs[job]?.steps.map((step) => step.run ?? '') ?? [];
+  const scripts = (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> })
+    .scripts;
+
+  it('runs the stack, the migrations, pgTAP, the SQL lint and splinter in order (design 09 §5.2)', () => {
+    const db = runs('db');
+    const order = [
+      'pnpm exec supabase start -x vector,logflare,studio',
+      'pnpm db:reset',
+      'pnpm db:test',
+      'pnpm db:lint',
+      'pnpm db:advisors',
+    ].map((command) => db.findIndex((run) => run.includes(command)));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(workflow.jobs['db']?.['timeout-minutes']).toBeLessThanOrEqual(25);
+  });
+
+  it.each(['node tools/checks/sql-conventions.ts', 'node tools/checks/stack-parity.ts'])(
+    'runs %s in static',
+    (command) => {
+      expect(runs('static').some((run) => run.includes(command))).toBe(true);
+    },
+  );
+
+  it('has the commands of design 01 §5.2.5', () => {
+    expect(scripts['dev:up']).toContain('supabase start -x vector,logflare');
+    expect(scripts['dev:up']).toContain(
+      'docker compose -f infra/compose/docker-compose.dev.yml up',
+    );
+    expect(scripts['dev:down']).toContain('supabase stop');
+    expect(scripts['db:reset']).toBe('supabase db reset');
+    expect(scripts['db:test']).toBe('supabase test db');
+    // Our schemas only: PostGIS's own functions in extensions are third-party code (B03a, recorded).
+    expect(scripts['db:lint']).toBe(
+      'supabase db lint --schema public,private,svc --level warning --fail-on error',
+    );
+    expect(scripts['db:advisors']).toBe('node tools/checks/advisors.ts');
+  });
+
+  it('turns every sign-up method off in supabase/config.toml (design 09 B03)', () => {
+    const sections = new Map<string, Map<string, string>>();
+    let current = '';
+    for (const line of repoFile('supabase/config.toml').split(/\r?\n/)) {
+      const header = /^\[([^\]]+)\]/.exec(line);
+      if (header) current = header[1] ?? '';
+      const pair = /^(\w+)\s*=\s*(.+?)\s*(?:#.*)?$/.exec(line);
+      if (pair && !header) {
+        const values = sections.get(current) ?? new Map<string, string>();
+        values.set(pair[1] ?? '', pair[2] ?? '');
+        sections.set(current, values);
+      }
+    }
+    expect(sections.get('')?.get('project_id')).toBe('"cousj"');
+    expect(sections.get('auth')?.get('enable_signup')).toBe('false');
+    expect(sections.get('auth')?.get('enable_anonymous_sign_ins')).toBe('false');
+    expect(sections.get('auth.email')?.get('enable_signup')).toBe('false');
+    expect(sections.get('auth.sms')?.get('enable_signup')).toBe('false');
+  });
 });

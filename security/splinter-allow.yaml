@@ -1,0 +1,3 @@
+# splinter WARNs accepted with a reason (design 09 §4.14; tools/checks/advisors.ts). Each entry names the
+# lint and its exact cache_key, so a new finding of the same lint is never hidden. ERRORs cannot be listed.
+allow: []

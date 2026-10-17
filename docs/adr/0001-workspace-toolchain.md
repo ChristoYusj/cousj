@@ -109,3 +109,14 @@ B02c adds the licence check and the coverage floor (09 A3, §4.12; S0-152).
 - The licence check reads `pnpm licenses list`, built into the pinned pnpm: no new tool.
 - The Semgrep image's licence exception, promised in the B02b amendment, is the second entry of
   `security/licence-exceptions.yaml`.
+
+## Amended Sun 18 Oct 2026 (B03a)
+
+B03a adds the local backend stack and the `db` job (01 §5.2; 09 §5.2; S0-153).
+
+| Tool or image                                  | Version (pinned)                                                                                                             | Used for                                                | Licence                                                                             | Cost |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------- | ---- |
+| `supabase` (npm dev dependency)                | 2.119.0, exact, the newest release at least 14 days old; no install script (its platform binaries are optional dependencies) | the local stack, `supabase test db`, `supabase db lint` | MIT                                                                                 | $0   |
+| `supabase/postgres` (the CLI's database image) | 17.11.0.002, by digest in `infra/compose/images.lock`                                                                        | Postgres 17 with PostGIS and pgTAP, locally and in CI   | PostgreSQL licence and the extensions' own (01 §3)                                  | $0   |
+| `busybox` (image)                              | 1.37.0, by digest in `images.lock`                                                                                           | the sidecar placeholders until B07 and B15              | GPL-2.0, used unmodified in local development only, never shipped (09 A3)           | $0   |
+| splinter (SQL)                                 | commit `fccca4b`, SHA-256 in `tools/checks/advisors.ts`                                                                      | `pnpm db:advisors`                                      | none stated: fetched at run time, never copied (`security/licence-exceptions.yaml`) | $0   |

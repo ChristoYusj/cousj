@@ -1,0 +1,7 @@
+# Container images by digest (design 01 §3, 09 §2.3): one `<image>:<tag>@sha256:<digest>` per line, the
+# multi-architecture index digest (the same on Docker Hub and public.ecr.aws). The Supabase CLI's
+# Postgres image comes first: tools/checks/stack-parity.ts fails when the CLI runs another one (01 §6.5).
+# B03a pins the CLI's image (newer than 01's 17.6.1.136 of 27 Sep 2026); B16 adds the compose stack's.
+supabase/postgres:17.11.0.002@sha256:0450166354dc9c1d25f0322ac8b580774d4fb0184d2b087f6e4fe9499c66cf53
+# The sidecar placeholders (docker-compose.dev.yml) until B07 (Keycloak) and B15 (OSRM).
+busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e

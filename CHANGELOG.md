@@ -31,3 +31,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   data, style and font licences for review, no GPL family in the app or the console,
   `security/licence-exceptions.yaml`) and the 90 % coverage floor of `tools/` with
   `@vitest/coverage-v8`.
+- B03a: the local backend: the Supabase CLI stack (`pnpm dev:up`, `dev:down`, `db:reset`), the
+  baseline migration's platform part (schemas `private` and `svc`, the DM-3 revokes, the four
+  extensions), the sidecar compose with placeholders, `infra/compose/images.lock`, the real `db` job
+  (pgTAP, `db:lint`, splinter), and the `stack-parity` and SQL-conventions checks.

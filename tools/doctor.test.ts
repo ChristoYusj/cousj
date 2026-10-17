@@ -3,7 +3,8 @@ import { toolVersion } from './ci/fetch-tool.ts';
 import { checks } from './doctor.ts';
 
 describe('the doctor (design 01 §5.2.1, 09 §2.3)', () => {
-  it('runs its six checks and reports a detail for each', () => {
+  // B03a adds Docker and the Supabase CLI, as the B01a stub announced (01 §5.2.5).
+  it('runs its eight checks and reports a detail for each', () => {
     const results = checks();
     expect(results.map((check) => check.name)).toEqual([
       'Node 24.12 or newer 24.x',
@@ -12,8 +13,11 @@ describe('the doctor (design 01 §5.2.1, 09 §2.3)', () => {
       'hooks enabled',
       `gitleaks ${toolVersion('gitleaks')}`,
       '.wslconfig present',
+      'Docker engine running',
+      expect.stringMatching(/^Supabase CLI \d+\.\d+\.\d+$/),
     ]);
     for (const check of results) expect(check.detail).not.toBe('');
     expect(results[0]?.ok).toBe(true);
-  });
+    // Eight external commands; pnpm exec alone takes seconds on Windows.
+  }, 30_000);
 });
