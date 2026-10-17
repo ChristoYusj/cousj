@@ -18,6 +18,15 @@ describe('checkPrTitle (design 09 §2.8: the PR title is the squash subject)', (
     expect(checkPrTitle('build(github): add CI')).toHaveLength(1);
   });
 
+  it("counts GitHub's ' (#N)' suffix, since the squash subject carries it (Codex, B02a)", () => {
+    const title = `ci(ci): ${'x'.repeat(64)}`;
+    expect(title).toHaveLength(72);
+    expect(checkPrTitle(title, 123)).toEqual([
+      'the squash subject "<title> (#123)" is 79 characters; the limit is 72',
+    ]);
+    expect(checkPrTitle('build(ci): add the CI merge gate', 123)).toEqual([]);
+  });
+
   it('refuses a title over 72 characters', () => {
     const title = `build(ci): ${'x'.repeat(62)}`;
     expect(title).toHaveLength(73);

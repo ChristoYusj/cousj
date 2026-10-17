@@ -84,3 +84,74 @@ describe('findSkips (design 09 §3.2 C3, §4.11)', () => {
     ]);
   });
 });
+
+describe('findSkips on the forms Codex found (B02a review)', () => {
+  it('follows an imported alias of a runner', () => {
+    const text = [
+      "import { expect, it as checkCase } from 'vitest';",
+      "checkCase('control', () => expect(true).toBe(true));",
+      call('checkCase', 'skip'),
+    ].join('\n');
+    expect(findSkips('a.test.ts', text)).toEqual([`a.test.ts:3: ${call('checkCase', 'skip')}`]);
+  });
+
+  it('finds a chain split over two lines, on the line of the modifier', () => {
+    const text = `it\n  .${'sk' + 'ip'}('a case', () => {});\n`;
+    expect(findSkips('a.test.ts', text)).toEqual([
+      `a.test.ts:2: .${'sk' + 'ip'}('a case', () => {});`,
+    ]);
+  });
+
+  it('ignores a marker inside a comment', () => {
+    expect(
+      findSkips('a.test.ts', `// ${call('it', 'skip')}\n/* ${call('it', 'only')} */\n`),
+    ).toEqual([]);
+  });
+});
+
+describe('findSkips on the forms the Claude review found (B02a)', () => {
+  const one = (text: string): string[] => findSkips('a.test.ts', text);
+
+  it("finds Deno's and std/bdd's ignore forms, and only or ignore in an options object", () => {
+    expect(one(`Deno.test.${'ign' + 'ore'}('a case', () => {});`)).toHaveLength(1);
+    expect(one(`it.${'ign' + 'ore'}('a case', () => {});`)).toHaveLength(1);
+    expect(
+      one(`Deno.test({\n  name: 'a case',\n  ${'ign' + 'ore'}: true,\n  fn() {},\n});`),
+    ).toEqual([`a.test.ts:3: ${'ign' + 'ore'}: true,`]);
+    expect(one(`Deno.test({ name: 'a case', ${'on' + 'ly'}: true, fn() {} });`)).toHaveLength(1);
+    expect(one(`Deno.test({ name: 'a case', ${'ign' + 'ore'}: false, fn() {} });`)).toEqual([]);
+  });
+
+  it('finds a skip at run time through the test context or Playwright', () => {
+    expect(one(`it('a case', (ctx) => {\n  ctx.${'sk' + 'ip'}();\n});`)).toHaveLength(1);
+    expect(one(`it('a case', ({ ${'sk' + 'ip'} }) => {\n  ${'sk' + 'ip'}();\n});`)).toHaveLength(1);
+    expect(
+      one(`test('a case', async ({ page }, testInfo) => {\n  testInfo.${'sk' + 'ip'}(true);\n});`),
+    ).toHaveLength(1);
+    expect(one(`test.info().${'fix' + 'me'}();`)).toHaveLength(1);
+  });
+
+  it('finds the expected-failure markers and a shuffled skip', () => {
+    for (const text of [
+      `it.${'fai' + 'ls'}('a case', () => {});`,
+      `test.${'fai' + 'ling'}('a case', () => {});`,
+      `test.${'fa' + 'il'}('a case', () => {});`,
+      `describe.shuffle.${'sk' + 'ip'}('a suite', () => {});`,
+    ]) {
+      expect(one(text), text).toHaveLength(1);
+    }
+  });
+});
+
+describe('isTestFile and Jest __tests__ folders (Claude review, B02a)', () => {
+  it('covers every file Jest runs under a __tests__ folder', () => {
+    expect(isTestFile('apps/mobile/src/features/trip/__tests__/TripCard.tsx')).toBe(true);
+  });
+});
+
+describe('findSkips on the bracket form (Claude review, B02a)', () => {
+  it('finds it[\'skip\'] and test["only"]', () => {
+    expect(findSkips('a.test.ts', `it['${'sk' + 'ip'}']('a case', () => {});`)).toHaveLength(1);
+    expect(findSkips('a.test.ts', `test["${'on' + 'ly'}"]('a case', () => {});`)).toHaveLength(1);
+  });
+});

@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { skippedCases } from './junit-skips.ts';
+
+const report = (cases: string): string =>
+  `<?xml version="1.0" encoding="UTF-8" ?>\n<testsuites name="vitest tests">\n<testsuite name="checks/a.test.ts">\n${cases}</testsuite>\n</testsuites>\n`;
+
+describe('skippedCases (design 09 §3.2 C3, from the JUnit report the runner wrote)', () => {
+  it('lists every skipped or todo test case, whatever the source looked like', () => {
+    const xml = report(
+      [
+        '<testcase classname="checks/a.test.ts" name="runs" time="0.001">\n</testcase>',
+        '<testcase classname="checks/a.test.ts" name="skipped" time="0">\n<skipped/>\n</testcase>',
+        '<testcase classname="checks/a.test.ts" name="a &quot;todo&quot;" time="0">\n<skipped/>\n</testcase>',
+        '',
+      ].join('\n'),
+    );
+    expect(skippedCases(xml)).toEqual([
+      'checks/a.test.ts > skipped',
+      'checks/a.test.ts > a "todo"',
+    ]);
+  });
+
+  it('accepts a report where every case ran', () => {
+    expect(
+      skippedCases(report('<testcase classname="c" name="runs" time="0.1"></testcase>\n')),
+    ).toEqual([]);
+  });
+});
