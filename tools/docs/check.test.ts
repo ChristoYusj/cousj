@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFsCoverage, countTodos, orphanCards } from './check.ts';
+import { checkFeatures, checkFsCoverage, countTodos, orphanCards } from './check.ts';
 
 const f = (id: string, rcm: string[]): Record<string, unknown> => ({
   id,
@@ -41,5 +41,51 @@ describe('orphanCards', () => {
 describe('countTodos', () => {
   it('counts the TODO(docs) stub markers', () => {
     expect(countTodos('a TODO(docs): x\nTODO(docs): y\nTODO: not counted')).toBe(2);
+  });
+});
+
+describe('checkFeatures', () => {
+  const good = {
+    id: 'FS-01',
+    slug: 'sign-in',
+    title: 'Sign-in',
+    group: 'members-core',
+    actors: ['member'],
+    steps: ['B07'],
+    screens: [],
+    console: [],
+    settings: [],
+    notifications: [],
+    flows: [],
+    rcm: ['F-01'],
+    status: 'designed',
+  };
+
+  it('accepts a well-formed file', () => {
+    expect(checkFeatures({ version: 1, features: [good] })).toEqual([]);
+  });
+
+  it('refuses a missing field, a malformed id or slug, an unknown group or status', () => {
+    expect(checkFeatures({ version: 1, features: [{ ...good, slug: undefined }] })).toEqual([
+      'FS-01: slug must be kebab-case',
+    ]);
+    expect(
+      checkFeatures({
+        version: 1,
+        features: [{ ...good, id: 'F-1', group: 'core', status: 'shiped', screens: 'M01' }],
+      }),
+    ).toEqual([
+      'F-1: id must be FS-nn',
+      'F-1: group must be members-core, console-core or extras',
+      'F-1: screens must be a list of strings',
+      'F-1: status must be designed or shipped',
+    ]);
+  });
+
+  it('refuses another version or a missing list', () => {
+    expect(checkFeatures({ version: 2, features: [] })).toEqual([
+      'docs/features.yaml: version must be 1',
+    ]);
+    expect(checkFeatures({ version: 1 })).toEqual(['docs/features.yaml: features must be a list']);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkRcm } from './rcm-check.ts';
+import { checkRcm, rcmIdsOf } from './rcm-check.ts';
 
 const exists = (path: string): boolean => path === 'docs/td/02-architecture.md';
 
@@ -52,5 +52,26 @@ describe('checkRcm (design 09 §9.4, §9.2)', () => {
   it('lists every ADD row with its status', () => {
     const r = checkRcm(doc([row({}), row({ id: 'ADD-AUTH', source: 'addendum' })]), exists);
     expect(r.addRows).toEqual([{ id: 'ADD-AUTH', status: 'planned' }]);
+  });
+});
+
+describe('checkRcm with the step list', () => {
+  it('refuses a step id that is not a step', () => {
+    const steps = new Set(['B07', 'B08']);
+    expect(checkRcm(doc([row({ steps: ['B07', 'B7O'] })]), exists, steps).findings).toEqual([
+      'F-01: unknown step B7O',
+    ]);
+  });
+
+  it('still lists an ADD row whose evidence is malformed', () => {
+    const result = checkRcm(doc([row({ id: 'ADD-DOC', evidence: 'docs' })]), exists);
+    expect(result.addRows).toEqual([{ id: 'ADD-DOC', status: 'planned' }]);
+  });
+});
+
+describe('rcmIdsOf (Codex, B01b)', () => {
+  it('skips rows that are not objects instead of crashing, so docs:check can report them', () => {
+    expect(rcmIdsOf({ version: 1, rows: [null, { id: 'F-01' }, 'x'] })).toEqual(new Set(['F-01']));
+    expect(rcmIdsOf(null)).toEqual(new Set());
   });
 });

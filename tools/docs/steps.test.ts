@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { parseSteps, renderSteps, type StepStatus } from './steps.ts';
+import { checkStepStatus, parseSteps, renderSteps, type StepStatus } from './steps.ts';
 
 const sample = [
   '## 2. Answer-triggered steps (inserted at the next step boundary after the trigger)',
@@ -94,5 +94,30 @@ describe('the real BUILD-STEPS', () => {
 
   it('has no duplicate step id', () => {
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('checkStepStatus', () => {
+  const steps = parseSteps(sample);
+
+  it('accepts the listed steps, their split parts and the known statuses', () => {
+    expect(checkStepStatus(steps, status)).toEqual([]);
+  });
+
+  it('refuses an unknown step id or status', () => {
+    const findings = checkStepStatus(steps, {
+      version: 1,
+      steps: { B1b: { status: 'done' }, B22: { status: 'dnoe' } },
+    });
+    expect(findings).toEqual([
+      'docs/steps-status.yaml: B1b is not a step of BUILD-STEPS.md',
+      'docs/steps-status.yaml: B22 has an unknown status "dnoe" (use planned, in-progress, done, blocked)',
+    ]);
+  });
+
+  it('refuses a file of another version', () => {
+    expect(checkStepStatus(steps, { version: 2 })).toEqual([
+      'docs/steps-status.yaml: version must be 1',
+    ]);
   });
 });

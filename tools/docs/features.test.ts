@@ -96,3 +96,36 @@ describe('renderCard', () => {
     );
   });
 });
+
+describe('renderCard on a damaged card', () => {
+  const card = renderCard(feature);
+
+  it('keeps the indentation of an indented code block (Codex, B01b)', () => {
+    const written = card.replace(
+      /<!-- hand:rules -->\n[^]*?\n<!-- \/hand:rules -->/,
+      '<!-- hand:rules -->\n\n    example();\n    anotherExample();\n\n<!-- /hand:rules -->',
+    );
+    expect(renderCard(feature, written)).toContain(
+      '<!-- hand:rules -->\n\n    example();\n    anotherExample();\n\n<!-- /hand:rules -->',
+    );
+  });
+
+  it('refuses a hand marker repeated inside the text, such as a fenced example', () => {
+    const written = card.replace(
+      /<!-- hand:flows -->\n[^]*?\n<!-- \/hand:flows -->/,
+      '<!-- hand:flows -->\n\n```html\n<!-- /hand:flows -->\n```\n\nThis must survive.\n\n<!-- /hand:flows -->',
+    );
+    expect(() => renderCard(feature, written)).toThrow(/hand:flows/);
+  });
+
+  it('refuses to regenerate a card whose hand marker was removed, rather than lose its text', () => {
+    const broken = card.replace('<!-- /hand:flows -->', '');
+    expect(() => renderCard(feature, broken)).toThrow(/hand:flows/);
+  });
+
+  it('refuses to regenerate a card that has no hand markers at all', () => {
+    expect(() => renderCard(feature, '# FS-01 · Sign-in\n\nWritten by hand.\n')).toThrow(
+      /hand:preconditions/,
+    );
+  });
+});
