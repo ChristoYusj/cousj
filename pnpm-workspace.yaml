@@ -18,3 +18,8 @@ minimumReleaseAge: 10080
 # Unreviewed dependency build scripts fail the install; each entry is reviewed in the PR that adds it.
 strictDepBuilds: true
 allowBuilds: {}
+
+# Refuse a version whose publishing trust evidence is weaker than an earlier version's (a sign of a
+# hijacked package), and sub-dependencies from git or tarball URLs (S0-152; Semgrep's OWASP pack).
+trustPolicy: no-downgrade
+blockExoticSubdeps: true

@@ -8,9 +8,12 @@ TODO(docs): design 09's testing strategy in short, then the results (test counts
 
 GitHub bills each job rounded up to the next whole minute (Linux runners, GitHub Pro's 3,000 minutes a month, 09 §5.10). The wall time runs from the first job's start to the last job's end.
 
-| Measured                                                        | Run                                | Jobs (seconds)                                          | Wall time | Billed minutes |
-| --------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------- | --------- | -------------- |
-| B02a, Sat 17 Oct 2026, warm pnpm cache                          | `pr-checks` 39052941695, attempt 1 | `static` 38, `unit` 28, `db` 3 (placeholder), `ci-ok` 3 | 43 s      | 4              |
-| B02a, same run after GitHub's SHA-pinning setting was turned on | attempt 2                          | `static` 38, `unit` 23, `db` 3, `ci-ok` 4               | 44 s      | 4              |
+| Measured                                                          | Run                                | Jobs (seconds)                                          | Wall time | Billed minutes |
+| ----------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------- | --------- | -------------- |
+| B02a, Sat 17 Oct 2026, warm pnpm cache                            | `pr-checks` 39052941695, attempt 1 | `static` 38, `unit` 28, `db` 3 (placeholder), `ci-ok` 3 | 43 s      | 4              |
+| B02a, same run after GitHub's SHA-pinning setting was turned on   | attempt 2                          | `static` 38, `unit` 23, `db` 3, `ci-ok` 4               | 44 s      | 4              |
+| B02b, Sat 17 Oct 2026, with Semgrep, osv-scanner and `pnpm audit` | `pr-checks` 39068635537, attempt 1 | `static` 71, `unit` 29, `db` 4, `ci-ok` 2               | 75 s      | 5              |
 
-TODO(docs): the cold-cache figure, and the figures after B02b (Semgrep, osv-scanner, `pnpm audit`, the licence check), B03 (the real `db` job), B06 and B21.
+The scanners add about 33 s to `static`, which takes it past one billed minute.
+
+TODO(docs): the cold-cache figure, and the figures after B02c (the licence check and the coverage floor), B03 (the real `db` job), B06 and B21.

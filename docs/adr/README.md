@@ -12,16 +12,16 @@ An ADR is required for:
 
 ## Index
 
-| ADR                                 | Title                                                                                                  | Status                    | Step             |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------- | ---------------- |
-| [0001](0001-workspace-toolchain.md) | The workspace toolchain (amended at B01b: `yaml`, the pandoc image; at B02a: the CI tools and Actions) | accepted, Sat 17 Oct 2026 | B01a, B01b, B02a |
+| ADR                                 | Title                                                                                                                                      | Status                    | Step                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ---------------------- |
+| [0001](0001-workspace-toolchain.md) | The workspace toolchain (amended at B01b, B02a and B02b: the docs tools, the CI tools and Actions, the scanners and the pnpm trust policy) | accepted, Sat 17 Oct 2026 | B01a, B01b, B02a, B02b |
+| [0004](0004-sbom-tool.md)           | The SBOM tool: `pnpm sbom`                                                                                                                 | accepted, Sat 17 Oct 2026 | B02b                   |
 
 ## Named by the design, not written yet
 
 | ADR                                                                    | Step             | Source                                                       |
 | ---------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------ |
 | 0002, the environments                                                 | TODO(docs): step | 09 §9.5                                                      |
-| The SBOM tool                                                          | B02              | `BUILD-STEPS.md` B02                                         |
 | Moving the repository to WSL, only if the B03 measurements call for it | B03              | `BUILD-STEPS.md` B03; 01 §5.2.1                              |
 | The API 36 Maestro result                                              | B04              | `BUILD-STEPS.md` B04                                         |
 | 0003, the iOS simulator lane (Xcode, scene support off)                | B06              | `BUILD-STEPS.md` B06; 09 §2.4 (`0003-ios-simulator-lane.md`) |

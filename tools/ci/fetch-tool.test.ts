@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { checkVersions, extractTarGz, selectAsset, sha256Hex, toolVersion } from './fetch-tool.ts';
+import {
+  checkVersions,
+  extractTarGz,
+  imageRef,
+  selectAsset,
+  sha256Hex,
+  toolVersion,
+} from './fetch-tool.ts';
 
 const real: unknown = JSON.parse(
   readFileSync(fileURLToPath(new URL('./versions.json', import.meta.url)), 'utf8'),
@@ -152,5 +159,34 @@ describe('checkVersions, stricter (Claude review tools-7, B02a)', () => {
     expect(checkVersions(doc({ bin: '-P' }))).toEqual([
       'tool linux-x64: bin must be a plain file name',
     ]);
+  });
+});
+
+describe('container images in versions.json (design 09 §5.11: images by digest)', () => {
+  it('pins the Semgrep image by digest, and osv-scanner for the Linux runner', () => {
+    expect(imageRef(real, 'semgrep')).toMatch(/^docker\.io\/semgrep\/semgrep@sha256:[0-9a-f]{64}$/);
+    expect(selectAsset(real, 'osv-scanner', 'linux-x64')?.archive).toBe('none');
+  });
+
+  it('refuses an image without a sha256 digest, a version or a licence', () => {
+    const images = (entry: Record<string, unknown>): unknown => ({
+      version: 1,
+      binaries: {},
+      images: {
+        tool: {
+          image: 'docker.io/owner/tool',
+          version: '1.2.3',
+          digest: `sha256:${'a'.repeat(64)}`,
+          licence: 'MIT',
+          source: 'https://github.com/owner/tool',
+          ...entry,
+        },
+      },
+    });
+    expect(checkVersions(images({}))).toEqual([]);
+    expect(checkVersions(images({ digest: 'latest' }))).toEqual([
+      'image tool: digest must be sha256:<64 hex characters>',
+    ]);
+    expect(checkVersions(images({ licence: '' }))).toEqual(['image tool: licence is missing']);
   });
 });

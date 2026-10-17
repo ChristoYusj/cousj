@@ -1,0 +1,42 @@
+# The weekly run on `main` (design 09 §5.1, §5.4). B02b ships the skeleton with its `docs-pdf` job: the
+# docs checks with the TODO(docs) count, and the docs PDFs built in the pinned pandoc container, kept as
+# an artefact for 14 days. lychee and markdownlint join the job later; the other weekly jobs arrive with
+# their steps (compose-smoke B16, android-compat, ios-sim, trivy, zap B50, waf-lane B50a). Sunday 04:00 UTC.
+name: weekly
+
+on:
+  schedule:
+    - cron: '0 4 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly
+  cancel-in-progress: false
+
+jobs:
+  docs-pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-pnpm
+
+      - name: Docs checks and the TODO(docs) count (design 09 §9.4)
+        run: pnpm docs:check
+
+      - name: Docs PDFs (design 09 §9.4)
+        run: pnpm docs:pdf
+
+      - name: Keep the PDFs
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: docs-pdf
+          path: dist/docs/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,8 +1,9 @@
 # The merge gate (design 09 §5.1, §5.2; B02a). `ci-ok` is the only required check on `main`: it fails
 # unless every job it needs succeeded, because GitHub counts a skipped required check as a success.
 # Drafts run no check, but `ci-ok` runs on every event and fails on a draft (its needs are skipped), so
-# no skipped `ci-ok` can stand as a pass when the PR leaves draft (B02a review). B02b adds Semgrep, osv-scanner, pnpm audit and the licence check to `static`;
-# B03 replaces the placeholder `db` job.
+# no skipped `ci-ok` can stand as a pass when the PR leaves draft (B02a review). B02b added Semgrep,
+# osv-scanner and pnpm audit to `static`; B02c adds the licence check and the coverage floor; B03
+# replaces the placeholder `db` job.
 name: pr-checks
 
 on:
@@ -65,7 +66,7 @@ jobs:
         run: node tools/checks/no-skipped-tests.ts
 
       - name: CI tools by version, SHA-256 checked (design 09 §5.11)
-        run: node tools/ci/fetch-tool.ts gitleaks actionlint zizmor
+        run: node tools/ci/fetch-tool.ts gitleaks actionlint zizmor osv-scanner
 
       # Merge diffs included, inline allow comments ignored, no .gitleaksignore (tools/checks/gitleaks-branch.ts).
       - name: gitleaks on the PR's commits (design 08 §22.3)
@@ -73,6 +74,15 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node tools/checks/gitleaks-branch.ts "$BASE_SHA" "$HEAD_SHA"
+
+      - name: Semgrep, the official image by digest (design 08 §18.1)
+        run: node tools/ci/semgrep.ts
+
+      - name: osv-scanner on pnpm-lock.yaml (design 08 §18.1)
+        run: node tools/ci/osv.ts
+
+      - name: pnpm audit (design 08 §18.1)
+        run: pnpm audit --audit-level high
 
       - name: actionlint
         run: actionlint

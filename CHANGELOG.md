@@ -24,3 +24,6 @@ All notable changes to CoUSJ are recorded here. The format follows
   aggregator `ci-ok`; drafts run nothing), the `security-critical` labeler, the PR-title and
   no-skipped-tests checks, gitleaks on every PR's commits, actionlint and zizmor, and
   `tools/ci/fetch-tool.ts` installing the CI tools from `tools/ci/versions.json` with a SHA-256 check.
+- B02b: the scanners: Semgrep (the official image by digest, blocking high-severity findings), osv-scanner
+  and `pnpm audit` on every PR; Dependabot for npm and GitHub Actions; the `nightly.yml` and
+  `weekly.yml` skeletons; ADR 0004 (`pnpm sbom`); pnpm's `trustPolicy: no-downgrade`.

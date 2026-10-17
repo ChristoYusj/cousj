@@ -1,0 +1,55 @@
+# Dependabot version updates (design 09 §4.14, 08 §18.1; S0-150: Claude reviews and merges these PRs like
+# a step). Security updates are switched on in the repository settings, and no cooldown delays them.
+# The docker ecosystem joins when the repository has its first Dockerfile or compose file (B03, B16).
+version: 2
+updates:
+  - package-ecosystem: 'npm' # pnpm uses the npm ecosystem; the root holds pnpm-lock.yaml for the workspace
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '06:00'
+      timezone: 'Asia/Beirut'
+    # At least 7 days: pnpm-workspace.yaml's minimumReleaseAge refuses anything younger.
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+      semver-minor-days: 7
+      semver-patch-days: 7
+    commit-message:
+      prefix: 'build(deps)' # "build(deps): bump …", a title the PR-title check accepts
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+    ignore:
+      # Expo SDK 57 through the submission (design 09 §2.3): no SDK, React Native or React majors.
+      - dependency-name: 'expo'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'expo-*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@expo/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'react'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'react-dom'
+        update-types: ['version-update:semver-major']
+      # React Native is 0.x, where 0.86 to 0.87 counts as a minor update, so both levels are ignored.
+      - dependency-name: 'react-native'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+
+  - package-ecosystem: 'github-actions'
+    directory: '/' # .github/workflows and .github/actions; a SHA pin's "# vX.Y.Z" comment is updated too
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '06:00'
+      timezone: 'Asia/Beirut'
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: 'ci(deps)'
+    groups:
+      actions:
+        patterns: ['*']

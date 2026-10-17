@@ -97,8 +97,52 @@ export function checkVersions(doc: unknown): string[] {
       }
     }
   }
+  return [...findings, ...checkImages(doc)];
+}
+
+const imagesOf = (doc: unknown): Record<string, unknown> => {
+  const images = (doc as { images?: unknown } | null)?.images;
+  return isMapping(images) ? images : {};
+};
+
+/** Container images (design 09 §5.11): pinned by a sha256 digest, with a version, a licence and a source. */
+function checkImages(doc: unknown): string[] {
+  const findings: string[] = [];
+  for (const [name, entry] of Object.entries(imagesOf(doc))) {
+    const where = `image ${name}`;
+    if (!isMapping(entry)) {
+      findings.push(`${where}: must be a mapping`);
+      continue;
+    }
+    if (!/^[\w.-]+(?:\/[\w.-]+)+$/.test(String(entry['image']))) {
+      findings.push(`${where}: image must be a registry path such as docker.io/owner/name`);
+    }
+    if (!/^\d+\.\d+\.\d+$/.test(String(entry['version']))) {
+      findings.push(`${where}: version must be x.y.z`);
+    }
+    if (!/^sha256:[0-9a-f]{64}$/.test(String(entry['digest']))) {
+      findings.push(`${where}: digest must be sha256:<64 hex characters>`);
+    }
+    const licence = entry['licence'];
+    if (typeof licence !== 'string' || licence.trim() === '') {
+      findings.push(`${where}: licence is missing`);
+    }
+    if (!SOURCE.test(String(entry['source']))) {
+      findings.push(`${where}: source must be an https GitHub repository`);
+    }
+  }
   return findings;
 }
+
+/** The pinned reference of an image, `<image>@sha256:…`, for docker run. */
+export function imageRef(doc: unknown, name: string): string {
+  const entry = imagesOf(doc)[name];
+  if (!isMapping(entry)) throw new Error(`versions.json pins no image ${name}`);
+  return `${String(entry['image'])}@${String(entry['digest'])}`;
+}
+
+/** The pinned image reference from tools/ci/versions.json. */
+export const pinnedImage = (name: string): string => imageRef(loadVersions(), name);
 
 export function selectAsset(doc: unknown, name: string, platform: string): Asset | undefined {
   const asset = binariesOf(doc)?.[name]?.assets?.[platform];
