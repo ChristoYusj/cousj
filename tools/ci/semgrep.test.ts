@@ -33,9 +33,16 @@ describe('blocking (design 08 §18.1: block on High or any custom-rule hit)', ()
     expect(
       blocking({ results: [], errors: [{ level: 'error', message: 'parse failed' }] }),
     ).toEqual(['scan error: parse failed']);
+  });
+
+  // B02b review (Codex): a timeout or a parse failure is a warning and the file goes unscanned.
+  it('blocks a scan warning too, so a file Semgrep skipped never passes unread', () => {
     expect(
-      blocking({ results: [], errors: [{ level: 'warn', message: 'skipped a file' }] }),
-    ).toEqual([]);
+      blocking({
+        results: [],
+        errors: [{ level: 'warn', message: 'rule timed out in apps/console/src/unsafe.ts' }],
+      }),
+    ).toEqual(['scan error: rule timed out in apps/console/src/unsafe.ts']);
   });
 
   it('refuses a report that is not a Semgrep report', () => {
