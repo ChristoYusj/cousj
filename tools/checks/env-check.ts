@@ -79,6 +79,15 @@ export function checkLegacyKeyUse(files: SourceFile[]): string[] {
     );
 }
 
+// Stubs for the fix round's new checks (tests first); implemented in the next commit.
+export function checkNoValues(_file: string, _text: string): string[] {
+  return [];
+}
+
+export function isRuntimeProvided(_name: string): boolean {
+  return false;
+}
+
 export function checkUsage(
   file: string,
   declared: string[],

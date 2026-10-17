@@ -1,0 +1,119 @@
+// The custom gitleaks rules of security/gitleaks.toml (design 08 §22.3), run through the real
+// gitleaks binary (pnpm dev:doctor checks its pinned version). Every value below is fictitious.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+interface Finding {
+  RuleID: string;
+  File: string;
+}
+
+const config = join(process.cwd(), '..', 'security', 'gitleaks.toml');
+let root = '';
+let findings: Finding[] = [];
+
+// The planted values are assembled from pieces, so this file itself holds nothing the rules match
+// and the pre-commit hook needs no allowlist for it.
+const j = (...parts: string[]): string => parts.join('');
+const files: Record<string, string> = {
+  'phone-plain.md': `Call ${j('03 ', '123 456')} tonight.\n`,
+  'phone-intl.md': `Or ${j('+961 70 ', '123 456')}.\n`,
+  'phone-dashes.md': `Or ${j('+961-70-', '123-456')}, or ${j('70-', '123456')}.\n`,
+  'phone-wa.md': `See https://wa.me/${j('96171', '123456')} for chat.\n`,
+  'phone-00.md': `Dial ${j('0096171', '123456')}.\n`,
+  'coords.md': 'The campus point is 35.3965499, 33.8938021.\n',
+  'hashes.md': 'integrity sha512-a3123456b and 3_600_000 ms\n',
+  'address.md': `Write to ${j('Maya.K@', 'USJ.EDU.LB')}.\n`,
+  'docs/concept/00-brief-verbatim.md': `Send it to ${j('someone@', 'usj.edu.lb')}.\n`,
+  'packages/test-fixtures/golden/vehicles.json': `{"plate": "${j('B 1', '23456')}"}\n`,
+  'supabase/seed/demo.ts': `const plate = '${j('G 9', '8765')}';\n`,
+  'supabase/seed/sentinel.ts': "const plate = 'X 12345';\n",
+  'src/plate-elsewhere.ts': `const label = '${j('B 1', '23456')}';\n`,
+};
+
+const hits = (rule: string): string[] =>
+  findings
+    .filter((finding) => finding.RuleID === rule)
+    .map((finding) => finding.File.replaceAll('\\', '/'))
+    .map((file) => file.slice(file.indexOf(root.replaceAll('\\', '/')) + root.length + 1));
+
+beforeAll(() => {
+  root = mkdtempSync(join(tmpdir(), 'cousj-gitleaks-'));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  const report = join(root, 'report.json');
+  try {
+    execFileSync(
+      'gitleaks',
+      [
+        'dir',
+        root,
+        '--config',
+        config,
+        '--no-banner',
+        '--report-format',
+        'json',
+        '--report-path',
+        report,
+      ],
+      { stdio: 'ignore' },
+    );
+  } catch {
+    // gitleaks exits 1 when it finds leaks; the report is still written.
+  }
+  findings = JSON.parse(readFileSync(report, 'utf8')) as Finding[];
+});
+
+afterAll(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('lebanese-mobile-number', () => {
+  it('catches the 08 §22.3 formats, with spaces, dashes or none', () => {
+    expect(hits('lebanese-mobile-number')).toEqual(
+      expect.arrayContaining([
+        'phone-plain.md',
+        'phone-intl.md',
+        'phone-dashes.md',
+        'phone-wa.md',
+        'phone-00.md',
+      ]),
+    );
+  });
+
+  it('leaves coordinates, hashes and separated literals alone', () => {
+    expect(hits('lebanese-mobile-number')).not.toContain('coords.md');
+    expect(hits('lebanese-mobile-number')).not.toContain('hashes.md');
+  });
+});
+
+describe('usj-address', () => {
+  it('catches a real-format address in any letter case', () => {
+    expect(hits('usj-address')).toContain('address.md');
+  });
+
+  it('allows the brief, which names the organiser', () => {
+    expect(hits('usj-address')).not.toContain('docs/concept/00-brief-verbatim.md');
+  });
+});
+
+describe('real-format-plate', () => {
+  it('catches a real-format plate in seed data and in any fixtures folder', () => {
+    expect(hits('real-format-plate')).toEqual(
+      expect.arrayContaining([
+        'packages/test-fixtures/golden/vehicles.json',
+        'supabase/seed/demo.ts',
+      ]),
+    );
+  });
+
+  it('accepts the sentinel X plates and ignores code outside seed and fixtures', () => {
+    expect(hits('real-format-plate')).not.toContain('supabase/seed/sentinel.ts');
+    expect(hits('real-format-plate')).not.toContain('src/plate-elsewhere.ts');
+  });
+});

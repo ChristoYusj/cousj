@@ -15,12 +15,17 @@ keywords = ["sb_secret_"]
 [[rules]]
 id = "lebanese-mobile-number"
 description = "A Lebanese mobile number (personal data; design 08 §22.3, 05 §8.3). Fixtures use no phone numbers"
-regex = '''(?:\+961\s?|\b00961\s?|\b0|\b)(?:3|7[016789]|81)\s?\d{3}\s?\d{3}\b'''
+# The 08 §22.3 prefixes (3, 70, 71, 76, 78, 79, 81) with spaces, dashes or nothing between groups, after
+# +961, 00961, 961 or 0. Not preceded by a letter, digit, dot or comma, so coordinates such as
+# 35.3965499 and digits inside hashes do not match. A bare 7-digit integer starting with 3 still
+# matches (3600000): write such literals with separators (3_600_000) where the language allows it.
+regex = '''(?:^|[^\w.,])((?:(?:\+|\b00)?961[\s-]?|0)?(?:3|7[01689]|81)[\s-]?\d{3}[\s-]?\d{3})\b'''
+secretGroup = 1
 
 [[rules]]
 id = "usj-address"
 description = "A real USJ e-mail address (personal data; design 08 §22.3). Personas use the .test domains"
-regex = '''[A-Za-z0-9._%+-]+@(?:net\.|hdf\.)?usj\.edu\.lb'''
+regex = '''(?i)[A-Za-z0-9._%+-]+@(?:net\.|hdf\.)?usj\.edu\.lb'''
 keywords = ["usj.edu.lb"]
   [[rules.allowlists]]
   description = "The brief names the organiser's address"
@@ -30,4 +35,4 @@ keywords = ["usj.edu.lb"]
 id = "real-format-plate"
 description = "A real-format Lebanese plate in seed data or fixtures (design 08 §22.3). Use the sentinel X plates"
 regex = '''\b[BGYONSTKZ]\s?\d{3,6}\b'''
-path = '''(?:^|/)(?:supabase/seed|(?:[^/]+/)*fixtures)/'''
+path = '''(?:^|/)(?:supabase/seed|[^/]*fixtures)/'''

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   checkGitignore,
   checkLegacyKeyUse,
+  checkNoValues,
   checkPublicNames,
   checkUsage,
+  isRuntimeProvided,
   parseEnvNames,
 } from './env-check.ts';
 
@@ -53,6 +55,53 @@ describe('checkLegacyKeyUse', () => {
         { path: 'supabase/functions/x/index.ts', text: "Deno.env.get('SUPABASE_SECRET_KEY')" },
       ]),
     ).toEqual([]);
+  });
+
+  it('flags every legacy name of design 01 §6.2, with or without the SUPABASE_ prefix', () => {
+    for (const name of [
+      'SUPABASE_SERVICE_ROLE_KEY',
+      'SUPABASE_ANON_KEY',
+      'ANON_KEY',
+      'JWT_SECRET',
+    ]) {
+      expect(checkLegacyKeyUse([{ path: 'f.ts', text: `Deno.env.get('${name}')` }])).toHaveLength(
+        1,
+      );
+    }
+  });
+
+  it('accepts the opaque keys', () => {
+    expect(
+      checkLegacyKeyUse([
+        { path: 'f.ts', text: "env('SUPABASE_PUBLISHABLE_KEY'); env('SUPABASE_SECRET_KEY')" },
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe('checkNoValues (names only, design 01 §6.2)', () => {
+  it('accepts names with empty values', () => {
+    expect(checkNoValues('x/.env.example', '# comment = with an equals\nA=\nB=  \n')).toEqual([]);
+  });
+
+  it('flags any value', () => {
+    expect(checkNoValues('x/.env.example', 'A=\nCOMPOSE_PROFILES=idp-dev\nB="x"\n')).toHaveLength(
+      2,
+    );
+  });
+});
+
+describe('isRuntimeProvided (names the Supabase CLI injects into Edge Functions)', () => {
+  it('lets the CLI-provided names through', () => {
+    for (const name of ['SUPABASE_URL', 'SUPABASE_DB_URL', 'SUPABASE_SECRET_KEY']) {
+      expect(isRuntimeProvided(name)).toBe(true);
+    }
+  });
+
+  it('never lets a legacy key or one of ours through', () => {
+    for (const name of ['SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_ANON_KEY', 'MAPBOX_TOKEN']) {
+      expect(isRuntimeProvided(name)).toBe(false);
+    }
   });
 });
 

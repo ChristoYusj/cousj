@@ -39,6 +39,12 @@ describe('checkCommitMessage (design 09 §2.8)', () => {
     expect(checkCommitMessage(ok('feat: add trips'))).not.toEqual([]);
   });
 
+  it('accepts a header of exactly 72 characters', () => {
+    const header = `docs(docs): ${'x'.repeat(60)}`;
+    expect(header.length).toBe(72);
+    expect(checkCommitMessage(ok(header))).toEqual([]);
+  });
+
   it('refuses a header longer than 72 characters', () => {
     const long = `docs(docs): ${'x'.repeat(61)}`;
     expect(long.length).toBe(73);
