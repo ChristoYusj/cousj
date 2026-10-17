@@ -1,0 +1,70 @@
+# Design 09 §2.11: Claude opens one issue per step, copying the step card from design 09 §10
+# (docs/design/BUILD-STEPS.md).
+name: Build step
+description: One build step (B01 … B114, a fix sub-step or an answer-triggered step AT-n)
+title: 'Bxx · <step title>'
+labels: ['step']
+body:
+  - type: input
+    id: step
+    attributes:
+      label: Step ID
+      placeholder: B01a
+    validations:
+      required: true
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      options: ['0', '1', '2', '3', '4', '5', 'AT (answer-triggered)']
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+    validations:
+      required: true
+  - type: textarea
+    id: contents
+    attributes:
+      label: Contents (scope)
+    validations:
+      required: true
+  - type: input
+    id: depends-on
+    attributes:
+      label: Depends on
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: A checklist, one line per check.
+      value: '- [ ] '
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+  - type: textarea
+    id: design-refs
+    attributes:
+      label: Design references
+  - type: input
+    id: rcm-rows
+    attributes:
+      label: Brief and concept rows (rcm.yaml)
+  - type: textarea
+    id: external
+    attributes:
+      label: External dependency and default path
+  - type: dropdown
+    id: security-critical
+    attributes:
+      label: Security-critical
+      options: ['no', 'yes']
+    validations:
+      required: true

@@ -1,0 +1,75 @@
+// pnpm dev:doctor (design 01 §5.2.1, 09 §2.3): checks the local toolchain. A stub at B01a: it checks
+// what the repository needs so far; later steps add Docker, the Supabase CLI, the Android SDK, Maestro
+// and the ports.
+import { execSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+interface Check {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+const GITLEAKS_VERSION = '8.30.1';
+
+// Fixed command lines only (no outside input), run through the shell so Windows finds pnpm's .CMD shim.
+function run(commandLine: string): string | undefined {
+  try {
+    return execSync(commandLine, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+function packageManagerVersion(): string {
+  const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { packageManager?: string };
+  return /^pnpm@([^+]+)/.exec(pkg.packageManager ?? '')?.[1] ?? 'unknown';
+}
+
+function checks(): Check[] {
+  const nodeMajor = Number(process.versions.node.split('.')[0]);
+  const pnpm = run('pnpm --version');
+  const wantPnpm = packageManagerVersion();
+  const top = run('git rev-parse --show-toplevel');
+  const hooksPath = run('git config --get core.hooksPath');
+  const gitleaks = run('gitleaks version');
+  const wslconfig = join(homedir(), '.wslconfig');
+  return [
+    { name: 'Node 24', ok: nodeMajor === 24, detail: process.versions.node },
+    {
+      name: `pnpm ${wantPnpm}`,
+      ok: pnpm === wantPnpm,
+      detail: pnpm ?? 'not found (corepack enable pnpm)',
+    },
+    {
+      name: 'repo at C:/dev/cousj',
+      ok: top === 'C:/dev/cousj',
+      detail: top ?? 'not a git repository',
+    },
+    {
+      name: 'hooks enabled',
+      ok: hooksPath === '.githooks',
+      detail: hooksPath ?? 'unset (run pnpm install)',
+    },
+    {
+      name: `gitleaks ${GITLEAKS_VERSION}`,
+      ok: gitleaks === GITLEAKS_VERSION,
+      detail: gitleaks ?? 'not found (pinned GitHub release, SHA-256 checked)',
+    },
+    {
+      name: '.wslconfig present',
+      ok: existsSync(wslconfig),
+      detail: existsSync(wslconfig)
+        ? wslconfig
+        : 'missing (design 01 §5.2.1: memory=8GB, processors=4, swap=4GB)',
+    },
+  ];
+}
+
+const results = checks();
+for (const check of results) {
+  console.log(`${check.ok ? 'ok  ' : 'FAIL'}  ${check.name.padEnd(24)} ${check.detail}`);
+}
+if (results.some((check) => !check.ok)) process.exit(1);

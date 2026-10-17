@@ -1,0 +1,3 @@
+#!/bin/sh
+# Design 09 §2.8: Conventional Commits with the CoUSJ types and scopes and the "Step: <id>" footer.
+exec node tools/checks/commit-msg.ts "$1"

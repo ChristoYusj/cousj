@@ -1,0 +1,23 @@
+#!/bin/sh
+# Design 09 §2.7, §2.9: never push main or a tag from here (main changes only through a merged PR;
+# tags are the student's), then run the fast checks.
+z40=0000000000000000000000000000000000000000
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main)
+      echo "pre-push: refused. Nothing is pushed to main; it changes only through a merged PR (design 09 §2.9)." >&2
+      exit 1
+      ;;
+    refs/tags/*)
+      echo "pre-push: refused. Tags are created by the student, not pushed from here (design 09 §2.7)." >&2
+      exit 1
+      ;;
+  esac
+  # A branch deletion has nothing to check.
+  if [ "$local_sha" = "$z40" ]; then
+    continue
+  fi
+done
+
+pnpm verify:fast

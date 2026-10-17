@@ -1,0 +1,33 @@
+# gitleaks configuration (design 01 §6.5, 08 §22.3): the default secret rules, plus CoUSJ rules for
+# Supabase keys and for personal data that must never reach the repository.
+# Used by the pre-commit hook (.githooks/pre-commit) and by CI from B02.
+title = "CoUSJ gitleaks rules"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "supabase-secret-key"
+description = "Supabase opaque secret key (server-side only)"
+regex = '''\bsb_secret_[A-Za-z0-9_-]{20,}'''
+keywords = ["sb_secret_"]
+
+[[rules]]
+id = "lebanese-mobile-number"
+description = "A Lebanese mobile number (personal data; design 08 §22.3, 05 §8.3). Fixtures use no phone numbers"
+regex = '''(?:\+961\s?|\b00961\s?|\b0|\b)(?:3|7[016789]|81)\s?\d{3}\s?\d{3}\b'''
+
+[[rules]]
+id = "usj-address"
+description = "A real USJ e-mail address (personal data; design 08 §22.3). Personas use the .test domains"
+regex = '''[A-Za-z0-9._%+-]+@(?:net\.|hdf\.)?usj\.edu\.lb'''
+keywords = ["usj.edu.lb"]
+  [[rules.allowlists]]
+  description = "The brief names the organiser's address"
+  paths = ['''(?:^|/)docs/concept/00-brief-[^/]*\.md$''']
+
+[[rules]]
+id = "real-format-plate"
+description = "A real-format Lebanese plate in seed data or fixtures (design 08 §22.3). Use the sentinel X plates"
+regex = '''\b[BGYONSTKZ]\s?\d{3,6}\b'''
+path = '''(?:^|/)(?:supabase/seed|(?:[^/]+/)*fixtures)/'''

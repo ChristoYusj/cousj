@@ -1,0 +1,18 @@
+#!/bin/sh
+# Design 09 §2.7: block secrets and personal data in the staged changes, then check their format.
+set -e
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed; run 'pnpm dev:doctor' for the pinned version." >&2
+  exit 1
+fi
+
+if ! gitleaks git --staged --config security/gitleaks.toml --redact --no-banner --exit-code 1 .; then
+  echo "pre-commit: refused. gitleaks found a secret or personal data in the staged changes (design 08 §22.3)." >&2
+  exit 1
+fi
+
+# Prettier on the staged files it knows how to format.
+git diff --cached --name-only --diff-filter=ACMR -z \
+  | xargs -0 -r pnpm exec prettier --check --ignore-unknown --log-level warn \
+  || { echo "pre-commit: refused. Run 'pnpm format' and stage the result." >&2; exit 1; }
