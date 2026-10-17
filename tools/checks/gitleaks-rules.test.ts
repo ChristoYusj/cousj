@@ -40,11 +40,13 @@ const files: Record<string, string> = {
   // SVG path data: drawing coordinates that can look like a phone number (found on a design board).
   'design/board.dc.html': `<path d="M186 0 C196 ${j('70 174', ' 130')} 202 252" stroke="#D6D1CA"/>\n`,
   'apps/mobile/assets/brand/icon.svg': `<svg><path d="M0 0 C196 ${j('70 174', ' 130')} 9 9"/></svg>\n`,
+  // …but a line that also shows text is not exempt, so a number in the text is caught (Codex, B01b).
+  'design/mixed.dc.html': `<svg><path d="M0 0"/><text>${j('03 123', ' 456')}</text></svg>\n`,
   // USJ's Entra tenant ID is public (its OpenID metadata); another GUID-shaped token is not.
   'tenant.md': `AUTH_ALLOWED_TIDS=${j('2ad96934-43e5-41c2-', '9761-f335fe214cc3')}\n`,
-  // USJ's public service mailboxes and the organiser's address published in the brief.
+  // USJ's public service mailboxes; the organiser's address, a person's, is allowed only in the brief.
   'docs/design/research/usj-roles.md': `Write to ${j('sti-sec@', 'usj.edu.lb')}, ${j('sti@', 'usj.edu.lb')}, ${j('adm-mail@', 'usj.edu.lb')} or ${j('dmarc@', 'usj.edu.lb')}.\n`,
-  'docs/design/research/organiser.md': `The organiser is ${j('ibrahim.bitar2@', 'usj.edu.lb')}.\n`,
+  'docs/design/research/organiser.md': `The organiser is ${j('a.person@', 'usj.edu.lb')}.\n`,
   'token.md': `AUTH_TOKEN=${j('9f8b7c6d-5e4f-', '4a3b-2c1d-0e9f8a7b6c5d')}\n`,
 };
 
@@ -116,6 +118,10 @@ describe('lebanese-mobile-number', () => {
     expect(hits('lebanese-mobile-number')).not.toContain('hashes.md');
   });
 
+  it('catches a number in the text of a line that also holds path data', () => {
+    expect(hits('lebanese-mobile-number')).toContain('design/mixed.dc.html');
+  });
+
   it('leaves SVG path data alone, on design boards and in app assets', () => {
     expect(hits('lebanese-mobile-number')).not.toContain('design/board.dc.html');
     expect(hits('lebanese-mobile-number')).not.toContain('apps/mobile/assets/brand/icon.svg');
@@ -138,9 +144,12 @@ describe('usj-address', () => {
     expect(hits('usj-address')).not.toContain('docs/concept/00-brief-verbatim.md');
   });
 
-  it("allows USJ's public service mailboxes and the organiser's published address anywhere", () => {
+  it("allows USJ's public service mailboxes anywhere", () => {
     expect(hits('usj-address')).not.toContain('docs/design/research/usj-roles.md');
-    expect(hits('usj-address')).not.toContain('docs/design/research/organiser.md');
+  });
+
+  it("catches the organiser's address outside the brief: a person's address, not a service mailbox", () => {
+    expect(hits('usj-address')).toContain('docs/design/research/organiser.md');
   });
 });
 
