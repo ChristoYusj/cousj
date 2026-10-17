@@ -1,5 +1,6 @@
 #!/bin/sh
-# Design 09 §2.7: block secrets and personal data in the staged changes, then check their format.
+# Design 09 §2.7: block secrets and personal data in the staged changes, then check that the staged
+# content is formatted.
 set -e
 
 if ! command -v gitleaks >/dev/null 2>&1; then
@@ -12,7 +13,5 @@ if ! gitleaks git --staged --config security/gitleaks.toml --redact --no-banner 
   exit 1
 fi
 
-# Prettier on the staged files it knows how to format.
-git diff --cached --name-only --diff-filter=ACMR -z \
-  | xargs -0 -r pnpm exec prettier --check --ignore-unknown --log-level warn \
-  || { echo "pre-commit: refused. Run 'pnpm format' and stage the result." >&2; exit 1; }
+# Prettier judges the staged blobs, not the working tree.
+node tools/checks/staged-format.ts

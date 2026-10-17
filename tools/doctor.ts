@@ -29,7 +29,8 @@ function packageManagerVersion(): string {
 }
 
 function checks(): Check[] {
-  const nodeMajor = Number(process.versions.node.split('.')[0]);
+  // 24.12 or newer: stable type stripping (09 §2.3) and import.meta.main, which the checks rely on.
+  const [nodeMajor = 0, nodeMinor = 0] = process.versions.node.split('.').map(Number);
   const pnpm = run('pnpm --version');
   const wantPnpm = packageManagerVersion();
   const top = run('git rev-parse --show-toplevel');
@@ -37,7 +38,11 @@ function checks(): Check[] {
   const gitleaks = run('gitleaks version');
   const wslconfig = join(homedir(), '.wslconfig');
   return [
-    { name: 'Node 24', ok: nodeMajor === 24, detail: process.versions.node },
+    {
+      name: 'Node 24.12 or newer 24.x',
+      ok: nodeMajor === 24 && nodeMinor >= 12,
+      detail: process.versions.node,
+    },
     {
       name: `pnpm ${wantPnpm}`,
       ok: pnpm === wantPnpm,

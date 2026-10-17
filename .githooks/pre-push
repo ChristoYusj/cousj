@@ -1,7 +1,8 @@
 #!/bin/sh
 # Design 09 §2.7, §2.9: never push main or a tag from here (main changes only through a merged PR;
-# tags are the student's), then run the fast checks.
+# tags are the student's), then run the fast checks on a clean tree.
 z40=0000000000000000000000000000000000000000
+updates=0
 
 while read -r local_ref local_sha remote_ref remote_sha; do
   case "$remote_ref" in
@@ -15,9 +16,19 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       ;;
   esac
   # A branch deletion has nothing to check.
-  if [ "$local_sha" = "$z40" ]; then
-    continue
+  if [ "$local_sha" != "$z40" ]; then
+    updates=1
   fi
 done
+
+if [ "$updates" -eq 0 ]; then
+  exit 0
+fi
+
+# verify:fast checks the working tree, so it must equal the commits being pushed.
+if ! git diff --quiet || ! git diff --cached --quiet; then
+  echo "pre-push: refused. Commit or stash your changes first, so the checks run on what is pushed." >&2
+  exit 1
+fi
 
 pnpm verify:fast

@@ -11,7 +11,7 @@
   },
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -b",

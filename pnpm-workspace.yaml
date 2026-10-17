@@ -8,6 +8,9 @@ packages:
 # React Native libraries need a flat node_modules (Expo's documented fallback for pnpm).
 nodeLinker: hoisted
 
+# Refuse to install on a Node outside package.json's engines range (>=24.12 <25).
+engineStrict: true
+
 # Refuse versions published less than 7 days ago (minutes). A security fix may be excluded
 # through minimumReleaseAgeExclude, with an ADR line.
 minimumReleaseAge: 10080

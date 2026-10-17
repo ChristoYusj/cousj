@@ -1,9 +1,55 @@
-// Stub: the real check comes in the next commit (tests first).
+// The pre-commit hook's format check (design 09 §2.7): Prettier judges the staged content itself
+// (the blob in Git's index), not the working-tree file, so a partly staged or unformatted change
+// cannot slip through.
+// Usage: node tools/checks/staged-format.ts
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as prettier from 'prettier';
+
 export interface StagedFile {
   path: string;
   text: string;
 }
 
-export function checkStagedFormat(_files: StagedFile[]): Promise<string[]> {
-  return Promise.resolve([]);
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+
+/** The repo-relative paths whose staged content Prettier would change. */
+export async function checkStagedFormat(files: StagedFile[]): Promise<string[]> {
+  const ignorePath = join(repoRoot, '.prettierignore');
+  const unformatted: string[] = [];
+  for (const file of files) {
+    const absolute = join(repoRoot, file.path);
+    const info = await prettier.getFileInfo(absolute, { ignorePath });
+    if (info.ignored || info.inferredParser === null) continue;
+    const options = (await prettier.resolveConfig(absolute)) ?? {};
+    if (!(await prettier.check(file.text, { ...options, filepath: absolute }))) {
+      unformatted.push(file.path);
+    }
+  }
+  return unformatted;
 }
+
+function git(args: string[]): string {
+  return execFileSync('git', args, {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+async function main(): Promise<void> {
+  const paths = git(['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'])
+    .split('\0')
+    .filter((path) => path !== '');
+  const files = paths.map((path) => ({ path, text: git(['show', `:${path}`]) }));
+  const unformatted = await checkStagedFormat(files);
+  if (unformatted.length > 0) {
+    console.error('pre-commit: refused. The staged content of these files is not formatted:');
+    for (const path of unformatted) console.error(`  - ${path}`);
+    console.error("Run 'pnpm format', then stage the result.");
+    process.exit(1);
+  }
+}
+
+if (import.meta.main) await main();
