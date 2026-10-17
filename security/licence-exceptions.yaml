@@ -1,0 +1,16 @@
+# Licence exceptions (design 09 A3): anything outside the allow-list (an OSI-approved licence, or ODbL-1.0,
+# CC-BY-4.0, CC0-1.0 or OFL-1.1 for data, styles, icons and fonts) needs an entry here, decided with the
+# student. tools/checks/licences.ts applies an npm entry when the package name and the licence string both
+# match, and fails once its review date (YYYY-MM-DD) has passed. Entries that are not npm packages (the
+# container images) are recorded here too, so every licence decision lives in one file.
+exceptions:
+  - package: '@sentry/cli'
+    licence: FSL-1.1-MIT
+    why: a build-time binary that uploads source maps to our GlitchTip; it is not in the JavaScript bundle, and each release becomes MIT two years after it is published (design 09 A3)
+    where: build time only (the release workflow), never in the app or console bundles
+    review: '2027-04-18'
+  - package: docker.io/semgrep/semgrep
+    licence: LGPL-2.1-only for the Semgrep engine; the image also holds the proprietary semgrep-core-proprietary
+    why: the official Semgrep image, pinned by digest (tools/ci/versions.json); the gate runs only the LGPL engine, never the proprietary binary (S0-151)
+    where: CI only (the static job of pr-checks.yml, and node tools/ci/semgrep.ts locally); never shipped
+    review: '2027-04-18'

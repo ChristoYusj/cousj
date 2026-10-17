@@ -83,6 +83,7 @@ function currentBuild(): Build {
   };
 }
 
+/* v8 ignore next -- @preserve */
 function main(): void {
   const build = currentBuild();
   mkdirSync(join(repoRoot, 'dist', 'docs'), { recursive: true });
@@ -127,4 +128,5 @@ function main(): void {
   if (failed) process.exit(1);
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) main();

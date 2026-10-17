@@ -135,3 +135,28 @@ describe('checkStepStatus', () => {
     ]);
   });
 });
+
+describe('checkStepStatus, more malformed input (B02c coverage)', () => {
+  const steps = parseSteps(sample);
+
+  it('refuses another file version, a null split part and a status that is not a string', () => {
+    expect(checkStepStatus(steps, { version: 2 })).toEqual([
+      'docs/steps-status.yaml: version must be 1',
+    ]);
+    const broken = {
+      version: 1,
+      split: { B01: [null] },
+      steps: { B22: { status: 3 } },
+    } as unknown as StepStatus;
+    expect(checkStepStatus(steps, broken)).toEqual([
+      'docs/steps-status.yaml: split B01 must be a list of { id, title }',
+      'docs/steps-status.yaml: B22 has an unknown status 3 (use planned, in-progress, done, blocked)',
+    ]);
+  });
+
+  it('accepts a file with neither splits nor steps', () => {
+    const empty = { version: 1 } as unknown as StepStatus;
+    expect(checkStepStatus(steps, empty)).toEqual([]);
+    expect(stepIdsOf(steps, empty)).toEqual(new Set(steps.map((step) => step.id)));
+  });
+});

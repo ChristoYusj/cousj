@@ -9,6 +9,7 @@ import {
   packagesFromPnpm,
   type Exception,
 } from './licences.ts';
+import { SHA256, SOURCE } from './osi-list.ts';
 
 const osi = new Set([
   'MIT',
@@ -65,6 +66,13 @@ describe('licenceAllowed (design 09 A3)', () => {
     expect(licenceAllowed('GPL-3.0-only WITH Classpath-exception-2.0', osi, false)).toBe(true);
     expect(licenceAllowed('GPL-2.0+', osi, false)).toBe(true);
   });
+
+  it.each(['OR MIT', 'MIT)', 'MIT WITH', 'MIT WITH AND', 'MIT WITH (', '()', 'MIT OR'])(
+    'refuses the malformed expression %s',
+    (licence) => {
+      expect(licenceAllowed(licence, osi, false)).toBe(false);
+    },
+  );
 
   it('keeps GPL, AGPL and LGPL out of the app and console bundles', () => {
     for (const licence of ['GPL-3.0-only', 'AGPL-3.0-only', 'LGPL-2.1-or-later', 'GPL-2.0+']) {
@@ -181,6 +189,14 @@ describe('the OSI list (S0-152: the approved SPDX ids only, from a pinned source
     expect(doc.ids).toEqual(expect.arrayContaining(['MIT', 'Apache-2.0', 'BSD-3-Clause', 'ISC']));
     expect(doc.ids).not.toContain('CC-BY-4.0');
   });
+
+  it('matches the source and the SHA-256 pinned in tools/checks/osi-list.ts', () => {
+    const doc = JSON.parse(read('security/osi-licences.json')) as {
+      source: string;
+      sha256: string;
+    };
+    expect([doc.source, doc.sha256]).toEqual([SOURCE, SHA256]);
+  });
 });
 
 describe('packagesFromPnpm', () => {
@@ -201,5 +217,41 @@ describe('packagesFromPnpm', () => {
 
   it('refuses anything else, so a failed listing never passes as empty', () => {
     expect(() => packagesFromPnpm('ERR_PNPM_MISSING_PACKAGE_INDEX_FILE')).toThrow();
+  });
+
+  it("refuses pnpm's JSON error object and a malformed package (B02c)", () => {
+    expect(() =>
+      packagesFromPnpm('{"error":{"code":"ERR_PNPM_MISSING_PACKAGE_INDEX_FILE","message":"m"}}'),
+    ).toThrow('unexpected "error" entry');
+    expect(() => packagesFromPnpm('{"MIT":[{"name":"a","license":"MIT"}]}')).toThrow(
+      'malformed package in "MIT"',
+    );
+  });
+});
+
+describe('checkLicences, the review list (B02c)', () => {
+  it('lists a data, style or font licence for review whatever its case', () => {
+    const result = checkLicences([pkg('font', '(cc0-1.0 OR MIT)')], new Set(), osi, []);
+    expect(result).toEqual({ findings: [], review: ['font@1.0.0 (cc0-1.0 OR MIT)'], excepted: [] });
+  });
+});
+
+describe('malformed exception entries and SPDX lists (B02c coverage)', () => {
+  it('reports an empty exception entry by its number', () => {
+    expect(checkExceptions({ exceptions: [null] }, '2026-10-18')).toEqual(
+      ['package', 'licence', 'why', 'where', 'review'].map(
+        (field) => `licence exception 1 (?): ${field} is missing`,
+      ),
+    );
+  });
+
+  it('skips an SPDX entry whose id is not a string', () => {
+    const spdx = {
+      licenses: [
+        { licenseId: 3, isOsiApproved: true },
+        { licenseId: 'MIT', isOsiApproved: true },
+      ],
+    };
+    expect(osiIds(spdx)).toEqual(['MIT']);
   });
 });

@@ -1,13 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkVersions,
   extractTarGz,
   imageRef,
+  install,
   selectAsset,
   sha256Hex,
   toolVersion,
@@ -188,5 +189,156 @@ describe('container images in versions.json (design 09 §5.11: images by digest)
       'image tool: digest must be sha256:<64 hex characters>',
     ]);
     expect(checkVersions(images({ licence: '' }))).toEqual(['image tool: licence is missing']);
+  });
+});
+
+describe('install (design 09 §5.11: a download is refused unless its SHA-256 matches the pin)', () => {
+  const bytes = new TextEncoder().encode('#!/bin/sh\necho tool\n');
+  const pinned = (sha256: string): unknown => ({
+    version: 1,
+    binaries: {
+      tool: {
+        version: '1.2.3',
+        assets: {
+          [`${process.platform}-${process.arch}`]: {
+            url: 'https://github.com/owner/tool/releases/download/v1.2.3/tool',
+            sha256,
+            archive: 'none',
+            bin: 'tool',
+          },
+        },
+      },
+    },
+  });
+  const serve = (status = 200): void => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(bytes, { status })));
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('writes the binary when the SHA-256 matches', async () => {
+    serve();
+    const dir = mkdtempSync(join(tmpdir(), 'install-'));
+    const target = await install(pinned(sha256Hex(bytes)), 'tool', dir);
+    expect(target).toBe(join(dir, 'tool'));
+    expect(readFileSync(target, 'utf8')).toBe('#!/bin/sh\necho tool\n');
+  });
+
+  it('refuses a different SHA-256 and writes nothing', async () => {
+    serve();
+    const dir = mkdtempSync(join(tmpdir(), 'install-'));
+    await expect(install(pinned('b'.repeat(64)), 'tool', dir)).rejects.toThrow(
+      'tool: SHA-256 mismatch',
+    );
+    expect(existsSync(join(dir, 'tool'))).toBe(false);
+  });
+
+  it('refuses a failed download and a tool with no asset for this platform', async () => {
+    serve(404);
+    const dir = mkdtempSync(join(tmpdir(), 'install-'));
+    await expect(install(pinned(sha256Hex(bytes)), 'tool', dir)).rejects.toThrow(
+      'tool: download failed, HTTP 404',
+    );
+    await expect(install(pinned(sha256Hex(bytes)), 'other', dir)).rejects.toThrow(
+      'versions.json pins no other for',
+    );
+  });
+});
+
+describe('checkVersions and the lookups, malformed input (B02c coverage)', () => {
+  it('reports an entry, an asset or an image that is not a mapping, and an unknown platform', () => {
+    expect(checkVersions({ version: 1, binaries: { tool: 'x' } })).toEqual([
+      'tool: must be a mapping',
+    ]);
+    const entry = {
+      version: '1.2.3',
+      licence: 'MIT',
+      source: 'https://github.com/owner/tool',
+      assets: { 'linux-x64': 'x' },
+    };
+    expect(checkVersions({ version: 1, binaries: { tool: entry } })).toEqual([
+      'tool linux-x64: must be a mapping',
+    ]);
+    expect(
+      checkVersions({
+        version: 1,
+        binaries: { tool: { ...entry, assets: {} } },
+        images: { a: 'x' },
+      }),
+    ).toEqual(['tool: no assets', 'image a: must be a mapping']);
+    const assets = (doc({}) as { binaries: { tool: { assets: Record<string, unknown> } } }).binaries
+      .tool.assets;
+    expect(
+      checkVersions({
+        version: 1,
+        binaries: { tool: { ...entry, assets: { 'plan9-mips': assets['linux-x64'] } } },
+      }),
+    ).toEqual(['tool plan9-mips: unknown platform']);
+  });
+
+  it('throws for an image or a tool that is not pinned', () => {
+    expect(() => imageRef({}, 'semgrep')).toThrow('versions.json pins no image semgrep');
+    expect(() => toolVersion('no-such-tool')).toThrow('versions.json has no tool no-such-tool');
+  });
+});
+
+describe('checkVersions, values of the wrong type (B02c coverage)', () => {
+  it('reports a version or a source that is not a string, and a malformed image path or source', () => {
+    const asset = {
+      url: 'https://github.com/owner/tool/releases/download/v1.2.3/tool',
+      sha256: sha,
+      archive: 'none',
+      bin: 'tool',
+    };
+    expect(
+      checkVersions({
+        version: 1,
+        binaries: {
+          tool: { version: 1, licence: 'MIT', source: 2, assets: { 'linux-x64': asset } },
+        },
+      }),
+    ).toEqual(['tool: version must be x.y.z', 'tool: source must be an https GitHub repository']);
+    const image = {
+      image: 'semgrep',
+      version: '1.0.0',
+      digest: `sha256:${sha}`,
+      licence: 'L',
+      source: 'http://x',
+    };
+    expect(checkVersions({ version: 1, binaries: {}, images: { s: image } })).toEqual([
+      'image s: image must be a registry path such as docker.io/owner/name',
+      'image s: source must be an https GitHub repository',
+    ]);
+  });
+
+  it('installs the binary from a pinned .tar.gz', async () => {
+    const work = mkdtempSync(join(tmpdir(), 'tar-test-'));
+    writeFileSync(join(work, 'tool'), 'binary');
+    execFileSync('tar', ['-czf', 'asset.tar.gz', 'tool'], { cwd: work });
+    const archive = readFileSync(join(work, 'asset.tar.gz'));
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(archive)));
+    const pinned = {
+      version: 1,
+      binaries: {
+        tool: {
+          version: '1.2.3',
+          assets: {
+            [`${process.platform}-${process.arch}`]: {
+              url: 'https://github.com/owner/tool/releases/download/v1.2.3/tool.tar.gz',
+              sha256: sha256Hex(archive),
+              archive: 'tar.gz',
+              bin: 'tool',
+            },
+          },
+        },
+      },
+    };
+    const out = mkdtempSync(join(tmpdir(), 'install-'));
+    try {
+      expect(readFileSync(await install(pinned, 'tool', out), 'utf8')).toBe('binary');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

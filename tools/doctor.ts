@@ -2,9 +2,10 @@
 // what the repository needs so far; later steps add Docker, the Supabase CLI, the Android SDK, Maestro
 // and the ports.
 import { execSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { read } from './checks/lib/repo.ts';
 import { toolVersion } from './ci/fetch-tool.ts';
 
 interface Check {
@@ -26,11 +27,12 @@ function run(commandLine: string): string | undefined {
 }
 
 function packageManagerVersion(): string {
-  const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { packageManager?: string };
+  // From the repository root, so the doctor gives the same answer from any folder (B02c).
+  const pkg = JSON.parse(read('package.json')) as { packageManager?: string };
   return /^pnpm@([^+]+)/.exec(pkg.packageManager ?? '')?.[1] ?? 'unknown';
 }
 
-function checks(): Check[] {
+export function checks(): Check[] {
   // 24.12 or newer: stable type stripping (09 §2.3) and import.meta.main, which the checks rely on.
   const [nodeMajor = 0, nodeMinor = 0] = process.versions.node.split('.').map(Number);
   const pnpm = run('pnpm --version');
@@ -75,8 +77,11 @@ function checks(): Check[] {
   ];
 }
 
-const results = checks();
-for (const check of results) {
-  console.log(`${check.ok ? 'ok  ' : 'FAIL'}  ${check.name.padEnd(24)} ${check.detail}`);
+/* v8 ignore next -- @preserve */
+if (import.meta.main) {
+  const results = checks();
+  for (const check of results) {
+    console.log(`${check.ok ? 'ok  ' : 'FAIL'}  ${check.name.padEnd(24)} ${check.detail}`);
+  }
+  if (results.some((check) => !check.ok)) process.exit(1);
 }
-if (results.some((check) => !check.ok)) process.exit(1);

@@ -108,6 +108,7 @@ export function findSkips(file: string, text: string): string[] {
     .map((index) => `${file}:${String(index + 1)}: ${(lines[index] ?? '').trim()}`);
 }
 
+/* v8 ignore next -- @preserve */
 function main(): void {
   const files = walk('.').filter(isTestFile);
   const findings = files.flatMap((file) => findSkips(file, read(file)));
@@ -119,4 +120,5 @@ function main(): void {
   console.log(`no-skipped-tests: OK (${String(files.length)} test files)`);
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) main();

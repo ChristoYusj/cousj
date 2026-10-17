@@ -67,6 +67,7 @@ function workspaces(): { dir: string; hasTest: boolean }[] {
     });
 }
 
+/* v8 ignore next -- @preserve */
 function main(): void {
   const folder = process.argv[2];
   if (folder === undefined) {
@@ -97,4 +98,5 @@ function main(): void {
   console.log(`junit-skips: OK (${String(reports.length)} reports, no skipped or todo case)`);
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) main();

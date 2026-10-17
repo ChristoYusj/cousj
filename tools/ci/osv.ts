@@ -14,6 +14,7 @@ export function osvVerdict(exit: number, stderr: string): string[] {
   return exit === 0 ? [] : [`osv-scanner found known vulnerabilities (exit ${String(exit)})`];
 }
 
+/* v8 ignore next -- @preserve */
 function main(): void {
   const run = spawnSync('osv-scanner', ['scan', 'source', '--lockfile=pnpm-lock.yaml'], {
     cwd: repoRoot,
@@ -36,4 +37,5 @@ function main(): void {
   console.log('osv: OK (no known vulnerability in pnpm-lock.yaml)');
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) main();
