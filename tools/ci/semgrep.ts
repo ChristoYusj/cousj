@@ -3,7 +3,8 @@
 // time (their licence allows internal use only, so they are never stored in the repository) and metrics
 // off. Semgrep's own `--error` fails on any finding at all, so the gate reads the JSON report instead:
 // it blocks ERROR, HIGH and CRITICAL (Semgrep's docs: ERROR equals HIGH), any hit of our own rules
-// (`security.semgrep.rules.*`, from B03 on) and any scan error. CI runs it; it needs Docker.
+// (`security.semgrep.rules.*`, from B03 on) and any scan error or warning (a timeout or a parse failure
+// leaves a file unscanned). The repository is mounted read-only. CI runs it; it needs Docker.
 // Usage: node tools/ci/semgrep.ts
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
@@ -38,9 +39,7 @@ export function blocking(report: unknown): string[] {
       (result) =>
         `${result.path}:${String(result.start.line)} ${result.extra.severity} ${result.check_id}`,
     );
-  const scanErrors = errors
-    .filter((error) => error.level === 'error')
-    .map((error) => `scan error: ${error.message ?? 'unknown'}`);
+  const scanErrors = errors.map((error) => `scan error: ${error.message ?? 'unknown'}`);
   return [...findings, ...scanErrors];
 }
 
@@ -67,7 +66,7 @@ function main(): void {
     [
       'run',
       '--rm',
-      `--volume=${repoRoot.replace(/[\\/]$/, '')}:/src`,
+      `--volume=${repoRoot.replace(/[\\/]$/, '')}:/src:ro`,
       `--volume=${out}:/out`,
       '--env=SEMGREP_SEND_METRICS=off',
       '--env=SEMGREP_ENABLE_VERSION_CHECK=0',
