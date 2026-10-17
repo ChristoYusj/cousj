@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 interface Finding {
@@ -11,7 +12,8 @@ interface Finding {
   File: string;
 }
 
-const config = join(process.cwd(), '..', 'security', 'gitleaks.toml');
+// Resolved from this file, not the working directory, so the test runs from any folder.
+const config = fileURLToPath(new URL('../../security/gitleaks.toml', import.meta.url));
 let root = '';
 let findings: Finding[] = [];
 
@@ -26,7 +28,8 @@ const files: Record<string, string> = {
   'phone-00.md': `Dial ${j('0096171', '123456')}.\n`,
   'coords.md': 'The campus point is 35.3965499, 33.8938021.\n',
   'phone-csv.csv': `name,phone\nMaya,${j('031', '23456')}\n`,
-  'coords-csv.csv': 'lat,lng\n35.3965499,33.8938021\n35,3965499\n',
+  // Decimal commas, including OSM's 7-decimal precision with a leading 0 (33,0312345).
+  'coords-csv.csv': 'lat,lng\n35.3965499,33.8938021\n35,3965499\n33,0312345\n',
   'hashes.md': 'integrity sha512-a3123456b and 3_600_000 ms\n',
   'address.md': `Write to ${j('Maya.K@', 'USJ.EDU.LB')}.\n`,
   'docs/concept/00-brief-verbatim.md': `Send it to ${j('someone@', 'usj.edu.lb')}.\n`,

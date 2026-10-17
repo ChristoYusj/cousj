@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { checkStagedFormat } from './staged-format.ts';
+import { checkConfigClean, checkStagedFormat } from './staged-format.ts';
+
+describe('checkConfigClean (the formatter rules must be the staged ones)', () => {
+  it('refuses unstaged changes to a file that decides formatting', () => {
+    expect(checkConfigClean(['.prettierignore', 'tools/x.ts'])).toEqual(['.prettierignore']);
+    expect(checkConfigClean(['packages/config/prettier.config.js'])).toHaveLength(1);
+  });
+
+  it('accepts unstaged changes elsewhere', () => {
+    expect(checkConfigClean(['tools/x.ts', 'README.md'])).toEqual([]);
+  });
+});
 
 describe('checkStagedFormat (pre-commit, design 09 §2.7)', () => {
   it('accepts staged content that Prettier already formatted', async () => {
@@ -34,6 +45,13 @@ describe('checkStagedFormat (pre-commit, design 09 §2.7)', () => {
         { path: 'pnpm-lock.yaml', read: unreadable },
       ]),
     ).toEqual([]);
+  });
+
+  it('skips what .gitignore ignores, as `prettier --check .` does', async () => {
+    const unreadable = (): string => {
+      throw new Error('read');
+    };
+    expect(await checkStagedFormat([{ path: 'records/probe.json', read: unreadable }])).toEqual([]);
   });
 
   it('skips files Prettier ignores or cannot parse', async () => {

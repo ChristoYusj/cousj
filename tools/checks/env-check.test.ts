@@ -5,9 +5,21 @@ import {
   checkNoValues,
   checkPublicNames,
   checkUsage,
+  COMPOSE_USAGE,
   isRuntimeProvided,
   parseEnvNames,
+  usedNames,
 } from './env-check.ts';
+
+describe('usedNames with COMPOSE_USAGE (Compose interpolation)', () => {
+  it('reads ${VAR}, ${VAR:-default} and $VAR, and skips the $$ escape', () => {
+    expect(usedNames('a: ${A}\nb: $B\nc: ${C:-x}\nd: $$D\n', COMPOSE_USAGE).sort()).toEqual([
+      'A',
+      'B',
+      'C',
+    ]);
+  });
+});
 
 describe('parseEnvNames', () => {
   it('reads assignment names and skips comments and blank lines', () => {
