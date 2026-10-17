@@ -57,6 +57,9 @@ keywords = ["usj.edu.lb"]
   [[rules.allowlists]]
   description = "The brief names the organiser's address"
   paths = ['''(?:^|/)docs/concept/00-brief-[^/]*\.md$''']
+  [[rules.allowlists]]
+  description = "Public addresses: USJ's service mailboxes on its website, and the organiser's address published in the brief"
+  regexes = ['''(?i)^(?:sti|sti-sec|adm-mail|dmarc|ibrahim\.bitar2)@usj\.edu\.lb$''']
 
 [[rules]]
 id = "real-format-plate"
