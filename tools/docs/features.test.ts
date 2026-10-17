@@ -123,6 +123,13 @@ describe('renderCard on a damaged card', () => {
     expect(() => renderCard(feature, broken)).toThrow(/hand:flows/);
   });
 
+  it('refuses crossed sections, each marker present once (Codex, B01b round 2)', () => {
+    const crossed = card
+      .replace('<!-- hand:rules -->', '')
+      .replace('<!-- /hand:flows -->', '<!-- hand:rules -->\n<!-- /hand:flows -->');
+    expect(() => renderCard(feature, crossed)).toThrow(/hand:rules/);
+  });
+
   it('refuses to regenerate a card that has no hand markers at all', () => {
     expect(() => renderCard(feature, '# FS-01 · Sign-in\n\nWritten by hand.\n')).toThrow(
       /hand:preconditions/,

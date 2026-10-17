@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { checkStepStatus, parseSteps, renderSteps, type StepStatus } from './steps.ts';
+import { checkStepStatus, parseSteps, renderSteps, stepIdsOf, type StepStatus } from './steps.ts';
 
 const sample = [
   '## 2. Answer-triggered steps (inserted at the next step boundary after the trigger)',
@@ -99,6 +99,20 @@ describe('the real BUILD-STEPS', () => {
 
 describe('checkStepStatus', () => {
   const steps = parseSteps(sample);
+
+  it('reports a malformed split or step entry instead of crashing (Codex, B01b round 2)', () => {
+    const broken = {
+      version: 1,
+      split: { B01: null },
+      steps: { B00: null },
+    } as unknown as StepStatus;
+    expect(checkStepStatus(steps, broken)).toEqual([
+      'docs/steps-status.yaml: split B01 must be a list of { id, title }',
+      'docs/steps-status.yaml: B00 must be a mapping of status, pr and notes',
+    ]);
+    expect(stepIdsOf(steps, broken)).toEqual(new Set(['AT-1', 'AT-3', 'B00', 'B01', 'B22', 'B60']));
+    expect(() => renderSteps(steps, broken)).not.toThrow();
+  });
 
   it('accepts the listed steps, their split parts and the known statuses', () => {
     expect(checkStepStatus(steps, status)).toEqual([]);

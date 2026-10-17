@@ -42,6 +42,8 @@ const files: Record<string, string> = {
   'apps/mobile/assets/brand/icon.svg': `<svg><path d="M0 0 C196 ${j('70 174', ' 130')} 9 9"/></svg>\n`,
   // …but a line that also shows text is not exempt, so a number in the text is caught (Codex, B01b).
   'design/mixed.dc.html': `<svg><path d="M0 0"/><text>${j('03 123', ' 456')}</text></svg>\n`,
+  // …nor is a line whose other tags carry the number in an attribute (Codex, B01b round 2).
+  'design/contact.dc.html': `<input type="tel" value="${j('03 123', ' 456')}"><svg><path d="M0 0"/></svg>\n`,
   // USJ's Entra tenant ID is public (its OpenID metadata); another GUID-shaped token is not.
   'tenant.md': `AUTH_ALLOWED_TIDS=${j('2ad96934-43e5-41c2-', '9761-f335fe214cc3')}\n`,
   // USJ's public service mailboxes; the organiser's address, a person's, is allowed only in the brief.
@@ -120,6 +122,10 @@ describe('lebanese-mobile-number', () => {
 
   it('catches a number in the text of a line that also holds path data', () => {
     expect(hits('lebanese-mobile-number')).toContain('design/mixed.dc.html');
+  });
+
+  it('catches a number in an attribute of another tag on a line with path data', () => {
+    expect(hits('lebanese-mobile-number')).toContain('design/contact.dc.html');
   });
 
   it('leaves SVG path data alone, on design boards and in app assets', () => {
