@@ -82,9 +82,16 @@ export function wrapSplinter(sql: string): string {
   return `begin;\n${setup}\nselect coalesce(pg_catalog.json_agg(l), '[]'::pg_catalog.json) from (\n${query}\n) l;\nrollback;\n`;
 }
 
-/** The text at `url`, refused unless its SHA-256 is `sha256`; kept in `cache` after the first download. */
+/**
+ * The text at `url`, refused unless its SHA-256 is `sha256`; kept in `cache` after the first download.
+ * The cache is checked too, and a cached file that does not match is downloaded again (review round 1).
+ */
 export async function fetchPinned(url: string, sha256: string, cache: string): Promise<string> {
-  if (existsSync(cache)) return readFileSync(cache, 'utf8');
+  if (existsSync(cache)) {
+    const cached = readFileSync(cache);
+    if (createHash('sha256').update(cached).digest('hex') === sha256)
+      return cached.toString('utf8');
+  }
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: HTTP ${String(response.status)}`);
   const body = Buffer.from(await response.arrayBuffer());
