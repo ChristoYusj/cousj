@@ -95,7 +95,8 @@ describe('dependabot.yml', () => {
 
   it('writes PR titles the PR-title check accepts', () => {
     const prefixes = config().updates.map((update) => update['commit-message']?.prefix);
-    expect(prefixes).toEqual(['build(deps)', 'ci(deps)']);
+    // B03a added the docker-compose ecosystem (build(deps)), as the B02b decision planned.
+    expect(prefixes).toEqual(['build(deps)', 'ci(deps)', 'build(deps)']);
   });
 });
 
@@ -178,7 +179,10 @@ describe('the B03a db job, its static checks and the local stack', () => {
     expect(scripts['dev:down']).toContain('supabase stop');
     expect(scripts['db:reset']).toBe('supabase db reset');
     expect(scripts['db:test']).toBe('supabase test db');
-    expect(scripts['db:lint']).toBe('supabase db lint --level warning --fail-on error');
+    // Our schemas only: PostGIS's own functions in extensions are third-party code (B03a, recorded).
+    expect(scripts['db:lint']).toBe(
+      'supabase db lint --schema public,private,svc --level warning --fail-on error',
+    );
     expect(scripts['db:advisors']).toBe('node tools/checks/advisors.ts');
   });
 

@@ -1,6 +1,7 @@
 # Dependabot version updates (design 09 §4.14, 08 §18.1; S0-150: Claude reviews and merges these PRs like
 # a step). Security updates are switched on in the repository settings, and no cooldown delays them.
-# The docker ecosystem joins when the repository has its first Dockerfile or compose file (B03, B16).
+# The docker-compose ecosystem joined with the first compose file (B03a); a digest it bumps must be
+# copied to infra/compose/images.lock in the same PR (tools/checks/stack-parity.test.ts checks it).
 version: 2
 updates:
   - package-ecosystem: 'npm' # pnpm uses the npm ecosystem; the root holds pnpm-lock.yaml for the workspace
@@ -53,3 +54,15 @@ updates:
     groups:
       actions:
         patterns: ['*']
+
+  - package-ecosystem: 'docker-compose'
+    directory: '/infra/compose'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '06:00'
+      timezone: 'Asia/Beirut'
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: 'build(deps)'

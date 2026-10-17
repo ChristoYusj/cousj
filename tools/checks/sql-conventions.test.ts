@@ -80,3 +80,26 @@ ${definer("raise notice 'create table public.in_body (id int)';")}`;
     expect(checkSql('m.sql', sql)).toEqual([]);
   });
 });
+
+describe('checkSql, the edges of a file (B03a coverage)', () => {
+  it('reads to the end of a file inside a comment, a body or a statement', () => {
+    expect(checkSql('m.sql', 'create table public.t (id int); -- no newline')).toHaveLength(1);
+    expect(checkSql('m.sql', 'create table public.t (id int); /* never closed')).toHaveLength(1);
+    expect(
+      checkSql('m.sql', 'create function private.f() returns int language sql as $$ select 1'),
+    ).toEqual([]);
+    expect(
+      checkSql('m.sql', 'create function public.f() returns int language sql as $$ select 1'),
+    ).toEqual(['m.sql: function public.f has no "comment on function"']);
+  });
+
+  it('accepts quoted names, "set search_path to" and "revoke execute"', () => {
+    const sql = `create table "private"."Things" (id int);
+alter table only "private"."Things" enable row level security;
+create function svc.run() returns int language plpgsql security definer set search_path to ''
+as $fn$ begin return 1; end; $fn$;
+revoke execute on function svc.run() from public, anon;
+comment on function svc.run() is 'Runs.';`;
+    expect(checkSql('m.sql', sql)).toEqual([]);
+  });
+});

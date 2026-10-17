@@ -24,8 +24,14 @@
     "docs:pdf": "node tools/docs/pdf.ts",
     "rcm-check": "node tools/checks/rcm-check.ts",
     "verify:fast": "pnpm lint && pnpm typecheck && pnpm test && pnpm docs:check && pnpm env:check && pnpm profile-guard",
-    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && pnpm test",
-    "licences": "node tools/checks/licences.ts"
+    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && pnpm test && pnpm db:test && pnpm db:lint && pnpm db:advisors",
+    "licences": "node tools/checks/licences.ts",
+    "dev:up": "supabase start -x vector,logflare && docker compose -f infra/compose/docker-compose.dev.yml up -d --wait",
+    "dev:down": "docker compose -f infra/compose/docker-compose.dev.yml down && supabase stop",
+    "db:reset": "supabase db reset",
+    "db:test": "supabase test db",
+    "db:lint": "supabase db lint --schema public,private,svc --level warning --fail-on error",
+    "db:advisors": "node tools/checks/advisors.ts"
   },
   "devDependencies": {
     "@cousj/config": "workspace:*",
@@ -34,6 +40,7 @@
     "eslint": "^9.39.0",
     "globals": "^17.0.0",
     "prettier": "^3.9.10",
+    "supabase": "2.119.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.0"
   }

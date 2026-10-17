@@ -157,7 +157,8 @@ describe('checkExceptions', () => {
   it('holds the two first entries, @sentry/cli and the Semgrep image (S0-152)', () => {
     const doc = parse(read('security/licence-exceptions.yaml')) as { exceptions: Exception[] };
     expect(checkExceptions(doc, '2026-10-18')).toEqual([]);
-    expect(doc.exceptions.map((exception) => exception.package)).toEqual([
+    // The first two entries; B03a added splinter after them.
+    expect(doc.exceptions.slice(0, 2).map((exception) => exception.package)).toEqual([
       '@sentry/cli',
       'docker.io/semgrep/semgrep',
     ]);

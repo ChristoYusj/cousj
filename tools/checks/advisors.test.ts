@@ -1,7 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { read } from './lib/repo.ts';
-import { advisorFindings, checkAllowList, type Lint } from './advisors.ts';
+import {
+  advisorFindings,
+  checkAllowList,
+  fetchPinned,
+  type Lint,
+  wrapSplinter,
+} from './advisors.ts';
 
 const lint = (name: string, level: string, cacheKey: string): Lint => ({
   name,
@@ -56,5 +66,64 @@ describe('checkAllowList', () => {
 
   it('holds for the repository file', () => {
     expect(checkAllowList(parse(read('security/splinter-allow.yaml')))).toEqual([]);
+  });
+});
+
+describe('wrapSplinter', () => {
+  it('keeps the setup, wraps the final query as one JSON array and rolls back', () => {
+    const sql =
+      "set local search_path = '';\ndo $$\nbegin\nend $$;\n\n(select 'a' as name)\nunion all\n(select 'b')";
+    const script = wrapSplinter(sql);
+    expect(script.startsWith("begin;\nset local search_path = '';\ndo $$\nbegin\nend $$;\n")).toBe(
+      true,
+    );
+    expect(script).toContain(
+      "select coalesce(pg_catalog.json_agg(l), '[]'::pg_catalog.json) from (\n(select 'a' as name)\nunion all\n(select 'b')\n) l;\nrollback;\n",
+    );
+  });
+
+  it('refuses a splinter.sql without its setup block', () => {
+    expect(() => wrapSplinter('select 1')).toThrow('the setup block was not found');
+  });
+});
+
+describe('fetchPinned (splinter is fetched, never copied: B03a)', () => {
+  const text = 'select 1;\n';
+  const sha = createHash('sha256').update(text).digest('hex');
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('downloads, checks the SHA-256, keeps a cache and reads it the next time', async () => {
+    let calls = 0;
+    vi.stubGlobal('fetch', () => {
+      calls += 1;
+      return Promise.resolve(new Response(text));
+    });
+    const cache = join(mkdtempSync(join(tmpdir(), 'pinned-')), 'sub', 'file.sql');
+    expect(await fetchPinned('https://example.test/f.sql', sha, cache)).toBe(text);
+    expect(await fetchPinned('https://example.test/f.sql', sha, cache)).toBe(text);
+    expect(calls).toBe(1);
+  });
+
+  it('refuses another SHA-256 and a failed download, and writes no cache', async () => {
+    const cache = join(mkdtempSync(join(tmpdir(), 'pinned-')), 'file.sql');
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(text)));
+    await expect(fetchPinned('https://example.test/f.sql', 'b'.repeat(64), cache)).rejects.toThrow(
+      'refused',
+    );
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('', { status: 404 })));
+    await expect(fetchPinned('https://example.test/f.sql', sha, cache)).rejects.toThrow('HTTP 404');
+    expect(existsSync(cache)).toBe(false);
+  });
+});
+
+describe('checkAllowList, an empty entry (B03a coverage)', () => {
+  it('reports each missing field of a null entry', () => {
+    expect(checkAllowList({ allow: [null] })).toEqual(
+      ['name', 'cache_key', 'reason'].map(
+        (field) => `security/splinter-allow.yaml entry 1: ${field} is missing`,
+      ),
+    );
   });
 });

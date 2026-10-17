@@ -1,0 +1,27 @@
+# The local sidecar (design 01 §5.2.2): services next to the Supabase CLI stack, on its Docker network
+# `supabase_network_cousj`, so Edge Functions reach them by name. B03a ships placeholders that only stay
+# up; B07 replaces `keycloak` with the realm `usj-dev` and B15 replaces `osrm` with the routing engine.
+# Images are pinned by digest and listed in images.lock. `pnpm dev:up` starts it after `supabase start`.
+name: cousj-dev
+
+services:
+  keycloak:
+    image: busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+    command: ['sleep', 'infinity']
+    healthcheck:
+      test: ['CMD', 'true']
+      interval: 2s
+    networks: [supabase]
+
+  osrm:
+    image: busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+    command: ['sleep', 'infinity']
+    healthcheck:
+      test: ['CMD', 'true']
+      interval: 2s
+    networks: [supabase]
+
+networks:
+  supabase:
+    name: supabase_network_cousj
+    external: true

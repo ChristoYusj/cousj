@@ -3,7 +3,7 @@
 # Drafts run no check, but `ci-ok` runs on every event and fails on a draft (its needs are skipped), so
 # no skipped `ci-ok` can stand as a pass when the PR leaves draft (B02a review). B02b added Semgrep,
 # osv-scanner and pnpm audit to `static`; B02c added the licence check to `static` and the coverage
-# floor to `unit` (`pnpm test` runs with --coverage); B03 replaces the placeholder `db` job.
+# floor to `unit` (`pnpm test` runs with --coverage); B03a made `db` the real database job.
 name: pr-checks
 
 on:
@@ -61,6 +61,12 @@ jobs:
         run: |
           pnpm env:check
           pnpm profile-guard
+
+      - name: stack-parity (design 01 §6.5)
+        run: node tools/checks/stack-parity.ts
+
+      - name: SQL conventions (design 09 §2.4)
+        run: node tools/checks/sql-conventions.ts
 
       - name: No skipped tests (DoD C3)
         run: node tools/checks/no-skipped-tests.ts
@@ -124,13 +130,33 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The database job (design 09 §5.2; B03a): the Supabase CLI stack, every migration, pgTAP, the SQL lint and
+  # splinter. Later steps add the persona fixtures, rls:gen, the coverage checks, the types and the functions.
   db:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
-      - name: Placeholder until B03 brings the local backend stack
-        run: echo "The db job (pgTAP, splinter, the types) arrives with B03 (design 09 §5.2)."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-pnpm
+
+      - name: Supabase local stack (design 01 §5.2.2)
+        run: pnpm exec supabase start -x vector,logflare,studio
+
+      - name: Migrations from scratch
+        run: pnpm db:reset
+
+      - name: pgTAP (design 09 §4.3)
+        run: pnpm db:test
+
+      - name: SQL lint, plpgsql_check (design 09 §2.4)
+        run: pnpm db:lint
+
+      - name: splinter (design 09 §4.14)
+        run: pnpm db:advisors
 
   ci-ok:
     if: always()

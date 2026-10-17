@@ -18,5 +18,6 @@ describe('the doctor (design 01 §5.2.1, 09 §2.3)', () => {
     ]);
     for (const check of results) expect(check.detail).not.toBe('');
     expect(results[0]?.ok).toBe(true);
-  });
+    // Eight external commands; pnpm exec alone takes seconds on Windows.
+  }, 30_000);
 });

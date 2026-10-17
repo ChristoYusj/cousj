@@ -1,7 +1,7 @@
 -- The baseline migration's platform part (design 02 §1.1, §13.2, DM-3; B03a).
 -- Probe objects are created inside the test transaction and rolled back.
 begin;
-select plan(17);
+select plan(18);
 
 -- Schemas: private for helpers and internal tables, svc for service-only functions.
 select has_schema('private', 'schema private exists');
@@ -32,6 +32,8 @@ select ok(not has_table_privilege('service_role', 'public.dm3_probe', 'select'),
 select ok(not has_function_privilege('anon', 'public.dm3_probe_fn()', 'execute'), 'anon cannot execute a new public function by default');
 select ok(not has_function_privilege('authenticated', 'public.dm3_probe_fn()', 'execute'), 'authenticated cannot execute a new public function by default');
 select ok(not has_function_privilege('authenticated', 'private.dm3_probe_fn()', 'execute'), 'authenticated cannot execute a new private function by default');
+-- The extensions' own functions stay callable (the global revoke comes after them).
+select ok(has_function_privilege('authenticated', 'extensions.postgis_lib_version()', 'execute'), 'authenticated can still execute a PostGIS function');
 
 select * from finish();
 rollback;

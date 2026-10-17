@@ -1,6 +1,6 @@
 // pnpm dev:doctor (design 01 §5.2.1, 09 §2.3): checks the local toolchain. A stub at B01a: it checks
-// what the repository needs so far; later steps add Docker, the Supabase CLI, the Android SDK, Maestro
-// and the ports.
+// what the repository needs so far; B03a added Docker and the Supabase CLI; later steps add the Android
+// SDK, Maestro and the ports.
 import { execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -32,6 +32,12 @@ function packageManagerVersion(): string {
   return /^pnpm@([^+]+)/.exec(pkg.packageManager ?? '')?.[1] ?? 'unknown';
 }
 
+/** The Supabase CLI pin, an exact devDependency (design 09 §2.3). */
+function supabaseVersion(): string {
+  const pkg = JSON.parse(read('package.json')) as { devDependencies?: Record<string, string> };
+  return pkg.devDependencies?.['supabase'] ?? 'unknown';
+}
+
 export function checks(): Check[] {
   // 24.12 or newer: stable type stripping (09 §2.3) and import.meta.main, which the checks rely on.
   const [nodeMajor = 0, nodeMinor = 0] = process.versions.node.split('.').map(Number);
@@ -41,6 +47,9 @@ export function checks(): Check[] {
   const hooksPath = run('git config --get core.hooksPath');
   const gitleaks = run('gitleaks version');
   const wslconfig = join(homedir(), '.wslconfig');
+  const docker = run('docker version --format "{{.Server.Version}}"');
+  const supabase = run('pnpm exec supabase --version');
+  const wantSupabase = supabaseVersion();
   return [
     {
       name: 'Node 24.12 or newer 24.x',
@@ -73,6 +82,18 @@ export function checks(): Check[] {
       detail: existsSync(wslconfig)
         ? wslconfig
         : 'missing (design 01 §5.2.1: memory=8GB, processors=4, swap=4GB)',
+    },
+    {
+      name: 'Docker engine running',
+      ok: docker !== undefined && docker !== '',
+      detail: docker
+        ? `server ${docker}`
+        : 'not running (start Docker Desktop, WSL2 backend; design 01 §5.2.1)',
+    },
+    {
+      name: `Supabase CLI ${wantSupabase}`,
+      ok: supabase === wantSupabase,
+      detail: supabase ?? 'not found (pnpm install)',
     },
   ];
 }

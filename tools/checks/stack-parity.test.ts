@@ -54,3 +54,26 @@ describe('parityFindings (design 01 §6.5 stack-parity: the PostGIS 3.3 trap)', 
     expect(real.images.get('supabase/postgres')?.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
   });
 });
+
+describe('the sidecar compose file (design 01 §3: every image by digest, listed in images.lock)', () => {
+  it('pins each image by digest, with the same line in images.lock', () => {
+    const lock = read('infra/compose/images.lock');
+    const images = [
+      ...read('infra/compose/docker-compose.dev.yml').matchAll(/^\s*image:\s*(\S+)/gm),
+    ].map((match) => match[1] ?? '');
+    expect(images.length).toBeGreaterThan(0);
+    for (const image of images) {
+      expect(image).toMatch(/^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/);
+      expect(lock.split(/\r?\n/)).toContain(image);
+    }
+  });
+});
+
+describe('parityFindings, an empty answer (B03a coverage)', () => {
+  it('fails when the CLI prints no services list', () => {
+    const lock = parseLock(`supabase/postgres:17.11.0.002@sha256:${'a'.repeat(64)}\n`);
+    expect(parityFindings('{}', lock)).toEqual([
+      'the Supabase CLI reported no supabase/postgres version',
+    ]);
+  });
+});
