@@ -34,7 +34,12 @@ const OPERATORS = new Set(['AND', 'OR', 'WITH']);
 // An SPDX expression: OR binds loosest, then AND, then WITH. Operators are read in any case, as npm
 // metadata often lower-cases them. Anything that does not parse is refused, and so is a WITH rider: it can
 // restrict as well as grant (Commons Clause), so it passes only through an exception entry (review round 1).
-function evaluate(expression: string, allowedId: (id: string) => boolean): boolean {
+// The copyleft analysis reads past riders, since a rider never makes a term copyleft (review round 2).
+function evaluate(
+  expression: string,
+  allowedId: (id: string) => boolean,
+  riders: 'refuse' | 'ignore' = 'refuse',
+): boolean {
   const tokens = expression.match(/\(|\)|[^\s()]+/g) ?? [];
   let position = 0;
   const peek = (): string | undefined => tokens[position]?.toUpperCase();
@@ -63,7 +68,7 @@ function evaluate(expression: string, allowedId: (id: string) => boolean): boole
       }
       rider = true;
     }
-    return allowedId(token) && !rider;
+    return allowedId(token) && !(rider && riders === 'refuse');
   };
   const and = (): boolean => {
     let value = primary();
@@ -108,7 +113,7 @@ export function licenceAllowed(licence: string, osi: Set<string>, shipped: boole
 function copyleftOnly(licence: string, osi: Set<string>): boolean {
   const isCopyleft = (token: string): boolean => COPYLEFT.test(canonical(token, osi) ?? token);
   const ids = licence.match(/[^\s()]+/g) ?? [];
-  return ids.some(isCopyleft) && !evaluate(licence, (token) => !isCopyleft(token));
+  return ids.some(isCopyleft) && !evaluate(licence, (token) => !isCopyleft(token), 'ignore');
 }
 
 const label = (pkg: Package): string => `${pkg.name}@${pkg.versions.join('/')}`;
