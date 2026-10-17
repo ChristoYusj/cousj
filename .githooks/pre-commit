@@ -9,7 +9,8 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 
 # The allowlist is the config's alone (design 08 §22.3): no .gitleaksignore, no inline gitleaks:allow.
-if git ls-files --cached --others --exclude-standard -- '*.gitleaksignore' | grep -q .; then
+# gitleaks reads the root one even when git ignores it.
+if [ -e .gitleaksignore ] || git ls-files --cached --others --exclude-standard -- '*.gitleaksignore' | grep -q .; then
   echo "pre-commit: refused. A .gitleaksignore would silence gitleaks; fix the finding or the config." >&2
   exit 1
 fi
