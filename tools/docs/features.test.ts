@@ -42,14 +42,26 @@ describe('renderCard', () => {
     }
   });
 
-  it('holds every hand-written section between markers, as a TODO at first', () => {
+  it('holds the flows, rules and errors (09 §9.2) and the other hand parts between markers', () => {
+    expect(HAND_SECTIONS).toEqual(['preconditions', 'flows', 'rules', 'states', 'errors']);
     for (const section of HAND_SECTIONS) {
       expect(card).toMatch(
         new RegExp(
-          `<!-- hand:${section} -->\\nTODO\\(docs\\): [^\\n]+\\n<!-- /hand:${section} -->`,
+          `<!-- hand:${section} -->\\n\\nTODO\\(docs\\): [^\\n]+\\n\\n<!-- /hand:${section} -->`,
         ),
       );
     }
+  });
+
+  it('generates the permissions and the data collected, which have no hand markers', () => {
+    expect(card).not.toContain('hand:permissions');
+    expect(card).not.toContain('hand:data');
+    expect(card).toMatch(
+      /## Permissions\n\nTODO\(docs\): generated from `security\/rls-matrix\.yaml`/,
+    );
+    expect(card).toMatch(
+      /## Data collected\n\nTODO\(docs\): generated from `docs\/data-inventory\.yaml`/,
+    );
   });
 
   it('keeps the hand-written parts of an existing card when regenerated', () => {
@@ -60,5 +72,27 @@ describe('renderCard', () => {
     const again = renderCard({ ...feature, screens: ['M01', 'M02', 'M03'] }, written);
     expect(again).toContain('1. The member taps Sign in.\n2. The browser opens.');
     expect(again).toContain('M01, M02, M03');
+  });
+
+  it('keeps the hand-written parts of a card saved with Windows line endings', () => {
+    const written = card
+      .replace(
+        /<!-- hand:rules -->\n[^]*?\n<!-- \/hand:rules -->/,
+        '<!-- hand:rules -->\n\nA member signs in once a week.\n\n<!-- /hand:rules -->',
+      )
+      .replace(/\n/g, '\r\n');
+    expect(renderCard(feature, written)).toContain(
+      '<!-- hand:rules -->\n\nA member signs in once a week.\n\n<!-- /hand:rules -->',
+    );
+  });
+
+  it('keeps a hand part written without the blank lines around it', () => {
+    const written = card.replace(
+      /<!-- hand:errors -->\n[^]*?\n<!-- \/hand:errors -->/,
+      '<!-- hand:errors -->\n- `not_eligible`\n<!-- /hand:errors -->',
+    );
+    expect(renderCard(feature, written)).toContain(
+      '<!-- hand:errors -->\n\n- `not_eligible`\n\n<!-- /hand:errors -->',
+    );
   });
 });

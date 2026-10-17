@@ -20,40 +20,49 @@ export interface Feature {
   status: string;
 }
 
-export const HAND_SECTIONS = [
-  'preconditions',
-  'flows',
-  'rules',
-  'states',
-  'permissions',
-  'data',
-  'errors',
-] as const;
+// Written by hand: the flows, rules and errors (09 §9.2), and the preconditions and states, which no
+// catalogue holds. The permissions and the data collected are generated from the matrices and the data
+// inventory (09 §9.3) once those exist.
+export const HAND_SECTIONS = ['preconditions', 'flows', 'rules', 'states', 'errors'] as const;
 
-const HEADINGS: Record<(typeof HAND_SECTIONS)[number], string> = {
-  preconditions: 'Preconditions',
-  flows: 'Main and alternative flows',
-  rules: 'Business rules (with their app_settings keys and defaults)',
-  states: 'States',
-  permissions: 'Permissions',
-  data: 'Data collected',
-  errors: 'Errors and rate limits',
+type Section = (typeof HAND_SECTIONS)[number] | 'permissions' | 'data';
+
+const SECTIONS: { id: Section; heading: string }[] = [
+  { id: 'preconditions', heading: 'Preconditions' },
+  { id: 'flows', heading: 'Main and alternative flows' },
+  { id: 'rules', heading: 'Business rules (with their app_settings keys and defaults)' },
+  { id: 'states', heading: 'States' },
+  { id: 'permissions', heading: 'Permissions' },
+  { id: 'data', heading: 'Data collected' },
+  { id: 'errors', heading: 'Errors and rate limits' },
+];
+
+const GENERATED_STUBS: Record<'permissions' | 'data', string> = {
+  permissions:
+    'TODO(docs): generated from `security/rls-matrix.yaml` and `security/rpc-matrix.yaml` once B10 creates them (design 09 §9.3).',
+  data: "TODO(docs): generated from `docs/data-inventory.yaml` once it holds the feature's columns (design 09 §9.3).",
 };
 
 const STUB = "TODO(docs): written in the feature's own pull request (design 09 §3.6).";
+
+const isHand = (section: Section): section is (typeof HAND_SECTIONS)[number] =>
+  (HAND_SECTIONS as readonly string[]).includes(section);
 
 export function cardPath(feature: Pick<Feature, 'id' | 'slug'>): string {
   return `docs/fs/${feature.id}-${feature.slug}.md`;
 }
 
-const list = (values: string[]): string => (values.length > 0 ? values.join(', ') : '—');
+const list = (values: string[] | undefined): string =>
+  values !== undefined && values.length > 0 ? values.join(', ') : '—';
 
+/** The hand part of an existing card, whatever its line endings and the blank lines around it. */
 function handPart(existing: string | undefined, section: string): string {
   if (existing === undefined) return STUB;
-  const match = new RegExp(`<!-- hand:${section} -->\\n([^]*?)\\n<!-- /hand:${section} -->`).exec(
-    existing,
+  const match = new RegExp(`<!-- hand:${section} -->([^]*?)<!-- /hand:${section} -->`).exec(
+    existing.replace(/\r\n/g, '\n'),
   );
-  return match?.[1] ?? STUB;
+  const text = match?.[1]?.trim() ?? '';
+  return text === '' ? STUB : text;
 }
 
 export function renderCard(feature: Feature, existing?: string): string {
@@ -75,15 +84,13 @@ export function renderCard(feature: Feature, existing?: string): string {
     `| Brief and addendum rows | ${list(feature.rcm)} |`,
     `| Status | ${feature.status} |`,
   ];
-  for (const section of HAND_SECTIONS) {
-    lines.push(
-      '',
-      `## ${HEADINGS[section]}`,
-      '',
-      `<!-- hand:${section} -->`,
-      handPart(existing, section),
-      `<!-- /hand:${section} -->`,
-    );
+  for (const { id, heading } of SECTIONS) {
+    lines.push('', `## ${heading}`, '');
+    if (isHand(id)) {
+      lines.push(`<!-- hand:${id} -->`, '', handPart(existing, id), '', `<!-- /hand:${id} -->`);
+    } else {
+      lines.push(GENERATED_STUBS[id]);
+    }
   }
   return lines.join('\n') + '\n';
 }
