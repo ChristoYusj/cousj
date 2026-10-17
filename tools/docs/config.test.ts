@@ -24,6 +24,28 @@ describe('parseEnvExample', () => {
       { name: 'DUCKDNS_TOKEN', notes: 'secret; options a/b only' },
     ]);
   });
+
+  it('leaves out divider lines and empty comment lines', () => {
+    const upstream = [
+      '############',
+      '# Docker compose override files.',
+      '#',
+      '# Examples:',
+      '#   COMPOSE_FILE=docker-compose.yml',
+      '############',
+      'COMPOSE_FILE=',
+      '# -----------------',
+      '# Shared secret',
+      'INTERNAL_SECRET=',
+    ].join('\n');
+    expect(parseEnvExample(upstream)).toEqual([
+      {
+        name: 'COMPOSE_FILE',
+        notes: 'Docker compose override files. Examples: COMPOSE_FILE=docker-compose.yml',
+      },
+      { name: 'INTERNAL_SECRET', notes: 'Shared secret' },
+    ]);
+  });
 });
 
 describe('renderConfigReference', () => {

@@ -11,7 +11,9 @@ export function parseEnvExample(text: string): { name: string; notes: string }[]
     if (line === '') {
       comments = [];
     } else if (line.startsWith('#')) {
-      comments.push(line.replace(/^#+\s?/, '').trim());
+      const text = line.replace(/^#+\s?/, '').trim();
+      // Divider lines (`# -----`, `############`) and empty comment lines carry no note.
+      if (!/^[-=#*_]*$/.test(text)) comments.push(text);
     } else {
       const name = /^([A-Z][A-Z0-9_]*)=/.exec(line)?.[1];
       if (name !== undefined) entries.push({ name, notes: comments.join(' ') });
