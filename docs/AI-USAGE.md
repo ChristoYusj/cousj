@@ -19,7 +19,7 @@ One line per session: date, step, what was done (`CLAUDE.md`, Logging). The Step
 | ---------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Fri 25 Sep – Sat 17 Oct 2026 | B00  | Design sessions (Step 0): the brief captured (Fri 25 Sep), the research, APP-CONCEPT v2, the technical design 01–09, the 13 UI sections and the decisions S0-1 … S0-148 (index `## Step 0 log`) |
 | Sat 17 Oct 2026              | B01a | The repository rails (`CHANGELOG.md`)                                                                                                                                                           |
-| Sat 17 Oct 2026              | B01b | The docs: the skeleton, the concept and design records, the docs generators and checks                                                                                                          |
+| Sat 17 Oct 2026              | B01b | The docs: the skeleton, the concept and design records, the docs generators and checks, docs:pdf; two review rounds (Claude and Codex), every finding proven by a failing test and fixed        |
 
 ## Prompt log for generated images
 

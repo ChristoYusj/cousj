@@ -9,9 +9,9 @@ when their trigger fires.
 | ID | Title | Phase | Status | PR | Gate | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | B00 | Design complete (Step 0) | 0 | in-progress | | UD-READY | technical design and the 13 UI sections done; UD-READY open, signed before B05 (design index S0-145) |
-| B01 | Repository bootstrap | 1 | in-progress | | | split into B01a and B01b (09 §1.3) |
+| B01 | Repository bootstrap | 1 | done | | | split into B01a and B01b (09 §1.3) |
 | B01a | Repository bootstrap: the rails | 1 | done | #2 | | |
-| B01b | Repository bootstrap: the docs | 1 | in-progress | | | |
+| B01b | Repository bootstrap: the docs | 1 | done | #4 | | |
 | B02 | CI skeleton, security floor and branch protection | 1 | planned | | | |
 | B03 | Local backend stack and the `db` job | 1 | planned | | | |
 | B04 | Mobile app scaffold | 1 | planned | | | |
