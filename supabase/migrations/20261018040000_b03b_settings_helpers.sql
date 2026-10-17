@@ -7,7 +7,7 @@
 create function private.is_clean_text(t text, max int) returns boolean
 language sql immutable parallel safe set search_path = ''
 as $$
-  select char_length(t) between 1 and max and t !~ '[\x01-\x09\x0B-\x1F\x7F]'
+  select char_length(t) between 1 and max and t !~ '[\x01-\x09\x0B-\x1F\x7F-\x9F]'
 $$;
 
 create function private.weekdays_ok(d smallint[]) returns boolean
@@ -129,8 +129,37 @@ create type public.outbox_status as enum ('pending', 'sending', 'sent', 'failed'
 create type public.push_provider as enum ('expo', 'fcm', 'apns');
 create type public.device_platform as enum ('android', 'ios');
 
--- 02 §6.11.8: whether a setting's value matches its schema, a small JSON-Schema subset: type (string,
--- number, integer, boolean, object, array, null), enum, minimum, maximum and items.
+-- 02 §6.11.8: a setting's schema is a small JSON-Schema subset: type (string, number, integer, boolean,
+-- object, array, null), enum (an array), minimum and maximum (numbers) and items (a schema, checked even
+-- when the value has no item). Review round 1: a malformed schema is refused when it is written.
+create function private.schema_ok(s jsonb) returns boolean
+language plpgsql immutable set search_path = ''
+as $$
+begin
+  if jsonb_typeof(s) is distinct from 'object' then
+    return false;
+  end if;
+  if s ? 'type' and not (jsonb_typeof(s -> 'type') = 'string'
+      and s ->> 'type' in ('string', 'number', 'integer', 'boolean', 'object', 'array', 'null')) then
+    return false;
+  end if;
+  if s ? 'enum' and jsonb_typeof(s -> 'enum') <> 'array' then
+    return false;
+  end if;
+  if s ? 'minimum' and jsonb_typeof(s -> 'minimum') <> 'number' then
+    return false;
+  end if;
+  if s ? 'maximum' and jsonb_typeof(s -> 'maximum') <> 'number' then
+    return false;
+  end if;
+  if s ? 'items' and not private.schema_ok(s -> 'items') then
+    return false;
+  end if;
+  return true;
+end;
+$$;
+
+-- Whether a setting's value matches its schema (above).
 create function private.value_matches(v jsonb, s jsonb) returns boolean
 language plpgsql immutable set search_path = ''
 as $$
@@ -138,7 +167,8 @@ declare
   v_type constant text := jsonb_typeof(v);
   v_item jsonb;
 begin
-  if jsonb_typeof(s) is distinct from 'object' then
+  -- A SQL NULL never matches (the JSON value null is 'null'::jsonb); nor does a malformed schema.
+  if v is null or not private.schema_ok(s) then
     return false;
   end if;
   if s ? 'type' then
