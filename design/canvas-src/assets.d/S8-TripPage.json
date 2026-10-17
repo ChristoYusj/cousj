@@ -1,0 +1,9 @@
+{
+  "$description": "S8-TripPage: Karim's trip with two booked stops (tools/map-lab, overview, the main route, start and campus markers, Thu 15 Oct 2026); the board draws the stops at probe px 192,228 (Jal el Dib) and 107,311 (near Dekwaneh).",
+  "assets": {
+    "s8-m26": {
+      "id": "7e0985be187cf6b724f9bde487b059c7",
+      "file": "design/drafts/maps/s8-m26.png"
+    }
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "$description": "S3-Messages uses asset:s3-m26-tall, declared once in S3-MapSheet.json.",
+  "assets": {}
+}

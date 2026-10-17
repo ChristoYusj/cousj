@@ -1,0 +1,4 @@
+{
+  "$description": "Emptied Fri 2 Oct 2026 (section 2 review): the board now uses asset:s2-z14, declared once in S2-Map.json, so the same render is not uploaded twice. Amended Sat 10 Oct 2026 (S0-66): the M26 phone now uses asset:s3-m26-tall, declared once in S3-MapSheet.json; s2-z14 stays in S2-Map.json for the other boards.",
+  "assets": {}
+}

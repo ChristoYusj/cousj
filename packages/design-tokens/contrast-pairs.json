@@ -1,0 +1,716 @@
+{
+  "$description": "Every foreground/background pair the UI uses (tokens v1.7.1, which adds no pair (S0-55, Thu 8 Oct 2026); v1.7 (S0-52, Wed 7 Oct 2026) adds the white icon tile pair, 96 pairs; Thu 8 Oct 2026 (S0-54): the use texts of six pairs now say which uses were retired with Converge and the teal tiles (S0-51..S0-53); each pair stays measured because its colours are still in use; v1.6 (S0-45 'pass everywhere', 07 OQ-UI-22 settled, Fri 2 Oct 2026) darkens the POI, transit and street names one step and adds each base label's worst-case pair, so the check proves that every base label passes 4.5:1 on every fill it can sit on: the POI and transit names on building, their lowest opaque fill, the street names on water (the water names on water were a pair already), 95 pairs, none exempt; the translucent wood, grass, residential and park-at-0.7 fills are not pairs (the check measures opaque backgrounds only): their results blended over land are in the use text of the building pairs; v1.5 (S0-45, same day) made the four base-map label pairs ordinary passing pairs on the darker label colours and dropped the four high-contrast duplicates, 91 pairs, none exempt; the section 2 round 2 review (same day) added the cluster count on the campus pin, 92 pairs; v1.4 recomputes the primary pairs on navy, moves the links to ext.link and adds its pairs on white and elevation level2; v1.3 added the teal success pairs, the live car's glass and the high-contrast base-map labels), with its minimum WCAG 2.x contrast ratio: 4.5 for text, 3.0 for icons, graphics and large text (>= 24 px, or >= 18.7 px bold), 'decorative' = no minimum and never carries meaning. 'documented' is the ratio printed in 07 §3.2.5 (locked from the v1.1 computation on Thu 1 Oct 2026; the map rows recomputed on map style D for v1.2 on Fri 2 Oct 2026; the v1.4 role rows recomputed on Fri 2 Oct 2026; 07 §3.2.5's first table reprinted from this file on Thu 8 Oct 2026, S0-55; 07 §3.2.5 defers to this file). The check fails if a pair is below its minimum, and lists any documented figure off by more than 0.02 as a figure to correct. 'exempt': 'base-map' (v1.2, the only exemption; since v1.5 no pair carries it, and the check keeps the rule only so that a future exemption has to be argued and flagged here) is allowed only on a base-map label pair, a map.base.*Label over a map.base.* colour: the base style's own street, water and POI names, which never carry app information. Such a pair keeps its numeric minimum; below it the check reports 'base-map' instead of failing and lists it at the end; the flag on any other pair fails the check. Our route lines are measured against their white casing where the casing, not the base map, is their neighbour (S0-42); base-map fills are measured as opaque, the darkest case. Token paths are relative to color.*",
+  "pairs": [
+    {
+      "fg": "sys.light.onPrimary",
+      "bg": "sys.light.primary",
+      "min": 4.5,
+      "documented": 12.84,
+      "use": "v1.4: the primary (filled) button, navy, one per screen (S0-41; teal until v1.3)"
+    },
+    {
+      "fg": "sys.light.primary",
+      "bg": "sys.light.surface",
+      "min": 4.5,
+      "documented": 12.84,
+      "use": "v1.4: navy on white: the outlined button's label, selected labels; selected controls and the focus ring (they need 3)"
+    },
+    {
+      "fg": "ext.link",
+      "bg": "sys.light.surface",
+      "min": 4.5,
+      "documented": 12.84,
+      "use": "v1.4: text buttons and links on white (cards, sheets, a white action bar); v1.10 (S0-76): navy, was teal ink (5.20 / 4.86 / 4.85 / 4.66)"
+    },
+    {
+      "fg": "ext.link",
+      "bg": "sys.light.background",
+      "min": 4.5,
+      "documented": 11.99,
+      "use": "v1.4: text buttons and links on the page background (was primary); v1.10 (S0-76): navy, was teal ink (5.20 / 4.86 / 4.85 / 4.66)"
+    },
+    {
+      "fg": "ext.link",
+      "bg": "sys.light.elevation.level1",
+      "min": 4.5,
+      "documented": 11.98,
+      "use": "v1.4: text buttons and links on elevation level1 (elevated cards, the MD3 bottom sheet; was primary); v1.10 (S0-76): navy, was teal ink (5.20 / 4.86 / 4.85 / 4.66)"
+    },
+    {
+      "fg": "ext.link",
+      "bg": "sys.light.elevation.level2",
+      "min": 4.5,
+      "documented": 11.5,
+      "use": "v1.4: text buttons on elevation level2 (the action bar, menus, the app bar under scroll), the darkest surface ext.link is allowed on; v1.10 (S0-76): navy, was teal ink (5.20 / 4.86 / 4.85 / 4.66)"
+    },
+    {
+      "fg": "sys.light.onPrimaryContainer",
+      "bg": "sys.light.primaryContainer",
+      "min": 4.5,
+      "documented": 12.47,
+      "use": "v1.4: text on the navy tint (avatar initials, count badges, in-progress chips; was the teal container)"
+    },
+    {
+      "fg": "sys.light.primary",
+      "bg": "sys.light.primaryContainer",
+      "min": 3,
+      "documented": 9.93,
+      "use": "v1.4: navy icons on the navy tint (in-progress chips)"
+    },
+    {
+      "fg": "ext.success",
+      "bg": "ext.tealWash",
+      "min": 4.5,
+      "documented": 4.82,
+      "use": "Teal ink icons and labels on the teal wash: the seats-left chip (v1.4: ext.success, was primary). Icon tiles left this pair in v1.7 (S0-52: white tiles, ext.onIconTile on ext.iconTile)"
+    },
+    {
+      "fg": "sys.light.onSecondary",
+      "bg": "sys.light.secondary",
+      "min": 4.5,
+      "documented": 12.84,
+      "use": "Text on navy fills"
+    },
+    {
+      "fg": "sys.light.secondary",
+      "bg": "sys.light.surface",
+      "min": 4.5,
+      "documented": 12.84,
+      "use": "Navy headlines and titles on white"
+    },
+    {
+      "fg": "sys.light.secondary",
+      "bg": "sys.light.background",
+      "min": 4.5,
+      "documented": 11.99,
+      "use": "Navy headlines on the page"
+    },
+    {
+      "fg": "sys.light.onSecondaryContainer",
+      "bg": "sys.light.secondaryContainer",
+      "min": 4.5,
+      "documented": 12.47,
+      "use": "v1.4: the tonal family on the navy tint: tonal buttons, the selected segment, the Android navigation-bar indicator, info banners (role badges retired, S0-19)"
+    },
+    {
+      "fg": "sys.light.secondary",
+      "bg": "sys.light.secondaryContainer",
+      "min": 4.5,
+      "documented": 9.93,
+      "use": "Navy icons on the navy container"
+    },
+    {
+      "fg": "sys.light.onTertiary",
+      "bg": "sys.light.tertiary",
+      "min": 4.5,
+      "documented": 6.48,
+      "use": "Text on green fills"
+    },
+    {
+      "fg": "sys.light.tertiary",
+      "bg": "sys.light.surface",
+      "min": 4.5,
+      "documented": 6.48,
+      "use": "Eco-green text and icons (Impact USJ, X3; v1.3: no longer the success role)"
+    },
+    {
+      "fg": "sys.light.tertiary",
+      "bg": "sys.light.tertiaryContainer",
+      "min": 4.5,
+      "documented": 5.11,
+      "use": "Icons on eco-green containers (X3)"
+    },
+    {
+      "fg": "sys.light.onTertiaryContainer",
+      "bg": "sys.light.tertiaryContainer",
+      "min": 4.5,
+      "documented": 13.52,
+      "use": "Text on eco-green containers (X3)"
+    },
+    {
+      "fg": "ext.onSuccess",
+      "bg": "ext.success",
+      "min": 4.5,
+      "documented": 5.2,
+      "use": "v1.3: text on a teal success fill"
+    },
+    {
+      "fg": "ext.success",
+      "bg": "sys.light.surface",
+      "min": 4.5,
+      "documented": 5.2,
+      "use": "v1.3: good-news text and icons on white (S0-41: teal for good news)"
+    },
+    {
+      "fg": "ext.onSuccessContainer",
+      "bg": "ext.successContainer",
+      "min": 4.5,
+      "documented": 13.99,
+      "use": "v1.3: good-news chip text (Confirmed, Accepted, Arrived, Paid)"
+    },
+    {
+      "fg": "ext.success",
+      "bg": "ext.successContainer",
+      "min": 3,
+      "documented": 4.25,
+      "use": "v1.3: the icon on a good-news chip (never text)"
+    },
+    {
+      "fg": "sys.light.onError",
+      "bg": "sys.light.error",
+      "min": 4.5,
+      "documented": 6.46,
+      "use": "Destructive buttons; since v1.9 (S0-62, Fri 9 Oct 2026) also the red count badges' numbers (tab bar and Home's bell)"
+    },
+    {
+      "fg": "sys.light.error",
+      "bg": "sys.light.surface",
+      "min": 4.5,
+      "documented": 6.46,
+      "use": "Error text, the Emergency outline button"
+    },
+    {
+      "fg": "sys.light.onErrorContainer",
+      "bg": "sys.light.errorContainer",
+      "min": 4.5,
+      "documented": 13.26,
+      "use": "Cancelled-by-driver chip, emergency banner"
+    },
+    {
+      "fg": "sys.light.onSurface",
+      "bg": "sys.light.surface",
+      "min": 4.5,
+      "documented": 17.14,
+      "use": "Body text on white"
+    },
+    {
+      "fg": "sys.light.onSurface",
+      "bg": "sys.light.background",
+      "min": 4.5,
+      "documented": 16.01,
+      "use": "Body text on the page"
+    },
+    {
+      "fg": "sys.light.onSurfaceVariant",
+      "bg": "sys.light.surface",
+      "min": 4.5,
+      "documented": 9.34,
+      "use": "Secondary text on white"
+    },
+    {
+      "fg": "sys.light.onSurfaceVariant",
+      "bg": "sys.light.background",
+      "min": 4.5,
+      "documented": 8.72,
+      "use": "Secondary text on the page"
+    },
+    {
+      "fg": "sys.light.onSurfaceVariant",
+      "bg": "sys.light.surfaceVariant",
+      "min": 4.5,
+      "documented": 7.22,
+      "use": "Pending and neutral chips"
+    },
+    {
+      "fg": "sys.light.onSurface",
+      "bg": "sys.light.surfaceVariant",
+      "min": 4.5,
+      "documented": 13.26,
+      "use": "Their chat bubbles"
+    },
+    {
+      "fg": "sys.light.onSurface",
+      "bg": "sys.light.elevation.level5",
+      "min": 4.5,
+      "documented": 13.77,
+      "use": "Text on the highest tint"
+    },
+    {
+      "fg": "sys.light.onSurfaceVariant",
+      "bg": "sys.light.elevation.level5",
+      "min": 4.5,
+      "documented": 7.5,
+      "use": "Secondary text on the highest tint"
+    },
+    {
+      "fg": "sys.light.inverseOnSurface",
+      "bg": "sys.light.inverseSurface",
+      "min": 4.5,
+      "documented": 11.62,
+      "use": "Snackbar, offline banner, env ribbon"
+    },
+    {
+      "fg": "sys.light.inversePrimary",
+      "bg": "sys.light.inverseSurface",
+      "min": 4.5,
+      "documented": 7.68,
+      "use": "Snackbar action (v1.4: the light navy #BCC2FF; teal light was 7.48)"
+    },
+    {
+      "fg": "ext.onBrand",
+      "bg": "ext.brand",
+      "min": 4.5,
+      "documented": 12.84,
+      "use": "White text on the navy hero"
+    },
+    {
+      "fg": "ext.brandAccent",
+      "bg": "ext.brand",
+      "min": 4.5,
+      "documented": 7.11,
+      "use": "Sky accent text on navy: highlights only (the sky \"Co\" of the wordmark is retired, S0-51/S0-53)"
+    },
+    {
+      "fg": "sys.light.inversePrimary",
+      "bg": "ext.brand",
+      "min": 4.5,
+      "documented": 7.52,
+      "use": "v1.4: light navy text or actions on navy surfaces (light teal was 7.33)"
+    },
+    {
+      "fg": "ext.onSky",
+      "bg": "ext.sky",
+      "min": 4.5,
+      "documented": 7.11,
+      "use": "Navy text on the sky hero"
+    },
+    {
+      "fg": "ext.onSkyContainer",
+      "bg": "ext.skyContainer",
+      "min": 4.5,
+      "documented": 11.36,
+      "use": "Navy text on light sky highlights"
+    },
+    {
+      "fg": "ext.tealBright",
+      "bg": "sys.light.surface",
+      "min": 3,
+      "documented": 3.12,
+      "use": "Progress and the live dot: graphics only (the logo route went with Converge, S0-51)"
+    },
+    {
+      "fg": "ext.tealBright",
+      "bg": "ext.brand",
+      "min": 3,
+      "documented": 4.12,
+      "use": "Bright teal graphics on navy: none since the Converge logo was retired (S0-51); kept so the pair stays measured"
+    },
+    {
+      "fg": "ext.onBrand",
+      "bg": "ext.tealBright",
+      "min": "decorative",
+      "documented": 3.12,
+      "use": "White on bright teal fails text (3.11): never text; it drew the retired logo's nodes (S0-51)"
+    },
+    {
+      "fg": "ext.leaf",
+      "bg": "sys.light.surface",
+      "min": "decorative",
+      "documented": 2.97,
+      "use": "No use in the app since S0-59 (was illustration only); kept until a decision"
+    },
+    {
+      "fg": "ext.warning",
+      "bg": "sys.light.surface",
+      "min": 4.5,
+      "documented": 6.85,
+      "use": "Warning text and icons"
+    },
+    {
+      "fg": "ext.onWarningContainer",
+      "bg": "ext.warningContainer",
+      "min": 4.5,
+      "documented": 13.31,
+      "use": "Promise at risk, late cancel, absent"
+    },
+    {
+      "fg": "ext.onInfoContainer",
+      "bg": "ext.infoContainer",
+      "min": 4.5,
+      "documented": 12.47,
+      "use": "A trip's state strip on the map screens (S0-67), the trip-edited banner"
+    },
+    {
+      "fg": "ext.warning",
+      "bg": "ext.warningContainer",
+      "min": 3,
+      "documented": 5.3,
+      "use": "Warning icon on warning banners"
+    },
+    {
+      "fg": "ext.onTestMode",
+      "bg": "ext.testMode",
+      "min": 4.5,
+      "documented": 12.32,
+      "use": "TEST MODE banner (X6)"
+    },
+    {
+      "fg": "ext.testModeBorder",
+      "bg": "ext.testMode",
+      "min": 3,
+      "documented": 5.16,
+      "use": "TEST MODE banner border"
+    },
+    {
+      "fg": "ext.testModeBorder",
+      "bg": "sys.light.surface",
+      "min": 3,
+      "documented": 7.16,
+      "use": "TEST MODE banner edge on the page"
+    },
+    {
+      "fg": "sys.light.outline",
+      "bg": "sys.light.surface",
+      "min": 3,
+      "documented": 4.49,
+      "use": "Text-field border (WCAG 1.4.11)"
+    },
+    {
+      "fg": "sys.light.outline",
+      "bg": "sys.light.background",
+      "min": 3,
+      "documented": 4.2,
+      "use": "Text-field border on the page"
+    },
+    {
+      "fg": "map.route",
+      "bg": "map.base.background",
+      "min": 3,
+      "documented": 11.57,
+      "use": "Route on the basemap"
+    },
+    {
+      "fg": "map.route",
+      "bg": "map.base.road",
+      "min": 3,
+      "documented": 12.84,
+      "use": "Route over a road"
+    },
+    {
+      "fg": "map.route",
+      "bg": "map.base.water",
+      "min": 3,
+      "documented": 8,
+      "use": "Route over water"
+    },
+    {
+      "fg": "map.pinMine",
+      "bg": "map.base.background",
+      "min": 3,
+      "documented": 4.69,
+      "use": "My pickup pin (teal)"
+    },
+    {
+      "fg": "map.pinMine",
+      "bg": "map.base.water",
+      "min": 3,
+      "documented": 3.24,
+      "use": "My pickup pin over water"
+    },
+    {
+      "fg": "map.pinOther",
+      "bg": "map.base.background",
+      "min": 3,
+      "documented": 5.87,
+      "use": "Other passengers' request pins"
+    },
+    {
+      "fg": "map.pinOther",
+      "bg": "map.base.water",
+      "min": 3,
+      "documented": 4.05,
+      "use": "Request pins over water"
+    },
+    {
+      "fg": "map.routeDetourPreview",
+      "bg": "map.base.background",
+      "min": 3,
+      "documented": 4.69,
+      "use": "Dashed detour preview"
+    },
+    {
+      "fg": "map.routePassed",
+      "bg": "map.base.background",
+      "min": 3,
+      "documented": 3.51,
+      "use": "Driven part of the route (X2)"
+    },
+    {
+      "fg": "map.routePassed",
+      "bg": "map.base.road",
+      "min": 3,
+      "documented": 3.9,
+      "use": "Driven part over a road (X2)"
+    },
+    {
+      "fg": "map.myLocation",
+      "bg": "map.base.background",
+      "min": 3,
+      "documented": 5.76,
+      "use": "My position puck"
+    },
+    {
+      "fg": "map.base.streetLabel",
+      "bg": "map.base.background",
+      "min": 4.5,
+      "documented": 6.54,
+      "use": "Street names on land; v1.6 (S0-45 'pass everywhere'): #525761 (was #565C66, 6.07)"
+    },
+    {
+      "fg": "ref.usj.taupe",
+      "bg": "ref.neutral.100",
+      "min": "decorative",
+      "documented": 2.97,
+      "use": "Taupe on white: decoration only"
+    },
+    {
+      "fg": "ref.usj.taupe",
+      "bg": "ext.brand",
+      "min": 3,
+      "documented": 4.32,
+      "use": "Taupe lines on navy: the logo's taupe road on the dark tile and lockups (S0-51)"
+    },
+    {
+      "fg": "sys.light.outlineVariant",
+      "bg": "sys.light.surface",
+      "min": "decorative",
+      "documented": 1.36,
+      "use": "Dividers and card hairlines only"
+    },
+    {
+      "fg": "sys.light.onSurfaceDisabled",
+      "bg": "sys.light.surface",
+      "min": "decorative",
+      "documented": 2.36,
+      "use": "Disabled content (exempt, WCAG 1.4.3)"
+    },
+    {
+      "fg": "map.route",
+      "bg": "map.base.roadMajor",
+      "min": 3,
+      "documented": 10.57,
+      "use": "Route over an arterial (style D)"
+    },
+    {
+      "fg": "map.route",
+      "bg": "map.base.park",
+      "min": 3,
+      "documented": 10.49,
+      "use": "Route over a park (style D)"
+    },
+    {
+      "fg": "map.pinMine",
+      "bg": "map.base.roadMajor",
+      "min": 3,
+      "documented": 4.29,
+      "use": "My pickup pin over an arterial"
+    },
+    {
+      "fg": "map.pinMine",
+      "bg": "map.base.park",
+      "min": 3,
+      "documented": 4.25,
+      "use": "My pickup pin over a park"
+    },
+    {
+      "fg": "map.myLocation",
+      "bg": "map.base.water",
+      "min": 3,
+      "documented": 3.98,
+      "use": "My position puck over water"
+    },
+    {
+      "fg": "map.routePassed",
+      "bg": "map.base.park",
+      "min": 3,
+      "documented": 3.19,
+      "use": "Driven part over a park (X2)"
+    },
+    {
+      "fg": "map.routeAlt",
+      "bg": "map.routeCasing",
+      "min": 3,
+      "documented": 3.25,
+      "use": "Alternative routes on Search results, against their own white casing, which is always drawn (on bare land the grey would be 2.93: never draw it without the casing)"
+    },
+    {
+      "fg": "map.liveCarBody",
+      "bg": "map.base.background",
+      "min": 3,
+      "documented": 11.57,
+      "use": "Live car (X2, S0-43) on land"
+    },
+    {
+      "fg": "map.liveCarBody",
+      "bg": "map.base.road",
+      "min": 3,
+      "documented": 12.84,
+      "use": "Live car on a street"
+    },
+    {
+      "fg": "map.liveCarBody",
+      "bg": "map.base.roadMajor",
+      "min": 3,
+      "documented": 10.57,
+      "use": "Live car on an arterial"
+    },
+    {
+      "fg": "map.liveCarBody",
+      "bg": "map.base.water",
+      "min": 3,
+      "documented": 8,
+      "use": "Live car over water (bridges, the coast road)"
+    },
+    {
+      "fg": "map.liveCarRoof",
+      "bg": "map.liveCarBody",
+      "min": 3,
+      "documented": 12.84,
+      "use": "Live car's white roof on the navy body"
+    },
+    {
+      "fg": "map.liveCarGlass",
+      "bg": "map.liveCarBody",
+      "min": 3,
+      "documented": 10,
+      "use": "v1.3: the live car's light glass (windscreen, rear window) on the navy body"
+    },
+    {
+      "fg": "map.label",
+      "bg": "map.chip",
+      "min": 4.5,
+      "documented": 12.84,
+      "use": "The chip-text pair: navy text on the white chip and the stop numbers. v1.5 (S0-46): every chip image of ours, drawn in Roboto (Android) or SF Pro (iOS): the time chips ('You ≈ 07:41', '≈ 07:47', 'CST by 07:55'), the request time chip '07:40', the live chip 'Karim H. · 3 min', the campus name chips ('CSM Medical Sciences') and the cluster chips ('3 campuses · CSM, CSH, CIS', S0-47)"
+    },
+    {
+      "fg": "map.labelAlt",
+      "bg": "map.chip",
+      "min": 4.5,
+      "documented": 7.72,
+      "use": "Alternatives' chip text on Search results"
+    },
+    {
+      "fg": "map.pinMine",
+      "bg": "map.chip",
+      "min": 4.5,
+      "documented": 5.2,
+      "use": "The teal '1' of my pickup in its white ring"
+    },
+    {
+      "fg": "map.base.streetLabel",
+      "bg": "map.base.roadMajor",
+      "min": 4.5,
+      "documented": 5.97,
+      "use": "Street names along an arterial (v1.6: #525761, was 5.55 with #565C66)"
+    },
+    {
+      "fg": "map.base.placeLabel",
+      "bg": "map.base.background",
+      "min": 4.5,
+      "documented": 11.39,
+      "use": "Neighbourhood and area names on land"
+    },
+    {
+      "fg": "map.base.placeLabelMajor",
+      "bg": "map.base.background",
+      "min": 4.5,
+      "documented": 18.93,
+      "use": "Town and city names on land"
+    },
+    {
+      "fg": "map.base.waterLabel",
+      "bg": "map.base.background",
+      "min": 4.5,
+      "documented": 6.56,
+      "use": "v1.5 (S0-45): river names beside their line on land, #3D5975 (was #5A84AE, 3.54, exempt)"
+    },
+    {
+      "fg": "map.base.waterLabel",
+      "bg": "map.base.water",
+      "min": 4.5,
+      "documented": 4.53,
+      "use": "v1.5 (S0-45): sea and lake names on water (was 2.45, exempt). v1.6: unchanged, and the water names' worst-case pair: water is their lowest fill (5.68 on wood, the lowest land fill)"
+    },
+    {
+      "fg": "map.base.poiLabel",
+      "bg": "map.base.background",
+      "min": 4.5,
+      "documented": 5.27,
+      "use": "POI names on land; v1.6 (S0-45 'pass everywhere'): #61656D (v1.5 #6B6F78, 4.54; until v1.4 #8E929A, faded on purpose to 2.81, exempt); the POI icons stay at icon-opacity 0.55"
+    },
+    {
+      "fg": "map.base.poiTransitLabel",
+      "bg": "map.base.background",
+      "min": 4.5,
+      "documented": 5.26,
+      "use": "Transit stop names on land; v1.6 (S0-45 'pass everywhere'): #52677E (v1.5 #5A718A, 4.55; until v1.4 #5E7690, 4.23, exempt)"
+    },
+    {
+      "fg": "map.base.poiLabel",
+      "bg": "map.base.building",
+      "min": 4.5,
+      "documented": 4.66,
+      "use": "v1.6 (S0-45 'pass everywhere', 07 OQ-UI-22 settled): the POI names' worst-case pair, on building #E8E5E0, their lowest opaque fill (v1.5's #6B6F78 read 4.01 here). Not pairs, because the check measures opaque backgrounds only: the translucent fills blended over land #F4F3F0, measured with the same WCAG formula on Fri 2 Oct 2026: wood rgba(205,229,196,0.75) 4.56, the lowest single fill; grass rgba(214,234,205,0.8) 4.73; the park #DDEDD6 at its fill-opacity 0.7 4.92; residential rgba(236,233,228,0.6) 5.00. The white halo is not counted. Two rare spots stay as measured, recorded exceptions, not covered (S0-48): over water (a marina or pier POI whose name falls on the sea, rare) 3.64, and woods drawn over a park 4.45; both read above 5:1 against the white halo"
+    },
+    {
+      "fg": "map.base.poiTransitLabel",
+      "bg": "map.base.building",
+      "min": 4.5,
+      "documented": 4.64,
+      "use": "v1.6 (S0-45 'pass everywhere', 07 OQ-UI-22 settled): the transit names' worst-case pair, on building #E8E5E0, their lowest opaque fill (v1.5's #5A718A read 4.01 here). Blended over land, measured the same way (not pairs): wood 4.55, the lowest single fill; grass 4.71; the park at 0.7 4.91; residential 4.99. The halo is not counted. Two rare spots stay as measured, recorded exceptions, not covered (S0-48): over water (a ferry or pier stop whose name falls on the sea) 3.63, and woods drawn over a park 4.44; both read above 5:1 against the white halo"
+    },
+    {
+      "fg": "map.base.streetLabel",
+      "bg": "map.base.water",
+      "min": 4.5,
+      "documented": 4.52,
+      "use": "v1.6 (S0-45 'pass everywhere', 07 OQ-UI-22 settled): the street names' worst-case pair, on water (bridges, piers; #525761, v1.5's #565C66 read 4.19 here); on land fills they read 5.66 (wood, blended over land) and more. The halo is not counted"
+    },
+    {
+      "fg": "ext.onBrand",
+      "bg": "map.pinCampus",
+      "min": 4.5,
+      "documented": 12.84,
+      "use": "Section 2 round 2 review (Fri 2 Oct 2026, S0-47): the white cluster count ('3', Bold 15 in the phone's font) on the navy campus cluster pin; text, and bold 15 is under the 18.7 px large-text bound, so 4.5"
+    },
+    {
+      "fg": "ext.onIconTile",
+      "bg": "ext.iconTile",
+      "min": 3,
+      "documented": 12.84,
+      "use": "v1.7 (S0-52): the navy icon on the white icon tile (quick actions, list leads, the Icons board)"
+    }
+  ],
+  "derived": [
+    {
+      "token": "sys.light.elevation.level1",
+      "over": "sys.light.surface",
+      "tint": "ext.brand",
+      "alpha": 0.04
+    },
+    {
+      "token": "sys.light.elevation.level2",
+      "over": "sys.light.surface",
+      "tint": "ext.brand",
+      "alpha": 0.06
+    },
+    {
+      "token": "sys.light.elevation.level3",
+      "over": "sys.light.surface",
+      "tint": "ext.brand",
+      "alpha": 0.09
+    },
+    {
+      "token": "sys.light.elevation.level4",
+      "over": "sys.light.surface",
+      "tint": "ext.brand",
+      "alpha": 0.1
+    },
+    {
+      "token": "sys.light.elevation.level5",
+      "over": "sys.light.surface",
+      "tint": "ext.brand",
+      "alpha": 0.12
+    }
+  ]
+}

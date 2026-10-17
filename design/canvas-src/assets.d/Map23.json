@@ -1,0 +1,12 @@
+{
+  "assets": {
+    "map2-half": {
+      "id": "065e9b6b0149c92d4d3f9ab351e131d8",
+      "file": "design/drafts/maps/map2-half.png"
+    },
+    "map3-block": {
+      "id": "dff43e349fe7cc76e9f070637d06ba8f",
+      "file": "design/drafts/maps/map3-block.png"
+    }
+  }
+}

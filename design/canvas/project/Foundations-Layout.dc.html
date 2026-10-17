@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CoUSJ foundations: spacing, shape, elevation, motion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#007A74;text-decoration:none}a:hover{color:#005C57}
+</style>
+</helmet>
+<div style="width: 1280px; height: 2686px; box-sizing: border-box; padding: 56px; display: flex; flex-direction: column; gap: 32px; background: #F6F7FB; font-family: Inter, system-ui, sans-serif; color: #1B1B21; font-variant-numeric: tabular-nums">
+
+<header style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #232C69">Section 2 of 13 · Foundations</p>
+<h1 style="margin: 0; font-size: 44px; line-height: 50px; font-weight: 800; letter-spacing: -1.2px; color: #232C69">Space, shape, depth, motion</h1>
+<p style="margin: 0; max-width: 640px; font-size: 17px; line-height: 26px; color: #46464F">The 4 dp grid, radii, shadows, marker sizes and timings of tokens v1.9.</p>
+</div>
+<span style="display: flex; align-items: center; gap: 8px; flex-shrink: 0; height: 36px; padding: 0 16px 0 12px; border-radius: 999px; background: #FFFFFF; color: #232C69; font-size: 14px; font-weight: 600; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.08)"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M17,19H7V5H17M17,1H7C5.89,1 5,1.89 5,3V21A2,2 0 0,0 7,23H17A2,2 0 0,0 19,21V3C19,1.89 18.1,1 17,1Z" fill="#007A74"></path></svg>360 × 800 and 393 × 852 · stress cases: 320 dp, 200 % text (07 §3.4)</span>
+</header>
+
+<section style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 30px; font-weight: 800; color: #232C69"><span style="width: 44px; height: 44px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M1.39,18.36L3.16,16.6L4.58,18L5.64,16.95L4.22,15.54L5.64,14.12L8.11,16.6L9.17,15.54L6.7,13.06L8.11,11.65L9.53,13.06L10.59,12L9.17,10.59L10.59,9.17L13.06,11.65L14.12,10.59L11.65,8.11L13.06,6.7L14.47,8.11L15.54,7.05L14.12,5.64L15.54,4.22L18,6.7L19.07,5.64L16.6,3.16L18.36,1.39L22.61,5.64L5.64,22.61L1.39,18.36Z" fill="#232C69"></path></svg></span>Spacing: a 4 dp grid</h2>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 14px; padding: 28px; border-radius: 24px; background: #FFFFFF; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 16px"><span style="width: 76px; font-size: 14px; font-weight: 600">space.1</span><span style="width: 4px; height: 18px; border-radius: 2px; background: #00A39E"></span><span style="font-size: 14px; color: #46464F">4 · icon to label</span></div>
+<div style="display: flex; align-items: center; gap: 16px"><span style="width: 76px; font-size: 14px; font-weight: 600">space.2</span><span style="width: 8px; height: 18px; border-radius: 2px; background: #00A39E"></span><span style="font-size: 14px; color: #46464F">8 · chip gaps</span></div>
+<div style="display: flex; align-items: center; gap: 16px"><span style="width: 76px; font-size: 14px; font-weight: 600">space.3</span><span style="width: 12px; height: 18px; border-radius: 2px; background: #00A39E"></span><span style="font-size: 14px; color: #46464F">12 · between cards</span></div>
+<div style="display: flex; align-items: center; gap: 16px"><span style="width: 76px; font-size: 14px; font-weight: 600">space.4</span><span style="width: 16px; height: 18px; border-radius: 2px; background: #00A39E"></span><span style="font-size: 14px; color: #46464F">16 · screen gutter, card padding</span></div>
+<div style="display: flex; align-items: center; gap: 16px"><span style="width: 76px; font-size: 14px; font-weight: 600">space.5</span><span style="width: 20px; height: 18px; border-radius: 2px; background: #00A39E"></span><span style="font-size: 14px; color: #46464F">20</span></div>
+<div style="display: flex; align-items: center; gap: 16px"><span style="width: 76px; font-size: 14px; font-weight: 600">space.6</span><span style="width: 24px; height: 18px; border-radius: 2px; background: #00A39E"></span><span style="font-size: 14px; color: #46464F">24 · between sections</span></div>
+<div style="display: flex; align-items: center; gap: 16px"><span style="width: 76px; font-size: 14px; font-weight: 600">space.7</span><span style="width: 32px; height: 18px; border-radius: 2px; background: #00A39E"></span><span style="font-size: 14px; color: #46464F">32</span></div>
+<div style="display: flex; align-items: center; gap: 16px"><span style="width: 76px; font-size: 14px; font-weight: 600">space.8</span><span style="width: 40px; height: 18px; border-radius: 2px; background: #00A39E"></span><span style="font-size: 14px; color: #46464F">40</span></div>
+<div style="display: flex; align-items: center; gap: 16px"><span style="width: 76px; font-size: 14px; font-weight: 600">space.9</span><span style="width: 48px; height: 18px; border-radius: 2px; background: #232C69"></span><span style="font-size: 14px; color: #46464F">48 · the touch target</span></div>
+<div style="display: flex; align-items: center; gap: 16px"><span style="width: 76px; font-size: 14px; font-weight: 600">space.10</span><span style="width: 64px; height: 18px; border-radius: 2px; background: #00A39E"></span><span style="font-size: 14px; color: #46464F">64</span></div>
+</div>
+<p style="margin: 0; font-size: 14px; line-height: 21px; color: #46464F">List rows 56 / 72 dp. Tab bar: each platform draws its own <span style="white-space: nowrap">(S0-22):</span> Android's Material navigation bar, 80 dp, edge to edge over the 24 dp gesture area, and the iPhone's floating Liquid Glass bar <span style="white-space: nowrap">(S0-62;</span> this board said 72 dp before). Content at most 600 dp wide on tablets and in landscape. Amended Sat 10 Oct 2026 <span style="white-space: nowrap">(S0-66):</span> on the map screens the bottom bar is 104 dp on Android, the 24 dp gesture area included, and 102 pt on the iPhone; the sheet's peek fits its content (152 for a passenger's trip to the campus), half reaches mid-screen, full stops under the back button (Android 120, iPhone 150).</p>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 30px; font-weight: 800; color: #232C69"><span style="width: 44px; height: 44px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M11,13.5V21.5H3V13.5H11M9,15.5H5V19.5H9V15.5M12,2L17.5,11H6.5L12,2M12,5.86L10.08,9H13.92L12,5.86M17.5,13C20,13 22,15 22,17.5C22,20 20,22 17.5,22C15,22 13,20 13,17.5C13,15 15,13 17.5,13M17.5,15A2.5,2.5 0 0,0 15,17.5A2.5,2.5 0 0,0 17.5,20A2.5,2.5 0 0,0 20,17.5A2.5,2.5 0 0,0 17.5,15Z" fill="#232C69"></path></svg></span>Shape: soft and friendly</h2>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 14px; padding: 28px; border-radius: 24px; background: #FFFFFF; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 8px"><div style="height: 64px; border-radius: 0; background: #DFE0FF"></div><figcaption style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">none · 0</b> map, full-bleed images</figcaption></figure>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 8px"><div style="height: 64px; border-radius: 4px; background: #DFE0FF"></div><figcaption style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">xs · 4</b> the TEST tag</figcaption></figure>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 8px"><div style="height: 64px; border-radius: 8px; background: #DFE0FF"></div><figcaption style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">sm · 8</b> chat quick replies</figcaption></figure>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 8px"><div style="height: 64px; border-radius: 16px; background: #DFE0FF"></div><figcaption style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">md · 16</b> cards, banners, fields</figcaption></figure>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 8px"><div style="height: 64px; border-radius: 20px 20px 4px 20px; background: #DFE0FF"></div><figcaption style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">lg · 20</b> chat bubbles, 4 dp tail</figcaption></figure>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 8px"><div style="height: 64px; border-radius: 28px 28px 0 0; background: #DFE0FF"></div><figcaption style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">xl · 28</b> sheets, dialogs</figcaption></figure>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 8px"><div style="height: 40px; margin: 12px 0; border-radius: 999px; background: #232C69"></div><figcaption style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">full</b> buttons, chips, badges and status chips, map time chips, map controls, avatars</figcaption></figure>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 8px"><div style="height: 64px; display: flex; align-items: center"><span style="width: 48px; height: 48px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M18.9 6C18.7 5.4 18.1 5 17.5 5H6.5C5.8 5 5.3 5.4 5.1 6L3 12V20C3 20.5 3.5 21 4 21H5C5.6 21 6 20.5 6 20V19H18V20C18 20.5 18.5 21 19 21H20C20.5 21 21 20.5 21 20V12L18.9 6M6.8 7H17.1L18.2 10H5.8L6.8 7M19 17H5V12H19V17M7.5 13C8.3 13 9 13.7 9 14.5S8.3 16 7.5 16 6 15.3 6 14.5 6.7 13 7.5 13M16.5 13C17.3 13 18 13.7 18 14.5S17.3 16 16.5 16C15.7 16 15 15.3 15 14.5S15.7 13 16.5 13Z" fill="#232C69"></path></svg></span></div><figcaption style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">icon tile · 48</b> (44 in rows) · radius.tile 14 · white, elevation.tile, navy glyph <span style="white-space: nowrap">(S0-52,</span> <span style="white-space: nowrap">S0-55)</span></figcaption></figure>
+</div>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 30px; font-weight: 800; color: #232C69"><span style="width: 44px; height: 44px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M12,18.54L19.37,12.8L21,14.07L12,21.07L3,14.07L4.62,12.81L12,18.54M12,16L3,9L12,2L21,9L12,16M12,4.53L6.26,9L12,13.47L17.74,9L12,4.53Z" fill="#232C69"></path></svg></span>Depth: white cards on a soft page, navy-tinted shadows</h2>
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 28px; border-radius: 24px; background: #FFFFFF; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 28px; padding: 28px; border-radius: 20px; background: #F6F7FB">
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px"><div style="height: 96px; border-radius: 16px; background: #F6F7FB; border: 1px dashed #DCDCE6; box-sizing: border-box"></div><figcaption style="font-size: 14px; line-height: 20px"><b style="font-weight: 600">Level 0</b><br><span style="color: #46464F">the page, list rows, the map</span></figcaption></figure>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px"><div style="height: 96px; border-radius: 16px; background: #FFFFFF; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.08)"></div><figcaption style="font-size: 14px; line-height: 20px"><b style="font-weight: 600">Level 1</b><br><span style="color: #46464F">cards, the trip sheet</span></figcaption></figure>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px"><div style="height: 96px; border-radius: 16px; background: #FFFFFF; box-shadow: 0px 4px 14px 0px rgba(17,26,85,0.12)"></div><figcaption style="font-size: 14px; line-height: 20px"><b style="font-weight: 600">Level 2</b><br><span style="color: #46464F">action bar, map buttons</span></figcaption></figure>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px"><div style="height: 96px; border-radius: 16px; background: #FFFFFF; box-shadow: 0px 8px 24px 0px rgba(17,26,85,0.18)"></div><figcaption style="font-size: 14px; line-height: 20px"><b style="font-weight: 600">Level 3</b><br><span style="color: #46464F">dialogs, the floating pin, snackbars</span></figcaption></figure>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px"><div style="height: 96px; border-radius: 16px; background: #FFFFFF; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><span style="width: 48px; height: 48px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M18.9 6C18.7 5.4 18.1 5 17.5 5H6.5C5.8 5 5.3 5.4 5.1 6L3 12V20C3 20.5 3.5 21 4 21H5C5.6 21 6 20.5 6 20V19H18V20C18 20.5 18.5 21 19 21H20C20.5 21 21 20.5 21 20V12L18.9 6M6.8 7H17.1L18.2 10H5.8L6.8 7M19 17H5V12H19V17M7.5 13C8.3 13 9 13.7 9 14.5S8.3 16 7.5 16 6 15.3 6 14.5 6.7 13 7.5 13M16.5 13C17.3 13 18 13.7 18 14.5S17.3 16 16.5 16C15.7 16 15 15.3 15 14.5S15.7 13 16.5 13Z" fill="#232C69"></path></svg></span></div><figcaption style="font-size: 14px; line-height: 20px"><b style="font-weight: 600">Tile</b><br><span style="color: #46464F">icon tiles on cards (v1.7, S0-52)</span></figcaption></figure>
+</div>
+<p style="margin: 0; font-size: 14px; line-height: 21px; color: #46464F">On Android these are elevation 1, 3 and 6; the tile is Paper elevation 1 on the tile surface. The tab bar, at level 2 here until <span style="white-space: nowrap">S0-62,</span> casts no shadow: on Android it takes level 2 as a tone (#F2F2F6, as Paper's BottomNavigation.Bar draws it), on the iPhone it is Liquid Glass. Order, back to front: map → map overlays → sticky bars → sheet → snackbar → dialog → system prompt. Amended Sat 10 Oct 2026 <span style="white-space: nowrap">(S0-66):</span> on the map screens (M17, M23, M26, M28, M36) the action bar is not level 2: it is white like the sheet, with a 1 dp line (#DCDCE6) between them, and it sits above the sheet, whose content scrolls under it; there the order is map → map overlays → sheet → action bar → snackbar → dialog → system prompt. The sheet's top corners are 28 dp on Android and 34 pt on the iPhone, as drawn, and it casts an upward shadow, <span style="white-space: nowrap">0 -2 14 rgba(17,26,85,0.12),</span> which no token gives yet (open). Whether the action bar on other screens, such as forms, looks the same is open.</p>
+</div>
+</section>
+
+<!-- Map markers: sizes (tokens v1.2) -->
+<section style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 30px; font-weight: 800; color: #232C69"><span style="width: 44px; height: 44px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M12 4C14.2 4 16 5.8 16 8C16 10.1 13.9 13.5 12 15.9C10.1 13.4 8 10.1 8 8C8 5.8 9.8 4 12 4M12 2C8.7 2 6 4.7 6 8C6 12.5 12 19 12 19S18 12.4 18 8C18 4.7 15.3 2 12 2M12 6C10.9 6 10 6.9 10 8S10.9 10 12 10 14 9.1 14 8 13.1 6 12 6M20 19C20 21.2 16.4 23 12 23S4 21.2 4 19C4 17.7 5.2 16.6 7.1 15.8L7.7 16.7C6.7 17.2 6 17.8 6 18.5C6 19.9 8.7 21 12 21S18 19.9 18 18.5C18 17.8 17.3 17.2 16.2 16.7L16.8 15.8C18.8 16.6 20 17.7 20 19Z" fill="#232C69"></path></svg></span>Map markers: sizes and tap areas</h2>
+<div style="display: flex; flex-direction: column; gap: 18px; padding: 28px; border-radius: 24px; background: #FFFFFF; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<span style="font-size: 13px; line-height: 18px; color: #46464F">Drawn at 3 × (pins, car, circles) and 2 × (chips, lines); shapes as rendered in map-lab</span>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="height: 236px; border-radius: 20px; background: #F4F3F0; display: flex; align-items: center; justify-content: center">
+<svg width="320" height="216" viewBox="0 0 320 216" aria-hidden="true" style="display: block; overflow: visible">
+<rect x="78" y="28" width="144" height="144" rx="6" fill="rgba(35,44,105,0.04)" stroke="#767680" stroke-width="1.5" stroke-dasharray="6 4"></rect>
+<text x="78" y="18" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#46464F">tap area 48 × 48 dp, on the head</text>
+<g transform="translate(105 52) scale(3)" style="filter: drop-shadow(0px 0.7px 1px rgba(16,20,40,0.18))"><path d="M15 39C13.6 39 2.5 26 2.5 15.5a12.5 12.5 0 0 1 25 0C27.5 26 16.4 39 15 39z" fill="#007A74" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round"></path><path transform="translate(7 7.5) scale(0.6667)" d="M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z" fill="#FFFFFF"></path></g>
+<circle cx="150" cy="169" r="4" fill="#232C69" stroke="#FFFFFF" stroke-width="2"></circle>
+<path d="M105 190 V198 M195 190 V198 M105 194 H195" stroke="#46464F" stroke-width="1.2" fill="none"></path>
+<text x="150" y="212" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#1B1B21">30 dp</text>
+<path d="M240 52 H248 M240 172 H248 M244 52 V172" stroke="#46464F" stroke-width="1.2" fill="none"></path>
+<text x="254" y="116" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#1B1B21">40 dp</text>
+</svg>
+</div>
+<figcaption style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 19px; color: #46464F"><b style="font-size: 14px; line-height: 20px; font-weight: 600; color: #1B1B21">Teardrop pins · 30 × 40 dp</b><span>size.pinWidth × pinHeight (v1.2: width 32 → 30, as rendered). The tip sits on the point (icon-anchor bottom); the 48 dp tap area (size.pinHitArea = touchMin) is centred on the head. One shape for my pickup (teal), every campus (navy) and request pins (taupe).</span></figcaption>
+</figure>
+
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="height: 236px; border-radius: 20px; background: #F4F3F0; display: flex; align-items: center; justify-content: center">
+<svg width="320" height="216" viewBox="0 0 320 216" aria-hidden="true" style="display: block; overflow: visible">
+<rect x="78" y="28" width="144" height="144" rx="6" fill="rgba(35,44,105,0.04)" stroke="#767680" stroke-width="1.5" stroke-dasharray="6 4"></rect>
+<circle cx="150" cy="100" r="73.25" fill="none" stroke="#007A74" stroke-width="1.2" stroke-dasharray="3 3"></circle>
+<text x="78" y="18" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#46464F">tap area 48 dp, centred, not rotated</text>
+<g transform="translate(108 40) scale(3)" style="filter: drop-shadow(0px 0.7px 1px rgba(16,20,40,0.18))">
+<path d="M12.5 1.5 H15.5 A9 9 0 0 1 24.5 10.5 V32 A6.5 6.5 0 0 1 18 38.5 H10 A6.5 6.5 0 0 1 3.5 32 V10.5 A9 9 0 0 1 12.5 1.5 Z M2.9 12.6 H3.7 A1.4 1.4 0 0 1 5.1 14 V14.4 A1.4 1.4 0 0 1 3.7 15.8 H2.9 A1.4 1.4 0 0 1 1.5 14.4 V14 A1.4 1.4 0 0 1 2.9 12.6 Z M24.3 12.6 H25.1 A1.4 1.4 0 0 1 26.5 14 V14.4 A1.4 1.4 0 0 1 25.1 15.8 H24.3 A1.4 1.4 0 0 1 22.9 14.4 V14 A1.4 1.4 0 0 1 24.3 12.6 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"></path>
+<path d="M12.5 1.5 H15.5 A9 9 0 0 1 24.5 10.5 V32 A6.5 6.5 0 0 1 18 38.5 H10 A6.5 6.5 0 0 1 3.5 32 V10.5 A9 9 0 0 1 12.5 1.5 Z M2.9 12.6 H3.7 A1.4 1.4 0 0 1 5.1 14 V14.4 A1.4 1.4 0 0 1 3.7 15.8 H2.9 A1.4 1.4 0 0 1 1.5 14.4 V14 A1.4 1.4 0 0 1 2.9 12.6 Z M24.3 12.6 H25.1 A1.4 1.4 0 0 1 26.5 14 V14.4 A1.4 1.4 0 0 1 25.1 15.8 H24.3 A1.4 1.4 0 0 1 22.9 14.4 V14 A1.4 1.4 0 0 1 24.3 12.6 Z" fill="#232C69"></path>
+<path d="M6.6 11.2 Q14 8.2 21.4 11.2 L20.1 16.6 Q14 15.7 7.9 16.6 Z" fill="#DDE3F3" stroke="#DDE3F3" stroke-width="1" stroke-linejoin="round"></path>
+<path d="M8.1 29.5 Q14 28.8 19.9 29.5 L20.9 33.2 Q14 34.4 7.1 33.2 Z" fill="#DDE3F3" stroke="#DDE3F3" stroke-width="1" stroke-linejoin="round"></path>
+<rect x="8.1" y="17.9" width="11.8" height="10.4" rx="2.6" fill="#FFFFFF"></rect>
+<rect x="7.4" y="3.5" width="3.8" height="1.7" rx="0.85" fill="rgba(255,255,255,0.92)"></rect><rect x="16.8" y="3.5" width="3.8" height="1.7" rx="0.85" fill="rgba(255,255,255,0.92)"></rect>
+</g>
+<path d="M108 190 V198 M192 190 V198 M108 194 H192" stroke="#46464F" stroke-width="1.2" fill="none"></path>
+<text x="150" y="212" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#1B1B21">28 dp</text>
+<path d="M240 40 H248 M240 160 H248 M244 40 V160" stroke="#46464F" stroke-width="1.2" fill="none"></path>
+<text x="254" y="104" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#1B1B21">40 dp</text>
+</svg>
+</div>
+<figcaption style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 19px; color: #46464F"><b style="font-size: 14px; line-height: 20px; font-weight: 600; color: #1B1B21">Live car (<span style="white-space: nowrap">S0-43)</span> · 28 × 40 dp</b><span>size.liveCarWidth × liveCarHeight, nose up before it turns, centred on its point; tap area size.liveCarHitArea 48 dp. The same 40 dp height as the pins; turning, it sweeps <span style="color: #007A74; font-weight: 600; white-space: nowrap">⌀ 48.8 dp</span> (its diagonal), within a dp of the tap area.</span></figcaption>
+</figure>
+
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="height: 236px; border-radius: 20px; background: #F4F3F0; display: flex; align-items: center; justify-content: center">
+<svg width="320" height="216" viewBox="0 0 320 216" aria-hidden="true" style="display: block; overflow: visible">
+<g transform="translate(26 58) scale(3)" style="filter: drop-shadow(0px 0.7px 1px rgba(16,20,40,0.18))"><circle cx="11" cy="11" r="11" fill="#FFFFFF"></circle><circle cx="11" cy="11" r="8.5" fill="#232C69"></circle><path transform="translate(4.75 4.75) scale(0.5208)" d="M5,11L6.5,6.5H17.5L19,11M17.5,16A1.5,1.5 0 0,1 16,14.5A1.5,1.5 0 0,1 17.5,13A1.5,1.5 0 0,1 19,14.5A1.5,1.5 0 0,1 17.5,16M6.5,16A1.5,1.5 0 0,1 5,14.5A1.5,1.5 0 0,1 6.5,13A1.5,1.5 0 0,1 8,14.5A1.5,1.5 0 0,1 6.5,16M18.92,6C18.72,5.42 18.16,5 17.5,5H6.5C5.84,5 5.28,5.42 5.08,6L3,12V20A1,1 0 0,0 4,21H5A1,1 0 0,0 6,20V19H18V20A1,1 0 0,0 19,21H20A1,1 0 0,0 21,20V12L18.92,6Z" fill="#FFFFFF"></path></g>
+<g transform="translate(127 58) scale(3)" style="filter: drop-shadow(0px 0.7px 1px rgba(16,20,40,0.18))"><circle cx="11" cy="11" r="11" fill="#232C69"></circle><circle cx="11" cy="11" r="8.5" fill="#FFFFFF"></circle><text x="11" y="11.5" text-anchor="middle" dominant-baseline="central" font-family="Roboto, sans-serif" font-size="12" font-weight="700" fill="#232C69">2</text></g>
+<g transform="translate(234 61) scale(3)" style="filter: drop-shadow(0px 0.7px 1px rgba(16,20,40,0.18))"><circle cx="10" cy="10" r="10" fill="#8A8F99"></circle><circle cx="10" cy="10" r="7.5" fill="#FFFFFF"></circle><path transform="translate(4.5 4.5) scale(0.4583)" d="M5,11L6.5,6.5H17.5L19,11M17.5,16A1.5,1.5 0 0,1 16,14.5A1.5,1.5 0 0,1 17.5,13A1.5,1.5 0 0,1 19,14.5A1.5,1.5 0 0,1 17.5,16M6.5,16A1.5,1.5 0 0,1 5,14.5A1.5,1.5 0 0,1 6.5,13A1.5,1.5 0 0,1 8,14.5A1.5,1.5 0 0,1 6.5,16M18.92,6C18.72,5.42 18.16,5 17.5,5H6.5C5.84,5 5.28,5.42 5.08,6L3,12V20A1,1 0 0,0 4,21H5A1,1 0 0,0 6,20V19H18V20A1,1 0 0,0 19,21H20A1,1 0 0,0 21,20V12L18.92,6Z" fill="#8A8F99"></path></g>
+<path d="M26 140 V148 M92 140 V148 M26 144 H92" stroke="#46464F" stroke-width="1.2" fill="none"></path>
+<text x="59" y="164" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#1B1B21">22 dp</text>
+<path d="M127 140 V148 M193 140 V148 M127 144 H193" stroke="#46464F" stroke-width="1.2" fill="none"></path>
+<text x="160" y="164" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#1B1B21">22 dp</text>
+<path d="M234 140 V148 M294 140 V148 M234 144 H294" stroke="#46464F" stroke-width="1.2" fill="none"></path>
+<text x="264" y="164" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#1B1B21">20 dp</text>
+<text x="59" y="40" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#46464F">driver start</text>
+<text x="160" y="40" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#46464F">stop</text>
+<text x="264" y="40" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#46464F">other drivers</text>
+</svg>
+</div>
+<figcaption style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 19px; color: #46464F"><b style="font-size: 14px; line-height: 20px; font-weight: 600; color: #1B1B21">Circles · 22 dp as rendered, ring 2.5 dp</b><span>Tapped with a 48 × 48 dp box like the pins. <b style="font-weight: 600; color: #7A5300">Open:</b> the token size.stopNode is still 28 dp while map-lab draws 22 dp (and the alternatives' 20 dp, hollow so they differ from the navy start by more than hue); the stop list's node is size.stopListNode 24 dp.</span></figcaption>
+</figure>
+</div>
+
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); gap: 20px">
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="height: 168px; border-radius: 20px; background: #F4F3F0; display: flex; align-items: center; justify-content: center; gap: 18px">
+<span style="height: 48px; box-sizing: border-box; padding: 0 18px; border-radius: 999px; background: #FFFFFF; color: #232C69; font-family: Roboto, sans-serif; font-size: 24px; line-height: 48px; font-weight: 500; white-space: nowrap; box-shadow: 0px 4px 12px 0px rgba(16,20,40,0.16), 0px 1.5px 3px 0px rgba(16,20,40,0.26)">You · <b style="font-size: 26px; font-weight: 700">07:41</b></span>
+<svg width="56" height="64" viewBox="0 0 56 64" aria-hidden="true" style="display: block"><path d="M6 8 H14 M6 56 H14 M10 8 V56" stroke="#46464F" stroke-width="1.2" fill="none"></path><text x="18" y="36" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#1B1B21">24 dp</text></svg>
+</div>
+<figcaption style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 19px; color: #46464F"><b style="font-size: 14px; line-height: 20px; font-weight: 600; color: #1B1B21">Time chips · 24 dp high</b><span>White pills (radius full), 9 dp side padding, text 500 12, time Bold 13: images drawn on the phone in its own font, Roboto here, SF Pro on iOS <span style="white-space: nowrap">(S0-46);</span> placed like the markers, never over a base label.</span></figcaption>
+</figure>
+
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="height: 168px; box-sizing: border-box; padding: 18px 24px; border-radius: 20px; background: #F4F3F0; display: grid; grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px 20px">
+<span></span><span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #46464F">zoom 10</span><span style="font-size: 12px; line-height: 16px; font-weight: 600; color: #46464F">zoom 16</span>
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: #1B1B21">Route · <span style="white-space: nowrap">S0-42</span></span>
+<span style="display: flex; align-items: center; gap: 12px"><svg width="120" height="28" viewBox="0 0 120 28" aria-hidden="true" style="display: block"><line x1="8" y1="14" x2="112" y2="14" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round"></line><line x1="8" y1="14" x2="112" y2="14" stroke="#232C69" stroke-width="8" stroke-linecap="round"></line></svg><span style="font-size: 12px; line-height: 16px; color: #46464F; white-space: nowrap">line 4 · casing 8</span></span>
+<span style="display: flex; align-items: center; gap: 12px"><svg width="120" height="28" viewBox="0 0 120 28" aria-hidden="true" style="display: block"><line x1="14" y1="14" x2="106" y2="14" stroke="#FFFFFF" stroke-width="26" stroke-linecap="round"></line><line x1="14" y1="14" x2="106" y2="14" stroke="#232C69" stroke-width="14" stroke-linecap="round"></line></svg><span style="font-size: 12px; line-height: 16px; color: #46464F; white-space: nowrap">line 7 · casing 13</span></span>
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: #1B1B21">Alternatives</span>
+<span style="display: flex; align-items: center; gap: 12px"><svg width="120" height="28" viewBox="0 0 120 28" aria-hidden="true" style="display: block"><line x1="8" y1="14" x2="112" y2="14" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round"></line><line x1="8" y1="14" x2="112" y2="14" stroke="#8A8F99" stroke-width="7" stroke-linecap="round"></line></svg><span style="font-size: 12px; line-height: 16px; color: #46464F; white-space: nowrap">line 3.5 · casing 7</span></span>
+<span style="display: flex; align-items: center; gap: 12px"><svg width="120" height="28" viewBox="0 0 120 28" aria-hidden="true" style="display: block"><line x1="12" y1="14" x2="108" y2="14" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round"></line><line x1="12" y1="14" x2="108" y2="14" stroke="#8A8F99" stroke-width="12" stroke-linecap="round"></line></svg><span style="font-size: 12px; line-height: 16px; color: #46464F; white-space: nowrap">line 6 · casing 11</span></span>
+</div>
+<figcaption style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 19px; color: #46464F"><b style="font-size: 14px; line-height: 20px; font-weight: 600; color: #1B1B21">Route widths · size.mapRoute, in dp</b><span>Linear from zoom 10 to zoom 16, round caps and joins; the casing is always drawn under its line, and the alternatives sit under the selected route.</span></figcaption>
+</figure>
+</div>
+</div>
+</section>
+
+<section style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 30px; font-weight: 800; color: #232C69"><span style="width: 44px; height: 44px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M10.59,12L14.59,8H11V6H18V13H16V9.41L12,13.41V16H20V4H8V12H10.59M22,2V18H12V22H2V12H6V2H22M10,14H4V20H10V14Z" fill="#232C69"></path></svg></span>Sizes</h2>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 16px; padding: 28px; border-radius: 24px; background: #FFFFFF; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+<div style="display: flex; align-items: center; gap: 14px"><span style="height: 48px; flex-shrink: 0; white-space: nowrap; padding: 0 20px; border-radius: 999px; background: #232C69; color: #FFFFFF; display: flex; align-items: center; font-family: Roboto, sans-serif; font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: 0.15px">Accept</span><span style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">Button 48</b><br>in content, label 16</span></div>
+<div style="display: flex; align-items: center; gap: 14px"><span style="height: 56px; flex-shrink: 0; white-space: nowrap; padding: 0 24px; border-radius: 999px; background: #232C69; color: #FFFFFF; display: flex; align-items: center; font-family: Roboto, sans-serif; font-size: 18px; line-height: 24px; font-weight: 500; letter-spacing: 0px">Publish trip</span><span style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">Button 56</b><br>full width, bottom bar, label 18</span></div>
+<div style="display: flex; align-items: center; gap: 14px"><span style="display: flex; gap: 8px; align-items: flex-end"><span style="width: 32px; height: 32px; border-radius: 999px; background: #DFE0FF; color: #111A55; font-family: Roboto, sans-serif; font-size: 12px; font-weight: 500; display: flex; align-items: center; justify-content: center">MK</span><span style="width: 40px; height: 40px; border-radius: 999px; background: #DFE0FF; color: #111A55; font-family: Roboto, sans-serif; font-size: 14px; font-weight: 500; display: flex; align-items: center; justify-content: center">NS</span></span><span style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">Avatars 32 / 40</b><br>64 on profiles; initials until the photo extra</span></div>
+<div style="display: flex; align-items: center; gap: 14px"><span style="width: 48px; height: 48px; flex-shrink: 0; box-sizing: border-box; border-radius: 999px; border: 1.5px dashed #767680; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z" fill="#46464F"></path></svg></span><span style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">Touch target 48</b><br>on every control and map marker</span></div>
+<div style="display: flex; align-items: center; gap: 14px"><span style="display: flex; align-items: flex-end; gap: 8px; flex-shrink: 0"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M12,6.5A2.5,2.5 0 0,1 14.5,9A2.5,2.5 0 0,1 12,11.5A2.5,2.5 0 0,1 9.5,9A2.5,2.5 0 0,1 12,6.5M12,2A7,7 0 0,1 19,9C19,14.25 12,22 12,22C12,22 5,14.25 5,9A7,7 0 0,1 12,2M12,4A5,5 0 0,0 7,9C7,10 7,12 12,18.71C17,12 17,10 17,9A5,5 0 0,0 12,4Z" fill="#232C69"></path></svg><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M12,6.5A2.5,2.5 0 0,1 14.5,9A2.5,2.5 0 0,1 12,11.5A2.5,2.5 0 0,1 9.5,9A2.5,2.5 0 0,1 12,6.5M12,2A7,7 0 0,1 19,9C19,14.25 12,22 12,22C12,22 5,14.25 5,9A7,7 0 0,1 12,2M12,4A5,5 0 0,0 7,9C7,10 7,12 12,18.71C17,12 17,10 17,9A5,5 0 0,0 12,4Z" fill="#232C69"></path></svg><svg width="32" height="32" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M12,6.5A2.5,2.5 0 0,1 14.5,9A2.5,2.5 0 0,1 12,11.5A2.5,2.5 0 0,1 9.5,9A2.5,2.5 0 0,1 12,6.5M12,2A7,7 0 0,1 19,9C19,14.25 12,22 12,22C12,22 5,14.25 5,9A7,7 0 0,1 12,2M12,4A5,5 0 0,0 7,9C7,10 7,12 12,18.71C17,12 17,10 17,9A5,5 0 0,0 12,4Z" fill="#232C69"></path></svg></span><span style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">Icons 18 / 24 / 32</b><br>24 in a 48 icon tile</span></div>
+<div style="display: flex; align-items: center; gap: 14px"><span style="display: flex; align-items: center; gap: 4px; flex-shrink: 0; min-height: 24px; box-sizing: border-box; padding: 3px 10px 3px 8px; border-radius: 999px; background: #C4F1EC; color: #00201E; font-family: Roboto, sans-serif; font-size: 12px; line-height: 16px; font-weight: 500"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M12 20C7.59 20 4 16.41 4 12S7.59 4 12 4 20 7.59 20 12 16.41 20 12 20M16.59 7.58L10 14.17L7.41 11.59L6 13L10 17L18 9L16.59 7.58Z" fill="#007A74"></path></svg>Confirmed</span><span style="font-size: 13px; line-height: 18px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">Chips: pills, min 24</b><br>size.badgeHeight, 18 dp icon</span></div>
+</div>
+<p style="margin: 0; font-size: 13px; line-height: 19px; color: #46464F">Component samples in Roboto, as on Android <span style="white-space: nowrap">(S0-40);</span> navy primary buttons <span style="white-space: nowrap">(S0-41);</span> button labels 16/24 at 48 dp and 18/24 at 56 dp, 500, on iOS Headline 17/22 Semibold <span style="white-space: nowrap">(S0-60).</span></p>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 30px; font-weight: 800; color: #232C69"><span style="width: 44px; height: 44px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0"><path d="M12,20A7,7 0 0,1 5,13A7,7 0 0,1 12,6A7,7 0 0,1 19,13A7,7 0 0,1 12,20M19.03,7.39L20.45,5.97C20,5.46 19.55,5 19.04,4.56L17.62,6C16.07,4.74 14.12,4 12,4A9,9 0 0,0 3,13A9,9 0 0,0 12,22C17,22 21,17.97 21,13C21,10.88 20.26,8.93 19.03,7.39M11,14H13V8H11M15,1H9V3H15V1Z" fill="#232C69"></path></svg></span>Motion</h2>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 12px; padding: 28px; border-radius: 24px; background: #FFFFFF; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<table style="border-collapse: collapse; width: 100%; font-size: 14px; line-height: 20px">
+<tbody>
+<tr style="border-bottom: 1px solid #DCDCE6"><td style="padding: 9px 12px 9px 0; font-weight: 600; white-space: nowrap">100 ms</td><td style="padding: 9px 0; color: #46464F">Ripple, pressed states</td></tr>
+<tr style="border-bottom: 1px solid #DCDCE6"><td style="padding: 9px 12px 9px 0; font-weight: 600; white-space: nowrap">200 ms</td><td style="padding: 9px 0; color: #46464F">Chips, toggles, banner fades</td></tr>
+<tr style="border-bottom: 1px solid #DCDCE6"><td style="padding: 9px 12px 9px 0; font-weight: 600; white-space: nowrap">300 ms</td><td style="padding: 9px 0; color: #46464F">Sheets, card expand, screen changes</td></tr>
+<tr style="border-bottom: 1px solid #DCDCE6"><td style="padding: 9px 12px 9px 0; font-weight: 600; white-space: nowrap">500 ms</td><td style="padding: 9px 0; color: #46464F">Snackbar in and out</td></tr>
+<tr style="border-bottom: 1px solid #DCDCE6"><td style="padding: 9px 12px 9px 0; font-weight: 600; white-space: nowrap">800 ms</td><td style="padding: 9px 0; color: #46464F">Map "fit the route"</td></tr>
+<tr style="border-bottom: 1px solid #DCDCE6"><td style="padding: 9px 12px 9px 0; font-weight: 600; white-space: nowrap">1 s</td><td style="padding: 9px 0; color: #46464F">The live car moving between fixes and turning with the road (liveTick, linear)</td></tr>
+<tr><td style="padding: 9px 12px 9px 0; font-weight: 600; white-space: nowrap">1.6 s</td><td style="padding: 9px 0; color: #46464F">The live marker's pulse; kept in the tokens, still to confirm for the car</td></tr>
+</tbody>
+</table>
+<p style="margin: 0; font-size: 14px; line-height: 21px; color: #46464F">Easing: standard (0.2, 0, 0, 1); entering (0.05, 0.7, 0.1, 1); leaving (0.3, 0, 0.8, 0.15). With reduced motion on, nothing animates, the camera jumps and skeletons stop shimmering.</p>
+</div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":2686}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

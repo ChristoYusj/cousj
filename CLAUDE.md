@@ -11,8 +11,8 @@ never dispatched. Everything is in English (the app, the docs, the code), except
 design 09 §9.4 requires: the bilingual docs index, each PDF's French « Synthèse », the member quick-start and the
 FR/EN glossary. Every visible string is an i18n key so French and Arabic can be added later. A solo student builds it
 with you as the AI pair.
-This is a personal project, not a CoinQuant repository: CoinQuant workflows, commands and files do not apply here
-and must never be copied in.
+This is a personal project: workflows, commands and files from other projects or from an employer do not apply
+here and must never be copied in.
 
 ## Sources of truth, highest first
 

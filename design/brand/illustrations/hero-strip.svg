@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 96" role="img" aria-label="Illustration: a small panorama of hills with a campus on the right and a car on the road">
+  <!-- far mountains -->
+  <path d="M0 58 L34 36 L62 50 L104 24 L142 46 L176 30 L214 52 L246 34 L292 52 L326 38 L360 50 L360 96 L0 96 Z" fill="#8FE4F8"/>
+  <!-- campus on the right hill -->
+  <g transform="translate(250 22)">
+    <rect x="0" y="12" width="54" height="34" rx="3" fill="#FFFFFF"/>
+    <rect x="38" y="0" width="28" height="46" rx="3" fill="#F3F1EE"/>
+    <g fill="#232C69">
+      <rect x="6" y="19" width="8" height="5" rx="1"/><rect x="18" y="19" width="8" height="5" rx="1"/><rect x="30" y="19" width="8" height="5" rx="1"/>
+      <rect x="6" y="29" width="8" height="5" rx="1"/><rect x="18" y="29" width="8" height="5" rx="1"/><rect x="30" y="29" width="8" height="5" rx="1"/>
+      <rect x="43" y="6" width="7" height="5" rx="1"/><rect x="54" y="6" width="7" height="5" rx="1"/>
+      <rect x="43" y="16" width="7" height="5" rx="1"/><rect x="54" y="16" width="7" height="5" rx="1"/>
+      <rect x="43" y="26" width="7" height="5" rx="1"/><rect x="54" y="26" width="7" height="5" rx="1"/>
+    </g>
+    <rect x="72" y="22" width="12" height="12" rx="2" fill="#232C69"/>
+    <rect x="76.5" y="34" width="3" height="12" fill="#232C69"/>
+  </g>
+  <g fill="#1D6B45"><path d="M238 70 L245 50 L252 70 Z"/><path d="M340 68 L347 46 L354 68 Z"/></g>
+  <!-- hills -->
+  <path d="M0 74 C70 62 150 60 220 66 C270 70 310 64 360 66 L360 96 L0 96 Z" fill="#6EA44C"/>
+  <path d="M0 86 C80 78 170 84 240 88 C300 91 330 84 360 82 L360 96 L0 96 Z" fill="#1D6B45"/>
+  <!-- road -->
+  <path d="M-4 92 C60 84 120 80 170 76 C210 73 236 72 262 68" stroke="#46464F" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <path d="M-4 92 C60 84 120 80 170 76 C210 73 236 72 262 68" stroke="#FFFFFF" stroke-width="1.2" stroke-dasharray="5 5" fill="none"/>
+  <!-- car -->
+  <g transform="translate(150 70) rotate(-5) scale(0.42)">
+    <rect x="-34" y="-20" width="68" height="26" rx="10" fill="#FFFFFF" stroke="#232C69" stroke-width="4"/>
+    <path d="M-20 -20 L-12 -34 L14 -34 L24 -20 Z" fill="#FFFFFF" stroke="#232C69" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M-14 -21 L-9 -30 L0 -30 L0 -21 Z M4 -21 L4 -30 L12 -30 L18 -21 Z" fill="#03D2FC"/>
+    <circle cx="-18" cy="8" r="8" fill="#232C69"/><circle cx="18" cy="8" r="8" fill="#232C69"/>
+  </g>
+</svg>

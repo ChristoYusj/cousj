@@ -1,0 +1,13 @@
+{
+  "$description": "S6-Results: the results map (tools/map-lab, overview, results routes, markers start/pickup/campus, no chips), uploaded Mon 12 Oct 2026. And the empty-state map (pickup and campus only). Re-rendered Fri 16 Oct 2026 (S0-142) with the 28 dp start marker of S0-100.",
+  "assets": {
+    "s6-results": {
+      "id": "6b61d113abbcf91f28c559d4099d5c5d",
+      "file": "design/drafts/maps/s6-results.png"
+    },
+    "s6-results-empty": {
+      "id": "0424a2f946bee4cc50000c7187406793",
+      "file": "design/drafts/maps/s6-results-empty.png"
+    }
+  }
+}

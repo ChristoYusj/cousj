@@ -1,0 +1,17 @@
+{
+  "$description": "S7-Route: the driver's start (tools/map-lab, Tue 13 Oct 2026): s7-start-pin (zoom 16.6 on the start, no route, for the pin picker), s7-start-area (zoom 14.5, the main route drawn from where it leaves a 250 m area 80 m east and 80 m south of the start; startArea option) and s7-start-exact (the same view, the whole route and the start marker). S0-100 (same day): s7-start-exact re-rendered with the 28 dp start marker (was 22) and re-uploaded; s7-start-area is kept for the record (V1, not chosen).",
+  "assets": {
+    "s7-start-pin": {
+      "id": "07f21d5e25265522e6e5131dc788415b",
+      "file": "design/drafts/maps/s7-start-pin.png"
+    },
+    "s7-start-area": {
+      "id": "408021d4a9d5675ea6b752224f820dbb",
+      "file": "design/drafts/maps/s7-start-area.png"
+    },
+    "s7-start-exact": {
+      "id": "2538707959dbbbb7359509a12af4ce6a",
+      "file": "design/drafts/maps/s7-start-exact.png"
+    }
+  }
+}

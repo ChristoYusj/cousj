@@ -1,0 +1,1706 @@
+# CoUSJ design, section 03: domain logic, RPCs, state machines and jobs
+
+**Status:** design v1, Sun 27 Sep 2026, written before any code.
+**Precedence:** the brief (`00-brief-verbatim.md`) and its addendum (`00-brief-addendum-2026-10-07.md`, added Wed 7 Oct 2026) > `APP-CONCEPT.md` v2 > this section > `research/*` and `PLAN.md` v4. Where APP-CONCEPT is silent, this section decides and lists the decision in §0.3.
+**Scope:** every server-side operation (Postgres `SECURITY DEFINER` RPC or Supabase Edge Function), every state machine, every scheduled job, and the concurrency and time rules they share. Table and column names follow the shared naming list; the data-model section owns the final names. Appendix A lists the columns this logic needs, so the data-model section can check them.
+**Evidence tags:** [V] verified at the cited source (URLs in the Sources section at the end), [I] inferred, [U] unknown and to be checked in a spike.
+**Integration pass (27 Sep 2026):** names in this file were aligned with section 02 (final data names) and section 06 (`admin_*` contracts); the decisions and the full old → new list are in `00-DESIGN-INDEX.md` §6 and §11. Appendix A is kept as the input it was; section 02 supersedes it.
+**Student answers (28 Sep 2026):** `trip.publish_min_lead` 30 min (was 90), hence `request.expiry_before_departure` 15 min (was 60) and a pin's expiry at `needed_at − 15 min`; the cap of 2 paid trips per driver per day is confirmed (DL-11, DL-16, §1.6, §3.3, §3.4, §3.20, §4, §7.2, §8; index `## Student answers 28 Sep`).
+**Hosting order (28 Sep 2026, Oracle first):** staging runs 24/7 on Oracle's A1, so the missed-daily-runs rule (`job_catch_up_daily`, T-JOB-3) is kept but marked "only if Azure" (§6, §8.8; index §10).
+**Campus update (Fri 2 Oct 2026, S0-18 to S0-33):** v1 covers every USJ campus, so every trip, series, pin, search and match belongs to one campus and one direction (new DL-18); the single-campus setting `campus.multi_enabled` and its `single_campus_v1` refusal are retired (§1.6, §4.12); holidays resolve per campus (§3.2); the late-arrival geofence is the trip's own campus (§3.9, §3.10); in-app texts name the campus (§3.7, §3.20); search DTOs return no role or faculty and onboarding has no faculty or role step (§1.2, §4.1, §4.4); worked examples keep CST as the example campus (§7); new tests T-CAMP-1..10 and T-ONB-1 (§8.9); open questions OQ-9..OQ-13.
+**Cross-check (Fri 2 Oct 2026):** OQ-9 and OQ-10 note that 02 now settles their data parts (reference point, not a gate; nullable geofence); OQ-12 and the `admin_upsert_campus` row (§4.12) follow 06 §9.7 (closing refused while future trips, series or open pins exist), pending 02 DQ-7.
+**Identity rules, Fri 2 Oct 2026 (S0-34..S0-37):** new decision DL-19, the earned "Verified" mark (a successful trip with nothing bad since, derived at read time by 02 §5.5, members get only a boolean, staff see why), which retires S0-19's "USJ verified" on every member in the search returns of §4.4; §3.13 and §3.17 say which marks and sanctions remove it and that a lift does not restore it; names stay full in every ride context and are shortened only by the app on map chips and the stop list (S0-34, no RPC change); faculty stays off search results (S0-36); OQ-11 is settled by S0-37 (the role is stored for console totals only); new tests T-VER-1..10 (§8.10); §9 and the New names follow; new open question OQ-14 (a sanction lifted on appeal). Cross-check of the same day: §9 and §8.10 follow `BUILD-STEPS.md` (the `private.is_verified` stub from B26; T-VER-9 in B43, T-VER-7's X2 and X4 parts in B65 and B75); OQ-14 notes that 06 OQ-C11 is the same question; §4.1's onboarding note says OQ-11 is settled; the member-facing copy in the §7 worked examples uses the full name ("Karim Haddad accepted", S0-34).
+**Verified as a milestone, Fri 2 Oct 2026 (S0-38):** the student clarified S0-35: "✓ Verified" is a milestone, like Instagram's check, not a score. DL-19 is rewritten: one completed ride, or one completed drive with at least one completed booking, earns the mark, which 02's `private.mark_verified` stores once in `profiles.verified_at` inside BK-6, BK-14 and TR-8 (§3.1, §3.5) and nothing ever clears: no-shows, late cancellations, late arrivals, reports and sanctions never remove it (§3.13, §3.17), nor does retention. §1.8 adds the `profiles` row as the last lock level; T-VER-1..10 are rewritten under the same ids (§8.10) and §9 follows (the reader from build step B26, the setter from B38); OQ-14 is withdrawn (a lift has nothing to restore); 02's `private.verified_state` is retired; New names follow.
+**Live location in the core, Thu 8 Oct 2026 (S0-58):** the student moved the driver's live location, the campus arrival detection and the late-arrival marks from the X2 extra into the core (build steps B38a "Live sessions and sharing", B38b "Live ETAs and the pickup range", B38c "Arrival detection and late-arrival marks"); the refunds stay with the wallet (X6) and X2 keeps only the traffic adapter (§0.2, §9). Live sharing is a condition to offer rides: `publish_trip` needs a current `live_location@v2` consent in either direction (§4.2 step 11), there is no Stop or Pause mid-trip, and a withdrawal blocks future publishes (§3.16, §4.1 `record_consent`). Only the driver's own `start_trip` sets the new `trips.driver_started_at` and sends `trip.started`; the trip clock's start at `departure_at` sends nothing, so passengers keep "Ride hasn't started yet" until the tap, and a late tap is not penalised (TR-3, §4.7). The passenger's pickup shows as a 4-minute range, `max(pickup ETA, promised pickup) ± 2 min`, planned before Start trip and live after (§3.7). `features.live_location` is the core privacy kill switch, true from B38a (§1.6). DL-12, §3.9, §3.10, §3.13, §3.20, §6, §7.1, §7.5, §8.5 (new T-START-1..3) and §8.10 follow.
+
+---
+
+## 0. Reading guide
+
+### 0.1 How to use this file
+- §1 is binding for every function: the security template, caller checks, error model, idempotency, time, settings, events and lock order.
+- §2 is the small money and price interface the core depends on (the pricing section owns the formula).
+- §3 gives every state machine: states, transitions, who triggers them, guards and side effects. These tables are the source of truth for the pgTAP transition tests.
+- §4 specifies every operation: inputs, auth, validation order, effects, errors, idempotency and notifications.
+- §5 lists the race cases and how each is closed. §6 lists the pg_cron jobs. §7 gives the sequence diagrams. §8 lists the acceptance checks. §9 maps everything to the build order.
+
+### 0.2 Build-order tags used in this file
+| Tag | Meaning (APP-CONCEPT §5) |
+|---|---|
+| **P1** | Phase 1 foundations (identity, schema, outbox, routing rail) |
+| **Core** | Phase 2 core |
+| **X1 … X7** | Phase 4 extras 1–7 (X1 photo + car, X2 traffic provider (live location, arrival detection and late-arrival marks are Core since S0-58), X3 pricing, X4 ratings + reliability counts, X5 Urgence, X6 wallet, X7 comforts) |
+
+Each operation and each state carries its tag. A tag above the current step means the code path exists behind a feature flag that is off (§1.6 `features.*`), never half-built.
+
+### 0.3 Decisions taken in this section (APP-CONCEPT is silent or ambiguous)
+| # | Decision | Why |
+|---|---|---|
+| DL-1 | « Absent » becomes available at **pickup time + 5 min** (APP-CONCEPT §2; applied literally by the integration pass). The driver's « I'm here » signal (tap or the `at_pickup` quick reply) is offered first and recorded, but not required; a mark without a prior « I'm here » shows as such on the dispute timeline | APP-CONCEPT: "available 5 min after the pickup time". The passenger is notified at the mark and can contest within 24 h, and the money stays held through that window (DL-4). **Decided by the critic pass (28 Sep 2026):** APP-CONCEPT's rule is final for v1 (fidelity); the stricter variant (« I'm here » required first) is recorded as a possible v2 change, not an open question |
+| DL-2 | Once a booking is confirmed, its pickup time **never moves earlier automatically** (a later cancellation shortens the route, but pickups keep their promised time). Only an explicit driver edit can move it earlier, and that edit notifies and allows a free cancel | A passenger must never miss the car because someone else cancelled |
+| DL-3 | "Cancel for free after an edit" lasts **until departure** of the edited occurrence. A stop insertion that moves an existing passenger's pickup by more than 5 min counts as an edit for that passenger | APP-CONCEPT: "every edit notifies… who may then cancel for free" |
+| DL-4 | Release tiers after arrival: passenger confirms → now; clean driver tap or geofence → +60 min; anything weak (flags, auto-close, a pending late-arrival mark, a no-show) → +24 h | APP-CONCEPT "short contest window"; research 12 §0 (BlaBlaCar's 1 h) |
+| DL-5 | A "driver didn't come" report refunds the passenger **after** the driver's 24 h contest window; the hold stays until then | The driver can contest within 24 h (APP-CONCEPT); returning early and clawing back later is impossible if the passenger spends it |
+| DL-6 | Every local trip time (departure **and** latest arrival, one-off or series, and a passenger pin's needed time) is restricted to **05:00–22:59 Asia/Beirut** | Lebanon's DST transitions happen at local midnight (§1.5; the repeated hour is 23:00–23:59 on Sat 24 Oct 2026), so no trip time can ever be ambiguous or non-existent. The critic pass extended the rule to the latest arrival, which could otherwise land in the repeated hour |
+| DL-7 | The hold stays at the **locked price**; the final charge `min(locked, share at the final roster)` is computed at settlement | APP-CONCEPT: "the hold is the maximum"; a later cancellation can raise the share back up to (never above) the locked price |
+| DL-8 | A weekly (standing) booking is renewed **in the same transaction** that materialises the occurrence, before anyone else can see it | Standing passengers keep their seat; no race with new requests |
+| DL-9 | A block cancels the two members' shared future bookings as **system** cancellations (no fee, no mark), logged for moderators | Safety first; the log stops drivers from using blocks to dodge late-cancel marks |
+| DL-10 | Moderators warn and suspend; a **ban needs the admin role** | 05 §6.2 permission matrix; bans are irreversible in practice |
+| DL-11 | A request or invite cannot be created within 15 min of departure (`request.expiry_before_departure`; student answer, 28 Sep 2026: was 60 min) | It would expire at once (APP-CONCEPT expiry rule) |
+| DL-12 | Late arrival is measured by the geofence (Core since S0-58); without a geofence event, by the driver's « Arrived » tap; never by the passenger's tap | See OQ-1 |
+| DL-13 | Accepting an invite re-quotes the route; if the detour grew by more than 5 min, or the time promise is newly broken, the invite becomes stale and the driver must re-invite | The driver decided on the old numbers |
+| DL-14 | A standing booking covers **one weekday** of a series ("every Monday") | APP-CONCEPT's example; Mon/Wed/Fri = three standing bookings |
+| DL-15 | The kill switch (wallet off) returns every open hold; bookings continue as free rides; withdrawals stay possible | Users must always be able to take their money out |
+| DL-16 | **Publishing needs 30 min of lead** (`trip.publish_min_lead`; student answer, 28 Sep 2026: was 90 min), while an edit of an existing trip keeps the 15-min `trip.min_lead` (critic pass) | A request can only be created before `departure − 15 min` (DL-11) and search hides trips inside that window, so a trip published less than 15 min ahead could never be found or requested. 30 min leaves a 15-min request window; the settings registry keeps the lead above the request cut-off (30 > 15). A trip published less than 60 min ahead simply has no T−60 reminder (§3.20). The demo profile shortens both (2 min / 1 min) so a live demo can run request → accept → trip day in minutes |
+| DL-17 | **Bulk operations push once per recipient** (critic pass): a series edit applied to its occurrences, a `series_future` cancel, a pause or end with `p_cancel_materialised`, a suspension, ban, block, deletion, holiday cancellation or the kill switch writes one inbox row per affected occurrence but at most **one push per recipient per operation** (`dedupe_key = '<operation>:<operation_id>:<recipient>'`) | No notification storm: a standing passenger of a Mon–Fri series edit gets one push, not five |
+| DL-18 | **One campus per trip, no crossing** (campus update, Fri 2 Oct 2026). Every trip, series, passenger pin and request carries exactly one `campus_id` and one `trip_direction` (`to_campus` or `from_campus`); the other end is always the member's pin. Search, pin search, invites and requests only ever link a trip and a pin of the **same campus and direction**, even for campuses a few hundred metres apart (CSM, CSH and CIS on Rue de Damas). A trip's or series' campus never changes (§3.8). The person-level checks (the same need in PR-1, siblings in RQ-4, overlaps in §4.2 and §4.5, the daily limits) **ignore the campus**: one person cannot be on two outings at once, whatever the campus. Any number of campuses may be active at once; opening or closing one is configuration (`admin_upsert_campus`, §4.12) | APP-CONCEPT §1 and S0-30: home ↔ one USJ campus, both directions, no campus ↔ campus, no free destinations. S0-33: a passenger only joins trips drivers already make; a pin is seen only by drivers with a published trip of the same campus (§3.3), and no driver is ever dispatched |
+| DL-19 | **"Verified" is a milestone: earned once, never given, kept for good** (identity rules, Fri 2 Oct 2026; S0-35 replaced S0-19's "USJ verified" on every member; S0-38, the same day, made it a milestone, like Instagram's check, not a score). A member, driver or passenger, has the mark once they have completed **one ride** or **one drive in which at least one passenger rode**, and keeps it. It is **stored once** in 02 §5.5's `profiles.verified_at`, set by `private.mark_verified` inside the transition that completes the booking or the trip and never cleared, and it reaches members only as the boolean `verified` (`private.is_verified(uid)`: `verified_at is not null`) beside the member's full name in search results, pin results, the trip page, requests and invites, the chat list and the person card, and on the member's own profile (02 §7.1). **Earning it:** as a passenger, a booking that enters `completed` (BK-6 from `report_arrival`, `confirm_arrival` or `job_auto_close`; BK-14 from `admin_resolve_dispute`) marks its passenger at that instant; as a driver, a trip occurrence that enters `completed` (TR-8, `job_complete_trips`) with **at least one booking in `completed`** marks its driver at the trip's `completed_at`. **Edge cases** (lettered as in S0-35's version, so earlier references still land): (a) **no dates are compared** any more, so S0-35's tie rule is gone; (b) a drive where every passenger was a no-show earns nothing (index OQ-ST-23, settled by S0-38), nor does a lapsed (TR-4), cancelled (TR-5) or interrupted (TR-7) trip; a passenger of an interrupted trip earns it only if BK-14 makes the booking `completed`; (c) **no reliability mark counts against it**, whatever its kind, role or status (`pending`, `disputed`, `confirmed` or `voided`); a `no_show` or `driver_no_show` booking simply does not earn it; (d) **timing:** a passenger's mark appears at arrival (BK-6), a driver's when the trip completes (TR-8: every booking final, every contest window closed, no open dispute), so the driver's completed bookings are final when they are counted; (e) **a lift has nothing to restore**, since no sanction removed the mark (OQ-14, withdrawn); (f) **late cancellations and late arrivals never remove it** (they stay X4 counts, §3.13), nor do reports, blocks, ratings (X4) or `cancelled_by_system` bookings; (g) the mark never depends on who looks, so **blocked pairs are unaffected** (DL-9); (h) **history:** the column is kept for the account's life, so the 12-month pseudonymisation of the trip that earned it and the purge of old marks and sanctions never touch it; account deletion deletes it with the profile, and a later sign-in starts a new account without it (§3.18); (i) the stored instant is the transition's own (the booking's `completed_at`, the resolution's instant, or the trip's `completed_at`), so a missing trip `arrived_at` no longer matters; (j) **warnings, suspensions and bans never remove it**, nor do `lift`, `remove_content` and `security_cancel` (moderation stays in §3.17); a suspended or banned member is out of every ride context anyway (02 §5.3), and staff accounts follow the same rule; (k) **set once:** a later qualifying completion changes nothing, and the helper is idempotent; (l) **a dispute after it is earned:** a payment contest (X6) that moves the earning booking out of `completed` (BK-12, then BK-14 to `cancelled_by_system`) does not clear it; (m) **nobody sets or removes it by hand:** no RPC, `admin_*` RPC or job other than the three transitions writes the column. **What shows:** before the first completed trip, nothing (no "New" tag, S0-35 kept); after it, "✓ Verified" for good. Members never see the date; staff see the date it was earned through section 06's `admin_get_user`. *(Withdrawn Fri 2 Oct 2026 (S0-38): S0-35's "latest successful trip with nothing bad at or after it", derived at read time by 02's `private.verified_state` from bookings, trips, confirmed no-shows and sanctions, with its tie rule, its lost-mark case, its lift rule (OQ-14) and its 12-month lapse.)* | APP-CONCEPT §2 What others see (S0-35, clarified by S0-38). A milestone stored once leaves nothing to keep in sync with contest windows, dispute decisions, sanctions or retention, and because nothing can remove it, the mark says nothing about another member's no-shows or sanctions |
+
+---
+
+## 1. Conventions (apply to every function)
+
+### 1.1 Function kinds and the security template
+| Kind | Schema | Callable by | Used for |
+|---|---|---|---|
+| **Client RPC** | `public` | `authenticated` only | Every state change a user makes. Called through PostgREST `/rpc/<name>` with a JSON body (POST only, never GET, so no argument lands in a URL or an access log) |
+| **Service RPC** | `svc` (exposed to PostgREST, `usage` granted to `service_role` only) | Edge Functions holding the service key | Writing what only a server may compute: route quotes, outbox claims, wallet provider events, account deletion |
+| **Internal** | `private` (not exposed) | Other functions and pg_cron (owner) | Helpers, jobs (`private.job_*`), invariants |
+| **Edge Function** | Deno, `supabase/functions/<name>` | The app (JWT verified) or a provider (`wallet-webhook`, HMAC) | Anything that calls the outside world: OSRM, the traffic adapter, Expo Push, the MockWallet |
+
+Template for every client RPC (the pgTAP suite checks it mechanically, §8.1 T-SEC-1..4):
+```sql
+create or replace function public.accept_ride_request(
+  p_request_id uuid, p_route_quote_id uuid,
+  p_ack_late_risk boolean default false, p_client_request_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''              -- every object is schema-qualified inside
+as $$ ... $$;
+revoke all on function public.accept_ride_request(uuid, uuid, boolean, uuid) from public, anon;
+grant execute on function public.accept_ride_request(uuid, uuid, boolean, uuid) to authenticated;
+```
+- The caller is always `(select auth.uid())`. No RPC takes a user id for "me".
+- Supabase grants `EXECUTE` on new `public` functions to `anon` and `authenticated` by default [I], so the `revoke` is mandatory; test T-SEC-2 lists every function in `public` and fails if `anon` can execute one.
+- Clients have no `INSERT/UPDATE/DELETE` grant on any table whose rows change state (trips, trip_stops, ride_requests, bookings, wallet_*, arrival_events, reliability_events, ratings, disputes, moderation_actions). Reads go through RLS policies and views (data-model and security sections).
+- Job functions take `p_now timestamptz default now()` so tests can move the clock; only the owner may execute them (research 12 §5.7: `now()` is frozen for the whole transaction [V]).
+
+### 1.2 Caller checks (helpers in `private`)
+| Helper | Passes when | Raises |
+|---|---|---|
+| `private.assert_active_member(uid)` | `profiles` row exists; not deleted or being deleted; the 18+ attestation and the current charter and privacy consents exist; no active suspension or ban. Nothing else: no faculty, role or badge is required (S0-19, S0-20; §4.1) | `account_inactive` with `detail.reason` ∈ `onboarding_incomplete`, `suspended`, `banned`, `deleting` |
+| `private.assert_not_deleted(uid)` | as above, but a suspended or banned member passes | `account_inactive` (`deleting`) |
+| `private.assert_driver(uid)` | active member + a current licence-and-insurance attestation; from X3 on, a paid trip also needs a vehicle with a `vehicle_models` row | `driver_attestation_required`, `vehicle_required` |
+| `private.has_role(uid, role)` | a live `user_roles` row (`moderator` or `admin`; admin implies moderator) | — (boolean) |
+| `private.is_blocked_between(a, b)` | a `blocks` row exists in either direction | — (boolean) |
+| `private.is_trip_participant(uid, trip_id)` | the trip's driver, or the passenger of a booking of that trip in any state except `cancelled_*` more than 24 h ago | — (boolean) |
+| `private.feature(name)` | `app_settings['features.<name>']` is true | — (boolean) |
+| `private.wallet_on()` | `feature('wallet')` and `app_settings['wallet.enabled']` are both true (the step has shipped and the kill switch is on) | — (boolean) |
+
+Suspended or banned members may still call: the privacy-centre reads, `get_deletion_blockers`, `export-my-data`, `delete-my-account`, `mark_notifications_read`, `start_withdrawal`, `open_contest` on their own past bookings, and the trip-day calls needed to finish a trip already in progress (`report_arrival`, `confirm_arrival`).
+
+### 1.3 Error model
+- Raise with `using errcode = 'PTxxx', message = '<code>', detail = '<json>', hint = 'errors.<code>'`. PostgREST turns `PTxyz` into HTTP status `xyz` [V] and returns `code`, `message`, `details` and `hint` in the body [V]. The `message` is a stable machine code; the app maps `hint` to an English i18n string.
+- Business outcomes that must still commit side effects (for example a notification) are **returned**, not raised: `{"outcome": "insufficient_funds", ...}`. A raise rolls back everything, including the outbox row.
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `invalid_input` | 400 | A field fails validation; `detail = {"field": ..., "rule": ...}` |
+| `horizon_exceeded` | 400 | Departure more than 7 days ahead, or less than the minimum lead |
+| `promise_impossible` | 400 | The latest arrival is earlier than departure + the free-flow duration |
+| `reauth_required` | 401 | A step-up action without a fresh sign-in (§4.10) |
+| `insufficient_funds` | 402 | (raised only by wallet-only calls; accept returns it as an outcome) |
+| `account_inactive` | 403 | §1.2 |
+| `driver_attestation_required`, `vehicle_required` | 403 | §1.2 |
+| `forbidden` | 403 | The caller has the wrong role for an object it may see |
+| `not_found` | 404 | Missing, **or invisible to the caller** (blocked, not a participant). Never reveal a block |
+| `invalid_state` | 409 | The object is not in a state that allows the call; `detail = {"state": ..., "allowed": [...]}` |
+| `seat_unavailable`, `trip_full` | 409 | No free seat |
+| `booking_conflict` | 409 | The caller already has an overlapping trip or booking |
+| `duplicate_request` | 409 | A pending request or invite already links this passenger and trip (also: a second rating for the same booking) |
+| `price_changed` | 409 | The server price is higher than the one the app displayed; `detail = {"price_minor": ...}`; the app asks again (the passenger pays the price seen) |
+| `route_changed`, `quote_expired` | 409 | Re-quote and try again (§3.7) |
+| `version_conflict` | 409 | `update_trip` / `update_trip_series`: `p_expected_edit_seq` differs from the stored `edit_seq` (the driver edited on another device); `detail = {"edit_seq": ...}`. Same code as section 06's console RPCs |
+| `late_risk_not_acknowledged` | 409 | The stop breaks the time promise; the driver must confirm |
+| `late_fee_not_acknowledged` | 409 | A late cancel needs explicit confirmation; `detail = {"fee_minor": ..., "counts_as_late": true}` |
+| `confirm_early_required` | 409 | « Arrived » is earlier than plausible; confirm to record it with a flag |
+| `too_early`, `too_late` | 409 | Outside the allowed time window; `detail = {"opens_at": ...}` or `{"closed_at": ...}` |
+| `wallet_disabled` | 409 | The wallet kill switch is off |
+| `wallet_limit_exceeded` | 409 | `detail = {"limit": ..., "max_minor": ...}`, where `limit` is `balance`, `monthly_inflow` or `paid_trips_per_day` |
+| `deletion_blocked` | 409 | `detail = {"blockers": [...]}` (§3.18) |
+| `idempotency_key_reused` | 422 | The same `client_request_id` with different arguments |
+| `rate_limited` | 429 | `detail = {"limit": ..., "retry_after_s": ...}` |
+| (Postgres `40P01` deadlock, `40001`) | 500 | The client retries with the **same** `client_request_id`; the lock order (§1.8) makes this rare |
+| (Postgres `23P01` exclusion violation) | — | Never reaches the client: every RPC that inserts or moves a `trips` or `bookings` window catches `exclusion_violation` from the overlap constraints (02 §6.3.3, §6.4.5) and re-raises `booking_conflict` (409). Critic pass |
+
+### 1.4 Idempotency
+- Every client RPC that a double tap could repeat takes `p_client_request_id uuid` (the app makes a new UUID per user intent, reuses it on retries).
+- `private.idem_begin(uid, rpc, key, args_json)`:
+  1. `insert into idempotency_keys(user_id, key, rpc, args_hash) values (...) on conflict do nothing`;
+  2. on conflict, it reads the row: same `args_hash` → returns the stored `response` (the call is a replay and does nothing else); different hash → `idempotency_key_reused`.
+  3. A concurrent duplicate blocks on the unique index until the first transaction ends, then sees the stored response [I, standard unique-index behaviour].
+- `private.idem_finish(uid, key, response)` stores the response before the function returns. Keys are purged after 7 days (§6).
+- The key row is written in the **same transaction** as the work. A call that raises rolls its key back too, so a retry with the same key runs again. The "confirm the late fee" flow (§7.3) relies on this: the first call raises `late_fee_not_acknowledged`, the confirmed call reuses the key.
+- A **returned** business outcome (`insufficient_funds`, `expired`, `unavailable`, `invite_stale`, `disputed`) is stored and final for that key: a replay returns it again. The app therefore reuses a key only for a network retry of the same tap, and makes a new key for the next deliberate attempt (for example "Accept" again after the passenger topped up). Critic pass.
+- Device events (arrival, absent, at-pickup, boarded, confirm) carry `p_client_event_id uuid` instead, unique per `(booking_id, client_event_id)` in `arrival_events`, so an offline queue can replay them safely.
+- Outgoing idempotency: every call to the wallet provider carries `sha256(op ‖ entity_id ‖ seq)` (10 §4.5); every outbox row carries a `dedupe_key` (§3.20).
+
+### 1.5 Time rules
+- **Storage:** every instant is `timestamptz` (stored as UTC). The database, PostgREST and the job roles run with `timezone = 'UTC'`. No function uses `current_date`, `localtime` or a session-dependent cast.
+- **The business zone is `Asia/Beirut`** for everything local: series times, "today", holidays, the 05:00–22:59 window, peak-hour pricing windows, monthly wallet limits.
+  - Local date: `(p_now at time zone 'Asia/Beirut')::date`.
+  - Local wall time → instant: `(p_date + p_local_time) at time zone 'Asia/Beirut'` (a `timestamp` read as Beirut time gives the `timestamptz`).
+  - Never add `interval 'N days'` to a `timestamptz` to mean "the same local time N days later"; convert to a local date first.
+- **DST in Lebanon** (tzdata, checked on this machine and against timeanddate) [V]:
+  - summer time ends **Sun 25 Oct 2026 at 00:00 EEST → Sat 24 Oct 23:00 EET**, so 23:00–23:59 on Sat 24 Oct happens twice;
+  - it starts **Sun 28 Mar 2027 at 00:00 EET → 01:00 EEST**, so 00:00–00:59 that night does not exist.
+  - Postgres reads an ambiguous local time as standard time and a non-existent one with the offset in force just before the jump [V]. DL-6 keeps every trip time in 05:00–22:59, so neither case can occur; the tests still cover them (§8.2 T-TIME-*).
+  - Example: a Mon–Fri 07:25 series gives Fri 23 Oct 2026 = 04:25 UTC and Mon 26 Oct 2026 = 05:25 UTC; reminders follow each occurrence's own UTC instant.
+  - **Government changes:** Lebanon has changed DST dates at short notice before [I]. Postgres uses its own compiled tzdata unless built with system tzdata [I, check the Supabase image in the P1 spike, U]. Mitigation: the nightly `dst-reanchor` job (§6) recomputes each future occurrence's instant from its series' local time and, if it moved, applies it as a system edit with notifications. The runbook says "upgrade the Postgres image, then run `private.job_dst_reanchor()`".
+- **pg_cron runs in GMT** unless `cron.timezone` is set [V]. Every schedule in §6 is written in UTC, and every job computes local time itself, so no job depends on that setting.
+- **Device clocks are not trusted.** Device events store `client_ts` and `received_at`; the effective time is `least(coalesce(client_ts, received_at), received_at)` (a device can make an event look earlier, which only ever hurts its sender, never later). Contest windows start at `received_at`.
+- The app shows times in Asia/Beirut whatever the device zone, labelled "Beirut time" when they differ [I].
+
+### 1.6 Settings
+- All tunables live in `app_settings(key, value jsonb, version, updated_by, updated_at, reason)`, changed only through `admin_update_settings` (section 06; audited, reason required). Read through `private.setting(key)`.
+- The **legal** wallet ceilings are separate read-only rows (`wallet.legal.*`) that the admin cannot edit; product values are validated to be ≤ the legal ones.
+- **Rule snapshot:** at acceptance, `bookings.rules_snapshot` stores the cancellation, no-show, late-arrival and release values in force. Every later rule on that booking reads the snapshot (research 10 §4.7: "rules read the version in force at the time of the booking").
+- A **demo profile** (`app_settings['profile'] = 'demo'`) overrides the windows marked "demo" so the jury demo fits in minutes. A production config test fails if the demo profile is on.
+
+| Key | Default | Demo | Used by |
+|---|---|---|---|
+| `features.vehicles` / `live_location` / `pricing` / `ratings` / `urgence` / `wallet` / `instant_booking` / `saved_searches` / `group_chat` / `notification_preferences` / `place_search` / `offline_card` | all `false` until their step ships, except `live_location`: since S0-58 the core's privacy kill switch, `true` from build step B38a; it gates live sharing (§3.16) and the `geofence` source (§4.7), the one stated exception to "Core never branches on flags" (05 §4.5) | — | §0.2 |
+| `trip.publish_horizon` | 7 days | — | publish, materialise |
+| `trip.publish_min_lead` | 30 min (student answer, 28 Sep 2026; was 90 min) (must stay > `request.expiry_before_departure`, 30 > 15; the settings registry refuses otherwise, except in the demo profile) | 2 min | publish, materialisation (DL-16) |
+| `trip.min_lead` | 15 min | 2 min | `update_trip` (a moved departure) |
+| `trip.local_time_window` | 05:00–22:59 | — | DL-6 (departure, latest arrival, pin time) |
+| ~~`campus.multi_enabled`~~ | **Retired (campus update, Fri 2 Oct 2026, S0-30):** v1 runs every USJ campus, so nothing refuses a second active campus and `single_campus_v1` goes; the key is not created. The owners of 06 (AC-14, §9.7), 09 and BUILD-STEPS (B47's proof) remove it on their side | — | — |
+| `trip.boarding_lead` | 15 min | — | §3.1 |
+| `trip.pin_distance_km` | min 1, max 100 from the trip's campus point (`campuses.location` of `campus_id`) | — | publish, request, pin |
+| `trip.max_promise_span` | 3 h (latest arrival − departure) | — | publish |
+| `trip.pickup_dwell_s` | 60 | — | ETA maths §3.7 |
+| `trip.auto_close_after` | planned arrival + 2 h | + 5 min | auto-close |
+| `trip.arrival_reminder_after` | planned arrival + 30 min | + 1 min | auto-close |
+| `request.expiry_before_departure` | 15 min (student answer, 28 Sep 2026; was 60 min) (must stay < `trip.publish_min_lead`: the registry runs the same pair check when either key changes) | 1 min | §3.4 (DL-11; also search filter E1) |
+| `request.ttl` | 12 h | — | §3.4 |
+| `request.max_pending_per_passenger` | 5 | — | create request |
+| `request.max_created_per_day` | 20 | — | create request |
+| `request.note_max_chars` | 200 | — | request, invite |
+| `invite.max_pending_per_trip` | 8 | — | create invite |
+| `invite.max_detour_growth_s` | 300 | — | DL-13 |
+| `match.time_window_min` | 30 | — | search |
+| `match.corridor_radius_m` | 3000 | — | search prefilter |
+| `match.max_detour_s` | 1200 | — | search |
+| `match.refine_top_n` | 10 | — | search |
+| `route.quote_ttl` | 10 min | — | §3.7 |
+| `route.shift_notify_threshold_s` | 300 | — | DL-3 |
+| `pin.max_open_per_passenger` | 5 | — | passenger pins |
+| `cancel.passenger_late_before` | 2 h | — | §3.5 |
+| `cancel.passenger_late_fee_pct` | 50 | — | §3.5 |
+| `cancel.driver_late_before` | 12 h | — | §3.5 |
+| `cancel.driver_reason_max_chars` | 140 | — | cancel |
+| `cancel.grace_after_accept_min` | 0 | — | PLAN §9 WA11 |
+| `noshow.absent_after_pickup` | 5 min | 1 min | DL-1 |
+| `noshow.driver_report_after_pickup` | 15 min | 1 min | §3.11 |
+| `contest.window` | 24 h | 3 min | §3.12 |
+| `late.grace_s` / `late.full_refund_after_s` / `late.half_refund_pct` | 300 / 900 / 50 | — | §3.10 |
+| `late.reevaluate_window` | 15 min | — | §3.10 |
+| `release.t1_window` / `release.t2_window` | 60 min / 24 h | 1 min / 3 min | §3.9 |
+| `arrival.too_early_floor_s` / `arrival.too_early_leg_factor` | 300 / 0.5 | — | §3.9 |
+| `series.max_unfunded_renewals` | 2 | — | §3.6 |
+| `series.renewal_funds_deadline` | 12 h before departure | — | §3.6 |
+| `chat.read_only_after_trip` / `chat.read_only_after_cancel` / `chat.purge_after_trip` | 24 h / 2 h / 30 days | — | §3.15 |
+| `chat.max_chars` / `chat.max_per_minute` | 1000 / 30 | — | send_message |
+| `ratings.window` / `ratings.min_for_average` / `ratings.prompt_after_arrival` | 7 days / 3 / 30 min | — | §3.14 |
+| `reliability.window` | 12 months | — | §3.13 |
+| `moderation.suspend_days` / `moderation.ban_requires_admin` | [7, 30] / true | — | §3.17 |
+| `limits.trips_per_day` / `limits.reports_per_day` / `limits.exports_per_day` | 10 / 10 / 1 | — | rate limits |
+| `wallet.enabled` | false | true | kill switch §3.19 |
+| `wallet.legal.max_balance_minor` / `wallet.legal.max_inflow_month_minor` | 300000 / 1000000 (US$3,000 / US$10,000, BD 13790 Art. 35) [V, 10 §1.3] | — | read-only |
+| `wallet.max_balance_minor` / `wallet.max_inflow_month_minor` | = legal | — | limits |
+| `wallet.topup_presets_minor` / `wallet.topup_min_minor` / `wallet.withdraw_min_minor` | [500, 1000, 2000] / 100 / 100 | — | top-up, withdrawal |
+| `wallet.max_paid_trips_per_driver_day` | 2 (confirmed by the student, 28 Sep 2026; admin-configurable) | — | accept (PLAN PAY-12) |
+| `wallet.step_up_max_age` | 10 min | — | withdrawal, deletion |
+| `notify.quiet_hours` | 22:00–07:00, low-priority events only | — | §3.20 |
+| `notify.max_attempts` | 6 | — | §3.20 |
+
+### 1.7 Events: outbox, in-app inbox, audit, realtime
+Every state change calls, inside its own transaction:
+- `private.emit(event_type, recipient_id, ctx jsonb, dedupe_key, not_before default now())`:
+  1. inserts the in-app `notifications` row (the source of truth; its text may name people, because only the recipient reads it);
+  2. if the catalogue (§3.20) says "push" for that event and the recipient has a push token, inserts a `notification_outbox` row with a **generic** lock-screen text key and `unique(dedupe_key)`;
+  3. never emits to the actor about their own action, and never emits to a member who has blocked the actor (they get no push about that person).
+- `private.audit(actor, action, entity, entity_id, diff jsonb, reason)` for every moderation, admin, money, role, consent, export and deletion action (append-only `audit_log`).
+- `private.broadcast(topic, event, payload)` sends a status-only Realtime message (`user:<uid>`, `trip:<trip_id>`) so open screens refresh; never a coordinate (the realtime section owns topics and policies).
+
+### 1.8 Lock order and isolation
+- Isolation stays at Postgres' default **READ COMMITTED**, with explicit row locks. Nothing relies on SERIALIZABLE.
+- **Global lock order.** Every function takes locks in this order, and in ascending id order within one level:
+  1. the `app_settings` row `wallet.enabled` (`FOR SHARE`; the kill switch takes `FOR UPDATE`), wallet paths only;
+  2. `trip_series`;
+  3. `trips`;
+  4. a per-user transaction advisory lock, `pg_advisory_xact_lock(private.lock_key('user', uid))`, for every member whose bookings or requests the call may change (the passenger in an accept, the member in a deletion);
+  5. `passenger_requests`, then `ride_requests`;
+  6. `series_bookings`, then `bookings`;
+  7. `trip_stops`;
+  8. `wallet_accounts` (ascending `id`), then `wallet_holds`;
+  9. `disputes`, `reliability_events`;
+  10. `profiles`, only to record the Verified milestone (`private.mark_verified`, DL-19; S0-38): last in the transaction, ascending `id` (a job or a trip-level arrival collects the members it marks and marks them at the end).
+- A function that discovers it needs a lock of an earlier level after a later one (for example a job that starts from bookings) first collects the ids without locking, then locks from level 1 down and re-checks every state it read.
+- Jobs use `FOR UPDATE SKIP LOCKED` on their work rows (Postgres: suitable "with multiple consumers accessing a queue-like table" [V]) and re-check the state after the lock.
+
+---
+
+## 2. The price and money interface the core uses
+
+The pricing section owns the formula (APP-CONCEPT §2: trip energy cost ÷ (passengers + 0.5), US$1.00 minimum per paid seat, rounded down to US$0.05, never above the full-cost legal ceiling, lower-only driver override). This section only needs these functions and rules:
+
+| Function (pricing section confirms the name) | Returns |
+|---|---|
+| `private.seat_price(p_trip_id uuid, p_passengers int)` | `(amount_minor bigint, currency 'USD', fuel_price_id, electricity_price_id, pricing_settings_version, breakdown jsonb)`: the price of **one** seat when `p_passengers` paid seats are taken, after the driver's cap or « free » and after the legal ceiling. `0` = free |
+
+| Amount | Rule | When |
+|---|---|---|
+| `price_seen_minor` | `seat_price(trip, active_seats + 1)` at the moment the passenger requests (or the driver invites) | stored on `ride_requests` |
+| `price_locked_minor` | `min(price_seen_minor, seat_price(trip, active_seats_after_accept))` | acceptance; the hold amount (DL-7) |
+| `price_final_minor` | `min(price_locked_minor, seat_price(trip, n_final))`, where `n_final = trips.final_paid_seats`, frozen once when the trip reaches `arrived`: the bookings then in `completed` or `no_show` (late-cancelled and driver-no-show bookings do not count). Later disputes never change it, so every booking of the trip settles on the same roster | settlement |
+| Late-cancel fee | `floor_to_5(price_current × 50 %)`, where `price_current = min(price_locked, seat_price(trip, active_seats including the canceller))` | passenger cancel < 2 h |
+| Late-arrival driver share | `> 5 min`: `floor_to_5(price_final × 50 %)`; `> 15 min`: 0 | settlement |
+| No-show | 100 % of `price_final` | settlement |
+
+`floor_to_5(x) = floor(x / 5) * 5` in cents (US$0.05 steps). Amounts are `bigint` cents, never floats. When `features.pricing` is off, every price is 0 and no hold is ever placed. When `features.wallet` or `wallet.enabled` is off, prices are shown as indicative ("no payment in the app") and no money moves (`bookings.payment_mode = 'none'`).
+
+---
+
+## 3. State machines
+
+Every transition below is implemented in exactly one function (named in the "Trigger" column), runs under the locks of §1.8, and is covered by a pgTAP transition test (§8). An illegal transition raises `invalid_state` with the current state in `detail`. "Active booking" means a booking in `awaiting_funds`, `confirmed` or `boarded`.
+
+### 3.1 Trip occurrence (`trips.status`)
+
+```
+                 publish_trip / job_materialise_series
+                              │
+                              ▼
+   cancel_trip ◄────────  scheduled  ──── T−15 and ≥1 active booking ───►  boarding
+   admin / system             │  │                                          │    │
+        │                     │  └── departure, 0 active bookings ──► lapsed ◄───┘ (same rule)
+        ▼                     │                                          │
+    cancelled ◄───────────────┼──────────── start_trip (≥ T−15) or ──────┘
+        ▲                     │             departure with ≥1 active booking
+        │ interrupt_trip      ▼
+        └────────────── in_progress ── last on-board booking arrives / auto-close ──► arrived
+                                                                                        │
+                                   every booking final, windows closed, no open dispute ▼
+                                                                                    completed
+```
+
+| State | Meaning | Tag |
+|---|---|---|
+| `scheduled` | Published or materialised. Searchable, for its own campus and direction only (DL-18), while a seat is free, the departure is more than 15 min away (`request.expiry_before_departure`, DL-11) and the viewer is not blocked | Core |
+| `boarding` | From `departure_at − 15 min`, when at least one booking is active. « I'm here », boarding marks and `start_trip` (which opens live sharing, §3.16) are allowed | Core |
+| `in_progress` | The driver started, or the departure time passed with an active booking | Core |
+| `arrived` | The car reached the trip's campus (to) or the last drop-off (from), or the trip was auto-closed. The paid roster is frozen (`final_paid_seats`), ratings open, settlement windows start | Core |
+| `completed` | Every booking final, every contest window closed, no open dispute, every hold settled | Core |
+| `cancelled` | Cancelled before starting, or interrupted | Core |
+| `lapsed` | The departure passed with no active booking (nothing happened; no marks) | Core |
+
+| # | From → To | Trigger (actor) | Guard | Side effects |
+|---|---|---|---|---|
+| TR-1 | ∅ → `scheduled` | `publish_trip` (driver) · `private.job_materialise_series` (system) | §4.2 validation; for materialisation §3.2 | `campus_id` and `direction` fixed for the trip's life (DL-18); stops `origin` + the trip's campus (or the campus + `destination`), the campus stop at `campuses.location` (OQ-9); route from the publish quote (or the series template); for a series, standing bookings renewed in the same transaction (§3.6); `trip.materialised` in-app to the driver (materialisation only) |
+| TR-2 | `scheduled` → `boarding` | `private.job_advance_trips` | `now ≥ departure_at − boarding_lead` and ≥ 1 active booking | Broadcast. The T−15 reminder is sent by the reminder scan, not by this transition (§3.20) |
+| TR-3 | `scheduled`/`boarding` → `in_progress` | `start_trip` (driver, from `departure_at − 15 min`) · `job_advance_trips` at `departure_at` | ≥ 1 active booking | `started_at`. **Only the driver's `start_trip`** sets `driver_started_at` (once) and sends `trip.started` to active passengers (push, dedupe per trip); the app then opens live sharing (§3.16). The clock's advance at `departure_at` sends nothing, so passengers keep "Ride hasn't started yet" until the driver taps. A driver who taps after the clock started the trip gets the same `driver_started_at`, push and sharing with no state change, and no penalty: only the arrival promise counts (§3.10) *(amended Thu 8 Oct 2026, S0-58)* |
+| TR-4 | `scheduled`/`boarding` → `lapsed` | `job_advance_trips` | `now ≥ departure_at` and 0 active bookings | Pending requests and invites → `expired`; nothing else |
+| TR-5 | `scheduled`/`boarding` → `cancelled` | `cancel_trip` (driver) · `admin_security_cancel` (moderator, section 06) · moderation, deletion, holiday, attestation revoked (system) | Not yet `in_progress` | Active bookings → `cancelled_by_driver` (driver-initiated) or `cancelled_by_system`; holds returned in full; one `late_cancel` reliability event (role `driver`) if driver-initiated, `now > departure_at − 12 h`, ≥ 1 active booking and the reason is not `holiday` on a `holidays` date of the trip's campus (§3.2); pending requests and invites → `cancelled`; live session ended; conversations read-only at `now + 2 h`; `trip.cancelled` to passengers and requesters (push) with the driver's short reason when late |
+| TR-6 | `in_progress` → `arrived` | `report_arrival` (driver: tap or geofence) · `confirm_arrival` (the last passenger) · `private.job_auto_close` | No booking left in `confirmed`/`boarded` after the event | `arrived_at`, `arrival_source`; `final_paid_seats` frozen; late evaluation (§3.10); settlement per booking (§3.9); ratings open (X4); live session ended; chat `read_only_at = arrived_at + 24 h` |
+| TR-7 | `in_progress` → `cancelled` | `interrupt_trip` (driver) | Reason ∈ `breakdown`, `accident`, `emergency`, `other` | `other`: on-board bookings → `cancelled_by_driver` (full refund) + `late_cancel` (role `driver`); the other three: on-board bookings → `disputed` (admin decides the money, no automatic mark), and the app opens the Urgence screen for `accident`/`emergency`; live session ended (`trip_cancelled`) |
+| TR-8 | `arrived` → `completed` | `private.job_complete_trips` | Every booking in a terminal state, no open dispute, every hold `settled` (or no hold), `now ≥ arrived_at + contest.window` | `completed_at`; impact figures frozen (X3); chat purge date fixed at `arrived_at + 30 days`; with ≥ 1 `completed` booking, the driver's Verified milestone, `private.mark_verified(driver_id, completed_at)` (DL-19; a trip whose every passenger was a no-show earns nothing) |
+
+Edits allowed per state are in §3.8. Nothing may change a trip in `arrived`, `completed`, `cancelled` or `lapsed` except the jobs and the admin dispute tools. A trip whose passengers are all `no_show`/`driver_no_show` arrives through the driver's « Arrived » (with no booking list) or the auto-close.
+
+### 3.2 Trip series (`trip_series.status`) and materialisation
+
+| State | Meaning |
+|---|---|
+| `active` | Occurrences are materialised as their departure comes within 7 days |
+| `paused` | Nothing is materialised until `paused_until` (or a resume); standing bookings are paused too |
+| `ended` | No more occurrences; standing bookings ended |
+
+| # | From → To | Trigger | Side effects |
+|---|---|---|---|
+| SE-1 | ∅ → `active` | `publish_trip` with `p_repeat` | Immediate materialisation of every date inside the horizon |
+| SE-2 | `active` → `paused` | `pause_trip_series` (driver) · a suspension of the driver (system, `paused_until` = suspension end) | Standing bookings → `paused`. Already-materialised occurrences stay unless `p_cancel_materialised = true` (then TR-5 per occurrence, normal late rules) |
+| SE-3 | `paused` → `active` | `resume_trip_series` · `job_materialise_series` once `paused_until` has passed · suspension lifted | Standing bookings → `active`; the next materialisation renews them |
+| SE-4 | `active`/`paused` → `ended` | `end_trip_series` (driver) · `ends_on` passed (job) · ban, deletion, attestation revoked (system) | Standing bookings → `ended`; materialised occurrences as SE-2 |
+
+A new occurrence appears **as soon as its departure is within 7 days** (APP-CONCEPT "up to 7 days ahead"). The job runs hourly, so each occurrence appears at most one hour after it enters the horizon, which is how "repeating trips create next week's occurrences automatically".
+
+**Materialisation algorithm** (`private.job_materialise_series(p_now)`, hourly, plus inline at SE-1 and SE-3):
+```sql
+for s in select * from public.trip_series
+          where status = 'active'
+             or (status = 'paused' and paused_until is not null
+                 and paused_until <= (p_now at time zone tz)::date)   -- SE-3 on the fly
+          order by id
+          for update skip locked loop
+  v_last := null;
+  if s.status = 'paused' then                                          -- SE-3: the pause date has passed
+    update public.trip_series set status = 'active', paused_until = null where id = s.id;
+    perform private.resume_series_bookings(s.id);                      -- SB-3, before any renewal below
+  end if;
+  for d in select g::date from generate_series(
+             greatest(s.starts_on, (p_now at time zone s.tz)::date),
+             least(coalesce(s.ends_on, 'infinity'::date),
+                   ((p_now + private.setting_interval('trip.publish_horizon')) at time zone s.tz)::date),
+             interval '1 day') g loop
+    continue when not (extract(isodow from d)::int = any (s.weekdays));
+    v_dep := (d + s.local_departure_time) at time zone s.tz;          -- DST-safe (§1.5, DL-6)
+    continue when v_dep <= p_now + private.setting_interval('trip.publish_min_lead')   -- DL-16
+               or v_dep >  p_now + private.setting_interval('trip.publish_horizon');
+    continue when exists (select 1 from public.trip_series_exceptions x
+                           where x.series_id = s.id and x.local_date = d and x.kind = 'skip');
+    if s.skip_holidays and private.is_holiday(d, s.campus_id)
+       and not exists (select 1 from public.trip_series_exceptions x
+                       where x.series_id = s.id and x.local_date = d and x.kind = 'holiday_override') then
+      insert into public.trip_series_exceptions(series_id, local_date, kind)
+        values (s.id, d, 'holiday_skip') on conflict do nothing;       -- driver and standing passengers told once, in-app
+      continue;
+    end if;
+    if private.user_has_overlap(s.driver_id, v_dep, v_dep + make_interval(secs => s.route_duration_s)) then
+      insert into public.trip_series_exceptions(series_id, local_date, kind)
+        values (s.id, d, 'conflict_skip') on conflict do nothing;      -- driver told in-app
+      continue;
+    end if;
+    insert into public.trips(series_id, occurrence_date, driver_id, campus_id, direction,
+                             departure_at, latest_arrival_at, status /* , … */)
+      values (s.id, d, s.driver_id, s.campus_id, s.direction, v_dep,     -- the series' campus, always (DL-18)
+              case when s.local_latest_arrival_time is null then null
+                   else (d + s.local_latest_arrival_time) at time zone s.tz end,
+              'scheduled' /* , … */)
+      on conflict (series_id, occurrence_date) do nothing
+      returning id into v_trip;
+    continue when v_trip is null;                                      -- already materialised: idempotent
+    perform private.copy_series_route(s.id, v_trip);                   -- origin/campus stops + base route
+    perform private.renew_series_bookings(v_trip, p_now);              -- §3.6, same transaction (DL-8); added by B37
+                                                                       -- (B29 ships the job without this line)
+    v_last := d;
+  end loop;
+  if v_last is not null then
+    update public.trip_series set materialised_through = greatest(materialised_through, v_last) where id = s.id;
+  end if;
+end loop;
+```
+- `private.is_holiday(d, campus)` reads `holidays` (the campus's row or an all-campus row): true when a row exists for `local_date = d` with `campus_id = s.campus_id` (that campus only) or `campus_id is null` (every campus). A closure of one campus therefore never skips a series to another campus on the same date (T-CAMP-3). Seed: the Lebanese public holidays and the official USJ 2026-27 calendar (research 02 §4: the Christmas and New Year congé Thu 24 Dec 2026 – Sun 3 Jan 2027, Wed 6 Jan 2027 Armenian Christmas, Tue 9 Feb 2027 Saint Maron, 10–11 Mar 2027 Eid al-Fitr "to be confirmed", and the rest of the year) [V, 02 §4.1]. "Pas de cours" days (Thu 7 – Sat 16 Jan 2027) and exam weeks are **not** holidays: offices are open and PSG staff still commute (OQ-4). Lunar dates are entered with `confirmed = false` and corrected by an admin when announced. The national holidays and the university-wide USJ calendar are seeded with `campus_id = null` (every campus); a date that only one campus closes is a row with that campus's `campus_id`.
+- **A holiday added after materialisation** (`admin_upsert_holiday`): occurrences on that date **of that campus**, in either direction (every campus when `campus_id` is null), with no active booking are cancelled (reason `holiday`, no mark); occurrences with bookings stay, and their drivers get `trip.holiday_prompt` (in-app: "[date] is now a holiday at [campus short name]: keep or cancel your trip?", for example "… a holiday at CST Mar Roukoz …", or "… a holiday at every USJ campus …" for a null row). Trips to other campuses on that date are untouched (T-CAMP-4). A cancel with reason `holiday` on a holiday date **of the trip's campus** carries no late mark.
+- **Series edits** (`update_trip_series`) change future materialisation; with `p_apply_to_materialised = true`, the same patch runs through the `update_trip` logic on each future materialised occurrence in one transaction (all or nothing).
+- The series stores its base route (`route_line`, `route_distance_m`, `route_duration_s`) from the publish quote; `private.copy_series_route` copies it with ETAs recomputed for the occurrence's departure time.
+
+### 3.3 Passenger request pin (`passenger_requests.status`)
+
+| # | From → To | Trigger | Guard / side effects |
+|---|---|---|---|
+| PR-1 | ∅ → `open` | `create_passenger_request` (passenger) | Active member; the chosen campus exists and is active (else `not_found`, campus); the pin 1–100 km from that campus (`pin_out_of_area`); `needed_at = (local_date + local_time) at time zone 'Asia/Beirut'` inside the horizon and the local time window; ≤ 5 open pins; no active booking for the same need (same direction and local date, time within ±30 min, at any campus: DL-18). `expires_at = needed_at − 15 min` (the invite cut-off `request.expiry_before_departure`, DL-11; student answer, 28 Sep 2026: was 60 min) |
+| PR-2 | `open` → `matched` | inside `accept_ride_request` | The passenger now holds a confirmed booking with the same direction and local date. Pending invites linked to the pin → `withdrawn` (`pin_matched`) |
+| PR-3 | `open` → `cancelled` | `cancel_passenger_request` (passenger) · suspension, ban, deletion, a block with the inviting driver (system) | Pending invites linked to it → `cancelled` |
+| PR-4 | `open` → `expired` | `private.job_expire_requests` | `now ≥ expires_at`; linked pending invites expire on their own clock |
+
+`time_kind` is `arrive_by` for `to_campus` and `depart_at` for `from_campus`. Drivers see open pins only through `search_passenger_requests` for one of their own scheduled trips (§4.4), and only pins of that trip's campus and direction (DL-18). A pin is never sent to drivers as a job: it waits for a driver who already makes that trip (S0-33).
+
+### 3.4 Ride request (`ride_requests`, kind `request` or `invite`)
+
+| State | Meaning |
+|---|---|
+| `pending` | Waiting for the counterpart (the driver for a request, the passenger for an invite) |
+| `accepted` | A booking exists (`booking_id` set) |
+| `declined` | The counterpart said no |
+| `withdrawn` | The creator took it back, or the system did because a sibling was accepted or the pin was matched |
+| `expired` | `expires_at` passed, the trip lapsed, or an invite became stale (DL-13) |
+| `cancelled` | The trip was cancelled, a party became inactive, or a block now separates them |
+
+| # | From → To | Trigger (actor) | Guard | Side effects |
+|---|---|---|---|---|
+| RQ-1 | ∅ → `pending` | `create_ride_request` (passenger) · `create_invite` (driver) | §4.5; `expires_at = least(departure_at − 15 min, created_at + 12 h)` must be in the future (DL-11) | `price_seen_minor` stored; `request.created` (push to the driver) or `invite.created` (push to the passenger); async quote (§3.7) |
+| RQ-2 | `pending` → `accepted` | `accept_ride_request` (the counterpart) · instant booking (X7, system at creation) | §4.5 accept validation | Booking (§3.5 BK-1), stop and route (§3.7), conversation (§3.15), hold (X6), siblings withdrawn, pin matched, standing booking if `scope = 'weekly'` (§3.6); `request.accepted` / `invite.accepted` (push) |
+| RQ-3 | `pending` → `declined` | `decline_ride_request` (the counterpart) | — | `request.declined` / `invite.declined` (push, generic reason) |
+| RQ-4 | `pending` → `withdrawn` | `withdraw_ride_request` (creator) · accept of a sibling (`sibling_accepted`) · pin matched (`pin_matched`) | Siblings = the same passenger's other pending requests and invites with the same direction and the same local departure date, whatever their campus (they are alternatives for one outing, DL-18) | `request.withdrawn` in-app to the counterpart (no push for system withdrawals) |
+| RQ-5 | `pending` → `expired` | `job_expire_requests` · an accept attempt after `expires_at` · TR-4 · stale invite (DL-13, `route_changed`) | — | `request.expired` (push to the passenger, in-app to the driver) |
+| RQ-6 | `pending` → `cancelled` | TR-5 · suspension, ban, deletion · a new block | — | `request.cancelled` in-app (push to the passenger when the trip was cancelled) |
+
+- A trip edit keeps pending requests pending, recomputes `expires_at` from the new departure and notifies the requester (`trip.edited`). `price_seen_minor` is never raised.
+- A full trip keeps pending requests pending (a seat may free up); an accept then fails with `seat_unavailable`.
+- If the passenger's balance fell below the price between the request and the acceptance (X6), `accept_ride_request` **returns** `{"outcome": "insufficient_funds"}`, the request stays pending, and both sides are told (`request.needs_funds`: "the passenger must top up before the driver can accept"). A paid request can only be created with `available ≥ price_seen_minor` (research 10 §4.4 precheck), so this is rare.
+
+### 3.5 Booking (`bookings.status`)
+
+| State | Meaning | Tag |
+|---|---|---|
+| `awaiting_funds` | A weekly renewal reserved the seat but the hold failed; the passenger must top up before `departure − 12 h` | X6 |
+| `confirmed` | Seat taken; stop on the route; chat open | Core |
+| `boarded` | The driver or the passenger marked "on board" (optional; arrival implies it) | Core |
+| `completed` | The ride happened (an arrival event covers this booking) | Core |
+| `no_show` | The driver marked the passenger « Absent » | Core |
+| `driver_no_show` | The passenger reported "driver didn't come" | Core |
+| `disputed` | A contest is open; `status_before_dispute` keeps the prior state | Core |
+| `cancelled_by_passenger` | Passenger cancelled (`late_cancel` true or false) | Core |
+| `cancelled_by_driver` | Driver removed the passenger or cancelled the trip (`late_cancel` true or false) | Core |
+| `cancelled_by_system` | Admin, moderation, block, deletion or an unfunded renewal; never a mark or a fee | Core |
+
+| # | From → To | Trigger (actor) | Guard | Side effects (money only when X6 is on and the booking is paid) |
+|---|---|---|---|---|
+| BK-1 | ∅ → `confirmed` | RQ-2 · weekly renewal with a successful (or no) hold | §4.5 / §3.6 | `price_locked_minor`, `rules_snapshot`, `pickup_stop_id`; **hold** of `price_locked_minor` (`held`) |
+| BK-2 | ∅ → `awaiting_funds` | weekly renewal, hold failed | X6 on, paid | Seat counted; `booking.renewal_needs_funds` (push) |
+| BK-3 | `awaiting_funds` → `confirmed` | `private.retry_unfunded_for_user` after a top-up · `job_retry_unfunded_renewals` | Hold succeeds | Hold `held`; `booking.renewed` (push) |
+| BK-4 | `awaiting_funds` → `cancelled_by_system` | `job_retry_unfunded_renewals` | `now ≥ departure_at − 12 h` | Reason `renewal_unfunded`, no fee, no mark; `series_bookings.consecutive_unfunded += 1`, ≥ 2 → standing booking `ended` |
+| BK-5 | `confirmed` → `boarded` | `mark_boarded` (driver or the passenger) | Trip `boarding`/`in_progress`; `now ≥ pickup_at − 15 min` | `boarded_at`; timeline event `boarded` |
+| BK-6 | `confirmed`/`boarded` → `completed` | `report_arrival` · `confirm_arrival` · `job_auto_close` | `now ≥ departure_at`; no conflicting claim | `completed_at`; tier and `release_at` (§3.9); rating window opens (X4); the passenger's Verified milestone, `private.mark_verified(passenger_id, completed_at)` (DL-19; a no-op once earned) |
+| BK-7 | `confirmed` → `no_show` | `mark_absent` (driver) | DL-1: `now ≥ pickup_at + noshow.absent_after_pickup` (5 min); not boarded | Stop removed; `no_show` mark (role `passenger`, `pending`, 24 h); hold `scheduled`, 100 % to the driver at `+24 h`; `noshow.marked` (push) |
+| BK-8 | `confirmed` → `driver_no_show` | `report_driver_no_show` (passenger) | `now ≥ pickup_at + 15 min`; not boarded; no arrival event for this booking | Stop removed; `no_show` mark (role `driver`, `pending`, 24 h); hold `scheduled`, 0 % to the driver (full return) at `+24 h` (DL-5); `driver_no_show.reported` (push to the driver) |
+| BK-9 | `confirmed`/`awaiting_funds` → `cancelled_by_passenger` | `cancel_booking` (passenger) | Not boarded; trip not `arrived` | An `awaiting_funds` booking is always free to cancel. **Late** when `now > departure_at − 2 h` and `(free_cancel_until is null or now >= free_cancel_until)` (write it exactly so: a bare `now ≥ free_cancel_until` is NULL when the column is null and would make every cancel free) and `now ≥ confirmed_at + grace_after_accept_min`: needs `p_ack_late = true`; `late_cancel` (role `passenger`, confirmed at once); hold **split now**: `floor_to_5(price_current × 50 %)` to the driver, the rest returned. Early: hold returned. Stop removed; `booking.cancelled_by_passenger` (push to the driver) |
+| BK-10 | `confirmed`/`awaiting_funds` → `cancelled_by_driver` | `remove_passenger` · `cancel_trip` · `interrupt_trip(other)` (driver) | Not boarded (except TR-7) | **Late** when `now > departure_at − 12 h`: one `late_cancel` (role `driver`) per call, `reason_text` required and shown to the passengers. Hold always returned in full. `booking.removed_by_driver` / `trip.cancelled` (push) |
+| BK-11 | any active → `cancelled_by_system` | admin, moderation, block (DL-9), deletion, BK-4 | — | Hold returned in full; no marks; notification with a neutral text |
+| BK-12 | `no_show`/`driver_no_show`/`completed` → `disputed` | `open_contest` (the side that disagrees) | Inside the window (§3.12); one open dispute per booking | `status_before_dispute`; hold `disputed`; `contest.opened` (push to the other side, in-app to the admin queue) |
+| BK-13 | `confirmed`/`boarded`/`no_show`/`driver_no_show` → `disputed` | `interrupt_trip(breakdown/accident/emergency)` · conflicting claims: a driver « Arrived » covering a `driver_no_show` booking; « Absent » on a `driver_no_show` booking; "driver didn't come" on a `no_show` booking | — | As BK-12, opened by the system (`opened_role = 'system'`) |
+| BK-14 | `disputed` → `completed`/`no_show`/`driver_no_show`/`cancelled_by_system` | `admin_resolve_dispute` (admin) | Reason required | Hold settled with the admin's amount; reliability events confirmed or voided; `contest.resolved` (push to both); to `completed`: the passenger's Verified milestone, `private.mark_verified(passenger_id, now)` (DL-19) |
+
+- `pickup_at` is the booking's pickup stop `promised_at` for `to_campus` trips and the trip's `departure_at` for `from_campus` trips (everyone boards at the campus).
+- **Free cancellation** (`bookings.free_cancel_until`) is set to the occurrence's `departure_at` by any driver edit (§3.8), by a stop insertion that moves this passenger's pickup later by more than `route.shift_notify_threshold_s` (DL-3), and by a renewal whose price rose (§3.6). A passenger cancel before `free_cancel_until` is never late.
+- **Seat counter.** `trips.seats_booked` = the number of active bookings, changed only inside the functions that move a booking into or out of an active state, with `check (seats_booked between 0 and seats_total)`. A nightly invariant job compares it with `count(*)` (§6).
+- **Money table (X6).** Hold `held` at BK-1/BK-3 → one of: returned (BK-9 early, BK-10, BK-11, TR-5), split now (BK-9 late), scheduled at `+24 h` (BK-7: 100 %; BK-8: 0 %), scheduled by tier (BK-6, §3.9), disputed (BK-12/13) → admin amount (BK-14).
+
+### 3.6 Weekly booking renewal (`series_bookings.status`)
+
+| # | From → To | Trigger | Side effects |
+|---|---|---|---|
+| SB-1 | ∅ → `active` | RQ-2 with `scope = 'weekly'` on an occurrence of a series | `weekday = isodow(local date)`, the pickup pin and label, `pickup_offset_s` (pickup ETA − departure, from the accepted quote). Every other already-materialised future occurrence of the series on that weekday also gets a booking (same checks as below) |
+| SB-2 | `active` → `paused` | series paused (SE-2) · suspension of either member | No renewals |
+| SB-3 | `paused` → `active` | series resumed · suspension lifted | Renewals resume at the next materialisation |
+| SB-4 | `active`/`paused` → `ended` | `end_series_booking` (passenger or driver, always free) · `cancel_booking(scope = 'weekly')` · `remove_passenger(scope = 'weekly')` · series ended · block · ban · deletion · 2 consecutive unfunded renewals | Future renewals stop. Already-materialised bookings are **not** touched (they follow the normal cancel rules if someone cancels them). `series_booking.ended` (push to the other side) |
+
+**Renewal step** (`private.renew_series_bookings(trip, p_now)`, inside the materialisation transaction, DL-8), for each `active` standing booking of the series whose weekday matches:
+1. Take the passenger's advisory lock (§1.8 level 4).
+2. Skip this week, with an in-app notice to both sides, when: the passenger is not an active member (a suspension pauses the standing booking instead); a block separates them; the passenger already has an overlapping active booking or trip; no seat is free.
+3. Insert the booking and its pickup stop with `planned_eta_at = promised_at = departure_at + pickup_offset_s`, a new conversation, and `rules_snapshot`; emit `route.recompute` so the Edge Function refines the order and the ETAs (§3.7). The recompute treats renewed stops like insertions: a `promised_at` that moves later by more than 5 min follows DL-3 (notice and free cancel); none ever moves earlier.
+4. Price: `price_seen = price_locked = seat_price(trip, active_seats + 1)` **at renewal** (each week is a new acceptance). If it is higher than the previous week's `price_locked_minor`, set `free_cancel_until = departure_at` and push `booking.renewed_price_up`.
+5. X6: hold the price. Success → `confirmed`; not enough funds → `awaiting_funds` (BK-2); wallet off or free → `confirmed` with `payment_mode = 'none'`.
+6. Emit `booking.renewed` (in-app; push only in the cases of steps 4 and 5).
+
+### 3.7 Stops, detour, ETAs and the time-promise warning
+
+**Model.** `trip_stops` is the ordered route:
+- `to_campus`: `origin` (the driver's departure pin) → `pickup` × n → `destination` (the trip's campus);
+- `from_campus`: `origin` (the trip's campus) → `dropoff` × n → `destination` (the driver's pin).
+
+The campus stop is always the point of the trip's own campus (`campuses.location` of `trips.campus_id`; OQ-9 on gates), so every ETA, detour and `campus_eta_at` is computed on that campus's route; there is no shared "campus ETA" across campuses.
+
+Each stop has `seq`, `kind`, `booking_id`, `point`, `label`, `planned_eta_at`, `promised_at` (pickups only), `leg_distance_m`, `leg_duration_s` (from the previous stop) and `status` (`pending`, `done`, `removed`). `trips.route_version` increments on every change to the stop list or the route line, and `trips.planned_arrival_at` is the ETA of the last stop. A trip has at most `seats_total` passenger stops.
+
+**Route quotes.** OSRM and the traffic adapter live outside the database, so a server-computed quote sits between "look" and "commit":
+1. The app calls the Edge Function `trip-quote` (§4.3) with the trip, the new point and the mode.
+2. The function computes the candidate routes and stores an immutable `route_quotes` row through `svc.store_route_quote` (clients cannot write that table). A quote holds the trip, the `route_version` it was computed on, the ordered stops with their points and ETAs, the route line, `detour_s`, `detour_m`, `campus_eta_at`, `breaks_promise`, `late_by_s`, each existing stop's `shift_s`, the provider (`osrm` or `fallback`; a traffic-provider result is never stored, Mapbox Product Terms §2.10.1, section 04 PV-3), `estimated`, `requested_by` and `expires_at = created_at + 10 min`.
+3. The committing RPC (`accept_ride_request`, `update_trip`, `create_invite`, `publish_trip`) takes the `quote_id` and applies it only if `quote.route_version = trips.route_version` (else `route_changed`) and `now < quote.expires_at` (else `quote_expired`). The app then re-quotes and shows the new numbers.
+
+**Insertion algorithm** (in `trip-quote`, deterministic):
+1. Candidates: the new point at every position between the first and the last stop (at most 5 positions, because seats ≤ 4).
+2. For each candidate, one OSRM `route` request with all its waypoints (or one `table` request for the whole matrix), `overview=full` for the winner only. Durations are multiplied by the time-of-day factor `eta.tod_factors` for the trip's local departure time (section 04 §3.4); a live traffic hint is shown but never stored.
+3. ETA chain: `eta_0 = departure_at`; `eta_i = eta_(i−1) + leg_i × factor + (stop i−1 is a pickup ? pickup_dwell_s : 0)`; then, for every existing pickup, `eta_i = max(eta_i, promised_at_i)` (the driver waits; DL-2), and the chain continues from that value.
+4. Winner: the smallest campus ETA (`to_campus`) or the smallest total duration (`from_campus`); ties → the smallest largest shift of an existing stop; then the earliest position.
+5. Output: `detour_s = new total − current total`, `detour_m`, the new stop's ETA, `campus_eta_at`, `breaks_promise = campus_eta_at > latest_arrival_at` (`to_campus` only), `late_by_s`, and `shift_s` per existing stop.
+6. OSRM unreachable → haversine × 1.4 at 30 km/h with `estimated = true` (04 §3.3). An estimated quote can be accepted; a background `route.recompute` replaces it.
+
+**Applying an insertion** (inside the accept transaction, under the trip lock):
+1. renumber the stops as in the quote and insert the new stop with `promised_at = planned_eta_at`;
+2. for each existing pickup whose ETA moved later by more than `route.shift_notify_threshold_s`: set its `promised_at` to the new ETA, set its booking's `free_cancel_until = departure_at`, and emit `trip.route_changed` (push, DL-3);
+3. update the route line, `route_distance_m`, `route_duration_s` and `planned_arrival_at`; `route_version += 1`.
+
+**Removing a stop** (a cancellation or a no-show): the stop becomes `removed`, `route_version += 1`, and `route.recompute` is emitted. The Edge Function recomputes and calls `svc.apply_route_recompute(trip, quote)`, which applies only on an unchanged `route_version`. Pickups keep their `promised_at` (DL-2), so later passengers are never told to be ready earlier; the campus ETA may improve.
+
+**The time-promise warning** (APP-CONCEPT §2: "the driver is warned and decides"):
+- a request accept on a quote with `breaks_promise = true` needs `p_ack_late_risk = true`, else `late_risk_not_acknowledged` with `detail = {"campus_eta_at", "latest_arrival_at", "late_by_s"}`;
+- the app shows "Arrival at [campus short name] about 08:07, 12 min after your promise (07:55). The late-arrival rules still apply.", the campus named by its `campuses.short_name` (for a CST trip: "Arrival at CST Mar Roukoz about 08:07, …");
+- feasibility is per campus route: the promise can only be set where `latest_arrival_at ≥ departure_at + the free-flow duration from the pin to that campus` (§4.2 step 6), so the same pin and times can be valid for one campus and `promise_impossible` for a farther one (T-CAMP-7);
+- invites: the driver acknowledges when inviting. At the passenger's acceptance, a fresh quote that breaks the promise when the invite quote did not, or a detour that grew by more than `invite.max_detour_growth_s`, makes the invite stale (RQ-5, DL-13).
+
+**The passenger's pickup range** (amended Thu 8 Oct 2026, S0-58). A passenger's to-campus trip shows the estimated pickup as a 4-minute range, e.g. "07:39 – 07:43 pickup" (amended Fri 9 Oct 2026, S0-63: an en dash with a thin space on each side, never broken across two lines, as 07 §8 writes every time range; was "07:39–07:43 pickup"; amended Sat 10 Oct 2026, S0-65: on the trip card, in the search results and on Home's next ride, the word "pickup" becomes a small "Pickup" label above the range, on one line with the "Arrives by" label at the other end, and the range and the promise's time share one baseline under them (07 §5.5); the trip page and the live peek keep "07:39 – 07:43 pickup" on their peek line; amended Sat 10 Oct 2026, S0-66: the trip page's peek, and the live peek before pickup, now open with the same two rows (05 §4.9), and the live peek after pickup is open), beside the driver's promise "by 07:55" (`latest_arrival_at`, always the fixed promise; amended Sat 10 Oct 2026, S0-64: on the trip card, in the search results and on Home's next ride, the time stands under a small "Arrives by" label instead of "by 07:55", and a screen reader reads that end as "arrives by 07:55" (07 §5.5); the trip page and the live peek keep "by 07:55" on their peek line; amended Sat 10 Oct 2026, S0-66: on the trip page's peek, and on the live peek before pickup, the time stands under "Arrives by" too):
+- `centre = max(pickup ETA, promised pickup)`, rounded to the nearest whole minute (30 s rounds up); the range is `centre − 2 min` to `centre + 2 min`. Taking the later of the two means the range never starts more than 2 minutes before the `promised_at` that DL-2 protects and the no-show windows count from.
+- The pickup ETA is the stop's `planned_eta_at` until the driver taps Start trip, then the live ETA for that stop from the `live:` messages (`eta.stops`, 04 §5.4 payload v2; §3.16). In search results, where no pickup is promised yet, the centre is the quoted ETA of the new pickup stop (`pickup_eta_at`, the refine quote's `stop_eta_at`, §4.4; 04 §2.5).
+- The app computes it from `get_trip`, section 05's `get_home` and the search results (02 §7.1); nothing is stored. It shows on the passenger's to-campus trip card (search results, Home's next ride), the trip page and the live peek; from-campus trips and the driver's own screens keep the departure time.
+- The live campus estimate (`eta.campus_s`) appears only in the passenger's status line, as "Running late · at CST about 08:01" once it passes `latest_arrival_at`. It is information only: the late-arrival mark comes from §3.10 alone.
+
+### 3.8 Edits (`update_trip`, `update_trip_series`)
+
+| Field | `scheduled` | `boarding` | Later | Needs an edit quote |
+|---|---|---|---|---|
+| `departure_at` | ✅ (lead ≥ 15 min, horizon, local window) | ❌ | ❌ | ✅ |
+| `latest_arrival_at` (to campus) | ✅ (≥ departure + free-flow duration, ≤ departure + 3 h) | ❌ (protects the late rule) | ❌ | ✅ |
+| The driver's pin (origin or destination) | ✅ | ❌ | ❌ | ✅ |
+| `seats_total` | ✅ (≥ active bookings, 1–4) | increase only | ❌ | — |
+| `notes` (≤ 300 chars) | ✅ | ✅ | ❌ | — |
+| Price mode or cap (X3) | lower only | lower only | ❌ | — |
+| `vehicle_id` (X1) | ✅ | ❌ | ❌ | — |
+| `instant_booking` (X7) | ✅ | ✅ | ❌ | — |
+| Direction, campus | ❌ (cancel and publish again; a trip or series belongs to one campus for life, DL-18) | ❌ | ❌ | — |
+
+Every accepted edit:
+1. `edit_seq += 1`; an `audit_log` row with the diff;
+2. for every active booking: `free_cancel_until = departure_at` (the new one) and `trip.edited` (push) with a short diff ("departure 07:30 → 07:15");
+3. for pending requests and invites: `expires_at` recomputed; `trip.edited` (push to the requesters);
+4. a quote-carrying edit renumbers the stops and resets **every** pickup's `promised_at` to its new ETA (an explicit edit may move pickups earlier, which is why it notifies and frees cancellation);
+5. a quote with `breaks_promise` needs `p_ack_late_risk`;
+6. price changes: `price_locked_minor = min(price_locked_minor, new price)` on every active booking (a hold is never raised; X6 returns the difference at settlement);
+7. reminders follow automatically, because the reminder scan reads the current times (§3.20).
+
+### 3.9 Arrival and release
+
+**Trip-day timeline.** Every trip-day fact is an append-only `arrival_events` row per booking: `at_pickup`, `boarded`, `absent_marked`, `driver_no_show_reported`, `arrived` (driver tap or geofence), `passenger_confirmed`, `auto_closed`, `interrupted`, `contest_opened`, `admin_resolved`. Columns: `source` (`driver_tap`, `geofence`, `passenger_tap`, `cron`, `admin`), `actor_id`, `client_event_id`, `client_ts`, `received_at`, `effective_ts`, `flags text[]`, `evidence jsonb` (the research 12 §5.3 whitelist CHECK: distance and accuracy buckets, dwell in 10 s steps, `mocked_seen`, `teleport_seen`, `live_share`, `app_version`; **no coordinate can be stored**). The console's dispute view reads this timeline.
+
+**Signals** (APP-CONCEPT §3 step 7):
+| Signal | Who | Available | Effect on the booking |
+|---|---|---|---|
+| « Arrived » (trip level, `to_campus`) | Driver | `now ≥ departure_at` | Every booking still on board → `completed` |
+| « Dropped off » (per passenger, `from_campus`, or an early drop in `to_campus`) | Driver | same | That booking → `completed` |
+| Geofence (Core since S0-58, B38c) | Driver's phone, inside the live-location task: entering the geofence of **the trip's own campus** (`campuses.geofence` of `trips.campus_id`, `to_campus`); the phone watches only that polygon, never a neighbouring campus's (OQ-10) | while sharing | As the tap, `source = geofence` |
+| « I've arrived safely » (« Bien arrivé(e) ») | Passenger | `now ≥ departure_at` | Own booking → `completed`, tier T0 |
+| Auto-close | `job_auto_close` | `planned_arrival_at + 2 h`, no arrival event | Remaining on-board bookings → `completed` with `auto_closed`, tier T2 |
+
+**Red flags** (sticky once raised on any event of a booking; research 12 §1.7):
+- `too_early`: `effective_ts < departure_at + max(too_early_floor_s, too_early_leg_factor × leg_duration_s)` (the booking's own leg from its stop to the destination). The RPC first answers `confirm_early_required`; a confirmed tap is stored with the flag. A tap before `departure_at` is refused (`too_early`).
+- `far`: `evidence.dist_bucket ∈ ('le2000', 'gt2000')` when live sharing is on (the app showed "You seem about 1 km from the destination").
+- `mocked`, `teleport`: from the device evidence.
+- `offline_late` (device time more than 30 min before receipt) is informational only.
+
+**Tier and `release_at`** (per booking, recomputed by `private.settlement_retier(booking)` at each event):
+| Tier | When | `release_at` |
+|---|---|---|
+| T0 | a `passenger_confirmed` event | `now` |
+| T1 | a driver `arrived` event (tap or geofence) and no red flag | `first clean event received_at + release.t1_window` (60 min) |
+| T2 | any red flag, only `auto_closed`, or a pending late-arrival mark on the trip | `now + release.t2_window` (24 h) |
+| No-show | BK-7 | `absent received_at + contest.window`, driver share 100 % |
+| Driver no-show | BK-8 | `report received_at + contest.window`, driver share 0 % |
+
+- `release_at` only moves earlier, except that a **new** red flag resets it to `now + 24 h` (research 12 §1.7).
+- A pending late-arrival mark sets `release_at = max(release_at, mark.contest_until)` for every on-board booking of the trip, even after a T0 confirmation (the driver's contest right must stay open).
+- An open dispute blocks the release until an admin decides.
+
+**Settlement** (X6, `private.job_release_due(p_now)`, every minute):
+1. `select … from wallet_holds where status = 'scheduled' and release_at <= p_now order by release_at limit 200 for update skip locked`; re-check that the booking has no open dispute.
+2. Compute the driver's share from frozen data only: `price_final` (§2) for arrivals, then the late-arrival rule (§3.10); 100 % of `price_final` for a confirmed no-show; 0 for a driver no-show; the admin's amount after a dispute.
+3. Check the driver's limits (§3.19). Over a limit → the hold becomes `release_blocked`, the driver is told "withdraw to receive" (`wallet.release_blocked`), and the money stays held; the hourly `release-blocked-retry` job and the admin can move it on.
+4. Post one balanced settlement journal (`release`, `no_show_capture`, `late_arrival_refund` or `hold_return`): `P.held −held`, `D.available +share`, `P.available +(held − share)`.
+5. `wallet_holds`: `status = 'settled'`, `outcome` ∈ `released` (share = held), `split` (0 < share < held), `returned` (share = 0), `released_minor`, `returned_minor`, `settled_at`.
+6. Notify: the driver `wallet.released` (push, generic "Wallet update"); the passenger `wallet.refunded` when the return is above 0 (in-app).
+
+Without the wallet (Core to X5) the same events drive the booking and trip states, and nothing else happens. **Production seam:** in Mock mode the database ledger *is* the fictitious money (research 10 §4.1), so holds and releases are posted synchronously. With a licensed partner (`WalletCaps.nativeHold`), each hold, release and refund becomes a `wallet_instructions` row sent by an Edge Function worker, and the journal is posted when the partner confirms (not built in v1; the interface exists).
+
+### 3.10 Late arrival (Core marks since S0-58, build step B38c; the refunds X6)
+
+**Scope:** `to_campus` trips with `latest_arrival_at`, at whichever campus the trip goes to, and the bookings on board at the arrival at the trip's campus (completed by the trip-level « Arrived », the geofence or the auto-close; not dropped early, not `no_show`, not cancelled).
+
+**The arrival instant `A`** (DL-12, OQ-1), by source priority:
+1. a geofence event at the trip's campus (`trips.campus_id`; an event for any other campus's zone, even one 300 m away on Rue de Damas, never counts): `A = effective_ts − evidence.dwell_s` (the moment the car entered that campus's zone);
+2. otherwise the driver's trip-level « Arrived » tap: `A = effective_ts`;
+3. otherwise (passenger taps only, or an auto-close) the trip is **not measured** (`late_status = 'not_measured'`); from X6 a passenger may still contest with subject `payment` (reason `late_not_measured`) inside the release window, and an admin decides.
+
+Events received within `late.reevaluate_window` (15 min) after the first arrival event at the trip's campus may replace `A` with a higher-priority source; after that `A` is final.
+
+**Rule** (`late_s = A − latest_arrival_at`):
+| `late_s` | `late_status` | Driver's share per on-board passenger (X6) | Mark |
+|---|---|---|---|
+| ≤ 300 | `on_time` | `price_final` | — |
+| 301–900 | `half` | `floor_to_5(price_final × 50 %)`; the passenger gets the rest back | one `late_arrival` mark (role `driver`) per trip, `pending` 24 h |
+| > 900 | `full` | 0 (full refund) | same |
+
+- Boundaries (tests T-LATE-1..4): 300 s → on time; 301 s → half; 900 s → half; 901 s → full.
+- A stop that the driver accepted despite the warning changes nothing: "the late penalty still applies".
+- `latest_arrival_at` cannot be edited from `boarding` on (§3.8), so the promise cannot move during the trip.
+- **Contest:** the driver calls `open_contest(subject = 'late_arrival')` within 24 h (reason code `accident_or_emergency`, `road_closure`, `police_check`, `other` + a note). One trip-level dispute covers every affected booking; their holds wait. The admin either voids the mark (every passenger's share back to `price_final`) or confirms it.
+- Notifications: `late_arrival.marked` to the driver (push "Action needed on a trip") and to each affected passenger (push "Trip update"; in-app "Your driver arrived at CST Mar Roukoz 12 min late: 50 % will be refunded", naming the trip's campus).
+- Without the wallet: the mark only; the passengers' in-app line then ends at "…12 min late", with no refund sentence (S0-58).
+
+### 3.11 No-shows
+
+**Passenger no-show** (« Absent », APP-CONCEPT: 100 % to the driver):
+1. The driver should signal « I'm here » for the booking (`signal_at_pickup`, or the `at_pickup` quick reply in the chat, which calls the same function); the trip-day screen offers it first. The passenger gets `driver.at_pickup` (push "Your driver is at the pickup point").
+2. From `pickup_at + 5 min` (APP-CONCEPT §2), and while the booking is `confirmed` (not boarded), the driver may call `mark_absent` (BK-7), whether or not « I'm here » was signalled; the dispute timeline shows whether it was (section 06 §9.4).
+3. Effects: `no_show`; the stop is removed; a `no_show` mark (role `passenger`) `pending` until `+24 h`; the hold is scheduled 100 % to the driver at `+24 h`; `noshow.marked` (push "Action needed on a trip", in-app with a « Contest » button).
+4. The passenger contests within 24 h → dispute (§3.12). Otherwise, at the window's end, the mark is confirmed and the release job pays the driver.
+
+**Driver no-show** ("driver didn't come"):
+1. From `pickup_at + 15 min`, while the booking is `confirmed` (not boarded) and no arrival event covers it, the passenger may call `report_driver_no_show` (BK-8).
+2. Effects: `driver_no_show`; the stop is removed; a `no_show` mark (role `driver`) `pending` until `+24 h`; the hold is scheduled for a full return at `+24 h` (DL-5); `driver_no_show.reported` (push to the driver "Action needed on a trip").
+3. The driver contests within 24 h → dispute. Otherwise the mark is confirmed and the passenger is refunded in full.
+
+**Conflicting claims** open a system dispute at once (BK-13): « Absent » on a `driver_no_show` booking, "driver didn't come" on a `no_show` booking, or a driver « Arrived » that covers a `driver_no_show` booking.
+
+### 3.12 Contests and disputes (`disputes`)
+
+| Subject | Opened by | Window (from the mark's `received_at`) | Blocks |
+|---|---|---|---|
+| `passenger_no_show` | Passenger | 24 h | That booking's hold |
+| `driver_no_show` | Driver | 24 h | That booking's hold |
+| `late_arrival` | Driver | 24 h | Every affected booking's hold |
+| `payment` (X6; reasons `trip_did_not_happen`, `dropped_elsewhere`, `wrong_amount`, `late_not_measured`, `other`) | Passenger | until the hold settles (T1 60 min, T2 24 h) | That booking's hold |
+| `conflicting_no_show` | System (BK-13 conflicting claims) | — | That booking's hold |
+| `interrupted_trip` | System (TR-7) | — | The on-board bookings' holds |
+
+- States (02 `dispute_status`): `open` → `decided` | `withdrawn` (`withdraw_contest`, the opener). Reason codes: 02 §6.8.2 `disputes.reason_code`. At most one open dispute per booking (partial unique index); a trip-level `late_arrival` dispute links its bookings through `dispute_id` on each hold.
+- Opening: booking → `disputed` (keeping `status_before_dispute`), hold → `disputed`, the linked mark becomes `disputed`, the conversation gets `legal_hold = true`, `contest.opened` goes to the other side (push) and to the admin queue (in-app for every admin).
+- **Resolution** (`admin_resolve_dispute`, section 06: a moderator when no money is held, an admin when money is held; reason ≥ 10 chars, audited): staff record a `decision` (02 `dispute_decision`) and set the booking's final state (`completed`, `no_show`, `driver_no_show`, `cancelled_by_system`), the driver's amount (0 … held), and confirms or voids each pending mark. The hold settles in the same transaction; both sides get `contest.resolved` (push). Target: 5 working days (the console shows the age).
+- A window that closes with no contest: `private.job_close_contest_windows` confirms the mark and leaves the hold to the release job.
+- A complaint after settlement is a `reports` row with category `payment` (moderation); money moves back only through an audited `admin_wallet_adjustment`.
+
+### 3.13 Reliability events (`reliability_events`)
+
+Section 02 §6.8.1 stores a mark as `kind` (`late_cancel`, `no_show`, `late_arrival`) + `role` (`driver`, `passenger`).
+
+| `kind` + `role` | Created by | Initial status |
+|---|---|---|
+| `late_cancel` + `passenger` | BK-9 late | `confirmed` |
+| `late_cancel` + `driver` | BK-10 late, TR-5 late, TR-7 `other` (one per call and occurrence) | `confirmed`, with the `reason_text` shown to the passengers |
+| `no_show` + `passenger` | BK-7 | `pending` (24 h) |
+| `no_show` + `driver` | BK-8 | `pending` (24 h) |
+| `late_arrival` + `driver` | §3.10 (one per trip) | `pending` (24 h) |
+
+- `pending` → `confirmed` when the window closes without a contest, or by staff; → `disputed` while a dispute is open; → `voided` by staff.
+- Ride cards (X4) show the **counts** of `confirmed` events in the last 12 months, by kind (APP-CONCEPT: counts only, no automatic penalty). The core records the events from day one.
+- **The Verified mark** (identity rules, Fri 2 Oct 2026; DL-19; a milestone since S0-38): no reliability event, of any kind, role or status, removes it once earned; these events stay the X4 counts above. A `no_show` or `driver_no_show` booking simply earns nothing, because it never entered `completed`. Nothing is written to the mark here: only the completion transitions set it (BK-6, BK-14, TR-8; 02 §5.5).
+
+### 3.14 Ratings (X4)
+
+- The window opens when the booking becomes `completed` and closes 7 days later. Bookings that were never `completed` (no-show, driver no-show, cancelled) cannot be rated; a disputed booking can, if it was `completed` before the dispute.
+- Each side rates the other once per booking: 1–5 stars plus positive tags only. Tags for a driver: `punctual`, `safe_driving`, `friendly`, `clean_car`; for a passenger: `punctual`, `friendly`.
+- **Double-blind:** both ratings stay hidden until both exist, then are revealed together (`revealed_at`). A one-sided rating at the window's end stays hidden for good (PLAN §9 L9 default).
+- The average appears once a member has ≥ 3 revealed ratings.
+- A rating of 1–2 stars makes the RPC return `offer_report = true`, and the app offers a private report.
+- `rating.requested` at arrival + 30 min (push, moved out of quiet hours).
+
+### 3.15 Conversation lifecycle (1:1 chat)
+
+- One conversation per booking (driver ↔ passenger), created at BK-1 (and at each renewal). Group chat is X7.
+- Writable until `read_only_at`: `arrived_at + 24 h` (or `planned_arrival_at + 24 h` if the trip never arrived); on a booking cancellation `least(read_only_at, now + 2 h)`; on a block `now`; for a suspended member, read-only for them only.
+- **Amended (S0-126, Fri 16 Oct 2026):** `read_only_at` = `arrived_at + 7 days` (or `planned_arrival_at + 7 days`), was 24 h; the cancellation and block rules above are unchanged; deletion stays 30 days after the trip unless under report.
+- Purged at the trip's reference time + 30 days (`private.job_privacy_retention`), unless `legal_hold` (an open report or dispute).
+- Quick replies (fixed codes, 02 `messages.quick_reply_code`): driver `at_pickup` ("I'm at the pickup point", also the « I'm here » signal of DL-1), `running_5_late`, `running_10_late`, `on_my_way`, `cant_find_you`; passenger `at_pickup`, `running_5_late`, `running_10_late`, `cant_find_you`, `boarded`.
+
+### 3.16 Live session (Core since S0-58, build step B38a; metadata only)
+
+`live_sessions`: `active` → `ended`.
+- **A condition to offer rides** (amended Thu 8 Oct 2026, S0-58): every trip, in either direction, shares the driver's live position with its booked passengers from the driver's Start trip tap until the trip ends. Publishing needs a current `live_location@v2` consent (§4.2 step 11). Withdrawing it in the privacy centre blocks future publishes; a trip already sharing keeps sharing to its end; a published trip not yet started asks again at Start trip (`start_live_session` answers `live_consent_required` and the app shows M38). The legal basis is "necessary to run the trip the driver offers" (02 §6.10.1; section 08's DPIA note). If USJ refuses (index OQ-EB-12), sharing becomes optional again.
+- `start_live_session`: the driver; trip `in_progress` with `driver_started_at` set (the app calls it right after `start_trip`, TR-3, so from `departure_at − 15 min`); `features.live_location` on (the core privacy kill switch, §1.6); a current `live_location` consent; one active session per trip; `expires_at = least(coalesce(latest_arrival_at, planned_arrival_at) + 30 min, started_at + 2 h)` (section 02 §6.10.1, research 09 §3.4).
+- End reasons (02 `live_end_reason`): `driver_stop`, `trip_completed`, `trip_cancelled`, `campus_reached`, `last_dropoff`, `cap`, `app_closed`, `roster_changed`. A roster change ends the session with `roster_changed`, and the driver's app starts a new one on a new UUID topic (instant revocation, research 09 §3.2).
+- **No Stop or Pause mid-trip** (S0-58): sharing ends only by the stop rules: the arrival at the campus (the geofence or the driver's « Arrived » tap, `campus_reached`, through `report_arrival`), the last drop-off (`last_dropoff`), a cancel or an interrupt (`trip_cancelled`, TR-5, TR-7), the trip's completion (`trip_completed`), or the cap `expires_at` (`cap`; the app shows "Sharing ended (time limit)"); and the privacy kill switch: turning `features.live_location` off ends every active session at once (`switched_off`, 06 §9.10), as before S0-58. `driver_stop` and `app_closed` are not written in v1: a closed app or a lost signal leaves the session active until a stop rule ends it.
+- **Without sharing, the trip still runs** (S0-58): if the driver never taps Start trip, refuses the phone's permission or loses signal, passengers see "Ride hasn't started yet", "Live location not shared for this trip" or "Last position 3 min ago". None of these is penalised; only the arrival promise counts (§3.10).
+- Positions are never stored (Realtime Broadcast only, research 09 §3); only start, stop and arrival events are kept (APP-CONCEPT §2).
+
+### 3.17 Moderation ladder, reports and blocks
+
+**Reports** (`reports.status`): `open` → `in_review` (a moderator claims it) → `actioned` | `dismissed`. The reporter gets `report.received` and `report.closed` (in-app, generic outcome).
+- `create_report` stores an **evidence snapshot** (for a message: the message and, if the reporter agreed, the 10 messages before and after it; for a user or trip: the fields the reporter could see), sets `legal_hold` on the conversation, and dedupes an identical open report by the same reporter.
+
+**Actions** (`moderation_actions.action`, 02 enum): `warn`, `suspend` (7 or 30 days), `ban`, `lift`, `remove_content` (a message or, from X1, a profile photo), `security_cancel` (section 06). Each needs a reason (≥ 10 chars), links the report when there is one, and writes `audit_log`.
+- **Ladder** (APP-CONCEPT: warn → suspend → ban, always a human decision): the console suggests the next step from the member's actions in the last 12 months (none → warn; warn → suspend 7 d; suspend 7 d → suspend 30 d; suspend 30 d → ban). The moderator may choose any step; `ban` requires the admin role (DL-10). Nothing is automatic.
+
+| Action | Effects |
+|---|---|
+| `warn` | `moderation.warned` (push "Account notice", in-app text with the reason) |
+| `suspend` | Until `ends_at`: `assert_active_member` fails with `suspended`. Future trips as a driver departing before `ends_at` → `cancelled_by_system` (passengers refunded, no marks); the driver's series → `paused` until `ends_at`; bookings as a passenger before `ends_at` → `cancelled_by_system`; standing bookings → `paused`; pending requests, invites and pins → `cancelled`; live sessions ended. A trip already `in_progress` may finish. Read, export, delete and withdraw stay possible |
+| `ban` | As `suspend` without an end; series and standing bookings → `ended`; the RPC emits an internal `account.revoke_sessions` event and an Edge Function signs the member out through the Auth admin API [I]; a `banned_subjects` row stores `hmac(tid ‖ oid)`, so the Before-User-Created hook refuses a new sign-up even after the account is deleted |
+| `lift` | Ends a suspension early (appeal); paused series and standing bookings resume |
+| `remove_content` | The message (or photo) is hidden from both participants (`messages.hidden_at`) and kept only in the report evidence |
+
+- **The Verified mark** (identity rules, Fri 2 Oct 2026; DL-19; a milestone since S0-38): no action removes it, and a `lift` has nothing to restore (OQ-14, withdrawn): a warned member keeps it, and a suspended or banned member keeps it too but is out of every ride context while the sanction lasts, so nobody sees it then. The console shows staff the date it was earned (06 `admin_get_user`, from 02's `profiles.verified_at`).
+
+**Blocks** (`block_user`): the pair can no longer see each other's trips, pins or requests (RLS and every RPC check `is_blocked_between`); DL-9 cancels their shared future active bookings as `cancelled_by_system` (no fee, no mark, logged for moderators), cancels pending requests and invites between them, ends their standing bookings, and makes their conversations read-only now. `unblock_user` removes the row and restores nothing.
+
+### 3.18 Account deletion ("settle first, then delete")
+
+**Amended (S0-143, Fri 16 Oct 2026):** account deletion **can always be started**, after Apple's guideline 5.1.1(v) ("apps that make it unnecessarily difficult for someone to delete their account will not pass review", research 13): on M61 **Delete my account** is no longer disabled by blockers, only by the typed USJ e-mail (S0-126); after the step-up sign-in the deletion starts at once; what settles on its own (a trip in progress, an open dispute, an unsettled hold, a pending top-up or withdrawal) **schedules** the deletion, which then completes automatically when the last of them clears; the page shows the **expected completion date** where one is known (`release_at`, `clears_at`); a **confirmation** is given when the deletion is done; the "what is kept" text (`deletion.confirm`) also names the ratings given (kept without the rater) and the pseudonymised trips and bookings (03 §3.18 step 3). **Open, settled when M61 is redrawn on the S11-Privacy board before B43:** how the member's upcoming seats and trips as a driver are handled (cancelled at once under the normal cancellation rules, with the fee or mark shown before confirming, proposed; or the deletion waits for them); a remaining wallet balance (X6); what the member sees and can still do between the start and the completion (signed out at once, or a "deletion scheduled" page; whether a driver can still finish a trip in progress, with live sharing kept until it ends (S0-58), and whether a party can still answer an open dispute, since 03 §3.18 step 3's `deleting` status refuses every RPC); the confirmation's channel for a scheduled deletion; how the existing bounds apply (08 §20.11: disputes decided within a 5-working-day target, every blocker cleared within the 10 days of Law 81 Art. 101, which also bound the "deletion waits for them" option). The blockers below become the things that **schedule** a deletion (or are settled by it), not things that refuse it; T-DEL-1 changes accordingly at B43 (each kind schedules or settles the deletion, none refuses it), and the scheduled state is added to 02 and to this section at B43.
+
+**Blockers** (`get_deletion_blockers()`; the privacy centre lists them with an action):
+| Blocker | Clears when |
+|---|---|
+| `upcoming_booking` (active, as a passenger) | The member cancels it (the normal rules apply, including a late fee) |
+| `upcoming_trip_with_passengers` (as a driver) | The member cancels it (the normal rules apply, including the late mark) |
+| `trip_in_progress` | The trip arrives |
+| `open_dispute` (either side) | An admin resolves it |
+| `unsettled_hold` (as payer or payee) | The release job settles it (the list shows `release_at`) |
+| `wallet_balance` (`available > 0`) | The member withdraws it |
+| `pending_withdrawal`, `pending_topup` | The provider confirms or fails it |
+
+**Handled automatically at deletion:** pending requests, invites and pins (withdrawn); trips with no active booking (cancelled, no mark); series and standing bookings (ended); push tokens; blocks; consents (one withdrawal-proof row kept); vehicles and Storage objects; the member's own messages.
+
+**Flow:**
+1. `get_deletion_blockers()` returns an empty list.
+2. The app forces a fresh sign-in (step-up, §4.10) and calls the Edge Function `delete-my-account`.
+3. The function calls `svc.delete_account(uid)`, one transaction: lock the member's remaining trips (level 3, ascending id), then take the member's advisory lock (level 4); re-check the blockers; set `profile_private.account_status = 'deleting'` (every RPC then refuses the member); run the automatic steps; **pseudonymise** what must stay: `bookings.passenger_id` and `trips.driver_id` → `null` (02: no pseudonym column; the null id is the pseudonymisation), `wallet_accounts.owner_id` → `null` (the ledger is untouched and still balances), ratings given by the member keep `rater_id = null` (other members' averages stay right), reports against the member stay under legal hold with the id set null, `audit_log` keeps the UUID only; delete `profiles`, `profile_private`, `attestations`, `reliability_events` about the member.
+4. After commit, the function deletes the Storage objects and calls `auth.admin.deleteUser(uid)`, then writes an `audit_log` row without personal data.
+5. A later SSO sign-in creates a new, empty account, unless `banned_subjects` holds the identity.
+
+### 3.19 Wallet (X6, MockWallet in « MODE TEST »)
+
+**Accounts** (`wallet_accounts`, one row per owner, kind and currency; v1 currency USD, cents):
+| Kind (02 `wallet_account_kind`) | Owner | Sign rule |
+|---|---|---|
+| `user_available` | member | ≥ 0 (CHECK) |
+| `user_held` | member (as payer) | ≥ 0 (CHECK) = Σ of the member's open holds |
+| `user_withdraw_pending` | member | ≥ 0 (CHECK) |
+| `user_receivable` | member | **Reserved, not used in v1** (critic pass): a driver's debt after a reversal belongs to a licensed partner's go-live; v1 corrects money only with `admin_wallet_adjustment` |
+| `ext_topup_clearing`, `ext_withdraw_clearing` | system, per provider | any sign |
+| `platform_suspense`, `platform_writeoff` | system | any sign; every use has a reason |
+
+**Journals** (`wallet_journals` header + `wallet_ledger` lines, both append-only: `UPDATE`/`DELETE` revoked plus a raising trigger; a deferred constraint trigger checks Σ lines = 0 per journal; `idempotency_key` unique):
+| Journal kind | Lines |
+|---|---|
+| `topup_credit` | `ext_topup_clearing −x`, `P.user_available +x` |
+| `hold` | `P.user_available −h`, `P.user_held +h` |
+| `release` | `P.user_held −h`, `D.user_available +s`, `P.user_available +(h − s)` (lines with 0 are omitted): an arrival settlement, or the staff amount after a dispute |
+| `no_show_capture` | as `release` with `s` = 100 % of `price_final` |
+| `late_arrival_refund` | as `release` with `s` = the late-arrival share (§3.10) |
+| `late_cancel_split` | as `release` with `s` = the late fee |
+| `hold_return` | `P.user_held −h`, `P.user_available +h` (`s = 0`) |
+| `withdrawal_request` | `D.user_available −w`, `D.user_withdraw_pending +w` |
+| `withdrawal_complete` / `withdrawal_fail` | `D.user_withdraw_pending −w`, `ext_withdraw_clearing +w` / the reverse of `withdrawal_request` |
+| `reversal` | **Reserved, not posted in v1** (critic pass; the enum value stays for the go-live seam) |
+| `admin_adjust` | against `platform_suspense` or `platform_writeoff`, reason required; above US$20 a second admin approves (section 08 §10.8) |
+
+Journal kinds are 02's `wallet_journal_kind`; "the settlement journal" below means `release`, `no_show_capture`, `late_arrival_refund` or `hold_return`, chosen by the hold's `rule`.
+
+**Posting** (`private.post_journal(kind, idem_key, ref, lines)`): return the existing journal if `idem_key` is known; check Σ = 0; lock the involved `wallet_accounts` rows in ascending `id` order (`FOR UPDATE`); insert the header and lines; update the balances. The no-overdraft CHECK is the last line of defence: a violation (`23514`) is turned into `insufficient_funds` by the caller. **Invariants** (nightly job and pgTAP): every journal sums to 0; no member account below 0; for every hold `released_minor + returned_minor ≤ held_minor` and, when settled, `=`; Σ open holds per payer = that payer's `held` balance; every balance = Σ of its ledger lines.
+
+**Holds** (`wallet_holds.status`, one hold per booking):
+| # | From → To | Trigger | Journal |
+|---|---|---|---|
+| WH-1 | ∅ → `held` | BK-1, BK-3 | `hold` |
+| WH-2 | `held` → `scheduled` | BK-6, BK-7, BK-8 (sets `release_at`, `rule`) | — |
+| WH-3 | `held`/`scheduled` → `disputed` | BK-12, BK-13 | — |
+| WH-4 | `disputed` → `settled` | BK-14 | the settlement journal (staff amount) |
+| WH-5 | `scheduled` → `settled` | `job_release_due` | the settlement journal |
+| WH-6 | `scheduled` → `release_blocked` | `job_release_due` over a limit | — |
+| WH-7 | `release_blocked` → `settled` | `job_release_blocked_retry` (limit now fine) · `admin_retry_release` (action `retry` or `return`) | the settlement journal |
+| WH-8 | `held` → `settled` | BK-9 (late: split; early: returned), BK-10, BK-11, TR-5, kill switch | `late_cancel_split` or `hold_return` |
+
+**Top-up** (`wallet_topups.status`, 02 enum): `pending` → `completed` | `failed` (including over a limit at credit time, `failure_reason = 'over_limit'`) | `expired` (no event within 30 min) | `cancelled`.
+- `start_topup` checks: wallet on; amount ≥ US$1.00 (presets US$5/10/20 or a custom amount); `total balance + amount ≤ max_balance`; `this month's inflow + amount ≤ max_inflow_month`; ≤ 3 pending top-ups.
+- The money is credited only by a **signed provider event** (`wallet-webhook`, HMAC over the raw body, 5-minute timestamp tolerance, dedupe on `(provider, event_id)`; research 08 §4.3, 10 §4.5), which re-checks the limits at credit time (a race between two top-ups ends in `failed` (`over_limit`) and a provider refund).
+- After a credit, `private.retry_unfunded_for_user(uid)` retries that member's `awaiting_funds` bookings.
+
+**Withdrawal** (`withdrawals.status`, 02 enum): `requested` → `completed` | `failed` | `cancelled`.
+- `start_withdrawal` checks: a fresh sign-in (step-up); amount ≥ US$1.00 and ≤ `available`; one pending withdrawal at a time. Allowed even when the wallet is switched off.
+- The destination (Whish, OMT or a bank account) is chosen on the **partner's hosted page**; the app stores only the kind and the partner's opaque reference, never an account number.
+
+**Limits** (`private.wallet_limits(uid)` = the minimum of legal, provider and product):
+- balance: `available + held + withdraw_pending ≤ max_balance` (US$3,000 by default), checked at top-up and, for the payee, at every release;
+- monthly inflow (Beirut calendar month, non-revolving: outflows never free room): Σ of `topup_credit` plus the payee side of the settlement journals ≤ `max_inflow_month` (US$10,000);
+- paid trips per driver per day ≤ 2 (checked at accept; `wallet.max_paid_trips_per_driver_day`, admin-configurable; confirmed by the student, 28 Sep 2026).
+
+**Kill switch** (`admin_set_wallet_enabled(false, reason)`):
+1. takes `FOR UPDATE` on the `wallet.enabled` settings row (accepts in flight hold `FOR SHARE`, so they finish first or see the new value);
+2. settles every hold not yet settled (`held`, `scheduled`, `disputed`, `release_blocked`) as `returned` in the same transaction (at USJ scale a few thousand rows at most), with one `audit_log` row for the bulk action and one `hold_return` journal per hold;
+3. sets `payment_mode = 'none'` on the active bookings, which continue as free rides (DL-15);
+4. refuses new top-ups and holds (`wallet_disabled`); withdrawals stay open;
+5. pushes `wallet.disabled` to every member with a returned hold.
+Switching it back on affects new acceptances only.
+
+### 3.20 Notification outbox
+
+**Rows** (`notification_outbox.status`, 02 enum `outbox_status`): `pending` → `sending` → `sent` | `failed` (→ `pending` again after a back-off) | `dead` (after 6 attempts) | `cancelled` (the event no longer applies, for example a reminder for a cancelled booking).
+
+**Dispatch:**
+1. `private.emit` inserts the in-app `notifications` row and, when the event pushes, a `notification_outbox` row (`dedupe_key` unique, `not_before`, `priority`, `collapse_key`, the generic text key).
+2. An `AFTER INSERT` statement trigger on the outbox calls `net.http_post` to the `notify-dispatch` Edge Function; pg_net starts the request only after the transaction commits [V], so a rolled-back event never pushes.
+3. `notify-dispatch` claims rows through `svc.outbox_claim(100)` (`status = 'pending' and not_before <= now()`, `FOR UPDATE SKIP LOCKED`, sets `sending`, `attempts += 1`), sends them to Expo Push in batches of ≤ 100 (the documented maximum per request [V]), and records the tickets through `svc.outbox_mark`.
+4. Failures (network, HTTP 429, 5xx) go back to `pending` with `next_attempt_at = now + 2^attempts min` (Expo recommends exponential back-off [V]); a ticket error `DeviceNotRegistered` deletes that push token (Expo: stop sending to it [V]).
+5. `outbox-sweep` (every minute) re-sends due rows and resets rows stuck in `sending` for more than 5 minutes. `push-receipts` (every 15 min) reads receipts ≥ 15 min old (Expo's recommended delay; receipts expire after 24 h [V]).
+6. Expo's limit is 600 notifications per second per project [V]; USJ-scale volume is far below it.
+
+**Reminders** are **scanned, not pre-scheduled** (`private.job_enqueue_reminders(p_now)`, every minute): for each active booking and each trip with an active booking, when `pickup_at − 60 min` (passenger) or `departure_at − 60 min` (driver) is in `(p_now − 10 min, p_now]`, emit `reminder.t60` with `dedupe_key = 'reminder.t60:' ‖ booking_or_trip ‖ ':' ‖ epoch(that time)`; the same for 15 min. An edited time produces a new key, so the reminder follows the edit; a reminder whose window passed more than 10 min ago is skipped (no late "in 60 min" pushes), and a booking accepted 30 min before departure gets only the T−15 one. Likewise a trip published less than 60 min ahead (the publish lead is 30 min, DL-16) simply has no T−60 reminder: the T−15 one is its first (student answer, 28 Sep 2026).
+
+**Bulk operations** (DL-17): the functions listed there pass one `operation_id` to `private.emit`, which writes every inbox row but inserts the outbox row with `dedupe_key = '<operation>:<operation_id>:<recipient>'`, so each recipient gets one push per operation (the inbox lists each affected occurrence). Test T-OUT-5: a Mon–Fri series edit with `p_apply_to_materialised` gives a standing passenger 5 inbox rows and 1 push.
+
+**Lock-screen text is always generic** (APP-CONCEPT §2). The push carries no name, place, amount or message text; `data` holds only `{type, trip_id | booking_id | conversation_id}` for the deep link. The in-app inbox shows the details.
+
+**Amended (S0-122, Fri 16 Oct 2026):** the lock-screen push says **what happened and the trip's time, never a name, a place, an amount or message text** (L2): a short title and one line, for example "Request accepted" / "Your Mon 07:30 trip is booked", "Pickup in 15 minutes" / "Be at your pickup by 07:39", "New message" / "From your driver, Mon 07:30 trip"; the server renders the generic key with the parameters `{title_kind, day, time, role}` only, so the privacy rule (APP-CONCEPT §2) holds; the inbox row keeps the full text. The texts below become the fallback when a parameter is missing; the title per event is `notifications.push.<event>.title` (i18n).
+
+**Amended (S0-122b, Fri 16 Oct 2026):** **messages push like WhatsApp**: the title is the sender's first name, the body the message text (the newest one when they collapse per conversation, 03 §3.20), for example "Karim" / "I'm at the gate, 2 min"; every other push keeps S0-122 (the kind and the time, no names or places); `push.message` is the one exception to APP-CONCEPT §2's generic lock-screen rule, and the phone's own setting can still hide previews until it is unlocked.
+
+**In-app texts name the campus** (campus update, Fri 2 Oct 2026). A member may have trips to several campuses, so every in-app trip text (the inbox row of every `trip.*`, `request.*`, `invite.*`, `booking.*`, `series.*`, `series_booking.*`, `reminder.*`, `late_arrival.*` and `arrival.*` event) names the trip's campus by `campuses.short_name` with the direction: "to CST Mar Roukoz" / "from CST Mar Roukoz" (for example the reminder "Trip to CST Mar Roukoz at 07:25 · pickup 07:37"). The campus is a place, so it never appears in the lock-screen text above (T-CAMP-9). `private.emit` puts `campus_id` in `ctx` for these events, and the app renders the short name.
+
+| Generic key | Lock-screen text (EN) |
+|---|---|
+| `push.request` | "You have a new ride request" |
+| `push.invite` | "A driver invited you to a ride" |
+| `push.trip_update` | "Your trip has an update" |
+| `push.reminder_60` | "Trip reminder: departure in about 60 minutes" |
+| `push.reminder_15` | "Trip reminder: departure in about 15 minutes" |
+| `push.message` | "You have a new message" |
+| `push.action_needed` | "Action needed on a trip" |
+| `push.wallet` | "Wallet update" |
+| `push.account` | "Account notice" |
+| `push.rating` | "How was your trip?" |
+| `push.staff` | "CoUSJ staff: an item needs review" (section 06 §12) |
+
+**Event catalogue** (push = P, in-app only = I; every event also lands in the inbox):
+| Event | Recipient | P/I | Generic key | Priority |
+|---|---|---|---|---|
+| `request.created` | driver | P | `push.request` | high |
+| `request.accepted`, `request.declined`, `request.expired`, `request.cancelled` (trip cancelled) | passenger | P | `push.trip_update` | high |
+| `request.withdrawn`, `request.auto_withdrawn` (the notification type for a system withdrawal; the row's status is `withdrawn` with `closed_reason`) | counterpart | I | — | — |
+| `request.needs_funds` | passenger (P), driver (I) | P/I | `push.action_needed` | high |
+| `invite.created` | passenger | P | `push.invite` | high |
+| `invite.accepted`, `invite.declined`, `invite.expired` | driver | P | `push.trip_update` | normal |
+| `trip.edited`, `trip.route_changed`, `trip.cancelled`, `trip.started` (only on the driver's `start_trip`, S0-58) | passengers (and requesters for edits/cancels) | P | `push.trip_update` | high |
+| `trip.materialised`, `series.holiday_skipped`, `series.conflict_skipped` | driver (and standing passengers for skips) | I | — | — |
+| `trip.holiday_prompt` | driver | P | `push.action_needed` | normal |
+| `booking.cancelled_by_passenger`, `booking.removed_by_driver` | the other side | P | `push.trip_update` | high |
+| `booking.renewed` | passenger | I (P if the price rose or funds are missing) | `push.trip_update` / `push.action_needed` | normal |
+| `booking.renewal_needs_funds` | passenger | P | `push.action_needed` | high |
+| `series_booking.ended` | the other side | P | `push.trip_update` | normal |
+| `reminder.t60`, `reminder.t15` | driver and passengers | P | `push.reminder_60` / `push.reminder_15` | high |
+| `driver.at_pickup` | passenger | P | `push.trip_update` | high |
+| `noshow.marked`, `driver_no_show.reported`, `late_arrival.marked` (driver) | the marked side | P | `push.action_needed` | high |
+| `arrival.recorded` (confirm or contest) | passenger | P | `push.trip_update` | normal |
+| `late_arrival.marked` (passengers) | passengers | P | `push.trip_update` | normal |
+| `contest.opened`, `contest.resolved` | the other side / both | P | `push.action_needed` / `push.trip_update` | high |
+| `message.new` | the other participant | P, collapsed per conversation, at most one per 5 min until read | `push.message` | normal |
+| `rating.requested` | both | P, never in quiet hours | `push.rating` | low |
+| `rating.revealed` | both | I | — | — |
+| `wallet.topup_completed`, `wallet.topup_failed`, `wallet.released`, `wallet.refunded`, `wallet.release_blocked`, `wallet.withdrawal_completed`, `wallet.withdrawal_failed`, `wallet.disabled` | the member | P (refunded: I) | `push.wallet` | normal |
+| `moderation.warned`, `moderation.suspended`, `moderation.banned`, `moderation.lifted` | the member | P | `push.account` | high |
+| `report.received`, `report.closed` | the reporter | I | — | — |
+| `export.ready` | the member | P | `push.account` | normal |
+| `content.removed` (a moderator removed a message, or X1 a photo; section 06 §9.3) | its author | P | `push.account` | normal |
+| `trip.security_cancelled` (section 06 `admin_security_cancel`) | passengers and the driver | P | `push.trip_update` | high |
+| `live.started` (Core since S0-58; the push is `trip.started`) | passengers | I | — | — |
+| `vehicle.review_decided` (X3) | the driver | P | `push.account` | normal |
+| `wallet.hold_created` (X6, at acceptance) | the passenger | I | — | — |
+| `saved_search.match` (X7) | the passenger | P | `push.trip_update` | normal |
+| Staff events: section 06 §12 owns them (`staff.report_new`, `staff.report_escalated`, `staff.contest_new`, `staff.admin_granted`, X3 `staff.fuel_price_pending`, X6 `staff.release_blocked`, `staff.wallet_invariants_red`) | staff, never the involved ones | P (digest, at most one per 10 min per type) | `push.staff` | normal |
+
+Quiet hours (22:00–07:00 Beirut) delay only `low` events. Trip events are time-critical and always go out.
+
+---
+
+## 4. Operation catalogue
+
+Format of each entry: **inputs** (PostgREST JSON body; coordinates always as `lat`/`lng` numbers), **returns**, **auth**, **validation** (checked in this order; the first failure wins), **effects**, **errors**, **idempotency**, **notifications**. Every client RPC follows §1.1, and "lock trip" and the like follow §1.8. Inputs are trimmed, control characters are stripped from text, and lengths are counted in Unicode characters.
+
+### 4.1 Onboarding, attestations, consents, push tokens (P1/Core)
+
+| RPC | Inputs | Auth | Validation → effects | Errors | Idempotency |
+|---|---|---|---|---|---|
+| `confirm_age_18` + `accept_legal_document` (02 names; `complete_onboarding` sets `profile_private.onboarded_at` once both exist) | `confirm_age_18(p_is_adult boolean)`; `accept_legal_document(p_kind` ∈ `charter`, `privacy_notice`, `p_version text)` | signed in (the sign-in hook created the `profiles` row) | `p_is_adult` must be true (otherwise the app shows the 18+ refusal screen); the versions must be the current ones → `attestations(kind = 'age_18_plus')`, `consents` rows `charter` and `privacy_notice` (02 `consent_purpose`) | `invalid_input` (`must_be_adult`, `stale_version`) | natural: the same versions again is a no-op |
+| `attest_driver` | `p_has_licence boolean`, `p_has_insurance boolean`, `p_version text` | active member | Both true; current version → `attestations(kind = 'driver_licence_insurance')`. No document is stored (APP-CONCEPT §1) | `invalid_input` | no-op on repeat |
+| `withdraw_driver_attestation` | `p_ack_late boolean default false` | driver | Future trips → TR-5 as a driver cancellation (late rules; needs `p_ack_late` if any would be late); series → SE-4 | `late_fee_not_acknowledged` | — *Not built (S0-81, Sun 11 Oct 2026): the app has no Withdraw (00 S0-81); a member who stops driving simply stops publishing trips.* |
+| `record_consent` | `p_purpose` ∈ `location_pin`, `notifications`, `live_location`, `wallet_terms` (02 `consent_purpose`); `p_text_version text`; `p_action` ∈ `grant`, `withdraw` | not deleted | Append a `consents` row (a withdrawal is a new row). Withdrawing `live_location` blocks future publishes (§4.2 step 11); a trip already sharing keeps sharing to its end, and a published trip not yet started asks again at Start trip (§3.16; amended Thu 8 Oct 2026, S0-58) | `invalid_input` | — |
+| `register_push_token` | `p_token text` (Expo token format), `p_platform` ∈ `android`, `ios` | not deleted | Upsert by token; a token already owned by another member moves to the caller (shared device); `last_seen_at = now()` | `invalid_input` | natural (unique token) |
+| `unregister_push_token` | `p_token text` | own token | Delete (called at logout) | — | natural |
+
+**The onboarding gate is only these three facts** (18+, charter, privacy notice) on top of the USJ sign-in (campus update, Fri 2 Oct 2026; S0-19, S0-20). There is no faculty step, no role step and no badge step: `complete_onboarding` and `assert_active_member` never read a faculty or a role. Faculty is an optional field the member may add later on their own profile (05 M44); it is never asked at sign-up (05 M05b no longer collects it) and never returned by the card DTOs of §4.4; where it shows at all is the person card and the member's own profile (05). Whether the role that the USJ sign-in may carry is stored at all is OQ-11 (settled Fri 2 Oct 2026, S0-37: stored for the console totals only, never per member and never to members). Campuses are not an onboarding step either: a member picks a campus per trip ("Where to?", S0-31).
+
+### 4.2 Publishing and managing trips (Core)
+
+#### `publish_trip` (client RPC)
+- **Inputs:** `p_direction` ∈ `to_campus`, `from_campus`; `p_campus_id uuid` (any active campus: the one the driver picks under "Offer a ride", S0-31; one campus per trip or series, DL-18); `p_pin_lat`, `p_pin_lng double precision` (the driver's departure pin, or the destination pin when leaving the campus); `p_pin_label text` (≤ 80, optional); `p_departure_at timestamptz` (one-off only); `p_latest_arrival_at timestamptz` (one-off `to_campus` only); `p_repeat jsonb` (null for a one-off) = `{weekdays: int[] (1 = Mon … 7 = Sun, distinct), local_departure_time: "HH:MM", local_latest_arrival_time: "HH:MM" | null, starts_on: date, ends_on: date | null, skip_holidays: boolean (default true)}`; `p_seats smallint`; `p_notes text` (≤ 300); `p_price_mode` ∈ `auto`, `lowered`, `free` (X3; default `auto`); `p_price_cap_minor bigint` (for `lowered`); `p_vehicle_id uuid` (X1); `p_instant_booking boolean` (X7, default false); `p_route_quote_id uuid`; `p_client_request_id uuid`.
+- **Returns:** `{series_id: uuid | null, trip_ids: uuid[], first_departure_at}`.
+- **Auth:** `assert_driver`.
+- **Validation:**
+  1. idempotency (§1.4);
+  2. the campus exists and is active (`campuses.active`; a missing or closed campus → `not_found`, campus); the direction is valid;
+  3. the quote: `mode = 'publish'`, `requested_by` = the caller, the same pin (≤ 1 m), campus and direction, not expired (so a quote computed for another campus never passes);
+  4. the pin is inside Lebanon's bounding box and 1–100 km from the chosen campus's point (`campuses.location`; `pin_out_of_area`);
+  5. `p_seats` 1–4 (and ≤ the vehicle's seats − 1 when X1 is on); text lengths;
+  6. one-off: `departure_at` in `[now + trip.publish_min_lead (30 min), now + 7 days]` (else `horizon_exceeded` with `detail.rule = 'min_lead'`, DL-16) and its Beirut local time in 05:00–22:59; `to_campus` needs `latest_arrival_at ≥ departure_at + quote.duration_s` (the free-flow drive from the pin to the chosen campus; else `promise_impossible`), `≤ departure_at + 3 h` and a Beirut local time ≤ 22:59 on the same local date (DL-6); `from_campus` must not send one;
+  7. repeat: valid weekdays; both local times in 05:00–22:59; `local_latest_arrival_time` required for `to_campus`, later than the departure time by at least the quote's duration; `starts_on ≥ today (Beirut)`; `ends_on` null or ≥ `starts_on`;
+  8. one-off: no overlapping active trip or booking of the driver in `[departure − 30 min, planned arrival + 30 min]`, at any campus (a series checks this per date at materialisation, §3.2; DL-18);
+  9. ≤ 10 publishes per Beirut day, all campuses together (a series counts once);
+  10. X3: `auto` needs a vehicle with a `vehicle_models` row; `lowered` needs `100 ≤ price_cap_minor ≤ seat_price(1 passenger)` in US$0.05 steps (lower only, never raise; below US$1.00 the only choice is `free`, section 04 N5); X1: the vehicle belongs to the caller;
+  11. a current `live_location` consent at `live_location@v2` or later (`private.has_consent`), in **either direction** (else `live_consent_required`, 04 §1.4; the app shows M38 inside the publish flow). Live sharing is a condition to offer rides (§3.16; amended Thu 8 Oct 2026, S0-58).
+- **Effects:** a `trips` row (one-off) or a `trip_series` row plus inline materialisation (SE-1), each carrying `campus_id` and `direction` (a series' occurrences inherit them, §3.2); stops (origin + destination, the campus end at that campus's point) and the route line from the quote; `route_version = 1`; `seats_booked = 0`; `audit_log`; X7 saved-search alerts (`saved_search.match`, one per search per day).
+- **Errors:** `invalid_input`, `horizon_exceeded`, `promise_impossible`, `booking_conflict`, `rate_limited`, `driver_attestation_required`, `vehicle_required`, `quote_expired`, `not_found` (campus), `live_consent_required` (S0-58).
+- **Idempotency:** `p_client_request_id`.
+- **Notifications:** none at publish (X7 alerts only).
+
+#### `update_trip` (client RPC)
+- **Inputs:** `p_trip_id uuid`; `p_expected_edit_seq integer` (the `edit_seq` the app displayed; mismatch → `version_conflict`); `p_patch jsonb` (only the keys of §3.8: `departure_at`, `latest_arrival_at`, `pin` `{lat, lng, label}`, `seats_total`, `notes`, `price_mode`, `price_cap_minor`, `vehicle_id`, `instant_booking`); `p_scope` ∈ `occurrence`, `series_future` (default `occurrence`); `p_route_quote_id uuid` (required when the patch has `departure_at`, `latest_arrival_at` or `pin`); `p_ack_late_risk boolean default false`; `p_client_request_id uuid`. A moved `departure_at` must stay ≥ `now + trip.min_lead` (15 min). The edit refreshes `trips.window_end_at` but not the bookings' window copies (02 §6.4.5).
+- **Returns:** `{trip_ids: uuid[], edit_seq, notified: int}`.
+- **Auth:** the trip's driver; `assert_driver`.
+- **Validation:** idempotency; lock the series (for `series_future`), then the trips in id order; each field allowed in the trip's state (§3.8; else `invalid_state` with `detail.field`); the same value rules as `publish_trip`; `seats_total ≥ seats_booked` (`invalid_input`, rule `seats_below_booked`); price lower only (`invalid_input`, rule `price_increase`); the quote (`mode = 'edit'`, same trip, same `route_version`, the same patch hash, not expired); `breaks_promise` → `p_ack_late_risk`.
+- **Effects:** §3.8 steps 1–7; `series_future` also updates the series template (future materialisation), all or nothing.
+- **Errors:** `invalid_state`, `invalid_input`, `horizon_exceeded`, `promise_impossible`, `route_changed`, `quote_expired`, `late_risk_not_acknowledged`, `version_conflict`, `booking_conflict` (the driver's own overlap), `rate_limited` (`limits.trip_edits_per_day`).
+- **Notifications:** `trip.edited` (push) to every active passenger and pending requester of each edited occurrence; with `series_future`, one push per recipient for the whole call (DL-17).
+
+#### `cancel_trip` (client RPC)
+- **Inputs:** `p_trip_id uuid`; `p_scope` ∈ `occurrence`, `series_future`; `p_reason_code` ∈ `schedule_change`, `car_problem`, `illness`, `emergency`, `holiday`, `other`; `p_reason_text text` (≤ 140, shown to the passengers); `p_ack_late boolean default false`; `p_client_request_id uuid`.
+- **Returns:** `{cancelled_trip_ids, late: boolean, refunded_bookings: int}`.
+- **Auth:** the trip's driver; `assert_not_deleted` (a suspended driver's trips were already cancelled by the system).
+- **Validation:** idempotency; lock series and trips; each trip `scheduled` or `boarding` (an `in_progress` trip uses `interrupt_trip`); **late** = `now > departure_at − 12 h` and ≥ 1 active booking and not (`holiday` on a `holidays` date of the trip's campus, `private.is_holiday(local date, trips.campus_id)`); a late cancel needs `p_ack_late = true` and a `p_reason_code` (`p_reason_text` optional, ≤ 140; `late_fee_not_acknowledged` with `detail.counts_as_late = true`).
+- **Effects:** TR-5 per trip; `series_future` also runs SE-4; route and live session closed; conversations read-only at `now + 2 h`.
+- **Errors:** `invalid_state`, `late_fee_not_acknowledged`, `invalid_input`.
+- **Notifications:** `trip.cancelled` (push) to passengers and pending requesters, with the reason (the code's label and any text) when late.
+
+#### `remove_passenger` (client RPC)
+- **Inputs:** `p_booking_id uuid`; `p_scope` ∈ `occurrence`, `weekly`; `p_reason_code`, `p_reason_text` (as `cancel_trip`); `p_ack_late boolean`; `p_client_request_id uuid`.
+- **Auth:** the driver of the booking's trip.
+- **Validation:** lock trip, passenger, booking; the booking active and not boarded; the late rule of `cancel_trip` (12 h, one mark per call).
+- **Effects:** BK-10; the stop is removed and `route.recompute` emitted; `weekly` → SB-4.
+- **Errors:** `invalid_state`, `late_fee_not_acknowledged`. **Notifications:** `booking.removed_by_driver` (push).
+
+#### Series management (client RPCs, the driver of the series)
+| RPC | Inputs | Effects | Errors |
+|---|---|---|---|
+| `pause_trip_series` | `p_series_id`, `p_until date` (null = until resumed), `p_cancel_materialised boolean`, `p_reason_text`, `p_ack_late boolean` | SE-2 (plus TR-5 per materialised occurrence when asked) | `invalid_state`, `late_fee_not_acknowledged` |
+| `resume_trip_series` | `p_series_id` | SE-3 plus inline materialisation | `invalid_state` |
+| `end_trip_series` | `p_series_id`, `p_cancel_materialised`, `p_reason_code`, `p_reason_text`, `p_ack_late` | SE-4 | as above |
+| `update_trip_series` | `p_series_id`, `p_patch` (weekdays, local times, seats, notes, price, pin, `ends_on`, `skip_holidays`), `p_apply_to_materialised boolean`, `p_route_quote_id`, `p_ack_late_risk` | The template is updated; optionally the `update_trip` logic runs on each future occurrence (all or nothing). Removing a weekday ends the standing bookings on it (SB-4, notified) | as `update_trip` |
+| `skip_series_date` | `p_series_id`, `p_local_date` | Not yet materialised → a `skip` exception; materialised → the `cancel_trip` logic for that occurrence (normal late rules) | `invalid_input` (not a series weekday) |
+| `restore_series_date` | `p_series_id`, `p_local_date` | Removes a `skip`, or adds `holiday_override` on a holiday; materialises now if inside the horizon | `invalid_input` |
+
+#### `admin_security_cancel` (client RPC, moderator; section 06 §10 owns the contract)
+- **Inputs:** `p_trip_ids uuid[]` (a bulk security closure, research 07 R9), `p_reason text` (≥ 10 chars).
+- **Effects:** TR-5 with `cancelled_by_system` (no marks, full refunds), one `audit_log` row per trip. **Notifications:** `trip.cancelled` with a neutral text.
+
+### 4.3 Route quotes (P1 rail, used from Core)
+
+#### Edge Function `trip-quote`
+- **Input:** `{mode, trip_id?, request_id?, passenger_request_id?, point?: {lat, lng}, direction?, campus_id?, departure_at?, patch?}`; modes `publish`, `insert` (a request), `invite` (an invite and its acceptance re-quote), `edit`, `recompute` (stored, 02 `route_quotes.mode`), and `refine` and `pin` (not stored; `pin` checks one point for the pin picker, section 05 M17: `pin_out_of_area`, then OSRM `nearest` → `pin_off_road`; it returns the snapped point, `snap_m`, the nearest curated `places` label and the drive time to the chosen campus). `publish` and `pin` need `campus_id` (and `publish` a `direction`); every other mode takes the campus from the trip, so a quote is always for one campus.
+- **Auth (JWT verified):** `publish` = a driver; `insert` / `invite` = the trip's driver, or the requester or invitee of the linked request; `edit` = the trip's driver; `recompute` = the service (called by pg_net with a service token); `refine` and `pin` = any active member.
+- **Steps:** load the trip snapshot through `svc.get_trip_for_quote(trip_id)` (stops, `route_version`, times); call OSRM (3 s timeout per call) and the traffic adapter; run §3.7; store the result through `svc.store_route_quote(jsonb)` (not for `refine`); return `{quote_id, route_version, detour_s, detour_m, new_stop_eta_at, campus_eta_at, breaks_promise, late_by_s, shifts: [...], estimated, expires_at, price_preview_minor (X3)}`.
+- **Limits:** 30 quotes per minute per member (`rate_limited`). **Privacy:** it never logs a coordinate (research 09 §3.5), and OSRM is reached only on the private Docker network with its access log off (01 AR-6, §4 row 17; amended Wed 7 Oct 2026, ADD-SEC-RECON: there is no OSRM proxy).
+
+| Service RPC | Called by | Does |
+|---|---|---|
+| `svc.get_trip_for_quote(trip_id)` | `trip-quote` | Returns the stops, times and `route_version` |
+| `svc.store_route_quote(jsonb)` | `trip-quote` | Validates the shape and inserts the immutable quote |
+| `svc.apply_route_recompute(trip_id, quote_id)` | `trip-quote` (`recompute`) | Applies a recompute (after a removal or a renewal, §3.6–§3.7) only if `route_version` is unchanged; never moves a `promised_at` earlier; a move later by more than 5 min follows DL-3 |
+
+### 4.4 Passenger pins and search (Core)
+
+| RPC | Inputs | Auth | Validation → effects | Errors |
+|---|---|---|---|---|
+| `create_passenger_request` | `p_direction`, `p_campus_id`, `p_pin_lat`, `p_pin_lng`, `p_pin_label` (≤ 80), `p_local_date date`, `p_local_time time`, `p_note` (≤ 200), `p_client_request_id` | active member | PR-1 (`p_campus_id` = the campus picked in "Where to?"; one campus per pin, DL-18) | `invalid_input` (incl. `pin_out_of_area`), `not_found` (campus), `horizon_exceeded`, `booking_conflict`, `rate_limited` |
+| `cancel_passenger_request` | `p_passenger_request_id` | its passenger | PR-3 | `invalid_state` |
+
+#### `search_trips` (client RPC, read; 02 §7.1) and the Edge Function `search-trips`
+- **Inputs:** `p_direction`, `p_campus_id` (required: the campus picked in the Home "Where to?" card, S0-31), `p_pin_lat`, `p_pin_lng`, `p_local_date date`, `p_local_time time` (arrive-by for `to_campus`, departure for `from_campus`), `p_limit int default 20` (≤ 20: the section 08 V-1 cap holds even for a direct call).
+- **Auth:** active member. A missing or closed campus → `not_found` (campus).
+- **Filter (SQL, index-backed):** `status = 'scheduled'`; `campus_id = p_campus_id and direction = p_direction` (never another campus, not even a neighbour on the same street, DL-18; T-CAMP-1); `departure_at − 15 min > now` (`request.expiry_before_departure`, DL-11); `seats_booked < seats_total`; not the caller's own trip; not blocked either way; the caller has no pending request or booking on it; **time fit** `|latest_arrival_at − needed_at| ≤ 30 min` (`to_campus`) or `|departure_at − needed_at| ≤ 30 min` (`from_campus`); **corridor** `ST_DWithin(route_line::geography, pin::geography, 3000)` on the GiST index (the geo section may tune the radius).
+- **Cheap ranking:** `est_detour_s = 2 × ST_Distance(route_line, pin) × 1.4 ÷ 8.33 m/s` (30 km/h), then `|time_delta|`.
+- **Returns per trip:** trip id, direction, departure, the time promise, seats left, the full route line and **every stop point** (APP-CONCEPT: routes are open inside USJ before acceptance, without passenger names), the driver's full name (ride context only) and the driver's `verified` boolean (the earned mark, DL-19; identity rules, 2 Oct 2026: S0-35 retired the "USJ verified" label every member had), `est_detour_s`, `time_delta_s`; X1 car, X3 price preview (`seat_price(active + 1)`), X4 rating average and reliability counts. No role, faculty or badge is returned (S0-19, S0-20, S0-36; T-ONB-1).
+- **`search-trips`** calls the RPC with the member's JWT, refines the top `match.refine_top_n` with `trip-quote` (`refine`, in parallel, 4 s budget; the estimates stay on a timeout), drops candidates with `detour_s > match.max_detour_s`, and returns at most 20, sorted by **detour, then time fit** (APP-CONCEPT §2). For `to_campus` each result also carries the caller's estimated pickup `pickup_eta_at`, the new pickup stop's ETA from the refine quote (`stop_eta_at`, 04 §2.5), for the card's 4-minute range (§3.7; S0-58); section 04 §2.5 owns the estimate of a result the refine did not reach. The passenger's card no longer shows the detour, but the list stays ranked by it.
+
+#### `search_passenger_requests` (client RPC, read)
+- **Inputs:** `p_trip_id uuid`. **Auth:** the trip's driver; the trip `scheduled`.
+- **Returns:** open pins with the trip's campus, direction and local date (pins for any other campus are never listed, DL-18; T-CAMP-5); time fit ±30 min against the trip's promise or departure; inside the corridor; not blocked; passenger active; no pending or accepted link with this trip. For each: the pin point and label, `needed_at`, the note, the passenger's full name and `verified` (the earned mark, DL-19; S0-35), `est_detour_s`; no role, faculty or badge (S0-19, S0-20, S0-36). Sorted by detour, then time fit. The app refines with `trip-quote` (`refine`) and takes an `invite` quote before inviting.
+
+### 4.5 Requests and invites (Core)
+
+#### `create_ride_request` (client RPC)
+- **Inputs:** `p_trip_id uuid`; `p_pickup_lat`, `p_pickup_lng` (the pickup pin for `to_campus`, the drop-off pin for `from_campus`); `p_pickup_label text` (≤ 80); `p_note text` (≤ 200); `p_scope` ∈ `occurrence`, `weekly`; `p_passenger_request_id uuid` (optional, links a pin); `p_expected_price_minor bigint` (the price the app displayed; X3); `p_client_request_id uuid`.
+- **Returns:** `{request_id, expires_at, price_seen_minor}`.
+- **Auth:** active member; not the trip's driver.
+- **Validation:**
+  1. idempotency; lock the trip; take the caller's advisory lock;
+  2. the trip is visible to the caller (`scheduled`, not blocked; else `not_found`);
+  3. `expires_at = least(departure_at − 15 min, now + 12 h) > now` (else `too_late`, DL-11);
+  4. a free seat (`trip_full`);
+  5. `weekly` only on a series occurrence;
+  6. the pin is inside `trip.pin_distance_km` (1–100 km) of the trip's campus, the same rule as every other pin (`pin_out_of_area`, 04 §1.4);
+  7. no pending or accepted request or invite for this pair (`duplicate_request`);
+  8. no active booking of the caller with the same direction and local date, at any campus, and no overlapping trip the caller drives (`booking_conflict`; DL-18);
+  9. ≤ 5 pending and ≤ 20 created today (`rate_limited`);
+  10. X3: `price_seen = seat_price(trip, seats_booked + 1)`; if `p_expected_price_minor` is given and the server price is higher → `price_changed` (409, `detail.price_minor`) and the app asks again; a lower server price is simply used;
+  11. X6 (wallet on, price > 0): the caller's `available ≥ price_seen` (else `insufficient_funds`, 402; the app offers « Top up »).
+- **Effects:** the `ride_requests` row (`kind = 'request'`, `pending`); an async insertion quote (pg_net → `trip-quote`), so the driver sees the detour and the new ETA (APP-CONCEPT §2). X7 instant booking: the Edge Function `request-ride` wraps this call, computes the quote synchronously and, when it keeps the promise, accepts on the driver's behalf in the same flow.
+- **Errors:** as listed. **Idempotency:** `p_client_request_id`. **Notifications:** `request.created` (push to the driver).
+
+#### `create_invite` (client RPC)
+- **Inputs:** `p_trip_id`, `p_passenger_request_id`, `p_note` (≤ 200), `p_route_quote_id` (an `invite` quote for the pin), `p_ack_late_risk boolean`, `p_client_request_id`.
+- **Auth:** the trip's driver; `assert_driver`.
+- **Validation:** the trip `scheduled` with a free seat; the pin `open`, with the trip's campus, direction and local date (DL-18) and a time fit of ±30 min; not blocked; the passenger active; no pending link with this trip; ≤ 8 pending invites per trip and ≤ 20 per day; the quote valid for this trip, pin and `route_version`; `breaks_promise` → `p_ack_late_risk`; `expires_at = least(departure − 15 min, now + 12 h, pin.expires_at) > now` (DL-11).
+- **Effects:** `ride_requests` (`kind = 'invite'`, `pending`, `price_seen_minor = seat_price(seats_booked + 1)`, `invite_quote_id`).
+- **Notifications:** `invite.created` (push to the passenger).
+
+#### `accept_ride_request` (client RPC, the core transaction)
+- **Inputs:** `p_request_id uuid`; `p_route_quote_id uuid` (a fresh `insert` quote, or `invite` for an invite); `p_ack_late_risk boolean default false`; `p_client_request_id uuid`.
+- **Returns:** `{outcome: 'accepted' | 'insufficient_funds' | 'invite_stale' | 'expired' | 'unavailable', booking_id?, conversation_id?, price_locked_minor?, hold_id?}`. Outcomes other than `accepted` commit their side effects (a state change, a notification) and are returned, not raised (§1.3).
+- **Auth:** the driver for a `request`; the passenger for an `invite`. Anyone else gets `not_found`.
+- **Algorithm:**
+```sql
+v_prior := private.idem_begin(v_uid, 'accept_ride_request', p_client_request_id, v_args);
+if v_prior is not null then return v_prior; end if;
+perform private.assert_active_member(v_uid);
+select trip_id, passenger_id, kind into v_trip_id, v_pax, v_kind
+  from public.ride_requests where id = p_request_id;                 -- no lock yet (immutable columns)
+if not found then perform private.raise('not_found', 'PT404'); end if;
+if private.feature('wallet') then                                    -- lock level 1
+  perform 1 from public.app_settings where key = 'wallet.enabled' for share;
+end if;
+select * into v_trip from public.trips where id = v_trip_id for update;              -- level 3
+perform pg_advisory_xact_lock(private.lock_key('user', v_pax));                      -- level 4
+perform private.assert_active_member(v_uid);                         -- re-check after the lock (RC-18)
+select * into v_req from public.ride_requests where id = p_request_id for update;    -- level 5
+if (v_kind = 'request' and v_trip.driver_id <> v_uid) or (v_kind = 'invite' and v_pax <> v_uid) then
+  perform private.raise('not_found', 'PT404'); end if;               -- do not reveal the request
+if v_req.status <> 'pending' then perform private.raise('invalid_state', 'PT409', v_req.status); end if;
+if now() >= v_req.expires_at then                                     -- commit the expiry, then return
+  perform private.expire_request(v_req.id, 'expiry');
+  return private.idem_finish(v_uid, p_client_request_id, '{"outcome":"expired"}'); end if;
+v_other := case v_kind when 'request' then v_pax else v_trip.driver_id end;
+if not private.is_active_member(v_other) or private.is_blocked_between(v_trip.driver_id, v_pax) then
+  perform private.cancel_request(v_req.id, 'unavailable');
+  return private.idem_finish(v_uid, p_client_request_id, '{"outcome":"unavailable"}'); end if;
+if v_trip.status <> 'scheduled' then perform private.raise('invalid_state', 'PT409', v_trip.status); end if;
+if v_trip.seats_booked >= v_trip.seats_total then perform private.raise('seat_unavailable', 'PT409'); end if;
+if private.user_has_booking_same_need(v_pax, v_trip) or private.user_has_overlap_as_driver(v_pax, v_trip) then
+  perform private.raise('booking_conflict', 'PT409'); end if;
+v_quote := private.check_quote(p_route_quote_id, v_trip, v_req);    -- raises route_changed / quote_expired
+if v_quote.breaks_promise and v_kind = 'request' and not p_ack_late_risk then
+  perform private.raise('late_risk_not_acknowledged', 'PT409', private.late_detail(v_quote)); end if;
+if v_kind = 'invite' and private.invite_is_stale(v_req, v_quote) then   -- DL-13
+  perform private.expire_request(v_req.id, 'route_changed');
+  return private.idem_finish(v_uid, p_client_request_id, '{"outcome":"invite_stale"}'); end if;
+v_price := least(v_req.price_seen_minor, private.seat_price_amount(v_trip.id, v_trip.seats_booked + 1));
+if private.wallet_on() and v_price > 0 then
+  if not private.trip_has_paid_booking(v_trip.id)
+     and private.driver_paid_trips_on_date(v_trip.driver_id, private.local_date(v_trip.departure_at))
+         >= private.setting_int('wallet.max_paid_trips_per_driver_day') then
+    perform private.raise('wallet_limit_exceeded', 'PT409', '{"limit":"paid_trips_per_day"}'); end if;
+  if private.wallet_available(v_pax) < v_price then
+    perform private.emit('request.needs_funds', v_pax, …);
+    perform private.emit('request.needs_funds', v_trip.driver_id, …);
+    return private.idem_finish(v_uid, p_client_request_id, '{"outcome":"insufficient_funds"}'); end if;
+end if;
+v_booking := private.insert_booking(v_trip, v_req, v_price);         -- confirmed, rules_snapshot, conversation
+perform private.apply_insertion_quote(v_trip, v_quote, v_booking);   -- §3.7; seats_booked + 1; route_version + 1
+if private.wallet_on() and v_price > 0 then
+  perform private.place_hold(v_booking, v_pax, v_trip.driver_id, v_price);   -- post_journal('hold'), level 8;
+end if;                                                              -- a 23514 here (race) re-raises as insufficient_funds
+update public.ride_requests set status = 'accepted', booking_id = v_booking, decided_at = now() where id = v_req.id;
+perform private.withdraw_siblings(v_pax, v_trip, v_req.id);           -- RQ-4 + PR-2
+if v_req.scope = 'weekly' then perform private.create_series_booking(v_booking, v_quote); end if;   -- SB-1
+perform private.emit(case v_kind when 'request' then 'request.accepted' else 'invite.accepted' end, v_other, …);
+perform private.audit(v_uid, 'booking.create', 'bookings', v_booking, …);
+return private.idem_finish(v_uid, p_client_request_id,
+         jsonb_build_object('outcome', 'accepted', 'booking_id', v_booking, 'price_locked_minor', v_price));
+```
+- **Errors:** `not_found`, `invalid_state`, `seat_unavailable`, `booking_conflict`, `route_changed`, `quote_expired`, `late_risk_not_acknowledged`, `wallet_limit_exceeded`, `account_inactive`.
+- **Idempotency:** `p_client_request_id`, plus the natural guard "one booking per request" (`bookings.ride_request_id` unique).
+- **Notifications:** `request.accepted` / `invite.accepted` (push); `trip.route_changed` to shifted passengers (DL-3); `request.auto_withdrawn` (in-app) to the siblings' counterparts.
+
+| RPC | Inputs | Auth | Validation → effects | Notifications |
+|---|---|---|---|---|
+| `decline_ride_request` | `p_request_id`, `p_reason_code` (optional: `no_seats`, `route`, `time`, `other`; kept private) | the counterpart | `pending` → RQ-3 | `request.declined` / `invite.declined` (push, generic "can't take this request") |
+| `withdraw_ride_request` | `p_request_id` | the creator | `pending` → RQ-4 | `request.withdrawn` (in-app) |
+
+### 4.6 Bookings (Core)
+
+#### `cancel_booking` (client RPC, passenger)
+- **Inputs:** `p_booking_id uuid`; `p_scope` ∈ `occurrence`, `weekly`; `p_ack_late boolean default false`; `p_client_request_id uuid`.
+- **Returns:** `{late: boolean, fee_minor, refund_minor}`.
+- **Auth:** the booking's passenger; `assert_not_deleted`.
+- **Validation:** idempotency; lock trip, passenger, booking; the booking in `confirmed` or `awaiting_funds`, not boarded; the trip not `arrived` or `completed`; compute **late** (BK-9: `now > departure_at − 2 h`, `free_cancel_until is null or now >= free_cancel_until`, outside the grace); a late cancel without `p_ack_late` → `late_fee_not_acknowledged` with `detail = {fee_minor, counts_as_late: true}` (the app shows "Cancelling now counts as a late cancellation and sends $0.80 to the driver").
+- **Effects:** BK-9 (with the X6 split or return); the stop removed and `route.recompute`; `weekly` → SB-4; the conversation read-only at `now + 2 h`.
+- **Errors:** `invalid_state`, `late_fee_not_acknowledged`. **Notifications:** `booking.cancelled_by_passenger` (push to the driver).
+
+| RPC | Inputs | Auth | Effects |
+|---|---|---|---|
+| `end_series_booking` | `p_series_booking_id` | its passenger or the series' driver | SB-4, always free; `series_booking.ended` (push to the other side) |
+| `get_cancel_terms` (read; section 05 M31) | `p_booking_id` (passenger) or `p_trip_id` (driver); `p_scope` ∈ `occurrence`, `weekly`, `series_future` | the booking's passenger or the trip's driver | No effect. Runs the same late computation as `cancel_booking` (BK-9) or `cancel_trip` (TR-5) and returns `{free, reason ∈ window · trip_edited · late, counts_as_late, fee_pct, fee_minor (X6), reason_required, passengers_affected}`; the cancel call recomputes and still needs `p_ack_late` when late |
+
+### 4.7 Trip day (Core, with live sharing, the geofence source and the late marks since S0-58; X6 adds the money)
+
+| RPC | Inputs | Auth | Guard (§3) | Effects | Idempotency |
+|---|---|---|---|---|---|
+| `start_trip` | `p_trip_id` | driver | TR-3: `now ≥ departure_at − 15 min`, ≥ 1 active booking; or the trip already `in_progress` (the clock started it) with `driver_started_at` null (S0-58) | TR-3: `driver_started_at` and `trip.started` (on an `in_progress` trip, only these two) | natural (`driver_started_at` is set once; a repeat changes nothing) |
+| `signal_at_pickup` | `p_booking_id`, `p_client_event_id` | driver | trip `boarding`/`in_progress` (a `scheduled` trip past T−15 is advanced first); booking `confirmed`; `now ≥ pickup_at − 15 min` | `arrival_events(at_pickup)`; `bookings.at_pickup_at` set once; `driver.at_pickup` (push to the passenger) | `client_event_id` |
+| `mark_boarded` | `p_booking_id`, `p_client_event_id` | driver or the passenger | BK-5 | BK-5 | `client_event_id` |
+| `mark_absent` | `p_booking_id`, `p_client_event_id` | driver | BK-7 and DL-1 (else `too_early` with `detail.opens_at`) | BK-7; on a `driver_no_show` booking → BK-13 and `{outcome: 'disputed'}` | `client_event_id` |
+| `report_driver_no_show` | `p_booking_id`, `p_client_event_id` | passenger | BK-8 (else `too_early` with `detail.opens_at`) | BK-8; on a `no_show` booking → BK-12 and `{outcome: 'disputed'}` | `client_event_id` |
+| `interrupt_trip` | `p_trip_id`, `p_reason` ∈ `breakdown`, `accident`, `emergency`, `other`; `p_note` (≤ 500); `p_client_event_id` | driver | trip `in_progress` | TR-7 | `client_event_id` |
+
+#### `report_arrival` (client RPC, driver)
+- **Inputs:** `p_trip_id uuid`; `p_booking_ids uuid[]` (null = the trip-level « Arrived »: every booking still on board; a list = « Dropped off »); `p_source` ∈ `driver_tap`, `geofence`; `p_client_event_id uuid`; `p_client_ts timestamptz`; `p_evidence jsonb default '{}'` (the research 12 §5.3 whitelist); `p_confirm_early boolean default false`.
+- **Returns:** `{completed_booking_ids, disputed_booking_ids, trip_status, late_status}`.
+- **Auth:** the trip's driver; `assert_not_deleted` (a trip in progress can always be finished).
+- **Validation:** `geofence` needs `features.live_location` (the core privacy kill switch, §1.6); the evidence passes `arrival_evidence_ok` (else `invalid_input`); `now ≥ departure_at` (else `too_early`); lock the trip, then the bookings; the trip `in_progress` (a `boarding` trip past its departure is advanced first); each listed booking belongs to the trip; flags (§3.9); a `driver_tap` that is `too_early` without `p_confirm_early` → `confirm_early_required` (nothing is stored); a geofence event is stored with the flag and never asks.
+- **Effects:** for each booking in `confirmed`/`boarded`: an `arrived` event, BK-6, `settlement_retier`; a `driver_no_show` booking in the list → BK-13 (disputed); others are skipped; TR-6 when no booking remains on board; the late-arrival evaluation (§3.10) for a trip-level event at the trip's campus; the live session ends (`campus_reached` or `last_dropoff`).
+- **Errors:** `not_found`, `invalid_state`, `too_early`, `confirm_early_required`, `invalid_input`.
+- **Idempotency:** `unique (booking_id, client_event_id)` in `arrival_events`; a replay returns the current state.
+- **Notifications:** `arrival.recorded` (push to each passenger: "confirm or contest"); `late_arrival.marked` (§3.10).
+
+#### `confirm_arrival` (client RPC, passenger, « Bien arrivé(e) »)
+- **Inputs:** `p_booking_id`, `p_client_event_id`, `p_client_ts`.
+- **Auth:** the booking's passenger; `assert_not_deleted`.
+- **Validation:** the booking `confirmed`, `boarded` or `completed`; `now ≥ departure_at`.
+- **Effects:** a `passenger_confirmed` event; BK-6 if not yet completed; tier T0 (`release_at = now`, never before a pending late-mark window, §3.9); TR-6 if it was the last booking on board.
+- **Returns:** `{release_at}`. **Idempotency:** `client_event_id`.
+
+#### `open_contest` (client RPC)
+- **Inputs:** `p_booking_id uuid`; `p_subject` ∈ `passenger_no_show`, `driver_no_show`, `payment` (X6), `late_arrival`; `p_reason_code` (§3.12 lists); `p_note text` (≤ 500); `p_client_request_id uuid`.
+- **Auth:** `passenger_no_show`, `payment` → the passenger; `driver_no_show`, `late_arrival` → the driver. `assert_not_deleted` (a suspended member may still contest).
+- **Validation:** the booking in the matching state (`no_show`; `driver_no_show`; `completed` with its hold not yet settled (X6); a trip with a pending `late_arrival` mark); inside the window (else `too_late` with `detail.closed_at`); no open dispute on the booking (`invalid_state`).
+- **Effects:** a `disputes` row; BK-12; WH-3; a `contest_opened` event; the conversation's `legal_hold`.
+- **Notifications:** `contest.opened` (push to the other side), `staff.contest_new` (section 06 §12).
+
+| Read RPC | Inputs | Auth | Returns |
+|---|---|---|---|
+| `get_navigation_stops` | `p_trip_id` | the trip's driver | The pending stops in order, with coordinates, for the « Naviguer » deep link to Waze or Google Maps (APP-CONCEPT §2). Nothing is logged |
+| `get_trip_share_card` (X5) | `p_trip_id` | a participant | Driver name, car model and colour, masked plate (X1), departure, promised arrival, the route's start label → the trip's campus (`short_name`, e.g. "CST Mar Roukoz"; reversed for `from_campus`), the booking status, and the Urgence numbers from `app_settings['urgence.numbers']` (112, 140, 125 [V, research 09 §7.1]) for the OS share sheet |
+
+| RPC (Core since S0-58, B38a) | Inputs | Auth | Effects |
+|---|---|---|---|
+| `start_live_session` | `p_trip_id` | driver | §3.16 → `{session_id, topic: 'live:<uuid>', expires_at}`; `live.started` (in-app; the passengers' push is `trip.started`) |
+| `stop_live_session` | `p_session_id`, `p_reason` ∈ `last_dropoff` (S0-58: no Stop button, so `driver_stop` and `app_closed` → `invalid_input`) | driver | Ends it; passengers see "Sharing ended" |
+
+### 4.8 Chat, inbox and ratings
+
+#### `send_message` (client RPC, Core)
+- **Inputs:** `p_conversation_id uuid`; `p_body text` or `p_quick_reply text` (exactly one); `p_client_msg_id uuid`.
+- **Returns:** `{message_id, created_at}`.
+- **Auth:** a participant; `assert_active_member` (a suspended member reads only).
+- **Validation:** `now < read_only_at` and not blocked (`invalid_state`, `detail.reason` = `read_only` or `blocked`); the body 1–1000 characters after trimming; the quick-reply code valid for the sender's role (§3.15); ≤ 30 messages per minute per conversation per sender and ≤ 300 a day (`rate_limited`).
+- **Effects:** insert the message (`kind` = `text` or `quick_reply`), rendered as plain text by the app; the driver's `at_pickup` quick reply also runs `signal_at_pickup`; a keyword filter (FR/EN) opens an `auto_flag` report and never blocks silently (research 04 §5.4); a Realtime broadcast to the conversation topic (trigger).
+- **Idempotency:** `unique (conversation_id, sender_id, client_msg_id)`.
+- **Notifications:** `message.new` (push `push.message`, collapsed per conversation; `dedupe_key = 'msg:' ‖ conversation ‖ ':' ‖ recipient ‖ ':' ‖ floor(epoch / 300)`).
+
+| RPC | Inputs | Auth | Effects |
+|---|---|---|---|
+| `mark_conversation_read` | `p_conversation_id`, `p_last_message_id` | participant | Updates the member's read marker (the badge) |
+| `mark_notifications_read` | `p_ids uuid[]` (null = all) | own rows | `read_at = now()` |
+
+#### `submit_rating` (client RPC, X4)
+- **Inputs:** `p_booking_id`, `p_stars smallint` (1–5), `p_tags text[]` (≤ 4, from the ratee's list, §3.14), `p_client_request_id`.
+- **Auth:** the booking's driver or passenger.
+- **Validation:** the booking reached `completed`; `now ≤ completed_at + 7 days` (`too_late`); one rating per `(booking, rater)` (`duplicate_request`).
+- **Effects:** insert a hidden rating; if the counterpart already rated, reveal both and refresh both members' aggregates (`rating_avg` and `rating_count` over revealed ratings; the average shows from 3).
+- **Returns:** `{revealed: boolean, offer_report: p_stars <= 2}`. **Notifications:** `rating.revealed` (in-app) to both when revealed.
+
+### 4.9 Safety and moderation (Core)
+
+| RPC | Inputs | Auth | Validation → effects | Errors |
+|---|---|---|---|---|
+| `block_user` | `p_user_id` | active member | Not self; a shared ride context exists (trip, request, invite, pin match or conversation), else `not_found` (no directory, research 05 AC-08) → a `blocks` row and the DL-9 effects (§3.17) | `not_found` |
+| `unblock_user` | `p_user_id` | the blocker | Delete the row; nothing is restored | — |
+| `create_report` | `p_target_kind` ∈ `member`, `trip`, `message`, `rating` (02 `reports.target_kind`); `p_target_id`; `p_category` ∈ 02 enum `report_category` (`harassment`, `inappropriate_message`, `unsafe_driving`, `asked_for_cash_or_fare`, `fake_identity`, `discrimination`, `spam`, `low_rating_followup`, `payment`, `other`); `p_source` (02 `report_source`); `p_note` (≤ 1000); `p_include_conversation boolean`; `p_client_request_id` | not deleted | A ride context with the target, or, for `p_target_kind = 'trip'`, a trip the caller could see in search right now (`scheduled`, active driver, not blocked either way), so a prospect can report an offensive trip note (critic pass; 05 M26/M35); ≤ 10 a day; an identical open report returns the existing id → report + evidence snapshot + `legal_hold` | `not_found`, `rate_limited` |
+| `admin_assign_report` | `p_report_id`, `p_assignee` | moderator | `open` → `in_review`, `assigned_to` | `invalid_state` |
+| `admin_get_report` | `p_report_id` | moderator | Returns the report DTO with its `reports.evidence` snapshot; **every access writes `audit_log`** (research 05 AC-13) | `forbidden` |
+| `admin_apply_sanction` | `p_user_id`, `p_action` ∈ `warn`, `suspend_7d`, `suspend_30d`, `ban` (section 06 §9.3; stored as `moderation_action_kind` `suspend` with `ends_at`); `p_reason` (≥ 10 chars); `p_user_message`; `p_report_ids uuid[]`; `p_client_request_id` | moderator (`ban`: admin) | §3.17 effects; the linked reports → `actioned`; the audit row keeps the ladder suggestion the moderator saw | `forbidden`, `invalid_input` |
+| `admin_remove_content` | `p_kind` ∈ `message`, `profile_photo` (X1); `p_target_id`; `p_reason`; `p_user_message`; `p_report_ids`; `p_client_request_id` | moderator | A `remove_content` action; `messages.hidden_at` set or the photo deleted | `forbidden` |
+| `admin_dismiss_report` | `p_report_id`, `p_reason` | moderator | → `dismissed`; the legal hold is lifted if nothing else holds it | — |
+| `admin_lift_sanction` | `p_moderation_action_id`, `p_reason`, `p_client_request_id` | moderator (a ban: admin) | A `lift` row (`lifts_action_id`) ends a suspension or a ban early; paused series and standing bookings resume | `invalid_state` |
+| `admin_grant_role` / `admin_revoke_role` | `p_user_id`, `p_role` ∈ `moderator`, `admin`; `p_reason` | admin (step-up) | Cannot revoke the last admin (`last_admin`); `audit_log` | `invalid_state` |
+
+These moderation and role RPCs are specified in full by section 06 §10; the names above are 06's.
+
+### 4.10 Privacy centre and account deletion (Core)
+
+**Step-up (fresh sign-in).** Withdrawal and deletion need a sign-in less than `wallet.step_up_max_age` (10 min) old: the RPC or Edge Function calls `private.assert_recent_sso(wallet.step_up_max_age)`, which reads `session_sso.sso_at` for the caller's session (08 §5.9, the one step-up rule; amended Wed 7 Oct 2026, ADD-AUTH). The earlier design that follows is kept as the record and is withdrawn: Supabase documents `amr` as the list of authentication methods with their timestamps [V], but whether a token refresh keeps the original timestamp is not documented [U]; the P1 identity spike checks it. Fallback: the app starts a new sign-in (`prompt=login`) and the Edge Function checks the new session's creation time through the Auth admin API [I].
+
+| Operation | Kind | Auth | Behaviour |
+|---|---|---|---|
+| `get_deletion_blockers` | client RPC (read) | not deleted | Returns `[{kind, id, label, action, clears_at?}]` (§3.18) |
+| `export-my-data` | Edge Function | JWT; once per 24 h (`rate_limited`, via `data_exports.next_allowed_at`) | Calls `svc.export_account(uid)`, builds one zip synchronously (JSON + a readable HTML summary, ≤ 20 MB: profile, attestations, consents, vehicles, trips, bookings, requests, pins, the messages of the member's own conversations, ratings given and the aggregate received, reports filed with their status, reliability events, wallet history, the last 90 days of notifications, and "who accessed my data": the dates, the staff **role** (moderator or admin) and the stated reason of each staff read of the member's data, never the staff member's name or id), stores it in the private `exports` bucket (`{user_id}/{export_id}.zip`, deleted after 24 h), marks the `data_exports` row `ready` and returns a 15-minute signed URL; the app saves the file through the OS share sheet. `export.ready` is written in-app for the case the app was closed. One design across 01 §11, 02 §6.1.10 and 08 §20.10 (critic pass) |
+| `delete-my-account` | Edge Function | JWT + step-up | `svc.delete_account(uid)` (the §3.18 flow in one transaction; `deletion_blocked` with the list if anything is left), then the Storage clean-up and `auth.admin.deleteUser` |
+
+### 4.11 Wallet (X6)
+
+| Operation | Kind | Inputs | Auth | Validation → effects | Errors |
+|---|---|---|---|---|---|
+| `start_topup` | client RPC, wrapped by the Edge Function `wallet-topup` | `p_amount_minor bigint`; `p_channel` ∈ 02 `topup_channel` (`mock_card`, `mock_wallet`, `mock_cash`; a licensed partner adds its own values); `p_client_request_id` | active member | The §3.19 top-up checks → `wallet_topups` (`pending`); the Edge Function then calls `WalletProvider.topUp` and stores the provider reference through `svc.attach_topup_ref`; it returns `{topup_id, hosted_url}` (the MockWallet page, opened in the system browser, never a WebView) | `wallet_disabled`, `wallet_limit_exceeded`, `invalid_input`, `rate_limited` |
+| `wallet-webhook` | Edge Function (`--no-verify-jwt`) | the provider event, raw body | HMAC-SHA256 over the raw body, constant-time compare, a 5-minute timestamp tolerance (else 400 and an `audit_log` security event) | `svc.apply_wallet_event(provider, event_id, type, payload)`: dedupe on `(provider, event_id)` in `wallet_provider_events`; `topup.completed` → limits re-checked → `topup_credit` → `retry_unfunded_for_user`; `topup.failed`; `withdrawal.completed` / `failed` → journals; states only move forward, and stale events are recorded and ignored; answers 200 within about 100 ms | — |
+| `start_withdrawal` | client RPC, wrapped by the Edge Function `wallet-withdraw` | `p_amount_minor`; `p_destination_kind` ∈ 02 `withdrawal_method` (`whish`, `omt`, `bank_account`); `p_client_request_id` | not deleted + step-up | The §3.19 withdrawal checks → the `withdrawal_request` journal and a `withdrawals` row (`requested`); the Edge Function calls `WalletProvider.withdraw` (MockWallet: a `completed` or `failed` scenario) | `reauth_required`, `insufficient_funds`, `invalid_input`, `invalid_state` (one pending) |
+| `get_wallet_summary`, `list_wallet_holds`, `list_wallet_history(p_cursor)` (02 §7.1 names) | client RPCs (read) | — | own | `{available, held, withdraw_pending, limits_remaining: {balance, monthly_inflow}, test_mode: true}` (the « MODE TEST » banner data); the holds (`booking_id`, trip label, amount, status, `release_at`); the history pages of ledger lines | — |
+| `admin_set_wallet_enabled` | client RPC | `p_enabled boolean`, `p_reason` | admin | The §3.19 kill switch | — |
+| `admin_resolve_dispute` | client RPC | `p_dispute_id`, `p_decision` (02 `dispute_decision`), `p_booking_status`, `p_driver_amount_minor`, `p_marks jsonb` (a list of `{event_id, decision}`, decision `confirm` or `void`), `p_reason`, `p_user_message`, `p_client_request_id` | moderator; admin when money is held (06 AC-9) | The §3.12 resolution; `p_driver_amount_minor` between 0 and the hold (ignored without a wallet); a trip-level late-arrival dispute applies to each linked booking | `invalid_state`, `invalid_input` |
+| `admin_retry_release` | client RPC | `p_hold_id`; `p_action` ∈ `retry`, `return`; `p_reason` | admin | WH-7 | `invalid_state` |
+| `admin_wallet_adjustment` / `admin_approve_wallet_adjustment` | client RPCs | `p_user_id`, `p_amount_minor` (signed); `p_counter` ∈ `platform_suspense`, `platform_writeoff`; `p_reason`; `p_client_request_id` / `p_adjustment_id`, `p_reason` | admin + step-up; above `wallet.adjust_second_approval_minor` (US$20) a **different** admin approves (section 08 §10.8, 02 `wallet_adjustments`) | A mirror-ledger correction (`admin_adjust` journal); never below 0; `audit_log` | `insufficient_funds`, `self_action_forbidden` |
+
+### 4.12 Admin configuration
+
+| RPC | Inputs | Auth | Effects |
+|---|---|---|---|
+| `admin_update_settings` (section 06 §10–§11) | `p_changes jsonb` (`[{key, value, expected_version}]`), `p_reason` | admin | Validates against the key's schema (type, range; wallet limits ≤ the legal rows; `wallet.legal.*` immutable); `version += 1`; `audit_log` with before and after |
+| `admin_upsert_holiday` | `p_local_date`, `p_campus_id` (null = all), `p_name`; `p_kind` ∈ `public`, `usj`, `closure` (02 `holiday_kind`); `p_confirmed boolean`; `p_source_url`; `p_cancel_booked boolean default false` (section 06 §9.8); `p_dry_run boolean`; `p_reason` | admin | Upsert; the §3.2 "holiday added after materialisation" rule, limited to trips of that campus (all campuses when `p_campus_id` is null) |
+| `admin_delete_holiday` | `p_holiday_id`, `p_reason` | admin | Delete; the `holiday_skip` exceptions for that date are removed for the series of that campus (every series when the row's `campus_id` is null), unless another holiday row still covers the date for that campus, and the date is materialised now if it is inside the horizon |
+| `admin_upsert_campus` (section 06 §9.7 owns the contract) | as section 06 | admin | Opening or closing a campus is configuration (S0-30). This section adds **no limit on the number of active campuses** (the old `single_campus_v1` refusal is retired, §1.6). A closed campus (`active = false`) refuses new trips, series, pins and searches (`not_found`, campus); 06's `campus_in_use` refuses closing a campus that still has future trips, active series or open pins (06 §9.7; OQ-12, pending 02 DQ-7) |
+
+### 4.13 Service RPCs (`svc`, service role only)
+
+| Function | Caller | Purpose |
+|---|---|---|
+| `svc.get_trip_for_quote`, `svc.store_route_quote`, `svc.apply_route_recompute` | `trip-quote` | §4.3 |
+| `svc.outbox_claim(batch int)`, `svc.outbox_mark(results jsonb)`, `svc.push_receipts_due()`, `svc.prune_push_token(token)` | `notify-dispatch`, `push-receipts` | §3.20 |
+| `svc.attach_topup_ref`, `svc.apply_wallet_event`, `svc.attach_withdrawal_ref` | the wallet Edge Functions | §4.11 (`svc.statement_rows` is go-live only, with reconciliation) |
+| `svc.export_account(uid)`, `svc.delete_account(uid)` | the privacy Edge Functions | §4.10 |
+
+---
+
+## 5. Concurrency and race cases
+
+The tools: the lock order (§1.8), row locks (`SELECT … FOR UPDATE`), per-user advisory locks, `CHECK` constraints as the last line of defence, unique indexes for natural idempotency, `route_version` for optimistic checks on quotes, and `SKIP LOCKED` in jobs. Every function re-checks the state it read **after** taking its locks.
+
+| # | Race | Closed by | Test |
+|---|---|---|---|
+| RC-1 | Two passengers accepted into the last seat (the driver taps two requests at once, or on two devices) | Trip row `FOR UPDATE`, then `seats_booked < seats_total`, plus `check (seats_booked <= seats_total)` | T-RACE-1: 20 parallel accepts on a 1-seat trip → exactly 1 `accepted`, 19 `seat_unavailable` |
+| RC-2 | A double tap on « Accept » | `idempotency_keys` (§1.4) and `bookings.ride_request_id` unique | T-RACE-2: the same key twice in parallel → 1 booking, 1 hold, identical responses |
+| RC-3 | Two drivers accept the same passenger's two sibling requests at the same moment | The passenger's advisory lock is taken **before** the request row lock, so the second transaction waits, then sees its request `withdrawn` (`invalid_state`) | T-RACE-3 |
+| RC-4 | A driver accepts the passenger's request while the passenger accepts another driver's invite | The same advisory lock | T-RACE-4 |
+| RC-5 | Accept vs the creator's withdrawal | The request row lock; whichever commits first wins, the other gets `invalid_state` | T-RQ-6 |
+| RC-6 | Accept vs trip cancellation | Both lock the trip first; a cancel that wins makes the accept fail (`invalid_state`); an accept that wins is refunded by the cancel | T-RACE-5 |
+| RC-7 | Accept vs the expiry job | The job uses `SKIP LOCKED` and re-checks; the accept checks `expires_at` itself and commits the expiry | T-RQ-5 |
+| RC-8 | Accept vs a trip edit or another insertion (the route changed under the quote) | `quote.route_version = trips.route_version` under the trip lock (`route_changed`) | T-ST-3 |
+| RC-9 | A stale background recompute overwrites a newer route | `svc.apply_route_recompute` applies only on an unchanged `route_version`; a stale one is dropped and re-emitted | T-ST-6 |
+| RC-10 | **Double spend:** two holds for the same passenger on two trips with money for one | The passenger's advisory lock serialises accepts; `post_journal` locks the wallet accounts in ascending id order and the no-overdraft CHECK rejects the second | T-RACE-6: US$3.00 balance, two US$1.65 seats accepted concurrently → exactly one hold (research 10 §4.5) |
+| RC-11 | A withdrawal and a hold at the same time | Both lock the member's wallet accounts in id order; CHECK | T-W-9 |
+| RC-12 | Duplicate, late or out-of-order provider events | `unique (provider, event_id)`; states only move forward; ambiguous → `getOperation()` | T-W-6 (Deno: replay, duplicate, reorder, bad signature, stale timestamp) |
+| RC-13 | The release job vs a contest | The contest locks the hold `FOR UPDATE`; the job takes rows `FOR UPDATE SKIP LOCKED` and re-checks `status = 'scheduled'` and "no open dispute" after the lock | T-DSP-2 |
+| RC-14 | The release job overlapping itself | pg_cron runs one instance per job and queues the next [V]; `SKIP LOCKED`; journal key `settle:<hold_id>` | T-JOB-2 |
+| RC-15 | « Arrived », « Absent », "driver didn't come" and a cancel on the same booking | The booking row lock plus the state guards; a conflicting claim opens a dispute (BK-13) instead of overwriting | T-NS-5, T-NS-6 |
+| RC-16 | Materialisation running twice, or two job runs overlapping | One instance per job; `unique (series_id, occurrence_date)` with `ON CONFLICT DO NOTHING`; the series row `FOR UPDATE SKIP LOCKED` | T-SE-2 |
+| RC-17 | A new occurrence requested before the standing passengers are renewed | Renewal runs in the materialisation transaction; the occurrence is invisible to others until commit (DL-8) | T-SB-1 |
+| RC-18 | Account deletion vs an incoming accept or invite | Deletion takes the member's advisory lock and sets `account_status = 'deleting'`; every RPC re-checks `is_active_member` after its own advisory lock | T-DEL-4 |
+| RC-19 | The kill switch vs an accept in flight | The accept holds the `wallet.enabled` row `FOR SHARE`; the kill switch needs `FOR UPDATE`, so it waits, then returns the new hold too | T-W-11 |
+| RC-20 | Driver cancels the trip while a passenger cancels the booking | Both lock the trip first; the second sees the final state (`invalid_state` or a no-op) | T-RACE-7 |
+| RC-21 | A block vs an accept | The block collects the shared trips, locks them (level 3), then both users' advisory locks in ascending id order; the accept checks `is_blocked_between` after its locks | T-MOD-6 |
+| RC-22 | A retried push or reminder | `notification_outbox.dedupe_key` unique; reminder keys include the scheduled instant | T-OUT-3 |
+| RC-23 | The seat counter drifting from reality | Changed only in the booking state functions; the nightly `core-invariants` job compares it with `count(*)` and raises a console alert | T-INV-1 |
+| RC-24 | A device clock set in the past or future | `effective_ts = least(coalesce(client_ts, received_at), received_at)`; windows start at `received_at` | T-ARR-8 |
+| RC-25 | A deadlock despite the order (`40P01`) | PostgREST returns 500; the app retries once with the same `client_request_id` (safe by §1.4) | T-RACE-8 (forced deadlock) |
+
+---
+
+## 6. Scheduled jobs (pg_cron)
+
+All schedules are **UTC** (pg_cron's default is GMT [V]); every job computes Beirut time itself (§1.5). Supabase recommends at most 8 jobs running at once and at most 10 minutes each [V], so the sub-hourly jobs are staggered by minute offset, and at most 4 start in any minute. Every job function takes `p_now`, is `SECURITY DEFINER` owned by a dedicated role, is not executable by `authenticated`, wraps each sub-step in its own `BEGIN … EXCEPTION` block (one failing step never blocks the others), and writes a `job_runs` row (name, start, end, rows, error). The console shows the last successful run; `ops-health` reports a job that has not succeeded for three periods (`cron_stale`), and the watchdog probe alerts (01 §14.4–§14.5; Uptime Kuma is optional since the student answers of 28 Sep 2026).
+
+**Missed daily runs (verifier fix, 28 Sep 2026; only if Azure since the hosting order of 28 Sep).** Staging runs first on Oracle's A1, up 24/7 (01 §5.4.1, option a), where no slot is missed, so this rule is built only if Azure hosts staging (option b; B34 builds it then, or before any later move to (b)). Option (b)'s staging host is off 21:00–05:00 UTC (01 §5.4.1), which holds every daily slot below, and pg_cron does not replay a slot missed while the database was down [I]. So `trip-tick` also runs `private.job_catch_up_daily(p_now)`: it calls each daily job (`privacy-retention`, `wallet-invariants` from X6, `dst-reanchor`, `core-invariants`) whose last successful `job_runs` row is older than 25 h, once. Each of them is safe to run late and twice (age-based purges, read-only checks, and `dst-reanchor` recomputes from the series' local times). On a host that is always up it never fires (T-JOB-3).
+
+| Job | Schedule (UTC) | Function | Does | Tag |
+|---|---|---|---|---|
+| `trip-tick` | `* * * * *` | `private.job_trip_tick(now())` → `job_advance_trips` (TR-2, TR-3, TR-4), `job_expire_requests` (RQ-5, PR-4), `job_enqueue_reminders` (§3.20), `job_close_contest_windows` (§3.12), `job_complete_trips` (TR-8), `job_stop_expired_live_sessions`, `job_catch_up_daily` (missed daily runs, above; only if Azure) | The trip clock | Core |
+| `release-due` | `* * * * *` | `private.job_release_due(now())` | WH-5, WH-6; no-op while the wallet is off | X6 |
+| `route-retry` | `8-59/10 * * * *` | `private.job_route_retry(now())` | Section 04 §3.3.4: re-emits `route.recompute` for future trips whose route is `stale` or `estimated` or built on an old OSRM dataset, at most 20 per run | Core |
+| `outbox-sweep` | `* * * * *` | `private.job_outbox_sweep(now())` | Pokes `notify-dispatch` (pg_net) when due rows exist; resets rows stuck in `sending` > 5 min; marks rows `dead` after 6 attempts | P1 |
+| `auto-close` | `2-59/5 * * * *` | `private.job_auto_close(now())` | The driver reminder at planned arrival + 30 min; the auto-close at + 2 h (TR-6, T2) | Core |
+| `moderation-expiry` | `4-59/5 * * * *` | `private.job_moderation_expiry(now())` | Lifts suspensions whose `ends_at` passed; resumes their series and standing bookings | Core |
+| `topup-expiry` | `3-59/10 * * * *` | `private.job_topup_expiry(now())` | Pending top-ups older than 30 min → `expired` | X6 |
+| `renewal-funds` | `10-59/15 * * * *` | `private.job_retry_unfunded_renewals(now())` | BK-3 / BK-4 | X6 |
+| `push-receipts` | `11-59/15 * * * *` | pg_net → Edge Function `push-receipts` | Reads Expo receipts ≥ 15 min old; prunes dead tokens | P1 |
+| `materialise-series` | `5 * * * *` | `private.job_materialise_series(now())` | §3.2 (SE-3 resumes, SE-4 `ends_on` passed, TR-1, §3.6 renewals) | Core |
+| `ratings-close` | `20 * * * *` | `private.job_ratings_close(now())` | Closes 7-day windows; one-sided ratings stay hidden | X4 |
+| `release-blocked-retry` | `35 * * * *` | `private.job_release_blocked_retry(now())` | WH-7 when the driver's limits allow it again | X6 |
+| `privacy-retention` | `15 0 * * *` (02:15 / 03:15 Beirut) | `private.job_privacy_retention(now())` | Purges: messages and conversations at trip + 30 days unless `legal_hold`; `arrival_events` and `live_sessions` at trip + 30 days unless a dispute or report holds them; passenger and driver pin coordinates (`trip_stops.point` for pickups, drop-offs and the driver's pin, `ride_requests` and `passenger_requests` pins) nulled at trip + 30 days (distances kept for Impact USJ); `route_quotes` older than 1 day; `idempotency_keys` older than 7 days; outbox rows `sent`/`dead`/`cancelled` older than 7 days; `notifications` older than 90 days; closed reports and `audit_log` older than 12 months (unless on hold); bookings and trips older than 12 months pseudonymised (research 05 §4.6). Money records are never purged | Core |
+| `wallet-invariants` | `45 0 * * *` | `private.job_wallet_invariants(now())` | §3.19 invariants → console alert on any failure | X6 |
+| ~~`wallet-reconcile`~~ | — | — | **Not built in v1** (critic pass): in Mock mode the database ledger *is* the money (§3.9), so a MockWallet statement diff would compare the ledger with itself. It returns with a licensed partner at go-live, with `wallet_recon_exceptions`; `wallet-invariants` stays | go-live |
+| `dst-reanchor` | `45 1 * * *` | `private.job_dst_reanchor(now())` | Recomputes each future scheduled occurrence's instant from its series' local time; a moved one is applied as a system edit with `trip.edited` (§1.5) | Core |
+| `core-invariants` | `15 2 * * *` | `private.job_core_invariants(now())` | Seat counters; one open hold per booking; every active booking has a pending stop; no live session past `expires_at`; no active booking on a `cancelled` or `lapsed` trip | Core |
+| `fuel-price-fetch` | `0 4-19 * * *` (07:00–22:00 Beirut in summer, 06:00–21:00 in winter) | pg_net → Edge Function `fuel-price-fetch` | Owned by the pricing section (research 11 §1.6) | X3 |
+
+---
+
+## 7. Sequence diagrams
+
+Actors: **D** driver app · **P** passenger app · **EF** Edge Function · **DB** Postgres RPC (one transaction per call) · **JOB** pg_cron · **OUT** outbox → `notify-dispatch` → Expo Push · **OSRM** routing · **MW** MockWallet service. Amounts are fictitious (« MODE TEST »). Times are Beirut local.
+
+**The example campus.** Every diagram uses **CST Mar Roukoz** as the trip's campus (campus update, Fri 2 Oct 2026). Any other active campus runs exactly the same flow with its own point and geofence; nothing below depends on CST. Every call carries the campus (`campus_id`), and search, pins and invites stay inside it (DL-18).
+
+### 7.1 Publish → search → request → accept → trip day → arrival → release
+```
+PUBLISH
+ 1. D  → EF trip-quote        {mode: publish, pin Kaslik, campus CST, to_campus, Mon 07:25}
+ 2. EF → OSRM route           pin → CST = 20.3 km, 22 min;  EF → DB svc.store_route_quote → Q0
+ 3. D  → DB publish_trip      (campus CST, to_campus, repeat Mon–Fri 07:25, latest 07:55, 3 seats, Q0, key k1)
+ 4. DB   trip_series (campus CST) + materialise ≤ 7 days: trips 'scheduled' (campus CST), stops [origin, CST]; COMMIT
+SEARCH
+ 5. P  "Where to?" → CST Mar Roukoz → EF search-trips {campus CST, pin Jounieh exit, to_campus, Mon, arrive by 08:00}
+ 6. EF → DB search_trips   campus CST only + corridor 3 km + time fit ±30 min → 12 candidates (cheap estimate)
+ 7. EF → OSRM                 refine top 10 in parallel → P: ranked by detour, then time fit
+REQUEST
+ 8. P  → DB create_ride_request(trip, pin, note, scope weekly, expected 1.40 $, key k2)
+ 9. DB   price_seen = seat_price(1) = 1.40; available 20.00 ≥ 1.40; ride_request 'pending';
+         emit request.created; COMMIT
+10. OUT → D push "You have a new ride request"     (after commit, via pg_net)
+11. DB trigger → pg_net → EF trip-quote (insertion) → Q1 stored (detour +4 min, CST ETA 07:51)
+ACCEPT
+12. D opens the request → EF trip-quote (fresh insertion) → Q2 (route_version 1, promise kept)
+13. D  → DB accept_ride_request(req, Q2, ack=false, key k3)
+14. DB   lock wallet.enabled (share) → trip → advisory(Maya) → request; checks pass;
+         price_locked = min(1.40, seat_price(1)) = 1.40
+15. DB   booking 'confirmed'; stop inserted (pickup 07:37 promised); route_version 2;
+         journal 'hold' (Maya available 18.60 / held 1.40); siblings withdrawn;
+         series_booking (Mondays); conversation; emit request.accepted; COMMIT
+16. OUT → P push "Your trip has an update"   (inbox: "Karim Haddad accepted · to CST Mar Roukoz · Mon 07:25 · pickup 07:37")
+TRIP DAY
+17. JOB trip-tick 06:25 (D) and 06:37 (P): reminder.t60 → "Trip reminder: departure in about 60 minutes"
+18. JOB trip-tick 07:10: trip → 'boarding' (TR-2); 07:10 / 07:22 reminder.t15
+19. D  → DB start_trip 07:24 → 'in_progress', driver_started_at 07:24; OUT → P "Your trip has an update" (only on this tap)
+20. D  → DB start_live_session → topic live:<uuid>; P subscribes (Realtime, never stored);
+         P's card: "On the way · live", pickup 07:35 – 07:39 (centre max(ETA, promised 07:37), §3.7; thin spaces around the dash since S0-63, Fri 9 Oct 2026; was 07:35–07:39)
+21. D  → DB signal_at_pickup 07:36 → OUT → P "Your trip has an update" (inbox: driver at the pickup)
+22. D  → DB mark_boarded 07:38 (optional)
+ARRIVAL
+23. phone geofence (the trip's campus, CST, only): CST entered 07:51:10, 60 s dwell → D app → DB report_arrival(null, geofence,
+         evidence {dist_bucket le150, dwell_s 60}); otherwise D taps « Arrived » (driver_tap)
+24. DB   booking 'completed'; trip 'arrived'; final_paid_seats = 1; late: A = 07:51:10 ≤ 07:55 → on_time;
+         tier T1 → release_at = 08:52; ratings open; emit arrival.recorded; COMMIT
+25. OUT → P "Your trip has an update" (inbox: "Arrived at CST Mar Roukoz. 1.40 $ (test) goes to Karim Haddad at 08:52. Contest?")
+26. (optional) P → DB confirm_arrival → T0 → release_at = now
+RELEASE
+27. JOB release-due 08:52: hold 'scheduled' → price_final = min(1.40, seat_price(1)) = 1.40;
+         Karim's limits OK → journal 'release' (Maya held −1.40, Karim available +1.40) →
+         hold 'settled/released'; emit wallet.released; COMMIT → OUT → D "Wallet update"
+28. JOB trip-tick at arrived + 24 h: trip 'completed' (TR-8); impact figures frozen (X3)
+29. JOB/OUT arrival + 30 min: rating.requested → both rate → revealed together (X4)
+```
+
+### 7.2 Invite flow
+```
+ 1. P  → DB create_passenger_request(to_campus, campus CST, pin Jounieh, Tue, arrive by 08:00) → pin 'open'
+ 2. D  → DB search_passenger_requests(trip Tue 07:20 to CST, latest 07:55) → Maya's pin (est. detour 5 min);
+         a pin for another campus on the same road is not listed (DL-18)
+ 3. D  → EF trip-quote (insertion, pin) → Q (detour +6 min, CST ETA 07:58 → breaks promise by 3 min)
+ 4. D app: "Arrival at CST Mar Roukoz about 07:58, 3 min after your promise. The late rules still apply." → confirm
+ 5. D  → DB create_invite(trip, pin, note, Q, ack_late_risk = true) → invite 'pending',
+         price_seen 1.40, expires_at = least(07:05, now + 12 h, pin 07:45); emit invite.created; COMMIT
+ 6. OUT → P "A driver invited you to a ride"
+ 7. P opens → EF trip-quote (insertion, fresh) → Q' (same route_version, detour +6 min)
+ 8. P  → DB accept_ride_request(invite, Q')            -- the passenger is the acceptor
+ 9. DB   DL-13: Q'.detour − Q.detour ≤ 300 s and the promise break was already acknowledged → OK;
+         hold (X6); booking; pin 'matched'; other invites on the pin withdrawn; emit invite.accepted; COMMIT
+10. OUT → D "Your trip has an update"
+STALE VARIANT (step 8): another passenger joined in between, and Q' now breaks the promise where Q did not
+    (or the detour grew by more than 5 min) → invite 'expired' (route_changed), outcome 'invite_stale',
+    both told; D may invite again with a fresh quote.
+```
+
+### 7.3 Late cancel (passenger, 06:10, departure 07:25; Rami also booked, so two passengers)
+```
+ 1. P  → DB cancel_booking(b, occurrence, ack_late = false, key k4)
+ 2. DB   06:10 > 07:25 − 2 h and no free_cancel_until → late;
+         price_current = min(1.40, seat_price(2)) = 1.10; fee = floor_to_5(0.55) = 0.55
+         → RAISE late_fee_not_acknowledged {fee_minor: 55, counts_as_late: true}   (rolled back, key not kept)
+ 3. P app: "Cancelling now counts as a late cancellation and sends 0.55 $ (test) to Karim Haddad." → Confirm
+ 4. P  → DB cancel_booking(b, occurrence, ack_late = true, key k4)
+ 5. DB   booking 'cancelled_by_passenger' (late_cancel = true); reliability late_cancel (passenger) 'confirmed';
+         journal 'late_cancel_split' (Maya held −1.40, Karim available +0.55, Maya available +0.85);
+         hold 'settled/split'; stop 'removed'; seats_booked − 1; route_version + 1; emit route.recompute
+         and booking.cancelled_by_passenger; COMMIT
+ 6. OUT → D "Your trip has an update";  EF trip-quote (recompute) → DB svc.apply_route_recompute
+         (Rami's pickup keeps its promised time, DL-2; the ETA at the trip's campus, CST here, may improve)
+```
+
+### 7.4 No-show (passenger « Absent »), and the driver-no-show mirror
+```
+ 1. 07:36 D → DB signal_at_pickup(b) → OUT → P "Your trip has an update" (driver at the pickup; promised 07:37)
+ 2. 07:41 D → DB mark_absent(b) → RAISE too_early {opens_at: 07:42}      (pickup 07:37 + 5 min, DL-1)
+ 3. 07:42 D → DB mark_absent(b) → booking 'no_show'; stop removed; no_show mark (passenger) 'pending'
+         until tomorrow 07:42; hold 'scheduled' (100 % to the driver, release_at + 24 h);
+         emit noshow.marked; COMMIT
+ 4. OUT → P "Action needed on a trip" (inbox: "Marked absent at 07:42. Contest before tomorrow 07:42.")
+ 5a. No contest: JOB close windows (+24 h) → mark 'confirmed'; JOB release-due → price_final =
+     min(1.40, seat_price(final_paid_seats)) (Maya counts as a no-show) → Karim credited; notifications
+ 5b. Contest: P → DB open_contest(b, no_show, 'i_was_there', note) → booking 'disputed', hold 'disputed',
+     OUT → D "Action needed on a trip", admin queue → admin_resolve_dispute(booking_status, amount, marks, reason)
+     → hold settled with the admin's amount; both told
+MIRROR (driver no-show): 07:52 (pickup + 15 min), no « I'm here » needed, not boarded:
+     P → DB report_driver_no_show(b) → 'driver_no_show'; driver_no_show mark pending; hold 'scheduled'
+     for a full return at + 24 h (DL-5); OUT → D "Action needed on a trip"; D may contest within 24 h.
+     If D later reports « Arrived » covering b → system dispute (BK-13).
+```
+
+### 7.5 Late arrival (Core marks since S0-58, X6 money; latest arrival 07:55; Maya and Rami on board; wallet on)
+```
+ 1. 08:08:30 the car enters the geofence of the trip's campus (CST here); after a 60 s dwell the phone emits the event at 08:09:30
+ 2. D app → DB report_arrival(null, geofence, evidence {dist_bucket le150, dwell_s 60})
+ 3. DB   A = 08:09:30 − 60 s = 08:08:30; late_s = 810 → 'half';
+         both bookings 'completed'; trip 'arrived'; late_arrival mark (driver) 'pending' until + 24 h;
+         each hold's release_at = max(T1 time, mark end) = tomorrow 08:09:30;
+         emit late_arrival.marked (D: "Action needed on a trip"; P: "Your trip has an update"); COMMIT
+ 4. 08:10 D also taps « Arrived » (within 15 min) → a lower-priority source, so A stays 08:08:30
+ 5a. No contest: + 24 h → mark 'confirmed'; release-due: price_final = seat_price(2) = 1.10 per seat →
+     driver share floor_to_5(0.55) = 0.55; each passenger gets 0.55 + (1.40 − 1.10) = 0.85 back
+ 5b. D → DB open_contest(b, late_arrival, 'accident_or_emergency', note) within 24 h → one trip-level dispute; holds wait;
+     admin voids the mark → driver gets 1.10 per seat, each passenger 0.30 back; or confirms it → as 5a
+ VARIANT: late_s = 1,000 s (> 900) → 'full' → driver share 0, each passenger gets 1.40 back.
+```
+
+---
+
+## 8. Acceptance checks
+
+pgTAP files live in `supabase/tests/<area>/*.test.sql` and run with `supabase test db` (research 12 §5.7 [V]); jobs are called with an explicit `p_now`. Concurrency checks (T-RACE-*) are integration tests (`tests/integration/concurrency/*.test.ts`, Deno or Node) with N parallel supabase-js clients signed in as fictitious personas, because one pgTAP session cannot race itself. Every PR runs the whole suite (the regression rule, APP-CONCEPT §1).
+
+### 8.1 Security template
+- **T-SEC-1** every function in `public` is `SECURITY DEFINER` with `search_path = ''` (catalogue query on `pg_proc.proconfig`).
+- **T-SEC-2** `anon` has no `EXECUTE` on any `public` function; `authenticated` has none on `svc.*` or `private.*` (`has_function_privilege`).
+- **T-SEC-3** `authenticated` has no `INSERT/UPDATE/DELETE` on the state tables listed in §1.1.
+- **T-SEC-4** each client RPC called by a non-participant returns `not_found` (sample of 20 RPCs × 3 personas).
+
+### 8.2 Time
+- **T-TIME-1** a Mon–Fri 07:25 series: Fri 23 Oct 2026 → `04:25Z`; Mon 26 Oct 2026 → `05:25Z`.
+- **T-TIME-2** the same series: Fri 26 Mar 2027 → `05:25Z`; Mon 29 Mar 2027 → `04:25Z`.
+- **T-TIME-3** `(date '2026-10-24' + time '23:30') at time zone 'Asia/Beirut'` = `2026-10-24 21:30Z` (standard time); `(date '2027-03-28' + time '00:30') at time zone 'Asia/Beirut'` = `2027-03-27 22:30Z` (documents §1.5).
+- **T-TIME-4** publishing at 23:30 or 04:30 local, or a `to_campus` trip (any campus; the fixture uses CST) whose latest arrival is 23:30 local → `invalid_input` (DL-6).
+- **T-TIME-4b** publishing 29 min before departure → `horizon_exceeded` (`min_lead`); 31 min → accepted and requestable until 15 min before departure; a trip published 45 min ahead and booked gets `reminder.t15` only, no `reminder.t60`; with `profile = 'demo'`, 3 min → accepted and requestable until 1 min before departure (DL-16; values from the student answer, 28 Sep 2026: were 89 / 91 min).
+- **T-TIME-5** at `2026-10-25 22:30Z` the local date is 26 Oct (the "today" helper never uses the session zone).
+- **T-TIME-6** reminders for the 26 Oct occurrence fire at `04:25Z` (T−60) and `05:10Z` (T−15).
+
+### 8.3 Trips and series
+- **T-TR-1…8** each transition of §3.1 with its guard; illegal ones raise `invalid_state`.
+- **T-TR-9** a trip with no booking at departure → `lapsed`; with one → `in_progress`.
+- **T-SE-1** materialisation creates exactly the occurrences whose departure is in `(now + trip.publish_min_lead, now + 7 days]` (30 min by default, DL-16).
+- **T-SE-2** running it twice creates nothing new.
+- **T-SE-3** a holiday date is skipped and recorded once; `holiday_override` materialises it (per campus: T-CAMP-3).
+- **T-SE-4** a holiday added after materialisation cancels the empty occurrence and prompts the driver of the booked one (only at that campus: T-CAMP-4).
+- **T-SE-5** pause → nothing materialised; `paused_until` passed → resumed.
+- **T-ED-1** edits allowed and refused per state (§3.8 table, every cell).
+- **T-ED-2** an edit sets `free_cancel_until` on every active booking and notifies them; a following cancel is not late.
+- **T-ED-3** `latest_arrival_at` cannot change once `boarding`.
+- **T-ED-4** a price edit lowers `price_locked_minor` and never raises it.
+
+### 8.4 Requests, bookings, stops
+- **T-RQ-1** `expires_at = least(departure − 15 min, created + 12 h)`; creating within 15 min of departure → `too_late` (DL-11).
+- **T-RQ-2** accepting one request withdraws the same-day, same-direction siblings and matches the pin.
+- **T-RQ-3** ≤ 5 pending; ≤ 20 a day.
+- **T-RQ-4** a blocked pair: the trip is invisible (`not_found`).
+- **T-RQ-5** accept after `expires_at` → outcome `expired`, and the row is `expired`.
+- **T-RQ-6** withdraw after accept → `invalid_state`.
+- **T-RQ-7** `price_changed` when the server price exceeds the displayed one; the lower server price is used silently.
+- **T-BK-1…14** each booking transition of §3.5 with its guard.
+- **T-BK-15** late passenger cancel: needs the ack; the fee = `floor_to_5(50 % of the current share)`; the mark is created.
+- **T-BK-16** driver cancel 11 h 59 min before → late mark with reason; 12 h 01 min → no mark; passengers always fully refunded.
+- **T-SB-1** a renewal happens in the materialisation transaction; an unfunded one becomes `awaiting_funds`; still unfunded at T−12 h → `cancelled_by_system`; two in a row → the standing booking ends.
+- **T-SB-2** a renewal whose price rose sets `free_cancel_until` and pushes.
+- **T-ST-1** insertion picks the smallest campus ETA; ties by the smallest shift.
+- **T-ST-2** `breaks_promise` without the ack → `late_risk_not_acknowledged`; with it → accepted.
+- **T-ST-3** a quote on an old `route_version` → `route_changed`; an expired quote → `quote_expired`.
+- **T-ST-4** a shift > 5 min on an existing pickup → `trip.route_changed` and a free cancel for that passenger.
+- **T-ST-5** removing a stop never moves a later `promised_at` earlier.
+- **T-ST-6** a stale recompute is ignored.
+- **T-ST-7** an invite whose fresh quote newly breaks the promise → `invite_stale`.
+
+### 8.5 Trip day, arrival, late arrival, no-shows, disputes
+- **T-ARR-1** « Arrived » before departure → `too_early`; too early after departure → `confirm_early_required`, then flagged T2.
+- **T-ARR-2** clean tap → T1, `release_at − received_at = 60 min`; passenger confirm → T0.
+- **T-ARR-3** a new red flag after T1 → `release_at = now + 24 h`; a clean tap after an auto-close moves it earlier.
+- **T-ARR-4** evidence with `lat`/`lng`, a coordinate-looking `app_version`, or a non-multiple-of-10 `dwell_s` → rejected (research 12 P-24/P-24b).
+- **T-ARR-5** the trip-level « Arrived » closes every on-board booking but not a `no_show` one.
+- **T-ARR-6** auto-close at planned arrival + 2 h 01 min → `auto_closed`, T2; the + 30 min driver reminder fires once.
+- **T-ARR-7** `final_paid_seats` is frozen at `arrived` and later disputes do not change it.
+- **T-ARR-8** a device timestamp in the future is clamped to `received_at`.
+- **T-LATE-1…4** 300 s → on time; 301 s → half; 900 s → half; 901 s → full.
+- **T-LATE-5** a geofence event within 15 min replaces a tap's `A`; after 15 min it does not.
+- **T-LATE-6** without a geofence or a driver tap → `not_measured`.
+- **T-LATE-7** an upheld driver contest voids the mark and restores the full share.
+- **T-START-1** (S0-58) `start_trip` sets `driver_started_at` and sends `trip.started` once; the clock's advance at `departure_at` sets `started_at` but neither `driver_started_at` nor a push; a later `start_trip` on that `in_progress` trip sets both with no state change and no mark; a repeat changes nothing.
+- **T-START-2** (S0-58) `publish_trip` without a current `live_location@v2` consent → `live_consent_required`, for `to_campus` and `from_campus`; after a withdrawal an already-sharing session keeps running, and on a published trip not yet started `start_live_session` → `live_consent_required` while the trip itself still runs; `stop_live_session` with `driver_stop` → `invalid_input`.
+- **T-START-3** (S0-58; app unit test, section 05) the pickup range: ETA 07:41, promised 07:37 → 07:39 – 07:43; ETA 07:30, promised 07:37 → 07:35 – 07:39; ETA 07:40:30 → centre 07:41 (30 s rounds up); ETA 07:40:29 → centre 07:40. Amended Fri 9 Oct 2026 (S0-63): the ranges are written with a thin space on each side of the en dash (07 §8); they were "07:39–07:43" and "07:35–07:39".
+- **T-NS-1** « Absent » before `pickup + 5 min` → `too_early`; at `pickup + 5 min` → accepted, with or without a prior « I'm here » (the timeline records which).
+- **T-NS-2** « Absent » → 100 % to the driver after 24 h without a contest.
+- **T-NS-3** "driver didn't come" before pickup + 15 min → `too_early`; after → full refund after 24 h.
+- **T-NS-4** a contest inside 24 h → disputed; after 24 h → `too_late`.
+- **T-NS-5** « Absent » on a `driver_no_show` booking → system dispute.
+- **T-NS-6** a driver « Arrived » covering a `driver_no_show` booking → system dispute.
+- **T-DSP-1** a non-admin cannot resolve (`forbidden`); a resolution without a reason → `invalid_input`; an amount above the hold → `invalid_input`.
+- **T-DSP-2** an open dispute keeps the hold past `release_at` (`job_release_due(now + 25 h)` leaves it).
+
+Build steps (`BUILD-STEPS.md`, S0-58): T-START-1 and T-START-2 in B38a; T-START-3 in B38b; T-LATE-1…6 in B38c; T-LATE-7's mark part in B45, its share part in B85 (X6).
+
+### 8.6 Ratings, chat, moderation, deletion, outbox
+- **T-RAT-1** one-sided ratings stay hidden; the second rating reveals both; the average shows from 3.
+- **T-RAT-2** rating a `no_show` booking → `invalid_state`; after 7 days → `too_late`.
+- **T-CHAT-1** a message after `read_only_at`, from a blocked pair, or by a suspended member → refused.
+- **T-CHAT-2** 31 messages in a minute → `rate_limited`; a replayed `client_msg_id` → one row.
+- **T-MOD-1** a moderator cannot ban; an admin can; every action has a reason and an audit row.
+- **T-MOD-2** a suspension cancels the future bookings and trips before `ends_at` (refunds, no marks) and pauses the series; lifting resumes them.
+- **T-MOD-3** a banned identity cannot sign up again after deleting its account (`banned_subjects`).
+- **T-MOD-4** every evidence read writes `audit_log`.
+- **T-MOD-5** a block cancels shared future bookings as `cancelled_by_system` with no fee or mark.
+- **T-MOD-6** block vs accept race (integration).
+- **T-DEL-1** each blocker kind blocks deletion (`deletion_blocked` lists it).
+- **T-DEL-2** after deletion: no row references the member except pseudonymised money, booking and report rows; the ledger still balances.
+- **T-DEL-3** a suspended member can export and delete.
+- **T-DEL-4** deletion vs accept race (integration).
+- **T-OUT-1** a rolled-back transaction leaves no outbox row and no push.
+- **T-OUT-2** lock-screen payloads contain no name, place, amount or message text (snapshot test of every template).
+- **T-OUT-3** the same `dedupe_key` twice → one row; a T−60 reminder past its 10-minute window is not sent.
+- **T-OUT-4** failures back off exponentially; `DeviceNotRegistered` deletes the token; 6 failures → `dead`.
+- **T-OUT-5** (critic pass, DL-17) a Mon–Fri series edit with `p_apply_to_materialised = true` gives a standing passenger 5 inbox rows and exactly 1 push; a suspension that cancels 3 bookings of one passenger gives that passenger 1 push.
+- **T-BK-17** (critic pass) a booking with `free_cancel_until` null, cancelled 1 h before departure, is late; with `free_cancel_until = departure_at`, the same cancel is free.
+
+### 8.7 Wallet (X6)
+- **T-W-1** every legal hold transition (WH-1…8) and a sample of illegal ones.
+- **T-W-2** every journal sums to 0; no member account below 0 (CHECK); `UPDATE`/`DELETE` on journals and ledger raise.
+- **T-W-3** the hold equals `price_locked_minor`; a later passenger lowers the final charge, never raises it.
+- **T-W-4** late cancel split, no-show 100 %, driver no-show 0 %, late arrival 50 % / 0 %: amounts exactly as §2 and §3.10 (golden values from §7).
+- **T-W-5** a release over the payee's balance or monthly limit → `release_blocked`; after a withdrawal the retry settles it.
+- **T-W-6** (Deno) the webhook rejects a bad signature and a stale timestamp; a replayed or reordered event changes nothing.
+- **T-W-7** top-up limits: under US$1.00 → refused; over the balance or monthly inflow → `wallet_limit_exceeded`; two racing top-ups → the second ends `failed` (`over_limit`).
+- **T-W-8** withdrawal needs the step-up; ≤ available; one pending at a time.
+- **T-W-9** a withdrawal racing a hold → exactly one succeeds when the funds cover only one (integration).
+- **T-W-10** the kill switch returns every open hold in one audited action, keeps bookings as free rides, refuses top-ups, allows withdrawals.
+- **T-W-11** the kill switch vs an accept in flight (integration).
+- **T-W-12** the daily invariants job reports a crafted mismatch.
+
+### 8.8 Races and jobs (integration)
+- **T-RACE-1…8** as listed in §5.
+- **T-JOB-1** each job with `p_now` far in the future processes everything due, exactly once.
+- **T-JOB-2** two concurrent runs of `job_release_due` settle each hold once.
+- **T-JOB-3** (verifier fix, 28 Sep 2026; only if Azure: written with `job_catch_up_daily`, §6) with the last successful run of a daily job (`dst-reanchor` when B34 lands; each later daily job adds its own case) 26 h old, one `trip-tick` runs it once and the next tick does not; with it 23 h old, nothing runs (§6 missed daily runs).
+- **T-INV-1** a crafted seat-counter drift is reported by `core-invariants`.
+
+### 8.9 Campuses and onboarding (campus update, Fri 2 Oct 2026)
+The fixture activates at least three campuses at once: CST, CSM and CSH (CSM and CSH about 300 m apart on Rue de Damas), plus CLN and CLS for the distance cases. Coordinates come from the `campuses` seed.
+- **T-CAMP-1** a CSM search never returns a CST trip, even when the corridor and the time fit both match, and the reverse; a CSH trip whose route passes CSM is not returned by a CSM search (DL-18).
+- **T-CAMP-2** publishing to an inactive campus → `not_found` (campus); after `admin_upsert_campus` activates it (configuration only, no code) the same publish succeeds and the trip is found by a search for that campus; several campuses active at once is accepted (replaces the old `single_campus_v1` proof of B47).
+- **T-CAMP-3** a `holidays` row with `campus_id` = CST skips a CST series on that date and not a CSM series; a row with `campus_id` null skips both; `holiday_override` on the CST series materialises it while the row stands.
+- **T-CAMP-4** a CST-only holiday added after materialisation cancels the empty CST occurrence, prompts the driver of the booked CST occurrence, and leaves every CSM occurrence on that date untouched; a CSM driver cancelling with reason `holiday` that day gets the normal late rule (it is not a holiday at CSM).
+- **T-CAMP-5** `search_passenger_requests` for a CST trip never lists a CSM pin; `create_invite` from a CST trip to a CSM pin is refused (`invalid_input`) and creates no invite.
+- **T-CAMP-6** the pin distance is measured to the trip's campus: a pin near Tripoli is accepted for CLN and refused for CLS (`pin_out_of_area`, more than 100 km).
+- **T-CAMP-7** the time promise is checked on the chosen campus's route: the same pin, departure and latest arrival are accepted for a near campus and refused (`promise_impossible`) for a campus whose free-flow drive is longer than the gap.
+- **T-CAMP-8** late arrival is measured only at the trip's campus: a geofence event recorded for a CSH trip uses CSH's zone; the phone's watcher for a CSH trip does not fire inside CSM's polygon (app unit test, section 04's watcher); with no event at the trip's campus and no driver tap → `not_measured`.
+- **T-CAMP-9** every in-app text of the §3.20 trip events names the trip's campus short name and direction; no lock-screen payload contains a campus name (extends T-OUT-2).
+- **T-CAMP-10** `update_trip` or `update_trip_series` with a campus or direction in the patch → `invalid_input` (§3.8); the person-level checks ignore the campus: a passenger with a confirmed Monday-morning CST booking cannot create a CSM request for the same direction and date (`booking_conflict`); with two pending requests, one to CST and one to CSM, for the same direction and date, accepting one withdraws the other as a sibling.
+- **T-ONB-1** a member with only the 18+ attestation and the charter and privacy consents, and no faculty, passes `assert_active_member`; the `search_trips` and `search_passenger_requests` rows contain no role, badge or faculty field (S0-19, S0-20); they carry the boolean `verified` and nothing else about the mark (identity rules, 2 Oct 2026: DL-19, T-VER-10).
+
+### 8.10 The earned Verified mark (identity rules, Fri 2 Oct 2026; DL-19; a milestone since S0-38)
+pgTAP on the shared personas of 02 §12.1 (U-DRV Karim Haddad, U-ACC Maya Khoury, U-PAST Léa Azar, U-SUS Tarek Daher, U-REQ Jad Tannous, U-UNR …) plus rows each test inserts and rolls back; `private.is_verified` and `profiles.verified_at` are read as the owner, the reads as the personas; times are back-dated fixtures and `p_now`, never `now()` races. Build steps (`BUILD-STEPS.md`): T-VER-1..4, T-VER-9, T-VER-10 and T-VER-5's no-show and late-cancel parts in B38, with the first completion transitions (T-VER-2's BK-14 part in B42); T-VER-6 in B40 (its rating part in B75, X4); T-VER-5's `late_arrival` part in B38c (S0-58; was B65, X2); T-VER-5's dispute part (BK-12, then BK-14) in B42, with `admin_resolve_dispute`; T-VER-7 in B43, with the retention jobs and deletion; T-VER-8 in B42, once every caller exists. *(Rewritten Fri 2 Oct 2026 (S0-38) under the same ids: the S0-35 versions tested the read-time removal by confirmed no-shows and sanctions, the tie rule, the 12-month lapse and `private.verified_state`, and are withdrawn.)*
+- **T-VER-1** fixtures: U-DRV → true, `verified_at` = T3's `completed_at` (his first completed drive with a completed booking; T0 qualifies later, T4 never); U-ACC → true (B3); U-PAST → true (her completed T0 booking; the confirmed no-show RE1 on T4 leaves it); U-SUS → true (his completed T0 booking; the suspension MA1 leaves it); U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-CXL, U-NEW, U-BAN, MOD and ADM → false, `verified_at` null (no completed trip).
+- **T-VER-2** a ride earns it: a booking moved to `completed` by BK-6, through each of `report_arrival`, `confirm_arrival` and `job_auto_close`, sets its passenger's `verified_at` to that instant in the same transaction (an error that rolls the transition back leaves it null); BK-14 to `completed` sets it; BK-14 to `no_show`, `driver_no_show` or `cancelled_by_system` sets nothing; a `boarded` booking of an interrupted trip (TR-7) earns nothing unless BK-14 makes it `completed`.
+- **T-VER-3** a drive earns it: TR-8 on a trip with at least one `completed` booking sets the driver's `verified_at` to the trip's `completed_at`; a trip that is only `arrived` (contest window open) has not set it yet; a trip whose every booking ended `no_show` (the T4 pattern) reaching `completed` sets nothing (index OQ-ST-23); a lapsed (TR-4), cancelled (TR-5) or interrupted (TR-7) trip never sets it; a `confirmed` `no_show` with role `driver` on one booking does not stop a trip on which another passenger completed from earning it.
+- **T-VER-4** set once: a second qualifying completion (another ride, another drive, a later BK-14) leaves `verified_at` unchanged; two calls of `private.mark_verified` keep the first instant; a member who first drove and later rode keeps the first instant.
+- **T-VER-5** reliability never clears it: once earned, a `no_show` mark in either role and any status (`pending`, `disputed`, `confirmed`, `voided`; RE1 on U-PAST), a `confirmed` `late_cancel` in either role, a `late_arrival` mark (Core since S0-58) and a dispute that moves the earning booking out of `completed` (BK-12, then BK-14 to `cancelled_by_system`) → still true, `verified_at` unchanged.
+- **T-VER-6** moderation never clears it: a `warn`, a `suspend` (MA1 on U-SUS), a `ban`, a `lift`, a `remove_content` and a `security_cancel` → `verified_at` unchanged; while suspended, U-SUS's own `get_my_profile` still returns `verified = true`, and no other member sees him (no ride context); a report against the member, a block in either direction and a 1-star rating (X4) change nothing either.
+- **T-VER-7** retention and deletion: after `job_pseudonymise_history` nulls the member's id on the only booking or trip that earned the mark (12 months, `p_now`) → still true, `verified_at` unchanged; `job_retention_reliability` and `job_retention_moderation` change nothing; `svc.delete_account` removes it with the `profiles` row, and a new account for the same identity starts with `verified = false`.
+- **T-VER-8** only the transitions write it: `profiles.verified_at` is written only inside `private.mark_verified`, whose callers are exactly the functions that perform BK-6, BK-14 and TR-8 (a `pg_proc` source check); no function sets it to null, and no `admin_*` RPC sets or clears it.
+- **T-VER-9** before the first completion: a member whose bookings are only `confirmed`, `boarded`, `no_show`, `driver_no_show`, `disputed` from a no-show, or `cancelled_*`, and whose driven trips are only `scheduled`, `boarding`, `in_progress`, `arrived`, `lapsed` or `cancelled`, → false; every read returns `verified = false` and nothing else about the mark (no "New" key).
+- **T-VER-10** no leak: as U-DRV, `get_person_card(U-PAST)` and `get_person_card(U-REQ)` return `verified` true and false with the same set of keys (no date, reason, event or "new" key), and the value is the same for every viewer who may see the person; `search_trips` and `search_passenger_requests` rows carry `verified` only (02 §12.3 lists the per-read expectations); `get_my_profile` returns the caller's own boolean and no date; `profiles.verified_at` selected as any persona → `42501`; `authenticated` cannot execute `private.is_verified` or `private.mark_verified`.
+
+---
+
+## 9. What each build step introduces
+
+| Step | Functions and jobs from this section | New tables from this section's list |
+|---|---|---|
+| **P1** | §1 helpers (`assert_*`, `idem_*`, `emit`, `audit`, `broadcast`, `setting`, `lock_key`); `register/unregister_push_token`; `confirm_age_18`, `accept_legal_document`, `attest_driver`, `record_consent`; `trip-quote` (`publish` mode) and `svc.store_route_quote`; `notify-dispatch`, `push-receipts`, `outbox-sweep`; `job_runs` | `idempotency_keys`, `route_quotes`, `job_runs` (+ the shared outbox, notification and push tables) |
+| **Core** | §4.2–§4.10 except the X-tagged parts; `trip-tick`, `auto-close`, `moderation-expiry`, `materialise-series`, `privacy-retention`, `dst-reanchor`, `core-invariants`; the arrival taps, auto-close and the passenger confirm (no money); no-show and late-cancel **recording** (APP-CONCEPT §5 "recording cancellations and no-shows"); the Verified milestone (DL-19, S0-38: 02 §5.5's `profiles.verified_at` and `private.is_verified` from build step B26, where `get_person_card` and `get_my_profile` first return `verified`, false for everyone until a completion writes it, with no stub; `private.mark_verified` in BK-6 and TR-8 from B38 and in BK-14 from B42; §8.10 schedules T-VER-1..10); since S0-58, build steps B38a–B38c: `start_live_session`, `stop_live_session`, `job_stop_expired_live_sessions`, the `live_location` publish condition, `driver_started_at` and the pickup range inputs (§3.7), the `geofence` source (the trip's own campus, §3.9), the late-arrival evaluation and marks (§3.10; the refunds stay X6) | `series_bookings`, `trip_series_exceptions`, `holidays`, `disputes`, `banned_subjects` |
+| **X1** | `vehicle_id` in publish and edit; the car on the trip page (M26), the M36 peek, the person card (M35) and the share card, never on the TripCard or search results (amended Thu 8 Oct 2026, S0-58; was also on search results) | — |
+| **X2** | the traffic adapter in `trip-quote` (amended Thu 8 Oct 2026, S0-58: live sessions, the `geofence` source and the late-arrival marks moved to Core) | — |
+| **X3** | `private.seat_price` wired into request, accept, renewal and settlement; price edits; `fuel-price-fetch` | — |
+| **X4** | `submit_rating`, `ratings-close`, reliability counts on cards | — |
+| **X5** | `get_trip_share_card` | — |
+| **X6** | §3.19, §4.11; `release-due`, `renewal-funds`, `topup-expiry`, `release-blocked-retry`, `wallet-invariants` (`wallet-reconcile` is go-live only, critic pass); the money columns of §3.5 | `wallet_journals`, `wallet_topups`, `wallet_provider_events` |
+| **X7** | instant booking (`request-ride`), saved-search alerts, group chat, per-type notification settings | — |
+
+---
+
+## Appendix A. Columns this logic relies on (for the data-model section)
+
+> **Superseded (integration pass, 27 Sep 2026).** This appendix was the input to section 02. Section 02 §2–§6 holds the final tables, columns and enum values (for example `profile_private.account_status` instead of `deletion_state`, no `*_pseudonym` columns, `reliability_events.kind` + `role`, `banned_subjects.subject_hash`). Build from section 02; the mapping is in `00-DESIGN-INDEX.md` §11.
+
+Names are proposals where the shared list does not fix them; types are Postgres types; every table also has `id uuid` (or `bigint` for append-only logs) and `created_at timestamptz`.
+
+| Table | Columns this section reads or writes |
+|---|---|
+| `profiles` / `profile_private` | `deletion_state text null` (`deleting`); `suspended_until timestamptz null`; `banned_at timestamptz null` (derived from `moderation_actions`, maintained by the moderation RPCs); `rating_avg numeric(3,2)`, `rating_count int` (revealed only) |
+| `attestations` | `user_id`, `kind` (`age_18_plus`, `driver_licence_insurance`), `version`, `attested_at`, `revoked_at` |
+| `consents` | `user_id`, `kind` (`charter`, `privacy`, `location`, `notifications`, `live_location`), `version`, `granted boolean`, `at` (append-only) |
+| `trip_series` | `driver_id`, `vehicle_id`, `campus_id`, `direction`, `origin_point geography(Point,4326)`, `origin_label`, `weekdays smallint[]`, `local_departure_time time`, `local_latest_arrival_time time null`, `tz text default 'Asia/Beirut'`, `seats_total smallint`, `price_mode`, `price_cap_minor bigint`, `notes`, `instant_booking`, `starts_on date`, `ends_on date null`, `skip_holidays boolean`, `status`, `paused_until date null`, `materialised_through date`, `route_line geography(LineString,4326)`, `route_distance_m int`, `route_duration_s int` |
+| `trip_series_exceptions` | `series_id`, `local_date date`, `kind` (`skip`, `holiday_skip`, `holiday_override`, `conflict_skip`), `created_by`; `unique (series_id, local_date, kind)` |
+| `trips` | `series_id null`, `occurrence_date date null` (`unique (series_id, occurrence_date)`), `driver_id`, `vehicle_id`, `campus_id`, `direction`, `departure_at`, `latest_arrival_at null`, `planned_arrival_at`, `seats_total`, `seats_booked` (CHECK), `status`, `route_line`, `route_distance_m`, `route_duration_s`, `route_version int`, `edit_seq int`, `price_mode`, `price_cap_minor`, `instant_booking`, `notes`, `started_at`, `arrived_at`, `arrival_source`, `final_paid_seats smallint`, `late_status` (`on_time`, `half`, `full`, `not_measured`), `late_by_s int`, `cancelled_at`, `cancel_reason_code`, `cancel_reason_text`, `late_cancel boolean`, `completed_at`, `driver_pseudonym uuid null` |
+| `trip_stops` | `trip_id`, `seq`, `kind` (`origin`, `pickup`, `dropoff`, `destination`), `booking_id null`, `point geography(Point,4326)` (nulled by retention), `label`, `planned_eta_at`, `promised_at null`, `leg_distance_m`, `leg_duration_s`, `status` (`pending`, `done`, `removed`) |
+| `passenger_requests` | `passenger_id`, `campus_id`, `direction`, `pin`, `pin_label`, `local_date`, `time_kind`, `local_time`, `needed_at`, `note`, `status`, `expires_at`, `matched_booking_id` |
+| `ride_requests` | `kind` (`request`, `invite`), `trip_id`, `passenger_id`, `driver_id` (denormalised), `passenger_request_id null`, `pickup_point`, `pickup_label`, `note`, `scope` (`occurrence`, `weekly`), `status`, `closed_reason`, `price_seen_minor`, `expires_at`, `invite_quote_id null`, `latest_quote_id null`, `booking_id null`, `decided_at` |
+| `bookings` | `trip_id`, `passenger_id` (null after deletion) + `passenger_pseudonym`, `ride_request_id unique`, `series_booking_id null`, `status`, `status_before_dispute null`, `pickup_stop_id`, `pickup_offset_s`, `payment_mode` (`none`, `wallet`), `price_locked_minor`, `price_final_minor null`, `currency`, `fuel_price_id`, `pricing_settings_version`, `rules_snapshot jsonb`, `free_cancel_until null`, `at_pickup_at null`, `boarded_at`, `completed_at`, `cancelled_at`, `cancel_reason_code`, `cancel_reason_text`, `late_cancel boolean`, `leg_duration_s` |
+| `series_bookings` | `series_id`, `passenger_id`, `weekday smallint`, `pickup_point`, `pickup_label`, `pickup_offset_s`, `status`, `ended_reason`, `consecutive_unfunded smallint`, `created_from_request_id` |
+| `route_quotes` | `trip_id null`, `route_version`, `mode`, `subject_request_id null`, `subject_passenger_request_id null`, `inputs_hash`, `stops jsonb`, `route_line`, `distance_m`, `duration_s`, `detour_s`, `detour_m`, `campus_eta_at`, `breaks_promise`, `late_by_s`, `shifts jsonb`, `provider`, `estimated`, `requested_by`, `expires_at` |
+| `conversations` / `messages` | `booking_id unique`, `trip_id`, `driver_id`, `passenger_id`, `read_only_at`, `legal_hold boolean`; messages: `conversation_id`, `sender_id`, `kind` (`text`, `quick_reply`, `system`), `body`, `quick_reply_code`, `client_msg_id` (`unique (conversation_id, sender_id, client_msg_id)`), `hidden_at` |
+| `arrival_events` | `booking_id`, `trip_id`, `kind`, `source`, `actor_id`, `client_event_id` (`unique (booking_id, client_event_id)`), `client_ts`, `received_at`, `effective_ts` (generated), `flags text[]` (CHECK list), `evidence jsonb` (CHECK `arrival_evidence_ok`) — append-only |
+| `reliability_events` | `user_id`, `role`, `kind`, `trip_id`, `booking_id null`, `status`, `contest_until`, `reason_text`, `resolved_at`, `resolved_by` |
+| `disputes` | `booking_id null`, `trip_id`, `subject`, `opened_by`, `opened_role` (`passenger`, `driver`, `system`), `reason_code`, `note`, `status`, `opened_at`, `resolved_at`, `resolved_by`, `decision jsonb`, `reason`; partial unique `(booking_id) where status = 'open'` |
+| `ratings` | `booking_id`, `rater_id` (null after deletion), `ratee_id`, `ratee_role`, `stars smallint`, `tags text[]`, `revealed_at null`; `unique (booking_id, rater_id)` |
+| `reports` / `moderation_actions` / `blocks` | reports: `reporter_id`, `target_kind`, `target_id`, `target_user_id`, `category`, `note`, `evidence jsonb`, `status`, `assigned_to`, `legal_hold`, `closed_at`, `resolution_reason`; actions: `report_id null`, `moderator_id`, `target_user_id`, `action`, `starts_at`, `ends_at null`, `message_id null`, `reason`, `suggested_action`; blocks: `blocker_id`, `blocked_id` (unique pair) |
+| `notifications` / `notification_outbox` / `push_tokens` | notifications: `user_id`, `type`, `ctx jsonb`, `deep_link`, `read_at`; outbox: `notification_id`, `recipient_id`, `event_type`, `generic_key`, `priority`, `collapse_key`, `dedupe_key unique`, `not_before`, `status`, `attempts`, `next_attempt_at`, `claimed_at`, `ticket_ids jsonb`, `last_error`, `sent_at`; tokens: `user_id`, `token unique`, `platform`, `provider`, `last_seen_at` |
+| `live_sessions` | `trip_id`, `driver_id`, `started_at`, `expires_at`, `ended_at`, `end_reason`; partial unique active per trip |
+| `wallet_accounts` / `wallet_journals` / `wallet_ledger` / `wallet_holds` | accounts: `owner_id null`, `kind`, `currency`, `balance_minor bigint` (CHECK ≥ 0 for member kinds), `version`; journals: `kind`, `idempotency_key unique`, `ref_type`, `ref_id`, `actor_id`, `reason`; ledger: `journal_id`, `account_id`, `amount_minor`, `currency`; holds: `booking_id unique`, `payer_id`, `payee_id`, `currency`, `held_minor`, `released_minor`, `returned_minor`, `status`, `outcome`, `rule` (`arrival`, `no_show`, `driver_no_show`, `admin`), `tier`, `release_at`, `dispute_id null`, `settled_at`; CHECK `released_minor + returned_minor <= held_minor` |
+| `wallet_topups` / `withdrawals` / `wallet_provider_events` | topups and withdrawals: `user_id`, `amount_minor`, `currency`, `channel` or `destination_kind`, `status`, `provider`, `provider_ref`, `idempotency_key unique`; events: `provider`, `event_id` (`unique (provider, event_id)`), `signature_ok`, `payload jsonb`, `processed_at` |
+| `holidays` | `local_date date`, `campus_id null` (null = every campus), `name`, `kind` (`public`, `usj`), `confirmed boolean`, `source_url`; a unique index on `(local_date, coalesce(campus_id, '00000000-0000-0000-0000-000000000000'::uuid))` |
+| `app_settings` | `key text primary key`, `value jsonb`, `version int`, `updated_by`, `updated_at`, `reason`, `editable boolean` (false for `wallet.legal.*`) |
+| `idempotency_keys` | `user_id`, `key uuid`, `rpc text`, `args_hash text`, `response jsonb`; `primary key (user_id, key)` |
+| `banned_subjects` | `subject_hmac text primary key`, `banned_at`, `action_id` |
+| `job_runs` | `job`, `started_at`, `finished_at`, `rows int`, `error text` |
+
+---
+
+## Open questions
+
+Only items this design cannot settle alone. Each has a default that applies until someone answers.
+
+| # | Question | Who | Recommended default |
+|---|---|---|---|
+| OQ-1 | ~~Late arrival without live location~~ **Decided (critic pass): DL-12** | — | Geofence first; else the driver's « Arrived » tap; never the passenger's tap. Otherwise `not_measured`, and (X6) a passenger can contest with subject `payment`, reason `late_not_measured` |
+| OQ-2 | ~~Driver-no-show refund timing~~ **Decided (critic pass): DL-5** | — | After the 24 h window; the hold stays so a contested case can still go either way |
+| OQ-3 | ~~Fresh sign-in check~~ **Withdrawn Wed 7 Oct 2026 (ADD-AUTH):** step-up reads `session_sso.sso_at` (08 §5.9), so the `amr` question no longer matters (index OQ-SP-4). Was: does the Supabase JWT `amr` timestamp keep the original sign-in time across refreshes? | P1 identity spike | Require an `amr` entry ≤ 10 min old; if the spike shows refreshes rewrite it, force `prompt=login` and check the new session's creation time server-side |
+| OQ-4 | **Which USJ calendar days count as holidays** (go-live question for STI, OQ-EB-33; the competition build uses the default) for skipping repeating trips? Offices stay open on "pas de cours" and exam days, and PSG staff and some teachers commute then; the law faculty (FDSP) has its own calendar | USJ (e-mail follow-up) | Skip the national and religious holidays and the 24 Dec – 3 Jan congé only; drivers can override any date; FDSP differences handled by drivers skipping dates. Campus update (2 Oct 2026): these rows are seeded for every campus (`campus_id` null); a closure announced for one campus only is entered with that campus's `campus_id` (§3.2) |
+| OQ-5 | ~~Should « Absent » also require « I'm here » first?~~ **Decided (critic pass): no, APP-CONCEPT's rule (DL-1)** | — | « Absent » opens at pickup + 5 min; the dispute timeline shows whether « I'm here » came first. The stricter `max(pickup, I'm here) + 5 min` guard is a v2 candidate (a one-line change plus T-NS-1) |
+| OQ-6 | ~~Legal ceiling vs the US$1.00 floor~~ **Decided: IX-19** | — | The legal ceiling wins (the law is a hard limit); the seat may then cost under US$1.00 |
+| OQ-7 | **The licensed partner's primitives** (a hold or escrow, its expiry, payee rejection, per-operation OTP) [U, research 10 §2.3] | USJ + partner at go-live | Build on MockWallet semantics (holds never expire, ledger-synchronous); the `wallet_instructions` seam and `WalletCaps` flags absorb the partner's answers |
+| OQ-8 | **Retention periods** to declare under Law 81 Art. 90 (trip + 30 days for chat, events and pins; 12 months for trips, reports and the audit log; money per the partner's legal retention) | USJ (research 05 Q9) | As in §6 `privacy-retention` |
+| OQ-9 | **Drop-off and pick-up point at each campus** (campus update; `ui-design/docs/design/campuses.md` Q1). Which gate is the stop, given no-stopping zones and car parks? None of the researched points is a gate, while 02 §6.2.1 calls `campuses.location` "the reference point (main gate)" | USJ (STI / campus services); 02 owner for the column note | No gate: the campus stop of every trip is `campuses.location` (the researched reference point); a `places` row of kind `campus_gate` only labels a nearby point (the CLS mapped gate is a hint only). If USJ names a gate, it becomes that campus's `location` (configuration). **Note (Fri 2 Oct 2026, cross-check):** the data part is settled by 02: §6.2.1 now calls `location` "the reference point", not a gate, and a gate, once known, is a `places` row of kind `campus_gate` (02 §6.2.2). Which gate is the stop at each campus stays open (USJ) |
+| OQ-10 | **Campus geofence when no outline exists** (Q9: none for CFDSS, CLN, CZB-TAA; a building only for CZB). 02 has `campuses.geofence` NOT NULL, while 04 plans a circle when it is null. Also: CSM, CSH and CIS are about 300 m apart, so their zones must not overlap | 02 and 04 owners | 03 reads only the trip's own campus zone (§3.9, §3.10). Until 02 and 04 decide: the zone is the OSM outline + 50 m, or a 300 m circle around `location` where no outline exists, clipped so that two campus zones never overlap; with no usable zone the trip falls back to the driver's « Arrived » tap (DL-12). **Note (Fri 2 Oct 2026, cross-check):** the data part is settled by 02: §6.2.1 now has `campuses.geofence` nullable, null = no outline, and section 04's 300 m circle around `location` applies (seeded null for CFDSS, CLN, CZB and CZB-TAA). Keeping the zones of CSM, CSH and CIS from overlapping stays open (02 and 04 owners); 06 OQ-C8 still proposes NOT NULL with a stored circle, which its owner aligns with 02 |
+| OQ-11 | **Is the role carried by the USJ sign-in stored?** (S0-19) | The student | Kept for console statistics only, never shown to members: no member RPC or DTO in this section returns it, and no rule reads it (T-ONB-1). **Settled Fri 2 Oct 2026 (S0-37):** stored for console totals only (Stats aggregates through `admin_stats()`), never per member, never to members; no rule of this section reads it, DL-19 included |
+| OQ-12 | **Closing a campus that still has active series or open pins.** 06's `campus_in_use` refuses closing a campus with future trips; series that would materialise later, and open pins, are not covered | 06 owner | Treat an active series or an open pin like a future trip: closing is refused (`campus_in_use`) until the drivers end their series and the pins expire or are cancelled; no automatic cancellation by this section. **Note (Fri 2 Oct 2026, cross-check):** answered by 06 §9.7, whose rule now covers future trips, series and open pins: closing is refused with `campus_in_use` (`detail.count`) while any of them exists. Final once 02 DQ-7 (which still lets scheduled items run to their end) and 06 AC-19 (future trips only) are aligned with it |
+| OQ-13 | **Neighbouring campuses as one destination?** (Q5: CSM, CSH and CIS within about 300 m on Rue de Damas) | The student | **Settled Fri 2 Oct 2026 (S0-47, index OQ-ST-14), on this default.** Three separate destinations for matching (a CSM search never shows a CSH trip, DL-18); the "Where to?" list may group them under "Rue de Damas" (05), which changes nothing here |
+| OQ-14 | **A sanction lifted on appeal** (identity rules, Fri 2 Oct 2026). Under DL-19 (e), a lifted warning, suspension or ban still hides the Verified mark until the member's next clean completed trip, even when the lift says the sanction was wrong. Should such a lift restore the mark at once? | The student | No, as DL-19 says: only a clean completed trip after the sanction earns the mark back; meanwhile nothing shows, as for a new member, so nothing is revealed. If the answer is yes, 02 §5.5 ignores a sanction that a `lift` row points to (`lifts_action_id`), a one-line change, and T-VER-6 changes with it. 06 OQ-C11 asks the same question for the console (same default; index OQ-ST-18). **Withdrawn Fri 2 Oct 2026 (S0-38):** moot, because sanctions never touch the mark (a milestone kept for good, DL-19), so a lift has nothing to restore (DL-19 (e) now says so); 06 OQ-C11 and index OQ-ST-18 fall away with it |
+
+---
+
+## New names proposed
+
+**Tables** (the data-model section confirms or renames):
+| Name | Purpose |
+|---|---|
+| `series_bookings` | A passenger's standing "every Monday" booking on a `trip_series` (§3.6) |
+| `trip_series_exceptions` | Skipped, holiday-skipped, holiday-overridden and conflict-skipped dates of a series |
+| `holidays` | Public and USJ holiday dates (per campus or all), admin-maintained |
+| `route_quotes` | Immutable server-computed route and ETA quotes between "look" and "commit" (§3.7) |
+| `disputes` | Contests of no-shows, late-arrival marks and (X6) releases, decided by staff (§3.12) |
+| `idempotency_keys` | Stored responses for client retries (§1.4) |
+| `banned_subjects` | HMAC of a banned identity (`tid ‖ oid`), kept after account deletion |
+| `job_runs` | One row per job run, for monitoring |
+| `wallet_journals` | Header of each balanced ledger journal (`wallet_ledger` holds its lines) |
+| `wallet_topups` | Top-up operations (pending → completed/failed) |
+| `wallet_provider_events` | Signed provider events, deduplicated (the webhook inbox) |
+| `wallet_recon_exceptions` | Nightly reconciliation mismatches (X6) |
+| `wallet_instructions` | Go-live only, not built in v1: hold/release/refund instructions for a licensed partner |
+
+**Schemas:** `svc` (exposed, service role only) and `private` (not exposed).
+
+**New state values and columns:** `trips.status` `lapsed`; `bookings.status` `awaiting_funds`, `driver_no_show`, `cancelled_by_system` (alongside the given `confirmed`, `boarded`, `completed`, `no_show`, `disputed`, `cancelled_by_passenger`, `cancelled_by_driver`); `wallet_holds.status` `held`, `scheduled`, `disputed`, `release_blocked`, `settled` with `outcome` `released`, `split`, `returned`; `ride_requests.kind` `request`, `invite`; `trips.route_version`, `trips.final_paid_seats`, `trips.seats_booked`, `trips.edit_seq`, `trips.late_status`; `trip_stops.promised_at`; `bookings.price_locked_minor`, `bookings.rules_snapshot`, `bookings.free_cancel_until`, `bookings.status_before_dispute`, `bookings.payment_mode`, `bookings.at_pickup_at`; `ride_requests.price_seen_minor`; `profiles.deletion_state`.
+
+**Edge Functions:** `trip-quote`, `search-trips`, `request-ride` (X7), `notify-dispatch`, `push-receipts`, `wallet-topup`, `wallet-withdraw`, `wallet-webhook`, `wallet-reconcile`, `export-my-data`, `delete-my-account` (`fuel-price-fetch` belongs to the pricing section).
+
+**RPCs and jobs:** every name in §4 and §6.
+
+**Campus update (Fri 2 Oct 2026):** no new table, column, enum value, RPC or error code. Decision `DL-18` and test ids `T-CAMP-1..10`, `T-ONB-1` are added; the setting `campus.multi_enabled` and the error `single_campus_v1` are retired (§1.6). Every name used is 02's (`campuses`, `campus_id`, `trip_direction` `to_campus`/`from_campus`, `places` kind `campus_gate`, `holidays.campus_id` null = every campus).
+
+**Identity rules (Fri 2 Oct 2026, S0-34..S0-37):** decision `DL-19`, test ids `T-VER-1..10` (§8.10) and open question `OQ-14` are added. The read-model field `verified` (boolean) and the helpers `private.verified_state(uuid)` and `private.is_verified(uuid)` are 02's (§5.5, §7.1); the fixtures they use (`T3`, `T4`, `B3`, `B4`, `RE1`) are 02 §12.1's. No new table, column, enum value, RPC, job or error code.
+
+**Verified as a milestone (Fri 2 Oct 2026, S0-38):** DL-19 and `T-VER-1..10` are rewritten in place under the same ids, and `OQ-14` is withdrawn. The column `profiles.verified_at` and the helper `private.mark_verified(uuid, timestamptz)` are 02's (§5.5); 02 retires `private.verified_state` and keeps `private.is_verified` as a reader of the column. Lock level 10 (`profiles`) is added to §1.8. No new table, enum value, RPC, job or error code.
+
+---
+
+## Sources
+
+Verified in this pass (27 Sep 2026):
+- PostgreSQL, handling of invalid or ambiguous timestamps (standard time preferred in both DST cases): https://www.postgresql.org/docs/current/datetime-invalid-input.html [V]
+- PostgreSQL, `SELECT` locking clause (`SKIP LOCKED` for queue-like tables): https://www.postgresql.org/docs/current/sql-select.html [V]
+- PostgREST errors (`PTxyz` custom status, SQLSTATE mapping, JSON body): https://docs.postgrest.org/en/v12/references/errors.html [V]
+- pg_cron (GMT unless `cron.timezone`; one instance per job, the next run queued; `[1-59] seconds`): https://github.com/citusdata/pg_cron [V]
+- Supabase Cron (≤ 8 concurrent jobs, ≤ 10 min each): https://supabase.com/docs/guides/cron [V]
+- Supabase pg_net (requests start only after commit; responses kept 6 h): https://supabase.com/docs/guides/database/extensions/pg_net [V]
+- Supabase JWT fields (`amr`, `aal`, `session_id`, `iat`): https://supabase.com/docs/guides/auth/jwt-fields [V]
+- Expo, sending notifications (100 per request, receipts after 15 min, expire at 24 h, `DeviceNotRegistered`, 600/s, exponential back-off): https://docs.expo.dev/push-notifications/sending-notifications/ [V]
+- Lebanon DST 2026 (ends Sun 25 Oct 2026 00:00 → Sat 23:00): https://www.timeanddate.com/time/change/lebanon/beirut [V]; cross-checked against the tzdata on this machine (Node 24 ICU: 2026-10-24T21:00Z = 23:00 EET; 2027-03-27T22:00Z = 01:00 EEST) [V]
+
+Project sources (reference; APP-CONCEPT v2 wins where they differ): `APP-CONCEPT.md` v2; `00-brief-verbatim.md`; `research/03-stack-architecture.md` §5; `04-geo-realtime-push.md` §3.3–§3.4, §5–§6; `05-security-privacy.md` §3.3, §4.6–§4.7, §6, §7.4; `07-synthesis.md` A.4, B.2; `08-payments.md` §5; `09-live-location-safety.md` §1.5, §3; `10-wallet.md` §1.3, §4; `11-pricing-data.md` §1.6, §3; `12-arrival-detection.md` §0–§5; `02-usj-context.md` §4 (the 2026-27 calendar); `PLAN.md` v4 (W3.1–W6.8, PAY-*, PRC-*, §2.3 traps F5, F6, F14, F23–F26, F34, §9 defaults).

@@ -1,0 +1,9 @@
+{
+  "$description": "S7-Find: the driver's route before any passenger (tools/map-lab routes=direct, overview, start and campus markers, Wed 14 Oct 2026), for M28; the request badges are drawn by the board at the px that page.html's probe option reported: Jal el Dib (35.58187, 33.909) at 195,275 and near Sin El Fil (35.5385, 33.8815) at 89,356.",
+  "assets": {
+    "s7-m28": {
+      "id": "b0998409b4d613f779742e6505b96d6a",
+      "file": "design/drafts/maps/s7-m28.png"
+    }
+  }
+}

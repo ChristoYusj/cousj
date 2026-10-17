@@ -1,0 +1,9 @@
+{
+  "$description": "S9-Day: Karim's trip under way (tools/map-lab, Thu 15 Oct 2026): overview of the main route, start and campus markers, the live car 2.2 km before the Jal el Dib stop (live=-2200, passed: the driven part grey); stops drawn by the board at probe px 192,228 and 107,311.",
+  "assets": {
+    "s9-day": {
+      "id": "3ef47cc258d60691511bad471e46b9c6",
+      "file": "design/drafts/maps/s9-day.png"
+    }
+  }
+}

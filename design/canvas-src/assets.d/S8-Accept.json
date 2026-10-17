@@ -1,0 +1,9 @@
+{
+  "$description": "S8-Accept: zoom 14 on Jal el Dib (tools/map-lab, Thu 15 Oct 2026): Karim's route straight to CST (routes=direct) solid, the route through the Jal el Dib stop dashed where it differs (the new dashed option); no markers; the board draws the stop at probe px 180,235.",
+  "assets": {
+    "s8-m29": {
+      "id": "98c6e8a99208576241cf9892b4ea0f52",
+      "file": "design/drafts/maps/s8-m29-z14.png"
+    }
+  }
+}

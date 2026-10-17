@@ -1,0 +1,9 @@
+{
+  "$description": "S6-Pin: a plain street map around Gemmayzeh (tools/map-lab, variant D, zoom 16.6, no route), uploaded Mon 12 Oct 2026.",
+  "assets": {
+    "s6-pin-gemmayzeh": {
+      "id": "02c8378caf05fe630e6a49e0a9739f71",
+      "file": "design/drafts/maps/s6-pin-gemmayzeh.png"
+    }
+  }
+}

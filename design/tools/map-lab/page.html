@@ -1,0 +1,751 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoUSJ map lab</title>
+<!-- S0-46 (Fri 2 Oct 2026): our map chips are drawn as images in the phone's font. The 360-wide renders are Android
+     frames, so chips and marker numbers are drawn in Roboto 500 / 700 from Google Fonts (display=block: no fallback face
+     is swapped in); the script below fails the render (window.__fatal) if a Roboto face did not load.
+     Section 2 round 2 review (Fri 2 Oct 2026): Roboto 400 too, for the attribution line (07 §5.3: the caption role,
+     Android bodySmall 12/16), so no live text in these Android frames is in another face. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=block">
+<link rel="stylesheet" href="/lib/maplibre-gl.css">
+<script src="/supercluster.min.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; background: #ffffff; }
+  body { font-family: Inter, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  #map { position: absolute; inset: 0; }
+  /* optional calm zone over the bottom ~30% (?scrim=1); off by default for app frames */
+  #scrim { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; z-index: 1; pointer-events: none;
+           background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(255,255,255,0.38) 45%, rgba(255,255,255,0.55) 100%); }
+  .mono #scrim { background: linear-gradient(to bottom, rgba(238,238,238,0) 0%, rgba(245,245,245,0.40) 45%, rgba(248,248,248,0.58) 100%); }
+  /* attribution (?attrib=1); off by default: the boards draw the attribution text above the sheet */
+  /* Fri 2 Oct 2026 (section 2 review): the caption role, 12/16 (07 §5.3 AttributionControl; was 9.5/14), on its 82 % white
+     plate with 2/6 px padding, inset 8 px from the right edge and 8 px above the frame bottom (or above ?attribBottom) */
+  /* round 2 review: in Roboto 400 (the Android caption role); was the page font (MapLibre's Helvetica Neue / Arial stack) */
+  .maplibregl-ctrl-attrib { font-family: "Roboto"; font-weight: 400; font-size: 12px; line-height: 16px; color: #3d4250; background: rgba(255,255,255,0.82) !important; }
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl.maplibregl-ctrl-attrib { margin: 0 8px 8px 0; padding: 2px 6px; border-radius: 4px; }
+  .maplibregl-ctrl-attrib a { color: #3d4250; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script src="/lib/maplibre-gl.js"></script>
+<script>
+/*
+  Query params
+    variant   A|B|C|D (default D)
+    view      overview (fit the shown routes) | close (centre on the pickup at ?zoom)
+    zoom      close view zoom (default 16)
+    dpr       bitmap pixel ratio for markers/chips (default: devicePixelRatio)
+    padTop, padBottom, padLeft, padRight   CSS px camera padding (default 24; close view default 0)
+    routes    main (default) | results (selected main route + alternatives route-alt-1, route-alt-2)
+    markers   comma list of start,pickup,stop,campus | none   (default: all; results: start,pickup,campus)
+    chips     comma list of start,pickup,stop,campus | none   (default: start,pickup,campus; results: start)
+    scrim     1 to draw the bottom wash (default off)
+    attrib    1 to draw the MapLibre attribution control (default off)
+    pickupMark  pin (default: teal person teardrop) | ring (white circle, 3 px teal ring, teal "1", = the stop-list node)
+    chipText    JSON {markerId: [[text, bold?], ...]} replacing a chip's runs (ids: start, start-alt-1, start-alt-2, pickup, stop, campus)
+    avoid       "x0,y0,x1,y1;..." CSS px rectangles that chips must stay off (app chrome: back button, map controls, attribution)
+  Added Fri 2 Oct 2026 (section 2, S0-30 / S0-43; all optional, absent = the behaviour above, unchanged):
+    routes=none   no route line; markers and chips then default to none
+    center        close-view centre: "lng,lat" or keys joined by "+" (pickup, departure, stop, campus, live, a campus code
+                  such as CSM); several keys = their mean (default pickup)
+    campuses      "all" or a comma list of campus codes from campuses.json: navy campus teardrops (school glyph) with a
+                  short_name label chip; labels use MapLibre's own collision with variable anchors (right, left, above,
+                  below) and give way to every marker (pins: icon-allow-overlap true; a tight invisible blocker carries
+                  their collision box); a listed campus within 250 m of the drawn route campus is not drawn twice
+    fit           overview: comma list of keys to fit (campus codes, start, pickup, stop, campus, live, route);
+                  default = everything drawn
+    live          the driver's live car (S0-43): metres along the main route from the pickup (negative = before it;
+                  the bearing is the route's local bearing), or "lng,lat,bearing"
+    liveChip      JSON [[text, bold?], ...] chip beside the live car, e.g. [["Karim · "],["3 min",1]]
+    sheet         JSON [{k, x, y, bearing, chip, label}] markers at screen positions (CSS px) for a marker sheet;
+                  k = start | pickup | stop | request | campus | live (use with view=close, center, zoom)
+    attribBottom  CSS px to lift the attribution above an app card (default 0)
+    edgeGuard     1 = no label crosses the frame edge (invisible avoid strips just outside the frame)
+    startArea     "dx,dy,r" metres (Tue 13 Oct 2026, section 7 A): the driver's start as an approximate area: a circle of radius r
+                  whose centre is the departure moved dx east and dy north; the main route is drawn from where it last leaves
+                  the circle, and __info.startArea gives the centre and radius in CSS px (the board draws the area itself)
+  Added Fri 2 Oct 2026 (section 2 review; absent = unchanged):
+    passed        1 with live (metres along the route): the part of the main route already driven is drawn in
+                  map.routePassed #80808C on the same white casing (07 §5.3 PassedRouteLine, X2)
+    cluster       1 = campus pins that overlap are drawn as one navy cluster teardrop with a white count and a chip
+                  listing their codes (OQ-UI-11 default proposed by the section 2 review; clusterRadius 32, clusterMaxZoom 14;
+                  settled by S0-47 the same day)
+    The alternatives' start circles (routes=results) are hollow since the same review: white face, grey 2.5 dp ring,
+    grey car glyph, so selected (filled navy) versus alternative does not rest on hue alone.
+  Section 2 round 2, Fri 2 Oct 2026 (S0-45..S0-47; no new query params):
+    S0-46  every chip of ours is a canvas bitmap in Roboto (these are Android frames): the time chips, the stop chip, the
+           request time chip, the live chip, the campus name chips and the cluster chips; regular runs Roboto 500 12 px,
+           bold runs Roboto 700 13 px, on the white 24 px pill with its 6 px shadow margin, drawn at ?dpr and added with
+           pixelRatio dpr. One image per distinct text (the image id is the text; a cached id is never redrawn). The campus
+           name and cluster chips were made on demand from the styleimagemissing event until the round 2 review; since then
+           they are drawn before the campus source is added (see "pre-draw" below), and the event is only a counted
+           fallback. The numbers on our markers
+           (stop "2", my pickup "1", the cluster count) are Roboto 700 too. Roboto must load: no silent fallback.
+           The campus name chips stay in cousj-campus-labels with MapLibre's collision and variable anchors (right, left,
+           above, below): the chip image is the label's text-field (a format image section), so it still gives way to
+           pins, chrome, route markers and chips. The base map's own labels stay Noto Sans from the glyph server.
+    S0-47  cluster=1 is the settled behaviour of the campus pins (clusterRadius 32, clusterMaxZoom 14).
+    S0-45  variant D's POI, transit and water label colours are the darker tokens v1.5 values (styles/variants.mjs).
+  Section 2 round 2 review, Fri 2 Oct 2026 (07 §6.4 "Chip images"; no new query params):
+    ids    every chip id ends with the scale suffix "@{f}x{r}" (font-scale factor, pixel ratio; here "@1x" + dpr), so a
+           new density or text size can never reuse an old bitmap. A campus name chip's id carries its text,
+           "chip-campus:{code}:{short_name}@1x2", built in the layer expression from the feature's code and short_name, so
+           a renamed campus asks for a new image. A cluster chip's id is "chip-cluster:{mask}:{listKey}@1x2": mask = the
+           sum of the members' bits (2^i, i = the campus's place in the fixed display order, campuses.json order =
+           02's campuses.sort), a clusterProperties sum that does not depend on merge order; listKey = a hash of the
+           drawn campus list (codes and short names in that order), so a changed list gives new ids. The chip text lists
+           the members' codes in display order ("3 campuses · CSM, CSH, CIS").
+    pre-draw  the app draws its chips asynchronously, so a missing-image callback cannot add them in time; 07 has the
+           app draw every campus name chip and every cluster chip before the campus source is added, computing the
+           clusters itself with supercluster (the library GL JS and MapLibre Native use) at every integer zoom 0-14 with
+           the source's own options (radius 32 dp on a 512 tile = 512 on the 8192 extent, maxZoom 14, minPoints 2).
+           map-lab does the same (supercluster 8.0.1 from node_modules, served as /supercluster.min.js) and keeps
+           styleimagemissing as a fallback that still draws but counts each late image in __info.lateImages, so a
+           render shows whether the pre-draw covered everything (expected: 0).
+    9+     a cluster of 10 or more draws the pin mk-campus-cluster-9+ (07 §6.4 item 5: 2 ... 9, then 9+).
+    anchors  the campus labels also try the four diagonal places (below-left, below-right, above-left, above-right,
+           12 px past the pin's centre line, as the time chips' diagonals) after right, left, above, below, so a long
+           cluster chip near the frame edge (the Zahle "2 campuses · CZB, CZB-TAA" on s2-lebanon) still finds a side;
+           the above and below offsets are 3 px further out (measured: until then the box of an above or below label
+           overlapped the pin's own blocker, so those two sides were never used; see the layer below).
+    attribution  Roboto 400 12/16 (the Android caption role, 07 §5.3), checked like the chip faces.
+  Labels pass everywhere, Fri 2 Oct 2026 (S0-45, 07 OQ-UI-22 settled; no new query params):
+    S0-45  variant D's POI, transit and street label colours are one step darker, the tokens v1.6 values #61656D,
+           #52677E and #525761 (styles/variants.mjs); the water names stay #3D5975.
+  All our markers and chips are MapLibre SYMBOL layers above the base style (icon-allow-overlap true,
+  icon-ignore-placement false), so base labels that collide with them are hidden by the placement engine.
+*/
+(async function () {
+  const q = new URLSearchParams(location.search);
+  const num = (k, d) => (q.has(k) && q.get(k) !== '' ? Number(q.get(k)) : d);
+  const flag = (k, d) => (q.has(k) ? /^(1|true|on|yes)$/i.test(q.get(k)) : d);
+  const list = (k, d) => { if (!q.has(k)) return d; const v = q.get(k).trim(); return (v === '' || v === 'none') ? [] : v.split(',').map(s => s.trim()); };
+
+  const variant = q.get('variant') || 'D';
+  const view = q.get('view') || 'overview';
+  const results = (q.get('routes') || 'main') === 'results';
+  const noRoute = q.get('routes') === 'none';
+  const dpr = num('dpr', window.devicePixelRatio || 2);
+  const p0 = view === 'close' ? 0 : 24;
+  const pad = { top: num('padTop', p0), bottom: num('padBottom', p0), left: num('padLeft', p0), right: num('padRight', p0) };
+  const markers = new Set(list('markers', noRoute ? [] : results ? ['start', 'pickup', 'campus'] : ['start', 'pickup', 'stop', 'campus']));
+  const chips = new Set(list('chips', noRoute ? [] : results ? ['start'] : ['start', 'pickup', 'campus']));
+  const sheet = q.has('sheet') ? JSON.parse(q.get('sheet')) : [];
+  const campusSel = list('campuses', []);
+
+  const meta = await (await fetch('/variant/' + variant + '.json')).json();
+  const style = await (await fetch('/style/' + variant + '.json')).json();
+  const route = await (await fetch('/route.geojson')).json();
+  const G = await (await fetch('/glyphs.json')).json();
+  const CAMPUSES = (campusSel.length || sheet.some(s => s.k === 'campus') || q.has('center') || q.has('fit')) ?(await (await fetch('/campuses.json')).json()).campuses : [];
+  const o = meta.overlay;
+  if (o.mono) document.body.classList.add('mono');
+  if (flag('scrim', false)) { const s = document.createElement('div'); s.id = 'scrim'; document.body.appendChild(s); }
+  if (num('attribBottom', 0)) { const s = document.createElement('style'); s.textContent = '.maplibregl-ctrl-bottom-right{bottom:' + num('attribBottom', 0) + 'px}'; document.head.appendChild(s); }
+
+  const H = window.innerHeight, W = window.innerWidth;
+  const feat = k => route.features.find(f => f.properties.kind === k);
+  const P = k => feat(k).geometry.coordinates;
+  // routes=direct (Tue 13 Oct 2026, section 7 C): the driver's route before any passenger, Zouk Mosbeh straight to the campus
+  const direct = q.get('routes') === 'direct';
+  const lines = noRoute ? [] : [{ id: 'main', f: feat(direct ? 'route-direct' : 'route'), selected: true }];
+  if (results) for (const n of [1, 2]) if (feat('route-alt-' + n)) lines.unshift({ id: 'alt-' + n, f: feat('route-alt-' + n), selected: false });
+
+  // ---------- palette ----------
+  const C = {
+    navy: o.route, mine: o.mine, campus: o.campus, white: o.pin, alt: '#8A8F99',
+    chipBg: o.mono ? '#111214' : '#FFFFFF', ink: o.mono ? '#FFFFFF' : '#232C69', altInk: o.mono ? '#D8D8D8' : '#4E535D',
+    other: o.other || '#6B5B4C' // map.pinOther (taupe, tone 40): passenger request pins (07 RequestPinMarker)
+  };
+
+  // ---------- route geometry (live car position + bearing) ----------
+  const RAD = Math.PI / 180;
+  const hav = (a, b) => { const dLat = (b[1] - a[1]) * RAD, dLon = (b[0] - a[0]) * RAD;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * RAD) * Math.cos(b[1] * RAD) * Math.sin(dLon / 2) ** 2; return 2 * 6371000 * Math.asin(Math.sqrt(h)); };
+  const bearingOf = (a, b) => { const p1 = a[1] * RAD, p2 = b[1] * RAD, dl = (b[0] - a[0]) * RAD;
+    return (Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) / RAD + 360) % 360; };
+  const RC = feat('route').geometry.coordinates, RCUM = [0];
+  for (let i = 1; i < RC.length; i++) RCUM.push(RCUM[i - 1] + hav(RC[i - 1], RC[i]));
+  const along = m => { // point at m metres along the main route
+    m = Math.max(0, Math.min(RCUM[RCUM.length - 1], m));
+    let i = 1; while (i < RC.length - 1 && RCUM[i] < m) i++;
+    const t = (m - RCUM[i - 1]) / Math.max(1e-9, RCUM[i] - RCUM[i - 1]);
+    return [RC[i - 1][0] + (RC[i][0] - RC[i - 1][0]) * t, RC[i - 1][1] + (RC[i][1] - RC[i - 1][1]) * t];
+  };
+  // ?startArea: the main route begins where it last leaves the start area (section 7 A)
+  const SA = q.has('startArea') ? (() => { const [dx, dy, r] = q.get('startArea').split(',').map(Number); const d = P('departure');
+    const c = [d[0] + dx / (111320 * Math.cos(d[1] * RAD)), d[1] + dy / 110540]; let i = -1; RC.forEach((p, j) => { if (hav(p, c) <= r) i = j; });
+    let cross = RC[0]; if (i >= 0 && i < RC.length - 1) { let lo = 0, hi = 1; for (let n = 0; n < 40; n++) { const t = (lo + hi) / 2;
+      const pt = [RC[i][0] + (RC[i + 1][0] - RC[i][0]) * t, RC[i][1] + (RC[i + 1][1] - RC[i][1]) * t]; if (hav(pt, c) <= r) lo = t; else hi = t; }
+      cross = [RC[i][0] + (RC[i + 1][0] - RC[i][0]) * lo, RC[i][1] + (RC[i + 1][1] - RC[i][1]) * lo]; }
+    const main = lines.find(L => L.id === 'main'); if (main) main.f = { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [cross, ...RC.slice(i + 1)] } };
+    return { c, r, cut: i }; })() : null;
+  const mOf = pt => { let best = 0; RC.forEach((c, i) => { if (hav(c, pt) < hav(RC[best], pt)) best = i; }); return RCUM[best]; };
+  // live car: metres from the pickup along the route (bearing = the route's local direction over +-12 m), or "lng,lat,bearing"
+  const live = (() => {
+    if (!q.has('live')) return null;
+    const v = q.get('live').split(',').map(Number);
+    if (v.length >= 3) return { at: [v[0], v[1]], bearing: v[2] };
+    const m = mOf(P('pickup')) + v[0];
+    return { at: along(m), bearing: Math.round(bearingOf(along(m - 12), along(m + 12)) * 10) / 10, m: Math.round(m) };
+  })();
+  // a named point: route marker keys, live, or a campus code
+  const keyAt = k => {
+    if (k === 'start' || k === 'departure') return P('departure');
+    if (k === 'pickup' || k === 'stop' || k === 'campus') return P(k);
+    if (k === 'live' && live) return live.at;
+    const c = CAMPUSES.find(x => x.code === k); if (c) return [c.lon, c.lat];
+    throw new Error('unknown point key ' + k);
+  };
+  const centerLL = () => {
+    const v = q.get('center');
+    if (!v) return P('pickup');
+    if (/^-?[\d.]+,-?[\d.]+$/.test(v)) return v.split(',').map(Number);
+    const pts = v.split('+').map(s => keyAt(s.trim()));
+    return [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+  };
+  // ---------- chip font (S0-46): Roboto 500 / 700 from Google Fonts, no fallback ----------
+  // Was '"Segoe UI", Inter, system-ui' (a Windows face no phone has) until Fri 2 Oct 2026. The family list holds Roboto
+  // only, and every string drawn is checked against the unicode-range of a LOADED Roboto face of its weight: if the
+  // stylesheet or a face did not load, or a character is outside the loaded faces, the render fails (window.__fatal)
+  // instead of drawing in another font.
+  const CHIP_FAMILY = 'Roboto', FONT = '"Roboto"';
+  const fail = msg => { window.__fatal = window.__fatal || msg; throw new Error(msg); };
+  const rangesOf = ur => ur.split(',').map(s => s.trim().replace(/^U\+/i, '')).filter(Boolean).map(r => {
+    const [a, b] = r.split('-');
+    return b ? [parseInt(a, 16), parseInt(b, 16)] : [parseInt(a.replace(/\?/g, '0'), 16), parseInt(a.replace(/\?/g, 'F'), 16)];
+  });
+  const weightOk = (f, wt) => { const [a, b = a] = String(f.weight).split(/\s+/).map(Number); return wt >= a && wt <= b; };
+  // every character the page may draw: ASCII, the chip punctuation, the query's texts and the campus names
+  let SAMPLE = '≈·©'; for (let c = 0x20; c < 0x7F; c++) SAMPLE += String.fromCharCode(c);
+  SAMPLE += decodeURIComponent(location.search.replace(/\+/g, ' ')) + CAMPUSES.map(c => c.short_name).join('');
+  const ROBOTO = {};
+  // 400: the attribution line (round 2 review); 500 / 700: the chips and the marker numbers
+  for (const wt of [400, 500, 700]) {
+    let got = [];
+    try { got = await document.fonts.load(wt + ' 16px ' + FONT, SAMPLE); } catch (e) { fail('Roboto ' + wt + ' failed to load: ' + e); }
+    const faces = [...document.fonts].filter(f => f.family.replace(/["']/g, '') === CHIP_FAMILY && weightOk(f, wt) && f.status === 'loaded');
+    if (!got.length || !faces.length) fail('Roboto ' + wt + ' did not load (Google Fonts unreachable?): refusing to draw the chips in a fallback font');
+    ROBOTO[wt] = { faces: faces.length, unicodeRange: faces.map(f => f.unicodeRange), ranges: faces.flatMap(f => rangesOf(f.unicodeRange)) };
+  }
+  // a face whose unicode-range covers a character may still lack its glyph (then the browser silently uses another font
+  // for it), so each character is also measured in Roboto with two different fallbacks: equal widths = Roboto drew it
+  const probe = document.createElement('canvas').getContext('2d'), hasGlyph = {};
+  const glyphOk = (wt, ch) => {
+    const k = wt + ch; if (k in hasGlyph) return hasGlyph[k];
+    const w = fb => { probe.font = wt + ' 48px ' + FONT + ', ' + fb; return probe.measureText(ch).width; };
+    return (hasGlyph[k] = Math.abs(w('monospace') - w('serif')) < 0.01);
+  };
+  function assertRoboto(wt, text) {
+    const miss = [...new Set([...text])].filter(ch => { const cp = ch.codePointAt(0);
+      return !ROBOTO[wt].ranges.some(([a, b]) => cp >= a && cp <= b) || !glyphOk(wt, ch); });
+    if (miss.length) fail('Roboto ' + wt + ' cannot draw ' + miss.map(ch => '"' + ch + '" U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(', ') + ' in "' + text + '" (no loaded face or no glyph)');
+  }
+  // the attribution line is HTML text in Roboto 400 (round 2 review): its characters must be in a loaded 400 face too
+  const ATTRIB_TEXT = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap';
+  assertRoboto(400, ATTRIB_TEXT);
+  const fontCss = (wt, px) => wt + ' ' + px + 'px ' + FONT;
+  // text centred on (cx, cy) by its own ink box (digits and capitals sit exactly in the middle)
+  function centredText(g, text, cx, cy, wt, px, color) {
+    assertRoboto(wt, text);
+    g.font = fontCss(wt, px); g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    const m = g.measureText(text);
+    g.fillText(text, cx, cy + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  }
+
+  // ---------- canvas bitmaps (drawn at dpr) ----------
+  const SH = 6; // css px of transparent margin for the shadow
+  function canvas(wCss, hCss) {
+    const c = document.createElement('canvas'); c.width = Math.ceil(wCss * dpr); c.height = Math.ceil(hCss * dpr);
+    const g = c.getContext('2d'); g.scale(dpr, dpr); return { c, g, w: wCss, h: hCss };
+  }
+  function shadowed(g, drawFill) {
+    // two-layer soft shadow (shadow params are in device px, so scale by dpr)
+    g.save(); g.shadowColor = 'rgba(16,20,40,0.16)'; g.shadowBlur = 6 * dpr; g.shadowOffsetY = 2 * dpr; drawFill(); g.restore();
+    g.save(); g.shadowColor = 'rgba(16,20,40,0.26)'; g.shadowBlur = 1.5 * dpr; g.shadowOffsetY = 0.75 * dpr; drawFill(); g.restore();
+  }
+  function glyph(g, d, cx, cy, size, color) {
+    g.save(); g.translate(cx - size / 2, cy - size / 2); g.scale(size / 24, size / 24); g.fillStyle = color; g.fill(new Path2D(d)); g.restore();
+  }
+  const images = {};
+  function register(id, b, box) { images[id] = box; map.addImage(id, b.g.getImageData(0, 0, b.c.width, b.c.height), { pixelRatio: dpr }); }
+
+  // circle marker: outer diameter D (ring included)
+  function circleMarker(id, { D, fill, ring, ringW, glyphPath, glyphSize, glyphColor, text, textColor }) {
+    const S = D + 2 * SH, b = canvas(S, S), g = b.g, cx = S / 2;
+    shadowed(g, () => { g.beginPath(); g.arc(cx, cx, D / 2, 0, Math.PI * 2); g.fillStyle = ring; g.fill(); });
+    g.beginPath(); g.arc(cx, cx, D / 2 - ringW, 0, Math.PI * 2); g.fillStyle = fill; g.fill();
+    if (glyphPath) glyph(g, glyphPath, cx, cx, glyphSize, glyphColor);
+    if (text) centredText(g, text, cx, cx, 700, 12, textColor); // stop number: Roboto 700 12 (was Segoe UI 800)
+    // box relative to the anchor point (centre), css px; offset of icon centre = 0,0
+    register(id, b, { x0: -D / 2, y0: -D / 2, x1: D / 2, y1: D / 2, off: [0, 0] });
+  }
+  // teardrop 30 x 40, tip at the anchor point
+  const TEAR = 'M15 39C13.6 39 2.5 26 2.5 15.5a12.5 12.5 0 0 1 25 0C27.5 26 16.4 39 15 39z';
+  function tearMarker(id, { fill, glyphPath, glyphSize }) {
+    const Wt = 30, Ht = 40, b = canvas(Wt + 2 * SH, Ht + 2 * SH), g = b.g, path = new Path2D(TEAR);
+    g.translate(SH, SH);
+    shadowed(g, () => { g.fillStyle = fill; g.fill(path); });
+    g.fillStyle = fill; g.fill(path);
+    g.lineWidth = 2.5; g.strokeStyle = '#FFFFFF'; g.lineJoin = 'round'; g.stroke(path);
+    glyph(g, glyphPath, 15, 15.5, glyphSize, '#FFFFFF');
+    // icon centre is at (15, 20); tip at (15, 39) -> shift the icon up by 19 so the tip sits on the point
+    register(id, b, { x0: -15, y0: -40, x1: 15, y1: 0, off: [0, -19], head: -24 });
+  }
+  // cluster teardrop: the campus teardrop with a white count instead of the glyph (OQ-UI-11 default proposed Fri 2 Oct 2026)
+  function tearCount(id, { fill, text }) {
+    const Wt = 30, Ht = 40, b = canvas(Wt + 2 * SH, Ht + 2 * SH), g = b.g, path = new Path2D(TEAR);
+    g.translate(SH, SH);
+    shadowed(g, () => { g.fillStyle = fill; g.fill(path); });
+    g.fillStyle = fill; g.fill(path);
+    g.lineWidth = 2.5; g.strokeStyle = '#FFFFFF'; g.lineJoin = 'round'; g.stroke(path);
+    centredText(g, text, 15, 15.5, 700, 15, '#FFFFFF'); // the count on the teardrop head: Roboto 700 15 (was Segoe UI 800)
+    register(id, b, { x0: -15, y0: -40, x1: 15, y1: 0, off: [0, -19], head: -24 });
+  }
+  // chip (S0-46): white pill (map.chip) 24 px high, radius 12, 9 px side padding, the two-layer soft shadow in the
+  // 6 px margin (SH) around it; runs of text [{t, b(old), ink}]: regular runs Roboto 500 12 px, bold runs Roboto 700
+  // 13 px (the time, the campus code, the cluster count), all on one baseline that centres the capitals and digits in
+  // the pill. The bitmap is drawn at dpr and added with pixelRatio dpr. One image per distinct text: the id is made
+  // from the text (chipId), and an id that already exists is reused, never redrawn; a changed text is a new id.
+  const CHIP = { h: 24, padX: 9, reg: [500, 12], bold: [700, 13] };
+  // round 2 review: every chip id ends with the scale suffix "@{f}x{r}" (07 §6.4: a new font scale or density is a new id;
+  // map-lab renders at the default text size, f = 1, and r = ?dpr)
+  const SFX = '@1x' + dpr;
+  const chipId = (runs, ink) => 'chip:' + ink + ':' + runs.map(r => (r.b ? '**' : '') + (r.ink && r.ink !== ink ? '{' + r.ink + '}' : '') + r.t).join('|') + SFX;
+  const chipLog = [];
+  // inText: the image is a text-field image section (the campus name and cluster chips). MapLibre 4.7 draws an image
+  // section 1 px right of and 3 px below its collision box at any dpr and text-size (it reuses the glyph metrics
+  // IMAGE_PADDING 1 and GLYPH_PBF_BORDER 3 for images; measured on s2-markers: +2 / +6 device px at dpr 2), so such a
+  // chip is drawn 1 px left and 3 px up inside its 6 px margin and the pill lands centred in its box (to re-check on
+  // MapLibre Native, which shares the shaping code)
+  const IN_TEXT_SHIFT = [1, 3];
+  function chip(id, runs, ink, inText = false) {
+    if (images[id]) return id;
+    const g0 = canvas(1, 1).g, Hc = CHIP.h;
+    let tw = 0, cap = 0;
+    for (const r of runs) {
+      const [wt, px] = r.b ? CHIP.bold : CHIP.reg;
+      assertRoboto(wt, r.t);
+      g0.font = fontCss(wt, px); r.w = g0.measureText(r.t).width; tw += r.w;
+      cap = Math.max(cap, g0.measureText('H').actualBoundingBoxAscent);
+    }
+    const Wc = Math.ceil(tw + 2 * CHIP.padX), b = canvas(Wc + 2 * SH, Hc + 2 * SH), g = b.g;
+    g.translate(SH - (inText ? IN_TEXT_SHIFT[0] : 0), SH - (inText ? IN_TEXT_SHIFT[1] : 0));
+    shadowed(g, () => { g.beginPath(); g.roundRect(0, 0, Wc, Hc, Hc / 2); g.fillStyle = C.chipBg; g.fill(); });
+    const base = Math.round((Hc / 2 + cap / 2) * dpr) / dpr; // alphabetic baseline on a device pixel
+    let x = CHIP.padX; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    for (const r of runs) { const [wt, px] = r.b ? CHIP.bold : CHIP.reg; g.font = fontCss(wt, px); g.fillStyle = r.ink || ink; g.fillText(r.t, x, base); x += r.w; }
+    images[id] = { w: Wc, h: Hc };
+    map.addImage(id, b.g.getImageData(0, 0, b.c.width, b.c.height), { pixelRatio: dpr });
+    chipLog.push({ id, text: runs.map(r => r.t).join(''), w: Wc, h: Hc, px: [b.c.width, b.c.height] });
+    return id;
+  }
+  // driver live car (S0-43, X2): our own top-down car, 28 x 40 dp, nose up (north at bearing 0), centre on the point.
+  // Navy body with a 1.5 dp white outline (contrast on dark roads and on the navy route), two mirror nubs,
+  // white headlights, a light glass windscreen and rear window, a white roof; the same two-layer soft shadow.
+  function carMarker(id) {
+    const Wc = 28, Hc = 40, b = canvas(Wc + 2 * SH, Hc + 2 * SH), g = b.g;
+    g.translate(SH, SH);
+    const sil = new Path2D();
+    sil.roundRect(3.5, 1.5, 21, 37, [9, 9, 6.5, 6.5]);          // body (rounder nose, squarer tail)
+    sil.roundRect(1.5, 12.6, 3.6, 3.2, 1.4); sil.roundRect(22.9, 12.6, 3.6, 3.2, 1.4); // mirrors
+    shadowed(g, () => { g.fillStyle = '#FFFFFF'; g.fill(sil); });
+    g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = '#FFFFFF'; g.stroke(sil);
+    g.fillStyle = C.navy; g.fill(sil);
+    const glass = '#DDE3F3';
+    const ws = new Path2D(); ws.moveTo(6.6, 11.2); ws.quadraticCurveTo(14, 8.2, 21.4, 11.2); ws.lineTo(20.1, 16.6); ws.quadraticCurveTo(14, 15.7, 7.9, 16.6); ws.closePath();
+    const rw = new Path2D(); rw.moveTo(8.1, 29.5); rw.quadraticCurveTo(14, 28.8, 19.9, 29.5); rw.lineTo(20.9, 33.2); rw.quadraticCurveTo(14, 34.4, 7.1, 33.2); rw.closePath();
+    g.lineWidth = 1; g.strokeStyle = glass; g.fillStyle = glass;
+    for (const p of [ws, rw]) { g.fill(p); g.stroke(p); }
+    g.fillStyle = '#FFFFFF'; g.beginPath(); g.roundRect(8.1, 17.9, 11.8, 10.4, 2.6); g.fill();       // roof
+    g.fillStyle = 'rgba(255,255,255,0.92)';
+    g.beginPath(); g.roundRect(7.4, 3.5, 3.8, 1.7, 0.85); g.roundRect(16.8, 3.5, 3.8, 1.7, 0.85); g.fill(); // headlights
+    register(id, b, { x0: -Wc / 2, y0: -Hc / 2, x1: Wc / 2, y1: Hc / 2, off: [0, 0] });
+  }
+  // (the stretchable label pill 'cousj-pill' for MapLibre-placed Noto Sans campus labels was removed with S0-46:
+  // the campus name and cluster chips are chip() images too, made on demand below)
+  // rotated live-car box (CSS px around the point) for chip placement and the label check
+  const carBox = brg => { const t = brg * RAD, hw = Math.abs(14 * Math.cos(t)) + Math.abs(20 * Math.sin(t)), hh = Math.abs(14 * Math.sin(t)) + Math.abs(20 * Math.cos(t));
+    return { x0: -hw, y0: -hh, x1: hw, y1: hh, off: [0, 0] }; };
+
+  // ---------- map ----------
+  const map = new maplibregl.Map({
+    container: 'map', style, attributionControl: false, preserveDrawingBuffer: true,
+    fadeDuration: 0, interactive: false, center: P('pickup'), zoom: 12, pixelRatio: dpr
+  });
+  if (flag('attrib', false)) map.addControl(new maplibregl.AttributionControl({
+    compact: false,
+    customAttribution: '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank">&copy; OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
+  }), 'bottom-right');
+  map.on('error', e => { (window.__errors = window.__errors || []).push(String(e.error && e.error.message || e)); });
+  // S0-46, round 2 review (07 §6.4 "Chip images"): the campus name and cluster chips are drawn BEFORE the campus source
+  // is added (the pre-draw in the campus block below), as the app must, because its drawing is asynchronous and a
+  // missing-image callback expects the image inside the callback. styleimagemissing stays as the fallback only: it
+  // rebuilds the text from the id alone (the campus id carries the text, the cluster id the member mask), draws it,
+  // and records the id in lateImages, so each render reports whether the pre-draw covered every image (expected: none).
+  const lateImages = [];
+  // display order = campuses.json order (02 campuses.sort): the bit of campus i is 2^i, and codes are listed in that order
+  const BIT = {}; CAMPUSES.forEach((c, i) => { BIT[c.code] = 1 << i; });
+  // listKey: FNV-1a 32 of the drawn campus list (code and short name, in display order), so a changed list = new ids
+  const LIST_KEY = (() => { let h = 0x811c9dc5; for (const ch of CAMPUSES.map(c => c.code + ' ' + c.short_name).join('|'))
+    { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); })();
+  const campusChipId = (code, short) => 'chip-campus:' + code + ':' + short + SFX;
+  const clusterChipId = mask => 'chip-cluster:' + mask + ':' + LIST_KEY + SFX;
+  const campusRuns = short => { const sp = short.indexOf(' ');
+    return sp > 0 ? [{ t: short.slice(0, sp), b: true }, { t: short.slice(sp) }] : [{ t: short, b: true }]; };
+  // "3 campuses · CSM, CSH, CIS" (the count part in bold, the codes in display order); above 3, the count alone
+  const clusterRuns = mask => { const codes = CAMPUSES.filter(c => mask & BIT[c.code]).map(c => c.code), n = codes.length;
+    return [{ t: n + ' campuses', b: true }, ...(n <= 3 ? [{ t: ' · ' + codes.join(', ') }] : [])]; };
+  const runsFromId = id => {
+    if (!id.endsWith(SFX)) return null;
+    const body = id.slice(0, -SFX.length); let m;
+    if ((m = body.match(/^chip-campus:([^:]+):(.+)$/))) return campusRuns(m[2]);
+    if ((m = body.match(/^chip-cluster:(\d+):([0-9a-f]{8})$/)) && m[2] === LIST_KEY) return clusterRuns(+m[1]);
+    return null;
+  };
+  map.on('styleimagemissing', e => {
+    const runs = runsFromId(e.id); if (!runs) return;
+    lateImages.push(e.id);
+    try { chip(e.id, runs, C.ink, true); } catch (err) { window.__fatal = window.__fatal || String(err); }
+  });
+
+  map.on('load', () => {
+    const baseSymbolLayers = map.getStyle().layers.filter(l => l.type === 'symbol').map(l => l.id);
+    const z = (a, b) => ['interpolate', ['linear'], ['zoom'], 10, a, 16, b];
+
+    // routes: alternatives first (below), selected on top
+    // ?passed=1 with a live car: split the main route at the car (driven part grey, the rest navy, one white casing)
+    const passedAt = flag('passed', false) && live && live.m !== undefined ? live.m : null;
+    const lineOf = coords => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } });
+    for (const L of lines) {
+      map.addSource('r-' + L.id, { type: 'geojson', data: L.f });
+      const sel = L.selected;
+      const lw = sel ? z(o.mono ? 4.5 : 4, o.mono ? 8 : 7) : z(3.5, 6);
+      map.addLayer({ id: 'r-' + L.id + '-casing', type: 'line', source: 'r-' + L.id, layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': o.casing, 'line-width': sel ? z(o.mono ? 9 : 8, o.mono ? 15 : 13) : z(7, 11) } });
+      let src = 'r-' + L.id;
+      if (sel && passedAt !== null) {
+        let i = 1; while (i < RC.length - 1 && RCUM[i] < passedAt) i++;
+        const cut = along(passedAt);
+        map.addSource('r-passed', { type: 'geojson', data: lineOf([...RC.slice(0, i), cut]) });
+        map.addSource('r-rest', { type: 'geojson', data: lineOf([cut, ...RC.slice(i)]) });
+        map.addLayer({ id: 'r-passed-line', type: 'line', source: 'r-passed', layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': o.passed || '#80808C', 'line-width': lw } });
+        src = 'r-rest';
+      }
+      map.addLayer({ id: 'r-' + L.id + '-line', type: 'line', source: src, layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': sel ? C.navy : C.alt, 'line-width': lw } });
+    }
+
+    // ?dashed=<kind> (Thu 15 Oct 2026, section 8 C): another route feature drawn dashed in navy over the main one (05 M29: the new route
+    // with a requested stop, dashed, over the current route)
+    if (q.has('dashed') && feat(q.get('dashed'))) { map.addSource('r-dashed', { type: 'geojson', data: feat(q.get('dashed')) });
+      map.addLayer({ id: 'r-dashed-line', type: 'line', source: 'r-dashed', layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': C.navy, 'line-width': z(3.5, 6), 'line-dasharray': [2, 1.5] } }); }
+
+    // label barrier: invisible icons spaced along every drawn route, so base labels that the route line would
+    // strike through are dropped by the placement engine too (same rule as the markers: allow-overlap, no ignore-placement)
+    { const b = canvas(8, 8); map.addImage('cousj-barrier', b.g.getImageData(0, 0, b.c.width, b.c.height), { pixelRatio: dpr }); }
+    for (const L of lines) map.addLayer({ id: 'r-' + L.id + '-barrier', type: 'symbol', source: 'r-' + L.id,
+      layout: { 'symbol-placement': 'line', 'symbol-spacing': 5, 'icon-image': 'cousj-barrier', 'icon-rotation-alignment': 'map',
+                'icon-allow-overlap': true, 'icon-ignore-placement': false, 'icon-padding': 0, 'icon-size': L.selected ? 1.1 : 0.9 } });
+
+    // marker bitmaps
+    // S0-100 (Tue 13 Oct 2026, the student: "make the car badge icon just a bit larger"): 28 dp (was 22), the size of S0-95's area badges
+    circleMarker('mk-start', { D: 28, fill: C.navy, ring: '#FFFFFF', ringW: 2.5, glyphPath: G.car, glyphSize: 16, glyphColor: '#FFFFFF' });
+    // alternatives: hollow (white face, grey ring and glyph), so they differ from the filled navy start by fill, not hue alone
+    circleMarker('mk-start-alt', { D: 20, fill: '#FFFFFF', ring: C.alt, ringW: 2.5, glyphPath: G.car, glyphSize: 11, glyphColor: C.alt });
+    circleMarker('mk-stop', { D: 22, fill: '#FFFFFF', ring: C.navy, ringW: 2.5, text: '2', textColor: C.navy });
+    if (q.get('pickupMark') === 'ring') circleMarker('mk-pickup', { D: 24, fill: '#FFFFFF', ring: C.mine, ringW: 3, text: '1', textColor: C.mine });
+    else tearMarker('mk-pickup', { fill: C.mine, glyphPath: G.person, glyphSize: 16 });
+    tearMarker('mk-campus', { fill: C.campus, glyphPath: G.school, glyphSize: 17 });
+    const needReq = sheet.some(s => s.k === 'request'), needLive = !!live || sheet.some(s => s.k === 'live');
+    const needCampus = campusSel.length > 0 || sheet.some(s => s.k === 'campus');
+    if (needReq) tearMarker('mk-request', { fill: C.other, glyphPath: G.accountClock, glyphSize: 16 });
+    if (needLive) carMarker('mk-live');
+    if (needCampus) {
+      const b = canvas(30, 40); map.addImage('cousj-pinblock', b.g.getImageData(0, 0, b.c.width, b.c.height), { pixelRatio: dpr });
+    }
+
+    // sheet mode: markers at screen positions; the close-view camera is set first so they can be unprojected
+    if (sheet.length) map.jumpTo({ center: centerLL(), zoom: num('zoom', 16), padding: pad });
+    const sheetAt = s => map.unproject([s.x, s.y === undefined ? H / 2 : s.y]).toArray();
+
+    // marker features (drawn in this order: later = on top)
+    const T = k => feat(k).properties.time;
+    const mk = [];
+    sheet.forEach((s, i) => { if (s.k === 'request') mk.push({ id: 'sheet-' + i, img: 'mk-request', at: sheetAt(s) }); });
+    sheet.forEach((s, i) => { const img = { start: 'mk-start', pickup: 'mk-pickup', stop: 'mk-stop' }[s.k]; if (img) mk.push({ id: 'sheet-' + i, img, at: sheetAt(s) }); });
+    // live cars (own layer, rotated) and campus pins (own layers) - kept out of mk so the route layers stay as they were
+    const lv = [];
+    if (live) lv.push({ id: 'live', img: 'mk-live', at: live.at, bearing: live.bearing, box: carBox(live.bearing) });
+    sheet.forEach((s, i) => { if (s.k === 'live') lv.push({ id: 'sheet-' + i, img: 'mk-live', at: sheetAt(s), bearing: s.bearing || 0, box: carBox(s.bearing || 0) }); });
+    const cp = [];
+    const routeCampus = !noRoute && markers.has('campus') ? P('campus') : null;
+    const wanted = campusSel.includes('all') ? CAMPUSES : CAMPUSES.filter(c => campusSel.includes(c.code));
+    for (const c of wanted) {
+      if (routeCampus && hav(routeCampus, [c.lon, c.lat]) < 250) continue; // the trip's campus is already drawn by the route markers
+      cp.push({ id: c.code, img: 'mk-campus', at: [c.lon, c.lat], code: c.code, short: c.short_name });
+    }
+    sheet.forEach((s, i) => { if (s.k === 'campus') cp.push({ id: 'sheet-' + i, img: 'mk-campus', at: sheetAt(s), code: 'sheet-' + i, short: s.label || 'CST Mar Roukoz' }); });
+    if (markers.has('start')) {
+      if (results) for (const n of [1, 2]) if (feat('start-alt-' + n)) mk.push({ id: 'start-alt-' + n, img: 'mk-start-alt', at: P('start-alt-' + n) });
+      mk.push({ id: 'start', img: 'mk-start', at: P('departure') });
+    }
+    if (markers.has('stop')) mk.push({ id: 'stop', img: 'mk-stop', at: P('stop') });
+    if (markers.has('campus')) mk.push({ id: 'campus', img: 'mk-campus', at: P('campus') });
+    if (markers.has('pickup')) mk.push({ id: 'pickup', img: 'mk-pickup', at: P('pickup') });
+
+    // chips (text) attached to a marker id
+    const ch = [];
+    const bold = (t, ink) => ({ t, b: true, ink }), reg = (t, ink) => ({ t, ink });
+    if (chips.has('start')) {
+      if (results) {
+        const det = n => feat('start-alt-' + n).properties;
+        for (const n of [1, 2]) if (feat('start-alt-' + n)) ch.push({ on: 'start-alt-' + n, at: P('start-alt-' + n), ink: C.altInk, runs: [bold(det(n).time), reg(' · +' + det(n).detour_min + ' min')] });
+        ch.push({ on: 'start', at: P('departure'), ink: C.ink, runs: [bold(T('departure')), reg(' · +' + feat('departure').properties.detour_min + ' min')] });
+      } else ch.push({ on: 'start', at: P('departure'), ink: C.ink, runs: [bold(T('departure'))] });
+    }
+    if (chips.has('pickup')) ch.push({ on: 'pickup', at: P('pickup'), ink: C.ink, runs: [reg('You · '), bold(T('pickup'))] });
+    if (chips.has('stop')) ch.push({ on: 'stop', at: P('stop'), ink: C.ink, runs: [bold(T('stop'))] });
+    if (chips.has('campus')) ch.push({ on: 'campus', at: P('campus'), ink: C.ink, runs: [reg('CST by '), bold(T('campus'))] });
+    if (q.has('chipText')) { const over = JSON.parse(q.get('chipText'));
+      for (const c of ch) if (over[c.on]) c.runs = over[c.on].map(([t, b]) => (b ? bold(t, c.ink) : reg(t, c.ink))); }
+    const runsOf = arr => arr.map(([t, b]) => (b ? bold(t, C.ink) : reg(t, C.ink)));
+    sheet.forEach((s, i) => { const def = s.k === 'request' ? [['07:40', 1]] : null, r = s.chip || def;
+      if (r && s.k !== 'campus') ch.push({ on: 'sheet-' + i, at: sheetAt(s), ink: C.ink, runs: runsOf(r) }); });
+    if (live && q.has('liveChip')) ch.push({ on: 'live', at: live.at, ink: C.ink, runs: runsOf(JSON.parse(q.get('liveChip'))) });
+    // one image per distinct text (S0-46): chips with the same text and ink share one image
+    ch.forEach(c => { c.img = chip(chipId(c.runs, c.ink), c.runs, c.ink); });
+
+    // ---------- camera ----------
+    const shown = [];
+    for (const L of lines) shown.push(...L.f.geometry.coordinates);
+    for (const m of mk) shown.push(m.at);
+    let fitMk = mk;
+    if (q.has('fit')) { // fit only the listed keys (route = the drawn route lines)
+      const keys = list('fit', []), all = [...mk, ...lv, ...cp];
+      shown.length = 0; fitMk = [];
+      for (const k of keys) {
+        if (k === 'route') { for (const L of lines) shown.push(...L.f.geometry.coordinates); continue; }
+        const m = all.find(x => x.id === k); if (m) { fitMk.push(m); shown.push(m.at); } else shown.push(keyAt(k));
+      }
+    } else if (lv.length || cp.length) { fitMk = [...mk, ...lv, ...cp]; for (const m of [...lv, ...cp]) shown.push(m.at); }
+    const boxOf = (m, pt) => { const b = m.box || images[m.img]; return { x0: pt.x + b.x0, y0: pt.y + b.y0, x1: pt.x + b.x1, y1: pt.y + b.y1 }; };
+    if (view === 'close') {
+      map.jumpTo({ center: centerLL(), zoom: num('zoom', 16), padding: pad });
+    } else {
+      const fit = p => { const bb = new maplibregl.LngLatBounds(); shown.forEach(c => bb.extend(c)); map.fitBounds(bb, { padding: p, duration: 0 }); };
+      fit(pad);
+      // grow the padding if a marker bitmap (pins are 40 px tall) pokes out of the viewport
+      for (let it = 0; it < 2; it++) {
+        const need = { top: 0, bottom: 0, left: 0, right: 0 };
+        for (const m of fitMk) { const b = boxOf(m, map.project(m.at)); need.top = Math.max(need.top, 6 - b.y0); need.left = Math.max(need.left, 6 - b.x0);
+          need.right = Math.max(need.right, b.x1 - (W - 6)); need.bottom = Math.max(need.bottom, b.y1 - (H - 6)); }
+        if (Math.max(need.top, need.bottom, need.left, need.right) <= 0) break;
+        fit({ top: pad.top + Math.max(0, need.top), bottom: pad.bottom + Math.max(0, need.bottom), left: pad.left + Math.max(0, need.left), right: pad.right + Math.max(0, need.right) });
+      }
+    }
+
+    // ---------- chip placement (screen space, scored) ----------
+    // allowed area: the part of the frame the app chrome leaves visible
+    const allow = { x0: Math.max(4, pad.left * 0.3), y0: Math.max(4, pad.top * 0.6), x1: W - Math.max(4, pad.right * 0.3), y1: H - Math.max(4, pad.bottom - 12) };
+    const routePts = [];
+    for (const L of lines) {
+      const sc = L.f.geometry.coordinates.map(c => map.project(c));
+      for (let i = 1; i < sc.length; i++) { const a = sc[i - 1], b = sc[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 3));
+        for (let k = 0; k < n; k++) routePts.push([a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n]); }
+    }
+    const taken = [...mk, ...lv, ...cp].map(m => boxOf(m, map.project(m.at)));
+    const avoid = (q.get('avoid') || '').split(';').filter(Boolean).map(s => { const [x0, y0, x1, y1] = s.split(',').map(Number); return { x0, y0, x1, y1 }; });
+    // edgeGuard=1: invisible strips just outside the frame, so no label (ours or the base map's) is cut by the frame edge
+    if (flag('edgeGuard', false)) avoid.push({ x0: -100, y0: -100, x1: W + 100, y1: 0 }, { x0: -100, y0: H, x1: W + 100, y1: H + 100 },
+      { x0: -100, y0: 0, x1: 0, y1: H }, { x0: W, y0: 0, x1: W + 100, y1: H });
+    taken.push(...avoid);
+    const area = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+    const placed = [];
+    for (const c of ch) {
+      const m = [...mk, ...lv].find(x => x.id === c.on) || { img: c.on === 'pickup' || c.on === 'campus' ? 'mk-' + c.on : 'mk-start', at: c.at };
+      const pt = map.project(c.at), mb = boxOf(m, pt), im = images[c.img], gap = 5;
+      const mi = m.box || images[m.img], cyMid = mi.head !== undefined ? pt.y + mi.head : pt.y;
+      const cands = [
+        { k: 'right', cx: mb.x1 + gap + im.w / 2, cy: cyMid, pref: 0 },
+        { k: 'left', cx: mb.x0 - gap - im.w / 2, cy: cyMid, pref: 1 },
+        { k: 'above', cx: pt.x, cy: mb.y0 - gap - im.h / 2, pref: 3 },
+        { k: 'below', cx: pt.x, cy: mb.y1 + gap + im.h / 2, pref: 4 },
+        { k: 'right-up', cx: mb.x1 + gap + im.w / 2 - 4, cy: mb.y0 - im.h / 2 + 2, pref: 2 },
+        { k: 'left-up', cx: mb.x0 - gap - im.w / 2 + 4, cy: mb.y0 - im.h / 2 + 2, pref: 2.5 },
+        { k: 'right-down', cx: mb.x1 + gap + im.w / 2 - 4, cy: mb.y1 + im.h / 2 - 2, pref: 3.5 },
+        { k: 'left-down', cx: mb.x0 - gap - im.w / 2 + 4, cy: mb.y1 + im.h / 2 - 2, pref: 3.6 },
+        { k: 'below-right', cx: pt.x + im.w / 2 - 12, cy: mb.y1 + gap + im.h / 2, pref: 4.5 },
+        { k: 'below-left', cx: pt.x - im.w / 2 + 12, cy: mb.y1 + gap + im.h / 2, pref: 4.5 },
+        { k: 'above-right', cx: pt.x + im.w / 2 - 12, cy: mb.y0 - gap - im.h / 2, pref: 4 },
+        { k: 'above-left', cx: pt.x - im.w / 2 + 12, cy: mb.y0 - gap - im.h / 2, pref: 4 },
+      ];
+      let best = null;
+      for (const cd of cands) {
+        const r = { x0: cd.cx - im.w / 2, y0: cd.cy - im.h / 2, x1: cd.cx + im.w / 2, y1: cd.cy + im.h / 2 };
+        const inside = area(r, allow), outside = im.w * im.h - inside;
+        let onRoute = 0; for (const [x, y] of routePts) if (x > r.x0 - 3 && x < r.x1 + 3 && y > r.y0 - 3 && y < r.y1 + 3) onRoute++;
+        let clash = 0; for (const t of taken) if (t !== mb) clash += area(r, { x0: t.x0 - 3, y0: t.y0 - 3, x1: t.x1 + 3, y1: t.y1 + 3 });
+        for (const t of placed) clash += area(r, { x0: t.x0 - 4, y0: t.y0 - 4, x1: t.x1 + 4, y1: t.y1 + 4 });
+        const score = outside * 20 + clash * 8 + onRoute * 6 + cd.pref * 4;
+        if (!best || score < best.score) best = { ...cd, r, score, onRoute, outside, clash };
+      }
+      c.side = best.k; c.off = [Math.round(best.cx - pt.x), Math.round(best.cy - pt.y)]; c.rect = best.r;
+      c.diag = { onRoute: best.onRoute, outside: Math.round(best.outside), clash: Math.round(best.clash) };
+      placed.push(best.r);
+    }
+
+    // ---------- symbol layers (above the base style) ----------
+    const fcOf = arr => ({ type: 'FeatureCollection', features: arr.map((a, i) => ({ type: 'Feature', properties: { id: a.id || a.img, img: a.img, n: i }, geometry: { type: 'Point', coordinates: a.at } })) });
+    const offsetExpr = (arr, offOf) => {
+      const uniq = [...new Map(arr.map(a => [a.img, a])).values()];
+      return uniq.length ? ['match', ['get', 'img'], ...uniq.flatMap(a => [a.img, ['literal', offOf(a)]]), ['literal', [0, 0]]] : ['literal', [0, 0]];
+    };
+    const symbolLayout = (offset) => ({
+      'icon-image': ['get', 'img'], 'icon-offset': offset, 'icon-anchor': 'center',
+      'icon-allow-overlap': true, 'icon-ignore-placement': false, 'icon-padding': 0,
+      'symbol-z-order': 'source', 'symbol-sort-key': ['get', 'n']
+    });
+    // campuses (S0-30): label chips (bottom) < pins (drawn, no collision box of their own) < tight invisible pin blockers.
+    // MapLibre places symbols top layer first, so the blockers (and every layer above: avoid rects, route markers, chips,
+    // the live car) claim their boxes before any campus label is tried; a label takes the first free side (right, left,
+    // above, below) or is not drawn. Pins always draw (icon-allow-overlap true); base labels under a pin are dropped by the blocker.
+    if (cp.length) {
+      const offOf = images['mk-campus'].off;
+      // ?cluster=1 (OQ-UI-11 default proposed by the section 2 review, settled by S0-47): pins that overlap become one cluster pin
+      const clustered = flag('cluster', false);
+      // each feature carries its code, short name (the chip id is built from them), bit (for the cluster mask) and order
+      const campusFeatures = cp.map((c, i) => ({ type: 'Feature', properties: { code: c.code, short_name: c.short, bit: BIT[c.code] || 0, n: i },
+        geometry: { type: 'Point', coordinates: c.at } }));
+      const single = ['!', ['has', 'point_count']], many = ['has', 'point_count'];
+      // pre-draw (round 2 review, 07 §6.4 Caching): every campus name chip, and every cluster chip this source can make,
+      // before the source is added. The clusters are computed here with supercluster 8.0.1 (GL JS 4.7.1 bundles the same
+      // version) with the source's own options: GL JS passes radius = clusterRadius x (8192 / 512) on extent 8192,
+      // maxZoom = clusterMaxZoom, minPoints 2, and sums the clusterProperties the same way, so the masks match.
+      const predraw = { campus: 0, clusterMasks: [] };
+      for (const c of cp) { chip(campusChipId(c.code, c.short), campusRuns(c.short), C.ink, true); predraw.campus++; }
+      if (clustered) {
+        const sc = new Supercluster({ radius: 32 * 16, extent: 8192, maxZoom: 14, minPoints: 2,
+          map: p => ({ mask: p.bit }), reduce: (acc, p) => { acc.mask += p.mask; } });
+        sc.load(campusFeatures);
+        const masks = new Set();
+        for (let zi = 0; zi <= 14; zi++) for (const f of sc.getClusters([-180, -85, 180, 85], zi)) if (f.properties.cluster) masks.add(f.properties.mask);
+        for (const m of masks) chip(clusterChipId(m), clusterRuns(m), C.ink, true);
+        predraw.clusterMasks = [...masks].sort((a, b) => a - b);
+      }
+      window.__predraw = predraw;
+      map.addSource('cousj-campuses', { type: 'geojson', data: { type: 'FeatureCollection', features: campusFeatures },
+        // the cluster property mask (round 2 review; was codes, joined in merge order): the sum of the members' bits
+        ...(clustered ? { cluster: true, clusterRadius: 32, clusterMaxZoom: 14, clusterProperties: { mask: ['+', ['get', 'bit']] } } : {}) });
+      // the cluster pins 2 ... 9, then 9+ (07 §6.4 item 5)
+      if (clustered) { for (let n = 2; n <= 9; n++) tearCount('mk-campus-cluster-' + n, { fill: C.campus, text: String(n) });
+        tearCount('mk-campus-cluster-9+', { fill: C.campus, text: '9+' }); }
+      // S0-46: the label is a chip() image in Roboto (one per campus short name, one per distinct cluster), placed as
+      // the text-field's only section (a format image section), so MapLibre's own collision and variable anchors still
+      // apply to it: tried right, left, above, below, then the four diagonals, or not drawn, and every layer above
+      // claims its space first. An image section is drawn at its own size whatever the text-size; with
+      // text-line-height 1 the label's box is the image itself (pill + its 6 px shadow margin SH), so the visible gap
+      // to the pin is SH + 0.6 px, as before.
+      const em = 12; // text-size: offsets below are in ems
+      map.addLayer({ id: 'cousj-campus-labels', type: 'symbol', source: 'cousj-campuses', layout: {
+        // the ids carry the text (campus) or the member mask (cluster), plus the scale suffix (round 2 review)
+        'text-field': ['case', many,
+          ['format', ['image', ['concat', 'chip-cluster:', ['to-string', ['get', 'mask']], ':' + LIST_KEY + SFX]], {}],
+          ['format', ['image', ['concat', 'chip-campus:', ['get', 'code'], ':', ['get', 'short_name'], SFX]], {}]],
+        'text-font': ['Noto Sans Regular'], 'text-size': em, 'text-line-height': 1, 'text-max-width': 40,
+        // vertical centre on the teardrop head (24 px above the tip); then the diagonals (round 2 review): above-right,
+        // above-left, below-right, below-left, the chip's near edge 12 px past the pin's centre line.
+        // Round 2 review, measured Fri 2 Oct 2026: for a label anchored by its top or bottom edge, MapLibre 4.7 aligns an
+        // image section as if it were 2 x GLYPH_PBF_BORDER (6 px) shorter, so the image reaches 3 px past the offset towards
+        // the point and its box overlapped the pin's own blocker: above and below (offsets -40.6 and 0.6 until then) could
+        // never be placed. The vertical offsets of those six anchors are 3 px further out (-43.6, 3.6), which puts the box
+        // 0.6 px clear of the pin and the visible gap at SH + 0.6 px, as on the right and left (checked on s2-lebanon).
+        'text-variable-anchor-offset': ['left', [(15 + 0.6) / em, -24 / em], 'right', [-(15 + 0.6) / em, -24 / em],
+                                        'bottom', [0, -(40 + 3.6) / em], 'top', [0, 3.6 / em],
+                                        'bottom-left', [-12 / em, -(40 + 3.6) / em], 'bottom-right', [12 / em, -(40 + 3.6) / em],
+                                        'top-left', [-12 / em, 3.6 / em], 'top-right', [12 / em, 3.6 / em]],
+        'text-allow-overlap': false, 'text-ignore-placement': false, 'text-padding': 0, 'symbol-sort-key': ['get', 'n']
+      } });
+      map.addLayer({ id: 'cousj-campus-pins', type: 'symbol', source: 'cousj-campuses', ...(clustered ? { filter: single } : {}), layout: {
+        'icon-image': 'mk-campus', 'icon-offset': ['literal', offOf], 'icon-anchor': 'center',
+        'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-padding': 0, 'symbol-z-order': 'viewport-y' } });
+      if (clustered) map.addLayer({ id: 'cousj-campus-cluster', type: 'symbol', source: 'cousj-campuses', filter: many, layout: {
+        'icon-image': ['case', ['>', ['get', 'point_count'], 9], 'mk-campus-cluster-9+', ['concat', 'mk-campus-cluster-', ['to-string', ['get', 'point_count']]]],
+        'icon-offset': ['literal', offOf], 'icon-anchor': 'center',
+        'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-padding': 0 } });
+      map.addLayer({ id: 'cousj-campus-block', type: 'symbol', source: 'cousj-campuses', layout: {
+        'icon-image': 'cousj-pinblock', 'icon-offset': ['literal', [0, -20]], 'icon-anchor': 'center',
+        'icon-allow-overlap': true, 'icon-ignore-placement': false, 'icon-padding': 0 } });
+    }
+    // avoid rects also drop the base labels underneath (no half-hidden labels under the status band, buttons or attribution)
+    if (avoid.length) {
+      avoid.forEach((r, i) => { const b = canvas(Math.max(1, r.x1 - r.x0), Math.max(1, r.y1 - r.y0)); map.addImage('cousj-avoid-' + i, b.g.getImageData(0, 0, b.c.width, b.c.height), { pixelRatio: dpr }); });
+      // a rect whose centre is off-frame (edgeGuard strips) is anchored just inside the frame and pushed out with icon-offset:
+      // an anchor in a tile that is not loaded would never be placed
+      const anc = r => { const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2, ax = Math.min(W - 1, Math.max(1, cx)), ay = Math.min(H - 1, Math.max(1, cy));
+        return { at: [ax, ay], off: [cx - ax, cy - ay] }; };
+      const anyOff = avoid.some(r => { const a = anc(r); return a.off[0] || a.off[1]; });
+      map.addSource('cousj-avoid', { type: 'geojson', data: { type: 'FeatureCollection', features: avoid.map((r, i) => ({ type: 'Feature', properties: { img: 'cousj-avoid-' + i, off: anc(r).off },
+        geometry: { type: 'Point', coordinates: map.unproject(anc(r).at).toArray() } })) } });
+      map.addLayer({ id: 'cousj-avoid', type: 'symbol', source: 'cousj-avoid', layout: { 'icon-image': ['get', 'img'], 'icon-anchor': 'center',
+        ...(anyOff ? { 'icon-offset': ['get', 'off'] } : {}),
+        'icon-allow-overlap': true, 'icon-ignore-placement': false, 'icon-padding': 0 } });
+    }
+    map.addSource('cousj-markers', { type: 'geojson', data: fcOf(mk) });
+    map.addLayer({ id: 'cousj-markers', type: 'symbol', source: 'cousj-markers', layout: symbolLayout(offsetExpr(mk, m => images[m.img].off)) });
+    // chips sharing one image (the same text) can sit at different offsets, so the offset is a feature property
+    map.addSource('cousj-chips', { type: 'geojson', data: { type: 'FeatureCollection', features: ch.map((c, i) => ({ type: 'Feature',
+      properties: { id: c.on, img: c.img, off: c.off, n: i }, geometry: { type: 'Point', coordinates: c.at } })) } });
+    map.addLayer({ id: 'cousj-chips', type: 'symbol', source: 'cousj-chips', layout: symbolLayout(['get', 'off']) });
+    // the driver's live car (07 §6.4 item 9, top of our stack): turns with the road (icon-rotate = bearing, map-aligned)
+    if (lv.length) {
+      map.addSource('cousj-live', { type: 'geojson', data: { type: 'FeatureCollection', features: lv.map(l => ({ type: 'Feature',
+        properties: { bearing: l.bearing }, geometry: { type: 'Point', coordinates: l.at } })) } });
+      map.addLayer({ id: 'cousj-driver-live', type: 'symbol', source: 'cousj-live', layout: {
+        'icon-image': 'mk-live', 'icon-rotate': ['get', 'bearing'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map',
+        'icon-anchor': 'center', 'icon-allow-overlap': true, 'icon-ignore-placement': false, 'icon-padding': 0 } });
+    }
+
+    window.__info = { W, H, pad, view, results, markers: [...markers], chips: ch.map(c => ({ on: c.on, side: c.side, off: c.off, ...c.diag })), zoom: +map.getZoom().toFixed(2) };
+    if (SA) { const pc = map.project(SA.c), pe = map.project([SA.c[0] + SA.r / (111320 * Math.cos(SA.c[1] * RAD)), SA.c[1]]);
+      window.__info.startArea = { x: Math.round(pc.x), y: Math.round(pc.y), r: Math.round(pe.x - pc.x), cutIndex: SA.cut }; }
+    // ?probe=lng,lat;lng,lat (Wed 14 Oct 2026, section 7 E): the CSS px of points the board draws itself (request areas)
+    if (q.has('probe')) window.__info.probe = q.get('probe').split(';').map(s => s.split(',').map(Number)).map(ll => (p => [Math.round(p.x), Math.round(p.y)])(map.project(ll)));
+    if (q.has('center')) window.__info.center = map.getCenter().toArray().map(v => +v.toFixed(6));
+    if (lv.length) window.__info.live = lv.map(l => ({ id: l.id, at: l.at.map(v => +v.toFixed(6)), bearing: l.bearing, m: l.id === 'live' ? live.m : undefined,
+      px: (p => [Math.round(p.x), Math.round(p.y)])(map.project(l.at)) }));
+    if (cp.length) window.__info.campuses = cp.map(c => ({ code: c.code, px: (p => [Math.round(p.x), Math.round(p.y)])(map.project(c.at)) }));
+    window.__campusLabelsShown = () => cp.length ? [...new Set(map.queryRenderedFeatures({ layers: ['cousj-campus-labels'] }).map(f => f.properties.code ||
+      ('cluster: ' + clusterRuns(+f.properties.mask).map(r => r.t).join(''))))] : null;
+    // round 2 review: what was drawn before the campus source was added, and which images still arrived late (fallback)
+    window.__info.predraw = window.__predraw || null;
+    window.__info.lateImages = lateImages;
+    window.__checkLabels = () => {
+      // any base-map label still drawn under one of our marker/chip boxes? (placed symbols only)
+      const boxes = [...[...mk, ...lv, ...cp].map(m => ({ id: m.id, ...boxOf(m, map.project(m.at)) })), ...ch.map(c => ({ id: 'chip:' + c.on, ...c.rect }))];
+      const hits = [];
+      for (const b of boxes) {
+        const fs = map.queryRenderedFeatures([[b.x0, b.y0], [b.x1, b.y1]], { layers: baseSymbolLayers });
+        for (const f of fs) hits.push({ box: b.id, layer: f.layer.id, name: f.properties['name:en'] || f.properties['name:latin'] || f.properties.name || f.properties.ref || f.properties.class || '' });
+      }
+      return hits;
+    };
+    window.__chipFont = () => ({ family: CHIP_FAMILY, faces: { 400: ROBOTO[400].faces, 500: ROBOTO[500].faces, 700: ROBOTO[700].faces },
+      unicodeRange: { 400: ROBOTO[400].unicodeRange, 500: ROBOTO[500].unicodeRange, 700: ROBOTO[700].unicodeRange },
+      attribution: ATTRIB_TEXT + ' [Roboto 400 12/16]',
+      glyphsChecked: Object.keys(hasGlyph).length, glyphsMissing: Object.keys(hasGlyph).filter(k => !hasGlyph[k]),
+      images: chipLog.map(c => c.text + ' [' + c.w + 'x' + c.h + ' css, ' + c.px.join('x') + ' px]') });
+    map.once('idle', () => { window.__idle = true; });
+    map.triggerRepaint();
+  });
+})().catch(e => { window.__fatal = String(e && e.stack || e); });
+</script>
+</body>
+</html>

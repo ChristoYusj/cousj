@@ -10,3 +10,10 @@ apps/mobile/android/
 apps/mobile/ios/
 infra/supabase-docker/
 security/reports/
+# Verbatim records, kept exactly as written (B01b)
+docs/concept/
+docs/design/
+# Design sources: canvas boards, their generators and renders (B01b)
+design/
+# Joins formatting when B05 builds the tokens package
+packages/design-tokens/
