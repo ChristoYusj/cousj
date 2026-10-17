@@ -86,13 +86,15 @@ export function parseEnvNames(text: string): string[] {
 }
 
 export function checkPublicNames(file: string, names: string[]): string[] {
-  return names
-    .filter((name) => PUBLIC_PREFIX.test(name))
-    .filter((name) => {
-      const rest = name.replace(PUBLIC_PREFIX, '');
-      return SECRET_WORD.test(rest) && !rest.endsWith('PUBLISHABLE_KEY');
-    })
-    .map((name) => `${file}: "${name}" is a public build-time name but looks like a secret`);
+  return (
+    names
+      .filter((name) => PUBLIC_PREFIX.test(name))
+      // Only the PUBLISHABLE_KEY suffix itself is allowed; the rest of the name is still scanned.
+      .filter((name) =>
+        SECRET_WORD.test(name.replace(PUBLIC_PREFIX, '').replace(/PUBLISHABLE_KEY$/, '')),
+      )
+      .map((name) => `${file}: "${name}" is a public build-time name but looks like a secret`)
+  );
 }
 
 // The legacy HS256 names of design 01 §6.2 (JWT_SECRET, ANON_KEY, SERVICE_ROLE_KEY), with or without
@@ -108,15 +110,22 @@ export function checkLegacyKeyUse(files: SourceFile[]): string[] {
   });
 }
 
-/** Examples hold names and comments only (design 01 §6.2); a value is a finding, never printed. */
+/**
+ * Examples hold names and comments only (design 01 §6.2): every line is blank, a comment or a plain
+ * `NAME=` assignment. A value is a finding, and it is never printed.
+ */
 export function checkNoValues(file: string, text: string): string[] {
   const findings: string[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const match = /^\s*([A-Z][A-Z0-9_]*)\s*=(.*)$/.exec(line);
-    if (match?.[1] !== undefined && (match[2] ?? '').trim() !== '') {
+  text.split(/\r?\n/).forEach((raw, index) => {
+    const line = raw.trim();
+    if (line === '' || line.startsWith('#')) return;
+    const match = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line);
+    if (match?.[1] === undefined) {
+      findings.push(`${file}:${String(index + 1)}: not a plain NAME= line`);
+    } else if ((match[2] ?? '').trim() !== '') {
       findings.push(`${file}: "${match[1]}" has a value; examples hold names only`);
     }
-  }
+  });
   return findings;
 }
 

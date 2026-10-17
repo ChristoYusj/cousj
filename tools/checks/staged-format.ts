@@ -7,10 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as prettier from 'prettier';
 
-export interface StagedFile {
-  path: string;
-  text: string;
-}
+/** A staged file with its content, or with a reader called only if Prettier will check it. */
+export type StagedFile = { path: string; text: string } | { path: string; read: () => string };
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -23,7 +21,8 @@ export async function checkStagedFormat(files: StagedFile[]): Promise<string[]> 
     const info = await prettier.getFileInfo(absolute, { ignorePath });
     if (info.ignored || info.inferredParser === null) continue;
     const options = (await prettier.resolveConfig(absolute)) ?? {};
-    if (!(await prettier.check(file.text, { ...options, filepath: absolute }))) {
+    const text = 'text' in file ? file.text : file.read();
+    if (!(await prettier.check(text, { ...options, filepath: absolute }))) {
       unformatted.push(file.path);
     }
   }
@@ -42,7 +41,8 @@ async function main(): Promise<void> {
   const paths = git(['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'])
     .split('\0')
     .filter((path) => path !== '');
-  const files = paths.map((path) => ({ path, text: git(['show', `:${path}`]) }));
+  // Lazy: a blob is read only when Prettier will check it, so large binaries are never loaded.
+  const files = paths.map((path) => ({ path, read: () => git(['show', `:${path}`]) }));
   const unformatted = await checkStagedFormat(files);
   if (unformatted.length > 0) {
     console.error('pre-commit: refused. The staged content of these files is not formatted:');

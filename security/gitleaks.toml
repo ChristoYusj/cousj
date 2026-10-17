@@ -23,6 +23,14 @@ regex = '''(?:^|[^\w.,])((?:(?:\+|\b00)?961[\s-]?|0)?(?:3|7[01689]|81)[\s-]?\d{3
 secretGroup = 1
 
 [[rules]]
+id = "lebanese-mobile-number-after-comma"
+description = "A Lebanese mobile number in a comma-separated field, when it starts with 0, +961 or 00961 (design 08 §22.3)"
+# The rule above skips numbers right after a comma, because a decimal comma (35,3965499) would look like
+# a number. A field that starts with a phone prefix cannot be a decimal, so it is caught here.
+regex = ''',((?:(?:\+|00)961[\s-]?|0)(?:3|7[01689]|81)[\s-]?\d{3}[\s-]?\d{3})\b'''
+secretGroup = 1
+
+[[rules]]
 id = "usj-address"
 description = "A real USJ e-mail address (personal data; design 08 §22.3). Personas use the .test domains"
 regex = '''(?i)[A-Za-z0-9._%+-]+@(?:net\.|hdf\.)?usj\.edu\.lb'''
