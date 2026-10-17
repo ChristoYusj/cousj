@@ -150,8 +150,16 @@ describe('isTestFile and Jest __tests__ folders (Claude review, B02a)', () => {
 });
 
 describe('findSkips on the bracket form (Claude review, B02a)', () => {
-  it('finds it[\'skip\'] and test["only"]', () => {
+  it('finds the bracket form of the modifiers', () => {
     expect(findSkips('a.test.ts', `it['${'sk' + 'ip'}']('a case', () => {});`)).toHaveLength(1);
     expect(findSkips('a.test.ts', `test["${'on' + 'ly'}"]('a case', () => {});`)).toHaveLength(1);
+  });
+});
+
+describe('findSkips look-alikes (Claude review tools-8, B02a)', () => {
+  it('leaves a method named fit, a field named todo and a SQL comment alone', () => {
+    expect(findSkips('a.test.ts', 'camera.fit(bounds);\n')).toEqual([]);
+    expect(findSkips('a.test.ts', 'expect(state.context.todo).toEqual([]);\n')).toEqual([]);
+    expect(findSkips('supabase/tests/a.sql', '-- TODO (B10): cover the svc role\n')).toEqual([]);
   });
 });

@@ -115,3 +115,42 @@ describe('extractTarGz (B02a review: the tar call must not break on Windows path
     expect(readFileSync(join(out, 'tool'), 'utf8')).toBe('binary');
   });
 });
+
+describe('checkVersions, stricter (Claude review tools-7, B02a)', () => {
+  const url = (path: string): string => `https://github.com/owner/tool/releases/download/${path}`;
+
+  it('needs the exact version as a path segment of the url', () => {
+    expect(checkVersions(doc({ url: url('v1.2.3-rc.1/tool.tar.gz') }))).toEqual([
+      'tool linux-x64: url does not contain the version 1.2.3',
+    ]);
+    expect(checkVersions(doc({ url: url('v1.2.30/tool.tar.gz') }))).toHaveLength(1);
+    expect(checkVersions(doc({ url: url('1.2.3/tool.tar.gz') }))).toEqual([]);
+  });
+
+  it("needs the url to be a release of the entry's own source, with no '..'", () => {
+    expect(
+      checkVersions(
+        doc({ url: 'https://github.com/other/tool/releases/download/v1.2.3/t.tar.gz' }),
+      ),
+    ).toEqual(['tool linux-x64: url is not a release of https://github.com/owner/tool']);
+    expect(checkVersions(doc({ url: url('v1.2.3/../../../evil/v1.2.3/t') }))).toHaveLength(1);
+  });
+
+  it('needs a licence and a source, and reports a malformed entry instead of throwing', () => {
+    expect(checkVersions({ version: 1, binaries: { tool: null } })).toEqual([
+      'tool: must be a mapping',
+    ]);
+    const bare = { version: 1, binaries: { tool: { version: '1.2.3', assets: {} } } };
+    expect(checkVersions(bare)).toEqual([
+      'tool: licence is missing',
+      'tool: source must be an https GitHub repository',
+      'tool: no assets',
+    ]);
+  });
+
+  it('refuses a binary name that tar would read as an option', () => {
+    expect(checkVersions(doc({ bin: '-P' }))).toEqual([
+      'tool linux-x64: bin must be a plain file name',
+    ]);
+  });
+});
