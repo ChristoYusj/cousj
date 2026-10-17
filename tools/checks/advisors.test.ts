@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -125,5 +125,21 @@ describe('checkAllowList, an empty entry (B03a coverage)', () => {
         (field) => `security/splinter-allow.yaml entry 1: ${field} is missing`,
       ),
     );
+  });
+});
+
+describe('fetchPinned, review round 1 (Codex): the cache is checked too', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('downloads again when the cached file does not match the SHA-256', async () => {
+    const text = 'select 2;\n';
+    const sha = createHash('sha256').update(text).digest('hex');
+    const cache = join(mkdtempSync(join(tmpdir(), 'pinned-')), 'file.sql');
+    writeFileSync(cache, 'select tampered;\n');
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(text)));
+    expect(await fetchPinned('https://example.test/f.sql', sha, cache)).toBe(text);
+    expect(readFileSync(cache, 'utf8')).toBe(text);
   });
 });

@@ -103,3 +103,72 @@ comment on function svc.run() is 'Runs.';`;
     expect(checkSql('m.sql', sql)).toEqual([]);
   });
 });
+
+describe('review round 1 (Codex): what quoted text, overloads, procedures and format() hid', () => {
+  it('reads no rule out of a string literal', () => {
+    const sql = `create table private.canary (id int);
+comment on table private.canary is 'alter table private.canary enable row level security';`;
+    expect(checkSql('p.sql', sql)).toEqual([
+      'p.sql: table private.canary has no "alter table private.canary enable row level security" in this migration',
+    ]);
+  });
+
+  it('finds the attributes after a quoted body that holds a semicolon', () => {
+    const sql =
+      "create function private.f() returns int language sql as 'select 1;' security definer;";
+    expect(checkSql('p.sql', sql)).toEqual([
+      "p.sql: function private.f is SECURITY DEFINER without set search_path = ''",
+      'p.sql: function private.f is SECURITY DEFINER without "revoke … on function private.f … from public, anon"',
+    ]);
+  });
+
+  it('keeps the case of a quoted name', () => {
+    const sql = `create table private."Trips" (id int);
+create table private.trips (id int);
+alter table private.trips enable row level security;`;
+    expect(checkSql('p.sql', sql)).toEqual([
+      'p.sql: table private."Trips" has no "alter table private."Trips" enable row level security" in this migration',
+    ]);
+  });
+
+  it('needs one revoke and one comment per definition of an overloaded name', () => {
+    const one = (args: string): string => `create or replace function public.f(${args}) returns int
+language sql security definer set search_path = '' as $$ select 1 $$;`;
+    const sql = `${one('')}
+revoke all on function public.f() from public, anon;
+comment on function public.f() is 'Returns one.';
+${one('text')}`;
+    expect(checkSql('p.sql', sql)).toEqual([
+      'p.sql: function public.f is SECURITY DEFINER without "revoke … on function public.f … from public, anon"',
+      'p.sql: function public.f has no "comment on function"',
+    ]);
+  });
+
+  it('checks a procedure like a function', () => {
+    const sql = `create or replace procedure private.p() language plpgsql security definer as $$ begin null; end; $$;
+grant execute on procedure private.p() to authenticated;`;
+    expect(checkSql('p.sql', sql)).toEqual([
+      "p.sql: procedure private.p is SECURITY DEFINER without set search_path = ''",
+      'p.sql: procedure private.p is SECURITY DEFINER without "revoke … on procedure private.p … from public, anon"',
+    ]);
+  });
+
+  it.each([
+    "execute format('select %s', fragment);",
+    "execute concat('select ', fragment);",
+    'execute fragment;',
+  ])('refuses dynamic SQL built outside a safe format(): %s', (statement) => {
+    expect(checkSql('p.sql', definer(statement))).toEqual([
+      'p.sql: function public.get_thing builds dynamic SQL outside format() with %I and %L',
+    ]);
+  });
+
+  it.each([
+    "execute format('select %I from %I.%I where id = %L', c, s, t, v);",
+    "return query execute format('select 100%% from %I', t);",
+    "execute 'select 1';",
+    'grant execute on function private.x() to authenticated;',
+  ])('accepts %s', (statement) => {
+    expect(checkSql('p.sql', definer(statement))).toEqual([]);
+  });
+});
