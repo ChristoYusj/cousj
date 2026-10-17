@@ -61,9 +61,12 @@ describe('licenceAllowed (design 09 A3)', () => {
     expect(licenceAllowed(licence, osi, false)).toBe(false);
   });
 
-  it('reads the operators in any case, a WITH exception and a deprecated "+" id', () => {
+  // Review round 1 (Codex): a WITH rider can restrict as well as grant (Commons Clause), so a WITH
+  // expression is refused unless security/licence-exceptions.yaml names it; it was allowed before.
+  it('reads the operators in any case and a deprecated "+" id, and refuses any WITH rider', () => {
     expect(licenceAllowed('mit or WTFPL', osi, false)).toBe(true);
-    expect(licenceAllowed('GPL-3.0-only WITH Classpath-exception-2.0', osi, false)).toBe(true);
+    expect(licenceAllowed('GPL-3.0-only WITH Classpath-exception-2.0', osi, false)).toBe(false);
+    expect(licenceAllowed('MIT WITH LicenseRef-Restricted', osi, false)).toBe(false);
     expect(licenceAllowed('GPL-2.0+', osi, false)).toBe(true);
   });
 
@@ -253,5 +256,55 @@ describe('malformed exception entries and SPDX lists (B02c coverage)', () => {
       ],
     };
     expect(osiIds(spdx)).toEqual(['MIT']);
+  });
+});
+
+describe('review round 1 (Codex): copyleft in a bundle and review dates', () => {
+  const gpl = (licence: string): Exception => ({
+    package: 'copyleft',
+    licence,
+    why: 'w',
+    where: 'tools only',
+    review: '2027-04-18',
+  });
+
+  it('refuses GPL-family code that ships, even with an exception entry', () => {
+    for (const licence of ['GPL-3.0-only', 'GPL-3.0-only AND WTFPL']) {
+      const result = checkLicences([pkg('copyleft', licence)], new Set(['copyleft']), osi, [
+        gpl(licence),
+      ]);
+      expect(result.findings).toEqual([
+        `copyleft@1.0.0: ${licence} is copyleft and ships in the app or the console (design 09 A3)`,
+      ]);
+    }
+    const either = checkLicences(
+      [pkg('copyleft', '(GPL-3.0-only OR MIT)')],
+      new Set(['copyleft']),
+      osi,
+      [],
+    );
+    expect(either.findings).toEqual([]);
+  });
+
+  it('lets an exception entry cover a WITH rider outside the bundles', () => {
+    const licence = 'GPL-3.0-only WITH Classpath-exception-2.0';
+    const result = checkLicences([pkg('copyleft', licence)], new Set(), osi, [gpl(licence)]);
+    expect(result).toEqual({ findings: [], review: [], excepted: [`copyleft@1.0.0 ${licence}`] });
+  });
+
+  it('refuses a review date that is not a real calendar date', () => {
+    const entry = {
+      package: 'p',
+      licence: 'L',
+      why: 'w',
+      where: 'build time',
+      review: '2027-99-99',
+    };
+    expect(checkExceptions({ exceptions: [entry] }, '2026-10-18')).toEqual([
+      'licence exception 1 (p): review must be a date, YYYY-MM-DD',
+    ]);
+    expect(
+      checkExceptions({ exceptions: [{ ...entry, review: '2027-02-30' }] }, '2026-10-18'),
+    ).toEqual(['licence exception 1 (p): review must be a date, YYYY-MM-DD']);
   });
 });
