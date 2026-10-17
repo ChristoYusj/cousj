@@ -37,16 +37,26 @@ export const expectedReports = (workspaces: { dir: string; hasTest: boolean }[])
     .filter((workspace) => workspace.hasTest)
     .map((workspace) => `${posix.basename(workspace.dir)}.xml`);
 
-/** The workspaces of pnpm-workspace.yaml (folders, or 'folder/*' globs), with whether they have a test script. */
+/**
+ * The folders of pnpm-workspace.yaml's patterns: a folder, or 'folder/*'. Any other pattern ('**', a
+ * negation, a wildcard elsewhere) is refused rather than dropped, so no workspace escapes the report check.
+ */
+export function workspaceDirs(globs: string[], list: (dir: string) => string[]): string[] {
+  return globs.flatMap((glob) => {
+    const parent = glob.endsWith('/*') ? glob.slice(0, -2) : glob;
+    if (!/^[\w.-]+(?:\/[\w.-]+)*$/.test(parent)) {
+      throw new Error(`unsupported workspace pattern ${glob}`);
+    }
+    return glob.endsWith('/*') ? list(parent).map((name) => `${parent}/${name}`) : [glob];
+  });
+}
+
+/** The workspaces with a package.json, and whether each has a test script. */
 function workspaces(): { dir: string; hasTest: boolean }[] {
   const globs = (parse(read('pnpm-workspace.yaml')) as { packages?: string[] }).packages ?? [];
-  const dirs = globs.flatMap((glob) => {
-    if (!glob.endsWith('/*')) return [glob];
-    const parent = glob.slice(0, -2);
-    return existsSync(join(repoRoot, parent))
-      ? readdirSync(join(repoRoot, parent)).map((name) => `${parent}/${name}`)
-      : [];
-  });
+  const dirs = workspaceDirs(globs, (parent) =>
+    existsSync(join(repoRoot, parent)) ? readdirSync(join(repoRoot, parent)) : [],
+  );
   return dirs
     .filter((dir) => existsSync(join(repoRoot, dir, 'package.json')))
     .map((dir) => {
@@ -64,7 +74,14 @@ function main(): void {
     process.exit(2);
   }
   const reports = readdirSync(folder).filter((file) => file.endsWith('.xml'));
-  const missing = expectedReports(workspaces()).filter((report) => !reports.includes(report));
+  let expected: string[];
+  try {
+    expected = expectedReports(workspaces());
+  } catch (error) {
+    console.error(`junit-skips: ${(error as Error).message}`);
+    process.exit(1);
+  }
+  const missing = expected.filter((report) => !reports.includes(report));
   if (reports.length === 0 || missing.length > 0) {
     console.error(
       `junit-skips: missing JUnit reports in ${folder}: ${missing.join(', ') || 'all'}`,
@@ -81,7 +98,3 @@ function main(): void {
 }
 
 if (import.meta.main) main();
-
-export function workspaceDirs(_globs: string[], _list: (dir: string) => string[]): string[] {
-  return []; // stub until the tests are written
-}

@@ -27,12 +27,16 @@ const MODIFIERS = 'skip|only|todo|skipIf|runIf|fixme|ignore|fails|failing|fail';
 // xit(…), xdescribe(…), xtest(…), fit(…), fdescribe(…), ftest(…)
 // (not after a dot: camera.fit(…) is a method)
 const PREFIXED = /(?<![.\w$])(?:x(?:it|describe|test)|f(?:it|describe|test))\s*\(/g;
-// ctx.skip(), testInfo.skip(), test.info().fixme(): a skip at run time, on any receiver
-const RUNTIME = /\.\s*(?:skip|fixme)\s*\(/g;
+// ctx.skip(), context.skip(), t.skip(), testInfo.skip(), test.info().fixme(): a skip at run time on the
+// usual test-context names, so a pagination query.skip(10) is no finding; Vitest also reports a run-time
+// skip in its JUnit report, which tools/ci/junit-skips.ts reads.
+const RUNTIME =
+  /(?:\b(?:ctx|context|t|testInfo)|\btest\s*\.\s*info\s*\(\s*\))\s*\.\s*(?:skip|fixme)\s*\(/g;
 // ({ skip }) => …: the skip function taken from the test context
 const CONTEXT_SKIP = /\(\s*\{[^}]*\bskip\b[^}]*\}[^)]*\)\s*=>/g;
-// Deno.test({ …, ignore: true }) or only: true
-const OPTION = /\b(?:ignore|only)\s*:(?!\s*false\b)/g;
+// Deno.test({ …, ignore: true }) or only: true, inside a test's own options object only
+const OPTION =
+  /\b(?:Deno\s*\.\s*test|test|it|describe)\s*\(\s*\{[^}]*?\b(?:ignore|only)\s*:(?!\s*false\b)/g;
 // pgTAP: skip(why, how_many), todo(why, how_many), todo_start(…)
 const SQL = /\b(?:skip|todo|todo_start)\s*\(/gi;
 
@@ -43,7 +47,12 @@ const withoutComments = (text: string, sql: boolean): string =>
     ? text.replace(/--[^\n]*/g, blank)
     : text.replace(/\/\*[^]*?\*\//g, blank).replace(/\/\/[^\n]*/g, blank);
 
-/** The runner names in a file, with the aliases it imports (`import { it as check } from 'vitest'`). */
+const escape = (name: string): string => name.replace(/\$/g, '\\$');
+
+/**
+ * The runner names in a file: the runners, the aliases it imports (`import { it as check } from 'vitest'`)
+ * and its local aliases (`const check = it;`), followed through further aliases until none is new.
+ */
 function runnerNames(text: string): string[] {
   const names = new Set(RUNNERS);
   for (const match of text.matchAll(
@@ -51,10 +60,19 @@ function runnerNames(text: string): string[] {
   )) {
     if (match[1] !== undefined) names.add(match[1]);
   }
+  for (let size = 0; size !== names.size;) {
+    size = names.size;
+    const known = [...names].map(escape).join('|');
+    const local = new RegExp(
+      `\\b(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:${known})\\s*(?:[;,\\n]|$)`,
+      'g',
+    );
+    for (const match of text.matchAll(local)) {
+      if (match[1] !== undefined) names.add(match[1]);
+    }
+  }
   return [...names];
 }
-
-const escape = (name: string): string => name.replace(/\$/g, '\\$');
 
 export function findSkips(file: string, text: string): string[] {
   const source = text.replace(/\r\n/g, '\n');
