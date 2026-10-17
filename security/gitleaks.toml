@@ -26,7 +26,10 @@ secretGroup = 1
 id = "lebanese-mobile-number-after-comma"
 description = "A Lebanese mobile number in a comma-separated field, when it starts with 0, +961 or 00961 (design 08 §22.3)"
 # The rule above skips numbers right after a comma, because a decimal comma (35,3965499) would look like
-# a number. A field that starts with a phone prefix cannot be a decimal, so it is caught here.
+# a number. A field starting with a phone prefix is caught here. Known trade-off (B01a review): a
+# decimal-comma value with exactly 8 decimals starting 03, 070, 071, 076, 078, 079 or 081 (33,03123456)
+# is flagged too. OSM coordinates have 7 decimals and code writes them with a dot, so a false alarm is
+# rare and visible, while a missed phone number would be a privacy leak.
 regex = ''',((?:(?:\+|00)961[\s-]?|0)(?:3|7[01689]|81)[\s-]?\d{3}[\s-]?\d{3})\b'''
 secretGroup = 1
 
