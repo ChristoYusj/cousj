@@ -35,15 +35,17 @@ and must never be copied in.
 4. Write the tests first and run them. Paste the red output (failing for the right reason) into the PR body.
 5. Write the smallest change that makes them pass. Stay inside the step: no drive-by refactors, renames or
    reformatting.
-6. Pass 2: `/code-review high` on the diff, plus `/security-review` when the PR is security-critical. Fix findings.
+6. Pass 2: `/code-review high` on the diff and a second review by Codex (design 09 §3.1, S0-146), plus
+   `/security-review` with a Codex cross-check when the PR is security-critical. Prove every finding with a test
+   or a command before changing code; at most two rounds. Fix findings.
 7. Pass 3: `pnpm verify`, the step's compatibility tier, the accessibility checks, `pnpm security:all`, and the
    step's row of design 08 §23.
 8. Pass 4: the docs (design 09 §3.6), regenerated docs, `docs/rcm.yaml`, `docs/steps.md`, `CHANGELOG.md`, and
    the demo clip for UI steps.
 9. Push the branch, open the PR as a draft from the template, tick every Definition of Done item with evidence
    (or N/A with a reason), then mark it ready.
-10. Stop. The student checks it on the phone and merges, then approves the staging deploy when the backend,
-    console or infra changed.
+10. Stop. The student merges (Claude has checked the build on the phone over USB; S0-146), then approves the
+    staging deploy when the backend, console or infra changed.
 
 ## Hard rules: refuse and ask if a request conflicts with one
 
@@ -136,8 +138,8 @@ and must never be copied in.
   `test(...)` with the failing tests.
 - One PR per step, from the template. The PR title is a valid Conventional Commit (it becomes the squash commit).
 - Security-critical PRs (auth, migrations, policies, Edge Functions, wallet, pricing, live location, console,
-  host scripts, workflows that hold secrets) carry the `security-critical` label and need a line-by-line session
-  with the student, recorded in the PR. Never remove that label.
+  host scripts, workflows that hold secrets) carry the `security-critical` label and need `/security-review` and a
+  Codex cross-check of every finding, recorded in the PR (S0-146). Never remove that label.
 
 ## Stop and ask when
 
