@@ -46,8 +46,9 @@ export function usedNames(text: string, usage: RegExp): string[] {
 const EXAMPLES: Example[] = [
   {
     file: 'infra/compose/.env.example',
+    // The staging compose files; the local sidecar (docker-compose.dev.yml, B03a) reads none of these names.
     consumers: [
-      { dir: 'infra/compose', ext: /\.ya?ml$/ },
+      { dir: 'infra/compose', ext: /^(?!.*docker-compose\.dev\.ya?ml$).*\.ya?ml$/ },
       { dir: 'infra/supabase-docker', ext: /\.ya?ml$/ },
     ],
     usage: COMPOSE_USAGE,
