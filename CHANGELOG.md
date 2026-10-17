@@ -27,3 +27,7 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B02b: the scanners: Semgrep (the official image by digest, blocking high-severity findings), osv-scanner
   and `pnpm audit` on every PR; Dependabot for npm and GitHub Actions; the `nightly.yml` and
   `weekly.yml` skeletons; ADR 0004 (`pnpm sbom`); pnpm's `trustPolicy: no-downgrade`.
+- B02c: the licence check (`pnpm licences`: OSI-approved licences from a pinned SPDX list, the four
+  data, style and font licences for review, no GPL family in the app or the console,
+  `security/licence-exceptions.yaml`) and the 90 % coverage floor of `tools/` with
+  `@vitest/coverage-v8`.

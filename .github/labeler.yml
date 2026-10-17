@@ -1,6 +1,7 @@
 # Paths that make a PR security-critical (design 09 §2.11). The label can also be set by hand, and it is
 # never removed (CLAUDE.md). The entries from infra/scripts on were added by the B02a review: the host
 # scripts (09 §3.4), and the merge gate itself, since a PR runs its own copy of the workflows and checks.
+# B02c added the licence lists, since an entry there relaxes the licence check.
 security-critical:
   - changed-files:
       - any-glob-to-any-file:
@@ -20,4 +21,6 @@ security-critical:
           - 'tools/checks/**'
           - '**/vitest.config.*'
           - 'security/gitleaks.toml'
+          - 'security/licence-exceptions.yaml'
+          - 'security/osi-licences.json'
           - '**/.gitleaksignore'

@@ -92,6 +92,7 @@ export function runRcmCheck(): {
   return { ...result, rows: rowsOf(doc).length };
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) {
   const { findings, addRows, rows } = runRcmCheck();
   if (findings.length > 0) {

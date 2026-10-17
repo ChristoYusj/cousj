@@ -96,3 +96,16 @@ B02b adds two scanners and two install-policy settings (08 §18.1; S0-151, S0-15
 - osv-scanner exits 0 when it cannot reach its database; `tools/ci/osv.ts` fails on any error it
   reports, so a scan that did not happen never passes.
 - The SBOM tool is ADR 0004 (`pnpm sbom`, no new tool).
+
+## Amended Sun 18 Oct 2026 (B02c)
+
+B02c adds the licence check and the coverage floor (09 A3, §4.12; S0-152).
+
+| Tool or data             | Version (pinned)                                                 | Used for                                                                                     | Licence                                                    | Cost |
+| ------------------------ | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ---- |
+| `@vitest/coverage-v8`    | 5.0.3, the same version as Vitest (a dev dependency of `tools/`) | the 90 % lines-and-branches floor of `tools/`                                                | MIT                                                        | $0   |
+| SPDX licence list (data) | v3.29.0, SHA-256 in `tools/checks/osi-list.ts`                   | the OSI-approved ids in `security/osi-licences.json`; only the ids are kept, no licence text | facts only (the list states no licence of its own, S0-152) | $0   |
+
+- The licence check reads `pnpm licenses list`, built into the pinned pnpm: no new tool.
+- The Semgrep image's licence exception, promised in the B02b amendment, is the second entry of
+  `security/licence-exceptions.yaml`.

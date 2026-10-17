@@ -54,6 +54,7 @@ function git(args: string[]): string {
 
 const paths = (output: string): string[] => output.split('\0').filter((path) => path !== '');
 
+/* v8 ignore next -- @preserve */
 async function main(): Promise<void> {
   const dirtyConfig = checkConfigClean(paths(git(['diff', '--name-only', '-z'])));
   if (dirtyConfig.length > 0) {
@@ -75,4 +76,5 @@ async function main(): Promise<void> {
   }
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) await main();

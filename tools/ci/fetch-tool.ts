@@ -174,7 +174,8 @@ export function extractTarGz(archive: Uint8Array, member: string, dir: string): 
 
 const platform = `${process.platform}-${process.arch}`;
 
-async function install(doc: unknown, name: string, binDir: string): Promise<string> {
+/** Downloads one pinned tool into binDir; a SHA-256 that differs from the pin is refused before any write. */
+export async function install(doc: unknown, name: string, binDir: string): Promise<string> {
   const asset = selectAsset(doc, name, platform);
   if (asset === undefined) throw new Error(`versions.json pins no ${name} for ${platform}`);
   const response = await fetch(asset.url, { redirect: 'follow' });
@@ -194,6 +195,7 @@ async function install(doc: unknown, name: string, binDir: string): Promise<stri
   return target;
 }
 
+/* v8 ignore next -- @preserve */
 async function main(): Promise<void> {
   const names = process.argv.slice(2);
   if (names.length === 0) {
@@ -227,6 +229,7 @@ async function main(): Promise<void> {
   if (githubPath !== undefined) appendFileSync(githubPath, `${binDir}\n`);
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) {
   main().catch((error: unknown) => {
     console.error(`fetch-tool: ${(error as Error).message}`);

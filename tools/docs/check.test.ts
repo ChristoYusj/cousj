@@ -89,3 +89,20 @@ describe('checkFeatures', () => {
     expect(checkFeatures({ version: 1 })).toEqual(['docs/features.yaml: features must be a list']);
   });
 });
+
+describe('checkFeatures and checkFsCoverage, more malformed input (B02c coverage)', () => {
+  it('reports an empty file and an empty entry', () => {
+    expect(checkFeatures(null)).toEqual([
+      'docs/features.yaml: version must be 1',
+      'docs/features.yaml: features must be a list',
+    ]);
+    expect(checkFeatures({ version: 1, features: [null] })).toEqual(
+      expect.arrayContaining(['(no id): id must be FS-nn', '(no id): title is missing']),
+    );
+  });
+
+  it('reports a feature that names no rcm row', () => {
+    const findings = checkFsCoverage([{ id: 'FS-01', slug: 'a' }], new Set(), () => true);
+    expect(findings).toEqual(['FS-01: names no rcm.yaml row']);
+  });
+});

@@ -70,6 +70,7 @@ export function checkCommitMessage(message: string): string[] {
   return findings;
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) {
   const file = process.argv[2];
   if (file === undefined) {

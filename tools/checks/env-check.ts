@@ -167,6 +167,7 @@ export function checkGitignore(text: string): string[] {
   );
 }
 
+/* v8 ignore next -- @preserve */
 function main(): void {
   const findings: string[] = [];
   let nameCount = 0;
@@ -210,4 +211,5 @@ function main(): void {
   );
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) main();

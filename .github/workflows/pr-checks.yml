@@ -2,8 +2,8 @@
 # unless every job it needs succeeded, because GitHub counts a skipped required check as a success.
 # Drafts run no check, but `ci-ok` runs on every event and fails on a draft (its needs are skipped), so
 # no skipped `ci-ok` can stand as a pass when the PR leaves draft (B02a review). B02b added Semgrep,
-# osv-scanner and pnpm audit to `static`; B02c adds the licence check and the coverage floor; B03
-# replaces the placeholder `db` job.
+# osv-scanner and pnpm audit to `static`; B02c added the licence check to `static` and the coverage
+# floor to `unit` (`pnpm test` runs with --coverage); B03 replaces the placeholder `db` job.
 name: pr-checks
 
 on:
@@ -83,6 +83,9 @@ jobs:
 
       - name: pnpm audit (design 08 §18.1)
         run: pnpm audit --audit-level high
+
+      - name: Licences (design 09 A3)
+        run: node tools/checks/licences.ts
 
       - name: actionlint
         run: actionlint

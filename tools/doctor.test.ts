@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+import { toolVersion } from './ci/fetch-tool.ts';
+import { checks } from './doctor.ts';
+
+describe('the doctor (design 01 §5.2.1, 09 §2.3)', () => {
+  it('runs its six checks and reports a detail for each', () => {
+    const results = checks();
+    expect(results.map((check) => check.name)).toEqual([
+      'Node 24.12 or newer 24.x',
+      expect.stringMatching(/^pnpm \d+\.\d+\.\d+$/),
+      'repo at C:/dev/cousj',
+      'hooks enabled',
+      `gitleaks ${toolVersion('gitleaks')}`,
+      '.wslconfig present',
+    ]);
+    for (const check of results) expect(check.detail).not.toBe('');
+    expect(results[0]?.ok).toBe(true);
+  });
+});

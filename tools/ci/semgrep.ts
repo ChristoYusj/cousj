@@ -59,6 +59,7 @@ export function semgrepArgs(): string[] {
   ];
 }
 
+/* v8 ignore next -- @preserve */
 function main(): void {
   const out = mkdtempSync(join(tmpdir(), 'semgrep-'));
   const run = spawnSync(
@@ -96,4 +97,5 @@ function main(): void {
   }
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) main();

@@ -98,6 +98,7 @@ export function generatedFiles(features: Feature[] = loadFeatures()): Map<string
   return files;
 }
 
+/* v8 ignore next -- @preserve */
 function main(): void {
   const findings: string[] = [];
   const rcm = runRcmCheck();
@@ -133,4 +134,5 @@ function main(): void {
   );
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) main();

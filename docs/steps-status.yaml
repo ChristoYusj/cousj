@@ -39,6 +39,9 @@ steps:
   B02b:
     status: done
     pr: 10
+  B02c:
+    status: done
+    pr: 20
   AT-1:
     notes: 'fired Wed 7 Oct 2026 (ADD-AUTH): Branch B, our own Entra test directory; inserted after B48, before B55'
   AT-3:

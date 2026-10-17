@@ -75,3 +75,15 @@ describe('rcmIdsOf (Codex, B01b)', () => {
     expect(rcmIdsOf(null)).toEqual(new Set());
   });
 });
+
+describe('checkRcm, more malformed input (B02c coverage)', () => {
+  it('reports an empty file and an empty row', () => {
+    expect(checkRcm(null, () => true).findings).toEqual([
+      'docs/rcm.yaml: version must be 1',
+      'docs/rcm.yaml: rows must be a list',
+    ]);
+    expect(checkRcm({ version: 1, rows: [null] }, () => true).findings).toEqual([
+      'docs/rcm.yaml row 1: id "" is missing or malformed',
+    ]);
+  });
+});

@@ -28,6 +28,7 @@ export function titleFromEvent(json: string): string | undefined {
   return typeof title === 'string' ? title : undefined;
 }
 
+/* v8 ignore next -- @preserve */
 function main(): void {
   const eventPath = process.env['GITHUB_EVENT_PATH'];
   const title =
@@ -47,4 +48,5 @@ function main(): void {
   console.log(`pr-title: OK (${title})`);
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) main();

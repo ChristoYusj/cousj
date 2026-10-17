@@ -15,7 +15,7 @@ when their trigger fires.
 | B02 | CI skeleton, security floor and branch protection | 1 | in-progress | | | split into B02a and B02b and B02c (09 §1.3) |
 | B02a | CI merge gate | 1 | done | #6 | | |
 | B02b | Scanners | 1 | done | #10 | | |
-| B02c | Licences and coverage | 1 | planned | | | |
+| B02c | Licences and coverage | 1 | done | #20 | | |
 | B03 | Local backend stack and the `db` job | 1 | planned | | | |
 | B04 | Mobile app scaffold | 1 | planned | | | |
 | B05 | UI foundations: tokens, theme and primitives | 1 | planned | | | |

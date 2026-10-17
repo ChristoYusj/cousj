@@ -29,6 +29,7 @@ export const ignoreFiles = (paths: string[]): string[] =>
 const git = (args: string[]): string =>
   execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' }).trim();
 
+/* v8 ignore next -- @preserve */
 function main(): void {
   const [baseArg, headArg] = process.argv.slice(2);
   const tracked = git(['ls-files', '--cached', '--others', '--exclude-standard']).split('\n');
@@ -53,4 +54,5 @@ function main(): void {
   process.exit(run.status ?? 1);
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) main();

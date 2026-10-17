@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardPath, HAND_SECTIONS, renderCard, type Feature } from './features.ts';
+import { cardPath, HAND_SECTIONS, loadFeatures, renderCard, type Feature } from './features.ts';
 
 const feature: Feature = {
   id: 'FS-01',
@@ -133,6 +133,23 @@ describe('renderCard on a damaged card', () => {
   it('refuses to regenerate a card that has no hand markers at all', () => {
     expect(() => renderCard(feature, '# FS-01 · Sign-in\n\nWritten by hand.\n')).toThrow(
       /hand:preconditions/,
+    );
+  });
+});
+
+describe('loadFeatures and an emptied hand part (B02c coverage)', () => {
+  it('reads no feature from a file without a list', () => {
+    expect(loadFeatures({})).toEqual([]);
+    expect(loadFeatures(null)).toEqual([]);
+  });
+
+  it('puts the stub back when a hand part is left empty', () => {
+    const emptied = renderCard(feature).replace(
+      /<!-- hand:flows -->\n[^]*?\n<!-- \/hand:flows -->/,
+      '<!-- hand:flows -->\n\n<!-- /hand:flows -->',
+    );
+    expect(renderCard(feature, emptied)).toMatch(
+      /<!-- hand:flows -->\n\nTODO\(docs\): written in the feature's own pull request/,
     );
   });
 });

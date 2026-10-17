@@ -34,6 +34,7 @@ export function checkProfiles(file: string, text: string): string[] {
     : [];
 }
 
+/* v8 ignore next -- @preserve */
 function main(): void {
   const examples = walk('.').filter((path) => path.endsWith('.env.example'));
   const findings = examples.flatMap((path) => checkProfiles(path, read(path)));
@@ -45,4 +46,5 @@ function main(): void {
   console.log(`profile-guard: OK (${String(examples.length)} example files)`);
 }
 
+/* v8 ignore next -- @preserve */
 if (import.meta.main) main();
