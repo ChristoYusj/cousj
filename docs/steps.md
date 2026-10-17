@@ -18,7 +18,7 @@ when their trigger fires.
 | B02c | Licences and coverage | 1 | done | #20 | | |
 | B03 | Local backend stack and the `db` job | 1 | in-progress | | | split into B03a and B03b and B03c (09 §1.3) |
 | B03a | Local stack and the db job | 1 | done | #22 | | |
-| B03b | Settings and helpers | 1 | in-progress | | | |
+| B03b | Settings and helpers | 1 | done | #28 | | |
 | B03c | Audit log and job runs | 1 | planned | | | |
 | B04 | Mobile app scaffold | 1 | planned | | | |
 | B05 | UI foundations: tokens, theme and primitives | 1 | planned | | | |
