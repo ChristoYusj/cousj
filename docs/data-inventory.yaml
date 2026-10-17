@@ -1,0 +1,139 @@
+# The data inventory (design 02 §11, DM-14): one entry per column of every table in public, private and
+# wallet (and per Storage bucket and log source). Section 08 §20.4 renders it in the dossier; the inventory
+# check (security/inventory-check.ts, from B10) fails CI on a column without an entry. Started at B03b.
+# sensitivity: R | M | P | L | S | F | X (02 §6); source: member | idp | system | derived | admin;
+# legal_basis: membership | consent | legal.
+version: 1
+entries:
+  - table: public.app_settings
+    column: key
+    purpose: the setting's name, a dotted code (02 §6.11.8)
+    sensitivity: R
+    source: system
+    visible_to: [anon (public rows), members (public and member rows), admins]
+    legal_basis: membership
+    retention: while the setting exists
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.app_settings
+    column: value
+    purpose: the setting's current value
+    sensitivity: R
+    source: admin
+    visible_to: [anon (public rows), members (public and member rows), admins]
+    legal_basis: membership
+    retention: the current value only; the history is in audit_log
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.app_settings
+    column: value_schema
+    purpose: the JSON-Schema subset the value must match
+    sensitivity: R
+    source: system
+    visible_to: [members (public and member rows), admins]
+    legal_basis: membership
+    retention: while the setting exists
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.app_settings
+    column: visibility
+    purpose: who may read the row (public, member or staff)
+    sensitivity: R
+    source: system
+    visible_to: [members (public and member rows), admins]
+    legal_basis: membership
+    retention: while the setting exists
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.app_settings
+    column: editable
+    purpose: whether the console may change the value
+    sensitivity: R
+    source: system
+    visible_to: [members (public and member rows), admins]
+    legal_basis: membership
+    retention: while the setting exists
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.app_settings
+    column: setting_group
+    purpose: the console's form group
+    sensitivity: R
+    source: system
+    visible_to: [members (public and member rows), admins]
+    legal_basis: membership
+    retention: while the setting exists
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.app_settings
+    column: phase
+    purpose: the build phase the setting belongs to (P1, Core, X1 to X7)
+    sensitivity: R
+    source: system
+    visible_to: [members (public and member rows), admins]
+    legal_basis: membership
+    retention: while the setting exists
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.app_settings
+    column: description_key
+    purpose: the i18n key of the setting's help text
+    sensitivity: R
+    source: system
+    visible_to: [members (public and member rows), admins]
+    legal_basis: membership
+    retention: while the setting exists
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.app_settings
+    column: version
+    purpose: optimistic locking for the console's saves (expected_version)
+    sensitivity: R
+    source: system
+    visible_to: [members (public and member rows), admins]
+    legal_basis: membership
+    retention: while the setting exists
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.app_settings
+    column: updated_by
+    purpose: the admin who last changed the value (accountability)
+    sensitivity: P
+    source: admin
+    visible_to: [admins]
+    legal_basis: legal
+    retention: until the next change, or the admin's account deletion; the history is in audit_log
+    retention_job: svc.delete_account (deleting the profile sets it to null through the profiles foreign key, P1-DB-2)
+    on_account_deletion: set_null
+    tag: P1
+  - table: public.app_settings
+    column: reason
+    purpose: why the admin changed the value (accountability)
+    sensitivity: R
+    source: admin
+    visible_to: [admins]
+    legal_basis: legal
+    retention: until the next change; the history is in audit_log
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.app_settings
+    column: updated_at
+    purpose: when the value last changed
+    sensitivity: R
+    source: system
+    visible_to: [members (public and member rows), admins]
+    legal_basis: membership
+    retention: while the setting exists
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
