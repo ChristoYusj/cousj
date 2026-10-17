@@ -35,3 +35,6 @@ All notable changes to CoUSJ are recorded here. The format follows
   baseline migration's platform part (schemas `private` and `svc`, the DM-3 revokes, the four
   extensions), the sidecar compose with placeholders, `infra/compose/images.lock`, the real `db` job
   (pgTAP, `db:lint`, splinter), and the `stack-parity` and SQL-conventions checks.
+- B03b: the database building blocks: the check helpers of 02 §1.4, the trigger helpers, the
+  status-transition guard, the P1 enums, `app_settings` with its value validation and public rows,
+  and `get_public_config()`, the only function `anon` may execute; `docs/data-inventory.yaml`.

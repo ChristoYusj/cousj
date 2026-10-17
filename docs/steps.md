@@ -16,9 +16,10 @@ when their trigger fires.
 | B02a | CI merge gate | 1 | done | #6 | | |
 | B02b | Scanners | 1 | done | #10 | | |
 | B02c | Licences and coverage | 1 | done | #20 | | |
-| B03 | Local backend stack and the `db` job | 1 | in-progress | | | split into B03a and B03b (09 §1.3) |
+| B03 | Local backend stack and the `db` job | 1 | in-progress | | | split into B03a and B03b and B03c (09 §1.3) |
 | B03a | Local stack and the db job | 1 | done | #22 | | |
-| B03b | Baseline schema | 1 | planned | | | |
+| B03b | Settings and helpers | 1 | in-progress | | | |
+| B03c | Audit log and job runs | 1 | planned | | | |
 | B04 | Mobile app scaffold | 1 | planned | | | |
 | B05 | UI foundations: tokens, theme and primitives | 1 | planned | | | |
 | B06 | iOS simulator build lane | 1 | planned | | | |
