@@ -1,3 +1,9 @@
 # splinter WARNs accepted with a reason (design 09 §4.14; tools/checks/advisors.ts). Each entry names the
 # lint and its exact cache_key, so a new finding of the same lint is never hidden. ERRORs cannot be listed.
-allow: []
+allow:
+  - name: anon_security_definer_function_executable
+    cache_key: anon_security_definer_function_executable_public_get_public_config_
+    reason: by design (02 DM-2), get_public_config() is the one function anon may execute; it is SECURITY DEFINER so that anon needs no privilege on app_settings, and it returns only the rows with visibility public (B03b)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_public_config_
+    reason: the same public config, read by the app and the console after sign-in (01 §6.1 C4); it returns only the rows with visibility public (B03b)
