@@ -833,7 +833,7 @@ Coverage is a floor, not a target to game.
 
 | Area | Floor |
 |---|---|
-| `packages/domain`, `schemas`, `net`, `tools/` | 90 % lines and branches |
+| `packages/domain`, `schemas`, `net`, `tools/` | 90 % lines and branches. *Amended Sun 18 Oct 2026 (B02c): in `tools/` a launcher (`main()` or `if (import.meta.main)`, run for real by CI) may carry the one marker `/* v8 ignore next -- @preserve */`, which `tools/checks/coverage-markers.test.ts` refuses anywhere else* |
 | `apps/mobile/src/lib` | 90 % lines (05 §19.1) |
 | `apps/mobile` components | 60 % lines (flows are covered by Maestro) |
 | `apps/console` | 70 % lines |

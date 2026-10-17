@@ -576,9 +576,9 @@ rows:
   - id: J-04
     source: brief
     text: '« …facilement maintenables … » — easy to maintain'
-    status: planned
+    status: in-progress
     steps: [B01, B02, B51, B105] # lint, format and hooks (B01), CI (B02), TD 16 maintainability (B51, B105)
-    evidence: []
+    evidence: [.github/workflows/pr-checks.yml, tools/vitest.config.ts, CONTRIBUTING.md]
   - id: J-05
     source: brief
     text: "« …et susceptibles d'être déployées à l'échelle de l'Université. » — deployable across the whole university"
@@ -645,10 +645,10 @@ rows:
   - id: ADD-TECH
     source: addendum
     text: 'Open source strongly encouraged; PostgreSQL recommended'
-    status: planned
+    status: in-progress
     steps: [B02, B16, B51, B105]
     # At G-SUBMIT: the TD 15 register; the TD 04 PostgreSQL requirements; the licence report.
-    evidence: []
+    evidence: [tools/checks/licences.ts, security/licence-exceptions.yaml]
   - id: ADD-SEC
     source: addendum
     text: "Appropriate security tests; compatibility with USJ's WAF and security mechanisms; data protection"
