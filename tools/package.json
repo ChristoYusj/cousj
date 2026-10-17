@@ -13,6 +13,7 @@
     "@types/node": "^24.19.0",
     "@vitest/coverage-v8": "5.0.3",
     "prettier": "^3.9.10",
+    "spdx-exceptions": "2.5.0",
     "vitest": "^5.0.0",
     "yaml": "^2.9.1"
   }
