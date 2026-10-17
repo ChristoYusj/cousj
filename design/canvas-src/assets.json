@@ -1,0 +1,22 @@
+{
+  "$description": "Canvas assets: the name used in sources as asset:<name>, the uploaded /_blob id, and the local file used for previews. The USJ logos are USJ's public files from usj.edu.lb (unaltered); they stay out of the repo and are replaced by the charte files when USJ sends them.",
+  "assets": {
+    "cousj-mark": { "id": "645d9ad8dfaac67fd093a5a34c29a27d", "file": "design/brand/cousj-mark.svg" },
+    "cousj-mark-on-dark": { "id": "pending-cousj-mark-on-dark", "file": "design/brand/cousj-mark-on-dark.svg" },
+    "cousj-wordmark": { "id": "8a6e3eefb21533b128219ca0111d5d76", "file": "design/brand/cousj-wordmark.svg" },
+    "cousj-wordmark-on-dark": { "id": "ec8b1dcdf91e70c2d675b92701da5546", "file": "design/brand/cousj-wordmark-on-dark.svg" },
+    "cousj-wordmark-mono": { "id": "c06921543faf83beee7dd49eac9b99e0", "file": "design/brand/cousj-wordmark-mono.svg" },
+    "cousj-lockup": { "id": "3c4b131d7cb257bd836de9d9bb0b638c", "file": "design/brand/cousj-lockup.svg" },
+    "cousj-lockup-on-dark": { "id": "pending-cousj-lockup-on-dark", "file": "design/brand/cousj-lockup-on-dark.svg" },
+    "app-icon-ios-light": { "id": "dce6eb3198d73e50e93ccdb6bd3265e8", "file": "design/brand/app-icon/ios-light.svg" },
+    "app-icon-ios-dark": { "id": "c6e26c59a0b164a5d71c8882fa25113d", "file": "design/brand/app-icon/ios-dark.svg" },
+    "app-icon-ios-tinted": { "id": "e485fcc1f93f240f5858ff648cd779e9", "file": "design/brand/app-icon/ios-tinted.svg" },
+    "app-icon-android-foreground": { "id": "7d61a45d79548d433ff06edddd31d055", "file": "design/brand/app-icon/android-foreground.svg" },
+    "app-icon-android-background": { "id": "bc5b23d78564ad605296547e5996c6a5", "file": "design/brand/app-icon/android-background.svg" },
+    "app-icon-android-monochrome": { "id": "dd5831c06d0972db1acfe39561124a83", "file": "design/brand/app-icon/android-monochrome.svg" },
+    "hero-commute": { "id": "1297fab51eca8b874dbdcd821d0adb0b", "file": "design/brand/illustrations/hero-commute.svg" },
+    "hero-strip": { "id": "bde6cbb6d716a7444b8090891b05f853", "file": "design/brand/illustrations/hero-strip.svg" },
+    "usj-logo-white-en": { "id": "068e6a46e90ab14775fdeba8532d0fd2", "file": "SCRATCH/usj-logo-white-en.png" },
+    "usj-logo-colour-small": { "id": "b31278f9e73ccad818e15e8d93a50de1", "file": "SCRATCH/usj-logo-colour-small.png" }
+  }
+}

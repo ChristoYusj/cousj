@@ -39,3 +39,21 @@ Tools installed on the PC, not in the lockfile:
 - Every package is MIT or Apache-2.0, inside 09 A3's allow-list; nothing is copyleft.
 - Dependabot (B02) proposes updates; a major version needs its own ADR line here.
 - `pnpm test` runs the gitleaks rule tests, so CI must install the same pinned gitleaks (B02).
+
+## Amended Sat 17 Oct 2026 (B01b)
+
+B01b adds one development dependency and one container for the docs tools (design 09 §9.3, §9.4).
+They stay under this record, which lists the build tools, so that ADR 0002 and 0003 keep the
+numbers 09 §9.5 gives them (environments, the iOS lane).
+
+| Package or image              | Version (locked)                                                        | Used for                                                                                                    | Licence                                                                                                                             | Cost |
+| ----------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| `yaml`                        | 2.9.1                                                                   | reading `docs/rcm.yaml`, `docs/features.yaml` and `docs/steps-status.yaml` in `tools/docs/` and `rcm-check` | ISC                                                                                                                                 | $0   |
+| `pandoc/latex` (Docker image) | 3.11.0, pinned by digest `sha256:cdbf139f…3b277` in `tools/docs/pdf.ts` | `pnpm docs:pdf`: the PDFs of the deliverables (09 §9.4)                                                     | pandoc GPL-2.0-or-later; TeX Live's free licences (LPPL and others); the Latin Modern fonts embedded in the PDFs, GUST Font License | $0   |
+
+- `yaml` has no dependencies. Like the rest of this record, it never ships in the app or the console.
+- The pandoc image runs only on the PC and in CI, with no network, and nothing from it ships: the
+  PDFs are our documents, and the GUST Font License allows embedding the fonts. Using a GPL program
+  as a build tool puts no condition on the repository's licence.
+- Docker is already part of the toolchain (design 01 §5.2.1, for the local backend); Docker
+  Desktop is free for the student's personal and education use (01 §3.1).

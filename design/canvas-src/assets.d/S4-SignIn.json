@@ -1,0 +1,4 @@
+{
+  "$description": "S4-SignIn uses asset:welcome-full (S2-Welcome.json) and asset:usj-logo-fr-colour, declared elsewhere.",
+  "assets": {}
+}

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CoUSJ core flows (F0)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#007A74;text-decoration:none}a:hover{color:#005C57}
+</style>
+</helmet>
+<div style="width: 1680px; height: 2730px; box-sizing: border-box; padding: 56px; display: flex; flex-direction: column; gap: 24px; background: #F6F7FB; font-family: Inter, system-ui, sans-serif; color: #1B1B21">
+<header style="display: flex; align-items: flex-end; justify-content: space-between">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #232C69">Screen inventory (D2, fidelity F0)</p>
+<h1 style="margin: 0; font-size: 44px; line-height: 50px; font-weight: 800; letter-spacing: -1.2px; color: #232C69">The nine core flows</h1>
+</div>
+<span style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px 0 12px; border-radius: 999px; background: #FFFFFF; color: #232C69; font-size: 14px; font-weight: 600; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.08)"><i-con name="check-circle-outline" size="18" color="#1D6B45"></i-con>Every core feature has a screen; every screen has a feature</span>
+</header>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 20px; border-radius: 20px; background: #FFFFFF; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: #46464F">Key</span>
+<span style="display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 12px; background: #F6F7FB; border: 1px solid #DCDCE6; font-size: 14px; line-height: 20px"><b style="font-weight: 800; color: #232C69">M26</b>Screen</span>
+<span style="padding: 6px 14px; border-radius: 999px; background: #007A74; color: #FFFFFF; font-size: 14px; line-height: 20px; font-weight: 600">Tap</span>
+<span style="padding: 6px 12px; border-radius: 12px; background: #FFDEA6; color: #281800; font-size: 14px; line-height: 20px">if a condition</span>
+<span style="padding: 6px 12px; border-radius: 12px; background: #DFE0FF; color: #111A55; font-size: 14px; line-height: 20px; font-weight: 600">The other member's side</span>
+<span style="padding: 6px 12px; border-radius: 12px; border: 1px dashed #767680; color: #46464F; font-size: 14px; line-height: 20px; font-style: italic">push or system event</span>
+<span style="padding: 6px 12px; border-radius: 12px; background: #303036; color: #F3F0F7; font-size: 14px; line-height: 20px">C04 Console page</span>
+</div>
+
+<sc-for list="{{flows}}" as="flow" hint-placeholder-count="9">
+<section style="display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; border-radius: 24px; background: #FFFFFF; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<div style="display: flex; align-items: center; gap: 14px">
+<span style="width: 44px; height: 44px; flex-shrink: 0; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="display: block"><path d="{{flow.icon}}" fill="#232C69"></path></svg></span>
+<h2 style="margin: 0; font-size: 19px; line-height: 26px; font-weight: 800; color: #232C69"><span style="color: #007A74">{{flow.id}}</span> {{flow.title}}</h2>
+<span style="margin-left: auto; font-size: 13px; line-height: 18px; color: #46464F">{{flow.ref}}</span>
+</div>
+<sc-for list="{{flow.chains}}" as="chain" hint-placeholder-count="1">
+<div style="display: flex; gap: 16px; align-items: flex-start">
+<span style="width: 72px; flex-shrink: 0; padding-top: 7px; font-size: 13px; line-height: 18px; font-weight: 600; color: #46464F">{{chain.label}}</span>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<sc-for list="{{chain.steps}}" as="s" hint-placeholder-count="6">
+<sc-if value="{{s.arrow}}" hint-placeholder-val="{{true}}"><span aria-hidden="true" style="font-size: 16px; line-height: 24px; font-weight: 600; color: #00A39E">→</span></sc-if>
+<sc-if value="{{s.isScreen}}" hint-placeholder-val="{{true}}"><span style="display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 12px; background: #F6F7FB; border: 1px solid #DCDCE6; font-size: 14px; line-height: 20px"><b style="font-weight: 800; color: #232C69">{{s.id}}</b>{{s.label}}</span></sc-if>
+<sc-if value="{{s.isAction}}" hint-placeholder-val="{{false}}"><span style="padding: 6px 14px; border-radius: 999px; background: #007A74; color: #FFFFFF; font-size: 14px; line-height: 20px; font-weight: 600">{{s.label}}</span></sc-if>
+<sc-if value="{{s.isCond}}" hint-placeholder-val="{{false}}"><span style="padding: 6px 12px; border-radius: 12px; background: #FFDEA6; color: #281800; font-size: 14px; line-height: 20px">{{s.label}}</span></sc-if>
+<sc-if value="{{s.isSide}}" hint-placeholder-val="{{false}}"><span style="padding: 6px 12px; border-radius: 12px; background: #DFE0FF; color: #111A55; font-size: 14px; line-height: 20px; font-weight: 600">{{s.label}}</span></sc-if>
+<sc-if value="{{s.isEvent}}" hint-placeholder-val="{{false}}"><span style="padding: 6px 12px; border-radius: 12px; border: 1px dashed #767680; color: #46464F; font-size: 14px; line-height: 20px; font-style: italic">{{s.label}}</span></sc-if>
+<sc-if value="{{s.isConsole}}" hint-placeholder-val="{{false}}"><span style="display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 12px; background: #303036; color: #F3F0F7; font-size: 14px; line-height: 20px"><b style="font-weight: 800">{{s.id}}</b>{{s.label}}</span></sc-if>
+</sc-for>
+</div>
+</div>
+</sc-for>
+<sc-if value="{{flow.hasBranches}}" hint-placeholder-val="{{true}}">
+<ul style="margin: 0; padding-left: 108px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 20px; color: #46464F">
+<sc-for list="{{flow.branches}}" as="b" hint-placeholder-count="2"><li>{{b}}</li></sc-for>
+</ul>
+</sc-if>
+</section>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1680,"height":2730}}'>
+class Component extends DCLogic {
+renderVals() {
+const S = (id, label) => ({ kind: 'screen', id, label });
+const A = (label) => ({ kind: 'action', label });
+const C = (label) => ({ kind: 'cond', label });
+const P = (label) => ({ kind: 'side', label });
+const E = (label) => ({ kind: 'event', label });
+const K = (id, label) => ({ kind: 'console', id, label });
+const raw = [
+{ id: 'F-01', icon: "@mdi:account-circle-outline", title: 'Sign-in and first run', ref: '05 §6.1', chains: [
+{ label: '', steps: [S('M01', 'Boot gate'), S('M02', 'Welcome & sign-in'), A('Sign in with your USJ account'), E('USJ Microsoft sign-in (M02-D in the demo)'), S('M03', 'Auth callback'), S('M05', 'Confirm 18+'), S('M06', 'Charter + privacy notice'), S('M07', 'Notifications pre-prompt'), S('M11', 'Home')] }],
+branches: ['Not a USJ member account → M04 Sign-in refused', 'Suspended or banned → M09 · update required or maintenance → M10', 'No faculty or role step (M05b retired Fri 2 Oct 2026): faculty is optional, added later on M44'] },
+{ id: 'F-02', icon: "@mdi:car-outline", title: 'Publish a trip', ref: '05 §6.2', chains: [
+{ label: '', steps: [S('M11', 'Home'), A('Offer a ride'), C('if not attested yet'), S('M08', 'Driver attestation'), S('M16', 'Campus, direction and point'), S('M17', 'Pin picker'), S('M18', 'Time promise and repeat'), S('M19', 'Seats'), S('M20', 'Review'), A('Publish trip'), C('if no live-location consent yet'), S('M38', 'Live-location consent'), A('Share my location'), S('M21', 'Published'), A('Find passengers now'), S('M28', 'Find passengers')] }],
+branches: ['M21 → "Add the return trip" → M16 prefilled from the same campus', 'Live location is a condition to offer rides, both directions: "Not now" on M38 returns to M20 and publishes nothing', 'An impossible promise on M18 is an inline field error with the earliest arrival that works'] },
+{ id: 'F-03', icon: "@mdi:magnify", title: 'Find a ride, request, accept', ref: '05 §6.4, §6.5, §6.14', chains: [
+{ label: 'Passenger', steps: [S('M11', 'Home'), A('Where to?'), S('M22', 'Where to?'), S('M17', 'Pin picker'), S('M23', 'Results'), S('M26', 'Trip detail'), A('Request seat'), S('M27', 'Request a seat'), S('M13', 'Sent: Pending')] },
+{ label: 'Driver', steps: [E('push: new request'), S('M29', 'Request detail'), A('Accept'), C('if the stop breaks the promise: "Accept anyway" dialog'), P('Passenger'), S('M26', 'Trip detail: Confirmed'), E('chat opens')] }],
+branches: ['A recent campus on Home (or a campus marker) opens M22 with that campus chosen', 'The passenger’s other pending requests for that slot are withdrawn automatically', 'A request expires 15 min before departure or after 12 h; "Decline" shows as a neutral "Declined"'] },
+{ id: 'F-04', icon: "@mdi:map-marker", title: 'Ride request pin and invite', ref: '05 §6.3, §6.5, §6.14', chains: [
+{ label: 'Passenger', steps: [S('M23', 'Results: none yet'), A('Post my request'), S('M24', 'Post my ride request'), S('M25', 'My ride request')] },
+{ label: 'Driver', steps: [S('M28', 'Find passengers'), A('Invite'), P('Passenger'), E('push: new invite'), S('M13', 'To answer'), S('M29', 'Invite detail'), A('Accept'), S('M26', 'Trip detail: Confirmed')] }],
+branches: ['The pin disappears when a booking is accepted, when it expires, or on "Remove" (M25)'] },
+{ id: 'F-05', icon: "@mdi:navigation-variant-outline", title: 'Trip day', ref: '05 §6.7, §6.8', chains: [
+{ label: 'Driver', steps: [E('push: reminder T−60'), S('M36', 'Trip day'), A('Start trip'), A('Navigate'), S('M37', 'Navigate chooser'), E('Google Maps (all stops), Waze or, on Android, another map app (next stop)'), A('Arrived (or detected at the campus)'), S('M40', 'Arrival & wrap-up')] },
+{ label: 'Passenger', steps: [E('push: reminder T−60'), S('M36', 'Trip day'), A('Quick replies / I’m on board'), A('I’ve arrived'), S('M40', 'Arrival & wrap-up')] }],
+branches: ['From pickup + 5 min: "Absent" (driver); from pickup + 15 min: "Driver didn’t come" (passenger) → M39', 'Chat and quick replies stay one tap away; the driver’s live location is shared with the booked passengers from Start trip (core, S0-58)'] },
+{ id: 'F-06', icon: "@mdi:pencil-outline", title: 'Edit, cancel, contest', ref: '05 §6.6, §6.8', chains: [
+{ label: 'Edit', steps: [S('M26', 'Trip detail'), A('Edit trip'), S('M30', 'Edit trip'), A('Save'), P('Passengers'), E('push: trip changed'), S('M32', 'Review the changes'), A('Keep my seat / Cancel for free')] },
+{ label: 'Cancel', steps: [S('M26', 'Trip detail'), A('Cancel'), S('M31', 'Cancel'), C('passenger under 2 h: the late notice first · driver under 12 h: a reason'), A('Cancel my seat / Cancel trip'), P('Others'), E('push: cancelled')] },
+{ label: 'Contest', steps: [E('push: marked absent / reported'), S('M40', 'Wrap-up'), A('Contest'), S('M41', 'Contest (24 h)'), A('Send'), P('Moderator'), K('C04', 'Contests'), E('push: outcome'), S('M43', 'Inbox')] },
+{ label: 'Repeat', steps: [S('M12', 'My trips: Repeating'), S('M33', 'Repeating trip'), A('Stop repeating'), S('M31', 'Cancel: all future days'), P('Passengers'), E('push: cancelled')] }],
+branches: ['Passenger: M12 → M34 Weekly seat → "Stop renewing"; weeks already booked stay unless cancelled one by one', 'X6: "Something’s wrong?" on M40 opens a payment contest'] },
+{ id: 'F-07', icon: "@mdi:message-text-outline", title: 'Chat', ref: '05 §6.9', chains: [
+{ label: '', steps: [E('acceptance'), S('M14', 'Chats'), S('M42', 'Chat'), A('I’m at the pickup'), C('24 h after the trip'), E('read-only; deleted after 30 days')] }],
+branches: ['Text and quick replies only: no photos, no phone numbers (a hint appears if a message looks like one)'] },
+{ id: 'F-08', icon: "@mdi:flag-outline", title: 'Report and block', ref: '05 §6.12', chains: [
+{ label: 'Report', steps: [S('M35', 'Person card, M42 or M26'), A('Report'), S('M62', 'Report'), S('M62b', 'My reports'), P('Moderator'), K('C03', 'Reports'), C('warn → suspend → ban, with a reason'), S('M09', 'Suspended (the member)')] },
+{ label: 'Block', steps: [S('M35', 'Person card or M42'), A('Block'), S('M63', 'Block'), E('shared trips cancelled without penalty; mutual invisibility'), S('M63b', 'Blocked members')] }],
+branches: [] },
+{ id: 'F-09', icon: "@mdi:shield-lock-outline", title: 'Privacy centre and deletion', ref: '05 §6.12, §6.13', chains: [
+{ label: 'Consents', steps: [S('M15', 'Profile'), S('M58', 'Privacy centre'), S('M59', 'Consents')] },
+{ label: 'Export', steps: [S('M58', 'Privacy centre'), S('M60', 'Download my data'), E('push: export ready'), E('share sheet')] },
+{ label: 'Delete', steps: [S('M58', 'Privacy centre'), S('M61', 'Delete my account'), C('settle first: upcoming trips and bookings, open contests'), E('sign in again'), A('Delete my account'), E('local wipe'), E('goodbye screen'), S('M02', 'Welcome')] }],
+branches: [] },
+];
+const flows = raw.map((f) => ({
+...f,
+hasBranches: f.branches.length > 0,
+chains: f.chains.map((c) => ({
+label: c.label,
+steps: c.steps.map((s, i) => ({
+...s,
+arrow: i > 0,
+isScreen: s.kind === 'screen',
+isAction: s.kind === 'action',
+isCond: s.kind === 'cond',
+isSide: s.kind === 'side',
+isEvent: s.kind === 'event',
+isConsole: s.kind === 'console',
+})),
+})),
+}));
+return { flows };
+}
+}
+</script>
+</body>
+</html>

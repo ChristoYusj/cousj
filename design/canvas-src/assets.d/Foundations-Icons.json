@@ -1,0 +1,4 @@
+{
+  "$description": "Emptied Fri 2 Oct 2026 (section 2 review): the board now uses asset:s2-markers, declared once in S2-Map.json, so the same render is not uploaded twice.",
+  "assets": {}
+}

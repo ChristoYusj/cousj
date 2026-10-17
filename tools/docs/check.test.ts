@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { checkFeatures, checkFsCoverage, countTodos, orphanCards } from './check.ts';
+
+const f = (id: string, rcm: string[]): Record<string, unknown> => ({
+  id,
+  slug: id.toLowerCase(),
+  rcm,
+});
+
+describe('checkFsCoverage (design 09 §9.4)', () => {
+  const rcmIds = new Set(['F-01', 'ADD-DOC-FEAT']);
+  const has = (path: string): boolean => path !== 'docs/fs/FS-02-fs-02.md';
+
+  it('accepts features with a card and known rows', () => {
+    expect(checkFsCoverage([f('FS-01', ['F-01'])], rcmIds, has)).toEqual([]);
+  });
+
+  it('refuses a feature without its card, without a row, or naming an unknown row', () => {
+    expect(checkFsCoverage([f('FS-02', ['F-01'])], rcmIds, has)).toHaveLength(1);
+    expect(checkFsCoverage([f('FS-01', [])], rcmIds, has)).toHaveLength(1);
+    expect(checkFsCoverage([f('FS-01', ['F-99'])], rcmIds, has)).toHaveLength(1);
+  });
+
+  it('refuses duplicate feature ids', () => {
+    expect(checkFsCoverage([f('FS-01', ['F-01']), f('FS-01', ['F-01'])], rcmIds, has)).toHaveLength(
+      1,
+    );
+  });
+});
+
+describe('orphanCards', () => {
+  it('refuses an FS card that no docs/features.yaml entry generates', () => {
+    const generated = new Set(['docs/fs/FS-01-sign-in.md']);
+    const paths = ['docs/fs/FS-01-sign-in.md', 'docs/fs/FS-02-old-name.md', 'docs/fs/_template.md'];
+    expect(orphanCards(paths, generated)).toEqual([
+      'docs/fs/FS-02-old-name.md: no docs/features.yaml entry generates this card (rename or delete it)',
+    ]);
+  });
+});
+
+describe('countTodos', () => {
+  it('counts the TODO(docs) stub markers', () => {
+    expect(countTodos('a TODO(docs): x\nTODO(docs): y\nTODO: not counted')).toBe(2);
+  });
+});
+
+describe('checkFeatures', () => {
+  const good = {
+    id: 'FS-01',
+    slug: 'sign-in',
+    title: 'Sign-in',
+    group: 'members-core',
+    actors: ['member'],
+    steps: ['B07'],
+    screens: [],
+    console: [],
+    settings: [],
+    notifications: [],
+    flows: [],
+    rcm: ['F-01'],
+    status: 'designed',
+  };
+
+  it('accepts a well-formed file', () => {
+    expect(checkFeatures({ version: 1, features: [good] })).toEqual([]);
+  });
+
+  it('refuses a missing field, a malformed id or slug, an unknown group or status', () => {
+    expect(checkFeatures({ version: 1, features: [{ ...good, slug: undefined }] })).toEqual([
+      'FS-01: slug must be kebab-case',
+    ]);
+    expect(
+      checkFeatures({
+        version: 1,
+        features: [{ ...good, id: 'F-1', group: 'core', status: 'shiped', screens: 'M01' }],
+      }),
+    ).toEqual([
+      'F-1: id must be FS-nn',
+      'F-1: group must be members-core, console-core or extras',
+      'F-1: screens must be a list of strings',
+      'F-1: status must be designed or shipped',
+    ]);
+  });
+
+  it('refuses another version or a missing list', () => {
+    expect(checkFeatures({ version: 2, features: [] })).toEqual([
+      'docs/features.yaml: version must be 1',
+    ]);
+    expect(checkFeatures({ version: 1 })).toEqual(['docs/features.yaml: features must be a list']);
+  });
+});

@@ -1,0 +1,30 @@
+# Architecture decision records (ADR)
+
+> Sources: 09 §2.4 (naming and format), §3.2 (DoD A3, A4), §9.5 (supporting records); `CLAUDE.md` (hard rules, logging); `BUILD-STEPS.md` B02–B06, B21, AT-5. Written at: every step that takes an architecture decision.
+
+An ADR records one architecture decision. File name: `docs/adr/NNNN-kebab-title.md`. Each record has a status, the context, the decision and its consequences (09 §2.4). Smaller decisions go to [`docs/decisions-log.md`](../decisions-log.md) instead (09 §9.5).
+
+An ADR is required for:
+
+- a new dependency or paid service, with a licence line and a cost row (DoD A3; `CLAUDE.md`);
+- a deviation from the design, recorded in an ADR or the decisions log, with the design doc updated in the same PR (DoD A4);
+- an STI stack requirement, with its impact analysis (AT-5).
+
+## Index
+
+| ADR                                 | Title                                                               | Status                    | Step       |
+| ----------------------------------- | ------------------------------------------------------------------- | ------------------------- | ---------- |
+| [0001](0001-workspace-toolchain.md) | The workspace toolchain (amended at B01b: `yaml`, the pandoc image) | accepted, Sat 17 Oct 2026 | B01a, B01b |
+
+## Named by the design, not written yet
+
+| ADR                                                                    | Step             | Source                                                       |
+| ---------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------ |
+| 0002, the environments                                                 | TODO(docs): step | 09 §9.5                                                      |
+| The SBOM tool                                                          | B02              | `BUILD-STEPS.md` B02                                         |
+| Moving the repository to WSL, only if the B03 measurements call for it | B03              | `BUILD-STEPS.md` B03; 01 §5.2.1                              |
+| The API 36 Maestro result                                              | B04              | `BUILD-STEPS.md` B04                                         |
+| 0003, the iOS simulator lane (Xcode, scene support off)                | B06              | `BUILD-STEPS.md` B06; 09 §2.4 (`0003-ios-simulator-lane.md`) |
+| The trap F3 option                                                     | B21              | `BUILD-STEPS.md` B21                                         |
+
+09 §9.5 names "ADR-0001 stack, 0002 environments, 0003 iOS lane". 0001 records the stack's build tools (the workspace toolchain), so 0002 and 0003 keep their subjects ([decisions log](../decisions-log.md), B01b).

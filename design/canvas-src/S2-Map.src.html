@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Map style and markers</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,600;0,700;1,400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#007A74;text-decoration:none}a:hover{color:#005C57}
+/* S0-44: iPhone text at 20 pt and up uses SF Pro Display, below 20 pt SF Pro Text (Apple does this automatically on device; the canvas needs it spelled out on Windows) */
+[style*="-apple-system"] [style*="font-size: 2"], [style*="-apple-system"][style*="font-size: 2"],
+[style*="-apple-system"] [style*="font-size: 3"], [style*="-apple-system"][style*="font-size: 3"],
+[style*="-apple-system"] [style*="font-size: 4"], [style*="-apple-system"][style*="font-size: 4"],
+[style*="-apple-system"] [style*="font-size: 5"], [style*="-apple-system"][style*="font-size: 5"],
+[style*="-apple-system"] [style*="font-size: 6"], [style*="-apple-system"][style*="font-size: 6"],
+[style*="-apple-system"] [style*="font-size: 7"], [style*="-apple-system"][style*="font-size: 7"],
+[style*="-apple-system"] [style*="font-size: 8"], [style*="-apple-system"][style*="font-size: 8"],
+[style*="-apple-system"] [style*="font-size: 9"], [style*="-apple-system"][style*="font-size: 9"]{font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', Inter, sans-serif}
+</style>
+</helmet>
+<div style="width: 1440px; height: 7565px; box-sizing: border-box; padding: 56px; display: flex; flex-direction: column; gap: 40px; background: #F6F7FB; font-family: Inter, system-ui, sans-serif; color: #1B1B21">
+
+<header style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #232C69">Section 2 of 13 · Map style</p>
+<h1 style="margin: 0; font-size: 44px; line-height: 50px; font-weight: 800; letter-spacing: -1.2px; color: #232C69">Map style and markers</h1>
+<p style="margin: 0; max-width: 820px; font-size: 17px; line-height: 26px; color: #46464F">The calmed base map, the markers we draw on it, and the rules that keep both readable. Every map on this board is a map-lab render of Fri 2 Oct 2026 (section 2 round 2); z12 and z14 re-rendered Thu 8 Oct 2026 without the approximate sign (S0-58): an Android frame, with our chips drawn as images in Roboto.</p>
+</div>
+<span style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px 0 12px; border-radius: 999px; background: #FFFFFF; color: #232C69; font-size: 14px; font-weight: 600; white-space: nowrap; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.08)"><i-con name="pencil-outline" size="18" color="#007A74"></i-con>Draft for review · S0-21, S0-30, S0-42, S0-43, S0-45, S0-46, S0-47, S0-48</span>
+</header>
+
+<!-- 1. Style D and its credits -->
+<section style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 30px; font-weight: 800; color: #232C69"><span style="width: 44px; height: 44px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><i-con name="map-outline" size="24" color="#232C69"></i-con></span>Style D, "calmed Google-like", and its credits</h2>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 500px; gap: 24px; align-items: stretch">
+
+<div style="box-sizing: border-box; padding: 24px; border-radius: 24px; background: #FFFFFF; display: flex; flex-direction: column; gap: 18px; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<p style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 800; color: #232C69">OpenFreeMap Liberty with real OpenStreetMap data, calmed: white streets, clear water, soft parks and quiet landmarks with readable names, so our navy route and our markers are the strongest things on screen.</p>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.4px; color: #46464F">THE BASE MAP (color.map.base)</span>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px">
+<span style="display: flex; flex-direction: column; gap: 4px"><span style="height: 44px; border-radius: 12px; background: #F4F3F0; border: 1px solid rgba(17,26,85,0.10)"></span><span style="font-size: 13px; line-height: 18px; font-weight: 600">Land</span><span style="font-size: 12px; line-height: 16px; color: #46464F">#F4F3F0</span></span>
+<span style="display: flex; flex-direction: column; gap: 4px"><span style="height: 44px; border-radius: 12px; background: #FFFFFF; border: 1px solid rgba(17,26,85,0.14)"></span><span style="font-size: 13px; line-height: 18px; font-weight: 600">Streets</span><span style="font-size: 12px; line-height: 16px; color: #46464F">#FFFFFF</span></span>
+<span style="display: flex; flex-direction: column; gap: 4px"><span style="height: 44px; border-radius: 12px; background: #F8E8C0; border: 1px solid rgba(17,26,85,0.10)"></span><span style="font-size: 13px; line-height: 18px; font-weight: 600">Arterials</span><span style="font-size: 12px; line-height: 16px; color: #46464F">#F8E8C0</span></span>
+<span style="display: flex; flex-direction: column; gap: 4px"><span style="height: 44px; border-radius: 12px; background: #DDEDD6; border: 1px solid rgba(17,26,85,0.10)"></span><span style="font-size: 13px; line-height: 18px; font-weight: 600">Parks</span><span style="font-size: 12px; line-height: 16px; color: #46464F">#DDEDD6</span></span>
+<span style="display: flex; flex-direction: column; gap: 4px"><span style="height: 44px; border-radius: 12px; background: #AFD0EE; border: 1px solid rgba(17,26,85,0.10)"></span><span style="font-size: 13px; line-height: 18px; font-weight: 600">Water</span><span style="font-size: 12px; line-height: 16px; color: #46464F">#AFD0EE</span></span>
+<span style="display: flex; flex-direction: column; gap: 4px"><span style="height: 44px; border-radius: 12px; background: #E8E5E0; border: 1px solid rgba(17,26,85,0.10)"></span><span style="font-size: 13px; line-height: 18px; font-weight: 600">Buildings</span><span style="font-size: 12px; line-height: 16px; color: #46464F">#E8E5E0</span></span>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.4px; color: #46464F">ITS LABELS, IN THE MAP'S NOTO SANS: 4.5:1 ON EVERY SINGLE FILL, 3 SPOTS ASIDE (S0-45, S0-48, TOKENS V1.6)</span>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<span style="display: flex; flex-direction: column; gap: 4px"><span style="height: 44px; border-radius: 12px; background: #F4F3F0; border: 1px solid rgba(17,26,85,0.10); display: flex; align-items: center; justify-content: center; font-family: 'Noto Sans', sans-serif; font-size: 13px; color: #525761">Street 50</span><span style="font-size: 13px; line-height: 18px; font-weight: 600">Street names</span><span style="font-size: 12px; line-height: 16px; color: #46464F">#525761 · 6.54:1 on land, 4.52 on water (bridges), its lowest (was #565C66, 4.19 there)</span></span>
+<span style="display: flex; flex-direction: column; gap: 4px"><span style="height: 44px; border-radius: 12px; background: #F4F3F0; border: 1px solid rgba(17,26,85,0.10); display: flex; align-items: center; justify-content: center; font-family: 'Noto Sans', sans-serif; font-size: 11px; font-style: italic; color: #61656D">Corm House</span><span style="font-size: 13px; line-height: 18px; font-weight: 600">Landmarks</span><span style="font-size: 12px; line-height: 16px; color: #46464F">#61656D · 5.27:1 on land, 4.56 or more on every land fill; icons stay at 55 % (was #6B6F78, 4.01 on buildings)</span></span>
+<span style="display: flex; flex-direction: column; gap: 4px"><span style="height: 44px; border-radius: 12px; background: #F4F3F0; border: 1px solid rgba(17,26,85,0.10); display: flex; align-items: center; justify-content: center; font-family: 'Noto Sans', sans-serif; font-size: 11px; font-style: italic; color: #52677E">B3-A3</span><span style="font-size: 13px; line-height: 18px; font-weight: 600">Bus stops</span><span style="font-size: 12px; line-height: 16px; color: #46464F">#52677E · 5.26:1 on land, 4.55 or more on every land fill (was #5A718A, 4.01 on buildings)</span></span>
+<span style="display: flex; flex-direction: column; gap: 4px"><span style="height: 44px; border-radius: 12px; background: #AFD0EE; border: 1px solid rgba(17,26,85,0.10); display: flex; align-items: center; justify-content: center; font-family: 'Noto Sans', sans-serif; font-size: 14px; font-style: italic; color: #3D5975">Beirut River</span><span style="font-size: 13px; line-height: 18px; font-weight: 600">Water names</span><span style="font-size: 12px; line-height: 16px; color: #46464F">#3D5975 · 4.53:1 on water, 6.56 on land (was #5A84AE)</span></span>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.4px; color: #46464F">OURS, ON TOP (color.map)</span>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<span style="display: flex; align-items: center; gap: 10px"><span style="width: 56px; height: 44px; flex-shrink: 0; border-radius: 12px; background: #F4F3F0; border: 1px solid rgba(17,26,85,0.10); display: flex; align-items: center; justify-content: center"><span style="width: 40px; height: 7px; border-radius: 999px; background: #232C69; box-shadow: 0px 0px 0px 3px #FFFFFF"></span></span><span style="display: flex; flex-direction: column"><span style="font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap">Route + casing</span><span style="font-size: 12px; line-height: 16px; color: #46464F; white-space: nowrap">#232C69 / #FFFFFF</span></span></span>
+<span style="display: flex; align-items: center; gap: 10px"><span style="width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; background: #007A74"></span><span style="display: flex; flex-direction: column"><span style="font-size: 13px; line-height: 18px; font-weight: 600">My pickup</span><span style="font-size: 12px; line-height: 16px; color: #46464F">#007A74</span></span></span>
+<span style="display: flex; align-items: center; gap: 10px"><span style="width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; background: #6B5B4C"></span><span style="display: flex; flex-direction: column"><span style="font-size: 13px; line-height: 18px; font-weight: 600">A ride request</span><span style="font-size: 12px; line-height: 16px; color: #46464F">#6B5B4C</span></span></span>
+<span style="display: flex; align-items: center; gap: 10px"><span style="width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; background: #8A8F99"></span><span style="display: flex; flex-direction: column"><span style="font-size: 13px; line-height: 18px; font-weight: 600">Other drivers</span><span style="font-size: 12px; line-height: 16px; color: #46464F">#8A8F99</span></span></span>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding-top: 16px; border-top: 1px solid #ECECF2">
+<span style="display: flex; gap: 8px; font-size: 14px; line-height: 20px"><i-con name="close-circle-outline" size="18" color="#46464F"></i-con><span><b style="font-weight: 600">Removed:</b> hill shading, 3D buildings and area hatching. The map stays flat.</span></span>
+<span style="display: flex; gap: 8px; font-size: 14px; line-height: 20px"><i-con name="eye-off-outline" size="18" color="#46464F"></i-con><span><b style="font-weight: 600">Quiet, still readable <span style="white-space: nowrap">(S0-45):</span></b> landmark icons at 55 %, their names 11 px and dark enough to pass 4.5:1 on every single fill (three recorded spots aside, <span style="white-space: nowrap">S0-48</span>). Only the top-ranked landmarks stay.</span></span>
+<span style="display: flex; gap: 8px; font-size: 14px; line-height: 20px"><i-con name="format-letter-case" size="18" color="#46464F"></i-con><span><b style="font-weight: 600">English first:</b> name:en, then the Latin name, then the local name. Landmarks with no Latin name are left out.</span></span>
+</div>
+</div>
+
+<div style="box-sizing: border-box; padding: 24px; border-radius: 24px; background: #FFFFFF; display: flex; flex-direction: column; gap: 14px; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69"><i-con name="copyright" size="20" color="#007A74"></i-con>Credits</span>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: #46464F">On every map, always visible</span>
+<span style="display: flex; align-items: center; justify-content: flex-end; height: 44px; box-sizing: border-box; padding: 0 10px; border-radius: 12px; background: #F4F3F0">
+<span style="padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.82); font-family: Roboto, sans-serif; font-size: 12px; line-height: 16px; color: #1B1B21; white-space: nowrap">OpenFreeMap © OpenMapTiles Data from OpenStreetMap</span>
+</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: #46464F">About › Credits (M66b)</span>
+<span style="font-size: 14px; line-height: 21px">Map style adapted from OSM Liberty (CC BY 4.0). Map data © OpenStreetMap contributors (ODbL), linked to openstreetmap.org/copyright. Vector tiles: OpenMapTiles (CC BY 4.0), served by OpenFreeMap.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: #46464F">Licences screen (the style file ships in the app)</span>
+<span style="font-size: 14px; line-height: 21px">The BSD-3 notice of OSM Liberty and OSM Bright, and the MIT notice of the OpenFreeMap styles.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: #46464F">No credit of their own</span>
+<span style="font-size: 14px; line-height: 21px">The base map's landmark icons (Maki, CC0) and its label font (Noto Sans, SIL OFL 1.1).</span>
+</div>
+<span style="margin-top: auto; font-size: 13px; line-height: 19px; color: #46464F">The free tile server promises no uptime. The tile, glyph and sprite addresses come from settings (07 §6.5), so moving to our own Lebanon tiles needs no app update.</span>
+</div>
+</div>
+</section>
+
+<!-- 2. Three zooms -->
+<section style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 30px; font-weight: 800; color: #232C69"><span style="width: 44px; height: 44px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><i-con name="magnify-plus-outline" size="24" color="#232C69"></i-con></span>One route at three zooms: a commute to CST Mar Roukoz, 360 dp wide</h2>
+<div style="display: grid; grid-template-columns: repeat(3, 408px); justify-content: space-between; align-items: start">
+
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="box-sizing: border-box; padding: 24px; border-radius: 28px; background: #E9EBF2">
+<div style="display: flex; align-items: center; gap: 10px; height: 28px; margin-bottom: 14px">
+<span style="height: 28px; padding: 0 12px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 13px; line-height: 28px; font-weight: 800">Zoom 12</span>
+<span style="font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69">The whole trip</span>
+</div>
+<img src="asset:s2-z12" alt="Map at zoom 12: the navy route from the coast at Jal el Dib, past your teal pickup pin (You, about 07:41) and stop 2 (about 07:47), to the navy campus pin, CST by 07:55." style="display: block; width: 360px; height: 640px; border-radius: 16px">
+</div>
+<figcaption style="font-size: 14px; line-height: 21px; color: #46464F">
+<span style="display: block"><b style="font-weight: 600; color: #1B1B21">Shows:</b> your pickup, stop 2 and the campus, each with its time. The route leaves towards the driver's start, top right: at 360 dp, zoom 12 cannot hold all four points, so "Fit route" opens a little wider.</span>
+<span style="display: block; margin-top: 6px"><b style="font-weight: 600; color: #1B1B21">Calmed:</b> town and district names do the orienting. At this zoom there are no street names and almost no landmarks. Arterials are pale yellow, so the navy route leads.</span>
+</figcaption>
+</figure>
+
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="box-sizing: border-box; padding: 24px; border-radius: 28px; background: #E9EBF2">
+<div style="display: flex; align-items: center; gap: 10px; height: 28px; margin-bottom: 14px">
+<span style="height: 28px; padding: 0 12px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 13px; line-height: 28px; font-weight: 800">Zoom 14</span>
+<span style="font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69">Your pickup corner</span>
+</div>
+<img src="asset:s2-z14" alt="Map at zoom 14: your teal pickup pin on a street corner near the coast road, with the chip You, about 07:41, and the navy route turning past it. Street names such as Street 50 are readable." style="display: block; width: 360px; height: 640px; border-radius: 16px">
+</div>
+<figcaption style="font-size: 14px; line-height: 21px; color: #46464F">
+<span style="display: block"><b style="font-weight: 600; color: #1B1B21">Shows:</b> the teal pickup pin on its corner, "You ·&nbsp;07:41". Street names appear in dark grey with a white halo. Pins sit at corners, so you need to read the names.</span>
+<span style="display: block; margin-top: 6px"><b style="font-weight: 600; color: #1B1B21">Calmed:</b> landmark icons fade to 55 %, but their names pass 4.5:1 on every single fill (three recorded spots aside, S0-48); the bus stop B3-A3 is blue-grey (S0-45). Housing areas are barely tinted. A base label that the route or a pin would cover is dropped.</span>
+</figcaption>
+</figure>
+
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="box-sizing: border-box; padding: 24px; border-radius: 28px; background: #E9EBF2">
+<div style="display: flex; align-items: center; gap: 10px; height: 28px; margin-bottom: 14px">
+<span style="height: 28px; padding: 0 12px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 13px; line-height: 28px; font-weight: 800">Zoom 16</span>
+<span style="font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69">Arriving at the campus</span>
+</div>
+<img src="asset:s2-z16" alt="Map at zoom 16: the navy route climbs to the navy campus pin with the chip CST by 07:55. The base map's own Université Saint-Joseph label is hidden, so the campus is named once." style="display: block; width: 360px; height: 640px; border-radius: 16px">
+</div>
+<figcaption style="font-size: 14px; line-height: 21px; color: #46464F">
+<span style="display: block"><b style="font-weight: 600; color: #1B1B21">Shows:</b> the campus pin where the route ends, "CST by 07:55". The base map's own campus label is hidden; our pin names it (a school or college landmark within 200 m of a campus point is dropped, 07 §6.3).</span>
+<span style="display: block; margin-top: 6px"><b style="font-weight: 600; color: #1B1B21">Calmed:</b> buildings are close to the ground colour and have no 3D. Parks are soft green. Lower-ranked landmarks are hidden.</span>
+</figcaption>
+</figure>
+</div>
+</section>
+
+<!-- 3. Home: campuses -->
+<section style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 30px; font-weight: 800; color: #232C69"><span style="width: 44px; height: 44px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><i-con name="school-outline" size="24" color="#232C69"></i-con></span>Home: every USJ campus on the map, crowded pins clustered (S0-30, S0-31, S0-47)</h2>
+<div style="display: grid; grid-template-columns: 408px 408px minmax(0, 1fr); gap: 24px; align-items: start">
+
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="box-sizing: border-box; padding: 24px; border-radius: 28px; background: #E9EBF2">
+<div style="display: flex; align-items: center; gap: 10px; height: 28px; margin-bottom: 14px">
+<span style="height: 28px; padding: 0 12px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 13px; line-height: 28px; font-weight: 800">Zoom 11.7</span>
+<span style="font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69">Greater Beirut</span>
+</div>
+<div style="position: relative; width: 360px; height: 800px">
+<img src="asset:s2-home-beirut" alt="Home map of Greater Beirut: the CFDSS Huvelin and CST Mar Roukoz pins with their labels, and one navy cluster pin with the number 3 and the chip 3 campuses, CSM, CSH, CIS, for the Rue de Damas trio." style="display: block; width: 360px; height: 800px; border-radius: 16px">
+<span style="position: absolute; left: 0; top: 0; width: 360px; height: 110px; box-sizing: border-box; border: 1.5px dashed #8A8F99; border-radius: 16px 16px 6px 6px; background: rgba(255,255,255,0.55); display: flex; align-items: center; justify-content: center; font-size: 12px; line-height: 16px; font-weight: 600; color: #46464F">Header zone · 110 dp</span>
+<span style="position: absolute; left: 0; top: 500px; width: 360px; height: 300px; box-sizing: border-box; border: 1.5px dashed #8A8F99; border-radius: 6px 6px 16px 16px; background: rgba(255,255,255,0.55); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; line-height: 16px; font-weight: 600; color: #46464F"><span>"Where to?" card zone · 300 dp</span><span style="font-weight: 400">The card itself is drawn in section 5</span></span>
+</div>
+</div>
+<figcaption style="font-size: 14px; line-height: 21px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">Beirut and the Metn.</b> Five campuses. The three Rue de Damas pins (about 15 dp apart here) become one cluster pin, "3", with the chip "3 campuses · CSM, CSH, CIS"; CFDSS Huvelin and CST Mar Roukoz keep their own pins and labels. The header and card zones stay calm, and the attribution sits 8 dp above the card.</figcaption>
+<p style="margin: 0; display: flex; gap: 8px; align-items: flex-start; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; background: #F2FCFA; border: 1px solid #C4F1EC; font-size: 13px; line-height: 19px; color: #1B1B21"><i-con name="check-circle-outline" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">Settled Fri 2 Oct 2026 (S0-47; OQ-UI-11, 04 OQ4-13):</b> crowded campus pins cluster. The Home campus source clusters pins within 32 dp up to zoom 14; from zoom 15 nothing is clustered. A tap on a cluster zooms to where it splits, here the trio at zoom 15.5 (right). They stay three campuses: three rows in "Where to?", three destinations.</span></p>
+</figure>
+
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="box-sizing: border-box; padding: 24px; border-radius: 28px; background: #E9EBF2">
+<div style="display: flex; align-items: center; gap: 10px; height: 28px; margin-bottom: 14px">
+<span style="height: 28px; padding: 0 12px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 13px; line-height: 28px; font-weight: 800">Zoom 8.7</span>
+<span style="font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69">All nine campuses</span>
+</div>
+<img src="asset:s2-lebanon" alt="Map of Lebanon with all nine campuses: CLN Ras Maska in the north and CLS Bramieh, Saida in the south, labelled; a cluster pin 5 with the chip 5 campuses for Beirut and Mar Roukoz; a cluster pin 2 for the two Zahle campuses in the Bekaa, with its chip 2 campuses, CZB, CZB-TAA below and to the left." style="display: block; width: 360px; height: 800px; border-radius: 16px">
+</div>
+<figcaption style="font-size: 14px; line-height: 21px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">The whole country.</b> CLN Ras Maska and CLS Bramieh, Saida keep their pins and labels. The five Beirut and Metn campuses become one cluster, "5 campuses" (above three, the chip gives the count only). The two Zahle campuses are a "2" cluster; its chip, "2 campuses · CZB, CZB-TAA", finds no free side on the right, left, above or below, so it takes a diagonal place, below and to the left (the round 2 review added the four diagonals and moved the above and below places clear of the pin). Pins and clusters never give way.</figcaption>
+</figure>
+
+<div style="display: flex; flex-direction: column; gap: 20px">
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="box-sizing: border-box; padding: 24px 52px; border-radius: 28px; background: #E9EBF2">
+<div style="display: flex; align-items: center; gap: 10px; height: 28px; margin-bottom: 14px">
+<span style="height: 28px; padding: 0 12px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 13px; line-height: 28px; font-weight: 800">Zoom 15.5</span>
+<span style="font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69">The Rue de Damas trio</span>
+</div>
+<img src="asset:s2-damas" alt="Close map of Rue de Damas (Damascus Road) with three navy campus pins about 300 m apart, labelled CSM Medical Sciences, CSH Humanities and CIS Innovation and Sport; the CIS label sits to the left of its pin." style="display: block; width: 360px; height: 400px; border-radius: 16px">
+</div>
+<figcaption style="font-size: 14px; line-height: 21px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">Three pins, about 300 m apart.</b> From zoom 15 nothing is clustered. Up close all three labels fit. CIS has no room on its right, so its label moves to the left.</figcaption>
+</figure>
+
+<div style="box-sizing: border-box; padding: 22px 24px; border-radius: 24px; background: #FFFFFF; display: flex; flex-direction: column; gap: 12px; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69"><i-con name="label-outline" size="20" color="#007A74"></i-con>How campus pins and labels behave</span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="map-marker-outline" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">A pin for every active campus:</b> a navy teardrop, 30 × 40 dp, with a white school glyph and its tip on the campus point.</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="tag-outline" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">The label is the short name,</b> code in bold, on a white 24 dp pill: <b style="font-weight: 700; color: #232C69">CST</b> Mar Roukoz. It is a chip image in the phone's font (S0-46).</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="sort-variant" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">Pins always draw; labels give way.</b> A label tries the right of its pin, then the left, above, below and the four diagonals. If no place is free, it is not drawn.</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="numeric-3-circle-outline" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">Pins that would overlap form a cluster</b> (S0-47): one navy teardrop with the count, and the chip "3 campuses · CSM, CSH, CIS". Pins within 32 dp merge up to zoom 14. A tap zooms in until they stand apart.</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="cellphone" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">Labels yield to</b> pins, the app's header and card, the attribution, route markers and time chips.</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="map-marker-path" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">On a trip map</b> the trip's campus is drawn once, at the end of the route: "CST by 07:55".</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="shape-outline" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">The campus outline</b> is drawn only where the campus has a mapped boundary, never as a made-up circle.</span></span>
+</div>
+</div>
+</div>
+</section>
+
+<!-- 4. Marker set -->
+<section style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 30px; font-weight: 800; color: #232C69"><span style="width: 44px; height: 44px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><i-con name="map-marker-multiple-outline" size="24" color="#232C69"></i-con></span>Our markers: own shapes, told apart by shape and glyph, not only colour</h2>
+
+<div style="box-sizing: border-box; padding: 24px; border-radius: 24px; background: #FFFFFF; display: grid; grid-template-columns: 720px minmax(0, 1fr); gap: 32px; align-items: center; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<img src="asset:s2-markers" alt="The marker set at real size on a quiet patch of map: the driver's start, my pickup, stop 2, a ride request with the time 07:40, a campus pin with the label CST Mar Roukoz, and the live car pointing north and turned 45 degrees." style="display: block; width: 720px; height: 104px; object-fit: cover; object-position: 0px -120px; border-radius: 12px">
+<div aria-hidden="true" style="position: relative; width: 720px; height: 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: #46464F">
+<span style="position: absolute; left: 56px; transform: translateX(-50%); white-space: nowrap">Start</span>
+<span style="position: absolute; left: 124px; transform: translateX(-50%); white-space: nowrap">My pickup</span>
+<span style="position: absolute; left: 190px; transform: translateX(-50%); white-space: nowrap">Stop</span>
+<span style="position: absolute; left: 286px; transform: translateX(-50%); white-space: nowrap">Request</span>
+<span style="position: absolute; left: 440px; transform: translateX(-50%); white-space: nowrap">Campus</span>
+<span style="position: absolute; left: 580px; transform: translateX(-50%); white-space: nowrap">Live car, 0° and 45°</span>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69">At real size (1 dp = 1 px here), zoom 17</span>
+<span style="font-size: 14px; line-height: 21px">Every marker has a white ring or outline and a soft two-layer shadow, so its edge never depends on the colour under it.</span>
+<span style="font-size: 14px; line-height: 21px">Taps use a 48 × 48 dp box around each marker (size.pinHitArea), so the small drawing still has a full-size target.</span>
+<span style="font-size: 13px; line-height: 19px; color: #46464F">No circle-line-square motif, and no other company's marker look. The glyphs are Material Design Icons, as in the rest of the app.</span>
+</div>
+</div>
+
+<div style="box-sizing: border-box; padding: 8px 24px; border-radius: 24px; background: #FFFFFF; display: flex; flex-direction: column; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<div style="display: grid; grid-template-columns: 300px 230px 250px 210px minmax(0, 1fr); gap: 20px; padding: 12px 0; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.4px; color: #46464F">
+<span>MARKER, ZOOMED 2×</span><span>NAME IN 07 · MEANING</span><span>SIZE AND DRAWING</span><span>COLOUR TOKEN</span><span>WHEN IT APPEARS</span>
+</div>
+
+<div style="display: grid; grid-template-columns: 300px 230px 250px 210px minmax(0, 1fr); gap: 20px; align-items: center; padding: 14px 0; border-top: 1px solid #ECECF2; font-size: 14px; line-height: 20px">
+<img src="asset:s2-markers" alt="Driver's start marker, zoomed" style="display: block; width: 120px; height: 112px; object-fit: none; object-position: -52px -288px; background: #F4F3F0; border-radius: 12px">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 14px; line-height: 20px; font-weight: 700; color: #232C69">DepartureMarker</span><span>Where the driver starts</span></span>
+<span>Circle 22 dp, white 2.5 dp ring, white car glyph</span>
+<span style="display: flex; align-items: center; gap: 8px"><span style="width: 18px; height: 18px; flex-shrink: 0; border-radius: 999px; background: #232C69"></span><span>map.pinDriver<br><span style="color: #46464F">#232C69</span></span></span>
+<span>Trip maps: Search results, Trip detail, Find passengers. Also the driver's pin placer.</span>
+</div>
+
+<div style="display: grid; grid-template-columns: 300px 230px 250px 210px minmax(0, 1fr); gap: 20px; align-items: center; padding: 14px 0; border-top: 1px solid #ECECF2; font-size: 14px; line-height: 20px">
+<img src="asset:s2-markers" alt="My pickup marker, zoomed" style="display: block; width: 120px; height: 112px; object-fit: none; object-position: -188px -288px; background: #F4F3F0; border-radius: 12px">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 14px; line-height: 20px; font-weight: 700; color: #232C69">MyPickupMarker</span><span>My own pickup or drop-off point</span></span>
+<span>Teardrop 30 × 40 dp, tip on the point, white 2.5 dp outline, white person glyph. Chip "You ·&nbsp;07:41"</span>
+<span style="display: flex; align-items: center; gap: 8px"><span style="width: 18px; height: 18px; flex-shrink: 0; border-radius: 999px; background: #007A74"></span><span>map.pinMine<br><span style="color: #46464F">#007A74</span></span></span>
+<span>Every trip map where I ride, drawn last so it is on top. Also the passenger's pin placer.</span>
+</div>
+
+<div style="display: grid; grid-template-columns: 300px 230px 250px 210px minmax(0, 1fr); gap: 20px; align-items: center; padding: 14px 0; border-top: 1px solid #ECECF2; font-size: 14px; line-height: 20px">
+<img src="asset:s2-markers" alt="Numbered stop marker 2, zoomed" style="display: block; width: 120px; height: 112px; object-fit: none; object-position: -320px -288px; background: #F4F3F0; border-radius: 12px">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 14px; line-height: 20px; font-weight: 700; color: #232C69">StopMarker</span><span>Another rider's accepted stop</span></span>
+<span>White circle 22 dp, navy 2.5 dp ring, the stop number Bold 12 in the phone's font, drawn on the phone (S0-46). Chip "07:47"; once you are booked, "Maya&nbsp;K.&nbsp;·&nbsp;07:47"</span>
+<span style="display: flex; align-items: center; gap: 8px"><span style="width: 18px; height: 18px; flex-shrink: 0; box-sizing: border-box; border-radius: 999px; background: #FFFFFF; border: 3px solid #232C69"></span><span>map.chip, ring and number map.label<br><span style="color: #46464F">#FFFFFF / #232C69</span></span></span>
+<span>Trip maps, numbered in route order. Before you are booked: times only, no names.</span>
+</div>
+
+<div style="display: grid; grid-template-columns: 300px 230px 250px 210px minmax(0, 1fr); gap: 20px; align-items: center; padding: 14px 0; border-top: 1px solid #ECECF2; font-size: 14px; line-height: 20px">
+<img src="asset:s2-markers" alt="Ride request marker with its time chip 07:40, zoomed" style="display: block; width: 245px; height: 112px; object-fit: none; object-position: -455px -288px; background: #F4F3F0; border-radius: 12px">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 14px; line-height: 20px; font-weight: 700; color: #232C69">RequestPinMarker</span><span>A passenger asking to join, as the driver sees it</span></span>
+<span>Teardrop 30 × 40 dp, white person-and-clock glyph. Time chip "07:40" beside it, a chip image like the others</span>
+<span style="display: flex; align-items: center; gap: 8px"><span style="width: 18px; height: 18px; flex-shrink: 0; border-radius: 999px; background: #6B5B4C"></span><span>map.pinOther<br><span style="color: #46464F">#6B5B4C, taupe tone 40</span></span></span>
+<span>Find passengers (M28), for the driver. A tap opens the request.</span>
+</div>
+
+<div style="display: grid; grid-template-columns: 300px 230px 250px 210px minmax(0, 1fr); gap: 20px; align-items: center; padding: 14px 0; border-top: 1px solid #ECECF2; font-size: 14px; line-height: 20px">
+<img src="asset:s2-markers" alt="Campus marker with the label CST Mar Roukoz, zoomed" style="display: block; width: 300px; height: 112px; object-fit: none; object-position: -719px -288px; background: #F4F3F0; border-radius: 12px">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 14px; line-height: 20px; font-weight: 700; color: #232C69">CampusMarker</span><span>A USJ campus</span></span>
+<span>Navy teardrop 30 × 40 dp, white school glyph. Label "CST Mar Roukoz", a chip image that gives way; on a trip map, "CST by 07:55"</span>
+<span style="display: flex; align-items: center; gap: 8px"><span style="width: 18px; height: 18px; flex-shrink: 0; border-radius: 999px; background: #232C69"></span><span>map.pinCampus<br><span style="color: #46464F">#232C69, new in the round 2 review</span></span></span>
+<span>Home: every active campus, crowded ones clustered. Trip maps: the trip's campus.</span>
+</div>
+
+<div style="display: grid; grid-template-columns: 300px 230px 250px 210px minmax(0, 1fr); gap: 20px; align-items: center; padding: 14px 0; border-top: 1px solid #ECECF2; font-size: 14px; line-height: 20px">
+<img src="asset:s2-lebanon" alt="Campus cluster pin with the count 5 and its chip 5 campuses, zoomed" style="display: block; width: 300px; height: 112px; object-fit: none; object-position: -173px -886px; background: #F4F3F0; border-radius: 12px">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 14px; line-height: 20px; font-weight: 700; color: #232C69">cousj-campus-cluster</span><span>Campuses whose pins would overlap (S0-47)</span></span>
+<span>The campus teardrop with a white count, Bold 15 in the phone's font, in place of the glyph. Chip "3 campuses · CSM, CSH, CIS", the codes in display order; above three campuses, the count only: "5 campuses"; ten or more: "9+"</span>
+<span style="display: flex; align-items: center; gap: 8px"><span style="width: 18px; height: 18px; flex-shrink: 0; border-radius: 999px; background: #232C69"></span><span>map.pinCampus, count #FFFFFF<br><span style="color: #46464F">12.84:1, a contrast pair</span></span></span>
+<span>Home, where pins within 32 dp would overlap, up to zoom 14. A tap zooms to where it splits.</span>
+</div>
+
+<div style="display: grid; grid-template-columns: 300px 230px 250px 210px minmax(0, 1fr); gap: 20px; align-items: center; padding: 14px 0; border-top: 1px solid #ECECF2; font-size: 14px; line-height: 20px">
+<img src="asset:s2-markers" alt="The live car, zoomed, pointing north and turned 45 degrees" style="display: block; width: 220px; height: 112px; object-fit: none; object-position: -1050px -288px; background: #F4F3F0; border-radius: 12px">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 14px; line-height: 20px; font-weight: 700; color: #232C69">DriverLiveMarker</span><span>The driver on the way, live (core since S0-58)</span></span>
+<span>Top-down car 28 × 40 dp, turned to the road. Navy body, 1.5 dp white outline, white roof, light glass windows</span>
+<span style="display: flex; align-items: center; gap: 8px"><span style="width: 14px; height: 20px; flex-shrink: 0; margin: 0 2px; border-radius: 5px; background: #232C69; display: flex; align-items: center; justify-content: center"><span style="width: 8px; height: 7px; border-radius: 2px; background: #FFFFFF"></span></span><span>map.liveCarBody, map.liveCarRoof, map.liveCarGlass<br><span style="color: #46464F">#232C69 / #FFFFFF / #DDE3F3</span></span></span>
+<span>Trip day (M36), from Start trip until the trip ends. Grey (map.stale) after 60 s without one.</span>
+</div>
+
+<div style="display: grid; grid-template-columns: 300px 230px 250px 210px minmax(0, 1fr); gap: 20px; align-items: center; padding: 14px 0; border-top: 1px solid #ECECF2; font-size: 14px; line-height: 20px">
+<img src="asset:s2-z12" alt="The time chip You, about 07:41, beside the teal pickup pin, zoomed" style="display: block; width: 300px; height: 112px; object-fit: none; object-position: -372px -256px; background: #F4F3F0; border-radius: 12px">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 14px; line-height: 20px; font-weight: 700; color: #232C69">cousj-chips</span><span>The time (and, once booked, the short name) beside a marker</span></span>
+<span>An image in the phone's font (S0-46): white pill 24 dp, navy text 12, the time Bold 13, soft shadow. Its side is chosen on the phone: right, left, the diagonals, above, below</span>
+<span style="display: flex; align-items: center; gap: 8px"><span style="width: 18px; height: 18px; flex-shrink: 0; box-sizing: border-box; border-radius: 999px; background: #FFFFFF; border: 1px solid #C7C7D1"></span><span>map.chip, map.label<br><span style="color: #46464F">#FFFFFF / #232C69</span></span></span>
+<span>Beside pins and stops on trip maps. Never a Verified check, and no names before you are booked.</span>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 16px 0 14px; border-top: 1px solid #ECECF2; font-size: 13px; line-height: 19px; color: #46464F">
+<span><b style="font-weight: 600; color: #1B1B21">Not on this sheet: other drivers.</b> On Search results, a hollow circle 20 dp: white face, grey ring and car glyph (map.routeAlt #8A8F99), on a grey route, so it differs from the filled navy start by more than hue.</span>
+<span><b style="font-weight: 600; color: #1B1B21">Not on this sheet: my stop among numbered stops.</b> A white circle 24 dp with a 3 dp teal ring and a teal number, the same node as the stop list.</span>
+<span><b style="font-weight: 600; color: #1B1B21">Not on this sheet: my position.</b> MapLibre's puck in map.myLocation #0B57D0, only if location permission was already given.</span>
+</div>
+</div>
+</section>
+
+<!-- 5. Live car -->
+<section style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 30px; font-weight: 800; color: #232C69"><span style="width: 44px; height: 44px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><i-con name="car-outline" size="24" color="#232C69"></i-con></span>The live car turns with the road (S0-43)</h2>
+<div style="display: grid; grid-template-columns: 408px 348px minmax(0, 1fr); gap: 24px; align-items: start">
+
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="box-sizing: border-box; padding: 24px; border-radius: 28px; background: #E9EBF2">
+<div style="display: flex; align-items: center; gap: 10px; height: 28px; margin-bottom: 14px">
+<span style="height: 28px; padding: 0 12px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 13px; line-height: 28px; font-weight: 800">Zoom 16</span>
+<span style="font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69">Karim Haddad, 170 m before you</span>
+</div>
+<img src="asset:s2-live" alt="Trip-day map at zoom 16: the navy top-down car on the route, heading south-west towards your teal pickup pin at Jal el Dib, with the chip Karim H., 3 min; the part of the route already driven, behind the car, is grey." style="display: block; width: 360px; height: 400px; border-radius: 16px">
+</div>
+<figcaption style="font-size: 14px; line-height: 21px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">Trip day, the passenger's view (M36).</b> The car points along the route towards your pickup, here at 207°. The part already driven is grey (map.routePassed) on the same white casing; no trail of past positions is drawn.</figcaption>
+</figure>
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 10px">
+<div style="box-sizing: border-box; padding: 12px; border-radius: 24px; background: #E9EBF2">
+<img src="asset:s2-live" alt="The live car zoomed 2 times, turned to 207 degrees on the route, with its chip" style="display: block; width: 324px; height: 240px; object-fit: none; object-position: -176px -150px; background: #F4F3F0; border-radius: 14px">
+</div>
+<figcaption style="font-size: 14px; line-height: 21px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">Zoomed 2×.</b> The nose follows the road. Navy and white keep it clear on white streets and on the navy route.</figcaption>
+</figure>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 10px">
+<div style="box-sizing: border-box; padding: 12px; border-radius: 24px; background: #E9EBF2">
+<img src="asset:s2-markers" alt="The live car zoomed 2 times at 0 degrees (north) and at 45 degrees" style="display: block; width: 324px; height: 112px; object-fit: none; object-position: -1036px -288px; background: #F4F3F0; border-radius: 14px">
+</div>
+<figcaption style="font-size: 14px; line-height: 21px; color: #46464F"><b style="font-weight: 600; color: #1B1B21">0° and 45°.</b> At 0° the nose points north.</figcaption>
+</figure>
+</div>
+
+<div style="box-sizing: border-box; padding: 22px 24px; border-radius: 24px; background: #FFFFFF; display: flex; flex-direction: column; gap: 12px; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69"><i-con name="rotate-right" size="20" color="#007A74"></i-con>The rotation rule</span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="navigation-variant-outline" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">It points along the route.</b> The car's angle is the route's direction where the car is. In this render it is taken over 12 m either side: 207.4°.</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="compass-outline" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">It is fixed to the map, not the screen.</b> When the map is turned, the car keeps pointing along its street.</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="target" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">28 × 40 dp, the pins' height,</b> so car and pins read at one scale. The 48 dp tap target does not turn.</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="layers-outline" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">Top of our layers.</b> Pins and chips never cover it. Only my own position puck is drawn above it.</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="pencil-outline" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">Drawn by us, navy and white.</b> A taxi-like look (S0-33), with no other company's car art.</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="map-marker-path" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">Behind it, the route turns grey</b> (map.routePassed #80808C): the route is split at the car, on one white casing.</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="information-outline" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">After 60 s with no position</b> the body turns grey (map.stale) and its chip says "Last position 2 min ago".</span></span>
+</div>
+</div>
+</section>
+
+<!-- 6. Layer order and label rules -->
+<section style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 30px; font-weight: 800; color: #232C69"><span style="width: 44px; height: 44px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><i-con name="layers-triple-outline" size="24" color="#232C69"></i-con></span>Layer order and label rules</h2>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start">
+
+<div style="box-sizing: border-box; padding: 22px 24px 18px; border-radius: 24px; background: #FFFFFF; display: flex; flex-direction: column; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<span style="display: flex; align-items: center; gap: 8px; padding-bottom: 12px; font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69"><i-con name="arrow-down" size="20" color="#007A74"></i-con>Our layers, top to bottom (07 §6.4)</span>
+
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid #ECECF2"><span style="width: 24px; height: 24px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">1</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 20px; font-weight: 600; color: #232C69">UserLocation</span><span style="font-size: 13px; line-height: 19px; color: #46464F">My position puck, only if permission was already given</span></span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid #ECECF2"><span style="width: 24px; height: 24px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">2</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 20px; font-weight: 600; color: #232C69">cousj-driver-live</span><span style="font-size: 13px; line-height: 19px; color: #46464F">The live car</span></span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid #ECECF2"><span style="width: 24px; height: 24px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">3</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 20px; font-weight: 600; color: #232C69">cousj-chips</span><span style="font-size: 13px; line-height: 19px; color: #46464F">Time chips: images in the phone's font, always drawn (S0-46)</span></span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid #ECECF2"><span style="width: 24px; height: 24px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">4</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 20px; font-weight: 600; color: #232C69"><span style="white-space: nowrap">cousj-my-pickup-pin ·</span> <span style="white-space: nowrap">cousj-departure-pin ·</span> <span style="white-space: nowrap">cousj-stops ·</span> <span style="white-space: nowrap">cousj-request-pins</span></span><span style="font-size: 13px; line-height: 19px; color: #46464F">Our pins, listed top first: my pickup is always on top</span></span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid #ECECF2"><span style="width: 24px; height: 24px; box-sizing: border-box; border-radius: 999px; border: 2px dashed #8A8F99; color: #46464F; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">5</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="display: flex; align-items: center; gap: 8px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 20px; font-weight: 600; color: #232C69">cousj-chrome-avoid</span><span style="height: 20px; padding: 0 8px; border-radius: 999px; background: #F2F2F6; font-size: 11px; line-height: 20px; font-weight: 600; color: #46464F">invisible</span></span><span style="font-size: 13px; line-height: 19px; color: #46464F">Drops base labels under the app's chrome: status band, back button, map controls, attribution plate</span></span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid #ECECF2"><span style="width: 24px; height: 24px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">6</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 20px; font-weight: 600; color: #232C69"><span style="white-space: nowrap">cousj-campus-block (invisible) ·</span> <span style="white-space: nowrap">cousj-campus-cluster ·</span> <span style="white-space: nowrap">cousj-campus-pins ·</span> <span style="white-space: nowrap">cousj-campus-labels</span></span><span style="font-size: 13px; line-height: 19px; color: #46464F">Campus pins and cluster pins always draw; their label chips give way to everything above. Crowded pins cluster (S0-47)</span></span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid #ECECF2"><span style="width: 24px; height: 24px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">7</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 20px; font-weight: 600; color: #232C69">cousj-detour-preview</span><span style="font-size: 13px; line-height: 19px; color: #46464F">The dashed teal route while a request is being weighed</span></span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid #ECECF2"><span style="width: 24px; height: 24px; box-sizing: border-box; border-radius: 999px; border: 2px dashed #8A8F99; color: #46464F; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">8</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="display: flex; align-items: center; gap: 8px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 20px; font-weight: 600; color: #232C69">cousj-route-barrier</span><span style="height: 20px; padding: 0 8px; border-radius: 999px; background: #F2F2F6; font-size: 11px; line-height: 20px; font-weight: 600; color: #46464F">invisible</span></span><span style="font-size: 13px; line-height: 19px; color: #46464F">Drops the base labels the route would cross</span></span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid #ECECF2"><span style="width: 24px; height: 24px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">9</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 20px; font-weight: 600; color: #232C69">cousj-route · cousj-route-passed · cousj-route-casing</span><span style="font-size: 13px; line-height: 19px; color: #46464F">The trip's route, navy on its white casing; the driven part grey</span></span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid #ECECF2"><span style="width: 24px; height: 24px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">10</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 20px; font-weight: 600; color: #232C69">cousj-route-alt · cousj-route-alt-casing</span><span style="font-size: 13px; line-height: 19px; color: #46464F">Other drivers' routes, grey, on Search results</span></span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid #ECECF2"><span style="width: 24px; height: 24px; border-radius: 999px; background: #232C69; color: #FFFFFF; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center">11</span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 20px; font-weight: 600; color: #232C69">cousj-campus-line · cousj-campus-fill</span><span style="font-size: 13px; line-height: 19px; color: #46464F">The campus outline, where a boundary is mapped</span></span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 4px; padding: 12px; border-radius: 14px; background: #F4F3F0"><i-con name="map-outline" size="22" color="#46464F"></i-con><span style="font-size: 13px; line-height: 19px; color: #1B1B21"><b style="font-weight: 600">The base map, style D:</b> its labels, landmarks, roads, buildings, water and land</span></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div style="box-sizing: border-box; padding: 22px 24px; border-radius: 24px; background: #FFFFFF; display: flex; flex-direction: column; gap: 14px; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69"><i-con name="label-outline" size="20" color="#007A74"></i-con>Label rules</span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="map-marker-outline" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">Base labels never sit under our pins or chips.</b> Each of our markers and time chips is a symbol layer that always draws (icon-allow-overlap: true) but still claims its space (icon-ignore-placement: false). A street or landmark name that would sit under one is dropped, never half-hidden. Time, request and live chips always draw and claim their space; campus name and cluster chips are their label's image and give way to every layer of ours above them.</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="ray-start-end" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">The route never strikes through a name.</b> Invisible markers every 5 dp along it drop the labels it would cross.</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="copyright" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">The attribution is always visible.</b> It sits 8 dp above the bottom sheet, in 12/16 text (Roboto in these Android frames) on its white plate, 8 dp in from the edge, and moves with the sheet at peek, half and full height. A sheet, the pinned action bar or the "Where to?" card never covers it, and it never collapses to an (i) button. Base labels under its plate are dropped.</span></span>
+<span style="display: flex; gap: 10px; font-size: 14px; line-height: 21px"><i-con name="contrast-circle" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">Every base label passes 4.5:1 on every single fill it can sit on</b> (S0-45, tokens v1.6). Street names #525761 (6.54:1 on land, 4.52 on water), landmark names #61656D (5.27, 4.56 on the lowest single fill), bus stops #52677E (5.26, 4.55), water names #3D5975 (4.53 on water, 6.56 on land), the white halo not counted. Three rare spots stay as measured, recorded exceptions (S0-48): a landmark or bus-stop name over water 3.64 / 3.63, woods drawn over a park 4.45 / 4.44, and the base map's airport label on woods 4.48 (3.58 on water); all read above 5:1 against their white halo. Landmark icons stay at 55 %. One style for every contrast setting: D-contrast is retired.</span></span>
+<p style="margin: 0; display: flex; gap: 8px; align-items: flex-start; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; background: #F2FCFA; border: 1px solid #C4F1EC; font-size: 13px; line-height: 19px; color: #1B1B21"><i-con name="check-circle-outline" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">Settled Fri 2 Oct 2026 (S0-45; OQ-UI-8, OQ-UI-22):</b> the student chose "darken, pass everywhere" over faded landmarks, so no base label needs the "part of a picture" exemption on any fill. The tokens check, contrast-check.mjs, ran on v1.6: "OK: 95 pairs (0 base-map exempt)", exit 0. Each label has a pair on land and on its worst fill: landmarks and bus stops on buildings (4.66, 4.64), street names on water (4.52); the see-through fills are measured blended over land, wood the lowest single fill (4.56, 07 §3.2.5). OQ-UI-22 took one step darker: #61656D, #52677E, #525761.</span></p>
+</div>
+</div>
+
+<div style="grid-column: 1 / -1; box-sizing: border-box; padding: 22px 24px; border-radius: 24px; background: #FFFFFF; display: flex; flex-direction: column; gap: 14px; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69"><i-con name="format-letter-case" size="20" color="#007A74"></i-con>Map text: two fonts, settled (S0-46)</span>
+<div style="display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.4px; color: #46464F">OUR CHIPS · IMAGES DRAWN ON THE PHONE, IN ITS OWN FONT</span>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.4px; color: #46464F">ANDROID · ROBOTO</span>
+<span style="display: flex; flex-direction: column; align-items: flex-start; gap: 10px; box-sizing: border-box; padding: 14px 16px; border-radius: 14px; background: #F4F3F0; font-family: Roboto, sans-serif; font-variant-numeric: tabular-nums">
+<span style="display: flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; background: #FFFFFF; box-shadow: 0px 0.75px 1.5px 0px rgba(16,20,40,0.26), 0px 2px 6px 0px rgba(16,20,40,0.16); font-size: 12px; line-height: 16px; font-weight: 500; color: #232C69; white-space: nowrap">You ·&nbsp;<span style="font-size: 13px; font-weight: 700">07:41</span></span>
+<span style="display: flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; background: #FFFFFF; box-shadow: 0px 0.75px 1.5px 0px rgba(16,20,40,0.26), 0px 2px 6px 0px rgba(16,20,40,0.16); font-size: 12px; line-height: 16px; font-weight: 500; color: #232C69; white-space: nowrap">Karim H. ·&nbsp;<span style="font-size: 13px; font-weight: 700">3 min</span></span>
+<span style="display: flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; background: #FFFFFF; box-shadow: 0px 0.75px 1.5px 0px rgba(16,20,40,0.26), 0px 2px 6px 0px rgba(16,20,40,0.16); font-size: 12px; line-height: 16px; font-weight: 500; color: #232C69; white-space: nowrap"><span style="font-size: 13px; font-weight: 700">CSM</span>&nbsp;Medical Sciences</span>
+<span style="display: flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; background: #FFFFFF; box-shadow: 0px 0.75px 1.5px 0px rgba(16,20,40,0.26), 0px 2px 6px 0px rgba(16,20,40,0.16); font-size: 12px; line-height: 16px; font-weight: 500; color: #232C69; white-space: nowrap"><span style="font-size: 13px; font-weight: 700">3 campuses</span>&nbsp;· CSM, CSH, CIS</span>
+</span>
+<span style="font-size: 12px; line-height: 16px; color: #46464F">Text: Roboto Medium 500 12, the chip role (Label Medium, no tracking). Bold runs (the time, the campus code, "3 campuses"): Roboto Bold 700 13</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.4px; color: #46464F">IPHONE · SF PRO</span>
+<span style="display: flex; flex-direction: column; align-items: flex-start; gap: 10px; box-sizing: border-box; padding: 14px 16px; border-radius: 14px; background: #F4F3F0; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', Inter, sans-serif; font-variant-numeric: tabular-nums">
+<span style="display: flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; background: #FFFFFF; box-shadow: 0px 0.75px 1.5px 0px rgba(16,20,40,0.26), 0px 2px 6px 0px rgba(16,20,40,0.16); font-size: 12px; line-height: 16px; font-weight: 600; color: #232C69; white-space: nowrap">You ·&nbsp;<span style="font-size: 13px; font-weight: 700">07:41</span></span>
+<span style="display: flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; background: #FFFFFF; box-shadow: 0px 0.75px 1.5px 0px rgba(16,20,40,0.26), 0px 2px 6px 0px rgba(16,20,40,0.16); font-size: 12px; line-height: 16px; font-weight: 600; color: #232C69; white-space: nowrap">Karim H. ·&nbsp;<span style="font-size: 13px; font-weight: 700">3 min</span></span>
+<span style="display: flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; background: #FFFFFF; box-shadow: 0px 0.75px 1.5px 0px rgba(16,20,40,0.26), 0px 2px 6px 0px rgba(16,20,40,0.16); font-size: 12px; line-height: 16px; font-weight: 600; color: #232C69; white-space: nowrap"><span style="font-size: 13px; font-weight: 700">CSM</span>&nbsp;Medical Sciences</span>
+<span style="display: flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; background: #FFFFFF; box-shadow: 0px 0.75px 1.5px 0px rgba(16,20,40,0.26), 0px 2px 6px 0px rgba(16,20,40,0.16); font-size: 12px; line-height: 16px; font-weight: 600; color: #232C69; white-space: nowrap"><span style="font-size: 13px; font-weight: 700">3 campuses</span>&nbsp;· CSM, CSH, CIS</span>
+</span>
+<span style="font-size: 12px; line-height: 16px; color: #46464F">Text: SF Pro Semibold 600 12, the chip role (Caption 1 emphasized). Bold runs: SF Pro Bold 700 13. Drawn in SF Pro (S0-44)</span>
+</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.4px; color: #46464F">THE BASE MAP'S OWN LABELS · NOTO SANS, FROM THE GLYPH SERVER</span>
+<span style="display: flex; align-items: center; gap: 22px; height: 52px; box-sizing: border-box; padding: 0 16px; border-radius: 14px; background: #F4F3F0; font-family: 'Noto Sans', sans-serif; white-space: nowrap"><span style="font-size: 14px; color: #333333">Jal El Dib</span><span style="font-size: 13px; color: #525761">Street 50</span><span style="font-size: 11px; font-style: italic; color: #61656D">Corm House</span><span style="font-size: 11px; font-style: italic; color: #52677E">B3-A3</span></span>
+<span style="font-size: 13px; line-height: 19px; color: #46464F">MapLibre text in Noto Sans Regular, Italic and Bold, the tiles' own font, with a white halo. Never the UI font.</span>
+</div>
+</div>
+<span style="font-size: 13px; line-height: 19px; color: #46464F">A small native module draws each chip: one image per distinct text, at the phone's pixel ratio and with its Bold Text setting, drawn again when the text, the text size, the density or Bold Text changes; the campus and cluster chips are drawn before the map asks for them. Time, request and live chips always draw and claim their space; campus name and cluster chips are their label's image and give way to every layer of ours above them (07 §6.4, "Chip images"). The stop number and the cluster count are drawn the same way. This board's renders are Android frames: map-lab draws every chip and marker number in Roboto 500 / 700, and the attribution in Roboto 400. There is no iOS render yet; one would use SF Pro only where it is installed (S0-44).</span>
+<p style="margin: 0; display: flex; gap: 8px; align-items: flex-start; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; background: #F2FCFA; border: 1px solid #C4F1EC; font-size: 13px; line-height: 19px; color: #1B1B21"><i-con name="check-circle-outline" size="18" color="#007A74"></i-con><span><b style="font-weight: 600">Settled Fri 2 Oct 2026 (S0-46; OQ-UI-21):</b> our chips are images in the phone's font, chosen over Noto Sans chips. Until then they were Noto Sans map text, as the base labels still are.</span></p>
+</div>
+</div>
+</section>
+
+<!-- 7. Not like -->
+<section style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 30px; font-weight: 800; color: #232C69"><span style="width: 44px; height: 44px; border-radius: 14px; background: #FFFFFF; box-shadow: 0px 1px 2px rgba(17,26,85,0.14), 0px 2px 6px rgba(17,26,85,0.08); display: flex; align-items: center; justify-content: center"><i-con name="lightbulb-outline" size="24" color="#232C69"></i-con></span>Learnt from Google Maps and Uber, not copied from them</h2>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+<div style="box-sizing: border-box; padding: 22px 24px; border-radius: 24px; background: #FFFFFF; display: flex; flex-direction: column; gap: 12px; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 22px; font-weight: 800; color: #007A74"><i-con name="check-circle-outline" size="20" color="#007A74"></i-con>Patterns we learnt</span>
+<span style="font-size: 14px; line-height: 21px"><b style="font-weight: 600">A legible base:</b> white streets, pale arterials, blue water, soft green parks, quiet landmarks whose names still read.</span>
+<span style="font-size: 14px; line-height: 21px"><b style="font-weight: 600">A thick route on a white casing,</b> with pins whose tip sits on the point and time chips beside them.</span>
+<span style="font-size: 14px; line-height: 21px"><b style="font-weight: 600">A taxi-like trip day:</b> a top-down car that turns with the road, with the minutes until it arrives.</span>
+</div>
+<div style="box-sizing: border-box; padding: 22px 24px; border-radius: 24px; background: #FFFFFF; display: flex; flex-direction: column; gap: 12px; box-shadow: 0px 2px 8px 0px rgba(17,26,85,0.06)">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 22px; font-weight: 800; color: #232C69"><i-con name="cancel" size="20" color="#46464F"></i-con>Trade dress we do not copy</span>
+<span style="font-size: 14px; line-height: 21px"><b style="font-weight: 600">Our route is navy,</b> not Google's blue (S0-42). Our pins are our own shapes and glyphs, in navy, teal and taupe, not a red map pin.</span>
+<span style="font-size: 14px; line-height: 21px"><b style="font-weight: 600">Our car is drawn by us</b> (S0-43). No Uber or Google car or pin artwork, icons, names or map styles.</span>
+<span style="font-size: 14px; line-height: 21px"><b style="font-weight: 600">The base map is OpenStreetMap data</b> served by OpenFreeMap, with its credits on screen. No Google or Uber map tiles.</span>
+</div>
+</div>
+</section>
+
+</div>
+</x-dc>
+</body>
+</html>

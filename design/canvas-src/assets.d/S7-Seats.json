@@ -1,0 +1,13 @@
+{
+  "$description": "S7-Seats: the driver's route before any passenger (tools/map-lab routes=direct, OSRM Zouk Mosbeh -> CST Mar Roukoz, Tue 13 Oct 2026): s7-review-full (360 x 800 overview above a sheet, start and campus markers) and s7-review-card (328 x 168, the review's small map).",
+  "assets": {
+    "s7-review-full": {
+      "id": "2c1825b5f4d36a4561bf9ee4dd666b05",
+      "file": "design/drafts/maps/s7-review-full.png"
+    },
+    "s7-review-card": {
+      "id": "9b538ba626a4557b7a409a7862d6726d",
+      "file": "design/drafts/maps/s7-review-card.png"
+    }
+  }
+}

@@ -1,0 +1,290 @@
+{
+  "generated": "2026-10-02",
+  "note": "Research output for decision S0-30. Twin of campuses.md (same fields, same order). Ref points are NOT gates. Map data (c) OpenStreetMap contributors, ODbL.",
+  "user_agent": "CoUSJ-design-prototype/0.1 (student competition)",
+  "campuses": [
+    {
+      "code": "CSM",
+      "name_en": "Medical Sciences Campus",
+      "name_fr": "Campus des sciences médicales",
+      "short_name": "CSM Medical Sciences",
+      "city": "Beirut, Achrafieh (Nasra), Rue de Damas",
+      "address": "Rue de Damas, B.P. 11-5076 - Riad El Solh, Beyrouth 1107 2180",
+      "lat": 33.8826257,
+      "lon": 35.5120021,
+      "location_kind": "osm_named_point",
+      "location_note": "OSM point named 'USJ - Campus des sciences médicales' (node 6892863285); a labelled point, not a gate",
+      "faculties_hosted": "FM, ESF, ISSP, IPHY, FP, ETLAM, FMD, FSI",
+      "source_urls": [
+        "https://usj.edu.lb/fr/universite/campus",
+        "https://usj.edu.lb/en/universite/campus",
+        "https://www.usj.edu.lb/catalogues/25-26/fr/1/Partie%201-21.03-CSM.pdf",
+        "https://www.openstreetmap.org/node/6892863285",
+        "https://www.google.com/maps/d/viewer?mid=1y7PR6p5pwJP-uuInoXapj6fl8SjRM1JY"
+      ],
+      "confidence": "high",
+      "gate": {
+        "mapped": false,
+        "note": "Untagged entrance=yes node 357912221 (33.8818832, 35.5119651) on Rue de Damas; not confirmed as the USJ drop-off"
+      },
+      "usj_live_map_point": {
+        "distance_m": 47
+      },
+      "aliases": [],
+      "active_default": true
+    },
+    {
+      "code": "CFDSS",
+      "name_en": "François Debbané Social Sciences Campus",
+      "name_fr": "Campus François Debbané des sciences sociales",
+      "short_name": "CFDSS Huvelin",
+      "city": "Beirut, Mar Mikhael / Yesouiyeh, Rue Huvelin",
+      "address": "Rue Huvelin, B.P. 17-5208 - Mar Mikhaël, Beyrouth 1104 2020",
+      "lat": 33.890227,
+      "lon": 35.508482,
+      "location_kind": "usj_live_map_pin",
+      "location_note": "USJ Live-map pin on Rue Huvelin; campus not in OSM (way 478809769 is the Jesuit quarter, not CFDSS)",
+      "faculties_hosted": "FDSP, ISP, FGM (USJ Business School), IGE, ISEB, ESMOD, CPM",
+      "source_urls": [
+        "https://usj.edu.lb/fr/universite/campus",
+        "https://usj.edu.lb/en/universite/campus",
+        "https://www.usj.edu.lb/catalogues/25-26/fr/1/Partie%201-21.04-CFDSS.pdf",
+        "https://www.google.com/maps/d/viewer?mid=1y7PR6p5pwJP-uuInoXapj6fl8SjRM1JY"
+      ],
+      "confidence": "medium",
+      "gate": {
+        "mapped": false,
+        "note": "No outline, no entrance in OSM"
+      },
+      "usj_live_map_point": {
+        "distance_m": 0
+      },
+      "aliases": [
+        "CSS"
+      ],
+      "active_default": true
+    },
+    {
+      "code": "CST",
+      "name_en": "Science and Technology Campus",
+      "name_fr": "Campus des sciences et technologies",
+      "short_name": "CST Mar Roukoz",
+      "city": "Mar Roukoz, Dekwaneh / Mkalles (Metn)",
+      "address": "Mar Roukos - Dekwané, B.P. 11-0514 - Riad El Solh, Beyrouth 1107 2050",
+      "lat": 33.8653638,
+      "lon": 35.5635492,
+      "location_kind": "osm_campus_outline_centroid",
+      "location_note": "Nominatim centroid of OSM outline way 286252334 ('Université Saint-Joseph')",
+      "faculties_hosted": "FIA, ESIB, INCI, ESAR, FS",
+      "source_urls": [
+        "https://usj.edu.lb/fr/universite/campus",
+        "https://usj.edu.lb/en/universite/campus",
+        "https://www.usj.edu.lb/catalogues/25-26/fr/1/Partie%201-21.05-CST.pdf",
+        "https://www.openstreetmap.org/way/286252334",
+        "https://www.google.com/maps/d/viewer?mid=1y7PR6p5pwJP-uuInoXapj6fl8SjRM1JY"
+      ],
+      "confidence": "high",
+      "gate": {
+        "mapped": false,
+        "note": "Outline has no gate or entrance node; node 3258246242 'Faculté des Sciences USJ' is a building label"
+      },
+      "usj_live_map_point": {
+        "distance_m": 41
+      },
+      "aliases": [],
+      "active_default": true
+    },
+    {
+      "code": "CSH",
+      "name_en": "Humanities Campus",
+      "name_fr": "Campus des sciences humaines",
+      "short_name": "CSH Humanities",
+      "city": "Beirut, Ras El Nabaa, Rue de Damas (Rue du Père Chanteur side)",
+      "address": "Rue de Damas, B.P. 17-5208 - Mar Mikhaël, Beyrouth 1104 2020",
+      "lat": 33.8809995,
+      "lon": 35.5116344,
+      "location_kind": "osm_campus_outline_centroid",
+      "location_note": "Nominatim centroid of OSM outline way 1222228733 ('USJ Campus des Sciences Humaines')",
+      "faculties_hosted": "FLSH, ILO, IESAV, ESTS, FdLT, ETIB, FSEDU, ILE, FSR, ISSR, IEIC, doctoral school SHS; also CINIA, Institut Confucius, Centre des langues vivantes",
+      "source_urls": [
+        "https://usj.edu.lb/fr/universite/campus",
+        "https://usj.edu.lb/en/universite/campus",
+        "https://www.usj.edu.lb/catalogues/25-26/fr/1/Partie%201-21.02-CSH.pdf",
+        "https://www.openstreetmap.org/way/1222228733",
+        "https://www.google.com/maps/d/viewer?mid=1y7PR6p5pwJP-uuInoXapj6fl8SjRM1JY"
+      ],
+      "confidence": "high",
+      "gate": {
+        "mapped": false,
+        "note": "Outline only"
+      },
+      "usj_live_map_point": {
+        "distance_m": 5
+      },
+      "aliases": [],
+      "active_default": true
+    },
+    {
+      "code": "CIS",
+      "name_en": "Innovation and Sports Campus",
+      "name_fr": "Campus de l'innovation et du sport",
+      "short_name": "CIS Innovation & Sport",
+      "city": "Beirut, Adliyeh (Hôtel-Dieu), Rue de Damas (Rue Charles Corm side)",
+      "address": "Rue de Damas, B.P. 17-5208 Mar Mikhaël, Beyrouth 1104 2020",
+      "lat": 33.8801981,
+      "lon": 35.5144745,
+      "location_kind": "osm_campus_outline_centroid",
+      "location_note": "Nominatim centroid of OSM way 655199183, which OSM mis-names 'USJ - Campus des sciences et technologies'; its place matches CIS",
+      "faculties_hosted": "FSE; FM institutes ISO, IPM, IET; Pôle technologie santé labs; USJ sports centre",
+      "source_urls": [
+        "https://usj.edu.lb/fr/universite/campus",
+        "https://usj.edu.lb/en/universite/campus",
+        "https://www.usj.edu.lb/catalogues/25-26/fr/1/Partie%201-21.01-CIS.pdf",
+        "https://www.openstreetmap.org/way/655199183",
+        "https://www.google.com/maps/d/viewer?mid=1y7PR6p5pwJP-uuInoXapj6fl8SjRM1JY"
+      ],
+      "confidence": "medium",
+      "gate": {
+        "mapped": false,
+        "note": "Outline only (mis-named)"
+      },
+      "usj_live_map_point": {
+        "distance_m": 37
+      },
+      "aliases": [],
+      "active_default": true
+    },
+    {
+      "code": "CLN",
+      "name_en": "North Lebanon Campus",
+      "name_fr": "Campus du Liban Nord",
+      "short_name": "CLN Ras Maska",
+      "city": "Ras Maska (Ras Masqa), Koura, near Tripoli",
+      "address": "Ras Maska - Koura - B.P. 44, Tripoli",
+      "lat": 34.401024,
+      "lon": 35.830723,
+      "location_kind": "usj_live_map_pin",
+      "location_note": "USJ Live-map pin; campus not in OSM",
+      "faculties_hosted": "ESIB (preparatory cycle), FS (Data Science, SVT-biochimie), FLSH (psychology doctorate), ILO (master, doctorate), ILE (licence, teaching diploma)",
+      "source_urls": [
+        "https://usj.edu.lb/fr/universite/campus",
+        "https://usj.edu.lb/en/universite/campus",
+        "https://www.usj.edu.lb/catalogues/25-26/fr/1/Partie%201-21.06-CLN.pdf",
+        "https://www.google.com/maps/d/viewer?mid=1y7PR6p5pwJP-uuInoXapj6fl8SjRM1JY"
+      ],
+      "confidence": "medium",
+      "gate": {
+        "mapped": false,
+        "note": "Campus not in OSM"
+      },
+      "usj_live_map_point": {
+        "distance_m": 0
+      },
+      "aliases": [],
+      "active_default": true
+    },
+    {
+      "code": "CLS",
+      "name_en": "South Lebanon Campus - Rev. Fr. André Masse, SJ",
+      "name_fr": "Campus du Liban Sud - R.P. André Masse s.j.",
+      "short_name": "CLS Bramieh, Saida",
+      "city": "Bramieh / Hlaliyeh (Tell el-Baida), Saida",
+      "address": "Bramieh - B.P. 42, Saïda",
+      "lat": 33.5707822,
+      "lon": 35.3965499,
+      "location_kind": "osm_campus_outline_centroid",
+      "location_note": "Nominatim centroid of OSM outline way 1444813408",
+      "faculties_hosted": "ESIB (preparatory cycle), FS (Data Science, SVT-biochimie), FGM South Lebanon branch, FSEDU (teaching diploma), ILE (Bachelor in Education)",
+      "source_urls": [
+        "https://usj.edu.lb/fr/universite/campus",
+        "https://usj.edu.lb/en/universite/campus",
+        "https://www.usj.edu.lb/catalogues/25-26/fr/1/Partie%201-21.07-CLS.pdf",
+        "https://www.openstreetmap.org/way/1444813408",
+        "https://www.openstreetmap.org/node/13256943960",
+        "https://www.google.com/maps/d/viewer?mid=1y7PR6p5pwJP-uuInoXapj6fl8SjRM1JY"
+      ],
+      "confidence": "high",
+      "gate": {
+        "mapped": true,
+        "osm_node": 13256943960,
+        "lat": 33.5707111,
+        "lon": 35.3961253,
+        "note": "barrier=gate on the outline, 40 m from the centroid; not known to be the main or drop-off gate"
+      },
+      "usj_live_map_point": {
+        "distance_m": 31
+      },
+      "aliases": [],
+      "active_default": true
+    },
+    {
+      "code": "CZB",
+      "name_en": "Zahle and Beqaa Campus (Hazerta)",
+      "name_fr": "Campus de Zahlé et de la Békaa (Hazerta)",
+      "short_name": "CZB Hazerta, Zahle",
+      "city": "Hazerta, Zahlé",
+      "address": "Hazerta, Zahlé",
+      "lat": 33.8577297,
+      "lon": 35.8838517,
+      "location_kind": "osm_building_centroid",
+      "location_note": "Nominatim centroid of OSM building 'USJ zahle' (way 1168229682), not a campus outline",
+      "faculties_hosted": "ESIB (preparatory cycle), FGM (licence, double degree with Université Grenoble Alpes), FSI (nursing licence), FS (Data Science), FLSH (first 4 semesters of psychology)",
+      "source_urls": [
+        "https://usj.edu.lb/fr/universite/campus",
+        "https://usj.edu.lb/en/universite/campus",
+        "https://www.usj.edu.lb/catalogues/25-26/fr/1/Partie%201-21.08-CZB.pdf",
+        "https://www.openstreetmap.org/way/1168229682",
+        "https://www.google.com/maps/d/viewer?mid=1y7PR6p5pwJP-uuInoXapj6fl8SjRM1JY"
+      ],
+      "confidence": "medium",
+      "gate": {
+        "mapped": false,
+        "note": "Building only"
+      },
+      "usj_live_map_point": {
+        "lat": 33.846256,
+        "lon": 35.901952,
+        "distance_m": 2100,
+        "note": "Live-map pin in central Zahlé looks stale"
+      },
+      "aliases": [],
+      "active_default": true
+    },
+    {
+      "code": "CZB-TAA",
+      "name_en": "Zahle and Beqaa Campus - Taanayel site",
+      "name_fr": "Campus de Zahlé et de la Békaa - Campus de Taanaïl",
+      "short_name": "CZB Taanayel",
+      "city": "Taanaïl (Taanayel), Zahlé district",
+      "address": "Campus de Taanaïl (no street address published)",
+      "lat": 33.7981015,
+      "lon": 35.8703168,
+      "location_kind": "osm_proxy_point",
+      "location_note": "PROXY ONLY: OSM point 'مزرعة تعنايل' (Taanayel farm, node 4515343345); USJ places the school by the Jesuit convent and farm; the school itself is not in OSM",
+      "faculties_hosted": "ESIA, ESIAM",
+      "source_urls": [
+        "https://usj.edu.lb/en/esiam/historique",
+        "https://www.usj.edu.lb/catalogues/25-26/fr/1/Partie%201-21.08-CZB.pdf",
+        "https://www.openstreetmap.org/node/4515343345"
+      ],
+      "confidence": "low",
+      "gate": {
+        "mapped": false,
+        "note": "Site not in OSM"
+      },
+      "usj_live_map_point": null,
+      "aliases": [],
+      "active_default": true
+    }
+  ],
+  "excluded": [
+    "Saint Joseph University Dubai (CDB / SJUD): outside Lebanon",
+    "Campus Charles Corm (CCC), Rue Habib Pasha El Saad, Achrafieh: on the campus page, but its 2025-26 catalogue sheet lists no teaching unit (alumni federation, alumni office, Fondation Charles Corm); open question Q3",
+    "Rectorat (Rue de Damas, Berytech building): administration, not a teaching campus",
+    "Hôtel-Dieu de France: university hospital (clinical placements), not a campus; open question Q6",
+    "Jesuit quarter, Rue de l'Université Saint-Joseph (Église Saint-Joseph, Bibliothèque Orientale, Musée de préhistoire, Théâtre Monnot, Université pour tous): not a degree-teaching campus",
+    "Berytech (Mar Roukoz, Mathaf): technology park, not a USJ campus",
+    "International partners on the USJ Live map: not USJ sites",
+    "USJ Live-map CZB pin in central Zahlé: not a separate campus; the official address is Hazerta; open question Q7"
+  ]
+}

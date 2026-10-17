@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" role="img" aria-label="Illustration: cars winding up a green hillside road toward a campus on the hilltop, under a bright sky">
+  <!-- sky -->
+  <rect width="720" height="400" fill="#03D2FC"/>
+  <circle cx="610" cy="86" r="44" fill="#FFE27A"/>
+  <circle cx="610" cy="86" r="64" fill="#FFE27A" fill-opacity="0.25"/>
+  <!-- clouds -->
+  <g fill="#FFFFFF" fill-opacity="0.85">
+    <rect x="300" y="100" width="104" height="22" rx="11"/>
+    <rect x="326" y="88" width="52" height="24" rx="12"/>
+  </g>
+  <!-- far mountains -->
+  <path d="M0 210 L90 150 L160 190 L250 120 L340 180 L420 140 L520 190 L600 150 L720 200 L720 400 L0 400 Z" fill="#8FE4F8"/>
+  <!-- campus on the hilltop (generic buildings, not the real campus) -->
+  <g transform="translate(0 9)">
+    <rect x="452" y="118" width="120" height="70" rx="4" fill="#FFFFFF"/>
+    <rect x="530" y="96" width="56" height="92" rx="4" fill="#F3F1EE"/>
+    <rect x="430" y="146" width="40" height="42" rx="3" fill="#F3F1EE"/>
+    <g fill="#232C69">
+      <rect x="464" y="132" width="16" height="10" rx="2"/><rect x="488" y="132" width="16" height="10" rx="2"/><rect x="512" y="132" width="16" height="10" rx="2"/>
+      <rect x="464" y="152" width="16" height="10" rx="2"/><rect x="488" y="152" width="16" height="10" rx="2"/><rect x="512" y="152" width="16" height="10" rx="2"/>
+      <rect x="542" y="108" width="12" height="10" rx="2"/><rect x="562" y="108" width="12" height="10" rx="2"/>
+      <rect x="542" y="128" width="12" height="10" rx="2"/><rect x="562" y="128" width="12" height="10" rx="2"/>
+      <rect x="542" y="148" width="12" height="10" rx="2"/><rect x="562" y="148" width="12" height="10" rx="2"/>
+      <rect x="438" y="156" width="10" height="9" rx="2"/><rect x="454" y="156" width="10" height="9" rx="2"/>
+    </g>
+    <rect x="496" y="172" width="22" height="16" rx="2" fill="#00A39E"/>
+    <!-- the campus square sign -->
+    <rect x="590" y="150" width="22" height="22" rx="4" fill="#232C69"/>
+    <rect x="599" y="172" width="4" height="16" fill="#232C69"/>
+  </g>
+  <!-- trees behind the hill -->
+  <g fill="#1D6B45">
+    <path d="M404 199 L416 165 L428 199 Z"/><path d="M620 199 L632 159 L644 199 Z"/><path d="M646 199 L656 171 L666 199 Z"/>
+  </g>
+  <!-- main hill -->
+  <path d="M0 260 C120 220 260 200 380 196 C470 192 560 186 720 192 L720 400 L0 400 Z" fill="#6EA44C"/>
+  <!-- near hill -->
+  <path d="M0 320 C150 280 300 300 420 320 C540 340 640 300 720 290 L720 400 L0 400 Z" fill="#1D6B45"/>
+  <!-- the road winding up to campus -->
+  <path d="M40 400 C120 360 260 352 300 318 C340 284 230 262 300 236 C350 218 430 214 506 190" stroke="#FFFFFF" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M40 400 C120 360 260 352 300 318 C340 284 230 262 300 236 C350 218 430 214 506 190" stroke="#46464F" stroke-width="24" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M40 400 C120 360 260 352 300 318 C340 284 230 262 300 236 C350 218 430 214 506 190" stroke="#FFFFFF" stroke-width="2.5" stroke-dasharray="10 10" fill="none" stroke-linecap="round"/>
+  <!-- home pins on the slopes -->
+  <g>
+    <path transform="translate(120 268)" d="M12 0 C5.4 0 0 5.4 0 12 C0 21 12 30 12 30 C12 30 24 21 24 12 C24 5.4 18.6 0 12 0 Z" fill="#007A74" stroke="#FFFFFF" stroke-width="2"/>
+    <circle cx="132" cy="280" r="4.5" fill="#FFFFFF"/>
+    <path transform="translate(380 244)" d="M12 0 C5.4 0 0 5.4 0 12 C0 21 12 30 12 30 C12 30 24 21 24 12 C24 5.4 18.6 0 12 0 Z" fill="#232C69" stroke="#FFFFFF" stroke-width="2"/>
+    <circle cx="392" cy="256" r="4.5" fill="#FFFFFF"/>
+  </g>
+  <!-- car 1 (sky blue, like the campaign's car) climbing -->
+  <g transform="translate(206 343) rotate(-13)">
+    <rect x="-34" y="-20" width="68" height="26" rx="10" fill="#02DBFE" stroke="#232C69" stroke-width="2.5"/>
+    <path d="M-20 -20 L-12 -34 L14 -34 L24 -20 Z" fill="#02DBFE" stroke="#232C69" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M-14 -21 L-9 -30 L0 -30 L0 -21 Z M4 -21 L4 -30 L12 -30 L18 -21 Z" fill="#FFFFFF"/>
+    <circle cx="-18" cy="8" r="8" fill="#232C69"/><circle cx="18" cy="8" r="8" fill="#232C69"/>
+    <circle cx="-18" cy="8" r="3" fill="#FFFFFF"/><circle cx="18" cy="8" r="3" fill="#FFFFFF"/>
+  </g>
+  <!-- car 2 (teal) further up -->
+  <g transform="translate(424 214) rotate(-12) scale(0.72)">
+    <rect x="-34" y="-20" width="68" height="26" rx="10" fill="#00A39E" stroke="#232C69" stroke-width="3"/>
+    <path d="M-20 -20 L-12 -34 L14 -34 L24 -20 Z" fill="#00A39E" stroke="#232C69" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M-14 -21 L-9 -30 L0 -30 L0 -21 Z M4 -21 L4 -30 L12 -30 L18 -21 Z" fill="#FFFFFF"/>
+    <circle cx="-18" cy="8" r="8" fill="#232C69"/><circle cx="18" cy="8" r="8" fill="#232C69"/>
+    <circle cx="-18" cy="8" r="3" fill="#FFFFFF"/><circle cx="18" cy="8" r="3" fill="#FFFFFF"/>
+  </g>
+  <!-- foreground leaves -->
+  <g fill="#6EA44C">
+    <path d="M664 400 C650 360 676 330 700 318 C704 350 692 384 664 400 Z"/>
+    <path d="M690 400 C700 372 716 360 720 356 L720 400 Z"/>
+  </g>
+</svg>

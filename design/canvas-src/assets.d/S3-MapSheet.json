@@ -1,0 +1,9 @@
+{
+  "$description": "S3-MapSheet (section 3 B, Sat 10 Oct 2026): the M26 map, map-lab job s3-m26-tall (360 x 1000, pickup at its centre, no baked attribution). Re-rendered Fri 16 Oct 2026 (S0-142) with the 28 dp start marker of S0-100.",
+  "assets": {
+    "s3-m26-tall": {
+      "id": "8e79bf67534ddb0595ba3395314cea69",
+      "file": "design/drafts/maps/s3-m26-tall.png"
+    }
+  }
+}

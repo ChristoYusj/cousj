@@ -1,0 +1,20 @@
+{
+  "assets": {
+    "map1-peek": {
+      "id": "4d628665256d9169e297abbbd5e64329",
+      "file": "design/drafts/maps/map1-peek.png"
+    },
+    "map1-half": {
+      "id": "0ce2301ae66f936cd7756d672cd679ec",
+      "file": "design/drafts/maps/map1-half.png"
+    },
+    "map1-full": {
+      "id": "4633b63ac6b9de65778ef1f1b398be81",
+      "file": "design/drafts/maps/map1-full.png"
+    },
+    "map1-results": {
+      "id": "6ba56cfb82cc11509988e75757dc74dd",
+      "file": "design/drafts/maps/map1-results.png"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "$description": "S6-Detail: the trip map for a prospect (tools/map-lab, overview, main route, start/pickup/campus, no stops, no chips), uploaded Tue 13 Oct 2026. And the zoom-15 view around stop 2 (main route, no markers). Re-rendered Fri 16 Oct 2026 (S0-142) with the 28 dp start marker of S0-100.",
+  "assets": {
+    "s6-m26-prospect": {
+      "id": "4e2814d4cdb9138a22a8d298618eb0d7",
+      "file": "design/drafts/maps/s6-m26-prospect.png"
+    },
+    "s6-m26-zoom": {
+      "id": "3fb29d0e8b07c7c101a7d34f69bbb50d",
+      "file": "design/drafts/maps/s6-m26-zoom.png"
+    }
+  }
+}

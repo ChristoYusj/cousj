@@ -1,0 +1,7 @@
+{
+  "name": "cousj-canvas-build",
+  "private": true,
+  "type": "module",
+  "description": "Step 0 tool: turns the hand-written canvas sources (design/canvas-src/*.src.html) into the published boards (design/canvas/project/*.dc.html) by inlining Material Design Icons, and makes local previews for review.",
+  "dependencies": { "@mdi/js": "7.4.47" }
+}

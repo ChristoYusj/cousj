@@ -1,0 +1,30 @@
+# docs/steps-status.yaml: the status, pull request and notes of each step (design 09 §1.3).
+# tools/docs/steps.ts combines it with the step cards of docs/design/BUILD-STEPS.md into docs/steps.md.
+# A step not listed here is planned. A step is done only once its pull request is merged.
+# Statuses: planned, in-progress, done, blocked; docs:check refuses any other, and any unknown step id.
+version: 1
+
+# Steps split before they started (09 §1.3), with the parts in order.
+split:
+  B01:
+    - id: B01a
+      title: 'Repository bootstrap: the rails'
+    - id: B01b
+      title: 'Repository bootstrap: the docs'
+
+steps:
+  B00:
+    status: in-progress
+    notes: 'technical design and the 13 UI sections done; UD-READY open, signed before B05 (design index S0-145)'
+  B01:
+    status: done
+  B01a:
+    status: done
+    pr: 2
+  B01b:
+    status: done
+    pr: 4
+  AT-1:
+    notes: 'fired Wed 7 Oct 2026 (ADD-AUTH): Branch B, our own Entra test directory; inserted after B48, before B55'
+  AT-3:
+    notes: 'fired Sat 17 Oct 2026 (S0-147): no charte or logo package; the swap is done in B04 and B18 from our SVG redraw'

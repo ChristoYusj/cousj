@@ -1,0 +1,4 @@
+{
+  "$description": "S6-Post uses asset:s6-results-empty (S6-Results.json), declared elsewhere.",
+  "assets": {}
+}

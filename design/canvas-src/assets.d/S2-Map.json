@@ -1,0 +1,37 @@
+{
+  "assets": {
+    "s2-z12": {
+      "id": "10f4d95d548be61b3c6a494c89828c0f",
+      "file": "design/drafts/maps/s2-z12.png"
+    },
+    "s2-z14": {
+      "id": "dfd7ce4ab76fda63e3192357ad7853e4",
+      "file": "design/drafts/maps/s2-z14.png"
+    },
+    "s2-z16": {
+      "id": "310e4e233aaeead6058cfacd9b01b7bd",
+      "file": "design/drafts/maps/s2-z16.png"
+    },
+    "s2-home-beirut": {
+      "id": "1bad3bc56ed1407913c3de64a3f1e734",
+      "file": "design/drafts/maps/s2-home-beirut.png"
+    },
+    "s2-lebanon": {
+      "id": "6228b7409bd34e10ff7cdae87a14b3e5",
+      "file": "design/drafts/maps/s2-lebanon.png"
+    },
+    "s2-damas": {
+      "id": "31dca9f56536e3fca32ed19e0fe94c5c",
+      "file": "design/drafts/maps/s2-damas.png"
+    },
+    "s2-live": {
+      "id": "92e8c562ef65c11bdd566cb0aa93942d",
+      "file": "design/drafts/maps/s2-live.png"
+    },
+    "s2-markers": {
+      "id": "cbae3a558d383e298760cc8a2ab2f3eb",
+      "file": "design/drafts/maps/s2-markers.png"
+    }
+  },
+  "$description": " Re-rendered Fri 16 Oct 2026 (S0-142) with the 28 dp start marker of S0-100."
+}
