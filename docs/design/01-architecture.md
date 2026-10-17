@@ -542,7 +542,7 @@ The CoUSJ block added to `infra/compose/.env.example` (names are final; values a
 ### 6.5 Guards (all in `pr-checks`)
 | Check | Fails when |
 |---|---|
-| `gitleaks` (pre-commit + CI, full history weekly) | Any secret pattern, including custom rules for Supabase secret keys, JWTs and PEM blocks |
+| `gitleaks` (pre-commit + CI, full history ~~weekly~~ *nightly, amended Sat 17 Oct 2026, B02b: 09 §5.3's `security-deep` job*) | Any secret pattern, including custom rules for Supabase secret keys, JWTs and PEM blocks |
 | `env:check` | A variable used in compose, functions or app config is missing from its `.env.example`, or vice versa; an `EXPO_PUBLIC_`/`VITE_` name contains `SECRET`, `PRIVATE`, `SERVICE_ROLE`, `PASSWORD` or `KEY` (except `PUBLISHABLE_KEY`); code references the legacy `SERVICE_ROLE_KEY` |
 | `cleartext-guard` | §5.2.4 |
 | `stack-parity` | The Postgres/PostGIS versions of the CLI's local image differ from `infra/compose/images.lock` (the PostGIS 3.3 trap: research 03 verification #24) |

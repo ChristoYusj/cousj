@@ -21,6 +21,7 @@ One line per session: date, step, what was done (`CLAUDE.md`, Logging). The Step
 | Sat 17 Oct 2026              | B01a | The repository rails (`CHANGELOG.md`)                                                                                                                                                                            |
 | Sat 17 Oct 2026              | B01b | The docs: the skeleton, the concept and design records, the docs generators and checks, docs:pdf; two review rounds (Claude and Codex), every finding proven by a failing test and fixed                         |
 | Sat 17 Oct 2026              | B02a | The CI merge gate: seven researchers verified the Action pins, tool checksums, Dependabot, SBOM, licence and Semgrep facts; the student split B02 (S0-151); workflows, checks and the tool installer, test-first |
+| Sat 17 Oct 2026              | B02b | The scanners: Semgrep, osv-scanner, pnpm audit, Dependabot, nightly and weekly skeletons, the SBOM ADR; the student asked for plain explanations, now given with every question                                  |
 
 ## Prompt log for generated images
 

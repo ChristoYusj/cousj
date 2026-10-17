@@ -15,7 +15,9 @@ split:
     - id: B02a
       title: 'CI merge gate'
     - id: B02b
-      title: 'Supply-chain floor'
+      title: 'Scanners'
+    - id: B02c
+      title: 'Licences and coverage'
 
 steps:
   B00:
@@ -34,6 +36,8 @@ steps:
   B02a:
     status: done
     pr: 6
+  B02b:
+    status: in-progress
   AT-1:
     notes: 'fired Wed 7 Oct 2026 (ADD-AUTH): Branch B, our own Entra test directory; inserted after B48, before B55'
   AT-3:

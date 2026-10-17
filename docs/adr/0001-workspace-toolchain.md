@@ -80,3 +80,19 @@ pinned to a commit SHA with its version in a comment. None of them ships.
   pin; `pnpm/action-setup` was not used because it drops that hash.
 - Every pick was the newest release published at least 14 days earlier; Dependabot (B02b) proposes the
   Action updates, and `tools/ci/versions.json` is bumped by hand.
+
+## Amended Sat 17 Oct 2026 (B02b)
+
+B02b adds two scanners and two install-policy settings (08 §18.1; S0-151, S0-152).
+
+| Tool, image or setting           | Version (pinned)                                                   | Used for                                                                            | Licence                                                                                                                                  | Cost |
+| -------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| osv-scanner                      | 2.6.0 (SHA-256 in `tools/ci/versions.json`)                        | known vulnerabilities in `pnpm-lock.yaml`                                           | Apache-2.0                                                                                                                               | $0   |
+| `semgrep/semgrep` (Docker image) | 1.179.0, digest `sha256:93963d92…e01b` in `tools/ci/versions.json` | dangerous code patterns, with the registry packs fetched at run time                | LGPL-2.1 engine; the image also holds Semgrep's proprietary Pro engine, never run (S0-151; its licence-exceptions entry comes with B02c) | $0   |
+| `trustPolicy: no-downgrade`      | `pnpm-workspace.yaml`                                              | refuses a version whose publishing trust evidence is weaker than an earlier one's   | —                                                                                                                                        | $0   |
+| `blockExoticSubdeps: true`       | `pnpm-workspace.yaml`                                              | refuses sub-dependencies from git or tarball URLs (pnpm 11's default, written down) | —                                                                                                                                        | $0   |
+
+- `pnpm audit` is part of pnpm and uses npm's advisory service: no new tool.
+- osv-scanner exits 0 when it cannot reach its database; `tools/ci/osv.ts` fails on any error it
+  reports, so a scan that did not happen never passes.
+- The SBOM tool is ADR 0004 (`pnpm sbom`, no new tool).
