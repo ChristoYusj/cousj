@@ -1,13 +1,15 @@
 # The merge gate (design 09 §5.1, §5.2; B02a). `ci-ok` is the only required check on `main`: it fails
 # unless every job it needs succeeded, because GitHub counts a skipped required check as a success.
-# Drafts run nothing. B02b adds Semgrep, osv-scanner, pnpm audit and the licence check to `static`;
+# Drafts run no check, but `ci-ok` runs on every event and fails on a draft (its needs are skipped), so
+# no skipped `ci-ok` can stand as a pass when the PR leaves draft (B02a review). B02b adds Semgrep, osv-scanner, pnpm audit and the licence check to `static`;
 # B03 replaces the placeholder `db` job.
 name: pr-checks
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    # edited: a changed title re-runs the PR-title check, so a stale green cannot outlive it.
+    types: [opened, synchronize, reopened, ready_for_review, labeled, edited]
 
 permissions:
   contents: read
@@ -48,7 +50,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           PR_TITLE="$(gh pr view "$PR_NUMBER" --json title --jq .title)"
-          export PR_TITLE
+          export PR_TITLE PR_NUMBER
           node tools/ci/pr-title.ts
 
       - name: Docs (rcm-check, fs-coverage, step status, generated docs)
@@ -65,11 +67,12 @@ jobs:
       - name: CI tools by version, SHA-256 checked (design 09 §5.11)
         run: node tools/ci/fetch-tool.ts gitleaks actionlint zizmor
 
+      # Merge diffs included, inline allow comments ignored, no .gitleaksignore (tools/checks/gitleaks-branch.ts).
       - name: gitleaks on the PR's commits (design 08 §22.3)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: gitleaks git --config security/gitleaks.toml --log-opts="$BASE_SHA..$HEAD_SHA" --redact --verbose --no-banner .
+        run: node tools/checks/gitleaks-branch.ts "$BASE_SHA" "$HEAD_SHA"
 
       - name: actionlint
         run: actionlint
@@ -96,6 +99,9 @@ jobs:
       - name: Unit tests (Vitest)
         run: pnpm test
 
+      - name: No skipped or todo case in the JUnit reports (DoD C3)
+        run: node tools/ci/junit-skips.ts junit
+
       - name: JUnit report
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -114,7 +120,7 @@ jobs:
         run: echo "The db job (pgTAP, splinter, the types) arrives with B03 (design 09 §5.2)."
 
   ci-ok:
-    if: always() && github.event.pull_request.draft == false
+    if: always()
     needs: [static, unit, db]
     runs-on: ubuntu-latest
     timeout-minutes: 2

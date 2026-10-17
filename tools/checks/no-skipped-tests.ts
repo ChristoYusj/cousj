@@ -1,40 +1,93 @@
 // The no-skipped-tests check (design 09 §3.2 C3, §4.11): no test is skipped, focused or left as a todo.
-// It finds `.skip`, `.only`, `.todo`, `skipIf`, `runIf` and `fixme` on Vitest, Jest and Playwright, the
-// x- and f- prefixed forms, and pgTAP's skip() and todo(). E2E flows are set aside only through
-// e2e/maestro/quarantine.yaml (§4.11), which this check does not read.
+// It finds `.skip`, `.only`, `.todo`, `skipIf`, `runIf`, `fixme`, `ignore` and the expected-failure markers
+// (`fails`, `failing`, `fail`) on Vitest, Jest, Playwright and Deno, through imported aliases and across
+// line breaks; the x- and f- prefixed forms; a skip at run time (`ctx.skip()`, `testInfo.skip()`, a `skip`
+// taken from the test context); `only` or `ignore` in a Deno options object; and pgTAP's skip() and todo().
+// Comments are ignored. CI also fails on any skipped case in the JUnit reports (tools/ci/junit-skips.ts).
+// E2E flows are set aside only through e2e/maestro/quarantine.yaml (§4.11), which this check does not read.
 // Usage: node tools/checks/no-skipped-tests.ts
 import { read, walk } from './lib/repo.ts';
 
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+// Jest also runs every file under a __tests__ folder.
+const JEST_FOLDER = /(?:^|\/)__tests__\/.+\.[cm]?[jt]sx?$/;
 // The design sources and the docs hold no product tests.
 const OUT_OF_SCOPE = /^(?:design|docs)\//;
 
 export function isTestFile(path: string): boolean {
   if (OUT_OF_SCOPE.test(path)) return false;
-  return TEST_FILE.test(path) || /^supabase\/tests\/.+\.sql$/.test(path);
+  return TEST_FILE.test(path) || JEST_FOLDER.test(path) || /^supabase\/tests\/.+\.sql$/.test(path);
 }
 
-const RUNNERS = 'describe|it|test|suite|bench|context';
-const CHAIN = 'concurrent|sequential|serial|parallel|describe|step|each|fails|failing';
-const MODIFIERS = 'skip|only|todo|skipIf|runIf|fixme';
-const JS_PATTERNS = [
-  // it.skip(…), test.describe.fixme(…), it.concurrent.only(…)
-  new RegExp(`\\b(?:${RUNNERS})(?:\\s*\\.\\s*(?:${CHAIN}))*\\s*\\.\\s*(?:${MODIFIERS})\\b`),
-  // xit(…), xdescribe(…), xtest(…), fit(…), fdescribe(…), ftest(…)
-  /\b(?:x(?:it|describe|test|context)|f(?:it|describe|test|context))\s*\(/,
-];
+// Not Mocha's `context`: in Vitest that name is the test context, whose skip() RUNTIME finds, and
+// `context.todo` is as likely to be a field.
+const RUNNERS = ['describe', 'it', 'test', 'suite', 'bench'];
+const CHAIN = 'concurrent|sequential|serial|parallel|shuffle|describe|step|each|fails|failing';
+const MODIFIERS = 'skip|only|todo|skipIf|runIf|fixme|ignore|fails|failing|fail';
+// xit(…), xdescribe(…), xtest(…), fit(…), fdescribe(…), ftest(…)
+// (not after a dot: camera.fit(…) is a method)
+const PREFIXED = /(?<![.\w$])(?:x(?:it|describe|test)|f(?:it|describe|test))\s*\(/g;
+// ctx.skip(), testInfo.skip(), test.info().fixme(): a skip at run time, on any receiver
+const RUNTIME = /\.\s*(?:skip|fixme)\s*\(/g;
+// ({ skip }) => …: the skip function taken from the test context
+const CONTEXT_SKIP = /\(\s*\{[^}]*\bskip\b[^}]*\}[^)]*\)\s*=>/g;
+// Deno.test({ …, ignore: true }) or only: true
+const OPTION = /\b(?:ignore|only)\s*:(?!\s*false\b)/g;
 // pgTAP: skip(why, how_many), todo(why, how_many), todo_start(…)
-const SQL_PATTERNS = [/\b(?:skip|todo|todo_start)\s*\(/i];
+const SQL = /\b(?:skip|todo|todo_start)\s*\(/gi;
+
+// Comments are blanked, line breaks kept, so a marker in a comment is no finding and line numbers hold.
+const blank = (match: string): string => match.replace(/[^\n]/g, ' ');
+const withoutComments = (text: string, sql: boolean): string =>
+  sql
+    ? text.replace(/--[^\n]*/g, blank)
+    : text.replace(/\/\*[^]*?\*\//g, blank).replace(/\/\/[^\n]*/g, blank);
+
+/** The runner names in a file, with the aliases it imports (`import { it as check } from 'vitest'`). */
+function runnerNames(text: string): string[] {
+  const names = new Set(RUNNERS);
+  for (const match of text.matchAll(
+    /\b(?:describe|it|test|suite|bench)\s+as\s+([A-Za-z_$][\w$]*)/g,
+  )) {
+    if (match[1] !== undefined) names.add(match[1]);
+  }
+  return [...names];
+}
+
+const escape = (name: string): string => name.replace(/\$/g, '\\$');
 
 export function findSkips(file: string, text: string): string[] {
-  const patterns = file.endsWith('.sql') ? SQL_PATTERNS : JS_PATTERNS;
-  const findings: string[] = [];
-  text.split(/\r?\n/).forEach((line, index) => {
-    if (patterns.some((pattern) => pattern.test(line))) {
-      findings.push(`${file}:${String(index + 1)}: ${line.trim()}`);
+  const source = text.replace(/\r\n/g, '\n');
+  const sql = file.endsWith('.sql');
+  const code = withoutComments(source, sql);
+  const runners = runnerNames(code).map(escape).join('|');
+  const patterns = sql
+    ? [SQL]
+    : [
+        // it.skip(…), test.describe.fixme(…), it.concurrent.only(…), also across a line break; the
+        // match ends at the modifier, so the finding names the modifier's line.
+        new RegExp(
+          `\\b(?:${runners})(?:\\s*\\.\\s*(?:${CHAIN}))*\\s*\\.\\s*(?:${MODIFIERS})\\b`,
+          'g',
+        ),
+        // it['skip'](…), test["only"](…)
+        new RegExp(`\\b(?:${runners})\\s*\\[\\s*['"\`](?:${MODIFIERS})['"\`]\\s*\\]`, 'g'),
+        PREFIXED,
+        RUNTIME,
+        CONTEXT_SKIP,
+        OPTION,
+      ];
+  const lines = source.split('\n');
+  const found = new Set<number>();
+  for (const pattern of patterns) {
+    for (const match of code.matchAll(pattern)) {
+      const end = match.index + match[0].length;
+      found.add(code.slice(0, end).split('\n').length - 1);
     }
-  });
-  return findings;
+  }
+  return [...found]
+    .sort((a, b) => a - b)
+    .map((index) => `${file}:${String(index + 1)}: ${(lines[index] ?? '').trim()}`);
 }
 
 function main(): void {

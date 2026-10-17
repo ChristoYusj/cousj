@@ -8,7 +8,13 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   exit 1
 fi
 
-if ! gitleaks git --staged --config security/gitleaks.toml --redact --no-banner --exit-code 1 .; then
+# The allowlist is the config's alone (design 08 §22.3): no .gitleaksignore, no inline gitleaks:allow.
+if git ls-files --cached --others --exclude-standard -- '*.gitleaksignore' | grep -q .; then
+  echo "pre-commit: refused. A .gitleaksignore would silence gitleaks; fix the finding or the config." >&2
+  exit 1
+fi
+
+if ! gitleaks git --staged --config security/gitleaks.toml --ignore-gitleaks-allow --redact --no-banner --exit-code 1 .; then
   echo "pre-commit: refused. gitleaks found a secret or personal data in the staged changes (design 08 §22.3)." >&2
   exit 1
 fi

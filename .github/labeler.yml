@@ -1,5 +1,6 @@
 # Paths that make a PR security-critical (design 09 §2.11). The label can also be set by hand, and it is
-# never removed (CLAUDE.md).
+# never removed (CLAUDE.md). The entries from infra/scripts on were added by the B02a review: the host
+# scripts (09 §3.4), and the merge gate itself, since a PR runs its own copy of the workflows and checks.
 security-critical:
   - changed-files:
       - any-glob-to-any-file:
@@ -13,3 +14,10 @@ security-critical:
           - 'apps/console/src/**'
           - '.github/workflows/deploy-*'
           - '.github/workflows/release.yml'
+          - 'infra/scripts/**'
+          - '.github/**'
+          - 'tools/ci/**'
+          - 'tools/checks/**'
+          - '**/vitest.config.*'
+          - 'security/gitleaks.toml'
+          - '**/.gitleaksignore'
