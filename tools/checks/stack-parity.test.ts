@@ -77,3 +77,11 @@ describe('parityFindings, an empty answer (B03a coverage)', () => {
     ]);
   });
 });
+
+describe('parityFindings, the -o json array (B03a: CI printed no JSON without -o json)', () => {
+  it('reads the array that `supabase services -o json` prints', () => {
+    const lock = parseLock(`supabase/postgres:17.11.0.002@sha256:${'a'.repeat(64)}\n`);
+    const array = JSON.stringify([{ local: '17.11.0.002', name: 'supabase/postgres', remote: '' }]);
+    expect(parityFindings(array, lock)).toEqual([]);
+  });
+});
