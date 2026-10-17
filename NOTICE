@@ -1,0 +1,16 @@
+CoUSJ
+Copyright 2026 Christopher Yazigi
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party attributions
+------------------------
+Each entry is added by the step that first ships the material (design 09 §2.1), with its licence.
+Nothing third-party is shipped yet.
+
+Expected entries, as the design plans them:
+- Map data: OpenStreetMap contributors, Open Database License (ODbL) 1.0.
+- Map style: adapted from OpenFreeMap's OSM Liberty style (CC BY 4.0), tiles in the OpenMapTiles schema.
+- Vehicle fuel-consumption data: ADEME (Licence Ouverte / Etalab 2.0) and the US EPA (public domain).
+- Icons: Material Design Icons (Apache License 2.0).
+- Fonts and any other bundled asset: listed with their licence when added.

@@ -1,0 +1,4 @@
+{
+  "//": "The repository-level base named in design 09 §2.2; the content lives in packages/config.",
+  "extends": "./packages/config/tsconfig.base.json"
+}

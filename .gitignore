@@ -1,0 +1,50 @@
+# Secrets and environment files (design 01 §6.5): only the .env.example files are committed.
+.env
+.env.*
+!.env.example
+records/
+*.pem
+*.p8
+*.p12
+*.jks
+*.keystore
+google-services*.json
+!packages/test-fixtures/**/google-services*.json
+GoogleService-Info*.plist
+
+# Dependencies and builds
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.turbo/
+.eslintcache
+
+# Expo and native (continuous native generation: android/ and ios/ are generated)
+.expo/
+apps/mobile/android/
+apps/mobile/ios/
+*.apk
+*.aab
+*.ipa
+
+# Supabase CLI and local stacks
+supabase/.branches/
+supabase/.temp/
+
+# Security reports (only their README is kept)
+security/reports/*
+!security/reports/README.md
+
+# Logs and OS files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Local editor state
+.vscode/*
+!.vscode/extensions.json
+.idea/

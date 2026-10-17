@@ -1,0 +1,49 @@
+# gitleaks configuration (design 01 §6.5, 08 §22.3): the default secret rules, plus CoUSJ rules for
+# Supabase keys and for personal data that must never reach the repository.
+# Used by the pre-commit hook (.githooks/pre-commit) and by CI from B02.
+title = "CoUSJ gitleaks rules"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "supabase-secret-key"
+description = "Supabase opaque secret key (server-side only)"
+regex = '''\bsb_secret_[A-Za-z0-9_-]{20,}'''
+keywords = ["sb_secret_"]
+
+[[rules]]
+id = "lebanese-mobile-number"
+description = "A Lebanese mobile number (personal data; design 08 §22.3, 05 §8.3). Fixtures use no phone numbers"
+# The 08 §22.3 prefixes (3, 70, 71, 76, 78, 79, 81) with spaces, dashes or nothing between groups, after
+# +961, 00961, 961 or 0. Not preceded by a letter, digit, dot or comma, so coordinates such as
+# 35.3965499 and digits inside hashes do not match. A bare 7-digit integer starting with 3 still
+# matches (3600000): write such literals with separators (3_600_000) where the language allows it.
+regex = '''(?:^|[^\w.,])((?:(?:\+|\b00)?961[\s-]?|0)?(?:3|7[01689]|81)[\s-]?\d{3}[\s-]?\d{3})\b'''
+secretGroup = 1
+
+[[rules]]
+id = "lebanese-mobile-number-after-comma"
+description = "A Lebanese mobile number in a comma-separated field, when it starts with 0, +961 or 00961 (design 08 §22.3)"
+# The rule above skips numbers right after a comma, because a decimal comma (35,3965499) would look like
+# a number. A field starting with a phone prefix is caught here. Known trade-off (B01a review): a
+# decimal-comma value with exactly 8 decimals starting 03, 070, 071, 076, 078, 079 or 081 (33,03123456)
+# is flagged too. OSM coordinates have 7 decimals and code writes them with a dot, so a false alarm is
+# rare and visible, while a missed phone number would be a privacy leak.
+regex = ''',((?:(?:\+|00)961[\s-]?|0)(?:3|7[01689]|81)[\s-]?\d{3}[\s-]?\d{3})\b'''
+secretGroup = 1
+
+[[rules]]
+id = "usj-address"
+description = "A real USJ e-mail address (personal data; design 08 §22.3). Personas use the .test domains"
+regex = '''(?i)[A-Za-z0-9._%+-]+@(?:net\.|hdf\.)?usj\.edu\.lb'''
+keywords = ["usj.edu.lb"]
+  [[rules.allowlists]]
+  description = "The brief names the organiser's address"
+  paths = ['''(?:^|/)docs/concept/00-brief-[^/]*\.md$''']
+
+[[rules]]
+id = "real-format-plate"
+description = "A real-format Lebanese plate in seed data or fixtures (design 08 §22.3). Use the sentinel X plates"
+regex = '''\b[BGYONSTKZ]\s?\d{3,6}\b'''
+path = '''(?:^|/)(?:supabase/seed|[^/]*fixtures)/'''
