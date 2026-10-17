@@ -31,6 +31,18 @@ export function isRuntimeProvided(name: string): boolean {
 }
 
 /** The .env.example files of design 01 §6.2, with the code that reads each one. */
+/** Compose interpolation: `${VAR}`, `${VAR:-default}` and `$VAR`; `$$` is Compose's literal-dollar escape. */
+export const COMPOSE_USAGE = /(?<!\$)\$\{?([A-Z_][A-Z0-9_]*)/g;
+
+/** The distinct names a usage pattern finds in a text. */
+export function usedNames(text: string, usage: RegExp): string[] {
+  const names = new Set<string>();
+  for (const match of text.matchAll(usage)) {
+    if (match[1] !== undefined) names.add(match[1]);
+  }
+  return [...names];
+}
+
 const EXAMPLES: Example[] = [
   {
     file: 'infra/compose/.env.example',
@@ -38,7 +50,7 @@ const EXAMPLES: Example[] = [
       { dir: 'infra/compose', ext: /\.ya?ml$/ },
       { dir: 'infra/supabase-docker', ext: /\.ya?ml$/ },
     ],
-    usage: /\$\{([A-Z][A-Z0-9_]*)/g,
+    usage: COMPOSE_USAGE,
   },
   {
     file: 'supabase/functions/.env.example',
@@ -59,7 +71,7 @@ const EXAMPLES: Example[] = [
   {
     file: 'infra/watchdog/.env.example',
     consumers: [{ dir: 'infra/watchdog', ext: /\.ya?ml$/ }],
-    usage: /\$\{([A-Z][A-Z0-9_]*)/g,
+    usage: COMPOSE_USAGE,
   },
 ];
 
@@ -173,8 +185,8 @@ function main(): void {
     );
     const used = new Set<string>();
     for (const path of consumerFiles) {
-      for (const match of read(path).matchAll(example.usage)) {
-        if (match[1] !== undefined && !(example.provided?.(match[1]) ?? false)) used.add(match[1]);
+      for (const name of usedNames(read(path), example.usage)) {
+        if (!(example.provided?.(name) ?? false)) used.add(name);
       }
     }
     findings.push(...checkUsage(example.file, declared, [...used], consumerFiles.length > 0));

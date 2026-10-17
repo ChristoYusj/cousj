@@ -24,6 +24,8 @@
       "Bash(git push * --tags*)",
       "Bash(git push *refs/tags/*)",
       "Bash(git -C * push*)",
+      "Bash(git *--no-verify*)",
+      "Bash(git -* push*)",
       "Bash(git -c *)",
       "Bash(git --config-env*)",
       "Bash(git config *alias*)",
