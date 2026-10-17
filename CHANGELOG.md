@@ -12,3 +12,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   messages, no push to `main` or tags), the Claude Code deny rules, the licence and policy files, the
   pull request and step issue templates, the `.env.example` files with `env:check` and
   `profile-guard`, and the folder skeleton.
+- B01b: the docs: the concept and design records with the design sources; the docs skeleton (the
+  bilingual « Guide de lecture » index, the TD, IG, DG, UG, AG and SD chapter stubs, the FS card
+  template, the runbook index, the handover pack, `CONTRIBUTING.md`, the decisions and AI-usage
+  logs); `docs/rcm.yaml` with the 101 brief rows and the 14 addendum rows; `docs/features.yaml` with
+  the cards FS-01 … FS-32; the generators `docs:gen` (`docs/steps.md`, the FS cards, the
+  configuration reference) and the checks `docs:check` (rcm-check, fs-coverage, generated-docs
+  drift) and `rcm-check`; `docs:pdf` with pandoc in a pinned container; the USJ trademark line in
+  `NOTICE`.

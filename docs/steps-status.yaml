@@ -22,3 +22,7 @@ steps:
     pr: 2
   B01b:
     status: in-progress
+  AT-1:
+    notes: 'fired Wed 7 Oct 2026 (ADD-AUTH): Branch B, our own Entra test directory; inserted after B48, before B55'
+  AT-3:
+    notes: 'fired Sat 17 Oct 2026 (S0-147): no charte or logo package; the swap is done in B04 and B18 from our SVG redraw'
