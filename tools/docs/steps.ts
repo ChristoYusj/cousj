@@ -106,7 +106,7 @@ export function renderSteps(steps: Step[], status: StepStatus): string {
     '| --- | --- | --- | --- | --- | --- | --- |',
   ];
   for (const step of ordered) {
-    const parts = status.split?.[step.id];
+    const parts = partsOf(status.split?.[step.id]);
     if (parts === undefined) {
       lines.push(row(step));
       continue;
@@ -120,39 +120,65 @@ export function renderSteps(steps: Step[], status: StepStatus): string {
 
 const STATUSES = ['planned', 'in-progress', 'done', 'blocked'];
 
+/** A split entry when it is a list of { id, title }; anything else is malformed (checkStepStatus says so). */
+function partsOf(value: unknown): { id: string; title: string }[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const parts = value as unknown[];
+  const wellFormed = parts.every((part) => {
+    const { id, title } = (part ?? {}) as { id?: unknown; title?: unknown };
+    return typeof id === 'string' && typeof title === 'string';
+  });
+  return wellFormed ? (parts as { id: string; title: string }[]) : undefined;
+}
+
+const isMapping = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 /** docs/steps-status.yaml names only real steps (or their split parts) and known statuses. */
 export function checkStepStatus(steps: Step[], status: StepStatus): string[] {
   const where = 'docs/steps-status.yaml';
   if (status.version !== 1) return [`${where}: version must be 1`];
   const findings: string[] = [];
   const known = new Set(steps.map((step) => step.id));
-  for (const [parent, parts] of Object.entries(status.split ?? {})) {
+  for (const [parent, value] of Object.entries(status.split ?? {}) as [string, unknown][]) {
     if (!known.has(parent))
       findings.push(`${where}: split ${parent} is not a step of BUILD-STEPS.md`);
-    for (const part of parts) known.add(part.id);
+    const parts = partsOf(value);
+    if (parts === undefined)
+      findings.push(`${where}: split ${parent} must be a list of { id, title }`);
+    for (const part of parts ?? []) known.add(part.id);
   }
-  for (const [id, entry] of Object.entries(status.steps ?? {})) {
+  for (const [id, entry] of Object.entries(status.steps ?? {}) as [string, unknown][]) {
     if (!known.has(id)) {
       findings.push(`${where}: ${id} is not a step of BUILD-STEPS.md`);
-    } else if (entry.status !== undefined && !STATUSES.includes(entry.status)) {
-      findings.push(
-        `${where}: ${id} has an unknown status "${entry.status}" (use ${STATUSES.join(', ')})`,
-      );
+    } else if (!isMapping(entry)) {
+      findings.push(`${where}: ${id} must be a mapping of status, pr and notes`);
+    } else {
+      const value = entry['status'];
+      if (value !== undefined && (typeof value !== 'string' || !STATUSES.includes(value))) {
+        findings.push(
+          `${where}: ${id} has an unknown status ${JSON.stringify(value)} (use ${STATUSES.join(', ')})`,
+        );
+      }
     }
   }
   return findings;
 }
 
 export const loadSteps = (): Step[] => parseSteps(read('docs/design/BUILD-STEPS.md'));
-export const loadStepStatus = (): StepStatus => parse(read('docs/steps-status.yaml')) as StepStatus;
+export const loadStepStatus = (): StepStatus =>
+  (parse(read('docs/steps-status.yaml')) ?? {}) as StepStatus;
 
-/** Every step id, with the parts of the split steps, for the checks that name steps. */
-export function stepIds(): Set<string> {
-  const ids = new Set(loadSteps().map((step) => step.id));
-  for (const parts of Object.values(loadStepStatus().split ?? {}))
-    for (const part of parts) ids.add(part.id);
+/** Every step id, with the parts of the split steps; malformed entries are left to checkStepStatus. */
+export function stepIdsOf(steps: Step[], status: StepStatus): Set<string> {
+  const ids = new Set(steps.map((step) => step.id));
+  for (const value of Object.values(status.split ?? {}) as unknown[])
+    for (const part of partsOf(value) ?? []) ids.add(part.id);
   return ids;
 }
+
+/** Every step id, for the checks that name steps. */
+export const stepIds = (): Set<string> => stepIdsOf(loadSteps(), loadStepStatus());
 
 /** docs/steps.md as the sources say it should read now. */
 export function generateSteps(): string {

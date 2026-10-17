@@ -72,11 +72,16 @@ function handPart(existing: string | undefined, section: string): string {
       `the ${open} … ${close} markers are missing, repeated or out of order; restore them so the hand-written text is kept`,
     );
   }
+  const raw = text.slice(start + open.length, end);
+  // Each marker present once can still cross another section's: no part may hold a marker.
+  const nested = /<!-- \/?hand:[a-z]+ -->/.exec(raw);
+  if (nested !== null) {
+    throw new Error(
+      `the ${open} part holds another marker, ${nested[0]}: the sections overlap; restore them so the hand-written text is kept`,
+    );
+  }
   // Only the blank lines around the part go: the indentation of its lines is Markdown (a code block).
-  const part = text
-    .slice(start + open.length, end)
-    .replace(/^(?:[ \t]*\n)+/, '')
-    .trimEnd();
+  const part = raw.replace(/^(?:[ \t]*\n)+/, '').trimEnd();
   return part === '' ? STUB : part;
 }
 
