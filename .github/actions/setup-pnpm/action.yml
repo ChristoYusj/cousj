@@ -1,0 +1,31 @@
+# Node 24 and pnpm for the CI jobs (design 09 §5.2, §2.3). pnpm comes through Corepack, which checks the
+# sha512 of the packageManager pin in package.json; the pnpm store is cached on the lockfile hash.
+name: Node 24 and pnpm
+description: Node from .nvmrc, pnpm through Corepack, the pnpm store cache and a frozen install
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      with:
+        node-version-file: .nvmrc
+
+    - name: pnpm through Corepack
+      id: pnpm
+      shell: bash
+      env:
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+      run: |
+        corepack enable pnpm
+        pnpm --version
+        echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm.outputs.store }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-
+
+    - name: Install
+      shell: bash
+      run: pnpm install --frozen-lockfile

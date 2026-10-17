@@ -1,0 +1,156 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { checkVersions, extractTarGz, selectAsset, sha256Hex, toolVersion } from './fetch-tool.ts';
+
+const real: unknown = JSON.parse(
+  readFileSync(fileURLToPath(new URL('./versions.json', import.meta.url)), 'utf8'),
+);
+
+const sha = 'a'.repeat(64);
+const doc = (asset: Record<string, unknown>, version = '1.2.3'): unknown => ({
+  version: 1,
+  binaries: {
+    tool: {
+      version,
+      licence: 'MIT',
+      source: 'https://github.com/owner/tool',
+      assets: {
+        'linux-x64': {
+          url: `https://github.com/owner/tool/releases/download/v${version}/tool_${version}_linux_x64.tar.gz`,
+          sha256: sha,
+          archive: 'tar.gz',
+          bin: 'tool',
+          ...asset,
+        },
+      },
+    },
+  },
+});
+
+describe('checkVersions (design 09 §5.11: tools by version with a SHA-256 check)', () => {
+  it('accepts the real tools/ci/versions.json', () => {
+    expect(checkVersions(real)).toEqual([]);
+  });
+
+  it('pins gitleaks, actionlint and zizmor for the Linux runner', () => {
+    for (const name of ['gitleaks', 'actionlint', 'zizmor']) {
+      expect(selectAsset(real, name, 'linux-x64')?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    }
+  });
+
+  it('accepts a well-formed entry', () => {
+    expect(checkVersions(doc({}))).toEqual([]);
+  });
+
+  it('refuses a download that is not an https GitHub release asset', () => {
+    expect(
+      checkVersions(doc({ url: 'http://github.com/owner/tool/releases/download/v1.2.3/t' })),
+    ).toEqual(['tool linux-x64: url must be an https GitHub release download']);
+    expect(
+      checkVersions(doc({ url: 'https://example.com/releases/download/v1.2.3/t' })),
+    ).toHaveLength(1);
+  });
+
+  it('refuses a url that does not name the pinned version', () => {
+    expect(
+      checkVersions(
+        doc({ url: 'https://github.com/owner/tool/releases/download/v9.9.9/tool.tar.gz' }),
+      ),
+    ).toEqual(['tool linux-x64: url does not contain the version 1.2.3']);
+  });
+
+  it('refuses a malformed sha256, an unknown archive type or a binary name with a path', () => {
+    expect(checkVersions(doc({ sha256: 'ABC' }))).toEqual([
+      'tool linux-x64: sha256 must be 64 lowercase hex characters',
+    ]);
+    expect(checkVersions(doc({ archive: 'zip' }))).toEqual([
+      'tool linux-x64: archive must be tar.gz or none',
+    ]);
+    expect(checkVersions(doc({ bin: '../tool' }))).toEqual([
+      'tool linux-x64: bin must be a plain file name',
+    ]);
+  });
+
+  it('refuses another file version or a missing binaries map', () => {
+    expect(checkVersions({ version: 2, binaries: {} })).toEqual([
+      'versions.json: version must be 1',
+    ]);
+    expect(checkVersions({ version: 1 })).toEqual(['versions.json: binaries must be a mapping']);
+  });
+});
+
+describe('selectAsset', () => {
+  it('returns the asset of the platform, or undefined', () => {
+    expect(selectAsset(doc({}), 'tool', 'linux-x64')?.bin).toBe('tool');
+    expect(selectAsset(doc({}), 'tool', 'win32-x64')).toBeUndefined();
+    expect(selectAsset(doc({}), 'other', 'linux-x64')).toBeUndefined();
+  });
+});
+
+describe('sha256Hex', () => {
+  it('hashes bytes as lowercase hex', () => {
+    expect(sha256Hex(new TextEncoder().encode('abc'))).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    );
+  });
+});
+
+describe('toolVersion', () => {
+  it('gives the pinned version, so the doctor and CI read one source', () => {
+    expect(toolVersion('gitleaks')).toBe('8.30.1');
+  });
+});
+
+describe('extractTarGz (B02a review: the tar call must not break on Windows paths)', () => {
+  it('extracts one member from a .tar.gz, with relative paths only', () => {
+    const work = mkdtempSync(join(tmpdir(), 'tar-test-'));
+    writeFileSync(join(work, 'tool'), 'binary');
+    execFileSync('tar', ['-czf', 'asset.tar.gz', 'tool'], { cwd: work });
+    const out = mkdtempSync(join(tmpdir(), 'tar-out-'));
+    extractTarGz(readFileSync(join(work, 'asset.tar.gz')), 'tool', out);
+    expect(readFileSync(join(out, 'tool'), 'utf8')).toBe('binary');
+  });
+});
+
+describe('checkVersions, stricter (Claude review tools-7, B02a)', () => {
+  const url = (path: string): string => `https://github.com/owner/tool/releases/download/${path}`;
+
+  it('needs the exact version as a path segment of the url', () => {
+    expect(checkVersions(doc({ url: url('v1.2.3-rc.1/tool.tar.gz') }))).toEqual([
+      'tool linux-x64: url does not contain the version 1.2.3',
+    ]);
+    expect(checkVersions(doc({ url: url('v1.2.30/tool.tar.gz') }))).toHaveLength(1);
+    expect(checkVersions(doc({ url: url('1.2.3/tool.tar.gz') }))).toEqual([]);
+  });
+
+  it("needs the url to be a release of the entry's own source, with no '..'", () => {
+    expect(
+      checkVersions(
+        doc({ url: 'https://github.com/other/tool/releases/download/v1.2.3/t.tar.gz' }),
+      ),
+    ).toEqual(['tool linux-x64: url is not a release of https://github.com/owner/tool']);
+    expect(checkVersions(doc({ url: url('v1.2.3/../../../evil/v1.2.3/t') }))).toHaveLength(1);
+  });
+
+  it('needs a licence and a source, and reports a malformed entry instead of throwing', () => {
+    expect(checkVersions({ version: 1, binaries: { tool: null } })).toEqual([
+      'tool: must be a mapping',
+    ]);
+    const bare = { version: 1, binaries: { tool: { version: '1.2.3', assets: {} } } };
+    expect(checkVersions(bare)).toEqual([
+      'tool: licence is missing',
+      'tool: source must be an https GitHub repository',
+      'tool: no assets',
+    ]);
+  });
+
+  it('refuses a binary name that tar would read as an option', () => {
+    expect(checkVersions(doc({ bin: '-P' }))).toEqual([
+      'tool linux-x64: bin must be a plain file name',
+    ]);
+  });
+});

@@ -1,5 +1,16 @@
 # 13 · Quality and testing
 
-> Sources: design 09 §4, the CI artifacts, B101. Written at: B51 (core), B101 (the load test), B102 (the accessibility results table), B105 (complete); TODO(docs): confirm that this is "the TD's CI chapter" where 09 §5.10 records the CI minutes measured at B02, B06 and B21.
+> Sources: design 09 §4, §5.10, the CI artifacts, B101. Written at: B02a (the first CI measurements), B51 (core), B101 (the load test), B102 (the accessibility results table), B105 (complete). This chapter is the TD's CI chapter that 09 §5.10 names: the CI minutes measured at B02, B06 and B21 are recorded here.
 
 TODO(docs): design 09's testing strategy in short, then the results (test counts, coverage, compatibility results, E2E pass rates, the load test).
+
+## CI measurements
+
+GitHub bills each job rounded up to the next whole minute (Linux runners, GitHub Pro's 3,000 minutes a month, 09 §5.10). The wall time runs from the first job's start to the last job's end.
+
+| Measured                                                        | Run                                | Jobs (seconds)                                          | Wall time | Billed minutes |
+| --------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------- | --------- | -------------- |
+| B02a, Sat 17 Oct 2026, warm pnpm cache                          | `pr-checks` 39052941695, attempt 1 | `static` 38, `unit` 28, `db` 3 (placeholder), `ci-ok` 3 | 43 s      | 4              |
+| B02a, same run after GitHub's SHA-pinning setting was turned on | attempt 2                          | `static` 38, `unit` 23, `db` 3, `ci-ok` 4               | 44 s      | 4              |
+
+TODO(docs): the cold-cache figure, and the figures after B02b (Semgrep, osv-scanner, `pnpm audit`, the licence check), B03 (the real `db` job), B06 and B21.

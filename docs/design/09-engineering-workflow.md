@@ -469,7 +469,7 @@ Green output of `pnpm verify` on the final commit (summary line of every suite):
 | Label | Meaning |
 |---|---|
 | `step`, `phase:1` … `phase:5`, `extra:X1` … `extra:X7` | classification |
-| `security-critical` | applied by `.github/labeler.yml` (pinned `actions/labeler`) when paths match `supabase/**`, `security/rls-matrix.yaml`, `security/rpc-matrix.yaml`, `infra/keycloak/**`, `infra/caddy/**`, `apps/*/src/**/auth/**`, `packages/wallet/**`, `apps/console/src/**`, `.github/workflows/deploy-*`, `.github/workflows/release.yml`; also added by hand; never removed by Claude |
+| `security-critical` | applied by `.github/labeler.yml` (pinned `actions/labeler`) when paths match `supabase/**`, `security/rls-matrix.yaml`, `security/rpc-matrix.yaml`, `infra/keycloak/**`, `infra/caddy/**`, `apps/*/src/**/auth/**`, `packages/wallet/**`, `apps/console/src/**`, `.github/workflows/deploy-*`, `.github/workflows/release.yml`; also added by hand; never removed by Claude. *Amended Sat 17 Oct 2026 (B02a review): also `infra/scripts/**` (the host scripts of §3.4), `.github/**`, `tools/ci/**`, `tools/checks/**`, `**/vitest.config.*`, `security/gitleaks.toml` and `**/.gitleaksignore`: the merge gate itself, which a PR runs in its own copy, so a change to it gets the security review* |
 | `e2e` | runs the Android E2E smoke on this PR (§5.2) |
 | `ios-lane` | starts the Codemagic iOS lane for this branch |
 | `docs:n/a` | escape for the docs-touch gate; needs a one-line reason in the PR body |
@@ -856,7 +856,7 @@ The tools and their gates are 08 §18.1 and §18.3; the remediation times are 08
 | gitleaks (binary, pinned, checksum) + 08 §22.3's PII rules | pre-commit; `static` (PR range); nightly (full history) | 0 findings |
 | Semgrep CE (container, pinned digest): `p/typescript`, `p/react`, `p/secrets`, `p/owasp-top-ten` + custom rules (08 §15.3, 06 R-2/R-5/R-6, the location guard, the coordinate and token logging rules, from X6 the card-data names and the WebView-on-top-up rule), each custom rule proven by a failing fixture in `security/semgrep/fixtures/` | `static` | 0 High and 0 custom-rule hits |
 | osv-scanner v2 (`scan source -r .`) + `pnpm audit --audit-level high` | `static`, nightly | 0 High/Critical with a fix available, unless an exception with an expiry exists in `security/exceptions.yaml` |
-| Dependabot (npm, GitHub Actions, Docker; weekly; cooldown 7 days by default and 30 for majors; minor and patch grouped; Expo SDK, React Native and React majors ignored). Cooldown never delays security updates [V, Dependabot options reference] | GitHub | the student merges after CI |
+| Dependabot (npm, GitHub Actions, Docker; weekly; cooldown 7 days by default and 30 for majors; minor and patch grouped; Expo SDK, React Native and React majors ignored). Cooldown never delays security updates [V, Dependabot options reference] | GitHub | ~~the student merges after CI~~ *amended Sat 17 Oct 2026 (S0-150): Claude merges after the two-model review and full CI, like a step PR* |
 | zizmor + actionlint | `static` | 0 High (08); house rule 0 medium or above |
 | splinter (the SQL behind Supabase's advisors, vendored at a pinned commit) [V, github.com/supabase/splinter]; WARNs allow-listed with reasons in `security/splinter-allow.yaml`. The Supabase CLI has no `db advisors` command: it is absent from the CLI reference and the request was closed as not planned [V] | `db` | 0 ERROR |
 | `supabase db lint` (plpgsql_check) [V] | `db` | 0 errors |
@@ -882,7 +882,7 @@ All workflows live in `.github/workflows/`. Each starts with `permissions: { con
 
 | File | Trigger | Jobs | Runner | Purpose |
 |---|---|---|---|---|
-| `pr-checks.yml` | `pull_request` to `main` (opened, synchronize, reopened, ready_for_review, labeled) | `static`, `unit`, `db`, `console-e2e` (paths), `e2e-smoke` (label `e2e`), `ci-ok` | `ubuntu-latest` | R1, the merge gate |
+| `pr-checks.yml` | `pull_request` to `main` (opened, synchronize, reopened, ready_for_review, labeled; *amended Sat 17 Oct 2026, B02a review: and `edited`, so a changed title re-runs the PR-title check; a body edit of a ready PR then re-runs the jobs too, about 4 billed minutes at B02a*) | `static`, `unit`, `db`, `console-e2e` (paths), `e2e-smoke` (label `e2e`), `ci-ok` | `ubuntu-latest` | R1, the merge gate |
 | `nightly.yml` | `schedule: '0 0 * * *'` (00:00 UTC = 03:00 Beirut in summer time, 02:00 after 25 Oct: the normal time, because staging on option (a), Oracle, is up 24/7; hosting order of 28 Sep 2026). **Only if Azure** (option b, whose host is off at night, 01 §5.4.1): `'0 18 * * *'` (18:00 UTC = 21:00 Beirut in summer time, 20:00 after 25 Oct: inside its up hours; verifier fix, 28 Sep 2026) + `workflow_dispatch` | `changed`, `nightly-android-e2e`, `console-e2e` (if the console or `supabase/` moved), `log-grep`, `security-deep` | `ubuntu-latest` + KVM | R2 |
 | `weekly.yml` | `schedule: '0 4 * * 0'` (Sunday 04:00 UTC = 07:00 Beirut in summer time, 06:00 in winter: the normal time on option (a), Oracle, up 24/7; hosting order of 28 Sep 2026). **Only if Azure**: `'0 6 * * 0'` (Sunday 06:00 UTC = 08:00 Beirut in winter time: `android-compat`, `ios-sim` and `zap` target staging, which option (b) starts at 05:00 UTC; verifier fix, 28 Sep 2026) + `workflow_dispatch` | `compose-smoke`, `android-compat`, `pseudo-locale`, `ios-sim` (calls `ios-sim.yml`), `routing-smoke`, `trivy`, `zap` (from B50), `waf-lane` (from B50a; added Wed 7 Oct 2026, ADD-SEC), `docs-pdf` | `ubuntu-latest` | R3 |
 | `android-e2e.yml` | `workflow_call` (inputs `suite`, `api-level`, `profile`, `font-scale`, `orientation`, `dark-mode`) | `run` | `ubuntu-latest` + KVM | the Android emulator lane, reused by the others |
@@ -896,7 +896,7 @@ All workflows live in `.github/workflows/`. Each starts with `permissions: { con
 
 ### 5.2 `pr-checks.yml`, the merge gate
 
-- **Drafts run nothing.** Every job has `if: github.event.pull_request.draft == false`. Claude runs `pnpm verify:fast` before every push (the pre-push hook enforces it) and `pnpm verify` before marking a PR ready, so CI minutes go only to ready PRs.
+- **Drafts run nothing.** Every job has `if: github.event.pull_request.draft == false`. *Amended Sat 17 Oct 2026 (B02a review): except `ci-ok`, which runs on every event (`if: always()`) and fails on a draft, since its needs are skipped; a skipped `ci-ok` from a draft run would otherwise stand as a pass on the same commit until the ready run creates its own `ci-ok`. Claude also merges only after the newest `pr-checks` run on the head commit has completed (§8, step 10).* Claude runs `pnpm verify:fast` before every push (the pre-push hook enforces it) and `pnpm verify` before marking a PR ready, so CI minutes go only to ready PRs.
 - **One required check.** GitHub reports a job skipped by a condition as "Success", and a skipped required check does not block a merge [V, docs.github.com, using conditions to control job execution]. So the only required check is `ci-ok`: `if: always()`, `needs: [static, unit, db, console-e2e]`, failing unless `static`, `unit` and `db` succeeded and `console-e2e` either succeeded or was skipped **by its path rule** (the job writes its own "not needed" marker so an accidental skip cannot pass).
 - `concurrency: { group: pr-${{ github.event.pull_request.number }}, cancel-in-progress: true }`.
 
@@ -1052,7 +1052,7 @@ Estimates are [I]; B02, B06 and B21 measure the real figures, and the TD's CI ch
 - 08 §18.2 in full: SHA-pinned `uses:`, least permissions, `persist-credentials: false`, no `pull_request_target`, no untrusted code with secrets, the release workflow in a protected environment, digest-pinned images.
 - `pr-checks.yml` needs no secret at all: `db` and `console-e2e` run a local stack on the runner.
 - Secrets live only in GitHub **environments** (`staging`, `staging-e2e`, `release`) whose deployment branches are `main` (and `v*` tags for `release`); `staging` and `release` need the student's approval.
-- Tool binaries (gitleaks, osv-scanner, actionlint, Maestro, Deno) are downloaded by version with a SHA-256 check from `tools/ci/versions.json`; containers (Semgrep, ZAP, MobSF, Trivy, the SBOM tool, pandoc, mermaid-cli, k6, Keycloak, OSRM) are pinned by digest.
+- Tool binaries (gitleaks, osv-scanner, actionlint, Maestro, Deno; *amended Sat 17 Oct 2026, B02a: and zizmor; the installer is `tools/ci/fetch-tool.ts`; pnpm comes through Corepack, which checks the `packageManager` hash, so the pnpm store is cached with `actions/cache` rather than `setup-node`'s cache of §5.9, ADR 0001*) are downloaded by version with a SHA-256 check from `tools/ci/versions.json`; containers (Semgrep, ZAP, MobSF, Trivy, the SBOM tool, pandoc, mermaid-cli, k6, Keycloak, OSRM) are pinned by digest.
 - On any suspected compromise, every CI token is rotated at once, not one by one (research 05 §7.3, the Trivy lesson); RB-03 lists them.
 
 ### 5.12 Secrets and variables held by CI (names only; every value is created by the student)
@@ -1203,8 +1203,9 @@ When two sources disagree, the higher one wins. Tell the student and propose the
 9. Push the branch, open the PR as a draft from the template, tick every Definition of Done item with evidence
    (or N/A with a reason), then mark it ready.
 10. Merge (squash, `gh pr merge <n> --squash`) once both review rounds are clean, every finding is proven and
-    fixed or recorded, `pnpm verify` (and from B02 `ci-ok`) is green and the PR is out of draft (S0-148). The
-    student approves the staging deploy when the backend, console or infra changed.
+    fixed or recorded, `pnpm verify` is green, the PR is out of draft and the newest `pr-checks` run on the head
+    commit has completed with `ci-ok` green (S0-148; B02a review). The student approves the staging deploy when
+    the backend, console or infra changed. Dependabot PRs follow the same review, CI and merge rules (S0-150).
 
 ## Hard rules: refuse and ask if a request conflicts with one
 - Never push to `main`, never push or create tags, never create a release, never force-push `main`. Merge a PR only

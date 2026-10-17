@@ -1,0 +1,7 @@
+# actionlint 1.7.12, its latest release, predates GitHub's self-repository syntax `uses: $/…` (GitHub
+# changelog, 30 Jul 2026) and reports it as an action without a ref. zizmor's self-repository audit asks
+# for that syntax, which also suits the SHA-pinning setting (S0-151). Only that message is ignored.
+paths:
+  .github/workflows/**/*.{yml,yaml}:
+    ignore:
+      - 'specifying action "\$/[^"]+" in invalid format because ref is missing'

@@ -57,3 +57,26 @@ numbers 09 §9.5 gives them (environments, the iOS lane).
   as a build tool puts no condition on the repository's licence.
 - Docker is already part of the toolchain (design 01 §5.2.1, for the local backend); Docker
   Desktop is free for the student's personal and education use (01 §3.1).
+
+## Amended Sat 17 Oct 2026 (B02a)
+
+B02a adds CI tools and GitHub Actions (design 09 §5.1, §5.11; 08 §18.2). The tools are installed by
+`tools/ci/fetch-tool.ts` from `tools/ci/versions.json`, by version with a SHA-256 check; every Action is
+pinned to a commit SHA with its version in a comment. None of them ships.
+
+| Tool or Action            | Version (pinned)                                                                                 | Used for                                      | Licence | Cost                |
+| ------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------- | ------- | ------------------- |
+| gitleaks (CI)             | 8.30.1 (already used by the pre-commit hook)                                                     | secrets and personal data on the PR's commits | MIT     | $0                  |
+| actionlint                | 1.7.12                                                                                           | workflow lint                                 | MIT     | $0                  |
+| zizmor                    | 1.30.1 (GitHub's recorded asset digest and its SLSA attestation; no checksums file is published) | workflow security audit                       | MIT     | $0                  |
+| `actions/checkout`        | v7.0.1 `3d3c42e5…`                                                                               | checkout without persisted credentials        | MIT     | $0                  |
+| `actions/setup-node`      | v7.0.0 `82076278…`                                                                               | Node from `.nvmrc`                            | MIT     | $0                  |
+| `actions/cache`           | v6.1.0 `55cc8345…`                                                                               | the pnpm store, keyed on the lockfile         | MIT     | $0                  |
+| `actions/upload-artifact` | v7.0.1 `043fb46d…`                                                                               | the unit job's JUnit report                   | MIT     | $0                  |
+| `actions/labeler`         | v7.0.0 `bf12e9b0…`                                                                               | the `security-critical` label by path         | MIT     | $0                  |
+| GitHub Actions minutes    | GitHub Pro's 3,000 Linux minutes a month                                                         | every ready PR (design 09 §5.10)              | —       | $0 inside the quota |
+
+- pnpm comes through Corepack (bundled with Node 24), which checks the sha512 of the `packageManager`
+  pin; `pnpm/action-setup` was not used because it drops that hash.
+- Every pick was the newest release published at least 14 days earlier; Dependabot (B02b) proposes the
+  Action updates, and `tools/ci/versions.json` is bumped by hand.

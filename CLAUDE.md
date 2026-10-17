@@ -45,8 +45,9 @@ here and must never be copied in.
 9. Push the branch, open the PR as a draft from the template, tick every Definition of Done item with evidence
    (or N/A with a reason), then mark it ready.
 10. Merge (squash, `gh pr merge <n> --squash`) once both review rounds are clean, every finding is proven and
-    fixed or recorded, `pnpm verify` (and from B02 `ci-ok`) is green and the PR is out of draft (S0-148). The
-    student approves the staging deploy when the backend, console or infra changed.
+    fixed or recorded, `pnpm verify` is green, the PR is out of draft and the newest `pr-checks` run on the head
+    commit has completed with `ci-ok` green (S0-148; B02a review). The student approves the staging deploy when
+    the backend, console or infra changed. Dependabot PRs follow the same review, CI and merge rules (S0-150).
 
 ## Hard rules: refuse and ask if a request conflicts with one
 

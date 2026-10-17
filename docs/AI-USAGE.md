@@ -15,11 +15,12 @@ How AI is used:
 
 One line per session: date, step, what was done (`CLAUDE.md`, Logging). The Step 0 sessions were not recorded one by one, so they share one line; the design index's `## Step 0 log` dates each decision.
 
-| Date                         | Step | What was done                                                                                                                                                                                   |
-| ---------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fri 25 Sep – Sat 17 Oct 2026 | B00  | Design sessions (Step 0): the brief captured (Fri 25 Sep), the research, APP-CONCEPT v2, the technical design 01–09, the 13 UI sections and the decisions S0-1 … S0-148 (index `## Step 0 log`) |
-| Sat 17 Oct 2026              | B01a | The repository rails (`CHANGELOG.md`)                                                                                                                                                           |
-| Sat 17 Oct 2026              | B01b | The docs: the skeleton, the concept and design records, the docs generators and checks, docs:pdf; two review rounds (Claude and Codex), every finding proven by a failing test and fixed        |
+| Date                         | Step | What was done                                                                                                                                                                                                    |
+| ---------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fri 25 Sep – Sat 17 Oct 2026 | B00  | Design sessions (Step 0): the brief captured (Fri 25 Sep), the research, APP-CONCEPT v2, the technical design 01–09, the 13 UI sections and the decisions S0-1 … S0-148 (index `## Step 0 log`)                  |
+| Sat 17 Oct 2026              | B01a | The repository rails (`CHANGELOG.md`)                                                                                                                                                                            |
+| Sat 17 Oct 2026              | B01b | The docs: the skeleton, the concept and design records, the docs generators and checks, docs:pdf; two review rounds (Claude and Codex), every finding proven by a failing test and fixed                         |
+| Sat 17 Oct 2026              | B02a | The CI merge gate: seven researchers verified the Action pins, tool checksums, Dependabot, SBOM, licence and Semgrep facts; the student split B02 (S0-151); workflows, checks and the tool installer, test-first |
 
 ## Prompt log for generated images
 
