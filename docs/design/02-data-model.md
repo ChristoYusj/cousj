@@ -2147,6 +2147,10 @@ create extension if not exists postgis with schema extensions;
 create extension if not exists btree_gist with schema extensions;
 create extension if not exists pg_trgm with schema extensions;
 create extension if not exists unaccent with schema extensions;
+-- Amended Sun 18 Oct 2026 (B03a, proven by pgTAP): Postgres grants EXECUTE on new functions to PUBLIC by a
+-- global default that a per-schema default cannot revoke, so the global default is revoked too, after the
+-- extensions (whose functions keep their PUBLIC grant):
+alter default privileges revoke execute on functions from public;
 -- then: the check helpers (§1.4), private.touch_updated_at(), private.forbid_update_delete(),
 -- private.check_transition(), the P1 enums, app_settings, audit_log, job_runs
 ```

@@ -18,6 +18,11 @@ split:
       title: 'Scanners'
     - id: B02c
       title: 'Licences and coverage'
+  B03:
+    - id: B03a
+      title: 'Local stack and the db job'
+    - id: B03b
+      title: 'Baseline schema'
 
 steps:
   B00:
@@ -32,7 +37,7 @@ steps:
     status: done
     pr: 4
   B02:
-    status: in-progress
+    status: done
   B02a:
     status: done
     pr: 6
@@ -42,6 +47,10 @@ steps:
   B02c:
     status: done
     pr: 20
+  B03:
+    status: in-progress
+  B03a:
+    status: in-progress
   AT-1:
     notes: 'fired Wed 7 Oct 2026 (ADD-AUTH): Branch B, our own Entra test directory; inserted after B48, before B55'
   AT-3:
