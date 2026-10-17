@@ -23,8 +23,11 @@ describe('docs:pdf', () => {
   it('adds a table of contents, the font fallbacks and the output path', () => {
     const args = pandocArgs(index, build);
     expect(args).toContain('--toc');
+    // pandoc's own Markdown wraps the cells of a wide table; its GFM reader lets them run off the page.
+    expect(args).toContain('--from=markdown');
     expect(args).toContain('--pdf-engine=lualatex');
     expect(args).toContain('--include-in-header=tools/docs/pdf-header.tex');
+    expect(args).toContain('--lua-filter=tools/docs/pdf-tables.lua');
     expect(args).toContain('--resource-path=docs');
     expect(args.at(-1)).toBe(
       '--output=dist/docs/CoUSJ-Documentation-Index-Guide-de-lecture-v0.1.0.pdf',

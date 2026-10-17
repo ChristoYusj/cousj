@@ -46,9 +46,10 @@ export function pandocArgs(doc: PdfDocument, build: Build): string[] {
   const folders = [...new Set(doc.sources.map((source) => posix.dirname(source)))];
   return [
     ...doc.sources,
-    '--from=gfm',
+    '--from=markdown',
     '--pdf-engine=lualatex',
     '--include-in-header=tools/docs/pdf-header.tex',
+    '--lua-filter=tools/docs/pdf-tables.lua',
     `--resource-path=${folders.join(':')}`,
     '--toc',
     '--toc-depth=2',
