@@ -1,0 +1,46 @@
+# The nightly run on `main` (design 09 §5.1, §5.3). B02b ships the skeleton with its `security-deep` job:
+# gitleaks over the whole history, osv-scanner on the lockfile and zizmor on every workflow. B21 adds
+# `changed`, `nightly-android-e2e`, `console-e2e` and `log-grep`. 00:00 UTC is the staging host's
+# up time on option (a), Oracle (09 §5.1).
+name: nightly
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  security-deep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: CI tools by version, SHA-256 checked (design 09 §5.11)
+        run: node tools/ci/fetch-tool.ts gitleaks osv-scanner zizmor
+
+      # The flags of tools/checks/gitleaks-branch.ts, over every commit of every branch.
+      - name: gitleaks on the whole history (design 08 §18.1)
+        run: gitleaks git --config=security/gitleaks.toml --log-opts="-m --all" --ignore-gitleaks-allow --redact --verbose --no-banner --exit-code=1 .
+
+      - name: osv-scanner on pnpm-lock.yaml
+        run: node tools/ci/osv.ts
+
+      - name: zizmor on every workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --no-progress .github

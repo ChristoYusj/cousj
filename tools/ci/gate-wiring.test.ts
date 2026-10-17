@@ -69,16 +69,23 @@ describe('the B02b scanners in static', () => {
 });
 
 describe('dependabot.yml', () => {
-  const config = parse(repoFile('.github/dependabot.yml')) as {
+  const config = (): {
     updates: {
       'package-ecosystem': string;
       cooldown?: Record<string, number>;
       'commit-message'?: { prefix?: string };
     }[];
-  };
+  } =>
+    parse(repoFile('.github/dependabot.yml')) as {
+      updates: {
+        'package-ecosystem': string;
+        cooldown?: Record<string, number>;
+        'commit-message'?: { prefix?: string };
+      }[];
+    };
 
   it('waits at least 7 days, as pnpm refuses versions younger than that (minimumReleaseAge)', () => {
-    for (const update of config.updates) {
+    for (const update of config().updates) {
       for (const [key, days] of Object.entries(update.cooldown ?? {})) {
         expect(days, `${update['package-ecosystem']} ${key}`).toBeGreaterThanOrEqual(7);
       }
@@ -86,7 +93,7 @@ describe('dependabot.yml', () => {
   });
 
   it('writes PR titles the PR-title check accepts', () => {
-    const prefixes = config.updates.map((update) => update['commit-message']?.prefix);
+    const prefixes = config().updates.map((update) => update['commit-message']?.prefix);
     expect(prefixes).toEqual(['build(deps)', 'ci(deps)']);
   });
 });

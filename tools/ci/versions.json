@@ -1,5 +1,5 @@
 {
-  "$comment": "CI tool binaries by version with a SHA-256 check (design 09 §5.11). tools/ci/fetch-tool.ts downloads, verifies and extracts them; tools/doctor.ts reads the gitleaks version from here. Each value was recomputed from the downloaded asset and matched against the official checksums file (zizmor publishes none: GitHub's recorded asset digest and its SLSA attestation). Bump by hand in a PR; Dependabot does not read this file.",
+  "$comment": "CI tool binaries by version with a SHA-256 check, and container images by digest (design 09 §5.11). tools/ci/fetch-tool.ts downloads, verifies and extracts them; tools/doctor.ts reads the gitleaks version from here. Each value was recomputed from the downloaded asset and matched against the official checksums file (zizmor publishes none: GitHub's recorded asset digest and its SLSA attestation). Bump by hand in a PR; Dependabot does not read this file.",
   "version": 1,
   "binaries": {
     "gitleaks": {
@@ -40,6 +40,28 @@
           "bin": "zizmor"
         }
       }
+    },
+    "osv-scanner": {
+      "version": "2.6.0",
+      "licence": "Apache-2.0",
+      "source": "https://github.com/google/osv-scanner",
+      "assets": {
+        "linux-x64": {
+          "url": "https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_amd64",
+          "sha256": "ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108",
+          "archive": "none",
+          "bin": "osv-scanner"
+        }
+      }
+    }
+  },
+  "images": {
+    "semgrep": {
+      "image": "docker.io/semgrep/semgrep",
+      "version": "1.179.0",
+      "digest": "sha256:93963d9295a366f59e4850127b1550400ee7b388f04fe144e4a1f6325d96e01b",
+      "licence": "LGPL-2.1 engine; the image also holds the proprietary semgrep-core-proprietary, never run (S0-151)",
+      "source": "https://github.com/semgrep/semgrep"
     }
   }
 }
