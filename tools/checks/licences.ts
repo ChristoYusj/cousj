@@ -32,7 +32,8 @@ export interface Package {
 const OPERATORS = new Set(['AND', 'OR', 'WITH']);
 
 // An SPDX expression: OR binds loosest, then AND, then WITH. Operators are read in any case, as npm
-// metadata often lower-cases them. Anything that does not parse is refused.
+// metadata often lower-cases them. Anything that does not parse is refused, and so is a WITH rider: it can
+// restrict as well as grant (Commons Clause), so it passes only through an exception entry (review round 1).
 function evaluate(expression: string, allowedId: (id: string) => boolean): boolean {
   const tokens = expression.match(/\(|\)|[^\s()]+/g) ?? [];
   let position = 0;
@@ -49,6 +50,7 @@ function evaluate(expression: string, allowedId: (id: string) => boolean): boole
       return value;
     }
     if (OPERATORS.has(token.toUpperCase())) return fail();
+    let rider = false;
     if (peek() === 'WITH') {
       position++;
       const exception = tokens[position++];
@@ -59,8 +61,9 @@ function evaluate(expression: string, allowedId: (id: string) => boolean): boole
       ) {
         fail();
       }
+      rider = true;
     }
-    return allowedId(token);
+    return allowedId(token) && !rider;
   };
   const and = (): boolean => {
     let value = primary();
@@ -100,6 +103,14 @@ export function licenceAllowed(licence: string, osi: Set<string>, shipped: boole
   });
 }
 
+// True when every way to satisfy the expression uses a GPL-family id: such a package never ships in the
+// app or the console, whatever the exceptions file says (09 A3; review round 1).
+function copyleftOnly(licence: string, osi: Set<string>): boolean {
+  const isCopyleft = (token: string): boolean => COPYLEFT.test(canonical(token, osi) ?? token);
+  const ids = licence.match(/[^\s()]+/g) ?? [];
+  return ids.some(isCopyleft) && !evaluate(licence, (token) => !isCopyleft(token));
+}
+
 const label = (pkg: Package): string => `${pkg.name}@${pkg.versions.join('/')}`;
 
 export function checkLicences(
@@ -113,7 +124,11 @@ export function checkLicences(
   const excepted: string[] = [];
   for (const pkg of packages) {
     const inBundle = shipped.has(pkg.name);
-    if (licenceAllowed(pkg.license, osi, inBundle)) {
+    if (inBundle && copyleftOnly(pkg.license, osi)) {
+      findings.push(
+        `${label(pkg)}: ${pkg.license} is copyleft and ships in the app or the console (design 09 A3)`,
+      );
+    } else if (licenceAllowed(pkg.license, osi, inBundle)) {
       const ids = pkg.license.match(/[^\s()]+/g) ?? [];
       if (ids.some((id) => EXTRA.has(canonical(id, osi) ?? ''))) {
         review.push(`${label(pkg)} ${pkg.license}`);
@@ -122,10 +137,6 @@ export function checkLicences(
       exceptions.some((entry) => entry.package === pkg.name && entry.licence === pkg.license)
     ) {
       excepted.push(`${label(pkg)} ${pkg.license}`);
-    } else if (inBundle && licenceAllowed(pkg.license, osi, false)) {
-      findings.push(
-        `${label(pkg)}: ${pkg.license} is copyleft and ships in the app or the console (design 09 A3)`,
-      );
     } else {
       findings.push(
         `${label(pkg)}: ${pkg.license} is not on the allow-list (design 09 A3); add an exception to security/licence-exceptions.yaml only with the student`,
@@ -151,7 +162,9 @@ export function checkExceptions(doc: unknown, today: string): string[] {
     }
     const review = entry['review'];
     if (typeof review === 'string' && review.trim() !== '') {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(review)) {
+      // A real calendar day: 2027-02-30 would otherwise roll over to 2 March (review round 1).
+      const day = new Date(`${review}T00:00:00Z`);
+      if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== review) {
         findings.push(`${where}: review must be a date, YYYY-MM-DD`);
       } else if (review < today) {
         findings.push(`${where}: the review date ${review} has passed; review it with the student`);
