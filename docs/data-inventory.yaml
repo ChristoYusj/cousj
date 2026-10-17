@@ -111,8 +111,8 @@ entries:
     source: admin
     visible_to: [admins]
     legal_basis: legal
-    retention: until the next change; the history is in audit_log
-    retention_job: none
+    retention: until the next change, or the admin's account deletion; the history is in audit_log
+    retention_job: svc.delete_account (deleting the profile sets it to null through the profiles foreign key, P1-DB-2)
     on_account_deletion: set_null
     tag: P1
   - table: public.app_settings
