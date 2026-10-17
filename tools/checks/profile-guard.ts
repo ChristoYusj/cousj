@@ -3,6 +3,9 @@
 import { read, walk } from './lib/repo.ts';
 
 const NON_PRODUCTION_PROFILES = ['idp-dev', 'mockwallet', 'waf'];
+// Examples that production copies, whatever their APP_ENV line says (design 01 §6.2: the compose
+// example is read by Compose on staging and production).
+const PRODUCTION_CONSUMED = new Set(['infra/compose/.env.example']);
 
 function parseDefaults(text: string): Map<string, string> {
   const values = new Map<string, string>();
@@ -17,7 +20,9 @@ function parseDefaults(text: string): Map<string, string> {
 export function checkProfiles(file: string, text: string): string[] {
   const values = parseDefaults(text);
   const isProduction =
-    /(?:^|[/.])production[^/]*$/.test(file) || values.get('APP_ENV') === 'production';
+    PRODUCTION_CONSUMED.has(file) ||
+    /(?:^|[/.])production[^/]*$/.test(file) ||
+    values.get('APP_ENV') === 'production';
   if (!isProduction) return [];
   const profiles = (values.get('COMPOSE_PROFILES') ?? '')
     .split(',')

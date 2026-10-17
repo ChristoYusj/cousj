@@ -7,8 +7,31 @@ export interface SourceFile {
   text: string;
 }
 
+interface Example {
+  file: string;
+  consumers: { dir: string; ext: RegExp }[];
+  usage: RegExp;
+  /** Names the runtime provides itself, so the example need not list them. */
+  provided?: (name: string) => boolean;
+}
+
+// The names the Supabase CLI and edge runtime inject into Edge Functions [I: confirmed in B15 when
+// the first function reads one]. The legacy keys are never on this list (checkLegacyKeyUse).
+const RUNTIME_PROVIDED = new Set([
+  'SUPABASE_URL',
+  'SUPABASE_DB_URL',
+  'SUPABASE_PUBLISHABLE_KEY',
+  'SUPABASE_PUBLISHABLE_KEYS',
+  'SUPABASE_SECRET_KEY',
+  'SUPABASE_SECRET_KEYS',
+]);
+
+export function isRuntimeProvided(name: string): boolean {
+  return RUNTIME_PROVIDED.has(name);
+}
+
 /** The .env.example files of design 01 §6.2, with the code that reads each one. */
-const EXAMPLES: { file: string; consumers: { dir: string; ext: RegExp }[]; usage: RegExp }[] = [
+const EXAMPLES: Example[] = [
   {
     file: 'infra/compose/.env.example',
     consumers: [
@@ -21,6 +44,7 @@ const EXAMPLES: { file: string; consumers: { dir: string; ext: RegExp }[]; usage
     file: 'supabase/functions/.env.example',
     consumers: [{ dir: 'supabase/functions', ext: /\.ts$/ }],
     usage: /Deno\.env\.get\(\s*['"]([A-Z][A-Z0-9_]*)['"]/g,
+    provided: isRuntimeProvided,
   },
   {
     file: 'apps/mobile/.env.example',
@@ -71,21 +95,29 @@ export function checkPublicNames(file: string, names: string[]): string[] {
     .map((name) => `${file}: "${name}" is a public build-time name but looks like a secret`);
 }
 
+// The legacy HS256 names of design 01 §6.2 (JWT_SECRET, ANON_KEY, SERVICE_ROLE_KEY), with or without
+// the SUPABASE_ prefix the edge runtime uses. No client or function of ours may use them.
+const LEGACY_KEY = /(?:^|[^A-Z0-9_])((?:SUPABASE_)?(?:SERVICE_ROLE_KEY|ANON_KEY|JWT_SECRET))\b/;
+
 export function checkLegacyKeyUse(files: SourceFile[]): string[] {
-  return files
-    .filter((file) => /\bSERVICE_ROLE_KEY\b/.test(file.text))
-    .map(
-      (file) => `${file.path}: references the legacy SERVICE_ROLE_KEY (use the opaque secret key)`,
-    );
+  return files.flatMap((file) => {
+    const name = LEGACY_KEY.exec(file.text)?.[1];
+    return name === undefined
+      ? []
+      : [`${file.path}: references the legacy ${name} (use the opaque keys)`];
+  });
 }
 
-// Stubs for the fix round's new checks (tests first); implemented in the next commit.
-export function checkNoValues(_file: string, _text: string): string[] {
-  return [];
-}
-
-export function isRuntimeProvided(_name: string): boolean {
-  return false;
+/** Examples hold names and comments only (design 01 §6.2); a value is a finding, never printed. */
+export function checkNoValues(file: string, text: string): string[] {
+  const findings: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^\s*([A-Z][A-Z0-9_]*)\s*=(.*)$/.exec(line);
+    if (match?.[1] !== undefined && (match[2] ?? '').trim() !== '') {
+      findings.push(`${file}: "${match[1]}" has a value; examples hold names only`);
+    }
+  }
+  return findings;
 }
 
 export function checkUsage(
@@ -122,8 +154,10 @@ function main(): void {
       findings.push(`${example.file}: missing (design 01 §6.2)`);
       continue;
     }
-    const declared = parseEnvNames(read(example.file));
+    const text = read(example.file);
+    const declared = parseEnvNames(text);
     nameCount += declared.length;
+    findings.push(...checkNoValues(example.file, text));
     findings.push(...checkPublicNames(example.file, declared));
     const consumerFiles = example.consumers.flatMap(({ dir, ext }) =>
       walk(dir).filter((path) => ext.test(path) && !path.endsWith('.env.example')),
@@ -131,7 +165,7 @@ function main(): void {
     const used = new Set<string>();
     for (const path of consumerFiles) {
       for (const match of read(path).matchAll(example.usage)) {
-        if (match[1] !== undefined) used.add(match[1]);
+        if (match[1] !== undefined && !(example.provided?.(match[1]) ?? false)) used.add(match[1]);
       }
     }
     findings.push(...checkUsage(example.file, declared, [...used], consumerFiles.length > 0));
@@ -151,7 +185,7 @@ function main(): void {
     process.exit(1);
   }
   console.log(
-    `env:check: OK (${String(EXAMPLES.length)} example files, ${String(nameCount)} names; values are never read)`,
+    `env:check: OK (${String(EXAMPLES.length)} example files, ${String(nameCount)} names, no values)`,
   );
 }
 
