@@ -286,6 +286,16 @@ describe('review round 1 (Codex): copyleft in a bundle and review dates', () => 
     expect(either.findings).toEqual([]);
   });
 
+  // Review round 2 (Codex): the copyleft analysis must not count a rider as copyleft.
+  it('lets an exception entry choose a shipped non-copyleft alternative that has a rider', () => {
+    const licence = 'GPL-3.0-only OR MIT WITH LicenseRef-Restricted';
+    const result = checkLicences([pkg('copyleft', licence)], new Set(['copyleft']), osi, [
+      { ...gpl(licence), where: 'apps/mobile' },
+    ]);
+    expect(result.findings).toEqual([]);
+    expect(result.excepted).toEqual([`copyleft@1.0.0 ${licence}`]);
+  });
+
   it('lets an exception entry cover a WITH rider outside the bundles', () => {
     const licence = 'GPL-3.0-only WITH Classpath-exception-2.0';
     const result = checkLicences([pkg('copyleft', licence)], new Set(), osi, [gpl(licence)]);
