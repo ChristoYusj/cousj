@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { skippedCases } from './junit-skips.ts';
+import { expectedReports, skippedCases } from './junit-skips.ts';
 
 const report = (cases: string): string =>
   `<?xml version="1.0" encoding="UTF-8" ?>\n<testsuites name="vitest tests">\n<testsuite name="checks/a.test.ts">\n${cases}</testsuite>\n</testsuites>\n`;
@@ -24,5 +24,17 @@ describe('skippedCases (design 09 §3.2 C3, from the JUnit report the runner wro
     expect(
       skippedCases(report('<testcase classname="c" name="runs" time="0.1"></testcase>\n')),
     ).toEqual([]);
+  });
+});
+
+describe('expectedReports (B02a review: a test workspace without a report would go unchecked)', () => {
+  it('expects junit/<folder>.xml from every workspace with a test script', () => {
+    expect(
+      expectedReports([
+        { dir: 'tools', hasTest: true },
+        { dir: 'packages/config', hasTest: false },
+        { dir: 'apps/mobile', hasTest: true },
+      ]),
+    ).toEqual(['tools.xml', 'mobile.xml']);
   });
 });

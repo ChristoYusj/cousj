@@ -150,3 +150,7 @@ if (import.meta.main) {
     process.exit(1);
   });
 }
+
+export function extractTarGz(_archive: Uint8Array, _member: string, _dir: string): void {
+  // stub until the tests are written
+}

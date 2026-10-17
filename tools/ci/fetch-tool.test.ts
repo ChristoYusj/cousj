@@ -1,7 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { checkVersions, selectAsset, sha256Hex, toolVersion } from './fetch-tool.ts';
+import { checkVersions, extractTarGz, selectAsset, sha256Hex, toolVersion } from './fetch-tool.ts';
 
 const real: unknown = JSON.parse(
   readFileSync(fileURLToPath(new URL('./versions.json', import.meta.url)), 'utf8'),
@@ -99,5 +102,16 @@ describe('sha256Hex', () => {
 describe('toolVersion', () => {
   it('gives the pinned version, so the doctor and CI read one source', () => {
     expect(toolVersion('gitleaks')).toBe('8.30.1');
+  });
+});
+
+describe('extractTarGz (B02a review: the tar call must not break on Windows paths)', () => {
+  it('extracts one member from a .tar.gz, with relative paths only', () => {
+    const work = mkdtempSync(join(tmpdir(), 'tar-test-'));
+    writeFileSync(join(work, 'tool'), 'binary');
+    execFileSync('tar', ['-czf', 'asset.tar.gz', 'tool'], { cwd: work });
+    const out = mkdtempSync(join(tmpdir(), 'tar-out-'));
+    extractTarGz(readFileSync(join(work, 'asset.tar.gz')), 'tool', out);
+    expect(readFileSync(join(out, 'tool'), 'utf8')).toBe('binary');
   });
 });
