@@ -30,6 +30,15 @@ export function checkFsCoverage(
   return findings;
 }
 
+/** A card left behind when a feature is renamed or removed would still print in the FS. */
+export function orphanCards(paths: string[], generated: Set<string>): string[] {
+  return paths
+    .filter((path) => /^docs\/fs\/FS-[^/]*\.md$/.test(path) && !generated.has(path))
+    .map(
+      (path) => `${path}: no docs/features.yaml entry generates this card (rename or delete it)`,
+    );
+}
+
 export function countTodos(text: string): number {
   return text.split('TODO(docs)').length - 1;
 }
@@ -51,11 +60,13 @@ function main(): void {
   findings.push(
     ...checkFsCoverage(loadFeatures() as unknown as Record<string, unknown>[], rcmIds(), exists),
   );
-  for (const [path, text] of generatedFiles()) {
+  const generated = generatedFiles();
+  for (const [path, text] of generated) {
     if (!exists(path) || read(path) !== text) {
       findings.push(`${path}: out of date (run pnpm docs:gen)`);
     }
   }
+  findings.push(...orphanCards(walk('docs/fs'), new Set(generated.keys())));
   const todos = walk('docs')
     .filter((path) => path.endsWith('.md') && !path.startsWith('docs/design/'))
     .reduce((sum, path) => sum + countTodos(read(path)), 0);

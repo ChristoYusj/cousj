@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFsCoverage, countTodos } from './check.ts';
+import { checkFsCoverage, countTodos, orphanCards } from './check.ts';
 
 const f = (id: string, rcm: string[]): Record<string, unknown> => ({
   id,
@@ -25,6 +25,16 @@ describe('checkFsCoverage (design 09 §9.4)', () => {
     expect(checkFsCoverage([f('FS-01', ['F-01']), f('FS-01', ['F-01'])], rcmIds, has)).toHaveLength(
       1,
     );
+  });
+});
+
+describe('orphanCards', () => {
+  it('refuses an FS card that no docs/features.yaml entry generates', () => {
+    const generated = new Set(['docs/fs/FS-01-sign-in.md']);
+    const paths = ['docs/fs/FS-01-sign-in.md', 'docs/fs/FS-02-old-name.md', 'docs/fs/_template.md'];
+    expect(orphanCards(paths, generated)).toEqual([
+      'docs/fs/FS-02-old-name.md: no docs/features.yaml entry generates this card (rename or delete it)',
+    ]);
   });
 });
 

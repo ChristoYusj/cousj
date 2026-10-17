@@ -1,0 +1,7 @@
+% The LaTeX header of every docs PDF (tools/docs/pdf.ts). The pinned image has only the Latin Modern
+% fonts; Latin Modern Math is the fallback for the arrows, check marks and comparison signs of the docs.
+% pdf.ts fails the build on any character that is still missing.
+\directlua{luaotfload.add_fallback("cousj", {"latinmodern-math:mode=node;"})}
+\setmainfont{Latin Modern Roman}[RawFeature={fallback=cousj}]
+\setsansfont{Latin Modern Sans}[RawFeature={fallback=cousj}]
+\setmonofont{Latin Modern Mono}[RawFeature={fallback=cousj}]
