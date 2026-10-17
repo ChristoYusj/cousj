@@ -44,13 +44,14 @@ and must never be copied in.
    the demo clip for UI steps.
 9. Push the branch, open the PR as a draft from the template, tick every Definition of Done item with evidence
    (or N/A with a reason), then mark it ready.
-10. Stop. The student merges (Claude has checked the build on the phone over USB; S0-146), then approves the
-    staging deploy when the backend, console or infra changed.
+10. Merge (squash, `gh pr merge <n> --squash`) once both review rounds are clean, every finding is proven and
+    fixed or recorded, `pnpm verify` (and from B02 `ci-ok`) is green and the PR is out of draft (S0-148). The
+    student approves the staging deploy when the backend, console or infra changed.
 
 ## Hard rules: refuse and ask if a request conflicts with one
 
-- Never push to `main`, never push or create tags, never merge a PR, never create a release, never force-push
-  `main`. Force-push only your own step branch, with `--force-with-lease`.
+- Never push to `main`, never push or create tags, never create a release, never force-push `main`. Merge a PR only
+  through step 10 above (S0-148). Force-push only your own step branch, with `--force-with-lease`.
 - Never deploy. `deploy-staging` and `release` run in GitHub Actions after the student approves them. Never run
   `supabase db push`, `supabase secrets set` or a deploy workflow yourself.
 - Never create, read, edit or print a secret or an `.env` file. Add variable names to `.env.example` only; the

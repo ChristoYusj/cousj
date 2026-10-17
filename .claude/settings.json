@@ -9,7 +9,6 @@
       "Bash(git push * --force)",
       "Bash(git push --tags*)",
       "Bash(git tag *)",
-      "Bash(gh pr merge*)",
       "Bash(gh release *)",
       "Bash(gh secret *)",
       "Bash(gh variable *)",
