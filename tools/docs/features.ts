@@ -55,14 +55,29 @@ export function cardPath(feature: Pick<Feature, 'id' | 'slug'>): string {
 const list = (values: string[] | undefined): string =>
   values !== undefined && values.length > 0 ? values.join(', ') : '—';
 
-/** The hand part of an existing card, whatever its line endings and the blank lines around it. */
+/**
+ * The hand part of an existing card, whatever its line endings and the blank lines around it. A card
+ * whose markers are missing, repeated or out of order is refused: regenerating it would lose its text.
+ */
 function handPart(existing: string | undefined, section: string): string {
   if (existing === undefined) return STUB;
-  const match = new RegExp(`<!-- hand:${section} -->([^]*?)<!-- /hand:${section} -->`).exec(
-    existing.replace(/\r\n/g, '\n'),
-  );
-  const text = match?.[1]?.trim() ?? '';
-  return text === '' ? STUB : text;
+  const text = existing.replace(/\r\n/g, '\n');
+  const open = `<!-- hand:${section} -->`;
+  const close = `<!-- /hand:${section} -->`;
+  const once = (marker: string): boolean => text.split(marker).length === 2;
+  const start = text.indexOf(open);
+  const end = text.indexOf(close);
+  if (!once(open) || !once(close) || end < start) {
+    throw new Error(
+      `the ${open} … ${close} markers are missing, repeated or out of order; restore them so the hand-written text is kept`,
+    );
+  }
+  // Only the blank lines around the part go: the indentation of its lines is Markdown (a code block).
+  const part = text
+    .slice(start + open.length, end)
+    .replace(/^(?:[ \t]*\n)+/, '')
+    .trimEnd();
+  return part === '' ? STUB : part;
 }
 
 export function renderCard(feature: Feature, existing?: string): string {
@@ -95,17 +110,23 @@ export function renderCard(feature: Feature, existing?: string): string {
   return lines.join('\n') + '\n';
 }
 
-export function loadFeatures(): Feature[] {
-  const doc = parse(read('docs/features.yaml')) as { features?: Feature[] };
-  return doc.features ?? [];
+export const readFeaturesDoc = (): unknown => parse(read('docs/features.yaml'));
+
+export function loadFeatures(doc: unknown = readFeaturesDoc()): Feature[] {
+  const features = (doc as { features?: unknown } | null)?.features;
+  return Array.isArray(features) ? (features as Feature[]) : [];
 }
 
 /** Every card as the sources say it should read now, keyed by its path. */
-export function generateCards(): Map<string, string> {
+export function generateCards(features: Feature[] = loadFeatures()): Map<string, string> {
   const cards = new Map<string, string>();
-  for (const feature of loadFeatures()) {
+  for (const feature of features) {
     const path = cardPath(feature);
-    cards.set(path, renderCard(feature, exists(path) ? read(path) : undefined));
+    try {
+      cards.set(path, renderCard(feature, exists(path) ? read(path) : undefined));
+    } catch (error) {
+      throw new Error(`${path}: ${(error as Error).message}`, { cause: error });
+    }
   }
   return cards;
 }

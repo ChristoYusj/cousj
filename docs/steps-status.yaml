@@ -1,6 +1,7 @@
 # docs/steps-status.yaml: the status, pull request and notes of each step (design 09 §1.3).
 # tools/docs/steps.ts combines it with the step cards of docs/design/BUILD-STEPS.md into docs/steps.md.
 # A step not listed here is planned. A step is done only once its pull request is merged.
+# Statuses: planned, in-progress, done, blocked; docs:check refuses any other, and any unknown step id.
 version: 1
 
 # Steps split before they started (09 §1.3), with the parts in order.

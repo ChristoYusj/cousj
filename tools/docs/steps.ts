@@ -11,7 +11,8 @@ export interface Step {
 }
 
 export interface StepStatus {
-  version: 1;
+  /** Must be 1; checkStepStatus checks it, since the file is kept by hand. */
+  version: number;
   /** Steps split before they started (09 §1.3), with the parts in order. */
   split?: Record<string, { id: string; title: string }[]>;
   steps?: Record<string, { status?: string; pr?: number; notes?: string }>;
@@ -117,8 +118,43 @@ export function renderSteps(steps: Step[], status: StepStatus): string {
   return lines.join('\n') + '\n';
 }
 
+const STATUSES = ['planned', 'in-progress', 'done', 'blocked'];
+
+/** docs/steps-status.yaml names only real steps (or their split parts) and known statuses. */
+export function checkStepStatus(steps: Step[], status: StepStatus): string[] {
+  const where = 'docs/steps-status.yaml';
+  if (status.version !== 1) return [`${where}: version must be 1`];
+  const findings: string[] = [];
+  const known = new Set(steps.map((step) => step.id));
+  for (const [parent, parts] of Object.entries(status.split ?? {})) {
+    if (!known.has(parent))
+      findings.push(`${where}: split ${parent} is not a step of BUILD-STEPS.md`);
+    for (const part of parts) known.add(part.id);
+  }
+  for (const [id, entry] of Object.entries(status.steps ?? {})) {
+    if (!known.has(id)) {
+      findings.push(`${where}: ${id} is not a step of BUILD-STEPS.md`);
+    } else if (entry.status !== undefined && !STATUSES.includes(entry.status)) {
+      findings.push(
+        `${where}: ${id} has an unknown status "${entry.status}" (use ${STATUSES.join(', ')})`,
+      );
+    }
+  }
+  return findings;
+}
+
+export const loadSteps = (): Step[] => parseSteps(read('docs/design/BUILD-STEPS.md'));
+export const loadStepStatus = (): StepStatus => parse(read('docs/steps-status.yaml')) as StepStatus;
+
+/** Every step id, with the parts of the split steps, for the checks that name steps. */
+export function stepIds(): Set<string> {
+  const ids = new Set(loadSteps().map((step) => step.id));
+  for (const parts of Object.values(loadStepStatus().split ?? {}))
+    for (const part of parts) ids.add(part.id);
+  return ids;
+}
+
 /** docs/steps.md as the sources say it should read now. */
 export function generateSteps(): string {
-  const status = parse(read('docs/steps-status.yaml')) as StepStatus;
-  return renderSteps(parseSteps(read('docs/design/BUILD-STEPS.md')), status);
+  return renderSteps(loadSteps(), loadStepStatus());
 }

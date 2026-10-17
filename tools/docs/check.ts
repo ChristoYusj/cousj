@@ -1,12 +1,57 @@
-// pnpm docs:check (design 09 §9.4): the docs gates that exist from B01b: rcm-check, fs-coverage, and the
-// generated docs being up to date (steps.md, the FS cards, the configuration reference). It also counts
-// the TODO(docs) stubs (informational until G-Q).
+// pnpm docs:check (design 09 §9.4): the docs gates that exist from B01b: rcm-check, fs-coverage (with the
+// shape of docs/features.yaml and no orphan card), the step status file, and the generated docs being up
+// to date (steps.md, the FS cards, the configuration reference). It also counts the TODO(docs) stubs
+// (informational until G-Q).
 // Usage: node tools/docs/check.ts
 import { exists, read, walk } from '../checks/lib/repo.ts';
-import { rcmIds, runRcmCheck } from '../checks/rcm-check.ts';
+import { isStrings, rcmIds, runRcmCheck } from '../checks/rcm-check.ts';
 import { generateConfigReference } from './config.ts';
-import { cardPath, generateCards, loadFeatures } from './features.ts';
-import { generateSteps } from './steps.ts';
+import {
+  cardPath,
+  generateCards,
+  loadFeatures,
+  readFeaturesDoc,
+  type Feature,
+} from './features.ts';
+import { checkStepStatus, generateSteps, loadStepStatus, loadSteps } from './steps.ts';
+
+const LISTS = [
+  'actors',
+  'steps',
+  'screens',
+  'console',
+  'settings',
+  'notifications',
+  'flows',
+  'rcm',
+];
+const GROUPS = ['members-core', 'console-core', 'extras'];
+
+/** The shape of docs/features.yaml (09 §9.2), so that no card is generated from a broken entry. */
+export function checkFeatures(doc: unknown): string[] {
+  const root = (doc ?? {}) as { version?: unknown; features?: unknown };
+  const findings: string[] = [];
+  if (root.version !== 1) findings.push('docs/features.yaml: version must be 1');
+  if (!Array.isArray(root.features))
+    return [...findings, 'docs/features.yaml: features must be a list'];
+  for (const raw of root.features as unknown[]) {
+    const feature = (raw ?? {}) as Record<string, unknown>;
+    const id = typeof feature['id'] === 'string' ? feature['id'] : '(no id)';
+    const slug = feature['slug'];
+    const title = feature['title'];
+    if (!/^FS-\d{2}$/.test(id)) findings.push(`${id}: id must be FS-nn`);
+    if (typeof slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))
+      findings.push(`${id}: slug must be kebab-case`);
+    if (typeof title !== 'string' || title.trim() === '') findings.push(`${id}: title is missing`);
+    if (!GROUPS.includes(String(feature['group'])))
+      findings.push(`${id}: group must be members-core, console-core or extras`);
+    for (const key of LISTS)
+      if (!isStrings(feature[key])) findings.push(`${id}: ${key} must be a list of strings`);
+    if (!['designed', 'shipped'].includes(String(feature['status'])))
+      findings.push(`${id}: status must be designed or shipped`);
+  }
+  return findings;
+}
 
 export function checkFsCoverage(
   features: Record<string, unknown>[],
@@ -44,12 +89,12 @@ export function countTodos(text: string): number {
 }
 
 /** The generated docs that must equal what docs:gen would write. */
-export function generatedFiles(): Map<string, string> {
+export function generatedFiles(features: Feature[] = loadFeatures()): Map<string, string> {
   const files = new Map<string, string>([
     ['docs/steps.md', generateSteps()],
     ['docs/generated/config-reference.md', generateConfigReference()],
   ]);
-  for (const [path, text] of generateCards()) files.set(path, text);
+  for (const [path, text] of generateCards(features)) files.set(path, text);
   return files;
 }
 
@@ -57,16 +102,24 @@ function main(): void {
   const findings: string[] = [];
   const rcm = runRcmCheck();
   findings.push(...rcm.findings);
+  const doc = readFeaturesDoc();
+  const features = loadFeatures(doc);
+  findings.push(...checkFeatures(doc));
   findings.push(
-    ...checkFsCoverage(loadFeatures() as unknown as Record<string, unknown>[], rcmIds(), exists),
+    ...checkFsCoverage(features as unknown as Record<string, unknown>[], rcmIds(), exists),
   );
-  const generated = generatedFiles();
-  for (const [path, text] of generated) {
-    if (!exists(path) || read(path) !== text) {
-      findings.push(`${path}: out of date (run pnpm docs:gen)`);
+  findings.push(...checkStepStatus(loadSteps(), loadStepStatus()));
+  try {
+    const generated = generatedFiles(features);
+    for (const [path, text] of generated) {
+      if (!exists(path) || read(path) !== text) {
+        findings.push(`${path}: out of date (run pnpm docs:gen)`);
+      }
     }
+    findings.push(...orphanCards(walk('docs/fs'), new Set(generated.keys())));
+  } catch (error) {
+    findings.push((error as Error).message);
   }
-  findings.push(...orphanCards(walk('docs/fs'), new Set(generated.keys())));
   const todos = walk('docs')
     .filter((path) => path.endsWith('.md') && !path.startsWith('docs/design/'))
     .reduce((sum, path) => sum + countTodos(read(path)), 0);
@@ -76,7 +129,7 @@ function main(): void {
     process.exit(1);
   }
   console.log(
-    `docs:check: OK (rcm ${String(rcm.rows)} rows, ${String(loadFeatures().length)} features, generated docs up to date; ${String(todos)} TODO(docs) stubs)`,
+    `docs:check: OK (rcm ${String(rcm.rows)} rows, ${String(features.length)} features, generated docs up to date; ${String(todos)} TODO(docs) stubs)`,
   );
 }
 
