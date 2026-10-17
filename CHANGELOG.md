@@ -20,3 +20,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   configuration reference) and the checks `docs:check` (rcm-check, fs-coverage, generated-docs
   drift) and `rcm-check`; `docs:pdf` with pandoc in a pinned container; the USJ trademark line in
   `NOTICE`.
+- B02a: the CI merge gate: `pr-checks.yml` (`static`, `unit`, a placeholder `db` and the required
+  aggregator `ci-ok`; drafts run nothing), the `security-critical` labeler, the PR-title and
+  no-skipped-tests checks, gitleaks on every PR's commits, actionlint and zizmor, and
+  `tools/ci/fetch-tool.ts` installing the CI tools from `tools/ci/versions.json` with a SHA-256 check.

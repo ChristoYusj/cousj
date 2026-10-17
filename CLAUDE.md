@@ -47,6 +47,7 @@ here and must never be copied in.
 10. Merge (squash, `gh pr merge <n> --squash`) once both review rounds are clean, every finding is proven and
     fixed or recorded, `pnpm verify` (and from B02 `ci-ok`) is green and the PR is out of draft (S0-148). The
     student approves the staging deploy when the backend, console or infra changed.
+    Dependabot PRs follow the same review, CI and merge rules (S0-150).
 
 ## Hard rules: refuse and ask if a request conflicts with one
 

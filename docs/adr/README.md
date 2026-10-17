@@ -12,9 +12,9 @@ An ADR is required for:
 
 ## Index
 
-| ADR                                 | Title                                                               | Status                    | Step       |
-| ----------------------------------- | ------------------------------------------------------------------- | ------------------------- | ---------- |
-| [0001](0001-workspace-toolchain.md) | The workspace toolchain (amended at B01b: `yaml`, the pandoc image) | accepted, Sat 17 Oct 2026 | B01a, B01b |
+| ADR                                 | Title                                                                                                  | Status                    | Step             |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------- | ---------------- |
+| [0001](0001-workspace-toolchain.md) | The workspace toolchain (amended at B01b: `yaml`, the pandoc image; at B02a: the CI tools and Actions) | accepted, Sat 17 Oct 2026 | B01a, B01b, B02a |
 
 ## Named by the design, not written yet
 
