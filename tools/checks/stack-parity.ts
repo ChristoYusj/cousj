@@ -31,10 +31,15 @@ export function parseLock(text: string): Lock {
   return { images, findings };
 }
 
-/** `services` is the JSON of `supabase services` ({ services: [{ name, local, remote }] }). */
+/**
+ * `services` is the JSON of `supabase services -o json`: an array of { name, local, remote }. The CLI's
+ * default output without `-o` differs between machines (an object locally, a table in CI), so main asks
+ * for `-o json`; the object form `{ services: [...] }` is still read.
+ */
 export function parityFindings(services: string, lock: Lock): string[] {
-  const list =
-    (JSON.parse(services) as { services?: { name?: string; local?: string }[] }).services ?? [];
+  type Service = { name?: string; local?: string };
+  const parsed = JSON.parse(services) as Service[] | { services?: Service[] };
+  const list = Array.isArray(parsed) ? parsed : (parsed.services ?? []);
   const local = list.find((service) => service.name === POSTGRES)?.local;
   const pinned = lock.images.get(POSTGRES)?.tag;
   if (pinned === undefined) return [`infra/compose/images.lock pins no ${POSTGRES} image`];
@@ -50,14 +55,13 @@ export function parityFindings(services: string, lock: Lock): string[] {
 /* v8 ignore next -- @preserve */
 function main(): void {
   const lock = parseLock(read('infra/compose/images.lock'));
-  // A fixed command line, through the shell so Windows finds the .CMD shim; the JSON is the last line.
-  const output = execSync('pnpm exec supabase services', { cwd: repoRoot, encoding: 'utf8' });
-  const json =
-    output
-      .trim()
-      .split(/\r?\n/)
-      .filter((line) => line.startsWith('{'))
-      .pop() ?? '{}';
+  // A fixed command line, through the shell so Windows finds the .CMD shim. stdout is the JSON alone;
+  // the CLI's update notice goes to stderr.
+  const json = execSync('pnpm exec supabase services -o json', {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
   const findings = [...lock.findings, ...parityFindings(json, lock)];
   if (findings.length > 0) {
     console.error('stack-parity: refused (design 01 §6.5)');
