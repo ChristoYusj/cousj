@@ -172,3 +172,29 @@ grant execute on procedure private.p() to authenticated;`;
     expect(checkSql('p.sql', definer(statement))).toEqual([]);
   });
 });
+
+describe('review round 2 (Codex): overloads, quoted bodies and split templates', () => {
+  it('refuses two definitions of one name with different arguments (each routine has its own name)', () => {
+    const sql = `create function private.f() returns int language sql as $$ select 1 $$;
+revoke all on function private.f() from public, anon;
+create function private.f(text) returns int language sql security definer set search_path = ''
+as $$ select 1 $$;`;
+    expect(checkSql('p.sql', sql)).toEqual([
+      'p.sql: function private.f is defined with two argument lists; give each routine its own name',
+    ]);
+  });
+
+  it('checks the dynamic SQL of a single-quoted body', () => {
+    const sql = `create function private.run_sql(fragment text) returns void language plpgsql
+as 'begin execute concat(''select '', fragment); end;';`;
+    expect(checkSql('p.sql', sql)).toEqual([
+      'p.sql: function private.run_sql builds dynamic SQL outside format() with %I and %L',
+    ]);
+  });
+
+  it('refuses a format() template made of adjacent literals', () => {
+    expect(checkSql('p.sql', definer("execute format('select '\n  '%s', fragment);"))).toEqual([
+      'p.sql: function public.get_thing builds dynamic SQL outside format() with %I and %L',
+    ]);
+  });
+});
