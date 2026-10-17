@@ -101,7 +101,8 @@ function dynamicSql(body: string): 'concatenation' | 'unsafe' | undefined {
       .slice(match.index + match[0].length, end < 0 ? code.length : end)
       .trim();
     if (expression.includes('||')) return 'concatenation';
-    const template = /^format\s*\(\s*'\0(\d+)'/i.exec(expression)?.[1];
+    // The template must be one whole literal: Postgres joins adjacent literals (round 2).
+    const template = /^format\s*\(\s*'\0(\d+)'\s*[,)]/i.exec(expression)?.[1];
     if (template !== undefined) {
       if (/%[^IL]|%$/.test((literals[Number(template)] ?? '').replace(/%%/g, ''))) return 'unsafe';
     } else if (!/^(?:''|'\0\d+')(?:\s+using\b[^]*)?$/i.test(expression)) {
@@ -111,8 +112,23 @@ function dynamicSql(body: string): 'concatenation' | 'unsafe' | undefined {
   return undefined;
 }
 
+/** The argument list that starts at the `(` at `open`, lower-cased with its spaces collapsed. */
+function argumentList(code: string, open: number): string {
+  let depth = 0;
+  for (let index = open; index < code.length; index += 1) {
+    if (code[index] === '(') depth += 1;
+    if (code[index] === ')') depth -= 1;
+    if (depth === 0)
+      return code
+        .slice(open, index + 1)
+        .toLowerCase()
+        .replace(/\s+/g, ' ');
+  }
+  return code.slice(open).toLowerCase();
+}
+
 export function checkSql(path: string, sql: string): string[] {
-  const { code, bodies } = scan(sql, true);
+  const { code, bodies, literals } = scan(sql, true);
   const findings: string[] = [];
 
   const secured = tally(
@@ -138,6 +154,8 @@ export function checkSql(path: string, sql: string): string[] {
     String.raw`\brevoke\s+(?:all(?:\s+privileges)?|execute)\s+on\s+(function|procedure)\s+${NAME}\s*(?:\([^)]*\))?\s+from\s+public\s*,\s*anon\b`,
   );
   const comments = tally(code, String.raw`\bcomment\s+on\s+(function|procedure)\s+${NAME}`);
+  // One argument list per name: a revoke or a comment names the routine, not its signature (round 2).
+  const signatures = new Map<string, string>();
   for (const match of code.matchAll(
     new RegExp(
       String.raw`\bcreate\s+(?:or\s+replace\s+)?(function|procedure)\s+${NAME}\s*\(`,
@@ -150,6 +168,14 @@ export function checkSql(path: string, sql: string): string[] {
     const end = code.indexOf(';', match.index);
     const statement = code.slice(match.index, end < 0 ? code.length : end);
     const where = `${path}: ${kind} ${routine.full}`;
+    const signature = argumentList(code, match.index + match[0].length - 1);
+    const seen = signatures.get(key);
+    if (seen === undefined) {
+      signatures.set(key, signature);
+    } else if (seen !== signature && seen !== '') {
+      findings.push(`${where} is defined with two argument lists; give each routine its own name`);
+      signatures.set(key, '');
+    }
     if (/\bsecurity\s+definer\b/i.test(statement)) {
       if (!/\bset\s+search_path\s*(?:=|to)\s*''/i.test(statement)) {
         findings.push(`${where} is SECURITY DEFINER without set search_path = ''`);
@@ -160,9 +186,13 @@ export function checkSql(path: string, sql: string): string[] {
         );
       }
     }
-    const body = [...statement.matchAll(/\$body(\d+)\$/g)]
-      .map((ref) => bodies[Number(ref[1])] ?? '')
-      .join('\n');
+    // A body is dollar-quoted, or a single-quoted literal with its '' decoded (round 2).
+    const body = [
+      ...[...statement.matchAll(/\$body(\d+)\$/g)].map((ref) => bodies[Number(ref[1])] ?? ''),
+      ...[...statement.matchAll(/'\0(\d+)'/g)].map((ref) =>
+        (literals[Number(ref[1])] ?? '').replace(/''/g, "'"),
+      ),
+    ].join('\n');
     const dynamic = dynamicSql(body);
     if (dynamic === 'concatenation') {
       findings.push(`${where} builds dynamic SQL with || (use format() with %I and %L)`);

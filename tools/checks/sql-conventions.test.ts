@@ -138,7 +138,9 @@ language sql security definer set search_path = '' as $$ select 1 $$;`;
 revoke all on function public.f() from public, anon;
 comment on function public.f() is 'Returns one.';
 ${one('text')}`;
+    // Round 2 added the overload refusal (one name, one argument list), which comes first.
     expect(checkSql('p.sql', sql)).toEqual([
+      'p.sql: function public.f is defined with two argument lists; give each routine its own name',
       'p.sql: function public.f is SECURITY DEFINER without "revoke … on function public.f … from public, anon"',
       'p.sql: function public.f has no "comment on function"',
     ]);
