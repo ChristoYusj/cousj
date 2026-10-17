@@ -1,0 +1,24 @@
+# docs/steps-status.yaml: the status, pull request and notes of each step (design 09 §1.3).
+# tools/docs/steps.ts combines it with the step cards of docs/design/BUILD-STEPS.md into docs/steps.md.
+# A step not listed here is planned. A step is done only once its pull request is merged.
+version: 1
+
+# Steps split before they started (09 §1.3), with the parts in order.
+split:
+  B01:
+    - id: B01a
+      title: 'Repository bootstrap: the rails'
+    - id: B01b
+      title: 'Repository bootstrap: the docs'
+
+steps:
+  B00:
+    status: in-progress
+    notes: 'technical design and the 13 UI sections done; UD-READY open, signed before B05 (design index S0-145)'
+  B01:
+    status: in-progress
+  B01a:
+    status: done
+    pr: 2
+  B01b:
+    status: in-progress
