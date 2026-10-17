@@ -13,7 +13,7 @@ when their trigger fires.
 | B01a | Repository bootstrap: the rails | 1 | done | #2 | | |
 | B01b | Repository bootstrap: the docs | 1 | done | #4 | | |
 | B02 | CI skeleton, security floor and branch protection | 1 | in-progress | | | split into B02a and B02b (09 §1.3) |
-| B02a | CI merge gate | 1 | in-progress | | | |
+| B02a | CI merge gate | 1 | done | #6 | | |
 | B02b | Supply-chain floor | 1 | planned | | | |
 | B03 | Local backend stack and the `db` job | 1 | planned | | | |
 | B04 | Mobile app scaffold | 1 | planned | | | |
