@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expectedReports, skippedCases } from './junit-skips.ts';
+import { expectedReports, skippedCases, workspaceDirs } from './junit-skips.ts';
 
 const report = (cases: string): string =>
   `<?xml version="1.0" encoding="UTF-8" ?>\n<testsuites name="vitest tests">\n<testsuite name="checks/a.test.ts">\n${cases}</testsuite>\n</testsuites>\n`;
@@ -36,5 +36,26 @@ describe('expectedReports (B02a review: a test workspace without a report would 
         { dir: 'apps/mobile', hasTest: true },
       ]),
     ).toEqual(['tools.xml', 'mobile.xml']);
+  });
+});
+
+describe('workspaceDirs (Codex round 2, B02a: no workspace may escape the report check)', () => {
+  const list = (dir: string): string[] => (dir === 'apps' ? ['mobile', 'console'] : []);
+
+  it('expands folder and folder/* patterns', () => {
+    expect(workspaceDirs(['tools', 'apps/*'], list)).toEqual([
+      'tools',
+      'apps/mobile',
+      'apps/console',
+    ]);
+  });
+
+  it('refuses a pattern it cannot expand, instead of dropping it', () => {
+    expect(() => workspaceDirs(['tools', 'packages/**'], list)).toThrow(
+      'unsupported workspace pattern packages/**',
+    );
+    expect(() => workspaceDirs(['!apps/old'], list)).toThrow(
+      'unsupported workspace pattern !apps/old',
+    );
   });
 });

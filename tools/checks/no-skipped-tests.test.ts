@@ -163,3 +163,30 @@ describe('findSkips look-alikes (Claude review tools-8, B02a)', () => {
     expect(findSkips('supabase/tests/a.sql', '-- TODO (B10): cover the svc role\n')).toEqual([]);
   });
 });
+
+describe('findSkips, review round 2 (Codex, B02a)', () => {
+  it('follows a local alias of a runner, also through another alias', () => {
+    const text = [
+      "import { expect, it } from 'vitest';",
+      'const checkCase = it;',
+      'const again = checkCase;',
+      `again.${'fai' + 'ls'}('a case', () => {`,
+      '  expect(1).toBe(2);',
+      '});',
+    ].join('\n');
+    expect(findSkips('a.test.ts', text)).toEqual([
+      `a.test.ts:4: again.${'fai' + 'ls'}('a case', () => {`,
+    ]);
+  });
+
+  it('leaves data keys named only or ignore, and a pagination skip(), alone', () => {
+    const text = [
+      "it('handles options and pagination', () => {",
+      `  const options = { ${'on' + 'ly'}: ['id'], ${'ign' + 'ore'}: true };`,
+      '  const query = { skip: (count: number) => count };',
+      `  expect(query.${'sk' + 'ip'}(10)).toBe(10);`,
+      '});',
+    ].join('\n');
+    expect(findSkips('a.test.ts', text)).toEqual([]);
+  });
+});

@@ -81,3 +81,7 @@ function main(): void {
 }
 
 if (import.meta.main) main();
+
+export function workspaceDirs(_globs: string[], _list: (dir: string) => string[]): string[] {
+  return []; // stub until the tests are written
+}
