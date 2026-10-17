@@ -38,6 +38,12 @@ describe('checkPublicNames (design 01 §6.5)', () => {
       expect(checkPublicNames('x/.env.example', [name])).toHaveLength(1);
     }
   });
+
+  it('refuses a secret word hidden before the publishable-key suffix', () => {
+    for (const name of ['VITE_SECRET_PUBLISHABLE_KEY', 'EXPO_PUBLIC_PRIVATE_PUBLISHABLE_KEY']) {
+      expect(checkPublicNames('x/.env.example', [name])).toHaveLength(1);
+    }
+  });
 });
 
 describe('checkLegacyKeyUse', () => {
@@ -88,6 +94,12 @@ describe('checkNoValues (names only, design 01 §6.2)', () => {
     expect(checkNoValues('x/.env.example', 'A=\nCOMPOSE_PROFILES=idp-dev\nB="x"\n')).toHaveLength(
       2,
     );
+  });
+
+  it('flags every line that is not blank, a comment or a plain NAME= assignment', () => {
+    for (const line of ['export OPS_HEALTH_TOKEN=example-value', 'export A=', 'lower_case=', 'A']) {
+      expect(checkNoValues('x/.env.example', `${line}\n`)).toHaveLength(1);
+    }
   });
 });
 

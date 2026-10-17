@@ -14,6 +14,28 @@ describe('checkStagedFormat (pre-commit, design 09 §2.7)', () => {
     ).toEqual(['tools/x.ts']);
   });
 
+  it('reads a file lazily, only when Prettier will check it', async () => {
+    let reads = 0;
+    const read = (): string => {
+      reads += 1;
+      return 'export const a = "b"\n';
+    };
+    expect(await checkStagedFormat([{ path: 'tools/x.ts', read }])).toEqual(['tools/x.ts']);
+    expect(reads).toBe(1);
+  });
+
+  it('never reads the content of a file it will skip (a large binary must not be loaded)', async () => {
+    const unreadable = (): string => {
+      throw new Error('read');
+    };
+    expect(
+      await checkStagedFormat([
+        { path: 'tiles/lebanon.pmtiles', read: unreadable },
+        { path: 'pnpm-lock.yaml', read: unreadable },
+      ]),
+    ).toEqual([]);
+  });
+
   it('skips files Prettier ignores or cannot parse', async () => {
     expect(
       await checkStagedFormat([

@@ -25,6 +25,8 @@ const files: Record<string, string> = {
   'phone-wa.md': `See https://wa.me/${j('96171', '123456')} for chat.\n`,
   'phone-00.md': `Dial ${j('0096171', '123456')}.\n`,
   'coords.md': 'The campus point is 35.3965499, 33.8938021.\n',
+  'phone-csv.csv': `name,phone\nMaya,${j('031', '23456')}\n`,
+  'coords-csv.csv': 'lat,lng\n35.3965499,33.8938021\n35,3965499\n',
   'hashes.md': 'integrity sha512-a3123456b and 3_600_000 ms\n',
   'address.md': `Write to ${j('Maya.K@', 'USJ.EDU.LB')}.\n`,
   'docs/concept/00-brief-verbatim.md': `Send it to ${j('someone@', 'usj.edu.lb')}.\n`,
@@ -71,6 +73,17 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });
+});
+
+describe('lebanese-mobile-number-after-comma', () => {
+  it('catches a number after a comma when it starts with 0, +961 or 00961 (a CSV field)', () => {
+    expect(hits('lebanese-mobile-number-after-comma')).toContain('phone-csv.csv');
+  });
+
+  it('leaves comma-separated coordinates and decimal commas alone', () => {
+    expect(hits('lebanese-mobile-number-after-comma')).not.toContain('coords-csv.csv');
+    expect(hits('lebanese-mobile-number')).not.toContain('coords-csv.csv');
+  });
 });
 
 describe('lebanese-mobile-number', () => {
