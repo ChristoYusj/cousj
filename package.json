@@ -1,0 +1,34 @@
+{
+  "name": "cousj",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CoUSJ: a closed carpool app for the USJ community (student competition entry).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@11.28.5+sha512.484563d30b4c2ad27cb48aa94ff2b302dbcebc8ff6bf28816c2589886e146ce7f76f354f3bc1a438e6f5e9768c302aa0a6f7add8232903cd4cf81426cbc14d9e",
+  "engines": {
+    "node": ">=24.12 <25"
+  },
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -b",
+    "test": "pnpm -r --if-present test",
+    "env:check": "node tools/checks/env-check.ts",
+    "profile-guard": "node tools/checks/profile-guard.ts",
+    "dev:doctor": "node tools/doctor.ts",
+    "verify:fast": "pnpm lint && pnpm typecheck && pnpm test && pnpm env:check && pnpm profile-guard"
+  },
+  "devDependencies": {
+    "@cousj/config": "workspace:*",
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^24.19.0",
+    "eslint": "^9.39.0",
+    "globals": "^17.0.0",
+    "prettier": "^3.9.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.71.0"
+  }
+}

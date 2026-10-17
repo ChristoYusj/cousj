@@ -1,0 +1,16 @@
+{
+  "name": "@cousj/tools",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Node 24 TypeScript scripts run with plain node: the doctor, the checks and the generators (design 09 §2.2).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cousj/config": "workspace:*",
+    "@types/node": "^24.19.0",
+    "vitest": "^5.0.0"
+  }
+}

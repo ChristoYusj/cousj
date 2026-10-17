@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import {
+  checkGitignore,
+  checkLegacyKeyUse,
+  checkPublicNames,
+  checkUsage,
+  parseEnvNames,
+} from './env-check.ts';
+
+describe('parseEnvNames', () => {
+  it('reads assignment names and skips comments and blank lines', () => {
+    const text = '# a comment\nAPP_ENV=\n\n  # indented comment\nPUBLIC_BASE_DOMAIN=example\n';
+    expect(parseEnvNames(text)).toEqual(['APP_ENV', 'PUBLIC_BASE_DOMAIN']);
+  });
+});
+
+describe('checkPublicNames (design 01 §6.5)', () => {
+  it('accepts plain public names and the publishable key', () => {
+    expect(
+      checkPublicNames('apps/mobile/.env.example', [
+        'EXPO_PUBLIC_SUPABASE_URL',
+        'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+        'VITE_API_URL',
+      ]),
+    ).toEqual([]);
+  });
+
+  it('refuses a public name that looks like a secret', () => {
+    for (const name of [
+      'EXPO_PUBLIC_API_SECRET',
+      'VITE_PRIVATE_TOKEN',
+      'EXPO_PUBLIC_SERVICE_ROLE',
+      'VITE_DB_PASSWORD',
+      'EXPO_PUBLIC_MAPBOX_KEY',
+    ]) {
+      expect(checkPublicNames('x/.env.example', [name])).toHaveLength(1);
+    }
+  });
+});
+
+describe('checkLegacyKeyUse', () => {
+  it('flags code that references the legacy service-role key', () => {
+    expect(
+      checkLegacyKeyUse([
+        { path: 'supabase/functions/x/index.ts', text: "Deno.env.get('SERVICE_ROLE_KEY')" },
+      ]),
+    ).toHaveLength(1);
+  });
+
+  it('accepts code without it', () => {
+    expect(
+      checkLegacyKeyUse([
+        { path: 'supabase/functions/x/index.ts', text: "Deno.env.get('SUPABASE_SECRET_KEY')" },
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe('checkUsage', () => {
+  it('flags a used name missing from the example', () => {
+    expect(
+      checkUsage('apps/console/.env.example', ['VITE_API_URL'], ['VITE_API_URL', 'VITE_X'], true),
+    ).toHaveLength(1);
+  });
+
+  it('flags an example name no consumer uses, once a consumer exists', () => {
+    expect(
+      checkUsage('apps/console/.env.example', ['VITE_API_URL', 'VITE_OLD'], ['VITE_API_URL'], true),
+    ).toHaveLength(1);
+  });
+
+  it('does not flag unused names before any consumer exists', () => {
+    expect(checkUsage('apps/console/.env.example', ['VITE_API_URL'], [], false)).toEqual([]);
+  });
+});
+
+describe('checkGitignore (design 01 §6.5)', () => {
+  const good = '.env\n.env.*\n!.env.example\nrecords/\n*.pem\n*.p8\ngoogle-services*.json\n';
+
+  it('accepts a .gitignore with every required line', () => {
+    expect(checkGitignore(good)).toEqual([]);
+  });
+
+  it('flags each missing line', () => {
+    expect(checkGitignore(good.replace('*.p8\n', ''))).toHaveLength(1);
+    expect(checkGitignore('')).toHaveLength(7);
+  });
+});

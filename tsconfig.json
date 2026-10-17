@@ -1,0 +1,5 @@
+{
+  "//": "`pnpm typecheck` runs `tsc -b` over every TypeScript project; later steps add their references.",
+  "files": [],
+  "references": [{ "path": "./tools" }]
+}

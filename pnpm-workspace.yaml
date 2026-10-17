@@ -1,0 +1,17 @@
+# Workspace and install policy (design 09 §2.3).
+packages:
+  - apps/*
+  - packages/*
+  - tools
+  - tests/*
+
+# React Native libraries need a flat node_modules (Expo's documented fallback for pnpm).
+nodeLinker: hoisted
+
+# Refuse versions published less than 7 days ago (minutes). A security fix may be excluded
+# through minimumReleaseAgeExclude, with an ADR line.
+minimumReleaseAge: 10080
+
+# Unreviewed dependency build scripts fail the install; each entry is reviewed in the PR that adds it.
+strictDepBuilds: true
+allowBuilds: {}
