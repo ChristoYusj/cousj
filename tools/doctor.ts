@@ -5,6 +5,7 @@ import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { toolVersion } from './ci/fetch-tool.ts';
 
 interface Check {
   name: string;
@@ -12,7 +13,8 @@ interface Check {
   detail: string;
 }
 
-const GITLEAKS_VERSION = '8.30.1';
+// The CI pin is the one source of the version (tools/ci/versions.json).
+const GITLEAKS_VERSION = toolVersion('gitleaks');
 
 // Fixed command lines only (no outside input), run through the shell so Windows finds pnpm's .CMD shim.
 function run(commandLine: string): string | undefined {

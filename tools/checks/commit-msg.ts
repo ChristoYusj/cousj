@@ -34,18 +34,12 @@ const HEADER = /^(?<type>[a-z]+)\((?<scope>[a-z0-9-]+)\)!?: \S/;
 // B00 … B114, lettered steps (B01a, B38a, B50a), fix sub-steps (B54.1) and AT-1 … AT-7.
 const STEP_FOOTER = /^Step: (?:B\d{2,3}[a-z]?(?:\.\d+)?|AT-\d)$/m;
 
-export function checkCommitMessage(message: string): string[] {
-  const lines = message
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .filter((line) => !line.startsWith('#'));
-  const header = lines.find((line) => line.trim() !== '');
-  if (header === undefined) return ['the message is empty'];
-
+/** The Conventional Commits header rules, shared with the PR-title check (the title is the squash subject). */
+export function checkHeader(header: string, noun = 'header'): string[] {
   const findings: string[] = [];
   const match = HEADER.exec(header);
   if (!match?.groups) {
-    findings.push(`the header must read "type(scope): subject", got "${header}"`);
+    findings.push(`the ${noun} must read "type(scope): subject", got "${header}"`);
   } else {
     const { type = '', scope = '' } = match.groups;
     if (!TYPES.includes(type)) findings.push(`unknown type "${type}" (use: ${TYPES.join(', ')})`);
@@ -55,9 +49,21 @@ export function checkCommitMessage(message: string): string[] {
   }
   if (header.length > MAX_HEADER) {
     findings.push(
-      `the header is ${String(header.length)} characters; the limit is ${String(MAX_HEADER)}`,
+      `the ${noun} is ${String(header.length)} characters; the limit is ${String(MAX_HEADER)}`,
     );
   }
+  return findings;
+}
+
+export function checkCommitMessage(message: string): string[] {
+  const lines = message
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .filter((line) => !line.startsWith('#'));
+  const header = lines.find((line) => line.trim() !== '');
+  if (header === undefined) return ['the message is empty'];
+
+  const findings = checkHeader(header);
   if (!STEP_FOOTER.test(lines.join('\n'))) {
     findings.push('the footer "Step: <id>" is missing or malformed (for example "Step: B01a")');
   }

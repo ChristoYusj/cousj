@@ -1,0 +1,15 @@
+# Paths that make a PR security-critical (design 09 §2.11). The label can also be set by hand, and it is
+# never removed (CLAUDE.md).
+security-critical:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'supabase/**'
+          - 'security/rls-matrix.yaml'
+          - 'security/rpc-matrix.yaml'
+          - 'infra/keycloak/**'
+          - 'infra/caddy/**'
+          - 'apps/*/src/**/auth/**'
+          - 'packages/wallet/**'
+          - 'apps/console/src/**'
+          - '.github/workflows/deploy-*'
+          - '.github/workflows/release.yml'

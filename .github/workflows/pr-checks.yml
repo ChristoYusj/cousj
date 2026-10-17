@@ -1,0 +1,127 @@
+# The merge gate (design 09 §5.1, §5.2; B02a). `ci-ok` is the only required check on `main`: it fails
+# unless every job it needs succeeded, because GitHub counts a skipped required check as a success.
+# Drafts run nothing. B02b adds Semgrep, osv-scanner, pnpm audit and the licence check to `static`;
+# B03 replaces the placeholder `db` job.
+name: pr-checks
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read # the PR-title check reads the live title
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks scans the PR's commit range
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-pnpm
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format
+        run: pnpm format:check
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: PR title (design 09 §2.8)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          PR_TITLE="$(gh pr view "$PR_NUMBER" --json title --jq .title)"
+          export PR_TITLE
+          node tools/ci/pr-title.ts
+
+      - name: Docs (rcm-check, fs-coverage, step status, generated docs)
+        run: pnpm docs:check
+
+      - name: Env guards (design 01 §6.5)
+        run: |
+          pnpm env:check
+          pnpm profile-guard
+
+      - name: No skipped tests (DoD C3)
+        run: node tools/checks/no-skipped-tests.ts
+
+      - name: CI tools by version, SHA-256 checked (design 09 §5.11)
+        run: node tools/ci/fetch-tool.ts gitleaks actionlint zizmor
+
+      - name: gitleaks on the PR's commits (design 08 §22.3)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gitleaks git --config security/gitleaks.toml --log-opts="$BASE_SHA..$HEAD_SHA" --redact --no-banner .
+
+      - name: actionlint
+        run: actionlint
+
+      - name: zizmor (design 08 §18.2)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --no-progress .github
+
+  unit:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-pnpm
+
+      - name: gitleaks for the rule tests
+        run: node tools/ci/fetch-tool.ts gitleaks
+
+      - name: Unit tests (Vitest)
+        run: pnpm test
+
+      - name: JUnit report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: junit
+          path: junit/
+          if-no-files-found: error
+          retention-days: 14
+
+  db:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Placeholder until B03 brings the local backend stack
+        run: echo "The db job (pgTAP, splinter, the types) arrives with B03 (design 09 §5.2)."
+
+  ci-ok:
+    if: always() && github.event.pull_request.draft == false
+    needs: [static, unit, db]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every required job succeeded (design 09 §5.2)
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'to_entries | all(.value.result == "success")' > /dev/null
