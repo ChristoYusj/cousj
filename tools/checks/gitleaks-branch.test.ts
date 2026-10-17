@@ -42,6 +42,10 @@ describe('the gitleaks wiring (B02a review)', () => {
     expect(hook).toContain('.gitleaksignore');
   });
 
+  it('the pre-commit hook also refuses a git-ignored .gitleaksignore, which gitleaks still reads', () => {
+    expect(repoFile('.githooks/pre-commit')).toContain('[ -e .gitleaksignore ]');
+  });
+
   it('pnpm verify exists and runs the CI checks, the branch gitleaks and the tests', () => {
     const scripts = (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> })
       .scripts;
