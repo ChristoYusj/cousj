@@ -227,7 +227,7 @@ entries:
     tag: P1
   - table: private.audit_log
     column: reason
-    purpose: why, required for moderation, admin and money actions (at most 500 characters)
+    purpose: why; required where the action catalogue says so (at most 500 characters, no personal data by a CHECK)
     sensitivity: X
     source: admin
     visible_to: [admins]
@@ -238,7 +238,7 @@ entries:
     tag: P1
   - table: private.audit_log
     column: request_id
-    purpose: the PostgREST request id, to correlate with the API log
+    purpose: the PostgREST request id, to correlate with the API log; kept only when it is a plain identifier
     sensitivity: X
     source: system
     visible_to: [admins]
@@ -326,7 +326,7 @@ entries:
     tag: P1
   - table: private.job_runs
     column: error
-    purpose: the error, at most 1,000 characters, no personal data
+    purpose: the error, at most 1,000 characters, no personal data (a CHECK refuses e-mails, phones, coordinates and tokens)
     sensitivity: X
     source: system
     visible_to: [admins]
