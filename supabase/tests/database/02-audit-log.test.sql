@@ -2,7 +2,7 @@
 -- with the action catalogue, private.verify_audit_chain() and private.job_runs (02 §6.13.4). T-AUD-01
 -- and T-AUD-02. Rolled back.
 begin;
-select plan(49);
+select plan(55);
 
 -- The catalogue is empty until the RPCs register their actions (08 §13.4); this test registers its
 -- own, inside its transaction, and the rollback removes them (review round 1).
@@ -75,7 +75,17 @@ select is((select request_id from private.audit_log where entity_id = 'rid-bad')
 select set_config('request.headers', '{"x-request-id":"req_123-abc.9"}', true);
 select private.audit(null, 'consent.grant', 'consents', 'rid-good', '{}', null);
 select is((select request_id from private.audit_log where entity_id = 'rid-good'), 'req_123-abc.9', 'a plain request id is stored');
+select set_config('request.headers', '{"x-request-id":"00000000"}', true);
+select private.audit(null, 'consent.grant', 'consents', 'rid-phone', '{}', null);
+select is((select request_id from private.audit_log where entity_id = 'rid-phone'), null, 'a request id shaped like a phone is not stored (review round 2)');
 select set_config('request.headers', '', true);
+
+-- Review round 2 (Codex): phones next to letters or after a date, blank reasons, a diff that is not an object.
+select ok(not private.no_personal_data('phone=00000000ext123'), 'a phone followed by letters is found');
+select ok(not private.no_personal_data('2026-10-18 00000000'), 'a phone after a date is found');
+select ok(private.no_personal_data('on 2026-10-18T08:30:00Z for 3f2a9c10-0000-4000-8000-482917365012, app 1.2.30'), 'a date, a time, a UUID and a version are not personal data');
+select throws_ok($$select private.audit(null, 'moderation.ban', 'profiles', 'k', '{}', e'\t\n')$$, 'PT400', 'invalid_input', 'a required reason cannot be only tabs and new lines');
+select throws_ok($$select private.audit(null, 'consent.grant', 'consents', 'k', '[]', null)$$, 'PT400', 'invalid_input', 'a diff must be an object');
 
 -- T-AUD-01: update, delete and truncate are refused for every role.
 select throws_ok('update private.audit_log set reason = null', 'PT403', 'forbidden', 'the owner cannot update');
