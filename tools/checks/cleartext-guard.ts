@@ -73,6 +73,7 @@ interface Element {
 interface Manifest {
   application?: Element[];
   'uses-permission'?: Element[];
+  'uses-permission-sdk-23'?: Element[];
 }
 
 /** The Android manifest as the plugins leave it, from an introspected configuration. */
@@ -92,7 +93,9 @@ const ALLOWED_PERMISSIONS = new Set(['android.permission.INTERNET']);
  * (SYSTEM_ALERT_WINDOW, VIBRATE, storage); app.config.ts removes them with blockedPermissions.
  */
 export function permissionProblems(env: string, config: unknown): string[] {
-  return (androidManifest(config)?.['uses-permission'] ?? [])
+  const manifest = androidManifest(config);
+  // uses-permission-sdk-23 grants as well on every Android minSdk 26 supports (review round 2).
+  return [...(manifest?.['uses-permission'] ?? []), ...(manifest?.['uses-permission-sdk-23'] ?? [])]
     .filter((element) => element.$?.['tools:node'] !== 'remove')
     .map((element) => element.$?.['android:name'] ?? '')
     .filter((name) => !ALLOWED_PERMISSIONS.has(name))
