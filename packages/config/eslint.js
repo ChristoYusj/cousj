@@ -49,6 +49,9 @@ const VISIBLE_PROPS =
   '^(?:accessibilityLabel|accessibilityHint|aria-label|placeholder|title|label|children|defaults)$';
 const PHYSICAL =
   '^(?:marginLeft|marginRight|paddingLeft|paddingRight|left|right|borderLeft\\w*|borderRight\\w*|border(?:Top|Bottom)(?:Left|Right)Radius)$';
+const TEXT_ALIGN =
+  "ObjectExpression > Property:matches([key.name='textAlign'], [key.value='textAlign'])";
+const SIDE = '^(?:left|right)$';
 // A literal as it is, or under `as const` / `satisfies` (review round 1).
 const ASSERTED =
   ':matches(TSAsExpression, TSSatisfiesExpression) > :matches(Literal, TemplateLiteral)';
@@ -102,9 +105,15 @@ export const appRules = {
       // Object literals only: a destructured { left, right } is no style (review round 1).
       { selector: `ObjectExpression > Property[key.name=/${PHYSICAL}/]`, message: LOGICAL },
       { selector: `ObjectExpression > Property[key.value=/${PHYSICAL}/]`, message: LOGICAL },
+      // textAlign's value itself: as written, asserted, a conditional's branch or a template; not a
+      // literal elsewhere in the expression, such as a comparison (review round 2).
+      { selector: `${TEXT_ALIGN} > Literal[value=/${SIDE}/]`, message: LOGICAL },
       {
-        selector:
-          "ObjectExpression > Property:matches([key.name='textAlign'], [key.value='textAlign']) :matches(Literal[value=/^(?:left|right)$/], TemplateElement[value.cooked=/^(?:left|right)$/])",
+        selector: `${TEXT_ALIGN} > :matches(TSAsExpression, TSSatisfiesExpression, ConditionalExpression) > Literal[value=/${SIDE}/]`,
+        message: LOGICAL,
+      },
+      {
+        selector: `${TEXT_ALIGN} > TemplateLiteral > TemplateElement[value.cooked=/${SIDE}/]`,
         message: LOGICAL,
       },
       { selector: "ImportExpression[source.value='@supabase/supabase-js']", message: SUPABASE },
@@ -116,7 +125,7 @@ export const appRules = {
       // tools/checks/i18n.ts reads t() calls, so the translator keeps its name (review round 1).
       {
         selector:
-          ":matches(ObjectPattern > Property[key.name='t'][value.type='Identifier'][value.name!='t'], ImportSpecifier[imported.name='t'][local.name!='t'])",
+          ":matches(ObjectPattern > Property[key.name='t'][value.type='Identifier'][value.name!='t'], ObjectPattern > Property[key.name='t'][value.type='AssignmentPattern'][value.left.name!='t'], ImportSpecifier[imported.name='t'][local.name!='t'])",
         message: 'The i18n check reads t() calls (tools/checks/i18n.ts), so name the translator t.',
       },
     ],

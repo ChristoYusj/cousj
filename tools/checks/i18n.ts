@@ -218,23 +218,35 @@ export function compareKeys(catalogue: Record<string, unknown>, uses: KeyUses): 
       problems.push(`${at}: no key in ${CATALOGUE} starts with "${prefix}"`);
     }
   }
-  // A key nested in a value with $t() is used by that value, and must exist (review round 1).
-  const used = new Set(uses.keys.keys());
-  for (const [key, value] of Object.entries(catalogue)) {
-    for (const match of (typeof value === 'string' ? value : '').matchAll(NESTED)) {
-      const nested = match[1] ?? '';
-      used.add(nested);
+  // $t() nesting (review rounds 1 and 2): every nested key must exist, and a key is used only when an
+  // app reaches it, directly or through the values of the keys it reaches.
+  const nestedIn = (key: string): string[] => {
+    const value = catalogue[key];
+    return [...(typeof value === 'string' ? value : '').matchAll(NESTED)].map(
+      (match) => match[1] ?? '',
+    );
+  };
+  for (const key of keys) {
+    for (const nested of nestedIn(key)) {
       if (!present.has(nested)) {
         problems.push(`${CATALOGUE}: "${key}" nests "${nested}", which is not in the catalogue`);
       }
     }
   }
+  const asked = (key: string, wanted: Set<string>): boolean =>
+    wanted.has(key) || wanted.has(key.replace(PLURAL, ''));
+  const appKeys = new Set(uses.keys.keys());
+  const reached = new Set<string>();
+  let frontier = keys.filter(
+    (key) => asked(key, appKeys) || prefixes.some((prefix) => key.startsWith(prefix)),
+  );
+  while (frontier.length > 0) {
+    for (const key of frontier) reached.add(key);
+    const wanted = new Set(frontier.flatMap(nestedIn));
+    frontier = keys.filter((key) => !reached.has(key) && asked(key, wanted));
+  }
   for (const key of keys) {
-    const isUsed =
-      used.has(key) ||
-      used.has(key.replace(PLURAL, '')) ||
-      prefixes.some((prefix) => key.startsWith(prefix));
-    if (!isUsed) {
+    if (!reached.has(key)) {
       problems.push(`${CATALOGUE}: "${key}" is not used by any app (05 §13.2: unused keys fail)`);
     }
   }
