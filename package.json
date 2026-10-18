@@ -40,7 +40,7 @@
     "eslint": "^9.39.0",
     "globals": "^17.0.0",
     "prettier": "^3.9.10",
-    "supabase": "2.119.0",
+    "supabase": "2.120.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.0"
   }
