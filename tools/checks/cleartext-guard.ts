@@ -86,7 +86,7 @@ function androidManifest(config: unknown): Manifest | undefined {
 
 // 08 §16.2's permission list, as far as the steps so far need it: location, notifications and the
 // foreground service join with their steps (review round 1).
-const ALLOWED_PERMISSIONS = new Set(['android.permission.INTERNET']);
+export const ALLOWED_PERMISSIONS = new Set(['android.permission.INTERNET']);
 
 /**
  * Every permission the Android manifest asks for that 08 §16.2 does not list. Expo's template adds a few

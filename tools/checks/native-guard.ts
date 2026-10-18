@@ -1,0 +1,203 @@
+// native-guard (design 01 §5.2.4, 08 §16.2, 05 §18.2; B04c, from the B04b review's round 1, Codex finding 3).
+// cleartext-guard reads the configuration as the config plugins leave it, but a plugin can also write native
+// files directly (a dangerous mod), which that reading never sees. This check runs `expo prebuild` for staging
+// and production in a cache copy of the app and reads what it generates: the release build's Android manifests
+// and network security files (the debug source sets serve development builds only), and, on macOS and Linux,
+// the iOS Info.plist and privacy manifest. Expo generates no iOS project on Windows, so CI (Linux) checks both
+// platforms and a Windows run checks Android and says it skipped iOS.
+// Usage: node tools/checks/native-guard.ts
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { ALLOWED_PERMISSIONS } from './cleartext-guard.ts';
+import { repoRoot, walk } from './lib/repo.ts';
+
+const plist = (
+  createRequire(import.meta.url)('@expo/plist') as {
+    default: { parse(xml: string): unknown };
+  }
+).default;
+
+export interface NativeFile {
+  path: string;
+  text: string;
+}
+
+const MAIN_MANIFEST = 'android/app/src/main/AndroidManifest.xml';
+const RELEASE_MANIFEST = /^android\/app\/src\/(?:main|release)\/AndroidManifest\.xml$/;
+const RELEASE_XML = /^android\/app\/src\/(?:main|release)\/res\/xml\/[^/]+\.xml$/;
+
+/** The release build's Android files: cleartext off, no network security file, 08 §16.2's permissions. */
+export function androidProblems(env: string, files: NativeFile[]): string[] {
+  if (!files.some((file) => file.path === MAIN_MANIFEST)) {
+    return [`${env}: no ${MAIN_MANIFEST} was generated`];
+  }
+  const problems: string[] = [];
+  for (const file of files) {
+    if (RELEASE_XML.test(file.path)) {
+      if (/cleartextTrafficPermitted="true"/.test(file.text)) {
+        problems.push(`${env}: ${file.path} permits cleartext`);
+      }
+      continue;
+    }
+    if (!RELEASE_MANIFEST.test(file.path)) continue;
+    const application = /<application\b[^>]*>/.exec(file.text)?.[0] ?? '';
+    const cleartext = /android:usesCleartextTraffic="([^"]*)"/.exec(application)?.[1];
+    // The main manifest must say "false" (Android 8 allows HTTP when it says nothing); a release overlay may
+    // stay silent, but never say anything else.
+    if (
+      file.path === MAIN_MANIFEST
+        ? cleartext !== 'false'
+        : cleartext !== undefined && cleartext !== 'false'
+    ) {
+      problems.push(`${env}: ${file.path} does not set android:usesCleartextTraffic="false"`);
+    }
+    if (/android:networkSecurityConfig=/.test(application)) {
+      problems.push(`${env}: ${file.path} names a network security config`);
+    }
+    for (const match of file.text.matchAll(/<uses-permission(?:-sdk-23)?\b([^>]*)>/g)) {
+      const attributes = match[1] ?? '';
+      if (/tools:node="remove"/.test(attributes)) continue;
+      const name = /android:name="([^"]+)"/.exec(attributes)?.[1] ?? '';
+      if (!ALLOWED_PERMISSIONS.has(name)) {
+        problems.push(`${env}: ${file.path} asks for ${name}, which 08 §16.2 does not list`);
+      }
+    }
+  }
+  return problems;
+}
+
+const LOOSENING = [
+  'NSAllowsArbitraryLoads',
+  'NSAllowsArbitraryLoadsForMedia',
+  'NSAllowsArbitraryLoadsInWebContent',
+  'NSAllowsLocalNetworking',
+];
+
+/** The iOS Info.plist (strict App Transport Security) and the privacy manifest (present, no tracking). */
+export function iosProblems(
+  env: string,
+  infoPlist: string,
+  privacyManifest: string | null,
+): string[] {
+  const problems: string[] = [];
+  const info = plist.parse(infoPlist) as Record<string, unknown>;
+  const ats = (info['NSAppTransportSecurity'] ?? {}) as Record<string, unknown>;
+  for (const key of LOOSENING) {
+    if (key in ats && ats[key] !== false) {
+      problems.push(`${env}: Info.plist NSAppTransportSecurity.${key} allows cleartext HTTP`);
+    }
+  }
+  if ('NSExceptionDomains' in ats) {
+    problems.push(
+      `${env}: Info.plist NSAppTransportSecurity.NSExceptionDomains allows cleartext HTTP`,
+    );
+  }
+  if (privacyManifest === null) {
+    problems.push(`${env}: no PrivacyInfo.xcprivacy was generated (05 §18.2)`);
+  } else {
+    const tracking = (plist.parse(privacyManifest) as Record<string, unknown>)['NSPrivacyTracking'];
+    if (tracking === true) problems.push(`${env}: PrivacyInfo.xcprivacy declares tracking`);
+    else if (tracking !== false) {
+      problems.push(`${env}: PrivacyInfo.xcprivacy does not declare NSPrivacyTracking false`);
+    }
+  }
+  return problems;
+}
+
+const APP = join(repoRoot, 'apps/mobile');
+const CACHE = join(repoRoot, 'node_modules/.cache/native-guard');
+// What prebuild reads; inside node_modules/.cache the copy still resolves the workspace's hoisted packages.
+const COPIED = ['app.config.ts', 'package.json', 'tsconfig.json', 'plugins', 'assets'];
+
+/** Runs `expo prebuild` for one profile in a fresh copy of the app and returns the copy's folder. */
+function prebuild(env: string, platform: string): string {
+  const dir = join(CACHE, env);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  for (const name of COPIED) {
+    if (existsSync(join(APP, name))) {
+      cpSync(join(APP, name), join(dir, name), {
+        recursive: true,
+        filter: (source) => !source.includes('__tests__'),
+      });
+    }
+  }
+  execFileSync(
+    process.execPath,
+    [
+      join(repoRoot, 'node_modules/expo/bin/cli'),
+      'prebuild',
+      '--platform',
+      platform,
+      '--no-install',
+    ],
+    {
+      cwd: dir,
+      env: {
+        ...process.env,
+        APP_ENV: env,
+        CI: '1',
+        EXPO_NO_TELEMETRY: '1',
+        EXPO_NO_GIT_STATUS: '1',
+      },
+      stdio: 'pipe',
+      maxBuffer: 64 << 20,
+    },
+  );
+  return dir;
+}
+
+function nativeFiles(dir: string, pattern: RegExp): NativeFile[] {
+  return walk('android', dir)
+    .filter((path) => pattern.test(path))
+    .map((path) => ({ path, text: readFileSync(join(dir, path), 'utf8') }));
+}
+
+/** The check on the repository: staging and production, Android always, iOS where Expo can generate it. */
+export function checkRepo(): { problems: string[]; skipped: string[] } {
+  const ios = process.platform !== 'win32';
+  const problems: string[] = [];
+  for (const env of ['staging', 'production']) {
+    const dir = prebuild(env, ios ? 'all' : 'android');
+    problems.push(
+      ...androidProblems(env, nativeFiles(dir, /AndroidManifest\.xml$|\/res\/xml\/[^/]+\.xml$/)),
+    );
+    if (ios) {
+      const infoPlist = walk('ios', dir).find((path) => /^ios\/[^/]+\/Info\.plist$/.test(path));
+      if (infoPlist === undefined) {
+        problems.push(`${env}: no ios/<app>/Info.plist was generated`);
+        continue;
+      }
+      const privacy = join(dir, infoPlist.replace(/Info\.plist$/, 'PrivacyInfo.xcprivacy'));
+      problems.push(
+        ...iosProblems(
+          env,
+          readFileSync(join(dir, infoPlist), 'utf8'),
+          existsSync(privacy) ? readFileSync(privacy, 'utf8') : null,
+        ),
+      );
+    }
+  }
+  return { problems, skipped: ios ? [] : ['ios'] };
+}
+
+/* v8 ignore next -- @preserve */
+function main(): void {
+  const { problems, skipped } = checkRepo();
+  if (problems.length > 0) {
+    console.error('native-guard: refused (design 01 §5.2.4, 08 §16.2, 05 §18.2)');
+    for (const problem of problems) console.error(`  - ${problem}`);
+    process.exitCode = 1;
+    return;
+  }
+  const note =
+    skipped.length > 0
+      ? `; ${skipped.join(', ')} skipped: Expo generates it on macOS and Linux only`
+      : '';
+  console.log(`native-guard: OK (staging and production native files${note})`);
+}
+
+/* v8 ignore next -- @preserve */
+if (import.meta.main) main();

@@ -50,15 +50,15 @@ describe('androidProblems: the generated Android files of a release profile (Cod
   });
 
   it('refuses a permission 08 §16.2 does not list, sdk-23 included', () => {
-    const files = [manifest('android:usesCleartextTraffic="false"', ['INTERNET', 'CAMERA'])];
-    files[0] = {
-      ...files[0],
-      text: files[0].text.replace(
+    const base = manifest('android:usesCleartextTraffic="false"', ['INTERNET', 'CAMERA']);
+    const file = {
+      ...base,
+      text: base.text.replace(
         '<application',
         '<uses-permission-sdk-23 android:name="android.permission.RECORD_AUDIO"/>\n  <application',
       ),
     };
-    expect(androidProblems('staging', files)).toEqual([
+    expect(androidProblems('staging', [file])).toEqual([
       'staging: android/app/src/main/AndroidManifest.xml asks for android.permission.CAMERA, which 08 §16.2 does not list',
       'staging: android/app/src/main/AndroidManifest.xml asks for android.permission.RECORD_AUDIO, which 08 §16.2 does not list',
     ]);

@@ -162,6 +162,9 @@ importers:
       '@cousj/config':
         specifier: workspace:*
         version: link:../packages/config
+      '@expo/plist':
+        specifier: 0.8.1
+        version: 0.8.1
       '@types/node':
         specifier: ^24.19.0
         version: 24.19.2
