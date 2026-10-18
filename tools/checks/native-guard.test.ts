@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { introspect } from './cleartext-guard.ts';
 import { androidProblems, checkRepo, iosProblems } from './native-guard.ts';
 
 const manifest = (application: string, permissions: string[] = ['INTERNET']) => ({
@@ -137,4 +138,45 @@ describe('the app as it stands (expo prebuild, staging and production)', () => {
     // iOS prebuild runs only on macOS and Linux (CI); Windows checks Android only, and says so.
     expect(report.skipped).toEqual(process.platform === 'win32' ? ['ios'] : []);
   }, 600_000);
+});
+
+describe('the iOS declarations in app.config.ts (05 §18.2; research 13; ADR 0006)', () => {
+  it('declares the Required Reason APIs of the linked packages, no tracking, no data collected yet', () => {
+    const config = introspect('production') as {
+      ios?: {
+        privacyManifests?: {
+          NSPrivacyTracking?: boolean;
+          NSPrivacyCollectedDataTypes?: unknown[];
+          NSPrivacyAccessedAPITypes?: {
+            NSPrivacyAccessedAPIType: string;
+            NSPrivacyAccessedAPITypeReasons: string[];
+          }[];
+        };
+        config?: { usesNonExemptEncryption?: boolean };
+      };
+    };
+    const manifest = config.ios?.privacyManifests;
+    expect(manifest?.NSPrivacyTracking).toBe(false);
+    expect(manifest?.NSPrivacyCollectedDataTypes).toEqual([]);
+    expect(
+      Object.fromEntries(
+        (manifest?.NSPrivacyAccessedAPITypes ?? []).map((entry) => [
+          entry.NSPrivacyAccessedAPIType,
+          entry.NSPrivacyAccessedAPITypeReasons,
+        ]),
+      ),
+    ).toEqual({
+      NSPrivacyAccessedAPICategoryFileTimestamp: ['C617.1', '0A2A.1', '3B52.1'],
+      NSPrivacyAccessedAPICategoryUserDefaults: ['CA92.1'],
+      NSPrivacyAccessedAPICategorySystemBootTime: ['35F9.1'],
+      NSPrivacyAccessedAPICategoryDiskSpace: ['E174.1', '85F4.1'],
+    });
+  }, 180_000);
+
+  it('says the app uses no non-exempt encryption (ADR 0006)', () => {
+    const config = introspect('production') as {
+      ios?: { config?: { usesNonExemptEncryption?: boolean } };
+    };
+    expect(config.ios?.config?.usesNonExemptEncryption).toBe(false);
+  }, 180_000);
 });
