@@ -1,0 +1,20 @@
+{
+  "name": "@cousj/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The English catalogue, the banned-words list, the pseudo-locale and the tk() key marker (design 05 §13, 07 §8, 09 §2.6).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./en.json": "./en.json",
+    "./banned-words.json": "./banned-words.json"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cousj/config": "workspace:*",
+    "vitest": "^5.0.0"
+  }
+}

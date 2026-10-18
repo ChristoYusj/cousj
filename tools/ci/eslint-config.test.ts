@@ -21,6 +21,70 @@ describe('the ESLint config each file gets (design 09 §2.6)', () => {
   });
 });
 
+describe('the app rules (design 09 §2.6; B04a)', () => {
+  const eslint = new ESLint({ cwd: repoRoot });
+  const APP_RULES = new Set(['no-restricted-syntax', 'no-restricted-imports', 'no-console']);
+
+  async function appFindings(code: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath: 'apps/mobile/src/app/fixture.tsx' });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => APP_RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each([
+    ['raw JSX text', 'const a = <Text>Offer a ride</Text>;'],
+    ['a string child', "const a = <Text>{'Offer a ride'}</Text>;"],
+    ['a template child', 'const a = <Text>{`Offer a ride`}</Text>;'],
+    ['a fragment child', 'const a = <>Offer a ride</>;'],
+    ['an accessible name', 'const a = <Pressable accessibilityLabel="Close" />;'],
+    ['a placeholder', "const a = <TextInput placeholder={'Search'} />;"],
+  ])('refuses %s: every visible string is an i18n key', async (_kind, code) => {
+    const found = await appFindings(`const n: number = 1;\n${code}`);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/i18n key/);
+  });
+
+  it.each([
+    ['marginLeft', 'const s = { marginLeft: 8 };'],
+    ['paddingRight', "const s = { 'paddingRight': 8 };"],
+    ['left', 'const s = { position: "absolute", left: 0 };'],
+    ['borderLeftWidth', 'const s = { borderLeftWidth: 1 };'],
+    ['borderTopRightRadius', 'const s = { borderTopRightRadius: 4 };'],
+    ['textAlign right', "const s = { textAlign: 'right' };"],
+  ])('refuses the physical style %s: logical Start/End keys only', async (_kind, code) => {
+    const found = await appFindings(code);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/right-to-left/);
+  });
+
+  it('refuses console output and @supabase/supabase-js in app code', async () => {
+    const found = await appFindings(
+      "import { createClient } from '@supabase/supabase-js';\nconsole.log(createClient);",
+    );
+    expect(found).toHaveLength(2);
+    expect(found.join('\n')).toMatch(/@cousj\/api-client/);
+  });
+
+  it('accepts keys, logical styles and layout whitespace', async () => {
+    expect(
+      await appFindings(
+        [
+          'const s = { marginStart: 8, paddingEnd: 4, start: 0, textAlign: "center" as const };',
+          'const a = (',
+          '  <View style={s} testID="trip-card">',
+          "    <Text accessibilityLabel={t('trip.card.a11y')}>{t('home.offerRide')}</Text>{' '}",
+          '    <Text>{count}</Text>',
+          '  </View>',
+          ');',
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe('the type-checked rules (review: Codex)', () => {
   it('reach a TypeScript file of tools/', async () => {
     const config = (await new ESLint({ cwd: repoRoot }).calculateConfigForFile(
