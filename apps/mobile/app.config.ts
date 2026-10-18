@@ -44,7 +44,38 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   version: '1.0.0',
   orientation: 'default',
   userInterfaceStyle: 'light',
-  ios: { bundleIdentifier: ID, supportsTablet: false },
+  ios: {
+    bundleIdentifier: ID,
+    supportsTablet: false,
+    // HTTPS and the Keychain are the operating system's own encryption (ADR 0006).
+    config: { usesNonExemptEncryption: false },
+    // The Required Reason APIs of the linked packages: Apple does not read the manifests that Expo's
+    // statically linked pods carry, so the app declares their union (research 13; ADR 0006). Data types are
+    // added step by step, in the PR of the feature that collects them; no tracking, ever.
+    privacyManifests: {
+      NSPrivacyTracking: false,
+      NSPrivacyTrackingDomains: [],
+      NSPrivacyCollectedDataTypes: [],
+      NSPrivacyAccessedAPITypes: [
+        {
+          NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp',
+          NSPrivacyAccessedAPITypeReasons: ['C617.1', '0A2A.1', '3B52.1'],
+        },
+        {
+          NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults',
+          NSPrivacyAccessedAPITypeReasons: ['CA92.1'],
+        },
+        {
+          NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategorySystemBootTime',
+          NSPrivacyAccessedAPITypeReasons: ['35F9.1'],
+        },
+        {
+          NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryDiskSpace',
+          NSPrivacyAccessedAPITypeReasons: ['E174.1', '85F4.1'],
+        },
+      ],
+    },
+  },
   android: {
     package: ID,
     allowBackup: false,
