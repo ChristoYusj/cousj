@@ -20,8 +20,10 @@ const SWITCHES = new Set([
 // Present at all, whatever the value, is an exception.
 const PRESENCE = new Set(['android:networkSecurityConfig', 'NSExceptionDomains']);
 
-function truthy(value: unknown): boolean {
-  return value === true || value === 'true';
+// A switch is safe only when explicitly off: anything else, a resource reference such as @bool/x
+// included, may allow HTTP (fail closed; review round 1).
+function explicitlyOff(value: unknown): boolean {
+  return value === false || value === 'false';
 }
 
 /** Every cleartext permission in an introspected configuration, by its path. */
@@ -37,7 +39,7 @@ export function cleartextProblems(env: string, config: unknown): string[] {
     if (typeof value !== 'object' || value === null) return;
     for (const [key, child] of Object.entries(value)) {
       const at = [...path, key];
-      if (PRESENCE.has(key) || (SWITCHES.has(key) && truthy(child))) {
+      if (PRESENCE.has(key) || (SWITCHES.has(key) && !explicitlyOff(child))) {
         problems.push(
           `${env}: ${at.join('.')} allows cleartext HTTP (01 §5.2.4: only the development build may)`,
         );
@@ -63,9 +65,32 @@ export function introspect(env: string): unknown {
   return JSON.parse(out) as unknown;
 }
 
+/**
+ * The switches staging and production must set themselves: Android 8 (API 26 and 27, which minSdk 26
+ * supports) allows HTTP when the manifest says nothing (review round 1).
+ */
+export function missingSwitches(env: string, config: unknown): string[] {
+  const internal = (config as { _internal?: { modResults?: { android?: unknown } } } | null)
+    ?._internal;
+  const android = internal?.modResults?.android as
+    { manifest?: { manifest?: { application?: { $?: Record<string, string> }[] } } } | undefined;
+  const applications = android?.manifest?.manifest?.application ?? [];
+  const off =
+    applications.length > 0 &&
+    applications.every((app) => app.$?.['android:usesCleartextTraffic'] === 'false');
+  return off
+    ? []
+    : [
+        `${env}: the Android manifest does not set android:usesCleartextTraffic="false" (Android 8, API 26 and 27, allows HTTP by default)`,
+      ];
+}
+
 /** The guard on the repository: staging and production carry no cleartext permission. */
 export function checkRepo(): string[] {
-  return ['staging', 'production'].flatMap((env) => cleartextProblems(env, introspect(env)));
+  return ['staging', 'production'].flatMap((env) => {
+    const config = introspect(env);
+    return [...cleartextProblems(env, config), ...missingSwitches(env, config)];
+  });
 }
 
 /* v8 ignore next -- @preserve */

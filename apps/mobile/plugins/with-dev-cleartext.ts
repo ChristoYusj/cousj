@@ -92,8 +92,9 @@ const withDevCleartext: ConfigPlugin<{ development: boolean }> = (config, { deve
     if (development) {
       application.$['android:networkSecurityConfig'] = '@xml/network_security_config';
     } else {
+      // Explicitly off: Android 8 (API 26 and 27, which minSdk 26 supports) allows HTTP by default.
       delete application.$['android:networkSecurityConfig'];
-      delete application.$['android:usesCleartextTraffic'];
+      application.$['android:usesCleartextTraffic'] = 'false';
     }
     return mod;
   });

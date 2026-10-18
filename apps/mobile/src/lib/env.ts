@@ -1,9 +1,16 @@
 // The public build-time values (design 05 §18.2, 01 §6.2): EXPO_PUBLIC_* only. Expo inlines them into the
-// app in plain text, so none is ever a secret. Validated with zod; a bad value stops the app at boot (05 §2).
-// The error names the variable and never prints its value.
+// app in plain text, so none is ever a secret, and no URL may carry credentials. Validated with zod by
+// getEnv(), which the first code that reads the values (lib/supabase.ts, with its step) calls at boot, so a
+// bad value stops the app then (05 §2). The error names the variable and never prints its value.
 import { z } from 'zod';
 
 export type AppEnv = 'development' | 'e2e' | 'staging' | 'production';
+
+/** A URL with no user name or password in it (review round 1). */
+function withoutCredentials(value: string): boolean {
+  const url = new URL(value);
+  return url.username === '' && url.password === '';
+}
 
 export interface Env {
   supabaseUrl: string;
@@ -18,16 +25,17 @@ type Name =
 export function parseEnv(source: Record<Name, unknown>, appEnv: AppEnv): Env {
   const schema = z.object({
     // Plain HTTP only to the LAN stack, in the development build (01 §5.2.4); TLS everywhere else.
-    EXPO_PUBLIC_SUPABASE_URL: z.url({
-      protocol: appEnv === 'development' ? /^https?$/ : /^https$/,
-    }),
+    EXPO_PUBLIC_SUPABASE_URL: z
+      .url({ protocol: appEnv === 'development' ? /^https?$/ : /^https$/ })
+      .refine(withoutCredentials),
     // The publishable key only: a secret key must never reach the app.
     EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().regex(/^sb_publishable_[A-Za-z0-9_-]+$/),
-    // Crash reports are off in the development and e2e builds (05 §18.1), so the DSN may be empty.
+    // Crash reports are off in the development and e2e builds (05 §18.1), so the DSN may be empty. A DSN
+    // carries its public key as the user name; a password there would be a secret.
     EXPO_PUBLIC_GLITCHTIP_DSN: z.union([
       z.literal(''),
       z.undefined(),
-      z.url({ protocol: /^https$/ }),
+      z.url({ protocol: /^https$/ }).refine((value) => new URL(value).password === ''),
     ]),
   });
   const parsed = schema.safeParse(source);
