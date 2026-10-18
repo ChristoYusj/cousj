@@ -279,3 +279,26 @@ describe('review round 1 (Codex)', () => {
     expect(isSourceFile(path)).toBe(expected);
   });
 });
+
+describe('review round 2 (Codex)', () => {
+  it('resolves a nested plural base like an app key (finding 2)', () => {
+    expect(
+      compareKeys(
+        {
+          'home.title': '$t(trip.seatsLeft, {"count": 2})',
+          'trip.seatsLeft_one': 'One seat left',
+          'trip.seatsLeft_other': 'Several seats left',
+        },
+        uses(['home.title']),
+      ),
+    ).toEqual([]);
+  });
+
+  it('counts a nested key as used only when an app reaches it (finding 5)', () => {
+    expect(
+      compareKeys({ 'home.title': 'Continue', 'home.old': '$t(home.old)' }, uses(['home.title'])),
+    ).toEqual([
+      'packages/i18n/en.json: "home.old" is not used by any app (05 §13.2: unused keys fail)',
+    ]);
+  });
+});

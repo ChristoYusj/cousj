@@ -152,3 +152,32 @@ describe('the type-checked rules (review: Codex)', () => {
     );
   });
 });
+
+describe('the app rules, review round 2 (Codex)', () => {
+  const eslint = new ESLint({ cwd: repoRoot });
+
+  async function syntaxFindings(code: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath: 'apps/mobile/src/app/fixture.tsx' });
+    return (result?.messages ?? [])
+      .filter((message) => message.fatal === true || message.ruleId === 'no-restricted-syntax')
+      .map((message) => message.message);
+  }
+
+  it('refuses a renamed translator with a default value (finding 1)', async () => {
+    expect(
+      await syntaxFindings('const { t: translate = (key: string) => key } = useTranslation();'),
+    ).toEqual([expect.stringMatching(/name the translator t/)]);
+  });
+
+  it('accepts a textAlign whose value is never left or right (finding 3)', async () => {
+    expect(
+      await syntaxFindings("const s = { textAlign: direction === 'right' ? 'auto' : 'center' };"),
+    ).toEqual([]);
+  });
+
+  it('still refuses a textAlign that can be left or right', async () => {
+    expect(await syntaxFindings("const s = { textAlign: isRTL ? 'left' : 'center' };")).toEqual([
+      expect.stringMatching(/right-to-left/),
+    ]);
+  });
+});
