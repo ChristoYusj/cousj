@@ -40,6 +40,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   and `get_public_config()`, the only function `anon` may execute; `docs/data-inventory.yaml`.
 - B03c: the audit trail: `private.audit_log`, append-only and hash-chained (with a diff check that
   refuses personal data), `private.audit()`, `private.verify_audit_chain()` and `private.job_runs`.
+- B04a: the i18n and lint rails: `@cousj/i18n` (the flat English catalogue, the banned words of 07
+  §8.3, the pseudo-locale and the `tk()` key marker); `pnpm i18n:check` (every key the apps use is in
+  the catalogue and every catalogue key is used; key names; banned words); the app's ESLint rules
+  (no literal text in JSX or visible props, no physical direction styles, no `console`, Supabase only
+  through the API client).
 
 ### Changed
 
