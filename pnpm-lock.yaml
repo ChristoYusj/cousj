@@ -38,6 +38,15 @@ importers:
 
   packages/config: {}
 
+  packages/i18n:
+    devDependencies:
+      '@cousj/config':
+        specifier: workspace:*
+        version: link:../config
+      vitest:
+        specifier: ^5.0.0
+        version: 5.0.3(@types/node@24.19.2)(@vitest/coverage-v8@5.0.3)(vite@8.3.4(@types/node@24.19.2)(yaml@2.9.1))
+
   tools:
     devDependencies:
       '@cousj/config':
@@ -55,6 +64,9 @@ importers:
       prettier:
         specifier: ^3.9.10
         version: 3.9.10
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
       vitest:
         specifier: ^5.0.0
         version: 5.0.3(@types/node@24.19.2)(@vitest/coverage-v8@5.0.3)(vite@8.3.4(@types/node@24.19.2)(yaml@2.9.1))

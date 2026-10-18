@@ -62,6 +62,9 @@ jobs:
           pnpm env:check
           pnpm profile-guard
 
+      - name: i18n keys and banned words (design 05 §13.2, 07 §8.3)
+        run: pnpm i18n:check
+
       - name: stack-parity (design 01 §6.5)
         run: node tools/checks/stack-parity.ts
 

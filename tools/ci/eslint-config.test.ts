@@ -21,6 +21,124 @@ describe('the ESLint config each file gets (design 09 §2.6)', () => {
   });
 });
 
+describe('the app rules (design 09 §2.6; B04a)', () => {
+  const eslint = new ESLint({ cwd: repoRoot });
+  const APP_RULES = new Set(['no-restricted-syntax', 'no-restricted-imports', 'no-console']);
+
+  async function appFindings(code: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath: 'apps/mobile/src/app/fixture.tsx' });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => APP_RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each([
+    ['raw JSX text', 'const a = <Text>Offer a ride</Text>;'],
+    ['a string child', "const a = <Text>{'Offer a ride'}</Text>;"],
+    ['a template child', 'const a = <Text>{`Offer a ride`}</Text>;'],
+    ['a fragment child', 'const a = <>Offer a ride</>;'],
+    ['an accessible name', 'const a = <Pressable accessibilityLabel="Close" />;'],
+    ['a placeholder', "const a = <TextInput placeholder={'Search'} />;"],
+  ])('refuses %s: every visible string is an i18n key', async (_kind, code) => {
+    const found = await appFindings(`const n: number = 1;\n${code}`);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/i18n key/);
+  });
+
+  it.each([
+    ['marginLeft', 'const s = { marginLeft: 8 };'],
+    ['paddingRight', "const s = { 'paddingRight': 8 };"],
+    ['left', 'const s = { position: "absolute", left: 0 };'],
+    ['borderLeftWidth', 'const s = { borderLeftWidth: 1 };'],
+    ['borderTopRightRadius', 'const s = { borderTopRightRadius: 4 };'],
+    ['textAlign right', "const s = { textAlign: 'right' };"],
+  ])('refuses the physical style %s: logical Start/End keys only', async (_kind, code) => {
+    const found = await appFindings(code);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/right-to-left/);
+  });
+
+  it('refuses console output and @supabase/supabase-js in app code', async () => {
+    const found = await appFindings(
+      "import { createClient } from '@supabase/supabase-js';\nconsole.log(createClient);",
+    );
+    expect(found).toHaveLength(2);
+    expect(found.join('\n')).toMatch(/@cousj\/api-client/);
+  });
+
+  it('accepts keys, logical styles and layout whitespace', async () => {
+    expect(
+      await appFindings(
+        [
+          'const s = { marginStart: 8, paddingEnd: 4, start: 0, textAlign: "center" as const };',
+          'const a = (',
+          '  <View style={s} testID="trip-card">',
+          "    <Text accessibilityLabel={t('trip.card.a11y')}>{t('home.offerRide')}</Text>{' '}",
+          '    <Text>{count}</Text>',
+          '  </View>',
+          ');',
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('the app rules, review round 1 (Codex)', () => {
+  const eslint = new ESLint({ cwd: repoRoot });
+
+  async function findings(code: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath: 'apps/mobile/src/app/fixture.tsx' });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) =>
+        ['no-restricted-syntax', 'no-restricted-imports'].includes(message.ruleId ?? ''),
+      )
+      .map((message) => message.message);
+  }
+
+  it.each([
+    ['a string child with as const', "const a = <Text>{'Offer a ride' as const}</Text>;"],
+    ['a visible prop with as const', "const a = <TextInput placeholder={'Search' as const} />;"],
+    ['a children prop', 'const a = <Text children="Offer a ride" />;'],
+    ['Trans defaults', 'const a = <Trans defaults="Offer a ride" />;'],
+  ])('refuses %s (finding 8)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/i18n key/)]);
+  });
+
+  it.each([
+    ['a string key', "const s = { 'textAlign': 'right' };"],
+    ['as const', "const s = { textAlign: 'right' as const };"],
+    ['a template', 'const s = { textAlign: `left` };'],
+  ])('refuses textAlign left or right written as %s (finding 10)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/right-to-left/)]);
+  });
+
+  it('accepts destructured left and right, which are no style keys (finding 9)', async () => {
+    expect(
+      await findings(
+        'const { left, right } = insets;\nconst s = { paddingStart: left, paddingEnd: right };',
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['a dynamic import', "const m = await import('@supabase/supabase-js');"],
+    ['require', "const m = require('@supabase/supabase-js');"],
+    ['a subpath', "import { x } from '@supabase/supabase-js/dist/module/index.js';"],
+  ])('refuses @supabase/supabase-js through %s (finding 12)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/@cousj\/api-client/)]);
+  });
+
+  it('refuses a translator renamed away from t, which the key check could not read (finding 2)', async () => {
+    expect(await findings('const { t: translate } = useTranslation();')).toEqual([
+      expect.stringMatching(/name the translator t/),
+    ]);
+  });
+});
+
 describe('the type-checked rules (review: Codex)', () => {
   it('reach a TypeScript file of tools/', async () => {
     const config = (await new ESLint({ cwd: repoRoot }).calculateConfigForFile(
@@ -32,5 +150,34 @@ describe('the type-checked rules (review: Codex)', () => {
         '@typescript-eslint/no-explicit-any',
       ]),
     );
+  });
+});
+
+describe('the app rules, review round 2 (Codex)', () => {
+  const eslint = new ESLint({ cwd: repoRoot });
+
+  async function syntaxFindings(code: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath: 'apps/mobile/src/app/fixture.tsx' });
+    return (result?.messages ?? [])
+      .filter((message) => message.fatal === true || message.ruleId === 'no-restricted-syntax')
+      .map((message) => message.message);
+  }
+
+  it('refuses a renamed translator with a default value (finding 1)', async () => {
+    expect(
+      await syntaxFindings('const { t: translate = (key: string) => key } = useTranslation();'),
+    ).toEqual([expect.stringMatching(/name the translator t/)]);
+  });
+
+  it('accepts a textAlign whose value is never left or right (finding 3)', async () => {
+    expect(
+      await syntaxFindings("const s = { textAlign: direction === 'right' ? 'auto' : 'center' };"),
+    ).toEqual([]);
+  });
+
+  it('still refuses a textAlign that can be left or right', async () => {
+    expect(await syntaxFindings("const s = { textAlign: isRTL ? 'left' : 'center' };")).toEqual([
+      expect.stringMatching(/right-to-left/),
+    ]);
   });
 });

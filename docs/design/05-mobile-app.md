@@ -190,7 +190,7 @@
 | `expo-image-picker` + `expo-image-manipulator` | SDK 57 | photo pick/crop; re-encoding strips EXIF (incl. GPS) | X1 |
 | `@tanstack/react-query-persist-client` + `@tanstack/query-async-storage-persister` | 5.104.x | encrypted offline trip card | X7 |
 
-**Dev dependencies:** `typescript` (strict), `jest-expo`, `@testing-library/react-native`, `eslint-config-expo`, `eslint-plugin-react-native-a11y`, a no-literal-strings rule (`react/jsx-no-literals` scoped to JSX text), `prettier`, `i18next-cli` (key extraction and completeness check).
+**Dev dependencies:** `typescript` (strict), `jest-expo`, `@testing-library/react-native`, `eslint-config-expo`, `eslint-plugin-react-native-a11y`, a no-literal-strings rule (`react/jsx-no-literals` scoped to JSX text), `prettier`, `i18next-cli` (key extraction and completeness check). *Amended Sun 18 Oct 2026 (S0-156, B04a): `i18next-cli` is replaced by `tools/checks/i18n.ts` and `react/jsx-no-literals` by ESLint's `no-restricted-syntax` (09 §2.6 as amended).*
 
 **Banned (lint + CI dependency check):** `react-native-webview` (SSO and wallet pages open in the system browser, never a WebView); `react-native-maps` (Google key and billing); any analytics or ad SDK; `expo-updates` enabled in any profile; MapLibre v10 component names (`MapView`, `ShapeSource`, `PointAnnotation`, `MarkerView`, `FillLayer`/`LineLayer`/`CircleLayer`, prop `styleURL`) [V] https://github.com/maplibre/maplibre-react-native/blob/main/docs/content/setup/migrations/v11.md ; `requestBackgroundPermissionsAsync` and `startGeofencingAsync` (live-task guard, research 09 §1.4); `supabase.from(...).insert/update/upsert/delete` (writes are RPCs only).
 
@@ -1629,6 +1629,7 @@ A link or notification tap received while `booting`, `signedOut` or `needsOnboar
 
 - `i18next` + `react-i18next`, `lng: 'en'`, `fallbackLng: 'en'`, `supportedLngs: ['en']`, `returnNull: false`, `interpolation.escapeValue: false` (React Native `Text` does not interpret markup).
 - One resource file `src/i18n/locales/en.json`, namespaced by feature (`home`, `publish`, `trip`, `tripday`, `chat`, `notifications`, `errors`, `wallet`, …). The device locale from `expo-localization` is read only to log it (no switching in v1).
+- *Amended Sun 18 Oct 2026 (S0-156, B04a):* the resource file is `packages/i18n/en.json` (`@cousj/i18n`), where 07 §8.5 and 09 §1 place it, with **flat keys** and `keySeparator: false`: §13.3 has both `trip.pickupRange` and `trip.pickupRange.a11y`, which nested JSON cannot hold. The feature namespaces are the keys' first segment.
 - Plurals use i18next suffixes (`seatsLeft_one`, `seatsLeft_other`); French needs `_one/_many/_other` and Arabic six categories later, handled by `Intl.PluralRules` in Hermes (spike check noted in research 03 §6).
 - Dates, times, numbers and money are formatted by `lib/time.ts` / `lib/money.ts` with `Intl`, never inside translation strings.
 - Server content: notifications store `type` + `params` and are rendered on the device; legal documents come versioned from the server (English in v1); push text is generic and rendered server-side; error codes map to keys on the device.
@@ -1638,7 +1639,7 @@ A link or notification tap received while `booting`, `signedOut` or `needsOnboar
 - `feature.screen.element[.state]`, lowerCamel segments: `publish.time.latestArrival.label`, `publish.time.latestArrival.error.infeasible`, `tripday.actions.navigate`.
 - No concatenation of translated fragments; whole sentences with interpolation: `"requests.row.detour": "+{{minutes}} min detour"`.
 - Accessibility labels are keys too (`*.a11y`): `"trip.stop.a11y": "Stop {{index}}: {{label}}, about {{time}}"`.
-- **CI:** `i18next-cli` extraction must produce no missing and no unused keys; ESLint forbids literal JSX text; a test renders every screen with a pseudo-locale (`en-XA`-style: accented and 30 % longer strings) to catch hard-coded text and truncation.
+- **CI:** `i18next-cli` extraction must produce no missing and no unused keys; ESLint forbids literal JSX text; a test renders every screen with a pseudo-locale (`en-XA`-style: accented and 30 % longer strings) to catch hard-coded text and truncation. *Amended Sun 18 Oct 2026 (S0-156, B04a): `tools/checks/i18n.ts` (`pnpm i18n:check`) in place of `i18next-cli`: a key is used where it is a literal in `t()`, `i18n.t()` or `tk()`, or an `i18nKey`; a template with a fixed start (`` t(`errors.${code}`) ``) uses every key under that start; a key kept in data is marked with `tk()` from `@cousj/i18n`, which also holds the pseudo-locale.*
 
 ### 13.3 Fixed terms (English strings; the key names keep the concept's French labels traceable)
 
@@ -1892,7 +1893,7 @@ Local Android builds on Windows (`npx expo prebuild -p android` + Gradle) are th
 | Layer | Tool | Scope | Gate |
 |---|---|---|---|
 | Static | `tsc --noEmit` (strict), ESLint (a11y plugin, no literals, banned imports, no direct writes), Prettier | all code | every PR |
-| i18n | `i18next-cli` completeness, pseudo-locale render test | all screens | every PR |
+| i18n | `i18next-cli` completeness, pseudo-locale render test (*amended Sun 18 Oct 2026, S0-156: `tools/checks/i18n.ts`, 09 §2.6*) | all screens | every PR |
 | Unit | Jest (`jest-expo`) | `lib/*` (links, time, money, navApps, errors, prefs), `packages/domain` | every PR, ≥ 90 % lines on `lib/` |
 | Component | React Native Testing Library | every screen's states (S-LOAD/EMPTY/ERR/OFF/PERM) and role variants, with `api.ts` mocked | every PR |
 | Contract | typed RPC wrappers compile against the generated types; a small integration suite hits the local Supabase stack with fictitious Keycloak users | publish → search → request → accept → chat → cancel | every PR touching `features/*/api.ts` or migrations |
