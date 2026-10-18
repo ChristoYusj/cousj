@@ -1,0 +1,23 @@
+{
+  "//": "Design 07 §8.3 (09 §2.6, 06 R-13): words no value of en.json may use, matched case-insensitively. A phrase under except is removed before the match. Keys are free. Legal documents (M66) are not i18n values.",
+  "patterns": [
+    { "pattern": "\\bfares?\\b", "source": "07 §8.3: a cost share, not a fare (Law 243/2012)" },
+    { "pattern": "\\btariffs?\\b", "source": "07 §8.3" },
+    {
+      "pattern": "\\bprices?\\b",
+      "except": ["fuel price", "electricity price"],
+      "source": "07 §8.3"
+    },
+    { "pattern": "\\bearn(s|ings|ed)?\\b", "source": "07 §8.3" },
+    { "pattern": "\\bprofit\\b", "source": "07 §8.3" },
+    { "pattern": "\\bincome\\b", "source": "07 §8.3" },
+    { "pattern": "\\btips?\\b", "source": "07 §8.3" },
+    {
+      "pattern": "\\btaxi\\b",
+      "source": "07 §8.3: Home looks like a taxi app, the copy never says so"
+    },
+    { "pattern": "\\bSOS\\b", "source": "07 §8.3: Emergency, not SOS" },
+    { "pattern": "\\bstudents?\\b", "source": "07 §8.3, S0-18: the USJ community" },
+    { "pattern": "\\bUSJ verified\\b", "source": "07 §8.3, S0-35: the retired badge" }
+  ]
+}
