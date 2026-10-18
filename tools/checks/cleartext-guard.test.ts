@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkRepo, cleartextProblems, introspect } from './cleartext-guard.ts';
+import { checkRepo, cleartextProblems, introspect, missingSwitches } from './cleartext-guard.ts';
 
 // The shapes `expo config --type introspect --json` prints: the evaluated Android manifest and iOS
 // Info.plist, plus the plugins' own options.
@@ -97,5 +97,43 @@ describe('the app as it stands (expo config --type introspect)', () => {
     const problems = cleartextProblems('development', introspect('development')).join(' ');
     expect(problems).toMatch(/NSExceptionDomains/);
     expect(problems).toMatch(/networkSecurityConfig/);
+  }, 180_000);
+});
+
+describe('review round 1 (Codex)', () => {
+  it('fails closed on a switch that is not explicitly off, such as a resource reference (finding 2)', () => {
+    expect(
+      cleartextProblems('staging', {
+        android: {
+          manifest: {
+            manifest: {
+              application: [{ $: { 'android:usesCleartextTraffic': '@bool/allow_http' } }],
+            },
+          },
+        },
+      }),
+    ).toEqual([
+      'staging: android.manifest.manifest.application.0.$.android:usesCleartextTraffic allows cleartext HTTP (01 §5.2.4: only the development build may)',
+    ]);
+  });
+
+  it('requires Android cleartext switched off explicitly, since Android 8 allows it by default (finding 1)', () => {
+    const application = (attributes: Record<string, string>) => ({
+      _internal: {
+        modResults: { android: { manifest: { manifest: { application: [{ $: attributes }] } } } },
+      },
+    });
+    expect(
+      missingSwitches('production', application({ 'android:name': '.MainApplication' })),
+    ).toEqual([
+      'production: the Android manifest does not set android:usesCleartextTraffic="false" (Android 8, API 26 and 27, allows HTTP by default)',
+    ]);
+    expect(
+      missingSwitches('production', application({ 'android:usesCleartextTraffic': 'false' })),
+    ).toEqual([]);
+  });
+
+  it('finds the switch set in the real staging and production configurations', () => {
+    expect(missingSwitches('staging', introspect('staging'))).toEqual([]);
   }, 180_000);
 });

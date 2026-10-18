@@ -61,3 +61,15 @@ describe('getEnv: the values of this build', () => {
     expect(getEnv('staging').supabaseUrl).toBe(valid.EXPO_PUBLIC_SUPABASE_URL);
   });
 });
+
+describe('review round 1 (Codex)', () => {
+  it('refuses credentials in the server URL and a password in the crash-report DSN (finding 4)', () => {
+    for (const override of [
+      { EXPO_PUBLIC_SUPABASE_URL: 'https://user:secret@api.example.test' },
+      { EXPO_PUBLIC_SUPABASE_URL: 'https://user@api.example.test' },
+      { EXPO_PUBLIC_GLITCHTIP_DSN: 'https://public:secret@glitchtip.example.test/1' },
+    ]) {
+      expect(() => parseEnv({ ...valid, ...override }, 'staging')).toThrow(/EXPO_PUBLIC_/);
+    }
+  });
+});
