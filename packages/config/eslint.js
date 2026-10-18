@@ -1,8 +1,9 @@
 // Design 09 §2.6: the shared ESLint flat-config pieces, imported by the root eslint.config.js as
-// @cousj/config/eslint. typescript-eslint `strict-type-checked` for packages and tools; the app's own
-// rules (B04a), with `recommended-type-checked` added when the app is created (B04b) and the console's
-// when it is (B18). Not named eslint.config.js: ESLint 10 would take it as the (empty) config of this folder.
+// @cousj/config/eslint. typescript-eslint `strict-type-checked` for packages and tools; for the app,
+// `recommended-type-checked` with React's hooks rules (B04b) and the app's own rules (B04a); the console's
+// come with it (B18). Not named eslint.config.js: ESLint 10 would take it as the (empty) config of this folder.
 import js from '@eslint/js';
+import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
@@ -28,6 +29,7 @@ export const ignores = {
 /** Strict, type-checked rules for Node TypeScript (packages and tools). */
 export const nodeStrict = {
   files: ['**/*.ts'],
+  ignores: ['apps/mobile/**'],
   extends: [js.configs.recommended, tseslint.configs.strictTypeChecked],
   languageOptions: {
     globals: globals.node,
@@ -37,6 +39,21 @@ export const nodeStrict = {
     '@typescript-eslint/no-explicit-any': 'error',
     '@typescript-eslint/no-non-null-assertion': 'error',
   },
+};
+
+/** The app's TypeScript (09 §2.6): `recommended-type-checked` and React's hooks rules (B04b). */
+export const appTyped = {
+  files: ['apps/mobile/**/*.{ts,tsx}'],
+  extends: [
+    js.configs.recommended,
+    tseslint.configs.recommendedTypeChecked,
+    reactHooks.configs.flat['recommended-latest'],
+  ],
+  languageOptions: {
+    globals: { ...globals.node, ...globals.jest },
+    parserOptions: { projectService: true },
+  },
+  rules: { '@typescript-eslint/no-non-null-assertion': 'error' },
 };
 
 const RAW_TEXT =

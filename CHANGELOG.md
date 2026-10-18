@@ -45,6 +45,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   the catalogue and every catalogue key is used; key names; banned words); the app's ESLint rules
   (no literal text in JSX or visible props, no physical direction styles, no `console`, Supabase only
   through the API client).
+- B04b: the app: an Expo SDK 57 app with Expo Router (routes in `src/app`), the About stub (version,
+  build, commit, environment), the i18n set-up, `env.ts`, `app.config.ts` and `eas.json` for the four
+  profiles; the cleartext plugin (the development build's LAN exception, strict transport security everywhere
+  else) and `cleartext-guard`; Jest and React Native Testing Library; the app's type-checked and React hooks
+  lint rules; the Android bundle check in CI; ADR 0005. Two advisories fixed (`uuid`, `decode-uri-component`),
+  three with no fix accepted until 2026-11-17.
 
 ### Changed
 

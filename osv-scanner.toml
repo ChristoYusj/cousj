@@ -1,0 +1,21 @@
+# Accepted advisory exceptions (design 08 §18.4; B04b). Each has a reason and an expiry: on that date
+# osv-scanner blocks again, so every entry comes back for review within 30 days (fixed by then, or renewed
+# with a fresh reason). The owner of every entry is the student. pnpm-workspace.yaml's audit.ignore lists
+# the same ids (tools/checks/advisory-exceptions.test.ts keeps the two in step); pnpm has no expiry, so
+# this file holds the dates. GitHub's Dependabot alerts for these stay open on purpose, as a reminder.
+# What can be fixed now is fixed instead: see overrides and patchedDependencies in pnpm-workspace.yaml.
+
+[[IgnoredVulns]]
+id = "GHSA-86w9-cpqp-85rv"
+ignoreUntil = 2026-11-17
+reason = "node-forge <=1.4.0, high, no fixed version (fix PR digitalbazaar/forge#1152 unmerged). Only Expo's CLI and its code-signing package use it; never in the phone's bundle, never loaded by export or prebuild, and the app uses no EAS Update code signing."
+
+[[IgnoredVulns]]
+id = "GHSA-vfj7-8cjw-p6xm"
+ignoreUntil = 2026-11-17
+reason = "braces <=3.0.3, high, no fixed version. Reached only through Metro's file map (micromatch) on the development machine and in CI; never in the phone's bundle, and never called with untrusted patterns."
+
+[[IgnoredVulns]]
+id = "GHSA-hp3w-g68c-fv3c"
+ignoreUntil = 2026-11-17
+reason = "sprintf-js <=1.1.3, moderate, no fixed version. Reached only through Jest's coverage set-up (babel-plugin-istanbul, js-yaml 3, argparse) in tests; never in the phone's bundle."

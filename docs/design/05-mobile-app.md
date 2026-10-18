@@ -249,6 +249,8 @@ packages/
                               cancellation-copy selectors (display only; the server decides)
 ```
 
+*Amended Sun 18 Oct 2026 (S0-157, B04b):* the route files live in `apps/mobile/src/app`, not `apps/mobile/app`, as 09 §1 (`src/{app,features,ui,lib}`) and Expo's SDK 57 template have it; the rule above stands (a route file only re-exports a screen). No test file sits under `src/app`, where Expo Router would take it for a page.
+
 **Module rules (lint-enforced where possible).**
 - Route files contain no logic; screens live in `src/features/*/screens`.
 - A feature imports another feature only through its `index.ts`.

@@ -3,7 +3,9 @@
 # Drafts run no check, but `ci-ok` runs on every event and fails on a draft (its needs are skipped), so
 # no skipped `ci-ok` can stand as a pass when the PR leaves draft (B02a review). B02b added Semgrep,
 # osv-scanner and pnpm audit to `static`; B02c added the licence check to `static` and the coverage
-# floor to `unit` (`pnpm test` runs with --coverage); B03a made `db` the real database job.
+# floor to `unit` (`pnpm test` runs with --coverage); B03a made `db` the real database job; B04a added the
+# i18n check to `static`; B04b added cleartext-guard to `static`, and the app's Jest tests and Android bundle
+# to `unit`.
 name: pr-checks
 
 on:
@@ -65,6 +67,11 @@ jobs:
       - name: i18n keys and banned words (design 05 §13.2, 07 §8.3)
         run: pnpm i18n:check
 
+      - name: cleartext-guard and the permission list, staging and production (01 §5.2.4, 08 §16.2)
+        env:
+          EXPO_NO_TELEMETRY: '1'
+        run: pnpm cleartext-guard
+
       - name: stack-parity (design 01 §6.5)
         run: node tools/checks/stack-parity.ts
 
@@ -118,8 +125,11 @@ jobs:
       - name: gitleaks for the rule tests
         run: node tools/ci/fetch-tool.ts gitleaks
 
-      - name: Unit tests (Vitest)
+      - name: Unit tests (Vitest; Jest for the app)
         run: pnpm test
+
+      - name: The app's Android bundle (expo export, B04b)
+        run: pnpm mobile:bundle
 
       - name: No skipped or todo case in the JUnit reports (DoD C3)
         run: node tools/ci/junit-skips.ts junit

@@ -1,0 +1,35 @@
+// Test helpers (05 §2, src/test): render with the app's i18n set-up, and read every text on screen.
+import en from '@cousj/i18n/en.json';
+import { render, screen } from '@testing-library/react-native';
+import type { ReactElement } from 'react';
+import { I18nextProvider } from 'react-i18next';
+import { createI18n } from '../lib/i18n';
+
+export async function renderWithI18n(ui: ReactElement, options: { pseudo?: boolean } = {}) {
+  const i18n = await createI18n(en, options);
+  return render(<I18nextProvider i18n={i18n}>{ui}</I18nextProvider>);
+}
+
+interface Node {
+  type: string;
+  children: (Node | string)[] | null;
+}
+
+/** Every string a Text element shows, in screen order. */
+export function visibleTexts(): string[] {
+  const texts: string[] = [];
+  const visit = (node: Node | Node[] | string | null): void => {
+    if (node === null || typeof node === 'string') return;
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    if (node.type === 'Text') {
+      texts.push((node.children ?? []).filter((child) => typeof child === 'string').join(''));
+    }
+    // A Text nested in another shows its own words, so it is read as well (review round 1).
+    (node.children ?? []).forEach(visit);
+  };
+  visit(screen.toJSON());
+  return texts;
+}

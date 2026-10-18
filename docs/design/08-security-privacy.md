@@ -1166,7 +1166,7 @@ PT-RATE-01 (61 searches in 10 min → the 61st is 429 with `retry_after_s`), PT-
 | Area | Rule |
 |---|---|
 | Network | Android cleartext off (`usesCleartextTraffic=false`), no user-installed CAs trusted (the default for API 24+ [I]); iOS ATS with no exceptions |
-| Permissions | `INTERNET`; foreground location (fine and coarse) requested just in time; `POST_NOTIFICATIONS` asked in context (after the first request or publish) [V, 04 §6.2]; from the core live-location step (B38a; S0-58), `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_LOCATION`; photos (extra 1) through the system photo picker, so no camera or photo-library permission [I]. Nothing else; CI compares the merged manifest and Info.plist with this list |
+| Permissions | `INTERNET`; foreground location (fine and coarse) requested just in time; `POST_NOTIFICATIONS` asked in context (after the first request or publish) [V, 04 §6.2]; from the core live-location step (B38a; S0-58), `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_LOCATION`; photos (extra 1) through the system photo picker, so no camera or photo-library permission [I]. Nothing else; CI compares the merged manifest and Info.plist with this list (*amended Sun 18 Oct 2026, S0-157, B04b: `cleartext-guard` compares the manifest as the config plugins leave it, for staging and production; `app.config.ts` blocks the permissions Expo's template adds (SYSTEM_ALERT_WINDOW, VIBRATE, storage); the Gradle-merged manifest is compared from B04c, which builds it*) |
 | Exported components | Only the launcher activity and the deep-link intent filters |
 | Backup | Android backup rules exclude SecureStore and the app's caches |
 | Logging | Release builds strip `console.*` except error codes; no token, id pair or coordinate is ever logged |
@@ -1295,7 +1295,7 @@ CodeQL is **not** used: its licence forbids CI use on a private, non-open-source
 | Severity | Fix within | Otherwise |
 |---|---|---|
 | Critical | before the next merge if a fix exists; else 7 days with a mitigation | stop feature work |
-| High | 30 days | accepted exception in `security/exceptions.yaml` with a reason, an owner and an expiry date |
+| High | 30 days | accepted exception in `security/exceptions.yaml` with a reason, an owner and an expiry date (*amended Sun 18 Oct 2026, S0-157: the record is `osv-scanner.toml`, whose `ignoreUntil` makes the scan block again on the expiry date, mirrored by `audit.ignore` in `pnpm-workspace.yaml`; every entry expires within 30 days, Medium ones too, so none waits for the end; the owner is the student; a fix that exists is applied instead, by a pnpm override and, if needed, a small patch*) |
 | Medium | 90 days | same |
 | Low | next dependency cycle | — |
 

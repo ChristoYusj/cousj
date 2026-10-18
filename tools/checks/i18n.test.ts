@@ -302,3 +302,13 @@ describe('review round 2 (Codex)', () => {
     ]);
   });
 });
+
+describe('B04b: the route files in src/app (09 §1; 05 §2 amended)', () => {
+  it.each([
+    ['apps/mobile/src/app/_layout.tsx', true],
+    ['apps/mobile/src/app/(app)/settings/about.tsx', true],
+    ['apps/mobile/src/__tests__/router.test.tsx', false],
+  ])('reads %s as app source: %s', (path, expected) => {
+    expect(isSourceFile(path)).toBe(expected);
+  });
+});

@@ -22,7 +22,7 @@ when their trigger fires.
 | B03c | Audit log and job runs | 1 | done | #30 | | |
 | B04 | Mobile app scaffold | 1 | in-progress | | | split into B04a and B04b and B04c (09 §1.3) |
 | B04a | i18n and lint rails | 1 | done | #35 | | |
-| B04b | App scaffold | 1 | planned | | | |
+| B04b | App scaffold | 1 | done | #37 | | |
 | B04c | Native builds and devices | 1 | planned | | | |
 | B05 | UI foundations: tokens, theme and primitives | 1 | planned | | | |
 | B06 | iOS simulator build lane | 1 | planned | | | |

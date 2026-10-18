@@ -110,20 +110,34 @@ here and must never be copied in.
   storage, and never shows a member's coordinate (design 06 §2).
 - Every extra except X2 is behind its `features.*` flag, OFF until its mini-gate passes (X2 is behind the setting `traffic.provider`, `none` by default; S0-58).
 
+### Expo overrides (research 13; B04b): these win over any Expo skill or template
+
+- Routes live in `apps/mobile/src/app` and follow 05 §3.2's route table; a route file only re-exports a screen
+  from `src/features` (05 §2). Never put a test file under `src/app` (it would become a page).
+- Development builds only, never Expo Go. Never run `expo@latest`, `create-expo-app` without
+  `--template default@sdk-57`, `eas update`, `eas submit` or `npx submit-expo-feedback`.
+- No `Link.Preview`. Reanimated 4: `scheduleOnRN`, never `runOnJS` or `reanimated@^3`.
+- The spec's `accessibility*` props win over RNTL's ARIA preference, unless an ADR records the change.
+- Icons are MDI; colours only from the tokens (above).
+- In SDK 57, `renderRouter` returns React Native Testing Library 14's render promise with expo-router's helpers
+  attached: keep the returned object and await it (`src/__tests__/router.test.tsx`).
+- Cleartext: only the development build allows HTTP (sslip.io and the local bundler); `cleartext-guard` must stay
+  green for staging and production (01 §5.2.4).
+
 ## Commands
 
-| Command                                                                 | Use                                                                                    |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `pnpm dev:up`, `pnpm dev:down`, `pnpm dev:doctor`                       | start or stop the local stack (CLI + Keycloak + OSRM + tiles); check the setup         |
-| `pnpm mobile:dev`, `pnpm android:device`                                | Expo dev server; install the development build on the connected phone                  |
-| `pnpm db:reset`, `pnpm demo:reset --target local`                       | reset the local database and demo data                                                 |
-| `pnpm verify:fast`                                                      | lint, typecheck, unit tests, docs and env checks (before every push; the hook runs it) |
-| `pnpm verify`                                                           | the whole required CI suite, locally (before marking a PR ready)                       |
-| `pnpm db:test`, `pnpm int:test`, `pnpm functions:test`                  | pgTAP; integration; Deno                                                               |
-| `pnpm e2e:android -- --suite <name>`, `pnpm e2e:console`                | Maestro on the running emulator or phone; Playwright                                   |
-| `pnpm rls:gen`, `pnpm golden:gen`, `pnpm db:types`, `pnpm tokens:build` | regenerate after changing their sources                                                |
-| `pnpm docs:gen`, `pnpm docs:check`                                      | regenerate and check the docs                                                          |
-| `pnpm security:all`                                                     | every local security tool; report in `security/reports/<date>/`                        |
+| Command                                                                 | Use                                                                                                                                |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev:up`, `pnpm dev:down`, `pnpm dev:doctor`                       | start or stop the local stack (CLI + Keycloak + OSRM + tiles); check the setup                                                     |
+| `pnpm mobile:dev`, `pnpm mobile:bundle`, `pnpm android:device`          | Expo dev server (APP_ENV=development, --localhost); the Android bundle check; install the development build on the connected phone |
+| `pnpm db:reset`, `pnpm demo:reset --target local`                       | reset the local database and demo data                                                                                             |
+| `pnpm verify:fast`                                                      | lint, typecheck, unit tests, docs and env checks (before every push; the hook runs it)                                             |
+| `pnpm verify`                                                           | the whole required CI suite, locally (before marking a PR ready)                                                                   |
+| `pnpm db:test`, `pnpm int:test`, `pnpm functions:test`                  | pgTAP; integration; Deno                                                                                                           |
+| `pnpm e2e:android -- --suite <name>`, `pnpm e2e:console`                | Maestro on the running emulator or phone; Playwright                                                                               |
+| `pnpm rls:gen`, `pnpm golden:gen`, `pnpm db:types`, `pnpm tokens:build` | regenerate after changing their sources                                                                                            |
+| `pnpm docs:gen`, `pnpm docs:check`                                      | regenerate and check the docs                                                                                                      |
+| `pnpm security:all`                                                     | every local security tool; report in `security/reports/<date>/`                                                                    |
 
 ## Environment notes: Windows PC, no Mac
 
