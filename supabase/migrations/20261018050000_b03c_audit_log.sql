@@ -11,20 +11,30 @@ create function private.no_personal_data(t text) returns boolean
 language plpgsql immutable set search_path = ''
 as $$
 declare
+  v_text text;
   v_run text;
 begin
   if t is null then
     return true;
   end if;
-  if t ~ '[^@[:space:]]@[^@[:space:]]'
-    or t ~ 'eyJ[A-Za-z0-9_-]+\.'
-    or t ~ '(^|[^0-9.])-?[0-9]{1,3}\.[0-9]{3,}([^0-9.]|$)' then
+  -- UUIDs and ISO dates and times are cut out first (review round 2), so no scan below reads their
+  -- digits or fractional seconds as a phone or a coordinate, and no date can swallow a phone after it.
+  v_text := regexp_replace(t, '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}', ' ', 'g');
+  v_text := regexp_replace(
+    v_text,
+    '[0-9]{4}-[0-9]{2}-[0-9]{2}([T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(Z|[+-][0-9]{2}(:?[0-9]{2})?)?)?',
+    ' ',
+    'g'
+  );
+  if v_text ~ '[^@[:space:]]@[^@[:space:]]'
+    or v_text ~ 'eyJ[A-Za-z0-9_-]+\.'
+    or v_text ~ '(^|[^0-9.])-?[0-9]{1,3}\.[0-9]{3,}([^0-9.]|$)' then
     return false;
   end if;
-  for v_run in
-    select m[1] from regexp_matches(t, '(?:^|[^0-9A-Za-z-])(\+?[0-9][0-9 ().-]{6,18}[0-9])(?=[^0-9A-Za-z-]|$)', 'g') as m
-  loop
-    if v_run !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' and length(regexp_replace(v_run, '[^0-9]', '', 'g')) between 8 and 15 then
+  -- Any run of 8 to 15 digits (with spaces, dots, dashes or brackets) is a phone, letters next to it or
+  -- not: it fails safe, so a long bare number in a free text is refused too.
+  for v_run in select m[1] from regexp_matches(v_text, '(\+?[0-9][0-9 ().-]{6,18}[0-9])', 'g') as m loop
+    if length(regexp_replace(v_run, '[^0-9]', '', 'g')) between 8 and 15 then
       return false;
     end if;
   end loop;
@@ -174,11 +184,19 @@ begin
       detail = json_build_object('field', 'action', 'rule', 'catalogue')::text,
       hint = 'errors.invalid_input';
   end if;
-  if coalesce((v_entry ->> 'reason')::boolean, false) and coalesce(btrim(p_reason), '') = '' then
+  -- A reason needs a visible character: tabs and new lines alone are blank (review round 2).
+  if coalesce((v_entry ->> 'reason')::boolean, false) and coalesce(p_reason, '') !~ '[^[:space:]]' then
     raise exception using
       errcode = 'PT400',
       message = 'invalid_input',
       detail = json_build_object('field', 'reason', 'rule', 'required')::text,
+      hint = 'errors.invalid_input';
+  end if;
+  if p_diff is not null and jsonb_typeof(p_diff) <> 'object' then
+    raise exception using
+      errcode = 'PT400',
+      message = 'invalid_input',
+      detail = json_build_object('field', 'diff', 'rule', 'object')::text,
       hint = 'errors.invalid_input';
   end if;
   for v_key in select jsonb_object_keys(coalesce(p_diff, '{}')) loop
@@ -196,7 +214,7 @@ begin
   exception when others then
     v_request_id := null;
   end;
-  if v_request_id !~ '^[A-Za-z0-9._-]{1,64}$' then
+  if v_request_id !~ '^[A-Za-z0-9._-]{1,64}$' or not private.no_personal_data(v_request_id) then
     v_request_id := null;
   end if;
   insert into private.audit_log (actor_id, actor_kind, action, entity, entity_id, diff, reason, request_id)
