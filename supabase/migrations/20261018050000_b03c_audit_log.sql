@@ -1,22 +1,52 @@
 -- B03c, the end of P1-DB-1 (design 02 §13.2): private.audit_log (02 §6.13.5, 08 §13.4), append-only and
 -- hash-chained; private.audit() (03 §1.7); private.verify_audit_chain(); private.job_runs (02 §6.13.4).
 
--- 08 §13.4 and 06 §5.6: a diff never carries a coordinate, an e-mail, a phone number, a message body or a
--- token. Keys and values are refused by shape, through nested objects and arrays. A phone is 8 to 15
--- digits in at most 20 characters (so a UUID or an ISO date is not one); a number with 1 to 3 integer
--- digits and 4 or more decimals is a coordinate.
+-- 08 §13.4 and 06 §5.6: the trail never stores a coordinate, an e-mail, a phone number, a message body
+-- or a token (review round 1: the reason and a job's error too, not only the diff). A text is refused
+-- when it holds anything shaped like an e-mail (any x@y), a JWT, a coordinate (1 to 3 integer digits and
+-- 3 or more decimals, not inside a version such as 1.2.30) or a phone number (8 to 15 digits in a run of
+-- at most 20 digits, spaces, dots, dashes and brackets, standing alone, so neither an ISO date nor a
+-- part of a UUID is one).
+create function private.no_personal_data(t text) returns boolean
+language plpgsql immutable set search_path = ''
+as $$
+declare
+  v_run text;
+begin
+  if t is null then
+    return true;
+  end if;
+  if t ~ '[^@[:space:]]@[^@[:space:]]'
+    or t ~ 'eyJ[A-Za-z0-9_-]+\.'
+    or t ~ '(^|[^0-9.])-?[0-9]{1,3}\.[0-9]{3,}([^0-9.]|$)' then
+    return false;
+  end if;
+  for v_run in
+    select m[1] from regexp_matches(t, '(?:^|[^0-9A-Za-z-])(\+?[0-9][0-9 ().-]{6,18}[0-9])(?=[^0-9A-Za-z-]|$)', 'g') as m
+  loop
+    if v_run !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' and length(regexp_replace(v_run, '[^0-9]', '', 'g')) between 8 and 15 then
+      return false;
+    end if;
+  end loop;
+  return true;
+end;
+$$;
+
+-- A diff: keys named like a location, a contact detail, a body or a secret (also as a word of a longer
+-- key, such as home_lat or message_body) are refused, and so is any value the rule above refuses,
+-- through nested objects and arrays; a number with 1 to 3 integer digits and 3 or more decimals is a
+-- coordinate. Each action's allowed keys are in private.audit_catalogue() (below).
 create function private.diff_ok(d jsonb) returns boolean
 language plpgsql immutable set search_path = ''
 as $$
 declare
   v_key text;
   v_value jsonb;
-  v_text text;
 begin
   case jsonb_typeof(d)
     when 'object' then
       for v_key, v_value in select f.key, f.value from jsonb_each(d) as f loop
-        if v_key ~* '^(lat|lng|lon|latitude|longitude|coordinates?|location|geom|geography|pin|email|e_mail|phone|phone_number|body|message|text|token|access_token|refresh_token|jwt|password|secret)$' then
+        if v_key ~* '(^|_)(lat|lng|lon|latitude|longitude|coords?|coordinates?|location|geom|geography|pin|email|e_mail|phone|body|message|text|token|jwt|password|secret)(_|$)' then
           return false;
         end if;
         if not private.diff_ok(v_value) then
@@ -30,16 +60,9 @@ begin
         end if;
       end loop;
     when 'string' then
-      v_text := d #>> '{}';
-      if v_text ~* '[^@[:space:]]+@[^@[:space:]]+\.[a-z]{2,}'
-        or (v_text ~ '^\+?[0-9 ()-]{8,20}$' and v_text !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
-            and length(regexp_replace(v_text, '[^0-9]', '', 'g')) between 8 and 15)
-        or v_text ~ '^-?[0-9]{1,3}\.[0-9]{4,}([[:space:]]*,[[:space:]]*-?[0-9]{1,3}\.[0-9]{4,})?$'
-        or v_text ~ '^eyJ[A-Za-z0-9_-]+\.' then
-        return false;
-      end if;
+      return private.no_personal_data(d #>> '{}');
     when 'number' then
-      if (d #>> '{}') ~ '^-?[0-9]{1,3}\.[0-9]{4,}$' then
+      if (d #>> '{}') ~ '^-?[0-9]{1,3}\.[0-9]{3,}$' then
         return false;
       end if;
     else
@@ -47,6 +70,16 @@ begin
   end case;
   return true;
 end;
+$$;
+
+-- 08 §13.4: the action catalogue: every action the trail accepts, the diff fields it may carry, and
+-- whether a reason is required, as {action: {"fields": [...], "reason": true|false}}. Empty until the RPCs
+-- that write each action exist: each step's migration replaces this function with the whole catalogue
+-- (forward-only, like private.check_transition), and T-AUD-03 checks each action against its RPC.
+create function private.audit_catalogue() returns jsonb
+language sql immutable set search_path = ''
+as $$
+  select '{}'::jsonb
 $$;
 
 create table private.audit_log (
@@ -58,7 +91,7 @@ create table private.audit_log (
   entity text not null,
   entity_id text not null,
   diff jsonb not null default '{}' check (jsonb_typeof(diff) = 'object' and private.diff_ok(diff)),
-  reason text check (char_length(reason) <= 500),
+  reason text check (char_length(reason) <= 500 and private.no_personal_data(reason)),
   request_id text,
   prev_hash bytea not null,
   row_hash bytea not null
@@ -88,6 +121,15 @@ as $$
 declare
   v_prev bytea;
 begin
+  -- After the lock, only READ COMMITTED sees the row the previous writer committed; a stricter
+  -- isolation would link to a stale head and fork the chain (review round 1), so it is refused.
+  if current_setting('transaction_isolation') <> 'read committed' then
+    raise exception using
+      errcode = 'PT409',
+      message = 'invalid_state',
+      detail = json_build_object('isolation', current_setting('transaction_isolation'), 'allowed', json_build_array('read committed'))::text,
+      hint = 'errors.invalid_state';
+  end if;
   perform pg_advisory_xact_lock(hashtext('private.audit_log'));
   new.id := nextval(pg_get_serial_sequence('private.audit_log', 'id'));
   select a.row_hash into v_prev from private.audit_log as a order by a.id desc limit 1;
@@ -118,9 +160,45 @@ create function private.audit(
 language plpgsql set search_path = ''
 as $$
 declare
+  v_entry constant jsonb := private.audit_catalogue() -> p_action;
   v_headers constant text := current_setting('request.headers', true);
+  v_request_id text;
+  v_key text;
   v_id bigint;
 begin
+  -- 08 §13.4: a catalogued action, only its fields, and its reason when required (review round 1).
+  if v_entry is null then
+    raise exception using
+      errcode = 'PT400',
+      message = 'invalid_input',
+      detail = json_build_object('field', 'action', 'rule', 'catalogue')::text,
+      hint = 'errors.invalid_input';
+  end if;
+  if coalesce((v_entry ->> 'reason')::boolean, false) and coalesce(btrim(p_reason), '') = '' then
+    raise exception using
+      errcode = 'PT400',
+      message = 'invalid_input',
+      detail = json_build_object('field', 'reason', 'rule', 'required')::text,
+      hint = 'errors.invalid_input';
+  end if;
+  for v_key in select jsonb_object_keys(coalesce(p_diff, '{}')) loop
+    if not coalesce((v_entry -> 'fields') ? v_key, false) then
+      raise exception using
+        errcode = 'PT400',
+        message = 'invalid_input',
+        detail = json_build_object('field', 'diff', 'rule', 'catalogue', 'key', v_key)::text,
+        hint = 'errors.invalid_input';
+    end if;
+  end loop;
+  -- PostgREST's request id, kept only when it is a plain identifier (it comes from the client).
+  begin
+    v_request_id := case when coalesce(v_headers, '') = '' then null else v_headers::json ->> 'x-request-id' end;
+  exception when others then
+    v_request_id := null;
+  end;
+  if v_request_id !~ '^[A-Za-z0-9._-]{1,64}$' then
+    v_request_id := null;
+  end if;
   insert into private.audit_log (actor_id, actor_kind, action, entity, entity_id, diff, reason, request_id)
   values (
     p_actor,
@@ -130,7 +208,7 @@ begin
     p_entity_id,
     coalesce(p_diff, '{}'),
     p_reason,
-    case when coalesce(v_headers, '') = '' then null else v_headers::json ->> 'x-request-id' end
+    v_request_id
   )
   returning id into v_id;
   return v_id;
@@ -164,7 +242,7 @@ create table private.job_runs (
   started_at timestamptz not null default now(),
   finished_at timestamptz,
   rows integer,
-  error text check (char_length(error) <= 1000)
+  error text check (char_length(error) <= 1000 and private.no_personal_data(error))
 );
 create index job_runs_job_started on private.job_runs (job, started_at desc);
 alter table private.job_runs enable row level security; -- no policy: admins read through the console's RPCs
