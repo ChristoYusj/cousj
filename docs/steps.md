@@ -21,7 +21,7 @@ when their trigger fires.
 | B03b | Settings and helpers | 1 | done | #28 | | |
 | B03c | Audit log and job runs | 1 | done | #30 | | |
 | B04 | Mobile app scaffold | 1 | in-progress | | | split into B04a and B04b and B04c (09 §1.3) |
-| B04a | i18n and lint rails | 1 | in-progress | | | |
+| B04a | i18n and lint rails | 1 | done | #35 | | |
 | B04b | App scaffold | 1 | planned | | | |
 | B04c | Native builds and devices | 1 | planned | | | |
 | B05 | UI foundations: tokens, theme and primitives | 1 | planned | | | |
