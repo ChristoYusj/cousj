@@ -85,6 +85,60 @@ describe('the app rules (design 09 §2.6; B04a)', () => {
   });
 });
 
+describe('the app rules, review round 1 (Codex)', () => {
+  const eslint = new ESLint({ cwd: repoRoot });
+
+  async function findings(code: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath: 'apps/mobile/src/app/fixture.tsx' });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) =>
+        ['no-restricted-syntax', 'no-restricted-imports'].includes(message.ruleId ?? ''),
+      )
+      .map((message) => message.message);
+  }
+
+  it.each([
+    ['a string child with as const', "const a = <Text>{'Offer a ride' as const}</Text>;"],
+    ['a visible prop with as const', "const a = <TextInput placeholder={'Search' as const} />;"],
+    ['a children prop', 'const a = <Text children="Offer a ride" />;'],
+    ['Trans defaults', 'const a = <Trans defaults="Offer a ride" />;'],
+  ])('refuses %s (finding 8)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/i18n key/)]);
+  });
+
+  it.each([
+    ['a string key', "const s = { 'textAlign': 'right' };"],
+    ['as const', "const s = { textAlign: 'right' as const };"],
+    ['a template', 'const s = { textAlign: `left` };'],
+  ])('refuses textAlign left or right written as %s (finding 10)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/right-to-left/)]);
+  });
+
+  it('accepts destructured left and right, which are no style keys (finding 9)', async () => {
+    expect(
+      await findings(
+        'const { left, right } = insets;\nconst s = { paddingStart: left, paddingEnd: right };',
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['a dynamic import', "const m = await import('@supabase/supabase-js');"],
+    ['require', "const m = require('@supabase/supabase-js');"],
+    ['a subpath', "import { x } from '@supabase/supabase-js/dist/module/index.js';"],
+  ])('refuses @supabase/supabase-js through %s (finding 12)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/@cousj\/api-client/)]);
+  });
+
+  it('refuses a translator renamed away from t, which the key check could not read (finding 2)', async () => {
+    expect(await findings('const { t: translate } = useTranslation();')).toEqual([
+      expect.stringMatching(/name the translator t/),
+    ]);
+  });
+});
+
 describe('the type-checked rules (review: Codex)', () => {
   it('reach a TypeScript file of tools/', async () => {
     const config = (await new ESLint({ cwd: repoRoot }).calculateConfigForFile(

@@ -5,6 +5,7 @@ import {
   checkRepo,
   compareKeys,
   findKeyUses,
+  isSourceFile,
   loadBannedWords,
   mergeUses,
 } from './i18n.ts';
@@ -224,5 +225,56 @@ describe('compareKeys: the catalogue and the keys the apps use (05 §13.2)', () 
 describe('checkRepo: the repository as it stands', () => {
   it('is clean', () => {
     expect(checkRepo()).toEqual([]);
+  });
+});
+
+describe('review round 1 (Codex)', () => {
+  it('reads a literal key through parentheses and type assertions (finding 3)', () => {
+    const found = findKeyUses(
+      'apps/mobile/src/app/index.tsx',
+      [
+        "t(('home.a'));",
+        "t('home.b' as const);",
+        "tk('home.c' satisfies string);",
+        "const d = <Trans i18nKey={'home.d' as const} />;",
+      ].join('\n'),
+    );
+    expect([...found.keys.keys()].sort()).toEqual(['home.a', 'home.b', 'home.c', 'home.d']);
+    expect(found.problems).toEqual([]);
+  });
+
+  it('refuses a plural family without both English forms (finding 4)', () => {
+    expect(checkCatalogue({ 'trip.seatsLeft_one': '{{count}} seat left' }, banned)).toEqual([
+      'packages/i18n/en.json: "trip.seatsLeft" has plural forms but no "trip.seatsLeft_other" (English needs _one and _other)',
+    ]);
+  });
+
+  it('counts a key nested with $t() as used, and refuses one that does not exist (finding 6)', () => {
+    expect(
+      compareKeys(
+        { 'home.title': '$t(common.label)', 'common.label': 'Continue' },
+        uses(['home.title']),
+      ),
+    ).toEqual([]);
+    expect(compareKeys({ 'home.title': 'Go $t(common.missing)' }, uses(['home.title']))).toEqual([
+      'packages/i18n/en.json: "home.title" nests "common.missing", which is not in the catalogue',
+    ]);
+  });
+
+  it('removes an exception only as whole words (finding 7)', () => {
+    expect(checkCatalogue({ 'home.note': 'The nonfuel price is fixed' }, banned)).toEqual([
+      'packages/i18n/en.json: "home.note" uses the banned word "price" (07 §8.3)',
+    ]);
+  });
+
+  it.each([
+    ['apps/mobile/src/app/index.tsx', true],
+    ['apps/mobile/src/lib/errors.ts', true],
+    ['apps/mobile/src/card.test.tsx', false],
+    ['apps/mobile/src/card.spec.tsx', false],
+    ['apps/mobile/src/__tests__/card.tsx', false],
+    ['apps/mobile/app.config.ts', false],
+  ])('reads %s as app source: %s (finding 11)', (path, expected) => {
+    expect(isSourceFile(path)).toBe(expected);
   });
 });
