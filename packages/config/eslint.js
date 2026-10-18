@@ -1,5 +1,7 @@
-// Design 09 §2.6: ESLint 9 flat config. typescript-eslint `strict-type-checked` for packages and
-// tools; apps add `recommended-type-checked` and their own rules when they are created (B04, B18).
+// Design 09 §2.6: the shared ESLint flat-config pieces, imported by the root eslint.config.js as
+// @cousj/config/eslint. typescript-eslint `strict-type-checked` for packages and tools; apps add
+// `recommended-type-checked` and their own rules when they are created (B04, B18). Not named
+// eslint.config.js: ESLint 10 would take it as the (empty) config of this folder.
 import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
