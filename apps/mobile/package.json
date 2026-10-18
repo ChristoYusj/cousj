@@ -1,0 +1,47 @@
+{
+  "name": "@cousj/mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The CoUSJ app: Expo SDK 57, Expo Router, development builds only (design 05).",
+  "license": "Apache-2.0",
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "test": "jest --ci --coverage",
+    "bundle:check": "expo export --platform android --output-dir ../../node_modules/.cache/mobile-export"
+  },
+  "dependencies": {
+    "@cousj/i18n": "workspace:*",
+    "expo": "~57.0.27",
+    "expo-application": "~57.0.0",
+    "expo-build-properties": "~57.0.0",
+    "expo-constants": "~57.0.0",
+    "expo-dev-client": "~57.0.0",
+    "expo-linking": "~57.0.0",
+    "expo-router": "~57.0.0",
+    "expo-status-bar": "~57.0.0",
+    "i18next": "^26.4.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-i18next": "^17.0.0",
+    "react-native": "0.86.3",
+    "react-native-gesture-handler": "~2.32.0",
+    "react-native-reanimated": "4.5.1",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-screens": "~4.26.0",
+    "react-native-worklets": "0.10.1",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@cousj/config": "workspace:*",
+    "@react-native/jest-preset": "0.86.3",
+    "@testing-library/react-native": "^14.1.0",
+    "@types/jest": "^29.5.0",
+    "@types/react": "~19.2.2",
+    "jest": "^29.7.0",
+    "jest-expo": "~57.0.5",
+    "jest-junit": "^17.0.0",
+    "test-renderer": "~1.2.0",
+    "typescript": "~6.0.3"
+  }
+}

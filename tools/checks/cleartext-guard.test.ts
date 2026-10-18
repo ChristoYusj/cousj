@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { checkRepo, cleartextProblems, introspect } from './cleartext-guard.ts';
+
+// The shapes `expo config --type introspect --json` prints: the evaluated Android manifest and iOS
+// Info.plist, plus the plugins' own options.
+const clean = {
+  android: {
+    package: 'app.cousj.staging',
+    manifest: { manifest: { application: [{ $: { 'android:name': '.MainApplication' } }] } },
+  },
+  ios: { infoPlist: { NSAppTransportSecurity: { NSAllowsArbitraryLoads: false } } },
+  plugins: [['expo-build-properties', { android: { minSdkVersion: 26 } }]],
+};
+
+describe('cleartextProblems: no cleartext in staging or production (01 §5.2.4)', () => {
+  it('accepts a configuration with TLS everywhere', () => {
+    expect(cleartextProblems('staging', clean)).toEqual([]);
+  });
+
+  it.each([
+    [
+      'android:usesCleartextTraffic in the manifest',
+      {
+        android: {
+          manifest: {
+            manifest: { application: [{ $: { 'android:usesCleartextTraffic': 'true' } }] },
+          },
+        },
+      },
+      'android.manifest.manifest.application.0.$.android:usesCleartextTraffic',
+    ],
+    [
+      'a network security config in the manifest',
+      {
+        android: {
+          manifest: {
+            manifest: {
+              application: [
+                { $: { 'android:networkSecurityConfig': '@xml/network_security_config' } },
+              ],
+            },
+          },
+        },
+      },
+      'android.manifest.manifest.application.0.$.android:networkSecurityConfig',
+    ],
+    [
+      'NSAllowsArbitraryLoads',
+      { ios: { infoPlist: { NSAppTransportSecurity: { NSAllowsArbitraryLoads: true } } } },
+      'ios.infoPlist.NSAppTransportSecurity.NSAllowsArbitraryLoads',
+    ],
+    [
+      'an ATS exception domain',
+      {
+        ios: {
+          infoPlist: {
+            NSAppTransportSecurity: {
+              NSExceptionDomains: { 'sslip.io': { NSExceptionAllowsInsecureHTTPLoads: true } },
+            },
+          },
+        },
+      },
+      'ios.infoPlist.NSAppTransportSecurity.NSExceptionDomains',
+    ],
+    [
+      'local networking',
+      { ios: { infoPlist: { NSAppTransportSecurity: { NSAllowsLocalNetworking: true } } } },
+      'ios.infoPlist.NSAppTransportSecurity.NSAllowsLocalNetworking',
+    ],
+    [
+      "expo-build-properties' usesCleartextTraffic",
+      { plugins: [['expo-build-properties', { android: { usesCleartextTraffic: true } }]] },
+      'plugins.0.1.android.usesCleartextTraffic',
+    ],
+  ])('refuses %s', (_kind, config, path) => {
+    expect(cleartextProblems('production', config)).toEqual([
+      `production: ${path} allows cleartext HTTP (01 §5.2.4: only the development build may)`,
+    ]);
+  });
+
+  it('reads a false switch as no exception', () => {
+    expect(
+      cleartextProblems('production', {
+        android: { usesCleartextTraffic: false },
+        ios: { infoPlist: { NSAppTransportSecurity: { NSAllowsLocalNetworking: false } } },
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe('the app as it stands (expo config --type introspect)', () => {
+  it('has no cleartext exception in staging and production', () => {
+    expect(checkRepo()).toEqual([]);
+  }, 180_000);
+
+  it('has the sslip.io exception in the development build, so the guard would see a leak', () => {
+    const problems = cleartextProblems('development', introspect('development')).join(' ');
+    expect(problems).toMatch(/NSExceptionDomains/);
+    expect(problems).toMatch(/networkSecurityConfig/);
+  }, 180_000);
+});

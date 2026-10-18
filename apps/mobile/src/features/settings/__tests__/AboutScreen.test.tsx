@@ -1,0 +1,53 @@
+import { screen } from '@testing-library/react-native';
+import { renderWithI18n, visibleTexts } from '../../../test/render';
+import { AboutScreen } from '../screens/AboutScreen';
+
+const mockInfo: {
+  version: string | null;
+  build: string | null;
+  commit: string | null;
+  environment: string;
+} = { version: '1.0.0', build: '7', commit: 'abc1234', environment: 'development' };
+
+jest.mock('../../../lib/buildInfo', () => ({ getBuildInfo: () => mockInfo }));
+
+describe('AboutScreen: the M66b stub (version, build, commit, environment)', () => {
+  beforeEach(() => {
+    Object.assign(mockInfo, {
+      version: '1.0.0',
+      build: '7',
+      commit: 'abc1234',
+      environment: 'development',
+    });
+  });
+
+  it('shows its title and each value under its label', async () => {
+    await renderWithI18n(<AboutScreen />);
+    expect(screen.getByRole('header', { name: 'About' })).toBeOnTheScreen();
+    for (const [label, value] of [
+      ['Version', '1.0.0'],
+      ['Build', '7'],
+      ['Commit', 'abc1234'],
+      ['Environment', 'development'],
+    ]) {
+      expect(screen.getByText(label)).toBeOnTheScreen();
+      expect(screen.getByText(value)).toBeOnTheScreen();
+    }
+  });
+
+  it('says so when the phone does not report a value', async () => {
+    Object.assign(mockInfo, { build: null, commit: null });
+    await renderWithI18n(<AboutScreen />);
+    expect(screen.getAllByText('Not available')).toHaveLength(2);
+  });
+
+  it('shows no hard-coded text under the pseudo-locale (05 §13.2)', async () => {
+    await renderWithI18n(<AboutScreen />, { pseudo: true });
+    const data = new Set(['1.0.0', '7', 'abc1234', 'development']);
+    const texts = visibleTexts();
+    expect(texts.length).toBeGreaterThanOrEqual(9);
+    for (const text of texts) {
+      expect(data.has(text) || /^\[[^A-Za-z]*\]$/.test(text)).toBe(true);
+    }
+  });
+});

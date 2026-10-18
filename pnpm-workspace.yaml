@@ -23,3 +23,13 @@ allowBuilds: {}
 # hijacked package), and sub-dependencies from git or tarball URLs (S0-152; Semgrep's OWASP pack).
 trustPolicy: no-downgrade
 blockExoticSubdeps: true
+# Expo publishes its SDK 58 line with npm trusted publishing and its SDK 57 patches by hand (the same
+# maintainers), so no-downgrade would freeze us on old SDK 57 patches; Expo's own packages are trusted by
+# name. semver@6.3.1 is npm's 2023 backport, published after 7.5.2 had provenance (B04b; decisions log).
+trustPolicyExclude:
+  - expo
+  - expo-*
+  - '@expo/*'
+  - babel-preset-expo
+  - jest-expo
+  - semver@6.3.1
