@@ -187,3 +187,25 @@ describe('review round 1 (council): the permission list of 08 §16.2', () => {
     expect(permissionProblems('staging', introspect('staging'))).toEqual([]);
   }, 180_000);
 });
+
+describe('review round 2 (Codex)', () => {
+  it('reads uses-permission-sdk-23 too: with minSdk 26 it grants on every supported Android', () => {
+    const config = {
+      _internal: {
+        modResults: {
+          android: {
+            manifest: {
+              manifest: {
+                application: [{ $: { 'android:usesCleartextTraffic': 'false' } }],
+                'uses-permission-sdk-23': [{ $: { 'android:name': 'android.permission.CAMERA' } }],
+              },
+            },
+          },
+        },
+      },
+    };
+    expect(permissionProblems('staging', config)).toEqual([
+      'staging: the Android manifest asks for android.permission.CAMERA, which 08 §16.2 does not list',
+    ]);
+  });
+});
