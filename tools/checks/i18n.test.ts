@@ -99,6 +99,7 @@ describe('checkCatalogue: en.json itself (07 §8.3, §8.5)', () => {
           'trip.pickupRange': '{{from}} – {{to}} pickup',
           'trip.pickupRange.a11y': 'Pickup between {{from}} and {{to}}',
           'trip.seatsLeft_one': '{{count}} seat left',
+          'trip.seatsLeft_other': '{{count}} seats left',
           'errors.seat_unavailable': 'That seat was just taken.',
         },
         banned,

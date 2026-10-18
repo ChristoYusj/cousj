@@ -43,11 +43,15 @@ const RAW_TEXT =
   'Every visible string is an i18n key: use t() with a key of packages/i18n/en.json (design 05 §13.2, 09 §2.6).';
 const LOGICAL =
   'Use the logical *Start / *End style keys and textAlign "auto", so a later right-to-left version is configuration (design 09 §2.6).';
+const SUPABASE = 'Only @cousj/api-client talks to Supabase (design 09 §2.6).';
 // Props a person sees or hears; the rest (testID, a route name) may hold plain strings.
 const VISIBLE_PROPS =
-  '^(?:accessibilityLabel|accessibilityHint|aria-label|placeholder|title|label)$';
+  '^(?:accessibilityLabel|accessibilityHint|aria-label|placeholder|title|label|children|defaults)$';
 const PHYSICAL =
   '^(?:marginLeft|marginRight|paddingLeft|paddingRight|left|right|borderLeft\\w*|borderRight\\w*|border(?:Top|Bottom)(?:Left|Right)Radius)$';
+// A literal as it is, or under `as const` / `satisfies` (review round 1).
+const ASSERTED =
+  ':matches(TSAsExpression, TSSatisfiesExpression) > :matches(Literal, TemplateLiteral)';
 
 /**
  * The app's rules of design 09 §2.6 (B04a): (1) no physical direction style keys, (2) no literal text
@@ -66,12 +70,8 @@ export const appRules = {
     'no-restricted-imports': [
       'error',
       {
-        paths: [
-          {
-            name: '@supabase/supabase-js',
-            message: 'Only @cousj/api-client talks to Supabase (design 09 §2.6).',
-          },
-        ],
+        paths: [{ name: '@supabase/supabase-js', message: SUPABASE }],
+        patterns: [{ group: ['@supabase/supabase-js/*'], message: SUPABASE }],
       },
     ],
     'no-restricted-syntax': [
@@ -86,16 +86,38 @@ export const appRules = {
         selector: ':matches(JSXElement, JSXFragment) > JSXExpressionContainer > TemplateLiteral',
         message: RAW_TEXT,
       },
+      {
+        selector: `:matches(JSXElement, JSXFragment) > JSXExpressionContainer > ${ASSERTED}`,
+        message: RAW_TEXT,
+      },
       { selector: `JSXAttribute[name.name=/${VISIBLE_PROPS}/] > Literal`, message: RAW_TEXT },
       {
         selector: `JSXAttribute[name.name=/${VISIBLE_PROPS}/] > JSXExpressionContainer > :matches(Literal, TemplateLiteral)`,
         message: RAW_TEXT,
       },
-      { selector: `Property[key.name=/${PHYSICAL}/]`, message: LOGICAL },
-      { selector: `Property[key.value=/${PHYSICAL}/]`, message: LOGICAL },
       {
-        selector: "Property[key.name='textAlign'][value.value=/^(?:left|right)$/]",
+        selector: `JSXAttribute[name.name=/${VISIBLE_PROPS}/] > JSXExpressionContainer > ${ASSERTED}`,
+        message: RAW_TEXT,
+      },
+      // Object literals only: a destructured { left, right } is no style (review round 1).
+      { selector: `ObjectExpression > Property[key.name=/${PHYSICAL}/]`, message: LOGICAL },
+      { selector: `ObjectExpression > Property[key.value=/${PHYSICAL}/]`, message: LOGICAL },
+      {
+        selector:
+          "ObjectExpression > Property:matches([key.name='textAlign'], [key.value='textAlign']) :matches(Literal[value=/^(?:left|right)$/], TemplateElement[value.cooked=/^(?:left|right)$/])",
         message: LOGICAL,
+      },
+      { selector: "ImportExpression[source.value='@supabase/supabase-js']", message: SUPABASE },
+      {
+        selector:
+          "CallExpression[callee.name='require'][arguments.0.value='@supabase/supabase-js']",
+        message: SUPABASE,
+      },
+      // tools/checks/i18n.ts reads t() calls, so the translator keeps its name (review round 1).
+      {
+        selector:
+          ":matches(ObjectPattern > Property[key.name='t'][value.type='Identifier'][value.name!='t'], ImportSpecifier[imported.name='t'][local.name!='t'])",
+        message: 'The i18n check reads t() calls (tools/checks/i18n.ts), so name the translator t.',
       },
     ],
   },

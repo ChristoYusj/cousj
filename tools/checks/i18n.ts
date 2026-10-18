@@ -31,17 +31,37 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** `t` and `tk` called by name, and any `.t` method (`i18n.t`). */
+/**
+ * `t` and `tk` called by name, and any `.t` method (`i18n.t`). A translator renamed away from `t` is
+ * refused by the app's ESLint rules, so this check can read every call (review round 1).
+ */
 function keyFunction(callee: ts.Expression): string | undefined {
   if (ts.isIdentifier(callee) && (callee.text === 't' || callee.text === 'tk')) return callee.text;
   if (ts.isPropertyAccessExpression(callee) && callee.name.text === 't') return 't';
   return undefined;
 }
 
+/** A key in parentheses or under a type assertion (`'x' as const`) is still that key (review round 1). */
+function unwrap(node: ts.Node | undefined): ts.Node | undefined {
+  let current = node;
+  while (
+    current !== undefined &&
+    (ts.isParenthesizedExpression(current) ||
+      ts.isAsExpression(current) ||
+      ts.isSatisfiesExpression(current) ||
+      ts.isTypeAssertionExpression(current) ||
+      ts.isNonNullExpression(current))
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
 function literalText(node: ts.Node | undefined): string | undefined {
-  return node !== undefined &&
-    (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
-    ? node.text
+  const inner = unwrap(node);
+  return inner !== undefined &&
+    (ts.isStringLiteral(inner) || ts.isNoSubstitutionTemplateLiteral(inner))
+    ? inner.text
     : undefined;
 }
 
@@ -59,7 +79,7 @@ export function findKeyUses(path: string, text: string): KeyUses {
   const visit = (node: ts.Node): void => {
     const name = ts.isCallExpression(node) ? keyFunction(node.expression) : undefined;
     if (name !== undefined && ts.isCallExpression(node)) {
-      const [argument] = node.arguments;
+      const argument = unwrap(node.arguments[0]);
       const key = literalText(argument);
       if (argument === undefined) uses.problems.push(`${where(node)}: ${name}() has no key`);
       else if (key !== undefined) add(uses.keys, key, node);
@@ -148,9 +168,13 @@ export function checkCatalogue(catalogue: unknown, banned: BannedWord[]): string
       continue;
     }
     for (const word of banned) {
+      // An exception is removed only as whole words: "nonfuel price" keeps its "price" (review round 1).
       const text = word.except.reduce(
         (rest, phrase) =>
-          rest.replace(new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), ' '),
+          rest.replace(
+            new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi'),
+            ' ',
+          ),
         value,
       );
       const match = word.pattern.exec(text);
@@ -159,8 +183,26 @@ export function checkCatalogue(catalogue: unknown, banned: BannedWord[]): string
       }
     }
   }
+  // A plural family needs both English forms (05 §13.1), or i18next shows the key (review round 1).
+  const families = new Set(
+    Object.keys(catalogue)
+      .filter((key) => PLURAL.test(key))
+      .map((key) => key.replace(PLURAL, '')),
+  );
+  for (const base of families) {
+    for (const form of [`${base}_one`, `${base}_other`]) {
+      if (!Object.hasOwn(catalogue, form)) {
+        problems.push(
+          `${CATALOGUE}: "${base}" has plural forms but no "${form}" (English needs _one and _other)`,
+        );
+      }
+    }
+  }
   return problems;
 }
+
+// i18next nesting: $t(key) or $t(key, {options}) inside a value.
+const NESTED = /\$t\(\s*([^,)\s]+)/g;
 
 /** The catalogue against the apps' keys: none missing, none unused (05 §13.2). */
 export function compareKeys(catalogue: Record<string, unknown>, uses: KeyUses): string[] {
@@ -176,12 +218,23 @@ export function compareKeys(catalogue: Record<string, unknown>, uses: KeyUses): 
       problems.push(`${at}: no key in ${CATALOGUE} starts with "${prefix}"`);
     }
   }
+  // A key nested in a value with $t() is used by that value, and must exist (review round 1).
+  const used = new Set(uses.keys.keys());
+  for (const [key, value] of Object.entries(catalogue)) {
+    for (const match of (typeof value === 'string' ? value : '').matchAll(NESTED)) {
+      const nested = match[1] ?? '';
+      used.add(nested);
+      if (!present.has(nested)) {
+        problems.push(`${CATALOGUE}: "${key}" nests "${nested}", which is not in the catalogue`);
+      }
+    }
+  }
   for (const key of keys) {
-    const used =
-      uses.keys.has(key) ||
-      uses.keys.has(key.replace(PLURAL, '')) ||
+    const isUsed =
+      used.has(key) ||
+      used.has(key.replace(PLURAL, '')) ||
       prefixes.some((prefix) => key.startsWith(prefix));
-    if (!used) {
+    if (!isUsed) {
       problems.push(`${CATALOGUE}: "${key}" is not used by any app (05 §13.2: unused keys fail)`);
     }
   }
@@ -189,11 +242,16 @@ export function compareKeys(catalogue: Record<string, unknown>, uses: KeyUses): 
 }
 
 const SOURCE = /^apps\/[^/]+\/src\/.+\.tsx?$/;
-const TEST = /\.test\.tsx?$|\/__tests__\//;
+const TEST = /\.(?:test|spec)\.tsx?$|\/__tests__\//;
 
-/** The apps' source files the check reads (tests excluded). */
+/** An app source file the check reads: under apps/<app>/src, and not a test. */
+export function isSourceFile(path: string): boolean {
+  return SOURCE.test(path) && !TEST.test(path);
+}
+
+/** The apps' source files the check reads. */
 export function sourceFiles(): string[] {
-  return walk('apps').filter((path) => SOURCE.test(path) && !TEST.test(path));
+  return walk('apps').filter(isSourceFile);
 }
 
 /** The whole check on the repository: every problem, or none. */
