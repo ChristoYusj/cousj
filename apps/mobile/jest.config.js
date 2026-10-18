@@ -7,6 +7,9 @@ module.exports = {
   preset: 'jest-expo',
   testMatch: ['<rootDir>/**/*.test.{ts,tsx}'],
   testPathIgnorePatterns: ['/node_modules/', '<rootDir>/android/', '<rootDir>/ios/'],
+  // The first render of a suite loads React Native's preset and the coverage instrumentation: over 5 s on
+  // CI's 2-core runner (B04b, run 39108689798). A wait, not a weaker assertion.
+  testTimeout: 30_000,
   collectCoverageFrom: ['src/lib/**/*.ts', '!src/lib/**/*.test.ts'],
   coverageReporters: ['text-summary'],
   coverageDirectory: '../../coverage/mobile',
