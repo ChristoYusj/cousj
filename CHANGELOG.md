@@ -40,3 +40,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   and `get_public_config()`, the only function `anon` may execute; `docs/data-inventory.yaml`.
 - B03c: the audit trail: `private.audit_log`, append-only and hash-chained (with a diff check that
   refuses personal data), `private.audit()`, `private.verify_audit_chain()` and `private.job_runs`.
+
+### Changed
+
+- ESLint 10; the shared ESLint module is `packages/config/eslint.js`, so ESLint 10 never takes it as a
+  folder's (empty) config; `@types/node` stays on the Node 24 line.
