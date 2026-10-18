@@ -3,9 +3,24 @@
 // ESLint 10 upgrade, #16). Every kind of file must get the repository's rules.
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
+import tseslint from 'typescript-eslint';
 import { repoRoot } from '../checks/lib/repo.ts';
 
-describe('the ESLint config each file gets (design 09 §2.6)', () => {
+// The fixtures below are virtual files, which the type checker cannot open. They test the app's syntax
+// rules (B04a), so type-aware linting is off for them; the app's real files are type-checked (B04b).
+function fixtureEslint(): ESLint {
+  return new ESLint({
+    cwd: repoRoot,
+    overrideConfig: {
+      files: ['apps/mobile/src/app/fixture.tsx'],
+      ...tseslint.configs.disableTypeChecked,
+    },
+  });
+}
+
+// The first config ESLint builds loads every plugin and parser (about 13 s on the Windows PC since the
+// app's packages arrived, B04b), so this file gets a longer timeout; the assertions are unchanged.
+describe('the ESLint config each file gets (design 09 §2.6)', { timeout: 60_000 }, () => {
   const eslint = new ESLint({ cwd: repoRoot });
 
   it.each([
@@ -22,7 +37,7 @@ describe('the ESLint config each file gets (design 09 §2.6)', () => {
 });
 
 describe('the app rules (design 09 §2.6; B04a)', () => {
-  const eslint = new ESLint({ cwd: repoRoot });
+  const eslint = fixtureEslint();
   const APP_RULES = new Set(['no-restricted-syntax', 'no-restricted-imports', 'no-console']);
 
   async function appFindings(code: string): Promise<string[]> {
@@ -86,7 +101,7 @@ describe('the app rules (design 09 §2.6; B04a)', () => {
 });
 
 describe('the app rules, review round 1 (Codex)', () => {
-  const eslint = new ESLint({ cwd: repoRoot });
+  const eslint = fixtureEslint();
 
   async function findings(code: string): Promise<string[]> {
     const [result] = await eslint.lintText(code, { filePath: 'apps/mobile/src/app/fixture.tsx' });
@@ -154,7 +169,7 @@ describe('the type-checked rules (review: Codex)', () => {
 });
 
 describe('the app rules, review round 2 (Codex)', () => {
-  const eslint = new ESLint({ cwd: repoRoot });
+  const eslint = fixtureEslint();
 
   async function syntaxFindings(code: string): Promise<string[]> {
     const [result] = await eslint.lintText(code, { filePath: 'apps/mobile/src/app/fixture.tsx' });
