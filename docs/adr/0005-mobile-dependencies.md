@@ -15,19 +15,20 @@ of our own install rules head-on: pnpm's trust policy, the advisory gates and th
 These packages, at the versions pnpm's `minimumReleaseAge` (7 days) chose; the lockfile is the source of
 truth. Every one is MIT except `jest-junit` (Apache-2.0); all cost $0.
 
-| Package (in the app, `dependencies`)                       | Version (locked)      | Used for                                               | Licence | Cost |
-| ---------------------------------------------------------- | --------------------- | ------------------------------------------------------ | ------- | ---- |
-| `expo`                                                     | 57.0.27               | the SDK (05 §1)                                        | MIT     | $0   |
-| `expo-router`                                              | 57.0.25               | file-based routes (05 §3)                              | MIT     | $0   |
-| `expo-constants`, `expo-application`                       | 57.0.21, 57.0.3       | the About stub's build information (M66b)              | MIT     | $0   |
-| `expo-linking`, `expo-status-bar`                          | 57.0.12, 57.0.1       | expo-router's peers                                    | MIT     | $0   |
-| `expo-dev-client`                                          | 57.0.19               | development builds, never Expo Go (05 §18.1)           | MIT     | $0   |
-| `expo-build-properties`                                    | 57.0.22               | minSdk 26 and iOS 16.4 (05 §18.2)                      | MIT     | $0   |
-| `react`, `react-dom`, `react-native`                       | 19.2.3, 0.86.3        | the SDK 57 set (react-dom is expo-router's peer)       | MIT     | $0   |
-| `react-native-screens`, `react-native-safe-area-context`   | 4.26.2, 5.7.0         | expo-router's native navigation                        | MIT     | $0   |
-| `react-native-gesture-handler`, `-reanimated`, `-worklets` | 2.32.0, 4.5.1, 0.10.1 | expo-router's peers, at Expo 57's own versions         | MIT     | $0   |
-| `i18next`, `react-i18next`                                 | 26.4.3, 17.0.16       | 05 §13.1's i18n                                        | MIT     | $0   |
-| `zod`                                                      | 4.6.5                 | `lib/env.ts` and `app.config.ts` validation (05 §18.2) | MIT     | $0   |
+| Package (in the app, `dependencies`)                       | Version (locked)      | Used for                                                        | Licence | Cost |
+| ---------------------------------------------------------- | --------------------- | --------------------------------------------------------------- | ------- | ---- |
+| `expo`                                                     | 57.0.27               | the SDK (05 §1)                                                 | MIT     | $0   |
+| `expo-router`                                              | 57.0.25               | file-based routes (05 §3)                                       | MIT     | $0   |
+| `expo-constants`, `expo-application`                       | 57.0.21, 57.0.3       | the About stub's build information (M66b)                       | MIT     | $0   |
+| `expo-linking`, `expo-status-bar`                          | 57.0.12, 57.0.1       | expo-router's peers                                             | MIT     | $0   |
+| `expo-dev-client`                                          | 57.0.19               | development builds, never Expo Go (05 §18.1)                    | MIT     | $0   |
+| `expo-build-properties`                                    | 57.0.22               | minSdk 26 and iOS 16.4 (05 §18.2)                               | MIT     | $0   |
+| `expo-system-ui`                                           | 57.0.4                | the light interface style on Android (05 §18.2; review round 1) | MIT     | $0   |
+| `react`, `react-dom`, `react-native`                       | 19.2.3, 0.86.3        | the SDK 57 set (react-dom is expo-router's peer)                | MIT     | $0   |
+| `react-native-screens`, `react-native-safe-area-context`   | 4.26.2, 5.7.0         | expo-router's native navigation                                 | MIT     | $0   |
+| `react-native-gesture-handler`, `-reanimated`, `-worklets` | 2.32.0, 4.5.1, 0.10.1 | expo-router's peers, at Expo 57's own versions                  | MIT     | $0   |
+| `i18next`, `react-i18next`                                 | 26.4.3, 17.0.16       | 05 §13.1's i18n                                                 | MIT     | $0   |
+| `zod`                                                      | 4.6.5                 | `lib/env.ts` and `app.config.ts` validation (05 §18.2)          | MIT     | $0   |
 
 | Package (development only, `devDependencies`)    | Version (locked)          | Used for                                             | Licence    | Cost |
 | ------------------------------------------------ | ------------------------- | ---------------------------------------------------- | ---------- | ---- |

@@ -126,18 +126,18 @@ here and must never be copied in.
 
 ## Commands
 
-| Command                                                                 | Use                                                                                    |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `pnpm dev:up`, `pnpm dev:down`, `pnpm dev:doctor`                       | start or stop the local stack (CLI + Keycloak + OSRM + tiles); check the setup         |
-| `pnpm mobile:dev`, `pnpm android:device`                                | Expo dev server; install the development build on the connected phone                  |
-| `pnpm db:reset`, `pnpm demo:reset --target local`                       | reset the local database and demo data                                                 |
-| `pnpm verify:fast`                                                      | lint, typecheck, unit tests, docs and env checks (before every push; the hook runs it) |
-| `pnpm verify`                                                           | the whole required CI suite, locally (before marking a PR ready)                       |
-| `pnpm db:test`, `pnpm int:test`, `pnpm functions:test`                  | pgTAP; integration; Deno                                                               |
-| `pnpm e2e:android -- --suite <name>`, `pnpm e2e:console`                | Maestro on the running emulator or phone; Playwright                                   |
-| `pnpm rls:gen`, `pnpm golden:gen`, `pnpm db:types`, `pnpm tokens:build` | regenerate after changing their sources                                                |
-| `pnpm docs:gen`, `pnpm docs:check`                                      | regenerate and check the docs                                                          |
-| `pnpm security:all`                                                     | every local security tool; report in `security/reports/<date>/`                        |
+| Command                                                                 | Use                                                                                                                                |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev:up`, `pnpm dev:down`, `pnpm dev:doctor`                       | start or stop the local stack (CLI + Keycloak + OSRM + tiles); check the setup                                                     |
+| `pnpm mobile:dev`, `pnpm mobile:bundle`, `pnpm android:device`          | Expo dev server (APP_ENV=development, --localhost); the Android bundle check; install the development build on the connected phone |
+| `pnpm db:reset`, `pnpm demo:reset --target local`                       | reset the local database and demo data                                                                                             |
+| `pnpm verify:fast`                                                      | lint, typecheck, unit tests, docs and env checks (before every push; the hook runs it)                                             |
+| `pnpm verify`                                                           | the whole required CI suite, locally (before marking a PR ready)                                                                   |
+| `pnpm db:test`, `pnpm int:test`, `pnpm functions:test`                  | pgTAP; integration; Deno                                                                                                           |
+| `pnpm e2e:android -- --suite <name>`, `pnpm e2e:console`                | Maestro on the running emulator or phone; Playwright                                                                               |
+| `pnpm rls:gen`, `pnpm golden:gen`, `pnpm db:types`, `pnpm tokens:build` | regenerate after changing their sources                                                                                            |
+| `pnpm docs:gen`, `pnpm docs:check`                                      | regenerate and check the docs                                                                                                      |
+| `pnpm security:all`                                                     | every local security tool; report in `security/reports/<date>/`                                                                    |
 
 ## Environment notes: Windows PC, no Mac
 
