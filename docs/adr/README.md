@@ -12,11 +12,12 @@ An ADR is required for:
 
 ## Index
 
-| ADR                                 | Title                                                                                                                                      | Status                    | Step                   |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ---------------------- |
-| [0001](0001-workspace-toolchain.md) | The workspace toolchain (amended at B01b, B02a and B02b: the docs tools, the CI tools and Actions, the scanners and the pnpm trust policy) | accepted, Sat 17 Oct 2026 | B01a, B01b, B02a, B02b |
-| [0004](0004-sbom-tool.md)           | The SBOM tool: `pnpm sbom`                                                                                                                 | accepted, Sat 17 Oct 2026 | B02b                   |
-| [0005](0005-mobile-dependencies.md) | The app's first dependencies and their install rules (Expo past the trust policy, fixed and accepted advisories)                           | accepted, Sun 18 Oct 2026 | B04b                   |
+| ADR                                               | Title                                                                                                                                      | Status                    | Step                   |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ---------------------- |
+| [0001](0001-workspace-toolchain.md)               | The workspace toolchain (amended at B01b, B02a and B02b: the docs tools, the CI tools and Actions, the scanners and the pnpm trust policy) | accepted, Sat 17 Oct 2026 | B01a, B01b, B02a, B02b |
+| [0004](0004-sbom-tool.md)                         | The SBOM tool: `pnpm sbom`                                                                                                                 | accepted, Sat 17 Oct 2026 | B02b                   |
+| [0005](0005-mobile-dependencies.md)               | The app's first dependencies and their install rules (Expo past the trust policy, fixed and accepted advisories)                           | accepted, Sun 18 Oct 2026 | B04b                   |
+| [0006](0006-ios-privacy-and-export-compliance.md) | The iOS privacy manifest and export compliance (no non-exempt encryption; expo-crypto for LargeSecureStore)                                | accepted, Sun 18 Oct 2026 | B04c                   |
 
 ## Named by the design, not written yet
 

@@ -30,13 +30,14 @@ truth. Every one is MIT except `jest-junit` (Apache-2.0); all cost $0.
 | `i18next`, `react-i18next`                                 | 26.4.3, 17.0.16       | 05 §13.1's i18n                                                 | MIT     | $0   |
 | `zod`                                                      | 4.6.5                 | `lib/env.ts` and `app.config.ts` validation (05 §18.2)          | MIT     | $0   |
 
-| Package (development only, `devDependencies`)    | Version (locked)          | Used for                                             | Licence    | Cost |
-| ------------------------------------------------ | ------------------------- | ---------------------------------------------------- | ---------- | ---- |
-| `jest`, `jest-expo`, `@react-native/jest-preset` | 29.7.0, 57.0.5, 0.86.3    | the app's unit and component tests (05 §19.1)        | MIT        | $0   |
-| `@testing-library/react-native`, `test-renderer` | 14.1.0, 1.2.0             | component tests by role and name                     | MIT        | $0   |
-| `jest-junit`                                     | 17.0.0                    | the JUnit report of the CI `unit` job (09 §5.2)      | Apache-2.0 | $0   |
-| `@types/jest`, `@types/react`, `@types/node`     | 29.5.14, 19.2.18, 24.19.2 | type definitions                                     | MIT        | $0   |
-| `eslint-plugin-react-hooks` (root)               | 7.1.1                     | React's hooks rules (09 §2.6); it supports ESLint 10 | MIT        | $0   |
+| Package (development only, `devDependencies`)    | Version (locked)          | Used for                                                                                 | Licence    | Cost |
+| ------------------------------------------------ | ------------------------- | ---------------------------------------------------------------------------------------- | ---------- | ---- |
+| `jest`, `jest-expo`, `@react-native/jest-preset` | 29.7.0, 57.0.5, 0.86.3    | the app's unit and component tests (05 §19.1)                                            | MIT        | $0   |
+| `@testing-library/react-native`, `test-renderer` | 14.1.0, 1.2.0             | component tests by role and name                                                         | MIT        | $0   |
+| `jest-junit`                                     | 17.0.0                    | the JUnit report of the CI `unit` job (09 §5.2)                                          | Apache-2.0 | $0   |
+| `@types/jest`, `@types/react`, `@types/node`     | 29.5.14, 19.2.18, 24.19.2 | type definitions                                                                         | MIT        | $0   |
+| `eslint-plugin-react-hooks` (root)               | 7.1.1                     | React's hooks rules (09 §2.6); it supports ESLint 10                                     | MIT        | $0   |
+| `@expo/plist` (tools)                            | 0.8.1                     | native-guard reads the generated iOS plists (B04c; already in the lockfile through expo) | MIT        | $0   |
 
 `test-renderer` is held at 1.2 because 1.3 needs React 19.3 and Expo 57 pins React 19.2.3. Not adopted:
 `eslint-config-expo` (no ESLint 10 support stated; typescript-eslint's `recommended-type-checked` and the
