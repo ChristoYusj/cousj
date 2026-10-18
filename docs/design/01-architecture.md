@@ -281,7 +281,7 @@ The phone's browser, GoTrue inside Docker and Keycloak must all see **the same i
 
 #### 5.2.4 TLS locally: a documented, build-limited exception
 Local traffic stays on the PC and the LAN, carries fictitious data only, and uses plain HTTP to keep the loop simple.
-- The `development` build profile (`APP_ENV=development`) adds a cleartext exception **only for the `sslip.io` domain**: an Android `network_security_config` domain-config and an iOS `NSExceptionDomains` entry, both added by the config plugin `plugins/with-dev-cleartext.ts`.
+- The `development` build profile (`APP_ENV=development`) adds a cleartext exception **only for the `sslip.io` domain**: an Android `network_security_config` domain-config and an iOS `NSExceptionDomains` entry, both added by the config plugin `plugins/with-dev-cleartext.ts`. *Amended Sun 18 Oct 2026 (S0-157, B04b):* the development exception also covers the bundler on the developer's own machine (`localhost`, `127.0.0.1`, and `10.0.2.2` from the Android emulator), which serves a development build its code; `NSAllowsArbitraryLoads` is off in every profile. The plugin runs in every profile: outside development it removes what Expo's iOS template allows (`NSAllowsArbitraryLoads` on and a `localhost` exception, found by `cleartext-guard` in B04b).
 - **CI check `cleartext-guard`:** it evaluates `app.config.ts` with `APP_ENV=staging` and `APP_ENV=production` and fails if any cleartext exception, `usesCleartextTraffic`, or `NSAllowsArbitraryLoads` appears. Release builds therefore enforce TLS everywhere.
 - Optional, for the security pass: `local-tls` mode, with Caddy `tls internal` and its root CA installed on the emulator (debug builds trust user CAs through `debug-overrides`).
 

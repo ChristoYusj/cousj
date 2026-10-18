@@ -1,0 +1,67 @@
+# ADR 0005: the app's first dependencies and their install rules (B04b)
+
+- **Status:** accepted, Sun 18 Oct 2026 (Claude, the recommended options under the student's standing goal)
+- **Step:** B04b (the app scaffold)
+- **Design:** 05 §1, §2, §13, §18, §19.1; 01 §5.2.4; 08 §18.1, §18.4; 09 §2.3, §2.6; index S0-155, S0-156, S0-157
+
+## Context
+
+B04b creates `apps/mobile`, the Expo SDK 57 app, so the first packages that ship on a phone arrive. The
+repository rule asks for an ADR, a licence line and a cost row for each. Installing them also met three
+of our own install rules head-on: pnpm's trust policy, the advisory gates and the 7-day release age.
+
+## Decision
+
+These packages, at the versions pnpm's `minimumReleaseAge` (7 days) chose; the lockfile is the source of
+truth. Every one is MIT except `jest-junit` (Apache-2.0); all cost $0.
+
+| Package (in the app, `dependencies`)                       | Version (locked)      | Used for                                               | Licence | Cost |
+| ---------------------------------------------------------- | --------------------- | ------------------------------------------------------ | ------- | ---- |
+| `expo`                                                     | 57.0.27               | the SDK (05 §1)                                        | MIT     | $0   |
+| `expo-router`                                              | 57.0.25               | file-based routes (05 §3)                              | MIT     | $0   |
+| `expo-constants`, `expo-application`                       | 57.0.21, 57.0.3       | the About stub's build information (M66b)              | MIT     | $0   |
+| `expo-linking`, `expo-status-bar`                          | 57.0.12, 57.0.1       | expo-router's peers                                    | MIT     | $0   |
+| `expo-dev-client`                                          | 57.0.19               | development builds, never Expo Go (05 §18.1)           | MIT     | $0   |
+| `expo-build-properties`                                    | 57.0.22               | minSdk 26 and iOS 16.4 (05 §18.2)                      | MIT     | $0   |
+| `react`, `react-dom`, `react-native`                       | 19.2.3, 0.86.3        | the SDK 57 set (react-dom is expo-router's peer)       | MIT     | $0   |
+| `react-native-screens`, `react-native-safe-area-context`   | 4.26.2, 5.7.0         | expo-router's native navigation                        | MIT     | $0   |
+| `react-native-gesture-handler`, `-reanimated`, `-worklets` | 2.32.0, 4.5.1, 0.10.1 | expo-router's peers, at Expo 57's own versions         | MIT     | $0   |
+| `i18next`, `react-i18next`                                 | 26.4.3, 17.0.16       | 05 §13.1's i18n                                        | MIT     | $0   |
+| `zod`                                                      | 4.6.5                 | `lib/env.ts` and `app.config.ts` validation (05 §18.2) | MIT     | $0   |
+
+| Package (development only, `devDependencies`)    | Version (locked)          | Used for                                             | Licence    | Cost |
+| ------------------------------------------------ | ------------------------- | ---------------------------------------------------- | ---------- | ---- |
+| `jest`, `jest-expo`, `@react-native/jest-preset` | 29.7.0, 57.0.5, 0.86.3    | the app's unit and component tests (05 §19.1)        | MIT        | $0   |
+| `@testing-library/react-native`, `test-renderer` | 14.1.0, 1.2.0             | component tests by role and name                     | MIT        | $0   |
+| `jest-junit`                                     | 17.0.0                    | the JUnit report of the CI `unit` job (09 §5.2)      | Apache-2.0 | $0   |
+| `@types/jest`, `@types/react`, `@types/node`     | 29.5.14, 19.2.18, 24.19.2 | type definitions                                     | MIT        | $0   |
+| `eslint-plugin-react-hooks` (root)               | 7.1.1                     | React's hooks rules (09 §2.6); it supports ESLint 10 | MIT        | $0   |
+
+`test-renderer` is held at 1.2 because 1.3 needs React 19.3 and Expo 57 pins React 19.2.3. Not adopted:
+`eslint-config-expo` (no ESLint 10 support stated; typescript-eslint's `recommended-type-checked` and the
+hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: role-and-name tests instead).
+
+**Install rules, in `pnpm-workspace.yaml`:**
+
+1. `trustPolicyExclude: expo, expo-*, @expo/*, babel-preset-expo, semver@6.3.1`. Expo publishes its SDK 58
+   line with npm trusted publishing and its SDK 57 patches by hand, by the same team, so `no-downgrade`
+   froze us on old SDK 57 patches. With these five entries pnpm resolves exactly what it resolves with no
+   trust check at all (tested), so nothing else is let through; every other package keeps the check.
+2. Known advisories are fixed where a fix exists, and accepted with an expiry where none does (08 §18.4):
+   - `uuid` (GHSA-w5hq-g745-h8pq): `xcode>uuid: 11.1.1`; xcode calls only `uuid.v4()` without a buffer.
+   - `decode-uri-component` (GHSA-vcc3-ghjq-m6fr, in the app's bundle through expo-router's query-string):
+     `query-string>decode-uri-component: 0.5.0` and a 2-line patch that gives 0.5.0 back the CommonJS
+     export query-string requires. Expo Router 58.0.13 drops query-string; pnpm then fails on the unused
+     override and patch, which is the reminder to delete them.
+   - `node-forge`, `braces`, `sprintf-js`: no fixed version exists anywhere. Each is reached only by
+     development tooling (Expo's CLI, Metro's file map, Jest's coverage), never by the phone's bundle
+     (checked with real exports). `osv-scanner.toml` accepts them until 2026-11-17 with a reason each and
+     blocks again on that date; `audit.ignore` lists the same ids (a test keeps them equal). GitHub's
+     Dependabot alerts stay open on purpose, as a reminder.
+
+## Consequences
+
+- No copyleft package ships; `pnpm licences` passes (494 packages shipped in the app).
+- Every 30 days at most, each accepted advisory comes back: fixed by then, or renewed with a fresh reason.
+- The SDK 58 upgrade removes the decode-uri-component override and patch, and may let node-forge go when
+  forge 1.4.1 ships.

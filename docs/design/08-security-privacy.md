@@ -1295,7 +1295,7 @@ CodeQL is **not** used: its licence forbids CI use on a private, non-open-source
 | Severity | Fix within | Otherwise |
 |---|---|---|
 | Critical | before the next merge if a fix exists; else 7 days with a mitigation | stop feature work |
-| High | 30 days | accepted exception in `security/exceptions.yaml` with a reason, an owner and an expiry date |
+| High | 30 days | accepted exception in `security/exceptions.yaml` with a reason, an owner and an expiry date (*amended Sun 18 Oct 2026, S0-157: the record is `osv-scanner.toml`, whose `ignoreUntil` makes the scan block again on the expiry date, mirrored by `audit.ignore` in `pnpm-workspace.yaml`; every entry expires within 30 days, Medium ones too, so none waits for the end; the owner is the student; a fix that exists is applied instead, by a pnpm override and, if needed, a small patch*) |
 | Medium | 90 days | same |
 | Low | next dependency cycle | — |
 
