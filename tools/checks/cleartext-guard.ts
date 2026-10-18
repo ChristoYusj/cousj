@@ -2,7 +2,9 @@
 // APP_ENV=production with `expo config --type introspect` (the Android manifest and the iOS Info.plist as
 // the plugins leave them) and fails on any cleartext permission: usesCleartextTraffic, a network security
 // config, NSAllowsArbitraryLoads (and its media and web-content forms), NSAllowsLocalNetworking or an ATS
-// exception domain. Only the development build may have its sslip.io exception (plugins/with-dev-cleartext.ts).
+// exception domain; it also requires Android's cleartext switch explicitly off, and the Android permissions to be
+// those of 08 §16.2 only (review round 1). Only the development build may have its sslip.io exception
+// (plugins/with-dev-cleartext.ts).
 // Usage: node tools/checks/cleartext-guard.ts
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -65,16 +67,44 @@ export function introspect(env: string): unknown {
   return JSON.parse(out) as unknown;
 }
 
+interface Element {
+  $?: Record<string, string>;
+}
+interface Manifest {
+  application?: Element[];
+  'uses-permission'?: Element[];
+}
+
+/** The Android manifest as the plugins leave it, from an introspected configuration. */
+function androidManifest(config: unknown): Manifest | undefined {
+  const internal = (config as { _internal?: { modResults?: { android?: unknown } } } | null)
+    ?._internal;
+  return (internal?.modResults?.android as { manifest?: { manifest?: Manifest } } | undefined)
+    ?.manifest?.manifest;
+}
+
+// 08 §16.2's permission list, as far as the steps so far need it: location, notifications and the
+// foreground service join with their steps (review round 1).
+const ALLOWED_PERMISSIONS = new Set(['android.permission.INTERNET']);
+
+/**
+ * Every permission the Android manifest asks for that 08 §16.2 does not list. Expo's template adds a few
+ * (SYSTEM_ALERT_WINDOW, VIBRATE, storage); app.config.ts removes them with blockedPermissions.
+ */
+export function permissionProblems(env: string, config: unknown): string[] {
+  return (androidManifest(config)?.['uses-permission'] ?? [])
+    .filter((element) => element.$?.['tools:node'] !== 'remove')
+    .map((element) => element.$?.['android:name'] ?? '')
+    .filter((name) => !ALLOWED_PERMISSIONS.has(name))
+    .map((name) => `${env}: the Android manifest asks for ${name}, which 08 §16.2 does not list`);
+}
+
 /**
  * The switches staging and production must set themselves: Android 8 (API 26 and 27, which minSdk 26
  * supports) allows HTTP when the manifest says nothing (review round 1).
  */
 export function missingSwitches(env: string, config: unknown): string[] {
-  const internal = (config as { _internal?: { modResults?: { android?: unknown } } } | null)
-    ?._internal;
-  const android = internal?.modResults?.android as
-    { manifest?: { manifest?: { application?: { $?: Record<string, string> }[] } } } | undefined;
-  const applications = android?.manifest?.manifest?.application ?? [];
+  const applications = androidManifest(config)?.application ?? [];
   const off =
     applications.length > 0 &&
     applications.every((app) => app.$?.['android:usesCleartextTraffic'] === 'false');
@@ -89,7 +119,11 @@ export function missingSwitches(env: string, config: unknown): string[] {
 export function checkRepo(): string[] {
   return ['staging', 'production'].flatMap((env) => {
     const config = introspect(env);
-    return [...cleartextProblems(env, config), ...missingSwitches(env, config)];
+    return [
+      ...cleartextProblems(env, config),
+      ...missingSwitches(env, config),
+      ...permissionProblems(env, config),
+    ];
   });
 }
 
@@ -97,12 +131,14 @@ export function checkRepo(): string[] {
 function main(): void {
   const problems = checkRepo();
   if (problems.length > 0) {
-    console.error('cleartext-guard: refused (design 01 §5.2.4)');
+    console.error('cleartext-guard: refused (design 01 §5.2.4, 08 §16.2)');
     for (const problem of problems) console.error(`  - ${problem}`);
     process.exitCode = 1;
     return;
   }
-  console.log('cleartext-guard: OK (staging and production allow no cleartext HTTP)');
+  console.log(
+    'cleartext-guard: OK (staging and production: no cleartext HTTP, 08 §16.2 permissions only)',
+  );
 }
 
 /* v8 ignore next -- @preserve */

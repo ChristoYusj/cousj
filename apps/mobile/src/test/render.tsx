@@ -26,8 +26,8 @@ export function visibleTexts(): string[] {
     }
     if (node.type === 'Text') {
       texts.push((node.children ?? []).filter((child) => typeof child === 'string').join(''));
-      return;
     }
+    // A Text nested in another shows its own words, so it is read as well (review round 1).
     (node.children ?? []).forEach(visit);
   };
   visit(screen.toJSON());

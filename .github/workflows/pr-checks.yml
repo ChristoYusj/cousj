@@ -67,7 +67,7 @@ jobs:
       - name: i18n keys and banned words (design 05 §13.2, 07 §8.3)
         run: pnpm i18n:check
 
-      - name: cleartext-guard, staging and production (design 01 §5.2.4)
+      - name: cleartext-guard and the permission list, staging and production (01 §5.2.4, 08 §16.2)
         env:
           EXPO_NO_TELEMETRY: '1'
         run: pnpm cleartext-guard
@@ -129,10 +129,7 @@ jobs:
         run: pnpm test
 
       - name: The app's Android bundle (expo export, B04b)
-        env:
-          APP_ENV: staging
-          EXPO_NO_TELEMETRY: '1'
-        run: pnpm --filter @cousj/mobile bundle:check
+        run: pnpm mobile:bundle
 
       - name: No skipped or todo case in the JUnit reports (DoD C3)
         run: node tools/ci/junit-skips.ts junit

@@ -6,10 +6,17 @@ import { z } from 'zod';
 
 export type AppEnv = 'development' | 'e2e' | 'staging' | 'production';
 
-/** A URL with no user name or password in it (review round 1). */
-function withoutCredentials(value: string): boolean {
-  const url = new URL(value);
-  return url.username === '' && url.password === '';
+/**
+ * A URL with no user name or password in it (review round 1). zod runs a refinement even after the URL
+ * check failed, so this never throws: a value that is not a URL is simply refused, and named, not printed.
+ */
+function withoutCredentials(value: string, allowUser = false): boolean {
+  try {
+    const url = new URL(value);
+    return (allowUser || url.username === '') && url.password === '';
+  } catch {
+    return false;
+  }
 }
 
 export interface Env {
@@ -35,7 +42,7 @@ export function parseEnv(source: Record<Name, unknown>, appEnv: AppEnv): Env {
     EXPO_PUBLIC_GLITCHTIP_DSN: z.union([
       z.literal(''),
       z.undefined(),
-      z.url({ protocol: /^https$/ }).refine((value) => new URL(value).password === ''),
+      z.url({ protocol: /^https$/ }).refine((value) => withoutCredentials(value, true)),
     ]),
   });
   const parsed = schema.safeParse(source);

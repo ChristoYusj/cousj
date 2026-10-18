@@ -6,9 +6,8 @@
   "license": "Apache-2.0",
   "main": "expo-router/entry",
   "scripts": {
-    "start": "expo start --dev-client",
-    "test": "jest --ci --coverage",
-    "bundle:check": "expo export --platform android --output-dir ../../node_modules/.cache/mobile-export"
+    "start": "expo start --dev-client --localhost",
+    "test": "jest --ci --coverage"
   },
   "dependencies": {
     "@cousj/i18n": "workspace:*",
@@ -20,6 +19,7 @@
     "expo-linking": "~57.0.0",
     "expo-router": "~57.0.0",
     "expo-status-bar": "~57.0.0",
+    "expo-system-ui": "~57.0.4",
     "i18next": "^26.4.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",

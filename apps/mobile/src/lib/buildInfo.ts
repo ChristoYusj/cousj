@@ -7,7 +7,7 @@ export interface BuildInfo {
   version: string | null;
   build: string | null;
   commit: string | null;
-  environment: string;
+  environment: string | null;
 }
 
 export function getBuildInfo(): BuildInfo {
@@ -16,6 +16,7 @@ export function getBuildInfo(): BuildInfo {
     version: Application.nativeApplicationVersion,
     build: Application.nativeBuildVersion,
     commit: typeof extra['commit'] === 'string' ? extra['commit'] : null,
-    environment: typeof extra['appEnv'] === 'string' ? extra['appEnv'] : 'unknown',
+    // null, like the others, so the screen says it with a key, not an English literal (review round 1).
+    environment: typeof extra['appEnv'] === 'string' ? extra['appEnv'] : null,
   };
 }

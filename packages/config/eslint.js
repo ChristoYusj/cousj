@@ -53,6 +53,7 @@ export const appTyped = {
     globals: { ...globals.node, ...globals.jest },
     parserOptions: { projectService: true },
   },
+  rules: { '@typescript-eslint/no-non-null-assertion': 'error' },
 };
 
 const RAW_TEXT =

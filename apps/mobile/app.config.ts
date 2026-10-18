@@ -50,8 +50,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     allowBackup: false,
     // No permission until a step needs one (location, notifications, camera come with their steps).
     permissions: [],
-    // Foreground location only, ever (08 L-2).
-    blockedPermissions: ['android.permission.ACCESS_BACKGROUND_LOCATION'],
+    // Foreground location only, ever (08 L-2); and none of the permissions Expo's template adds, which
+    // 08 §16.2 does not list (review round 1; cleartext-guard checks the list).
+    blockedPermissions: [
+      'android.permission.ACCESS_BACKGROUND_LOCATION',
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      'android.permission.VIBRATE',
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+    ],
   },
   updates: { enabled: false },
   plugins: [
