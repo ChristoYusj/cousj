@@ -137,3 +137,201 @@ entries:
     retention_job: none
     on_account_deletion: not_personal
     tag: P1
+  - table: private.audit_log
+    column: id
+    purpose: the row and its place in the hash chain
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 12 months, money actions longer (08 §20.4); deleted after a checkpoint hash
+    retention_job: private.job_retention_audit
+    on_account_deletion: kept (the trail outlives the account)
+    tag: P1
+  - table: private.audit_log
+    column: at
+    purpose: when the action happened (UTC)
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 12 months, money actions longer (08 §20.4); deleted after a checkpoint hash
+    retention_job: private.job_retention_audit
+    on_account_deletion: kept (the trail outlives the account)
+    tag: P1
+  - table: private.audit_log
+    column: actor_id
+    purpose: who acted (null for the system); no foreign key, so the trail outlives the account
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 12 months, money actions longer (08 §20.4); deleted after a checkpoint hash
+    retention_job: private.job_retention_audit
+    on_account_deletion: kept (pseudonymous id; 08 §20.4)
+    tag: P1
+  - table: private.audit_log
+    column: actor_kind
+    purpose: member, moderator, admin or system
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 12 months, money actions longer (08 §20.4); deleted after a checkpoint hash
+    retention_job: private.job_retention_audit
+    on_account_deletion: kept (the trail outlives the account)
+    tag: P1
+  - table: private.audit_log
+    column: action
+    purpose: the dotted action code (08 §13.4 catalogue)
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 12 months, money actions longer (08 §20.4); deleted after a checkpoint hash
+    retention_job: private.job_retention_audit
+    on_account_deletion: kept (the trail outlives the account)
+    tag: P1
+  - table: private.audit_log
+    column: entity
+    purpose: the table the action touched
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 12 months, money actions longer (08 §20.4); deleted after a checkpoint hash
+    retention_job: private.job_retention_audit
+    on_account_deletion: kept (the trail outlives the account)
+    tag: P1
+  - table: private.audit_log
+    column: entity_id
+    purpose: the row the action touched
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 12 months, money actions longer (08 §20.4); deleted after a checkpoint hash
+    retention_job: private.job_retention_audit
+    on_account_deletion: kept (the trail outlives the account)
+    tag: P1
+  - table: private.audit_log
+    column: diff
+    purpose: 'the changed fields as {field: [before, after]}; never a coordinate, e-mail, phone, message body or token (a CHECK refuses them)'
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 12 months, money actions longer (08 §20.4); deleted after a checkpoint hash
+    retention_job: private.job_retention_audit
+    on_account_deletion: kept (no personal data by construction)
+    tag: P1
+  - table: private.audit_log
+    column: reason
+    purpose: why, required for moderation, admin and money actions (at most 500 characters)
+    sensitivity: X
+    source: admin
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 12 months, money actions longer (08 §20.4); deleted after a checkpoint hash
+    retention_job: private.job_retention_audit
+    on_account_deletion: kept (the trail outlives the account)
+    tag: P1
+  - table: private.audit_log
+    column: request_id
+    purpose: the PostgREST request id, to correlate with the API log
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 12 months, money actions longer (08 §20.4); deleted after a checkpoint hash
+    retention_job: private.job_retention_audit
+    on_account_deletion: kept (the trail outlives the account)
+    tag: P1
+  - table: private.audit_log
+    column: prev_hash
+    purpose: the hash chain link to the row before (08 §13.4)
+    sensitivity: X
+    source: derived
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 12 months, money actions longer (08 §20.4); deleted after a checkpoint hash
+    retention_job: private.job_retention_audit
+    on_account_deletion: kept (the trail outlives the account)
+    tag: P1
+  - table: private.audit_log
+    column: row_hash
+    purpose: the hash of this row and its link (08 §13.4)
+    sensitivity: X
+    source: derived
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 12 months, money actions longer (08 §20.4); deleted after a checkpoint hash
+    retention_job: private.job_retention_audit
+    on_account_deletion: kept (the trail outlives the account)
+    tag: P1
+  - table: private.job_runs
+    column: id
+    purpose: the run
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 90 days
+    retention_job: private.job_retention_audit
+    on_account_deletion: not_personal
+    tag: P1
+  - table: private.job_runs
+    column: job
+    purpose: the job name (03 §6)
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 90 days
+    retention_job: private.job_retention_audit
+    on_account_deletion: not_personal
+    tag: P1
+  - table: private.job_runs
+    column: started_at
+    purpose: when the run started
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 90 days
+    retention_job: private.job_retention_audit
+    on_account_deletion: not_personal
+    tag: P1
+  - table: private.job_runs
+    column: finished_at
+    purpose: when the run finished
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 90 days
+    retention_job: private.job_retention_audit
+    on_account_deletion: not_personal
+    tag: P1
+  - table: private.job_runs
+    column: rows
+    purpose: how many rows the run touched
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 90 days
+    retention_job: private.job_retention_audit
+    on_account_deletion: not_personal
+    tag: P1
+  - table: private.job_runs
+    column: error
+    purpose: the error, at most 1,000 characters, no personal data
+    sensitivity: X
+    source: system
+    visible_to: [admins]
+    legal_basis: legal
+    retention: 90 days
+    retention_job: private.job_retention_audit
+    on_account_deletion: not_personal
+    tag: P1
