@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { checkRepo, cleartextProblems, introspect, missingSwitches } from './cleartext-guard.ts';
+import {
+  checkRepo,
+  cleartextProblems,
+  introspect,
+  missingSwitches,
+  permissionProblems,
+} from './cleartext-guard.ts';
 
 // The shapes `expo config --type introspect --json` prints: the evaluated Android manifest and iOS
 // Info.plist, plus the plugins' own options.
@@ -135,5 +141,49 @@ describe('review round 1 (Codex)', () => {
 
   it('finds the switch set in the real staging and production configurations', () => {
     expect(missingSwitches('staging', introspect('staging'))).toEqual([]);
+  }, 180_000);
+});
+
+describe('review round 1 (council): the permission list of 08 §16.2', () => {
+  const manifest = (permissions: [string, string?][]) => ({
+    _internal: {
+      modResults: {
+        android: {
+          manifest: {
+            manifest: {
+              'uses-permission': permissions.map(([name, node]) => ({
+                $: {
+                  'android:name': `android.permission.${name}`,
+                  ...(node ? { 'tools:node': node } : {}),
+                },
+              })),
+              application: [{ $: { 'android:usesCleartextTraffic': 'false' } }],
+            },
+          },
+        },
+      },
+    },
+  });
+
+  it('accepts INTERNET and permissions the manifest removes', () => {
+    expect(
+      permissionProblems('production', manifest([['INTERNET'], ['VIBRATE', 'remove']])),
+    ).toEqual([]);
+  });
+
+  it('refuses any other permission (Expo template leftovers included)', () => {
+    expect(
+      permissionProblems(
+        'production',
+        manifest([['INTERNET'], ['SYSTEM_ALERT_WINDOW'], ['VIBRATE']]),
+      ),
+    ).toEqual([
+      'production: the Android manifest asks for android.permission.SYSTEM_ALERT_WINDOW, which 08 §16.2 does not list',
+      'production: the Android manifest asks for android.permission.VIBRATE, which 08 §16.2 does not list',
+    ]);
+  });
+
+  it('finds only INTERNET in the real staging configuration', () => {
+    expect(permissionProblems('staging', introspect('staging'))).toEqual([]);
   }, 180_000);
 });

@@ -27,13 +27,19 @@ const pnpmIgnore = (parse(read('pnpm-workspace.yaml')) as { audit?: { ignore?: s
   ?.ignore;
 
 describe('the advisory exceptions (08 §18.4)', () => {
+  it('holds only [[IgnoredVulns]] tables: a package-wide ignore would have no expiry (review round 1)', () => {
+    const tables = read('osv-scanner.toml').match(/^\s*\[\[?[^\]]+\]\]?/gm) ?? [];
+    expect(new Set(tables.map((table) => table.trim()))).toEqual(new Set(['[[IgnoredVulns]]']));
+  });
+
   it('osv-scanner and pnpm audit ignore the same advisories', () => {
     expect(osv.length).toBeGreaterThan(0);
     expect([...(pnpmIgnore ?? [])].sort()).toEqual(osv.map((entry) => entry.id).sort());
   });
 
-  it('gives each one a GHSA id, a reason and an expiry at most 92 days away', () => {
-    const limit = Date.now() + 92 * 24 * 60 * 60 * 1000;
+  // 08 §18.4 as amended (S0-157): every entry comes back within 30 days, Medium ones too (review round 1).
+  it('gives each one a GHSA id, a reason and an expiry at most 31 days away', () => {
+    const limit = Date.now() + 31 * 24 * 60 * 60 * 1000;
     for (const entry of osv) {
       expect(entry.id).toMatch(/^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$/);
       expect(entry.reason.length).toBeGreaterThan(20);

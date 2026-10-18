@@ -37,7 +37,7 @@ describe('getBuildInfo: what the About stub shows (M66b)', () => {
     });
   });
 
-  it('reports a missing value as null and an unknown environment as such', () => {
+  it('reports a missing value as null, the environment too (review round 1: no English literal)', () => {
     mockApplication.nativeBuildVersion = null;
     delete mockExtra.commit;
     delete mockExtra.appEnv;
@@ -45,7 +45,7 @@ describe('getBuildInfo: what the About stub shows (M66b)', () => {
       version: '1.0.0',
       build: null,
       commit: null,
-      environment: 'unknown',
+      environment: null,
     });
   });
 });

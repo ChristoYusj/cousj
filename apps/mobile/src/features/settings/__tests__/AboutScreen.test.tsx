@@ -6,7 +6,7 @@ const mockInfo: {
   version: string | null;
   build: string | null;
   commit: string | null;
-  environment: string;
+  environment: string | null;
 } = { version: '1.0.0', build: '7', commit: 'abc1234', environment: 'development' };
 
 jest.mock('../../../lib/buildInfo', () => ({ getBuildInfo: () => mockInfo }));
@@ -36,9 +36,24 @@ describe('AboutScreen: the M66b stub (version, build, commit, environment)', () 
   });
 
   it('says so when the phone does not report a value', async () => {
-    Object.assign(mockInfo, { build: null, commit: null });
+    Object.assign(mockInfo, { build: null, commit: null, environment: null });
     await renderWithI18n(<AboutScreen />);
-    expect(screen.getAllByText('Not available')).toHaveLength(2);
+    expect(screen.getAllByText('Not available')).toHaveLength(3);
+  });
+
+  it('puts each value right after its own label (review round 1)', async () => {
+    await renderWithI18n(<AboutScreen />);
+    expect(visibleTexts()).toEqual([
+      'About',
+      'Version',
+      '1.0.0',
+      'Build',
+      '7',
+      'Commit',
+      'abc1234',
+      'Environment',
+      'development',
+    ]);
   });
 
   it('shows no hard-coded text under the pseudo-locale (05 §13.2)', async () => {

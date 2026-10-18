@@ -73,3 +73,21 @@ describe('review round 1 (Codex)', () => {
     }
   });
 });
+
+describe('review round 1 (council)', () => {
+  it.each([
+    ['EXPO_PUBLIC_SUPABASE_URL', 'api.cousj-staging.example.test'],
+    ['EXPO_PUBLIC_SUPABASE_URL', ''],
+    ['EXPO_PUBLIC_SUPABASE_URL', 'https://api.cousj-staging.example.test:99999'],
+    ['EXPO_PUBLIC_GLITCHTIP_DSN', 'https://publickey@glitchtip.example.test:654321/1'],
+  ])('names %s and never prints a malformed value (%s)', (name, value) => {
+    let message = '';
+    try {
+      parseEnv({ ...valid, [name]: value }, 'staging');
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(new RegExp(name));
+    if (value !== '') expect(message).not.toContain(value);
+  });
+});
