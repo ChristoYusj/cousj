@@ -253,6 +253,7 @@ export function compareKeys(catalogue: Record<string, unknown>, uses: KeyUses): 
   return problems;
 }
 
+// The apps' code, routes included (src/app, 09 §1).
 const SOURCE = /^apps\/[^/]+\/src\/.+\.tsx?$/;
 const TEST = /\.(?:test|spec)\.tsx?$|\/__tests__\//;
 

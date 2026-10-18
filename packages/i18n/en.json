@@ -1,1 +1,8 @@
-{}
+{
+  "settings.about.build": "Build",
+  "settings.about.commit": "Commit",
+  "settings.about.environment": "Environment",
+  "settings.about.title": "About",
+  "settings.about.unknown": "Not available",
+  "settings.about.version": "Version"
+}

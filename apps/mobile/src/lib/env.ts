@@ -1,0 +1,57 @@
+// The public build-time values (design 05 §18.2, 01 §6.2): EXPO_PUBLIC_* only. Expo inlines them into the
+// app in plain text, so none is ever a secret. Validated with zod; a bad value stops the app at boot (05 §2).
+// The error names the variable and never prints its value.
+import { z } from 'zod';
+
+export type AppEnv = 'development' | 'e2e' | 'staging' | 'production';
+
+export interface Env {
+  supabaseUrl: string;
+  supabasePublishableKey: string;
+  glitchtipDsn: string | undefined;
+}
+
+type Name =
+  'EXPO_PUBLIC_SUPABASE_URL' | 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY' | 'EXPO_PUBLIC_GLITCHTIP_DSN';
+
+// The inputs are unknown: expo-modules-core types every process.env value as `any`, and zod checks them.
+export function parseEnv(source: Record<Name, unknown>, appEnv: AppEnv): Env {
+  const schema = z.object({
+    // Plain HTTP only to the LAN stack, in the development build (01 §5.2.4); TLS everywhere else.
+    EXPO_PUBLIC_SUPABASE_URL: z.url({
+      protocol: appEnv === 'development' ? /^https?$/ : /^https$/,
+    }),
+    // The publishable key only: a secret key must never reach the app.
+    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().regex(/^sb_publishable_[A-Za-z0-9_-]+$/),
+    // Crash reports are off in the development and e2e builds (05 §18.1), so the DSN may be empty.
+    EXPO_PUBLIC_GLITCHTIP_DSN: z.union([
+      z.literal(''),
+      z.undefined(),
+      z.url({ protocol: /^https$/ }),
+    ]),
+  });
+  const parsed = schema.safeParse(source);
+  if (!parsed.success) {
+    const names = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))];
+    throw new Error(
+      `Invalid build-time configuration: ${names.join(', ')} (see apps/mobile/.env.example)`,
+    );
+  }
+  return {
+    supabaseUrl: parsed.data.EXPO_PUBLIC_SUPABASE_URL,
+    supabasePublishableKey: parsed.data.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    glitchtipDsn: parsed.data.EXPO_PUBLIC_GLITCHTIP_DSN || undefined,
+  };
+}
+
+/** This build's values: each process.env.EXPO_PUBLIC_* is written out, so Expo can inline it. */
+export function getEnv(appEnv: AppEnv): Env {
+  return parseEnv(
+    {
+      EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+      EXPO_PUBLIC_GLITCHTIP_DSN: process.env.EXPO_PUBLIC_GLITCHTIP_DSN,
+    },
+    appEnv,
+  );
+}

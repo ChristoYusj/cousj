@@ -9,7 +9,15 @@ const mockApplication: {
 };
 const mockExtra: Record<string, unknown> = { appEnv: 'staging', commit: 'abc1234' };
 
-jest.mock('expo-application', () => mockApplication);
+// Getters: the factory runs when ./buildInfo is imported, before the values above are assigned.
+jest.mock('expo-application', () => ({
+  get nativeApplicationVersion() {
+    return mockApplication.nativeApplicationVersion;
+  },
+  get nativeBuildVersion() {
+    return mockApplication.nativeBuildVersion;
+  },
+}));
 jest.mock('expo-constants', () => ({
   __esModule: true,
   default: {

@@ -1,0 +1,14 @@
+diff --git a/index.js b/index.js
+index d45e67d91d38c91d05e68e8b338e4bc2de591dcc..eea232a83ed78c57d2e0f49e5bcd475943d40af1 100644
+--- a/index.js
++++ b/index.js
+@@ -1,6 +1,8 @@
+ 'use strict';
+ const strictUriEncode = require('strict-uri-encode');
+-const decodeComponent = require('decode-uri-component');
++// decode-uri-component >=0.3 is ESM-only (default export); unwrap it under require() (Node) and Metro.
++const decodeUriComponentModule = require('decode-uri-component');
++const decodeComponent = decodeUriComponentModule.default || decodeUriComponentModule;
+ const splitOnFirst = require('split-on-first');
+ const filterObject = require('filter-obj');
+ 

@@ -29,7 +29,7 @@ describe('AboutScreen: the M66b stub (version, build, commit, environment)', () 
       ['Build', '7'],
       ['Commit', 'abc1234'],
       ['Environment', 'development'],
-    ]) {
+    ] as const) {
       expect(screen.getByText(label)).toBeOnTheScreen();
       expect(screen.getByText(value)).toBeOnTheScreen();
     }

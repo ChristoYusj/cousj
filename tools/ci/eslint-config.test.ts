@@ -200,7 +200,7 @@ describe('the app rules, review round 2 (Codex)', () => {
 describe('the app with its code (B04b)', () => {
   it.each([
     'apps/mobile/src/features/settings/screens/AboutScreen.tsx',
-    'apps/mobile/app/_layout.tsx',
+    'apps/mobile/src/app/_layout.tsx',
     'apps/mobile/src/lib/env.ts',
   ])('%s gets the type-checked, React hooks and app rules', async (path) => {
     const config = (await new ESLint({ cwd: repoRoot }).calculateConfigForFile(path)) as {

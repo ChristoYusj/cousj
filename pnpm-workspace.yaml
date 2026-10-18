@@ -31,5 +31,24 @@ trustPolicyExclude:
   - expo-*
   - '@expo/*'
   - babel-preset-expo
-  - jest-expo
   - semver@6.3.1
+
+# A fixed version forced where a dependency's own range has none (08 §18.4: fix what can be fixed now).
+# xcode 3 (Expo's iOS project editor) pins uuid ^7, which GHSA-w5hq-g745-h8pq affects; xcode calls only
+# uuid.v4() without a buffer, which uuid 11 keeps (B04b; decisions log).
+overrides:
+  'xcode>uuid': 11.1.1
+  # expo-router 57 ships query-string 7, which pins decode-uri-component ^0.2 (GHSA-vcc3-ghjq-m6fr, in the
+  # app's bundle). 0.5.0 is fixed but ESM-only, so query-string gets a 3-line patch that takes its default
+  # export. Expo Router 58.0.13 drops query-string; pnpm then fails on the unused patch, and both go.
+  'query-string>decode-uri-component': 0.5.0
+patchedDependencies:
+  query-string@7.1.3: patches/query-string@7.1.3.patch
+
+# Advisories with no fixed version, accepted until the date in osv-scanner.toml, which holds the reasons
+# and blocks again on that date (08 §18.4; B04b). Keep both lists the same.
+audit:
+  ignore:
+    - GHSA-86w9-cpqp-85rv # node-forge, Expo's CLI only
+    - GHSA-vfj7-8cjw-p6xm # braces, Metro's file map only
+    - GHSA-hp3w-g68c-fv3c # sprintf-js, Jest's coverage only
