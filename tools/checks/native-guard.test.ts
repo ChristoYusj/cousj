@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import { androidProblems, checkRepo, iosProblems } from './native-guard.ts';
+
+const manifest = (application: string, permissions: string[] = ['INTERNET']) => ({
+  path: 'android/app/src/main/AndroidManifest.xml',
+  text: `<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  ${permissions.map((p) => `<uses-permission android:name="android.permission.${p}"/>`).join('\n  ')}
+  <uses-permission android:name="android.permission.VIBRATE" tools:node="remove"/>
+  <application android:name=".MainApplication" ${application}>
+  </application>
+</manifest>`,
+});
+
+describe('androidProblems: the generated Android files of a release profile (Codex B04b r1 finding 3)', () => {
+  it('accepts cleartext off, no network security file and only the listed permissions', () => {
+    expect(androidProblems('staging', [manifest('android:usesCleartextTraffic="false"')])).toEqual(
+      [],
+    );
+  });
+
+  it('refuses a main or release manifest that leaves cleartext to the default or turns it on', () => {
+    expect(androidProblems('staging', [manifest('android:allowBackup="false"')])).toEqual([
+      'staging: android/app/src/main/AndroidManifest.xml does not set android:usesCleartextTraffic="false"',
+    ]);
+    const release = {
+      path: 'android/app/src/release/AndroidManifest.xml',
+      text: '<manifest><application android:usesCleartextTraffic="true"/></manifest>',
+    };
+    expect(
+      androidProblems('production', [manifest('android:usesCleartextTraffic="false"'), release]),
+    ).toEqual([
+      'production: android/app/src/release/AndroidManifest.xml does not set android:usesCleartextTraffic="false"',
+    ]);
+  });
+
+  it('refuses a network security config and a res/xml file that permits cleartext', () => {
+    const files = [
+      manifest(
+        'android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security_config"',
+      ),
+      {
+        path: 'android/app/src/main/res/xml/network_security_config.xml',
+        text: '<network-security-config><base-config cleartextTrafficPermitted="true"/></network-security-config>',
+      },
+    ];
+    expect(androidProblems('staging', files)).toEqual([
+      'staging: android/app/src/main/AndroidManifest.xml names a network security config',
+      'staging: android/app/src/main/res/xml/network_security_config.xml permits cleartext',
+    ]);
+  });
+
+  it('refuses a permission 08 §16.2 does not list, sdk-23 included', () => {
+    const files = [manifest('android:usesCleartextTraffic="false"', ['INTERNET', 'CAMERA'])];
+    files[0] = {
+      ...files[0],
+      text: files[0].text.replace(
+        '<application',
+        '<uses-permission-sdk-23 android:name="android.permission.RECORD_AUDIO"/>\n  <application',
+      ),
+    };
+    expect(androidProblems('staging', files)).toEqual([
+      'staging: android/app/src/main/AndroidManifest.xml asks for android.permission.CAMERA, which 08 §16.2 does not list',
+      'staging: android/app/src/main/AndroidManifest.xml asks for android.permission.RECORD_AUDIO, which 08 §16.2 does not list',
+    ]);
+  });
+
+  it('ignores the debug source sets, which only development builds use', () => {
+    const debug = {
+      path: 'android/app/src/debug/AndroidManifest.xml',
+      text: '<manifest><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/><application android:usesCleartextTraffic="true"/></manifest>',
+    };
+    expect(
+      androidProblems('staging', [manifest('android:usesCleartextTraffic="false"'), debug]),
+    ).toEqual([]);
+  });
+
+  it('refuses a profile with no main manifest at all (fail closed)', () => {
+    expect(androidProblems('staging', [])).toEqual([
+      'staging: no android/app/src/main/AndroidManifest.xml was generated',
+    ]);
+  });
+});
+
+const plist = (ats: string) =>
+  `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleName</key><string>CoUSJ</string>${ats}</dict></plist>`;
+const privacy = `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>NSPrivacyTracking</key><false/><key>NSPrivacyAccessedAPITypes</key><array><dict><key>NSPrivacyAccessedAPIType</key><string>NSPrivacyAccessedAPICategoryUserDefaults</string><key>NSPrivacyAccessedAPITypeReasons</key><array><string>CA92.1</string></array></dict></array></dict></plist>`;
+
+describe('iosProblems: the generated Info.plist and privacy manifest', () => {
+  it('accepts strict transport security and a privacy manifest that does not track', () => {
+    expect(
+      iosProblems(
+        'staging',
+        plist(
+          '<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><false/></dict>',
+        ),
+        privacy,
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses arbitrary loads, local networking or an exception domain', () => {
+    expect(
+      iosProblems(
+        'production',
+        plist(
+          '<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/><key>NSExceptionDomains</key><dict><key>localhost</key><dict/></dict></dict>',
+        ),
+        privacy,
+      ),
+    ).toEqual([
+      'production: Info.plist NSAppTransportSecurity.NSAllowsArbitraryLoads allows cleartext HTTP',
+      'production: Info.plist NSAppTransportSecurity.NSExceptionDomains allows cleartext HTTP',
+    ]);
+  });
+
+  it('refuses a missing privacy manifest, or one that tracks', () => {
+    expect(iosProblems('staging', plist(''), null)).toEqual([
+      'staging: no PrivacyInfo.xcprivacy was generated (05 §18.2)',
+    ]);
+    expect(
+      iosProblems(
+        'staging',
+        plist(''),
+        privacy.replace(
+          '<key>NSPrivacyTracking</key><false/>',
+          '<key>NSPrivacyTracking</key><true/>',
+        ),
+      ),
+    ).toEqual(['staging: PrivacyInfo.xcprivacy declares tracking']);
+  });
+});
+
+describe('the app as it stands (expo prebuild, staging and production)', () => {
+  it('generates clean native files', () => {
+    const report = checkRepo();
+    expect(report.problems).toEqual([]);
+    // iOS prebuild runs only on macOS and Linux (CI); Windows checks Android only, and says so.
+    expect(report.skipped).toEqual(process.platform === 'win32' ? ['ios'] : []);
+  }, 600_000);
+});
