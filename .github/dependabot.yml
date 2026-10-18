@@ -39,6 +39,10 @@ updates:
       # React Native is 0.x, where 0.86 to 0.87 counts as a minor update, so both levels are ignored.
       - dependency-name: 'react-native'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      # The runtime is Node 24 (package.json engines): the types stay on its line, or the typecheck
+      # would accept APIs that do not exist at run time (#15, closed).
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: 'github-actions'
     directory: '/' # .github/workflows and .github/actions; a SHA pin's "# vX.Y.Z" comment is updated too
