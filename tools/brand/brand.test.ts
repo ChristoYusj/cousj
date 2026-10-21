@@ -1,0 +1,258 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { introspect } from '../checks/cleartext-guard.ts';
+import { repoRoot } from '../checks/lib/repo.ts';
+import {
+  BRAND_DIR,
+  PROFILES,
+  VARIANTS,
+  brandFiles,
+  checkBrand,
+  decodePng,
+  iconSvg,
+  readLetters,
+  render,
+} from './brand.ts';
+
+const LETTERS = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 70"><title>USJ</title>
+<path fill="#212D6A" fill-rule="evenodd" d="M0 0H50V70H0Z"/><path fill="#212D6A" d="M60 0H150V70H60Z"/></svg>`;
+
+const fills = (svg: string): Set<string> =>
+  new Set(
+    [...svg.matchAll(/(?:fill|stroke|flood-color)="(#[0-9A-Fa-f]{6})"/g)].map((m) =>
+      m[1]!.toUpperCase(),
+    ),
+  );
+
+describe('readLetters: the "USJ" letters redrawn as SVG (07 §7.2, S0-147 (4))', () => {
+  it('keeps the viewBox and the paths, with the fill left to the composition', () => {
+    const letters = readLetters(LETTERS);
+    expect(letters.viewBox).toEqual([0, 0, 150, 70]);
+    expect(letters.paths).toContain('fill-rule="evenodd"');
+    expect(letters.paths).not.toContain('#212D6A');
+    expect(letters.paths.match(/<path /g)).toHaveLength(2);
+  });
+
+  it('refuses a file with no viewBox, a raster image or an outside reference', () => {
+    expect(() => readLetters('<svg><path d="M0 0"/></svg>')).toThrow(/viewBox/);
+    expect(() => readLetters(LETTERS.replace('<title>', '<image href="a.png"/><title>'))).toThrow(
+      /raster|outside/,
+    );
+    expect(() =>
+      readLetters(LETTERS.replace('<title>', '<use href="http://x/y.svg#a"/><title>')),
+    ).toThrow(/outside/);
+  });
+});
+
+describe('iconSvg: U3, the USJ letters with our car on a taupe road (07 §7.1, §7.2)', () => {
+  const letters = readLetters(LETTERS);
+
+  it('production light: a white tile, navy letters and car, the taupe road, the burgundy tail-light, no ribbon', () => {
+    const svg = iconSvg('ios-light', 'production', letters);
+    expect(svg).toMatch(/<rect width="100" height="100" fill="#FFFFFF"\/>/);
+    expect(fills(svg)).toEqual(new Set(['#FFFFFF', '#232C69', '#A49382', '#AB1D38']));
+  });
+
+  it('test builds carry the yellow TEST ribbon; development also turns the tile grey (07 §7.2 build variants)', () => {
+    const test = iconSvg('ios-light', 'test', letters);
+    expect(test).toContain('#FFD75E');
+    expect(test).toContain('aria-label="CoUSJ app icon, test build"');
+    const dev = iconSvg('ios-light', 'development', letters);
+    expect(dev).toMatch(/<rect width="100" height="100" fill="#E3E1EC"\/>/);
+    expect(dev).toContain('#FFD75E');
+  });
+
+  it('dark: the mark in white on the dark navy tile #111A55', () => {
+    const svg = iconSvg('ios-dark', 'production', letters);
+    expect(svg).toMatch(/<rect width="100" height="100" fill="#111A55"\/>/);
+    expect(fills(svg)).toContain('#FFFFFF');
+    expect(fills(svg)).not.toContain('#232C69');
+  });
+
+  it('tinted: no tile, and every colour is a grey', () => {
+    const svg = iconSvg('ios-tinted', 'test', letters);
+    expect(svg).not.toMatch(/<rect width="100" height="100"/);
+    for (const colour of fills(svg)) {
+      expect(colour.slice(1, 3), colour).toBe(colour.slice(3, 5));
+      expect(colour.slice(3, 5), colour).toBe(colour.slice(5, 7));
+    }
+  });
+
+  it('Android foreground: the mark alone, scaled into the 66 dp safe zone of the 108 dp canvas', () => {
+    const svg = iconSvg('android-foreground', 'production', letters);
+    expect(svg).toContain('viewBox="0 0 108 108"');
+    expect(svg).toContain('transform="translate(21 21) scale(0.66)"');
+    expect(svg).not.toMatch(/<rect width="100" height="100"/);
+  });
+
+  it('Android monochrome: one colour only, the car windows cut out', () => {
+    const svg = iconSvg('android-monochrome', 'test', letters);
+    expect(fills(svg)).toEqual(new Set(['#000000', '#FFFFFF']));
+    expect(svg).toContain('<mask');
+  });
+});
+
+describe('decodePng and render', () => {
+  it('reads back what resvg writes', () => {
+    const png = render(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"><rect width="2" height="2" fill="#232C69"/></svg>',
+      8,
+    );
+    const image = decodePng(png);
+    expect([image.width, image.height]).toEqual([8, 4]);
+    expect([...image.pixels.slice(0, 4)]).toEqual([0x23, 0x2c, 0x69, 255]);
+    expect(image.pixels[(4 * 8 + 7) * 4 + 3]).toBe(0);
+  });
+
+  it('refuses a file that is not an 8-bit RGBA PNG', () => {
+    expect(() => decodePng(Buffer.from('not a png'))).toThrow(/PNG/);
+    const png = render('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>', 1);
+    const grey = Buffer.from(png);
+    grey[25] = 0; // IHDR colour type: greyscale
+    expect(() => decodePng(grey)).toThrow(/RGBA/);
+  });
+});
+
+describe('the rendered icons and splash, from the letters and the logo in apps/mobile/assets/brand/src', () => {
+  const files = brandFiles();
+  const image = (path: string) => decodePng(files.find((file) => file.path === path)!.png);
+  const alphaAt = (img: ReturnType<typeof decodePng>, x: number, y: number) =>
+    img.pixels[(y * img.width + x) * 4 + 3];
+
+  it('makes every variant for every build profile, plus the splash', () => {
+    expect(files.map((file) => file.path).sort()).toEqual(
+      [
+        ...PROFILES.flatMap((profile) =>
+          VARIANTS.map((variant) => `icon/${profile}/${variant}.png`),
+        ),
+        'splash-usj.png',
+      ].sort(),
+    );
+  });
+
+  it('draws 1024 px icons; the iOS light and dark icons are fully opaque, the layers transparent around the mark', () => {
+    for (const profile of PROFILES) {
+      for (const variant of VARIANTS) {
+        const img = image(`icon/${profile}/${variant}.png`);
+        expect([img.width, img.height], `${profile} ${variant}`).toEqual([1024, 1024]);
+        const opaque = variant === 'ios-light' || variant === 'ios-dark';
+        expect(alphaAt(img, 0, 0), `${profile} ${variant}`).toBe(opaque ? 255 : 0);
+        if (opaque) {
+          expect(img.pixels.filter((_, i) => i % 4 === 3 && img.pixels[i] !== 255)).toHaveLength(0);
+        }
+      }
+    }
+  });
+
+  it('keeps every Android layer pixel inside the 66 dp circle that every launcher shape shows', () => {
+    const radius = (33 / 108) * 1024;
+    for (const profile of PROFILES) {
+      for (const variant of ['android-foreground', 'android-monochrome'] as const) {
+        const img = image(`icon/${profile}/${variant}.png`);
+        let outside = 0;
+        for (let y = 0; y < 1024; y++) {
+          for (let x = 0; x < 1024; x++) {
+            if (alphaAt(img, x, y)! > 0 && Math.hypot(x + 0.5 - 512, y + 0.5 - 512) > radius + 1)
+              outside++;
+          }
+        }
+        expect(outside, `${profile} ${variant}`).toBe(0);
+      }
+    }
+  });
+
+  it('draws the monochrome layer in one colour', () => {
+    const img = image('icon/test/android-monochrome.png');
+    const colours = new Set<number>();
+    for (let i = 0; i < img.pixels.length; i += 4) {
+      if (img.pixels[i + 3]! > 0)
+        colours.add((img.pixels[i]! << 16) | (img.pixels[i + 1]! << 8) | img.pixels[i + 2]!);
+    }
+    expect([...colours]).toEqual([0]);
+  });
+
+  it('exports the splash logo 1024 px wide on a transparent background (07 §7.3)', () => {
+    const img = image('splash-usj.png');
+    expect(img.width).toBe(1024);
+    expect(img.height).toBeGreaterThan(300);
+    expect(img.pixels.some((v, i) => i % 4 === 3 && v === 0)).toBe(true);
+  });
+});
+
+describe('checkBrand: the committed PNGs are the generator output, never edited by hand (07 §7.2)', () => {
+  it('passes on the repository', () => {
+    expect(checkBrand()).toEqual([]);
+  });
+
+  it('names a missing file and a changed one', () => {
+    const copy = mkdtempSync(join(tmpdir(), 'brand-'));
+    try {
+      cpSync(join(repoRoot, BRAND_DIR), copy, { recursive: true });
+      rmSync(join(copy, 'icon/production/ios-dark.png'));
+      const light = join(copy, 'icon/production/ios-light.png');
+      const blank = render(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" fill="#FFFFFF"/></svg>',
+        1024,
+      );
+      writeFileSync(light, blank);
+      expect(readFileSync(light).equals(blank)).toBe(true);
+      expect(checkBrand(copy)).toEqual([
+        'icon/production/ios-dark.png is missing: run pnpm brand:build',
+        'icon/production/ios-light.png differs from the generator output: run pnpm brand:build',
+      ]);
+    } finally {
+      rmSync(copy, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('app.config.ts uses the generated files (05 §18.2, 07 §7.2, §7.3)', () => {
+  const brand = (env: string) =>
+    introspect(env) as {
+      icon?: string;
+      ios?: { icon?: unknown };
+      android?: { adaptiveIcon?: unknown };
+      plugins?: unknown[];
+    };
+
+  it('production: the plain icon, white Android background, the USJ logo splash on white', () => {
+    const config = brand('production');
+    expect(config.icon).toBe('./assets/brand/icon/production/ios-light.png');
+    expect(config.ios?.icon).toEqual({
+      light: './assets/brand/icon/production/ios-light.png',
+      dark: './assets/brand/icon/production/ios-dark.png',
+      tinted: './assets/brand/icon/production/ios-tinted.png',
+    });
+    expect(config.android?.adaptiveIcon).toEqual({
+      foregroundImage: './assets/brand/icon/production/android-foreground.png',
+      monochromeImage: './assets/brand/icon/production/android-monochrome.png',
+      backgroundColor: '#FFFFFF',
+    });
+    expect(config.plugins).toContainEqual([
+      'expo-splash-screen',
+      {
+        backgroundColor: '#FFFFFF',
+        image: './assets/brand/splash-usj.png',
+        imageWidth: 170,
+        resizeMode: 'contain',
+      },
+    ]);
+  }, 180_000);
+
+  it('staging and e2e take the test icons; development the grey ones', () => {
+    for (const [env, profile, background] of [
+      ['staging', 'test', '#FFFFFF'],
+      ['e2e', 'test', '#FFFFFF'],
+      ['development', 'development', '#E3E1EC'],
+    ] as const) {
+      const config = brand(env);
+      expect(config.icon, env).toBe(`./assets/brand/icon/${profile}/ios-light.png`);
+      expect(config.android?.adaptiveIcon, env).toMatchObject({
+        foregroundImage: `./assets/brand/icon/${profile}/android-foreground.png`,
+        backgroundColor: background,
+      });
+    }
+  }, 360_000);
+});
