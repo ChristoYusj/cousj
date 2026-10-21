@@ -195,6 +195,19 @@ describe('tokenColour and the tiles: the icon colours come from packages/design-
     expect(backgroundOf('production')).toBe('#FFFFFF');
   });
 
+  it('refuses a transform or a style written with spaces around "=" (review round 2, Codex)', () => {
+    expect(() =>
+      readLetters(
+        '<svg viewBox="0 0 100 100" transform = "scale(2)"><path d="M0 0H10V10Z"/></svg>',
+      ),
+    ).toThrow(/group or a transform/);
+    expect(() =>
+      readLetters(
+        '<svg viewBox="0 0 100 100"><path style = "fill:#FF0000" d="M0 0H10V10Z"/></svg>',
+      ),
+    ).toThrow(/style/);
+  });
+
   it('refuses letters it would misread: a closing tag, a group or transform, a style fill (review round 1)', () => {
     expect(() =>
       readLetters('<svg viewBox="0 0 1 1"><path d="M0 0"/><path d="M1 1"></path></svg>'),

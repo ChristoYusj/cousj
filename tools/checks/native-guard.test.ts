@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { introspect } from './cleartext-guard.ts';
-import { androidProblems, checkRepo, iosProblems, nativeFiles } from './native-guard.ts';
+import { androidProblems, checkRepo, iosProblems, iosTarget, nativeFiles } from './native-guard.ts';
 
 const manifest = (application: string, permissions: string[] = ['INTERNET']) => ({
   path: 'android/app/src/main/AndroidManifest.xml',
@@ -151,6 +151,29 @@ describe('androidProblems: the generated Android files of a release profile (Cod
   it('refuses a profile with no main manifest at all (fail closed)', () => {
     expect(androidProblems('staging', [])).toEqual([
       'staging: no android/app/src/main/AndroidManifest.xml was generated',
+    ]);
+  });
+});
+
+describe('iosTarget: the iOS project file decides which Info.plist is checked (review round 2)', () => {
+  // the shape of Expo SDK 57's template (expo-template-bare-minimum): one application target
+  const target = (name: string, plist: string) =>
+    `${name} /* ${name} */ = {\n\t\t\tisa = PBXNativeTarget;\n\t\t\tproductType = "com.apple.product-type.application";\n\t\t};\n\t\t\t\tINFOPLIST_FILE = ${plist};\n\t\t\t\tINFOPLIST_FILE = ${plist};\n`;
+
+  it('takes the one target and the Info.plist it names', () => {
+    expect(iosTarget(target('CoUSJ', 'CoUSJ/Info.plist'))).toEqual({
+      infoPlist: 'CoUSJ/Info.plist',
+      problems: [],
+    });
+  });
+
+  it('refuses a second target, wherever its Info.plist sits, and a project that names none', () => {
+    const two = target('CoUSJ', 'CoUSJ/Info.plist') + target('Share', 'CoUSJ/Share/Info.plist');
+    expect(iosTarget(two).problems).toEqual([
+      'the iOS project has 2 native targets (CoUSJ/Info.plist, CoUSJ/Share/Info.plist): native-guard checks one',
+    ]);
+    expect(iosTarget('isa = PBXNativeTarget;').problems).toEqual([
+      'the iOS project names no Info.plist (INFOPLIST_FILE)',
     ]);
   });
 });
