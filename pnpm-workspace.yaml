@@ -31,6 +31,7 @@ trustPolicyExclude:
   - expo-*
   - '@expo/*'
   - babel-preset-expo
+  - jest-expo
   - semver@6.3.1
 
 # A fixed version forced where a dependency's own range has none (08 §18.4: fix what can be fixed now).
