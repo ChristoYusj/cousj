@@ -1,0 +1,342 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { introspect } from './cleartext-guard.ts';
+import { androidProblems, checkRepo, iosProblems, iosTarget, nativeFiles } from './native-guard.ts';
+
+const manifest = (application: string, permissions: string[] = ['INTERNET']) => ({
+  path: 'android/app/src/main/AndroidManifest.xml',
+  text: `<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  ${permissions.map((p) => `<uses-permission android:name="android.permission.${p}"/>`).join('\n  ')}
+  <uses-permission android:name="android.permission.VIBRATE" tools:node="remove"/>
+  <application android:name=".MainApplication" ${application}>
+  </application>
+</manifest>`,
+});
+
+describe('androidProblems: the generated Android files of a release profile (Codex B04b r1 finding 3)', () => {
+  it('accepts cleartext off, no network security file and only the listed permissions', () => {
+    expect(androidProblems('staging', [manifest('android:usesCleartextTraffic="false"')])).toEqual(
+      [],
+    );
+  });
+
+  it('refuses a main or release manifest that leaves cleartext to the default or turns it on', () => {
+    expect(androidProblems('staging', [manifest('android:allowBackup="false"')])).toEqual([
+      'staging: android/app/src/main/AndroidManifest.xml does not set android:usesCleartextTraffic="false"',
+    ]);
+    const release = {
+      path: 'android/app/src/release/AndroidManifest.xml',
+      text: '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:usesCleartextTraffic="true"/></manifest>',
+    };
+    expect(
+      androidProblems('production', [manifest('android:usesCleartextTraffic="false"'), release]),
+    ).toEqual([
+      'production: android/app/src/release/AndroidManifest.xml does not set android:usesCleartextTraffic="false"',
+    ]);
+  });
+
+  it('refuses a network security config and a res/xml file that permits cleartext', () => {
+    const files = [
+      manifest(
+        'android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security_config"',
+      ),
+      {
+        path: 'android/app/src/main/res/xml/network_security_config.xml',
+        text: '<network-security-config><base-config cleartextTrafficPermitted="true"/></network-security-config>',
+      },
+    ];
+    expect(androidProblems('staging', files)).toEqual([
+      'staging: android/app/src/main/AndroidManifest.xml names a network security config',
+      'staging: android/app/src/main/res/xml/network_security_config.xml permits cleartext',
+    ]);
+  });
+
+  it('refuses a permission 08 §16.2 does not list, sdk-23 included', () => {
+    const base = manifest('android:usesCleartextTraffic="false"', ['INTERNET', 'CAMERA']);
+    const file = {
+      ...base,
+      text: base.text.replace(
+        '<application',
+        '<uses-permission-sdk-23 android:name="android.permission.RECORD_AUDIO"/>\n  <application',
+      ),
+    };
+    expect(androidProblems('staging', [file])).toEqual([
+      'staging: android/app/src/main/AndroidManifest.xml asks for android.permission.CAMERA, which 08 §16.2 does not list',
+      'staging: android/app/src/main/AndroidManifest.xml asks for android.permission.RECORD_AUDIO, which 08 §16.2 does not list',
+    ]);
+  });
+
+  it('ignores the debug source sets, which only development builds use', () => {
+    const debug = {
+      path: 'android/app/src/debug/AndroidManifest.xml',
+      text: '<manifest><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/><application android:usesCleartextTraffic="true"/></manifest>',
+    };
+    expect(
+      androidProblems('staging', [manifest('android:usesCleartextTraffic="false"'), debug]),
+    ).toEqual([]);
+  });
+
+  it('reads the XML, not its spelling: spaces around "=", single quotes, another prefix, ">" in a value (Codex B04c round 1)', () => {
+    const files = [
+      {
+        path: 'android/app/src/main/AndroidManifest.xml',
+        text: `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application android:label="a>b" android:usesCleartextTraffic="false"
+    android:networkSecurityConfig = "@xml/policy"/>
+</manifest>`,
+      },
+      {
+        path: 'android/app/src/main/res/xml/policy.xml',
+        text: "<network-security-config><base-config cleartextTrafficPermitted = 'true'/></network-security-config>",
+      },
+      {
+        path: 'android/app/src/release/AndroidManifest.xml',
+        text: "<manifest xmlns:a='http://schemas.android.com/apk/res/android'><uses-permission a:name='android.permission.CAMERA'/><application a:usesCleartextTraffic='true'/></manifest>",
+      },
+    ];
+    expect(androidProblems('staging', files)).toEqual([
+      'staging: android/app/src/main/AndroidManifest.xml names a network security config',
+      'staging: android/app/src/main/res/xml/policy.xml permits cleartext',
+      'staging: android/app/src/release/AndroidManifest.xml does not set android:usesCleartextTraffic="false"',
+      'staging: android/app/src/release/AndroidManifest.xml asks for android.permission.CAMERA, which 08 §16.2 does not list',
+    ]);
+  });
+
+  it('ignores a commented-out element and refuses a file that is not well-formed XML (fail closed)', () => {
+    const ok = manifest('android:usesCleartextTraffic="false"');
+    const commented = {
+      ...ok,
+      text: ok.text.replace(
+        '<application',
+        '<!-- <application android:usesCleartextTraffic="true"/> -->\n  <application',
+      ),
+    };
+    expect(androidProblems('staging', [commented])).toEqual([]);
+    expect(
+      androidProblems('staging', [
+        { path: 'android/app/src/main/AndroidManifest.xml', text: '<manifest><application' },
+      ]),
+    ).toEqual(['staging: android/app/src/main/AndroidManifest.xml is not well-formed XML']);
+  });
+
+  it('reads uses-permission-sdk-m and the qualified res/xml folders, and refuses an unknown source set (review round 1)', () => {
+    const main = manifest('android:usesCleartextTraffic="false"');
+    const files = [
+      {
+        ...main,
+        text: main.text.replace(
+          '<application',
+          '<uses-permission-sdk-m android:name="android.permission.CAMERA"/>\n  <application',
+        ),
+      },
+      {
+        path: 'android/app/src/main/res/xml-v24/nsc.xml',
+        text: '<network-security-config><base-config cleartextTrafficPermitted="true"/></network-security-config>',
+      },
+      { path: 'android/app/src/staging/AndroidManifest.xml', text: '<manifest/>' },
+      {
+        path: 'android/app/src/debugOptimized/AndroidManifest.xml',
+        text: '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:usesCleartextTraffic="true"/></manifest>',
+      },
+    ];
+    expect(androidProblems('production', files)).toEqual([
+      'production: android/app/src/main/AndroidManifest.xml asks for android.permission.CAMERA, which 08 §16.2 does not list',
+      'production: android/app/src/main/res/xml-v24/nsc.xml permits cleartext',
+      'production: android/app/src/staging/AndroidManifest.xml is in a source set native-guard does not know (main and release ship; debug and debugOptimized serve development builds)',
+    ]);
+  });
+
+  it('refuses a profile with no main manifest at all (fail closed)', () => {
+    expect(androidProblems('staging', [])).toEqual([
+      'staging: no android/app/src/main/AndroidManifest.xml was generated',
+    ]);
+  });
+});
+
+describe('iosTarget: the iOS project file decides which Info.plist is checked (review round 2)', () => {
+  // the shape of Expo SDK 57's template (expo-template-bare-minimum): one application target
+  const target = (name: string, plist: string) =>
+    `${name} /* ${name} */ = {\n\t\t\tisa = PBXNativeTarget;\n\t\t\tproductType = "com.apple.product-type.application";\n\t\t};\n\t\t\t\tINFOPLIST_FILE = ${plist};\n\t\t\t\tINFOPLIST_FILE = ${plist};\n`;
+
+  it('takes the one target and the Info.plist it names', () => {
+    expect(iosTarget(target('CoUSJ', 'CoUSJ/Info.plist'))).toEqual({
+      infoPlist: 'CoUSJ/Info.plist',
+      problems: [],
+    });
+  });
+
+  it('refuses a second target, wherever its Info.plist sits, and a project that names none', () => {
+    const two = target('CoUSJ', 'CoUSJ/Info.plist') + target('Share', 'CoUSJ/Share/Info.plist');
+    expect(iosTarget(two).problems).toEqual([
+      'the iOS project has 2 native targets (CoUSJ/Info.plist, CoUSJ/Share/Info.plist): native-guard checks one',
+    ]);
+    expect(iosTarget('isa = PBXNativeTarget;').problems).toEqual([
+      'the iOS project names no Info.plist (INFOPLIST_FILE)',
+    ]);
+  });
+});
+
+describe('nativeFiles: what checkRepo hands to androidProblems (review round 1)', () => {
+  it('takes every manifest and every res/xml file of every source set, and nothing else', () => {
+    const root = mkdtempSync(join(tmpdir(), 'native-'));
+    try {
+      const files = [
+        'android/app/src/main/AndroidManifest.xml',
+        'android/app/src/release/AndroidManifest.xml',
+        'android/app/src/debug/AndroidManifest.xml',
+        'android/app/src/staging/AndroidManifest.xml',
+        'android/app/src/main/res/xml/a.xml',
+        'android/app/src/main/res/xml-v24/b.xml',
+        'android/app/src/main/res/values/strings.xml',
+        'android/app/build.gradle',
+      ];
+      for (const file of files) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), '<x/>');
+      }
+      expect(
+        nativeFiles(root)
+          .map((file) => file.path)
+          .sort(),
+      ).toEqual(files.slice(0, 6).sort());
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+const plist = (ats: string) =>
+  `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleName</key><string>CoUSJ</string>${ats}</dict></plist>`;
+const privacy = `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>NSPrivacyTracking</key><false/><key>NSPrivacyAccessedAPITypes</key><array><dict><key>NSPrivacyAccessedAPIType</key><string>NSPrivacyAccessedAPICategoryUserDefaults</string><key>NSPrivacyAccessedAPITypeReasons</key><array><string>CA92.1</string></array></dict></array></dict></plist>`;
+
+describe('iosProblems: the generated Info.plist and privacy manifest', () => {
+  it('accepts strict transport security and a privacy manifest that does not track', () => {
+    expect(
+      iosProblems(
+        'staging',
+        plist(
+          '<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><false/></dict>',
+        ),
+        privacy,
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses arbitrary loads, local networking or an exception domain', () => {
+    expect(
+      iosProblems(
+        'production',
+        plist(
+          '<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/><key>NSExceptionDomains</key><dict><key>localhost</key><dict/></dict></dict>',
+        ),
+        privacy,
+      ),
+    ).toEqual([
+      'production: Info.plist NSAppTransportSecurity.NSAllowsArbitraryLoads allows cleartext HTTP',
+      'production: Info.plist NSAppTransportSecurity.NSExceptionDomains allows cleartext HTTP',
+    ]);
+  });
+
+  it('refuses each App Transport Security loosening key on its own (review round 1)', () => {
+    for (const key of [
+      'NSAllowsArbitraryLoads',
+      'NSAllowsArbitraryLoadsForMedia',
+      'NSAllowsArbitraryLoadsInWebContent',
+      'NSAllowsLocalNetworking',
+    ]) {
+      expect(
+        iosProblems(
+          'staging',
+          plist(`<key>NSAppTransportSecurity</key><dict><key>${key}</key><true/></dict>`),
+          privacy,
+        ),
+      ).toEqual([`staging: Info.plist NSAppTransportSecurity.${key} allows cleartext HTTP`]);
+    }
+  });
+
+  it('refuses tracking in any form: the tracking prompt, a tracking domain, a data type not marked as not tracking (review round 1)', () => {
+    const tracked = privacy.replace(
+      '<key>NSPrivacyAccessedAPITypes</key>',
+      '<key>NSPrivacyTrackingDomains</key><array><string>ads.example.test</string></array><key>NSPrivacyCollectedDataTypes</key><array><dict><key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypePreciseLocation</string><key>NSPrivacyCollectedDataTypeTracking</key><true/></dict><dict><key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeName</string><key>NSPrivacyCollectedDataTypeTracking</key><false/></dict></array><key>NSPrivacyAccessedAPITypes</key>',
+    );
+    expect(
+      iosProblems(
+        'staging',
+        plist('<key>NSUserTrackingUsageDescription</key><string>Ads</string>'),
+        tracked,
+      ),
+    ).toEqual([
+      'staging: Info.plist asks for App Tracking Transparency (NSUserTrackingUsageDescription)',
+      'staging: PrivacyInfo.xcprivacy lists tracking domains',
+      'staging: PrivacyInfo.xcprivacy does not mark NSPrivacyCollectedDataTypePreciseLocation as not used for tracking',
+    ]);
+  });
+
+  it('refuses a missing privacy manifest, or one that tracks', () => {
+    expect(iosProblems('staging', plist(''), null)).toEqual([
+      'staging: no PrivacyInfo.xcprivacy was generated (05 §18.2)',
+    ]);
+    expect(
+      iosProblems(
+        'staging',
+        plist(''),
+        privacy.replace(
+          '<key>NSPrivacyTracking</key><false/>',
+          '<key>NSPrivacyTracking</key><true/>',
+        ),
+      ),
+    ).toEqual(['staging: PrivacyInfo.xcprivacy declares tracking']);
+  });
+});
+
+describe('the app as it stands (expo prebuild, staging and production)', () => {
+  it('generates clean native files', () => {
+    const report = checkRepo();
+    expect(report.problems).toEqual([]);
+    // iOS prebuild runs only on macOS and Linux (CI); Windows checks Android only, and says so.
+    expect(report.skipped).toEqual(process.platform === 'win32' ? ['ios'] : []);
+  }, 600_000);
+});
+
+describe('the iOS declarations in app.config.ts (05 §18.2; research 13; ADR 0006)', () => {
+  it('declares the Required Reason APIs of the linked packages, no tracking, no data collected yet', () => {
+    const config = introspect('production') as {
+      ios?: {
+        privacyManifests?: {
+          NSPrivacyTracking?: boolean;
+          NSPrivacyCollectedDataTypes?: unknown[];
+          NSPrivacyAccessedAPITypes?: {
+            NSPrivacyAccessedAPIType: string;
+            NSPrivacyAccessedAPITypeReasons: string[];
+          }[];
+        };
+        config?: { usesNonExemptEncryption?: boolean };
+      };
+    };
+    const manifest = config.ios?.privacyManifests;
+    expect(manifest?.NSPrivacyTracking).toBe(false);
+    expect(manifest?.NSPrivacyCollectedDataTypes).toEqual([]);
+    expect(
+      Object.fromEntries(
+        (manifest?.NSPrivacyAccessedAPITypes ?? []).map((entry) => [
+          entry.NSPrivacyAccessedAPIType,
+          entry.NSPrivacyAccessedAPITypeReasons,
+        ]),
+      ),
+    ).toEqual({
+      NSPrivacyAccessedAPICategoryFileTimestamp: ['C617.1', '0A2A.1', '3B52.1'],
+      NSPrivacyAccessedAPICategoryUserDefaults: ['CA92.1'],
+      NSPrivacyAccessedAPICategorySystemBootTime: ['35F9.1'],
+      NSPrivacyAccessedAPICategoryDiskSpace: ['E174.1', '85F4.1'],
+    });
+  }, 180_000);
+
+  it('says the app uses no non-exempt encryption (ADR 0006)', () => {
+    const config = introspect('production') as {
+      ios?: { config?: { usesNonExemptEncryption?: boolean } };
+    };
+    expect(config.ios?.config?.usesNonExemptEncryption).toBe(false);
+  }, 180_000);
+});

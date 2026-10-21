@@ -72,6 +72,11 @@ jobs:
           EXPO_NO_TELEMETRY: '1'
         run: pnpm cleartext-guard
 
+      - name: native-guard, the generated Android and iOS files (01 §5.2.4, 08 §16.2, 05 §18.2)
+        env:
+          EXPO_NO_TELEMETRY: '1'
+        run: pnpm native-guard
+
       - name: stack-parity (design 01 §6.5)
         run: node tools/checks/stack-parity.ts
 

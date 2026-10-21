@@ -109,7 +109,7 @@
 | D3 | Navigation | Expo Router (file-based). Root stack with `Stack.Protected` guards driven by one boot state machine; **5 tabs**: Home, Trips, Requests, Chats, Profile; notifications inbox behind a bell |
 | D4 | UI kit | **Our own primitives in `src/ui`**, the only UI imports screens may use, **built on React Native Paper 5.15.x** themed entirely from the USJ tokens (section 07 UI-1, §11: no Paper default colour survives; screens never import Paper). Integration decision: 07 owns the design system and specifies the Paper theme and wrappers; this keeps full USJ branding and WCAG control while reusing Paper's accessible components |
 | D5 | Server state | **TanStack Query v5** over **supabase-js v2**. Reads through RPC read models that already apply the privacy rules; **every write is an RPC** carrying an idempotency key; no optimistic writes except chat sends and read marks |
-| D6 | Local state | React context per flow (publish, find). No global store library. Session in **LargeSecureStore** (the Supabase Expo pattern). AsyncStorage only for non-sensitive per-device preferences |
+| D6 | Local state | React context per flow (publish, find). No global store library. Session in **LargeSecureStore** (the Supabase Expo pattern). AsyncStorage only for non-sensitive per-device preferences *(amended Sun 18 Oct 2026, S0-158: its AES through `expo-crypto`, ADR 0006)* |
 | D7 | Realtime | Four private topic families: `user:<uid>`, `trip:<trip_id>`, `conversation:<id>`, `live:<live_session_id>` (Core since S0-58, Thu 8 Oct 2026). Subscribe on screen focus, gap-fill by refetch on reconnect |
 | D8 | Offline | Core degrades to read-only with an offline banner; chat sends and arrival/absent taps retry in memory with the same idempotency key. X7 adds the encrypted persisted trip card and a durable retry queue |
 | D9 | Maps | MapLibre React Native **11.4.0** (v11 API names only) with **map style D** ("calmed Google-like": OpenFreeMap Liberty, calmed; S0-21, §4.9); our markers are symbol layers in our own shapes; the attribution is always visible; lists use a lightweight **SVG route sketch**, not a live map |
@@ -169,7 +169,7 @@
 | `expo-dev-client`, `expo-splash-screen`, `expo-status-bar`, `expo-constants`, `expo-linking`, `expo-system-ui`, `expo-build-properties` | SDK 57 set | shell, native config | Core |
 | `expo-web-browser` | 57.0.3 | SSO in the system browser; TEST MODE wallet pages (X6) | Core |
 | `expo-crypto` | SDK 57 | `randomUUID()` for idempotency keys and the install id | Core |
-| `expo-secure-store` + `@react-native-async-storage/async-storage` + `aes-js` + `react-native-get-random-values` | 57.0.4, … | **LargeSecureStore**: AES key in the Keychain/Keystore, encrypted session blob in AsyncStorage (SecureStore values are limited to 2048 bytes) | Core [V] https://supabase.com/docs/guides/getting-started/tutorials/with-expo-react-native |
+| `expo-secure-store` + `@react-native-async-storage/async-storage` + `aes-js` + `react-native-get-random-values` | 57.0.4, … | **LargeSecureStore**: AES key in the Keychain/Keystore, encrypted session blob in AsyncStorage (SecureStore values are limited to 2048 bytes) | Core [V] https://supabase.com/docs/guides/getting-started/tutorials/with-expo-react-native *Amended Sun 18 Oct 2026 (S0-158, ADR 0006): `expo-crypto`'s AES (CryptoKit on iOS, authenticated AES-GCM) replaces `aes-js` and `react-native-get-random-values`, so the app's encryption stays the operating system's and `usesNonExemptEncryption` is false in every storefront* |
 | `@supabase/supabase-js` | **2.117.x** (v3 is only `next`: do not use) | API, Auth, Realtime | Core |
 | `@tanstack/react-query` | 5.104.x | server state | Core |
 | `@react-native-community/netinfo` | SDK 57 set | TanStack `onlineManager` | Core |
@@ -1869,6 +1869,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   extra: { eas: { projectId: process.env.EAS_PROJECT_ID }, appEnv: ENV },
 });
 ```
+
+*Amended Sun 18 Oct 2026 (S0-158, B04c, ADR 0006):* `ios.config.usesNonExemptEncryption: false` and `ios.privacyManifests` (the union of the linked packages' Required Reason APIs: FileTimestamp C617.1, 0A2A.1, 3B52.1; UserDefaults CA92.1; SystemBootTime 35F9.1; DiskSpace E174.1, 85F4.1; no tracking; `NSPrivacyCollectedDataTypes` grows with each feature that collects data) are in `app.config.ts`; `tools/checks/native-guard.ts` reads the generated manifest on Linux CI.
+
+*Amended Wed 21 Oct 2026 (S0-159, B04c):* `icon`, `ios.icon` (light, dark, tinted), `android.adaptiveIcon` (foreground, monochrome, background `#FFFFFF`, or `#E3E1EC` in development) and the `expo-splash-screen` plugin take the PNGs that `pnpm brand:build` makes (07 §7.2, §7.3); staging and e2e use the TEST icons.
 
 Build-time configuration (`lib/env.ts`, zod-validated, all public): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_GLITCHTIP_DSN`. Everything else the app needs before sign-in comes from `get_public_config()` at runtime (`auth.provider`, `app.min_version`, `app.maintenance`, `app.environment_label`, `map.*`, `support.contact_email`; 01 §6.1 C4, AR-5), and the providers a build accepts are compiled from `APP_ENV` (a `production` build refuses `keycloak`, 01 §8.5). A bundled copy of **map style D** (calmed OpenFreeMap Liberty, S0-21; built from `ui-design/design/tools/map-lab/styles/variants.mjs` variant D) is the map fallback; the earlier `cousj-light` (Positron) style is retired (07 §6 is being rewritten). The Expo project id for push tokens comes from the free Expo account on the student's USJ address (accounts inventory).
 

@@ -31,7 +31,9 @@ split:
     - id: B04b
       title: 'App scaffold'
     - id: B04c
-      title: 'Native builds and devices'
+      title: 'Native checks and brand'
+    - id: B04d
+      title: 'Devices'
 
 steps:
   B00:
@@ -75,6 +77,11 @@ steps:
   B04b:
     status: done
     pr: 37
+  B04c:
+    status: done
+    pr: 47
+  B04d:
+    notes: 'needs the student: the Android SDK licences, about 10 GB of free disk, the borrowed phone (S0-159)'
   AT-1:
     notes: 'fired Wed 7 Oct 2026 (ADD-AUTH): Branch B, our own Entra test directory; inserted after B48, before B55'
   AT-3:
