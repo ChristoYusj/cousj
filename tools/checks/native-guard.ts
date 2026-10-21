@@ -36,8 +36,13 @@ export interface NativeFile {
 }
 
 const MAIN_MANIFEST = 'android/app/src/main/AndroidManifest.xml';
-const RELEASE_MANIFEST = /^android\/app\/src\/(?:main|release)\/AndroidManifest\.xml$/;
-const RELEASE_XML = /^android\/app\/src\/(?:main|release)\/res\/xml\/[^/]+\.xml$/;
+// android/app/src/<source set>/AndroidManifest.xml, or a file in res/xml or a qualified res/xml-* folder
+const SOURCE_SET_FILE =
+  /^android\/app\/src\/([^/]+)\/(?:AndroidManifest\.xml|res\/xml(?:-[^/]+)?\/[^/]+\.xml)$/;
+const RELEASE_SETS = new Set(['main', 'release']);
+// React Native 0.86's debuggable build types, used by development builds only
+const DEVELOPMENT_SETS = new Set(['debug', 'debugOptimized']);
+const PERMISSION_ELEMENTS = ['uses-permission', 'uses-permission-sdk-23', 'uses-permission-sdk-m'];
 const ANDROID = 'http://schemas.android.com/apk/res/android';
 const TOOLS = 'http://schemas.android.com/tools';
 
@@ -63,8 +68,15 @@ export function androidProblems(env: string, files: NativeFile[]): string[] {
   }
   const problems: string[] = [];
   for (const file of files) {
-    const release = RELEASE_MANIFEST.test(file.path);
-    if (!release && !RELEASE_XML.test(file.path)) continue;
+    const sourceSet = SOURCE_SET_FILE.exec(file.path)?.[1];
+    if (sourceSet === undefined || DEVELOPMENT_SETS.has(sourceSet)) continue;
+    if (!RELEASE_SETS.has(sourceSet)) {
+      problems.push(
+        `${env}: ${file.path} is in a source set native-guard does not know (main and release ship; debug and debugOptimized serve development builds)`,
+      );
+      continue;
+    }
+    const release = file.path.endsWith('/AndroidManifest.xml');
     const doc = parseXml(file.text);
     if (doc === null) {
       problems.push(`${env}: ${file.path} is not well-formed XML`);
@@ -93,10 +105,7 @@ export function androidProblems(env: string, files: NativeFile[]): string[] {
     if (application?.hasAttributeNS(ANDROID, 'networkSecurityConfig') === true) {
       problems.push(`${env}: ${file.path} names a network security config`);
     }
-    for (const permission of [
-      ...elements('uses-permission'),
-      ...elements('uses-permission-sdk-23'),
-    ]) {
+    for (const permission of PERMISSION_ELEMENTS.flatMap(elements)) {
       if (permission.getAttributeNS(TOOLS, 'node') === 'remove') continue;
       const name = permission.getAttributeNS(ANDROID, 'name') ?? '';
       if (!ALLOWED_PERMISSIONS.has(name)) {
@@ -133,13 +142,32 @@ export function iosProblems(
       `${env}: Info.plist NSAppTransportSecurity.NSExceptionDomains allows cleartext HTTP`,
     );
   }
+  // No tracking, ever (app.config.ts, ADR 0006): no App Tracking Transparency prompt either
+  if ('NSUserTrackingUsageDescription' in info) {
+    problems.push(
+      `${env}: Info.plist asks for App Tracking Transparency (NSUserTrackingUsageDescription)`,
+    );
+  }
   if (privacyManifest === null) {
     problems.push(`${env}: no PrivacyInfo.xcprivacy was generated (05 §18.2)`);
-  } else {
-    const tracking = (plist.parse(privacyManifest) as Record<string, unknown>)['NSPrivacyTracking'];
-    if (tracking === true) problems.push(`${env}: PrivacyInfo.xcprivacy declares tracking`);
-    else if (tracking !== false) {
-      problems.push(`${env}: PrivacyInfo.xcprivacy does not declare NSPrivacyTracking false`);
+    return problems;
+  }
+  const privacy = plist.parse(privacyManifest) as Record<string, unknown>;
+  const tracking = privacy['NSPrivacyTracking'];
+  if (tracking === true) problems.push(`${env}: PrivacyInfo.xcprivacy declares tracking`);
+  else if (tracking !== false) {
+    problems.push(`${env}: PrivacyInfo.xcprivacy does not declare NSPrivacyTracking false`);
+  }
+  const domains = privacy['NSPrivacyTrackingDomains'];
+  if (Array.isArray(domains) && domains.length > 0) {
+    problems.push(`${env}: PrivacyInfo.xcprivacy lists tracking domains`);
+  }
+  const types = privacy['NSPrivacyCollectedDataTypes'];
+  for (const entry of (Array.isArray(types) ? types : []) as Record<string, unknown>[]) {
+    if (entry['NSPrivacyCollectedDataTypeTracking'] !== false) {
+      problems.push(
+        `${env}: PrivacyInfo.xcprivacy does not mark ${String(entry['NSPrivacyCollectedDataType'])} as not used for tracking`,
+      );
     }
   }
   return problems;
@@ -188,9 +216,10 @@ function prebuild(env: string, platform: string): string {
   return dir;
 }
 
-function nativeFiles(dir: string, pattern: RegExp): NativeFile[] {
+/** Every manifest and res/xml file of every source set under `dir`/android, for androidProblems to judge. */
+export function nativeFiles(dir: string): NativeFile[] {
   return walk('android', dir)
-    .filter((path) => pattern.test(path))
+    .filter((path) => SOURCE_SET_FILE.test(path))
     .map((path) => ({ path, text: readFileSync(join(dir, path), 'utf8') }));
 }
 
@@ -200,14 +229,19 @@ export function checkRepo(): { problems: string[]; skipped: string[] } {
   const problems: string[] = [];
   for (const env of ['staging', 'production']) {
     const dir = prebuild(env, ios ? 'all' : 'android');
-    problems.push(
-      ...androidProblems(env, nativeFiles(dir, /AndroidManifest\.xml$|\/res\/xml\/[^/]+\.xml$/)),
-    );
+    problems.push(...androidProblems(env, nativeFiles(dir)));
     if (ios) {
-      const infoPlist = walk('ios', dir).find((path) => /^ios\/[^/]+\/Info\.plist$/.test(path));
+      const plists = walk('ios', dir).filter((path) => /^ios\/[^/]+\/Info\.plist$/.test(path));
+      const infoPlist = plists[0];
       if (infoPlist === undefined) {
         problems.push(`${env}: no ios/<app>/Info.plist was generated`);
         continue;
+      }
+      // One app target today; a second (an extension) must be added to this check first (review round 1)
+      if (plists.length > 1) {
+        problems.push(
+          `${env}: more than one iOS target (${plists.join(', ')}): native-guard checks one`,
+        );
       }
       const privacy = join(dir, infoPlist.replace(/Info\.plist$/, 'PrivacyInfo.xcprivacy'));
       problems.push(

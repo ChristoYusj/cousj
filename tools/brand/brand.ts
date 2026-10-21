@@ -265,6 +265,8 @@ export interface Image {
   width: number;
   height: number;
   pixels: Uint8Array;
+  /** The chunk types in file order (resvg writes IHDR, IDAT and IEND only). */
+  chunks: string[];
 }
 
 /** Reads an 8-bit RGBA, non-interlaced PNG (what resvg writes) into its pixels. */
@@ -275,10 +277,12 @@ export function decodePng(png: Buffer): Image {
   let width = 0;
   let height = 0;
   const data: Buffer[] = [];
+  const chunks: string[] = [];
   for (let at = 8; at + 8 <= png.length;) {
     const length = png.readUInt32BE(at);
     const type = png.toString('ascii', at + 4, at + 8);
     const body = png.subarray(at + 8, at + 8 + length);
+    chunks.push(type);
     if (type === 'IHDR') {
       width = body.readUInt32BE(0);
       height = body.readUInt32BE(4);
@@ -316,7 +320,7 @@ export function decodePng(png: Buffer): Image {
     for (let i = 0; i < stride; i++)
       out.setUint8(row + i, (src.getUint8(from + i) + predict(i)) & 0xff);
   }
-  return { width, height, pixels };
+  return { width, height, pixels, chunks };
 }
 
 /** Every file the generator makes, repo-relative to BRAND_DIR, rendered now. */
@@ -349,6 +353,13 @@ export function checkBrand(dir: string = join(repoRoot, BRAND_DIR)): string[] {
     const want = decodePng(file.png);
     const wanted = new DataView(want.pixels.buffer);
     const got = decodePng(readFileSync(path));
+    const extra = got.chunks.filter((type) => !['IHDR', 'IDAT', 'IEND'].includes(type));
+    if (extra.length > 0) {
+      problems.push(
+        `${file.path} carries chunks the generator never writes (${extra.join(', ')}): run pnpm brand:build`,
+      );
+      continue;
+    }
     const same =
       got.width === want.width &&
       got.height === want.height &&
