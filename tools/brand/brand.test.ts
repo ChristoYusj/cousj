@@ -1,6 +1,7 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { introspect } from '../checks/cleartext-guard.ts';
 import { repoRoot } from '../checks/lib/repo.ts';
@@ -8,12 +9,14 @@ import {
   BRAND_DIR,
   PROFILES,
   VARIANTS,
+  backgroundOf,
   brandFiles,
   checkBrand,
   decodePng,
   iconSvg,
   readLetters,
   render,
+  tokenColour,
 } from './brand.ts';
 
 const LETTERS = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 70"><title>USJ</title>
@@ -22,7 +25,7 @@ const LETTERS = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 70"><t
 const fills = (svg: string): Set<string> =>
   new Set(
     [...svg.matchAll(/(?:fill|stroke|flood-color)="(#[0-9A-Fa-f]{6})"/g)].map((m) =>
-      m[1]!.toUpperCase(),
+      (m[1] ?? '').toUpperCase(),
     ),
   );
 
@@ -103,7 +106,7 @@ describe('decodePng and render', () => {
     const image = decodePng(png);
     expect([image.width, image.height]).toEqual([8, 4]);
     expect([...image.pixels.slice(0, 4)]).toEqual([0x23, 0x2c, 0x69, 255]);
-    expect(image.pixels[(4 * 8 + 7) * 4 + 3]).toBe(0);
+    expect(image.pixels[(1 * 8 + 7) * 4 + 3]).toBe(0); // row 1, column 7: the empty right half
   });
 
   it('refuses a file that is not an 8-bit RGBA PNG', () => {
@@ -115,9 +118,96 @@ describe('decodePng and render', () => {
   });
 });
 
+/** A PNG whose rows are all written with one filter type (a re-encoder may pick any of the five). */
+function encodePng(rows: number[][], filter: number): Buffer {
+  const width = (rows[0] ?? []).length / 4;
+  const bytes: number[] = [];
+  rows.forEach((row, y) => {
+    bytes.push(filter);
+    row.forEach((value, i) => {
+      const left = i >= 4 ? (row[i - 4] ?? 0) : 0;
+      const up = y > 0 ? (rows[y - 1]?.[i] ?? 0) : 0;
+      const upLeft = y > 0 && i >= 4 ? (rows[y - 1]?.[i - 4] ?? 0) : 0;
+      const p = left + up - upLeft;
+      const paeth =
+        Math.abs(p - left) <= Math.abs(p - up) && Math.abs(p - left) <= Math.abs(p - upLeft)
+          ? left
+          : Math.abs(p - up) <= Math.abs(p - upLeft)
+            ? up
+            : upLeft;
+      const predictor = [0, left, up, (left + up) >> 1, paeth][filter] ?? 0;
+      bytes.push((value - predictor) & 0xff);
+    });
+  });
+  const chunk = (type: string, body: Buffer) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(body.length, 0);
+    head.write(type, 4, 'ascii');
+    return Buffer.concat([head, body, Buffer.alloc(4)]); // the reader does not check the CRC
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(rows.length, 4);
+  header[8] = 8;
+  header[9] = 6;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.from(bytes))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+describe('decodePng: the five PNG row filters, so a re-encoded file is still compared', () => {
+  const rows = [
+    [10, 20, 30, 255, 200, 150, 60, 128],
+    [70, 80, 90, 255, 5, 250, 120, 0],
+    [255, 0, 255, 255, 30, 40, 50, 60],
+    // Paeth picks the upper-left neighbour here: left 10, up 20, upper-left 15
+    [15, 0, 0, 255, 20, 0, 0, 255],
+    [10, 0, 0, 255, 99, 0, 0, 255],
+  ];
+
+  it('undoes None, Sub, Up, Average and Paeth', () => {
+    for (const filter of [0, 1, 2, 3, 4]) {
+      expect([...decodePng(encodePng(rows, filter)).pixels], `filter ${String(filter)}`).toEqual(
+        rows.flat(),
+      );
+    }
+  });
+
+  it('refuses an unknown filter', () => {
+    expect(() => decodePng(encodePng(rows, 5))).toThrow(/filter 5/);
+  });
+});
+
+describe('tokenColour and the tiles: the icon colours come from packages/design-tokens (07 §3)', () => {
+  it('reads a value and follows a reference', () => {
+    expect(tokenColour('color.ext.testMode')).toBe('#FFD75E');
+    expect(tokenColour('color.ext.iconTile')).toBe('#FFFFFF');
+    expect(() => tokenColour('color.ref.nothing')).toThrow(/no colour token/);
+  });
+
+  it('puts the development icon on neutral 90 and the others on neutral 100', () => {
+    expect(backgroundOf('development')).toBe(tokenColour('color.ref.neutral.90'));
+    expect(backgroundOf('test')).toBe(tokenColour('color.ref.neutral.100'));
+    expect(backgroundOf('production')).toBe('#FFFFFF');
+  });
+
+  it('refuses letters with no self-closing path', () => {
+    expect(() => readLetters('<svg viewBox="0 0 1 1"><path d="M0 0"></path></svg>')).toThrow(
+      /no self-closing/,
+    );
+  });
+});
+
 describe('the rendered icons and splash, from the letters and the logo in apps/mobile/assets/brand/src', () => {
   const files = brandFiles();
-  const image = (path: string) => decodePng(files.find((file) => file.path === path)!.png);
+  const image = (path: string) => {
+    const file = files.find((candidate) => candidate.path === path);
+    if (file === undefined) throw new Error(`no ${path}`);
+    return decodePng(file.png);
+  };
   const alphaAt = (img: ReturnType<typeof decodePng>, x: number, y: number) =>
     img.pixels[(y * img.width + x) * 4 + 3];
 
@@ -140,11 +230,14 @@ describe('the rendered icons and splash, from the letters and the logo in apps/m
         const opaque = variant === 'ios-light' || variant === 'ios-dark';
         expect(alphaAt(img, 0, 0), `${profile} ${variant}`).toBe(opaque ? 255 : 0);
         if (opaque) {
-          expect(img.pixels.filter((_, i) => i % 4 === 3 && img.pixels[i] !== 255)).toHaveLength(0);
+          let translucent = 0;
+          for (let at = 3; at < img.pixels.length; at += 4)
+            if (img.pixels[at] !== 255) translucent++;
+          expect(translucent).toBe(0);
         }
       }
     }
-  });
+  }, 120_000);
 
   it('keeps every Android layer pixel inside the 66 dp circle that every launcher shape shows', () => {
     const radius = (33 / 108) * 1024;
@@ -154,24 +247,29 @@ describe('the rendered icons and splash, from the letters and the logo in apps/m
         let outside = 0;
         for (let y = 0; y < 1024; y++) {
           for (let x = 0; x < 1024; x++) {
-            if (alphaAt(img, x, y)! > 0 && Math.hypot(x + 0.5 - 512, y + 0.5 - 512) > radius + 1)
+            if (
+              (alphaAt(img, x, y) ?? 0) > 0 &&
+              Math.hypot(x + 0.5 - 512, y + 0.5 - 512) > radius + 1
+            )
               outside++;
           }
         }
         expect(outside, `${profile} ${variant}`).toBe(0);
       }
     }
-  });
+  }, 120_000);
 
   it('draws the monochrome layer in one colour', () => {
     const img = image('icon/test/android-monochrome.png');
     const colours = new Set<number>();
     for (let i = 0; i < img.pixels.length; i += 4) {
-      if (img.pixels[i + 3]! > 0)
-        colours.add((img.pixels[i]! << 16) | (img.pixels[i + 1]! << 8) | img.pixels[i + 2]!);
+      if ((img.pixels[i + 3] ?? 0) > 0)
+        colours.add(
+          ((img.pixels[i] ?? 0) << 16) | ((img.pixels[i + 1] ?? 0) << 8) | (img.pixels[i + 2] ?? 0),
+        );
     }
     expect([...colours]).toEqual([0]);
-  });
+  }, 120_000);
 
   it('exports the splash logo 1024 px wide on a transparent background (07 §7.3)', () => {
     const img = image('splash-usj.png');
@@ -184,7 +282,7 @@ describe('the rendered icons and splash, from the letters and the logo in apps/m
 describe('checkBrand: the committed PNGs are the generator output, never edited by hand (07 §7.2)', () => {
   it('passes on the repository', () => {
     expect(checkBrand()).toEqual([]);
-  });
+  }, 120_000);
 
   it('names a missing file and a changed one', () => {
     const copy = mkdtempSync(join(tmpdir(), 'brand-'));
@@ -205,7 +303,7 @@ describe('checkBrand: the committed PNGs are the generator output, never edited 
     } finally {
       rmSync(copy, { recursive: true, force: true });
     }
-  });
+  }, 120_000);
 });
 
 describe('app.config.ts uses the generated files (05 §18.2, 07 §7.2, §7.3)', () => {

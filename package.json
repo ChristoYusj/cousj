@@ -20,6 +20,7 @@
     "i18n:check": "node tools/checks/i18n.ts",
     "cleartext-guard": "node tools/checks/cleartext-guard.ts",
     "native-guard": "node tools/checks/native-guard.ts",
+    "brand:build": "node tools/brand/brand.ts",
     "mobile:dev": "node tools/expo.ts development start --dev-client --localhost",
     "mobile:bundle": "node tools/expo.ts staging export --platform android --output-dir ../../node_modules/.cache/mobile-export",
     "profile-guard": "node tools/checks/profile-guard.ts",

@@ -1,6 +1,6 @@
 // One configuration for the four build profiles, driven by APP_ENV (design 05 §18.2, 01 §7.3). Only the
 // plugins of the packages installed so far: maps, location, notifications and the rest join with their
-// steps; the U3 icon and the splash with B04c (S0-147). No over-the-air updates in any profile.
+// steps. No over-the-air updates in any profile.
 import { execFileSync } from 'node:child_process';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { z } from 'zod';
@@ -14,6 +14,13 @@ const ID = {
   staging: 'app.cousj.staging',
   production: 'lb.edu.usj.cousj',
 }[ENV];
+
+// The U3 icon and the splash (07 §7.2, §7.3; S0-147): PNGs made by `pnpm brand:build` from the SVG redraws in
+// assets/brand/src. Staging and e2e builds carry the TEST ribbon; development also has a grey tile.
+const BRAND = './assets/brand/';
+const ICON = `${BRAND}icon/${{ development: 'development', e2e: 'test', staging: 'test', production: 'production' }[ENV]}/`;
+// color.ref.neutral.90 behind the development icon, color.ref.neutral.100 otherwise (tools/brand/brand.ts)
+const ICON_BACKGROUND = ENV === 'development' ? '#E3E1EC' : '#FFFFFF';
 
 /** The commit the build is made from, for the About stub (M66b). */
 function commit(): string | null {
@@ -44,8 +51,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   version: '1.0.0',
   orientation: 'default',
   userInterfaceStyle: 'light',
+  icon: `${ICON}ios-light.png`,
   ios: {
     bundleIdentifier: ID,
+    icon: {
+      light: `${ICON}ios-light.png`,
+      dark: `${ICON}ios-dark.png`,
+      tinted: `${ICON}ios-tinted.png`,
+    },
     supportsTablet: false,
     // HTTPS and the Keychain are the operating system's own encryption (ADR 0006).
     config: { usesNonExemptEncryption: false },
@@ -78,6 +91,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: ID,
+    adaptiveIcon: {
+      foregroundImage: `${ICON}android-foreground.png`,
+      monochromeImage: `${ICON}android-monochrome.png`,
+      backgroundColor: ICON_BACKGROUND,
+    },
     allowBackup: false,
     // No permission until a step needs one (location, notifications, camera come with their steps).
     permissions: [],
@@ -97,6 +115,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-build-properties',
       { android: { minSdkVersion: 26 }, ios: { deploymentTarget: '16.4' } },
+    ],
+    // USJ's French colour logo alone, centred on white (07 §7.3, S0-57, S0-147).
+    [
+      'expo-splash-screen',
+      {
+        backgroundColor: '#FFFFFF',
+        image: `${BRAND}splash-usj.png`,
+        imageWidth: 170,
+        resizeMode: 'contain',
+      },
     ],
     // Cleartext: the development build's LAN exception; none in any other profile (01 §5.2.4).
     ['./plugins/with-dev-cleartext', { development: ENV === 'development' }],
