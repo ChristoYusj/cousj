@@ -135,6 +135,35 @@ describe('dependabot.yml', () => {
       wanted.filter(([name, type]) => !ignored(name).has(type)).map((pair) => pair.join(' ')),
     ).toEqual([]);
   });
+
+  it('leaves expo and every package Expo pins to `expo install --fix`, patches included (#45)', () => {
+    const pinned = JSON.parse(repoFile('node_modules/expo/bundledNativeModules.json')) as Record<
+      string,
+      string
+    >;
+    const app = JSON.parse(repoFile('apps/mobile/package.json')) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    const rules =
+      config().updates.find((update) => update['package-ecosystem'] === 'npm')?.ignore ?? [];
+    const levels = ['major', 'minor', 'patch'].map((level) => `version-update:semver-${level}`);
+    const names = ['expo', ...Object.keys({ ...app.dependencies, ...app.devDependencies })].filter(
+      (name) => name === 'expo' || pinned[name] !== undefined,
+    );
+    const open = names.flatMap((name) => {
+      const ignored = new Set(
+        rules
+          .filter((rule) => matchesGlob(name, rule['dependency-name']))
+          .flatMap((rule) => rule['update-types'] ?? []),
+      );
+      // update-types only: an ignore rule without them, or with versions, would also stop security updates
+      return levels.filter((level) => !ignored.has(level)).map((level) => `${name} ${level}`);
+    });
+    expect(names.length).toBeGreaterThan(10);
+    expect(open).toEqual([]);
+    expect(rules.every((rule) => (rule['update-types'] ?? []).length > 0)).toBe(true);
+  });
 });
 
 describe('the B02c licence check and coverage floor', () => {
