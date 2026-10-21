@@ -52,6 +52,9 @@ const TAUPE = tokenColour('color.ref.usj.taupe');
 const WHITE = tokenColour('color.ref.neutral.100');
 const DARK_TILE = tokenColour('color.sys.light.onPrimaryContainer'); // 07 §7.2: dark, the mark on #111A55
 const DEV_TILE = tokenColour('color.ref.neutral.90'); // 07 §7.2: development uses a grey background
+// iOS tinted: a light mark on black, opaque, because Expo 57 flattens the tinted icon onto white and iOS
+// tints by brightness (B04c review round 1)
+const TINT_TILE = tokenColour('color.ref.neutral.0');
 const RIBBON = tokenColour('color.ext.testMode');
 const RIBBON_INK = tokenColour('color.ext.onTestMode');
 const RIBBON_EDGE = tokenColour('color.ext.testModeBorder');
@@ -155,7 +158,7 @@ function inkFor(variant: Variant, profile: Profile): Ink {
   if (variant === 'ios-tinted') {
     const keys = Object.keys(light) as (keyof Ink)[];
     const tinted = Object.fromEntries(keys.map((key) => [key, grey(light[key])])) as unknown as Ink;
-    return { ...tinted, glass: WHITE }; // Expo flattens the tinted icon onto white
+    return { ...tinted, ink: WHITE, body: WHITE, glass: TINT_TILE };
   }
   return light;
 }
@@ -226,14 +229,15 @@ function mark(letters: Letters, c: Ink, ribbon: boolean): string {
   return `<rect x="${n(at.x)}" y="${n(at.road)}" width="${n(LETTERS_WIDTH)}" height="3" fill="${c.road}"/><svg ${lettersBox} viewBox="${letters.viewBox.join(' ')}"><g fill="${c.ink}">${letters.paths}</g></svg>${car}${band}`;
 }
 
-/** The monochrome mark: one colour, with the windows, the wheel gaps, the lamp and the ribbon's letters cut out. */
+/** The monochrome mark: one colour, with the windows, the wheel gaps, the lamp, the ribbon's letters and a gap
+ * around the ribbon cut out (so the band never merges with the letters under it). */
 function monoMark(letters: Letters, ribbon: boolean): string {
   const solid = Object.fromEntries(
     (Object.keys(inkFor('ios-light', 'production')) as (keyof Ink)[]).map((key) => [key, MONO]),
   ) as unknown as Ink;
   const wheelGap = (cx: number) =>
     `<circle cx="${n(cx)}" cy="39" r="10.4" fill="#000000"/><circle cx="${n(cx)}" cy="39" r="8.8" fill="#FFFFFF"/>`;
-  const cut = `<rect width="100" height="100" fill="#FFFFFF"/><g transform="${layout(letters).car}"><path d="${GLASS}" fill="#000000"/><path d="${MIRROR}" fill="#FFFFFF"/><path d="${DOOR}" stroke="#000000" stroke-width="1.1" stroke-linecap="round"/><path d="${LAMP}" fill="#000000"/>${WHEELS.map(wheelGap).join('')}</g>${ribbon ? `<g transform="${RIBBON_AT}" fill="#000000">${testLetters()}</g>` : ''}`;
+  const cut = `<rect width="100" height="100" fill="#FFFFFF"/><g transform="${layout(letters).car}"><path d="${GLASS}" fill="#000000"/><path d="${MIRROR}" fill="#FFFFFF"/><path d="${DOOR}" stroke="#000000" stroke-width="1.1" stroke-linecap="round"/><path d="${LAMP}" fill="#000000"/>${WHEELS.map(wheelGap).join('')}</g>${ribbon ? `<g transform="${RIBBON_AT}"><rect ${BAND} rx="1.2" fill="none" stroke="#000000" stroke-width="2"/><g fill="#000000">${testLetters()}</g></g>` : ''}`;
   return `<defs><mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">${cut}</mask></defs><g mask="url(#cut)">${mark(letters, solid, ribbon)}</g>`;
 }
 
@@ -248,14 +252,17 @@ export function iconSvg(variant: Variant, profile: Profile, letters: Letters): s
       variant === 'android-monochrome'
         ? monoMark(letters, ribbon)
         : mark(letters, inkFor(variant, profile), ribbon);
-    // 108 dp canvas; the 100-unit mark scaled into the centred 66 dp safe zone (07 §7.2)
-    return `${open('0 0 108 108')}<g transform="translate(21 21) scale(0.66)">${inner}</g></svg>`;
+    // 108 dp canvas; the 100-unit tile scaled by 0.72, so the mark is about 52 dp wide (07 §7.2: between 48 and
+    // 66 dp) and every pixel stays inside the centred 66 dp circle (B04c review round 1)
+    return `${open('0 0 108 108')}<g transform="translate(18 18) scale(0.72)">${inner}</g></svg>`;
   }
   const c = inkFor(variant, profile);
-  const tile =
-    variant === 'ios-tinted'
-      ? ''
-      : `<rect width="100" height="100" fill="${variant === 'ios-dark' ? DARK_TILE : backgroundOf(profile)}"/>`;
+  const fill = {
+    'ios-light': backgroundOf(profile),
+    'ios-dark': DARK_TILE,
+    'ios-tinted': TINT_TILE,
+  }[variant];
+  const tile = `<rect width="100" height="100" fill="${fill}"/>`;
   return `${open('0 0 100 100')}${tile}${mark(letters, c, ribbon)}</svg>`;
 }
 
