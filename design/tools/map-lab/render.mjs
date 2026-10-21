@@ -172,7 +172,7 @@ function startServer() {
       let file = u.pathname === '/' ? '/page.html' : u.pathname;
       if (file.startsWith('/lib/')) file = '/node_modules/maplibre-gl/dist/' + file.slice(5);
       const fp = path.join(ROOT, file);
-      if (!fp.startsWith(ROOT) || !fs.existsSync(fp)) { res.writeHead(404); return res.end('not found'); }
+      if (!fp.startsWith(ROOT) || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) { res.writeHead(404); return res.end('not found'); }
       res.writeHead(200, { 'content-type': types[path.extname(fp)] || 'application/octet-stream' });
       fs.createReadStream(fp).pipe(res);
     } catch (e) { res.writeHead(500); res.end(String(e.stack || e)); }
