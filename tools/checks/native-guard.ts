@@ -13,11 +13,22 @@ import { join } from 'node:path';
 import { ALLOWED_PERMISSIONS } from './cleartext-guard.ts';
 import { repoRoot, walk } from './lib/repo.ts';
 
-const plist = (
-  createRequire(import.meta.url)('@expo/plist') as {
-    default: { parse(xml: string): unknown };
-  }
-).default;
+const require = createRequire(import.meta.url);
+const plist = (require('@expo/plist') as { default: { parse(xml: string): unknown } }).default;
+// @xmldom/xmldom 0.9 (already in the lockfile through Expo's tools): a namespace-aware XML reader
+interface XmlElement {
+  getAttribute(name: string): string | null;
+  getAttributeNS(namespace: string, name: string): string | null;
+  hasAttributeNS(namespace: string, name: string): boolean;
+}
+interface XmlDocument {
+  getElementsByTagName(name: string): ArrayLike<XmlElement>;
+}
+const { DOMParser } = require('@xmldom/xmldom') as {
+  DOMParser: new (options: { onError: (level: string) => void }) => {
+    parseFromString(text: string, mimeType: string): XmlDocument;
+  };
+};
 
 export interface NativeFile {
   path: string;
@@ -27,6 +38,23 @@ export interface NativeFile {
 const MAIN_MANIFEST = 'android/app/src/main/AndroidManifest.xml';
 const RELEASE_MANIFEST = /^android\/app\/src\/(?:main|release)\/AndroidManifest\.xml$/;
 const RELEASE_XML = /^android\/app\/src\/(?:main|release)\/res\/xml\/[^/]+\.xml$/;
+const ANDROID = 'http://schemas.android.com/apk/res/android';
+const TOOLS = 'http://schemas.android.com/tools';
+
+/** The file as XML (namespaces resolved, comments ignored), or null when it is not well-formed. */
+function parseXml(text: string): XmlDocument | null {
+  // xmldom reports every problem to onError; anything above a warning stops the parse
+  const parser = new DOMParser({
+    onError: (level) => {
+      if (level !== 'warning') throw new Error(`XML ${level}`);
+    },
+  });
+  try {
+    return parser.parseFromString(text, 'text/xml');
+  } catch {
+    return null;
+  }
+}
 
 /** The release build's Android files: cleartext off, no network security file, 08 §16.2's permissions. */
 export function androidProblems(env: string, files: NativeFile[]): string[] {
@@ -35,31 +63,42 @@ export function androidProblems(env: string, files: NativeFile[]): string[] {
   }
   const problems: string[] = [];
   for (const file of files) {
-    if (RELEASE_XML.test(file.path)) {
-      if (/cleartextTrafficPermitted="true"/.test(file.text)) {
+    const release = RELEASE_MANIFEST.test(file.path);
+    if (!release && !RELEASE_XML.test(file.path)) continue;
+    const doc = parseXml(file.text);
+    if (doc === null) {
+      problems.push(`${env}: ${file.path} is not well-formed XML`);
+      continue;
+    }
+    const elements = (name: string) => Array.from(doc.getElementsByTagName(name));
+    if (!release) {
+      if (
+        elements('*').some((el) => el.getAttribute('cleartextTrafficPermitted')?.trim() === 'true')
+      ) {
         problems.push(`${env}: ${file.path} permits cleartext`);
       }
       continue;
     }
-    if (!RELEASE_MANIFEST.test(file.path)) continue;
-    const application = /<application\b[^>]*>/.exec(file.text)?.[0] ?? '';
-    const cleartext = /android:usesCleartextTraffic="([^"]*)"/.exec(application)?.[1];
+    const application = elements('application')[0];
+    const cleartext = application?.getAttributeNS(ANDROID, 'usesCleartextTraffic') ?? null;
     // The main manifest must say "false" (Android 8 allows HTTP when it says nothing); a release overlay may
     // stay silent, but never say anything else.
     if (
       file.path === MAIN_MANIFEST
         ? cleartext !== 'false'
-        : cleartext !== undefined && cleartext !== 'false'
+        : cleartext !== null && cleartext !== 'false'
     ) {
       problems.push(`${env}: ${file.path} does not set android:usesCleartextTraffic="false"`);
     }
-    if (/android:networkSecurityConfig=/.test(application)) {
+    if (application?.hasAttributeNS(ANDROID, 'networkSecurityConfig') === true) {
       problems.push(`${env}: ${file.path} names a network security config`);
     }
-    for (const match of file.text.matchAll(/<uses-permission(?:-sdk-23)?\b([^>]*)>/g)) {
-      const attributes = match[1] ?? '';
-      if (/tools:node="remove"/.test(attributes)) continue;
-      const name = /android:name="([^"]+)"/.exec(attributes)?.[1] ?? '';
+    for (const permission of [
+      ...elements('uses-permission'),
+      ...elements('uses-permission-sdk-23'),
+    ]) {
+      if (permission.getAttributeNS(TOOLS, 'node') === 'remove') continue;
+      const name = permission.getAttributeNS(ANDROID, 'name') ?? '';
       if (!ALLOWED_PERMISSIONS.has(name)) {
         problems.push(`${env}: ${file.path} asks for ${name}, which 08 §16.2 does not list`);
       }

@@ -25,7 +25,7 @@ describe('androidProblems: the generated Android files of a release profile (Cod
     ]);
     const release = {
       path: 'android/app/src/release/AndroidManifest.xml',
-      text: '<manifest><application android:usesCleartextTraffic="true"/></manifest>',
+      text: '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:usesCleartextTraffic="true"/></manifest>',
     };
     expect(
       androidProblems('production', [manifest('android:usesCleartextTraffic="false"'), release]),
