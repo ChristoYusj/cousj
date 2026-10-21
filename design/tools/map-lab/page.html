@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=block">
 <link rel="stylesheet" href="/lib/maplibre-gl.css">
-<script src="/supercluster.min.js"></script>
+<script src="/geojson-vt.js"></script>
 <style>
   html, body { margin: 0; padding: 0; background: #ffffff; }
   body { font-family: Inter, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
@@ -33,8 +33,8 @@
 </head>
 <body>
 <div id="map"></div>
-<script src="/lib/maplibre-gl.js"></script>
-<script>
+<script type="module">
+import * as maplibregl from '/lib/maplibre-gl.mjs';
 /*
   Query params
     variant   A|B|C|D (default D)
@@ -105,8 +105,10 @@
            app draw every campus name chip and every cluster chip before the campus source is added, computing the
            clusters itself with supercluster (the library GL JS and MapLibre Native use) at every integer zoom 0-14 with
            the source's own options (radius 32 dp on a 512 tile = 512 on the 8192 extent, maxZoom 14, minPoints 2).
-           map-lab does the same (supercluster 8.0.1 from node_modules, served as /supercluster.min.js) and keeps
-           styleimagemissing as a fallback that still draws but counts each late image in __info.lateImages, so a
+           map-lab does the same (Wed 21 Oct 2026, MapLibre 6.4.1: the Supercluster of @maplibre/geojson-vt, the copy GL JS
+           6 uses, served as /geojson-vt.js; supercluster 8.0.1 until then) and keeps a missing-image resolver
+           (setMissingStyleImageResolver; the styleimagemissing event until MapLibre 6) as a fallback that still draws but
+           counts each late image in __info.lateImages, so a
            render shows whether the pre-draw covered everything (expected: 0).
     9+     a cluster of 10 or more draws the pin mk-campus-cluster-9+ (07 §6.4 item 5: 2 ... 9, then 9+).
     anchors  the campus labels also try the four diagonal places (below-left, below-right, above-left, above-right,
@@ -319,7 +321,8 @@
   const SFX = '@1x' + dpr;
   const chipId = (runs, ink) => 'chip:' + ink + ':' + runs.map(r => (r.b ? '**' : '') + (r.ink && r.ink !== ink ? '{' + r.ink + '}' : '') + r.t).join('|') + SFX;
   const chipLog = [];
-  // inText: the image is a text-field image section (the campus name and cluster chips). MapLibre 4.7 draws an image
+  // inText: the image is a text-field image section (the campus name and cluster chips). MapLibre 4.7 (and 6.4.1: same
+  // chip places, re-checked Wed 21 Oct 2026) draws an image
   // section 1 px right of and 3 px below its collision box at any dpr and text-size (it reuses the glyph metrics
   // IMAGE_PADDING 1 and GLYPH_PBF_BORDER 3 for images; measured on s2-markers: +2 / +6 device px at dpr 2), so such a
   // chip is drawn 1 px left and 3 px up inside its 6 px margin and the pill lands centred in its box (to re-check on
@@ -376,8 +379,8 @@
 
   // ---------- map ----------
   const map = new maplibregl.Map({
-    container: 'map', style, attributionControl: false, preserveDrawingBuffer: true,
-    fadeDuration: 0, interactive: false, center: P('pickup'), zoom: 12, pixelRatio: dpr
+    container: 'map', style, attributionControl: false, canvasContextAttributes: { preserveDrawingBuffer: true },
+    fadeDuration: 0, interactive: false, center: P('pickup'), zoom: 12, pixelRatio: dpr, zoomLevelsToOverscale: undefined
   });
   if (flag('attrib', false)) map.addControl(new maplibregl.AttributionControl({
     compact: false,
@@ -386,7 +389,8 @@
   map.on('error', e => { (window.__errors = window.__errors || []).push(String(e.error && e.error.message || e)); });
   // S0-46, round 2 review (07 §6.4 "Chip images"): the campus name and cluster chips are drawn BEFORE the campus source
   // is added (the pre-draw in the campus block below), as the app must, because its drawing is asynchronous and a
-  // missing-image callback expects the image inside the callback. styleimagemissing stays as the fallback only: it
+  // missing-image callback expects the image inside the callback. The missing-image resolver stays as the fallback only
+  // (MapLibre 6 made the styleimagemissing event notify-only, so the fallback is setMissingStyleImageResolver): it
   // rebuilds the text from the id alone (the campus id carries the text, the cluster id the member mask), draws it,
   // and records the id in lateImages, so each render reports whether the pre-draw covered every image (expected: none).
   const lateImages = [];
@@ -409,10 +413,10 @@
     if ((m = body.match(/^chip-cluster:(\d+):([0-9a-f]{8})$/)) && m[2] === LIST_KEY) return clusterRuns(+m[1]);
     return null;
   };
-  map.on('styleimagemissing', e => {
-    const runs = runsFromId(e.id); if (!runs) return;
-    lateImages.push(e.id);
-    try { chip(e.id, runs, C.ink, true); } catch (err) { window.__fatal = window.__fatal || String(err); }
+  map.setMissingStyleImageResolver(id => {
+    const runs = runsFromId(id); if (!runs) return;
+    lateImages.push(id);
+    try { chip(id, runs, C.ink, true); } catch (err) { window.__fatal = window.__fatal || String(err); }
   });
 
   map.on('load', () => {
@@ -626,13 +630,13 @@
         geometry: { type: 'Point', coordinates: c.at } }));
       const single = ['!', ['has', 'point_count']], many = ['has', 'point_count'];
       // pre-draw (round 2 review, 07 §6.4 Caching): every campus name chip, and every cluster chip this source can make,
-      // before the source is added. The clusters are computed here with supercluster 8.0.1 (GL JS 4.7.1 bundles the same
-      // version) with the source's own options: GL JS passes radius = clusterRadius x (8192 / 512) on extent 8192,
+      // before the source is added. The clusters are computed here with the Supercluster that GL JS 6.4.1 itself uses
+      // (@maplibre/geojson-vt's export; supercluster 8.0.1 with GL JS 4.7.1 until Wed 21 Oct 2026) with the source's own options: GL JS passes radius = clusterRadius x (8192 / 512) on extent 8192,
       // maxZoom = clusterMaxZoom, minPoints 2, and sums the clusterProperties the same way, so the masks match.
       const predraw = { campus: 0, clusterMasks: [] };
       for (const c of cp) { chip(campusChipId(c.code, c.short), campusRuns(c.short), C.ink, true); predraw.campus++; }
       if (clustered) {
-        const sc = new Supercluster({ radius: 32 * 16, extent: 8192, maxZoom: 14, minPoints: 2,
+        const sc = new geojsonvt.Supercluster({ radius: 32 * 16, extent: 8192, maxZoom: 14, minPoints: 2,
           map: p => ({ mask: p.bit }), reduce: (acc, p) => { acc.mask += p.mask; } });
         sc.load(campusFeatures);
         const masks = new Set();
@@ -662,7 +666,7 @@
         'text-font': ['Noto Sans Regular'], 'text-size': em, 'text-line-height': 1, 'text-max-width': 40,
         // vertical centre on the teardrop head (24 px above the tip); then the diagonals (round 2 review): above-right,
         // above-left, below-right, below-left, the chip's near edge 12 px past the pin's centre line.
-        // Round 2 review, measured Fri 2 Oct 2026: for a label anchored by its top or bottom edge, MapLibre 4.7 aligns an
+        // Round 2 review, measured Fri 2 Oct 2026: for a label anchored by its top or bottom edge, MapLibre 4.7 (and 6.4.1) aligns an
         // image section as if it were 2 x GLYPH_PBF_BORDER (6 px) shorter, so the image reaches 3 px past the offset towards
         // the point and its box overlapped the pin's own blocker: above and below (offsets -40.6 and 0.6 until then) could
         // never be placed. The vertical offsets of those six anchors are 3 px further out (-43.6, 3.6), which puts the box
