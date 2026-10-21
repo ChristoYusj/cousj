@@ -74,19 +74,20 @@ describe('iconSvg: U3, the USJ letters with our car on a taupe road (07 §7.1, �
     expect(fills(svg)).not.toContain('#232C69');
   });
 
-  it('tinted: no tile, and every colour is a grey', () => {
+  it('tinted: a light grey mark on an opaque black tile, every colour a grey (review round 1: Expo flattens onto white)', () => {
     const svg = iconSvg('ios-tinted', 'test', letters);
-    expect(svg).not.toMatch(/<rect width="100" height="100"/);
+    expect(svg).toMatch(/<rect width="100" height="100" fill="#000000"\/>/);
+    expect(fills(svg)).toContain('#FFFFFF');
     for (const colour of fills(svg)) {
       expect(colour.slice(1, 3), colour).toBe(colour.slice(3, 5));
       expect(colour.slice(3, 5), colour).toBe(colour.slice(5, 7));
     }
   });
 
-  it('Android foreground: the mark alone, scaled into the 66 dp safe zone of the 108 dp canvas', () => {
+  it('Android foreground: the mark alone, scaled to at least 48 dp inside the 66 dp safe zone of the 108 dp canvas (review round 1)', () => {
     const svg = iconSvg('android-foreground', 'production', letters);
     expect(svg).toContain('viewBox="0 0 108 108"');
-    expect(svg).toContain('transform="translate(21 21) scale(0.66)"');
+    expect(svg).toContain('transform="translate(18 18) scale(0.72)"');
     expect(svg).not.toMatch(/<rect width="100" height="100"/);
   });
 
@@ -246,12 +247,12 @@ describe('the rendered icons and splash, from the letters and the logo in apps/m
     );
   });
 
-  it('draws 1024 px icons; the iOS light and dark icons are fully opaque, the layers transparent around the mark', () => {
+  it('draws 1024 px icons; the iOS icons are fully opaque (tinted too, review round 1), the Android layers transparent around the mark', () => {
     for (const profile of PROFILES) {
       for (const variant of VARIANTS) {
         const img = image(`icon/${profile}/${variant}.png`);
         expect([img.width, img.height], `${profile} ${variant}`).toEqual([1024, 1024]);
-        const opaque = variant === 'ios-light' || variant === 'ios-dark';
+        const opaque = variant.startsWith('ios-');
         expect(alphaAt(img, 0, 0), `${profile} ${variant}`).toBe(opaque ? 255 : 0);
         if (opaque) {
           let translucent = 0;
@@ -281,6 +282,54 @@ describe('the rendered icons and splash, from the letters and the logo in apps/m
         expect(outside, `${profile} ${variant}`).toBe(0);
       }
     }
+  }, 120_000);
+
+  it('keeps the Android mark at least 48 dp wide (07 §7.2: the logo between 48 and 66 dp; review round 1)', () => {
+    const img = image('icon/production/android-foreground.png');
+    let [left, right] = [1024, 0];
+    for (let y = 0; y < 1024; y++) {
+      for (let x = 0; x < 1024; x++) {
+        if ((alphaAt(img, x, y) ?? 0) > 0) [left, right] = [Math.min(left, x), Math.max(right, x)];
+      }
+    }
+    expect(((right - left + 1) / 1024) * 108).toBeGreaterThanOrEqual(48);
+  }, 120_000);
+
+  it('keeps the TEST band apart from the letters in the monochrome layer (review round 1)', () => {
+    // 4-connected opaque shapes of at least 50 px: the band must add a shape, not swallow the S and the J
+    const shapes = (path: string): number => {
+      const img = image(path);
+      const seen = new Uint8Array(1024 * 1024);
+      let count = 0;
+      for (let start = 0; start < seen.length; start++) {
+        if (seen[start] === 1 || (img.pixels[start * 4 + 3] ?? 0) === 0) continue;
+        const stack = [start];
+        seen[start] = 1;
+        let size = 0;
+        while (stack.length > 0) {
+          const at = stack.pop() ?? 0;
+          size++;
+          const [x, y] = [at % 1024, Math.floor(at / 1024)];
+          for (const [nx, ny] of [
+            [x + 1, y],
+            [x - 1, y],
+            [x, y + 1],
+            [x, y - 1],
+          ] as const) {
+            const next = ny * 1024 + nx;
+            if (nx < 0 || ny < 0 || nx > 1023 || ny > 1023 || seen[next] === 1) continue;
+            if ((img.pixels[next * 4 + 3] ?? 0) === 0) continue;
+            seen[next] = 1;
+            stack.push(next);
+          }
+        }
+        if (size >= 50) count++;
+      }
+      return count;
+    };
+    expect(shapes('icon/test/android-monochrome.png')).toBeGreaterThan(
+      shapes('icon/production/android-monochrome.png'),
+    );
   }, 120_000);
 
   it('draws the monochrome layer in one colour', () => {
