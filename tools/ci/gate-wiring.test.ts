@@ -75,6 +75,7 @@ describe('dependabot.yml', () => {
       'package-ecosystem': string;
       cooldown?: Record<string, number>;
       'commit-message'?: { prefix?: string };
+      ignore?: { 'dependency-name': string; 'update-types'?: string[] }[];
     }[];
   } =>
     parse(repoFile('.github/dependabot.yml')) as {
@@ -82,6 +83,7 @@ describe('dependabot.yml', () => {
         'package-ecosystem': string;
         cooldown?: Record<string, number>;
         'commit-message'?: { prefix?: string };
+        ignore?: { 'dependency-name': string; 'update-types'?: string[] }[];
       }[];
     };
 
@@ -97,6 +99,41 @@ describe('dependabot.yml', () => {
     const prefixes = config().updates.map((update) => update['commit-message']?.prefix);
     // B03a added the docker-compose ecosystem (build(deps)), as the B02b decision planned.
     expect(prefixes).toEqual(['build(deps)', 'ci(deps)', 'build(deps)']);
+  });
+
+  it("keeps Expo SDK 57's set: an app package Expo pins is ignored for majors, and for minors when Expo pins the minor (#39 to #42)", () => {
+    const pinned = JSON.parse(repoFile('node_modules/expo/bundledNativeModules.json')) as Record<
+      string,
+      string
+    >;
+    const app = JSON.parse(repoFile('apps/mobile/package.json')) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    const rules =
+      config().updates.find((update) => update['package-ecosystem'] === 'npm')?.ignore ?? [];
+    const ignored = (name: string): Set<string> =>
+      new Set(
+        rules
+          .filter((rule) => matchesGlob(name, rule['dependency-name']))
+          .flatMap((rule) => rule['update-types'] ?? []),
+      );
+    const wanted: [string, string][] = [];
+    for (const name of Object.keys({ ...app.dependencies, ...app.devDependencies })) {
+      const range = pinned[name];
+      if (range === undefined) continue;
+      wanted.push([name, 'version-update:semver-major']);
+      if (!range.startsWith('^')) wanted.push([name, 'version-update:semver-minor']);
+    }
+    // jest-expo 57 is built on Jest 29; Jest 30 comes with the SDK upgrade
+    wanted.push(
+      ['jest', 'version-update:semver-major'],
+      ['@types/jest', 'version-update:semver-major'],
+    );
+    expect(wanted.length).toBeGreaterThan(10);
+    expect(
+      wanted.filter(([name, type]) => !ignored(name).has(type)).map((pair) => pair.join(' ')),
+    ).toEqual([]);
   });
 });
 
