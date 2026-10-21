@@ -55,6 +55,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   release manifests, network security files, `Info.plist` and privacy manifest); the iOS privacy manifest
   and the export-compliance answer (ADR 0006); the U3 app icon in every form and build look, and the
   splash with USJ's French colour logo, generated from SVG redraws by `pnpm brand:build` with a drift test.
+- B00: the UD-READY handover (S0-160): the screen exports and `screen-map.md`, the English copy draft, the
+  demo script v0, the accessibility checklist and annotations, the hallway test kit with the clickable
+  prototype's link, and the design-doc amendments these rely on.
 
 ### Changed
 
