@@ -194,6 +194,30 @@ describe('tokenColour and the tiles: the icon colours come from packages/design-
     expect(backgroundOf('production')).toBe('#FFFFFF');
   });
 
+  it('refuses letters it would misread: a closing tag, a group or transform, a style fill (review round 1)', () => {
+    expect(() =>
+      readLetters('<svg viewBox="0 0 1 1"><path d="M0 0"/><path d="M1 1"></path></svg>'),
+    ).toThrow(/not self-closing/);
+    expect(() =>
+      readLetters('<svg viewBox="0 0 1 1"><g transform="scale(2)"><path d="M0 0"/></g></svg>'),
+    ).toThrow(/group or a transform/);
+    expect(() =>
+      readLetters('<svg viewBox="0 0 1 1"><path style="fill:#000000" d="M0 0"/></svg>'),
+    ).toThrow(/style/);
+  });
+
+  it('ties the Android background colour in app.config.ts to the tile the generator draws (review round 1)', () => {
+    for (const [env, profile] of [
+      ['production', 'production'],
+      ['development', 'development'],
+    ] as const) {
+      const config = introspect(env) as {
+        android?: { adaptiveIcon?: { backgroundColor?: string } };
+      };
+      expect(config.android?.adaptiveIcon?.backgroundColor, env).toBe(backgroundOf(profile));
+    }
+  }, 180_000);
+
   it('refuses letters with no self-closing path', () => {
     expect(() => readLetters('<svg viewBox="0 0 1 1"><path d="M0 0"></path></svg>')).toThrow(
       /no self-closing/,
