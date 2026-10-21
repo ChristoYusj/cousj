@@ -173,6 +173,25 @@ export function iosProblems(
   return problems;
 }
 
+/** The app target's Info.plist (relative to ios/), read from the project file: exactly one native target. */
+export function iosTarget(pbxproj: string): { infoPlist: string | null; problems: string[] } {
+  const targets = (pbxproj.match(/isa = PBXNativeTarget;/g) ?? []).length;
+  const plists = [
+    ...new Set([...pbxproj.matchAll(/INFOPLIST_FILE = "?([^";]+)"?;/g)].map((m) => m[1] ?? '')),
+  ];
+  if (plists.length === 0)
+    return { infoPlist: null, problems: ['the iOS project names no Info.plist (INFOPLIST_FILE)'] };
+  if (targets !== 1 || plists.length > 1) {
+    return {
+      infoPlist: null,
+      problems: [
+        `the iOS project has ${String(Math.max(targets, plists.length))} native targets (${plists.join(', ')}): native-guard checks one`,
+      ],
+    };
+  }
+  return { infoPlist: plists[0] ?? null, problems: [] };
+}
+
 const APP = join(repoRoot, 'apps/mobile');
 const CACHE = join(repoRoot, 'node_modules/.cache/native-guard');
 // What prebuild reads; inside node_modules/.cache the copy still resolves the workspace's hoisted packages.
@@ -231,23 +250,27 @@ export function checkRepo(): { problems: string[]; skipped: string[] } {
     const dir = prebuild(env, ios ? 'all' : 'android');
     problems.push(...androidProblems(env, nativeFiles(dir)));
     if (ios) {
-      const plists = walk('ios', dir).filter((path) => /^ios\/[^/]+\/Info\.plist$/.test(path));
-      const infoPlist = plists[0];
-      if (infoPlist === undefined) {
-        problems.push(`${env}: no ios/<app>/Info.plist was generated`);
+      // The project file names the app target and its Info.plist; a second target (an extension) must be
+      // added to this check before it ships (review rounds 1 and 2)
+      const projects = walk('ios', dir).filter((path) =>
+        /^ios\/[^/]+\.xcodeproj\/project\.pbxproj$/.test(path),
+      );
+      const project = projects[0];
+      if (project === undefined || projects.length > 1) {
+        problems.push(
+          `${env}: expected one ios/<app>.xcodeproj/project.pbxproj, found ${String(projects.length)}`,
+        );
         continue;
       }
-      // One app target today; a second (an extension) must be added to this check first (review round 1)
-      if (plists.length > 1) {
-        problems.push(
-          `${env}: more than one iOS target (${plists.join(', ')}): native-guard checks one`,
-        );
-      }
-      const privacy = join(dir, infoPlist.replace(/Info\.plist$/, 'PrivacyInfo.xcprivacy'));
+      const target = iosTarget(readFileSync(join(dir, project), 'utf8'));
+      problems.push(...target.problems.map((problem) => `${env}: ${problem}`));
+      if (target.infoPlist === null) continue;
+      const infoPlist = join(dir, 'ios', target.infoPlist);
+      const privacy = infoPlist.replace(/Info\.plist$/, 'PrivacyInfo.xcprivacy');
       problems.push(
         ...iosProblems(
           env,
-          readFileSync(join(dir, infoPlist), 'utf8'),
+          readFileSync(infoPlist, 'utf8'),
           existsSync(privacy) ? readFileSync(privacy, 'utf8') : null,
         ),
       );

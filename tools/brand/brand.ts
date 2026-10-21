@@ -96,10 +96,10 @@ export function readLetters(svg: string): Letters {
   // This reader keeps self-closing paths and sets their fill; refuse what it would silently misread
   if (/<path\b[^>]*[^/]>/.test(svg))
     throw new Error('the letters SVG has a <path> that is not self-closing');
-  if (/<g\b|\btransform=/.test(svg)) {
+  if (/<g\b|\btransform\s*=/.test(svg)) {
     throw new Error('the letters SVG has a group or a transform, which this reader does not apply');
   }
-  if (/\sstyle=/.test(svg))
+  if (/\sstyle\s*=/.test(svg))
     throw new Error('the letters SVG has a style attribute, which would override the ink');
   return { viewBox: viewBox as Letters['viewBox'], paths };
 }
