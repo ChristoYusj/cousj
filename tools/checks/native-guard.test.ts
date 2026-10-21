@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { introspect } from './cleartext-guard.ts';
-import { androidProblems, checkRepo, iosProblems } from './native-guard.ts';
+import { androidProblems, checkRepo, iosProblems, nativeFiles } from './native-guard.ts';
 
 const manifest = (application: string, permissions: string[] = ['INTERNET']) => ({
   path: 'android/app/src/main/AndroidManifest.xml',
@@ -118,10 +121,66 @@ describe('androidProblems: the generated Android files of a release profile (Cod
     ).toEqual(['staging: android/app/src/main/AndroidManifest.xml is not well-formed XML']);
   });
 
+  it('reads uses-permission-sdk-m and the qualified res/xml folders, and refuses an unknown source set (review round 1)', () => {
+    const main = manifest('android:usesCleartextTraffic="false"');
+    const files = [
+      {
+        ...main,
+        text: main.text.replace(
+          '<application',
+          '<uses-permission-sdk-m android:name="android.permission.CAMERA"/>\n  <application',
+        ),
+      },
+      {
+        path: 'android/app/src/main/res/xml-v24/nsc.xml',
+        text: '<network-security-config><base-config cleartextTrafficPermitted="true"/></network-security-config>',
+      },
+      { path: 'android/app/src/staging/AndroidManifest.xml', text: '<manifest/>' },
+      {
+        path: 'android/app/src/debugOptimized/AndroidManifest.xml',
+        text: '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:usesCleartextTraffic="true"/></manifest>',
+      },
+    ];
+    expect(androidProblems('production', files)).toEqual([
+      'production: android/app/src/main/AndroidManifest.xml asks for android.permission.CAMERA, which 08 §16.2 does not list',
+      'production: android/app/src/main/res/xml-v24/nsc.xml permits cleartext',
+      'production: android/app/src/staging/AndroidManifest.xml is in a source set native-guard does not know (main and release ship; debug and debugOptimized serve development builds)',
+    ]);
+  });
+
   it('refuses a profile with no main manifest at all (fail closed)', () => {
     expect(androidProblems('staging', [])).toEqual([
       'staging: no android/app/src/main/AndroidManifest.xml was generated',
     ]);
+  });
+});
+
+describe('nativeFiles: what checkRepo hands to androidProblems (review round 1)', () => {
+  it('takes every manifest and every res/xml file of every source set, and nothing else', () => {
+    const root = mkdtempSync(join(tmpdir(), 'native-'));
+    try {
+      const files = [
+        'android/app/src/main/AndroidManifest.xml',
+        'android/app/src/release/AndroidManifest.xml',
+        'android/app/src/debug/AndroidManifest.xml',
+        'android/app/src/staging/AndroidManifest.xml',
+        'android/app/src/main/res/xml/a.xml',
+        'android/app/src/main/res/xml-v24/b.xml',
+        'android/app/src/main/res/values/strings.xml',
+        'android/app/build.gradle',
+      ];
+      for (const file of files) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), '<x/>');
+      }
+      expect(
+        nativeFiles(root)
+          .map((file) => file.path)
+          .sort(),
+      ).toEqual(files.slice(0, 6).sort());
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
@@ -154,6 +213,41 @@ describe('iosProblems: the generated Info.plist and privacy manifest', () => {
     ).toEqual([
       'production: Info.plist NSAppTransportSecurity.NSAllowsArbitraryLoads allows cleartext HTTP',
       'production: Info.plist NSAppTransportSecurity.NSExceptionDomains allows cleartext HTTP',
+    ]);
+  });
+
+  it('refuses each App Transport Security loosening key on its own (review round 1)', () => {
+    for (const key of [
+      'NSAllowsArbitraryLoads',
+      'NSAllowsArbitraryLoadsForMedia',
+      'NSAllowsArbitraryLoadsInWebContent',
+      'NSAllowsLocalNetworking',
+    ]) {
+      expect(
+        iosProblems(
+          'staging',
+          plist(`<key>NSAppTransportSecurity</key><dict><key>${key}</key><true/></dict>`),
+          privacy,
+        ),
+      ).toEqual([`staging: Info.plist NSAppTransportSecurity.${key} allows cleartext HTTP`]);
+    }
+  });
+
+  it('refuses tracking in any form: the tracking prompt, a tracking domain, a data type not marked as not tracking (review round 1)', () => {
+    const tracked = privacy.replace(
+      '<key>NSPrivacyAccessedAPITypes</key>',
+      '<key>NSPrivacyTrackingDomains</key><array><string>ads.example.test</string></array><key>NSPrivacyCollectedDataTypes</key><array><dict><key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypePreciseLocation</string><key>NSPrivacyCollectedDataTypeTracking</key><true/></dict><dict><key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeName</string><key>NSPrivacyCollectedDataTypeTracking</key><false/></dict></array><key>NSPrivacyAccessedAPITypes</key>',
+    );
+    expect(
+      iosProblems(
+        'staging',
+        plist('<key>NSUserTrackingUsageDescription</key><string>Ads</string>'),
+        tracked,
+      ),
+    ).toEqual([
+      'staging: Info.plist asks for App Tracking Transparency (NSUserTrackingUsageDescription)',
+      'staging: PrivacyInfo.xcprivacy lists tracking domains',
+      'staging: PrivacyInfo.xcprivacy does not mark NSPrivacyCollectedDataTypePreciseLocation as not used for tracking',
     ]);
   });
 

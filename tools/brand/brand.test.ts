@@ -284,6 +284,30 @@ describe('checkBrand: the committed PNGs are the generator output, never edited 
     expect(checkBrand()).toEqual([]);
   }, 120_000);
 
+  it('refuses a committed PNG that carries chunks the generator never writes, such as text metadata (review round 1)', () => {
+    const copy = mkdtempSync(join(tmpdir(), 'brand-'));
+    try {
+      cpSync(join(repoRoot, BRAND_DIR), copy, { recursive: true });
+      const path = join(copy, 'splash-usj.png');
+      const png = readFileSync(path);
+      const text = Buffer.from('Author\0someone');
+      const chunk = Buffer.alloc(12 + text.length);
+      chunk.writeUInt32BE(text.length, 0);
+      chunk.write('tEXt', 4, 'ascii');
+      text.copy(chunk, 8);
+      // before IEND, the last 12 bytes
+      writeFileSync(
+        path,
+        Buffer.concat([png.subarray(0, png.length - 12), chunk, png.subarray(png.length - 12)]),
+      );
+      expect(checkBrand(copy)).toEqual([
+        'splash-usj.png carries chunks the generator never writes (tEXt): run pnpm brand:build',
+      ]);
+    } finally {
+      rmSync(copy, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   it('names a missing file and a changed one', () => {
     const copy = mkdtempSync(join(tmpdir(), 'brand-'));
     try {
