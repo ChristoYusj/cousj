@@ -26,22 +26,50 @@ updates:
         update-types: ['minor', 'patch']
     ignore:
       # Expo SDK 57 through the submission (design 09 §2.3): the app keeps Expo 57's own versions
-      # (node_modules/expo/bundledNativeModules.json), so a package Expo pins to a minor gets patches only.
-      # Dependabot #39 to #42 (closed, Wed 21 Oct 2026) each left that set and broke the app tests.
+      # (node_modules/expo/bundledNativeModules.json). Dependabot #39 to #42 left that set and broke the app
+      # tests; #45 bumped Expo's packages patch by patch, out of step with each other (expo install --check
+      # listed six mismatches). So expo and every package Expo pins move only together, with
+      # `node tools/expo.ts development install --fix` at the monthly advisory review (ADR 0005). These rules
+      # name update-types only, so Dependabot's security updates still come.
       - dependency-name: 'expo'
-        update-types: ['version-update:semver-major']
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
       - dependency-name: 'expo-*'
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
       - dependency-name: '@expo/*'
         update-types: ['version-update:semver-major']
       # jest-expo's major is the SDK (58 needs React Native 0.88 and Jest 30); 'expo-*' does not match it.
       - dependency-name: 'jest-expo'
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
       # Expo 57 pins React 19.2.3; its types and test-renderer 1.3 (which needs React 19.3) follow it.
       - dependency-name: 'react'
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
       - dependency-name: 'react-dom'
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
       - dependency-name: '@types/react'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
       - dependency-name: 'test-renderer'
@@ -49,13 +77,28 @@ updates:
       # React Native is 0.x, where 0.86 to 0.87 counts as a minor update, so both levels are ignored;
       # react-native 0.86.3 peers on @react-native/jest-preset 0.86.3 exactly.
       - dependency-name: 'react-native'
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
       - dependency-name: '@react-native/*'
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
-      # The native modules stay at Expo 57's versions (gesture-handler ~2.32, reanimated 4.5, worklets 0.10,
-      # screens ~4.26, safe-area-context ~5.7); a patch still comes and is checked against that file.
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
+      # The native modules stay at Expo 57's versions (gesture-handler ~2.32, reanimated 4.5.1, worklets
+      # 0.10.1, screens ~4.26, safe-area-context ~5.7).
       - dependency-name: 'react-native-*'
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
       # jest-expo 57 is built on Jest 29 (babel-jest and jest-environment-jsdom 29); Jest 30 waits for the
       # SDK upgrade.
       - dependency-name: 'jest'

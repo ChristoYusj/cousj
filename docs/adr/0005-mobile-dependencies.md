@@ -72,5 +72,9 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
 
 - No copyleft package ships; `pnpm licences` passes (494 packages shipped in the app).
 - Every 30 days at most, each accepted advisory comes back: fixed by then, or renewed with a fresh reason.
+- Expo's packages move together: at that same monthly review, `node tools/expo.ts development install
+--fix` takes Expo 57's latest patches as one set (after the 7-day release age). Dependabot ignores every
+  version update of `expo` and the packages Expo pins (Wed 21 Oct 2026, after #45 bumped them out of step);
+  its security updates still come, since the rules name update types only.
 - The SDK 58 upgrade removes the decode-uri-component override and patch, and may let node-forge go when
   forge 1.4.1 ships.
