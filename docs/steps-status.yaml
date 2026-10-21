@@ -78,7 +78,8 @@ steps:
     status: done
     pr: 37
   B04c:
-    status: in-progress
+    status: done
+    pr: 47
   B04d:
     notes: 'needs the student: the Android SDK licences, about 10 GB of free disk, the borrowed phone (S0-159)'
   AT-1:
