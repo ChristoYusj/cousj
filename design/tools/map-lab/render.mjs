@@ -21,13 +21,17 @@
 //   images made, one per distinct text); cluster is the settled campus behaviour (S0-47).
 //   Round 2 review (same day): the attribution line is Roboto 400 too; chip ids carry the scale suffix "@1x<dpr>", the
 //   campus chip id its text and the cluster chip id the member mask (07 §6.4); the campus and cluster chips are drawn
-//   before the campus source is added (supercluster, served as /supercluster.min.js), and each job's info reports
+//   before the campus source is added (the Supercluster of @maplibre/geojson-vt, served as /geojson-vt.js), and each job's info reports
 //   predraw and lateImages (images the fallback had to draw; expected none); 'drafts' now also renders the four draft
 //   PNGs the boards use that had no job here (map2-half, map3-block, home-a-full-v2, home-c-card-144: their
 //   parameters are the --job commands that made them on 2 Oct 2026, 09:12-09:16).
 //   Labels pass everywhere, Fri 2 Oct 2026 (S0-45, 07 OQ-UI-22 settled): variant D's POI, transit and street names are
 //   one step darker, the tokens v1.6 values (#61656D, #52677E, #525761; the water names stay #3D5975), in every s2 and
 //   drafts render.
+//   MapLibre 6.4.1, Wed 21 Oct 2026 (GHSA-jrc7-96c5-q579, Dependabot #13): GL JS is an ES module (page.html imports
+//   /lib/maplibre-gl.mjs, served as text/javascript), the clusters come from @maplibre/geojson-vt, the missing-image
+//   fallback is a resolver, and zoomLevelsToOverscale stays off (6.0 turned it on, which changes street and POI labels at
+//   zoom 15 and above). Every job renders as with 4.7.1.
 // Base styles are cached in styles/<base>.base.json (fetched from tiles.openfreemap.org if missing).
 // Overrides live in styles/variants.mjs. Route + pins live in route.geojson (see prep-route.mjs).
 // Marker glyphs are Material Design Icons paths from @mdi/js, drawn on canvas in page.html.
@@ -147,7 +151,7 @@ async function baseStyle(name) {
 }
 
 function startServer() {
-  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.geojson': 'application/json' };
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.geojson': 'application/json' };
   const server = http.createServer(async (req, res) => {
     try {
       const u = new URL(req.url, 'http://x');
@@ -163,12 +167,12 @@ function startServer() {
         res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ name: v.name, base: v.base, overlay: v.overlay }));
       }
       if (u.pathname === '/glyphs.json') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(GLYPHS)); }
-      if (u.pathname === '/supercluster.min.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'node_modules/supercluster/dist/supercluster.min.js'))); }
+      if (u.pathname === '/geojson-vt.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'node_modules/@maplibre/geojson-vt/dist/geojson-vt.js'))); }
       if (u.pathname === '/campuses.json') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(fs.readFileSync(CAMPUSES_FILE)); }
       let file = u.pathname === '/' ? '/page.html' : u.pathname;
       if (file.startsWith('/lib/')) file = '/node_modules/maplibre-gl/dist/' + file.slice(5);
       const fp = path.join(ROOT, file);
-      if (!fp.startsWith(ROOT) || !fs.existsSync(fp)) { res.writeHead(404); return res.end('not found'); }
+      if (!fp.startsWith(ROOT) || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) { res.writeHead(404); return res.end('not found'); }
       res.writeHead(200, { 'content-type': types[path.extname(fp)] || 'application/octet-stream' });
       fs.createReadStream(fp).pipe(res);
     } catch (e) { res.writeHead(500); res.end(String(e.stack || e)); }
