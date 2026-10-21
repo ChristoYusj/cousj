@@ -44,10 +44,13 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
 
 **Install rules, in `pnpm-workspace.yaml`:**
 
-1. `trustPolicyExclude: expo, expo-*, @expo/*, babel-preset-expo, semver@6.3.1`. Expo publishes its SDK 58
-   line with npm trusted publishing and its SDK 57 patches by hand, by the same team, so `no-downgrade`
-   froze us on old SDK 57 patches. With these five entries pnpm resolves exactly what it resolves with no
-   trust check at all (tested), so nothing else is let through; every other package keeps the check.
+1. `trustPolicyExclude: expo, expo-*, @expo/*, babel-preset-expo, jest-expo, semver@6.3.1`. Expo publishes its
+   SDK 58 line with npm trusted publishing and its SDK 57 patches by hand, by the same team, so `no-downgrade`
+   froze us on old SDK 57 patches. With these entries pnpm resolves exactly what it resolves with no trust
+   check at all (tested), so nothing else is let through; every other package keeps the check. `jest-expo`
+   joined on Wed 21 Oct 2026: without it pnpm refuses its SDK 57 patch 57.0.6 (`ERR_PNPM_TRUST_DOWNGRADE`,
+   tested), and `expo-*` does not match its name. Dependabot ignores the updates that leave Expo 57's pinned
+   set (`.github/dependabot.yml`; a test in `tools/ci/gate-wiring.test.ts` keeps the two in step).
 2. Known advisories are fixed where a fix exists, and accepted with an expiry where none does (08 §18.4):
    - `uuid` (GHSA-w5hq-g745-h8pq): `xcode>uuid: 11.1.1`; xcode calls only `uuid.v4()` without a buffer.
    - `decode-uri-component` (GHSA-vcc3-ghjq-m6fr, in the app's bundle through expo-router's query-string):
