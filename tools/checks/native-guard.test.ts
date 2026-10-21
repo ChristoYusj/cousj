@@ -75,6 +75,49 @@ describe('androidProblems: the generated Android files of a release profile (Cod
     ).toEqual([]);
   });
 
+  it('reads the XML, not its spelling: spaces around "=", single quotes, another prefix, ">" in a value (Codex B04c round 1)', () => {
+    const files = [
+      {
+        path: 'android/app/src/main/AndroidManifest.xml',
+        text: `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application android:label="a>b" android:usesCleartextTraffic="false"
+    android:networkSecurityConfig = "@xml/policy"/>
+</manifest>`,
+      },
+      {
+        path: 'android/app/src/main/res/xml/policy.xml',
+        text: "<network-security-config><base-config cleartextTrafficPermitted = 'true'/></network-security-config>",
+      },
+      {
+        path: 'android/app/src/release/AndroidManifest.xml',
+        text: "<manifest xmlns:a='http://schemas.android.com/apk/res/android'><uses-permission a:name='android.permission.CAMERA'/><application a:usesCleartextTraffic='true'/></manifest>",
+      },
+    ];
+    expect(androidProblems('staging', files)).toEqual([
+      'staging: android/app/src/main/AndroidManifest.xml names a network security config',
+      'staging: android/app/src/main/res/xml/policy.xml permits cleartext',
+      'staging: android/app/src/release/AndroidManifest.xml does not set android:usesCleartextTraffic="false"',
+      'staging: android/app/src/release/AndroidManifest.xml asks for android.permission.CAMERA, which 08 §16.2 does not list',
+    ]);
+  });
+
+  it('ignores a commented-out element and refuses a file that is not well-formed XML (fail closed)', () => {
+    const ok = manifest('android:usesCleartextTraffic="false"');
+    const commented = {
+      ...ok,
+      text: ok.text.replace(
+        '<application',
+        '<!-- <application android:usesCleartextTraffic="true"/> -->\n  <application',
+      ),
+    };
+    expect(androidProblems('staging', [commented])).toEqual([]);
+    expect(
+      androidProblems('staging', [
+        { path: 'android/app/src/main/AndroidManifest.xml', text: '<manifest><application' },
+      ]),
+    ).toEqual(['staging: android/app/src/main/AndroidManifest.xml is not well-formed XML']);
+  });
+
   it('refuses a profile with no main manifest at all (fail closed)', () => {
     expect(androidProblems('staging', [])).toEqual([
       'staging: no android/app/src/main/AndroidManifest.xml was generated',
