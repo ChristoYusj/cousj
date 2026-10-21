@@ -1872,6 +1872,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 
 *Amended Sun 18 Oct 2026 (S0-158, B04c, ADR 0006):* `ios.config.usesNonExemptEncryption: false` and `ios.privacyManifests` (the union of the linked packages' Required Reason APIs: FileTimestamp C617.1, 0A2A.1, 3B52.1; UserDefaults CA92.1; SystemBootTime 35F9.1; DiskSpace E174.1, 85F4.1; no tracking; `NSPrivacyCollectedDataTypes` grows with each feature that collects data) are in `app.config.ts`; `tools/checks/native-guard.ts` reads the generated manifest on Linux CI.
 
+*Amended Wed 21 Oct 2026 (S0-159, B04c):* `icon`, `ios.icon` (light, dark, tinted), `android.adaptiveIcon` (foreground, monochrome, background `#FFFFFF`, or `#E3E1EC` in development) and the `expo-splash-screen` plugin take the PNGs that `pnpm brand:build` makes (07 §7.2, §7.3); staging and e2e use the TEST icons.
+
 Build-time configuration (`lib/env.ts`, zod-validated, all public): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_GLITCHTIP_DSN`. Everything else the app needs before sign-in comes from `get_public_config()` at runtime (`auth.provider`, `app.min_version`, `app.maintenance`, `app.environment_label`, `map.*`, `support.contact_email`; 01 §6.1 C4, AR-5), and the providers a build accepts are compiled from `APP_ENV` (a `production` build refuses `keycloak`, 01 §8.5). A bundled copy of **map style D** (calmed OpenFreeMap Liberty, S0-21; built from `ui-design/design/tools/map-lab/styles/variants.mjs` variant D) is the map fallback; the earlier `cousj-light` (Positron) style is retired (07 §6 is being rewritten). The Expo project id for push tokens comes from the free Expo account on the student's USJ address (accounts inventory).
 
 ### 18.3 `eas.json` (shape)

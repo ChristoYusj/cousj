@@ -51,6 +51,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   else) and `cleartext-guard`; Jest and React Native Testing Library; the app's type-checked and React hooks
   lint rules; the Android bundle check in CI; ADR 0005. Two advisories fixed (`uuid`, `decode-uri-component`),
   three with no fix accepted until 2026-11-17.
+- B04c: `native-guard` (it runs `expo prebuild` for staging and production and checks the generated
+  release manifests, network security files, `Info.plist` and privacy manifest); the iOS privacy manifest
+  and the export-compliance answer (ADR 0006); the U3 app icon in every form and build look, and the
+  splash with USJ's French colour logo, generated from SVG redraws by `pnpm brand:build` with a drift test.
 
 ### Changed
 

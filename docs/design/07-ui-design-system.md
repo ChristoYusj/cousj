@@ -1070,6 +1070,7 @@ Our overlay colours on style D (variant D's `overlay`, equal to the `color.map.*
 
 ### 7.2 Icon specification
 *Amended Sat 17 Oct 2026 (S0-147):* the builds use **U3** from B04, redrawn as SVG from USJ's public logo image (§2, S0-147 (4)); R2 is retired to `brand/retired/`. The sizes and variants below apply to U3.
+*Done Wed 21 Oct 2026 (B04c, S0-159):* `tools/brand/brand.ts` composes U3 from `apps/mobile/assets/brand/src/usj-letters.svg` (the letters redrawn as SVG) with logo-lab's car and road (`u3Tile`, k = 1) and writes `apps/mobile/assets/brand/icon/<production|test|development>/{ios-light,ios-dark,ios-tinted,android-foreground,android-monochrome}.png` (1024 px) with resvg (`pnpm brand:build`); `pnpm test` re-renders them and fails on any drift, so they are never edited by hand. The colours are the tokens' (`color.ref.usj.blue` and `.taupe`, `color.ref.neutral.100` and `.90`, `color.sys.light.onPrimaryContainer` for the dark tile, `color.ext.testMode`, `onTestMode` and `testModeBorder` for the ribbon), except U3's burgundy tail-light `#AB1D38`, which has no token. The TEST ribbon is a yellow band across the lower right, inside the 66 dp circle that every launcher shape shows (a test checks every pixel of the Android layers). The legacy Android icon is the top-level `icon` (the light iOS file), which Expo uses when `android.icon` is not set. Expo flattens the tinted iOS icon onto white (`@expo/prebuild-config` 57.0.x, `withIosIcons`), so the car's windows are drawn white in that form.
 
 | Asset | Spec | Source |
 |---|---|---|
@@ -1083,6 +1084,7 @@ Our overlay colours on style D (variant D's `overlay`, equal to the `color.map.*
 
 ### 7.3 Splash
 *Amended Sat 17 Oct 2026 (S0-147):* every build shows USJ's French colour logo from B04, redrawn as SVG and exported to the splash image Expo needs; the plain-white period and the transparent `splash-blank.png` are dropped.
+*Done Wed 21 Oct 2026 (B04c, S0-159):* `app.config.ts` uses the second form below with `./assets/brand/splash-usj.png`, exported 1024 px wide on a transparent background from `apps/mobile/assets/brand/src/usj-logo-fr-colour.svg` by `tools/brand/brand.ts`; `expo-splash-screen` 57.0.10.
 
 > **Rewritten Thu 8 Oct 2026 (S0-57).** The splash (M01) is USJ's full French colour logo alone, unaltered, centred on white: no CoUSJ wordmark, no car, no taupe road (§2.2). Until USJ sends its logo files (B-3) the build's splash is plain white with nothing on it. Until this date the config here was the R2 fallback splash: `"backgroundColor": "#232C69"`, `"image": "./assets/brand/splash-mark.png"`, `"imageWidth": 200`.
 
