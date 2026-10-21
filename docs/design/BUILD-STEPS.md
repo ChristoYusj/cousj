@@ -229,6 +229,7 @@ Every card has: **Phase** and **depends on** (the step whose output it needs; th
 - **Amended Sun 11 Oct 2026 (S0-76; 07 §3.2.3, §5.1):** tokens v1.10: `ext.link` is navy `#232C69`; the `text` button and every link use it (the wrapper's textColor override now equals `primary`); the contrast check covers 97 pairs.
 - **Added Fri 16 Oct 2026 (S0-144, research 13):** vendor `expo-animation` from expo/skills at the same pinned commit as B04 (with its own MIT `LICENSE` file); it serves the primitives' press feedback and reduced motion here, the sheet at B27, the car marker at B38a and B102. A few Vercel React Native rules are read once (no `&&` leaks in JSX, text inside `Text`, animate transform and opacity only); nothing from that pack is installed.
 - **Amended Sat 17 Oct 2026 (S0-145, two tracks):** **depends also on the signed UD-READY** (07 §12.6, recorded in `docs/decisions-log.md`); B05 does not start before it.
+- **Amended Wed 21 Oct 2026 (S0-161):** the gallery's 320 dp, font scale 2.0 and long-text screenshots stand for the states the boards do not draw; from here on, each screen's step checks its own screen the same way and applies `docs/design/a11y-checklist.md`'s changes for it (X1–X21).
 
 #### B06 · iOS simulator build lane
 - **Phase** 1 · **Depends on** B05 · **Refs** 01 AR-9, §16, ARCH-11 (build); 09 §5.5; 08 P1.8

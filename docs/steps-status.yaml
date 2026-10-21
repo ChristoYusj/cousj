@@ -38,7 +38,7 @@ split:
 steps:
   B00:
     status: in-progress
-    notes: 'technical design, the 13 UI sections and the handover (S0-160) done; UD-READY open: the 320 dp and 200 % frames, the hallway test, the accessibility board changes; signed before B05 (S0-145)'
+    notes: 'technical design, the 13 UI sections and the handover (S0-160) done; UD-READY waits for the hallway test (S0-161); signed before B05 (S0-145)'
   B01:
     status: done
   B01a:

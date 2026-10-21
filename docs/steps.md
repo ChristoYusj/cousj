@@ -8,7 +8,7 @@ when their trigger fires.
 
 | ID | Title | Phase | Status | PR | Gate | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| B00 | Design complete (Step 0) | 0 | in-progress | | UD-READY | technical design, the 13 UI sections and the handover (S0-160) done; UD-READY open: the 320 dp and 200 % frames, the hallway test, the accessibility board changes; signed before B05 (S0-145) |
+| B00 | Design complete (Step 0) | 0 | in-progress | | UD-READY | technical design, the 13 UI sections and the handover (S0-160) done; UD-READY waits for the hallway test (S0-161); signed before B05 (S0-145) |
 | B01 | Repository bootstrap | 1 | done | | | split into B01a and B01b (09 §1.3) |
 | B01a | Repository bootstrap: the rails | 1 | done | #2 | | |
 | B01b | Repository bootstrap: the docs | 1 | done | #4 | | |
