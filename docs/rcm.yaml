@@ -12,21 +12,21 @@ rows:
   - id: C-01
     source: brief
     text: "« …destinée à l'ensemble de la communauté de l'USJ : étudiants, … » — the audience includes students"
-    status: planned
+    status: in-progress
     steps: [B07, B09, B103] # B07 student personas; B09 eligibility hooks; B103 a student tester
-    evidence: []
+    evidence: [packages/test-fixtures/personas.json]
   - id: C-02
     source: brief
     text: '« … enseignants … » — the audience includes teachers'
-    status: planned
+    status: in-progress
     steps: [B07, B09, B103] # B07 teacher personas; B09 eligibility hooks; B103 a teacher-like tester
-    evidence: []
+    evidence: [packages/test-fixtures/personas.json]
   - id: C-03
     source: brief
     text: '« … et membres du personnel des services généraux (PSG) » — the audience includes general-services staff (PSG)'
-    status: planned
+    status: in-progress
     steps: [B07, B09, B53, B103] # B07 PSG personas; B09 eligibility hooks; B53, B103 PSG-like testers
-    evidence: []
+    evidence: [packages/test-fixtures/personas.json]
 
   # Research 01 §1.2: deliverable level (L-01..L-03)
   - id: L-01
@@ -58,9 +58,9 @@ rows:
   - id: F-01
     source: brief
     text: "« l'authentification des utilisateurs via leur compte institutionnel » — users sign in with their institutional USJ account"
-    status: planned
+    status: in-progress
     steps: [B07, B08, B09, AT-1] # index §8 F1
-    evidence: []
+    evidence: [infra/keycloak/realm-usj-dev.json, tools/keycloak/claims.int.test.ts]
   - id: F-02
     source: brief
     text: '« la publication, … de trajets » — a driver publishes (offers) a trip'
@@ -638,10 +638,10 @@ rows:
   - id: ADD-AUTH
     source: addendum
     text: "The final version uses USJ's Microsoft sign-in; local or free Entra sign-in is allowed for design and pre-selection"
-    status: planned
+    status: in-progress
     steps: [B07, B08, B09, B19, AT-1, B108]
     # At G-SUBMIT: the AT-1 clip; the DG 05 switch; the STI registration checklist (01 §8.4.1).
-    evidence: []
+    evidence: [infra/keycloak/realm-usj-dev.json, tools/keycloak/claims.int.test.ts]
   - id: ADD-TECH
     source: addendum
     text: 'Open source strongly encouraged; PostgreSQL recommended'

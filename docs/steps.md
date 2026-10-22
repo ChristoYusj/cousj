@@ -27,7 +27,7 @@ when their trigger fires.
 | B04d | Devices | 1 | planned | | | needs the student: the Android SDK licences, about 10 GB of free disk, the borrowed phone (S0-159) |
 | B05 | UI foundations: tokens, theme and primitives | 1 | planned | | | |
 | B06 | iOS simulator build lane | 1 | planned | | | |
-| B07 | Keycloak realm `usj-dev` | 1 | planned | | | |
+| B07 | Keycloak realm `usj-dev` | 1 | done | #53 | | |
 | B08 | Sign-in on Android | 1 | planned | | | |
 | B09 | Auth hooks, identity links and roles | 1 | planned | | | |
 | B10 | Persona matrix harness | 1 | planned | | | |

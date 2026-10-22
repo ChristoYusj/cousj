@@ -120,3 +120,15 @@ B03a adds the local backend stack and the `db` job (01 §5.2; 09 §5.2; S0-153).
 | `supabase/postgres` (the CLI's database image) | 17.11.0.002, by digest in `infra/compose/images.lock`                                                                        | Postgres 17 with PostGIS and pgTAP, locally and in CI   | PostgreSQL licence and the extensions' own (01 §3)                                  | $0   |
 | `busybox` (image)                              | 1.37.0, by digest in `images.lock`                                                                                           | the sidecar placeholders until B07 and B15              | GPL-2.0, used unmodified in local development only, never shipped (09 A3)           | $0   |
 | splinter (SQL)                                 | commit `fccca4b`, SHA-256 in `tools/checks/advisors.ts`                                                                      | `pnpm db:advisors`                                      | none stated: fetched at run time, never copied (`security/licence-exceptions.yaml`) | $0   |
+
+## Amended Thu 22 Oct 2026 (B07)
+
+B07 adds the Keycloak realm `usj-dev` (01 §8.2) and its claim test. The claims contract is a JSON Schema
+(`packages/test-fixtures/claims.schema.json`, as the B07 card names it), so the tests need a JSON Schema
+validator; Ajv is the standard one, and it brings three small dependencies of its own (`fast-uri`,
+`json-schema-traverse`, `require-from-string`; `fast-deep-equal` was already in the lockfile).
+
+| Tool or image                        | Version (pinned)                                                                                                       | Used for                                                                  | Licence                                          | Cost |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------ | ---- |
+| `ajv` (a dev dependency of `tools/`) | 8.20.0, exact (published April 2026)                                                                                   | validating the identity claims against `claims.schema.json` (B07)         | MIT (`fast-uri` BSD-3-Clause; the other two MIT) | $0   |
+| `quay.io/keycloak/keycloak` (image)  | 26.8.1, by digest in `images.lock`: the newest patch at least 7 days old (the design named 26.7.4; decisions log, B07) | the fictitious identity provider, locally and in the CI `idp` job (01 §3) | Apache-2.0 (01 §3.1)                             | $0   |

@@ -1,0 +1,11 @@
+{
+  "name": "@cousj/test-fixtures",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fictitious fixtures shared by the Keycloak realm, the seed and the tests: the personas and the identity claims contract (design 02 §12.1, §14.2; 08 §5.2).",
+  "license": "Apache-2.0",
+  "files": [
+    "personas.json",
+    "claims.schema.json"
+  ]
+}

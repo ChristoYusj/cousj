@@ -5,7 +5,7 @@
 # osv-scanner and pnpm audit to `static`; B02c added the licence check to `static` and the coverage
 # floor to `unit` (`pnpm test` runs with --coverage); B03a made `db` the real database job; B04a added the
 # i18n check to `static`; B04b added cleartext-guard to `static`, and the app's Jest tests and Android bundle
-# to `unit`.
+# to `unit`; B07 added the `idp` job (the Keycloak realm and its claim test).
 name: pr-checks
 
 on:
@@ -176,9 +176,35 @@ jobs:
       - name: splinter (design 09 §4.14)
         run: pnpm db:advisors
 
+  # The identity provider job (design 01 §8.2; B07): Keycloak with the realm `usj-dev`, from the dev compose
+  # file alone (its network is the one `supabase start` would create), then the claim test that signs every
+  # persona in through `cousj-supabase`.
+  idp:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-pnpm
+
+      - name: Keycloak, realm usj-dev (infra/compose/docker-compose.dev.yml)
+        run: |
+          docker network create supabase_network_cousj
+          docker compose -f infra/compose/docker-compose.dev.yml up -d --wait keycloak
+
+      - name: Claim test (pnpm idp:test)
+        run: pnpm idp:test
+
+      - name: Keycloak log
+        if: failure()
+        run: docker compose -f infra/compose/docker-compose.dev.yml logs keycloak
+
   ci-ok:
     if: always()
-    needs: [static, unit, db]
+    needs: [static, unit, db, idp]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

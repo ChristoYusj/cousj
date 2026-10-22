@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CoUSJ identity claims (design 08 §5.2; 01 §8.2)",
+  "description": "The shape of the identity claims as the provider sends them: Keycloak's userinfo (the five flat mappers) and Entra's ID token. GoTrue then keeps sub, name, email and email_verified at the top of auth.identities.identity_data and copies the rest into identity_data.custom_claims, so a custom_claims object alone lacks sub and email. It checks types and presence only: values the hooks refuse (another tenant, a guest, another e-mail domain, 08 §5.5 B3–B7) are well-shaped. Other claims Entra sends are allowed and ignored.",
+  "type": "object",
+  "required": ["sub", "email", "tid", "oid", "acct", "xms_edov"],
+  "properties": {
+    "sub": { "type": "string", "minLength": 1 },
+    "email": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+$" },
+    "email_verified": { "type": "boolean" },
+    "name": { "type": "string" },
+    "given_name": { "type": "string" },
+    "family_name": { "type": "string" },
+    "preferred_username": { "type": "string" },
+    "tid": { "$ref": "#/definitions/uuid" },
+    "oid": { "$ref": "#/definitions/uuid" },
+    "acct": { "type": "integer", "enum": [0, 1] },
+    "xms_edov": { "type": "boolean" },
+    "roles": {
+      "description": "Keycloak's realm roles, or Entra's app roles (01 §8.3) when STI configures them",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["student", "teacher", "psg", "Student", "Teacher", "PSG"] }
+    }
+  },
+  "definitions": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}
