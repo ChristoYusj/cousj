@@ -15,7 +15,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['**/*.ts'],
-      exclude: ['**/*.test.ts', 'vitest.config.ts'],
+      exclude: ['**/*.test.ts', 'vitest*.config.ts'],
       reporter: ['text-summary'],
       reportsDirectory: '../coverage/tools',
       thresholds: { lines: 90, branches: 90 },

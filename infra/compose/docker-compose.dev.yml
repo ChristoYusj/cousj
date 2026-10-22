@@ -7,9 +7,12 @@ name: cousj-dev
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.1@sha256:79c623a22abacf3fe6c00a5fb30f5b7843d717b234033b80995891c06116d244
-    # dev-file storage inside the container, so the realm is re-imported from git at each fresh start
-    # (01 §8.2). No bootstrap admin: the admin console has no account here (08 §5.1).
+    # dev-file storage, re-imported from git at each start (01 §8.2). No bootstrap admin: the admin
+    # console has no account here (08 §5.1).
     command: ['start-dev', '--import-realm']
+    # The dev-file database lives in memory, so every start (a restart, a reboot) re-imports the realm;
+    # the import skips a realm that already exists (B07 review).
+    tmpfs: ['/opt/keycloak/data/h2:uid=1000,gid=0,mode=0770']
     environment:
       # The single issuer host (01 §5.2.3). Set KC_HOSTNAME and GOTRUE_CALLBACK_URL to the PC's LAN name
       # (idp.<LAN>.sslip.io, api.<LAN>.sslip.io) when the phone signs in.

@@ -154,6 +154,22 @@ describe('the realm usj-dev, live (01 §8.2)', () => {
     expect(((await response.json()) as { error: string }).error).toBe('unauthorized_client');
   });
 
+  it('issues no token through the built-in admin-cli client (B07 review)', async () => {
+    const response = await fetch(`${OIDC}/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'password',
+        client_id: 'admin-cli',
+        username: 'karim.haddad',
+        password: PERSONA_PASSWORD,
+        scope: 'openid',
+      }),
+    });
+    expect(response.ok).toBe(false);
+    expect(await response.json()).not.toHaveProperty('access_token');
+  });
+
   it('has no admin account in the master realm (08 §5.1: no default admin credentials)', async () => {
     const master = ISSUER.replace(/\/realms\/usj-dev$/, '/realms/master');
     const response = await fetch(`${master}/protocol/openid-connect/token`, {

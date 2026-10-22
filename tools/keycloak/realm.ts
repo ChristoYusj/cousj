@@ -50,8 +50,8 @@ interface Mapper {
 
 interface Client {
   clientId: string;
-  attributes: Record<string, string>;
-  protocolMappers: Mapper[];
+  attributes?: Record<string, string>;
+  protocolMappers?: Mapper[];
   [setting: string]: unknown;
 }
 
@@ -225,6 +225,15 @@ export function buildRealm(file: PersonaFile): Realm {
         defaultClientScopes: ['basic', 'profile', 'email'],
         optionalClientScopes: [],
         protocolMappers: MAPPERS,
+      },
+      // Keycloak creates admin-cli in every realm, public and with the password grant on, so it would
+      // hand out persona tokens; nothing administers this realm through it (B07 review).
+      {
+        clientId: 'admin-cli',
+        enabled: false,
+        publicClient: true,
+        standardFlowEnabled: false,
+        directAccessGrantsEnabled: false,
       },
     ],
     users: file.personas.map(user),

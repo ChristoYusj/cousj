@@ -20,14 +20,17 @@ and in staging (design 01 §8.2; 08 §5.1). Every account in it is fictitious.
   `infra/compose/docker-compose.dev.yml` gives the local values, which are not secrets (01 §6.3); staging
   sets its own (B16).
 - **Hardening (08 §5.1):** no self-registration, no password reset, no admin account (no bootstrap admin is
-  set), the claim attributes editable by an admin only, and the login page titled "CoUSJ demo sign-in ·
+  set), Keycloak's built-in `admin-cli` client disabled (it would hand out persona tokens by password), the claim attributes editable by an admin only, and the login page titled "CoUSJ demo sign-in ·
   fictitious accounts only".
 
 ## Run and test
 
 - `pnpm dev:up` starts it on `http://idp.127.0.0.1.sslip.io:8080` with the realm imported (dev-file
-  storage, re-imported at each fresh start). For the phone, set `KC_HOSTNAME` and `GOTRUE_CALLBACK_URL` to
-  the PC's LAN name (`idp.<LAN>.sslip.io`, `api.<LAN>.sslip.io`; 01 §5.2.3).
+  storage in memory, re-imported at each start). After `pnpm realm:gen`, restart it:
+  `docker compose -f infra/compose/docker-compose.dev.yml restart keycloak`. For the phone, set
+  `KC_HOSTNAME` and `GOTRUE_CALLBACK_URL` to the PC's LAN name (`idp.<LAN>.sslip.io`,
+  `api.<LAN>.sslip.io`; 01 §5.2.3), and `KEYCLOAK_ISSUER_URL` to the same issuer
+  (`http://idp.<LAN>.sslip.io:8080/realms/usj-dev`), which `pnpm idp:test` reads.
   On the stack's Docker network the default host `idp.127.0.0.1.sslip.io` is an alias of Keycloak, so
   GoTrue's container reaches the same issuer URL as the browser.
 - `pnpm idp:test` signs every persona in through `cousj-supabase` (the authorisation-code flow, as GoTrue

@@ -198,7 +198,17 @@ describe('infra/keycloak/realm-usj-dev.json (01 §8.2; 08 §5.1 hardening)', () 
       bruteForceProtected: true,
     });
     expect(realm.displayName).toBe('CoUSJ demo sign-in · fictitious accounts only');
-    expect(realm.clients).toHaveLength(1);
+    // Changed with the student's approval (B07 review): Keycloak's built-in admin-cli client is
+    // declared, disabled, so it cannot hand out persona tokens by password; it was "1 client".
+    expect(realm.clients.map((c) => [c.clientId, c['enabled']])).toEqual([
+      ['cousj-supabase', true],
+      ['admin-cli', false],
+    ]);
+    expect(realm.clients[1]).toMatchObject({
+      publicClient: true,
+      standardFlowEnabled: false,
+      directAccessGrantsEnabled: false,
+    });
   });
 
   it('makes cousj-supabase a confidential, standard-flow client without PKCE (01 §8.2)', () => {
@@ -312,5 +322,11 @@ describe('infra/compose/docker-compose.dev.yml keycloak (01 §5.2.3, §8.2; 08 �
     );
     expect(compose).toContain('KC_HOSTNAME: ${KC_HOSTNAME:-http://idp.127.0.0.1.sslip.io:8080}');
     expect(compose).not.toMatch(/KC_BOOTSTRAP_ADMIN|KEYCLOAK_ADMIN/);
+  });
+
+  // dev-file storage in the container's writable layer outlives a restart, and the import skips a realm
+  // that exists, so a restart kept a stale realm (B07 review). In memory, every start re-imports.
+  it('keeps the dev-file database in memory, so every start re-imports the realm (01 §8.2)', () => {
+    expect(compose).toContain("tmpfs: ['/opt/keycloak/data/h2:uid=1000,gid=0,mode=0770']");
   });
 });

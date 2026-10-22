@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "CoUSJ identity claims (design 08 §5.2; 01 §8.2)",
-  "description": "The shape of the claims GoTrue copies into auth.identities.identity_data.custom_claims, the same for Keycloak's userinfo (the five flat mappers) and Entra's ID token. It checks types and presence only: values the hooks refuse (another tenant, a guest, another e-mail domain, 08 §5.5 B3–B7) are well-shaped. Other claims Entra sends are allowed and ignored.",
+  "description": "The shape of the identity claims as the provider sends them: Keycloak's userinfo (the five flat mappers) and Entra's ID token. GoTrue then keeps sub, name, email and email_verified at the top of auth.identities.identity_data and copies the rest into identity_data.custom_claims, so a custom_claims object alone lacks sub and email. It checks types and presence only: values the hooks refuse (another tenant, a guest, another e-mail domain, 08 §5.5 B3–B7) are well-shaped. Other claims Entra sends are allowed and ignored.",
   "type": "object",
   "required": ["sub", "email", "tid", "oid", "acct", "xms_edov"],
   "properties": {
