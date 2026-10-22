@@ -1,16 +1,39 @@
 # The local sidecar (design 01 §5.2.2): services next to the Supabase CLI stack, on its Docker network
-# `supabase_network_cousj`, so Edge Functions reach them by name. B03a ships placeholders that only stay
-# up; B07 replaces `keycloak` with the realm `usj-dev` and B15 replaces `osrm` with the routing engine.
+# `supabase_network_cousj`, so Edge Functions reach them by name. `keycloak` is the fictitious identity
+# provider, realm `usj-dev` (B07, 01 §8.2); `osrm` stays a placeholder until B15 brings the routing engine.
 # Images are pinned by digest and listed in images.lock. `pnpm dev:up` starts it after `supabase start`.
 name: cousj-dev
 
 services:
   keycloak:
-    image: busybox:1.38.0@sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
-    command: ['sleep', 'infinity']
+    image: quay.io/keycloak/keycloak:26.8.1@sha256:79c623a22abacf3fe6c00a5fb30f5b7843d717b234033b80995891c06116d244
+    # dev-file storage inside the container, so the realm is re-imported from git at each fresh start
+    # (01 §8.2). No bootstrap admin: the admin console has no account here (08 §5.1).
+    command: ['start-dev', '--import-realm']
+    environment:
+      # The single issuer host (01 §5.2.3). Set KC_HOSTNAME and GOTRUE_CALLBACK_URL to the PC's LAN name
+      # (idp.<LAN>.sslip.io, api.<LAN>.sslip.io) when the phone signs in.
+      KC_HOSTNAME: ${KC_HOSTNAME:-http://idp.127.0.0.1.sslip.io:8080}
+      KC_HEALTH_ENABLED: 'true'
+      JAVA_OPTS_KC_HEAP: -Xms256m -Xmx512m
+      # The realm's import placeholders. Local values, not secrets (01 §6.3); staging sets its own (B16).
+      KEYCLOAK_SECRET: cousj-local-dev
+      GOTRUE_CALLBACK_URL: ${GOTRUE_CALLBACK_URL:-http://api.127.0.0.1.sslip.io:54321/auth/v1/callback}
+      CONSOLE_LOGIN_URL: http://127.0.0.1:5173/login
+    volumes:
+      - ../keycloak/realm-usj-dev.json:/opt/keycloak/data/import/realm-usj-dev.json:ro
+    ports:
+      - '8080:8080'
     healthcheck:
-      test: ['CMD', 'true']
-      interval: 2s
+      test:
+        - CMD
+        - bash
+        - -c
+        - exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q UP <&3
+      interval: 5s
+      timeout: 5s
+      retries: 36
+      start_period: 20s
     networks: [supabase]
 
   osrm:

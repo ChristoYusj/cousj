@@ -1,0 +1,1600 @@
+{
+  "realm": "usj-dev",
+  "displayName": "CoUSJ demo sign-in · fictitious accounts only",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "rememberMe": false,
+  "verifyEmail": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "bruteForceProtected": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "student",
+        "description": "Student (02 profiles.badge; never shown to members)"
+      },
+      {
+        "name": "teacher",
+        "description": "Teacher (02 profiles.badge; never shown to members)"
+      },
+      {
+        "name": "psg",
+        "description": "PSG staff (02 profiles.badge; never shown to members)"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "cousj-supabase",
+      "name": "CoUSJ (Supabase Auth)",
+      "description": "GoTrue's built-in keycloak provider (design 01 §8.2)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KEYCLOAK_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "redirectUris": [
+        "${GOTRUE_CALLBACK_URL}"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "post.logout.redirect.uris": "${CONSOLE_LOGIN_URL}"
+      },
+      "fullScopeAllowed": true,
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "tid",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "tid",
+            "claim.name": "tid",
+            "jsonType.label": "String",
+            "multivalued": "false",
+            "userinfo.token.claim": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "false"
+          }
+        },
+        {
+          "name": "oid",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "oid",
+            "claim.name": "oid",
+            "jsonType.label": "String",
+            "multivalued": "false",
+            "userinfo.token.claim": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "false"
+          }
+        },
+        {
+          "name": "acct",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "acct",
+            "claim.name": "acct",
+            "jsonType.label": "int",
+            "multivalued": "false",
+            "userinfo.token.claim": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "false"
+          }
+        },
+        {
+          "name": "xms_edov",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "xms_edov",
+            "claim.name": "xms_edov",
+            "jsonType.label": "boolean",
+            "multivalued": "false",
+            "userinfo.token.claim": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "false"
+          }
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "userinfo.token.claim": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "5b000000-0000-4000-8000-000000000001",
+      "username": "karim.haddad",
+      "email": "karim.haddad@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Karim",
+      "lastName": "Haddad",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000001"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000002",
+      "username": "maya.khoury",
+      "email": "maya.khoury@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Maya",
+      "lastName": "Khoury",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000002"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000003",
+      "username": "jad.tannous",
+      "email": "jad.tannous@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Jad",
+      "lastName": "Tannous",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000003"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000004",
+      "username": "rana.nassar",
+      "email": "rana.nassar@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Rana",
+      "lastName": "Nassar",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000004"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000005",
+      "username": "nour.salameh",
+      "email": "nour.salameh@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Nour",
+      "lastName": "Salameh",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000005"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "psg"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000006",
+      "username": "elie.karam",
+      "email": "elie.karam@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Elie",
+      "lastName": "Karam",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000006"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000007",
+      "username": "ziad.hayek",
+      "email": "ziad.hayek@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Ziad",
+      "lastName": "Hayek",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000007"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000008",
+      "username": "tarek.daher",
+      "email": "tarek.daher@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Tarek",
+      "lastName": "Daher",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000008"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000009",
+      "username": "lea.azar",
+      "email": "lea.azar@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Léa",
+      "lastName": "Azar",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000009"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000010",
+      "username": "hadi.maalouf",
+      "email": "hadi.maalouf@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Hadi",
+      "lastName": "Maalouf",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000010"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "teacher"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000011",
+      "username": "yara.rizk",
+      "email": "yara.rizk@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Yara",
+      "lastName": "Rizk",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000011"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000012",
+      "username": "omar.zein",
+      "email": "omar.zein@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Omar",
+      "lastName": "Zein",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000012"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "psg"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000013",
+      "username": "lina.fares",
+      "email": "lina.fares@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Lina",
+      "lastName": "Fares",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000013"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "teacher"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000014",
+      "username": "joseph.chahine",
+      "email": "joseph.chahine@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Joseph",
+      "lastName": "Chahine",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000014"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "psg"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000015",
+      "username": "rita.hamdan",
+      "email": "rita.hamdan@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Rita",
+      "lastName": "Hamdan",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000015"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000016",
+      "username": "charbel.moussa",
+      "email": "charbel.moussa@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Charbel",
+      "lastName": "Moussa",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000016"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000017",
+      "username": "zeina.mansour",
+      "email": "zeina.mansour@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Zeina",
+      "lastName": "Mansour",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000017"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000018",
+      "username": "rami.kassab",
+      "email": "rami.kassab@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Rami",
+      "lastName": "Kassab",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000018"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000019",
+      "username": "lara.awad",
+      "email": "lara.awad@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Lara",
+      "lastName": "Awad",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000019"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000020",
+      "username": "marc.najjar",
+      "email": "marc.najjar@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Marc",
+      "lastName": "Najjar",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000020"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000021",
+      "username": "christelle.saliba",
+      "email": "christelle.saliba@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Christelle",
+      "lastName": "Saliba",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000021"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000022",
+      "username": "mira.haddad",
+      "email": "mira.haddad@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Mira",
+      "lastName": "Haddad",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000022"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000023",
+      "username": "ralph.nassar",
+      "email": "ralph.nassar@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Ralph",
+      "lastName": "Nassar",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000023"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000024",
+      "username": "hiba.zein",
+      "email": "hiba.zein@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Hiba",
+      "lastName": "Zein",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000024"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000025",
+      "username": "fadi.salameh",
+      "email": "fadi.salameh@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Fadi",
+      "lastName": "Salameh",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000025"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000026",
+      "username": "aya.karam",
+      "email": "aya.karam@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Aya",
+      "lastName": "Karam",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000026"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000027",
+      "username": "joelle.hayek",
+      "email": "joelle.hayek@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Joëlle",
+      "lastName": "Hayek",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000027"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000028",
+      "username": "ali.fares",
+      "email": "ali.fares@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Ali",
+      "lastName": "Fares",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000028"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000029",
+      "username": "sarah.azar",
+      "email": "sarah.azar@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Sarah",
+      "lastName": "Azar",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000029"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000030",
+      "username": "georges.hamdan",
+      "email": "georges.hamdan@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Georges",
+      "lastName": "Hamdan",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000030"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "teacher"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000031",
+      "username": "nadine.moussa",
+      "email": "nadine.moussa@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Nadine",
+      "lastName": "Moussa",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000031"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "teacher"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000032",
+      "username": "marc.saliba",
+      "email": "marc.saliba@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Marc",
+      "lastName": "Saliba",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000032"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "teacher"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000033",
+      "username": "rita.kassab",
+      "email": "rita.kassab@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Rita",
+      "lastName": "Kassab",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000033"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "teacher"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000034",
+      "username": "ali.awad",
+      "email": "ali.awad@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Ali",
+      "lastName": "Awad",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000034"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "teacher"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000035",
+      "username": "lara.najjar",
+      "email": "lara.najjar@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Lara",
+      "lastName": "Najjar",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000035"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "teacher"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000036",
+      "username": "omar.haddad",
+      "email": "omar.haddad@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Omar",
+      "lastName": "Haddad",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000036"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "teacher"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000037",
+      "username": "zeina.rizk",
+      "email": "zeina.rizk@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Zeina",
+      "lastName": "Rizk",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000037"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "teacher"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000038",
+      "username": "fatima.mansour",
+      "email": "fatima.mansour@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Fatima",
+      "lastName": "Mansour",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000038"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "psg"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000039",
+      "username": "tarek.najjar",
+      "email": "tarek.najjar@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Tarek",
+      "lastName": "Najjar",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000039"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "psg"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000040",
+      "username": "sarah.daher",
+      "email": "sarah.daher@demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Sarah",
+      "lastName": "Daher",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000040"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "psg"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000041",
+      "username": "guest.acct1",
+      "email": "guest.acct1@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Guest",
+      "lastName": "Account",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "1"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000041"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000042",
+      "username": "foreign.tenant",
+      "email": "foreign.tenant@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Foreign",
+      "lastName": "Tenant",
+      "attributes": {
+        "tid": [
+          "22222222-2222-4222-8222-222222222222"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000042"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000043",
+      "username": "lookalike",
+      "email": "lookalike@usj.edu",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Lookalike",
+      "lastName": "Domain",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ],
+        "oid": [
+          "0d000000-0000-4000-8000-000000000043"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "id": "5b000000-0000-4000-8000-000000000044",
+      "username": "no.oid",
+      "email": "no.oid@net.demo.usj.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Missing",
+      "lastName": "Oid",
+      "attributes": {
+        "tid": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "acct": [
+          "0"
+        ],
+        "xms_edov": [
+          "true"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "cousj-demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ]
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\":[{\"name\":\"username\",\"displayName\":\"Username\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"Email\",\"validations\":{\"email\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"firstName\",\"displayName\":\"First name\",\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"lastName\",\"displayName\":\"Last name\",\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"tid\",\"displayName\":\"tid\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"oid\",\"displayName\":\"oid\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"acct\",\"displayName\":\"acct\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"xms_edov\",\"displayName\":\"xms_edov\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false}]}"
+          ]
+        }
+      }
+    ]
+  }
+}

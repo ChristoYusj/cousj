@@ -154,7 +154,7 @@ describe('packages/test-fixtures/claims.schema.json (08 §5.2: the Entra-shaped 
       ...new Set(
         (validate.errors ?? []).map((error) =>
           error.keyword === 'required'
-            ? `/${String((error.params as { missingProperty: string }).missingProperty)}`
+            ? `/${(error.params as { missingProperty: string }).missingProperty}`
             : error.instancePath,
         ),
       ),
@@ -225,7 +225,7 @@ describe('infra/keycloak/realm-usj-dev.json (01 §8.2; 08 §5.1 hardening)', () 
       m.protocolMapper,
       m.config['user.attribute'] ?? null,
       m.config['jsonType.label'],
-      m.config.multivalued,
+      m.config['multivalued'],
       m.config['userinfo.token.claim'],
       m.config['id.token.claim'],
       m.config['access.token.claim'],
@@ -250,8 +250,8 @@ describe('infra/keycloak/realm-usj-dev.json (01 §8.2; 08 §5.1 hardening)', () 
   });
 
   it('declares the four claim attributes in the user profile, editable by an admin only', () => {
-    const profile = realm.components['org.keycloak.userprofile.UserProfileProvider'][0];
-    const config = JSON.parse(profile?.config['kc.user.profile.config'][0] ?? '{}') as {
+    const profile = realm.components['org.keycloak.userprofile.UserProfileProvider']?.[0];
+    const config = JSON.parse(profile?.config['kc.user.profile.config']?.[0] ?? '{}') as {
       attributes: { name: string; permissions: { view: string[]; edit: string[] } }[];
       unmanagedAttributePolicy?: string;
     };

@@ -40,17 +40,19 @@ function cookies(response: Response, jar: Map<string, string>): string {
   return [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
 }
 
+/** GoTrue's authorisation request: no code_challenge, since the client does not require PKCE. */
+const AUTH_QUERY = new URLSearchParams({
+  client_id: 'cousj-supabase',
+  redirect_uri: CALLBACK,
+  response_type: 'code',
+  scope: 'openid profile email',
+  state: 'b07',
+});
+
 /** Signs in on Keycloak's login page and returns the authorisation code sent to GoTrue's callback. */
 async function code(username: string): Promise<string> {
   const jar = new Map<string, string>();
-  const query = new URLSearchParams({
-    client_id: 'cousj-supabase',
-    redirect_uri: CALLBACK,
-    response_type: 'code',
-    scope: 'openid profile email',
-    state: 'b07',
-  });
-  const page = await fetch(`${OIDC}/auth?${query}`, { redirect: 'manual' });
+  const page = await fetch(`${OIDC}/auth?${AUTH_QUERY}`, { redirect: 'manual' });
   const html = await page.text();
   expect(page.status, `${username}: login page`).toBe(200);
   const action = /<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"/.exec(html)?.[1];
@@ -117,6 +119,16 @@ describe('the realm usj-dev, live (01 §8.2)', () => {
     },
   );
 
+  it('titles the login page as a demo of fictitious accounts and offers no registration (08 §5.1)', async () => {
+    const html = await (await fetch(`${OIDC}/auth?${AUTH_QUERY}`)).text();
+    expect(html).toContain(
+      '<title>Sign in to CoUSJ demo sign-in · fictitious accounts only</title>',
+    );
+    expect(html).not.toContain('kc-registration');
+    const register = await fetch(`${OIDC}/registrations?${AUTH_QUERY}`, { redirect: 'manual' });
+    expect(register.status).toBe(400);
+  });
+
   it('refuses the code exchange without the client secret from the environment', async () => {
     const response = await token(await code('karim.haddad'), '${KEYCLOAK_SECRET}');
     expect(response.status).toBe(401);
@@ -152,6 +164,12 @@ describe('the realm usj-dev, live (01 §8.2)', () => {
         password: 'admin',
       }),
     });
-    expect(response.status).toBe(401);
+    // Keycloak 26 answers a refused login with 400 invalid_grant (changed from 401 with the student's
+    // approval, B07: the first run showed the real status).
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'invalid_grant',
+      error_description: 'Invalid user credentials',
+    });
   });
 });
