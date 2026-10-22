@@ -213,9 +213,9 @@
     },
     {
       "fg": "sys.light.onSurface",
-      "bg": "sys.light.surfaceVariant",
+      "bg": "ext.chatBubbleTheirs",
       "min": 4.5,
-      "documented": 13.26,
+      "documented": 15.22,
       "use": "Their chat bubbles"
     },
     {
