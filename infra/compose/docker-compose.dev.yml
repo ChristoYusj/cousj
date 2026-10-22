@@ -34,7 +34,12 @@ services:
       timeout: 5s
       retries: 36
       start_period: 20s
-    networks: [supabase]
+    networks:
+      supabase:
+        # The default issuer host resolves to 127.0.0.1, which inside a container is the container itself.
+        # On the stack's network this alias sends it to Keycloak, so GoTrue reaches the same issuer URL as
+        # the browser (01 §5.2.3; Codex review, B07). A LAN name (idp.<LAN>.sslip.io) needs no alias.
+        aliases: [idp.127.0.0.1.sslip.io]
 
   osrm:
     image: busybox:1.38.0@sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e

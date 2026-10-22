@@ -28,6 +28,8 @@ and in staging (design 01 §8.2; 08 §5.1). Every account in it is fictitious.
 - `pnpm dev:up` starts it on `http://idp.127.0.0.1.sslip.io:8080` with the realm imported (dev-file
   storage, re-imported at each fresh start). For the phone, set `KC_HOSTNAME` and `GOTRUE_CALLBACK_URL` to
   the PC's LAN name (`idp.<LAN>.sslip.io`, `api.<LAN>.sslip.io`; 01 §5.2.3).
+  On the stack's Docker network the default host `idp.127.0.0.1.sslip.io` is an alias of Keycloak, so
+  GoTrue's container reaches the same issuer URL as the browser.
 - `pnpm idp:test` signs every persona in through `cousj-supabase` (the authorisation-code flow, as GoTrue
   does) and checks the claims against `packages/test-fixtures/claims.schema.json`. CI runs it in the `idp`
   job.

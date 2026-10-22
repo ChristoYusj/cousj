@@ -3,9 +3,11 @@
 // checks the five flat claims in Keycloak's userinfo response, which GoTrue copies into
 // identity_data.custom_claims, and in the ID token. Needs `pnpm dev:up` (or the CI `idp` job).
 // Usage: pnpm idp:test
+import { execFileSync } from 'node:child_process';
 import { Ajv } from 'ajv';
 import { describe, expect, it } from 'vitest';
 import { read } from '../checks/lib/repo.ts';
+import { parseLock } from '../checks/stack-parity.ts';
 import {
   CLAIMS_SCHEMA_PATH,
   LOCAL_CLIENT_SECRET,
@@ -171,5 +173,39 @@ describe('the realm usj-dev, live (01 §8.2)', () => {
       error: 'invalid_grant',
       error_description: 'Invalid user credentials',
     });
+  });
+
+  // Keycloak's welcome page asks for an administrative user while the master realm has none, and drops
+  // the prompt once one exists (checked in B07 with a bootstrap admin), so this shows no admin of any
+  // name or password exists (Codex review, B07).
+  it('still asks for a first administrative user on its welcome page (no admin of any name)', async () => {
+    const page = await (await fetch(new URL('/', ISSUER))).text();
+    expect(page).toContain('You will need local access to create the administrative user.');
+  });
+
+  // GoTrue runs in a container on the stack's network and must reach the same issuer URL (01 §5.2.3).
+  it('serves the issuer URL inside the stack network too, where GoTrue runs', () => {
+    const image = parseLock(read('infra/compose/images.lock')).images.get(
+      'quay.io/keycloak/keycloak',
+    );
+    if (image === undefined) throw new Error('images.lock pins no Keycloak image');
+    const url = new URL(`${ISSUER}/.well-known/openid-configuration`);
+    const request = `GET ${url.pathname} HTTP/1.0\\r\\nHost: ${url.host}\\r\\n\\r\\n`;
+    const out = execFileSync(
+      'docker',
+      [
+        'run',
+        '--rm',
+        '--network',
+        'supabase_network_cousj',
+        '--entrypoint',
+        'bash',
+        `quay.io/keycloak/keycloak:${image.tag}@${image.digest}`,
+        '-c',
+        `exec 3<>/dev/tcp/${url.hostname}/${url.port} && printf '${request}' >&3 && cat <&3`,
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(out).toContain(`"issuer":"${ISSUER}"`);
   });
 });
