@@ -1,5 +1,6 @@
 import { screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import safeArea from 'react-native-safe-area-context/jest/mock';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { AboutScreen } from '../screens/AboutScreen';
 
@@ -38,10 +39,8 @@ describe('AboutScreen: the M66b stub (version, build, commit, environment)', () 
 
   // The title sat under the status bar on the emulator, where Maestro rightly called it not visible (B04d).
   it('starts below the status bar, at the top safe-area inset', async () => {
-    const metrics = {
-      frame: { x: 0, y: 0, width: 360, height: 800 },
-      insets: { top: 40, left: 0, right: 0, bottom: 24 },
-    };
+    const { frame, insets } = safeArea.initialWindowMetrics;
+    const metrics = { frame, insets: { ...insets, top: 40 } };
     await renderWithI18n(
       <SafeAreaProvider initialMetrics={metrics}>
         <AboutScreen />

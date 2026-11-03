@@ -5,16 +5,14 @@ import { render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+// The library's own test metrics: a 320 × 640 window with no insets.
+import safeArea from 'react-native-safe-area-context/jest/mock';
 import { createI18n } from '../lib/i18n';
 
 export async function renderWithI18n(ui: ReactElement, options: { pseudo?: boolean } = {}) {
   const i18n = await createI18n(en, options);
-  const metrics = {
-    frame: { x: 0, y: 0, width: 360, height: 800 },
-    insets: { top: 0, left: 0, right: 0, bottom: 0 },
-  };
   return render(
-    <SafeAreaProvider initialMetrics={metrics}>
+    <SafeAreaProvider initialMetrics={safeArea.initialWindowMetrics}>
       <I18nextProvider i18n={i18n}>{ui}</I18nextProvider>
     </SafeAreaProvider>,
   );
