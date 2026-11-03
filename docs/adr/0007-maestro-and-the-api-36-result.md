@@ -19,8 +19,9 @@ by `pnpm e2e:android -- --suite <name>` (`tools/e2e-android.ts`; `MAESTRO_BIN` o
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- | ---------- | -------------------------------- |
 | Maestro CLI (mobile-dev-inc/Maestro) | 2.11.0, `maestro.zip` SHA-256 `5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a` (the release's published digest, checked) | the app's end-to-end flows (05 §19.2) | Apache-2.0 | $0 (Maestro Cloud is never used) |
 
-- 2.12.0 (26 Oct 2026) was under the 7-day release-age rule on Tue 3 Nov 2026; 2.11.0 (29 Sep 2026) is the
-  newest release past it.
+- 2.12.0 (26 Oct 2026) was 2 days old, under the 7-day release-age rule, when Maestro was chosen on Wed 28 Oct
+  2026; 2.11.0 (29 Sep 2026) was the newest release past it. 2.12.0 is reviewed at the next monthly
+  dependency review.
 - Runs set `MAESTRO_CLI_NO_ANALYTICS=1`: the CLI otherwise reports usage to its maker ("Failed to record
   heartbeat" in its log on this PC).
 

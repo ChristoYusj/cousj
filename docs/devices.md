@@ -27,11 +27,11 @@ What this phone needs on each new install:
 
 ## The toolchain on the PC
 
-| Tool        | Version                                                                                                              | Where                                                                              |
-| ----------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| JDK         | Microsoft OpenJDK 17.0.20                                                                                            | `C:\Program Files\Microsoft\jdk-17.0.20.101-hotspot` (`JAVA_HOME`)                 |
-| Android SDK | platform 36, build-tools 36.0.0, NDK 27.1.12297006, CMake 3.22.1 (React Native 0.86's versions)                      | `%LOCALAPPDATA%\Android\Sdk` (native-guard uses it when `ANDROID_HOME` is not set) |
-| Maestro     | 2.11.0 (2.12.0 was under the 7-day rule), SHA-256 `5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a` | `%LOCALAPPDATA%\cousj-tools\maestro-2.11.0` (`pnpm e2e:android` finds it there)    |
+| Tool        | Version                                                                                                                                     | Where                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| JDK         | Microsoft OpenJDK 17.0.20                                                                                                                   | `C:\Program Files\Microsoft\jdk-17.0.20.101-hotspot` (`JAVA_HOME`)                 |
+| Android SDK | platform 36, build-tools 36.0.0, NDK 27.1.12297006, CMake 3.22.1 (React Native 0.86's versions)                                             | `%LOCALAPPDATA%\Android\Sdk` (native-guard uses it when `ANDROID_HOME` is not set) |
+| Maestro     | 2.11.0 (chosen on 28 Oct, when 2.12.0 was under the 7-day rule), SHA-256 `5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a` | `%LOCALAPPDATA%\cousj-tools\maestro-2.11.0` (`pnpm e2e:android` finds it there)    |
 
 ## Running the app
 
