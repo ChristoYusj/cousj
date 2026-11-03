@@ -1,0 +1,44 @@
+# Devices
+
+The devices CoUSJ is built and tested on (design 09 §4.6, §6.2 `docs/devices.md`; B04d).
+
+## The borrowed phone
+
+|           |                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------- |
+| Model     | Infinix X6887 (XOS)                                                                                     |
+| Android   | 16 (API 36), the target SDK                                                                             |
+| Lent by   | a member of the student's family; it is plugged in for sessions only, and its own data is never touched |
+| Until     | the student says; TODO(docs): the return date                                                           |
+| Installed | `CoUSJ Dev` (`app.cousj.dev`), kept between sessions                                                    |
+
+What this phone needs on each new install:
+
+- USB debugging on, and the PC allowed ("Always allow from this computer").
+- XOS blocks Wi-Fi for an app installed over USB until it is allowed: the phone asks "…is banned from using WLAN, do you want to lift this restriction?" on the first launch. The app loads its code over USB (`adb reverse tcp:8081 tcp:8081`), and needs Wi-Fi from B08 on (the sign-in server on the PC).
+- The lock screen (a pattern) is the student's to unlock.
+
+## Emulators
+
+| Name          | Image                                                     | Use                                                                                    |
+| ------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `cousj-api34` | Android 14 (API 34), Google APIs, x86_64, Pixel 6 profile | the main automation target (09 §4.6): T-min and Maestro                                |
+| API 36        | Android 16, Google APIs, x86_64                           | the target SDK, nightly on alternate nights; created when its result is recorded (ADR) |
+
+## The toolchain on the PC
+
+| Tool        | Version                                                                                                              | Where                                                                              |
+| ----------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| JDK         | Microsoft OpenJDK 17.0.20                                                                                            | `C:\Program Files\Microsoft\jdk-17.0.20.101-hotspot` (`JAVA_HOME`)                 |
+| Android SDK | platform 36, build-tools 36.0.0, NDK 27.1.12297006, CMake 3.22.1 (React Native 0.86's versions)                      | `%LOCALAPPDATA%\Android\Sdk` (native-guard uses it when `ANDROID_HOME` is not set) |
+| Maestro     | 2.11.0 (2.12.0 was under the 7-day rule), SHA-256 `5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a` | `%LOCALAPPDATA%\cousj-tools\maestro-2.11.0` (`pnpm e2e:android` finds it there)    |
+
+## Running the app
+
+- `pnpm mobile:dev` starts the dev server; `pnpm android:device` builds and installs the development build
+  on the connected device. A development build loads its code from the dev server: with `adb reverse tcp:8081
+tcp:8081`, open `cousj-dev://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081`.
+- The first Gradle build takes about an hour on this PC (native code for two processor types); later builds
+  take minutes. The PC runs one heavy job at a time: a Gradle build, the emulator and the dev server together
+  ran it out of memory (B04d).
+- `pnpm e2e:android -- --suite launch` runs the `launch` flow on the running emulator or phone.

@@ -22,6 +22,8 @@
     "native-guard": "node tools/checks/native-guard.ts",
     "brand:build": "node tools/brand/brand.ts",
     "mobile:dev": "node tools/expo.ts development start --dev-client --localhost",
+    "android:device": "node tools/expo.ts development run:android --variant debug",
+    "e2e:android": "node tools/e2e-android.ts",
     "mobile:bundle": "node tools/expo.ts staging export --platform android --output-dir ../../node_modules/.cache/mobile-export",
     "profile-guard": "node tools/checks/profile-guard.ts",
     "dev:doctor": "node tools/doctor.ts",
