@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { introspect } from './cleartext-guard.ts';
-import { androidProblems, checkRepo, iosProblems, iosTarget, nativeFiles } from './native-guard.ts';
+import {
+  androidProblems,
+  checkRepo,
+  iosProblems,
+  iosTarget,
+  mergedManifestProblems,
+  nativeFiles,
+} from './native-guard.ts';
 
 const manifest = (application: string, permissions: string[] = ['INTERNET']) => ({
   path: 'android/app/src/main/AndroidManifest.xml',
@@ -151,6 +158,70 @@ describe('androidProblems: the generated Android files of a release profile (Cod
   it('refuses a profile with no main manifest at all (fail closed)', () => {
     expect(androidProblems('staging', [])).toEqual([
       'staging: no android/app/src/main/AndroidManifest.xml was generated',
+    ]);
+  });
+});
+
+// B04d: the manifest Gradle merges from the app and every library (processReleaseMainManifest), which is
+// what the release APK ships. A library adds its permissions there, where the source-set check never looks.
+const merged = (permissions: string, application = 'android:usesCleartextTraffic="false"') =>
+  `<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.cousj.staging">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <permission android:name="app.cousj.staging.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" android:protectionLevel="signature" />
+  <uses-permission android:name="app.cousj.staging.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+  ${permissions}
+  <application android:name=".MainApplication" ${application} />
+</manifest>`;
+const REFERRER =
+  '<uses-permission android:name="com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE" />';
+
+describe('mergedManifestProblems: the Gradle-merged release manifest (B04d; 08 §16.2)', () => {
+  it("accepts 08 §16.2's permissions and the app's own signature-level permission", () => {
+    expect(mergedManifestProblems('staging', merged(''))).toEqual([]);
+  });
+
+  it("refuses a permission a library's manifest adds, which the source-set check misses", () => {
+    expect(androidProblems('staging', [manifest('android:usesCleartextTraffic="false"')])).toEqual(
+      [],
+    );
+    expect(mergedManifestProblems('staging', merged(REFERRER))).toEqual([
+      'staging: the merged release manifest asks for com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE, which 08 §16.2 does not list',
+    ]);
+  });
+
+  it("allows only the app's own permissions that are signature-level", () => {
+    const normal = merged(
+      `<permission android:name="app.cousj.staging.SHARED" android:protectionLevel="normal" />
+  <uses-permission android:name="app.cousj.staging.SHARED" />
+  <uses-permission android:name="app.cousj.other.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />`,
+    );
+    expect(mergedManifestProblems('staging', normal)).toEqual([
+      'staging: the merged release manifest asks for app.cousj.staging.SHARED, which 08 §16.2 does not list',
+      'staging: the merged release manifest asks for app.cousj.other.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION, which 08 §16.2 does not list',
+    ]);
+  });
+
+  it('refuses cleartext and a network security config that a library brings in', () => {
+    expect(mergedManifestProblems('production', merged('', ''))).toEqual([
+      'production: the merged release manifest does not set android:usesCleartextTraffic="false"',
+    ]);
+    expect(
+      mergedManifestProblems(
+        'production',
+        merged(
+          '',
+          'android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/lib_config"',
+        ),
+      ),
+    ).toEqual(['production: the merged release manifest names a network security config']);
+  });
+
+  it('fails closed on a missing or malformed merged manifest', () => {
+    expect(mergedManifestProblems('staging', null)).toEqual([
+      'staging: Gradle produced no merged release manifest',
+    ]);
+    expect(mergedManifestProblems('staging', '<manifest')).toEqual([
+      'staging: the merged release manifest is not well-formed XML',
     ]);
   });
 });
