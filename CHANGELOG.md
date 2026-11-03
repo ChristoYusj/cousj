@@ -63,6 +63,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   hooks must refuse); Keycloak 26.8.1 in the dev compose; `claims.schema.json`, the identity claims
   contract; the live claim test `pnpm idp:test`, which signs every persona in through `cousj-supabase`, and
   the CI job `idp`.
+- B04d: the development and staging builds on the API 34 emulator, side by side; `native-guard` checks the Gradle-merged release manifest (the app now
+  blocks Google Play's install-referrer permission); Maestro's `launch` flow on API 34 and API 36 (ADR
+  0007); `pnpm android:device`, `pnpm e2e:android`; `docs/devices.md`.
 - B04d: the vendored skills (S0-144): `expo-router` from expo/skills and `react-native-testing` from
   callstack/react-native-testing-library in `.claude/skills`, the upstream text at a pinned commit with each
   MIT `LICENSE`, pinned file by file by `tools/checks/vendored-skills.test.ts`; CLAUDE.md's Expo overrides
