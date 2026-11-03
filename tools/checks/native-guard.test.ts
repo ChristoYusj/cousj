@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +9,7 @@ import {
   checkRepo,
   GRADLE,
   gradleMerge,
+  mergedManifest,
   iosProblems,
   iosTarget,
   mergedManifestProblems,
@@ -455,7 +456,7 @@ describe('gradleMerge: the Gradle run behind the merged-manifest check (B04d)', 
 describe('pinGradle: the wrapper checks the Gradle download against its published SHA-256 (B04d review)', () => {
   const wrapper = [
     'distributionBase=GRADLE_USER_HOME',
-    'distributionUrl=https\://services.gradle.org/distributions/gradle-9.3.1-bin.zip',
+    'distributionUrl=https\\://services.gradle.org/distributions/gradle-9.3.1-bin.zip',
     'validateDistributionUrl=true',
     '',
   ].join('\n');
@@ -478,5 +479,68 @@ describe('pinGradle: the wrapper checks the Gradle download against its publishe
     expect(pinGradle(`${wrapper}distributionSha256Sum=${'0'.repeat(64)}\n`).problems).toEqual([
       'the Gradle wrapper already names a checksum that is not the pinned one',
     ]);
+  });
+
+  it('leaves a wrapper that already names the pinned checksum as it is', () => {
+    const pinned = `${wrapper}distributionSha256Sum=${GRADLE.sha256}\n`;
+    expect(pinGradle(pinned)).toEqual({ text: pinned, problems: [] });
+  });
+
+  it('refuses a wrapper with no distribution URL (fail closed)', () => {
+    expect(pinGradle('distributionBase=GRADLE_USER_HOME\n').problems).toEqual([
+      `the Gradle wrapper asks for ; native-guard pins gradle-${GRADLE.version}-bin.zip (update GRADLE with the new release's published SHA-256)`,
+    ]);
+  });
+});
+
+describe('mergedManifest: pin, run Gradle, read what it merged (B04d review)', () => {
+  const copy = (properties: string): string => {
+    const dir = mkdtempSync(join(tmpdir(), 'native-guard-merged-'));
+    mkdirSync(join(dir, 'android', 'gradle', 'wrapper'), { recursive: true });
+    writeFileSync(
+      join(dir, 'android', 'gradle', 'wrapper', 'gradle-wrapper.properties'),
+      properties,
+    );
+    return dir;
+  };
+  const properties = `distributionUrl=https\\://services.gradle.org/distributions/gradle-${GRADLE.version}-bin.zip\n`;
+
+  it('pins the wrapper before Gradle runs, and returns the merged manifest', () => {
+    const dir = copy(properties);
+    try {
+      const text = mergedManifest(dir, 'staging', (run) => {
+        expect(
+          readFileSync(join(run.cwd, 'gradle', 'wrapper', 'gradle-wrapper.properties'), 'utf8'),
+        ).toContain(`distributionSha256Sum=${GRADLE.sha256}`);
+        const out = join(
+          dir,
+          'android/app/build/intermediates/merged_manifest/release/processReleaseMainManifest',
+        );
+        mkdirSync(out, { recursive: true });
+        writeFileSync(join(out, 'AndroidManifest.xml'), '<manifest/>');
+        return { status: 0, stderr: '' };
+      });
+      expect(text).toBe('<manifest/>');
+      expect(mergedManifest(dir, 'staging', () => ({ status: 0, stderr: '' }))).toBe('<manifest/>');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fails closed: a wrapper it cannot pin, a failed merge, no merged manifest', () => {
+    const dir = copy(properties.replace(GRADLE.version, '9.9.9'));
+    const good = copy(properties);
+    try {
+      expect(() => mergedManifest(dir, 'staging', () => ({ status: 0, stderr: '' }))).toThrow(
+        /native-guard pins gradle-/,
+      );
+      expect(() =>
+        mergedManifest(good, 'production', () => ({ status: 1, stderr: 'boom' })),
+      ).toThrow(/production manifest merge failed\nboom/);
+      expect(mergedManifest(good, 'production', () => ({ status: 0, stderr: '' }))).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(good, { recursive: true, force: true });
+    }
   });
 });

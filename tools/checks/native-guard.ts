@@ -8,11 +8,12 @@
 // merge for each release build (processReleaseMainManifest) and checks the merged manifest, where libraries
 // add their permissions; that needs a JDK 17 and the Android SDK (ANDROID_HOME, or the default SDK folder).
 // Usage: node tools/checks/native-guard.ts
-import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { ALLOWED_PERMISSIONS } from './cleartext-guard.ts';
+import { cmdArgs } from './lib/windows.ts';
 import { repoRoot, walk } from './lib/repo.ts';
 
 const require = createRequire(import.meta.url);
@@ -291,6 +292,45 @@ export interface GradleRun {
   args: string[];
   cwd: string;
   env: Record<string, string | undefined>;
+  /** On Windows the args are one cmd.exe line, already quoted (lib/windows.ts). */
+  windowsVerbatimArguments: boolean;
+}
+
+/**
+ * The Gradle the Android template's wrapper downloads, with the SHA-256 Gradle publishes for it (read from
+ * services.gradle.org and gradle.org's release-checksums page on Tue 3 Nov 2026, B04d review). The wrapper
+ * refuses a download that does not match; a template that asks for another Gradle stops native-guard until
+ * this pin moves with it.
+ */
+export const GRADLE = {
+  version: '9.3.1',
+  sha256: 'b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06',
+};
+
+/** gradle-wrapper.properties with the pinned checksum added, or why it cannot be pinned. */
+export function pinGradle(text: string): { text: string; problems: string[] } {
+  const zip = /distributionUrl=.*\/(gradle-[^/]+\.zip)\s*$/m.exec(text)?.[1] ?? '';
+  const pinned = `gradle-${GRADLE.version}-bin.zip`;
+  if (zip !== pinned) {
+    return {
+      text,
+      problems: [
+        `the Gradle wrapper asks for ${zip}; native-guard pins ${pinned} (update GRADLE with the new release's published SHA-256)`,
+      ],
+    };
+  }
+  const named = /^distributionSha256Sum=(.*)$/m.exec(text)?.[1]?.trim();
+  if (named !== undefined && named !== GRADLE.sha256) {
+    return {
+      text,
+      problems: ['the Gradle wrapper already names a checksum that is not the pinned one'],
+    };
+  }
+  if (named !== undefined) return { text, problems: [] };
+  return {
+    text: `${text}distributionSha256Sum=${GRADLE.sha256}\n`,
+    problems: [],
+  };
 }
 
 /**
@@ -310,25 +350,39 @@ export function gradleMerge(
   const task = [':app:processReleaseMainManifest', '--quiet', '--console=plain'];
   return {
     command: windows ? 'cmd.exe' : join(dir, 'android', 'gradlew'),
-    args: windows ? ['/d', '/s', '/c', join(dir, 'android', 'gradlew.bat'), ...task] : task,
+    args: windows ? cmdArgs(join(dir, 'android', 'gradlew.bat'), task) : task,
     cwd: join(dir, 'android'),
     env: {
       ...environment,
       APP_ENV: env,
       ANDROID_HOME: environment['ANDROID_HOME'] ?? (sdkExists(sdk) ? sdk : undefined),
     },
+    windowsVerbatimArguments: windows,
   };
 }
 
-/** Runs the merge and returns the merged manifest, or null when Gradle wrote none. */
-function mergedManifest(dir: string, env: string): string | null {
+/** Pins the Gradle download, runs the merge and returns the merged manifest (null when Gradle wrote none). */
+export function mergedManifest(
+  dir: string,
+  env: string,
+  spawn: (run: GradleRun) => { status: number | null; stderr: string } = (run) =>
+    spawnSync(run.command, run.args, {
+      cwd: run.cwd,
+      env: run.env,
+      windowsVerbatimArguments: run.windowsVerbatimArguments,
+      encoding: 'utf8',
+      maxBuffer: 64 << 20,
+    }),
+): string | null {
+  const wrapper = join(dir, 'android', 'gradle', 'wrapper', 'gradle-wrapper.properties');
+  const pin = pinGradle(readFileSync(wrapper, 'utf8'));
+  if (pin.problems.length > 0) throw new Error(`native-guard: ${pin.problems.join('; ')}`);
+  writeFileSync(wrapper, pin.text);
   const run = gradleMerge(dir, env, process.platform, process.env);
-  execFileSync(run.command, run.args, {
-    cwd: run.cwd,
-    env: run.env,
-    stdio: 'pipe',
-    maxBuffer: 64 << 20,
-  });
+  const result = spawn(run);
+  if (result.status !== 0) {
+    throw new Error(`native-guard: Gradle's ${env} manifest merge failed\n${result.stderr}`);
+  }
   const path = join(dir, MERGED_MANIFEST);
   return existsSync(path) ? readFileSync(path, 'utf8') : null;
 }

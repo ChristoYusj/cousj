@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from './checks/lib/repo.ts';
+import { cmdArgs } from './checks/lib/windows.ts';
 
 export interface MaestroRun {
   command: string;
@@ -19,7 +20,7 @@ export function maestroCommand(
   exists: (path: string) => boolean = existsSync,
 ): MaestroRun {
   const suite = argv[argv.indexOf('--suite') + 1];
-  if (!argv.includes('--suite') || suite === undefined || suite.startsWith('--')) {
+  if (!argv.includes('--suite') || suite === undefined || !/^[a-z0-9-]+$/.test(suite)) {
     throw new Error('e2e:android: name the suite, as in pnpm e2e:android -- --suite <name>');
   }
   const pinned = join(
@@ -39,13 +40,18 @@ export function maestroCommand(
 /* v8 ignore next -- @preserve */
 function main(): void {
   const run = maestroCommand(process.argv.slice(2), process.platform, process.env);
-  // A .bat file runs through the shell on Windows; the arguments are fixed paths and a suite name.
-  const result = spawnSync(run.command, run.args, {
-    // No usage reports to Maestro's maker (ADR 0007).
-    env: { ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1' },
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  });
+  // Maestro is a .bat on Windows: cmd.exe runs it, every word quoted (lib/windows.ts; B04d review).
+  const windows = process.platform === 'win32';
+  const result = spawnSync(
+    windows ? 'cmd.exe' : run.command,
+    windows ? cmdArgs(run.command, run.args) : run.args,
+    {
+      // No usage reports to Maestro's maker (ADR 0007).
+      env: { ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1' },
+      stdio: 'inherit',
+      windowsVerbatimArguments: windows,
+    },
+  );
   process.exitCode = result.status ?? 1;
 }
 
