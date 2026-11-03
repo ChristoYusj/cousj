@@ -4,7 +4,9 @@
 // and production in a cache copy of the app and reads what it generates: the release build's Android manifests
 // and network security files (the debug source sets serve development builds only), and, on macOS and Linux,
 // the iOS Info.plist and privacy manifest. Expo generates no iOS project on Windows, so CI (Linux) checks both
-// platforms and a Windows run checks Android and says it skipped iOS.
+// platforms and a Windows run checks Android and says it skipped iOS. Since B04d it also runs Gradle's manifest
+// merge for each release build (processReleaseMainManifest) and checks the merged manifest, where libraries
+// add their permissions; that needs a JDK 17 and the Android SDK (ANDROID_HOME, or the default SDK folder).
 // Usage: node tools/checks/native-guard.ts
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -192,6 +194,45 @@ export function iosTarget(pbxproj: string): { infoPlist: string | null; problems
   return { infoPlist: plists[0] ?? null, problems: [] };
 }
 
+/**
+ * The manifest Gradle merges from the app and every library (processReleaseMainManifest; B04d), which the
+ * release APK ships: a library adds its permissions there, where the source-set check never looks. The
+ * app's own permissions are allowed only when the same manifest declares them signature-level (AndroidX's
+ * DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION), so no other app can hold them.
+ */
+export function mergedManifestProblems(env: string, text: string | null): string[] {
+  if (text === null) return [`${env}: Gradle produced no merged release manifest`];
+  const doc = parseXml(text);
+  if (doc === null) return [`${env}: the merged release manifest is not well-formed XML`];
+  const elements = (name: string) => Array.from(doc.getElementsByTagName(name));
+  const pkg = elements('manifest')[0]?.getAttribute('package') ?? '';
+  const own = new Set(
+    elements('permission')
+      .filter((el) => el.getAttributeNS(ANDROID, 'protectionLevel') === 'signature')
+      .map((el) => el.getAttributeNS(ANDROID, 'name') ?? '')
+      .filter((name) => pkg !== '' && name.startsWith(`${pkg}.`)),
+  );
+  const problems: string[] = [];
+  for (const permission of PERMISSION_ELEMENTS.flatMap(elements)) {
+    const name = permission.getAttributeNS(ANDROID, 'name') ?? '';
+    if (!ALLOWED_PERMISSIONS.has(name) && !own.has(name)) {
+      problems.push(
+        `${env}: the merged release manifest asks for ${name}, which 08 §16.2 does not list`,
+      );
+    }
+  }
+  const application = elements('application')[0];
+  if (application?.getAttributeNS(ANDROID, 'usesCleartextTraffic') !== 'false') {
+    problems.push(
+      `${env}: the merged release manifest does not set android:usesCleartextTraffic="false"`,
+    );
+  }
+  if (application?.hasAttributeNS(ANDROID, 'networkSecurityConfig') === true) {
+    problems.push(`${env}: the merged release manifest names a network security config`);
+  }
+  return problems;
+}
+
 const APP = join(repoRoot, 'apps/mobile');
 const CACHE = join(repoRoot, 'node_modules/.cache/native-guard');
 // What prebuild reads; inside node_modules/.cache the copy still resolves the workspace's hoisted packages.
@@ -242,13 +283,68 @@ export function nativeFiles(dir: string): NativeFile[] {
     .map((path) => ({ path, text: readFileSync(join(dir, path), 'utf8') }));
 }
 
-/** The check on the repository: staging and production, Android always, iOS where Expo can generate it. */
-export function checkRepo(): { problems: string[]; skipped: string[] } {
+const MERGED_MANIFEST =
+  'android/app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml';
+
+export interface GradleRun {
+  command: string;
+  args: string[];
+  cwd: string;
+  env: Record<string, string | undefined>;
+}
+
+/**
+ * The Gradle manifest merge for one profile's release build in a prebuilt copy. Windows runs the wrapper
+ * through cmd.exe by its full path; without ANDROID_HOME (CI sets it) the SDK's default Windows folder is
+ * used when it exists (B04d).
+ */
+export function gradleMerge(
+  dir: string,
+  env: string,
+  platform: string,
+  environment: Record<string, string | undefined>,
+  sdkExists: (path: string) => boolean = existsSync,
+): GradleRun {
+  const windows = platform === 'win32';
+  const sdk = join(environment['LOCALAPPDATA'] ?? '', 'Android', 'Sdk');
+  const task = [':app:processReleaseMainManifest', '--quiet', '--console=plain'];
+  return {
+    command: windows ? 'cmd.exe' : join(dir, 'android', 'gradlew'),
+    args: windows ? ['/d', '/s', '/c', join(dir, 'android', 'gradlew.bat'), ...task] : task,
+    cwd: join(dir, 'android'),
+    env: {
+      ...environment,
+      APP_ENV: env,
+      ANDROID_HOME: environment['ANDROID_HOME'] ?? (sdkExists(sdk) ? sdk : undefined),
+    },
+  };
+}
+
+/** Runs the merge and returns the merged manifest, or null when Gradle wrote none. */
+function mergedManifest(dir: string, env: string): string | null {
+  const run = gradleMerge(dir, env, process.platform, process.env);
+  execFileSync(run.command, run.args, {
+    cwd: run.cwd,
+    env: run.env,
+    stdio: 'pipe',
+    maxBuffer: 64 << 20,
+  });
+  const path = join(dir, MERGED_MANIFEST);
+  return existsSync(path) ? readFileSync(path, 'utf8') : null;
+}
+
+/**
+ * The check on the repository: staging and production, Android always, iOS where Expo can generate it.
+ * With `merged`, Gradle also merges each release manifest (B04d; slow, so `pnpm native-guard` asks for it
+ * and the unit tests do not).
+ */
+export function checkRepo(merged = false): { problems: string[]; skipped: string[] } {
   const ios = process.platform !== 'win32';
   const problems: string[] = [];
   for (const env of ['staging', 'production']) {
     const dir = prebuild(env, ios ? 'all' : 'android');
     problems.push(...androidProblems(env, nativeFiles(dir)));
+    if (merged) problems.push(...mergedManifestProblems(env, mergedManifest(dir, env)));
     if (ios) {
       // The project file names the app target and its Info.plist; a second target (an extension) must be
       // added to this check before it ships (review rounds 1 and 2)
@@ -281,7 +377,7 @@ export function checkRepo(): { problems: string[]; skipped: string[] } {
 
 /* v8 ignore next -- @preserve */
 function main(): void {
-  const { problems, skipped } = checkRepo();
+  const { problems, skipped } = checkRepo(true);
   if (problems.length > 0) {
     console.error('native-guard: refused (design 01 §5.2.4, 08 §16.2, 05 §18.2)');
     for (const problem of problems) console.error(`  - ${problem}`);
@@ -292,7 +388,9 @@ function main(): void {
     skipped.length > 0
       ? `; ${skipped.join(', ')} skipped: Expo generates it on macOS and Linux only`
       : '';
-  console.log(`native-guard: OK (staging and production native files${note})`);
+  console.log(
+    `native-guard: OK (staging and production native files and merged release manifests${note})`,
+  );
 }
 
 /* v8 ignore next -- @preserve */

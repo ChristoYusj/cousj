@@ -6,6 +6,7 @@ import { introspect } from './cleartext-guard.ts';
 import {
   androidProblems,
   checkRepo,
+  gradleMerge,
   iosProblems,
   iosTarget,
   mergedManifestProblems,
@@ -410,4 +411,31 @@ describe('the iOS declarations in app.config.ts (05 §18.2; research 13; ADR 000
     };
     expect(config.ios?.config?.usesNonExemptEncryption).toBe(false);
   }, 180_000);
+});
+
+describe('gradleMerge: the Gradle run behind the merged-manifest check (B04d)', () => {
+  const dir = join('cache', 'staging');
+
+  it('runs the wrapper with the release manifest task and the profile in APP_ENV (Linux and macOS)', () => {
+    const run = gradleMerge(dir, 'staging', 'linux', { ANDROID_HOME: '/sdk' });
+    expect(run.command).toBe(join(dir, 'android', 'gradlew'));
+    expect(run.args).toEqual([':app:processReleaseMainManifest', '--quiet', '--console=plain']);
+    expect(run.cwd).toBe(join(dir, 'android'));
+    expect(run.env).toMatchObject({ APP_ENV: 'staging', ANDROID_HOME: '/sdk' });
+  });
+
+  it('runs gradlew.bat through cmd.exe by its full path on Windows', () => {
+    const run = gradleMerge(dir, 'production', 'win32', { ANDROID_HOME: 'C:/sdk' });
+    expect(run.command).toBe('cmd.exe');
+    expect(run.args.slice(0, 4)).toEqual(['/d', '/s', '/c', join(dir, 'android', 'gradlew.bat')]);
+  });
+
+  it('falls back to the default SDK folder only when ANDROID_HOME is unset and the folder exists', () => {
+    const local = { LOCALAPPDATA: 'C:/Users/x/AppData/Local' };
+    const sdk = join(local.LOCALAPPDATA, 'Android', 'Sdk');
+    expect(gradleMerge(dir, 'staging', 'win32', local, () => true).env['ANDROID_HOME']).toBe(sdk);
+    expect(
+      gradleMerge(dir, 'staging', 'win32', local, () => false).env['ANDROID_HOME'],
+    ).toBeUndefined();
+  });
 });
