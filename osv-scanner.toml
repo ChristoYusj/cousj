@@ -18,9 +18,9 @@ reason = "glob 13.0.6, medium (an aborted walk keeps reading directories), fixed
 [[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2026-12-03
-reason = "minimatch 3.1.5 and 10.2.6, medium (pattern amplification with optimizationLevel 2 or more), fixed only in minimatch 11. ESLint, typescript-eslint, glob and Jest's coverage use it with the repository's own patterns, on the development machine and in CI; never in the app's bundle, never with an attacker's pattern."
+reason = "minimatch 3.1.5 and 10.2.6, medium (pattern amplification with optimizationLevel 2 or more), fixed only in minimatch 11. ESLint, typescript-eslint, glob, Expo's fingerprint tool and Jest's coverage use it with the repository's own patterns, on the development machine and in CI; never in the app's bundle, never with an attacker's pattern."
 
 [[IgnoredVulns]]
 id = "GHSA-gcqx-w48m-w2h4"
 ignoreUntil = 2026-12-03
-reason = "deepmerge 4.3.1, medium (prototype poisoning from a malicious source object), no fixed version. Expo's config tooling and Jest's config merge only our own configuration objects, on the development machine and in CI; never in the app's bundle, never untrusted input."
+reason = "deepmerge 4.3.1, low (prototype poisoning from a malicious source object), no fixed version. Expo's config tooling and Jest's config merge only our own configuration objects, on the development machine and in CI; never in the app's bundle, never untrusted input."
