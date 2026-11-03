@@ -3,14 +3,17 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { introspect } from './cleartext-guard.ts';
+import { cmdArgs } from './lib/windows.ts';
 import {
   androidProblems,
   checkRepo,
+  GRADLE,
   gradleMerge,
   iosProblems,
   iosTarget,
   mergedManifestProblems,
   nativeFiles,
+  pinGradle,
 } from './native-guard.ts';
 
 const manifest = (application: string, permissions: string[] = ['INTERNET']) => ({
@@ -424,10 +427,19 @@ describe('gradleMerge: the Gradle run behind the merged-manifest check (B04d)', 
     expect(run.env).toMatchObject({ APP_ENV: 'staging', ANDROID_HOME: '/sdk' });
   });
 
-  it('runs gradlew.bat through cmd.exe by its full path on Windows', () => {
+  // Changed with the student's approval (B04d review): it expected cmd's bare '/s' with the path as its own
+  // argument, which broke on a path with a space; every word is now quoted inside one verbatim line.
+  it('runs gradlew.bat through cmd.exe by its full path on Windows, every word quoted', () => {
     const run = gradleMerge(dir, 'production', 'win32', { ANDROID_HOME: 'C:/sdk' });
     expect(run.command).toBe('cmd.exe');
-    expect(run.args.slice(0, 4)).toEqual(['/d', '/s', '/c', join(dir, 'android', 'gradlew.bat')]);
+    expect(run.args).toEqual(
+      cmdArgs(join(dir, 'android', 'gradlew.bat'), [
+        ':app:processReleaseMainManifest',
+        '--quiet',
+        '--console=plain',
+      ]),
+    );
+    expect(run.windowsVerbatimArguments).toBe(true);
   });
 
   it('falls back to the default SDK folder only when ANDROID_HOME is unset and the folder exists', () => {
@@ -437,5 +449,34 @@ describe('gradleMerge: the Gradle run behind the merged-manifest check (B04d)', 
     expect(
       gradleMerge(dir, 'staging', 'win32', local, () => false).env['ANDROID_HOME'],
     ).toBeUndefined();
+  });
+});
+
+describe('pinGradle: the wrapper checks the Gradle download against its published SHA-256 (B04d review)', () => {
+  const wrapper = [
+    'distributionBase=GRADLE_USER_HOME',
+    'distributionUrl=https\://services.gradle.org/distributions/gradle-9.3.1-bin.zip',
+    'validateDistributionUrl=true',
+    '',
+  ].join('\n');
+
+  it('adds the pinned checksum to the wrapper of the expected version', () => {
+    expect(pinGradle(wrapper)).toEqual({
+      text: `${wrapper}distributionSha256Sum=${GRADLE.sha256}\n`,
+      problems: [],
+    });
+  });
+
+  it('refuses a wrapper for another Gradle version, so the pin is reviewed when Expo moves', () => {
+    const other = wrapper.replace('9.3.1', '9.4.0');
+    expect(pinGradle(other).problems).toEqual([
+      `the Gradle wrapper asks for gradle-9.4.0-bin.zip; native-guard pins gradle-${GRADLE.version}-bin.zip (update GRADLE with the new release's published SHA-256)`,
+    ]);
+  });
+
+  it('refuses a wrapper that already names another checksum', () => {
+    expect(pinGradle(`${wrapper}distributionSha256Sum=${'0'.repeat(64)}\n`).problems).toEqual([
+      'the Gradle wrapper already names a checksum that is not the pinned one',
+    ]);
   });
 });

@@ -28,4 +28,14 @@ describe('maestroCommand: pnpm e2e:android -- --suite <name> (09 §4; B04d)', ()
     expect(() => maestroCommand([], 'linux', {})).toThrow(/--suite <name>/);
     expect(() => maestroCommand(['--suite'], 'linux', {})).toThrow(/--suite <name>/);
   });
+
+  // B04d review: the suite reached the Windows shell unescaped, so 'launch&calc' ran a second command.
+  it('takes a suite name of lower-case letters, digits and dashes only', () => {
+    for (const suite of ['launch&calc', 'Launch', 'core flows', '"x"']) {
+      expect(() => maestroCommand(['--suite', suite], 'win32', {}), suite).toThrow(
+        /--suite <name>/,
+      );
+    }
+    expect(maestroCommand(['--suite', 'e7-offline'], 'linux', {}).args).toContain('e7-offline');
+  });
 });
