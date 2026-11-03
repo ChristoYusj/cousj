@@ -20,10 +20,10 @@ What this phone needs on each new install:
 
 ## Emulators
 
-| Name          | Image                                                     | Use                                                                                    |
-| ------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `cousj-api34` | Android 14 (API 34), Google APIs, x86_64, Pixel 6 profile | the main automation target (09 §4.6): T-min and Maestro                                |
-| API 36        | Android 16, Google APIs, x86_64                           | the target SDK, nightly on alternate nights; created when its result is recorded (ADR) |
+| Name          | Image                                                     | Use                                                                             |
+| ------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `cousj-api34` | Android 14 (API 34), Google APIs, x86_64, Pixel 6 profile | the main automation target (09 §4.6): T-min and Maestro                         |
+| `cousj-api36` | Android 16 (API 36), Google APIs, x86_64, Pixel 6 profile | the target SDK, nightly on alternate nights; the `launch` result is in ADR 0007 |
 
 ## The toolchain on the PC
 

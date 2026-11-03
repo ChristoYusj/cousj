@@ -41,6 +41,8 @@ function main(): void {
   const run = maestroCommand(process.argv.slice(2), process.platform, process.env);
   // A .bat file runs through the shell on Windows; the arguments are fixed paths and a suite name.
   const result = spawnSync(run.command, run.args, {
+    // No usage reports to Maestro's maker (ADR 0007).
+    env: { ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1' },
     stdio: 'inherit',
     shell: process.platform === 'win32',
   });
