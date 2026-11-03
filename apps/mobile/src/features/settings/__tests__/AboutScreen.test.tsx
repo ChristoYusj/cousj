@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { AboutScreen } from '../screens/AboutScreen';
 
@@ -33,6 +34,20 @@ describe('AboutScreen: the M66b stub (version, build, commit, environment)', () 
       expect(screen.getByText(label)).toBeOnTheScreen();
       expect(screen.getByText(value)).toBeOnTheScreen();
     }
+  });
+
+  // The title sat under the status bar on the emulator, where Maestro rightly called it not visible (B04d).
+  it('starts below the status bar, at the top safe-area inset', async () => {
+    const metrics = {
+      frame: { x: 0, y: 0, width: 360, height: 800 },
+      insets: { top: 40, left: 0, right: 0, bottom: 24 },
+    };
+    await renderWithI18n(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <AboutScreen />
+      </SafeAreaProvider>,
+    );
+    expect(screen.getByRole('header', { name: 'About' }).parent).toHaveStyle({ paddingTop: 40 });
   });
 
   it('says so when the phone does not report a value', async () => {
