@@ -2,7 +2,7 @@
 # multi-architecture index digest (the same on Docker Hub and public.ecr.aws). The Supabase CLI's
 # Postgres image comes first: tools/checks/stack-parity.ts fails when the CLI runs another one (01 §6.5).
 # B03a pins the CLI's image (newer than 01's 17.6.1.136 of 27 Sep 2026); B16 adds the compose stack's.
-supabase/postgres:17.11.0.004@sha256:b15d862126dd2dac02da524696ccfde2dcce2ceaee0a58973b2727befe492706
+supabase/postgres:17.11.0.006@sha256:c141fd17ac6a76c4323e90b3aee8ff1a23d2e89e547c2b963cfadc309c079cc2
 # Keycloak, the realm usj-dev (docker-compose.dev.yml, B07; 01 §3, §8.2).
 quay.io/keycloak/keycloak:26.8.1@sha256:79c623a22abacf3fe6c00a5fb30f5b7843d717b234033b80995891c06116d244
 # The sidecar placeholder (docker-compose.dev.yml) until B15 (OSRM).
