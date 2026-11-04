@@ -59,7 +59,8 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
 2. Known advisories are fixed where a fix exists, and accepted with an expiry where none does (08 §18.4):
    - `uuid` (GHSA-w5hq-g745-h8pq): `xcode>uuid: 11.1.1`; xcode calls only `uuid.v4()` without a buffer.
    - `decode-uri-component` (GHSA-vcc3-ghjq-m6fr, in the app's bundle through expo-router's query-string):
-     `query-string>decode-uri-component: 0.5.0` and a 2-line patch that gives 0.5.0 back the CommonJS
+     `query-string>decode-uri-component: 0.5.1` (0.5.0 until Nov 2026, when GHSA-qr28-fpjm-wq7f was fixed
+     in 0.5.1) and a 2-line patch that gives it back the CommonJS
      export query-string requires. Expo Router 58.0.13 drops query-string; pnpm then fails on the unused
      override and patch, which is the reminder to delete them.
    - `node-forge`, `braces`, `sprintf-js`: no fixed version exists anywhere. Each is reached only by
