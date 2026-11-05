@@ -486,6 +486,20 @@ describe('pinGradle: the wrapper checks the Gradle download against its publishe
     expect(pinGradle(pinned)).toEqual({ text: pinned, problems: [] });
   });
 
+  // B04d review round 2: with no final newline, the checksum was joined onto the last property.
+  it('starts the checksum on its own line when the wrapper has no final newline', () => {
+    expect(pinGradle(wrapper.trimEnd())).toEqual({
+      text: `${wrapper}distributionSha256Sum=${GRADLE.sha256}\n`,
+      problems: [],
+    });
+  });
+
+  it('refuses a wrapper whose last line continues onto the next (fail closed)', () => {
+    expect(pinGradle(`${wrapper}zipStorePath=wrapper/dists\\\n`).problems).toEqual([
+      "the Gradle wrapper's last line ends in a backslash, which would swallow the checksum line",
+    ]);
+  });
+
   it('refuses a wrapper with no distribution URL (fail closed)', () => {
     expect(pinGradle('distributionBase=GRADLE_USER_HOME\n').problems).toEqual([
       `the Gradle wrapper asks for ; native-guard pins gradle-${GRADLE.version}-bin.zip (update GRADLE with the new release's published SHA-256)`,
@@ -538,6 +552,11 @@ describe('mergedManifest: pin, run Gradle, read what it merged (B04d review)', (
         mergedManifest(good, 'production', () => ({ status: 1, stderr: 'boom' })),
       ).toThrow(/production manifest merge failed\nboom/);
       expect(mergedManifest(good, 'production', () => ({ status: 0, stderr: '' }))).toBeNull();
+      // B04d review round 2: a wrapper that cannot start said "undefined" instead of why.
+      const enoent = new Error('spawnSync gradlew ENOENT');
+      expect(() =>
+        mergedManifest(good, 'staging', () => ({ status: null, stderr: '', error: enoent })),
+      ).toThrow(/staging manifest merge failed\nspawnSync gradlew ENOENT/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
       rmSync(good, { recursive: true, force: true });

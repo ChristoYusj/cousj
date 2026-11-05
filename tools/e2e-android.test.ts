@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from './checks/lib/repo.ts';
-import { maestroCommand } from './e2e-android.ts';
+import { maestroCommand, maestroExit } from './e2e-android.ts';
 
 const FLOWS = join(repoRoot, 'e2e/maestro');
 
@@ -37,5 +37,24 @@ describe('maestroCommand: pnpm e2e:android -- --suite <name> (09 §4; B04d)', ()
       );
     }
     expect(maestroCommand(['--suite', 'e7-offline'], 'linux', {}).args).toContain('e7-offline');
+  });
+});
+
+// B04d review round 2: when Maestro could not start, e2e:android exited 1 and said nothing.
+describe('maestroExit: what pnpm e2e:android exits with and says', () => {
+  it("keeps Maestro's own exit code", () => {
+    expect(maestroExit({ status: 0 })).toEqual({ code: 0 });
+    expect(maestroExit({ status: 3 })).toEqual({ code: 3 });
+  });
+
+  it('says why Maestro did not start, and fails', () => {
+    expect(maestroExit({ status: null, error: new Error('spawnSync maestro ENOENT') })).toEqual({
+      code: 1,
+      message: 'e2e:android: Maestro did not start (spawnSync maestro ENOENT)',
+    });
+    expect(maestroExit({ status: null })).toEqual({
+      code: 1,
+      message: 'e2e:android: Maestro was stopped before it finished',
+    });
   });
 });
