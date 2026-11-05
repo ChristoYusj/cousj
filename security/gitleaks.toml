@@ -14,6 +14,14 @@ useDefault = true
 description = "USJ's public Entra tenant ID"
 regexes = ['''2ad96934-43e5-41c2-9761-f335fe214cc3''']
 
+# The git blob hashes of two public files vendored from callstack/react-native-testing-library (B04,
+# S0-144): tools/checks/vendored-skills.test.ts pins each vendored file by its hash, and these two sit after
+# file names that contain "api" (api-reference-v13.md, api-reference-v14.md), which the default
+# generic-api-key rule reads as a key name. Only these exact values are allowed.
+[[allowlists]]
+description = "Git blob hashes of the vendored RNTL skill's two api-reference files (public text)"
+regexes = ['''ccba7b4279569dc106b55756de17b3b960fc13e1''', '''f5a2d1838da326a5b40990b24525ad6d1a32d0d8''']
+
 [[rules]]
 id = "supabase-secret-key"
 description = "Supabase opaque secret key (server-side only)"
