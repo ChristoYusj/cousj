@@ -327,8 +327,18 @@ export function pinGradle(text: string): { text: string; problems: string[] } {
     };
   }
   if (named !== undefined) return { text, problems: [] };
+  // A trailing backslash continues the last property onto the next line, which would swallow the checksum.
+  if (/\\\s*$/.test(text)) {
+    return {
+      text,
+      problems: [
+        "the Gradle wrapper's last line ends in a backslash, which would swallow the checksum line",
+      ],
+    };
+  }
+  const lines = text.endsWith('\n') ? text : `${text}\n`;
   return {
-    text: `${text}distributionSha256Sum=${GRADLE.sha256}\n`,
+    text: `${lines}distributionSha256Sum=${GRADLE.sha256}\n`,
     problems: [],
   };
 }
@@ -365,7 +375,7 @@ export function gradleMerge(
 export function mergedManifest(
   dir: string,
   env: string,
-  spawn: (run: GradleRun) => { status: number | null; stderr: string } = (run) =>
+  spawn: (run: GradleRun) => { status: number | null; stderr: string; error?: Error } = (run) =>
     spawnSync(run.command, run.args, {
       cwd: run.cwd,
       env: run.env,
@@ -381,7 +391,9 @@ export function mergedManifest(
   const run = gradleMerge(dir, env, process.platform, process.env);
   const result = spawn(run);
   if (result.status !== 0) {
-    throw new Error(`native-guard: Gradle's ${env} manifest merge failed\n${result.stderr}`);
+    // spawnSync sets error, and no stderr, when the wrapper cannot start at all (B04d review round 2).
+    const why = result.error?.message ?? result.stderr;
+    throw new Error(`native-guard: Gradle's ${env} manifest merge failed\n${why}`);
   }
   const path = join(dir, MERGED_MANIFEST);
   return existsSync(path) ? readFileSync(path, 'utf8') : null;

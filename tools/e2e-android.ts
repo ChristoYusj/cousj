@@ -37,6 +37,21 @@ export function maestroCommand(
   };
 }
 
+/** The exit code, and what to say when Maestro did not run to the end (B04d review round 2). */
+export function maestroExit(result: { status: number | null; error?: Error }): {
+  code: number;
+  message?: string;
+} {
+  if (result.status !== null) return { code: result.status };
+  return {
+    code: 1,
+    message:
+      result.error === undefined
+        ? 'e2e:android: Maestro was stopped before it finished'
+        : `e2e:android: Maestro did not start (${result.error.message})`,
+  };
+}
+
 /* v8 ignore next -- @preserve */
 function main(): void {
   const run = maestroCommand(process.argv.slice(2), process.platform, process.env);
@@ -52,7 +67,9 @@ function main(): void {
       windowsVerbatimArguments: windows,
     },
   );
-  process.exitCode = result.status ?? 1;
+  const exit = maestroExit(result);
+  if (exit.message !== undefined) console.error(exit.message);
+  process.exitCode = exit.code;
 }
 
 /* v8 ignore next -- @preserve */
