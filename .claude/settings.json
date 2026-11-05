@@ -33,6 +33,8 @@
       "Bash(gh api *merge*)",
       "Bash(* supabase db push*)",
       "Bash(* supabase secrets set*)",
+      "Bash(*@expo/agent-cli*)",
+      "Bash(*submit-expo-feedback*)",
       "Bash(cat *.env)",
       "Bash(cat *.env.*local)",
       "Read(./**/.env)",

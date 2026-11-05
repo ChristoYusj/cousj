@@ -118,8 +118,9 @@ here and must never be copied in.
   `--template default@sdk-57`, `eas update`, `eas submit`, `npx submit-expo-feedback` or `@expo/agent-cli` (the
   vendored `expo-router` skill's feedback command, which sends a report to Expo).
 - The vendored skills in `.claude/skills` are upstream text, never edited (`vendored-skills.test.ts`); where they
-  disagree with this block, this block wins. File names keep the repo's own pattern (`AboutScreen.tsx`,
-  `buildInfo.ts`, route files as 05 §3.2 names them), not the skill's kebab-case.
+  disagree with this block, this block wins. File names follow 09 §2.4 (components and screens `PascalCase.tsx`,
+  hooks `useThing.ts`, other modules `kebab-case.ts`, route files as 05 §3.2 names them), not the skill's blanket
+  kebab-case.
 - No `Link.Preview`. Reanimated 4: `scheduleOnRN`, never `runOnJS` or `reanimated@^3`.
 - The spec's `accessibility*` props win over RNTL's ARIA preference, unless an ADR records the change.
 - Icons are MDI; colours only from the tokens (above).

@@ -66,7 +66,7 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B04d: the vendored skills (S0-144): `expo-router` from expo/skills and `react-native-testing` from
   callstack/react-native-testing-library in `.claude/skills`, the upstream text at a pinned commit with each
   MIT `LICENSE`, pinned file by file by `tools/checks/vendored-skills.test.ts`; CLAUDE.md's Expo overrides
-  add the skill's feedback command and its file-name rule.
+  add the skill's feedback command (denied in `.claude/settings.json` too) and point file names to 09 §2.4.
 
 ### Changed
 

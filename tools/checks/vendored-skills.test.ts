@@ -2,6 +2,7 @@
 // a pinned commit, each with its MIT LICENSE. Each file is pinned by its git blob SHA-1 at that commit, so an
 // edit, a missing file or an extra one fails here. Moving a skill to a newer commit is a reviewed PR that
 // changes these hashes (the commit at least 7 days old, as for packages).
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,7 +11,8 @@ import { repoRoot, walk } from './lib/repo.ts';
 
 const VENDORED: Record<string, { source: string; files: Record<string, string> }> = {
   'expo-router': {
-    // expo/skills, plugins/expo/skills/expo-router (agents/openai.yaml left out: OpenAI agent metadata).
+    // expo/skills, plugins/expo/skills/expo-router (agents/openai.yaml left out: OpenAI agent metadata); the
+    // skill folder has no LICENSE, so it is the repository's (the same file as plugins/expo/LICENSE).
     source: 'expo/skills@05754e71d02abe0d2d7a2fb5259ccac41f5ea59c (Wed 28 Oct 2026)',
     files: {
       LICENSE: '548fbcb6e0cc27e99b2cd341feb421a67eafdd2f',
@@ -58,5 +60,31 @@ describe('the vendored skills are the upstream text at their pinned commits (B04
   it('holds only the vendored skills', () => {
     const skills = new Set(walk('.claude/skills').map((path) => path.split('/')[2]));
     expect([...skills].sort()).toEqual(Object.keys(VENDORED).sort());
+  });
+
+  // PR #61 review: walk() skips links and ignored folders, so git's own index is checked too: every entry under
+  // .claude/skills is a regular file (mode 100644, never a link) with its pinned hash, and nothing else.
+  it('commits only the pinned files, as regular files', () => {
+    const index = execFileSync('git', ['ls-files', '--stage', '-z', '--', '.claude/skills'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+    });
+    const committed = index
+      .split('\0')
+      .filter((entry) => entry !== '')
+      .map((entry) => {
+        const [meta = '', path = ''] = entry.split('\t');
+        const [mode, hash] = meta.split(' ');
+        return `${String(mode)} ${String(hash)} ${path}`;
+      })
+      .sort();
+    const pinned = Object.entries(VENDORED)
+      .flatMap(([skill, { files }]) =>
+        Object.entries(files).map(
+          ([file, hash]) => `100644 ${hash} .claude/skills/${skill}/${file}`,
+        ),
+      )
+      .sort();
+    expect(committed).toEqual(pinned);
   });
 });
