@@ -1,6 +1,6 @@
 # Devices
 
-The devices CoUSJ is built and tested on (design 09 §4.6, §6.2 `docs/devices.md`; B04d).
+The devices CoUSJ is built and tested on (design 09 §4.9, §9.5 `docs/devices.md`; B04d).
 
 ## The borrowed phone
 
@@ -22,7 +22,7 @@ What this phone needs on each new install:
 
 | Name          | Image                                                     | Use                                                                             |
 | ------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `cousj-api34` | Android 14 (API 34), Google APIs, x86_64, Pixel 6 profile | the main automation target (09 §4.6): T-min and Maestro                         |
+| `cousj-api34` | Android 14 (API 34), Google APIs, x86_64, Pixel 6 profile | the main automation target (09 §4.9): T-min and Maestro                         |
 | `cousj-api36` | Android 16 (API 36), Google APIs, x86_64, Pixel 6 profile | the target SDK, nightly on alternate nights; the `launch` result is in ADR 0007 |
 
 ## The toolchain on the PC
@@ -30,7 +30,7 @@ What this phone needs on each new install:
 | Tool        | Version                                                                                                                                     | Where                                                                              |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | JDK         | Microsoft OpenJDK 17.0.20                                                                                                                   | `C:\Program Files\Microsoft\jdk-17.0.20.101-hotspot` (`JAVA_HOME`)                 |
-| Android SDK | platform 36, build-tools 36.0.0, NDK 27.1.12297006, CMake 3.22.1 (React Native 0.86's versions)                                             | `%LOCALAPPDATA%\Android\Sdk` (native-guard uses it when `ANDROID_HOME` is not set) |
+| Android SDK | platform 36, build-tools 36.0.0, NDK 27.1.12297006 (React Native 0.86's versions), CMake 3.22.1 (the Android Gradle plugin's default)       | `%LOCALAPPDATA%\Android\Sdk` (native-guard uses it when `ANDROID_HOME` is not set) |
 | Maestro     | 2.11.0 (chosen on 28 Oct, when 2.12.0 was under the 7-day rule), SHA-256 `5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a` | `%LOCALAPPDATA%\cousj-tools\maestro-2.11.0` (`pnpm e2e:android` finds it there)    |
 
 ## Running the app

@@ -2,13 +2,13 @@
 
 - **Status:** accepted, Tue 3 Nov 2026 (Claude, the recommended options; the student downloaded Maestro)
 - **Step:** B04d
-- **Design:** 05 §19.2; 09 §4.6 (the device table), §5.10; BUILD-STEPS B04 ("the API 36 result is recorded (ADR)")
+- **Design:** 05 §19.2; 09 §4.9 (the device table), §5.10; BUILD-STEPS B04 ("the API 36 result is recorded (ADR)")
 
 ## Context
 
 05 §19.2 names Maestro for the app's end-to-end flows, and B04d's card asks for the `launch` flow on the
 API 34 emulator, the main automation target, with the API 36 result recorded in an ADR. API 36 (Android 16) is
-the target SDK; 09 §4.6 runs it nightly on alternate nights.
+the target SDK; 09 §4.9 runs it nightly on alternate nights.
 
 ## Decision
 

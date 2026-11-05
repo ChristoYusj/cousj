@@ -31,7 +31,7 @@ Green output of `pnpm verify` on the final commit (summary line of every suite):
 ## Pass log
 
 - [ ] Pass 1 build: tests red → green
-- [ ] Pass 2 review: Claude `/code-review high` and a Codex second review; every finding proven by a test or a command, then fixed or recorded (list them)
+- [ ] Pass 2 review: Claude `/code-review high` and an independent Claude reviewer's second review (S0-162); every finding proven by a test or a command, then fixed or recorded (list them)
 - [ ] Pass 3 verify: regression, compatibility, accessibility, security (below)
 - [ ] Pass 4 document and evidence
 - Review rounds (at most two): <!-- findings, their evidence, and the pass each one sent the PR back to -->
@@ -80,7 +80,7 @@ Green output of `pnpm verify` on the final commit (summary line of every suite):
 - [ ] F1 `pnpm security:all` green (summary pasted)
 - [ ] F2 Section 08 §23.1 checklist (below) ticked
 - [ ] F3 This step's row of section 08 §23 delivered (controls + proof)
-- [ ] F4 Security-critical (label): `/security-review` and the Codex cross-check of each finding attached
+- [ ] F4 Security-critical (label): `/security-review` and the independent reviewer's cross-check of each finding attached
 
 <!-- 08 §23.1, copied: -->
 

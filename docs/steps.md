@@ -24,7 +24,7 @@ when their trigger fires.
 | B04a | i18n and lint rails | 1 | done | #35 | | |
 | B04b | App scaffold | 1 | done | #37 | | |
 | B04c | Native checks and brand | 1 | done | #47 | | |
-| B04d | Devices | 1 | planned | | | needs the student: the Android SDK licences, about 10 GB of free disk, the borrowed phone (S0-159) |
+| B04d | Devices | 1 | in-progress | #59 | | everything but the phone clip: the borrowed phone is away (S0-159) |
 | B05 | UI foundations: tokens, theme and primitives | 1 | planned | | | |
 | B06 | iOS simulator build lane | 1 | planned | | | |
 | B07 | Keycloak realm `usj-dev` | 1 | done | #53 | | |
