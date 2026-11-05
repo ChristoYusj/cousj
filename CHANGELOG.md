@@ -63,6 +63,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   hooks must refuse); Keycloak 26.8.1 in the dev compose; `claims.schema.json`, the identity claims
   contract; the live claim test `pnpm idp:test`, which signs every persona in through `cousj-supabase`, and
   the CI job `idp`.
+- B04d: the vendored skills (S0-144): `expo-router` from expo/skills and `react-native-testing` from
+  callstack/react-native-testing-library in `.claude/skills`, the upstream text at a pinned commit with each
+  MIT `LICENSE`, pinned file by file by `tools/checks/vendored-skills.test.ts`; CLAUDE.md's Expo overrides
+  add the skill's feedback command and its file-name rule.
 
 ### Changed
 
