@@ -71,6 +71,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   callstack/react-native-testing-library in `.claude/skills`, the upstream text at a pinned commit with each
   MIT `LICENSE`, pinned file by file by `tools/checks/vendored-skills.test.ts`; CLAUDE.md's Expo overrides
   add the skill's feedback command (denied in `.claude/settings.json` too) and point file names to 09 §2.4.
+- B05a: the token package `@cousj/design-tokens` (07 §3.1): `pnpm tokens:build` writes the committed
+  `dist/` from `tokens.json` (`tokens.ts` for the app, `tokens.css` for the console, `map-colors.json` for
+  the map style), `pnpm tokens:check` fails when `dist/` differs from a fresh build (in `verify`,
+  `verify:fast` and the `static` job), and `pnpm tokens:test` runs the contrast check (97 pairs, the 33
+  MD3 keys, the 5 elevation tones) as a tested function. `color.map.baseHighContrast`, deprecated since
+  tokens v1.5, is removed; no token value changes.
 
 ### Changed
 
