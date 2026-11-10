@@ -42,3 +42,15 @@ tcp:8081`, open `cousj-dev://expo-development-client/?url=http%3A%2F%2Flocalhost
   take minutes. The PC runs one heavy job at a time: a Gradle build, the emulator and the dev server together
   ran it out of memory (B04d).
 - `pnpm e2e:android -- --suite launch` runs the `launch` flow on the running emulator or phone.
+- A shell that does not set `ANDROID_HOME` stops Gradle at "SDK location not found": set it to
+  `%LOCALAPPDATA%\Android\Sdk` first. `apps/mobile/android` is generated and kept between builds, so after a
+  staging build it still holds the staging app (`app.cousj.staging`): delete the folder before
+  `pnpm android:device`, which then generates the development one (Tue 10 Nov 2026).
+- `pnpm android:device` opens the app at the PC's Wi-Fi address, which the development build refuses
+  ("CLEARTEXT communication … not permitted": only sslip.io, localhost, 127.0.0.1 and 10.0.2.2 may use HTTP,
+  01 §5.2.4). On the phone, open the `localhost` link above after `adb reverse`.
+- On the borrowed phone, Maestro 2.11.0 does not finish the `launch` flow: XOS stops Maestro's helper app
+  mid-run ("Device server died during 'deviceInfo' … DEADLINE_EXCEEDED", twice on Tue 10 Nov 2026), once
+  while it waited for the first screen and once at the tap on "Continue". The phone's settings are not ours
+  to change, so Maestro runs on the emulators, and the phone's clip is recorded with the same steps sent
+  over `adb` (clear the app's data, launch, the `localhost` link, "Continue", back, the About stub).
