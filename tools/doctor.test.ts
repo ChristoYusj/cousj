@@ -18,6 +18,8 @@ describe('the doctor (design 01 §5.2.1, 09 §2.3)', () => {
     ]);
     for (const check of results) expect(check.detail).not.toBe('');
     expect(results[0]?.ok).toBe(true);
-    // Eight external commands; pnpm exec alone takes seconds on Windows.
-  }, 30_000);
+    // Eight external commands; pnpm exec alone takes seconds on Windows. Alone the test takes about
+    // 6 s; inside a full `pnpm verify`, with the local stack's containers busy, the Docker and pnpm
+    // commands took over 30 s twice on Tue 10 Nov 2026. The limit is this test's own; no assertion changes.
+  }, 120_000);
 });
