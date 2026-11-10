@@ -215,3 +215,25 @@ describe('the app with its code (B04b)', () => {
     );
   });
 });
+
+describe('the tokens package, linted since B05a built it (design 09 §2.6)', () => {
+  it.each([
+    'packages/design-tokens/scripts/build.ts',
+    'packages/design-tokens/scripts/contrast.test.ts',
+  ])('%s gets the strict, type-checked rules', async (path) => {
+    const config = (await new ESLint({ cwd: repoRoot }).calculateConfigForFile(path)) as
+      { rules?: Record<string, unknown> } | undefined;
+    expect(Object.keys(config?.rules ?? {})).toEqual(
+      expect.arrayContaining([
+        '@typescript-eslint/no-floating-promises',
+        '@typescript-eslint/no-explicit-any',
+        '@typescript-eslint/no-non-null-assertion',
+      ]),
+    );
+  });
+
+  it('leaves the generated dist/ out, like every dist/', async () => {
+    const eslint = new ESLint({ cwd: repoRoot });
+    expect(await eslint.isPathIgnored('packages/design-tokens/dist/tokens.ts')).toBe(true);
+  });
+});

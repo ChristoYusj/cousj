@@ -1,0 +1,325 @@
+// `pnpm tokens:test` (design 07 §3.1, §3.2.5): the contrast check, on the committed tokens.json and
+// contrast-pairs.json and on planted cases. The Step 0 script contrast-check.mjs becomes the pure function
+// checkContrast: every key of Paper's MD3Colors is set, every pair meets its minimum (WCAG 2.x relative
+// luminance), every derived elevation tone equals its tint over the surface, and only a base-map label
+// may be exempt. A planted case is always made on a copy, never in the committed files.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { TokenTree } from './build.ts';
+import { checkContrast, contrastRatio, type ContrastSpec } from './contrast.ts';
+
+const json = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'));
+const tokens = json('tokens.json') as TokenTree;
+const spec = json('contrast-pairs.json') as ContrastSpec;
+const NOTHING: ContrastSpec = { pairs: [], derived: [] };
+
+// Paper 5.15.3's MD3Colors type (07 §3.2.2): 32 colours and the `elevation` group, 33 keys.
+const MD3_COLOURS = [
+  'primary',
+  'primaryContainer',
+  'secondary',
+  'secondaryContainer',
+  'tertiary',
+  'tertiaryContainer',
+  'surface',
+  'surfaceVariant',
+  'surfaceDisabled',
+  'background',
+  'error',
+  'errorContainer',
+  'onPrimary',
+  'onPrimaryContainer',
+  'onSecondary',
+  'onSecondaryContainer',
+  'onTertiary',
+  'onTertiaryContainer',
+  'onSurface',
+  'onSurfaceVariant',
+  'onSurfaceDisabled',
+  'onError',
+  'onErrorContainer',
+  'onBackground',
+  'outline',
+  'outlineVariant',
+  'inverseSurface',
+  'inverseOnSurface',
+  'inversePrimary',
+  'shadow',
+  'scrim',
+  'backdrop',
+];
+const LEVELS = ['level0', 'level1', 'level2', 'level3', 'level4', 'level5'];
+
+/** The group at a dotted path of a tree, to read it or to plant a case in a copy. */
+function group(tree: unknown, path: string): Record<string, unknown> {
+  let node = tree;
+  for (const part of path.split('.')) {
+    if (typeof node !== 'object' || node === null || !(part in node)) {
+      throw new Error(`the tree has no ${path}`);
+    }
+    node = (node as Record<string, unknown>)[part];
+  }
+  if (typeof node !== 'object' || node === null) throw new Error(`${path} is not a group`);
+  return node as Record<string, unknown>;
+}
+
+describe('contrastRatio: the WCAG 2.x ratio of two colours (07 §3.2.5)', () => {
+  it('is 21 for black on white and 1 for a colour on itself', () => {
+    expect(contrastRatio('#000000', '#FFFFFF')).toBeCloseTo(21, 6);
+    expect(contrastRatio('#232C69', '#232C69')).toBeCloseTo(1, 6);
+  });
+
+  it('gives the documented figures: white on USJ navy 12.84, the outline on white 4.49', () => {
+    expect(contrastRatio('#FFFFFF', '#232C69').toFixed(2)).toBe('12.84');
+    expect(contrastRatio('#232C69', '#FFFFFF').toFixed(2)).toBe('12.84');
+    expect(contrastRatio('#767680', '#FFFFFF').toFixed(2)).toBe('4.49');
+  });
+
+  it('blends a translucent foreground over its background: disabled text on white is 2.36', () => {
+    expect(contrastRatio('rgba(27,27,33,0.38)', '#FFFFFF').toFixed(2)).toBe('2.36');
+  });
+
+  it('refuses a background that is not opaque, and a colour it cannot read', () => {
+    expect(() => contrastRatio('#1B1B21', 'rgba(17,26,85,0.40)')).toThrow(
+      /background must be opaque/,
+    );
+    expect(() => contrastRatio('navy', '#FFFFFF')).toThrow(/navy/);
+  });
+});
+
+describe('the committed tokens.json and contrast-pairs.json', () => {
+  it('pass: no MD3 key is missing, no pair is under its minimum, no tone is off', () => {
+    expect(checkContrast(tokens, spec).failures).toEqual([]);
+  });
+
+  it.each([...MD3_COLOURS, 'elevation'])('color.sys.light sets the MD3 key %s', (key) => {
+    expect(group(tokens, 'color.sys.light')).toHaveProperty(key);
+  });
+
+  it.each(LEVELS)('color.sys.light.elevation sets %s', (level) => {
+    expect(group(tokens, 'color.sys.light.elevation')).toHaveProperty(level);
+  });
+
+  // The B05 card (S0-76): "the contrast check covers 97 pairs". A pair leaves only by a recorded decision.
+  it('still hold the 97 pairs of tokens v1.10 or more, and the five derived tones', () => {
+    expect(spec.pairs.length).toBeGreaterThanOrEqual(97);
+    expect(spec.derived.map((tone) => tone.token)).toEqual(
+      LEVELS.slice(1).map((level) => `sys.light.elevation.${level}`),
+    );
+  });
+
+  it.each(spec.pairs.map((pair) => [pair.fg, pair.bg, pair.min, pair] as const))(
+    '%s on %s meets its minimum (%s)',
+    (_fg, _bg, _min, pair) => {
+      const report = checkContrast(tokens, { pairs: [pair], derived: [] });
+      expect(report.failures).toEqual([]);
+      expect(report.exempted).toEqual([]);
+    },
+  );
+
+  it.each(spec.derived.map((tone) => [tone.token, tone.alpha, tone] as const))(
+    '%s is the tint at alpha %s over the surface, within 1 per channel',
+    (_token, _alpha, tone) => {
+      expect(checkContrast(tokens, { pairs: [], derived: [tone] }).failures).toEqual([]);
+    },
+  );
+});
+
+describe('a planted pair under its minimum turns the check red', () => {
+  it('names outlineVariant on surface at 4.5 with "1.36 < 4.5", in the whole spec', () => {
+    const planted = structuredClone(spec);
+    const pair = planted.pairs.find(
+      (entry) => entry.fg === 'sys.light.outlineVariant' && entry.bg === 'sys.light.surface',
+    );
+    expect(pair?.min).toBe('decorative');
+    if (pair) pair.min = 4.5;
+    expect(checkContrast(tokens, planted).failures).toEqual([
+      'sys.light.outlineVariant on sys.light.surface: 1.36 < 4.5',
+    ]);
+  });
+
+  it('fails the same pair at 3, and passes it as decorative', () => {
+    const pair = { fg: 'sys.light.outlineVariant', bg: 'sys.light.surface' };
+    expect(checkContrast(tokens, { pairs: [{ ...pair, min: 3 }], derived: [] }).failures).toEqual([
+      'sys.light.outlineVariant on sys.light.surface: 1.36 < 3',
+    ]);
+    expect(
+      checkContrast(tokens, { pairs: [{ ...pair, min: 'decorative' }], derived: [] }).failures,
+    ).toEqual([]);
+  });
+
+  it('resolves a reference before measuring: ext.link is USJ navy, 12.84 on white', () => {
+    const pair = { fg: 'ext.link', bg: 'sys.light.surface' };
+    expect(
+      checkContrast(tokens, { pairs: [{ ...pair, min: 12.8 }], derived: [] }).failures,
+    ).toEqual([]);
+    expect(
+      checkContrast(tokens, { pairs: [{ ...pair, min: 12.9 }], derived: [] }).failures,
+    ).toEqual(['ext.link on sys.light.surface: 12.84 < 12.9']);
+  });
+});
+
+describe('a removed MD3 key turns the check red', () => {
+  it.each(MD3_COLOURS)('color.sys.light without %s', (key) => {
+    const planted = structuredClone(tokens);
+    Reflect.deleteProperty(group(planted, 'color.sys.light'), key);
+    expect(checkContrast(planted, NOTHING).failures).toEqual([expect.stringContaining(key)]);
+  });
+
+  it.each(LEVELS)('color.sys.light.elevation without %s', (level) => {
+    const planted = structuredClone(tokens);
+    Reflect.deleteProperty(group(planted, 'color.sys.light.elevation'), level);
+    expect(checkContrast(planted, NOTHING).failures).toEqual([expect.stringContaining(level)]);
+  });
+
+  it('color.sys.light without the elevation group: the key and its six levels', () => {
+    const planted = structuredClone(tokens);
+    Reflect.deleteProperty(group(planted, 'color.sys.light'), 'elevation');
+    const { failures } = checkContrast(planted, NOTHING);
+    expect(failures).toHaveLength(7);
+    for (const level of LEVELS) {
+      expect(failures).toContainEqual(expect.stringContaining(level));
+    }
+  });
+});
+
+describe('a derived tone more than 1 off per channel turns the check red', () => {
+  // level1 is USJ navy #232C69 at 4 % over white: 246.2, 246.56, 249. The token is #F6F7F9.
+  const level1 = {
+    token: 'sys.light.elevation.level1',
+    over: 'sys.light.surface',
+    tint: 'ext.brand',
+    alpha: 0.04,
+  };
+  const withLevel1 = (value: string): TokenTree => {
+    const planted = structuredClone(tokens);
+    group(planted, 'color.sys.light.elevation.level1')['$value'] = value;
+    return planted;
+  };
+
+  it('accepts a tone 0.8 off (#F7F7F9)', () => {
+    expect(checkContrast(withLevel1('#F7F7F9'), { pairs: [], derived: [level1] }).failures).toEqual(
+      [],
+    );
+  });
+
+  it('refuses a tone 1.8 off (#F8F7F9), and names it', () => {
+    expect(checkContrast(withLevel1('#F8F7F9'), { pairs: [], derived: [level1] }).failures).toEqual(
+      [expect.stringContaining('sys.light.elevation.level1')],
+    );
+  });
+
+  it('refuses the committed tone against another alpha (20 % instead of 4 %)', () => {
+    const planted = structuredClone(spec);
+    const first = planted.derived[0];
+    expect(first?.token).toBe('sys.light.elevation.level1');
+    if (first) first.alpha = 0.2;
+    expect(checkContrast(tokens, planted).failures).toEqual([
+      expect.stringContaining('sys.light.elevation.level1'),
+    ]);
+  });
+});
+
+describe('the base-map exemption (07 §3.2.5; unused since tokens v1.5, kept so it stays limited)', () => {
+  // A POI name over water is 3.64:1, one of the three recorded rare spots (S0-48); it is not a pair.
+  const poiOnWater = { fg: 'map.base.poiLabel', bg: 'map.base.water', min: 4.5 };
+
+  it('fails "exempt" on a pair that is not a base-map label, even when the pair passes', () => {
+    const planted = structuredClone(spec);
+    const first = planted.pairs[0];
+    expect([first?.fg, first?.bg]).toEqual(['sys.light.onPrimary', 'sys.light.primary']);
+    if (first) first.exempt = 'base-map';
+    expect(checkContrast(tokens, planted).failures).toEqual([
+      expect.stringMatching(/^sys\.light\.onPrimary on sys\.light\.primary: .*exempt/),
+    ]);
+  });
+
+  it('fails any other "exempt" value, on a base-map label too', () => {
+    const { failures } = checkContrast(tokens, {
+      pairs: [{ fg: 'map.base.poiLabel', bg: 'map.base.background', min: 4.5, exempt: 'picture' }],
+      derived: [],
+    });
+    expect(failures).toEqual([
+      expect.stringMatching(/^map\.base\.poiLabel on map\.base\.background: .*exempt/),
+    ]);
+  });
+
+  it('lists an exempt base-map label under its minimum apart, without failing', () => {
+    const report = checkContrast(tokens, {
+      pairs: [{ ...poiOnWater, exempt: 'base-map' }],
+      derived: [],
+    });
+    expect(report.failures).toEqual([]);
+    expect(report.exempted).toEqual(['map.base.poiLabel on map.base.water: 3.64 < 4.5']);
+  });
+
+  it('fails the same pair without the flag', () => {
+    const report = checkContrast(tokens, { pairs: [poiOnWater], derived: [] });
+    expect(report.failures).toEqual(['map.base.poiLabel on map.base.water: 3.64 < 4.5']);
+    expect(report.exempted).toEqual([]);
+  });
+});
+
+describe('a documented figure that is off is a note, not a failure', () => {
+  const navyButton = { fg: 'sys.light.onPrimary', bg: 'sys.light.primary', min: 4.5 };
+
+  it('notes a figure off by more than 0.02 and names both figures', () => {
+    const report = checkContrast(tokens, {
+      pairs: [{ ...navyButton, documented: 12.9 }],
+      derived: [],
+    });
+    expect(report.failures).toEqual([]);
+    expect(report.notes).toHaveLength(1);
+    expect(report.notes[0]).toContain('sys.light.onPrimary on sys.light.primary');
+    expect(report.notes[0]).toContain('12.9');
+    expect(report.notes[0]).toContain('12.84');
+  });
+
+  it('says nothing within 0.02, or when no figure is documented', () => {
+    const quiet: ContrastSpec['pairs'] = [{ ...navyButton, documented: 12.85 }, navyButton];
+    for (const pair of quiet) {
+      const report = checkContrast(tokens, { pairs: [pair], derived: [] });
+      expect(report.failures).toEqual([]);
+      expect(report.notes).toEqual([]);
+    }
+  });
+});
+
+describe('what the check cannot measure throws, so a typing mistake never passes', () => {
+  it('an unknown token path', () => {
+    expect(() =>
+      checkContrast(tokens, {
+        pairs: [{ fg: 'sys.light.nothing', bg: 'sys.light.surface', min: 4.5 }],
+        derived: [],
+      }),
+    ).toThrow(/unknown token: color\.sys\.light\.nothing/);
+  });
+
+  it('a path that is a group, not a token', () => {
+    expect(() =>
+      checkContrast(tokens, {
+        pairs: [{ fg: 'sys.light.elevation', bg: 'sys.light.surface', min: 4.5 }],
+        derived: [],
+      }),
+    ).toThrow(/color\.sys\.light\.elevation/);
+  });
+
+  it('a reference cycle', () => {
+    const planted = structuredClone(tokens);
+    group(planted, 'color.ext.brand')['$value'] = '{color.ext.onBrand}';
+    group(planted, 'color.ext.onBrand')['$value'] = '{color.ext.brand}';
+    expect(() =>
+      checkContrast(planted, {
+        pairs: [{ fg: 'ext.onBrand', bg: 'ext.brand', min: 4.5 }],
+        derived: [],
+      }),
+    ).toThrow(/reference cycle/);
+  });
+
+  it.each(['sys.light.backdrop', 'map.base.wood'])('the translucent background %s', (bg) => {
+    expect(() =>
+      checkContrast(tokens, { pairs: [{ fg: 'sys.light.onSurface', bg, min: 4.5 }], derived: [] }),
+    ).toThrow(/background must be opaque/);
+  });
+});

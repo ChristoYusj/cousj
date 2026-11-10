@@ -285,3 +285,41 @@ describe('the B03a db job, its static checks and the local stack', () => {
     expect(sections.get('auth.sms')?.get('enable_signup')).toBe('false');
   });
 });
+
+describe('the B05a token gates (design 07 §3.1; 09 §5.2)', () => {
+  const steps =
+    (
+      parse(repoFile('.github/workflows/pr-checks.yml')) as {
+        jobs: Record<string, { steps: { run?: string }[] }>;
+      }
+    ).jobs['static']?.steps.map((step) => step.run ?? '') ?? [];
+  const scripts = (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> })
+    .scripts;
+
+  it('has the three commands of 07 §3.1: the build, the drift check and the contrast test', () => {
+    expect(scripts['tokens:build']).toBe('node packages/design-tokens/scripts/build.ts');
+    expect(scripts['tokens:check']).toBe('node packages/design-tokens/scripts/build.ts --check');
+    expect(scripts['tokens:test']).toBe('pnpm --filter @cousj/design-tokens test');
+  });
+
+  it('reaches the package through pnpm test, which the unit job and both verify commands run', () => {
+    const tokens = JSON.parse(repoFile('packages/design-tokens/package.json')) as {
+      name: string;
+      scripts: Record<string, string>;
+    };
+    expect(tokens.name).toBe('@cousj/design-tokens');
+    expect(tokens.scripts['test']).toBe('vitest run');
+    expect(scripts['test']).toBe('pnpm -r --if-present test');
+  });
+
+  it('runs pnpm tokens:check in static, after stack-parity (design 09 §5.2)', () => {
+    const parity = steps.findIndex((run) => run.includes('node tools/checks/stack-parity.ts'));
+    const check = steps.findIndex((run) => run.includes('pnpm tokens:check'));
+    expect(parity).toBeGreaterThanOrEqual(0);
+    expect(check).toBeGreaterThan(parity);
+  });
+
+  it.each(['verify', 'verify:fast'])('runs pnpm tokens:check in pnpm %s', (script) => {
+    expect(scripts[script]?.split(' && ')).toContain('pnpm tokens:check');
+  });
+});

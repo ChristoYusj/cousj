@@ -1,0 +1,21 @@
+{
+  "name": "@cousj/design-tokens",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The design tokens and what is generated from them: the app's typed tokens, the console's CSS variables and the map colours (design 07 §3, §10, §11.1).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./dist/tokens.ts",
+    "./tokens.css": "./dist/tokens.css",
+    "./map-colors.json": "./dist/map-colors.json",
+    "./tokens.json": "./tokens.json"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cousj/config": "workspace:*",
+    "vitest": "^5.0.5"
+  }
+}
