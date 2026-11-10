@@ -1,9 +1,21 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { introspect } from './cleartext-guard.ts';
-import { androidProblems, checkRepo, iosProblems, iosTarget, nativeFiles } from './native-guard.ts';
+import { cmdArgs } from './lib/windows.ts';
+import {
+  androidProblems,
+  checkRepo,
+  GRADLE,
+  gradleMerge,
+  mergedManifest,
+  iosProblems,
+  iosTarget,
+  mergedManifestProblems,
+  nativeFiles,
+  pinGradle,
+} from './native-guard.ts';
 
 const manifest = (application: string, permissions: string[] = ['INTERNET']) => ({
   path: 'android/app/src/main/AndroidManifest.xml',
@@ -151,6 +163,70 @@ describe('androidProblems: the generated Android files of a release profile (Cod
   it('refuses a profile with no main manifest at all (fail closed)', () => {
     expect(androidProblems('staging', [])).toEqual([
       'staging: no android/app/src/main/AndroidManifest.xml was generated',
+    ]);
+  });
+});
+
+// B04d: the manifest Gradle merges from the app and every library (processReleaseMainManifest), which is
+// what the release APK ships. A library adds its permissions there, where the source-set check never looks.
+const merged = (permissions: string, application = 'android:usesCleartextTraffic="false"') =>
+  `<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.cousj.staging">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <permission android:name="app.cousj.staging.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" android:protectionLevel="signature" />
+  <uses-permission android:name="app.cousj.staging.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+  ${permissions}
+  <application android:name=".MainApplication" ${application} />
+</manifest>`;
+const REFERRER =
+  '<uses-permission android:name="com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE" />';
+
+describe('mergedManifestProblems: the Gradle-merged release manifest (B04d; 08 §16.2)', () => {
+  it("accepts 08 §16.2's permissions and the app's own signature-level permission", () => {
+    expect(mergedManifestProblems('staging', merged(''))).toEqual([]);
+  });
+
+  it("refuses a permission a library's manifest adds, which the source-set check misses", () => {
+    expect(androidProblems('staging', [manifest('android:usesCleartextTraffic="false"')])).toEqual(
+      [],
+    );
+    expect(mergedManifestProblems('staging', merged(REFERRER))).toEqual([
+      'staging: the merged release manifest asks for com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE, which 08 §16.2 does not list',
+    ]);
+  });
+
+  it("allows only the app's own permissions that are signature-level", () => {
+    const normal = merged(
+      `<permission android:name="app.cousj.staging.SHARED" android:protectionLevel="normal" />
+  <uses-permission android:name="app.cousj.staging.SHARED" />
+  <uses-permission android:name="app.cousj.other.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />`,
+    );
+    expect(mergedManifestProblems('staging', normal)).toEqual([
+      'staging: the merged release manifest asks for app.cousj.staging.SHARED, which 08 §16.2 does not list',
+      'staging: the merged release manifest asks for app.cousj.other.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION, which 08 §16.2 does not list',
+    ]);
+  });
+
+  it('refuses cleartext and a network security config that a library brings in', () => {
+    expect(mergedManifestProblems('production', merged('', ''))).toEqual([
+      'production: the merged release manifest does not set android:usesCleartextTraffic="false"',
+    ]);
+    expect(
+      mergedManifestProblems(
+        'production',
+        merged(
+          '',
+          'android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/lib_config"',
+        ),
+      ),
+    ).toEqual(['production: the merged release manifest names a network security config']);
+  });
+
+  it('fails closed on a missing or malformed merged manifest', () => {
+    expect(mergedManifestProblems('staging', null)).toEqual([
+      'staging: Gradle produced no merged release manifest',
+    ]);
+    expect(mergedManifestProblems('staging', '<manifest')).toEqual([
+      'staging: the merged release manifest is not well-formed XML',
     ]);
   });
 });
@@ -339,4 +415,151 @@ describe('the iOS declarations in app.config.ts (05 §18.2; research 13; ADR 000
     };
     expect(config.ios?.config?.usesNonExemptEncryption).toBe(false);
   }, 180_000);
+});
+
+describe('gradleMerge: the Gradle run behind the merged-manifest check (B04d)', () => {
+  const dir = join('cache', 'staging');
+
+  it('runs the wrapper with the release manifest task and the profile in APP_ENV (Linux and macOS)', () => {
+    const run = gradleMerge(dir, 'staging', 'linux', { ANDROID_HOME: '/sdk' });
+    expect(run.command).toBe(join(dir, 'android', 'gradlew'));
+    expect(run.args).toEqual([':app:processReleaseMainManifest', '--quiet', '--console=plain']);
+    expect(run.cwd).toBe(join(dir, 'android'));
+    expect(run.env).toMatchObject({ APP_ENV: 'staging', ANDROID_HOME: '/sdk' });
+  });
+
+  // Changed with the student's approval (B04d review): it expected cmd's bare '/s' with the path as its own
+  // argument, which broke on a path with a space; every word is now quoted inside one verbatim line.
+  it('runs gradlew.bat through cmd.exe by its full path on Windows, every word quoted', () => {
+    const run = gradleMerge(dir, 'production', 'win32', { ANDROID_HOME: 'C:/sdk' });
+    expect(run.command).toBe('cmd.exe');
+    expect(run.args).toEqual(
+      cmdArgs(join(dir, 'android', 'gradlew.bat'), [
+        ':app:processReleaseMainManifest',
+        '--quiet',
+        '--console=plain',
+      ]),
+    );
+    expect(run.windowsVerbatimArguments).toBe(true);
+  });
+
+  it('falls back to the default SDK folder only when ANDROID_HOME is unset and the folder exists', () => {
+    const local = { LOCALAPPDATA: 'C:/Users/x/AppData/Local' };
+    const sdk = join(local.LOCALAPPDATA, 'Android', 'Sdk');
+    expect(gradleMerge(dir, 'staging', 'win32', local, () => true).env['ANDROID_HOME']).toBe(sdk);
+    expect(
+      gradleMerge(dir, 'staging', 'win32', local, () => false).env['ANDROID_HOME'],
+    ).toBeUndefined();
+  });
+});
+
+describe('pinGradle: the wrapper checks the Gradle download against its published SHA-256 (B04d review)', () => {
+  const wrapper = [
+    'distributionBase=GRADLE_USER_HOME',
+    'distributionUrl=https\\://services.gradle.org/distributions/gradle-9.3.1-bin.zip',
+    'validateDistributionUrl=true',
+    '',
+  ].join('\n');
+
+  it('adds the pinned checksum to the wrapper of the expected version', () => {
+    expect(pinGradle(wrapper)).toEqual({
+      text: `${wrapper}distributionSha256Sum=${GRADLE.sha256}\n`,
+      problems: [],
+    });
+  });
+
+  it('refuses a wrapper for another Gradle version, so the pin is reviewed when Expo moves', () => {
+    const other = wrapper.replace('9.3.1', '9.4.0');
+    expect(pinGradle(other).problems).toEqual([
+      `the Gradle wrapper asks for gradle-9.4.0-bin.zip; native-guard pins gradle-${GRADLE.version}-bin.zip (update GRADLE with the new release's published SHA-256)`,
+    ]);
+  });
+
+  it('refuses a wrapper that already names another checksum', () => {
+    expect(pinGradle(`${wrapper}distributionSha256Sum=${'0'.repeat(64)}\n`).problems).toEqual([
+      'the Gradle wrapper already names a checksum that is not the pinned one',
+    ]);
+  });
+
+  it('leaves a wrapper that already names the pinned checksum as it is', () => {
+    const pinned = `${wrapper}distributionSha256Sum=${GRADLE.sha256}\n`;
+    expect(pinGradle(pinned)).toEqual({ text: pinned, problems: [] });
+  });
+
+  // B04d review round 2: with no final newline, the checksum was joined onto the last property.
+  it('starts the checksum on its own line when the wrapper has no final newline', () => {
+    expect(pinGradle(wrapper.trimEnd())).toEqual({
+      text: `${wrapper}distributionSha256Sum=${GRADLE.sha256}\n`,
+      problems: [],
+    });
+  });
+
+  it('refuses a wrapper whose last line continues onto the next (fail closed)', () => {
+    expect(pinGradle(`${wrapper}zipStorePath=wrapper/dists\\\n`).problems).toEqual([
+      "the Gradle wrapper's last line ends in a backslash, which would swallow the checksum line",
+    ]);
+  });
+
+  it('refuses a wrapper with no distribution URL (fail closed)', () => {
+    expect(pinGradle('distributionBase=GRADLE_USER_HOME\n').problems).toEqual([
+      `the Gradle wrapper asks for ; native-guard pins gradle-${GRADLE.version}-bin.zip (update GRADLE with the new release's published SHA-256)`,
+    ]);
+  });
+});
+
+describe('mergedManifest: pin, run Gradle, read what it merged (B04d review)', () => {
+  const copy = (properties: string): string => {
+    const dir = mkdtempSync(join(tmpdir(), 'native-guard-merged-'));
+    mkdirSync(join(dir, 'android', 'gradle', 'wrapper'), { recursive: true });
+    writeFileSync(
+      join(dir, 'android', 'gradle', 'wrapper', 'gradle-wrapper.properties'),
+      properties,
+    );
+    return dir;
+  };
+  const properties = `distributionUrl=https\\://services.gradle.org/distributions/gradle-${GRADLE.version}-bin.zip\n`;
+
+  it('pins the wrapper before Gradle runs, and returns the merged manifest', () => {
+    const dir = copy(properties);
+    try {
+      const text = mergedManifest(dir, 'staging', (run) => {
+        expect(
+          readFileSync(join(run.cwd, 'gradle', 'wrapper', 'gradle-wrapper.properties'), 'utf8'),
+        ).toContain(`distributionSha256Sum=${GRADLE.sha256}`);
+        const out = join(
+          dir,
+          'android/app/build/intermediates/merged_manifest/release/processReleaseMainManifest',
+        );
+        mkdirSync(out, { recursive: true });
+        writeFileSync(join(out, 'AndroidManifest.xml'), '<manifest/>');
+        return { status: 0, stderr: '' };
+      });
+      expect(text).toBe('<manifest/>');
+      expect(mergedManifest(dir, 'staging', () => ({ status: 0, stderr: '' }))).toBe('<manifest/>');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fails closed: a wrapper it cannot pin, a failed merge, no merged manifest', () => {
+    const dir = copy(properties.replace(GRADLE.version, '9.9.9'));
+    const good = copy(properties);
+    try {
+      expect(() => mergedManifest(dir, 'staging', () => ({ status: 0, stderr: '' }))).toThrow(
+        /native-guard pins gradle-/,
+      );
+      expect(() =>
+        mergedManifest(good, 'production', () => ({ status: 1, stderr: 'boom' })),
+      ).toThrow(/production manifest merge failed\nboom/);
+      expect(mergedManifest(good, 'production', () => ({ status: 0, stderr: '' }))).toBeNull();
+      // B04d review round 2: a wrapper that cannot start said "undefined" instead of why.
+      const enoent = new Error('spawnSync gradlew ENOENT');
+      expect(() =>
+        mergedManifest(good, 'staging', () => ({ status: null, stderr: '', error: enoent })),
+      ).toThrow(/staging manifest merge failed\nspawnSync gradlew ENOENT/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(good, { recursive: true, force: true });
+    }
+  });
 });

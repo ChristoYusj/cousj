@@ -18,6 +18,7 @@ An ADR is required for:
 | [0004](0004-sbom-tool.md)                         | The SBOM tool: `pnpm sbom`                                                                                                                 | accepted, Sat 17 Oct 2026 | B02b                   |
 | [0005](0005-mobile-dependencies.md)               | The app's first dependencies and their install rules (Expo past the trust policy, fixed and accepted advisories)                           | accepted, Sun 18 Oct 2026 | B04b                   |
 | [0006](0006-ios-privacy-and-export-compliance.md) | The iOS privacy manifest and export compliance (no non-exempt encryption; expo-crypto for LargeSecureStore)                                | accepted, Sun 18 Oct 2026 | B04c                   |
+| [0007](0007-maestro-and-the-api-36-result.md)     | Maestro (the end-to-end tool) and the API 36 result                                                                                        | accepted, Tue 3 Nov 2026  | B04d                   |
 
 ## Named by the design, not written yet
 
@@ -25,7 +26,6 @@ An ADR is required for:
 | ---------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------ |
 | 0002, the environments                                                 | TODO(docs): step | 09 §9.5                                                      |
 | Moving the repository to WSL, only if the B03 measurements call for it | B03              | `BUILD-STEPS.md` B03; 01 §5.2.1                              |
-| The API 36 Maestro result                                              | B04              | `BUILD-STEPS.md` B04                                         |
 | 0003, the iOS simulator lane (Xcode, scene support off)                | B06              | `BUILD-STEPS.md` B06; 09 §2.4 (`0003-ios-simulator-lane.md`) |
 | The trap F3 option                                                     | B21              | `BUILD-STEPS.md` B21                                         |
 

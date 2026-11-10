@@ -35,8 +35,9 @@ here and must never be copied in.
 4. Write the tests first and run them. Paste the red output (failing for the right reason) into the PR body.
 5. Write the smallest change that makes them pass. Stay inside the step: no drive-by refactors, renames or
    reformatting.
-6. Pass 2: `/code-review high` on the diff and a second review by Codex (design 09 §3.1, S0-146), plus
-   `/security-review` with a Codex cross-check when the PR is security-critical. Prove every finding with a test
+6. Pass 2: `/code-review high` on the diff and a second review by an independent Claude reviewer (design 09
+   §3.1, S0-146; Codex until S0-162), plus `/security-review` with that reviewer's cross-check when the PR is
+   security-critical. Prove every finding with a test
    or a command before changing code; at most two rounds. Fix findings.
 7. Pass 3: `pnpm verify`, the step's compatibility tier, the accessibility checks, `pnpm security:all`, and the
    step's row of design 08 §23.
@@ -160,7 +161,7 @@ here and must never be copied in.
 - One PR per step, from the template. The PR title is a valid Conventional Commit (it becomes the squash commit).
 - Security-critical PRs (auth, migrations, policies, Edge Functions, wallet, pricing, live location, console,
   host scripts, workflows that hold secrets) carry the `security-critical` label and need `/security-review` and a
-  Codex cross-check of every finding, recorded in the PR (S0-146). Never remove that label.
+  independent reviewer's cross-check of every finding, recorded in the PR (S0-146, S0-162). Never remove that label.
 
 ## Stop and ask when
 

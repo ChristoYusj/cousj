@@ -107,6 +107,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.VIBRATE',
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',
+      // Google Play's install referrer (which link or ad led to an install), added by expo-application's
+      // library; CoUSJ reads only the version and build from expo-application (B04d, native-guard's
+      // merged-manifest check).
+      'com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE',
     ],
   },
   updates: { enabled: false },

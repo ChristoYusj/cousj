@@ -17,6 +17,25 @@ describe('expoCommand: the Expo CLI with APP_ENV set, on Windows and Linux (revi
     expect(run.env['APP_ENV']).toBe('development');
   });
 
+  // Node 24 resolves "localhost" to ::1 first, so `expo start --localhost` listened on IPv6 only and the
+  // phone's `adb reverse tcp:8081` (which connects to 127.0.0.1) never reached Metro (B04d).
+  it('makes Node prefer IPv4, keeping any NODE_OPTIONS already set', () => {
+    const before = process.env['NODE_OPTIONS'];
+    try {
+      delete process.env['NODE_OPTIONS'];
+      expect(expoCommand('development', ['start']).env['NODE_OPTIONS']).toBe(
+        '--dns-result-order=ipv4first',
+      );
+      process.env['NODE_OPTIONS'] = '--max-old-space-size=4096';
+      expect(expoCommand('development', ['start']).env['NODE_OPTIONS']).toBe(
+        '--max-old-space-size=4096 --dns-result-order=ipv4first',
+      );
+    } finally {
+      if (before === undefined) delete process.env['NODE_OPTIONS'];
+      else process.env['NODE_OPTIONS'] = before;
+    }
+  });
+
   it('refuses a profile that does not exist', () => {
     expect(() => expoCommand('prod', ['export'])).toThrow(/development, e2e, staging, production/);
   });

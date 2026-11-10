@@ -1,0 +1,33 @@
+# launch (05 §19.2 common setup; B04d): the development build opens on a clean state and shows the About
+# stub, where the app opens until the boot flow exists (B08). Run with pnpm e2e:android -- --suite launch on
+# the API 34 emulator (09 §4, T-min), with the dev server up (pnpm mobile:dev) and `adb reverse tcp:8081
+# tcp:8081`; the API 36 result is recorded in an ADR.
+appId: app.cousj.dev
+tags:
+  - launch
+  - smoke
+---
+- launchApp:
+    clearState: true
+# A cleared development build forgets its dev server and opens Expo's launcher: once it is up (a link sent
+# while it starts is dropped), point it at the bundler.
+- extendedWaitUntil:
+    visible: 'DEVELOPMENT SERVERS'
+    timeout: 60000
+- openLink: 'cousj-dev://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081'
+# The first bundle can take over a minute; then Expo's first-run developer-menu notice appears over a
+# development build's first screen.
+- extendedWaitUntil:
+    visible: 'Continue|About'
+    timeout: 120000
+- runFlow:
+    when:
+      visible: 'Continue'
+    commands:
+      - tapOn: 'Continue'
+      - back
+- extendedWaitUntil:
+    visible: 'About'
+    timeout: 30000
+- assertVisible: 'Environment'
+- assertVisible: 'development'

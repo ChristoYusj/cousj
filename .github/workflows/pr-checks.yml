@@ -72,9 +72,22 @@ jobs:
           EXPO_NO_TELEMETRY: '1'
         run: pnpm cleartext-guard
 
+      # native-guard's Gradle merge (B04d) downloads Gradle and the Android build's libraries: cached, keyed on
+      # the Gradle pin (native-guard.ts) and the lockfile (B04d review round 2).
+      - name: Gradle's downloads, cached
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: gradle-${{ runner.os }}-${{ hashFiles('tools/checks/native-guard.ts', 'pnpm-lock.yaml') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: native-guard, the generated Android and iOS files (01 §5.2.4, 08 §16.2, 05 §18.2)
         env:
           EXPO_NO_TELEMETRY: '1'
+          # One Gradle run per profile: no daemon left behind (B04d review round 2).
+          GRADLE_OPTS: '-Dorg.gradle.daemon=false'
         run: pnpm native-guard
 
       - name: stack-parity (design 01 §6.5)

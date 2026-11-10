@@ -24,7 +24,16 @@ export function expoCommand(profile: string, args: string[]): ExpoRun {
     command: process.execPath,
     args: [join(repoRoot, 'node_modules/expo/bin/cli'), ...args],
     cwd: join(repoRoot, 'apps/mobile'),
-    env: { ...process.env, APP_ENV: profile, EXPO_NO_TELEMETRY: '1' },
+    env: {
+      ...process.env,
+      APP_ENV: profile,
+      EXPO_NO_TELEMETRY: '1',
+      // Node 24 resolves "localhost" to ::1 first, so Metro listened on IPv6 only and a phone's
+      // `adb reverse tcp:8081`, which connects to 127.0.0.1, never reached it (B04d).
+      NODE_OPTIONS: [process.env['NODE_OPTIONS'], '--dns-result-order=ipv4first']
+        .filter(Boolean)
+        .join(' '),
+    },
   };
 }
 
