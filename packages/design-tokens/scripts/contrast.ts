@@ -2,13 +2,17 @@
 // script contrast-check.mjs until then):
 // 1. Every key of Paper's MD3Colors is set in color.sys.light, so nothing falls back to Paper's purple.
 // 2. Every pair of contrast-pairs.json meets its minimum (WCAG 2.x relative luminance); a figure documented
-//    in 07 §3.2.5 that is off by more than 0.02 is a note to correct, not a failure.
+//    in 07 §3.2.5 that is off by more than 0.02 is a note to correct, not a failure. The function returns
+//    the notes and prints nothing: contrast.test.ts prints them, so `pnpm tokens:test` shows them.
 // 3. Every derived elevation tone is its tint at its alpha over the surface, within 1 per channel.
 // 4. A pair may carry "exempt": "base-map" only when its fg is a base-map label (map.base.*Label), its bg a
 //    base-map colour (map.base.*) and its minimum a number: the base style's own street, water and POI
 //    names, never app information. Under its minimum such a pair is listed apart instead of failing. Any
 //    other "exempt" fails. No pair has carried it since tokens v1.5 (S0-45); the rule stays so that a
 //    future exemption has to be argued and flagged in contrast-pairs.json.
+// What it cannot measure throws, with the pair or the token in the message: a `min` that is not a number
+// above 1 or "decorative", a colour it cannot read, a background that is not opaque, a derived tone whose
+// alpha is not a number from 0 to 1 or whose surface or own colour is not opaque.
 import { isGroup, resolved, type TokenTree } from './build.ts';
 
 /** contrast-pairs.json; token paths are relative to `color.`. */
