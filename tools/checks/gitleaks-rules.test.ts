@@ -85,7 +85,10 @@ beforeAll(() => {
     // gitleaks exits 1 when it finds leaks; the report is still written.
   }
   findings = JSON.parse(readFileSync(report, 'utf8')) as Finding[];
-});
+  // Starting the gitleaks binary once took over Vitest's default 10 s on the Windows PC when every
+  // test file ran together with coverage (three `pnpm verify` runs on Tue 10 Nov 2026); alone it
+  // takes under a second. The limit is for this setup only: no test's own limit changes.
+}, 60_000);
 
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });
