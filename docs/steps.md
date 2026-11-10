@@ -20,11 +20,11 @@ when their trigger fires.
 | B03a | Local stack and the db job | 1 | done | #22 | | |
 | B03b | Settings and helpers | 1 | done | #28 | | |
 | B03c | Audit log and job runs | 1 | done | #30 | | |
-| B04 | Mobile app scaffold | 1 | in-progress | | | split into B04a and B04b and B04c and B04d (09 §1.3) |
+| B04 | Mobile app scaffold | 1 | done | | | split into B04a and B04b and B04c and B04d (09 §1.3) |
 | B04a | i18n and lint rails | 1 | done | #35 | | |
 | B04b | App scaffold | 1 | done | #37 | | |
 | B04c | Native checks and brand | 1 | done | #47 | | |
-| B04d | Devices | 1 | in-progress | #59 | | everything but the phone clip: the borrowed phone is away (S0-159) |
+| B04d | Devices | 1 | done | #59 | | |
 | B05 | UI foundations: tokens, theme and primitives | 1 | planned | | | |
 | B06 | iOS simulator build lane | 1 | planned | | | |
 | B07 | Keycloak realm `usj-dev` | 1 | done | #53 | | |

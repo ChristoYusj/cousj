@@ -70,7 +70,7 @@ steps:
     status: done
     pr: 30
   B04:
-    status: in-progress
+    status: done
   B04a:
     status: done
     pr: 35
@@ -81,9 +81,8 @@ steps:
     status: done
     pr: 47
   B04d:
-    status: in-progress
+    status: done
     pr: 59
-    notes: 'everything but the phone clip: the borrowed phone is away (S0-159)'
   B07:
     status: done
     pr: 53
