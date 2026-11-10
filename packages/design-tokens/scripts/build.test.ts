@@ -168,15 +168,18 @@ const IOS_TYPE_OF_A_ROLE: [string, number, number, number][] = [
   ['labelMedium', 600, 12, 16],
   ['headlineSmall', 700, 34, 41],
 ];
-// The six keys no role uses "take the iOS style of the same rank" (07 §3.3, inferred, spike S-UI-1).
-const IOS_TYPE_OF_NO_ROLE = [
-  'displayLarge',
-  'displayMedium',
-  'displaySmall',
-  'headlineLarge',
-  'headlineMedium',
-  'labelSmall',
+// The six keys no role uses "take the iOS style of the same rank" (07 §3.3, inferred, spike S-UI-1), and
+// 07 §3.3 (amended B05a, item 1) names it, as [key, weight, size, leading]: Large Title 34/41 400 for the
+// displays and the two larger headlines, Caption 2 11/13 400 for labelSmall.
+const IOS_STYLE_OF_NO_ROLE: [string, number, number, number][] = [
+  ['displayLarge', 400, 34, 41],
+  ['displayMedium', 400, 34, 41],
+  ['displaySmall', 400, 34, 41],
+  ['headlineLarge', 400, 34, 41],
+  ['headlineMedium', 400, 34, 41],
+  ['labelSmall', 400, 11, 13],
 ];
+const IOS_TYPE_OF_NO_ROLE = IOS_STYLE_OF_NO_ROLE.map(([key]) => key);
 
 interface Role {
   role: string;
@@ -281,11 +284,27 @@ describe('dist/tokens.ts: the typed tokens the app reads (07 §3.1, §11.1)', ()
     ).toEqual([]);
   });
 
+  it('names no fontFamily: app text is the phone’s own face (07 §3.3)', () => {
+    expect(all.filter(({ key }) => key === 'fontFamily').map(({ path }) => path)).toEqual([]);
+    expect(outputs['tokens.ts']).not.toContain('fontFamily');
+  });
+
   it('gives every px value as a number: px means dp in the app', () => {
     expect(
       all
         .filter(({ value }) => typeof value === 'string' && /\dpx$/.test(value))
         .map(({ path }) => path),
+    ).toEqual([]);
+  });
+
+  // 15 font.paper.android + 15 font.paper.ios + 13 roles on two platforms + 2 font.brand = 58.
+  it('gives every fontWeight as a string, as Paper’s font type takes it (07 §3.3)', () => {
+    const weights = all.filter(
+      ({ path, key }) => path.startsWith('tokens.font.') && key === 'fontWeight',
+    );
+    expect(weights).toHaveLength(58);
+    expect(
+      weights.filter(({ value }) => typeof value !== 'string').map(({ path }) => path),
     ).toEqual([]);
   });
 
@@ -530,11 +549,34 @@ describe('dist/tokens.ts: the typed tokens the app reads (07 §3.1, §11.1)', ()
       },
     );
 
+    it.each(IOS_STYLE_OF_NO_ROLE)(
+      'ios %s, which no role uses, is the style 07 §3.3 gives it: %i, %i/%i',
+      (key, weight, fontSize, lineHeight) => {
+        const style = record(at(tokens, `font.paper.ios.${key}`), key);
+        expect(style).toMatchObject({ fontSize, lineHeight });
+        expect(style['fontWeight']).toBe(String(weight));
+      },
+    );
+
     it('sets no letter spacing on iOS: the system font applies its own tracking', () => {
       for (const key of keys) {
         expect(record(at(tokens, `font.paper.ios.${key}`), key)).not.toHaveProperty(
           'letterSpacing',
         );
+      }
+    });
+
+    it('holds only what configureFonts takes: no family, no role extension (07 §3.3)', () => {
+      const shape = {
+        android: ['fontSize', 'fontWeight', 'letterSpacing', 'lineHeight'],
+        ios: ['fontSize', 'fontWeight', 'lineHeight'],
+      };
+      for (const [platform, names] of Object.entries(shape)) {
+        for (const key of keys) {
+          const style = record(at(tokens, `font.paper.${platform}.${key}`), key);
+          expect([platform, key, Object.keys(style).sort()]).toEqual([platform, key, names]);
+          expect(typeof style['fontWeight']).toBe('string');
+        }
       }
     });
   });
@@ -679,6 +721,34 @@ describe('the generator, on a planted copy of tokens.json', () => {
     expect(at(parsed, 'overlay.route')).toBe('#232C69');
     expect(built['tokens.ts']).toContain('#101B4D');
     expect(outputs['tokens.ts']).not.toContain('#101B4D');
+  });
+
+  // Several of §10's tokens hold the same colour today (primary and secondary, the two containers, error
+  // and ext.emergency), so the committed values cannot tell which token a variable is taken from.
+  it('takes each console variable from its own token, when every colour token has a colour of its own', () => {
+    const copy = structuredClone(source);
+    const own = new Map<string, string>();
+    const plant = (node: unknown, path: string): void => {
+      const group = record(node, path);
+      if (!('$value' in group)) {
+        for (const [key, child] of Object.entries(group)) {
+          if (!key.startsWith('$')) plant(child, `${path}.${key}`);
+        }
+      } else if (typeof group['$value'] === 'string') {
+        own.set(path, `#${(0x100000 + own.size).toString(16).toUpperCase()}`);
+        group['$value'] = own.get(path);
+      }
+    };
+    plant(at(copy, 'color'), 'color');
+    expect(own.size).toBeGreaterThan(100);
+    expect(new Set(own.values()).size).toBe(own.size);
+
+    const css = declarations(buildOutputs(copy)['tokens.css']);
+    const colours = CONSOLE.filter(([, path]) => path.startsWith('color.'));
+    expect(colours).toHaveLength(CONSOLE.length - 1);
+    for (const [variable, path] of colours) {
+      expect([variable, css.get(variable)]).toEqual([variable, [own.get(path)]]);
+    }
   });
 
   it('keeps px for the console', () => {

@@ -4,7 +4,7 @@
 // luminance), every derived elevation tone equals its tint over the surface, and only a base-map label
 // may be exempt. A planted case is always made on a copy, never in the committed files.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { TokenTree } from './build.ts';
 import { checkContrast, contrastRatio, type ContrastSpec } from './contrast.ts';
 
@@ -13,6 +13,16 @@ const json = (name: string): unknown =>
 const tokens = json('tokens.json') as TokenTree;
 const spec = json('contrast-pairs.json') as ContrastSpec;
 const NOTHING: ContrastSpec = { pairs: [], derived: [] };
+
+/**
+ * The notes as the Step 0 script printed them, and nothing when there is none. Vitest's reporter shows a
+ * test's console output under the test's name, so `pnpm tokens:test` lists them and stays green.
+ */
+function printNotes(notes: string[]): void {
+  if (notes.length > 0) {
+    console.warn(`Documented figures to correct in 07 §3.2.5:\n- ${notes.join('\n- ')}`);
+  }
+}
 
 // Paper 5.15.3's MD3Colors type (07 §3.2.2): 32 colours and the `elevation` group, 33 keys.
 const MD3_COLOURS = [
@@ -91,6 +101,13 @@ describe('contrastRatio: the WCAG 2.x ratio of two colours (07 §3.2.5)', () => 
 describe('the committed tokens.json and contrast-pairs.json', () => {
   it('pass: no MD3 key is missing, no pair is under its minimum, no tone is off', () => {
     expect(checkContrast(tokens, spec).failures).toEqual([]);
+  });
+
+  // What the Step 0 script did: a documented figure off by more than 0.02 is printed, and the run passes.
+  it('print each documented figure to correct in 07 §3.2.5: a note, never a failure', () => {
+    const report = checkContrast(tokens, spec);
+    printNotes(report.notes);
+    expect(report.failures).toEqual([]);
   });
 
   it.each([...MD3_COLOURS, 'elevation'])('color.sys.light sets the MD3 key %s', (key) => {
@@ -210,6 +227,13 @@ describe('a derived tone more than 1 off per channel turns the check red', () =>
     );
   });
 
+  // The edge of the tolerance: #F5F7F9 is the nearest whole hex past 1 per channel (245 against 246.2).
+  it('refuses a tone 1.2 off (#F5F7F9), the nearest hex past the limit', () => {
+    expect(checkContrast(withLevel1('#F5F7F9'), { pairs: [], derived: [level1] }).failures).toEqual(
+      ['sys.light.elevation.level1: off by 1.2 from 4% tint'],
+    );
+  });
+
   it.each(['#F6F7F900', '#F6F7F980', 'rgba(246,247,249,0.5)', 'transparent'])(
     'throws on a tone that is not opaque, whatever its digits (07 §3.2.2): %s',
     (value) => {
@@ -254,6 +278,29 @@ describe('the base-map exemption (07 §3.2.5; unused since tokens v1.5, kept so 
     ]);
   });
 
+  // Each case breaks one condition of the rule: the background, the foreground, the numeric minimum.
+  it.each([
+    [
+      'a base-map label over a colour that is not base map',
+      { fg: 'map.base.poiLabel', bg: 'sys.light.primaryContainer', min: 7 },
+    ],
+    [
+      'a base-map colour that is not a label, as the foreground',
+      { fg: 'map.base.rail', bg: 'map.base.road', min: 3 },
+    ],
+    [
+      'a base-map label pair with no numeric minimum',
+      { fg: 'map.base.poiLabel', bg: 'map.base.water', min: 'decorative' },
+    ],
+  ] as const)('fails "exempt": "base-map" on %s', (_what, pair) => {
+    const report = checkContrast(tokens, {
+      pairs: [{ ...pair, exempt: 'base-map' }],
+      derived: [],
+    });
+    expect(report.failures).toContainEqual(expect.stringMatching(/"exempt" is allowed only/));
+    expect(report.exempted).toEqual([]);
+  });
+
   it('lists an exempt base-map label under its minimum apart, without failing', () => {
     const report = checkContrast(tokens, {
       pairs: [{ ...poiOnWater, exempt: 'base-map' }],
@@ -283,6 +330,36 @@ describe('a documented figure that is off is a note, not a failure', () => {
     expect(report.notes[0]).toContain('sys.light.onPrimary on sys.light.primary');
     expect(report.notes[0]).toContain('12.9');
     expect(report.notes[0]).toContain('12.84');
+  });
+
+  // The edge of the tolerance: the ratio is 12.84, so 12.87 is 0.03 off and 12.85 (below) is 0.01 off.
+  it('notes a figure 0.03 off (12.87 against 12.84)', () => {
+    const report = checkContrast(tokens, {
+      pairs: [{ ...navyButton, documented: 12.87 }],
+      derived: [],
+    });
+    expect(report.failures).toEqual([]);
+    expect(report.notes).toEqual([
+      'sys.light.onPrimary on sys.light.primary: documented 12.87, computed 12.84',
+    ]);
+  });
+
+  it('is printed by pnpm tokens:test under the Step 0 script’s heading; no note prints nothing', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      printNotes(
+        checkContrast(tokens, { pairs: [{ ...navyButton, documented: 12.9 }], derived: [] }).notes,
+      );
+      printNotes(checkContrast(tokens, { pairs: [navyButton], derived: [] }).notes);
+      expect(warn.mock.calls).toEqual([
+        [
+          'Documented figures to correct in 07 §3.2.5:\n' +
+            '- sys.light.onPrimary on sys.light.primary: documented 12.9, computed 12.84',
+        ],
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('says nothing within 0.02, or when no figure is documented', () => {
