@@ -3,7 +3,7 @@
 // map-colors.json for the map style build (07 §6.2). The expected values below come from the design and
 // from tokens.json itself, read here by a few lines of their own, never from what the generator wrote.
 // A planted case is always made on a copy or in a temporary folder, never in the committed files.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -843,6 +843,32 @@ describe('the three files of dist/', () => {
 
   it('are committed as built: pnpm tokens:check finds no drift in the repository', () => {
     expect(drift(DIST, outputs)).toEqual([]);
+  });
+});
+
+describe('07 §3.1’s file tree', () => {
+  // A row is `├─ name   # comment`; the rows under dist/ are indented.
+  const design = readFileSync(
+    new URL('../../../docs/design/07-ui-design-system.md', import.meta.url),
+    'utf8',
+  ).split(/\r?\n/);
+  const top = design.indexOf('packages/design-tokens/');
+  const rows = design
+    .slice(top + 1, design.indexOf('```', top))
+    .map((row) => /^(\s*)(?:│\s*)?[├└]─ (\S+)(.*)$/.exec(row))
+    .filter((row) => row !== null)
+    .map(([, indent = '', name = '', comment = '']) => ({
+      path: `${indent === '' ? '' : 'dist/'}${name}`,
+      comment,
+    }));
+
+  it('names only what the package holds, or says which step brings a later file', () => {
+    expect(rows).toHaveLength(10);
+    const notBuilt = rows
+      .filter(({ path }) => !existsSync(new URL(`../${path}`, import.meta.url)))
+      .filter(({ comment }) => !/\(comes with B\d+[a-z]?[,)]/.test(comment))
+      .map(({ path }) => path);
+    expect(notBuilt).toEqual([]);
   });
 });
 
