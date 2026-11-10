@@ -10,10 +10,12 @@
 //    names, never app information. Under its minimum such a pair is listed apart instead of failing. Any
 //    other "exempt" fails. No pair has carried it since tokens v1.5 (S0-45); the rule stays so that a
 //    future exemption has to be argued and flagged in contrast-pairs.json.
+// 5. A pair is listed once: a row with the fg and the bg of an earlier row fails, named.
 // What it cannot measure throws, with the pair or the token in the message: a `min` that is not a number
-// above 1 or "decorative", a colour it cannot read, a background that is not opaque, a derived tone whose
-// alpha is not a number from 0 to 1 or whose surface or own colour is not opaque.
-import { isGroup, resolved, type TokenTree } from './build.ts';
+// above 1 or "decorative", a `documented` that is not a finite number, a colour it cannot read (`parse` of
+// build.ts, which the generator uses on every colour it writes), a background that is not opaque, a derived
+// tone whose alpha is not a number from 0 to 1 or whose surface or own colour is not opaque.
+import { isGroup, parse, resolved, type Rgba, type TokenTree } from './build.ts';
 
 /** contrast-pairs.json; token paths are relative to `color.`. */
 export interface ContrastSpec {
@@ -77,37 +79,6 @@ const LEVELS = ['level0', 'level1', 'level2', 'level3', 'level4', 'level5'];
 const BASE_LABEL = /^map\.base\.[A-Za-z]*Label$/;
 const BASE_COLOUR = /^map\.base\.[A-Za-z]+$/;
 
-interface Rgba {
-  r: number;
-  g: number;
-  b: number;
-  a: number;
-}
-
-function parse(colour: string): Rgba {
-  if (colour === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
-  const hex = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(colour);
-  if (hex?.[1] !== undefined) {
-    const rgb = Number.parseInt(hex[1], 16);
-    return {
-      r: rgb >> 16,
-      g: (rgb >> 8) & 255,
-      b: rgb & 255,
-      a: hex[2] === undefined ? 1 : Number.parseInt(hex[2], 16) / 255,
-    };
-  }
-  // A channel is a whole number up to 255 and an alpha a number from 0 to 1: 38 for 0.38, two points or a
-  // digit too many is not a colour, and must not be measured as one.
-  const rgba = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*(\d*\.?\d+)\s*)?\)$/i.exec(
-    colour,
-  );
-  const none = Number.NaN;
-  const [r = none, g = none, b = none, a = none] =
-    rgba === null ? [] : [rgba[1], rgba[2], rgba[3], rgba[4] ?? '1'].map(Number);
-  if (!(Math.max(r, g, b) <= 255 && a <= 1)) throw new Error(`cannot parse colour ${colour}`);
-  return { r, g, b, a };
-}
-
 /** Runs a measurement; what it throws then names the pair or the token being measured. */
 function named<T>(what: string, measure: () => T): T {
   try {
@@ -170,13 +141,25 @@ export function checkContrast(tokens: TokenTree, spec: ContrastSpec): ContrastRe
   }
 
   // 2. The pairs
+  const listed = new Set<string>();
   for (const pair of spec.pairs) {
     const name = `${pair.fg} on ${pair.bg}`;
+    // A row that repeats another keeps the count of rows while a pair goes unmeasured.
+    if (listed.has(name)) failures.push(`${name}: listed twice`);
+    listed.add(name);
     // The file is read with JSON.parse, so the type protects nothing at run time: any other `min` would
     // compare as false below, and the pair would pass unmeasured.
     const min: unknown = pair.min;
     if (min !== 'decorative' && !(typeof min === 'number' && min > 1)) {
       throw new Error(`${name}: "min" must be a number above 1 or "decorative"`);
+    }
+    // The same for the documented figure: one that cannot be subtracted would never be noted.
+    const documented: unknown = pair.documented;
+    if (
+      documented !== undefined &&
+      !(typeof documented === 'number' && Number.isFinite(documented))
+    ) {
+      throw new Error(`${name}: "documented" must be a number`);
     }
     const ratio = named(name, () => contrastRatio(colour(pair.fg), colour(pair.bg)));
     const shown = ratio.toFixed(2);

@@ -19,11 +19,51 @@ const UNIT = /^-?\d+(?:\.\d+)?(?:px|ms)$/;
 // so are the lengths inside a typography or a shadow value.
 const UNITS: Record<string, string> = { dimension: 'px', duration: 'ms' };
 const LENGTHS = ['fontSize', 'lineHeight', 'letterSpacing', 'offsetX', 'offsetY', 'blur', 'spread'];
+// The `$type` of a token the app takes value by value (the font groups are built as text styles): the
+// rules below hang on it, so a token without one of these would get no rule at all.
+const TYPES = ['color', 'dimension', 'duration', 'shadow', 'cubicBezier'];
 const GENERATED =
   'Generated from tokens.json by scripts/build.ts. Do not edit: run `pnpm tokens:build`.';
 
 export function isGroup(node: unknown): node is TokenTree {
   return typeof node === 'object' && node !== null && !Array.isArray(node);
+}
+
+export interface Rgba {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+/**
+ * A colour as tokens.json writes one: a hex of 3, 4, 6 or 8 digits, rgb(), rgba() or `transparent`.
+ * Anything else throws: the generator writes no colour the contrast check could not read.
+ */
+export function parse(colour: string): Rgba {
+  if (colour === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
+  // #RGB is #RRGGBB and #RGBA is #RRGGBBAA, each digit written once.
+  const long = colour.replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])([0-9a-f])?$/i, '#$1$1$2$2$3$3$4$4');
+  const hex = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(long);
+  if (hex?.[1] !== undefined) {
+    const rgb = Number.parseInt(hex[1], 16);
+    return {
+      r: rgb >> 16,
+      g: (rgb >> 8) & 255,
+      b: rgb & 255,
+      a: hex[2] === undefined ? 1 : Number.parseInt(hex[2], 16) / 255,
+    };
+  }
+  // A channel is a whole number up to 255 and an alpha a number from 0 to 1: 38 for 0.38, two points or a
+  // digit too many is not a colour, and must not be measured as one.
+  const rgba = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*(\d*\.?\d+)\s*)?\)$/i.exec(
+    colour,
+  );
+  const none = Number.NaN;
+  const [r = none, g = none, b = none, a = none] =
+    rgba === null ? [] : [rgba[1], rgba[2], rgba[3], rgba[4] ?? '1'].map(Number);
+  if (!(Math.max(r, g, b) <= 255 && a <= 1)) throw new Error(`cannot parse colour ${colour}`);
+  return { r, g, b, a };
 }
 
 function tokenAt(tokens: TokenTree, path: string): TokenTree {
@@ -56,23 +96,41 @@ export function resolved(tokens: TokenTree, path: string, trail: readonly string
 /**
  * A resolved value as the app takes it: `px` and `ms` values are numbers. `type` is the token's `$type`:
  * a dimension, a duration or a length inside a typography or shadow value in any other spelling ("0",
- * "16PX", "0.1s", "1.5") throws and names the token, because the app would get a string where it expects
- * a number.
+ * "16PX", "0.1s", "1.5"), or as an object or a list (the DTCG 2025.10 object form included), throws and
+ * names the token, because the app would get a string, an object or a list where it expects a number. A
+ * colour, a shadow layer's included, that `parse` cannot read throws the same way.
  */
 function plain(value: unknown, path: string, type?: unknown): unknown {
+  const unit = typeof type === 'string' && Object.hasOwn(UNITS, type) ? UNITS[type] : undefined;
+  const number = typeof value === 'string' && UNIT.test(value);
+  if (unit !== undefined && !(number && value.endsWith(unit))) {
+    throw new Error(`${path}: ${JSON.stringify(value)} is not a number of ${unit}`);
+  }
+  if (type === 'color') {
+    if (typeof value !== 'string') {
+      throw new Error(`${path}: ${JSON.stringify(value)} is not a colour`);
+    }
+    try {
+      parse(value);
+    } catch (error) {
+      throw new Error(`${path}: ${error instanceof Error ? error.message : String(error)}`, {
+        cause: error,
+      });
+    }
+    return value;
+  }
   if (Array.isArray(value)) return value.map((item) => plain(item, path, type));
   if (isGroup(value)) {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
-        plain(item, `${path}.${key}`, LENGTHS.includes(key) ? 'dimension' : undefined),
+        plain(
+          item,
+          `${path}.${key}`,
+          LENGTHS.includes(key) ? 'dimension' : key === 'color' ? 'color' : undefined,
+        ),
       ]),
     );
-  }
-  const unit = typeof type === 'string' && Object.hasOwn(UNITS, type) ? UNITS[type] : undefined;
-  const number = typeof value === 'string' && UNIT.test(value);
-  if (unit !== undefined && !(number && value.endsWith(unit))) {
-    throw new Error(`${path}: ${JSON.stringify(value)} is not a number of ${unit}`);
   }
   return number ? Number.parseFloat(value) : value;
 }
@@ -187,12 +245,18 @@ const CONSOLE: [string, string][] = [
 ];
 
 /**
- * The three files of dist/ for a tokens.json; it throws on a reference that does not resolve and on a
- * dimension or a duration it cannot give the app as a number.
+ * The three files of dist/ for a tokens.json; it throws on a reference that does not resolve, on a token
+ * without a `$type` it knows, on a dimension or a duration it cannot give the app as a number and on a
+ * colour it cannot read.
  */
 export function buildOutputs(tokens: TokenTree): Outputs {
-  const value = (path: string): unknown =>
-    plain(resolved(tokens, path), path, tokenAt(tokens, path)['$type']);
+  const value = (path: string): unknown => {
+    const type = tokenAt(tokens, path)['$type'];
+    if (typeof type !== 'string' || !TYPES.includes(type)) {
+      throw new Error(`${path}: "$type" must be one of ${TYPES.join(', ')}`);
+    }
+    return plain(resolved(tokens, path), path, type);
+  };
   const style = (path: string): TokenTree => textStyle(tokens, path);
   const map = group(tokens, 'color.map', value);
   const android = group(tokens, 'font.md3', style);
