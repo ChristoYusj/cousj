@@ -19,6 +19,6 @@ Record: `evidence/steps/<step id, lower case>/record.md`
 
 ## Labels
 
-<!-- One line per label on this PR, with its reason: `security-critical` (the .github/labeler.yml paths this PR touches, or why it was set by hand), `e2e`, `ios-lane` (a PR with either is merged by hand, never with auto-merge, once the lane is green), `docs:n/a` (why no doc changes). Write "none" if there is none. After the PR is opened, the labeler's result is checked against the step record before any merge (design 09 §2.9). -->
+<!-- One line per label on this PR, with its reason: `security-critical` (the .github/labeler.yml paths this PR touches, or why it was set by hand), `e2e`, `ios-lane` (a PR with either is merged only once the lane is green), `docs:n/a` (why no doc changes). Write "none" if there is none. After the PR is opened, the labeler's result is checked against the step record before any merge (design 09 §2.9). -->
 
 Labels:

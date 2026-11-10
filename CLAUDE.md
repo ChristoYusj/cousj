@@ -40,25 +40,39 @@ here and must never be copied in.
    reformatting.
 6. Pass 2, one round by default: `/code-review high` on the diff and a second review by an independent Claude
    reviewer (design 09 §3.1, S0-146; Codex until S0-162). Prove every finding with a test or a command before
-   changing code, write it with its proof in the step record, then fix it. A second round, on the fixed diff,
-   and `/security-review` with that reviewer's cross-check are required when the step is security-critical (the
-   `security-critical` paths of `.github/labeler.yml`), and whenever round 1 led to a fix in code that is not a
-   test, a comment or a doc. At most two rounds (S0-163).
-7. Pass 3: `pnpm verify`, the step's compatibility tier, the accessibility checks, `pnpm security:all`, and the
-   step's row of design 08 §23.
-8. Pass 4: the docs (design 09 §3.6), regenerated docs, `docs/rcm.yaml`, `docs/steps.md`, `CHANGELOG.md`, and
-   the demo clip for UI steps. Finish the step record: every Definition of Done item ticked with evidence (or
-   N/A with a reason), and the commit `pnpm verify` ran green on (the last commit that changes anything but the
-   record and the other docs of pass 4).
+   changing code, write it with its proof in the step record, then fix it. A second round, on the fixed diff, is
+   required when the step is security-critical or when round 1 led to a fix in code that is not a test, a comment or
+   a doc. `/security-review` with that reviewer's cross-check is required only when the step is security-critical. A
+   step is security-critical (design 09 §3.4) when its diff touches a `security-critical` path of
+   `.github/labeler.yml`, or its card's header says security-critical, or its subject is in the list under "Commits
+   and pull requests". At most two rounds (S0-163).
+7. Pass 3: rebase the branch on `main` first, then `pnpm verify`, the step's compatibility tier, the accessibility
+   checks, `pnpm security:all`, and the step's row of design 08 §23. Write the SHAs of the red test commit and of
+   the verified commit in the step record after that rebase.
+8. Pass 4: the docs (design 09 §3.6), regenerated docs, `docs/rcm.yaml`, `docs/steps.md`, `CHANGELOG.md`, and the
+   demo clip for UI steps. In `docs/steps-status.yaml` set the step's `status` (and `notes`), not its own `pr:`: no
+   PR exists yet, and the squash subject's `(#N)` names it. Finish the step record: every Definition of Done item
+   ticked with evidence (or N/A with a reason), the lane the step needs on its PR, if any (`e2e`, `ios-lane`), and
+   the commit `pnpm verify` ran green on (the last commit that changes anything but the record and the other docs of
+   pass 4).
 9. Only once passes 1 to 4 are done locally, push the branch and open the PR from the short template, not as a
    draft: the step, the link to the step record, `Closes #<issue>` and the labels' reasons. Nothing is pasted or
-   ticked in the PR body, so it is not edited after it is opened.
-10. Merge (squash, `gh pr merge <n> --squash`) only when the review is clean (both rounds when a second one was
-    required), every finding is proven and fixed or recorded, `pnpm verify` is green and the newest `pr-checks`
-    run on the head commit has completed with `ci-ok` green (S0-148; B02a review). A step is done only once its
-    PR is merged. The student approves the staging deploy when the backend, console or infra changed.
-    Dependabot's security-update PRs and the grouped dependency pass follow the same review, CI and merge rules
-    (S0-150, S0-163).
+   ticked in the PR body, so it is not edited after it is opened. If the branch is rebased or rewritten after pass 3
+   (`main` moved, a rewrite), run `pnpm verify` again and update the SHAs and the green output in the step record
+   before the PR is opened or the fix is pushed. Once the PR is open, wait for the `label` job and read the PR's
+   labels before merging: if it carries `security-critical` and the step record did not treat the step as
+   security-critical, do and record the missing second round and `/security-review` before any merge. Make the same
+   check again after any later push: a push can add a `security-critical` path, and the labeler only adds labels.
+10. Merge by hand (squash, `gh pr merge <n> --squash`) only when the review is clean (both rounds when a second one
+    was required), every finding is proven and fixed or recorded, `pnpm verify` is green and the newest `pr-checks`
+    run on the head commit has completed with `ci-ok` green (S0-148; B02a review). No auto-merge is used (S0-163, the
+    student's decision of Tue 10 Nov 2026). A step that needs a lane that runs only on GitHub (`e2e`, `ios-lane`) is
+    merged only once that lane is green: those runs are not part of `ci-ok`. Record the lane's run link in a PR
+    comment, not in a new commit. After any later push to the PR (a fix to a red check, a rebase), `pnpm verify` is
+    green on the new head, the passes the push needs are redone and the step record is updated before the merge. A
+    step is done only once its PR is merged. The student approves the staging deploy when the backend, console or
+    infra changed. Dependabot's security-update PRs and the grouped dependency pass follow the same review, CI and
+    merge rules (S0-150, S0-163).
 
 ## Hard rules: refuse and ask if a request conflicts with one
 
@@ -170,14 +184,21 @@ here and must never be copied in.
   `test(...)` with the failing tests.
 - One PR per step, from the short template, opened last and not as a draft. The PR title is a valid Conventional
   Commit (it becomes the squash commit). The evidence is in the step record, never pasted in the PR body.
-- Security-critical PRs (auth, migrations, policies, Edge Functions, wallet, pricing, live location, console,
-  host scripts, workflows that hold secrets) carry the `security-critical` label and need the second review
-  round and `/security-review` with an independent reviewer's cross-check of every finding, recorded in the step
-  record (S0-146, S0-162, S0-163). Never remove that label.
-- Dependabot opens PRs for security updates only. Routine updates are taken in one grouped dependency pass per
-  milestone (before each gate: G-F, G-C, G-Q, each G-X, G-FREEZE), in its own PR, with the 7-day release-age
-  rule; `images.lock` and the action SHA pins are updated by hand in that pass. The monthly advisory review
-  (ADR 0005) stays (S0-163).
+- Records (design 09 §2.4): `evidence/steps/<step id, lower case>/record.md` is the record of the step's own PR.
+  Another PR that carries the same `Step:` id uses `evidence/steps/<step id, lower case>/<short-slug>.md`; the
+  grouped dependency pass uses `evidence/deps/<gate, lower case>.md`. A merged step's record is never rewritten: a
+  later correction is appended as a dated line (S0-163).
+- Security-critical PRs (auth, migrations, policies, Edge Functions, wallet, pricing, live location, console, host
+  scripts, workflows that hold secrets) carry the `security-critical` label, set by a `.github/labeler.yml` path or
+  by hand, and need the second review round and `/security-review` with an independent reviewer's cross-check of
+  every finding, recorded in the step record (S0-146, S0-162, S0-163). Never remove that label.
+- Dependabot opens no PR for a routine version update. Its security updates still open theirs; in practice they
+  exist for the npm lockfiles only (GitHub raises none for a container image or for an Action pinned by SHA). A
+  security-update PR is the one exception to "nothing in the PR": nothing is pushed to the bot's branch, so its
+  review record is a PR comment. Routine updates are taken in one grouped dependency pass per milestone (before each
+  gate: G-F, G-C, G-Q, each G-X, G-FREEZE), in its own PR from `deps/<gate, lower case>`, with the 7-day release-age
+  rule; `images.lock` and the action SHA pins are updated by hand in that pass. The monthly advisory review (ADR 0005) stays; it also checks the container images of `infra/compose/images.lock` and the pinned Actions for
+  security releases, and takes a security fix at once in a `deps/…` PR (S0-163).
 - A planted-failure proof ("a planted X turns the check red") is a test in the step, or a local run whose output
   is pasted in the step record. Never open a PR only to show a check going red (S0-163).
 

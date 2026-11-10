@@ -10,9 +10,9 @@
 # for an Action pinned by SHA. So the monthly advisory review (ADR 0005) also checks the container images
 # of infra/compose/images.lock and the pinned Actions for security releases, and takes one that is a
 # security fix at once, in a deps/… PR.
-# Claude reviews a security-update PR like a step (S0-150), with three differences: nothing is pushed to
-# the bot's branch, so its review record is a PR comment; auto-merge is never set on it; it is merged by
-# hand once it is reviewed and green.
+# Claude reviews a security-update PR like a step (S0-150), with one difference: nothing is pushed to
+# the bot's branch, so its review record is a PR comment. It is merged by hand, like every PR, once it is
+# reviewed and green.
 # While the limit is 0 the schedules, cooldowns, groups and ignore rules do nothing for version updates.
 # They stay so that raising the limit brings the same rules back.
 version: 2

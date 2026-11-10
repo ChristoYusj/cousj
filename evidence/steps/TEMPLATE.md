@@ -25,7 +25,7 @@ correction is appended at its end as a dated line, with the reason.
 Step:
 Issue: #
 Design: <!-- the design sections and other-section steps this implements, e.g. 03 §4.4, 04 C-3, 05 MOB-09 -->
-Lanes on the pull request: <!-- `e2e`, `ios-lane`, or none: the lanes that run only on GitHub and that this step needs (C2, D3). With one, the pull request is merged by hand, never with auto-merge, once the lane is green (design 09 §2.9). -->
+Lanes on the pull request: <!-- `e2e`, `ios-lane`, or none: the lanes that run only on GitHub and that this step needs (C2, D3). With one, the pull request is merged only once the lane is green (design 09 §2.9). -->
 
 ## Goal and scope
 
@@ -84,14 +84,14 @@ Green output of `pnpm verify` on the verified commit (summary line of every suit
 ### C. Regression
 
 - [ ] C1 `pnpm verify` green on the verified commit (output above); `ci-ok` on the pull request's head commit is the merge gate (S0-148), checked by GitHub at merge and not pasted here
-- [ ] C2 Latest nightly on main green (link), or this step runs the E2E lane on its pull request (the `e2e` label, named in the PR body): the pull request is then merged by hand, never with auto-merge, once the lane is green, and the lane's run link goes in a PR comment
+- [ ] C2 Latest nightly on main green (link), or this step runs the E2E lane on its pull request (the `e2e` label, named in the PR body): the pull request is then merged only once the lane is green, and the lane's run link goes in a PR comment
 - [ ] C3 No test deleted, skipped or weakened; quarantine only per §4.11
 
 ### D. Compatibility (tier: T-min / T-std / T-full)
 
 - [ ] D1 Borrowed Android phone: changed screens checked (model + Android version)
 - [ ] D2 Emulator: changed Maestro flows green (output)
-- [ ] D3 T-std when required: small screen, font 2.0, landscape (outputs); the iOS simulator lane runs on the pull request (the `ios-lane` label, named in the PR body): the pull request is then merged by hand, never with auto-merge, once the lane is green, and the lane's run link goes in a PR comment
+- [ ] D3 T-std when required: small screen, font 2.0, landscape (outputs); the iOS simulator lane runs on the pull request (the `ios-lane` label, named in the PR body): the pull request is then merged only once the lane is green, and the lane's run link goes in a PR comment
 - [ ] D4 Offline / poor network behaviour of changed flows
 - [ ] D5 Backend change compatible with the last tagged app build (or app.min_version raised)
 
