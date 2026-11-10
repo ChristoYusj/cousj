@@ -79,6 +79,6 @@ All notable changes to CoUSJ are recorded here. The format follows
 - S0-163: the lean step loop. A step's evidence is in its step record
   (`evidence/steps/<step id, lower case>/record.md`); its pull request is opened last, not as a draft,
   with a short body; pass 2 is one review round by default, two for a security-critical step or after a
-  fix in code; Dependabot opens pull requests for security updates only, and routine updates are taken in
-  one grouped pass before each gate; a planted-failure proof is a test or a local run, never its own pull
-  request.
+  fix in code; Dependabot opens no pull request for a routine update (its security updates, which exist
+  in practice for the npm lockfiles only, still open theirs), and routine updates are taken in one grouped
+  pass before each gate; a planted-failure proof is a test or a local run, never its own pull request.
