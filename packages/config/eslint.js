@@ -21,8 +21,6 @@ export const ignores = {
     'security/reports/**',
     // Design sources (B01b): the canvas boards' generators are design-time scripts, not product code.
     'design/**',
-    // Joins linting when B05 builds the tokens package.
-    'packages/design-tokens/**',
   ],
 };
 
