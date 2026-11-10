@@ -1045,7 +1045,7 @@ The load-test acceptance targets: search RPC p95 < 300 ms, publish p95 < 500 ms,
 | ID | Check | Evidence |
 |---|---|---|
 | AC-ARCH-1 | `pnpm dev:up` on a clean WSL2 brings up the CLI stack, Keycloak, OSRM and tiles; `pnpm dev:doctor` is green; a Keycloak persona signs in on the emulator and on the borrowed phone | Terminal output + a screen recording |
-| AC-ARCH-2 | `env:check`, `cleartext-guard`, `stack-parity`, `profile-guard` and gitleaks all fail on a planted violation (one test PR each) and pass on `main` | CI runs |
+| AC-ARCH-2 | `env:check`, `cleartext-guard`, `stack-parity`, `profile-guard` and gitleaks all fail on a planted violation (one test PR each) and pass on `main`. *Amended Tue 10 Nov 2026 (S0-163):* a planted-violation proof is a test in the step, or a local run whose output is pasted in the step record (09 §4.2), not a pull request | CI runs (*S0-163: the step's tests, or the step record for a local run*) |
 | AC-ARCH-3 | Staging answers on every hostname of §7.1 over TLS; testssl.sh (or SSL Labs) grade A; HSTS present; ports other than 22/80/443 closed (external `nmap`; on the PC host, no inbound port at all); `host-audit.sh` finds no `0.0.0.0` binding | Reports in `evidence/` |
 | AC-ARCH-4 | A Caddy access-log line for an OAuth callback and a search RPC contains no query string, no full IP and no auth header; the CI log-grep test (§14.2) passes | Log excerpt + CI run |
 | AC-ARCH-5 | Preflight refuses: a production `.env` with `KEYCLOAK_ENABLED=true`; an upstream default secret; `http://` public URLs; Realtime `private_only=false` | Script output |

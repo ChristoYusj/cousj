@@ -76,3 +76,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 - ESLint 10; the shared ESLint module is `packages/config/eslint.js`, so ESLint 10 never takes it as a
   folder's (empty) config; `@types/node` stays on the Node 24 line.
+- S0-163: the lean step loop. A step's evidence is in its step record
+  (`evidence/steps/<step id, lower case>/record.md`); its pull request is opened last, not as a draft,
+  with a short body; pass 2 is one review round by default, two for a security-critical step or after a
+  fix in code; Dependabot opens pull requests for security updates only, and routine updates are taken in
+  one grouped pass before each gate; a planted-failure proof is a test or a local run, never its own pull
+  request.

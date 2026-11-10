@@ -12,20 +12,20 @@ Follow the Installation guide, [`docs/ig/`](docs/ig/README.md) (design 09 §9.2;
 
 Every change follows the same loop (design 09 §3.1, §10.1).
 
-1. **One step, one pull request.** Take the next step in `docs/steps.md`; a step starts only when the previous one is merged. Its card is in `docs/design/BUILD-STEPS.md`. Aim for under about 600 changed lines (excluding generated files, lockfiles, fixtures and generated pgTAP); a step that will clearly exceed that is split before it starts (design 09 §1.3).
-2. **A branch** from an up-to-date `main`: `step/<step>-<slug>`, `fix/<step>-<slug>` or `docs/<slug>`, for example `step/b33-requests-invites` (design 09 §2.4, §2.9). Nothing is pushed to `main` directly.
-3. **Tests first** (design 09 §4.2). Write the tests from the step card's "done when" and the design's acceptance checks, run them, and show them failing for the right reason (the missing behaviour, not a syntax error). The first commit of a step is `test(<scope>): add failing tests for <behaviour>`. Then write the smallest change that makes them pass. A test changes after this point only if the step card or the design was wrong, with the reason in the pull request. A bug fix starts with a test that reproduces the bug.
-4. **Review** the diff against the step card and the design sections it implements. Every finding is proven by a failing test or a real command output before it changes code (design 09 §3.1; index S0-146).
+1. **One step, one pull request.** Take the next step in `docs/steps.md`; a step starts only when the previous one is merged. Its card is in `docs/design/BUILD-STEPS.md`. Aim for under about 600 changed lines (excluding generated files, lockfiles, fixtures and generated pgTAP); a step that will clearly exceed that raises the question of a split before it starts. The figure is a guide, not a rule that forces a split: a step is split only along a natural seam where each part is useful and green on its own (design 09 §1.3; index S0-163).
+2. **A branch** from an up-to-date `main`: `step/<step>-<slug>`, `fix/<step>-<slug>` or `docs/<slug>`, for example `step/b33-requests-invites` (design 09 §2.4, §2.9). The grouped dependency pass before a gate uses `deps/<gate, lower case>`, for example `deps/g-f`, and its commits and pull request carry the footer `Step: <the gate's step id>`, for example `Step: B22` for G-F (index S0-163). Nothing is pushed to `main` directly.
+3. **Tests first** (design 09 §4.2). Write the tests from the step card's "done when" and the design's acceptance checks, run them, and show them failing for the right reason (the missing behaviour, not a syntax error). Paste that red output into the step record, `evidence/steps/<step id, lower case>/record.md`, made from `evidence/steps/TEMPLATE.md` and committed on the step branch. The record is written while the step is built and holds the red and green outputs, the pass log, the review record with every finding and its proof, and the Definition of Done (index S0-163). The first commit of a step is `test(<scope>): add failing tests for <behaviour>`. Then write the smallest change that makes them pass. A test changes after this point only if the step card or the design was wrong, with the reason in the step record. A bug fix starts with a test that reproduces the bug. A proof that a planted failure turns a check red is a test in the step, or a local run whose output is pasted in the step record; no pull request is opened only to show a check going red.
+4. **Review** the diff against the step card and the design sections it implements, in one round by default. Every finding is proven by a failing test or a real command output before it changes code, and is written with its proof in the step record (design 09 §3.1; index S0-146). A second round, on the fixed diff, is required when the step is security-critical (below) or when the first round led to a fix in code that is not a test, a comment or a doc. A security review (`/security-review`), with every finding cross-checked by the independent reviewer, is required only when the step is security-critical. There are at most two rounds (index S0-163).
 5. **Verify**: `pnpm verify`, the step's compatibility tier (design 09 §4.9), the accessibility checks (§4.10), `pnpm security:all` and the step's row of design 08 §23. Until `pnpm verify` and `pnpm security:all` exist (TODO(docs): the steps that add them), `pnpm verify:fast` is the local check.
-6. **Document**: the docs of design 09 §3.6, the regenerated docs, `docs/rcm.yaml`, `docs/steps.md` and a line under "Unreleased" in `CHANGELOG.md`.
-7. **Open the pull request** as a draft from the template (`.github/PULL_REQUEST_TEMPLATE.md`, design 09 §2.10), tick every Definition of Done item with evidence, then mark it ready. CI runs only on ready pull requests (design 09 §5.2).
-8. **Merge**: squash only, with a pull request title that is itself a valid Conventional Commit (it becomes the commit on `main`), once `ci-ok` is green and the Definition of Done is complete (design 09 §2.8, §2.9). Before it leaves draft, the branch is rebased on `main`, never merged into it; a step branch may be force-pushed with `--force-with-lease`, `main` never.
+6. **Document**: the docs of design 09 §3.6, the regenerated docs, `docs/rcm.yaml`, `docs/steps.md` and a line under "Unreleased" in `CHANGELOG.md`. Then finish the step record: every Definition of Done item ticked with evidence, and the commit `pnpm verify` ran green on (the last commit that changes anything but the record and the other docs of this point).
+7. **Open the pull request** last, once points 3 to 6 are done locally, from the short template (`.github/PULL_REQUEST_TEMPLATE.md`, design 09 §2.10), and not as a draft. Its body holds the step, the link to the step record, `Closes #<issue>` and the reasons for the labels. Nothing is pasted or ticked in it, so it is not edited after it is opened. CI runs only on ready pull requests (design 09 §5.2).
+8. **Merge**: squash only, with a pull request title that is itself a valid Conventional Commit (it becomes the commit on `main`), once the review is clean, the Definition of Done in the step record is complete, `pnpm verify` is green and the newest `pr-checks` run on the head commit has completed with `ci-ok` green (design 09 §2.8, §2.9). A step is done only once its pull request is merged. Before the pull request is opened, the branch is rebased on `main`, never merged into it; a step branch may be force-pushed with `--force-with-lease`, `main` never.
 
 TODO(docs): who merges after the handover; in v1, the merge rules are index S0-148 and design 09 §2.9.
 
 ### The Definition of Done
 
-The pull request template carries this list (design 09 §3.2). Each item is ticked with evidence (a pasted output, a link or a file path) or marked N/A with a one-line reason; "not done" is never allowed at merge. Design 09 §3.3 says which items apply to which kind of step.
+The step record carries this list, from `evidence/steps/TEMPLATE.md` (design 09 §3.2; index S0-163). Each item is ticked there with evidence (a pasted output, a link or a file path) or marked N/A with a one-line reason; "not done" is never allowed at merge. Design 09 §3.3 says which items apply to which kind of step.
 
 - **A. Scope**
   - [ ] A1 The step issue carries the step card.
@@ -40,8 +40,8 @@ The pull request template carries this list (design 09 §3.2). Each item is tick
   - [ ] B5 Negative tests: forbidden personas, invalid inputs, boundaries, rate limits, idempotent replay.
   - [ ] B6 Golden data changed only with a written reason, never to match a wrong result.
 - **C. Regression**
-  - [ ] C1 `ci-ok` green on the final commit.
-  - [ ] C2 The latest nightly on `main` is green, or this pull request ran the E2E smoke.
+  - [ ] C1 `pnpm verify` green on the verified commit. `ci-ok` on the pull request's head commit is the merge gate: GitHub checks it at merge, and it is not pasted in the record.
+  - [ ] C2 The latest nightly on `main` is green, or this step runs the E2E smoke on its pull request (the `e2e` label).
   - [ ] C3 No test deleted, skipped or weakened; quarantine only per design 09 §4.11.
 - **D. Compatibility**
   - [ ] D1 The changed screens checked on the borrowed Android phone.
@@ -56,20 +56,20 @@ The pull request template carries this list (design 09 §3.2). Each item is tick
   - [ ] X4 Console pages: axe 0 serious or critical; 0 CSP violations.
 - **F. Security and privacy**
   - [ ] F1 `pnpm security:all` green.
-  - [ ] F2 Design 08 §23.1's checklist (in the template) ticked.
+  - [ ] F2 Design 08 §23.1's checklist (in the step record) ticked.
   - [ ] F3 The step's row of design 08 §23 delivered.
-  - [ ] F4 Security-critical pull requests: the security review attached, each finding cross-checked (design 09 §3.4).
+  - [ ] F4 Security-critical pull requests: the second review round and the security review recorded, each finding cross-checked (design 09 §3.4).
 - **G. Docs**
   - [ ] G1 Docs updated per design 09 §3.6; generated docs regenerated and committed.
   - [ ] G2 `docs/rcm.yaml` evidence paths, `docs/steps.md` and the `CHANGELOG.md` "Unreleased" line.
   - [ ] G3 Every user-visible string is an i18n key.
 - **H. Evidence**
   - [ ] H1 UI steps: a demo clip of at most 60 s, listed with its SHA-256 in `evidence/index.md`.
-  - [ ] H2 Every output in the pull request is pasted from a real run.
+  - [ ] H2 Every output in the step record is pasted from a real run.
 
 ### Security-critical pull requests
 
-Sign-in, hooks and roles; any migration that changes a table, policy, grant, function, trigger or job; Realtime and Storage policies; Edge Functions; the wallet; the price computation; live location and arrival; console role gates and staff RPCs; host scripts and the Caddy configuration; workflows that hold secrets. They carry the `security-critical` label (set by path, or by hand; never removed) and need a security review with every finding cross-checked and recorded in the pull request (design 09 §3.4).
+Sign-in, hooks and roles; any migration that changes a table, policy, grant, function, trigger or job; Realtime and Storage policies; Edge Functions; the wallet; the price computation; live location and arrival; console role gates and staff RPCs; host scripts and the Caddy configuration; workflows that hold secrets. They carry the `security-critical` label (set by path, or by hand; never removed) and need the second review round and a security review, with every finding cross-checked and recorded in the step record (design 09 §3.4; index S0-163).
 
 ## 3. What the hooks and CI check, and how to fix a red one
 
@@ -97,7 +97,8 @@ Sign-in, hooks and roles; any migration that changes a table, policy, grant, fun
 
 - `nightly.yml` (00:00 UTC) runs `security-deep` on `main`: gitleaks over the whole history, osv-scanner and zizmor. A red nightly stops new steps: the next pull request is its fix (design 09 §4.8).
 - `weekly.yml` (Sunday 04:00 UTC) builds the docs PDFs and keeps them as an artefact for 14 days.
-- Dependabot opens update pull requests every Monday (npm and GitHub Actions; 7 days after a release, 30 for a major one; the Expo, React Native and React majors are never proposed). They get the same review, CI and squash merge as a step (S0-150). A title over 72 characters with its ` (#N)` is shortened before the merge (`gh pr edit <n> --title …`), which re-runs CI.
+- Dependabot opens pull requests for security updates only (index S0-163). Every ecosystem in `.github/dependabot.yml` (npm, GitHub Actions, Docker Compose) sets `open-pull-requests-limit: 0`, which stops the routine version updates and does not count security updates. A security update gets the same review, CI and squash merge as a step (S0-150). A title over 72 characters with its ` (#N)` is shortened before the merge (`gh pr edit <n> --title …`), which re-runs CI.
+- Routine updates are taken in one grouped dependency pass per milestone, in its own pull request, before each gate (G-F, G-C, G-Q, each G-X, G-FREEZE); §2, point 2 names its branch and its footer. The pass keeps the 7-day release-age rule and updates `infra/compose/images.lock` and the action SHA pins by hand; it gets the same review, CI and squash merge as a step. The monthly advisory review (ADR 0005) stays.
 
 ### The docs gates (design 09 §9.4)
 
@@ -126,7 +127,7 @@ They block in `static`, except the inventory check, which runs in `db`. Since B0
 - Types: `feat`, `fix`, `test`, `docs`, `refactor`, `perf`, `build`, `ci`, `chore`, `revert`.
 - Scopes: `mobile`, `console`, `db`, `rls`, `auth`, `rpc`, `jobs`, `realtime`, `push`, `maps`, `routing`, `pricing`, `wallet`, `live`, `seed`, `e2e`, `infra`, `ci`, `security`, `docs`, `deps`, `i18n`, `tokens`.
 - Footer: `Step: <id>` (required), `Refs: #<issue>`, and `BREAKING CHANGE:` when an RPC changes incompatibly (design 09 §6.4).
-- The first commit of a step is the failing tests; the pull request keeps both the red and the green output, because `main` is squashed.
+- The first commit of a step is the failing tests; the step record keeps both the red and the green output, because `main` is squashed.
 - AI assistance is disclosed in [`docs/AI-USAGE.md`](docs/AI-USAGE.md), not in commit trailers.
 
 ## 5. Regenerating the docs and the types
