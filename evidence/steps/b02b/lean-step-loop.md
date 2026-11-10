@@ -25,7 +25,7 @@ None (process).
 
 ## Tests first (pass 1)
 
-Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main): 98bea81370a3c6e8e50261efe51ab2765b36aae0
+Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main): 36f5e1168bfd5bb4269b6f2120658619e39f0bf9
 
 Red output of that commit (trimmed to the failing assertions):
 
@@ -37,7 +37,7 @@ AssertionError: expected [ 'npm', 'github-actions', …(1) ] to deeply equal []
       Tests  1 failed | 28 passed (29)
 ```
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): bde9cb9e9e818a16142fab483914240f783b5fff
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): c40a352e4a6cbefaefd1808ad7496395d60280f5
 
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
@@ -54,6 +54,9 @@ verify-exit=0
 An earlier `pnpm verify` on the same commit failed on one tools test that ran out of time: a `git push` hook of
 another branch ran the test suite on the same PC at the same moment. The tools tests alone then passed (515 of 515),
 and the full run above was made with nothing else running.
+
+The branch was then rebased on `main` (the map-lab security update, #68, had merged): the two SHAs above are the
+rebased commits, and `pnpm verify` was run again on the rebased branch, green with the same summary lines.
 
 ## Pass log
 
