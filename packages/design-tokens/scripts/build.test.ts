@@ -3,7 +3,7 @@
 // map-colors.json for the map style build (07 §6.2). The expected values below come from the design and
 // from tokens.json itself, read here by a few lines of their own, never from what the generator wrote.
 // A planted case is always made on a copy or in a temporary folder, never in the committed files.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -686,6 +686,46 @@ describe('the generator, on a planted copy of tokens.json', () => {
     expect(css.get('--radius')).toEqual(['24px']);
   });
 
+  // A dimension is a number of px and a duration a number of ms (07 §3.1): any other spelling would reach
+  // the app as a string where it expects a number, so the generator stops and names the token.
+  it.each(['0', '.5px', '+4px', '16PX', '16 px', '16dp', '1.5rem', '1.5', '16ms', ''])(
+    'refuses the dimension %j, which the app would get as a string, and names the token',
+    (value) => {
+      expect(() => buildOutputs(planted('space.4', value))).toThrow(/space\.4/);
+    },
+  );
+
+  it.each(['0.1s', '100', '100px', '1e2ms'])(
+    'refuses the duration %j, and names the token',
+    (value) => {
+      expect(() => buildOutputs(planted('motion.duration.short2', value))).toThrow(
+        /motion\.duration\.short2/,
+      );
+    },
+  );
+
+  it.each([
+    ['font.md3.bodyLarge', 'lineHeight', '1.5'],
+    ['font.md3.bodyLarge', 'letterSpacing', '0.5'],
+    ['font.brand.display', 'fontSize', '36pt'],
+    ['elevation.1', 'offsetY', '2'],
+    ['elevation.1', 'blur', '0.5rem'],
+  ])(
+    'refuses %s with the %s %j, a length without px inside a composite value',
+    (path, key, value) => {
+      const copy = structuredClone(source);
+      record(at(copy, `${path}.$value`), path)[key] = value;
+      expect(() => buildOutputs(copy)).toThrow(`${path}.${key}: `);
+    },
+  );
+
+  it('still takes a negative, a decimal and a zero length, and every value of tokens.json', () => {
+    const built = buildOutputs(planted('space.4', '-3.5px'));
+    expect(built['tokens.ts']).toContain('"4": -3.5,');
+    expect(buildOutputs(planted('space.4', '0px'))['tokens.ts']).toContain('"4": 0,');
+    expect(() => buildOutputs(source)).not.toThrow();
+  });
+
   it('refuses a reference to a token that does not exist, and names it', () => {
     expect(() => buildOutputs(planted('color.ext.brand', '{color.ref.usj.nothing}'))).toThrow(
       /color\.ref\.usj\.nothing/,
@@ -771,6 +811,35 @@ describe('drift: what pnpm tokens:check reports (07 §3.1)', () => {
     const folder = freshDist();
     rmSync(join(folder, 'map-colors.json'));
     expect(drift(folder, outputs)).toEqual(['map-colors.json']);
+  });
+
+  it.each(['tokens.js', 'extra.ts', 'tokens.old.css'])(
+    'a file the generator does not write: %s',
+    (name) => {
+      const folder = freshDist();
+      writeFileSync(join(folder, name), 'stale\n');
+      expect(drift(folder, outputs)).toEqual([name]);
+    },
+  );
+
+  it('a folder the generator does not write', () => {
+    const folder = freshDist();
+    mkdirSync(join(folder, 'sub'));
+    writeFileSync(join(folder, 'sub', 'extra.js'), 'x\n');
+    expect(drift(folder, outputs)).toEqual(['sub']);
+  });
+
+  it('a changed file, then the files the generator does not write, in name order', () => {
+    const folder = freshDist();
+    rmSync(join(folder, 'tokens.css'));
+    writeFileSync(join(folder, 'z.ts'), 'stale\n');
+    writeFileSync(join(folder, 'a.ts'), 'stale\n');
+    expect(drift(folder, outputs)).toEqual(['tokens.css', 'a.ts', 'z.ts']);
+  });
+
+  it('nothing but the missing files for a folder that does not exist', () => {
+    const folder = join(freshDist(), 'none');
+    expect([...drift(folder, outputs)].sort()).toEqual(FILES);
   });
 
   it('every file that differs', () => {

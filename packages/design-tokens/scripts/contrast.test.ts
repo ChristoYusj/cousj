@@ -210,6 +210,15 @@ describe('a derived tone more than 1 off per channel turns the check red', () =>
     );
   });
 
+  it.each(['#F6F7F900', '#F6F7F980', 'rgba(246,247,249,0.5)', 'transparent'])(
+    'throws on a tone that is not opaque, whatever its digits (07 §3.2.2): %s',
+    (value) => {
+      expect(() => checkContrast(withLevel1(value), { pairs: [], derived: [level1] })).toThrow(
+        /sys\.light\.elevation\.level1: an elevation tone must be opaque/,
+      );
+    },
+  );
+
   it('refuses the committed tone against another alpha (20 % instead of 4 %)', () => {
     const planted = structuredClone(spec);
     const first = planted.derived[0];
@@ -321,5 +330,75 @@ describe('what the check cannot measure throws, so a typing mistake never passes
     expect(() =>
       checkContrast(tokens, { pairs: [{ fg: 'sys.light.onSurface', bg, min: 4.5 }], derived: [] }),
     ).toThrow(/background must be opaque/);
+  });
+
+  // contrast-pairs.json is read with JSON.parse, so the type of `min` protects nothing at run time.
+  // outlineVariant on surface is 1.36:1: with a minimum the check cannot read, it must not pass.
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+    ['"AA"', 'AA'],
+    ['"Decorative" with a capital', 'Decorative'],
+    ['"4.5:1"', '4.5:1'],
+    ['"4.5" as a string', '4.5'],
+    ['0', 0],
+    ['1, which nothing can fail', 1],
+    ['a negative number', -4.5],
+  ])('a pair whose "min" is %s', (_label, min) => {
+    const pair = { fg: 'sys.light.outlineVariant', bg: 'sys.light.surface', min };
+    expect(() =>
+      checkContrast(tokens, { pairs: [pair], derived: [] } as unknown as ContrastSpec),
+    ).toThrow(
+      /sys\.light\.outlineVariant on sys\.light\.surface: "min" must be a number above 1 or "decorative"/,
+    );
+  });
+
+  it.each([
+    'rgba(27,27,33,0.3.8)', // two points: the alpha is not a number
+    'rgba(27,27,33,.)',
+    'rgba(27,27,33,38)', // 38 for 0.38
+    'rgba(27,27,33,1.38)',
+    'rgb(2555,27,33)', // a digit too many
+    'rgb(256,0,0)',
+  ])('an rgb() or rgba() value that is not a colour: %s', (value) => {
+    expect(() => contrastRatio(value, '#FFFFFF')).toThrow(/cannot parse colour/);
+    const planted = structuredClone(tokens);
+    group(planted, 'color.sys.light.onSurfaceDisabled')['$value'] = value;
+    expect(() => checkContrast(planted, spec)).toThrow(
+      /sys\.light\.onSurfaceDisabled on sys\.light\.surface: cannot parse colour/,
+    );
+  });
+
+  it('still reads the ends of the range: alpha 0 and 1, channel 255', () => {
+    expect(contrastRatio('rgba(0,0,0,1)', '#FFFFFF')).toBeCloseTo(21, 6);
+    expect(contrastRatio('rgba(0,0,0,0)', '#FFFFFF')).toBeCloseTo(1, 6);
+    expect(contrastRatio('rgb(255,255,255)', '#000000')).toBeCloseTo(21, 6);
+  });
+
+  const level1 = {
+    token: 'sys.light.elevation.level1',
+    over: 'sys.light.surface',
+    tint: 'ext.brand',
+  };
+
+  it.each([
+    ['missing', undefined],
+    ['"4%"', '4%'],
+    ['not a number', Number.NaN],
+    ['4 for 0.04', 4],
+    ['negative', -0.04],
+  ])('a derived tone whose "alpha" is %s', (_label, alpha) => {
+    const derived = [{ ...level1, alpha }] as unknown as ContrastSpec['derived'];
+    expect(() => checkContrast(tokens, { pairs: [], derived })).toThrow(
+      /sys\.light\.elevation\.level1: "alpha" must be a number from 0 to 1/,
+    );
+  });
+
+  it('a derived tone over a surface that is not opaque', () => {
+    const planted = structuredClone(tokens);
+    group(planted, 'color.sys.light.surface')['$value'] = '#FFFFFF00';
+    expect(() =>
+      checkContrast(planted, { pairs: [], derived: [{ ...level1, alpha: 0.04 }] }),
+    ).toThrow(/sys\.light\.elevation\.level1: background must be opaque: sys\.light\.surface/);
   });
 });
