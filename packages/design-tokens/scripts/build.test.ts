@@ -703,7 +703,7 @@ describe('dist/map-colors.json: what tools/map-style reads (07 §6.2)', () => {
 });
 
 describe('the generator, on a planted copy of tokens.json', () => {
-  const planted = (path: string, value: string): TokenTree => {
+  const planted = (path: string, value: unknown): TokenTree => {
     const copy = structuredClone(source);
     record(at(copy, path), path)['$value'] = value;
     return copy;
@@ -749,6 +749,11 @@ describe('the generator, on a planted copy of tokens.json', () => {
     for (const [variable, path] of colours) {
       expect([variable, css.get(variable)]).toEqual([variable, [own.get(path)]]);
     }
+    // Review round 2. §10 gives the card and the popover the literal white, not a token: on this copy no
+    // token is white, so a variable taken from `surface` (white today) shows.
+    for (const variable of ['--card', '--popover']) {
+      expect([variable, css.get(variable)]).toEqual([variable, ['#FFFFFF']]);
+    }
   });
 
   it('keeps px for the console', () => {
@@ -786,6 +791,134 @@ describe('the generator, on a planted copy of tokens.json', () => {
       const copy = structuredClone(source);
       record(at(copy, `${path}.$value`), path)[key] = value;
       expect(() => buildOutputs(copy)).toThrow(`${path}.${key}: `);
+    },
+  );
+
+  // Review round 2. A value that is not a string at all, the DTCG 2025.10 object form included: the app
+  // would get an object or a list where it expects a number.
+  it.each([
+    [{ value: 16, unit: 'px' }],
+    [{ value: 1, unit: 'rem' }],
+    [['16px']],
+    [[]],
+    [{}],
+    [16],
+    [null],
+  ])('refuses the dimension %j, which is not a string, and names the token', (value) => {
+    expect(() => buildOutputs(planted('space.4', value))).toThrow(/space\.4: /);
+  });
+
+  it.each([[{ value: 100, unit: 'ms' }], [{ value: 0.1, unit: 's' }], [['100ms']]])(
+    'refuses the duration %j, which is not a string, and names the token',
+    (value) => {
+      expect(() => buildOutputs(planted('motion.duration.short2', value))).toThrow(
+        /motion\.duration\.short2: /,
+      );
+    },
+  );
+
+  it.each<[string, string, unknown]>([
+    ['elevation.1', 'offsetX', '2'],
+    ['elevation.1', 'spread', '1rem'],
+    ['font.md3.bodyLarge', 'fontSize', { value: 16, unit: 'px' }],
+    ['font.md3.bodyLarge', 'lineHeight', { value: 24, unit: 'px' }],
+    ['font.md3.bodyLarge', 'lineHeight', ['24px']],
+    ['font.brand.display', 'letterSpacing', []],
+    ['elevation.1', 'blur', { value: 8, unit: 'px' }],
+    ['elevation.1', 'offsetY', ['2px']],
+  ])(
+    'refuses %s with the %s %j, a length that is not a number of px inside a composite value',
+    (path, key, value) => {
+      const copy = structuredClone(source);
+      record(at(copy, `${path}.$value`), path)[key] = value;
+      expect(() => buildOutputs(copy)).toThrow(`${path}.${key}: `);
+    },
+  );
+
+  // Review round 2. The px and ms rule hangs on the token's own `$type`: a token without one, or with one
+  // the generator does not know, would get no rule at all and reach the app as it is written.
+  it.each([
+    ['a misspelt $type', { $type: 'dimention', $value: '0' }],
+    ['no $type', { $value: '24PX' }],
+    ['a $type in another case', { $type: 'Dimension', $value: '16px' }],
+    ['a duration $type in another case', { $type: 'Duration', $value: '0.2s' }],
+    ['a $type that is not a string', { $type: 7, $value: '16px' }],
+    ['the DTCG object form', { $type: 'dimension', $value: { value: 16, unit: 'px' } }],
+    ['a list', { $type: 'dimension', $value: ['24px'] }],
+    ['a duration as an object', { $type: 'duration', $value: { value: 200, unit: 'ms' } }],
+  ])('refuses a new layout token with %s, and names it', (_what, token) => {
+    const copy = structuredClone(source);
+    record(at(copy, 'layout'), 'layout')['probe'] = token;
+    expect(() => buildOutputs(copy)).toThrow(/layout\.probe: /);
+  });
+
+  it.each(['color.map.base.boundary', 'space.4', 'elevation.1', 'motion.easing.standard'])(
+    'refuses %s once its $type is gone, and names it',
+    (path) => {
+      const copy = structuredClone(source);
+      Reflect.deleteProperty(record(at(copy, path), path), '$type');
+      expect(() => buildOutputs(copy)).toThrow(`${path}: "$type" must be one of `);
+    },
+  );
+
+  // Review round 2. A colour no contrast pair reads is still written into dist/: the generator reads every
+  // colour with the parser of the contrast check, and names the token whose value is not one.
+  it.each([
+    '#12345G',
+    '#12345',
+    '#1234567',
+    '#FF',
+    '#',
+    'B3B3B3',
+    'hsl(0,0%,0%)',
+    'navy',
+    ' #B3B3B3',
+    '#B3B3B3 ',
+    'rgba(17,26,85,8%)',
+    'rgb(256,0,0)',
+    'rgba(17,26,85,1.5)',
+    '',
+  ])('refuses the colour %j, which no contrast pair would read, and names the token', (value) => {
+    expect(() => buildOutputs(planted('color.map.base.boundary', value))).toThrow(
+      /color\.map\.base\.boundary: /,
+    );
+  });
+
+  it.each([[0], [null], [['#B3B3B3']], [{ hex: '#B3B3B3' }]])(
+    'refuses the colour %j, which is not a string, and names the token',
+    (value) => {
+      expect(() => buildOutputs(planted('color.map.base.boundary', value))).toThrow(
+        /color\.map\.base\.boundary: /,
+      );
+    },
+  );
+
+  it('refuses a shadow colour that is not a colour', () => {
+    const copy = structuredClone(source);
+    record(at(copy, 'elevation.2.$value'), 'elevation.2')['color'] = 'rgba(17,26,85,8%)';
+    expect(() => buildOutputs(copy)).toThrow(/elevation\.2\.color: /);
+  });
+
+  it('refuses a bad colour in the second layer of a two-layer shadow', () => {
+    const copy = structuredClone(source);
+    const layers = at(copy, 'elevation.tile.$value');
+    if (!Array.isArray(layers)) throw new Error('elevation.tile is not a list of layers');
+    record(layers[1], 'elevation.tile')['color'] = '#111A551';
+    expect(() => buildOutputs(copy)).toThrow(/elevation\.tile\.color: /);
+  });
+
+  it('refuses a colour token that refers to a token that is not a colour', () => {
+    expect(() => buildOutputs(planted('color.map.base.boundary', '{space.4}'))).toThrow(
+      /color\.map\.base\.boundary: /,
+    );
+  });
+
+  it.each(['#FFF', '#abc8', '#b3b3b3', '#B3B3B380', 'rgb(179,179,179)', 'rgba(179,179,179,0.5)'])(
+    'still takes the colour %j, as it is written',
+    (value) => {
+      const built = buildOutputs(planted('color.map.base.boundary', value));
+      const parsed: unknown = JSON.parse(built['map-colors.json']);
+      expect(at(parsed, 'base.boundary')).toBe(value);
     },
   );
 

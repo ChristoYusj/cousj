@@ -96,6 +96,22 @@ describe('contrastRatio: the WCAG 2.x ratio of two colours (07 §3.2.5)', () => 
     );
     expect(() => contrastRatio('navy', '#FFFFFF')).toThrow(/navy/);
   });
+
+  // Review round 2. The generator reads every colour with this parser, and the app, the console and the
+  // map style all take the short hex forms: #RGB is #RRGGBB and #RGBA is #RRGGBBAA.
+  it('reads the short hex forms: #FFF is #FFFFFF, #0008 is #00000088', () => {
+    expect(contrastRatio('#000', '#FFF')).toBeCloseTo(21, 6);
+    expect(contrastRatio('#abc', '#FFFFFF')).toBe(contrastRatio('#AABBCC', '#FFFFFF'));
+    expect(contrastRatio('#0008', '#FFFFFF')).toBe(contrastRatio('#00000088', '#FFFFFF'));
+    expect(() => contrastRatio('#FFFFFF', '#FFF8')).toThrow(/background must be opaque/);
+  });
+
+  it.each(['#FF', '#12345', '#1234567', '#123456789', '#GGG', '#'])(
+    'refuses %s: a hex colour has 3, 4, 6 or 8 digits',
+    (value) => {
+      expect(() => contrastRatio(value, '#FFFFFF')).toThrow(/cannot parse colour/);
+    },
+  );
 });
 
 describe('the committed tokens.json and contrast-pairs.json', () => {
@@ -174,6 +190,31 @@ describe('a planted pair under its minimum turns the check red', () => {
     expect(
       checkContrast(tokens, { pairs: [{ ...pair, min: 12.9 }], derived: [] }).failures,
     ).toEqual(['ext.link on sys.light.surface: 12.84 < 12.9']);
+  });
+
+  // Review round 2. A row that repeats another keeps the count of rows (97) while a pair goes unmeasured.
+  it('fails a pair that is listed twice, and names it', () => {
+    const pair = spec.pairs[4];
+    if (pair === undefined) throw new Error('contrast-pairs.json has no fifth pair');
+    const report = checkContrast(tokens, { pairs: [pair, { ...pair }], derived: [] });
+    expect(report.failures).toEqual([`${pair.fg} on ${pair.bg}: listed twice`]);
+  });
+
+  it('fails the whole spec when its last row is a copy of its first, whatever the copy’s minimum', () => {
+    const planted = structuredClone(spec);
+    const first = planted.pairs[0];
+    if (first === undefined) throw new Error('contrast-pairs.json has no pair');
+    planted.pairs[planted.pairs.length - 1] = { fg: first.fg, bg: first.bg, min: 'decorative' };
+    expect(planted.pairs).toHaveLength(spec.pairs.length);
+    expect(checkContrast(tokens, planted).failures).toEqual([
+      `${first.fg} on ${first.bg}: listed twice`,
+    ]);
+  });
+
+  it('does not take the same colours the other way round for a repeat', () => {
+    const pair = { fg: 'sys.light.onPrimary', bg: 'sys.light.primary', min: 4.5 };
+    const turned = { fg: pair.bg, bg: pair.fg, min: 4.5 };
+    expect(checkContrast(tokens, { pairs: [pair, turned], derived: [] }).failures).toEqual([]);
   });
 });
 
@@ -344,6 +385,26 @@ describe('a documented figure that is off is a note, not a failure', () => {
     ]);
   });
 
+  // Review round 2. The check compares the unrounded ratio, 12.8384 (shown as 12.84): 12.86 is 0.022 off
+  // and is noted, 12.82 is 0.018 off and is not. They are the nearest two-decimal figures on each side of
+  // 0.02, so the tolerance cannot move without a red test.
+  it('notes 12.86 (0.022 off the unrounded 12.8384) and says nothing of 12.82 (0.018 off)', () => {
+    const noted = checkContrast(tokens, {
+      pairs: [{ ...navyButton, documented: 12.86 }],
+      derived: [],
+    });
+    expect(noted.failures).toEqual([]);
+    expect(noted.notes).toEqual([
+      'sys.light.onPrimary on sys.light.primary: documented 12.86, computed 12.84',
+    ]);
+    const quiet = checkContrast(tokens, {
+      pairs: [{ ...navyButton, documented: 12.82 }],
+      derived: [],
+    });
+    expect(quiet.failures).toEqual([]);
+    expect(quiet.notes).toEqual([]);
+  });
+
   it('is printed by pnpm tokens:test under the Step 0 script’s heading; no note prints nothing', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
@@ -428,6 +489,26 @@ describe('what the check cannot measure throws, so a typing mistake never passes
     ).toThrow(
       /sys\.light\.outlineVariant on sys\.light\.surface: "min" must be a number above 1 or "decorative"/,
     );
+  });
+
+  // Review round 2. The same for "documented": a figure the check cannot subtract would compare as false,
+  // and no note would say that the figure of 07 §3.2.5 was never compared.
+  it.each([
+    ['"abc"', 'abc'],
+    ['"12,84" with a decimal comma', '12,84'],
+    ['"12.84:1"', '12.84:1'],
+    ['"12.84" as a string', '12.84'],
+    ['null', null],
+    ['true', true],
+    ['an object', {}],
+    ['a list', [12.84]],
+    ['not a number', Number.NaN],
+    ['infinite', Number.POSITIVE_INFINITY],
+  ])('a pair whose "documented" is %s', (_label, documented) => {
+    const pair = { fg: 'sys.light.onPrimary', bg: 'sys.light.primary', min: 4.5, documented };
+    expect(() =>
+      checkContrast(tokens, { pairs: [pair], derived: [] } as unknown as ContrastSpec),
+    ).toThrow(/sys\.light\.onPrimary on sys\.light\.primary: "documented" must be a number/);
   });
 
   it.each([
