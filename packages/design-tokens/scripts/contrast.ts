@@ -92,14 +92,27 @@ function parse(colour: string): Rgba {
       a: hex[2] === undefined ? 1 : Number.parseInt(hex[2], 16) / 255,
     };
   }
-  const rgba = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(colour);
-  if (rgba === null) throw new Error(`cannot parse colour ${colour}`);
-  return {
-    r: Number(rgba[1]),
-    g: Number(rgba[2]),
-    b: Number(rgba[3]),
-    a: rgba[4] === undefined ? 1 : Number(rgba[4]),
-  };
+  // A channel is a whole number up to 255 and an alpha a number from 0 to 1: 38 for 0.38, two points or a
+  // digit too many is not a colour, and must not be measured as one.
+  const rgba = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*(\d*\.?\d+)\s*)?\)$/i.exec(
+    colour,
+  );
+  const none = Number.NaN;
+  const [r = none, g = none, b = none, a = none] =
+    rgba === null ? [] : [rgba[1], rgba[2], rgba[3], rgba[4] ?? '1'].map(Number);
+  if (!(Math.max(r, g, b) <= 255 && a <= 1)) throw new Error(`cannot parse colour ${colour}`);
+  return { r, g, b, a };
+}
+
+/** Runs a measurement; what it throws then names the pair or the token being measured. */
+function named<T>(what: string, measure: () => T): T {
+  try {
+    return measure();
+  } catch (error) {
+    throw new Error(`${what}: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    });
+  }
 }
 
 /** A colour over an opaque one. */
@@ -155,7 +168,13 @@ export function checkContrast(tokens: TokenTree, spec: ContrastSpec): ContrastRe
   // 2. The pairs
   for (const pair of spec.pairs) {
     const name = `${pair.fg} on ${pair.bg}`;
-    const ratio = contrastRatio(colour(pair.fg), colour(pair.bg));
+    // The file is read with JSON.parse, so the type protects nothing at run time: any other `min` would
+    // compare as false below, and the pair would pass unmeasured.
+    const min: unknown = pair.min;
+    if (min !== 'decorative' && !(typeof min === 'number' && min > 1)) {
+      throw new Error(`${name}: "min" must be a number above 1 or "decorative"`);
+    }
+    const ratio = named(name, () => contrastRatio(colour(pair.fg), colour(pair.bg)));
     const shown = ratio.toFixed(2);
     let baseMap = false;
     if ('exempt' in pair) {
@@ -182,17 +201,26 @@ export function checkContrast(tokens: TokenTree, spec: ContrastSpec): ContrastRe
 
   // 3. The derived elevation tones
   for (const tone of spec.derived) {
-    const want = blend({ ...parse(colour(tone.tint)), a: tone.alpha }, parse(colour(tone.over)));
-    const have = parse(colour(tone.token));
+    const alpha: unknown = tone.alpha;
+    if (typeof alpha !== 'number' || !(alpha >= 0 && alpha <= 1)) {
+      throw new Error(`${tone.token}: "alpha" must be a number from 0 to 1`);
+    }
+    const [tint, over, have] = named(tone.token, (): [Rgba, Rgba, Rgba] => [
+      parse(colour(tone.tint)),
+      parse(colour(tone.over)),
+      parse(colour(tone.token)),
+    ]);
+    if (over.a !== 1) throw new Error(`${tone.token}: background must be opaque: ${tone.over}`);
+    // 07 §3.2.2: elevation colours are opaque on purpose, so matching digits do not make the tone.
+    if (have.a !== 1) throw new Error(`${tone.token}: an elevation tone must be opaque`);
+    const want = blend({ ...tint, a: alpha }, over);
     const off = Math.max(
       Math.abs(want.r - have.r),
       Math.abs(want.g - have.g),
       Math.abs(want.b - have.b),
     );
     if (off > 1) {
-      failures.push(
-        `${tone.token}: off by ${off.toFixed(1)} from ${String(tone.alpha * 100)}% tint`,
-      );
+      failures.push(`${tone.token}: off by ${off.toFixed(1)} from ${String(alpha * 100)}% tint`);
     }
   }
 

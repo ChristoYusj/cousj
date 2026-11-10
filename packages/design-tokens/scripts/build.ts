@@ -1,9 +1,9 @@
 // `pnpm tokens:build` and `pnpm tokens:check` (design 07 §3.1): tokens.json becomes the three committed
 // files of dist/: tokens.ts for the app (07 §11.1), tokens.css for the console (07 §10) and map-colors.json
 // for the map style build (07 §6.2). `--check` writes nothing and fails when dist/ differs from a fresh
-// build. No dependency; plain `node` runs it (Node 24 type stripping). The output has LF line endings and
-// no date, so two builds are the same bytes on Windows and on Linux.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// build or holds anything else. No dependency; plain `node` runs it (Node 24 type stripping). The output
+// has LF line endings and no date, so two builds are the same bytes on Windows and on Linux.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,6 +15,10 @@ export type Outputs = Record<'tokens.ts' | 'tokens.css' | 'map-colors.json', str
 const REFERENCE = /^\{(.+)\}$/;
 // `px` means dp in the app (07 §3.1); the app's animation calls take milliseconds as numbers.
 const UNIT = /^-?\d+(?:\.\d+)?(?:px|ms)$/;
+// Where the app expects a number: a DTCG dimension is a number of px and a duration a number of ms, and
+// so are the lengths inside a typography or a shadow value.
+const UNITS: Record<string, string> = { dimension: 'px', duration: 'ms' };
+const LENGTHS = ['fontSize', 'lineHeight', 'letterSpacing', 'offsetX', 'offsetY', 'blur', 'spread'];
 const GENERATED =
   'Generated from tokens.json by scripts/build.ts. Do not edit: run `pnpm tokens:build`.';
 
@@ -49,14 +53,28 @@ export function resolved(tokens: TokenTree, path: string, trail: readonly string
   return follow(tokenAt(tokens, path)['$value']);
 }
 
-/** A resolved value as the app takes it: `px` and `ms` values are numbers. */
-function plain(value: unknown): unknown {
-  if (typeof value === 'string') return UNIT.test(value) ? Number.parseFloat(value) : value;
-  if (Array.isArray(value)) return value.map(plain);
+/**
+ * A resolved value as the app takes it: `px` and `ms` values are numbers. `type` is the token's `$type`:
+ * a dimension, a duration or a length inside a typography or shadow value in any other spelling ("0",
+ * "16PX", "0.1s", "1.5") throws and names the token, because the app would get a string where it expects
+ * a number.
+ */
+function plain(value: unknown, path: string, type?: unknown): unknown {
+  if (Array.isArray(value)) return value.map((item) => plain(item, path, type));
   if (isGroup(value)) {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, plain(item)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        plain(item, `${path}.${key}`, LENGTHS.includes(key) ? 'dimension' : undefined),
+      ]),
+    );
   }
-  return value;
+  const unit = typeof type === 'string' && Object.hasOwn(UNITS, type) ? UNITS[type] : undefined;
+  const number = typeof value === 'string' && UNIT.test(value);
+  if (unit !== undefined && !(number && value.endsWith(unit))) {
+    throw new Error(`${path}: ${JSON.stringify(value)} is not a number of ${unit}`);
+  }
+  return number ? Number.parseFloat(value) : value;
 }
 
 /**
@@ -65,7 +83,7 @@ function plain(value: unknown): unknown {
  * app embeds it (07 §3.3). The weight is a string, as React Native Paper types it.
  */
 function textStyle(tokens: TokenTree, path: string): TokenTree {
-  const value = plain(resolved(tokens, path));
+  const value = plain(resolved(tokens, path), path);
   if (!isGroup(value)) throw new Error(`not a typography token: ${path}`);
   return Object.fromEntries(
     Object.entries(value)
@@ -168,9 +186,13 @@ const CONSOLE: [string, string][] = [
   ['--chart-5', 'color.map.myLocation'],
 ];
 
-/** The three files of dist/ for a tokens.json; it throws on a reference that does not resolve. */
+/**
+ * The three files of dist/ for a tokens.json; it throws on a reference that does not resolve and on a
+ * dimension or a duration it cannot give the app as a number.
+ */
 export function buildOutputs(tokens: TokenTree): Outputs {
-  const value = (path: string): unknown => plain(resolved(tokens, path));
+  const value = (path: string): unknown =>
+    plain(resolved(tokens, path), path, tokenAt(tokens, path)['$type']);
   const style = (path: string): TokenTree => textStyle(tokens, path);
   const map = group(tokens, 'color.map', value);
   const android = group(tokens, 'font.md3', style);
@@ -220,14 +242,23 @@ export function buildOutputs(tokens: TokenTree): Outputs {
   };
 }
 
-/** The files of `dir` that are missing or differ, byte for byte, from `outputs`. */
+/**
+ * The files of `dir` that are missing or differ, byte for byte, from `outputs`, then every other entry of
+ * `dir` in name order: the folder holds what the generator writes and nothing else.
+ */
 export function drift(dir: string, outputs: Outputs): string[] {
-  return Object.entries(outputs)
+  const changed = Object.entries(outputs)
     .filter(([name, text]) => {
       const path = join(dir, name);
       return !existsSync(path) || !readFileSync(path).equals(Buffer.from(text));
     })
     .map(([name]) => name);
+  const others = existsSync(dir)
+    ? readdirSync(dir)
+        .filter((name) => !Object.hasOwn(outputs, name))
+        .sort()
+    : [];
+  return [...changed, ...others];
 }
 
 function main(): void {
@@ -240,7 +271,9 @@ function main(): void {
     const changed = drift(dist, outputs);
     for (const name of changed) {
       console.error(
-        `tokens: packages/design-tokens/dist/${name} differs from a fresh build: run pnpm tokens:build`,
+        Object.hasOwn(outputs, name)
+          ? `tokens: packages/design-tokens/dist/${name} differs from a fresh build: run pnpm tokens:build`
+          : `tokens: packages/design-tokens/dist/${name} is not a file the generator writes: remove it`,
       );
     }
     if (changed.length === 0) console.log('tokens: OK (dist/ is what tokens.json builds)');
