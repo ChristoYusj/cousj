@@ -217,6 +217,45 @@ describe('the app with its code (B04b)', () => {
 });
 
 describe('the tokens package, linted since B05a built it (design 09 §2.6)', () => {
+  const STRICT_RULES = [
+    '@typescript-eslint/no-floating-promises',
+    '@typescript-eslint/no-explicit-any',
+    '@typescript-eslint/no-non-null-assertion',
+  ];
+
+  // The strict rules that are not on as errors for a file.
+  async function strictRulesOff(eslint: ESLint, path: string): Promise<string[]> {
+    const config = (await eslint.calculateConfigForFile(path)) as
+      { rules?: Record<string, unknown[]> } | undefined;
+    // A computed config holds each rule as [severity, ...options]; 2 is "error".
+    return STRICT_RULES.filter((rule) => {
+      const severity = config?.rules?.[rule]?.[0];
+      return severity !== 2 && severity !== 'error';
+    });
+  }
+
+  // A rule switched off is still a key of the computed config (disableTypeChecked lists every
+  // type-checked rule as off), so being listed is not being on (review round 1 of B05a).
+  it.each([
+    'packages/design-tokens/scripts/build.ts',
+    'packages/design-tokens/scripts/contrast.test.ts',
+  ])('%s has each strict rule on as an error', async (path) => {
+    expect(await strictRulesOff(new ESLint({ cwd: repoRoot }), path)).toEqual([]);
+  });
+
+  it('a rule that is listed but switched off does not count as on', async () => {
+    const off = new ESLint({
+      cwd: repoRoot,
+      overrideConfig: {
+        files: ['packages/design-tokens/**'],
+        rules: Object.fromEntries(STRICT_RULES.map((rule) => [rule, 'off'])),
+      },
+    });
+    expect(await strictRulesOff(off, 'packages/design-tokens/scripts/build.ts')).toEqual(
+      STRICT_RULES,
+    );
+  });
+
   it.each([
     'packages/design-tokens/scripts/build.ts',
     'packages/design-tokens/scripts/contrast.test.ts',

@@ -287,12 +287,13 @@ describe('the B03a db job, its static checks and the local stack', () => {
 });
 
 describe('the B05a token gates (design 07 §3.1; 09 §5.2)', () => {
-  const steps =
+  const whole =
     (
       parse(repoFile('.github/workflows/pr-checks.yml')) as {
         jobs: Record<string, { steps: { run?: string }[] }>;
       }
-    ).jobs['static']?.steps.map((step) => step.run ?? '') ?? [];
+    ).jobs['static']?.steps ?? [];
+  const steps = whole.map((step) => step.run ?? '');
   const scripts = (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> })
     .scripts;
 
@@ -317,6 +318,15 @@ describe('the B05a token gates (design 07 §3.1; 09 §5.2)', () => {
     const check = steps.findIndex((run) => run.includes('pnpm tokens:check'));
     expect(parity).toBeGreaterThanOrEqual(0);
     expect(check).toBeGreaterThan(parity);
+  });
+
+  // A step that mentions the command can still be unable to fail the job (review round 1 of B05a).
+  it('runs it as a step that can fail the job: the command alone, no `if`, no continue-on-error', () => {
+    const check = whole.filter((step) => (step.run ?? '').includes('tokens:check'));
+    expect(check).toHaveLength(1);
+    expect(check[0]?.run).toBe('pnpm tokens:check');
+    expect(check[0]).not.toHaveProperty('if');
+    expect(check[0]).not.toHaveProperty('continue-on-error');
   });
 
   it.each(['verify', 'verify:fast'])('runs pnpm tokens:check in pnpm %s', (script) => {
