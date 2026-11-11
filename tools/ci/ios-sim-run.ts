@@ -236,6 +236,42 @@ export function verifySha256(data: Uint8Array, expected: string): void {
   if (digest !== expected) fail(`maestro.zip has SHA-256 ${digest}, expected ${expected}`);
 }
 
+/** What installMaestro needs from the machine (tested with fakes). */
+export interface MaestroIo {
+  exists(path: string): boolean;
+  download(url: string): Promise<{ status: number; data: Uint8Array }>;
+  mkdir(path: string): void;
+  writeFile(path: string, data: Uint8Array): void;
+  /** ditto's exit status. */
+  unzip(zip: string, dir: string): number | null;
+}
+
+/** Maestro 2.11.0 (ADR 0007): downloaded once into `dir`, refused unless its SHA-256 matches, unzipped with ditto. */
+export async function installMaestro(
+  dir: string,
+  io: MaestroIo,
+  pin: { url: string; sha256: string } = MAESTRO,
+): Promise<string> {
+  const bin = join(dir, 'maestro', 'bin', 'maestro');
+  if (io.exists(bin)) return bin;
+  const response = await io.download(pin.url);
+  if (response.status < 200 || response.status > 299) {
+    fail(`maestro.zip download answered ${String(response.status)}`);
+  }
+  verifySha256(response.data, pin.sha256);
+  io.mkdir(dir);
+  const zip = join(dir, 'maestro.zip');
+  io.writeFile(zip, response.data);
+  if (io.unzip(zip, dir) !== 0) fail('ditto could not unzip maestro.zip');
+  return bin;
+}
+
+/** No usage reports to Maestro's maker (ADR 0007), whatever the environment says. */
+export const maestroEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
+  ...env,
+  MAESTRO_CLI_NO_ANALYTICS: '1',
+});
+
 export interface Deps {
   run(command: string, args: string[]): { status: number | null; stdout: string; stderr: string };
   record(udid: string, file: string): { stop(): Promise<void> };
@@ -369,27 +405,29 @@ async function main(): Promise<void> {
   const sha = shortSha(process.env['CM_COMMIT'] || head);
   mkdirSync(options.out, { recursive: true });
   mkdirSync(dirname(options.junit), { recursive: true });
-  // Maestro 2.11.0 (ADR 0007): downloaded once, refused unless its SHA-256 matches, unzipped with ditto.
   let maestro = process.env['MAESTRO_BIN'];
   if (maestro === undefined || maestro === '') {
-    const dir = join(homedir(), '.cache', 'cousj-tools', `maestro-${MAESTRO.version}`);
-    maestro = join(dir, 'maestro', 'bin', 'maestro');
-    if (!existsSync(maestro)) {
-      const response = await fetch(MAESTRO.url);
-      if (!response.ok) throw new Error(`maestro.zip download answered ${String(response.status)}`);
-      const data = new Uint8Array(await response.arrayBuffer());
-      verifySha256(data, MAESTRO.sha256);
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, 'maestro.zip'), data);
-      const unzip = spawnSync('ditto', ['-x', '-k', join(dir, 'maestro.zip'), dir], {
-        stdio: 'inherit',
-      });
-      if (unzip.status !== 0) throw new Error('ditto could not unzip maestro.zip');
-    }
+    maestro = await installMaestro(
+      join(homedir(), '.cache', 'cousj-tools', `maestro-${MAESTRO.version}`),
+      {
+        exists: existsSync,
+        download: async (url) => {
+          const response = await fetch(url);
+          return { status: response.status, data: new Uint8Array(await response.arrayBuffer()) };
+        },
+        mkdir: (path) => {
+          mkdirSync(path, { recursive: true });
+        },
+        writeFile: (path, data) => {
+          writeFileSync(path, data);
+        },
+        unzip: (zip, dir) =>
+          spawnSync('ditto', ['-x', '-k', zip, dir], { stdio: 'inherit' }).status,
+      },
+    );
   }
   const bin = maestro;
-  // No usage reports to Maestro's maker (ADR 0007).
-  const env = { ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1' };
+  const env = maestroEnv(process.env);
   const deps: Deps = {
     maestro: bin,
     run(command, args) {
