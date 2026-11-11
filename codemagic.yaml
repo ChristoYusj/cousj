@@ -32,9 +32,11 @@ workflows:
       - name: Prebuild the e2e profile
         script: GIT_COMMIT="$CM_COMMIT" node tools/expo.ts e2e prebuild -p ios --clean
       - name: Build for the simulator
+        # GIT_COMMIT here too: expo-constants' script phase reads app.config.ts again during xcodebuild, and
+        # that is the commit the About screen shows (B06 review R1-2).
         script: |
           cd apps/mobile/ios
-          xcodebuild -workspace CoUSJE2E.xcworkspace -scheme CoUSJE2E -configuration Release \
+          GIT_COMMIT="$CM_COMMIT" xcodebuild -workspace CoUSJE2E.xcworkspace -scheme CoUSJE2E -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO
       - name: Privacy manifest, boot, install, test, record

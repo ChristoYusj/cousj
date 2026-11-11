@@ -19,9 +19,10 @@ SDK.
 ## Decision
 
 1. **Codemagic, workflow `ios-sim-lane`** (`codemagic.yaml`): the e2e profile is prebuilt
-   (`node tools/expo.ts e2e prebuild -p ios --clean`, with `GIT_COMMIT` set to the commit Codemagic built) and
-   built for the simulator with `xcodebuild … -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO`. It never starts
-   on a push (`triggering.events: []`).
+   (`node tools/expo.ts e2e prebuild -p ios --clean`) and built for the simulator with
+   `xcodebuild … -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO`, both with `GIT_COMMIT` set to the commit
+   Codemagic built: expo-constants reads `app.config.ts` again during `xcodebuild`, and that run sets the
+   commit the About screen shows. It never starts on a push (`triggering.events: []`).
 2. **Xcode 26.6**, the newest Codemagic offers and its default, selected in `codemagic.yaml` and asserted as
    the first script (`node tools/ci/ios-sim-run.ts --check-xcode 26.6`), so a changed image fails in seconds,
    not after a 30-minute build. 26.6 patch releases pass; any other version fails.
