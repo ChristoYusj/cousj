@@ -2,7 +2,8 @@
 # never removed (CLAUDE.md). The entries from infra/scripts on were added by the B02a review: the host
 # scripts (09 §3.4), and the merge gate itself, since a PR runs its own copy of the workflows and checks.
 # B02c added the licence lists, since an entry there relaxes the licence check. B07 added the realm's
-# generator and claim tests, the persona fixtures and every Vitest config (the idp gate's).
+# generator and claim tests, the persona fixtures and every Vitest config (the idp gate's). B06 added
+# codemagic.yaml, the iOS lane's build script on Codemagic's Mac.
 security-critical:
   - changed-files:
       - any-glob-to-any-file:
@@ -22,6 +23,7 @@ security-critical:
           - '.github/**'
           - 'tools/ci/**'
           - 'tools/checks/**'
+          - 'codemagic.yaml'
           - '**/vitest*.config.*'
           - 'security/gitleaks.toml'
           - 'security/licence-exceptions.yaml'
