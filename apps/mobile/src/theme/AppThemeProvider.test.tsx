@@ -77,6 +77,29 @@ describe('AppThemeProvider (07 §11.1)', () => {
     expect(seen.paper?.animation.scale).toBe(1);
   });
 
+  // Review round 2 of B05b: no test held the "a change heard first wins" guard of useReduceMotion.
+  it('keeps a change heard before the first answer, which is older', async () => {
+    let answer: (enabled: boolean) => void = () => undefined;
+    reduceMotion = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    listen = jest
+      .spyOn(AccessibilityInfo, 'addEventListener')
+      .mockImplementation(() => ({ remove: jest.fn() }) as never);
+    listen.mockClear();
+    const seen = await renderProbe();
+    await act(() => reduceMotionListener(listen)(true));
+    expect(seen.paper?.animation.scale).toBe(0);
+    await act(async () => {
+      answer(false);
+      await Promise.resolve();
+    });
+    expect(reduceMotion).toHaveBeenCalled();
+    expect(seen.paper?.animation.scale).toBe(0);
+  });
+
   it("feeds Expo Router's navigation theme from cousjTheme (adaptNavigationTheme)", async () => {
     reduceMotionIs(false);
     const seen = await renderProbe();
