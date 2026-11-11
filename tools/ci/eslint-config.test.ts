@@ -571,6 +571,15 @@ describe('the UI rails (07 §3.1, §5, §11.4; B05b)', () => {
     ['an asserted colour', "const s = { color: '#232C69' as const };"],
     ['a colour prop', 'const a = <AppIcon name="offline" color="#232C69" />;'],
     ['a colour prop in braces', "const a = <View backgroundColor={'#FFFFFF'} />;"],
+    // A conditional's branch, a fallback and a template in a prop (review round 1 of B05b).
+    ['a conditional colour', "const s = { color: active ? theme.colors.primary : '#FFFFFF' };"],
+    ['a fallback colour', "const s = { backgroundColor: custom ?? 'white' };"],
+    ['a conditional hex in another key', "const s = { tint: active ? '#FFF' : theme.colors.x };"],
+    [
+      'a conditional colour prop',
+      "const a = <ActivityIndicator color={busy ? theme.colors.primary : '#FFFFFF'} />;",
+    ],
+    ['a template colour prop', 'const a = <View tintColor={`#232C69`} />;'],
   ] as const;
 
   it.each(COLOURS)('refuses %s in a feature file', async (_kind, code) => {
@@ -610,6 +619,16 @@ describe('the UI rails (07 §3.1, §5, §11.4; B05b)', () => {
       'const theme = useAppTheme();',
       "const s = { color: theme.colors.primary, backgroundColor: theme.colors.surface, position: 'absolute' };",
       'const a = <AppIcon name="offline" color="success" testID="tile" />;',
+    ].join('\n');
+    expect(await findings(code, FEATURE)).toEqual([]);
+  });
+
+  it('accepts a conditional between two theme colours (review round 1 of B05b)', async () => {
+    const code = [
+      'const c = { color: active ? theme.colors.primary : theme.colors.surface };',
+      "const d = { color: mode === 'dark' ? theme.colors.primary : theme.colors.surface };",
+      'const e = { backgroundColor: custom ?? theme.colors.surface };',
+      'const b = <ActivityIndicator color={busy ? theme.colors.primary : theme.colors.surface} />;',
     ].join('\n');
     expect(await findings(code, FEATURE)).toEqual([]);
   });
