@@ -15,6 +15,8 @@ GoogleService-Info*.plist
 # Dependencies and builds
 node_modules/
 dist/
+# Generated and committed; pnpm tokens:check compares it with a fresh build (design 07 §3.1)
+!packages/design-tokens/dist/
 build/
 coverage/
 junit/

@@ -1,0 +1,27 @@
+/* Generated from tokens.json by scripts/build.ts. Do not edit: run `pnpm tokens:build`. */
+:root {
+  --background: #FFFFFF;
+  --foreground: #1B1B21;
+  --card: #FFFFFF;
+  --card-foreground: #1B1B21;
+  --popover: #FFFFFF;
+  --popover-foreground: #1B1B21;
+  --primary: #232C69;
+  --primary-foreground: #FFFFFF;
+  --secondary: #DFE0FF;
+  --secondary-foreground: #111A55;
+  --muted: #E3E1EC;
+  --muted-foreground: #46464F;
+  --accent: #DFE0FF;
+  --accent-foreground: #111A55;
+  --destructive: #BA1A1A;
+  --border: #DCDCE6;
+  --input: #767680;
+  --ring: #232C69;
+  --radius: 16px;
+  --chart-1: #232C69;
+  --chart-2: #1D6B45;
+  --chart-3: #232C69;
+  --chart-4: #7A5300;
+  --chart-5: #0B57D0;
+}

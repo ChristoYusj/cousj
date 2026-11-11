@@ -93,6 +93,9 @@ jobs:
       - name: stack-parity (design 01 §6.5)
         run: node tools/checks/stack-parity.ts
 
+      - name: tokens:check, dist/ is what tokens.json builds (design 07 §3.1)
+        run: pnpm tokens:check
+
       - name: SQL conventions (design 09 §2.4)
         run: node tools/checks/sql-conventions.ts
 

@@ -152,6 +152,15 @@ importers:
 
   packages/config: {}
 
+  packages/design-tokens:
+    devDependencies:
+      '@cousj/config':
+        specifier: workspace:*
+        version: link:../config
+      vitest:
+        specifier: ^5.0.5
+        version: 5.0.5(@types/node@24.19.2)(@vitest/coverage-v8@5.0.5)(jsdom@20.0.3(supports-color@8.1.1))(vite@8.3.4(@types/node@24.19.2)(terser@5.51.2)(yaml@2.9.1))
+
   packages/i18n:
     devDependencies:
       '@cousj/config':

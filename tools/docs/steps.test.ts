@@ -95,6 +95,52 @@ describe('the real BUILD-STEPS', () => {
   it('has no duplicate step id', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  // 09 §1.3: a step is split "with the student's approval", so a split's note says who decided it: the
+  // student's words, or Claude under the standing instruction (review round 1 of B05a).
+  it('names who decided every split', () => {
+    const heads = real
+      .split(/\r?\n/)
+      .filter((line) => /^- \*\*Split( again)? /.test(line))
+      .map((line) => line.slice(0, line.indexOf(':**') + 3));
+    expect(heads.length).toBeGreaterThanOrEqual(8);
+    expect(heads.filter((head) => !/the student: "|Claude/.test(head))).toEqual([]);
+  });
+});
+
+// S0-145 put the UD-READY signature "before B05"; since the split of Tue 10 Nov 2026 (S0-164) that is
+// B05b, and B05a starts before the signature. The places that state the rule today must say so.
+describe('the UD-READY rule after the B05 split', () => {
+  const line = (path: string, pick: (line: string) => boolean): string =>
+    readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8')
+      .split(/\r?\n/)
+      .find(pick) ?? '';
+
+  it('07 UI-12 carries the dated amendment', () => {
+    const ui12 = line('docs/design/07-ui-design-system.md', (l) => l.startsWith('| UI-12 |'));
+    expect(ui12).toMatch(/Amended Tue 10 Nov 2026 \(S0-164\)[^|]*B05b/);
+  });
+
+  it('the gate table names B05b', () => {
+    const gate = line('docs/gates/README.md', (l) => l.startsWith('| UD-READY'));
+    expect(gate).toMatch(/before B05b/);
+    expect(gate).not.toMatch(/before B05(?![ab])/);
+    expect(gate).toMatch(/S0-164/);
+  });
+
+  it('the presentation folder’s note names B05b', () => {
+    const demo = line('docs/presentation/README.md', (l) => l.includes('UD-READY signed before'));
+    expect(demo).toMatch(/UD-READY signed before B05b/);
+    expect(demo).toMatch(/S0-164/);
+  });
+
+  it.each(['docs/design/BUILD-STEPS.md', 'docs/design/09-engineering-workflow.md'])(
+    'the "Two tracks" row of %s names B05b',
+    (path) => {
+      const row = line(path, (l) => l.startsWith('| Two tracks, Sat 17 Oct 2026 (S0-145)'));
+      expect(row).toMatch(/Amended Tue 10 Nov 2026 \(S0-164\)[^|]*B05b/);
+    },
+  );
 });
 
 describe('checkStepStatus', () => {
