@@ -9,7 +9,8 @@
     ".": "./dist/tokens.ts",
     "./tokens.css": "./dist/tokens.css",
     "./map-colors.json": "./dist/map-colors.json",
-    "./tokens.json": "./tokens.json"
+    "./tokens.json": "./tokens.json",
+    "./icons": "./icons.ts"
   },
   "scripts": {
     "test": "vitest run"

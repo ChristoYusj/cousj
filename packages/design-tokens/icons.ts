@@ -1,0 +1,144 @@
+// The semantic icon map of design 07 §4 (B05b): one name per meaning, its Material Design Icons glyph in the
+// app (@expo/vector-icons' MaterialCommunityIcons, which Paper's icon props also use) and its Lucide glyph in
+// the console (lucide-react, B18). Screens never name a glyph: <AppIcon name="tab.home" />. A new icon enters
+// this map in the PR that first needs it.
+//
+// Left out, because they are drawings and not glyphs: `pin.liveCar` (DriverLiveMarker, §5.3) and
+// `status.live` (the red live dot, §5.5). `rating` (X4: `star` / `star-outline` / `star-half-full`) joins with
+// X4, whose board decides how its three states are named.
+//
+// The MDI names are checked against @expo/vector-icons' glyph map by apps/mobile/src/ui/icons.test.ts. The
+// Lucide names are checked when the console installs lucide-react (B18); LUCIDE_UNCHECKED lists the six that
+// 07 §4 marks [U].
+
+export interface IconSpec {
+  /** The MDI glyph in the app; null for a console-only icon. */
+  readonly mdi: string | null;
+  /** The MDI glyph when selected (the tab bar), where 07 §4 gives one. */
+  readonly mdiSelected?: string;
+  /** The Lucide glyph in the console; null for an app-only icon. */
+  readonly lucide: string | null;
+  /** Drawn mirrored in a right-to-left layout. */
+  readonly mirrorInRtl: boolean;
+}
+
+export const icons = {
+  'tab.home': { mdi: 'home-outline', mdiSelected: 'home', lucide: 'house', mirrorInRtl: false },
+  'tab.trips': {
+    mdi: 'calendar-outline',
+    mdiSelected: 'calendar',
+    lucide: 'calendar',
+    mirrorInRtl: false,
+  },
+  'tab.requests': {
+    mdi: 'inbox-outline',
+    mdiSelected: 'inbox',
+    lucide: 'inbox',
+    mirrorInRtl: false,
+  },
+  'tab.chats': {
+    mdi: 'message-text-outline',
+    mdiSelected: 'message-text',
+    lucide: 'message-square-text',
+    mirrorInRtl: false,
+  },
+  'tab.profile': {
+    mdi: 'account-circle-outline',
+    mdiSelected: 'account-circle',
+    lucide: 'circle-user',
+    mirrorInRtl: false,
+  },
+  'action.find': { mdi: 'magnify', lucide: 'search', mirrorInRtl: false },
+  'action.offer': { mdi: 'car-outline', mdiSelected: 'car', lucide: 'car', mirrorInRtl: false },
+  inbox: { mdi: 'bell-outline', lucide: 'bell', mirrorInRtl: false },
+  back: { mdi: 'arrow-left', lucide: 'arrow-left', mirrorInRtl: true },
+  'direction.toCampus': { mdi: 'arrow-right', lucide: 'arrow-right', mirrorInRtl: true },
+  'direction.fromCampus': { mdi: 'arrow-left', lucide: 'arrow-left', mirrorInRtl: true },
+  campus: { mdi: 'school', lucide: 'school', mirrorInRtl: false },
+  'pin.driver': { mdi: 'car', lucide: 'car', mirrorInRtl: false },
+  'pin.mine': { mdi: 'account', lucide: 'user', mirrorInRtl: false },
+  'pin.other': { mdi: 'account-clock-outline', lucide: 'user-round', mirrorInRtl: false },
+  stops: { mdi: 'map-marker-path', lucide: 'route', mirrorInRtl: false },
+  navigate: { mdi: 'navigation-variant-outline', lucide: 'navigation', mirrorInRtl: false },
+  time: { mdi: 'clock-outline', lucide: 'clock', mirrorInRtl: false },
+  'promise.ok': { mdi: 'clock-check-outline', lucide: 'clock-check', mirrorInRtl: false },
+  'promise.risk': { mdi: 'clock-alert-outline', lucide: 'clock-alert', mirrorInRtl: false },
+  seats: { mdi: 'seat-passenger', lucide: 'armchair', mirrorInRtl: false },
+  repeat: { mdi: 'repeat', lucide: 'repeat', mirrorInRtl: false },
+  detour: { mdi: 'map-marker-distance', lucide: 'milestone', mirrorInRtl: false },
+  note: { mdi: 'note-text-outline', lucide: 'notepad-text', mirrorInRtl: false },
+  quickReply: { mdi: 'message-reply-text-outline', lucide: 'reply', mirrorInRtl: true },
+  send: { mdi: 'send', lucide: 'send-horizontal', mirrorInRtl: true },
+  report: { mdi: 'flag-outline', lucide: 'flag', mirrorInRtl: false },
+  block: { mdi: 'cancel', lucide: 'ban', mirrorInRtl: false },
+  privacy: { mdi: 'shield-lock-outline', lucide: 'shield', mirrorInRtl: false },
+  emergency: { mdi: 'alert-octagon-outline', lucide: 'alert-octagon', mirrorInRtl: false },
+  call: { mdi: 'phone', lucide: 'phone', mirrorInRtl: false },
+  share: { mdi: 'share-variant-outline', lucide: 'share-2', mirrorInRtl: false },
+  locate: { mdi: 'crosshairs-gps', lucide: 'locate', mirrorInRtl: false },
+  zoomIn: { mdi: 'plus', lucide: 'plus', mirrorInRtl: false },
+  zoomOut: { mdi: 'minus', lucide: 'minus', mirrorInRtl: false },
+  fitRoute: { mdi: 'fit-to-screen-outline', lucide: 'scan', mirrorInRtl: false },
+  'sheet.more': { mdi: 'chevron-up', lucide: null, mirrorInRtl: false },
+  'sheet.less': { mdi: 'chevron-down', lucide: null, mirrorInRtl: false },
+  pickup: { mdi: 'map-marker', lucide: 'map-pin', mirrorInRtl: false },
+  verified: { mdi: 'check-decagram', lucide: 'badge-check', mirrorInRtl: false },
+  // Console only, beside the role totals of the Stats page (C14): no member role is shown in the app.
+  'badge.student': { mdi: null, lucide: 'graduation-cap', mirrorInRtl: false },
+  'badge.teacher': { mdi: null, lucide: 'presentation', mirrorInRtl: false },
+  'badge.psg': { mdi: null, lucide: 'briefcase', mirrorInRtl: false },
+  faculty: { mdi: 'school-outline', lucide: null, mirrorInRtl: false },
+  usjAccount: { mdi: 'card-account-details-outline', lucide: 'id-card', mirrorInRtl: false },
+  invite: { mdi: 'account-plus-outline', lucide: 'user-plus', mirrorInRtl: false },
+  accept: { mdi: 'check', lucide: 'check', mirrorInRtl: false },
+  decline: { mdi: 'close', lucide: 'x', mirrorInRtl: false },
+  edit: { mdi: 'pencil-outline', lucide: 'pencil', mirrorInRtl: false },
+  cancel: { mdi: 'close-circle-outline', lucide: 'circle-x', mirrorInRtl: false },
+  delete: { mdi: 'delete-outline', lucide: 'trash-2', mirrorInRtl: false },
+  absent: { mdi: 'account-off-outline', lucide: 'user-x', mirrorInRtl: false },
+  arrived: { mdi: 'flag-checkered', lucide: 'flag', mirrorInRtl: false },
+  'status.pending': { mdi: 'timer-sand', lucide: 'hourglass', mirrorInRtl: false },
+  'status.expired': { mdi: 'timer-off-outline', lucide: 'timer-off', mirrorInRtl: false },
+  'status.ok': { mdi: 'check-circle-outline', lucide: 'circle-check', mirrorInRtl: false },
+  'status.error': { mdi: 'alert-circle-outline', lucide: 'circle-alert', mirrorInRtl: false },
+  'status.warning': { mdi: 'alert-outline', lucide: 'triangle-alert', mirrorInRtl: false },
+  'status.info': { mdi: 'information-outline', lucide: 'info', mirrorInRtl: false },
+  offline: { mdi: 'cloud-off-outline', lucide: 'cloud-off', mirrorInRtl: false },
+  refresh: { mdi: 'refresh', lucide: 'refresh-cw', mirrorInRtl: false },
+  settings: { mdi: 'cog-outline', lucide: 'settings', mirrorInRtl: false },
+  help: { mdi: 'help-circle-outline', lucide: 'circle-help', mirrorInRtl: false },
+  logout: { mdi: 'logout', lucide: 'log-out', mirrorInRtl: true },
+  export: { mdi: 'download-outline', lucide: 'download', mirrorInRtl: false },
+  signIn: { mdi: 'login-variant', lucide: 'log-in', mirrorInRtl: true },
+  overflow: { mdi: 'dots-vertical', lucide: 'ellipsis-vertical', mirrorInRtl: false },
+  'chevron.next': { mdi: 'chevron-right', lucide: 'chevron-right', mirrorInRtl: true },
+  'chevron.expand': { mdi: 'chevron-down', lucide: 'chevron-down', mirrorInRtl: false },
+  live: { mdi: 'access-point', lucide: 'radio', mirrorInRtl: false },
+  // The extras (X1, X3, X4, X6), behind their flags.
+  'car.details': { mdi: 'car-info', lucide: 'car-front', mirrorInRtl: false },
+  impact: { mdi: 'leaf', lucide: 'leaf', mirrorInRtl: false },
+  lateCancel: { mdi: 'calendar-remove-outline', lucide: 'calendar-x', mirrorInRtl: false },
+  wallet: { mdi: 'wallet-outline', lucide: 'wallet', mirrorInRtl: false },
+  held: { mdi: 'lock-outline', lucide: 'lock', mirrorInRtl: false },
+  released: { mdi: 'lock-open-variant-outline', lucide: 'lock-open', mirrorInRtl: false },
+  refund: { mdi: 'cash-refund', lucide: 'undo-2', mirrorInRtl: false },
+  withdraw: { mdi: 'bank-transfer-out', lucide: 'landmark', mirrorInRtl: false },
+  testMode: { mdi: 'flask-outline', lucide: 'flask-conical', mirrorInRtl: false },
+} as const satisfies Record<string, IconSpec>;
+
+export type IconName = keyof typeof icons;
+
+/** The names the app can draw: every name with an MDI glyph. */
+export type AppIconName = {
+  [K in IconName]: (typeof icons)[K]['mdi'] extends string ? K : never;
+}[IconName];
+
+/** The Lucide names 07 §4 marks [U], to check in lucide-react with the console (B18). */
+export const LUCIDE_UNCHECKED: readonly IconName[] = [
+  'send',
+  'pickup',
+  'usjAccount',
+  'status.expired',
+  'signIn',
+  'overflow',
+];

@@ -1,6 +1,7 @@
 import {
   appRules,
   appTyped,
+  appUiRails,
   configFiles,
   consoleRules,
   consoleTyped,
@@ -15,6 +16,7 @@ export default defineConfig(
   configFiles,
   appTyped,
   appRules,
+  appUiRails,
   consoleTyped,
   consoleRules,
 );

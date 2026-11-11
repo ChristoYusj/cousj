@@ -1,0 +1,12 @@
+# Where we override React Native Paper
+
+Design 07 §11.4: Paper's components take their colours from the theme; every place where a wrapper or the theme
+overrides what Paper would do is listed here, with the Paper source it relies on, so each is checked again when
+Paper is bumped (it is pinned at 5.15.3, ADR 0008) and migrated when Paper 6 lands.
+
+| Where                               | What we change                                                                                                                      | Why                                                                                                                               | Paper 5.15.3 source it relies on                          |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `src/theme/theme.ts` (`themeFonts`) | On iOS, `letterSpacing` is removed from every `theme.fonts` variant after `configureFonts`                                          | `configureFonts` merges each variant over Paper's own type scale, whose 0.1 to 0.5 tracking would fight SF Pro's (07 §3.3 item 4) | `src/styles/fonts.tsx`, `src/styles/themes/v3/tokens.tsx` |
+| `src/theme/AppThemeProvider.tsx`    | An inner `ThemeProvider` gives `animation.scale` 0 under the OS's reduced motion                                                    | `PaperProvider` sets the scale to 1 whenever it is given a theme; it listens for reduced motion only without one (07 §11.1)       | `src/core/PaperProvider.tsx`                              |
+| `src/ui/AppText.tsx`                | Paper's `Text` without `variant`; the role's style goes last, and Text's ARIA `role` prop is left out (our `role` is the text role) | A role, never a size, sets the type (07 §3.3)                                                                                     | `src/components/Typography/Text.tsx`                      |
+| `src/ui/IconTile.tsx` (Android)     | `Surface` at elevation 1 with `backgroundColor` `ext.iconTile` (white), not the tonal `elevation.level1`                            | The tile is white with a shadow (07 §4, S0-52)                                                                                    | `src/components/Surface.tsx`                              |
