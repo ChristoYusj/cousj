@@ -25,7 +25,7 @@ None (process).
 
 ## Tests first (pass 1)
 
-Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main): 36f5e1168bfd5bb4269b6f2120658619e39f0bf9
+Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main): 0923c70d1b82f95f1db40e580f7e4ea8e76b97e6
 
 Red output of that commit (trimmed to the failing assertions):
 
@@ -37,7 +37,7 @@ AssertionError: expected [ 'npm', 'github-actions', …(1) ] to deeply equal []
       Tests  1 failed | 28 passed (29)
 ```
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): c40a352e4a6cbefaefd1808ad7496395d60280f5
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): 79e15054f25f750015f646084cb84d8e06788a58
 
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
@@ -57,6 +57,10 @@ and the full run above was made with nothing else running.
 
 The branch was then rebased on `main` (the map-lab security update, #68, had merged): the two SHAs above are the
 rebased commits, and `pnpm verify` was run again on the rebased branch, green with the same summary lines.
+
+On Wed 11 Nov 2026 it was rebased again, on the node-forge security update (#70); the SHAs above are those of
+that rebase. `pnpm verify:fast` was green on it (`Tests  515 passed (515)`, `docs:check: OK`) and CI runs the full
+suite on the pushed head.
 
 ## Pass log
 
