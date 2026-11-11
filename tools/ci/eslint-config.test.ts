@@ -385,3 +385,73 @@ describe('the console rules (design 06 R-2, R-5, R-6; 09 §2.6; B18)', () => {
     },
   );
 });
+
+// Review round 1 of B18: the other HTML sinks, the other ways to a cookie, and physical classes behind an
+// arbitrary variant or in the scroll utilities, which the first rules let through.
+describe('the console rules, review round 1 (B18)', () => {
+  const FIXTURE = 'apps/console/src/fixture.tsx';
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files: [FIXTURE], ...tseslint.configs.disableTypeChecked },
+  });
+  const RULES = new Set([
+    'no-restricted-syntax',
+    'no-restricted-imports',
+    'no-restricted-globals',
+    'no-restricted-properties',
+    'no-console',
+  ]);
+
+  async function findings(code: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath: FIXTURE });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each([
+    ['outerHTML', 'el.outerHTML = x;'],
+    ['insertAdjacentHTML', "el.insertAdjacentHTML('beforeend', x);"],
+    ['document.write', 'document.write(x);'],
+    ['document.writeln', 'document.writeln(x);'],
+    ['srcDoc', 'const a = <iframe srcDoc={x} />;'],
+  ])('refuses %s: no HTML rendering of data (R-6, finding 2)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/R-6/)]);
+  });
+
+  it.each([
+    ['window.document.cookie', "window.document.cookie = 'k=v';"],
+    ['cookieStore', "void cookieStore.set('k', 'v');"],
+    ['window.cookieStore', "void window.cookieStore.set('k', 'v');"],
+  ])(
+    'refuses %s: no token or personal data in the browser (R-5, finding 3)',
+    async (_kind, code) => {
+      expect(await findings(code)).toEqual([expect.stringMatching(/R-5/)]);
+    },
+  );
+
+  it.each([
+    ['[&>*]:ml-2', 'const a = <div className="[&>*]:ml-2" />;'],
+    ['group-[.open]:pl-4', 'const a = <div className="group-[.open]:pl-4" />;'],
+    ['scroll-ml-2', 'const a = <div className="scroll-ml-2" />;'],
+    ['scroll-pr-4', 'const a = <div className="scroll-pr-4" />;'],
+  ])('refuses the physical %s: logical start/end only (finding 6)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/right-to-left/)]);
+  });
+
+  it('accepts their logical forms and the other uses of cookie and write', async () => {
+    expect(
+      await findings(
+        [
+          'const a = <div className="[&>*]:ms-2 group-[.open]:ps-4 scroll-ms-2 scroll-pe-4" />;',
+          'const jar = { cookie: 1 };',
+          'void jar.cookie;',
+          'stream.write(chunk);',
+          "const b = <iframe src={url} title={t('console.shell.menu')} />;",
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+  });
+});

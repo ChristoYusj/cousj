@@ -48,4 +48,20 @@ describe('checkDist (design 06 §7.2)', () => {
   it('refuses an empty dist', () => {
     expect(checkDist([])).toEqual(['dist/index.html: missing (run vite build first)']);
   });
+
+  // Review round 1: Go's text/template (Caddy's templates handler) runs actions that span lines (finding 4).
+  it('refuses a template action that spans lines', () => {
+    const html = GOOD.replace('</body>', '{{\n.Req.Host}}</body>');
+    expect(checkDist(page(html))).toEqual([
+      'index.html: a template action Caddy would run: {{\n.Req.Host}}',
+    ]);
+  });
+
+  // Review round 1: data-src is no src, so the script is inline (finding 5).
+  it('refuses an inline script whose only src-like attribute is data-src', () => {
+    const html = GOOD.replace('</head>', '<script data-src="x">alert(1)</script></head>');
+    expect(checkDist(page(html))).toEqual([
+      'index.html: an inline <script> (script-src is self only): <script data-src="x">',
+    ]);
+  });
 });

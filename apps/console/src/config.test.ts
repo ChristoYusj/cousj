@@ -1,6 +1,7 @@
 // The console's build-time values (design 06 AC-5, §7.2; 01 class C1): zod-validated at start-up. A wrong
 // value stops the console with the variable's name, never its value (R-1: only the publishable key).
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { parseConfig, type RawEnv } from './config';
 
 const LOCAL: RawEnv = {
@@ -78,5 +79,14 @@ describe('parseConfig (design 06 §7.2)', () => {
     expect(() =>
       parseConfig({ ...LOCAL, VITE_APP_ENV: 'production', VITE_API_URL: 'http://api.cousj.test' }),
     ).toThrow('VITE_API_URL');
+  });
+});
+
+describe('parseConfig, review round 1', () => {
+  // Zod 4 probes for eval with Function('') to JIT-compile object parsers. The console's CSP has no
+  // 'unsafe-eval' (06 §6.2), so the browser reports that probe as a CSP violation on every start, even
+  // though zod catches the error, and console-e2e's "0 CSP violations" gate would fail (finding 1).
+  it('turns zod JIT off, so no eval breaks the strict CSP (06 §6.2)', () => {
+    expect(z.config().jitless).toBe(true);
   });
 });
