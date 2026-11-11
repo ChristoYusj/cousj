@@ -42,7 +42,7 @@ when their trigger fires.
 | B15 | Routing and the ETA baseline | 1 | planned | | | |
 | B16 | Staging host and stack | 1 | planned | | | |
 | B17 | Staging operations: errors, watchdog, backups | 1 | planned | | | |
-| B18 | Console scaffold and hosting | 1 | planned | | | |
+| B18 | Console scaffold and hosting | 1 | in-progress | | | started out of order in its own lane (S0-166, Wed 11 Nov 2026); part 1 is the console scaffold, the hosting half waits for B16 |
 | B19 | Console sign-in and MFA | 1 | planned | | | |
 | B20 | Console audit log | 1 | planned | | | |
 | B21 | End-to-end lanes | 1 | planned | | | |
