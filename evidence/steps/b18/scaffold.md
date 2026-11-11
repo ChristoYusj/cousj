@@ -17,7 +17,7 @@ Lanes on the pull request: none
 
 **Out of order, in its own lane (S0-166):** B18 starts before B16 and B17 have merged, by the student's decision of Wed 11 Nov 2026: "full, never will change, just keep working at night all day, in parallel" (the B18 row of `docs/decisions-log.md`).
 
-Part 1 (this pull request) creates `apps/console` (`@cousj/console`): React 19.2.3, Vite 8 and React Router 7's data router (one lazy chunk per page), Tailwind CSS v4 on the shadcn/ui variables that `@cousj/design-tokens` writes into `dist/tokens.css`, Inter self-hosted (07 §10); the shell of 06 §8.1 (top bar with "CoUSJ Console" and the environment badge, the sidebar that a menu button opens under 1024 px, the content area, "Page not found" for every route no step has built); `src/config.ts`, the zod-checked `VITE_*` values (names only in its errors); the style nonce (`html.cspNonce`, `scripts/inject-nonce.mjs`, get-nonce in `main.tsx`); `scripts/check-dist.mjs` (no inline script, the nonce meta tag, no other Caddy template action, no forbidden string of R-1); `pnpm console:build` in `pnpm verify` and the `unit` job; the console's ESLint rules (06 R-2, R-5, R-6, logical classes). In plain words: the staff console now exists as an empty, themed shell that builds, refuses to start on a bad setting, and cannot be made to write a table, keep data in the browser or render HTML from data without failing the lint.
+Part 1 (this pull request) creates `apps/console` (`@cousj/console`): React 19.2.3, Vite 8 and React Router 7's data router (one lazy chunk per page), Tailwind CSS v4 on the shadcn/ui variables that `@cousj/design-tokens` writes into `dist/tokens.css`, Inter self-hosted (07 §10); the shell of 06 §8.1 (top bar with "CoUSJ Console" and the environment badge, the sidebar that a menu button opens under 1024 px, the content area, "Page not found" for every route no step has built); `src/config.ts`, the zod-checked `VITE_*` values (names only in its errors); the style nonce (`html.cspNonce`, `scripts/inject-nonce.mjs`, get-nonce in `main.tsx`); `scripts/check-dist.mjs` (no inline script, the nonce meta tag, no other Caddy template action, no forbidden string of R-1); `pnpm console:build` in `pnpm verify` and the `unit` job; the console's ESLint rules (06 R-2, R-5, R-6, logical classes). In plain words: the staff console now exists as an empty, themed shell that builds, refuses to start on a bad setting, and fails the lint on the known ways to write a table, keep data in the browser or render HTML from data (the lint's limits are in the review record below; the database's grants and RLS stay the real guard for writes).
 
 Left out, for the next parts of B18:
 
@@ -78,7 +78,7 @@ TypeError: Cannot read properties of undefined (reading 'rules')
       Tests  27 failed | 80 passed (107)
 ```
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): `d444ccfa6fef0c10a0cacb27e31cfac7168f98ee` (`feat(console): the scaffold, its lint rules and its build gate`; not yet rebased)
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): `a59ba1aa43bfbbcc3db31bb249faa2eebeac47ed` (`fix(console): close the round-2 gaps in R-5, R-6 and logical classes`, the last review fix; not yet rebased. The build's own commit was `d444ccfa6fef0c10a0cacb27e31cfac7168f98ee`)
 
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
@@ -119,6 +119,32 @@ $ zizmor --no-progress --offline .github -> No findings to report. Good job! (9 
 $ pnpm docs:gen; pnpm docs:check -> docs:check: OK (rcm 115 rows, 32 features, generated docs up to date)
 ```
 
+The same checks on a59ba1a, after the two review rounds (Wed 11 Nov 2026, the review session; `pnpm console:build` and `pnpm audit` not re-run, they are outside its list; pass 3 runs them in `pnpm verify`):
+
+```text
+$ pnpm lint                  -> exit 0, no output
+$ pnpm typecheck             -> exit 0
+$ pnpm format:check          -> All matched files use Prettier code style!
+$ pnpm test
+packages/i18n test:       Tests  5 passed (5)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  39 passed (39)
+apps/console test: Lines        : 91.17% ( 62/68 )
+apps/mobile test: Tests:       29 passed, 29 total
+tools test:       Tests  587 passed (587)
+tools test: Lines        : 96.16% ( 1353/1407 )
+$ pnpm docs:gen; pnpm docs:check -> docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 399 TODO(docs) stubs)
+$ pnpm i18n:check            -> i18n: OK (12 keys, 19 source files)
+$ pnpm tokens:check          -> tokens: OK (dist/ is what tokens.json builds)
+$ pnpm env:check             -> env:check: OK (5 example files, 131 names, no values)
+$ pnpm profile-guard         -> profile-guard: OK (5 example files)
+$ node tools/checks/no-skipped-tests.ts -> no-skipped-tests: OK (58 test files)
+$ node tools/checks/licences.ts -> licences: OK (851 packages, 566 shipped in the app or the console)
+$ node tools/checks/stack-parity.ts -> stack-parity: OK (supabase/postgres:17.11.0.006 in the CLI and images.lock)
+$ actionlint                 -> exit 0, no output
+$ zizmor --no-progress --offline .github -> No findings to report. Good job! (9 suppressed)
+```
+
 The built `dist/index.html` (the nonce pipeline end to end, Vite's own output):
 
 ```text
@@ -130,12 +156,12 @@ The built `dist/index.html` (the nonce pipeline end to end, Vite's own output):
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (red above; 36 console tests and the 27 new tool tests green)
-- [ ] Pass 2 review, round 1: pending (the review lane; not run by the build lane)
-- [ ] Pass 2 review, round 2 on the fixed diff: pending; required, the step is security-critical (the card's header; `apps/console/src/**` in `.github/labeler.yml`)
-- [ ] Pass 2 `/security-review` with the independent cross-check: pending; required (security-critical)
+- [x] Pass 2 review, round 1: 6 findings (1 medium, 5 low), all proven and fixed test-first (the review record below)
+- [x] Pass 2 review, round 2 on the fixed diff: required (security-critical; `apps/console/src/**` in `.github/labeler.yml`) and run by a fresh session on the whole diff: 3 findings proven and fixed test-first, 3 recorded, 1 refuted (below)
+- [x] Pass 2 `/security-review`, in round 2, with a cross-check of every round-1 finding by a probe (below)
 - [ ] Pass 3 verify: pending (`pnpm verify`, `pnpm security:all`; not allowed in the build lane)
 - [x] Pass 4 document and evidence: 06 §3.1 amended (dated note); ADR 0009; `docs/decisions-log.md` (the B18 row); `docs/steps-status.yaml` and `docs/steps.md`; `CHANGELOG.md`; `docs/AI-USAGE.md`; this record
-- Review record (one round, or two; never more): pending
+- Review record (one round, or two; never more): two rounds, below ("Review record")
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -181,7 +207,7 @@ The built `dist/index.html` (the nonce pipeline end to end, Vite's own output):
 - [ ] F1 `pnpm security:all` green: pending (pass 3; it needs Docker, not allowed in the build lane)
 - [x] F2 Section 08 §23.1 checklist (below) ticked
 - [x] F3 N/A: no row of 08 §23 names B18 (P1.1 to P1.8 cover the repo, sign-in, roles, the database, Realtime, maps, staging and iOS); the console's own checks of 06 §13.4 delivered here: the bundle scan for `service_role`, `sb_secret_`, `eyJhbGci` (`check-dist.mjs`) and the banned APIs (ESLint `consoleRules`); the header and nonce test with the hosting part
-- [ ] F4 Security-critical: pending (pass 2 round 2 and `/security-review` with the cross-check)
+- [x] F4 Security-critical: two review rounds and the `/security-review` (the review record below); every finding proven by a failing test before its fix, the rest recorded with its reason
 
 - [x] Tests written first; the failing run is pasted (the passing run of `pnpm verify` is VERIFY_PENDING)
 - [x] New table or column: N/A, none
@@ -202,6 +228,85 @@ The built `dist/index.html` (the nonce pipeline end to end, Vite's own output):
 
 - [x] H1 N/A in part 1: an empty shell with no data; the console's demo clip comes with its first page
 - [x] H2 Every output above is pasted from a real run
+
+## Review record
+
+Two rounds, never more (09 §3.1). Each finding was proven by a probe and then by a failing test, committed before its fix. The probes live in the review session's scratch folder, not in the repository.
+
+### Round 1 (independent review session, on d444ccf)
+
+Tests: `8bf03584db9e29ffde2da3239f078cfaf6643761` (`test(console): round-1 review cases for CSP, lint and check-dist`). Fix: `660e408ac32c7cea5c12c69e7f705cd59e76857d` (`fix(console): close the round-1 gaps in CSP, lint and check-dist`).
+
+| #   | Severity | Finding                                                                                                                                                                                                                                                                               | Proof                                                                                                                                                                                              | Fix                                                                                                                                   |
+| --- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | medium   | Zod 4 probes for eval with `Function('')` the first time it parses an object. Under the console's CSP (no `'unsafe-eval'`, 06 §6.2) the browser reports that probe as a violation on every start, though zod catches the error, so `console-e2e`'s "0 CSP violations" gate would fail | the built bundle holds `try{return Function(``),!0}catch{return!1}`; a probe that makes `Function` throw, as the CSP does, counts `blocked eval attempts = 1` on `parseConfig`, and 0 with the fix | `z.config({ jitless: true })` in `src/config.ts` before any schema is built                                                           |
+| 2   | low      | R-6 banned only `innerHTML` and `dangerouslySetInnerHTML`: `outerHTML`, `insertAdjacentHTML`, `document.write(ln)` and a JSX `srcDoc` passed                                                                                                                                          | lint probe on `apps/console/src/fixture.tsx`: each gave `[]`                                                                                                                                       | the four properties in `no-restricted-properties`, a `srcdoc` JSX attribute selector                                                  |
+| 3   | low      | R-5's cookie ban matched only the bare `document.cookie`: `window.document.cookie` and the Cookie Store API passed                                                                                                                                                                    | lint probe: `[]` for each                                                                                                                                                                          | `cookieStore` as a global and through `window`, `globalThis`, `self`; a selector for `document.cookie` reached through another object |
+| 4   | low      | check-dist matched a Caddy template action with `.`, which stops at a newline, while Go's text/template runs an action across lines                                                                                                                                                   | `checkDist` on `{{\n.Req.Host}}` returned `[]`                                                                                                                                                     | `/\{\{[\s\S]*?\}\}/g`                                                                                                                 |
+| 5   | low      | check-dist took `data-src=` for a `src` attribute (`\b` matches after the hyphen), so `<script data-src="x">alert(1)</script>` passed                                                                                                                                                 | `checkDist` returned `[]`                                                                                                                                                                          | `(?:^\|\s)src\s*=`                                                                                                                    |
+| 6   | low      | The logical-class rule let a physical class through behind an arbitrary variant (`[&>*]:ml-2`, `group-[.open]:pl-4`) and missed `scroll-ml` / `scroll-pr`                                                                                                                             | lint probe: `[]` for each                                                                                                                                                                          | variants `(?:[^\s:]+:)*`; `scroll-[mp][lr]`                                                                                           |
+
+Red on 8bf0358 (trimmed):
+
+```text
+apps/console: npx vitest run src/config.test.ts scripts/check-dist.test.ts
+     × refuses a template action that spans lines
+     × refuses an inline script whose only src-like attribute is data-src
+     × turns zod JIT off, so no eval breaks the strict CSP (06 §6.2)
+AssertionError: expected [] to deeply equal [ Array(1) ]
+AssertionError: expected undefined to be true // Object.is equality
+      Tests  3 failed | 21 passed (24)
+pnpm --filter @cousj/tools exec vitest run ci/eslint-config.test.ts
+     × refuses outerHTML / insertAdjacentHTML / document.write / document.writeln / srcDoc: no HTML rendering of data (R-6, finding 2)
+     × refuses window.document.cookie / cookieStore / window.cookieStore: no token or personal data in the browser (R-5, finding 3)
+     × refuses the physical [&>*]:ml-2 / group-[.open]:pl-4 / scroll-ml-2 / scroll-pr-4: logical start/end only (finding 6)
+AssertionError: expected [] to deeply equal [ StringMatching /R-6/ ]
+AssertionError: expected [] to deeply equal [ StringMatching /R-5/ ]
+AssertionError: expected [] to deeply equal [ StringMatching /right-to-left/ ]
+      Tests  12 failed | 67 passed (79)
+```
+
+Green on 660e408: console `Tests  39 passed (39)`; `ci/eslint-config.test.ts` `Tests  79 passed (79)` (the new "accepts their logical forms" case passed before and after, as the control).
+
+### Round 2 (a fresh session, the whole diff `git diff origin/main...HEAD`, with the `/security-review`)
+
+Tests: `b0f209eb532f4385d613b8464232512b01c61ec5` (`test(console): round-2 review cases for R-5, R-6 and logical classes`). Fix: `a59ba1aa43bfbbcc3db31bb249faa2eebeac47ed` (`fix(console): close the round-2 gaps in R-5, R-6 and logical classes`).
+
+| #   | Finding                                                                                                                                                                                                                 | Proof                                                       | Outcome                                                                                                                                                                                                                                                                                            |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | R-6 still let through `el.srcdoc = x`, `setHTMLUnsafe`, `Range.createContextualFragment`, `DOMParser.parseFromString`, `Document.parseHTMLUnsafe` and `document.write` reached through `window` / `globalThis` / `self` | lint probe: `[]` for each                                   | confirmed, fixed: the five properties in `no-restricted-properties`; a selector for `write` / `writeln` on `document` reached through another object (written `/^(?:write\|writeln)$/`: the first try, `/^writeln?$/`, never matched `write` in the selector, and the test caught it)              |
+| 2   | A physical class behind the leading important modifier (`!ml-2`, `lg:!pr-4`) passed; Tailwind v4 still reads that form (the trailing `ml-2!` was already caught)                                                        | lint probe: `!ml-2` gave `[]`, `ml-2!` gave the finding     | confirmed, fixed: `!?` before the optional minus                                                                                                                                                                                                                                                   |
+| 3   | `document.cookie` with a computed name passed: `window['document'].cookie`, `window.document['cookie']`                                                                                                                 | lint probe: `[]` (the bare `document['cookie']` was caught) | confirmed, fixed: the selector reads the name plain or computed                                                                                                                                                                                                                                    |
+| 4   | R-2's selector needs `.from(…)` and the write in one chain: `const q = supabase.from('t'); q.insert({})` and `from('t')['insert']()` pass                                                                               | lint probe: `[]`                                            | recorded, not fixed: following a value across statements needs data flow, which is the Semgrep rule 06 R-2 names; the console cannot import `@supabase/supabase-js` (lint), and the database grants no client INSERT, UPDATE or DELETE on any table (RLS, design 03 §1.1), which is the real guard |
+| 5   | The logical-class rule reads `className` attributes only: a class string in `cva(…)` or a constant outside JSX passes                                                                                                   | lint probe: `const v = cva('ml-2')` gave `[]`               | recorded, not fixed: no `cva`, `cn` or class constant exists in the console yet; the step that adds shadcn/ui's components extends the selector to them, with tests                                                                                                                                |
+| 6   | `sessionStorage` is not banned                                                                                                                                                                                          | —                                                           | refuted: 06 R-5 lets `sessionStorage` hold the PKCE code verifier during the redirect (B19), so a ban would block the designed sign-in; Playwright's storage assertions (06 §13.3) check its content                                                                                               |
+
+Red on b0f209e (trimmed):
+
+```text
+pnpm --filter @cousj/tools exec vitest run ci/eslint-config.test.ts
+     × refuses window.document.write / globalThis.document.writeln / the srcdoc property / setHTMLUnsafe /
+       createContextualFragment / DOMParser / parseHTMLUnsafe: no HTML rendering of data (R-6, finding 1)
+     × refuses the physical !ml-2 / lg:!pr-4 behind the important modifier (finding 2)
+     × refuses window['document'].cookie / window.document['cookie']: no token or personal data in the browser (R-5, finding 3)
+AssertionError: expected [] to deeply equal [ StringMatching /R-6/ ]
+AssertionError: expected [] to deeply equal [ StringMatching /right-to-left/ ]
+AssertionError: expected [] to deeply equal [ StringMatching /R-5/ ]
+      Tests  11 failed | 80 passed (91)
+```
+
+Green on a59ba1a: `ci/eslint-config.test.ts` `Tests  91 passed (91)` (the "accepts the logical important class and other parsers and documents" case is the control).
+
+**Mutation check of the console's unit tests** (a scratch copy of `apps/console`, never the worktree; each mutant must make `vitest run` fail): 17 mutants, 17 killed, 0 survived. They were: no `jitless`; credentials allowed in the API URL; any string as the publishable key; plain HTTP outside local; the error prints the values; a non-strict end-session object; the single-line template match; `data-src` counted as `src`; no nonce meta check; `eyJhbGci` dropped from the forbidden list; `setNonce` not called; the module-preload polyfill on; assets inlined; one placeholder left by inject-nonce; the badge shown in production; `aria-controls` dropped; the shell writing `sessionStorage`. The new lint cases are proven by their red runs above.
+
+### Security review (`/security-review`, round 2)
+
+- **Secrets and the bundle (R-1):** `config.ts` takes only `VITE_*` values, refuses a secret key or JWT as the publishable key and names variables, never values, in its error (mutant 5 proves the test); `check-dist.mjs` scans every file of `dist/` as bytes for `service_role`, `sb_secret_`, `eyJhbGci`. The CI build gets no secret and no `VITE_*` value. `apps/console/.env.example` (on main) holds the five names, no values.
+- **CSP (06 §6.2):** no inline script (check-dist (a), now with a real `src` match), no module-preload polyfill, no data: asset, the nonce only through Caddy's one template action (now matched across lines). The zod eval probe is off: the probe that throws on `Function` counts 0 eval attempts on `parseConfig` with the fix, 1 without. The only `Function(` in the last built bundle is zod's probe (grep of `dist/assets/*.js`). The bundle was not rebuilt after the fix (`console:build` is outside this lane's list); pass 3 rebuilds it in `pnpm verify`.
+- **Browser storage (R-5) and HTML (R-6):** the lint rules after rounds 1 and 2, with their limits recorded above; React escapes text, and i18next's `escapeValue: false` is right for React.
+- **Workflows:** one `run:` step added to the `unit` job of `pr-checks.yml`; no new action, so no SHA to pin; the workflow stays `permissions: contents: read`; no secret, no untrusted `${{ }}` input in the step.
+- **Dependencies:** ADR 0009 lists each package with its licence and cost; the lockfile's console versions match it; ranges follow the repository's convention, and `minimumReleaseAge: 10080`, `strictDepBuilds`, `trustPolicy: no-downgrade` and `blockExoticSubdeps` (pnpm-workspace.yaml) gate every install; no git or tarball source in the lockfile diff.
+- **Untrusted input:** none read yet (no RPC, no URL parameter); the end-session URLs are https-only and credential-free.
 
 ## Phone check (over USB)
 
