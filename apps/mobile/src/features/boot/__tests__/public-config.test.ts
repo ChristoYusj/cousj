@@ -42,7 +42,8 @@ describe('parsePublicConfig', () => {
   it('refuses a provider outside keycloak and azure, or a missing row', () => {
     expect(parsePublicConfig({ ...rows, 'auth.provider': 'google' })).toBeNull();
     expect(parsePublicConfig({ ...rows, 'app.maintenance': 'no' })).toBeNull();
-    const { 'app.min_version': _gone, ...partial } = rows;
+    const partial: Record<string, unknown> = { ...rows };
+    delete partial['app.min_version'];
     expect(parsePublicConfig(partial)).toBeNull();
     expect(parsePublicConfig(null)).toBeNull();
   });
@@ -57,7 +58,8 @@ describe('readPublicConfig', () => {
       maintenance: false,
     });
     expect(BOOT_TIMEOUT_MS).toBe(10_000);
-    expect(calls).toEqual([{ name: 'get_public_config', signal: expect.any(AbortSignal) }]);
+    expect(calls.map((call) => call.name)).toEqual(['get_public_config']);
+    expect(calls[0]?.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('answers null on an error, a malformed answer, a thrown call or a timeout', async () => {

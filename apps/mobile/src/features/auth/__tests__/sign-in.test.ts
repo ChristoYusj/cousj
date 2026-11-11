@@ -8,7 +8,7 @@ import { secureStoreFakes } from '../../../test/secure-store-fakes';
 import { SIGN_IN_SCOPES, authorizeUrl, exchangeCode } from '../sign-in';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
-  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 
 const URL_BASE = 'http://api.127.0.0.1.sslip.io:54321';
@@ -50,7 +50,8 @@ function client(answer: { status: number; body: object } = { status: 200, body: 
   const storage = new LargeSecureStore(fakes);
   const requests: { url: string; body: string }[] = [];
   const fetch = jest.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    requests.push({ url: String(input), body: typeof init?.body === 'string' ? init.body : '' });
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    requests.push({ url, body: typeof init?.body === 'string' ? init.body : '' });
     return Promise.resolve(
       new Response(JSON.stringify(answer.body), {
         status: answer.status,

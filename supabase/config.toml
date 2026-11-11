@@ -1,4 +1,4 @@
-# The Supabase CLI stack (design 01 §5.2.2; B03a). Every sign-up method is off (design 09 B03): members
+# The Supabase CLI stack (design 01 §5.2.2; B03a). SSO is the only way in (design 09 B03; 01 §6.2): members
 # sign in only through the identity provider that B07 to B09 configure; email, phone and anonymous sign-up stay off.
 
 # For detailed configuration reference documentation, visit:
@@ -164,7 +164,7 @@ site_url = "http://127.0.0.1:3000"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-additional_redirect_urls = ["https://127.0.0.1:3000"]
+additional_redirect_urls = ["https://127.0.0.1:3000", "cousj-dev://auth/callback"]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to auth.external_url.
@@ -177,7 +177,10 @@ enable_refresh_token_rotation = true
 # Requires enable_refresh_token_rotation = true.
 refresh_token_reuse_interval = 10
 # Allow/disallow new user signups to your project.
-enable_signup = false
+# On (B08a): GoTrue's global switch also refuses a member's first sign-in through the identity provider
+# (signup_disabled). E-mail, phone and anonymous sign-up stay off below, so SSO is the only way in (01 §6.2);
+# who may create an account is the Before User Created hook's call (B09; 08 §5.5).
+enable_signup = true
 # Allow/disallow anonymous sign-ins to your project.
 enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
@@ -337,6 +340,20 @@ url = ""
 skip_nonce_check = false
 # If enabled, it will allow the user to successfully authenticate when the provider does not return an email address.
 email_optional = false
+
+# The fictitious identity provider (B08a; 01 §6.2, §8.2; 08 §5.1): GoTrue's built-in `keycloak` provider on
+# the realm `usj-dev` that `pnpm dev:up` starts. GoTrue -> Keycloak is the confidential client
+# `cousj-supabase` with its secret and no PKCE; PKCE protects the app -> GoTrue leg (08 §5.4). On staging the
+# compose override fills the same settings from the 01 §6.2 names (KEYCLOAK_ENABLED, KEYCLOAK_CLIENT_ID,
+# KEYCLOAK_SECRET, KEYCLOAK_ISSUER_URL; B16). Here they are the local stack's own values, the ones
+# infra/compose/docker-compose.dev.yml gives the realm (not secrets, 01 §6.3): the CLI passes an unset
+# env(...) to GoTrue as the literal text, which would break every local sign-in.
+[auth.external.keycloak]
+enabled = true
+client_id = "cousj-supabase"
+secret = "cousj-local-dev"
+url = "http://idp.127.0.0.1.sslip.io:8080/realms/usj-dev"
+redirect_uri = "http://api.127.0.0.1.sslip.io:54321/auth/v1/callback"
 
 # Allow Solana wallet holders to sign in to your project via the Sign in with Solana (SIWS, EIP-4361) standard.
 # You can configure "web3" rate limit in the [auth.rate_limit] section and set up [auth.captcha] if self-hosting.

@@ -1,26 +1,28 @@
 // LargeSecureStore (05 §2, §6.1, §7.6; 08 §5.7; ADR 0006): the session is AES-GCM ciphertext in AsyncStorage,
 // its key alone sits in SecureStore (this device only, when unlocked), and the IdP's provider tokens never
 // reach either (T-AUTH-UNIT-02, storage part).
-import {
-  AESEncryptionKey,
-  AESKeySize,
-  AESSealedData,
-  aesDecryptAsync,
-  aesEncryptAsync,
-} from 'expo-crypto';
+import { AESKeySize } from 'expo-crypto';
 import { WHEN_UNLOCKED_THIS_DEVICE_ONLY } from 'expo-secure-store';
 import { secureStoreFakes } from '../test/secure-store-fakes';
 import { LargeSecureStore, aesGcm, dropProviderTokens } from './large-secure-store';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
-  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
+const mockGenerate = jest.fn();
+const mockImport = jest.fn();
+const mockFromCombined = jest.fn();
+const mockEncrypt = jest.fn();
+const mockDecrypt = jest.fn();
 jest.mock('expo-crypto', () => ({
   AESKeySize: { AES128: 128, AES192: 192, AES256: 256 },
-  AESEncryptionKey: { generate: jest.fn(), import: jest.fn() },
-  AESSealedData: { fromCombined: jest.fn() },
-  aesEncryptAsync: jest.fn(),
-  aesDecryptAsync: jest.fn(),
+  AESEncryptionKey: {
+    generate: (...args: unknown[]): unknown => mockGenerate(...args),
+    import: (...args: unknown[]): unknown => mockImport(...args),
+  },
+  AESSealedData: { fromCombined: (...args: unknown[]): unknown => mockFromCombined(...args) },
+  aesEncryptAsync: (...args: unknown[]): unknown => mockEncrypt(...args),
+  aesDecryptAsync: (...args: unknown[]): unknown => mockDecrypt(...args),
 }));
 
 const STORAGE_KEY = 'sb-api-auth-token';
@@ -136,25 +138,26 @@ describe('dropProviderTokens (08 §5.7)', () => {
 describe('aesGcm: expo-crypto AES-256-GCM (ADR 0006)', () => {
   it('makes a 256-bit key and seals and opens through expo-crypto', async () => {
     const key = { encoded: jest.fn().mockResolvedValue('a2V5') };
-    jest.mocked(AESEncryptionKey.generate).mockResolvedValue(key as never);
-    jest.mocked(AESEncryptionKey.import).mockResolvedValue(key as never);
+    mockGenerate.mockResolvedValue(key);
+    mockImport.mockResolvedValue(key);
     const sealed = { combined: jest.fn().mockResolvedValue('c2VhbGVk') };
-    jest.mocked(aesEncryptAsync).mockResolvedValue(sealed as never);
-    jest.mocked(AESSealedData.fromCombined).mockReturnValue(sealed as never);
-    jest.mocked(aesDecryptAsync).mockResolvedValue(new TextEncoder().encode('{"a":1}') as never);
+    mockEncrypt.mockResolvedValue(sealed);
+    mockFromCombined.mockReturnValue(sealed);
+    mockDecrypt.mockResolvedValue(new TextEncoder().encode('{"a":1}'));
 
     expect(await aesGcm.newKey()).toBe('a2V5');
-    expect(AESEncryptionKey.generate).toHaveBeenCalledWith(AESKeySize.AES256);
+    expect(mockGenerate).toHaveBeenCalledWith(AESKeySize.AES256);
     expect(key.encoded).toHaveBeenCalledWith('base64');
 
     expect(await aesGcm.seal('a2V5', '{"a":1}')).toBe('c2VhbGVk');
-    expect(AESEncryptionKey.import).toHaveBeenCalledWith('a2V5', 'base64');
-    expect(
-      new TextDecoder().decode(jest.mocked(aesEncryptAsync).mock.calls[0]?.[0] as Uint8Array),
-    ).toBe('{"a":1}');
+    expect(mockImport).toHaveBeenCalledWith('a2V5', 'base64');
+    const [plaintext, usedKey] = mockEncrypt.mock.calls[0] as [Uint8Array, unknown];
+    expect(new TextDecoder().decode(plaintext)).toBe('{"a":1}');
+    expect(usedKey).toBe(key);
     expect(sealed.combined).toHaveBeenCalledWith('base64');
 
     expect(await aesGcm.open('a2V5', 'c2VhbGVk')).toBe('{"a":1}');
-    expect(AESSealedData.fromCombined).toHaveBeenCalledWith('c2VhbGVk');
+    expect(mockFromCombined).toHaveBeenCalledWith('c2VhbGVk');
+    expect(mockDecrypt).toHaveBeenCalledWith(sealed, key);
   });
 });

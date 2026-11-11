@@ -34,5 +34,7 @@ and in staging (design 01 §8.2; 08 §5.1). Every account in it is fictitious.
   On the stack's Docker network the default host `idp.127.0.0.1.sslip.io` is an alias of Keycloak, so
   GoTrue's container reaches the same issuer URL as the browser.
 - `pnpm idp:test` signs every persona in through `cousj-supabase` (the authorisation-code flow, as GoTrue
-  does) and checks the claims against `packages/test-fixtures/claims.schema.json`. CI runs it in the `idp`
-  job.
+  does) and checks the claims against `packages/test-fixtures/claims.schema.json`. Since B08a it also signs a
+  persona in through GoTrue's built-in `keycloak` provider (`supabase/config.toml`) with PKCE, as the app
+  does, and checks that no authorise request asks for `offline_access` and that e-mail and anonymous sign-up
+  are refused (`tools/keycloak/gotrue.int.test.ts`). CI runs both in the `idp` job, with the Supabase stack.

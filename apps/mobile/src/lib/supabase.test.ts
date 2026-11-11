@@ -12,7 +12,7 @@ import {
 } from './supabase';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
-  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 jest.mock('expo-crypto', () => ({
   CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
@@ -127,6 +127,7 @@ describe('installWebCrypto (ADR 0006: SHA-256 for PKCE from the operating system
     const half = { crypto: { getRandomValues: own } };
     installWebCrypto(half as unknown as { crypto?: Crypto });
     expect(half.crypto.getRandomValues).toBe(own);
-    expect((half.crypto as unknown as Crypto).subtle.digest).toEqual(expect.any(Function));
+    const { subtle } = half.crypto as unknown as { subtle: Record<string, unknown> };
+    expect(typeof subtle['digest']).toBe('function');
   });
 });

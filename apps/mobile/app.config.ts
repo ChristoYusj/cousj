@@ -111,6 +111,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // library; CoUSJ reads only the version and build from expo-application (B04d, native-guard's
       // merged-manifest check).
       'com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE',
+      // Added by expo-secure-store's library for its `requireAuthentication` option, which LargeSecureStore
+      // never sets: the session key is guarded by the device lock alone (08 §5.7; B08a, native-guard).
+      'android.permission.USE_BIOMETRIC',
+      'android.permission.USE_FINGERPRINT',
     ],
   },
   updates: { enabled: false },

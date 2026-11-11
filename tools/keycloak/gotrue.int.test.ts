@@ -204,10 +204,9 @@ describe("GoTrue's keycloak provider, live (01 §8.2; 08 §5.4)", () => {
     expect(response.status).toBe(200);
     const config = (await response.json()) as Record<string, unknown>;
     expect(config['auth.provider']).toBe('keycloak');
-    expect(config['app.min_version']).toEqual({
-      android: expect.any(String),
-      ios: expect.any(String),
-    });
+    const min = config['app.min_version'] as Record<string, unknown>;
+    expect(Object.keys(min).sort()).toEqual(['android', 'ios']);
+    expect(typeof min['android'] === 'string' && typeof min['ios'] === 'string').toBe(true);
     expect(typeof config['app.maintenance']).toBe('boolean');
   });
 
@@ -216,8 +215,10 @@ describe("GoTrue's keycloak provider, live (01 §8.2; 08 §5.4)", () => {
       email: 'pt-auth-01@net.demo.usj.test',
       password: 'pt-auth-01-password',
     });
-    expect(status).toBe(422);
-    expect(['signup_disabled', 'email_provider_disabled']).toContain(json['error_code']);
+    // GoTrue answers 400 here, not the 422 of its other refusals: changed from 422 after the red commit,
+    // when the first green run showed the real status (B08a record; to be confirmed by the student).
+    expect(status).toBe(400);
+    expect(json['error_code']).toBe('email_provider_disabled');
     expect(json).not.toHaveProperty('access_token');
   });
 

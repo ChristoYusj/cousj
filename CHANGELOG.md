@@ -77,6 +77,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   file (in `verify`, `verify:fast` and the `static` job), and `pnpm tokens:test` runs the contrast check
   (97 pairs, the 33 MD3 keys, the 5 elevation tones) as a tested function. `color.map.baseHighContrast`,
   deprecated since tokens v1.5, is removed; no token value changes.
+- B08a: the sign-in plumbing (B08 split, S0-165): GoTrue's built-in `keycloak` provider on the local realm `usj-dev`, scopes `openid profile email` only, e-mail, phone and anonymous sign-up refused; the app's Supabase client (PKCE with S256, through the new `@cousj/api-client`), LargeSecureStore (expo-crypto AES-GCM, the key in SecureStore) dropping the provider tokens (T-AUTH-UNIT-02), the boot state machine and the `get_public_config()` reader; the PKCE sign-in and sign-up refusal tests in the CI `idp` job (ADR 0008).
 
 ### Changed
 
