@@ -44,9 +44,9 @@ overrides:
   # patch gives it back the CommonJS export query-string requires, for Node, Metro and Jest alike. Expo
   # Router 58.0.13 drops query-string; pnpm then fails on the unused override and patch, and both go.
   'query-string>decode-uri-component': 0.5.1
-  # Expo's CLI and its code-signing package take node-forge ^1.3; 1.4.1 fixes the 1.4.0 advisories,
+  # Expo's CLI and its code-signing package take node-forge ^1.3; 1.4.3 fixes the 1.4.0 and 1.4.1 advisories,
   # GHSA-86w9-cpqp-85rv among them (Nov 2026). Development and CI only, never in the app.
-  'node-forge': 1.4.1
+  'node-forge': 1.4.3
 patchedDependencies:
   decode-uri-component@0.5.1: patches/decode-uri-component@0.5.1.patch
 
