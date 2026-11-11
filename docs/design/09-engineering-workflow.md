@@ -96,6 +96,7 @@
 | Two-model reviews, Sat 17 Oct 2026 (S0-146) | Index S0-146: Claude's code review and a Codex second review on every PR (plus the security review and cross-checks when security-critical); every finding proven by a test or command; at most two rounds; the student only clicks merge. |
 | No brand fallback, Sat 17 Oct 2026 (S0-147) | Index S0-147: U3 icon and USJ's French logo on the splash in every build from B04, redrawn as SVG; logo files in the repo with a trademark line in NOTICE; AT-3 fired; e-mail 2's question 6 removed. |
 | Claude merges after the checks, Sat 17 Oct 2026 (S0-148) | Index S0-148: Claude squash-merges a PR once both review rounds are clean, every finding is proven and fixed or recorded, `pnpm verify` (and `ci-ok` from B02) is green; deploys, releases and tags stay the student's. |
+| The lean step loop, Tue 10 Nov 2026 (S0-163) | Index S0-163 (the student: "we need to push forward … why have we been stuck in PR hell … I want quality over fast or quantity", then "Yes, adjusted plan"): each step keeps its evidence in a step record, `evidence/steps/<step id, lower case>/record.md`; the PR is opened last, not as a draft, with a short body; the merge is unchanged from S0-148: by hand, once the rule is met; no auto-merge (the labeler's result is checked against the record before any merge, and a step that needs a lane that runs only on GitHub is merged only once that lane is green); pass 2 is one review round by default, and two when the step is security-critical (§3.4) or round 1 changed code; Dependabot opens no PR for a routine update (its security updates, which exist in practice for the npm lockfiles only, still open theirs), and routine updates are taken in one grouped pass before each gate; a planted-failure proof is a test or a local run, never a PR of its own; a split follows a natural seam. Unchanged: one PR per step, done only once it is merged; tests first; `pnpm verify` and every CI check; `ci-ok`; the squash merge; the hard rules. Changed here: §0 items 2 and 3; §1.2; §1.3; §2.2; §2.4; §2.8; §2.9; §2.10 (the short PR template and the step record template); §2.11; §3.1; §3.2 (C1, C2, D1, D3, X3, F2 to F4, G2, H1, H2, I1); §3.3; §3.4; §4.2; §4.3; §4.14; §5.2; §8 (the repo `CLAUDE.md`); §9.5; §10.1; §10.2; B10; New names. Earlier lines are left as written |
 | Precedence | `00-brief-verbatim.md` and its addendum `00-brief-addendum-2026-10-07.md` (added Wed 7 Oct 2026) > `APP-CONCEPT.md` v2 > the other design sections for their own subject > this section > `research/*` and `PLAN.md` v4 (reference only; PLAN's week and hour structure is superseded: the student works daily through ordered steps, with no timeline) |
 | Owns | The repository and its conventions, the Definition of Done (the quality rule as a checklist), the testing strategy per layer, the CI/CD pipelines, release and versioning, the repo `CLAUDE.md`, the documentation deliverables as code, and **the master step sequence** from Step 0 to submission |
 | Follows | **01** architecture for environments, hosts, app identifiers, secrets and deploy mechanics; **02** data model for table names and the seed design; **03** domain logic for RPC behaviour, settings keys, error codes and time rules; **04** for matching, routing and the pricing golden values; **05** mobile app for build profiles, Maestro flow IDs and the device matrix; **06** console for its tests and build steps; **07** UI design system for tokens, the UD-READY gate and the design process; **08** security for the persona matrix, the security tool list, the dossier outline and the pentest plan. Where two of them disagree, the Open questions at the end say which one this section follows |
@@ -107,8 +108,8 @@
 ## 0. What this section decides
 
 1. **One private GitHub monorepo `cousj` at `C:\dev\cousj`**, outside the home-directory git repo; pnpm workspaces, Node 24 LTS, TypeScript ~6.0 (the Expo SDK 57 template's pin), Apache-2.0.
-2. **One step = one PR.** Claude writes the tests first, then the code, runs the full local regression and opens the PR with the real output. The student checks it on the phone and merges (squash). Claude never merges and never pushes to `main`: a ruleset, a pre-push hook and Claude Code deny rules enforce it independently.
-3. **The quality rule is a Definition of Done checklist** (§3) run through a pass loop (build → self-review → verify → document), repeated until every item is ticked with evidence. A PR stays a draft until then.
+2. **One step = one PR.** Claude writes the tests first, then the code, runs the full local regression and opens the PR with the real output. The student checks it on the phone and merges (squash). Claude never merges and never pushes to `main`: a ruleset, a pre-push hook and Claude Code deny rules enforce it independently. *Amended Tue 10 Nov 2026 (S0-163): still one step = one PR. The real output goes in the step record (§2.10), and the PR is opened last, once passes 1 to 4 are done locally. Claude merges since S0-148 (§2.9).*
+3. **The quality rule is a Definition of Done checklist** (§3) run through a pass loop (build → self-review → verify → document), repeated until every item is ticked with evidence. A PR stays a draft until then. *Amended Tue 10 Nov 2026 (S0-163): no PR is opened as a draft. The items are ticked in the step record, and the PR is opened only when the record is complete.*
 4. **Tests per layer:** Vitest (pure TypeScript, console, integration), Jest via `jest-expo` + React Native Testing Library (mobile), pgTAP through `supabase test db` with the basejump helpers (schema, the persona matrix, RPCs, jobs), Deno tests (Edge Functions), Maestro (Android emulator and phone; iOS simulator), Playwright + axe (console), k6 (load).
 5. **The RLS matrix is generated from `security/rls-matrix.yaml`** (format and personas owned by 08 §7); coverage checks fail CI when a table, function or topic is missing from it.
 6. **Golden values** (pricing from 04 §7.8, ETA from 04 §3.8, impact from 04 §8.3, and the time rules below) live in data files generated into pgTAP, so the pitch numbers are the numbers the database computes.
@@ -154,12 +155,15 @@ APP-CONCEPT §1: *"Everything is built sequentially and surgically, in as many p
 
 **Amended Tue 3 Nov 2026 (S0-162, the student: "i dont have acess to codex anymore"):** wherever this section and the checklists say Codex, read an independent Claude reviewer: one that did not write the change and is given only the diff, the design and the rules (a subagent, or a council whose every finding another agent tries to refute).
 
+**Amended Tue 10 Nov 2026 (S0-163, the student: "we need to push forward … why have we been stuck in PR hell … I want quality over fast or quantity", then, to the proposal, "Yes, adjusted plan"):** the lean step loop. An audit that day counted 54 pull requests in 24 build days (15 step PRs, 23 Dependabot PRs and 7 proof PRs) and no step finished since Thu 22 Oct 2026. The cost was the ceremony around pull requests, not CI. A flow with one PR per milestone was examined and refused: six checks run only in CI (Semgrep, osv-scanner, actionlint, zizmor, the JUnit skip gate, the PR-title check), CI is the only clean Linux run, the nightly, staging and several gates read `main`, and the squash-only ruleset would turn a milestone into one commit. **What changes:** (1) the step's evidence is in its **step record**, `evidence/steps/<step id, lower case>/record.md`, written while the step is built and committed on the step branch (§2.10, §3.2); (2) **the PR comes last and is short**: the branch is pushed and the PR opened only once passes 1 to 4 are done locally, not as a draft, and its body is not edited afterwards (§2.9, §3.1); (3) **the merge is unchanged from S0-148**: by hand, once the rule is met; no auto-merge (it was considered, examined in two review rounds and not adopted, by the student's decision of Tue 10 Nov 2026). After the PR is opened, the labeler's result is checked against the step record before any merge, and again after any later push; a step that needs a lane that runs only on GitHub (`e2e`, `ios-lane`) is merged only once that lane is green (§2.9); (4) **pass 2 is one round by default**, and two when the step is security-critical (one definition, §3.4) or round 1 led to a fix in code (§3.1); (5) **Dependabot** opens no PR for a routine version update, and routine updates are taken in one grouped dependency pass before each gate; its security updates still open theirs, and in practice they exist for the npm lockfiles only (§4.14); (6) a **planted-failure proof** is a test in the step or a local run pasted in the step record, never a PR of its own (§4.2); (7) a **split** follows only a natural seam (§1.3). **What does not change:** tests first; the smallest change; `pnpm verify` and every CI check; one PR per step and the squash merge; `ci-ok` required; the `security-critical` label and its rule; the hard rules of §8 (never push to `main`, never deploy, no secrets, never fake a result, never weaken a test, fictitious data only); Conventional Commits and the `Step:` footer; the staging-deploy approval. **Transition:** B04d (#59) finishes under the old form, because its evidence is already in its PR body. The Dependabot PRs open that day are #58, #62, #63 and #65 (Dependabot itself closed #64, the npm group of 4, and opened #65, the npm group of 7, in its place). #58 is a security update (zod, high, `design/tools/map-lab` only, Dependabot alert 9), so it is not deferred: its change is taken now in our own PR, because the ruleset refuses to merge a bot-only branch (its review of Thu 5 Nov 2026 was clean), and #58 is then closed with a comment. #62, #63 and #65 are routine: they are closed with a comment, and their updates are taken in the first grouped pass, before G-F. In the table above and in the S0-146 paragraph, "pastes the real output" and "recorded in the PR" now mean the step record, and "at most two review rounds" stands with one round as the default.
+
 ### 1.3 Steps, IDs and size
 
 - **IDs:** `B00` … `B114` in build order (§10). Fix rounds are the one place where a step is several PRs: each fix is a sub-step (`B54.1`, `B54.2` …, `B99.1` …) with its own PR and its own regression test; the step closes when its last sub-step merges. Answer-triggered steps keep their `AT-n` id wherever they are inserted.
 - **One step, one PR.** The PR closes the step's issue; `docs/steps.md` shows the step as done only after the merge.
 - **Size:** aim for under about 600 changed lines excluding generated files, lockfiles, fixtures and generated pgTAP. A step that will clearly exceed that is split before it starts (`B30a`, `B30b`) with the student's approval, and the split is written into `docs/steps.md`.
 - **`docs/steps.md`** is the in-repo progress table (ID, title, phase, status, PR, gate, notes). It is generated at B01 from `design/BUILD-STEPS.md` (the reconciled form of §10) and updated in every step PR.
+- **Amended Tue 10 Nov 2026 (S0-163):** *One step, one PR* is unchanged. A step still has its own PR from a branch cut from `main`, CI still runs on it, and the step is done only once that PR is merged. What moves is the evidence: it is in the step record (`evidence/steps/<step id, lower case>/record.md`, §2.10), and the PR is opened last (§3.1). *Size* is amended: the 600 lines stay a guide that triggers the question to the student, not a rule that forces a split. A step is split only along a natural seam, where each part is useful and green on its own. *`docs/steps.md`* is amended: the PR is opened after pass 4, so from B05 on a step does not write its own `pr:` in `docs/steps-status.yaml`. Pass 4 sets its `status` (and `notes`), the PR column of `docs/steps.md` stays empty for those steps, and the squash subject's `(#N)` on `main` names the PR. No commit is added after the PR is opened only to write that number; a later push is made only for the reasons of §2.9.
 
 ---
 
@@ -217,7 +221,7 @@ cousj/
 │                              reports/<YYYY-MM-DD>/ (git-ignored except README.md)
 ├─ load/k6/                    morning-peak scenario (B101)
 ├─ tools/                      Node 24 TypeScript scripts run with plain node: doctor.ts, checks/, docs/, golden/, ci/, vehicle-models/
-├─ evidence/                   small text evidence per step (index.md, steps/<id>/, pentest/<date>/, waf/<date>/, dg-rehearsal/, load/); videos live in the archive
+├─ evidence/                   small text evidence per step (index.md, steps/<id>/ with the step record record.md, steps/TEMPLATE.md and deps/<gate>.md, the grouped dependency pass's record (S0-163), pentest/<date>/, waf/<date>/, dg-rehearsal/, load/); videos live in the archive
 ├─ docs/                       §9: README.md, concept/, design/, td/, fs/, sd/, ig/, dg/, ug/, ag/, presentation/, handover/, adr/, runbooks/, gates/, external/,
 │                              generated/, rcm.yaml, features.yaml, data-inventory.yaml, steps.md, decisions-log.md, AI-USAGE.md, dev-log/, devices.md
 ├─ .github/                    workflows/, ISSUE_TEMPLATE/step.yml, PULL_REQUEST_TEMPLATE.md, CODEOWNERS, dependabot.yml, labeler.yml
@@ -286,10 +290,11 @@ Root `package.json` scripts (cross-platform Node; names shared with 01 §5.2.5, 
 | Migrations | `<YYYYMMDDHHMMSS>_<step>_<slug>.sql`, lower case | `20261012190000_b11_identity_settings.sql` |
 | Settings keys | 03 §1.6 and the registry of 06 §11 | `features.wallet` |
 | i18n keys | `<namespace>.<screen>.<element>[.<variant>]`, camelCase segments; errors `errors.<code>` (the RPC `hint`, 03 §1.3); notifications `notifications.<event>.{title,body,lockScreen}` | `publish.seats.label` |
-| Branches | `step/<step>-<slug>`, `fix/<step>-<slug>`, `docs/<slug>`; Dependabot's own names | `step/b33-requests-invites` |
+| Branches | `step/<step>-<slug>`, `fix/<step>-<slug>`, `docs/<slug>`; Dependabot's own names. *Amended Tue 10 Nov 2026 (S0-163): the grouped dependency pass (§4.14) uses `deps/<gate, lower case>`. Its commits and its PR carry the footer `Step: <the gate's step id>` (`Step: B22` for G-F), which the commit-msg hook accepts. A security fix of a container image or of a pinned Action, found by the monthly advisory review, is taken at once from `deps/<slug>`, with the footer of the step in progress* | `step/b33-requests-invites`; `deps/g-f` |
 | ADRs | `docs/adr/NNNN-kebab-title.md` (context, decision, consequences, status) | `0003-ios-simulator-lane.md` |
 | Gate records | `docs/gates/<gate>.md` | `docs/gates/G-Q.md` |
 | Evidence | `evidence/steps/<step>/…` (small text and images); videos in the archive, listed in `evidence/index.md` with SHA-256 | `evidence/steps/b14/push-latency.txt` |
+| Step record (added Tue 10 Nov 2026, S0-163) | `evidence/steps/<step id, lower case>/record.md` is the record of the step's own pull request, made from `evidence/steps/TEMPLATE.md` and committed on the step branch (§2.10). Another pull request that carries the same `Step:` id (a `fix/*`, `docs/*` or `deps/<slug>` branch, a red-nightly fix) has its own record from the same template, `evidence/steps/<step id, lower case>/<short-slug>.md`, with the items that do not apply marked N/A. The grouped dependency pass (§4.14) uses `evidence/deps/<gate, lower case>.md`, never the gate step's own folder. A Dependabot security-update PR has no record file: nothing is pushed to the bot's branch, so its review record is a PR comment (§4.14). A merged record is never rewritten: a later correction is appended as a dated line, with the reason | `evidence/steps/b33/record.md`; `evidence/steps/b33/fix-invite-expiry.md`; `evidence/deps/g-f.md` |
 | Environment variables | 01 §6.2 names; public build-time values `EXPO_PUBLIC_*` / `VITE_*` only, never a secret (they are inlined in plain text [V, research 05 §7.2]) | `EXPO_PUBLIC_SUPABASE_URL` |
 
 ### 2.5 TypeScript configuration
@@ -363,7 +368,7 @@ Rules: no `any` (`@typescript-eslint/no-explicit-any` is an error; use `unknown`
 - **Types:** `feat`, `fix`, `test`, `docs`, `refactor`, `perf`, `build`, `ci`, `chore`, `revert`.
 - **Scopes:** `mobile`, `console`, `db`, `rls`, `auth`, `rpc`, `jobs`, `realtime`, `push`, `maps`, `routing`, `pricing`, `wallet`, `live`, `seed`, `e2e`, `infra`, `ci`, `security`, `docs`, `deps`, `i18n`, `tokens`.
 - **Footer:** `Step: <id>` (required), `Refs: #<issue>`, `BREAKING CHANGE:` when an RPC changes incompatibly (§6.4).
-- **Tests first, visible:** the first commit of a step is `test(<scope>): add failing tests for <behaviour>`. The PR body carries the red output of that commit and the green output of the last one (history on `main` is squashed; the PR keeps both).
+- **Tests first, visible:** the first commit of a step is `test(<scope>): add failing tests for <behaviour>`. The PR body carries the red output of that commit and the green output of the last one (history on `main` is squashed; the PR keeps both). *Amended Tue 10 Nov 2026 (S0-163): the step record carries both outputs, with the SHA of the red test commit and of the commit `pnpm verify` ran green on, both taken after the rebase of §2.9. The record is committed on the step branch, so it stays in the repository after the squash.*
 - **Merge:** squash only; the PR title is the squash subject and must itself be a valid Conventional Commit (`tools/ci/pr-title.ts`, no third-party action).
 - AI assistance is disclosed in `docs/AI-USAGE.md` (one line per session), not in commit trailers.
 
@@ -372,75 +377,161 @@ Rules: no `any` (`@typescript-eslint/no-explicit-any` is an error; use `unknown`
 - `main` is always releasable and demoable. Every change reaches it through a PR from `step/*`, `fix/*`, `docs/*` or Dependabot.
 - **Ruleset on `main`** (created by the student once GitHub Pro is active): pull request required; required status check `ci-ok` with "require branches to be up to date"; conversation resolution required; squash merge only; linear history; force pushes and deletion blocked; no bypass list [I: on a personal repository an empty bypass list applies the rules to the owner too; checked when the ruleset is created in B02]. Required approvals = 0: the PR author and the merger are the same GitHub account (Claude works through the student's `gh` login), so an approval cannot be given; the merge itself is the student's act.
 - *Amended Sat 17 Oct 2026:* the ruleset was created on Sat 17 Oct 2026 with the student's approval (id 25299526: deletion and force-push blocked, linear history, pull request with 0 approvals and conversation resolution, squash only, no bypass; `ci-ok` is added at B02), and **S0-148** lets Claude merge once every check is done: Claude **merges** a PR in `cousj` itself (squash, `gh pr merge <n> --squash`), with no click from the student, once every check is done: both review rounds of pass 2 are finished (S0-146) with no high or medium finding left open, every finding is proven and fixed or recorded with its reason, `pnpm verify` is green and, from B02, the required check `ci-ok` too, the Definition of Done is ticked with evidence and the PR is out of draft. **Unchanged:** nothing is pushed to `main` directly (the ruleset on `main` stays: pull request required, no bypass); tags, releases and the staging and production deploys stay the student's approval; secrets, accounts, payments and e-mails stay the student's. The deny rule `Bash(gh pr merge*)` is removed; `Bash(gh api *merge*)` stays, so merges go only through `gh pr merge`.
+- *Amended Tue 10 Nov 2026 (S0-163):* a step branch is pushed and its PR opened only once passes 1 to 4 are done locally (§3.1). The PR is not opened as a draft, and its short body (§2.10) is not edited after it is opened, so "out of draft" in the line above no longer applies. **The merge rule** is stated once, here; §3.1's "Pull request and merge" row, §8 step 10 and `CONTRIBUTING.md` §2 repeat it. It is unchanged from S0-148: Claude merges by hand (squash, `gh pr merge <n> --squash`) only when the review is clean (both rounds when a second one was required, §3.1), every finding is proven and fixed or recorded, `pnpm verify` is green and the newest `pr-checks` run on the head commit has completed with `ci-ok` green (S0-148). No auto-merge is used: it was considered, examined in the two review rounds of S0-163 and not adopted, by the student's decision of Tue 10 Nov 2026 (index S0-163). **The labeler cross-check** comes before the merge. No PR exists during pass 2, so the step is classified as security-critical or not from §3.4's definition. After the PR is opened, Claude waits for the `label` job of `labeler.yml` and reads the PR's labels (`gh pr view <n> --json labels`). If the PR carries `security-critical`, by path or by hand, and the step record did not treat the step as security-critical, the missing second round and `/security-review` are done and recorded in the step record before any merge. **A lane that runs only on GitHub.** The `e2e` smoke and the iOS lane (`ios-lane`) run on the step's PR by label and are not part of `ci-ok` (§3.2 C2, D3). A step that needs one is merged only once that lane is green on the head commit. The lane's run link is recorded in a PR comment, not in a new commit (a commit would restart the runs), and the step record says in advance which lane the step needs. **A Dependabot PR** is merged by hand like every PR, once it is reviewed and `ci-ok` is green on the head commit that was reviewed (§4.14). **Any later push.** After any later push to the PR (a fix to a red check, a rebase because `main` moved, anything else), `pnpm verify` is green on the new head, the passes the push needs are redone and the step record is updated before the merge. The labeler cross-check is made again once the `label` job has run on the new head: a push can add a `security-critical` path, and the labeler only adds labels. A step is still done only once its PR is merged. The grouped dependency pass (§4.14) reaches `main` through a PR from `deps/<gate, lower case>` (§2.4).
 - **Three independent layers stop Claude from merging or pushing `main`:** the ruleset; the `pre-push` hook; the `.claude/settings.json` deny rules. The repo `CLAUDE.md` states the rule in words (§8).
-- A step branch is rebased on `main` (never merged into it) before it leaves draft; force-pushing a **step branch** is allowed with `--force-with-lease`, never `main`.
+- A step branch is rebased on `main` (never merged into it) before it leaves draft (*S0-163: before pass 3's `pnpm verify`, so the SHAs of the red test commit and of the verified commit are written in the step record after that rebase and are commits of the branch as it is pushed. If the branch is rebased or rewritten later (`main` moved, a gitleaks rewrite), `pnpm verify` is run again and the record's SHAs and green output are updated before the PR is opened or the fix is pushed; the red output stays, only its SHA changes*); force-pushing a **step branch** is allowed with `--force-with-lease`, never `main`.
 - After merge, GitHub deletes the branch automatically. If the next nightly on `main` is red, the next PR is its fix or revert, before any new step (§4.8).
 - `CODEOWNERS`: `* @<student-github-handle>` (kept for the handover).
 
-### 2.10 Pull request template (`.github/PULL_REQUEST_TEMPLATE.md`)
+### 2.10 Pull request template (`.github/PULL_REQUEST_TEMPLATE.md`) and step record template (`evidence/steps/TEMPLATE.md`)
+
+**Amended Tue 10 Nov 2026 (S0-163):** this section held one long pull request template, whose body carried the red and green outputs, the pass log, the review rounds and the Definition of Done. It now holds two templates, and both copies below are the live text, rewritten because they are instructions, not history. **The step record** holds everything the PR body held. Each step's own pull request has one, `evidence/steps/<step id, lower case>/record.md`, made from `evidence/steps/TEMPLATE.md`; §2.4 names the record of any other pull request. It is written while the step is built and committed on the step branch, so it stays in the repository after the squash merge. It names the commit `pnpm verify` ran green on: the last commit that changes anything but the record itself and the other docs of pass 4. A merged record is never rewritten: a later correction is appended as a dated line. **The pull request template is short:** the step, `Closes #<issue>`, the path of the step record and the labels' reasons. Nothing is pasted or ticked in the PR body, so it is not edited after the PR is opened. The run link of a lane that runs only on the PR (C2, D3) goes in a PR comment (§2.9). B04d (#59) finishes under the old form.
+
+The pull request template (`.github/PULL_REQUEST_TEMPLATE.md`):
 
 ````markdown
+<!--
+Short on purpose (S0-163; design 09 §2.10). Open the pull request only once passes 1 to 4 are done locally,
+and not as a draft. The evidence is in the step record on this branch, so nothing is pasted or ticked here,
+and this body is not edited after the pull request is opened. A lane's run link goes in a comment.
+-->
+
 ## Step
+
 <!-- Step ID and title from docs/steps.md, e.g. B33 Requests and invites. One step per PR. -->
+
 Step:
 Closes #
+
+## Step record
+
+<!-- The record committed on this branch, made from evidence/steps/TEMPLATE.md. It holds the red and the green output, the pass log, the review record and the Definition of Done. A pull request that is not the step's own names its own record: evidence/steps/<step id, lower case>/<short-slug>.md, or evidence/deps/<gate, lower case>.md for the grouped dependency pass (design 09 §2.4). -->
+
+Record: `evidence/steps/<step id, lower case>/record.md`
+
+## Labels
+
+<!-- One line per label on this PR, with its reason: `security-critical` (the .github/labeler.yml paths this PR touches, or why it was set by hand), `e2e`, `ios-lane` (a PR with either is merged only once the lane is green), `docs:n/a` (why no doc changes). Write "none" if there is none. After the PR is opened, the labeler's result is checked against the step record before any merge (design 09 §2.9). -->
+
+Labels:
+````
+
+The step record template (`evidence/steps/TEMPLATE.md`):
+
+````markdown
+# Step record
+
+<!--
+The step record (S0-163; design 09 §3.2). Copy this file to evidence/steps/<step id, lower case>/record.md on
+the step branch, for example evidence/steps/b33/record.md, and fill it in while the step is built. It holds
+what the pull request body held before S0-163: the red and the green output, the pass log, the review record
+and the Definition of Done. The pull request body only names this file, so nothing is pasted or ticked there.
+Every output here is pasted from a real run. Fictitious data only.
+
+record.md is the record of the step's own pull request. Another pull request that carries the same Step: id
+uses evidence/steps/<step id, lower case>/<short-slug>.md, and the grouped dependency pass uses
+evidence/deps/<gate, lower case>.md (design 09 §2.4). Items that do not apply are marked N/A with a reason.
+
+Rebase the branch on main before pass 3's pnpm verify, and write both SHAs below after that rebase: they are
+commits of the branch as it is pushed. If the branch is rebased or rewritten later (main moved, a rewrite),
+run pnpm verify again and update both SHAs and the green output before the pull request is opened or the fix
+is pushed; the red output stays, only its SHA changes. After the merge a record is never rewritten: a later
+correction is appended at its end as a dated line, with the reason.
+-->
+
+## Step
+
+<!-- Step ID and title from docs/steps.md, e.g. B33 Requests and invites. One pull request per record. -->
+
+Step:
+Issue: #
 Design: <!-- the design sections and other-section steps this implements, e.g. 03 §4.4, 04 C-3, 05 MOB-09 -->
+Lanes on the pull request: <!-- `e2e`, `ios-lane`, or none: the lanes that run only on GitHub and that this step needs (C2, D3). With one, the pull request is merged only once the lane is green (design 09 §2.9). -->
 
 ## Goal and scope
+
 <!-- 2-4 lines. List anything deliberately left out. -->
 
 ## Brief and concept rows
-<!-- rcm.yaml row IDs this PR advances -->
+
+<!-- rcm.yaml row IDs this step advances -->
 
 ## Tests first (pass 1)
-Red output of the first test commit (trimmed to the failing assertions):
+
+Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main):
+
+Red output of that commit (trimmed to the failing assertions):
+
 ```text
+
 ```
-Green output of `pnpm verify` on the final commit (summary line of every suite):
+
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main):
+
+Green output of `pnpm verify` on the verified commit (summary line of every suite):
+
 ```text
+
 ```
 
 ## Pass log
+
 - [ ] Pass 1 build: tests red → green
-- [ ] Pass 2 review: Claude `/code-review high` and a Codex second review; every finding proven by a test or a command, then fixed or recorded (list them)
+- [ ] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162); every finding proven by a test or a command, then fixed or recorded (list them below)
+- [ ] Pass 2 review, round 2 on the fixed diff: required when the step is security-critical (design 09 §3.4: a `security-critical` path of `.github/labeler.yml`, the step card's header, or §3.4's list) or when round 1 led to a fix in code that is not a test, a comment or a doc (S0-163); otherwise N/A with that reason
+- [ ] Pass 2 `/security-review` with the independent cross-check: required only when the step is security-critical (the same definition); otherwise N/A with that reason
 - [ ] Pass 3 verify: regression, compatibility, accessibility, security (below)
 - [ ] Pass 4 document and evidence
-- Review rounds (at most two): <!-- findings, their evidence, and the pass each one sent the PR back to -->
+- Review record (one round, or two; never more): <!-- per round: every finding, its proof (the test or the command, with its output), the fix or where it is recorded, and the pass it sent the step back to -->
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
+
 ### A. Scope
+
 - [ ] A1 Step issue carries the step card
 - [ ] A2 Only files this step needs; no drive-by refactor
 - [ ] A3 No new dependency, or: ADR + licence line + cost row
 - [ ] A4 Design followed; any deviation recorded and the design doc updated
+
 ### B. Tests
+
 - [ ] B1 Unit tests (Vitest / Jest + RNTL)
 - [ ] B2 pgTAP for every new table, policy, grant, RPC, trigger, job; matrix rows + generated tests in sync
 - [ ] B3 Integration test for every new RPC path the app calls
 - [ ] B4 Maestro flow (05 §19.2 id) for every new or changed user-visible flow
 - [ ] B5 Negative tests: forbidden personas, invalid input, boundaries, rate limits, idempotent replay
 - [ ] B6 Golden data changed only with a written reason
+
 ### C. Regression
-- [ ] C1 `ci-ok` green on the final commit
-- [ ] C2 Latest nightly on main green (link), or this PR ran the E2E lane (link)
+
+- [ ] C1 `pnpm verify` green on the verified commit (output above); `ci-ok` on the pull request's head commit is the merge gate (S0-148), checked by GitHub at merge and not pasted here
+- [ ] C2 Latest nightly on main green (link), or this step runs the E2E lane on its pull request (the `e2e` label, named in the PR body): the pull request is then merged only once the lane is green, and the lane's run link goes in a PR comment
 - [ ] C3 No test deleted, skipped or weakened; quarantine only per §4.11
+
 ### D. Compatibility (tier: T-min / T-std / T-full)
+
 - [ ] D1 Borrowed Android phone: changed screens checked (model + Android version)
 - [ ] D2 Emulator: changed Maestro flows green (output)
-- [ ] D3 T-std when required: small screen, font 2.0, landscape, iOS simulator lane (links)
+- [ ] D3 T-std when required: small screen, font 2.0, landscape (outputs); the iOS simulator lane runs on the pull request (the `ios-lane` label, named in the PR body): the pull request is then merged only once the lane is green, and the lane's run link goes in a PR comment
 - [ ] D4 Offline / poor network behaviour of changed flows
 - [ ] D5 Backend change compatible with the last tagged app build (or app.min_version raised)
+
 ### E. Accessibility
+
 - [ ] X1 Role + accessible name on every control; tests query by role and name
 - [ ] X2 Targets >= 48 dp; tokens contrast test green; no information by colour only
 - [ ] X3 TalkBack pass on changed screens (notes)
 - [ ] X4 Console: axe 0 serious/critical; 0 CSP violations
+
 ### F. Security and privacy
+
 - [ ] F1 `pnpm security:all` green (summary pasted)
 - [ ] F2 Section 08 §23.1 checklist (below) ticked
 - [ ] F3 This step's row of section 08 §23 delivered (controls + proof)
-- [ ] F4 Security-critical (label): `/security-review` and the Codex cross-check of each finding attached
+- [ ] F4 Security-critical (design 09 §3.4; checked against the label on the PR before any merge, 09 §2.9): the second review round, and `/security-review` with the independent reviewer's cross-check of each finding, recorded above
+
 <!-- 08 §23.1, copied: -->
+
 - [ ] Tests written first; the failing run and the passing run are pasted
 - [ ] New table or column → RLS on, matrix rows, `data-inventory.yaml` row (purpose, basis, visibility, retention)
 - [ ] New function → `security definer` template, `revoke … from public, anon`, `rpc-matrix.yaml` row, rate limit if user-triggered, idempotency key if repeatable
@@ -449,18 +540,24 @@ Green output of `pnpm verify` on the final commit (summary line of every suite):
 - [ ] No secret, real person, phone number, plate or coordinate of a real home in code, fixtures, screenshots or logs
 - [ ] Logs and notifications checked for personal data
 - [ ] Dossier section and the 08 §2 matrix evidence path updated
+
 ### G. Docs
+
 - [ ] G1 Docs per 09 §3.6; generated docs regenerated
-- [ ] G2 rcm.yaml evidence paths; docs/steps.md; CHANGELOG "Unreleased"
+- [ ] G2 rcm.yaml evidence paths; docs/steps.md (the step's `status` in docs/steps-status.yaml; from B05 on, not its own `pr:`); CHANGELOG "Unreleased"
 - [ ] G3 All strings are i18n keys; key check green
+
 ### H. Evidence
-- [ ] H1 Demo clip (UI steps) or N/A (backend): link + SHA-256 in evidence/index.md
+
+- [ ] H1 Demo clip (UI steps) or N/A (backend): link + SHA-256 in evidence/index.md. The iOS simulator video of a native-affecting step is linked in the PR comment that records the lane run; its row (SHA-256, archive place) is added to evidence/index.md in pass 4 of the next step, which names it on this line of its own record
 - [ ] H2 Every output above is pasted from a real run
 
 ## Phone check (over USB)
+
 <!-- Device, build, what was checked, result. -->
 
 ## Notes for the reviewer
+
 <!-- Risks, follow-ups, questions. -->
 ````
 
@@ -474,7 +571,7 @@ Green output of `pnpm verify` on the final commit (summary line of every suite):
 | `security-critical` | applied by `.github/labeler.yml` (pinned `actions/labeler`) when paths match `supabase/**`, `security/rls-matrix.yaml`, `security/rpc-matrix.yaml`, `infra/keycloak/**`, `infra/caddy/**`, `apps/*/src/**/auth/**`, `packages/wallet/**`, `apps/console/src/**`, `.github/workflows/deploy-*`, `.github/workflows/release.yml`; also added by hand; never removed by Claude. *Amended Sat 17 Oct 2026 (B02a review): also `infra/scripts/**` (the host scripts of §3.4), `.github/**`, `tools/ci/**`, `tools/checks/**`, `**/vitest.config.*`, `security/gitleaks.toml` and `**/.gitleaksignore`: the merge gate itself, which a PR runs in its own copy, so a change to it gets the security review* |
 | `e2e` | runs the Android E2E smoke on this PR (§5.2) |
 | `ios-lane` | starts the Codemagic iOS lane for this branch |
-| `docs:n/a` | escape for the docs-touch gate; needs a one-line reason in the PR body |
+| `docs:n/a` | escape for the docs-touch gate; needs a one-line reason in the PR body (*S0-163: on the short template's "Labels" line, §2.10, like every label's reason*) |
 | `flaky`, `quarantine` | flake policy (§4.11) |
 | `blocked:external` | waiting on an external answer (TR steps) |
 | `P0` … `P3` | bug severity (§3.5) |
@@ -522,19 +619,24 @@ Green output of `pnpm verify` on the final commit (summary line of every suite):
 
 Every step goes through these passes in order. The PR is opened as a **draft** at pass 1 and marked "ready for review" only when pass 4 is complete. A failed check sends the PR back to the pass named in the table; the PR's pass log records each round.
 
+**Amended Tue 10 Nov 2026 (S0-163):** no PR exists during the passes. The step record (§2.10) is started at pass 1 on the step branch and holds the pass log. The branch is rebased on `main` before pass 3's `pnpm verify` (§2.9). It is pushed and the PR opened only when pass 4 is complete, and not as a draft. A failed check sends the step back to the pass named in the table, and the record's pass log records each round.
+
 | Pass | What happens | Exit condition | On failure |
 |---|---|---|---|
-| **1 Build** | Tests written first and shown failing (red output pasted); then the smallest code that makes them pass | Every new test green; no other test red | Stay in pass 1 |
-| **2 Self-review** | `/code-review high` on the diff (plus `/security-review` if security-critical); Claude fixes the findings and re-reads the step card and the design sections it implements | No open finding; the diff matches the step's contents and nothing else | Back to pass 1 if behaviour changes |
-| **3 Verify** | `pnpm verify` (the full local regression); the compatibility tier of the step (§4.9); the accessibility checks (§4.10); `pnpm security:all`; the step's row of 08 §23 | Every C, D, E and F item of §3.2 ticked with evidence | Back to pass 1 (a bug) or 2 (a design deviation) |
-| **4 Document and evidence** | Docs per §3.6; generated docs regenerated; `docs/rcm.yaml`, `docs/steps.md` and `CHANGELOG.md` updated; the demo clip | Every G and H item ticked; `ci-ok` green | Stay in pass 4 |
+| **1 Build** | Tests written first and shown failing (red output pasted; *S0-163: in the step record*); then the smallest code that makes them pass | Every new test green; no other test red | Stay in pass 1 |
+| **2 Self-review** | `/code-review high` on the diff (plus `/security-review` if security-critical); Claude fixes the findings and re-reads the step card and the design sections it implements. *Amended S0-146, S0-162 and Tue 10 Nov 2026 (S0-163): one round by default, `/code-review high` on the diff plus an independent Claude reviewer; every finding is proven with a test or a command before code changes, and is written with its proof in the step record. A second round, on the fixed diff, is required when the step is security-critical (§3.4: a `security-critical` path of `.github/labeler.yml`, the card's header, or the "What counts" list) or when round 1 led to a fix in code that is not a test, a comment or a doc. `/security-review` with the independent cross-check is required only when the step is security-critical. At most two rounds, as before* | No open finding; the diff matches the step's contents and nothing else | Back to pass 1 if behaviour changes |
+| **3 Verify** | `pnpm verify` (the full local regression); the compatibility tier of the step (§4.9); the accessibility checks (§4.10); `pnpm security:all`; the step's row of 08 §23 | Every C, D, E and F item of §3.2 ticked with evidence (*S0-163: in the step record, which names the commit `pnpm verify` ran green on. The branch is rebased on `main` before this pass, and both SHAs are recorded after that rebase (§2.9). C2's smoke and D3's iOS lane run only on the PR: the record names the lane the step needs, and the lane's run on the PR closes the item (§2.9)*) | Back to pass 1 (a bug) or 2 (a design deviation) |
+| **4 Document and evidence** | Docs per §3.6; generated docs regenerated; `docs/rcm.yaml`, `docs/steps.md` and `CHANGELOG.md` updated; the demo clip | Every G and H item ticked; `ci-ok` green. *Amended Tue 10 Nov 2026 (S0-163): the step record is complete and committed; `ci-ok` leaves this exit and is the merge gate of the next row. From B05 on, pass 4 sets the step's `status` (and `notes`) in `docs/steps-status.yaml`, not its own `pr:`, since no PR exists yet (§1.3)* | Stay in pass 4 |
+| **Pull request and merge** *(added Tue 10 Nov 2026, S0-163)* | The branch is pushed and the PR opened from the short template (§2.10), not as a draft. Claude waits for the `label` job and checks the PR's labels against the step record: if the PR carries `security-critical` and the record did not treat the step as security-critical, the step goes back to pass 2 for the second round and `/security-review` (§3.4). Claude then merges by hand, `gh pr merge <n> --squash`, once the merge rule is met (§2.9; no auto-merge is used). A step that needs a lane that runs only on GitHub (`e2e`, `ios-lane`) is merged only once that lane is green; its run link goes in a PR comment | The newest `pr-checks` run on the head commit has completed with `ci-ok` green, the lane the step needs is green, and the PR is merged (squash). Only then is the step done | Back to the pass the red check belongs to. `pnpm verify` is run again, the step record is updated (its SHAs and green output included) and the branch is pushed again. After any later push (a fix, a rebase because `main` moved, anything else), the PR is merged only once `pnpm verify` is green on the new head, the passes the push needs are redone, the step record is updated, and the `label` job has run on the new head and the PR's labels have been checked against the record again (§2.9). The PR body is not edited |
 | **Student review** *(S0-148: Claude merges once every check is done)* | ~~The student reads the PR, checks the build on the phone and, for security-critical PRs, holds the line-by-line session~~ *Amended S0-146: the two-model review of pass 2 replaces the student's reading; Claude checks the phone over USB* | The student merges | Back to the pass the finding belongs to; a new round in the pass log |
 
-UI steps also inherit 07 §12.1's five design review passes (structure, content, visual, accessibility, edge states) for the screens they build: the PR links the canvas artboards and attaches the screenshots (07 §12.7).
+UI steps also inherit 07 §12.1's five design review passes (structure, content, visual, accessibility, edge states) for the screens they build: the PR links the canvas artboards and attaches the screenshots (07 §12.7). *Amended Tue 10 Nov 2026 (S0-163): the step record links them.*
 
 ### 3.2 The DoD checklist (every step)
 
 The PR template (§2.10) carries this list. Each item is ticked with evidence (a pasted output, a link or a file path) or marked **N/A with a one-line reason**. "Not done" is never allowed at merge.
+
+**Amended Tue 10 Nov 2026 (S0-163):** the step record template (`evidence/steps/TEMPLATE.md`, §2.10) carries this list, and each step's record (`evidence/steps/<step id, lower case>/record.md`) holds the ticks and the evidence. The PR body carries neither. Where a row below says "PR body" or "in the PR", read the step record.
 
 | # | Item | How it is checked | Automated? |
 |---|---|---|---|
@@ -551,39 +653,39 @@ The PR template (§2.10) carries this list. Each item is ticked with evidence (a
 | B5 | Negative tests: forbidden personas, invalid inputs, boundaries, rate limits, idempotent replay (`p_client_request_id`, 03 §1.4) | same jobs | yes |
 | B6 | Golden data change only with a written reason (a changed rule), never to match a wrong result | review of the golden diffs | manual |
 | **C. Regression** | | | |
-| C1 | `ci-ok` green on the final commit | GitHub check | yes |
-| C2 | The latest nightly on `main` is green and not older than the last merge, or this PR ran the E2E smoke (`e2e` label) | link | yes |
+| C1 | `ci-ok` green on the final commit. *Amended Tue 10 Nov 2026 (S0-163): in the step record, `pnpm verify` green on the verified commit (the output and the SHA). `ci-ok` on the PR's head commit stays the merge gate (S0-148); GitHub checks it at merge and it is not pasted* | GitHub check (*S0-163: the pasted `pnpm verify` output, then the GitHub check at merge*) | yes |
+| C2 | The latest nightly on `main` is green and not older than the last merge, or this PR ran the E2E smoke (`e2e` label). *Amended Tue 10 Nov 2026 (S0-163): the nightly link goes in the step record. A step that relies on the smoke instead says so in its step record, in advance, and names the `e2e` label in the PR body. The smoke runs only on the PR and `e2e-smoke` is not part of `ci-ok` (§5.2), so the PR is merged only once that run is green on the head commit, and the run link is recorded in a PR comment, not in a new commit (§2.9)* | link (*S0-163: the nightly link in the step record; the smoke's link in a PR comment*) | yes |
 | C3 | No test deleted, skipped (`.skip`, `.only`, `todo`, `xit`) or weakened; quarantine only per §4.11 | `tools/checks/no-skipped-tests.ts` | yes |
 | **D. Compatibility** | | | |
-| D1 | The borrowed Android 11+ phone: the changed screens checked by the student | PR "Phone check" | manual |
+| D1 | The borrowed Android 11+ phone: the changed screens checked by the student | PR "Phone check" (*S0-163: the step record's "Phone check"*) | manual |
 | D2 | Emulator: the changed Maestro flows green | the pasted Maestro output | partly |
-| D3 | For native-affecting steps (auth, maps, location, notifications, permissions, build config, a new native module) and at every gate: tier T-std (§4.9), including the iOS simulator lane | lane links | partly |
+| D3 | For native-affecting steps (auth, maps, location, notifications, permissions, build config, a new native module) and at every gate: tier T-std (§4.9), including the iOS simulator lane. *Amended Tue 10 Nov 2026 (S0-163): the local parts of T-std are ticked in the step record in pass 3. The iOS simulator lane can start only once the branch is pushed, so it runs on the step's PR (the `ios-lane` label, named in the PR body and, in advance, in the step record). The Codemagic run is not part of `ci-ok`, so the PR is merged only once the lane is green on the head commit, and the lane link is recorded in a PR comment, not in a new commit (§2.9)* | lane links (*S0-163: in a PR comment*) | partly |
 | D4 | Offline and poor-network behaviour of the changed flows (error, retry, queued state, 05 §9) | Maestro airplane-mode flow (Android) or a manual note | partly |
 | D5 | The backend change is compatible with the last tagged app build, or `app.min_version` is raised in the same PR (§6.4) | `tools/checks/rpc-compat.ts` | yes |
 | **E. Accessibility** | | | |
 | X1 | Every interactive element has a role and an accessible name; tests query by role and name | unit tests | yes |
 | X2 | Targets ≥ 48 dp; `tokens:test` green; no information by colour alone | 07 contrast test + review | partly |
-| X3 | TalkBack pass on changed screens (focus order, labels, announcements) | notes in the PR | manual |
+| X3 | TalkBack pass on changed screens (focus order, labels, announcements) | notes in the PR (*S0-163: notes in the step record*) | manual |
 | X4 | Console pages: axe 0 serious or critical; 0 CSP violations (06 §13.3) | Playwright | yes |
 | **F. Security and privacy** | | | |
 | F1 | `pnpm security:all` green | summary pasted; `static` and `db` jobs | yes |
-| F2 | Section 08 §23.1's PR security checklist ticked (it is embedded in the template) | PR body | manual |
-| F3 | The step's row of 08 §23 delivered: its controls and its proof | PR body + tests | partly |
-| F4 | Security-critical PRs (§3.4): `/security-review` output attached, the line-by-line session recorded | PR body | manual |
+| F2 | Section 08 §23.1's PR security checklist ticked (it is embedded in the template; *S0-163: in the step record template*) | PR body (*S0-163: the step record*) | manual |
+| F3 | The step's row of 08 §23 delivered: its controls and its proof | PR body + tests (*S0-163: the step record + tests*) | partly |
+| F4 | Security-critical PRs (§3.4): `/security-review` output attached, the line-by-line session recorded. *Amended S0-146, S0-162 and Tue 10 Nov 2026 (S0-163): the second review round, and `/security-review` with the independent reviewer's cross-check of each finding, recorded in the step record. The step is classified from §3.4's definition during pass 2, and that is checked against the label on the PR before any merge (§2.9)* | PR body (*S0-163: the step record*) | manual |
 | **G. Docs** | | | |
 | G1 | Docs updated per §3.6; generated docs regenerated and committed | docs-touch + generated-docs drift check | yes |
-| G2 | `docs/rcm.yaml` rows updated with evidence paths; `docs/steps.md`; `CHANGELOG.md` "Unreleased" entry | `rcm-check`, docs-touch | yes |
+| G2 | `docs/rcm.yaml` rows updated with evidence paths; `docs/steps.md`; `CHANGELOG.md` "Unreleased" entry. *Amended Tue 10 Nov 2026 (S0-163): from B05 on, the step's `status` in `docs/steps-status.yaml`, not its own `pr:` (§1.3)* | `rcm-check`, docs-touch | yes |
 | G3 | Every user-visible string is an i18n key in `en`; `i18next-cli` completeness green | i18n check | yes |
 | **H. Evidence** | | | |
-| H1 | UI steps: a demo clip of at most 60 s (device or emulator; an iOS simulator video for native-affecting steps), archived and listed with its SHA-256 in `evidence/index.md`. Backend steps: N/A, the pasted test output is the evidence | index diff | partly |
-| H2 | Every output in the PR body is pasted from a real run, never paraphrased | review | manual |
+| H1 | UI steps: a demo clip of at most 60 s (device or emulator; an iOS simulator video for native-affecting steps), archived and listed with its SHA-256 in `evidence/index.md`. Backend steps: N/A, the pasted test output is the evidence. *Amended Tue 10 Nov 2026 (S0-163): a backend step's output is pasted in the step record. The Android clip (device or emulator) is archived and listed in `evidence/index.md` in pass 4, as before. The iOS simulator video of a native-affecting step comes from the lane, which runs on the step's PR (D3), so it cannot be listed in the committed `evidence/index.md` before the PR exists, and no commit is added to the PR for it (§2.9). It is linked in the PR comment that records the lane run. Its row, with its SHA-256 and archive place, is added to `evidence/index.md` in pass 4 of the next step, which names it in its step record* | index diff (*S0-163: for the iOS video, the PR comment, then the next step's index diff*) | partly |
+| H2 | Every output in the PR body is pasted from a real run, never paraphrased (*S0-163: every output in the step record*) | review | manual |
 | **I. Merge** | | | |
-| I1 | The student has checked the build on the phone and merges (squash) | merge event | — |
+| I1 | The student has checked the build on the phone and merges (squash). *Amended S0-146, S0-148 and Tue 10 Nov 2026 (S0-163): Claude checks the phone over USB and merges (squash), by hand, once the merge rule is met and `ci-ok` is green on the head commit; when the step needs the `e2e` or the `ios-lane` lane, once that lane is green too (§2.9). No auto-merge is used* | merge event | — |
 | I2 | If the next nightly on `main` is red, the next PR is its fix or revert (§4.8) | nightly | yes |
 
 ### 3.3 Applicability by step type
 
-"●" = required; "○" = only if the step touches that surface; "–" = N/A by default (say so in the PR).
+"●" = required; "○" = only if the step touches that surface; "–" = N/A by default (say so in the PR; *S0-163: in the step record*).
 
 | Item group | Backend / DB | Mobile UI | Console UI | Infra / CI | Docs only | Gate |
 |---|---|---|---|---|---|---|
@@ -605,6 +707,7 @@ The PR template (§2.10) carries this list. Each item is ticked with evidence (a
 - **What counts** (APP-CONCEPT §2 Workflow names sign-in, database rules and the wallet; this section widens it): sign-in, hooks, identity mapping and roles; any migration that creates or changes a table, policy, grant, function, trigger or job; Realtime and Storage policies; Edge Functions; the wallet (all of X6); the price computation (X3); live location and arrival (core B38a and B38c since S0-58; was X2); console role gates and staff RPCs; host scripts and Caddy configuration; workflows that hold secrets (`deploy-staging`, `release`).
 - **Label:** applied automatically by path (§2.11) or by hand; Claude never removes it.
 - **Extra requirements:** (1) `/security-review` output attached; (2) the matrix diff shown as a table in the PR body (which cells changed); (3) ~~a line-by-line session with the student, recorded as "Reviewed together on <date>: files …, findings …, resolved in commit …"~~ *amended S0-146: the Codex cross-check of every `/security-review` finding and Claude's check of every Codex security finding, recorded as "Cross-checked on <date>: findings …, evidence …, resolved in commit …"*; (4) the step's pentest cases (08 §25.4) have an automated equivalent in pgTAP or integration tests, or a note saying when they run by hand.
+- **Amended Tue 10 Nov 2026 (S0-163):** the label and its rule are unchanged. There is one definition, used everywhere: a step is security-critical when its diff touches a `security-critical` path of `.github/labeler.yml` (§2.11), or its card's header says security-critical (§10.1), or its subject is in "What counts" above. In the last two cases the labeler may not set the label, so Claude sets it by hand when it opens the PR. Such a step always gets the second review round, on the fixed diff, and `/security-review` with the independent reviewer's cross-check of every finding (S0-162). The labeler stays as a cross-check: after the PR is opened, Claude waits for the `label` job, and if the PR carries `security-critical` and the step record did not treat the step as security-critical, the missing second round and `/security-review` are done and recorded before any merge (§2.9). The check is made again after every later push, once the `label` job has run on the new head: a push can add a `security-critical` path, and the labeler only adds labels. The `/security-review` output, the matrix diff table and the cross-check record of items (1) to (3) go in the step record, not in the PR body. The PR body gives the label's reason in one line (§2.10).
 
 ### 3.5 Bugs, severity and the known-issues register
 
@@ -670,10 +773,10 @@ Two JavaScript runners on purpose: Jest through `jest-expo` is Expo's supported 
 ### 4.2 Tests-first protocol
 
 1. From the step card's "done when" and the acceptance checks of the design sections (01 §18, 03 §8, 04's golden cases, 05's "Accept" lines, 06 §13, 08 §5.12 and §23), Claude writes the tests: pgTAP for behaviour and permissions, integration tests for the API path, RNTL tests for screens, the Maestro flow for the user flow.
-2. Claude runs them and shows them failing **for the right reason** (the missing function or behaviour, not a syntax error). The trimmed red output goes in the PR body.
+2. Claude runs them and shows them failing **for the right reason** (the missing function or behaviour, not a syntax error). The trimmed red output goes in the PR body. *Amended Tue 10 Nov 2026 (S0-163): in the step record, with the SHA of the red test commit.*
 3. Then the implementation, until green. A test changes after this point only if the step card or the design was wrong; the change and its reason go in the pass log.
 4. For a bug fix, the reproduction becomes a test first.
-5. Configuration steps (CI YAML, compose, Caddy) are not test-first by nature; their test is a **canary** that proves the gate fails when it should (B02's planted secret, B03's table without RLS, B10's wrong policy, 01's planted cleartext exception).
+5. Configuration steps (CI YAML, compose, Caddy) are not test-first by nature; their test is a **canary** that proves the gate fails when it should (B02's planted secret, B03's table without RLS, B10's wrong policy, 01's planted cleartext exception). *Amended Tue 10 Nov 2026 (S0-163): a planted-failure proof ("a planted X turns the check red") is a test in the step, or a local run whose output is pasted in the step record. No pull request is opened only to show a check going red.*
 
 ### 4.3 Database tests and the persona matrix
 
@@ -684,7 +787,7 @@ Two JavaScript runners on purpose: Jest through `jest-expo` is Expo's supported 
 - **Mechanical security tests** (03 §8.1 T-SEC-1…4, 02 T-GRANT-1 and T-GEO-1): no `public` function executable by `anon`; every `SECURITY DEFINER` function with `search_path = ''`; no DML grant to `anon` or `authenticated`; no geo or `lat`/`lng` column in `live_sessions` and `arrival_events`.
 - **Helpers:** the basejump `supabase_test_helpers` (`tests.create_supabase_user`, `tests.authenticate_as`, `tests.rls_enabled`), the package Supabase recommends [V, 08 §7.3]. They are installed only in local and CI databases, never by a migration that reaches staging or production; [U] the install mechanism (a test-setup file or the CLI seed) is settled in B10, and a production-config check (`security/config-check.ts`) asserts that schema `tests` is absent from staging and production.
 - **Time:** job functions take `p_now`; client RPCs use `now()` and fixtures are seeded relative to it; tests never sleep (03 §1.5, research 12 §5.7).
-- **Canary:** B10 applies a test-only migration with a deliberately wrong policy on `private.canary`; that run must fail while the main run passes, and both runs are linked in the PR (08 §7.5). The runtime target for the pgTAP part is under 6 minutes (08 §7.6).
+- **Canary:** B10 applies a test-only migration with a deliberately wrong policy on `private.canary`; that run must fail while the main run passes, and both runs are linked in the PR (08 §7.5). *Amended Tue 10 Nov 2026 (S0-163): both runs are local runs, and their outputs are pasted in the step record; no pull request is opened for the failing run.* The runtime target for the pgTAP part is under 6 minutes (08 §7.6).
 
 ### 4.4 Integration tests
 
@@ -858,7 +961,7 @@ The tools and their gates are 08 §18.1 and §18.3; the remediation times are 08
 | gitleaks (binary, pinned, checksum) + 08 §22.3's PII rules | pre-commit; `static` (PR range); nightly (full history) | 0 findings |
 | Semgrep CE (container, pinned digest): `p/typescript`, `p/react`, `p/secrets`, `p/owasp-top-ten` + custom rules (08 §15.3, 06 R-2/R-5/R-6, the location guard, the coordinate and token logging rules, from X6 the card-data names and the WebView-on-top-up rule), each custom rule proven by a failing fixture in `security/semgrep/fixtures/` | `static` | 0 High and 0 custom-rule hits |
 | osv-scanner v2 (`scan source -r .`) + `pnpm audit --audit-level high` | `static`, nightly | 0 High/Critical with a fix available, unless an exception with an expiry exists in `security/exceptions.yaml` |
-| Dependabot (npm, GitHub Actions, Docker (*amended Sat 17 Oct 2026, B02b: Docker joins with the first Dockerfile or compose file*); weekly; cooldown 7 days by default and 30 for majors; minor and patch grouped; Expo SDK, React Native and React majors ignored). Cooldown never delays security updates [V, Dependabot options reference] | GitHub | ~~the student merges after CI~~ *amended Sat 17 Oct 2026 (S0-150): Claude merges after the two-model review and full CI, like a step PR* |
+| Dependabot (npm, GitHub Actions, Docker (*amended Sat 17 Oct 2026, B02b: Docker joins with the first Dockerfile or compose file*); weekly; cooldown 7 days by default and 30 for majors; minor and patch grouped; Expo SDK, React Native and React majors ignored). Cooldown never delays security updates [V, Dependabot options reference] | GitHub | ~~the student merges after CI~~ *amended Sat 17 Oct 2026 (S0-150): Claude merges after the two-model review and full CI, like a step PR*. *Amended Tue 10 Nov 2026 (S0-163): routine version updates open no pull request (`open-pull-requests-limit: 0` on every ecosystem in `.github/dependabot.yml`; the schedules, cooldowns, groups and ignore rules stay in the file and apply again if the limit is raised). Security updates are not counted by the limit and still open their PRs. In practice they exist for the npm lockfiles only: GitHub raises none for a container image and none for an Action pinned by SHA. A security-update PR follows the step rules (S0-150), with one difference. Nothing is pushed to the bot's branch, so its review record is a PR comment, as before S0-163: the one exception to "nothing in the PR". Claude merges it by hand, like every PR, once it is reviewed and `ci-ok` is green on the reviewed head commit (§2.9). If the ruleset refuses to merge the bot-only branch, as for #58, the change is taken in our own PR and the bot's PR is closed with a comment. Routine updates are taken in one grouped dependency pass per milestone, before each gate (G-F, G-C, G-Q, each G-X, G-FREEZE), in its own PR, with the 7-day release-age rule; `images.lock` and the Action SHA pins are updated by hand in that pass. Its branch is `deps/<gate, lower case>` (`deps/g-f`), its commits and PR carry the footer `Step: <the gate's step id>` (`Step: B22` for G-F; §2.4), and its record is `evidence/deps/<gate, lower case>.md` (`evidence/deps/g-f.md`). The monthly advisory review (ADR 0005) stays, with one line added: it also checks the container images of `infra/compose/images.lock` and the pinned Actions for security releases, and takes one that is a security fix at once, in a `deps/…` PR, without waiting for the gate* |
 | zizmor + actionlint | `static` | 0 High (08); house rule 0 medium or above |
 | splinter (the SQL behind Supabase's advisors, vendored at a pinned commit; *amended Sun 18 Oct 2026, B03a: fetched at the pinned commit with a SHA-256 check and never copied, since its repository has no licence file*) [V, github.com/supabase/splinter]; WARNs allow-listed with reasons in `security/splinter-allow.yaml`. The Supabase CLI has no `db advisors` command: it is absent from the CLI reference and the request was closed as not planned [V] | `db` | 0 ERROR |
 | `supabase db lint` (plpgsql_check) [V] | `db` | 0 errors |
@@ -898,7 +1001,7 @@ All workflows live in `.github/workflows/`. Each starts with `permissions: { con
 
 ### 5.2 `pr-checks.yml`, the merge gate
 
-- **Drafts run nothing.** Every job has `if: github.event.pull_request.draft == false`. *Amended Sat 17 Oct 2026 (B02a review): except `ci-ok`, which runs on every event (`if: always()`) and fails on a draft, since its needs are skipped; a skipped `ci-ok` from a draft run would otherwise stand as a pass on the same commit until the ready run creates its own `ci-ok`. Claude also merges only after the newest `pr-checks` run on the head commit has completed (§8, step 10).* Claude runs `pnpm verify:fast` before every push (the pre-push hook enforces it) and `pnpm verify` before marking a PR ready, so CI minutes go only to ready PRs.
+- **Drafts run nothing.** Every job has `if: github.event.pull_request.draft == false`. *Amended Sat 17 Oct 2026 (B02a review): except `ci-ok`, which runs on every event (`if: always()`) and fails on a draft, since its needs are skipped; a skipped `ci-ok` from a draft run would otherwise stand as a pass on the same commit until the ready run creates its own `ci-ok`. Claude also merges only after the newest `pr-checks` run on the head commit has completed (§8, step 10).* Claude runs `pnpm verify:fast` before every push (the pre-push hook enforces it) and `pnpm verify` before marking a PR ready, so CI minutes go only to ready PRs. *Amended Tue 10 Nov 2026 (S0-163): a PR is no longer opened as a draft, so every PR runs the jobs from its first event; the `draft == false` conditions stay as a guard. Claude runs `pnpm verify` before the PR is opened (the step record names the commit), and no PR is opened only to show a check going red (§4.2), so CI minutes go to finished steps. The PR body is not edited after the PR is opened, so the `edited` trigger of §5.1 no longer re-runs the jobs for a body edit.*
 - **One required check.** GitHub reports a job skipped by a condition as "Success", and a skipped required check does not block a merge [V, docs.github.com, using conditions to control job execution]. So the only required check is `ci-ok`: `if: always()`, `needs: [static, unit, db, console-e2e]`, failing unless `static`, `unit` and `db` succeeded and `console-e2e` either succeeded or was skipped **by its path rule** (the job writes its own "not needed" marker so an accidental skip cannot pass).
 - `concurrency: { group: pr-${{ github.event.pull_request.number }}, cancel-in-progress: true }`.
 
@@ -1160,6 +1263,8 @@ Android `versionCode` and iOS `buildNumber` = `git rev-list --count HEAD` on `ma
 
 Written in B01. It is short on purpose: it points to the design for detail and states what Claude must never get wrong.
 
+**Amended Tue 10 Nov 2026 (S0-163):** the copy below is rewritten to the lean step loop, because it is an instruction, not history: the step loop (items 4 and 6 to 10), the "Never fake a result" rule (it now names the step record), the `pnpm verify` row, "Commits and pull requests" and the 600-line item of the stop list. Item 6 also takes S0-162's independent Claude reviewer. No hard rule is removed or weakened. The live `CLAUDE.md` is rewritten to the same rule in the same change.
+
 ````markdown
 # CoUSJ: instructions for Claude Code
 
@@ -1192,22 +1297,47 @@ When two sources disagree, the higher one wins. Tell the student and propose the
 2. Open the step issue from the step card (design 09 §10). If scope, UX or data is left open, ask the student one
    to four questions before writing anything. Do not invent requirements.
 3. Branch `step/<id>-<slug>` from an up-to-date `main`.
-4. Write the tests first and run them. Paste the red output (failing for the right reason) into the PR body.
+4. Write the tests first and run them. Paste the red output (failing for the right reason) into the step record,
+   `evidence/steps/<step id, lower case>/record.md`, made from `evidence/steps/TEMPLATE.md` and committed on the
+   step branch. It is written while the step is built and holds the red and green outputs, the pass log, the
+   review record and the Definition of Done (S0-163).
 5. Write the smallest change that makes them pass. Stay inside the step: no drive-by refactors, renames or
    reformatting.
-6. Pass 2: `/code-review high` on the diff and a second review by Codex (design 09 §3.1, S0-146), plus
-   `/security-review` with a Codex cross-check when the PR is security-critical. Prove every finding with a test
-   or a command before changing code; at most two rounds. Fix findings.
-7. Pass 3: `pnpm verify`, the step's compatibility tier, the accessibility checks, `pnpm security:all`, and the
-   step's row of design 08 §23.
-8. Pass 4: the docs (design 09 §3.6), regenerated docs, `docs/rcm.yaml`, `docs/steps.md`, `CHANGELOG.md`, and
-   the demo clip for UI steps.
-9. Push the branch, open the PR as a draft from the template, tick every Definition of Done item with evidence
-   (or N/A with a reason), then mark it ready.
-10. Merge (squash, `gh pr merge <n> --squash`) once both review rounds are clean, every finding is proven and
-    fixed or recorded, `pnpm verify` is green, the PR is out of draft and the newest `pr-checks` run on the head
-    commit has completed with `ci-ok` green (S0-148; B02a review). The student approves the staging deploy when
-    the backend, console or infra changed. Dependabot PRs follow the same review, CI and merge rules (S0-150).
+6. Pass 2, one round by default: `/code-review high` on the diff and a second review by an independent Claude
+   reviewer (design 09 §3.1, S0-146; Codex until S0-162). Prove every finding with a test or a command before
+   changing code, write it with its proof in the step record, then fix it. A second round, on the fixed diff, is
+   required when the step is security-critical or when round 1 led to a fix in code that is not a test, a comment or
+   a doc. `/security-review` with that reviewer's cross-check is required only when the step is security-critical. A
+   step is security-critical (design 09 §3.4) when its diff touches a `security-critical` path of
+   `.github/labeler.yml`, or its card's header says security-critical, or its subject is in the list under "Commits
+   and pull requests". At most two rounds (S0-163).
+7. Pass 3: rebase the branch on `main` first, then `pnpm verify`, the step's compatibility tier, the accessibility
+   checks, `pnpm security:all`, and the step's row of design 08 §23. Write the SHAs of the red test commit and of
+   the verified commit in the step record after that rebase.
+8. Pass 4: the docs (design 09 §3.6), regenerated docs, `docs/rcm.yaml`, `docs/steps.md`, `CHANGELOG.md`, and the
+   demo clip for UI steps. In `docs/steps-status.yaml` set the step's `status` (and `notes`), not its own `pr:`: no
+   PR exists yet, and the squash subject's `(#N)` names it. Finish the step record: every Definition of Done item
+   ticked with evidence (or N/A with a reason), the lane the step needs on its PR, if any (`e2e`, `ios-lane`), and
+   the commit `pnpm verify` ran green on (the last commit that changes anything but the record and the other docs of
+   pass 4).
+9. Only once passes 1 to 4 are done locally, push the branch and open the PR from the short template, not as a
+   draft: the step, the link to the step record, `Closes #<issue>` and the labels' reasons. Nothing is pasted or
+   ticked in the PR body, so it is not edited after it is opened. If the branch is rebased or rewritten after pass 3
+   (`main` moved, a rewrite), run `pnpm verify` again and update the SHAs and the green output in the step record
+   before the PR is opened or the fix is pushed. Once the PR is open, wait for the `label` job and read the PR's
+   labels before merging: if it carries `security-critical` and the step record did not treat the step as
+   security-critical, do and record the missing second round and `/security-review` before any merge. Make the same
+   check again after any later push: a push can add a `security-critical` path, and the labeler only adds labels.
+10. Merge by hand (squash, `gh pr merge <n> --squash`) only when the review is clean (both rounds when a second one
+    was required), every finding is proven and fixed or recorded, `pnpm verify` is green and the newest `pr-checks`
+    run on the head commit has completed with `ci-ok` green (S0-148; B02a review). No auto-merge is used (S0-163, the
+    student's decision of Tue 10 Nov 2026). A step that needs a lane that runs only on GitHub (`e2e`, `ios-lane`) is
+    merged only once that lane is green: those runs are not part of `ci-ok`. Record the lane's run link in a PR
+    comment, not in a new commit. After any later push to the PR (a fix to a red check, a rebase), `pnpm verify` is
+    green on the new head, the passes the push needs are redone and the step record is updated before the merge. A
+    step is done only once its PR is merged. The student approves the staging deploy when the backend, console or
+    infra changed. Dependabot's security-update PRs and the grouped dependency pass follow the same review, CI and
+    merge rules (S0-150, S0-163).
 
 ## Hard rules: refuse and ask if a request conflicts with one
 - Never push to `main`, never push or create tags, never create a release, never force-push `main`. Merge a PR only
@@ -1216,8 +1346,8 @@ When two sources disagree, the higher one wins. Tell the student and propose the
   `supabase db push`, `supabase secrets set` or a deploy workflow yourself.
 - Never create, read, edit or print a secret or an `.env` file. Add variable names to `.env.example` only; the
   student sets the values.
-- Never fake a result. Every "passed" in a PR is pasted from a real run. Never delete, skip or weaken a test, a
-  policy or a check to get green. Never change golden data to match a wrong result.
+- Never fake a result. Every "passed" in a step record or a PR is pasted from a real run. Never delete, skip or
+  weaken a test, a policy or a check to get green. Never change golden data to match a wrong result.
 - Fictitious data only, everywhere (code, seeds, fixtures, screenshots, clips): the `.test` e-mail domains, the fake
   tenant ids, sentinel `X` plates, no phone numbers. Never use or create a real USJ account; never touch USJ's Entra
   tenant.
@@ -1274,7 +1404,7 @@ When two sources disagree, the higher one wins. Tell the student and propose the
 | `pnpm mobile:dev`, `pnpm android:device` | Expo dev server; install the development build on the connected phone |
 | `pnpm db:reset`, `pnpm demo:reset --target local` | reset the local database and demo data |
 | `pnpm verify:fast` | lint, typecheck, unit tests, docs and env checks (before every push; the hook runs it) |
-| `pnpm verify` | the whole required CI suite, locally (before marking a PR ready) |
+| `pnpm verify` | the whole required CI suite, locally (before the PR is opened; the step record names the commit it ran green on) |
 | `pnpm db:test`, `pnpm int:test`, `pnpm functions:test` | pgTAP; integration; Deno |
 | `pnpm e2e:android -- --suite <name>`, `pnpm e2e:console` | Maestro on the running emulator or phone; Playwright |
 | `pnpm rls:gen`, `pnpm golden:gen`, `pnpm db:types`, `pnpm tokens:build` | regenerate after changing their sources |
@@ -1292,15 +1422,32 @@ When two sources disagree, the higher one wins. Tell the student and propose the
 ## Commits and pull requests
 - Conventional Commits in English: `type(scope): subject`, footer `Step: <id>`. The first commit of a step is
   `test(...)` with the failing tests.
-- One PR per step, from the template. The PR title is a valid Conventional Commit (it becomes the squash commit).
-- Security-critical PRs (auth, migrations, policies, Edge Functions, wallet, pricing, live location, console,
-  host scripts, workflows that hold secrets) carry the `security-critical` label and need `/security-review` and a
-  Codex cross-check of every finding, recorded in the PR (S0-146). Never remove that label.
+- One PR per step, from the short template, opened last and not as a draft. The PR title is a valid Conventional
+  Commit (it becomes the squash commit). The evidence is in the step record, never pasted in the PR body.
+- Records (design 09 §2.4): `evidence/steps/<step id, lower case>/record.md` is the record of the step's own PR.
+  Another PR that carries the same `Step:` id uses `evidence/steps/<step id, lower case>/<short-slug>.md`; the
+  grouped dependency pass uses `evidence/deps/<gate, lower case>.md`. A merged step's record is never rewritten: a
+  later correction is appended as a dated line (S0-163).
+- Security-critical PRs (auth, migrations, policies, Edge Functions, wallet, pricing, live location, console, host
+  scripts, workflows that hold secrets) carry the `security-critical` label, set by a `.github/labeler.yml` path or
+  by hand, and need the second review round and `/security-review` with an independent reviewer's cross-check of
+  every finding, recorded in the step record (S0-146, S0-162, S0-163). Never remove that label.
+- Dependabot opens no PR for a routine version update. Its security updates still open theirs; in practice they
+  exist for the npm lockfiles only (GitHub raises none for a container image or for an Action pinned by SHA). A
+  security-update PR is the one exception to "nothing in the PR": nothing is pushed to the bot's branch, so its
+  review record is a PR comment. Routine updates are taken in one grouped dependency pass per milestone (before each
+  gate: G-F, G-C, G-Q, each G-X, G-FREEZE), in its own PR from `deps/<gate, lower case>`, with the 7-day release-age
+  rule; `images.lock` and the action SHA pins are updated by hand in that pass. The monthly advisory review (ADR
+  0005) stays; it also checks the container images of `infra/compose/images.lock` and the pinned Actions for
+  security releases, and takes a security fix at once in a `deps/…` PR (S0-163).
+- A planted-failure proof ("a planted X turns the check red") is a test in the step, or a local run whose output
+  is pasted in the step record. Never open a PR only to show a check going red (S0-163).
 
 ## Stop and ask when
 - the step card, the design and the code disagree;
 - a test would have to change after it was written;
-- a step will clearly exceed about 600 changed lines (propose a split);
+- a step will clearly exceed about 600 changed lines (ask whether to split; a split follows only a natural seam
+  where each part is useful and green on its own);
 - anything needs an account, a payment, a secret, an e-mail or an outside person;
 - a P0 bug appears (stop the line and fix it first, with a regression test);
 - the nightly on `main` is red (the next PR is its fix or revert).
@@ -1473,12 +1620,13 @@ Generated files start with `<!-- GENERATED by tools/docs/<script>.ts: do not edi
 | `docs/external/questions-status.md` | the 7 items of e-mail 1 and the 6 questions of e-mail 2 (`email-el-bitar-2.md`; index OQ-EB-*, e-mail 2 being OQ-EB-43 … OQ-EB-48): sent, answer, date, default applied (amended Wed 7 Oct 2026: this said "the 8 e-mail items") |
 | `docs/gates/*.md` | gate records: the checklist, evidence links, the student's decision |
 | `evidence/index.md` | every clip and artifact: step, date, commit, SHA-256, archive location |
+| `evidence/steps/<step id, lower case>/record.md` (added Tue 10 Nov 2026, S0-163) | the step record: the red and green outputs, the pass log, the review record with every finding and its proof, and the ticked Definition of Done (§2.10); made from `evidence/steps/TEMPLATE.md`. §2.4 names the record of a pull request that is not the step's own: `evidence/steps/<step id, lower case>/<short-slug>.md`, and `evidence/deps/<gate, lower case>.md` for the grouped dependency pass |
 | `docs/devices.md` | the device inventory (the borrowed phone's model, Android version, until when; emulator profiles) |
 | `docs/AI-USAGE.md` | the AI-assistance disclosure, one line per session (and 07 §12.4's prompt log for generated illustrations; amended Fri 9 Oct 2026, S0-59: the app has no illustrations, so the log covers only material outside the app, such as the deck and the demo video) |
 | `docs/dev-log/` | short daily notes |
 | `docs/handover/accounts-inventory.md` | every account and its transfer path, without secrets |
 
-Videos and other large files are not committed. They go to the evidence archive (default: a `CoUSJ-evidence/<step>/` folder in the student's USJ OneDrive, which shares easily inside USJ's tenant, Open questions OQ-4) and are listed in `evidence/index.md` with their SHA-256. CI artifacts are kept only for their retention period, so anything the jury may see is copied to the archive.
+Videos and other large files are not committed. They go to the evidence archive (default: a `CoUSJ-evidence/<step>/` folder in the student's USJ OneDrive, which shares easily inside USJ's tenant, Open questions OQ-4) and are listed in `evidence/index.md` with their SHA-256. CI artifacts are kept only for their retention period, so anything the jury may see is copied to the archive. *Amended Tue 10 Nov 2026 (S0-163):* a step's device or emulator clip is archived and listed in `evidence/index.md` in pass 4 of that step, as before. The iOS simulator video of a native-affecting step comes from the lane on the step's PR, after pass 4 is committed. It is linked in the PR comment that records the lane run, and its row (SHA-256 and archive place) is added to `evidence/index.md` in pass 4 of the next step, which names it in its step record (§3.2 H1).
 
 ---
 
@@ -1490,6 +1638,7 @@ Videos and other large files are not committed. They go to the evidence archive 
 - The order is strict: a step starts when the previous one is merged. "Depends on" names the step whose output is actually needed; it never allows skipping ahead.
 - **Default evidence** for every step, unless its card adds more: the merged PR with its pasted red and green outputs, the CI run links, and, for UI steps, the demo clip listed in `evidence/index.md` (DoD H1). Short cards (design passes, console pages, comforts) state only what differs from the defaults; their goal is their title.
 - "Security-critical" in a card's header means §3.4 applies (line-by-line session).
+- **Amended Tue 10 Nov 2026 (S0-163):** every step is still one PR and is done only once that PR is merged. The PR is opened last, once passes 1 to 4 are done locally, and not as a draft (§3.1). The default evidence is now the step record (`evidence/steps/<step id, lower case>/record.md`, §2.10) with its pasted red and green outputs, the merged PR that names it, that PR's CI run and, for UI steps, the demo clip. Where a card asks for "the PR's outputs", read the step record. Where a card asks for a planted failure or a canary with "run links" or "both linked", the proof is a test in the step, or a local run whose output is pasted in the step record; no pull request is opened only to show a check going red (§4.2). Links to runs that happen anyway (the step's own `pr-checks` run, a lane, a `deploy-staging` run) stay as links on the PR (its checks and, for a lane, a PR comment), not in the step record or the PR body. "Security-critical" in a card's header makes the step security-critical whatever paths its diff touches (§3.4): it gets the second review round and `/security-review`, and Claude sets the label by hand when it opens the PR. The cards of steps already merged are left as written.
 - Each extra (Phase 4) opens with a **design pass**: a re-check of the extra's F2 boards against the built core (every extra is already at F2 at UD-READY in B00, S0-26, 07 UI-12 and §12.6 item 4; the DR checks; a 3-person mini hallway test for X6 (X2's was dropped with its live parts, S0-58); X6 also re-checked against the payment partner's hosted flow once it is known), and closes with a **mini-gate**. Every extra except X2 ships behind its `features.*` flag (03 §1.6), OFF until its mini-gate passes (X2, the traffic provider alone since S0-58, ships behind the setting `traffic.provider`, `none` by default, and has no `features.*` flag); the core suite must stay green throughout, so the product stays submittable after every merge. One flag is core (S0-58): `features.live_location`, the privacy kill switch of the core live location, ON from B38a, the one stated exception to "Core never branches on flags" (05 §4.5).
 - Security per step: the "security is checked" part of each step is its row in 08 §23 (DoD F3).
 - **Live location in the core (added Thu 8 Oct 2026, index S0-58):** three lettered inserts after B38, B38a, B38b and B38c (like B50a), take the live work of B62, B63 and B65 into Phase 2, and B39 now depends on B38c; B45 takes the live switch, the late-arrival contests, the campus geofence, the arrival rule groups and the demo timing profile from B66; G-C (B48) takes the live gate items of B67; X2 keeps only the traffic provider (B61, B64, B66, B67), and B62, B63 and B65 stay as "moved" stubs so their ids still resolve. `BUILD-STEPS.md` carries the same cards.
@@ -1520,6 +1669,8 @@ Videos and other large files are not committed. They go to the evidence archive 
 | G-X1 … G-X7 | B60, B67, B73, B77, B80, B88, B97 | the extra's checks, the core suite still green, its flag ON in staging (G-X2: `traffic.provider` set in staging as S-TRF-1 allows; X2 has no `features.*` flag since S0-58); tags `v0.4.0` … `v0.10.0` |
 | G-FREEZE | B110 | `v1.0.0-rc.1`; only P0 fixes after it, each with a written reason |
 | G-SUBMIT | B114 | the package sent; tag `v1.0.0` |
+
+**Amended Tue 10 Nov 2026 (S0-163):** before each of G-F, G-C, G-Q, each G-X and G-FREEZE, one grouped dependency pass takes the routine version updates, in its own PR (§4.14). A gate is passed only once its grouped dependency pass has been merged. The pass's branch is `deps/<gate, lower case>` (for example `deps/g-f`), and its commits and PR carry the footer `Step: <the gate's step id>` (for example `Step: B22` for G-F; §2.4). Its record is `evidence/deps/<gate, lower case>.md` (for example `evidence/deps/g-f.md`), never the gate step's own folder. The first one, before G-F, also takes the updates of the routine Dependabot PRs open on Tue 10 Nov 2026 (#62, #63, #65; §1.2). #58, a security update, does not wait for it (§1.2).
 
 **Stop rules:**
 1. **P0 stops the line** (§3.5): the next PR fixes it.
@@ -1628,6 +1779,7 @@ Each TR step is inserted at the **next step boundary** after its trigger fires (
 - **Goal:** the generated RLS and RPC test harness exists and is proven to catch a wrong policy.
 - **Contents:** `supabase/tests/fixtures/personas.sql` (08 §7.1); the basejump helpers installed only locally and in CI; the `rls-matrix.yaml` and `rpc-matrix.yaml` skeletons; `security/rls-gen.ts`, `security/matrix-coverage.ts`, `security/config-check.ts`; the canary job; the drift test between `personas.sql` and `packages/test-fixtures/personas.json`; `tools/checks/rpc-coverage.ts`.
 - **Done when:** (1) the canary run fails and the main run passes, both linked (08 §7.5); (2) the coverage check fails on a planted uncovered table; (3) the pgTAP part of `db` stays under 6 minutes; (4) `config-check.ts` proves schema `tests` is absent from a staging-style database.
+- **Amended Tue 10 Nov 2026 (S0-163):** check (1)'s canary run and main run are local runs whose outputs are pasted in the step record (§4.3); no pull request is opened for the failing run.
 
 #### B11 · Identity, consent and settings schema
 **Phase** 1 · **Depends on** B10 · **Refs** 02 §2 (P1 rows), §6; 03 §1, §9 P1; 08 §23 P1.4, §13.4 · security-critical
@@ -2365,3 +2517,4 @@ No new tables, columns or RPCs. Names for process, files, CI and tooling:
 | Tools | `tools/doctor.ts` (01's `scripts/doctor.ts`), `tools/checks/{sql-conventions,no-skipped-tests,migrations-immutable,licences,rpc-coverage,rpc-compat,scene-coverage}.ts`, `tools/ci/{pr-title,maestro-run,ios-sim-run}.ts`, `tools/ci/versions.json`, `tools/golden/gen.ts`, `tools/docs/{erd,tables,rpc,inventory,settings,config,licences,notifications,rcm,brief-trace,screenshots,security-summary,features}.ts` (`config` replaced `env` and `features` was added on Wed 7 Oct 2026), `tools/vehicle-models/` |
 | Addendum (Wed 7 Oct 2026; ADD-SEC, ADD-DOC, ADD-TECH) | step `B50a` (a lettered insert after B50, like the `.n` sub-steps); weekly job `waf-lane`; gate `fs-coverage`; deliverables: the docs index « Guide de lecture » (`docs/README.md`), the FS (`docs/fs/`, cards `FS-01` … `FS-32`, `docs/features.yaml`), the AG (`docs/ag/`, `docs/ag/img/`), the CR (`docs/generated/config-reference.md`); DG chapters 06a, 06b, 06c, 14 (`docs/dg/waf-integration.md`), 15; runbooks RB-OSRM-REFRESH, RB-TILES-REFRESH, RB-PATCH, RB-UPGRADE-STACK, RB-UPGRADE-APP, RB-CERT, RB-CALENDAR, RB-JOBS, RB-DISK, RB-SCALE-OUT, RB-AUTH-RELINK (stub); the maintenance calendar; `synthese.fr.md`; `CoUSJ-Demarrage-rapide-v<version>.pdf`; `tools/docs/features.ts`, `tools/docs/config.ts` (replaces `tools/docs/env.ts`); `docs/design/README.md`; `security/licence-exceptions.yaml`; `evidence/waf/<date>/`; the rcm rows ADD-AUTH, ADD-TECH, ADD-SEC, ADD-SEC-IP, ADD-SEC-WAF, ADD-SEC-DP, ADD-DOC, ADD-DOC-ARCH … ADD-DOC-FEAT (01 owns the edge names, 08 the PT-WAF cases) |
 | Live location in the core (Thu 8 Oct 2026, S0-58) | steps `B38a`, `B38b`, `B38c` (lettered inserts after B38, like `B50a`); the "moved" stubs `B62`, `B63`, `B65`. Used, owned elsewhere: the Maestro flow ids `day-03`, `day-04`, `day-05` (05 §19.2; were `e2-01`, `e2-02`, `e2-03`), the text version `live_location@v2` (08 §20.8) |
+| The lean step loop (Tue 10 Nov 2026, S0-163) | the **step record** `evidence/steps/<step id, lower case>/record.md` and its template `evidence/steps/TEMPLATE.md`; the record of another PR with the same `Step:` id, `evidence/steps/<step id, lower case>/<short-slug>.md`; the **grouped dependency pass** (one PR of routine updates before each gate, on the branch `deps/<gate, lower case>`, with the footer `Step: <the gate's step id>` and the record `evidence/deps/<gate, lower case>.md`); the branch `deps/<slug>` for a security fix of a container image or a pinned Action; the short pull request template (the same file, `.github/PULL_REQUEST_TEMPLATE.md`) |

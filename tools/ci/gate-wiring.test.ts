@@ -74,6 +74,7 @@ describe('dependabot.yml', () => {
     updates: {
       'package-ecosystem': string;
       cooldown?: Record<string, number>;
+      'open-pull-requests-limit'?: number;
       'commit-message'?: { prefix?: string };
       ignore?: { 'dependency-name': string; 'update-types'?: string[] }[];
     }[];
@@ -82,6 +83,7 @@ describe('dependabot.yml', () => {
       updates: {
         'package-ecosystem': string;
         cooldown?: Record<string, number>;
+        'open-pull-requests-limit'?: number;
         'commit-message'?: { prefix?: string };
         ignore?: { 'dependency-name': string; 'update-types'?: string[] }[];
       }[];
@@ -93,6 +95,17 @@ describe('dependabot.yml', () => {
         expect(days, `${update['package-ecosystem']} ${key}`).toBeGreaterThanOrEqual(7);
       }
     }
+  });
+
+  it('opens no pull request for a routine version update, on any ecosystem (S0-163)', () => {
+    // The limit counts version updates only: Dependabot's security updates still open their PRs.
+    const updates = config().updates;
+    expect(updates.length).toBeGreaterThan(0);
+    expect(
+      updates
+        .filter((update) => update['open-pull-requests-limit'] !== 0)
+        .map((update) => update['package-ecosystem']),
+    ).toEqual([]);
   });
 
   it('writes PR titles the PR-title check accepts', () => {

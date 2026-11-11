@@ -132,3 +132,23 @@ validator; Ajv is the standard one, and it brings three small dependencies of it
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------ | ---- |
 | `ajv` (a dev dependency of `tools/`) | 8.20.0, exact (published April 2026)                                                                                   | validating the identity claims against `claims.schema.json` (B07)         | MIT (`fast-uri` BSD-3-Clause; the other two MIT) | $0   |
 | `quay.io/keycloak/keycloak` (image)  | 26.8.1, by digest in `images.lock`: the newest patch at least 7 days old (the design named 26.7.4; decisions log, B07) | the fictitious identity provider, locally and in the CI `idp` job (01 §3) | Apache-2.0 (01 §3.1)                             | $0   |
+
+## Amended Tue 10 Nov 2026 (S0-163)
+
+Dependabot no longer proposes routine version updates: every ecosystem in `.github/dependabot.yml` sets
+`open-pull-requests-limit: 0`, and a test in `tools/ci/gate-wiring.test.ts` keeps it so. This replaces
+"Dependabot (B02) proposes updates" in the Consequences and "Dependabot (B02b) proposes the Action updates"
+in the B02a amendment.
+
+- Routine updates are taken in one grouped dependency pass per milestone (before each gate: G-F, G-C, G-Q,
+  each G-X, G-FREEZE), in its own PR, with the 7-day release age. Its branch is `deps/<gate, lower case>`
+  (`deps/g-f`), its footer is `Step: <the gate's step id>` (`Step: B22` for G-F) and its record is
+  `evidence/deps/<gate, lower case>.md` (design 09 §2.4).
+- That pass updates the Action SHA pins and `infra/compose/images.lock` by hand; `tools/ci/versions.json`
+  is bumped by hand, as before.
+- Dependabot's security updates still open their pull requests and follow the step rules (S0-150). In
+  practice they exist for the npm lockfiles only: GitHub raises none for a container image and none for an
+  Action pinned by SHA. So the monthly advisory review (ADR 0005) also checks the container images of
+  `infra/compose/images.lock` and the pinned Actions for security releases, and takes one that is a security
+  fix at once, in a `deps/…` pull request.
+- A major version still needs its own ADR line here. No tool, licence or cost changes.

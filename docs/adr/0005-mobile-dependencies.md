@@ -79,3 +79,21 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
   its security updates still come, since the rules name update types only.
 - The SDK 58 upgrade removes the decode-uri-component override and patch, and may let node-forge go when
   forge 1.4.1 ships.
+
+## Amended Tue 10 Nov 2026 (S0-163)
+
+Routine version updates no longer open pull requests: every ecosystem in `.github/dependabot.yml` sets
+`open-pull-requests-limit: 0`. They are taken in one grouped dependency pass per milestone (before each
+gate: G-F, G-C, G-Q, each G-X, G-FREEZE), in its own PR, with the 7-day release age. Design 09 §2.4 names
+its branch (`deps/<gate, lower case>`) and its footer (`Step: <the gate's step id>`).
+
+- The monthly advisory review stays, and with it `node tools/expo.ts development install --fix` for Expo's
+  set. The grouped pass does not bump `expo` or a package Expo pins one by one: they still move only together.
+- The monthly advisory review gains one line: it also checks the container images of
+  `infra/compose/images.lock` and the pinned Actions for security releases, and takes one that is a security
+  fix at once, in a `deps/…` pull request, without waiting for the gate. GitHub raises no Dependabot security
+  update for a container image or for an Action pinned by SHA, so nothing else brings those fixes.
+- The ignore rules stay in `.github/dependabot.yml`, with their test. While the limit is 0 they do nothing
+  for version updates; they apply again if the limit is raised.
+- Dependabot's security updates still open their pull requests and follow the step rules (S0-150). In
+  practice they exist for the npm lockfiles only.

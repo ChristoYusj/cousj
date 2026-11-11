@@ -1,7 +1,20 @@
-# Dependabot version updates (design 09 §4.14, 08 §18.1; S0-150: Claude reviews and merges these PRs like
-# a step). Security updates are switched on in the repository settings, and no cooldown delays them.
-# The docker-compose ecosystem joined with the first compose file (B03a); a digest it bumps must be
-# copied to infra/compose/images.lock in the same PR (tools/checks/stack-parity.test.ts checks it).
+# Dependabot (design 09 §4.14, 08 §18.1). S0-163 (Tue 10 Nov 2026): routine version updates open no pull
+# request, so every entry below sets `open-pull-requests-limit: 0`. They are taken in one grouped
+# dependency pass per milestone (before each gate: G-F, G-C, G-Q, each G-X, G-FREEZE), in its own PR. That
+# pass keeps the 7-day release age and updates infra/compose/images.lock and the Action SHA pins by hand
+# (tools/checks/stack-parity.test.ts checks the lock against the compose file). The docker-compose
+# ecosystem joined with the first compose file (B03a).
+# Security updates are switched on in the repository settings. The limit does not count them and no
+# cooldown delays them, so they still open their PRs, titled with the npm entry's commit-message prefix.
+# In practice they exist for the npm lockfiles only: GitHub raises none for a container image and none
+# for an Action pinned by SHA. So the monthly advisory review (ADR 0005) also checks the container images
+# of infra/compose/images.lock and the pinned Actions for security releases, and takes one that is a
+# security fix at once, in a deps/… PR.
+# Claude reviews a security-update PR like a step (S0-150), with one difference: nothing is pushed to
+# the bot's branch, so its review record is a PR comment. It is merged by hand, like every PR, once it is
+# reviewed and green.
+# While the limit is 0 the schedules, cooldowns, groups and ignore rules do nothing for version updates.
+# They stay so that raising the limit brings the same rules back.
 version: 2
 updates:
   - package-ecosystem: 'npm' # pnpm uses the npm ecosystem; the root holds pnpm-lock.yaml for the workspace
@@ -19,7 +32,7 @@ updates:
       semver-patch-days: 7
     commit-message:
       prefix: 'build(deps)' # "build(deps): bump …", a title the PR-title check accepts
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0 # S0-163: no version-update PR; security updates are not counted
     groups:
       npm-minor-patch:
         patterns: ['*']
@@ -121,6 +134,7 @@ updates:
       default-days: 7
     commit-message:
       prefix: 'ci(deps)'
+    open-pull-requests-limit: 0 # S0-163
     groups:
       actions:
         patterns: ['*']
@@ -136,3 +150,4 @@ updates:
       default-days: 7
     commit-message:
       prefix: 'build(deps)'
+    open-pull-requests-limit: 0 # S0-163
