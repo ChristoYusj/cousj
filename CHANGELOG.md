@@ -77,6 +77,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   file (in `verify`, `verify:fast` and the `static` job), and `pnpm tokens:test` runs the contrast check
   (97 pairs, the 33 MD3 keys, the 5 elevation tones) as a tested function. `color.map.baseHighContrast`,
   deprecated since tokens v1.5, is removed; no token value changes.
+- B06: the iOS simulator lane (ADR 0003): `codemagic.yaml` (`ios-sim-lane`, Xcode 26.6 asserted),
+  `ios-sim.yml` (by hand, weekly, the `ios-lane` label) with `tools/ci/codemagic-trigger.ts`, and
+  `tools/ci/ios-sim-run.ts` (the PrivacyInfo check, iPhone 17 and the small device, the video and
+  screenshot named with the commit SHA), with the first `ios-evidence` flow.
 
 ### Changed
 

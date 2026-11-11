@@ -96,6 +96,9 @@ steps:
     status: in-progress
   B05b:
     notes: 'waits for the signed UD-READY (S0-145, S0-164)'
+  B06:
+    status: in-progress
+    notes: "started out of order in its own lane (S0-166); the first Codemagic run waits for the student's token"
   B07:
     status: done
     pr: 53

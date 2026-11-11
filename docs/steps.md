@@ -28,7 +28,7 @@ when their trigger fires.
 | B05 | UI foundations: tokens, theme and primitives | 1 | in-progress | | | split into B05a and B05b (09 §1.3) |
 | B05a | Token package | 1 | in-progress | | | |
 | B05b | Theme, primitives and gallery | 1 | planned | | | waits for the signed UD-READY (S0-145, S0-164) |
-| B06 | iOS simulator build lane | 1 | planned | | | |
+| B06 | iOS simulator build lane | 1 | in-progress | | | started out of order in its own lane (S0-166); the first Codemagic run waits for the student's token |
 | B07 | Keycloak realm `usj-dev` | 1 | done | #53 | | |
 | B08 | Sign-in on Android | 1 | planned | | | |
 | B09 | Auth hooks, identity links and roles | 1 | planned | | | |
