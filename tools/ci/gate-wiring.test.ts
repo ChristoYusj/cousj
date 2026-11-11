@@ -1,6 +1,6 @@
 // The merge gate's own wiring (B02a review): ci-ok cannot pass by being skipped, it needs every other
 // job, and a change to any file of the gate is labelled security-critical.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -331,5 +331,185 @@ describe('the B05a token gates (design 07 §3.1; 09 §5.2)', () => {
 
   it.each(['verify', 'verify:fast'])('runs pnpm tokens:check in pnpm %s', (script) => {
     expect(scripts[script]?.split(' && ')).toContain('pnpm tokens:check');
+  });
+});
+
+describe('every workflow keeps the hardening of 08 §18.2 and 09 §5.1 (B06)', () => {
+  const dir = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
+  const files = readdirSync(dir).filter((file) => /\.ya?ml$/.test(file));
+
+  it('reads the B06 lane among them', () => {
+    expect(files).toContain('ios-sim.yml');
+  });
+
+  it.each(files)('%s: contents read at the top, pinned actions, no stored credentials', (file) => {
+    const text = repoFile(`.github/workflows/${file}`);
+    const workflow = parse(text) as {
+      on?: Record<string, unknown>;
+      permissions?: Record<string, string>;
+      jobs: Record<string, { steps?: { uses?: string; with?: Record<string, unknown> }[] }>;
+    };
+    expect(workflow.permissions).toEqual({ contents: 'read' });
+    expect(Object.keys(workflow.on ?? {})).not.toContain('pull_request_target');
+    for (const line of text.split(/\r?\n/)) {
+      const uses = /^\s*(?:-\s+)?uses:\s*(\S+)(.*)$/.exec(line);
+      if (!uses || /^(?:\$|\.)\//.test(uses[1] ?? '')) continue;
+      expect(uses[1], line).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/);
+      expect(uses[2], line).toMatch(/^\s+# v\d/);
+    }
+    for (const job of Object.values(workflow.jobs)) {
+      for (const step of job.steps ?? []) {
+        if (step.uses?.startsWith('actions/checkout@')) {
+          expect(step.with?.['persist-credentials']).toBe(false);
+        }
+      }
+    }
+  });
+});
+
+describe('the B06 iOS simulator lane (design 09 §5.1, §5.5; ADR 0003)', () => {
+  interface Step {
+    uses?: string;
+    run?: string;
+    env?: Record<string, string>;
+    with?: Record<string, unknown>;
+  }
+  interface Job {
+    if?: string;
+    environment?: string;
+    permissions?: Record<string, string>;
+    steps?: Step[];
+    uses?: string;
+    with?: Record<string, string>;
+    secrets?: Record<string, string>;
+  }
+  interface Lane {
+    on: Record<string, { inputs?: Record<string, { default?: string }>; types?: string[] } | null>;
+    jobs: Record<string, Job>;
+  }
+  const lane = (): Lane => parse(repoFile('.github/workflows/ios-sim.yml')) as Lane;
+
+  it('starts by hand (branch, suite), from another workflow, and on the ios-lane label', () => {
+    const { on, jobs } = lane();
+    expect(Object.keys(on).sort()).toEqual(['pull_request', 'workflow_call', 'workflow_dispatch']);
+    for (const event of ['workflow_dispatch', 'workflow_call']) {
+      expect(Object.keys(on[event]?.inputs ?? {}).sort()).toEqual(['branch', 'suite']);
+      expect(on[event]?.inputs?.['suite']?.default).toBe('ios-evidence');
+    }
+    expect(on['pull_request']?.types).toEqual(['labeled', 'synchronize', 'reopened']);
+    expect(jobs['trigger']?.if).toContain("github.event.label.name == 'ios-lane'");
+    expect(jobs['trigger']?.if).toContain(
+      "contains(github.event.pull_request.labels.*.name, 'ios-lane')",
+    );
+  });
+
+  it('has one job, trigger, with read-only contents, in the ios-lane environment (08 P1.8)', () => {
+    const { jobs } = lane();
+    expect(Object.keys(jobs)).toEqual(['trigger']);
+    expect(jobs['trigger']?.permissions).toEqual({ contents: 'read' });
+    expect(jobs['trigger']?.environment).toBe('ios-lane');
+  });
+
+  it('calls the Codemagic API through the tested script, the token only in its env', () => {
+    const steps = lane().jobs['trigger']?.steps ?? [];
+    const call = steps.filter((step) => step.run?.includes('node tools/ci/codemagic-trigger.ts'));
+    expect(call).toHaveLength(1);
+    expect(call[0]?.env?.['CODEMAGIC_API_TOKEN']).toBe('${{ secrets.CODEMAGIC_API_TOKEN }}');
+    expect(call[0]?.env?.['CODEMAGIC_APP_ID']).toBe('${{ vars.CODEMAGIC_APP_ID }}');
+    for (const step of steps) {
+      // No expression inside a script (template injection), and nothing that echoes or traces a value.
+      expect(step.run ?? '').not.toContain('${{');
+      expect(step.run ?? '').not.toMatch(/echo|printenv|set -x|\benv\b/);
+    }
+    const secretSteps = steps.filter((step) =>
+      Object.values(step.env ?? {}).some((value) => value.includes('secrets.')),
+    );
+    expect(secretSteps).toEqual(call);
+  });
+
+  it('is called by the weekly run for main with the ios-evidence suite (09 §5.4)', () => {
+    const weekly = parse(repoFile('.github/workflows/weekly.yml')) as { jobs: Record<string, Job> };
+    const job = weekly.jobs['ios-sim'];
+    expect(job?.uses).toBe('./.github/workflows/ios-sim.yml');
+    expect(job?.with).toEqual({ branch: 'main', suite: 'ios-evidence' });
+    expect(job?.permissions).toEqual({ contents: 'read' });
+    expect(job?.secrets).toEqual({ CODEMAGIC_API_TOKEN: '${{ secrets.CODEMAGIC_API_TOKEN }}' });
+  });
+
+  it('labels codemagic.yaml security-critical: it runs CI code on a Codemagic machine', () => {
+    const labeler = parse(repoFile('.github/labeler.yml')) as Record<
+      string,
+      { 'changed-files': { 'any-glob-to-any-file': string[] }[] }[]
+    >;
+    const globs = (labeler['security-critical'] ?? []).flatMap((rule) =>
+      rule['changed-files'].flatMap((entry) => entry['any-glob-to-any-file']),
+    );
+    expect(globs.some((glob) => matchesGlob('codemagic.yaml', glob))).toBe(true);
+  });
+});
+
+describe('codemagic.yaml, the workflow ios-sim-lane (design 09 §5.5; ADR 0003)', () => {
+  interface Codemagic {
+    workflows: Record<
+      string,
+      {
+        instance_type?: string;
+        max_build_duration?: number;
+        environment?: { xcode?: unknown; node?: unknown; vars?: Record<string, string> };
+        triggering?: { events?: unknown[] };
+        scripts?: { name: string; script: string }[];
+        artifacts?: string[];
+      }
+    >;
+  }
+  const codemagic = (): Codemagic => parse(repoFile('codemagic.yaml')) as Codemagic;
+  const workflow = () => codemagic().workflows['ios-sim-lane'];
+
+  it('is the one workflow, on the M2 Mac mini, within 60 minutes, never started by a push', () => {
+    expect(Object.keys(codemagic().workflows)).toEqual(['ios-sim-lane']);
+    expect(workflow()?.instance_type).toBe('mac_mini_m2');
+    expect(workflow()?.max_build_duration).toBeLessThanOrEqual(60);
+    expect(workflow()?.triggering?.events).toEqual([]);
+    expect(workflow()?.environment?.vars).toMatchObject({ APP_ENV: 'e2e', SUITE: 'ios-evidence' });
+  });
+
+  it('selects Xcode 26.6 and asserts it before anything else (BUILD-STEPS B06)', () => {
+    expect(String(workflow()?.environment?.xcode)).toBe('26.6');
+    expect(String(workflow()?.environment?.node)).toBe('24');
+    expect(workflow()?.scripts?.[0]?.script.trim()).toBe(
+      'node tools/ci/ios-sim-run.ts --check-xcode 26.6',
+    );
+  });
+
+  it('prebuilds the e2e profile, builds for the simulator unsigned, then boots, tests and records', () => {
+    const scripts = (workflow()?.scripts ?? []).map((script) => script.script);
+    const prebuild = scripts.findIndex((script) =>
+      script.includes('node tools/expo.ts e2e prebuild -p ios --clean'),
+    );
+    const build = scripts.findIndex((script) => script.includes('-sdk iphonesimulator'));
+    const run = scripts.findIndex((script) =>
+      script.includes('node tools/ci/ios-sim-run.ts --app'),
+    );
+    expect(prebuild).toBeGreaterThan(0);
+    expect(build).toBeGreaterThan(prebuild);
+    expect(run).toBeGreaterThan(build);
+    expect(scripts[build]).toContain('CODE_SIGNING_ALLOWED=NO');
+    expect(scripts[run]).toContain('--suite "$SUITE"');
+    expect(scripts[run]).toContain('--record');
+    expect(scripts[run]).toContain('--devices "iPhone 17,small"');
+  });
+
+  it('keeps the videos, the screenshots, the summary, the JUnit reports and the .app', () => {
+    expect(workflow()?.artifacts).toEqual([
+      'out/ios/*.mp4',
+      'out/ios/*.png',
+      'out/ios/*.json',
+      'out/junit-*.xml',
+      'apps/mobile/ios/build/Build/Products/Release-iphonesimulator/*.app',
+    ]);
+  });
+
+  it('leaves UIKit scene support off (ADR 0003)', () => {
+    expect(repoFile('apps/mobile/app.config.ts')).not.toContain('enableSceneSupport');
   });
 });
