@@ -1,0 +1,143 @@
+// The sign-in calls (05 §6.1 steps 3 and 5; 08 §5.2, §5.4, §5.7) on a real supabase-js client whose network
+// is faked: the authorise URL asks for `openid profile email` only, with an S256 PKCE challenge; the code
+// exchange returns a session without the IdP's provider tokens, which are in no storage, no memory and no
+// log line afterwards (T-AUTH-UNIT-02).
+import { LargeSecureStore } from '../../../lib/large-secure-store';
+import { createSupabase } from '../../../lib/supabase';
+import { secureStoreFakes } from '../../../test/secure-store-fakes';
+import { SIGN_IN_SCOPES, authorizeUrl, exchangeCode } from '../sign-in';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
+const URL_BASE = 'http://api.127.0.0.1.sslip.io:54321';
+const REDIRECT = 'cousj-dev://auth/callback';
+const PROVIDER_TOKEN = 'fictitious-provider-token-0d00';
+const PROVIDER_REFRESH = 'fictitious-provider-refresh-0d00';
+
+const b64url = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64url');
+const now = Math.floor(Date.now() / 1000);
+const accessToken = [
+  b64url({ alg: 'ES256', typ: 'JWT' }),
+  b64url({
+    sub: '5b000000-0000-4000-8000-000000000001',
+    role: 'authenticated',
+    iat: now,
+    exp: now + 3600,
+  }),
+  'signature',
+].join('.');
+
+/** GoTrue's answer to grant_type=pkce, with the provider tokens Supabase hands back to the client. */
+const tokenResponse = {
+  access_token: accessToken,
+  token_type: 'bearer',
+  expires_in: 3600,
+  expires_at: now + 3600,
+  refresh_token: 'fictitious-refresh',
+  user: {
+    id: '5b000000-0000-4000-8000-000000000001',
+    aud: 'authenticated',
+    app_metadata: { provider: 'keycloak' },
+  },
+  provider_token: PROVIDER_TOKEN,
+  provider_refresh_token: PROVIDER_REFRESH,
+};
+
+function client(answer: { status: number; body: object } = { status: 200, body: tokenResponse }) {
+  const fakes = secureStoreFakes();
+  const storage = new LargeSecureStore(fakes);
+  const requests: { url: string; body: string }[] = [];
+  const fetch = jest.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    requests.push({ url: String(input), body: typeof init?.body === 'string' ? init.body : '' });
+    return Promise.resolve(
+      new Response(JSON.stringify(answer.body), {
+        status: answer.status,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+  });
+  const supabase = createSupabase(
+    { supabaseUrl: URL_BASE, supabasePublishableKey: 'sb_publishable_0000000000000000' },
+    { storage, fetch: fetch as unknown as typeof globalThis.fetch },
+  );
+  return { supabase, fakes, storage, requests };
+}
+
+describe('SIGN_IN_SCOPES (08 §5.2)', () => {
+  it('is openid profile email, with no offline_access', () => {
+    expect(SIGN_IN_SCOPES).toBe('openid profile email');
+    expect(SIGN_IN_SCOPES.split(' ')).not.toContain('offline_access');
+  });
+});
+
+describe('authorizeUrl (05 §6.1 step 3)', () => {
+  it("opens GoTrue's authorise endpoint for the provider, with the app's scopes and an S256 challenge", async () => {
+    const { supabase, fakes } = client();
+    const url = new URL(await authorizeUrl(supabase.auth, 'keycloak', REDIRECT));
+    expect(`${url.origin}${url.pathname}`).toBe(`${URL_BASE}/auth/v1/authorize`);
+    expect(url.searchParams.get('provider')).toBe('keycloak');
+    expect(url.searchParams.get('redirect_to')).toBe(REDIRECT);
+    expect(url.searchParams.get('scopes')).toBe('openid profile email');
+    expect(url.searchParams.get('code_challenge_method')).toBe('s256');
+    expect(url.searchParams.get('code_challenge')).toMatch(/^[\w-]{43}$/);
+    expect(url.toString()).not.toContain('offline_access');
+    // The PKCE verifier is kept in LargeSecureStore, encrypted, for the exchange (M03's accept line).
+    expect(fakes.blobs.map.size).toBeGreaterThan(0);
+  });
+});
+
+describe('exchangeCode (05 §6.1 step 5)', () => {
+  it('T-AUTH-UNIT-02: drops the provider tokens from memory, storage and every log line', async () => {
+    const lines: string[] = [];
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+      jest.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+        lines.push(
+          args.map((arg) => (typeof arg === 'string' ? arg : JSON.stringify(arg))).join(' '),
+        );
+      }),
+    );
+    const { supabase, fakes, storage, requests } = client();
+    await authorizeUrl(supabase.auth, 'keycloak', REDIRECT);
+
+    const session = await exchangeCode(supabase.auth, 'fictitious-auth-code');
+
+    expect(requests.at(-1)?.url).toBe(`${URL_BASE}/auth/v1/token?grant_type=pkce`);
+    expect(JSON.parse(requests.at(-1)?.body ?? '{}')).toHaveProperty(
+      'auth_code',
+      'fictitious-auth-code',
+    );
+    expect(session.access_token).toBe(accessToken);
+    expect(session).not.toHaveProperty('provider_token');
+    expect(session).not.toHaveProperty('provider_refresh_token');
+
+    const { data } = await supabase.auth.getSession();
+    expect(data.session?.refresh_token).toBe('fictitious-refresh');
+    expect(data.session).not.toHaveProperty('provider_token');
+    expect(data.session).not.toHaveProperty('provider_refresh_token');
+
+    const stored: string[] = [];
+    for (const key of fakes.blobs.map.keys()) stored.push((await storage.getItem(key)) ?? '');
+    const everything = [
+      ...stored,
+      ...fakes.blobs.map.values(),
+      ...fakes.keys.map.values(),
+      ...lines,
+    ].join('\n');
+    expect(everything).toContain('fictitious-refresh');
+    expect(everything).not.toContain(PROVIDER_TOKEN);
+    expect(everything).not.toContain(PROVIDER_REFRESH);
+    for (const spy of spies) spy.mockRestore();
+  });
+
+  it('throws on a refused exchange and keeps no session', async () => {
+    const { supabase } = client({
+      status: 400,
+      body: { code: 400, error_code: 'bad_code_verifier', msg: 'code challenge does not match' },
+    });
+    await authorizeUrl(supabase.auth, 'keycloak', REDIRECT);
+    await expect(exchangeCode(supabase.auth, 'fictitious-auth-code')).rejects.toThrow();
+    expect((await supabase.auth.getSession()).data.session).toBeNull();
+  });
+});
