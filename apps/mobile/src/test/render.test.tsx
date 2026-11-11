@@ -1,6 +1,7 @@
 import { Text } from 'react-native';
 import { render } from '@testing-library/react-native';
-import { visibleTexts } from './render';
+import { cousjTheme, useAppTheme } from '../theme/theme';
+import { renderWithI18n, visibleTexts } from './render';
 
 const OUTER = 'Outer words';
 const INNER = 'Inner words';
@@ -14,5 +15,19 @@ describe('visibleTexts: every string on screen (review round 1)', () => {
       </Text>,
     );
     expect(visibleTexts()).toEqual([OUTER, INNER]);
+  });
+});
+
+describe('renderWithI18n: the providers of the root layout (B05b)', () => {
+  it('provides cousjTheme, as the root layout does (07 §11.1)', async () => {
+    const seen: { theme?: ReturnType<typeof useAppTheme> } = {};
+    function Probe() {
+      seen.theme = useAppTheme();
+      return null;
+    }
+    await renderWithI18n(<Probe />);
+    expect(seen.theme?.colors).toEqual(cousjTheme.colors);
+    expect(seen.theme?.fonts).toEqual(cousjTheme.fonts);
+    expect(seen.theme?.radius).toBe(cousjTheme.radius);
   });
 });
