@@ -49,8 +49,8 @@ split:
 
 steps:
   B00:
-    status: in-progress
-    notes: 'technical design, the 13 UI sections and the handover (S0-160) done; UD-READY waits for the hallway test (S0-161); signed before B05b (S0-145 as S0-164 reads it: B05a, the token package, starts before it; decided by Claude, to be confirmed by the student)'
+    status: done
+    notes: 'technical design, the 13 UI sections and the handover (S0-160) done; UD-READY signed by the student on Wed 11 Nov 2026 (decisions log), before B05b (S0-145 as S0-164 reads it: B05a, the token package, started before it; decided by Claude, to be confirmed by the student)'
   B01:
     status: done
   B01a:
@@ -100,7 +100,8 @@ steps:
   B05a:
     status: in-progress
   B05b:
-    notes: 'waits for the signed UD-READY (S0-145, S0-164)'
+    status: in-progress
+    notes: 'UD-READY signed Wed 11 Nov 2026; five PRs (#73): 1 the theme, text roles, icons and lint rails'
   B07:
     status: done
     pr: 53

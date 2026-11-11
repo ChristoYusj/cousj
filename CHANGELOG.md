@@ -83,6 +83,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   (product name, environment badge, sidebar, content), the zod-checked `VITE_*` values, the style-nonce
   pipeline and the dist assertions in `pnpm console:build` (in `verify` and the `unit` job), and the
   console lint rules (06 R-2, R-5, R-6); dependencies in ADR 0009.
+- B05b, the theme and the text roles (part 1 of 5): the Paper theme `cousjTheme` from the tokens (no
+  letter spacing on iOS) and `AppThemeProvider` at the root layout (Paper's animations off under reduced
+  motion, Expo Router's navigation theme from it); `AppText` with the 13 text roles, `AppIcon` on the
+  semantic icon map `packages/design-tokens/icons.ts`, and `IconTile`; lint rails that keep
+  react-native-paper, the icon set and colour literals inside `src/ui` and `src/theme`; a 60 % line floor
+  for them. React Native Paper 5.15.3 (pinned exactly) and `@expo/vector-icons` 15.1.1 (ADR 0008).
 
 ### Changed
 

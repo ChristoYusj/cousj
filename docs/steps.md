@@ -8,7 +8,7 @@ when their trigger fires.
 
 | ID | Title | Phase | Status | PR | Gate | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| B00 | Design complete (Step 0) | 0 | in-progress | | UD-READY | technical design, the 13 UI sections and the handover (S0-160) done; UD-READY waits for the hallway test (S0-161); signed before B05b (S0-145 as S0-164 reads it: B05a, the token package, starts before it; decided by Claude, to be confirmed by the student) |
+| B00 | Design complete (Step 0) | 0 | done | | UD-READY | technical design, the 13 UI sections and the handover (S0-160) done; UD-READY signed by the student on Wed 11 Nov 2026 (decisions log), before B05b (S0-145 as S0-164 reads it: B05a, the token package, started before it; decided by Claude, to be confirmed by the student) |
 | B01 | Repository bootstrap | 1 | done | | | split into B01a and B01b (09 §1.3) |
 | B01a | Repository bootstrap: the rails | 1 | done | #2 | | |
 | B01b | Repository bootstrap: the docs | 1 | done | #4 | | |
@@ -27,7 +27,7 @@ when their trigger fires.
 | B04d | Devices | 1 | done | #59 | | |
 | B05 | UI foundations: tokens, theme and primitives | 1 | in-progress | | | split into B05a and B05b (09 §1.3) |
 | B05a | Token package | 1 | in-progress | | | |
-| B05b | Theme, primitives and gallery | 1 | planned | | | waits for the signed UD-READY (S0-145, S0-164) |
+| B05b | Theme, primitives and gallery | 1 | in-progress | | | UD-READY signed Wed 11 Nov 2026; five PRs (#73): 1 the theme, text roles, icons and lint rails |
 | B06 | iOS simulator build lane | 1 | planned | | | |
 | B07 | Keycloak realm `usj-dev` | 1 | done | #53 | | |
 | B08 | Sign-in on Android | 1 | in-progress | | | split into B08a and B08b (09 §1.3) |
