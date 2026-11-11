@@ -5,7 +5,7 @@ import Constants from 'expo-constants';
 import { CryptoDigestAlgorithm, digest, getRandomValues } from 'expo-crypto';
 import { AppState } from 'react-native';
 import { getEnv, type AppEnv, type Env } from './env';
-import { LargeSecureStore } from './large-secure-store';
+import { LargeSecureStore, dropProviderTokens } from './large-secure-store';
 
 /** The auth options of 05 §7.1 (T-AUTH-UNIT-01). */
 export function authOptions(storage: SupportedStorage) {
@@ -55,13 +55,34 @@ export function bindAutoRefresh(
   });
 }
 
+/**
+ * The network supabase-js gets: GoTrue's token answers (the PKCE exchange and every refresh) lose
+ * `provider_token` and `provider_refresh_token` before supabase-js reads them, so no onAuthStateChange
+ * subscriber, store or log line ever holds them (08 §5.7). Every other answer passes as the server sent it.
+ */
+export function withoutProviderTokens(base: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const response = await base(input, init);
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (!response.ok || !new URL(url).pathname.endsWith('/auth/v1/token')) return response;
+    const headers = new Headers(response.headers);
+    headers.delete('content-length');
+    return new Response(dropProviderTokens(await response.text()), {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  };
+}
+
 export function createSupabase(
   env: Pick<Env, 'supabaseUrl' | 'supabasePublishableKey'>,
   options: { storage?: SupportedStorage; fetch?: typeof fetch } = {},
 ) {
+  const base = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   return createClient(env.supabaseUrl, env.supabasePublishableKey, {
     auth: authOptions(options.storage ?? new LargeSecureStore()),
-    ...(options.fetch === undefined ? {} : { global: { fetch: options.fetch } }),
+    global: { fetch: withoutProviderTokens(base) },
   });
 }
 
