@@ -326,3 +326,24 @@ N/A: no screen; the development build cannot sign in before B08b.
 - supabase-js falls back to `plain` PKCE without Web Crypto; `installWebCrypto()` and its wiring in `getSupabase()` are proved by unit tests, the wiring on a Jest runtime with `globalThis.crypto` removed (R1-F1): B08b's phone run is the first proof on Hermes itself.
 - Round 2's live probes left local-only rows in the local database: users for the five personas signed in (four edge ones), one with a password and `user_metadata` set by R2-4's probe. `pnpm db:reset` clears them; it was not in this session's allowed commands.
 - The step is about 1,600 changed lines outside the lockfile (code and config about 450, tests about 1,050, the rest docs), over 09 §1.3's ~600-line guide even after the split.
+
+## After the pull request was opened (Thu 12 Nov 2026)
+
+CI's Semgrep gate refused the scan of 0f11e3c: `scan error: Syntax error at line apps/mobile/src/lib/supabase.test.ts:95`.
+Semgrep's TypeScript parser cannot read `typeof import('...')` as a type argument, and a scan error blocks (08 §18.1).
+Fix 8dfcb39: the six type-import expressions became four `import type * as …` lines; no assertion changed
+(`Tests: 9 passed, 9 total` for the file). `node tools/ci/semgrep.ts` on 8dfcb39: `semgrep: OK (5 findings, none
+blocking)`. `pnpm verify` on 8dfcb39, the new verified commit:
+
+```text
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (826 packages, 501 shipped in the app or the console)
+packages/i18n test:       Tests  5 passed (5)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/mobile test: Tests:       71 passed, 71 total
+tools test:       Tests  537 passed (537)
+Files=4, Tests=133 ... Result: PASS
+db:advisors: OK (splinter fccca4b, 8 lints, none blocking)
+      Tests  60 passed (60)
+verify-exit=0
+```
