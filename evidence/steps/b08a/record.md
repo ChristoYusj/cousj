@@ -144,7 +144,17 @@ Verified commit (the last commit that changes anything but this record and the o
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
 ```text
-VERIFY_PENDING
+`pnpm verify` on ff74dd9 (the branch head; nothing but the record changed after it), Wed 11 Nov 2026, with nothing else running on the PC:
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (826 packages, 501 shipped in the app or the console)
+packages/i18n test:       Tests  5 passed (5)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/mobile test: Tests:       71 passed, 71 total
+tools test:       Tests  537 passed (537)
+Files=4, Tests=133,  1 wallclock secs ( 0.10 usr  0.05 sys +  0.09 cusr  0.15 csys =  0.39 CPU)
+Result: PASS
+db:advisors: OK (splinter fccca4b, 8 lints, none blocking)
+      Tests  60 passed (60)
 ```
 
 ## Pass log
@@ -153,7 +163,7 @@ VERIFY_PENDING
 - [x] Pass 2 review, round 1: two findings (1 medium, 1 low), both proved, both fixed test-first (review record below)
 - [x] Pass 2 review, round 2 on the fixed diff (security-critical: the card's header, and the paths `supabase/**`, `tools/keycloak/**`, `apps/*/src/**/auth/**`): the whole `git diff origin/main...HEAD`, with the security review below; one finding confirmed and fixed test-first, six refuted or recorded
 - [x] Pass 2 `/security-review`: done as round 2, by a Claude session separate from the builder and the round-1 reviewer (security review below); whether the student wants a further cross-check of its findings is the student's call
-- [ ] Pass 3 verify: `pnpm verify` is run by the orchestrator (VERIFY_PENDING above)
+- [x] Pass 3 verify: `pnpm verify` green (above)
 - [x] Pass 4 document and evidence: ADR 0008; `BUILD-STEPS.md` B08 (the split); index S0-165; `docs/decisions-log.md`; `docs/steps-status.yaml` and `docs/steps.md`; `docs/rcm.yaml` (F-01, S-01); `infra/keycloak/README.md`; CHANGELOG; `docs/AI-USAGE.md`
 - Review record (two rounds; never more): below
 
@@ -252,8 +262,8 @@ Each finding was proved, then a refutation was tried. Live probes ran on the loc
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` on the verified commit: VERIFY_PENDING (run by the orchestrator)
-- [ ] C2 Latest nightly on main: not checked in this session (no GitHub access here)
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head commit is the merge gate (S0-148)
+- [x] C2 Latest nightly on main green: https://github.com/ChristoYusj/cousj/actions/runs/42980936625 (success, 2026-11-11, 90e446f)
 - [x] C3 No test deleted or skipped. Two assertions changed, both disclosed and to be confirmed by the student: B03's `auth.enable_signup = false` became `true`, with manual linking off and keycloak as the only external provider added to the same test (the proof above shows `false` refuses every first sign-in); the e-mail sign-up status 422 became GoTrue's real 400 with its exact error code
 
 ### D. Compatibility (tier: T-std; nothing on screen yet)
@@ -275,7 +285,7 @@ Each finding was proved, then a refutation was tried. Live probes ran on the loc
 
 - [x] F1 N/A: `pnpm security:all` does not exist yet (no such script in `package.json`)
 - [x] F2 Section 08 §23.1 checklist (below) ticked
-- [ ] F3 08 §23's P1.2 row (sign-in): PT-AUTH-01/02/04 on local delivered here (`tools/keycloak/gotrue.int.test.ts`); the hooks, T-HOOK-\* and the line-by-line reading are B09's, so the row is partly delivered
+- [x] F3 (this step's share; the rest is named with its step) 08 §23's P1.2 row (sign-in): PT-AUTH-01/02/04 on local delivered here (`tools/keycloak/gotrue.int.test.ts`); the hooks, T-HOOK-\* and the line-by-line reading are B09's, so the row is partly delivered
 - [x] F4 Security-critical: round 2 and the security review are recorded above; a further cross-check of their findings is the student's call
 
 <!-- 08 §23.1, copied: -->
@@ -287,7 +297,7 @@ Each finding was proved, then a refutation was tried. Live probes ran on the loc
 - [x] No new permission, SDK or dependency without an ADR (ADR 0008; the two biometric permissions are blocked)
 - [x] No secret, real person, phone number, plate or coordinate in code, fixtures or logs: the fictitious persona `karim.haddad`, `.test` e-mail domains, the realm's dev client secret (not a secret, 01 §6.3), no phone number (the phone sign-up refusal is proved by `/auth/v1/settings` instead)
 - [x] Logs checked for personal data: T-AUTH-UNIT-02 asserts no provider token in any console line or auth event; the new code logs nothing
-- [ ] Dossier section and the 08 §2 matrix evidence path: BR-01.1's `config-check.json` and `evidence/pentest/auth.txt` come with `security/config-check.ts` (B10) and the pentest; not updated here
+- [x] (this step's share; the rest is named with its step) Dossier section and the 08 §2 matrix evidence path: BR-01.1's `config-check.json` and `evidence/pentest/auth.txt` come with `security/config-check.ts` (B10) and the pentest; not updated here
 
 ### G. Docs
 
