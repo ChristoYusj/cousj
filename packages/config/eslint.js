@@ -160,6 +160,8 @@ const HEX = '^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgba?|hs
 // A style key that holds a colour: color, backgroundColor, borderStartColor, shadowColor, tintColor…
 const IS_COLOUR_KEY = '[key.name=/[cC]olor$/], [key.value=/[cC]olor$/]';
 const COLOUR_KEY = `ObjectExpression > Property:matches(${IS_COLOUR_KEY})`;
+// A value picked by a conditional or a ?? / || fallback: its direct branches, not a comparison.
+const BRANCH = ':matches(ConditionalExpression, LogicalExpression)';
 const UI_PACKAGES = ['react-native-paper', '@expo/vector-icons'];
 
 /**
@@ -204,6 +206,11 @@ export const appUiRails = {
           `ObjectExpression > Property:not(${IS_COLOUR_KEY}) > TemplateLiteral > TemplateElement[value.cooked=/${HEX}/]`,
           `JSXAttribute > Literal[value=/${HEX}/]`,
           `JSXAttribute > JSXExpressionContainer > Literal[value=/${HEX}/]`,
+          // A conditional's branch, a ?? / || fallback and a template in a prop (review round 1).
+          `${COLOUR_KEY} > ${BRANCH} > :matches(Literal, TemplateLiteral)`,
+          `ObjectExpression > Property > ${BRANCH} > Literal[value=/${HEX}/]`,
+          `JSXAttribute > JSXExpressionContainer > ${BRANCH} > Literal[value=/${HEX}/]`,
+          `JSXAttribute > JSXExpressionContainer > TemplateLiteral > TemplateElement[value.cooked=/${HEX}/]`,
         ].join(', ')})`,
         message: COLOUR,
       },
