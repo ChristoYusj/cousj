@@ -317,6 +317,18 @@ describe('the B03a db job, its static checks and the local stack', () => {
     );
   });
 
+  // B08a review round 2: with the global switch on, a Web3 wallet, a third-party JWT issuer, a passkey or
+  // Supabase's own OAuth server would each be a way in that is not the identity provider.
+  it('keeps every other sign-in method off: Web3, third-party JWTs, passkeys, the OAuth server (B08a)', () => {
+    const methods = /^auth\.(external|web3|third_party)\.|^auth\.(passkey|oauth_server)$/;
+    const sections = [...configSections()];
+    expect(sections.some(([name]) => name === 'auth.web3.solana')).toBe(true);
+    const enabled = sections
+      .filter(([name, values]) => methods.test(name) && values.get('enabled') === 'true')
+      .map(([name]) => name);
+    expect(enabled).toEqual(['auth.external.keycloak']);
+  });
+
   it("allows the development build's redirect, exactly (08 §5.3; 05 §6.1 step 2)", () => {
     const urls = configSections().get('auth')?.get('additional_redirect_urls') ?? '';
     expect(urls).toContain('"cousj-dev://auth/callback"');
