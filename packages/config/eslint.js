@@ -174,10 +174,13 @@ const LOGICAL_CLASS =
 // The web's visible or spoken props (an image's alt text too).
 const CONSOLE_PROPS =
   '^(?:aria-label|aria-description|placeholder|title|label|alt|children|defaults)$';
-// A physical Tailwind class, with or without variants (`lg:ml-2`, `[&>*]:ml-2`) and a negative sign; the
-// scroll-margin and scroll-padding ones too (review round 1).
+// A physical Tailwind class, with or without variants (`lg:ml-2`, `[&>*]:ml-2`), the important modifier
+// (`!ml-2`, review round 2) and a negative sign; the scroll-margin and scroll-padding ones too (round 1).
 const PHYSICAL_CLASS =
-  '(?:^|\\s)(?:[^\\s:]+:)*-?(?:scroll-[mp][lr]|m[lr]|p[lr]|left|right|border-[lr]|rounded-(?:[lr]|[tb][lr])|text-(?:left|right)|float-(?:left|right))(?:-|\\s|$)';
+  '(?:^|\\s)(?:[^\\s:]+:)*!?-?(?:scroll-[mp][lr]|m[lr]|p[lr]|left|right|border-[lr]|rounded-(?:[lr]|[tb][lr])|text-(?:left|right)|float-(?:left|right))(?:-|\\s|$)';
+// A member of `document` reached through another object: `window.document`, `window['document']`.
+const VIA_DOCUMENT =
+  "[object.type='MemberExpression']:matches([object.property.name='document'], [object.property.value='document'])";
 
 /**
  * The console's rules (09 §2.6 (1) to (3), (5) and (6); 06 R-2, R-5, R-6): those of the app, no write on
@@ -213,17 +216,27 @@ export const consoleRules = {
       { property: 'insertAdjacentHTML', message: HTML },
       { object: 'document', property: 'write', message: HTML },
       { object: 'document', property: 'writeln', message: HTML },
+      // And the sinks and parsers left after round 1 (review round 2).
+      { property: 'srcdoc', message: HTML },
+      { property: 'setHTMLUnsafe', message: HTML },
+      { property: 'createContextualFragment', message: HTML },
+      { property: 'parseFromString', message: HTML },
+      { property: 'parseHTMLUnsafe', message: HTML },
     ],
     'no-restricted-syntax': [
       'error',
       ...sharedSyntax(CONSOLE_PROPS),
       { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: HTML },
       { selector: 'JSXAttribute[name.name=/^srcdoc$/i]', message: HTML },
-      // document.cookie through window, globalThis or self (review round 1).
+      // document.cookie and document.write through window, globalThis or self, the names written plain or
+      // computed (review rounds 1 and 2).
       {
-        selector:
-          "MemberExpression[property.name='cookie'][object.type='MemberExpression'][object.property.name='document']",
+        selector: `MemberExpression:matches([property.name='cookie'], [property.value='cookie'])${VIA_DOCUMENT}`,
         message: STORAGE,
+      },
+      {
+        selector: `MemberExpression:matches([property.name=/^(?:write|writeln)$/], [property.value=/^(?:write|writeln)$/])${VIA_DOCUMENT}`,
+        message: HTML,
       },
       {
         selector:
