@@ -1,0 +1,13 @@
+{
+  "//": "Design 09 §2.5: the base with the DOM and JSX (06 §3.1); the .mjs build scripts are type-checked from their JSDoc. `pnpm typecheck` runs it with --noEmit.",
+  "extends": "@cousj/config/tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["src", "scripts", "*.ts"],
+  "exclude": ["node_modules", "dist"]
+}
