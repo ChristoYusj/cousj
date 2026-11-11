@@ -427,6 +427,27 @@ describe('the B06 iOS simulator lane (design 09 §5.1, §5.5; ADR 0003)', () => 
     expect(secretSteps).toEqual(call);
   });
 
+  it('gates on exactly the ios-lane label and always runs by hand or weekly (B06 review R1-1)', () => {
+    // Pinned whole: `||` for the label's `&&` would start Codemagic on any label (the 500 free minutes),
+    // and `==` for `!=` on the event name would skip the weekly and manual runs.
+    expect(lane().jobs['trigger']?.if).toBe(
+      "github.event_name != 'pull_request' || " +
+        "(github.event.action == 'labeled' && github.event.label.name == 'ios-lane') || " +
+        "(github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'ios-lane'))",
+    );
+  });
+
+  it("sends the PR's head branch (never <n>/merge) or the input branch and suite (B06 review R1-1)", () => {
+    const steps = lane().jobs['trigger']?.steps ?? [];
+    const call = steps.find((step) => step.run?.includes('node tools/ci/codemagic-trigger.ts'));
+    expect(call?.env?.['BRANCH']).toBe(
+      "${{ github.event_name == 'pull_request' && github.head_ref || inputs.branch }}",
+    );
+    expect(call?.env?.['SUITE']).toBe(
+      "${{ github.event_name == 'pull_request' && 'ios-evidence' || inputs.suite }}",
+    );
+  });
+
   it('is called by the weekly run for main with the ios-evidence suite (09 §5.4)', () => {
     const weekly = parse(repoFile('.github/workflows/weekly.yml')) as { jobs: Record<string, Job> };
     const job = weekly.jobs['ios-sim'];
@@ -497,6 +518,15 @@ describe('codemagic.yaml, the workflow ios-sim-lane (design 09 §5.5; ADR 0003)'
     expect(scripts[run]).toContain('--suite "$SUITE"');
     expect(scripts[run]).toContain('--record');
     expect(scripts[run]).toContain('--devices "iPhone 17,small"');
+  });
+
+  it('sets GIT_COMMIT for xcodebuild, where expo-constants embeds the config (B06 review R1-2)', () => {
+    // EXConstants' script phase reads app.config.ts again during xcodebuild; without GIT_COMMIT there,
+    // `commit()` falls back to `git rev-parse --short=7`, which can return more than the 7 characters
+    // ios-sim-run.ts passes to the flow as COMMIT.
+    const scripts = (workflow()?.scripts ?? []).map((script) => script.script);
+    const build = scripts.find((script) => script.includes('-sdk iphonesimulator')) ?? '';
+    expect(build).toMatch(/(?:^|\n)\s*GIT_COMMIT="\$CM_COMMIT" xcodebuild /);
   });
 
   it('keeps the videos, the screenshots, the summary, the JUnit reports and the .app', () => {
