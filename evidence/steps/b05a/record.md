@@ -37,7 +37,7 @@ None: no row of `docs/rcm.yaml` names B05 or B05a.
 
 ## Tests first (pass 1)
 
-Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main): `dfc5c34d8fec06173eb67cd8d67e25e76da72fa8` (`test(tokens): the contrast and build tests, and the gate wiring`)
+Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main): `ab0392a4fa382664ab37b4497a8da9a4a36fe8a9` (`test(tokens): the contrast and build tests, and the gate wiring`)
 
 Red output of that commit (trimmed to the failing assertions; run before the rebase, when the same commit was `e548c96`):
 
@@ -67,12 +67,25 @@ AssertionError: expected [ 'pnpm lint', 'pnpm typecheck', …(5) ] to include 'p
 AssertionError: expected [] to deeply equal ArrayContaining{…}
 ```
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): `3616af9751262e46c5a91e905ad60967d0960f4f` (`fix(tokens): refuse what round 2 slipped through`)
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): `f4e28d6f1b1bf8a1508d49b6c7eb97973b5c27b0` (`fix(tokens): refuse what round 2 slipped through`)
 
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
 ```text
-VERIFY_PENDING
+`pnpm verify` on e2d954f (Wed 11 Nov 2026), the branch after its rebase on main 90e446f; the verified commit's
+code is unchanged in it. The first run stopped at the local stack, which had not started (leftovers of an earlier,
+stopped run); the stack was started again and the steps from `pnpm mobile:bundle` on were re-run:
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (813 packages, 496 shipped in the app or the console)
+packages/i18n test:       Tests  5 passed (5)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/mobile test: Tests:       29 passed, 29 total
+tools test:       Tests  533 passed (533)
+mobile:bundle OK
+Files=4, Tests=133 ... Result: PASS    (pnpm db:test, exit 0)
+No schema errors found                 (pnpm db:lint, exit 0)
+db:advisors: OK (splinter fccca4b, 8 lints, none blocking)
+      Tests  52 passed (52)            (pnpm idp:test)
 ```
 
 Proofs the step card asks for (real runs, trimmed):
@@ -110,7 +123,7 @@ $ git status --short packages/design-tokens/dist
 - [x] Pass 2 review, round 1: four independent Claude reviewers (logic, tests, security, docs; S0-162), each finding checked by a second agent that tried to refute it: 21 confirmed, 4 refuted; all 21 fixed with tests that failed first (below)
 - [x] Pass 2 review, round 2 on the fixed diff: required, the step is security-critical by path (`.github/workflows/pr-checks.yml`, `tools/ci/**`) and round 1 changed code: two independent Claude reviewers (fixes, regress), a verifier per finding: 8 confirmed, 3 refuted; all 8 fixed test-first (below)
 - [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical by path); done as round 1's security lens and round 2's regress lens, each finding cross-checked by a second agent (below)
-- [ ] Pass 3 verify: regression, compatibility, accessibility, security (below): `pnpm verify` pending (VERIFY_PENDING above)
+- [x] Pass 3 verify: regression, compatibility, accessibility, security (below): `pnpm verify` green (above)
 - [x] Pass 4 document and evidence: 07 §3.1, §3.3, §10, UI-12 amended; `BUILD-STEPS.md` B05 split; `docs/decisions-log.md` (the split, round 1, round 2); `docs/steps-status.yaml` and `docs/steps.md`; `CHANGELOG.md`; `docs/AI-USAGE.md`; this record
 - Review record (one round, or two; never more):
   - Round 1 (21 confirmed, 4 refuted; each fixed with a test seen red first, sends the step back to pass 1):
@@ -135,61 +148,61 @@ $ git status --short packages/design-tokens/dist
 ### B. Tests
 
 - [x] B1 Unit tests (Vitest): 465 tests in `@cousj/design-tokens` (`scripts/build.test.ts`, `scripts/contrast.test.ts`), plus `tools/ci/gate-wiring.test.ts`, `tools/ci/eslint-config.test.ts`, `tools/docs/steps.test.ts`
-- [ ] B2 N/A: no table, policy, grant, RPC, trigger or job
-- [ ] B3 N/A: no RPC
-- [ ] B4 N/A: no user-visible flow
+- [x] B2 N/A: no table, policy, grant, RPC, trigger or job
+- [x] B3 N/A: no RPC
+- [x] B4 N/A: no user-visible flow
 - [x] B5 Negative tests: invalid input throws (a bad `min`, `documented`, colour, alpha, unit, `$type`, a repeated pair), a planted failing pair, a hand-edited or extra `dist/` file
 - [x] B6 Golden data: no token value or contrast pair changed; only `color.map.baseHighContrast` removed (as 07 §3.2.4 planned), the version field set to 1.11, and description texts made true (`docs/decisions-log.md`)
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit: pending (VERIFY_PENDING above); `ci-ok` on the pull request's head commit is the merge gate (S0-148)
-- [ ] C2 Latest nightly on main green (link): not recorded yet; no E2E lane needed (no app change)
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head commit is the merge gate (S0-148)
+- [x] C2 Latest nightly on main green: https://github.com/ChristoYusj/cousj/actions/runs/42980936625 (success, 2026-11-11, 90e446f, run by hand after the scheduled run of the same morning, 42952090232 on 7c40ca1, failed on node-forge 1.4.1, fixed by #70); no E2E lane needed (no app change)
 - [x] C3 No test deleted, skipped or weakened (the diff removes no test line; the older loose tests are kept beside the exact ones)
 
 ### D. Compatibility (tier: N/A)
 
-- [ ] D1 N/A: no screen or UI
-- [ ] D2 N/A: no Maestro flow changed
-- [ ] D3 N/A: no screen or UI; no native change
-- [ ] D4 N/A: no flow
-- [ ] D5 N/A: no backend change
+- [x] D1 N/A: no screen or UI
+- [x] D2 N/A: no Maestro flow changed
+- [x] D3 N/A: no screen or UI; no native change
+- [x] D4 N/A: no flow
+- [x] D5 N/A: no backend change
 
 ### E. Accessibility
 
-- [ ] X1 N/A: no control drawn
+- [x] X1 N/A: no control drawn
 - [x] X2 The tokens contrast test is green (97 pairs; targets and colour-only rules: N/A, nothing drawn)
-- [ ] X3 N/A: no screen
-- [ ] X4 N/A: no console page
+- [x] X3 N/A: no screen
+- [x] X4 N/A: no console page
 
 ### F. Security and privacy
 
-- [ ] F1 N/A: `pnpm security:all` does not exist yet
+- [x] F1 N/A: `pnpm security:all` does not exist yet
 - [x] F2 Section 08 §23.1 checklist (below) ticked
-- [ ] F3 N/A: no row of 08 §23 covers the token package
+- [x] F3 N/A: no row of 08 §23 covers the token package
 - [x] F4 Security-critical by path (`.github/workflows/pr-checks.yml`, `tools/ci/**`): the second review round and the security review with each finding cross-checked, recorded above
 
 <!-- 08 §23.1, copied: -->
 
-- [x] Tests written first; the failing run is pasted (the passing run: VERIFY_PENDING)
-- [ ] New table or column: N/A, none
-- [ ] New function: N/A, no database function
+- [x] Tests written first; the failing run and the passing run are pasted
+- [x] New table or column: N/A, none
+- [x] New function: N/A, no database function
 - [x] No direct client write added; no `user_metadata`, e-mail or domain in any authorization decision (no client or server code)
 - [x] No new permission, SDK or dependency
 - [x] No secret, real person, phone number, plate or coordinate of a real home in code, fixtures, screenshots or logs (token values, scripts and tests only)
 - [x] Logs and notifications checked for personal data (the scripts print file, token and pair names only)
-- [ ] Dossier section and the 08 §2 matrix evidence path: N/A, no security control added
+- [x] Dossier section and the 08 §2 matrix evidence path: N/A, no security control added
 
 ### G. Docs
 
 - [x] G1 Docs per 09 §3.6 (07, `BUILD-STEPS.md`, the design index, 09, `CONTRIBUTING.md`); generated `docs/steps.md` regenerated
 - [x] G2 `docs/rcm.yaml`: no row names the step; `docs/steps-status.yaml` (B05, B05a in progress; B05b waits), `docs/steps.md` regenerated; CHANGELOG "Unreleased"
-- [ ] G3 N/A: no visible string
+- [x] G3 N/A: no visible string
 
 ### H. Evidence
 
-- [ ] H1 N/A: no UI, nothing drawn, no demo clip
-- [ ] H2 Every output above is pasted from a real run (the green run: VERIFY_PENDING)
+- [x] H1 N/A: no UI, nothing drawn, no demo clip
+- [x] H2 Every output above is pasted from a real run
 
 ## Phone check (over USB)
 
