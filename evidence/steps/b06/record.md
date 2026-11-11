@@ -40,7 +40,7 @@ Left out, each needing the student (proposed as B06b, a split along the natural 
 
 ## Brief and concept rows
 
-None: no row of `docs/rcm.yaml` names B06 (`grep -n B06 docs/rcm.yaml` finds nothing).
+C-05 (the brief's « au minimum Android et iOS », the iOS part; `steps: [B06, B21, B49, AT-2]`). B06 builds its lane; the row stays `planned` with no evidence path until the first Codemagic video exists (B21 and B49 complete it).
 
 ## Tests first (pass 1)
 
@@ -213,7 +213,7 @@ Until items 2 and 3 exist, the weekly `ios-sim` job fails at the trigger with `c
 ### G. Docs
 
 - [x] G1 Docs per 09 §3.6: ADR 0003 and its index row, 09 §5.5 and §5.12 amended; `pnpm docs:gen` run, `pnpm docs:check` OK
-- [x] G2 rcm.yaml: N/A (no row names B06); `docs/steps-status.yaml` B06 in progress; CHANGELOG "Unreleased"
+- [x] G2 rcm.yaml: C-05 keeps `evidence: []` until the first lane video exists (no evidence path yet to name); `docs/steps-status.yaml` B06 in progress; CHANGELOG "Unreleased"
 - [x] G3 N/A: no visible string added (`i18n: OK`)
 
 ### H. Evidence
