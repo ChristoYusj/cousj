@@ -2,6 +2,7 @@
 // logic is tested here with a fake simctl and a fake Maestro; the first real run is the Codemagic lane's.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -9,12 +10,15 @@ import {
   LARGEST_TEXT,
   MAESTRO,
   type Deps,
+  type MaestroIo,
   type Runtime,
   artefacts,
   checkPrivacyManifest,
   checkXcode,
   findApp,
+  installMaestro,
   maestroArgs,
+  maestroEnv,
   parseArgs,
   pickRuntime,
   planDevices,
@@ -277,6 +281,74 @@ describe('the pinned Maestro (ADR 0007)', () => {
   });
 });
 
+describe('installMaestro and maestroEnv (ADR 0007; B06 review R2-2)', () => {
+  const zip = new TextEncoder().encode('maestro.zip bytes');
+  const pin = { ...MAESTRO, sha256: createHash('sha256').update(zip).digest('hex') };
+  const dir = join('cache', 'maestro-2.11.0');
+  const bin = join(dir, 'maestro', 'bin', 'maestro');
+
+  function fakeIo(
+    options: { status?: number; data?: Uint8Array; cached?: boolean; unzip?: number } = {},
+  ) {
+    const calls: string[] = [];
+    const io: MaestroIo = {
+      exists: (path) => options.cached === true && path === bin,
+      download: (url) => {
+        calls.push(`download ${url}`);
+        return Promise.resolve({ status: options.status ?? 200, data: options.data ?? zip });
+      },
+      mkdir: (path) => calls.push(`mkdir ${path}`),
+      writeFile: (path) => calls.push(`write ${path}`),
+      unzip: (file, into) => {
+        calls.push(`unzip ${file} ${into}`);
+        return options.unzip ?? 0;
+      },
+    };
+    return { io, calls };
+  }
+
+  it('downloads the pinned release, checks its SHA-256, then writes and unzips it', async () => {
+    const { io, calls } = fakeIo();
+    expect(await installMaestro(dir, io, pin)).toBe(bin);
+    expect(calls).toEqual([
+      `download ${MAESTRO.url}`,
+      `mkdir ${dir}`,
+      `write ${join(dir, 'maestro.zip')}`,
+      `unzip ${join(dir, 'maestro.zip')} ${dir}`,
+    ]);
+  });
+
+  it('refuses a download whose SHA-256 differs and writes nothing (the pin of main)', async () => {
+    const { io, calls } = fakeIo();
+    await expect(installMaestro(dir, io)).rejects.toThrow(
+      `ios-sim-run: maestro.zip has SHA-256 ${pin.sha256}, expected ${MAESTRO.sha256}`,
+    );
+    expect(calls).toEqual([`download ${MAESTRO.url}`]);
+  });
+
+  it('refuses a failed download and a failed unzip', async () => {
+    await expect(installMaestro(dir, fakeIo({ status: 404 }).io, pin)).rejects.toThrow(
+      'ios-sim-run: maestro.zip download answered 404',
+    );
+    await expect(installMaestro(dir, fakeIo({ unzip: 1 }).io, pin)).rejects.toThrow(
+      'ios-sim-run: ditto could not unzip maestro.zip',
+    );
+  });
+
+  it('uses the cached binary without downloading again', async () => {
+    const { io, calls } = fakeIo({ cached: true });
+    expect(await installMaestro(dir, io, pin)).toBe(bin);
+    expect(calls).toEqual([]);
+  });
+
+  it('turns Maestro usage reports off whatever the environment says, and keeps the rest', () => {
+    expect(maestroEnv({ PATH: '/usr/bin', MAESTRO_CLI_NO_ANALYTICS: '0' })).toEqual({
+      PATH: '/usr/bin',
+      MAESTRO_CLI_NO_ANALYTICS: '1',
+    });
+  });
+});
+
 interface Call {
   command: string;
   args: string[];
@@ -464,6 +536,25 @@ describe('runLane (boot, install, test, record)', () => {
     const { deps, calls } = fakeDeps();
     await runLane({ ...RUN, record: false }, 'abc1234', deps);
     expect(calls.some((call) => call.command === 'record')).toBe(false);
+  });
+
+  it('fails the lane when one device fails and the other passes (B06 review R2-1)', async () => {
+    const { deps, files } = fakeDeps();
+    const run = deps.run.bind(deps);
+    let suites = 0;
+    deps.run = (command, args) => {
+      if (command !== 'maestro') return run(command, args);
+      suites += 1;
+      return { status: suites === 2 ? 1 : 0, stdout: '', stderr: '' };
+    };
+    expect(await runLane(RUN, 'abc1234', deps)).toBe(1);
+    const summary = JSON.parse(files.get('out/ios/abc1234-summary.json') ?? '{}') as {
+      devices: { label: string; maestro: string }[];
+    };
+    expect(summary.devices.map((device) => [device.label, device.maestro])).toEqual([
+      ['iPhone 17', 'passed'],
+      ['small', 'failed'],
+    ]);
   });
 
   it('fails a device whose simulator cannot be created, naming simctl', async () => {
