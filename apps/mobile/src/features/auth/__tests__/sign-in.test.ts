@@ -132,6 +132,32 @@ describe('exchangeCode (05 §6.1 step 5)', () => {
     for (const spy of spies) spy.mockRestore();
   });
 
+  it('T-AUTH-UNIT-02: no onAuthStateChange subscriber sees the provider tokens, on the exchange or a refresh (B08a review F2)', async () => {
+    const { supabase, requests } = client();
+    const seen: { event: string; session: string }[] = [];
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      seen.push({ event, session: JSON.stringify(session) });
+    });
+    await authorizeUrl(supabase.auth, 'keycloak', REDIRECT);
+    await exchangeCode(supabase.auth, 'fictitious-auth-code');
+    await supabase.auth.refreshSession();
+    data.subscription.unsubscribe();
+
+    expect(requests.map((r) => r.url)).toEqual(
+      expect.arrayContaining([
+        `${URL_BASE}/auth/v1/token?grant_type=pkce`,
+        `${URL_BASE}/auth/v1/token?grant_type=refresh_token`,
+      ]),
+    );
+    expect(seen.map((s) => s.event)).toEqual(
+      expect.arrayContaining(['SIGNED_IN', 'TOKEN_REFRESHED']),
+    );
+    const everything = seen.map((s) => s.session).join('\n');
+    expect(everything).toContain(accessToken);
+    expect(everything).not.toContain(PROVIDER_TOKEN);
+    expect(everything).not.toContain(PROVIDER_REFRESH);
+  });
+
   it('throws on a refused exchange and keeps no session', async () => {
     const { supabase } = client({
       status: 400,
