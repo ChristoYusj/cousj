@@ -455,3 +455,71 @@ describe('the console rules, review round 1 (B18)', () => {
     ).toEqual([]);
   });
 });
+
+// Review round 2 of B18: the HTML sinks left after round 1, the leading important modifier, and
+// document.cookie written with a computed name.
+describe('the console rules, review round 2 (B18)', () => {
+  const FIXTURE = 'apps/console/src/fixture.tsx';
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files: [FIXTURE], ...tseslint.configs.disableTypeChecked },
+  });
+  const RULES = new Set([
+    'no-restricted-syntax',
+    'no-restricted-imports',
+    'no-restricted-globals',
+    'no-restricted-properties',
+    'no-console',
+  ]);
+
+  async function findings(code: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath: FIXTURE });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each([
+    ['window.document.write', 'window.document.write(x);'],
+    ['globalThis.document.writeln', 'globalThis.document.writeln(x);'],
+    ['the srcdoc property', 'frame.srcdoc = x;'],
+    ['setHTMLUnsafe', 'el.setHTMLUnsafe(x);'],
+    ['createContextualFragment', 'range.createContextualFragment(x);'],
+    ['DOMParser', "new DOMParser().parseFromString(x, 'text/html');"],
+    ['parseHTMLUnsafe', 'Document.parseHTMLUnsafe(x);'],
+  ])('refuses %s: no HTML rendering of data (R-6, finding 1)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/R-6/)]);
+  });
+
+  it.each([
+    ['!ml-2', 'const a = <div className="!ml-2" />;'],
+    ['lg:!pr-4', 'const a = <div className="lg:!pr-4" />;'],
+  ])('refuses the physical %s behind the important modifier (finding 2)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/right-to-left/)]);
+  });
+
+  it.each([
+    ["window['document'].cookie", "window['document'].cookie = 'k=v';"],
+    ["window.document['cookie']", "window.document['cookie'] = 'k=v';"],
+  ])(
+    'refuses %s: no token or personal data in the browser (R-5, finding 3)',
+    async (_kind, code) => {
+      expect(await findings(code)).toEqual([expect.stringMatching(/R-5/)]);
+    },
+  );
+
+  it('accepts the logical important class and other parsers and documents', async () => {
+    expect(
+      await findings(
+        [
+          'const a = <div className="!ms-2 lg:!pe-4" />;',
+          'const n = Number.parseFloat(x);',
+          'const d = { document: 1 };',
+          'void d.document;',
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+  });
+});
