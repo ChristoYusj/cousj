@@ -1,7 +1,7 @@
 // Design 09 §2.6: the shared ESLint flat-config pieces, imported by the root eslint.config.js as
 // @cousj/config/eslint. typescript-eslint `strict-type-checked` for packages and tools; for the app,
-// `recommended-type-checked` with React's hooks rules (B04b) and the app's own rules (B04a); the console's
-// come with it (B18). Not named eslint.config.js: ESLint 10 would take it as the (empty) config of this folder.
+// `recommended-type-checked` with React's hooks rules (B04b) and the app's own rules (B04a); the console the
+// same way, with the console's rules (B18). Not named eslint.config.js: ESLint 10 would take it as the (empty) config of this folder.
 import js from '@eslint/js';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
@@ -27,7 +27,7 @@ export const ignores = {
 /** Strict, type-checked rules for Node TypeScript (packages and tools). */
 export const nodeStrict = {
   files: ['**/*.ts'],
-  ignores: ['apps/mobile/**'],
+  ignores: ['apps/mobile/**', 'apps/console/**'],
   extends: [js.configs.recommended, tseslint.configs.strictTypeChecked],
   languageOptions: {
     globals: globals.node,
@@ -77,6 +77,65 @@ const ASSERTED =
  * 10), (3) `@supabase/supabase-js` only inside `@cousj/api-client`, (5) no `console`. (4) and (6) wait
  * for the code they guard: the server-only packages and the console.
  */
+const NO_SUPABASE = [
+  'error',
+  {
+    paths: [{ name: '@supabase/supabase-js', message: SUPABASE }],
+    patterns: [{ group: ['@supabase/supabase-js/*'], message: SUPABASE }],
+  },
+];
+
+/** Rules (1) and (2), the Supabase imports and the translator's name, shared by the app and the console. */
+const sharedSyntax = (visibleProps) => [
+  { selector: 'JSXText[value=/\\S/]', message: RAW_TEXT },
+  {
+    selector: ':matches(JSXElement, JSXFragment) > JSXExpressionContainer > Literal[value=/\\S/]',
+    message: RAW_TEXT,
+  },
+  {
+    selector: ':matches(JSXElement, JSXFragment) > JSXExpressionContainer > TemplateLiteral',
+    message: RAW_TEXT,
+  },
+  {
+    selector: `:matches(JSXElement, JSXFragment) > JSXExpressionContainer > ${ASSERTED}`,
+    message: RAW_TEXT,
+  },
+  { selector: `JSXAttribute[name.name=/${visibleProps}/] > Literal`, message: RAW_TEXT },
+  {
+    selector: `JSXAttribute[name.name=/${visibleProps}/] > JSXExpressionContainer > :matches(Literal, TemplateLiteral)`,
+    message: RAW_TEXT,
+  },
+  {
+    selector: `JSXAttribute[name.name=/${visibleProps}/] > JSXExpressionContainer > ${ASSERTED}`,
+    message: RAW_TEXT,
+  },
+  // Object literals only: a destructured { left, right } is no style (review round 1).
+  { selector: `ObjectExpression > Property[key.name=/${PHYSICAL}/]`, message: LOGICAL },
+  { selector: `ObjectExpression > Property[key.value=/${PHYSICAL}/]`, message: LOGICAL },
+  // textAlign's value itself: as written, asserted, a conditional's branch or a template; not a
+  // literal elsewhere in the expression, such as a comparison (review round 2).
+  { selector: `${TEXT_ALIGN} > Literal[value=/${SIDE}/]`, message: LOGICAL },
+  {
+    selector: `${TEXT_ALIGN} > :matches(TSAsExpression, TSSatisfiesExpression, ConditionalExpression) > Literal[value=/${SIDE}/]`,
+    message: LOGICAL,
+  },
+  {
+    selector: `${TEXT_ALIGN} > TemplateLiteral > TemplateElement[value.cooked=/${SIDE}/]`,
+    message: LOGICAL,
+  },
+  { selector: "ImportExpression[source.value='@supabase/supabase-js']", message: SUPABASE },
+  {
+    selector: "CallExpression[callee.name='require'][arguments.0.value='@supabase/supabase-js']",
+    message: SUPABASE,
+  },
+  // tools/checks/i18n.ts reads t() calls, so the translator keeps its name (review round 1).
+  {
+    selector:
+      ":matches(ObjectPattern > Property[key.name='t'][value.type='Identifier'][value.name!='t'], ObjectPattern > Property[key.name='t'][value.type='AssignmentPattern'][value.left.name!='t'], ImportSpecifier[imported.name='t'][local.name!='t'])",
+    message: 'The i18n check reads t() calls (tools/checks/i18n.ts), so name the translator t.',
+  },
+];
+
 export const appRules = {
   files: ['apps/mobile/**/*.{ts,tsx}'],
   languageOptions: {
@@ -85,63 +144,84 @@ export const appRules = {
   },
   rules: {
     'no-console': 'error',
-    'no-restricted-imports': [
+    'no-restricted-imports': NO_SUPABASE,
+    'no-restricted-syntax': ['error', ...sharedSyntax(VISIBLE_PROPS)],
+  },
+};
+
+/** The console's TypeScript (09 §2.5, §2.6): as the app's, in the browser (B18). */
+export const consoleTyped = {
+  files: ['apps/console/**/*.{ts,tsx}'],
+  extends: [
+    js.configs.recommended,
+    tseslint.configs.recommendedTypeChecked,
+    reactHooks.configs.flat['recommended-latest'],
+  ],
+  languageOptions: {
+    globals: { ...globals.browser, ...globals.node },
+    parserOptions: { projectService: true },
+  },
+  rules: { '@typescript-eslint/no-non-null-assertion': 'error' },
+};
+
+const STORAGE =
+  'No token, user id or other personal data in localStorage, IndexedDB or cookies (design 06 R-5).';
+const HTML = 'No HTML rendering of data: render it as React text (design 06 R-6).';
+const TABLE_WRITE =
+  'The console never writes a table: every write is an admin_* RPC through @cousj/api-client (design 06 R-2).';
+const LOGICAL_CLASS =
+  'Use the logical Tailwind classes (ms-, me-, ps-, pe-, start-, end-, text-start, border-s, rounded-s), so a later right-to-left version is configuration (design 09 §2.6).';
+// The web's visible or spoken props (an image's alt text too).
+const CONSOLE_PROPS =
+  '^(?:aria-label|aria-description|placeholder|title|label|alt|children|defaults)$';
+// A physical Tailwind class, with or without variants (`lg:ml-2`) and a negative sign.
+const PHYSICAL_CLASS =
+  '(?:^|\\s)(?:[a-z0-9-]+:)*-?(?:m[lr]|p[lr]|left|right|border-[lr]|rounded-(?:[lr]|[tb][lr])|text-(?:left|right)|float-(?:left|right))(?:-|\\s|$)';
+
+/**
+ * The console's rules (09 §2.6 (1) to (3), (5) and (6); 06 R-2, R-5, R-6): those of the app, no write on
+ * a table, nothing in the browser's storage, no HTML from data, logical classes. Tests may read storage.
+ */
+export const consoleRules = {
+  files: ['apps/console/src/**/*.{ts,tsx}'],
+  ignores: ['**/*.test.{ts,tsx}', 'apps/console/src/test-setup.ts'],
+  languageOptions: {
+    parser: tseslint.parser,
+    parserOptions: { ecmaFeatures: { jsx: true } },
+  },
+  rules: {
+    'no-console': 'error',
+    'no-restricted-imports': NO_SUPABASE,
+    'no-restricted-globals': [
       'error',
-      {
-        paths: [{ name: '@supabase/supabase-js', message: SUPABASE }],
-        patterns: [{ group: ['@supabase/supabase-js/*'], message: SUPABASE }],
-      },
+      { name: 'localStorage', message: STORAGE },
+      { name: 'indexedDB', message: STORAGE },
+    ],
+    'no-restricted-properties': [
+      'error',
+      ...['window', 'globalThis', 'self'].flatMap((object) => [
+        { object, property: 'localStorage', message: STORAGE },
+        { object, property: 'indexedDB', message: STORAGE },
+      ]),
+      { object: 'document', property: 'cookie', message: STORAGE },
+      { property: 'innerHTML', message: HTML },
     ],
     'no-restricted-syntax': [
       'error',
-      { selector: 'JSXText[value=/\\S/]', message: RAW_TEXT },
+      ...sharedSyntax(CONSOLE_PROPS),
+      { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: HTML },
       {
         selector:
-          ':matches(JSXElement, JSXFragment) > JSXExpressionContainer > Literal[value=/\\S/]',
-        message: RAW_TEXT,
+          "CallExpression[callee.property.name=/^(?:insert|update|delete|upsert)$/] > MemberExpression.callee CallExpression[callee.property.name='from']",
+        message: TABLE_WRITE,
       },
       {
-        selector: ':matches(JSXElement, JSXFragment) > JSXExpressionContainer > TemplateLiteral',
-        message: RAW_TEXT,
+        selector: `JSXAttribute[name.name='className'] Literal[value=/${PHYSICAL_CLASS}/]`,
+        message: LOGICAL_CLASS,
       },
       {
-        selector: `:matches(JSXElement, JSXFragment) > JSXExpressionContainer > ${ASSERTED}`,
-        message: RAW_TEXT,
-      },
-      { selector: `JSXAttribute[name.name=/${VISIBLE_PROPS}/] > Literal`, message: RAW_TEXT },
-      {
-        selector: `JSXAttribute[name.name=/${VISIBLE_PROPS}/] > JSXExpressionContainer > :matches(Literal, TemplateLiteral)`,
-        message: RAW_TEXT,
-      },
-      {
-        selector: `JSXAttribute[name.name=/${VISIBLE_PROPS}/] > JSXExpressionContainer > ${ASSERTED}`,
-        message: RAW_TEXT,
-      },
-      // Object literals only: a destructured { left, right } is no style (review round 1).
-      { selector: `ObjectExpression > Property[key.name=/${PHYSICAL}/]`, message: LOGICAL },
-      { selector: `ObjectExpression > Property[key.value=/${PHYSICAL}/]`, message: LOGICAL },
-      // textAlign's value itself: as written, asserted, a conditional's branch or a template; not a
-      // literal elsewhere in the expression, such as a comparison (review round 2).
-      { selector: `${TEXT_ALIGN} > Literal[value=/${SIDE}/]`, message: LOGICAL },
-      {
-        selector: `${TEXT_ALIGN} > :matches(TSAsExpression, TSSatisfiesExpression, ConditionalExpression) > Literal[value=/${SIDE}/]`,
-        message: LOGICAL,
-      },
-      {
-        selector: `${TEXT_ALIGN} > TemplateLiteral > TemplateElement[value.cooked=/${SIDE}/]`,
-        message: LOGICAL,
-      },
-      { selector: "ImportExpression[source.value='@supabase/supabase-js']", message: SUPABASE },
-      {
-        selector:
-          "CallExpression[callee.name='require'][arguments.0.value='@supabase/supabase-js']",
-        message: SUPABASE,
-      },
-      // tools/checks/i18n.ts reads t() calls, so the translator keeps its name (review round 1).
-      {
-        selector:
-          ":matches(ObjectPattern > Property[key.name='t'][value.type='Identifier'][value.name!='t'], ObjectPattern > Property[key.name='t'][value.type='AssignmentPattern'][value.left.name!='t'], ImportSpecifier[imported.name='t'][local.name!='t'])",
-        message: 'The i18n check reads t() calls (tools/checks/i18n.ts), so name the translator t.',
+        selector: `JSXAttribute[name.name='className'] TemplateElement[value.raw=/${PHYSICAL_CLASS}/]`,
+        message: LOGICAL_CLASS,
       },
     ],
   },

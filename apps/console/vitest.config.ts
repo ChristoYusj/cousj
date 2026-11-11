@@ -8,6 +8,7 @@ const ci = process.env['GITHUB_ACTIONS'] === 'true';
 export default defineConfig({
   test: {
     environment: 'jsdom',
+    setupFiles: ['src/test-setup.ts'],
     exclude: [...configDefaults.exclude, 'e2e/**'],
     reporters: ci ? ['default', 'github-actions', 'junit'] : ['default'],
     outputFile: { junit: '../../junit/console.xml' },

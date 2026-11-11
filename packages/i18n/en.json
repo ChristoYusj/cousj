@@ -1,4 +1,10 @@
 {
+  "console.notFound.title": "Page not found",
+  "console.shell.env.local": "LOCAL",
+  "console.shell.env.staging": "STAGING",
+  "console.shell.menu": "Menu",
+  "console.shell.navigation": "Console sections",
+  "console.shell.productName": "CoUSJ Console",
   "settings.about.build": "Build",
   "settings.about.commit": "Commit",
   "settings.about.environment": "Environment",
