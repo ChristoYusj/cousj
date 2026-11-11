@@ -3,6 +3,10 @@
 // names the variable and never prints its value. The rules follow the app's (apps/mobile/src/lib/env.ts).
 import { z } from 'zod';
 
+// No JIT: zod 4 probes for eval with Function(''), which the console's CSP (no 'unsafe-eval', 06 §6.2)
+// reports as a violation on every start even though zod catches it (review round 1).
+z.config({ jitless: true });
+
 export type AppEnv = 'local' | 'staging' | 'production';
 
 export interface Config {

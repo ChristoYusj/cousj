@@ -174,9 +174,10 @@ const LOGICAL_CLASS =
 // The web's visible or spoken props (an image's alt text too).
 const CONSOLE_PROPS =
   '^(?:aria-label|aria-description|placeholder|title|label|alt|children|defaults)$';
-// A physical Tailwind class, with or without variants (`lg:ml-2`) and a negative sign.
+// A physical Tailwind class, with or without variants (`lg:ml-2`, `[&>*]:ml-2`) and a negative sign; the
+// scroll-margin and scroll-padding ones too (review round 1).
 const PHYSICAL_CLASS =
-  '(?:^|\\s)(?:[a-z0-9-]+:)*-?(?:m[lr]|p[lr]|left|right|border-[lr]|rounded-(?:[lr]|[tb][lr])|text-(?:left|right)|float-(?:left|right))(?:-|\\s|$)';
+  '(?:^|\\s)(?:[^\\s:]+:)*-?(?:scroll-[mp][lr]|m[lr]|p[lr]|left|right|border-[lr]|rounded-(?:[lr]|[tb][lr])|text-(?:left|right)|float-(?:left|right))(?:-|\\s|$)';
 
 /**
  * The console's rules (09 §2.6 (1) to (3), (5) and (6); 06 R-2, R-5, R-6): those of the app, no write on
@@ -196,20 +197,34 @@ export const consoleRules = {
       'error',
       { name: 'localStorage', message: STORAGE },
       { name: 'indexedDB', message: STORAGE },
+      { name: 'cookieStore', message: STORAGE },
     ],
     'no-restricted-properties': [
       'error',
       ...['window', 'globalThis', 'self'].flatMap((object) => [
         { object, property: 'localStorage', message: STORAGE },
         { object, property: 'indexedDB', message: STORAGE },
+        { object, property: 'cookieStore', message: STORAGE },
       ]),
       { object: 'document', property: 'cookie', message: STORAGE },
       { property: 'innerHTML', message: HTML },
+      // The other HTML sinks of the DOM (review round 1).
+      { property: 'outerHTML', message: HTML },
+      { property: 'insertAdjacentHTML', message: HTML },
+      { object: 'document', property: 'write', message: HTML },
+      { object: 'document', property: 'writeln', message: HTML },
     ],
     'no-restricted-syntax': [
       'error',
       ...sharedSyntax(CONSOLE_PROPS),
       { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: HTML },
+      { selector: 'JSXAttribute[name.name=/^srcdoc$/i]', message: HTML },
+      // document.cookie through window, globalThis or self (review round 1).
+      {
+        selector:
+          "MemberExpression[property.name='cookie'][object.type='MemberExpression'][object.property.name='document']",
+        message: STORAGE,
+      },
       {
         selector:
           "CallExpression[callee.property.name=/^(?:insert|update|delete|upsert)$/] > MemberExpression.callee CallExpression[callee.property.name='from']",

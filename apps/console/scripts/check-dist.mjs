@@ -17,12 +17,14 @@ const META = `<meta property="csp-nonce" nonce="${CADDY_NONCE}">`;
  */
 function pageProblems(html) {
   const problems = [...html.matchAll(/<script\b([^>]*)>/gi)]
-    .filter((match) => !/\bsrc\s*=/i.test(match[1] ?? ''))
+    // A real src attribute, not data-src (review round 1).
+    .filter((match) => !/(?:^|\s)src\s*=/i.test(match[1] ?? ''))
     .map((match) => `index.html: an inline <script> (script-src is self only): ${match[0]}`);
   if (!html.includes(META)) {
     problems.push('index.html: no <meta property="csp-nonce"> carrying the Caddy nonce (06 §6.2)');
   }
-  for (const [action] of html.matchAll(/\{\{.*?\}\}/g)) {
+  // Go's text/template runs an action that spans lines, so the match spans them too (review round 1).
+  for (const [action] of html.matchAll(/\{\{[\s\S]*?\}\}/g)) {
     if (action !== CADDY_NONCE)
       problems.push(`index.html: a template action Caddy would run: ${action}`);
   }
