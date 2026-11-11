@@ -1,6 +1,10 @@
 // The app's one Supabase client (05 §7.1, §6.1 step 1; 08 §5.4, §5.7): PKCE, LargeSecureStore, no session in
 // the URL (T-AUTH-UNIT-01), the token refresh tied to the app being in front, and the Web Crypto that
 // supabase-js needs for an S256 PKCE challenge on a phone, where Hermes has none.
+import type * as SecureStoreFakesModule from '../test/secure-store-fakes';
+import type * as NodeCryptoModule from 'node:crypto';
+import type * as SignInModule from '../features/auth/sign-in';
+import type * as LargeSecureStoreModule from './large-secure-store';
 import { CryptoDigestAlgorithm, digest, getRandomValues } from 'expo-crypto';
 import { LargeSecureStore } from './large-secure-store';
 import {
@@ -91,7 +95,7 @@ describe('createSupabase', () => {
       );
     });
     try {
-      const { secureStoreFakes } = jest.requireActual<typeof import('../test/secure-store-fakes')>(
+      const { secureStoreFakes } = jest.requireActual<typeof SecureStoreFakesModule>(
         '../test/secure-store-fakes',
       );
       const client = createSupabase(env, { storage: new LargeSecureStore(secureStoreFakes()) });
@@ -138,7 +142,7 @@ describe('getSupabase on a runtime without Web Crypto, as Hermes (08 §5.4; B08a
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     // The operating system's crypto stands in through node:crypto (the module mock is shared with the
     // isolated registry below); the store keeps its own logic on the in-memory fakes.
-    const node = jest.requireActual<typeof import('node:crypto')>('node:crypto');
+    const node = jest.requireActual<typeof NodeCryptoModule>('node:crypto');
     jest
       .mocked(getRandomValues)
       .mockImplementation((array) => node.getRandomValues(array as Uint8Array));
@@ -152,14 +156,13 @@ describe('getSupabase on a runtime without Web Crypto, as Hermes (08 §5.4; B08a
     try {
       expect((globalThis as { crypto?: unknown }).crypto).toBeUndefined();
       let isolated: { getSupabase: typeof getSupabase } | undefined;
-      let signIn: typeof import('../features/auth/sign-in') | undefined;
+      let signIn: typeof SignInModule | undefined;
       jest.isolateModules(() => {
         jest.doMock('./large-secure-store', () => {
-          const actual =
-            jest.requireActual<typeof import('./large-secure-store')>('./large-secure-store');
-          const { secureStoreFakes } = jest.requireActual<
-            typeof import('../test/secure-store-fakes')
-          >('../test/secure-store-fakes');
+          const actual = jest.requireActual<typeof LargeSecureStoreModule>('./large-secure-store');
+          const { secureStoreFakes } = jest.requireActual<typeof SecureStoreFakesModule>(
+            '../test/secure-store-fakes',
+          );
           return {
             ...actual,
             LargeSecureStore: class extends actual.LargeSecureStore {
@@ -170,9 +173,7 @@ describe('getSupabase on a runtime without Web Crypto, as Hermes (08 §5.4; B08a
           };
         });
         isolated = jest.requireActual<{ getSupabase: typeof getSupabase }>('./supabase');
-        signIn = jest.requireActual<typeof import('../features/auth/sign-in')>(
-          '../features/auth/sign-in',
-        );
+        signIn = jest.requireActual<typeof SignInModule>('../features/auth/sign-in');
       });
       if (isolated === undefined || signIn === undefined) throw new Error('modules not loaded');
 
