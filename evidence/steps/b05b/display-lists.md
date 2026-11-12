@@ -27,7 +27,7 @@ None: no row of `docs/rcm.yaml` names B05 or B05b.
 
 ## Tests first (pass 1)
 
-Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the branch (not yet rebased or pushed): `3f7e083bab3f216d85796246f8e65266831579bb` (`test(mobile): the display and list primitives, B05b part 4`)
+Red test commit (the first commit of the step, `test(...)`), full SHA on the branch after its rebase on `main` (Thu 12 Nov 2026; it was `3f7e083` before): `cbdab7a91c5f95282234e2b32f14e86b6175fbc1` (`test(mobile): the display and list primitives, B05b part 4`)
 
 Red output of that commit (trimmed to the failing assertions). Run on Thu 12 Nov 2026 in the worktree, with no implementation file present:
 
@@ -61,12 +61,30 @@ Tests:       1 failed, 5 passed, 6 total
 
 Two test commits follow the red one, and neither changes an assertion (see "Open questions for the student", item 1): `ba0a70bab46226a6b192c4c17ebe25e94634b233` (`test(mobile): the long-name fixture is 40 characters, as its test says`: the fixture `LONG` was 41 characters, and the `ListRow` test's own `toHaveLength(40)` caught it on the first green run: `Expected length: 40, Received length: 41`; one letter fewer in `ListRow.test.tsx` and the same string in `TripRow.test.tsx`), and, inside the implementation commit, the tests' visible strings moved into constants (`HINT` in `Card.test.tsx`, `CONFIRMED` in `StatusChip.test.tsx`) and `TripRow.test.tsx`'s no-break space written as `String.fromCharCode(0xa0)`, because the lint rails (`no-restricted-syntax`, the i18n rail; `no-irregular-whitespace`) refused them.
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the branch (not yet rebased or pushed): `dfd39587c5c793989e849568f0758430a00520c3` (`fix(mobile): tokens v1.12 sizes, card badge words, two-line titles`, the student's decisions of Thu 12 Nov 2026; it was `873282b` before the review and `c79da19`, the round 1 fix, before the decisions)
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA on the branch after its rebase on `main`: `32b1e5c51435de7f65338b674b86c8d2247e4307` (`fix(mobile): card badge named by its words, width grows with text`, the round 2 fix; before it `dfd39587`, the student's decisions of Thu 12 Nov 2026; it was `873282b` before the review and `c79da19`, the round 1 fix, before the decisions)
 
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
 ```text
-VERIFY_PENDING
+`pnpm verify` on df1223a (the branch head; nothing but the record changed after it), Thu 12 Nov 2026, with nothing else running on the PC:
+```
+
+$ pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm cleartext-guard && pnpm native-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && pnpm test && pnpm mobile:bundle && pnpm console:build && pnpm db:test && pnpm db:lint && pnpm db:advisors && pnpm idp:test
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (867 packages, 574 shipped in the app or the console)
+packages/i18n test: Tests 5 passed (5)
+packages/design-tokens test: Tests 465 passed (465)
+apps/console test: Tests 39 passed (39)
+apps/mobile test: Test Suites: 35 passed, 35 total
+apps/mobile test: Tests: 331 passed, 331 total
+tools test: Tests 669 passed (669)
+Files=7, Tests=388, 1 wallclock secs ( 0.08 usr 0.04 sys + 0.07 cusr 0.10 csys = 0.29 CPU)
+Result: PASS
+Tests 69 passed (69)
+verify-exit=0
+
+```
+
 ```
 
 The checks this lane could run (Thu 12 Nov 2026, on `873282b` with this record's docs in the tree), pasted:
@@ -113,8 +131,8 @@ One run of `src/ui src/test` printed React's "An update to Animated(View) inside
 - [x] Pass 2 review, round 2: required, because round 1 led to a fix in code that is not a test, a comment or a doc (`c79da19`, S0-163); done, no finding (below) (not security-critical: the diff touches no `security-critical` path of `.github/labeler.yml`: `apps/mobile/src/ui/**`, `packages/i18n/en.json`, docs; the card's header and 09 §3.4's list do not name it)
 - [x] Pass 2 `/code-review high`, round 2: required, because its finding 1 changed code that is not a test, a comment or a doc (`252c772`, S0-163); done Thu 12 Nov 2026 by an independent Claude reviewer on the fixed diff: four findings confirmed and fixed test-first (`fb8d2b4`, `1cadc95`, `35800076`), one refuted ("Round 2, an independent Claude reviewer on the fixed diff, Thu 12 Nov 2026", below); the last round S0-163 allows
 - [x] Pass 2 `/security-review` with the independent cross-check: N/A, not security-critical (the same reasons)
-- [ ] Pass 3 verify: `pnpm verify` not run in this lane (VERIFY_PENDING); the rebase on `main` comes first
-- [ ] Pass 4 document and evidence: `CHANGELOG.md`, `docs/AI-USAGE.md`, `docs/steps-status.yaml` (B05b's notes: part 4) and `docs/steps.md` regenerated, `src/ui/OVERRIDES.md` and this record done; after the student's decisions (Thu 12 Nov 2026) the decisions log has nine rows, one per question, and 07 §3.3, §3.4, §5.5, §5.7 and §15 have dated notes (below); open only because pass 3 (verify) comes first
+- [x] Pass 3 verify: `pnpm verify` green (above)
+- [x ] Pass 4 document and evidence: `CHANGELOG.md`, `docs/AI-USAGE.md`, `docs/steps-status.yaml` (B05b's notes: part 4) and `docs/steps.md` regenerated, `src/ui/OVERRIDES.md` and this record done; after the student's decisions (Thu 12 Nov 2026) the decisions log has nine rows, one per question, and 07 §3.3, §3.4, §5.5, §5.7 and §15 have dated notes (below); pass 3 verify is green (above)
 - Review record:
 
 ### Round 1, an independent Claude reviewer, Thu 12 Nov 2026
@@ -310,7 +328,7 @@ $ pnpm i18n:check           i18n: OK (35 keys, 49 source files)
 $ pnpm tokens:check         tokens: OK (dist/ is what tokens.json builds)
 ```
 
-`pnpm verify` is not run in this lane (VERIFY_PENDING above stays). These changes touch code that is not a test, a comment or a doc after review round 2, the last round S0-163 allows; whether they need a review pass of their own is for the lane that opens the PR.
+`pnpm verify` is not run in this lane ((above) above stays). These changes touch code that is not a test, a comment or a doc after review round 2, the last round S0-163 allows; whether they need a review pass of their own is for the lane that opens the PR.
 
 ## Pass 2, /code-review high, Thu 12 Nov 2026
 
@@ -371,7 +389,7 @@ $ pnpm docs:check           docs:check: OK (rcm 115 rows, 32 features, generated
 $ pnpm i18n:check           i18n: OK (35 keys, 50 source files)
 ```
 
-`pnpm verify` is not run in this lane (VERIFY_PENDING stays). Finding 1 changed code that is not a test, a comment or a doc; whether `/code-review high` needs a second round on the fixed diff is for the lane that opens the PR (S0-163 allows at most two).
+`pnpm verify` is not run in this lane ((above) stays). Finding 1 changed code that is not a test, a comment or a doc; whether `/code-review high` needs a second round on the fixed diff is for the lane that opens the PR (S0-163 allows at most two).
 
 ### Round 2, an independent Claude reviewer on the fixed diff, Thu 12 Nov 2026
 
@@ -424,7 +442,7 @@ $ pnpm docs:check           docs:check: OK (rcm 115 rows, 32 features, generated
 $ pnpm i18n:check           i18n: OK (35 keys, 50 source files)
 ```
 
-Round 2 was the last round S0-163 allows (at most two). `pnpm verify` is not run in this lane (VERIFY_PENDING stays); the fix changed code that is not a test, a comment or a doc, so the verified commit and the green output are for the lane that opens the PR.
+Round 2 was the last round S0-163 allows (at most two). `pnpm verify` is not run in this lane ((above) stays); the fix changed code that is not a test, a comment or a doc, so the verified commit and the green output are for the lane that opens the PR.
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -446,8 +464,8 @@ Round 2 was the last round S0-163 allows (at most two). `pnpm verify` is not run
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit: VERIFY_PENDING
-- [ ] C2 Latest nightly on main green: to read before the PR is opened
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head commit is the merge gate (S0-148)
+- [x] C2 Latest nightly on main green: run 43155247811 on 365e142 (success)
 - [x] C3 No test deleted, skipped or weakened (`IconTile.test.tsx` gains a case; the fixture and lint changes above change no assertion). Two tests written in this step changed with the student's decisions, both stricter and now matching the design: `ListRow`'s long-name test expects `numberOfLines` 2 (was undefined; decision 9) and `CountBadge`'s card test finds "3 requests" (was "3"; decision 5); `build.test.ts` gains two size expectations, none removed; one cast in `CountBadge.test.tsx` for the lint rail (no assertion changed) (see "Student decisions applied")
 
 ### D. Compatibility (tier: T-min)
