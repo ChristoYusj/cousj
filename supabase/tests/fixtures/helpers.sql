@@ -130,6 +130,26 @@ begin
 end;
 $$;
 
+-- Review F3 (the student's decision of Thu 12 Nov 2026, option (a)): a selector's predicates, one per
+-- persona, match at least one fixture row of p_table (read as the owner), so an allowed check_select can
+-- never pass on "0 of 0" for every persona. p_table and p_wheres come from the matrix through the generator.
+create function tests.selector_has_rows(p_table text, p_wheres text[], p_description text) returns text
+language plpgsql
+as $$
+declare
+  v_where text;
+  v_count int;
+  v_rows int := 0;
+begin
+  foreach v_where in array p_wheres loop
+    execute pg_catalog.format('select count(*)::int from %s where %s', p_table::regclass, v_where)
+      into v_count;
+    v_rows := greatest(v_rows, v_count);
+  end loop;
+  return ok(v_rows > 0, p_description || ' (matches ' || v_rows || ' rows)');
+end;
+$$;
+
 -- A write statement on a table, for the deny_writes rows: insert default values, update its first column
 -- that can be written (not an identity or generated column, which fail with 428C9 before any privilege check)
 -- to itself, delete. The privilege check runs before any row is touched, so a refused write is 42501.

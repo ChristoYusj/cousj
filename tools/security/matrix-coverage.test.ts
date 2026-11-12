@@ -25,7 +25,13 @@ const rls: RlsMatrix = {
 };
 const rpc: RpcMatrix = {
   version: 1,
-  rpcs: { get_public_config: { call: 'public.get_public_config()', allow: ['anon', 'members'] } },
+  rpcs: {
+    get_public_config: {
+      call: 'public.get_public_config()',
+      allow: ['anon', 'members'],
+      others: '42501',
+    },
+  },
   private: { owner_only: ['private.has_role(uuid, staff_role)'] },
 };
 const catalog: Catalog = {
@@ -106,8 +112,8 @@ describe('coverageFindings: qualified RPC names and a matrix with no private hel
     const svc: RpcMatrix = {
       version: 1,
       rpcs: {
-        get_public_config: { call: 'public.get_public_config()', allow: ['anon'] },
-        'svc.outbox_claim': { call: 'svc.outbox_claim(1)', allow: ['svc'] },
+        get_public_config: { call: 'public.get_public_config()', allow: ['anon'], others: '42501' },
+        'svc.outbox_claim': { call: 'svc.outbox_claim(1)', allow: ['svc'], others: '42501' },
       },
     };
     const both = { ...catalog, functions: ['public.get_public_config', 'svc.outbox_claim'] };

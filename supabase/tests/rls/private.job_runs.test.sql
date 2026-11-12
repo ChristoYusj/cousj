@@ -3,13 +3,14 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(68);
+select plan(69);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'private.job_runs'::regclass), 'RLS is enabled on private.job_runs');
 select is((select count(*)::int from pg_catalog.pg_policies where schemaname = 'private' and tablename = 'job_runs'), 0, 'private.job_runs has no policy');
 select ok(tests.no_privilege('private.job_runs'), 'anon, authenticated and service_role hold no privilege on private.job_runs');
 select tests.check_select('anon', 'private.job_runs', 'true', false, 'anon reads no row of private.job_runs');
 select tests.check_select('svc', 'private.job_runs', 'true', false, 'svc reads no row of private.job_runs');
+select tests.selector_has_rows('private.job_runs', array[$p$true$p$], 'any_row of private.job_runs matches a fixture row for at least one persona (F3)');
 select tests.check_select('U-DRV', 'private.job_runs', 'true', false, 'U-DRV reads nothing of any_row of private.job_runs');
 select tests.check_select('U-ACC', 'private.job_runs', 'true', false, 'U-ACC reads nothing of any_row of private.job_runs');
 select tests.check_select('U-REQ', 'private.job_runs', 'true', false, 'U-REQ reads nothing of any_row of private.job_runs');

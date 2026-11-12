@@ -3,13 +3,14 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(68);
+select plan(69);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'private.session_sso'::regclass), 'RLS is enabled on private.session_sso');
 select is((select count(*)::int from pg_catalog.pg_policies where schemaname = 'private' and tablename = 'session_sso'), 0, 'private.session_sso has no policy');
 select ok(tests.no_privilege('private.session_sso'), 'anon, authenticated and service_role hold no privilege on private.session_sso');
 select tests.check_select('anon', 'private.session_sso', 'true', false, 'anon reads no row of private.session_sso');
 select tests.check_select('svc', 'private.session_sso', 'true', false, 'svc reads no row of private.session_sso');
+select tests.selector_has_rows('private.session_sso', array[$p$true$p$], 'any_row of private.session_sso matches a fixture row for at least one persona (F3)');
 select tests.check_select('U-DRV', 'private.session_sso', 'true', false, 'U-DRV reads nothing of any_row of private.session_sso');
 select tests.check_select('U-ACC', 'private.session_sso', 'true', false, 'U-ACC reads nothing of any_row of private.session_sso');
 select tests.check_select('U-REQ', 'private.session_sso', 'true', false, 'U-REQ reads nothing of any_row of private.session_sso');

@@ -3,11 +3,12 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(112);
+select plan(114);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.app_settings'::regclass), 'RLS is enabled on public.app_settings');
 select tests.check_select('anon', 'public.app_settings', 'true', false, 'anon reads no row of public.app_settings');
 select tests.check_select('svc', 'public.app_settings', 'true', false, 'svc reads no row of public.app_settings');
+select tests.selector_has_rows('public.app_settings', array[$p$visibility in ('public', 'member')$p$], 'public_or_member_row of public.app_settings matches a fixture row for at least one persona (F3)');
 select tests.check_select('U-DRV', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-DRV reads public_or_member_row of public.app_settings');
 select tests.check_select('U-ACC', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-ACC reads public_or_member_row of public.app_settings');
 select tests.check_select('U-REQ', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-REQ reads public_or_member_row of public.app_settings');
@@ -22,6 +23,7 @@ select tests.check_select('U-NEW', 'public.app_settings', 'visibility in (''publ
 select tests.check_select('U-BAN', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-BAN reads public_or_member_row of public.app_settings');
 select tests.check_select('MOD', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'MOD reads public_or_member_row of public.app_settings');
 select tests.check_select('ADM', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'ADM reads public_or_member_row of public.app_settings');
+select tests.selector_has_rows('public.app_settings', array[$p$visibility = 'staff'$p$], 'staff_row of public.app_settings matches a fixture row for at least one persona (F3)');
 select tests.check_select('U-DRV', 'public.app_settings', 'visibility = ''staff''', false, 'U-DRV reads nothing of staff_row of public.app_settings');
 select tests.check_select('U-ACC', 'public.app_settings', 'visibility = ''staff''', false, 'U-ACC reads nothing of staff_row of public.app_settings');
 select tests.check_select('U-REQ', 'public.app_settings', 'visibility = ''staff''', false, 'U-REQ reads nothing of staff_row of public.app_settings');

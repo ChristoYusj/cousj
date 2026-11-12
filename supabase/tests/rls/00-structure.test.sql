@@ -3,11 +3,12 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(3);
+select plan(4);
 
 select tests.rls_enabled('public');
 select tests.rls_enabled('private');
 select tests.rls_enabled('svc');
+select tests.rls_enabled('wallet');
 
 select * from finish();
 rollback;

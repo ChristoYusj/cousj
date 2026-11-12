@@ -3,11 +3,12 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(66);
+select plan(67);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.faculties'::regclass), 'RLS is enabled on public.faculties');
 select tests.check_select('anon', 'public.faculties', 'true', false, 'anon reads no row of public.faculties');
 select tests.check_select('svc', 'public.faculties', 'true', false, 'svc reads no row of public.faculties');
+select tests.selector_has_rows('public.faculties', array[$p$true$p$], 'every_row of public.faculties matches a fixture row for at least one persona (F3)');
 select tests.check_select('U-DRV', 'public.faculties', 'true', true, 'U-DRV reads every_row of public.faculties');
 select tests.check_select('U-ACC', 'public.faculties', 'true', true, 'U-ACC reads every_row of public.faculties');
 select tests.check_select('U-REQ', 'public.faculties', 'true', true, 'U-REQ reads every_row of public.faculties');

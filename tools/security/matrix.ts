@@ -46,6 +46,8 @@ export interface RpcRow {
   call: string;
   allow: string[];
   deny?: Record<string, string>;
+  /** The code every persona the row neither allows nor denies gets (required; the B10 decision 5). */
+  others: string;
   rules?: Record<string, string>;
   audit?: string;
 }
@@ -155,6 +157,9 @@ export function validateRpc(doc: RpcMatrix, codes: string[]): string[] {
       for (const code of placeholders(row.call)) {
         if (!codes.includes(code)) findings.push(`${where} call: unknown persona ${code}`);
       }
+    }
+    if (typeof row.others !== 'string' || row.others === '') {
+      findings.push(`${where}: no others code (the code every persona the row does not list gets)`);
     }
     for (const persona of row.allow) {
       if (!known(persona)) findings.push(`${where} allow: unknown persona ${persona}`);

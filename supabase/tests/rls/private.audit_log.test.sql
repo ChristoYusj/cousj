@@ -3,13 +3,14 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(68);
+select plan(69);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'private.audit_log'::regclass), 'RLS is enabled on private.audit_log');
 select is((select count(*)::int from pg_catalog.pg_policies where schemaname = 'private' and tablename = 'audit_log'), 0, 'private.audit_log has no policy');
 select ok(tests.no_privilege('private.audit_log'), 'anon, authenticated and service_role hold no privilege on private.audit_log');
 select tests.check_select('anon', 'private.audit_log', 'true', false, 'anon reads no row of private.audit_log');
 select tests.check_select('svc', 'private.audit_log', 'true', false, 'svc reads no row of private.audit_log');
+select tests.selector_has_rows('private.audit_log', array[$p$true$p$], 'any_row of private.audit_log matches a fixture row for at least one persona (F3)');
 select tests.check_select('U-DRV', 'private.audit_log', 'true', false, 'U-DRV reads nothing of any_row of private.audit_log');
 select tests.check_select('U-ACC', 'private.audit_log', 'true', false, 'U-ACC reads nothing of any_row of private.audit_log');
 select tests.check_select('U-REQ', 'private.audit_log', 'true', false, 'U-REQ reads nothing of any_row of private.audit_log');

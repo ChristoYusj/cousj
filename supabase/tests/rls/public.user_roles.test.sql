@@ -3,11 +3,12 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(112);
+select plan(114);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.user_roles'::regclass), 'RLS is enabled on public.user_roles');
 select tests.check_select('anon', 'public.user_roles', 'true', false, 'anon reads no row of public.user_roles');
 select tests.check_select('svc', 'public.user_roles', 'true', false, 'svc reads no row of public.user_roles');
+select tests.selector_has_rows('public.user_roles', array[$p$user_id = '5b000000-0000-4000-8000-000000000001'$p$, $p$user_id = '5b000000-0000-4000-8000-000000000002'$p$, $p$user_id = '5b000000-0000-4000-8000-000000000003'$p$, $p$user_id = '5b000000-0000-4000-8000-000000000004'$p$, $p$user_id = '5b000000-0000-4000-8000-000000000005'$p$, $p$user_id = '5b000000-0000-4000-8000-000000000006'$p$, $p$user_id = '5b000000-0000-4000-8000-000000000007'$p$, $p$user_id = '5b000000-0000-4000-8000-000000000008'$p$, $p$user_id = '5b000000-0000-4000-8000-000000000009'$p$, $p$user_id = '5b000000-0000-4000-8000-000000000010'$p$, $p$user_id = '5b000000-0000-4000-8000-000000000011'$p$, $p$user_id = '5b000000-0000-4000-8000-000000000012'$p$, $p$user_id = '5b000000-0000-4000-8000-000000000013'$p$, $p$user_id = '5b000000-0000-4000-8000-000000000014'$p$], 'own_rows of public.user_roles matches a fixture row for at least one persona (F3)');
 select tests.check_select('U-DRV', 'public.user_roles', 'user_id = ''5b000000-0000-4000-8000-000000000001''', true, 'U-DRV reads own_rows of public.user_roles');
 select tests.check_select('U-ACC', 'public.user_roles', 'user_id = ''5b000000-0000-4000-8000-000000000002''', true, 'U-ACC reads own_rows of public.user_roles');
 select tests.check_select('U-REQ', 'public.user_roles', 'user_id = ''5b000000-0000-4000-8000-000000000003''', true, 'U-REQ reads own_rows of public.user_roles');
@@ -22,6 +23,7 @@ select tests.check_select('U-NEW', 'public.user_roles', 'user_id = ''5b000000-00
 select tests.check_select('U-BAN', 'public.user_roles', 'user_id = ''5b000000-0000-4000-8000-000000000012''', true, 'U-BAN reads own_rows of public.user_roles');
 select tests.check_select('MOD', 'public.user_roles', 'user_id = ''5b000000-0000-4000-8000-000000000013''', true, 'MOD reads own_rows of public.user_roles');
 select tests.check_select('ADM', 'public.user_roles', 'user_id = ''5b000000-0000-4000-8000-000000000014''', true, 'ADM reads own_rows of public.user_roles');
+select tests.selector_has_rows('public.user_roles', array[$p$user_id <> '5b000000-0000-4000-8000-000000000001'$p$, $p$user_id <> '5b000000-0000-4000-8000-000000000002'$p$, $p$user_id <> '5b000000-0000-4000-8000-000000000003'$p$, $p$user_id <> '5b000000-0000-4000-8000-000000000004'$p$, $p$user_id <> '5b000000-0000-4000-8000-000000000005'$p$, $p$user_id <> '5b000000-0000-4000-8000-000000000006'$p$, $p$user_id <> '5b000000-0000-4000-8000-000000000007'$p$, $p$user_id <> '5b000000-0000-4000-8000-000000000008'$p$, $p$user_id <> '5b000000-0000-4000-8000-000000000009'$p$, $p$user_id <> '5b000000-0000-4000-8000-000000000010'$p$, $p$user_id <> '5b000000-0000-4000-8000-000000000011'$p$, $p$user_id <> '5b000000-0000-4000-8000-000000000012'$p$, $p$user_id <> '5b000000-0000-4000-8000-000000000013'$p$, $p$user_id <> '5b000000-0000-4000-8000-000000000014'$p$], 'another_member of public.user_roles matches a fixture row for at least one persona (F3)');
 select tests.check_select('U-DRV', 'public.user_roles', 'user_id <> ''5b000000-0000-4000-8000-000000000001''', false, 'U-DRV reads nothing of another_member of public.user_roles');
 select tests.check_select('U-ACC', 'public.user_roles', 'user_id <> ''5b000000-0000-4000-8000-000000000002''', false, 'U-ACC reads nothing of another_member of public.user_roles');
 select tests.check_select('U-REQ', 'public.user_roles', 'user_id <> ''5b000000-0000-4000-8000-000000000003''', false, 'U-REQ reads nothing of another_member of public.user_roles');
