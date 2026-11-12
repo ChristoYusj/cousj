@@ -431,3 +431,16 @@ N/A: no screen draws these controls yet; the gallery (part 2) is checked on the 
 - Claude's readings, to be confirmed by the student (decisions log, Thu 12 Nov 2026): the text button centred under the primary one (decided by the student the same day: a soft `secondary` `md` pill, see "Student decision, Thu 12 Nov 2026"); `ToggleChip` drawn as Material 3's filter chip (32 dp pill, `hitSlop` to 48, the `chip` role, the check on); the stepper's value in `body`, with − and + as outlined icon buttons; press feedback left to Paper's ripple (07 §3.8) instead of a Reanimated animation; the English of the 12 keys 05 §13.3 does not give (the rows' spoken names, the announcement after a swap, the counter, the seats).
 - Open design points, no token yet: the route card's 1 dp line between the rows is drawn `#ECECF2` and is `outlineVariant` (`#DCDCE6`) here; the 1 dp and 2 dp line widths are written in the components (no stroke token); the 16 dp spinner and the 32 dp chip take `space.4` and `space.7`.
 - `AppTextField`, `NoteField` and `AttestationItem` pass `maxFontSizeMultiplier` 0 (no cap), where Paper caps at 1.5 (07 §3.3; `src/ui/OVERRIDES.md`).
+
+- _Thu 12 Nov 2026, after B09 (#80) merged:_ `main` was merged into this branch (`c22ff2d`; conflicts only in `docs/AI-USAGE.md` and `docs/decisions-log.md`, both sides kept). `pnpm verify` ran on a fresh local stack on `8bd198c`, a rebase of the same commits whose tree is byte-identical to `c22ff2d` (`git diff --quiet 8bd198c c22ff2d`): `verify-exit=0`.
+
+  ```
+  packages/i18n test:       Tests  5 passed (5)
+  packages/design-tokens test:       Tests  465 passed (465)
+  apps/console test:       Tests  39 passed (39)
+  apps/mobile test: Tests:       248 passed, 248 total
+  tools test:       Tests  628 passed (628)
+  Files=7, Tests=388,  6 wallclock secs ( 0.37 usr  0.38 sys +  0.21 cusr  0.42 csys =  1.38 CPU)
+  Result: PASS
+  Tests  69 passed (69)
+  ```
