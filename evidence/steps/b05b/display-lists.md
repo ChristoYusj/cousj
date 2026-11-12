@@ -1,0 +1,206 @@
+# Step record
+
+<!--
+The step record (S0-163; design 09 §3.2). This is evidence/steps/b05b/display-lists.md: another pull request
+that carries the Step: id B05b (design 09 §2.4); record.md is kept for the step's last PR. Every output here
+is pasted from a real run. Fictitious data only.
+-->
+
+## Step
+
+Step: B05b · Theme, primitives and gallery, part 4 of 5: the display and list primitives (this file; `theme.md` is part 1, `actions-inputs.md` part 3, `record.md` is kept for the step's last PR)
+Issue: #73
+Design: 07 §5.5 (`TripCard`'s states, `TripRow`, S0-69, S0-71), §5.7 (`VerifiedBadge`, `CountBadge`, `StatusChip`, S0-35, S0-38, S0-62, S0-69), §5.13 (`Avatar`), §3.4 (`size.iconTile`, 44 dp in list rows), §11.3, §11.4; 05 §4.6 (`Card`, `ListRow`, `Avatar`, the badges, `TripRow`); BUILD-STEPS B05 (S0-69, S0-71, S0-164); the B05 plan's slice B05f
+Lanes on the pull request: none (no screen and no flow changes; the gallery and its screenshots come with part 2)
+
+## Goal and scope
+
+The primitives that show things and list them, in `apps/mobile/src/ui`: `Card` (Paper's elevated `Card`, white, radius 16 set explicitly, padding 16; with `onPress` the whole card is one button whose name the type requires; disabled at 38 %), `ListRow` (56 dp with one line, 72 with two, its one name composed from its visible text, a decorative leading node, a chevron), `Avatar` (Paper's `Avatar.Text`, the initials of the full name, 32 / 40 / 64, hidden beside the name), `CountBadge` (Paper's `Badge`; red, `error` with `onError`, 16 dp on Android and 18 pt on iOS, or the card's navy tint; the number in the `chip` role; "9+" at most; read by its name, or hidden when the tab or the bell reads the count), `VerifiedBadge` (inline: the 18 dp teal check named "Verified", or hidden inside a row read as one; card: the check, the word and `person.verifiedExplainer`; nothing at all when `verified` is false), `StatusChip` (no pill: the 18 dp icon and the word in the state's ink, six inks; text, never a button) and `TripRow` (a white card per trip: the 44 dp tile, the place, the time over the person with the check kept with the last word, or over the passengers, a chevron, the state centred under a 1 dp line; one button with one composed name; preformatted strings only). With them `IconTile`'s 44 dp row size (`inRow`), three i18n keys (`common.count.overflow`, `common.verified`, `person.verifiedExplainer`) and three rows of `src/ui/OVERRIDES.md`. In plain words: the cards, rows, badges and the Trips list's row now exist, each tested the way a screen reader finds it.
+
+Left out, each for a named later place: the gallery's display page with the long-name cases and its screenshots in the four settings (the gallery, `features/dev` and `e2e/maestro/gallery.yaml`, does not exist on `main` yet: it is part 2; the long-name cases are tests here: a 40-character name in `ListRow` and `TripRow`, the check kept with the last word); the exhaustive `Record<Status, StatusVisual>` table of 07 §5.7 (with the status enums and `@cousj/schemas`); the "Late" suffix of a passenger's cancellation (with that table); the X1 photo `Avatar.Image` (X1); `PersonRow`, `TripCard` and the seats chip (their own steps). `pnpm verify` is not run in this lane (other lanes share the PC; the verify block below is left for the lane that opens the PR).
+
+About 1,150 changed lines expected by the plan; this branch (about 1,250 with this record and the docs, 515 of them tests), over the ~600 guide, inside the five-part split the B05b plan already made.
+
+## Brief and concept rows
+
+None: no row of `docs/rcm.yaml` names B05 or B05b.
+
+## Tests first (pass 1)
+
+Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the branch (not yet rebased or pushed): `3f7e083bab3f216d85796246f8e65266831579bb` (`test(mobile): the display and list primitives, B05b part 4`)
+
+Red output of that commit (trimmed to the failing assertions). Run on Thu 12 Nov 2026 in the worktree, with no implementation file present:
+
+```text
+=== apps/mobile: npx jest --ci src/ui/Card src/ui/ListRow src/ui/Avatar src/ui/CountBadge src/ui/VerifiedBadge src/ui/StatusChip src/ui/TripRow src/ui/IconTile ===
+FAIL src/ui/Avatar.test.tsx
+    Cannot find module './Avatar' from 'src/ui/Avatar.test.tsx'
+FAIL src/ui/StatusChip.test.tsx
+    Cannot find module './StatusChip' from 'src/ui/StatusChip.test.tsx'
+FAIL src/ui/CountBadge.test.tsx
+    Cannot find module './CountBadge' from 'src/ui/CountBadge.test.tsx'
+FAIL src/ui/Card.test.tsx
+    Cannot find module './Card' from 'src/ui/Card.test.tsx'
+FAIL src/ui/ListRow.test.tsx
+    Cannot find module './ListRow' from 'src/ui/ListRow.test.tsx'
+FAIL src/ui/TripRow.test.tsx
+    Cannot find module './TripRow' from 'src/ui/TripRow.test.tsx'
+FAIL src/ui/VerifiedBadge.test.tsx
+    Cannot find module './VerifiedBadge' from 'src/ui/VerifiedBadge.test.tsx'
+FAIL src/ui/IconTile.test.tsx (164.099 s)
+Test Suites: 8 failed, 8 total
+Tests:       1 failed, 5 passed, 6 total
+
+=== the one failed test, src/ui/IconTile.test.tsx ===
+    × in a list row is 44 dp, the same radius (07 §3.4, §4; B05b part 4) (5 ms)
+    - height: 44;
+    - width: 44;
+    + height: 48;
+    + width: 48;
+```
+
+Two test commits follow the red one, and neither changes an assertion (see "Open questions for the student", item 1): `ba0a70bab46226a6b192c4c17ebe25e94634b233` (`test(mobile): the long-name fixture is 40 characters, as its test says`: the fixture `LONG` was 41 characters, and the `ListRow` test's own `toHaveLength(40)` caught it on the first green run: `Expected length: 40, Received length: 41`; one letter fewer in `ListRow.test.tsx` and the same string in `TripRow.test.tsx`), and, inside the implementation commit, the tests' visible strings moved into constants (`HINT` in `Card.test.tsx`, `CONFIRMED` in `StatusChip.test.tsx`) and `TripRow.test.tsx`'s no-break space written as `String.fromCharCode(0xa0)`, because the lint rails (`no-restricted-syntax`, the i18n rail; `no-irregular-whitespace`) refused them.
+
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the branch (not yet rebased or pushed): `873282bb7e6226406f3719526558669f646dcf57` (`feat(mobile): Card, ListRow, Avatar, the badges and TripRow`)
+
+Green output of `pnpm verify` on the verified commit (summary line of every suite):
+
+```text
+VERIFY_PENDING
+```
+
+The checks this lane could run (Thu 12 Nov 2026, on `873282b` with this record's docs in the tree), pasted:
+
+```text
+$ npx jest --ci src/ui src/test          (apps/mobile)
+Test Suites: 22 passed, 22 total
+Tests:       215 passed, 215 total
+$ the same with coverage of src/ui (text reporter, the new files)
+ Avatar.tsx          |     100 |       75 |     100 |     100 | 20-30
+ Card.tsx            |     100 |      100 |     100 |     100 |
+ CountBadge.tsx      |     100 |      100 |     100 |     100 |
+ IconTile.tsx        |     100 |      100 |     100 |     100 |
+ ListRow.tsx         |     100 |    92.85 |     100 |     100 | 75
+ StatusChip.tsx      |     100 |      100 |     100 |     100 |
+ TripRow.tsx         |     100 |      100 |     100 |     100 |
+ VerifiedBadge.tsx   |     100 |      100 |     100 |     100 |
+$ pnpm lint                 $ eslint . --max-warnings 0                        (no output)
+$ pnpm typecheck            $ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit   (no output)
+$ pnpm format:check         All matched files use Prettier code style!
+$ pnpm i18n:check           i18n: OK (33 keys, 49 source files)
+$ pnpm tokens:check         tokens: OK (dist/ is what tokens.json builds)
+$ pnpm docs:check           docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+```
+
+Three planted mutants, each run against its tests and put back (Thu 12 Nov 2026, on `873282b`): `VerifiedBadge` drawing the word when `verified` is false, `TripRow`'s name without "Verified", `COUNT_MAX` at 10:
+
+```text
+    × inline, not earned: nothing renders, no "Verified" and no "New" (26 ms)
+    × card, not earned: nothing renders, no "Verified" and no "New" (22 ms)
+    × shows 10 as "9+" (53 ms)
+    × shows 12 as "9+" (17 ms)
+    × riding, Verified: one button with the composed name, at least 72 dp (332 ms)
+    × keeps a 40-character name in full in the name, on two lines at most on screen (28 ms)
+Tests:       6 failed, 16 passed, 22 total
+```
+
+One run of `src/ui src/test` printed React's "An update to Animated(View) inside a test was not wrapped in act(...)" once; two runs of the eight new suites alone printed none (`grep -c` 0 and 0), so it comes from an existing suite (Paper's animated components) and is not this part's; noted, not chased.
+
+## Pass log
+
+- [x] Pass 1 build: tests red → green (red above; 59 tests of the eight suites green on `873282b`, 215 in `src/ui` and `src/test`)
+- [ ] Pass 2 review, round 1: not run in this lane (`/code-review high` and the independent Claude reviewer, S0-162, come next)
+- [ ] Pass 2 review, round 2: to decide after round 1 (not security-critical: the diff touches no `security-critical` path of `.github/labeler.yml`: `apps/mobile/src/ui/**`, `packages/i18n/en.json`, docs; the card's header and 09 §3.4's list do not name it)
+- [x] Pass 2 `/security-review` with the independent cross-check: N/A, not security-critical (the same reasons)
+- [ ] Pass 3 verify: `pnpm verify` not run in this lane (VERIFY_PENDING); the rebase on `main` comes first
+- [ ] Pass 4 document and evidence: `CHANGELOG.md`, `docs/AI-USAGE.md`, `docs/steps-status.yaml` (B05b's notes: part 4) and `docs/steps.md` regenerated, `src/ui/OVERRIDES.md` and this record done; 07 §14 and the decisions log not touched (the open questions below wait for the student)
+- Review record: none yet.
+
+## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
+
+### A. Scope
+
+- [x] A1 Step issue carries the step card (#73, with the five-PR plan)
+- [x] A2 Only files this part needs; no drive-by refactor (`IconTile` gains the optional `inRow`; `src/ui/index.ts` gains the new exports)
+- [x] A3 No new dependency (Paper's `Card`, `Badge`, `Avatar.Text` and `TouchableRipple` were installed)
+- [ ] A4 Design followed; the readings below wait for the student (open questions), no design doc changed yet
+
+### B. Tests
+
+- [x] B1 Unit tests (Jest + RNTL): `Card`, `ListRow`, `Avatar`, `CountBadge`, `VerifiedBadge`, `StatusChip`, `TripRow` (`src/ui/*.test.tsx`) and a case in `IconTile.test.tsx`: by role and name, 48 dp with `expectTouchTarget`, 56 / 72 with `touchTarget`, the states, a 40-character name
+- [x] B2 N/A: no table, policy, grant, RPC, trigger or job
+- [x] B3 N/A: no RPC
+- [x] B4 N/A: no user-visible flow changes (no screen uses the primitives yet)
+- [x] B5 Negative tests: a disabled card and row ignore a press; not earned renders nothing, no "Verified" and no "New" (both variants, and in `TripRow`); 0 shows no badge; 10 and 12 read "9+"; `@ts-expect-error` for a pressable card without a name and an ink outside the six; three planted mutants (above)
+- [x] B6 Golden data: no token, contrast pair or golden file changed
+
+### C. Regression
+
+- [ ] C1 `pnpm verify` green on the verified commit: VERIFY_PENDING
+- [ ] C2 Latest nightly on main green: to read before the PR is opened
+- [x] C3 No test deleted, skipped or weakened (`IconTile.test.tsx` gains a case; the fixture and lint changes above change no assertion)
+
+### D. Compatibility (tier: T-min)
+
+- [x] D1 Borrowed Android phone: N/A for this part, no screen draws the primitives yet (the gallery, part 2, shows them on the phone)
+- [x] D2 N/A: no Maestro flow changed
+- [x] D3 N/A: no screen changed; no native change
+- [x] D4 N/A: no flow
+- [x] D5 N/A: no backend change
+
+### E. Accessibility
+
+- [x] X1 Every control has a role and a name: the card and the rows are buttons named by their text (`ListRow` composes it, `Card` requires it, `TripRow` composes "place, time, person, Verified, state"); the inline check is an image named "Verified" or hidden inside a named row; the badge is read by its name or hidden; the status is text; avatars, tiles and chevrons are hidden
+- [x] X2 Targets: the card 48, the rows 56 and 72, `TripRow` 72 (`expectTouchTarget`, `touchTarget`); no state by colour only (the status has its word, the badge its number, the mark its name)
+- [x] X3 N/A: no screen changed (the TalkBack pass comes with the screens)
+- [x] X4 N/A: no console page
+
+### F. Security and privacy
+
+- [x] F1 N/A: `pnpm security:all` does not exist until B50
+- [x] F2 Section 08 §23.1 checklist (below) ticked
+- [x] F3 N/A: no row of 08 §23 covers the UI primitives
+- [x] F4 N/A: not security-critical (the reasons above); to be checked against the PR's labels before any merge (09 §2.9)
+
+<!-- 08 §23.1, copied: -->
+
+- [x] Tests written first; the failing run is pasted (the passing `pnpm verify` is pending)
+- [x] New table or column: N/A, none
+- [x] New function: N/A, no database function
+- [x] No direct client write added; no `user_metadata`, e-mail or domain in any authorization decision (no data code)
+- [x] No new permission, SDK or dependency
+- [x] No secret, real person, phone number, plate or coordinate in code or fixtures: 02 §14.3's personas (Karim Haddad, Maya Khoury, Léa Azar, Jad Tannous), a made-up long name ("Marie-Joëlle Abou Jaoudé El Khoury Sfeir"), the campus short name "CST Mar Roukoz" as a fixture value only; no role shown anywhere
+- [x] Logs and notifications checked for personal data (nothing logs)
+- [x] Dossier section and the 08 §2 matrix evidence path: N/A, no security control added
+
+### G. Docs
+
+- [ ] G1 Docs per 09 §3.6: `src/ui/OVERRIDES.md`, `docs/steps.md` regenerated; 07 §14's names and the decisions log wait for the answers below
+- [x] G2 `docs/rcm.yaml`: no row names the step; `docs/steps-status.yaml` (B05b's notes: part 4), `docs/steps.md`; CHANGELOG "Unreleased"
+- [x] G3 Every visible and spoken string of the components is an i18n key (3 new keys; the rows' and the states' words are the caller's); `pnpm i18n:check` green
+
+### H. Evidence
+
+- [x] H1 N/A: no screen draws the primitives yet; the gallery's display page and its screenshots come with part 2
+- [x] H2 Every output above is pasted from a real run
+
+## Open questions for the student
+
+1. **A test changed after it was written** (CLAUDE.md "Stop and ask"). The long-name fixture of the red commit was 41 characters; the test's own length check caught it, and `ba0a70b` takes one letter off it (no assertion changes). The lint rails then made three test files move their visible strings into constants and write the no-break space as `String.fromCharCode(0xa0)` (in `873282b`; no assertion changes). Keep these as they are, or should the red commit be rewritten (a history rewrite of this unpushed branch)?
+2. **The gallery's display page** (the plan's `features/dev/pages/DisplayPage.tsx`, `e2e/maestro/gallery.yaml` and the four-setting screenshots) is not built: the gallery is part 2 and is not on `main`. Most conservative choice taken: the long-name cases are tests here, the page joins part 2's gallery. Confirm.
+3. **`StatusChip`'s word is in `secondary` at 400**, where 07 §5.7 asks the secondary size semibold (500 Android, 600 iPhone): no text role holds that weight, `AppText` lets no caller set one, and a new role is a token change (`build.test.ts` lists the roles). Add a role (the error `StatusStrip` of S0-71 needs the same one)?
+4. **Sizes with no token**, written in the components with a comment: the 44 dp row tile (`size.iconTile − space.1`), `ListRow`'s 56 and 72, `TripRow`'s 72, `CountBadge`'s 16 / 18 (taken as `space.4` and `size.iconSm`). Add tokens (`size.iconTileRow`, list-row heights, `size.badgeSmall`)? Each changes `build.test.ts`'s size list.
+5. **`CountBadge`'s card variant**: 07 §5.5 draws a "3 requests" count badge in the navy tint on the driver's card. Here it is the number alone at the tab badge's size in the navy tint; whether it carries the word, and its size (24 like §5.7's badges?), are open with the `driverTrip` card.
+6. **`TripRow`'s 1 dp line** is `outlineVariant` (`#DCDCE6`) where S0-71 draws `#ECECF2`, as part 3's route card did (no token).
+7. **`TripRow`'s driving glyph** is `pin.driver` (MDI `car`, 07's glyph) because the icon map has no list name for "the member drives"; a `trip.driving` / `trip.riding` pair in `icons.ts` would read better.
+8. **Claude's readings** to confirm: the place in `cardTitle` (07 says "the name role", which no role is called); the `ListRow` title in `body` and its supporting line in `secondary`; `CountBadge` renders nothing at 0; the initials are the first letters of the first and the last word ("Marie-Joëlle Abou Jaoudé" → "MJ"); `TripRow` reads the time as the caller's `timeSpoken` ("pickup 07:39 to 07:43") and otherwise as shown ("Leaves 17:30").
+
+## Phone check (over USB)
+
+N/A: no screen draws these primitives yet; the gallery (part 2) is checked on the phone.
+
+## Notes for the reviewer
+
+- `Card` puts no `onPress` on Paper's `Card`: Paper's `Pressable` takes no role or name, so a `TouchableRipple` inside the card is the one button (`src/ui/OVERRIDES.md`).
+- The Verified check in `TripRow` is nested in the name's `Text` after a no-break space, so it wraps with the last word; it is hidden there because the row's name says "Verified".
+- `CountBadge` keeps Paper's line height (it centres the number) and takes the rest of the `chip` role.
