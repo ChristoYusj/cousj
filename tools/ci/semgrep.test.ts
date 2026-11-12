@@ -1,4 +1,7 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { repoRoot } from '../checks/lib/repo.ts';
 import { blocking, semgrepArgs } from './semgrep.ts';
 
 const result = (check_id: string, severity: string) => ({
@@ -64,5 +67,17 @@ describe('semgrepArgs', () => {
   // B01b review round 2: an inline nosemgrep comment would hide a finding in a file the label never sees.
   it('ignores inline nosemgrep comments, so no finding is hidden in the code', () => {
     expect(semgrepArgs()).toContain('--disable-nosem');
+  });
+
+  // B01b /code-review high: a .semgrepignore replaces Semgrep's built-in ignore list, so without these
+  // lines the scan would read node_modules and the build outputs, time out, and block every pull request.
+  it("keeps Semgrep's default ignores in a root .semgrepignore, when there is one", () => {
+    const path = join(repoRoot, '.semgrepignore');
+    if (!existsSync(path)) return;
+    const lines = readFileSync(path, 'utf8')
+      .split(/\r?\n/)
+      .map((line) => line.trim());
+    expect(lines).toContain(':include .gitignore');
+    expect(lines.some((line) => /^\/?(\*\*\/)?node_modules\/?$/.test(line))).toBe(true);
   });
 });

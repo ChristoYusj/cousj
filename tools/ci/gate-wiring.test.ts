@@ -131,8 +131,23 @@ function workspacePackages(): Map<string, string> {
   return packages;
 }
 
+/** Every `run:` script of the workflows. */
+function ciRuns(): string[] {
+  const runs: string[] = [];
+  const dir = fileURLToPath(new URL('../../.github/workflows', import.meta.url));
+  for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
+    const workflow = parse(repoFile(`.github/workflows/${file}`)) as {
+      jobs?: Record<string, { steps?: { run?: string }[] }>;
+    };
+    for (const job of Object.values(workflow.jobs ?? {})) {
+      for (const step of job.steps ?? []) runs.push(step.run ?? '');
+    }
+  }
+  return runs;
+}
+
 /** "<package.json path> <script>" for every script the workflows run, followed through other scripts. */
-function ciScripts(): Set<string> {
+function ciScripts(runs: string[] = ciRuns()): Set<string> {
   const packages = workspacePackages();
   const scriptsOf = (path: string): Record<string, string> =>
     (JSON.parse(repoFile(path)) as { scripts?: Record<string, string> }).scripts ?? {};
@@ -152,15 +167,7 @@ function ciScripts(): Set<string> {
       }
     }
   };
-  const dir = fileURLToPath(new URL('../../.github/workflows', import.meta.url));
-  for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
-    const workflow = parse(repoFile(`.github/workflows/${file}`)) as {
-      jobs?: Record<string, { steps?: { run?: string }[] }>;
-    };
-    for (const job of Object.values(workflow.jobs ?? {})) {
-      for (const step of job.steps ?? []) visit(step.run ?? '', 'package.json');
-    }
-  }
+  for (const run of runs) visit(run, 'package.json');
   return found;
 }
 
@@ -411,6 +418,54 @@ describe('the B02c licence check and coverage floor', () => {
     expect(
       pnpmScripts('pnpm audit --audit-level high; pnpm exec supabase start; pnpm --version'),
     ).toEqual([]);
+  });
+
+  // B01b /code-review high: a composite action's steps run scripts too (`runs.steps[].run`).
+  it('reads the run scripts of the composite actions as well as those of the workflows', () => {
+    expect(ciRuns().some((run) => run.includes('corepack enable pnpm'))).toBe(true);
+  });
+
+  // B01b /code-review high: `-C <dir>` and `--dir <dir>` take a value, and any flag can be `--flag=value`.
+  it('reads -C, --dir and the --flag=value forms', () => {
+    expect(pnpmScripts('pnpm -C apps/console build')).toEqual([
+      { name: 'build', dir: 'apps/console' },
+    ]);
+    expect(pnpmScripts('pnpm --dir apps/console run test')).toEqual([
+      { name: 'test', dir: 'apps/console' },
+    ]);
+    expect(pnpmScripts('pnpm --dir=apps/console test')).toEqual([
+      { name: 'test', dir: 'apps/console' },
+    ]);
+    expect(pnpmScripts('pnpm --filter=@cousj/console --reporter=silent build')).toEqual([
+      { name: 'build', filter: '@cousj/console' },
+    ]);
+  });
+
+  // B01b /code-review high: a path filter names a directory; a glob or a `...` selector is reported, not thrown.
+  it('follows -C, --dir and path filters to that package.json', () => {
+    for (const run of [
+      'pnpm -C apps/console build',
+      'pnpm --dir=apps/console build',
+      'pnpm --filter ./apps/console build',
+    ]) {
+      expect([...ciScripts([run])], run).toEqual(['apps/console/package.json build']);
+    }
+  });
+
+  it('reports a filter or a dir it cannot resolve, instead of throwing', () => {
+    expect([
+      ...ciScripts([
+        'pnpm --filter @cousj/* test',
+        'pnpm --filter @cousj/console... build',
+        'pnpm --filter ./nowhere build',
+        'pnpm -C nowhere build',
+      ]),
+    ]).toEqual([
+      'unresolved filter @cousj/* (script test)',
+      'unresolved filter @cousj/console... (script build)',
+      'unresolved filter ./nowhere (script build)',
+      'unresolved dir nowhere (script build)',
+    ]);
   });
 });
 
