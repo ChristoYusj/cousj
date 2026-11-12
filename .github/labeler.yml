@@ -28,6 +28,7 @@ security-critical:
           - 'security/licence-exceptions.yaml'
           - 'security/osi-licences.json'
           - '**/.gitleaksignore'
+          - '**/.semgrepignore'
           - 'osv-scanner.toml'
           - 'pnpm-workspace.yaml'
           - 'security/splinter-allow.yaml'
