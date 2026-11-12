@@ -4,8 +4,7 @@
 # B02c added the licence lists, since an entry there relaxes the licence check. B07 added the realm's
 # generator and claim tests, the persona fixtures and every Vitest config (the idp gate's). The audit of
 # Thu 12 Nov 2026 (B01b) added the files that can relax a scanner, a hook or a coverage threshold.
-# generator and claim tests, the persona fixtures and every Vitest config (the idp gate's). B10 added the
-# persona matrix's generator, coverage, config and canary scripts.
+# B10 added the persona matrix's generator, coverage, config and canary scripts.
 security-critical:
   - changed-files:
       - any-glob-to-any-file:
