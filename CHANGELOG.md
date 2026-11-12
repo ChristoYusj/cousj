@@ -111,3 +111,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   fix in code; Dependabot opens no pull request for a routine update (its security updates, which exist
   in practice for the npm lockfiles only, still open theirs), and routine updates are taken in one grouped
   pass before each gate; a planted-failure proof is a test or a local run, never its own pull request.
+- B01b (audit of Thu 12 Nov 2026): the `security-critical` label also covers the files that can relax
+  a scanner, a hook or a coverage floor (`osv-scanner.toml`, `pnpm-workspace.yaml`,
+  `security/splinter-allow.yaml`, `.githooks/**`, `.claude/settings.json`, every Jest config); every
+  deferred item of the audit has a step card that owns it.
