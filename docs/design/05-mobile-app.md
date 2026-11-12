@@ -482,7 +482,7 @@ The server shapes every read model so that these rules hold without client filte
 
 ### 4.6 UI primitives (`src/ui`)
 
-Built on React Native Paper components themed from the design tokens (section 07 §11.3 maps each wrapper to its Paper primitive; `RouteMap`, `RouteSketch` and the banners are custom); each primitive ships with an RNTL test asserting role, label, state and 48 dp minimum size.
+Built on React Native Paper components themed from the design tokens (section 07 §11.3 maps each wrapper to its Paper primitive; `RouteMap`, `RouteSketch` and the banners are custom); each primitive ships with an RNTL test asserting role, label, state and 48 dp minimum size. *Names aligned Thu 12 Nov 2026 (B05b part 3; the B05 plan's review): the code takes 07's names: `Button` is `AppButton`, `TextField` is `AppTextField`, `TextArea` is `NoteField` (the 200-character note) and `Stepper` is `SeatStepper`; the contracts below are unchanged.*
 
 | Primitive | Contract |
 |---|---|

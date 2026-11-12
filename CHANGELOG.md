@@ -89,6 +89,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   semantic icon map `packages/design-tokens/icons.ts`, and `IconTile`; lint rails that keep
   react-native-paper, the icon set and colour literals inside `src/ui` and `src/theme`; a 60 % line floor
   for them. React Native Paper 5.15.3 (pinned exactly) and `@expo/vector-icons` 15.1.1 (ADR 0010).
+- B05b, the action and input primitives (part 3 of 5): `AppButton` (five variants, md 48 and lg 56, a
+  label that wraps, loading that keeps it, a focus ring), `AppIconButton`, `ActionBar` (the white slab, on
+  the forms too), `AppTextField`, `NoteField`, `SeatStepper`, `ToggleChip`, `AttestationItem` and
+  `RouteCard`, each tested by role and name with a 48 dp check (`src/test/touch-target.ts`).
 
 ### Changed
 

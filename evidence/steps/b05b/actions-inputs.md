@@ -1,0 +1,220 @@
+# Step record
+
+<!--
+The step record (S0-163; design 09 §3.2). Copy this file to evidence/steps/<step id, lower case>/record.md on
+the step branch, for example evidence/steps/b33/record.md, and fill it in while the step is built. It holds
+what the pull request body held before S0-163: the red and the green output, the pass log, the review record
+and the Definition of Done. The pull request body only names this file, so nothing is pasted or ticked there.
+Every output here is pasted from a real run. Fictitious data only.
+
+record.md is the record of the step's own pull request. Another pull request that carries the same Step: id
+uses evidence/steps/<step id, lower case>/<short-slug>.md, and the grouped dependency pass uses
+evidence/deps/<gate, lower case>.md (design 09 §2.4). Items that do not apply are marked N/A with a reason.
+
+Rebase the branch on main before pass 3's pnpm verify, and write both SHAs below after that rebase: they are
+commits of the branch as it is pushed. If the branch is rebased or rewritten later (main moved, a rewrite),
+run pnpm verify again and update both SHAs and the green output before the pull request is opened or the fix
+is pushed; the red output stays, only its SHA changes. After the merge a record is never rewritten: a later
+correction is appended at its end as a dated line, with the reason.
+-->
+
+## Step
+
+Step: B05b · Theme, primitives and gallery, part 3 of 5: the action and input primitives (this file; `theme.md` is part 1, `record.md` is kept for the step's last PR)
+Issue: #73
+Design: 07 §5.1, §5.2, §3.4, §3.8, §4, §11.3, §11.4; 05 §4.6; BUILD-STEPS B05 (S0-60, S0-66, S0-68, S0-164); the B05 plan's slice B05e
+Lanes on the pull request: none (no screen and no flow changes; the gallery and its clip come in part 2)
+
+## Goal and scope
+
+The controls every form is drawn with, in `apps/mobile/src/ui`: `AppButton` (our composite on Paper's `Surface` and `TouchableRipple`; `primary`, `secondary`, `tertiary`, `text`, `destructive`; `md` 48 and `lg` 56 as minimum heights; the label wraps and is never cut; loading keeps the label with a 16 dp spinner and is busy; a 2 dp focus ring; no emergency variant), `AppIconButton` (48 dp, its name required by the type), `ActionBar` in the form without a map (the white slab with the 1 dp line, the student's choice of Wed 11 Nov 2026), `AppTextField` (outlined, radius 16, 2 dp primary while focused, the label always visible, the helper as the hint, a linked error, the counter under the end edge, multiline), `NoteField` (200 characters, the count heard at 180 and 200), `SeatStepper` (adjustable, 1 to 4), `ToggleChip` (a checkbox), `AttestationItem` (`Checkbox.Item`, `mode="android"` on both phones, a 56 dp row) and `RouteCard` (two pressable rows with captions, the dotted line, the 48 dp swap button that flips the direction and says the new order). With them the 48 dp touch-target helper `src/test/touch-target.ts`, three glyphs of the icon map (`route.swap`, `stepper.decrease`, `stepper.increase`), 18 i18n keys and five rows of `src/ui/OVERRIDES.md`. In plain words: the buttons, fields and pickers of the forms now exist, each with tests that find it the way a screen reader does and check that a finger can hit it.
+
+Left out, each for a named later place: the gallery and its screenshots (part 2); `ActionBar` moving above the keyboard and its map form (the first form screen with a field under the bar, M16 or M22; B27 for the map form); `NoteField`'s soft mask of phone numbers and links (07 §5.2, research 06 F-F: with the first screen that holds a note); `RouteCard`'s empty point prompt and the driver's own car mark (S0-100: drawn with M16). Not done: a Reanimated press animation; press feedback is Paper's ripple as 07 §3.8 says ("Paper applies them"), so nothing animates layout, colour or elevation and `scheduleOnRN` is not needed (no worklet calls back to JS; `runOnJS` is not used).
+
+About 1,940 changed lines (1,004 of them tests), over the ~600 guide, inside the five-part split the B05b plan already made (its estimate for this slice was 1,550 with the gallery, which moved to part 2).
+
+## Brief and concept rows
+
+None: no row of `docs/rcm.yaml` names B05 or B05b.
+
+## Tests first (pass 1)
+
+Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main): `ca9e780b747ab3f240f4e294bf1e51755f42880d` (`test(mobile): the action and input primitives and the 48 dp helper`; before the rebase of pass 3)
+
+Red output of that commit (trimmed to the failing assertions). Run on Thu 12 Nov 2026 with the commit's tree and no implementation file present (stashed, then restored); the helper's own six tests pass, as it is test code:
+
+```text
+=== apps/mobile: npx jest --ci src/ui src/test/touch-target ===
+PASS src/test/touch-target.test.tsx (14.83 s)
+FAIL src/ui/icons.test.ts (15.947 s)
+FAIL src/ui/RouteCard.test.tsx
+    Cannot find module './RouteCard' from 'src/ui/RouteCard.test.tsx'
+FAIL src/ui/AttestationItem.test.tsx
+    Cannot find module './AttestationItem' from 'src/ui/AttestationItem.test.tsx'
+FAIL src/ui/SeatStepper.test.tsx
+    Cannot find module './SeatStepper' from 'src/ui/SeatStepper.test.tsx'
+FAIL src/ui/NoteField.test.tsx
+    Cannot find module './NoteField' from 'src/ui/NoteField.test.tsx'
+FAIL src/ui/ToggleChip.test.tsx
+    Cannot find module './ToggleChip' from 'src/ui/ToggleChip.test.tsx'
+FAIL src/ui/AppButton.test.tsx
+    Cannot find module './AppButton' from 'src/ui/AppButton.test.tsx'
+FAIL src/ui/AppTextField.test.tsx
+    Cannot find module './AppTextField' from 'src/ui/AppTextField.test.tsx'
+FAIL src/ui/ActionBar.test.tsx
+    Cannot find module './ActionBar' from 'src/ui/ActionBar.test.tsx'
+FAIL src/ui/AppIconButton.test.tsx
+    Cannot find module './AppIconButton' from 'src/ui/AppIconButton.test.tsx'
+PASS src/ui/AppText.test.tsx (49.881 s)
+PASS src/ui/AppIcon.test.tsx (50.122 s)
+PASS src/ui/IconTile.test.tsx (53.99 s)
+Test Suites: 10 failed, 4 passed, 14 total
+Tests:       1 failed, 74 passed, 75 total
+
+=== the one failed test, src/ui/icons.test.ts ===
+    × holds the controls' glyphs of B05b part 3, app only (07 §5.2) (2 ms)
+    Expected: {"lucide": null, "mdi": "swap-vertical", "mirrorInRtl": false}
+    Received: undefined
+```
+
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): candidate `6d52566c73b63cf5fb174140fc7ee14413ed3e27` (`feat(mobile): AppButton, the text fields, RouteCard and four controls`; before the rebase of pass 3, which the orchestrator runs with `pnpm verify`)
+
+Green output of `pnpm verify` on the verified commit (summary line of every suite):
+
+```text
+VERIFY_PENDING
+```
+
+The checks this part could run (Thu 12 Nov 2026, on `6d52566` with the docs of pass 4 in the tree), pasted:
+
+```text
+$ pnpm lint                 $ eslint . --max-warnings 0                        (exit 0, no output)
+$ pnpm format:check         All matched files use Prettier code style!
+$ pnpm typecheck            $ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit   (exit 0)
+$ pnpm tokens:check         tokens: OK (dist/ is what tokens.json builds)
+$ pnpm i18n:check           i18n: OK (30 keys, 42 source files)
+$ pnpm docs:check           docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+$ node tools/checks/cleartext-guard.ts    cleartext-guard: OK (staging and production: no cleartext HTTP, 08 §16.2 permissions only)
+$ node tools/checks/native-guard.ts       native-guard: OK (staging and production native files and merged release manifests; ios skipped: Expo generates it on macOS and Linux only)
+$ node tools/checks/no-skipped-tests.ts   no-skipped-tests: OK (80 test files)
+$ pnpm test
+packages/i18n test:       Tests  5 passed (5)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  39 passed (39)
+apps/mobile test: Statements   : 99.58% ( 239/240 )
+apps/mobile test: Lines        : 100% ( 220/220 )
+apps/mobile test: Tests:       243 passed, 243 total
+tools test:       Tests  616 passed (616)
+```
+
+## Pass log
+
+- [x] Pass 1 build: tests red → green (red above; 243 app tests green on `6d52566`)
+- [x] Pass 2 review, round 1: `/code-review high` on `a64af34..HEAD` (run as a forked skill; its findings were not returned to this session, so none is recorded from it) and a second pass on the whole diff with six planted mutants, all killed (below); no finding, so no code changed
+- [x] Pass 2 review, round 2: N/A, not security-critical (the diff touches no `security-critical` path of `.github/labeler.yml`: `apps/mobile/src/ui/**`, `apps/mobile/src/test/**`, `packages/design-tokens/icons.ts`, `packages/i18n/en.json`, docs; the card's header and 09 §3.4's list do not name it) and round 1 changed no code
+- [x] Pass 2 `/security-review` with the independent cross-check: N/A, not security-critical (the same reasons)
+- [ ] Pass 3 verify: `pnpm verify` is the orchestrator's (VERIFY_PENDING above); the allowed checks are green (above)
+- [x] Pass 4 document and evidence: 07 §5.1 (the forms' `ActionBar`, dated), §4 (the three glyphs), §14 (`ToggleChip`, the helper, the new keys); 05 §4.6 (05's names aligned to 07's: `AppButton`, `AppTextField`, `NoteField`, `SeatStepper`); the B05 card in BUILD-STEPS and 09 §10 (dated note); `docs/decisions-log.md` (one row); `docs/steps-status.yaml` and `docs/steps.md` regenerated; `CHANGELOG.md`; `docs/AI-USAGE.md`; `src/ui/OVERRIDES.md`; this record
+- Review record (one round): below, under "Review record".
+- Found while building, before the red commit (each made a test pass that was failing for a real reason): Paper's `IconButton` sizes only its `Surface` (the iOS `Surface` puts the size on an outer layer), so the pressable itself is now 48 × 48; Paper's multiline `TextInput` gives the native input no height, so `contentStyle` holds the 48 dp minimum; React Native's Jest preset mocks `announceForAccessibilityWithOptions` itself, so the tests clear its calls before each test.
+
+## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
+
+### A. Scope
+
+- [x] A1 Step issue carries the step card (#73, with the five-PR plan)
+- [x] A2 Only files this part needs; no drive-by refactor (`src/ui/index.ts` gains the new exports; no existing component changed)
+- [x] A3 No new dependency (Paper, the icon set and `react-native-safe-area-context` were already installed; Paper's `color` is not imported, `src/ui/colour.ts` does the one alpha)
+- [x] A4 Design followed; deviations recorded with the design updated: 07 §5.1 (the forms' `ActionBar`, the student's choice), §4, §14; 05 §4.6; the B05 card; Claude's readings in `docs/decisions-log.md` (Thu 12 Nov 2026)
+
+### B. Tests
+
+- [x] B1 Unit tests (Jest + RNTL): `AppButton`, `AppIconButton`, `ActionBar`, `AppTextField`, `NoteField`, `SeatStepper`, `ToggleChip`, `AttestationItem`, `RouteCard` (`src/ui/*.test.tsx`), `src/test/touch-target.test.tsx`, `src/ui/icons.test.ts`: by role and name with the spec's `accessibility*` props, 48 dp on `minHeight` / `minWidth` / `hitSlop`, the states, a long label, the pseudo-locale where the part has its own strings
+- [x] B2 N/A: no table, policy, grant, RPC, trigger or job
+- [x] B3 N/A: no RPC
+- [x] B4 N/A: no user-visible flow changes (no screen uses the controls yet)
+- [x] B5 Negative tests: disabled and loading buttons ignore a press; the 201st character is refused; no announcement at 179, 181 or 199, nor when a paste leaves the text unchanged; the stepper refuses 0 and 5; `@ts-expect-error` for an icon button without a name, an `emergency` variant, a second primary and a list of text buttons; the helper fails a 47 dp target; six planted mutants (below)
+- [x] B6 Golden data: no token, contrast pair or golden file changed (the icon map gains three rows; `tokens:check` green)
+
+### C. Regression
+
+- [ ] C1 `pnpm verify` green on the verified commit: VERIFY_PENDING (the orchestrator's); `ci-ok` on the pull request's head commit is the merge gate (S0-148)
+- [x] C2 Latest nightly on main green: https://github.com/ChristoYusj/cousj/actions/runs/42980936625 (success, 2026-11-11, 90e446f; the last link read, part 1's)
+- [x] C3 No test deleted, skipped or weakened (`icons.test.ts` gains a case; none removed)
+
+### D. Compatibility (tier: T-min)
+
+- [x] D1 Borrowed Android phone: N/A for this part, no screen draws the controls yet (the gallery, part 2, shows them on the phone)
+- [x] D2 N/A: no Maestro flow changed
+- [x] D3 N/A: no screen changed; no native change (`app.config.ts` unchanged, native-guard green)
+- [x] D4 N/A: no flow
+- [x] D5 N/A: no backend change
+
+### E. Accessibility
+
+- [x] X1 Every control has a role and a name: buttons, an adjustable stepper with increment and decrement and its value read as "2 seats", checkboxes with `checked`, fields found by their label with the helper or the error as the hint; the route card's rows say their end and their action and the swap says the new order; the marks, icons and spinner are hidden; tests query by role and name
+- [x] X2 Every control is at least 48 dp (`expectTouchTarget`): buttons 48 / 56, icon buttons 48 × 48, the chip by its `hitSlop`, the attestation row 56, the route rows 64; the tokens contrast test is unchanged and green (465 tests); no state by colour only (the chip's check, the error icon and text)
+- [x] X3 N/A: no screen changed (the TalkBack pass comes with the screens)
+- [x] X4 N/A: no console page
+
+### F. Security and privacy
+
+- [x] F1 N/A: `pnpm security:all` does not exist until B50; `pnpm verify`'s audit, osv and licence steps run with it
+- [x] F2 Section 08 §23.1 checklist (below) ticked
+- [x] F3 N/A: no row of 08 §23 covers the UI primitives
+- [x] F4 N/A: not security-critical (no `security-critical` path of `.github/labeler.yml`; the card's header and 09 §3.4's list do not name it); to be checked against the PR's labels before any merge (09 §2.9)
+
+<!-- 08 §23.1, copied: -->
+
+- [x] Tests written first; the failing run and the passing run are pasted
+- [x] New table or column: N/A, none
+- [x] New function: N/A, no database function
+- [x] No direct client write added; no `user_metadata`, e-mail or domain in any authorization decision (no data code)
+- [x] No new permission, SDK or dependency
+- [x] No secret, real person, phone number, plate or coordinate of a real home in code, fixtures, screenshots or logs (test strings are "Publish trip", "Car model", "Kia Picanto", "Gemmayzeh, near the stairs" (07 §5.2's own example, a neighbourhood), the campus short name "CST Mar Roukoz" as a fixture value, never in the component)
+- [x] Logs and notifications checked for personal data (nothing logs; the announcements say a count or the route the member is choosing)
+- [x] Dossier section and the 08 §2 matrix evidence path: N/A, no security control added
+
+### G. Docs
+
+- [x] G1 Docs per 09 §3.6 (07, 05, 09 §10, BUILD-STEPS, the decisions log, `src/ui/OVERRIDES.md`); `docs/steps.md` regenerated with `pnpm docs:gen`
+- [x] G2 `docs/rcm.yaml`: no row names the step; `docs/steps-status.yaml` (B05b's notes: part 3), `docs/steps.md`; CHANGELOG "Unreleased"
+- [x] G3 Every visible and spoken string of the components is an i18n key (18 new keys in `packages/i18n/en.json`; the labels are the caller's); `pnpm i18n:check` green
+
+### H. Evidence
+
+- [x] H1 N/A: no screen draws the controls yet; the gallery and its clip come in part 2
+- [x] H2 Every output above is pasted from a real run
+
+## Review record
+
+### Round 1 (Thu 12 Nov 2026)
+
+`/code-review high` ran on `a64af34..HEAD` as a forked skill; it returned no findings text to this session, so nothing is recorded from it and nothing was changed for it. The second pass read the whole diff against 07 §5.1 and §5.2 and Paper 5.15.3's sources (`Button`, `IconButton`, `TextInput`, `Outline`, `HelperText`, `Chip`, `CheckboxItem`, `TouchableRipple`), and planted six mutants, each run against its tests and put back:
+
+```text
+MUTANTS 1-3 (AttestationItem without mode="android"; SeatStepper's − never disabled; NoteField announcing whenever the length is 180 or 200):
+    × draws Paper's Android box on iOS too: an empty box, visible while unchecked (S0-68) (20 ms)
+    × steps with − and +, 48 dp each, − disabled at 1 and + at 4 (27 ms)
+    × announces 200 once when a paste goes past it, and nothing when the text stays the same (41 ms)
+Tests:       3 failed, 15 passed, 18 total
+
+MUTANTS 4-6 (AppButton pressable while loading; RouteCard's value with no line limit; AppTextField's input capped by Paper's 1.5):
+    × draws captions in the caption role and the values in body, two lines at most (36 ms)
+    × lets the OS text size grow its text without a cap (07 §3.3; 05 §4.6 asks at least 2) (24 ms)
+    × keeps the label while loading, is busy and disabled, and ignores a press (565 ms)
+Tests:       3 failed, 40 passed, 43 total
+```
+
+No finding was confirmed, so round 1 changed no code and no second round is required (S0-163).
+
+## Phone check (over USB)
+
+N/A: no screen draws these controls yet; the gallery (part 2) is checked on the phone.
+
+## Notes for the reviewer
+
+- The student's choice for the forms' `ActionBar` (Wed 11 Nov 2026, "Same white slab and line") is recorded in 07 §5.1, the B05 card (BUILD-STEPS and 09 §10) and the decisions log.
+- Claude's readings, to be confirmed by the student (decisions log, Thu 12 Nov 2026): the text button centred under the primary one; `ToggleChip` drawn as Material 3's filter chip (32 dp pill, `hitSlop` to 48, the `chip` role, the check on); the stepper's value in `body`, with − and + as outlined icon buttons; press feedback left to Paper's ripple (07 §3.8) instead of a Reanimated animation; the English of the 12 keys 05 §13.3 does not give (the rows' spoken names, the announcement after a swap, the counter, the seats).
+- Open design points, no token yet: the route card's 1 dp line between the rows is drawn `#ECECF2` and is `outlineVariant` (`#DCDCE6`) here; the 1 dp and 2 dp line widths are written in the components (no stroke token); the 16 dp spinner and the 32 dp chip take `space.4` and `space.7`.
+- `AppTextField`, `NoteField` and `AttestationItem` pass `maxFontSizeMultiplier` 0 (no cap), where Paper caps at 1.5 (07 §3.3; `src/ui/OVERRIDES.md`).
