@@ -247,10 +247,10 @@ $$;
 
 -- 08 §5.5: the Custom Access Token hook, on every token (refreshes included): C1 one identity of an allowed
 -- provider; C2 its tenant, object id and member account again; C3 the first-login provisioning (after B6
--- again), or the stored link must match; C5 the 30-day session; C6 no token while the account is being
--- deleted; C4 the SSO time of a real sign-in; C7 the claims app_status and app_priv (UI only: RLS and RPCs
--- read user_roles live). Everything is read from auth.identities, never from user_metadata. Fails closed:
--- any error is a refusal, and the provisioning is rolled back with it.
+-- and B7 again), or the stored link must match; C5 the 30-day session; C6 no token while the account is
+-- being deleted; C4 the SSO time of a real sign-in; C7 the claims app_status and app_priv (UI only: RLS and
+-- RPCs read user_roles live). Everything is read from auth.identities, never from user_metadata. Fails
+-- closed: any error is a refusal, and the provisioning is rolled back with it.
 create function private.hook_custom_access_token(event jsonb) returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -295,10 +295,14 @@ begin
   -- C3
   select * into v_link from private.identity_links as l where l.user_id = v_uid;
   if not found then
-    -- B6 again at the first provisioning: an account created before the Before User Created hook existed
-    -- (the B08a review R2-2) never passed it (08 §5.5 C3, amended by B09).
+    -- B6 and B7 again at the first provisioning: an account created before the Before User Created hook
+    -- existed (the B08a review R2-2) never passed them (08 §5.5 C3, amended by B09).
     if not private.auth_allowed('app.auth_allowed_email_domains', substring(v_data ->> 'email' from '@([^@]*)$')) then
       raise log 'cousj.auth.refused hook=custom_access_token rule=C3/B6 provider=%', v_provider;
+      return c_refused;
+    end if;
+    if (v_cc -> 'xms_edov') is distinct from 'true'::jsonb then
+      raise log 'cousj.auth.refused hook=custom_access_token rule=C3/B7 provider=%', v_provider;
       return c_refused;
     end if;
     v_name := private.clean_name(coalesce(v_data ->> 'name', v_data ->> 'full_name'));
