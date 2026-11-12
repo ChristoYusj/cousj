@@ -30,6 +30,19 @@ describe('touchTarget: the box a control fills', () => {
     expect(touchTarget(screen.getByRole('button'))).toEqual({ height: 48, width: 48 });
   });
 
+  it('fails a 20 dp control centred in a 48 dp box it alone holds (a sized control does not fill its parent)', async () => {
+    await render(
+      <View style={{ flexDirection: 'row' }}>
+        <View style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <Pressable accessibilityRole="button" style={{ width: 20, height: 20 }} />
+        </View>
+        <View />
+      </View>,
+    );
+    expect(touchTarget(screen.getByRole('button'))).toEqual({ height: 20, width: 20 });
+    expect(() => expectTouchTarget(screen.getByRole('button'))).toThrow();
+  });
+
   it('adds the hitSlop, as a number or as insets (top and bottom here; the lint keeps left and right out)', async () => {
     await render(
       <>

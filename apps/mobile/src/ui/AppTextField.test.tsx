@@ -4,6 +4,7 @@
 import { tokens } from '@cousj/design-tokens';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { useState } from 'react';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
 import { AppTextField, type AppTextFieldProps } from './AppTextField';
@@ -62,6 +63,47 @@ describe('AppTextField (07 §5.2)', () => {
       screen.getByTestId('app-text-field-error-icon', { includeHiddenElements: true }),
     ).toBeTruthy();
     expect(outline()).toHaveStyle({ borderWidth: 2, borderColor: sys.error });
+  });
+
+  describe('an error that appears (05 §4.1.3: a live region on Android, an announcement on iOS)', () => {
+    /** A field whose error appears once the text is longer than 3 characters. */
+    function Checked() {
+      const [value, setValue] = useState('');
+      return (
+        <AppTextField
+          label={LABEL}
+          value={value}
+          onChangeText={setValue}
+          error={value.length > 3 ? ERROR : undefined}
+        />
+      );
+    }
+    let announce: jest.SpyInstance;
+    beforeEach(() => {
+      // React Native's Jest preset already mocks it: clear the calls of the test before.
+      announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+      announce.mockClear();
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('is announced politely on iOS when it appears, once', async () => {
+      jest.replaceProperty(Platform, 'OS', 'ios');
+      await renderWithI18n(<Checked />);
+      await fireEvent.changeText(input(), 'Kia');
+      expect(announce.mock.calls).toEqual([]);
+      await fireEvent.changeText(input(), 'Picanto');
+      await fireEvent.changeText(input(), 'Picanto 2019');
+      expect(screen.getByText(ERROR)).toBeOnTheScreen();
+      expect(announce.mock.calls).toEqual([[ERROR, { queue: true }]]);
+    });
+
+    it('is left to the live region on Android, not announced twice', async () => {
+      jest.replaceProperty(Platform, 'OS', 'android');
+      await renderWithI18n(<Checked />);
+      await fireEvent.changeText(input(), 'Picanto');
+      expect(screen.getByText(ERROR)).toHaveProp('accessibilityLiveRegion', 'polite');
+      expect(announce.mock.calls).toEqual([]);
+    });
   });
 
   it('counts the characters under the end edge when it has a limit', async () => {
