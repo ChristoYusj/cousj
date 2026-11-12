@@ -8,10 +8,7 @@ import { View } from 'react-native';
 import { Card as PaperCard, TouchableRipple } from 'react-native-paper';
 import { useAppTheme } from '../theme/theme';
 import { withAlpha } from './colour';
-
-/** MD3's disabled content opacity, 07 §5.5 "38 % content". */
-const DISABLED = 0.38;
-const RIPPLE = 0.12; // 07 §3.8
+import { DISABLED, RIPPLE } from './state';
 
 interface CardBase {
   children: ReactNode;

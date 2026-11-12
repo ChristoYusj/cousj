@@ -46,7 +46,7 @@ describe('CountBadge (07 §5.7)', () => {
     expect(screen.getByText('3')).toHaveStyle({
       backgroundColor: sys.error,
       color: sys.onError,
-      height: 18,
+      minHeight: 18,
       fontSize: tokens.font.role.chip.ios.fontSize,
       fontWeight: tokens.font.role.chip.ios.fontWeight,
     });
@@ -56,27 +56,31 @@ describe('CountBadge (07 §5.7)', () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     await renderWithI18n(<CountBadge count={3} accessibilityLabel={NAME} />);
     expect(screen.getByText('3')).toHaveStyle({
-      height: 16,
+      minHeight: 16,
       fontSize: tokens.font.role.chip.android.fontSize,
       fontWeight: tokens.font.role.chip.android.fontWeight,
     });
   });
 
-  it("keeps Paper's line height, which centres the number, not the chip role's", async () => {
+  // Pass 2 (Thu 12 Nov 2026): was "keeps Paper's line height, which centres the number, not the chip
+  // role's"; Paper's line height (size / fontScale) clips the number above 100 % text, so the chip role's
+  // line height is centred by padding instead.
+  it("centres the number: the chip role's line height, padded to the badge's size", async () => {
     await renderWithI18n(<CountBadge count={3} accessibilityLabel={NAME} />);
     const style = screen.getByText('3').props.style as StyleProp<TextStyle>;
-    const { lineHeight } = StyleSheet.flatten(style);
-    expect(lineHeight).toBeDefined();
-    expect(lineHeight).not.toBe(tokens.font.role.chip.ios.lineHeight);
+    const { lineHeight, paddingVertical } = StyleSheet.flatten(style);
+    const line = tokens.font.role.chip.ios.lineHeight;
+    expect(lineHeight).toBe(line);
+    expect(paddingVertical).toBe((tokens.size.countBadge.ios - line) / 2);
   });
 
   it.each(['ios', 'android'] as const)(
-    'red on %s: its height is the size.countBadge token (tokens v1.12, B05b decision 4)',
+    'red on %s: its min-height is the size.countBadge token (tokens v1.12, B05b decision 4)',
     async (os) => {
       jest.replaceProperty(Platform, 'OS', os);
       expect(tokens.size.countBadge).toEqual({ android: 16, ios: 18 });
       await renderWithI18n(<CountBadge count={3} accessibilityLabel={NAME} />);
-      expect(screen.getByText('3')).toHaveStyle({ height: tokens.size.countBadge[os] });
+      expect(screen.getByText('3')).toHaveStyle({ minHeight: tokens.size.countBadge[os] });
     },
   );
 
@@ -91,7 +95,7 @@ describe('CountBadge (07 §5.7)', () => {
   it('on a card: the chip role, at the badges’ height (size.badgeHeight)', async () => {
     await renderWithI18n(<CountBadge count={3} variant="card" />);
     expect(screen.getByText('3 requests')).toHaveStyle({
-      height: tokens.size.badgeHeight,
+      minHeight: tokens.size.badgeHeight,
       fontSize: tokens.font.role.chip.ios.fontSize,
       fontWeight: tokens.font.role.chip.ios.fontWeight,
     });

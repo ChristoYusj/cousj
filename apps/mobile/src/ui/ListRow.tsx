@@ -3,7 +3,8 @@
 // with two (layout.listRowOneLine and layout.listRowTwoLine, 07 §3.4), a leading node the screen reader
 // skips (an icon tile, an avatar), a title that wraps to two lines and then ends in an ellipsis (07 §3.3:
 // names and place labels; the full value stays in the name), and a chevron at the end. Press feedback is
-// Paper's ripple (07 §3.8).
+// Paper's ripple (07 §3.8); disabled draws the whole content, the leading node and the chevron with it, at
+// 38 % (07 §3.8), as Card does.
 import { tokens } from '@cousj/design-tokens';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
@@ -12,8 +13,7 @@ import { useAppTheme } from '../theme/theme';
 import { AppIcon } from './AppIcon';
 import { AppText } from './AppText';
 import { withAlpha } from './colour';
-
-const RIPPLE = 0.12; // 07 §3.8
+import { DISABLED, RIPPLE, hiddenFromAccessibility } from './state';
 
 export interface ListRowProps {
   title: string;
@@ -36,12 +36,6 @@ export function ListRow({
   testID = 'list-row',
 }: ListRowProps) {
   const theme = useAppTheme();
-  const ink = disabled ? theme.colors.onSurfaceDisabled : theme.colors.onSurface;
-  const hidden = {
-    accessible: false,
-    accessibilityElementsHidden: true,
-    importantForAccessibility: 'no-hide-descendants',
-  } as const;
   return (
     <TouchableRipple
       onPress={onPress}
@@ -62,19 +56,22 @@ export function ListRow({
         paddingEnd: theme.space['4'],
       }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['4'] }}>
-        {leading === undefined ? null : <View {...hidden}>{leading}</View>}
+      <View
+        testID={`${testID}-content`}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space['4'],
+          opacity: disabled ? DISABLED : 1,
+        }}
+      >
+        {leading === undefined ? null : <View {...hiddenFromAccessibility}>{leading}</View>}
         <View style={{ flex: 1 }}>
-          <AppText role="body" numberOfLines={2} style={{ color: ink }}>
+          <AppText role="body" numberOfLines={2} style={{ color: theme.colors.onSurface }}>
             {title}
           </AppText>
           {supporting === undefined ? null : (
-            <AppText
-              role="secondary"
-              style={{
-                color: disabled ? theme.colors.onSurfaceDisabled : theme.colors.onSurfaceVariant,
-              }}
-            >
+            <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
               {supporting}
             </AppText>
           )}

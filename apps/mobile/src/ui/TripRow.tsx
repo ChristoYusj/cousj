@@ -83,7 +83,8 @@ export function TripRow(props: TripRowProps) {
           <AppText role="cardTitle" numberOfLines={2} style={{ color: theme.colors.onSurface }}>
             {place}
           </AppText>
-          <AppText role="secondary" style={secondary}>
+          {/* Times use tabular figures (07 §3.3). */}
+          <AppText role="secondary" style={[secondary, { fontVariant: ['tabular-nums'] }]}>
             {time}
           </AppText>
           {props.side === 'riding' ? (
