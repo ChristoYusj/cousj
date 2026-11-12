@@ -33,6 +33,12 @@ describe('the semantic icon map (packages/design-tokens/icons.ts)', () => {
     expect(icons.verified).toMatchObject({ mdi: 'check-decagram', lucide: 'badge-check' });
   });
 
+  it("holds the controls' glyphs of B05b part 3, app only (07 §5.2)", () => {
+    expect(icons['route.swap']).toEqual({ mdi: 'swap-vertical', lucide: null, mirrorInRtl: false });
+    expect(icons['stepper.decrease']).toEqual({ mdi: 'minus', lucide: null, mirrorInRtl: false });
+    expect(icons['stepper.increase']).toEqual({ mdi: 'plus', lucide: null, mirrorInRtl: false });
+  });
+
   it('gives the console-only role icons no app glyph (07 §4, S0-19, S0-37)', () => {
     for (const name of ['badge.student', 'badge.teacher', 'badge.psg'] as const) {
       expect(icons[name].mdi).toBeNull();

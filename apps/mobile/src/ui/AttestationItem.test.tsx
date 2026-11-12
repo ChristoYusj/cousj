@@ -1,0 +1,76 @@
+// AttestationItem (07 §5.2, S0-68): Paper's Checkbox.Item, a full-width 56 dp row with the statement as its
+// label, unchecked by default, in Paper's Android form on both phones (its iOS box is invisible while
+// unchecked).
+import { tokens } from '@cousj/design-tokens';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { useState } from 'react';
+import { renderWithI18n } from '../test/render';
+import { expectTouchTarget, touchTarget } from '../test/touch-target';
+import { AttestationItem } from './AttestationItem';
+
+const STATEMENT = 'I am 18 or older';
+
+function Item({ label = STATEMENT }: { label?: string }) {
+  const [checked, setChecked] = useState(false);
+  return <AttestationItem label={label} checked={checked} onChange={setChecked} />;
+}
+
+const item = (name = STATEMENT) => screen.getByRole('checkbox', { name });
+/** A Material Design Icons glyph as the icon font draws it. */
+const glyph = (name: string) =>
+  String.fromCodePoint((MaterialCommunityIcons.glyphMap as Record<string, number>)[name] ?? 0);
+
+describe('AttestationItem (07 §5.2)', () => {
+  it('is a checkbox named by its statement, unchecked by default', async () => {
+    await renderWithI18n(<Item />);
+    expect(item()).not.toBeChecked();
+  });
+
+  it('is a row of at least 56 dp (layout.listRowOneLine), so its target passes 48', async () => {
+    await renderWithI18n(<Item />);
+    expectTouchTarget(item());
+    expect(touchTarget(item()).height).toBeGreaterThanOrEqual(tokens.layout.listRowOneLine);
+  });
+
+  it('checks and unchecks on a press', async () => {
+    await renderWithI18n(<Item />);
+    await fireEvent.press(item());
+    expect(item()).toBeChecked();
+    await fireEvent.press(item());
+    expect(item()).not.toBeChecked();
+  });
+
+  it("draws Paper's Android box on iOS too: an empty box, visible while unchecked (S0-68)", async () => {
+    await renderWithI18n(<Item />);
+    // CheckboxAndroid's empty box; CheckboxIOS would draw its tick at opacity 0 instead.
+    expect(
+      screen.getByText(glyph('checkbox-blank-outline'), { includeHiddenElements: true }),
+    ).toBeTruthy();
+    expect(screen.queryByText(glyph('check'), { includeHiddenElements: true })).toBeNull();
+    await fireEvent.press(item());
+    expect(
+      screen.getByText(glyph('checkbox-marked'), { includeHiddenElements: true }),
+    ).toBeTruthy();
+  });
+
+  it('wraps a long statement and lets the OS text size grow it without a cap (07 §3.3)', async () => {
+    const long =
+      'I hold a valid driving licence and the car I drive is insured for carrying passengers';
+    await renderWithI18n(<Item label={long} />);
+    const label = screen.getByText(long, { includeHiddenElements: true });
+    expect(label.props.numberOfLines).toBeUndefined();
+    expect(label).toHaveProp('maxFontSizeMultiplier', 0);
+    expect(item(long)).toBeOnTheScreen();
+  });
+
+  it('is disabled when asked', async () => {
+    const onChange = jest.fn();
+    await renderWithI18n(
+      <AttestationItem label={STATEMENT} checked={false} onChange={onChange} disabled />,
+    );
+    expect(item()).toBeDisabled();
+    await fireEvent.press(item());
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
