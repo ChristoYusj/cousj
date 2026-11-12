@@ -1,6 +1,6 @@
 // The merge gate's own wiring (B02a review): ci-ok cannot pass by being skipped, it needs every other
 // job, and a change to any file of the gate is labelled security-critical.
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -30,6 +30,101 @@ function configSections(): Map<string, Map<string, string>> {
 
 interface Workflow {
   jobs: Record<string, { if?: string; needs?: string[] }>;
+}
+
+// B01b review: package.json is not labelled (every dependency PR would be), so the scripts that CI runs
+// as a check are pinned here, under tools/ci/**: relaxing one turns this red, and the fix brings the label.
+const PINNED: [path: string, name: string, body: string][] = [
+  ['package.json', 'cleartext-guard', 'node tools/checks/cleartext-guard.ts'],
+  ['package.json', 'native-guard', 'node tools/checks/native-guard.ts'],
+  ['package.json', 'profile-guard', 'node tools/checks/profile-guard.ts'],
+  [
+    'package.json',
+    'idp:test',
+    'pnpm --filter @cousj/tools exec vitest run --config vitest.idp.config.ts',
+  ],
+  ['apps/mobile/package.json', 'test', 'jest --ci --coverage'],
+];
+
+/** The package scripts that a shell line runs through pnpm; pnpm's own commands are left out. */
+function pnpmScripts(run: string): { name: string; filter?: string; recursive?: true }[] {
+  const own = new Set(['audit', 'exec', 'dlx', 'install', 'i', 'store', 'add', 'update', 'why']);
+  const found: { name: string; filter?: string; recursive?: true }[] = [];
+  for (const segment of run.split(/&&|\|\||[;|\n]/)) {
+    const words = segment.trim().split(/\s+/);
+    if (words[0] !== 'pnpm') continue;
+    let filter: string | undefined;
+    let recursive = false;
+    let index = 1;
+    for (; index < words.length && (words[index] ?? '').startsWith('-'); index += 1) {
+      const flag = words[index];
+      if (flag === '--filter' || flag === '-F') filter = words[(index += 1)];
+      if (flag === '-r' || flag === '--recursive') recursive = true;
+    }
+    let name = words[index];
+    if (name === 'run') name = words[index + 1];
+    if (name === undefined || own.has(name)) continue;
+    found.push({
+      name,
+      ...(filter === undefined ? {} : { filter }),
+      ...(recursive ? { recursive: true as const } : {}),
+    });
+  }
+  return found;
+}
+
+/** Every workspace package.json, by package name (the globs of pnpm-workspace.yaml). */
+function workspacePackages(): Map<string, string> {
+  const packages = new Map<string, string>();
+  const globs = (parse(repoFile('pnpm-workspace.yaml')) as { packages: string[] }).packages;
+  for (const glob of globs) {
+    const dirs = glob.endsWith('/*')
+      ? (() => {
+          const parent = glob.slice(0, -2);
+          const path = fileURLToPath(new URL(`../../${parent}`, import.meta.url));
+          return existsSync(path) ? readdirSync(path).map((dir) => `${parent}/${dir}`) : [];
+        })()
+      : [glob];
+    for (const dir of dirs) {
+      const path = `${dir}/package.json`;
+      if (!existsSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)))) continue;
+      packages.set((JSON.parse(repoFile(path)) as { name: string }).name, path);
+    }
+  }
+  return packages;
+}
+
+/** "<package.json path> <script>" for every script the workflows run, followed through other scripts. */
+function ciScripts(): Set<string> {
+  const packages = workspacePackages();
+  const scriptsOf = (path: string): Record<string, string> =>
+    (JSON.parse(repoFile(path)) as { scripts?: Record<string, string> }).scripts ?? {};
+  const found = new Set<string>();
+  const visit = (run: string, from: string): void => {
+    for (const { name, filter, recursive } of pnpmScripts(run)) {
+      const paths = recursive
+        ? [...packages.values()]
+        : [filter === undefined ? from : (packages.get(filter) ?? `${filter}/package.json`)];
+      for (const path of paths) {
+        const body = scriptsOf(path)[name];
+        if (body === undefined && recursive) continue;
+        const entry = `${path} ${name}`;
+        if (found.has(entry)) continue;
+        found.add(entry);
+        if (body !== undefined) visit(body, path);
+      }
+    }
+  };
+  const dir = fileURLToPath(new URL('../../.github/workflows', import.meta.url));
+  for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
+    const workflow = parse(repoFile(`.github/workflows/${file}`)) as {
+      jobs?: Record<string, { steps?: { run?: string }[] }>;
+    };
+    for (const job of Object.values(workflow.jobs ?? {})) {
+      for (const step of job.steps ?? []) visit(step.run ?? '', 'package.json');
+    }
+  }
+  return found;
 }
 
 describe('pr-checks.yml ci-ok', () => {
@@ -251,18 +346,31 @@ describe('the B02c licence check and coverage floor', () => {
 
   // B01b review: package.json is not labelled (every dependency PR would be), so the scripts that CI runs
   // as a check are pinned here, under tools/ci/**: relaxing one turns this red, and the fix brings the label.
-  it.each([
-    ['package.json', 'cleartext-guard', 'node tools/checks/cleartext-guard.ts'],
-    ['package.json', 'native-guard', 'node tools/checks/native-guard.ts'],
-    ['package.json', 'profile-guard', 'node tools/checks/profile-guard.ts'],
-    [
-      'package.json',
-      'idp:test',
-      'pnpm --filter @cousj/tools exec vitest run --config vitest.idp.config.ts',
-    ],
-    ['apps/mobile/package.json', 'test', 'jest --ci --coverage'],
-  ])('pins the %s script %s, since CI runs it as a check', (path, name, body) => {
+  it.each(PINNED)('pins the %s script %s, since CI runs it as a check', (path, name, body) => {
     expect(scripts(path)[name]).toBe(body);
+  });
+
+  // B01b review round 2: the list above must cover every script a workflow runs, and every script those
+  // scripts run in turn (`pnpm <name>`, `pnpm -r … <name>`, `pnpm --filter <package> … <name>`).
+  it('pins every package script that a workflow runs, directly or through another script', () => {
+    const pinned = new Set(PINNED.map(([path, name]) => `${path} ${name}`));
+    const missing = [...ciScripts()].filter((entry) => !pinned.has(entry));
+    expect(missing).toEqual([]);
+  });
+
+  it('reads the pnpm forms the workflows and the scripts use', () => {
+    expect(pnpmScripts('pnpm env:check\npnpm profile-guard\n')).toEqual([
+      { name: 'env:check' },
+      { name: 'profile-guard' },
+    ]);
+    expect(pnpmScripts('pnpm -r --if-present test')).toEqual([{ name: 'test', recursive: true }]);
+    expect(pnpmScripts('pnpm --filter @cousj/console build && pnpm run lint')).toEqual([
+      { name: 'build', filter: '@cousj/console' },
+      { name: 'lint' },
+    ]);
+    expect(
+      pnpmScripts('pnpm audit --audit-level high; pnpm exec supabase start; pnpm --version'),
+    ).toEqual([]);
   });
 });
 
@@ -475,6 +583,8 @@ describe('the B18 console build (design 06 §7.2, §7.3; 09 §5.2)', () => {
   });
 
   it('type-checks the console in pnpm typecheck', () => {
-    expect(scripts['typecheck']).toContain('tsc -p apps/console/tsconfig.json --noEmit');
+    expect(scripts['typecheck']).toBe(
+      'tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit',
+    );
   });
 });
