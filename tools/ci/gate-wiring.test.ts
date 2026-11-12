@@ -69,6 +69,18 @@ describe('the security-critical label covers the merge gate', () => {
   ])('labels %s', (path) => {
     expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
   });
+
+  // The audit of Thu 12 Nov 2026: a change to any of these can relax a scanner, a hook or a threshold.
+  it.each([
+    'osv-scanner.toml',
+    'pnpm-workspace.yaml',
+    'security/splinter-allow.yaml',
+    '.githooks/pre-push',
+    '.claude/settings.json',
+    'apps/mobile/jest.config.js',
+  ])('labels %s, since a change there can relax a check', (path) => {
+    expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
+  });
 });
 
 describe('the B02b scanners in static', () => {
