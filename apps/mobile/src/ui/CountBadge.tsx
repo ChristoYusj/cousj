@@ -7,9 +7,11 @@
 // Both show nothing at 0. Both grow with the text (07 §3.3: scaling on, no cap is listed for badges; §5.7:
 // a min-height that grows with the text): Paper's fixed height, its line height of size / fontScale and its
 // one line are replaced by a min-height of the badge's size, the chip role's line height with the padding
-// that centres it, and the chip role's iOS dynamicTypeRamp (B05b pass 2).
+// that centres it, and the chip role's iOS dynamicTypeRamp (B05b pass 2); the width floor grows with the
+// scaled line, so a one-digit badge stays a circle (pass 2 round 2). A card takes no name: its words are
+// its name (WCAG 2.5.3).
 import { tokens } from '@cousj/design-tokens';
-import { Platform } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 import { Badge } from 'react-native-paper';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../theme/theme';
@@ -18,22 +20,30 @@ import { textStyle } from './AppText';
 /** The largest count shown; above it the badge reads "9+" (07 §5.7). */
 export const COUNT_MAX = 9;
 
-export interface CountBadgeProps {
+interface CountBadgeBase {
   count: number;
-  variant?: 'red' | 'card';
-  /** The count in words, when nothing around the badge says it. */
-  accessibilityLabel?: string;
   testID?: string;
 }
 
-export function CountBadge({
-  count,
-  variant = 'red',
-  accessibilityLabel,
-  testID = 'count-badge',
-}: CountBadgeProps) {
+export type CountBadgeProps = CountBadgeBase &
+  (
+    | {
+        variant?: 'red';
+        /** The count in words, when nothing around the badge says it. */
+        accessibilityLabel?: string;
+      }
+    | {
+        /** Read by its visible words ("3 requests"), so it takes no name (07 §5.7; WCAG 2.5.3). */
+        variant: 'card';
+        accessibilityLabel?: never;
+      }
+  );
+
+export function CountBadge(props: CountBadgeProps) {
+  const { count, variant = 'red', testID = 'count-badge' } = props;
   const theme = useAppTheme();
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
   if (count <= 0) return null;
   const ios = Platform.OS === 'ios';
   const red = variant === 'red';
@@ -42,8 +52,10 @@ export function CountBadge({
   // The role's line height, centred in the badge's size at 100 % by equal padding; above 100 % the line
   // grows and the badge with it.
   const line = chip.lineHeight ?? size;
+  const padding = Math.max(0, (size - line) / 2);
   const words = red ? undefined : t('common.count.requests', { count });
-  const name = accessibilityLabel ?? words;
+  // A card's name is its words, whatever a caller passes.
+  const name = red ? props.accessibilityLabel : words;
   const hidden = name === undefined;
   return (
     <Badge
@@ -59,7 +71,8 @@ export function CountBadge({
         ...chip,
         height: undefined,
         minHeight: size,
-        paddingVertical: Math.max(0, (size - line) / 2),
+        minWidth: Math.max(size, line * fontScale + 2 * padding),
+        paddingVertical: padding,
         borderRadius: theme.radius.full,
         fontVariant: ['tabular-nums'],
         backgroundColor: red ? theme.colors.error : theme.colors.primaryContainer,
