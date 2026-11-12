@@ -5,7 +5,7 @@
 -- (08 §5.6). The identities are as GoTrue stores them (auth.identities.identity_data). Fictitious data only.
 -- Rolled back.
 begin;
-select plan(52);
+select plan(57);
 
 -- Independent of the live stack: the idp suite signs the same fictitious personas in on this database, so
 -- their accounts are removed first, inside this rolled-back transaction (B09 review of the local loop).
@@ -142,6 +142,21 @@ select is((select sso_at from private.session_sso where session_id = '5c090000-0
 select pg_temp.cat(1, 'oauth');
 select is((select last_sso_at from private.identity_links where user_id = pg_temp.uid(1)), now(), 'C4: a new sign-in sets last_sso_at');
 select is((select sso_at from private.session_sso where session_id = '5c090000-0000-4000-8000-000000000001'), now(), 'C4: a new sign-in moves the session''s SSO time');
+
+-- C4 is an allow-list: only an IdP sign-in (authentication_method 'oauth') counts for step-up (08 §5.9). An MFA
+-- verify or an event without a method mints a token for the session but is no new SSO (B09 review round 2, F1).
+update private.identity_links set last_sso_at = now() - interval '2 hours' where user_id = pg_temp.uid(1);
+update private.session_sso set sso_at = now() - interval '2 hours' where session_id = '5c090000-0000-4000-8000-000000000001';
+select pg_temp.cat(1, 'totp');
+select is((select sso_at from private.session_sso where session_id = '5c090000-0000-4000-8000-000000000001'), now() - interval '2 hours', 'C4: a totp token leaves the session''s SSO time unchanged');
+select pg_temp.cat(1, 'mfa/phone');
+select is((select sso_at from private.session_sso where session_id = '5c090000-0000-4000-8000-000000000001'), now() - interval '2 hours', 'C4: an mfa/phone token leaves the session''s SSO time unchanged');
+select pg_temp.cat(1, 'mfa/webauthn');
+select is((select sso_at from private.session_sso where session_id = '5c090000-0000-4000-8000-000000000001'), now() - interval '2 hours', 'C4: an mfa/webauthn token leaves the session''s SSO time unchanged');
+select private.hook_custom_access_token(jsonb_build_object(
+  'user_id', pg_temp.uid(1), 'claims', jsonb_build_object('session_id', '5c090000-0000-4000-8000-000000000001'::uuid)));
+select is((select sso_at from private.session_sso where session_id = '5c090000-0000-4000-8000-000000000001'), now() - interval '2 hours', 'C4: a token without authentication_method leaves the session''s SSO time unchanged');
+select is((select last_sso_at from private.identity_links where user_id = pg_temp.uid(1)), now() - interval '2 hours', 'C4: none of those tokens sets last_sso_at');
 
 -- T-HOOK-CAT-08: editing user_metadata (or the claims built from it) changes nothing.
 update auth.users set raw_user_meta_data = raw_user_meta_data || '{"app_priv": ["admin"], "role": "admin", "custom_claims": {"tid": "22222222-2222-4222-8222-222222222222"}}' where id = pg_temp.uid(1);

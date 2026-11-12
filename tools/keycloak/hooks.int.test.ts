@@ -191,6 +191,14 @@ describe('the Custom Access Token hook, live (08 §5.5 C1 to C7)', () => {
          join public.profile_private pp on pp.user_id = l.user_id where l.oid = '${karim.oid ?? ''}';`,
       ),
     ).toBe(`keycloak|${karim.tid}|Karim|Haddad|student|idp_role`);
+    // C4: the real PKCE sign-in is an IdP sign-in ('oauth'), so it records this session's SSO time for step-up.
+    expect(
+      sql(
+        `select count(*) from private.session_sso
+         where session_id = '${String(jwt['session_id'])}' and user_id = '${String(jwt['sub'])}'
+           and sso_at > now() - interval '5 minutes';`,
+      ),
+    ).toBe('1');
     // A refresh runs the hook again (C1 to C3 on every token) and keeps the claims.
     const refreshed = await token('refresh_token', { refresh_token: answer.refresh_token });
     expect(refreshed.status).toBe(200);

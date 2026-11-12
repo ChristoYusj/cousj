@@ -5,7 +5,7 @@
 -- reason, audited, last-admin guard); private.bootstrap_admin; PT-BFLA-01 (a member grants itself a role).
 -- Hand-written until B10 generates these rows from security/rls-matrix.yaml and rpc-matrix.yaml. Rolled back.
 begin;
-select plan(163);
+select plan(166);
 
 -- Fictitious members (02 §14.2): .test domains, the realm's fake tenant, fixed ids.
 create function pg_temp.member(
@@ -48,6 +48,23 @@ as $$
     true
   );
   select set_config('role', 'authenticated', true);
+$$;
+
+-- The SQLSTATE, message and detail a statement raises (run as the owner: the claims stay set, so auth.uid() holds).
+create function pg_temp.error_of(p_sql text) returns text
+language plpgsql
+as $$
+declare
+  v_state text;
+  v_message text;
+  v_detail text;
+begin
+  execute p_sql;
+  return 'no error';
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail;
+  return v_state || '|' || v_message || '|' || v_detail;
+end;
 $$;
 
 -- ADM (admin), ADM2 (a second admin, added later), MOD (moderator), U1 and U2 (members), SUS (suspended),
@@ -249,6 +266,14 @@ reset role;
 select pg_temp.as_member('b0900000-0000-4000-8000-000000000001', '5e090000-0000-4000-8000-000000000001');
 select throws_ok($$select public.admin_grant_role('b0900000-0000-4000-8000-000000000003', 'moderator', '  short  ')$$, 'PT400', 'reason_required', 'a reason under 10 characters is refused');
 select throws_ok($$select public.admin_grant_role('b0900000-0000-4000-8000-000000000003', 'moderator', null)$$, 'PT400', 'reason_required', 'a missing reason is refused');
+select throws_ok($$select public.admin_grant_role('b0900000-0000-4000-8000-000000000003', null, 'moderation duty for the demo')$$, 'PT400', 'invalid_input', 'grant: a missing role is invalid_input, not a raw 23502 (B09 review round 2, F2)');
+reset role;
+select is(
+  pg_temp.error_of($$select public.admin_grant_role('b0900000-0000-4000-8000-000000000003', null, 'moderation duty for the demo')$$),
+  'PT400|invalid_input|{"field" : "role", "rule" : "required"}',
+  'grant: the missing role names the field and the rule (03 §1.3)'
+);
+select pg_temp.as_member('b0900000-0000-4000-8000-000000000001', '5e090000-0000-4000-8000-000000000001');
 select throws_ok($$select public.admin_grant_role('b0900000-0000-4000-8000-000000000001', 'moderator', 'granting myself a role')$$, 'PT403', 'self_action_forbidden', 'an admin cannot grant themselves a role');
 select throws_ok($$select public.admin_grant_role('b0900000-0000-4000-8000-000000000005', 'moderator', 'moderation duty for the demo')$$, 'PT409', 'target_not_active', 'a suspended member gets no role');
 select throws_ok($$select public.admin_grant_role('b0900000-0000-4000-8000-000000000007', 'moderator', 'moderation duty for the demo')$$, 'PT409', 'target_not_active', 'a deleting member gets no role');
@@ -278,6 +303,7 @@ select throws_ok($$select public.admin_revoke_role('b0900000-0000-4000-8000-0000
 reset role;
 select pg_temp.as_member('b0900000-0000-4000-8000-000000000001', '5e090000-0000-4000-8000-000000000001');
 select throws_ok($$select public.admin_revoke_role('b0900000-0000-4000-8000-000000000003', 'moderator', 'short')$$, 'PT400', 'reason_required', 'revoke needs a reason');
+select throws_ok($$select public.admin_revoke_role('b0900000-0000-4000-8000-000000000003', null, 'moderation duty is over')$$, 'PT400', 'invalid_input', 'revoke: a missing role is invalid_input (B09 review round 2, F2)');
 select throws_ok($$select public.admin_revoke_role('b0900000-0000-4000-8000-000000000004', 'moderator', 'U2 holds no such role')$$, 'PT409', 'invalid_state', 'revoking a role that is not held is refused');
 select throws_ok($$select public.admin_revoke_role('b0900000-0000-4000-8000-000000000001', 'admin', 'the only admin steps down')$$, 'PT409', 'last_admin', 'the only active admin cannot be revoked (06 §5.3)');
 select is(
