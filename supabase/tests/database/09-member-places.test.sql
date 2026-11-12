@@ -4,7 +4,7 @@
 -- T-GRANT-1, T-GRANT-3, T-FN-1 and T-SEC-1..3. Who reads which row is the generated matrix
 -- (supabase/tests/rls/public.<table>.test.sql). Fictitious people only; everything rolls back.
 begin;
-select plan(93);
+select plan(101);
 set local search_path = "$user", public, extensions;
 
 -- name type [not null] [default …] [identity], in column order.
@@ -175,11 +175,15 @@ savepoint as_member;
 select set_config('request.jwt.claims', '{"sub": "b1100000-0000-4000-8000-000000000002", "role": "authenticated"}', true);
 set local role authenticated;
 select is(private.rls_block_set(), array['b1100000-0000-4000-8000-000000000001']::uuid[], 'rls_block_set is block_set of the caller (the blocked side)');
+select is(not (null::uuid = any ((select private.rls_block_set())::uuid[])), null::boolean,
+  'with a block, a null x gives null in the block predicate (refused; 02 §5.3)');
 select is((select count(*)::int from public.blocks), 0, 'the blocked member never reads the block row (02 §6.7.1)');
 reset role;
 select set_config('request.jwt.claims', '{"sub": "b1100000-0000-4000-8000-000000000003", "role": "authenticated"}', true);
 set local role authenticated;
 select is(private.rls_block_set(), '{}'::uuid[], 'rls_block_set is empty for a caller with no block');
+select is(not (null::uuid = any ((select private.rls_block_set())::uuid[])), true,
+  'with no block, a null x passes the block predicate (02 §5.3: a nullable column needs its own guard)');
 reset role;
 rollback to savepoint as_member;
 
@@ -190,6 +194,14 @@ select throws_ok($$insert into public.campuses (code, name, short_name, address,
   '23505', null, 'a campus code is unique');
 select throws_ok($$insert into public.campuses (code, name, short_name, address, location) values ('TSTA', 'x', repeat('x', 41), 'x', 'SRID=4326;POINT(35.5 33.8)')$$,
   '23514', null, 'a short name is clean text of at most 40 characters');
+select throws_ok($$insert into public.campuses (code, name, short_name, address, location) values ('TSTE', '', 'x', 'x', 'SRID=4326;POINT(35.5 33.8)')$$,
+  '23514', null, 'a campus name is clean text, never empty (02 §1.2)');
+select throws_ok($$insert into public.campuses (code, name, short_name, address, location) values ('TSTF', repeat('x', 121), 'x', 'x', 'SRID=4326;POINT(35.5 33.8)')$$,
+  '23514', null, 'a campus name is at most 120 characters (06 §9.7)');
+select throws_ok($$insert into public.campuses (code, name, short_name, address, location) values ('TSTG', 'x', 'x', chr(7), 'SRID=4326;POINT(35.5 33.8)')$$,
+  '23514', null, 'a campus address is clean text, no control character (02 §1.2)');
+select throws_ok($$insert into public.campuses (code, name, short_name, address, location) values ('TSTH', 'x', 'x', repeat('x', 201), 'SRID=4326;POINT(35.5 33.8)')$$,
+  '23514', null, 'a campus address is at most 200 characters (06 §9.7)');
 select throws_ok($$insert into public.campuses (code, name, short_name, address, location, aliases) values ('TSTB', 'x', 'x', 'x', 'SRID=4326;POINT(35.5 33.8)', '{A,B,C,D,E,F}')$$,
   '23514', null, 'a campus has at most 5 aliases');
 select throws_ok($$insert into public.campuses (code, name, short_name, address, location, timezone) values ('TSTC', 'x', 'x', 'x', 'SRID=4326;POINT(35.5 33.8)', 'Europe/Paris')$$,
@@ -204,6 +216,8 @@ select throws_ok($$insert into public.places (name, kind, location, locality, di
   '23514', null, 'a district is one of the listed ones');
 select throws_ok($$insert into public.places (name, kind, location, locality, district) values (repeat('x', 121), 'landmark', 'SRID=4326;POINT(35.5 33.8)', 'Test', 'Metn')$$,
   '23514', null, 'a place name is clean text of at most 120 characters');
+select throws_ok($$insert into public.places (name, kind, location, locality, district) values ('Corner', 'landmark', 'SRID=4326;POINT(35.5 33.8)', 'Kaslik' || chr(7), 'Metn')$$,
+  '23514', null, 'a locality is clean text, no control character (02 §1.2)');
 insert into public.places (name, kind, location, locality, district, campus_id)
 select 'Test gate', 'campus_gate', 'SRID=4326;POINT(35.5 33.8)', 'Test', 'Metn', id from public.campuses where code = 'TSTD';
 insert into public.faculties (code, name, kind, campus_id) select 'B11TST', 'Test faculty', 'faculty', id from public.campuses where code = 'TSTD';
@@ -267,6 +281,13 @@ select is(
    where n.nspname in ('public', 'private', 'svc', 'wallet') and has_function_privilege('anon', p.oid, 'execute')
      and not exists (select 1 from pg_catalog.pg_depend as d where d.classid = 'pg_catalog.pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')),
   array['get_public_config()'], 'T-GRANT-1, T-SEC-2: anon executes get_public_config() and nothing else of ours');
+
+select is(
+  (select array_agg(n.nspname || case when has_schema_privilege('anon', n.oid, 'create') then ' create' else ' usage' end order by n.nspname)
+   from pg_catalog.pg_namespace as n
+   where n.nspname in ('public', 'private', 'svc', 'wallet')
+     and (has_schema_privilege('anon', n.oid, 'usage') or has_schema_privilege('anon', n.oid, 'create'))),
+  array['public usage'], 'T-GRANT-1: anon holds usage on public alone (for get_public_config()), no other schema grant of ours');
 
 -- T-GRANT-3 (02 §12.3): service_role holds no table privilege anywhere in our schemas.
 select is(
