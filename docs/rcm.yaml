@@ -66,6 +66,8 @@ rows:
         tools/keycloak/claims.int.test.ts,
         supabase/config.toml,
         tools/keycloak/gotrue.int.test.ts,
+        tools/keycloak/hooks.int.test.ts,
+        supabase/tests/hooks/05-hook-before-user-created.test.sql,
       ]
   - id: F-02
     source: brief
@@ -276,13 +278,20 @@ rows:
     text: '« Authentification obligatoire via le compte institutionnel USJ (SSO). » — mandatory sign-in with the USJ institutional account'
     status: in-progress
     steps: [B08, B09] # index §8 S1
-    evidence: [supabase/config.toml, tools/keycloak/gotrue.int.test.ts]
+    evidence:
+      [
+        supabase/config.toml,
+        tools/keycloak/gotrue.int.test.ts,
+        tools/keycloak/hooks.int.test.ts,
+        supabase/tests/hooks/06-hook-custom-access-token.test.sql,
+      ]
   - id: S-02
     source: brief
     text: '« Accès réservé à la communauté USJ… » — access reserved to the USJ community'
-    status: planned
+    status: in-progress
     steps: [B09, B10, B11] # index §8 S2: B09–B11 and every schema step
-    evidence: []
+    evidence:
+      [tools/keycloak/hooks.int.test.ts, supabase/tests/hooks/05-hook-before-user-created.test.sql]
   - id: S-03
     source: brief
     text: "« …et contrôle des droits d'accès selon les rôles. » — access rights controlled by role"

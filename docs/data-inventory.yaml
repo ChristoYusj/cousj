@@ -335,3 +335,454 @@ entries:
     retention_job: private.job_retention_audit
     on_account_deletion: not_personal
     tag: P1
+  - table: public.faculties
+    column: code
+    purpose: the faculty code behind profiles.faculty_code (02 §6.1.9)
+    sensitivity: R
+    source: admin
+    visible_to: [members (the faculty picker), admins]
+    legal_basis: membership
+    retention: while the faculty is listed
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.faculties
+    column: name
+    purpose: 'the English name of the faculty (i18n key faculty.<code>)'
+    sensitivity: R
+    source: admin
+    visible_to: [members (the faculty picker), admins]
+    legal_basis: membership
+    retention: while the faculty is listed
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.faculties
+    column: kind
+    purpose: faculty, school, institute or PSG service
+    sensitivity: R
+    source: admin
+    visible_to: [members (the faculty picker), admins]
+    legal_basis: membership
+    retention: while the faculty is listed
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.faculties
+    column: active
+    purpose: whether members may still pick it
+    sensitivity: R
+    source: admin
+    visible_to: [members (the faculty picker), admins]
+    legal_basis: membership
+    retention: while the faculty is listed
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.faculties
+    column: sort
+    purpose: the order in the picker
+    sensitivity: R
+    source: admin
+    visible_to: [members (the faculty picker), admins]
+    legal_basis: membership
+    retention: while the faculty is listed
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: P1
+  - table: public.profiles
+    column: id
+    purpose: the member id, the auth user id (02 §6.1.1)
+    sensitivity: M
+    source: system
+    visible_to: [self, ride context]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profiles
+    column: first_name
+    purpose: identification inside rides, from the IdP given_name (read-only for the member)
+    sensitivity: M
+    source: idp
+    visible_to: [self, ride context]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profiles
+    column: last_name
+    purpose: identification inside rides, from the IdP family_name (read-only for the member)
+    sensitivity: M
+    source: idp
+    visible_to: [self, ride context]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profiles
+    column: faculty_code
+    purpose: the optional faculty, set by the member (S0-20)
+    sensitivity: M
+    source: member
+    visible_to: [self, person_card]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profiles
+    column: badge
+    purpose: the member role, for console totals only (S0-19, S0-37), from the IdP role or the e-mail domain
+    sensitivity: P
+    source: idp
+    visible_to: [system, admins_counts]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profiles
+    column: is_demo
+    purpose: marks a seed person (02 §1.2)
+    sensitivity: R
+    source: system
+    visible_to: [self, ride context]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profiles
+    column: created_at
+    purpose: when the account was provisioned (the first sign-in)
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profiles
+    column: updated_at
+    purpose: the last change of the card
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profile_private
+    column: user_id
+    purpose: the member id (02 §6.1.2)
+    sensitivity: P
+    source: system
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profile_private
+    column: account_status
+    purpose: active, suspended, banned or deleting, read by every RPC
+    sensitivity: P
+    source: system
+    visible_to: [self, admins]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profile_private
+    column: suspended_until
+    purpose: the end of a suspension
+    sensitivity: S
+    source: admin
+    visible_to: [self, admins]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profile_private
+    column: status_changed_at
+    purpose: when the status last changed
+    sensitivity: P
+    source: system
+    visible_to: [self, admins]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profile_private
+    column: badge_source
+    purpose: where the badge came from (idp_role, email_domain, self_declared, admin)
+    sensitivity: P
+    source: system
+    visible_to: [system, admins_counts]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profile_private
+    column: onboarded_at
+    purpose: the 18+ attestation and the current charter and privacy notice accepted (08 §5.10)
+    sensitivity: P
+    source: system
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profile_private
+    column: locale
+    purpose: the language of the member (en in v1)
+    sensitivity: P
+    source: member
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profile_private
+    column: accept_invites
+    purpose: whether drivers may invite the member from their pins (08 §9.1)
+    sensitivity: P
+    source: member
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profile_private
+    column: deletion_requested_at
+    purpose: when the member asked to delete the account
+    sensitivity: P
+    source: member
+    visible_to: [self, admins]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profile_private
+    column: created_at
+    purpose: when the row was created (the first sign-in)
+    sensitivity: P
+    source: system
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.profile_private
+    column: updated_at
+    purpose: the last change of the row
+    sensitivity: P
+    source: system
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: private.identity_links
+    column: user_id
+    purpose: the account the IdP identity belongs to (02 §6.1.3)
+    sensitivity: P
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: private.identity_links
+    column: provider
+    purpose: azure or keycloak (keycloak is dev and demo only)
+    sensitivity: P
+    source: idp
+    visible_to: [system]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: private.identity_links
+    column: issuer
+    purpose: the ID token iss of the identity
+    sensitivity: P
+    source: idp
+    visible_to: [system]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: private.identity_links
+    column: tid
+    purpose: the tenant id, the membership gate and half of the identity key
+    sensitivity: P
+    source: idp
+    visible_to: [system]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: private.identity_links
+    column: oid
+    purpose: the object id, the other half of the identity key and the bootstrap key (06 §5.7)
+    sensitivity: P
+    source: idp
+    visible_to: [system]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: private.identity_links
+    column: email
+    purpose: the e-mail as the IdP gave it at the first sign-in, never for authorization or display to others
+    sensitivity: P
+    source: idp
+    visible_to: [system]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: private.identity_links
+    column: email_domain
+    purpose: the domain of the e-mail, generated
+    sensitivity: P
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: private.identity_links
+    column: first_seen_at
+    purpose: the first sign-in
+    sensitivity: P
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: private.identity_links
+    column: last_sso_at
+    purpose: the last real sign-in (not a refresh)
+    sensitivity: P
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: private.session_sso
+    column: session_id
+    purpose: the auth session (02 §6.1.4), for step-up (08 §5.9)
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: until the session ends (the cleanup joins auth.sessions)
+    retention_job: the session_sso cleanup job (08 §5.9, Core); until then the profile cascade
+    on_account_deletion: delete
+    tag: P1
+  - table: private.session_sso
+    column: user_id
+    purpose: the member of the session
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: until the session ends (the cleanup joins auth.sessions)
+    retention_job: the session_sso cleanup job (08 §5.9, Core); until then the profile cascade
+    on_account_deletion: delete
+    tag: P1
+  - table: private.session_sso
+    column: sso_at
+    purpose: when the real SSO behind the session happened
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: until the session ends (the cleanup joins auth.sessions)
+    retention_job: the session_sso cleanup job (08 §5.9, Core); until then the profile cascade
+    on_account_deletion: delete
+    tag: P1
+  - table: public.user_roles
+    column: user_id
+    purpose: the staff member (02 §6.1.6)
+    sensitivity: X
+    source: admin
+    visible_to: [self, admins]
+    legal_basis: membership
+    retention: while granted; the history is in audit_log
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.user_roles
+    column: role
+    purpose: moderator or admin (admin implies moderator)
+    sensitivity: X
+    source: admin
+    visible_to: [self, admins]
+    legal_basis: membership
+    retention: while granted; the history is in audit_log
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.user_roles
+    column: granted_by
+    purpose: the admin who granted it, null for the bootstrap
+    sensitivity: X
+    source: admin
+    visible_to: [admins]
+    legal_basis: membership
+    retention: while granted; the history is in audit_log
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: set_null
+    tag: P1
+  - table: public.user_roles
+    column: granted_at
+    purpose: when it was granted
+    sensitivity: X
+    source: system
+    visible_to: [self, admins]
+    legal_basis: membership
+    retention: while granted; the history is in audit_log
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1
+  - table: public.user_roles
+    column: reason
+    purpose: the reason of the granting admin (staff only)
+    sensitivity: X
+    source: admin
+    visible_to: [admins]
+    legal_basis: membership
+    retention: while granted; the history is in audit_log
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: P1

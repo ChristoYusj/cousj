@@ -1,0 +1,50 @@
+# The RLS matrix (design 08 §7.2; 02 DM-14, §12): one row per table, persona and operation, in the format
+# of 08 §7.2. B10 adds the generator (security/rls-gen.ts), the persona fixtures and the coverage check;
+# until then the rows of each step are proved by its hand-written pgTAP (B09:
+# supabase/tests/database/04-identity-roles.test.sql). Personas: 08 §7.1 and 02 §12.1. "members" is every
+# signed-in persona (staff included, DM-9); anon is no session.
+# Every cell follows the design's defaults (02 §6.1, 08 §6): the student's decision of Wed 11 Nov 2026
+# ("we already decided on them"; docs/decisions-log.md, B09).
+version: 1
+defaults:
+  deny_writes: true # every persona: insert, update, delete on every table fail with 42501 (02 DM-1)
+  anon: denied # anon reads no table (02 DM-2; get_public_config() is its one function)
+tables:
+  public.faculties: # B09, 02 §6.1.9
+    rls: required
+    select:
+      every_row: [members] # the faculty picker
+  public.profiles: # B09, 02 §6.1.1
+    rls: required
+    select:
+      own_row: [members] # the "self" branch of private.rls_in_ride_context
+      another_member: [] # no directory (DM-5); B31, B33 and B35 add the ride-context branches
+    columns:
+      badge: { select: [] } # console totals only, never granted (S0-19, S0-37)
+  public.profile_private: # B09, 02 §6.1.2
+    rls: required
+    select:
+      own_row: [members]
+      another_member: []
+    columns:
+      badge_source: { select: [] } # never granted (S0-19)
+  private.identity_links: # B09, 02 §6.1.3
+    rls: required
+    policies: none
+    grants: none # the hooks and private.bootstrap_admin only
+    select:
+      any_row: []
+  private.session_sso: # B09, 02 §6.1.4
+    rls: required
+    policies: none
+    grants: none # the Custom Access Token hook writes it, private.assert_recent_sso reads it
+    select:
+      any_row: []
+  public.user_roles: # B09, 02 §6.1.6
+    rls: required
+    select:
+      own_rows: [members] # MOD and ADM see their own role rows only (DM-9)
+      another_member: []
+    columns:
+      granted_by: { select: [] }
+      reason: { select: [] }

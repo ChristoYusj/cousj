@@ -7,3 +7,9 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_get_public_config_
     reason: the same public config, read by the app and the console after sign-in (01 §6.1 C4); it returns only the rows with visibility public (B03b)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_grant_role_p_user_id uuid, p_role public.staff_role, p_reason text
+    reason: by design (03 §1.1, 06 §5.2), every state change is a SECURITY DEFINER RPC called by authenticated; admin_grant_role refuses anyone but an active admin with a step-up SSO (forbidden, reauth_required), proved by supabase/tests/database/04-identity-roles.test.sql and PT-BFLA-01 (B09)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_revoke_role_p_user_id uuid, p_role public.staff_role, p_reason text
+    reason: the same template for admin_revoke_role, with the last-admin guard (06 §5.3), proved by the same pgTAP file (B09)
