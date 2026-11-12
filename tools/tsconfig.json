@@ -1,13 +1,15 @@
 {
+  "//": "B10: rootDir is the repository, so the security/*.ts entry points the design names (they import tools/security/) are type-checked and linted with tools/.",
   "extends": "@cousj/config/tsconfig.node.json",
   "compilerOptions": {
     "composite": true,
+    "rootDir": "..",
     "noEmit": false,
     "emitDeclarationOnly": true,
     "declaration": true,
     "outDir": "../node_modules/.cache/tsc/tools",
     "tsBuildInfoFile": "../node_modules/.cache/tsc/tools/tsconfig.tsbuildinfo"
   },
-  "include": ["**/*.ts"],
+  "include": ["**/*.ts", "../security/*.ts"],
   "exclude": ["node_modules"]
 }

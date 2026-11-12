@@ -100,6 +100,12 @@ jobs:
       - name: SQL conventions (design 09 §2.4)
         run: node tools/checks/sql-conventions.ts
 
+      - name: Every public and svc function has a pgTAP file (design 09 §4.3; B10)
+        run: node tools/checks/rpc-coverage.ts
+
+      - name: No test-only object in the migrations or the seed (design 09 §4.3; B10)
+        run: node security/config-check.ts
+
       - name: No skipped tests (DoD C3)
         run: node tools/checks/no-skipped-tests.ts
 
@@ -170,7 +176,8 @@ jobs:
           retention-days: 14
 
   # The database job (design 09 §5.2; B03a): the Supabase CLI stack, every migration, pgTAP, the SQL lint and
-  # splinter. Later steps add the persona fixtures, rls:gen, the coverage checks, the types and the functions.
+  # splinter. B10 added the config check, the generated persona matrix and its coverage check; later steps add
+  # the types and the functions.
   db:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -188,8 +195,20 @@ jobs:
       - name: Migrations from scratch
         run: pnpm db:reset
 
+      - name: No test-only object in a staging-style database (design 09 §4.3; B10)
+        run: node security/config-check.ts --db
+
+      - name: The generated pgTAP matches the matrices (design 08 §7.2; B10)
+        run: pnpm rls:gen --check
+
       - name: pgTAP (design 09 §4.3)
         run: pnpm db:test
+
+      - name: No test-only object left after the run (B10)
+        run: node security/config-check.ts --db
+
+      - name: Matrix coverage (design 08 §7.5; B10)
+        run: node security/matrix-coverage.ts
 
       - name: SQL lint, plpgsql_check (design 09 §2.4)
         run: pnpm db:lint
@@ -226,9 +245,31 @@ jobs:
           docker compose -f infra/compose/docker-compose.dev.yml logs keycloak
           docker logs supabase_auth_cousj
 
+  # The canary (design 08 §7.5, 09 §4.3; B10): a test-only migration gives private.canary a wrong policy, and
+  # the job passes only when the pgTAP run then fails, on the canary's generated file alone.
+  canary:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-pnpm
+
+      - name: Supabase local stack (design 01 §5.2.2)
+        run: pnpm exec supabase start -x vector,logflare,studio
+
+      - name: Migrations from scratch
+        run: pnpm db:reset
+
+      - name: The pgTAP run must fail on the wrong policy
+        run: node tools/security/canary.ts
+
   ci-ok:
     if: always()
-    needs: [static, unit, db, idp]
+    needs: [static, unit, db, idp, canary]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

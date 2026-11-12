@@ -391,9 +391,14 @@ rows:
   - id: S-19
     source: brief
     text: "« …contrôle d'accès défaillant, … » — protect against broken access control"
-    status: planned
+    status: in-progress
     steps: [B10, B50, B99] # index §8 S10; 08 BR-10.3: the persona matrix (B10)
-    evidence: []
+    evidence:
+      [
+        security/rls-matrix.yaml,
+        supabase/tests/rls/public.profiles.test.sql,
+        tools/security/canary.ts,
+      ]
   - id: S-20
     source: brief
     text: '« …exposition de données sensibles, … » — protect against sensitive-data exposure'

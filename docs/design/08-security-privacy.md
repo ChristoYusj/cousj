@@ -744,6 +744,28 @@ realtime:
   "conversation:<C1>":   {receive: [U-DRV, U-ACC]}
 ```
 
+*Amended Thu 12 Nov 2026 (B10, the student's decision; `docs/decisions-log.md`): the RPC rows live in their own file, `security/rpc-matrix.yaml`, and both files take a concrete form the generator can run. In `rls-matrix.yaml`, each selector has a predicate under `rows` (`:uid` is the acting persona's account id); a persona listed under the selector reads every one of those rows, any other reads none (or is refused, 42501), and one generated check per selector proves that its predicate matches a fixture row for at least one persona. Corrected Thu 12 Nov 2026 (B10 pass 2, `/code-review high`): that check guards the selector, not each persona, so one generated check per allowed persona also proves that the persona's own predicate matches a fixture row, unless the selector's `empty` list names the persona because it legitimately owns none (`user_roles` for a member who is not staff), and then the check proves that it owns none; an allowed read passes on "0 of 0" only for a persona listed under `empty`, and that is asserted. In `rpc-matrix.yaml`, each RPC has a `call` (`:<persona>` is a persona's account id), `allow`, `deny` with the exact code, and `others`, the code every persona the row does not list gets (required; a design 03 §1.3 code or an SQLSTATE); `<persona>_stale_sso` is that persona with an SSO older than the step-up window (§5.9). The `rules` rows (self, reason, last admin …) need a set-up each and stay hand-written pgTAP:*
+
+```yaml
+# security/rls-matrix.yaml
+tables:
+  public.profiles:
+    rls: required
+    rows:
+      own_row: 'id = :uid'
+      another_member: 'id <> :uid'
+    select:
+      own_row: [members]
+      another_member: []
+# security/rpc-matrix.yaml
+rpcs:
+  admin_grant_role:
+    call: "public.admin_grant_role(:U-UNR, 'moderator', 'matrix check of the grant')"
+    allow: [ADM]
+    deny: {anon: '42501', MOD: forbidden, ADM_stale_sso: reauth_required, svc: '42501'}
+    others: forbidden
+```
+
 ### 7.3 pgTAP pattern
 Supabase recommends the `basejump-supabase_test_helpers` package (`tests.create_supabase_user`, `tests.authenticate_as`, `tests.rls_enabled`) [V, Supabase advanced pgTAP guide].
 
@@ -771,6 +793,8 @@ select * from finish();
 rollback;
 ```
 (`search_trips`' exact signature is owned by `03-domain-logic.md` §4; the test wrapper keeps the matrix tests independent of it.)
+
+*Amended Thu 12 Nov 2026 (B10, the student's decision; `docs/decisions-log.md`): the basejump package is not installed. The helpers are our own SQL under basejump's names (`tests.authenticate_as`, `tests.rls_enabled`, plus `tests.call_as`, `tests.check_select`, `tests.selector_has_rows`, `tests.write_sql`, `tests.no_privilege`, `tests.no_write_privilege`) in `supabase/tests/fixtures/helpers.sql`: no new dependency. They and the persona rows are created inside each test file's transaction and roll back with it, so schema `tests` never persists; `security/config-check.ts` checks that it is absent.*
 
 ### 7.4 What the suite covers
 | Layer | Coverage rule |

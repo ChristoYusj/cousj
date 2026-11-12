@@ -116,6 +116,9 @@ steps:
   B09:
     status: done
     notes: 'hook rule B8 and T-HOOK-BUC-08 wait for private.banned_subjects (B40); Maestro auth-02 waits for B08b'
+  B10:
+    status: in-progress
+    notes: 'built and proven locally (canary, coverage, config-check); review rounds, pnpm verify and the PR to come'
   B18:
     status: in-progress
     notes: 'started out of order in its own lane (S0-166, Wed 11 Nov 2026); part 1 is the console scaffold, the hosting half waits for B16'

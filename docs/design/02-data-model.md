@@ -2151,6 +2151,9 @@ create extension if not exists unaccent with schema extensions;
 -- global default that a per-schema default cannot revoke, so the global default is revoked too, after the
 -- extensions (whose functions keep their PUBLIC grant):
 alter default privileges revoke execute on functions from public;
+-- Amended Thu 12 Nov 2026 (B10 pass 2, in the B10 migration): service_role executes svc.* only (§1.3), but the
+-- platform's default gave it EXECUTE on every new function in public, so that default is revoked too:
+alter default privileges for role postgres in schema public, private revoke execute on functions from service_role;
 -- then: the check helpers (§1.4), private.touch_updated_at(), private.forbid_update_delete(),
 -- private.check_transition(), the P1 enums, app_settings, audit_log, job_runs
 ```

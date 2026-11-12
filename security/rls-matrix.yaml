@@ -1,28 +1,79 @@
 # The RLS matrix (design 08 §7.2; 02 DM-14, §12): one row per table, persona and operation, in the format
-# of 08 §7.2. B10 adds the generator (security/rls-gen.ts), the persona fixtures and the coverage check;
-# until then the rows of each step are proved by its hand-written pgTAP (B09:
-# supabase/tests/database/04-identity-roles.test.sql). Personas: 08 §7.1 and 02 §12.1. "members" is every
-# signed-in persona (staff included, DM-9); anon is no session.
-# Every cell follows the design's defaults (02 §6.1, 08 §6): the student's decision of Wed 11 Nov 2026
-# ("we already decided on them"; docs/decisions-log.md, B09).
+# of 08 §7.2. security/rls-gen.ts (pnpm rls:gen) writes supabase/tests/rls/<table>.test.sql from it, with the
+# personas of supabase/tests/fixtures/personas.sql (08 §7.1, 02 §12.1); security/matrix-coverage.ts fails when
+# a table or a column restriction of the database is missing here, or the reverse (B10). "members" is every
+# signed-in persona (staff included, DM-9); anon is no session; svc is service_role.
+# Each `rows` entry is the predicate of a selector's fixture rows; `:uid` is the acting persona's account id.
+# A persona listed under a selector reads every one of those rows; any other persona reads none of them (or
+# is refused: 42501). Every cell follows the design's defaults (02 §6.1, 08 §6): the student's decision of
+# Wed 11 Nov 2026 ("we already decided on them"; docs/decisions-log.md, B09). B10 adds the predicates, the
+# B03 tables (cells copied from 02 §12.2), the two unlisted profiles columns and the canary.
 version: 1
 defaults:
   deny_writes: true # every persona: insert, update, delete on every table fail with 42501 (02 DM-1)
   anon: denied # anon reads no table (02 DM-2; get_public_config() is its one function)
+  svc: denied # service_role holds no table privilege (02 §12.3 T-GRANT-3); it calls svc.* only
 tables:
+  public.app_settings: # B03b, 02 §6.11.8; cells from 02 §12.2 (B10 draft, the student decides)
+    rls: required
+    rows:
+      public_or_member_row: "visibility in ('public', 'member')"
+      staff_row: "visibility = 'staff'"
+    select:
+      public_or_member_row: [members]
+      staff_row: [] # staff read every setting through the console's RPCs (DM-9)
+    columns:
+      updated_by: { select: [] } # who changed it: the audit trail, never a member read
+      reason: { select: [] }
+  private.audit_log: # B03c, 02 §6.13.5 (B10 draft, the student decides)
+    rls: required
+    policies: none
+    grants: none # private.audit() writes it; admins read it through admin_list_audit (06)
+    rows:
+      any_row: 'true'
+    select:
+      any_row: []
+  private.job_runs: # B03c, 02 §6.13.4 (B10 draft, the student decides)
+    rls: required
+    policies: none
+    grants: none # the jobs write it; admins read it through the console's RPCs
+    rows:
+      any_row: 'true'
+    select:
+      any_row: []
+  private.canary: # B10, 08 §7.5: the harness's own table, created by the fixtures (fixture_only); the
+    # test-only supabase/canary/canary-wrong-policy.sql gives it a wrong policy in the canary run
+    rls: required
+    policies: none
+    grants: none
+    fixture_only: true
+    rows:
+      any_row: 'true'
+    select:
+      any_row: []
   public.faculties: # B09, 02 §6.1.9
     rls: required
+    rows:
+      every_row: 'true'
     select:
       every_row: [members] # the faculty picker
   public.profiles: # B09, 02 §6.1.1
     rls: required
+    rows:
+      own_row: 'id = :uid'
+      another_member: 'id <> :uid'
     select:
       own_row: [members] # the "self" branch of private.rls_in_ride_context
       another_member: [] # no directory (DM-5); B31, B33 and B35 add the ride-context branches
     columns:
       badge: { select: [] } # console totals only, never granted (S0-19, S0-37)
+      created_at: { select: [] } # outside the column grant of 02 §6.1.1 (B10: found by the coverage check)
+      updated_at: { select: [] }
   public.profile_private: # B09, 02 §6.1.2
     rls: required
+    rows:
+      own_row: 'user_id = :uid'
+      another_member: 'user_id <> :uid'
     select:
       own_row: [members]
       another_member: []
@@ -32,19 +83,30 @@ tables:
     rls: required
     policies: none
     grants: none # the hooks and private.bootstrap_admin only
+    rows:
+      any_row: 'true'
     select:
       any_row: []
   private.session_sso: # B09, 02 §6.1.4
     rls: required
     policies: none
     grants: none # the Custom Access Token hook writes it, private.assert_recent_sso reads it
+    rows:
+      any_row: 'true'
     select:
       any_row: []
   public.user_roles: # B09, 02 §6.1.6
     rls: required
+    rows:
+      own_rows: 'user_id = :uid'
+      another_member: 'user_id <> :uid'
     select:
       own_rows: [members] # MOD and ADM see their own role rows only (DM-9)
       another_member: []
+    empty: # B10 pass 2 (F2): a member who is not staff owns no role row (a row would make it staff), so
+      # its own_rows read is "0 of 0" by design; the generator proves these own none, and MOD and ADM one each
+      own_rows:
+        [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-SUS, U-PAST, U-CXL, U-NEW, U-BAN]
     columns:
       granted_by: { select: [] }
       reason: { select: [] }

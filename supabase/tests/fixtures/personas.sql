@@ -1,0 +1,92 @@
+-- The persona fixtures (design 08 §7.1, 02 §12.1, 09 §4.3; B10): fixed ids, fictitious people only. Each
+-- persona is the one of packages/test-fixtures/personas.json with the same code (tools/security/personas.test.ts
+-- is the drift test); its account id is its Keycloak `sub`. A generated test file (security/rls-gen.ts) sets
+-- cousj_fixtures and includes this file inside its own transaction, so everything here rolls back with it.
+-- The rows exist for the tables of B03 and B09 only; each later step adds its fixture rows of 02 §12.1 (T1,
+-- V1, C1 …) with its tables. U-BAN's banned_subjects row arrives with that table (B40).
+--
+-- pg_prove runs every .sql file under supabase/tests, this one too: run on its own, it loads nothing and
+-- checks that no fixture persists.
+\if :{?cousj_fixtures}
+\ir helpers.sql
+
+-- The idp suite signs the same fictitious personas in on the local database (B09): their live accounts are
+-- removed first, inside this rolled-back transaction.
+delete from auth.users;
+
+-- code, username, first name, last name, badge, e-mail, account id (= sub), oid, tid, state, SSO session,
+-- stale SSO session (08 §5.9). anon and svc have no account.
+insert into tests.personas (code, username, first_name, last_name, badge, email, user_id, oid, tid, state,
+  session_id, stale_session_id) values
+  ('anon', null, null, null, null, null, null, null, null, null, null, null),
+  ('U-DRV', 'karim.haddad', 'Karim', 'Haddad', 'student', 'karim.haddad@net.demo.usj.test', '5b000000-0000-4000-8000-000000000001', '0d000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'active', '5e550000-0000-4000-8000-000000000001', null),
+  ('U-ACC', 'maya.khoury', 'Maya', 'Khoury', 'student', 'maya.khoury@net.demo.usj.test', '5b000000-0000-4000-8000-000000000002', '0d000000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', 'active', '5e550000-0000-4000-8000-000000000002', null),
+  ('U-REQ', 'jad.tannous', 'Jad', 'Tannous', 'student', 'jad.tannous@net.demo.usj.test', '5b000000-0000-4000-8000-000000000003', '0d000000-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111', 'active', '5e550000-0000-4000-8000-000000000003', null),
+  ('U-INV', 'rana.nassar', 'Rana', 'Nassar', 'student', 'rana.nassar@net.demo.usj.test', '5b000000-0000-4000-8000-000000000004', '0d000000-0000-4000-8000-000000000004', '11111111-1111-4111-8111-111111111111', 'active', '5e550000-0000-4000-8000-000000000004', null),
+  ('U-PIN', 'nour.salameh', 'Nour', 'Salameh', 'psg', 'nour.salameh@demo.usj.test', '5b000000-0000-4000-8000-000000000005', '0d000000-0000-4000-8000-000000000005', '11111111-1111-4111-8111-111111111111', 'active', '5e550000-0000-4000-8000-000000000005', null),
+  ('U-UNR', 'elie.karam', 'Elie', 'Karam', 'student', 'elie.karam@net.demo.usj.test', '5b000000-0000-4000-8000-000000000006', '0d000000-0000-4000-8000-000000000006', '11111111-1111-4111-8111-111111111111', 'active', '5e550000-0000-4000-8000-000000000006', null),
+  ('U-BLK', 'ziad.hayek', 'Ziad', 'Hayek', 'student', 'ziad.hayek@net.demo.usj.test', '5b000000-0000-4000-8000-000000000007', '0d000000-0000-4000-8000-000000000007', '11111111-1111-4111-8111-111111111111', 'active', '5e550000-0000-4000-8000-000000000007', null),
+  ('U-SUS', 'tarek.daher', 'Tarek', 'Daher', 'student', 'tarek.daher@net.demo.usj.test', '5b000000-0000-4000-8000-000000000008', '0d000000-0000-4000-8000-000000000008', '11111111-1111-4111-8111-111111111111', 'suspended', '5e550000-0000-4000-8000-000000000008', null),
+  ('U-PAST', 'lea.azar', 'Léa', 'Azar', 'student', 'lea.azar@net.demo.usj.test', '5b000000-0000-4000-8000-000000000009', '0d000000-0000-4000-8000-000000000009', '11111111-1111-4111-8111-111111111111', 'active', '5e550000-0000-4000-8000-000000000009', null),
+  ('U-CXL', 'hadi.maalouf', 'Hadi', 'Maalouf', 'teacher', 'hadi.maalouf@demo.usj.test', '5b000000-0000-4000-8000-000000000010', '0d000000-0000-4000-8000-000000000010', '11111111-1111-4111-8111-111111111111', 'active', '5e550000-0000-4000-8000-000000000010', null),
+  ('U-NEW', 'yara.rizk', 'Yara', 'Rizk', 'student', 'yara.rizk@net.demo.usj.test', '5b000000-0000-4000-8000-000000000011', '0d000000-0000-4000-8000-000000000011', '11111111-1111-4111-8111-111111111111', 'not_onboarded', '5e550000-0000-4000-8000-000000000011', null),
+  ('U-BAN', 'omar.zein', 'Omar', 'Zein', 'psg', 'omar.zein@demo.usj.test', '5b000000-0000-4000-8000-000000000012', '0d000000-0000-4000-8000-000000000012', '11111111-1111-4111-8111-111111111111', 'banned', '5e550000-0000-4000-8000-000000000012', null),
+  ('MOD', 'lina.fares', 'Lina', 'Fares', 'teacher', 'lina.fares@demo.usj.test', '5b000000-0000-4000-8000-000000000013', '0d000000-0000-4000-8000-000000000013', '11111111-1111-4111-8111-111111111111', 'active', '5e550000-0000-4000-8000-000000000013', null),
+  ('ADM', 'joseph.chahine', 'Joseph', 'Chahine', 'psg', 'joseph.chahine@demo.usj.test', '5b000000-0000-4000-8000-000000000014', '0d000000-0000-4000-8000-000000000014', '11111111-1111-4111-8111-111111111111', 'active', '5e550000-0000-4000-8000-000000000014', '5e550000-0000-4000-8000-000000000114'),
+  ('svc', null, null, null, null, null, null, null, null, null, null, null);
+
+insert into auth.users (id, email, raw_app_meta_data)
+select p.user_id, p.email, '{"provider": "keycloak"}' from tests.personas as p where p.user_id is not null;
+insert into public.profiles (id, first_name, last_name, badge)
+select p.user_id, p.first_name, p.last_name, p.badge::public.member_badge
+from tests.personas as p where p.user_id is not null;
+-- U-SUS suspended for 7 days, U-BAN banned, U-NEW signed in but not onboarded (no 18+ attestation yet).
+insert into public.profile_private (user_id, account_status, suspended_until, onboarded_at, badge_source)
+select
+  p.user_id,
+  (case p.state when 'suspended' then 'suspended' when 'banned' then 'banned' else 'active' end)::public.account_status,
+  case when p.state = 'suspended' then now() + interval '7 days' end,
+  case when p.state <> 'not_onboarded' then now() - interval '30 days' end,
+  'idp_role'
+from tests.personas as p where p.user_id is not null;
+insert into private.identity_links (user_id, provider, issuer, tid, oid, email)
+select p.user_id, 'keycloak', 'http://idp.127.0.0.1.sslip.io:8080/realms/usj-dev', p.tid, p.oid, p.email
+from tests.personas as p where p.user_id is not null;
+-- Every member's session has a fresh SSO; ADM also has one 11 minutes old (the 10-minute step-up fails).
+insert into private.session_sso (session_id, user_id, sso_at)
+select p.session_id, p.user_id, now() from tests.personas as p where p.session_id is not null
+union all
+select p.stale_session_id, p.user_id, now() - interval '11 minutes'
+from tests.personas as p where p.stale_session_id is not null;
+-- ADM is the admin (the deployment bootstrap, 06 §5.7), MOD the moderator ADM appointed.
+insert into public.user_roles (user_id, role, granted_by, reason)
+select p.user_id, 'admin'::public.staff_role, null::uuid, 'deployment bootstrap' from tests.personas as p where p.code = 'ADM'
+union all
+select m.user_id, 'moderator'::public.staff_role, a.user_id, 'moderation duty for the demo'
+from tests.personas as m, tests.personas as a where m.code = 'MOD' and a.code = 'ADM';
+select private.audit(null, 'role.bootstrap', 'user', p.user_id::text, '{"role": "admin"}', 'deployment bootstrap')
+from tests.personas as p where p.code = 'ADM';
+
+-- One row in every other table, so that a check that no persona reads a table is never vacuous.
+insert into public.faculties (code, name, kind, sort) values ('FXT', 'Faculty of Fixtures', 'faculty', 1);
+insert into public.app_settings (key, value, value_schema, visibility, editable, setting_group, phase, description_key)
+values
+  ('fixture.member_row', 'true', '{"type":"boolean"}', 'member', false, 'fixture', 'P1', 'settings.fixture.help'),
+  ('fixture.staff_row', 'true', '{"type":"boolean"}', 'staff', false, 'fixture', 'P1', 'settings.fixture.help');
+insert into private.job_runs (job, finished_at, rows) values ('fixture.job', now(), 0);
+
+-- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
+-- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with
+-- a wrong policy, and this keeps that one.
+create table if not exists private.canary (id int primary key, note text not null);
+alter table private.canary enable row level security;
+insert into private.canary (id, note) values (1, 'the canary row') on conflict (id) do nothing;
+\else
+select plan(1);
+select is(
+  (select count(*)::int from auth.users where id::text like '5b000000-0000-4000-8000-%'),
+  0,
+  'no persona account of the fixtures persists outside a test transaction (B10)'
+);
+select * from finish();
+\endif
