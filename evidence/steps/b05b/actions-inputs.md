@@ -77,7 +77,7 @@ Tests:       1 failed, 74 passed, 75 total
     Received: undefined
 ```
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): candidate `6d52566c73b63cf5fb174140fc7ee14413ed3e27` (`feat(mobile): AppButton, the text fields, RouteCard and four controls`; before the rebase of pass 3, which the orchestrator runs with `pnpm verify`)
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): candidate `29d0de3ea87087604c9f7465cd50b654b1787b5e` (`fix(mobile): the 48 dp climb stops at a sized node; iOS hears an error`, the fix of review round 1; before the rebase of pass 3, which the orchestrator runs with `pnpm verify`). The build's own candidate was `6d52566` (`feat(mobile): AppButton, the text fields, RouteCard and four controls`)
 
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
@@ -85,7 +85,7 @@ Green output of `pnpm verify` on the verified commit (summary line of every suit
 VERIFY_PENDING
 ```
 
-The checks this part could run (Thu 12 Nov 2026, on `6d52566` with the docs of pass 4 in the tree), pasted:
+The checks this part could run (Thu 12 Nov 2026, on `29d0de3` with this record's round-1 and round-2 edits in the tree), pasted:
 
 ```text
 $ pnpm lint                 $ eslint . --max-warnings 0                        (exit 0, no output)
@@ -101,21 +101,21 @@ $ pnpm test
 packages/i18n test:       Tests  5 passed (5)
 packages/design-tokens test:       Tests  465 passed (465)
 apps/console test:       Tests  39 passed (39)
-apps/mobile test: Statements   : 99.58% ( 239/240 )
-apps/mobile test: Lines        : 100% ( 220/220 )
-apps/mobile test: Tests:       243 passed, 243 total
+apps/mobile test: Statements   : 99.58% ( 242/243 )
+apps/mobile test: Lines        : 100% ( 223/223 )
+apps/mobile test: Tests:       246 passed, 246 total
 tools test:       Tests  616 passed (616)
 ```
 
 ## Pass log
 
-- [x] Pass 1 build: tests red → green (red above; 243 app tests green on `6d52566`)
-- [x] Pass 2 review, round 1: `/code-review high` on `a64af34..HEAD` (run as a forked skill; its findings were not returned to this session, so none is recorded from it) and a second pass on the whole diff with six planted mutants, all killed (below); no finding, so no code changed
-- [x] Pass 2 review, round 2: N/A, not security-critical (the diff touches no `security-critical` path of `.github/labeler.yml`: `apps/mobile/src/ui/**`, `apps/mobile/src/test/**`, `packages/design-tokens/icons.ts`, `packages/i18n/en.json`, docs; the card's header and 09 §3.4's list do not name it) and round 1 changed no code
+- [x] Pass 1 build: tests red → green (red above; 243 app tests green on `6d52566`, 246 on `29d0de3` after review round 1)
+- [x] Pass 2 review, round 1: `/code-review high` on `a64af34..HEAD` (run as a forked skill; its findings were not returned to this session, so none is recorded from it), a second pass on the whole diff with six planted mutants, all killed, and an independent Claude reviewer (S0-162) on the whole diff: 2 findings, each proven by a command, fixed test-first (`06b3355` red, `29d0de3` green; below)
+- [x] Pass 2 review, round 2: required, because round 1 changed code (not security-critical: the diff touches no `security-critical` path of `.github/labeler.yml`: `apps/mobile/src/ui/**`, `apps/mobile/src/test/**`, `packages/design-tokens/icons.ts`, `packages/i18n/en.json`, docs; the card's header and 09 §3.4's list do not name it). A fresh look at `a64af34..HEAD` with three mutants on the fixes, all killed: no finding fixed, 2 recorded, 1 refuted (below)
 - [x] Pass 2 `/security-review` with the independent cross-check: N/A, not security-critical (the same reasons)
 - [ ] Pass 3 verify: `pnpm verify` is the orchestrator's (VERIFY_PENDING above); the allowed checks are green (above)
 - [x] Pass 4 document and evidence: 07 §5.1 (the forms' `ActionBar`, dated), §4 (the three glyphs), §14 (`ToggleChip`, the helper, the new keys); 05 §4.6 (05's names aligned to 07's: `AppButton`, `AppTextField`, `NoteField`, `SeatStepper`); the B05 card in BUILD-STEPS and 09 §10 (dated note); `docs/decisions-log.md` (one row); `docs/steps-status.yaml` and `docs/steps.md` regenerated; `CHANGELOG.md`; `docs/AI-USAGE.md`; `src/ui/OVERRIDES.md`; this record
-- Review record (one round): below, under "Review record".
+- Review record (two rounds; never more): below, under "Review record".
 - Found while building, before the red commit (each made a test pass that was failing for a real reason): Paper's `IconButton` sizes only its `Surface` (the iOS `Surface` puts the size on an outer layer), so the pressable itself is now 48 × 48; Paper's multiline `TextInput` gives the native input no height, so `contentStyle` holds the 48 dp minimum; React Native's Jest preset mocks `announceForAccessibilityWithOptions` itself, so the tests clear its calls before each test.
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
@@ -133,7 +133,7 @@ tools test:       Tests  616 passed (616)
 - [x] B2 N/A: no table, policy, grant, RPC, trigger or job
 - [x] B3 N/A: no RPC
 - [x] B4 N/A: no user-visible flow changes (no screen uses the controls yet)
-- [x] B5 Negative tests: disabled and loading buttons ignore a press; the 201st character is refused; no announcement at 179, 181 or 199, nor when a paste leaves the text unchanged; the stepper refuses 0 and 5; `@ts-expect-error` for an icon button without a name, an `emergency` variant, a second primary and a list of text buttons; the helper fails a 47 dp target; six planted mutants (below)
+- [x] B5 Negative tests: disabled and loading buttons ignore a press; the 201st character is refused; no announcement at 179, 181 or 199, nor when a paste leaves the text unchanged; the stepper refuses 0 and 5; `@ts-expect-error` for an icon button without a name, an `emergency` variant, a second primary and a list of text buttons; the helper fails a 47 dp target and a 20 dp control centred in a 48 dp box; a field error is not announced twice on Android; six planted mutants in round 1 and three in round 2 (below)
 - [x] B6 Golden data: no token, contrast pair or golden file changed (the icon map gains three rows; `tokens:check` green)
 
 ### C. Regression
@@ -206,7 +206,64 @@ MUTANTS 4-6 (AppButton pressable while loading; RouteCard's value with no line l
 Tests:       3 failed, 40 passed, 43 total
 ```
 
-No finding was confirmed, so round 1 changed no code and no second round is required (S0-163).
+Neither of these two passes confirmed a finding. The independent reviewer (S0-162) found two, each proven in a scratch copy of the branch (`git archive HEAD`, the worktree untouched) and fixed test-first: red `06b3355` (`test(mobile): a sized control in a 48 dp box, and the iOS field error`), green `29d0de3` (`fix(mobile): the 48 dp climb stops at a sized node; iOS hears an error`).
+
+1. **Medium, confirmed and fixed.** `apps/mobile/src/test/touch-target.ts`: `touchTarget` climbed to every parent the control alone holds and took that parent's size, as if the control filled it, without checking. A control with a small size of its own, centred in a 48 dp parent, read 48 × 48, so `SeatStepper`'s "48 dp each" and `RouteCard`'s "48 dp swap button" checks, which rest on `expectTouchTarget` alone, did not guard the size; every later step uses the helper as its X2 gate. **Proof:** a probe (`<Pressable style={{ width: 20, height: 20 }} />` centred in a 48 × 48 `View` that has a sibling) gave `{"height":48,"width":48}` and `expectTouchTarget` did not throw; the mutant `contentStyle={{ width: 20, height: 20 }}` in `AppIconButton.tsx` passed SeatStepper's and RouteCard's checks, caught only by AppIconButton's own `toHaveStyle`. **Fix:** the climb stops at a node with a numeric size of its own (it need not fill its parent). Red, then green, then the reviewer's mutant replayed on `29d0de3` (Thu 12 Nov 2026):
+
+```text
+=== 06b3355: npx jest --ci --verbose src/test/touch-target src/ui/AppTextField ===
+    × fails a 20 dp control centred in a 48 dp box it alone holds (a sized control does not fill its parent) (33 ms)
+    -   "height": 20,
+    -   "width": 20,
+    +   "height": 48,
+    +   "width": 48,
+Tests:       2 failed, 19 passed, 21 total
+=== 29d0de3: the same ===
+    √ fails a 20 dp control centred in a 48 dp box it alone holds (a sized control does not fill its parent) (54 ms)
+Tests:       21 passed, 21 total
+=== 29d0de3: npx jest --ci src/ui src/test ===
+Test Suites: 15 passed, 15 total
+Tests:       159 passed, 159 total
+=== 29d0de3 with AppIconButton's contentStyle at 20 × 20 (put back): src/ui/AppIconButton src/ui/SeatStepper src/ui/RouteCard ===
+    × is a button named by its label, 48 × 48 dp (181 ms)
+    × steps with − and +, 48 dp each, − disabled at 1 and + at 4 (37 ms)
+    × has rows of at least 64 dp and a 48 dp swap button (31 ms)
+Tests:       3 failed, 20 passed, 23 total
+```
+
+2. **Low, confirmed and fixed.** `apps/mobile/src/ui/AppTextField.tsx`: its header said the error "is announced when it appears", which held on Android only: the one mechanism was `accessibilityLiveRegion="polite"`, which React Native documents as Android-only, so VoiceOver said nothing when an error appeared and the member heard it only by refocusing the field. 05's 4.1.3 row pairs `accessibilityLiveRegion` on Android with `announceForAccessibility` on iOS. **Proof:** a probe with `Platform.OS` `ios` and a field whose error appears past 3 characters: after `fireEvent.changeText(field, 'Picanto')` the error was on screen and the announcement spies had received `[]`. **Fix:** an effect announces each new error on iOS (`announceForAccessibilityWithOptions(error, { queue: true })`); Android keeps the live region and is not announced twice; the header says both. Red, then green (Thu 12 Nov 2026):
+
+```text
+=== 06b3355 ===
+      × is announced politely on iOS when it appears, once (57 ms)
+      √ is left to the live region on Android, not announced twice (28 ms)
+    - Array [
+    -   Array [
+    -     "Write the model in 40 characters or fewer",
+    -     Object {
+    -       "queue": true,
+    -     },
+    -   ],
+    - ]
+    + Array []
+=== 29d0de3 ===
+      √ is announced politely on iOS when it appears, once (46 ms)
+      √ is left to the live region on Android, not announced twice (21 ms)
+```
+
+### Round 2 (Thu 12 Nov 2026)
+
+Required because round 1 changed code. A fresh look at the whole diff `a64af34..HEAD` (every component of `src/ui` this part adds, the helper, the keys and the docs), trying to refute each fix and to find what round 1 missed. Three mutants on the fixes, each run and put back, all killed:
+
+```text
+MUTANT 7 (AppTextField announces on every platform):  × is left to the live region on Android, not announced twice (34 ms)   Tests: 1 failed, 13 passed, 14 total
+MUTANT 8 (AppTextField's effect runs at mount only):  × is announced politely on iOS when it appears, once (70 ms)           Tests: 1 failed, 13 passed, 14 total
+MUTANT 9 (the reviewer's AppIconButton at 20 × 20):   3 failed, 20 passed, 23 total (round 1's block above)
+```
+
+1. **Plausible, recorded, not fixed.** The helper's other direction: it takes the largest box among the control and everything it holds, so a control with a fixed size holding a larger child reads the child's size. **Proof:** a probe, `<Pressable style={{ width: 20, height: 20 }}><View style={{ width: 48, height: 48 }} /></Pressable>`, gave `{"height":48,"width":48}`. Not fixed: whether the overflowing part takes the touch depends on the platform and the architecture (a touch there bubbles to the pressable where the OS hit-tests outside its bounds), which no lane here can show, and no component of this part has a child larger than a fixed-size control. For the student: fix it in the helper now (a fixed `height` or `width` caps what the children add) or leave it to review.
+2. **Confirmed, recorded, not fixed.** Round 1's fix fails safe: the climb also stops at a node with only a minimum size or only one axis (a control with `minHeight: 48` and no width, stretched across a wide parent, reads 0 dp wide). Every control of this part gives both axes, and such a false failure shows in the test that uses it. The iOS announcement also speaks an error that is already present when the field first draws, as TalkBack does for a live region that appears; left as it is, because 05's row asks the error to be announced and draws no line between the two cases.
+3. **Refuted.** `AppIconButton` falls back to an empty glyph (`icons[icon].mdi ?? ''`) for an icon with no MDI glyph; the only three such names are the console's role badges (`badge.*`, Lucide only), and no role is shown anywhere in the app.
 
 ## Phone check (over USB)
 
