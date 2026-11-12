@@ -260,7 +260,7 @@ select is(
 select is(
   (select count(*)::int from pg_catalog.pg_class as c join pg_catalog.pg_namespace as n on n.oid = c.relnamespace
    where n.nspname in ('public', 'private', 'svc', 'wallet') and c.relkind = 'S'
-     and has_sequence_privilege('anon', c.oid, 'usage, select, update')),
+     and case when c.relkind = 'S' then has_sequence_privilege('anon', c.oid, 'usage, select, update') else false end),
   0, 'T-GRANT-1: anon holds no privilege on any sequence of ours');
 select is(
   (select array_agg(p.oid::regprocedure::text order by 1) from pg_catalog.pg_proc as p join pg_catalog.pg_namespace as n on n.oid = p.pronamespace
