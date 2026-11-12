@@ -1053,7 +1053,7 @@ Every spec: listens to `securitypolicyviolation` and fails on any event; runs ax
 | Check | Tool | Pass |
 |---|---|---|
 | Headers and nonce | `console-headers` job (§7.3) | every header present; nonce per request; header nonce = meta nonce |
-| No secrets in the bundle | grep of `dist/**` for `service_role`, `sb_secret_`, `eyJhbGci` | 0 hits |
+| No secrets in the bundle | grep of `dist/**` for `service_role`, `sb_secret_`, `eyJhbGci`, and every JWT-shaped string (three base64url segments whose first decodes to a JSON object; `apps/console/scripts/check-dist.mjs`; amended Thu 12 Nov 2026, the security cross-check of B18: was the `eyJhbGci` literal only, which R-1 contradicted) | 0 hits |
 | No banned APIs | Semgrep: `dangerouslySetInnerHTML`, `innerHTML`, `localStorage`, `indexedDB`, `document.cookie`, `.insert(`/`.update(`/`.delete(`/`.upsert(` on `supabase.from` in `apps/console` | 0 findings |
 | XSS | payload fixtures in seed names, report text, messages, notes | rendered inert |
 | DAST | ZAP baseline against the staging console (weekly from B50, and before every gate and release tag; 09 §5.4 `zap`; amended Wed 7 Oct 2026, ADD-SEC-RECON: was nightly) | 0 High/Medium |

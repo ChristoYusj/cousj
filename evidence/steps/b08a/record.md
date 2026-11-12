@@ -347,3 +347,5 @@ db:advisors: OK (splinter fccca4b, 8 lints, none blocking)
       Tests  60 passed (60)
 verify-exit=0
 ```
+
+_Thu 12 Nov 2026 (security cross-check, B01b):_ the independent security cross-check skipped on this pull request (audit §3.4) was run against `main` at `792e9b4`. Every recorded finding's fix (R1-F1, R1-F2, R2-1) is present and correct; R2-2 and R2-3 are now covered by B09's hooks in config; the refutations hold. No new finding. Full result: `evidence/steps/b01b/crosscheck-2026-11-12.md`.
