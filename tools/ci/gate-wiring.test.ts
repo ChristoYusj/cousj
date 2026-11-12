@@ -248,6 +248,22 @@ describe('the B02c licence check and coverage floor', () => {
       expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
     },
   );
+
+  // B01b review: package.json is not labelled (every dependency PR would be), so the scripts that CI runs
+  // as a check are pinned here, under tools/ci/**: relaxing one turns this red, and the fix brings the label.
+  it.each([
+    ['package.json', 'cleartext-guard', 'node tools/checks/cleartext-guard.ts'],
+    ['package.json', 'native-guard', 'node tools/checks/native-guard.ts'],
+    ['package.json', 'profile-guard', 'node tools/checks/profile-guard.ts'],
+    [
+      'package.json',
+      'idp:test',
+      'pnpm --filter @cousj/tools exec vitest run --config vitest.idp.config.ts',
+    ],
+    ['apps/mobile/package.json', 'test', 'jest --ci --coverage'],
+  ])('pins the %s script %s, since CI runs it as a check', (path, name, body) => {
+    expect(scripts(path)[name]).toBe(body);
+  });
 });
 
 describe('the B03a db job, its static checks and the local stack', () => {
