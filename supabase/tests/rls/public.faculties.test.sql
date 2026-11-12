@@ -3,25 +3,39 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(67);
+select plan(81);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.faculties'::regclass), 'RLS is enabled on public.faculties');
 select tests.check_select('anon', 'public.faculties', 'true', false, 'anon reads no row of public.faculties');
 select tests.check_select('svc', 'public.faculties', 'true', false, 'svc reads no row of public.faculties');
-select tests.selector_has_rows('public.faculties', array[$p$true$p$], 'every_row of public.faculties matches a fixture row for at least one persona (F3)');
+select tests.selector_has_rows('public.faculties', array['true'], 'every_row of public.faculties matches a fixture row for at least one persona (F3)');
+select tests.persona_has_rows('public.faculties', 'true', true, 'U-DRV owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-DRV', 'public.faculties', 'true', true, 'U-DRV reads every_row of public.faculties');
+select tests.persona_has_rows('public.faculties', 'true', true, 'U-ACC owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-ACC', 'public.faculties', 'true', true, 'U-ACC reads every_row of public.faculties');
+select tests.persona_has_rows('public.faculties', 'true', true, 'U-REQ owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-REQ', 'public.faculties', 'true', true, 'U-REQ reads every_row of public.faculties');
+select tests.persona_has_rows('public.faculties', 'true', true, 'U-INV owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-INV', 'public.faculties', 'true', true, 'U-INV reads every_row of public.faculties');
+select tests.persona_has_rows('public.faculties', 'true', true, 'U-PIN owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-PIN', 'public.faculties', 'true', true, 'U-PIN reads every_row of public.faculties');
+select tests.persona_has_rows('public.faculties', 'true', true, 'U-UNR owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-UNR', 'public.faculties', 'true', true, 'U-UNR reads every_row of public.faculties');
+select tests.persona_has_rows('public.faculties', 'true', true, 'U-BLK owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-BLK', 'public.faculties', 'true', true, 'U-BLK reads every_row of public.faculties');
+select tests.persona_has_rows('public.faculties', 'true', true, 'U-SUS owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-SUS', 'public.faculties', 'true', true, 'U-SUS reads every_row of public.faculties');
+select tests.persona_has_rows('public.faculties', 'true', true, 'U-PAST owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-PAST', 'public.faculties', 'true', true, 'U-PAST reads every_row of public.faculties');
+select tests.persona_has_rows('public.faculties', 'true', true, 'U-CXL owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-CXL', 'public.faculties', 'true', true, 'U-CXL reads every_row of public.faculties');
+select tests.persona_has_rows('public.faculties', 'true', true, 'U-NEW owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-NEW', 'public.faculties', 'true', true, 'U-NEW reads every_row of public.faculties');
+select tests.persona_has_rows('public.faculties', 'true', true, 'U-BAN owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-BAN', 'public.faculties', 'true', true, 'U-BAN reads every_row of public.faculties');
+select tests.persona_has_rows('public.faculties', 'true', true, 'MOD owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('MOD', 'public.faculties', 'true', true, 'MOD reads every_row of public.faculties');
+select tests.persona_has_rows('public.faculties', 'true', true, 'ADM owns a fixture row of every_row of public.faculties, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('ADM', 'public.faculties', 'true', true, 'ADM reads every_row of public.faculties');
 select ok(tests.no_write_privilege('public.faculties'), 'anon, authenticated and service_role hold no write privilege on public.faculties, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'public.faculties')), '^42501:', 'anon may not insert on public.faculties');

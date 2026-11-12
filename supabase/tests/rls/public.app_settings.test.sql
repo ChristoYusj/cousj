@@ -3,27 +3,41 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(114);
+select plan(128);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.app_settings'::regclass), 'RLS is enabled on public.app_settings');
 select tests.check_select('anon', 'public.app_settings', 'true', false, 'anon reads no row of public.app_settings');
 select tests.check_select('svc', 'public.app_settings', 'true', false, 'svc reads no row of public.app_settings');
-select tests.selector_has_rows('public.app_settings', array[$p$visibility in ('public', 'member')$p$], 'public_or_member_row of public.app_settings matches a fixture row for at least one persona (F3)');
+select tests.selector_has_rows('public.app_settings', array['visibility in (''public'', ''member'')'], 'public_or_member_row of public.app_settings matches a fixture row for at least one persona (F3)');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-DRV owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-DRV', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-DRV reads public_or_member_row of public.app_settings');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-ACC owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-ACC', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-ACC reads public_or_member_row of public.app_settings');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-REQ owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-REQ', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-REQ reads public_or_member_row of public.app_settings');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-INV owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-INV', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-INV reads public_or_member_row of public.app_settings');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-PIN owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-PIN', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-PIN reads public_or_member_row of public.app_settings');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-UNR owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-UNR', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-UNR reads public_or_member_row of public.app_settings');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-BLK owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-BLK', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-BLK reads public_or_member_row of public.app_settings');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-SUS owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-SUS', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-SUS reads public_or_member_row of public.app_settings');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-PAST owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-PAST', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-PAST reads public_or_member_row of public.app_settings');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-CXL owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-CXL', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-CXL reads public_or_member_row of public.app_settings');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-NEW owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-NEW', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-NEW reads public_or_member_row of public.app_settings');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-BAN owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-BAN', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'U-BAN reads public_or_member_row of public.app_settings');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'MOD owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('MOD', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'MOD reads public_or_member_row of public.app_settings');
+select tests.persona_has_rows('public.app_settings', 'visibility in (''public'', ''member'')', true, 'ADM owns a fixture row of public_or_member_row of public.app_settings, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('ADM', 'public.app_settings', 'visibility in (''public'', ''member'')', true, 'ADM reads public_or_member_row of public.app_settings');
-select tests.selector_has_rows('public.app_settings', array[$p$visibility = 'staff'$p$], 'staff_row of public.app_settings matches a fixture row for at least one persona (F3)');
+select tests.selector_has_rows('public.app_settings', array['visibility = ''staff'''], 'staff_row of public.app_settings matches a fixture row for at least one persona (F3)');
 select tests.check_select('U-DRV', 'public.app_settings', 'visibility = ''staff''', false, 'U-DRV reads nothing of staff_row of public.app_settings');
 select tests.check_select('U-ACC', 'public.app_settings', 'visibility = ''staff''', false, 'U-ACC reads nothing of staff_row of public.app_settings');
 select tests.check_select('U-REQ', 'public.app_settings', 'visibility = ''staff''', false, 'U-REQ reads nothing of staff_row of public.app_settings');

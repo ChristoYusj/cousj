@@ -1,15 +1,18 @@
-// The coverage check (design 08 §7.5, 09 §4.3; B10): fails when a table, a column restriction or a public/svc
-// function exists in the database but not in security/rls-matrix.yaml / rpc-matrix.yaml, or the reverse, and
-// when a private helper rpc-matrix.yaml names does not exist. A column restriction is a column that
+// The coverage check (design 08 §7.5, 09 §4.3; B10): fails when a table, a column restriction, a public/svc
+// function or a private/wallet helper exists in the database but not in security/rls-matrix.yaml /
+// rpc-matrix.yaml, or the reverse, and when a public/svc function has more than one argument list (the matrix
+// row and its generated test cover one; pass 2, F3 and F4). A column restriction is a column that
 // `authenticated` may not select on a table where it may select some columns. Realtime topic prefixes join
 // with the first topic (B12). Runs on the local database after `supabase db reset`.
 // The launcher is security/matrix-coverage.ts, where the design names it.
-import type { RlsMatrix, RpcMatrix } from './matrix.ts';
+import { qualified, type RlsMatrix, type RpcMatrix } from './matrix.ts';
 
 export interface Catalog {
   tables: string[];
   restrictedColumns: string[];
+  /** Each public/svc function with its identity arguments, one entry per oid: `public.f(p_x uuid)`. */
   functions: string[];
+  /** Each private and wallet function, as a regprocedure. */
   privateFunctions: string[];
 }
 
@@ -33,13 +36,13 @@ select pg_catalog.json_build_object(
       and pg_catalog.has_any_column_privilege('authenticated', c.oid, 'select')
       and not pg_catalog.has_column_privilege('authenticated', c.oid, a.attnum, 'select')), '[]'),
   'functions', coalesce((
-    select pg_catalog.json_agg(distinct n.nspname || '.' || p.proname)
+    select pg_catalog.json_agg(n.nspname || '.' || p.proname || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')' order by 1)
     from pg_catalog.pg_proc as p join pg_catalog.pg_namespace as n on n.oid = p.pronamespace
     where n.nspname in ('public', 'svc') and ${NOT_EXTENSION('pg_catalog.pg_proc', 'p.oid')}), '[]'),
   'privateFunctions', coalesce((
     select pg_catalog.json_agg(p.oid::pg_catalog.regprocedure::text order by 1)
     from pg_catalog.pg_proc as p join pg_catalog.pg_namespace as n on n.oid = p.pronamespace
-    where n.nspname = 'private' and ${NOT_EXTENSION('pg_catalog.pg_proc', 'p.oid')}), '[]'))
+    where n.nspname in ('private', 'wallet') and ${NOT_EXTENSION('pg_catalog.pg_proc', 'p.oid')}), '[]'))
 `;
 
 /** A signature without spaces and without the `public.` of an argument type. */
@@ -74,12 +77,24 @@ export function coverageFindings(catalog: Catalog, rls: RlsMatrix, rpc: RpcMatri
     if (!restricted.has(column))
       findings.push(`column ${column} is restricted in ${rlsFile} but not in the database`);
   }
-  const functions = new Set(catalog.functions);
-  const named = new Set(
-    Object.keys(rpc.rpcs).map((name) => (name.includes('.') ? name : `public.${name}`)),
-  );
-  for (const fn of catalog.functions) {
+  // Pass 2, F4: one entry per oid, so a second argument list of a listed name is seen.
+  const argumentLists = new Map<string, string[]>();
+  for (const entry of catalog.functions) {
+    const open = entry.indexOf('(');
+    const name = open < 0 ? entry : entry.slice(0, open);
+    argumentLists.set(name, [
+      ...(argumentLists.get(name) ?? []),
+      open < 0 ? '()' : entry.slice(open),
+    ]);
+  }
+  const functions = new Set(argumentLists.keys());
+  const named = new Set(Object.keys(rpc.rpcs).map(qualified));
+  for (const [fn, lists] of argumentLists) {
     if (!named.has(fn)) findings.push(`function ${fn} is in the database but not in ${rpcFile}`);
+    else if (lists.length > 1)
+      findings.push(
+        `function ${fn} has ${String(lists.length)} argument lists in the database (${lists.join(', ')}): the matrix row and its generated test cover one, so drop the overload or rename it`,
+      );
   }
   for (const fn of named) {
     if (!functions.has(fn))
@@ -87,13 +102,20 @@ export function coverageFindings(catalog: Catalog, rls: RlsMatrix, rpc: RpcMatri
   }
   const helpers = new Set(catalog.privateFunctions.map(signature));
   const lists = rpc.private ?? {};
-  for (const fn of [
+  const listedHelpers = [
     ...(lists.owner_only ?? []),
     ...(lists.authenticated ?? []),
     ...(lists.supabase_auth_admin ?? []),
-  ]) {
+  ];
+  for (const fn of listedHelpers) {
     if (!helpers.has(signature(fn)))
       findings.push(`function ${fn} is in ${rpcFile} but not in the database`);
+  }
+  // Pass 2, F3: the other way too, so every private and wallet function has its EXECUTE rights asserted.
+  const inMatrix = new Set(listedHelpers.map(signature));
+  for (const fn of catalog.privateFunctions) {
+    if (!inMatrix.has(signature(fn)))
+      findings.push(`function ${fn} is in the database but not in ${rpcFile}`);
   }
   return findings;
 }

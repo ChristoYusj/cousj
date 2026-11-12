@@ -117,7 +117,12 @@ describe('coverageFindings: qualified RPC names and a matrix with no private hel
         'svc.outbox_claim': { call: 'svc.outbox_claim(1)', allow: ['svc'], others: '42501' },
       },
     };
-    const both = { ...catalog, functions: ['public.get_public_config', 'svc.outbox_claim'] };
+    // Pass 2, F3: a database private helper now needs a matrix row, so this database has none.
+    const both = {
+      ...catalog,
+      functions: ['public.get_public_config', 'svc.outbox_claim'],
+      privateFunctions: [],
+    };
     expect(coverageFindings(both, rls, svc)).toEqual([]);
     const partial: RpcMatrix = { ...svc, private: { authenticated: ['private.missing(uuid)'] } };
     expect(coverageFindings(both, rls, partial)).toEqual([

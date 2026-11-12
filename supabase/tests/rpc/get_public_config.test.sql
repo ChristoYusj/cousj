@@ -4,7 +4,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(16);
+select plan(17);
 
 select is(tests.call_as('anon', $$select public.get_public_config()$$), 'ok', 'anon may call get_public_config');
 select is(tests.call_as('U-DRV', $$select public.get_public_config()$$), 'ok', 'U-DRV may call get_public_config');
@@ -22,6 +22,7 @@ select is(tests.call_as('U-BAN', $$select public.get_public_config()$$), 'ok', '
 select is(tests.call_as('MOD', $$select public.get_public_config()$$), 'ok', 'MOD may call get_public_config');
 select is(tests.call_as('ADM', $$select public.get_public_config()$$), 'ok', 'ADM may call get_public_config');
 select matches(tests.call_as('svc', $$select public.get_public_config()$$), '^42501:', 'svc is refused get_public_config with 42501');
+select ok(not exists (select 1 from pg_catalog.pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = 'get_public_config' and pg_catalog.has_function_privilege('service_role', p.oid, 'execute')), 'service_role holds no EXECUTE on public.get_public_config (03 §1.1: service_role executes svc.* only)');
 
 select * from finish();
 rollback;

@@ -4,7 +4,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(17);
+select plan(18);
 
 select matches(tests.call_as('anon', $$select public.admin_revoke_role('5b000000-0000-4000-8000-000000000013'::uuid, 'moderator', 'matrix check of the revoke')$$), '^42501:', 'anon is refused admin_revoke_role with 42501');
 select matches(tests.call_as('U-DRV', $$select public.admin_revoke_role('5b000000-0000-4000-8000-000000000013'::uuid, 'moderator', 'matrix check of the revoke')$$), '^PT[0-9]{3}:forbidden$', 'U-DRV is refused admin_revoke_role with forbidden (others)');
@@ -23,6 +23,7 @@ select matches(tests.call_as('MOD', $$select public.admin_revoke_role('5b000000-
 select is(tests.call_as('ADM', $$select public.admin_revoke_role('5b000000-0000-4000-8000-000000000013'::uuid, 'moderator', 'matrix check of the revoke')$$), 'ok', 'ADM may call admin_revoke_role');
 select matches(tests.call_as('svc', $$select public.admin_revoke_role('5b000000-0000-4000-8000-000000000013'::uuid, 'moderator', 'matrix check of the revoke')$$), '^42501:', 'svc is refused admin_revoke_role with 42501');
 select matches(tests.call_as('ADM', $$select public.admin_revoke_role('5b000000-0000-4000-8000-000000000013'::uuid, 'moderator', 'matrix check of the revoke')$$, true), '^PT[0-9]{3}:reauth_required$', 'ADM_stale_sso is refused admin_revoke_role with reauth_required');
+select ok(not exists (select 1 from pg_catalog.pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = 'admin_revoke_role' and pg_catalog.has_function_privilege('service_role', p.oid, 'execute')), 'service_role holds no EXECUTE on public.admin_revoke_role (03 §1.1: service_role executes svc.* only)');
 
 select * from finish();
 rollback;

@@ -10,7 +10,7 @@ select is((select count(*)::int from pg_catalog.pg_policies where schemaname = '
 select ok(tests.no_privilege('private.canary'), 'anon, authenticated and service_role hold no privilege on private.canary');
 select tests.check_select('anon', 'private.canary', 'true', false, 'anon reads no row of private.canary');
 select tests.check_select('svc', 'private.canary', 'true', false, 'svc reads no row of private.canary');
-select tests.selector_has_rows('private.canary', array[$p$true$p$], 'any_row of private.canary matches a fixture row for at least one persona (F3)');
+select tests.selector_has_rows('private.canary', array['true'], 'any_row of private.canary matches a fixture row for at least one persona (F3)');
 select tests.check_select('U-DRV', 'private.canary', 'true', false, 'U-DRV reads nothing of any_row of private.canary');
 select tests.check_select('U-ACC', 'private.canary', 'true', false, 'U-ACC reads nothing of any_row of private.canary');
 select tests.check_select('U-REQ', 'private.canary', 'true', false, 'U-REQ reads nothing of any_row of private.canary');

@@ -10,7 +10,7 @@ select is((select count(*)::int from pg_catalog.pg_policies where schemaname = '
 select ok(tests.no_privilege('private.identity_links'), 'anon, authenticated and service_role hold no privilege on private.identity_links');
 select tests.check_select('anon', 'private.identity_links', 'true', false, 'anon reads no row of private.identity_links');
 select tests.check_select('svc', 'private.identity_links', 'true', false, 'svc reads no row of private.identity_links');
-select tests.selector_has_rows('private.identity_links', array[$p$true$p$], 'any_row of private.identity_links matches a fixture row for at least one persona (F3)');
+select tests.selector_has_rows('private.identity_links', array['true'], 'any_row of private.identity_links matches a fixture row for at least one persona (F3)');
 select tests.check_select('U-DRV', 'private.identity_links', 'true', false, 'U-DRV reads nothing of any_row of private.identity_links');
 select tests.check_select('U-ACC', 'private.identity_links', 'true', false, 'U-ACC reads nothing of any_row of private.identity_links');
 select tests.check_select('U-REQ', 'private.identity_links', 'true', false, 'U-REQ reads nothing of any_row of private.identity_links');

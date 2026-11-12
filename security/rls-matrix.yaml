@@ -103,6 +103,10 @@ tables:
     select:
       own_rows: [members] # MOD and ADM see their own role rows only (DM-9)
       another_member: []
+    empty: # B10 pass 2 (F2): a member who is not staff owns no role row (a row would make it staff), so
+      # its own_rows read is "0 of 0" by design; the generator proves these own none, and MOD and ADM one each
+      own_rows:
+        [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-SUS, U-PAST, U-CXL, U-NEW, U-BAN]
     columns:
       granted_by: { select: [] }
       reason: { select: [] }

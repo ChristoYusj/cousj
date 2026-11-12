@@ -131,8 +131,10 @@ end;
 $$;
 
 -- Review F3 (the student's decision of Thu 12 Nov 2026, option (a)): a selector's predicates, one per
--- persona, match at least one fixture row of p_table (read as the owner), so an allowed check_select can
--- never pass on "0 of 0" for every persona. p_table and p_wheres come from the matrix through the generator.
+-- persona, match at least one fixture row of p_table (read as the owner). This guards the selector, not each
+-- persona: it passes when one persona's predicate matches a row, so the allowed checks of the other personas
+-- may still read "0 of 0". tests.persona_has_rows (below, pass 2) guards each allowed persona.
+-- p_table and p_wheres come from the matrix through the generator (the %s is decisions-log B10, pass 2 F8).
 create function tests.selector_has_rows(p_table text, p_wheres text[], p_description text) returns text
 language plpgsql
 as $$
@@ -147,6 +149,22 @@ begin
     v_rows := greatest(v_rows, v_count);
   end loop;
   return ok(v_rows > 0, p_description || ' (matches ' || v_rows || ' rows)');
+end;
+$$;
+
+-- B10 pass 2 (F2): one allowed persona's predicate matches at least one fixture row of p_table (read as the
+-- owner), so that persona's allowed check_select reads more than "0 of 0"; with p_owns false, it matches none:
+-- the matrix names the persona under the selector's `empty` because it legitimately owns no row (user_roles
+-- for a member who is not staff). p_table and p_where come from the matrix through the generator.
+create function tests.persona_has_rows(p_table text, p_where text, p_owns boolean, p_description text)
+returns text
+language plpgsql
+as $$
+declare
+  v_count int;
+begin
+  execute pg_catalog.format('select count(*)::int from %s where %s', p_table::regclass, p_where) into v_count;
+  return ok((v_count > 0) = p_owns, p_description || ' (matches ' || v_count || ' rows)');
 end;
 $$;
 

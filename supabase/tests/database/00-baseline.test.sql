@@ -32,7 +32,7 @@ select ok(not has_table_privilege('service_role', 'public.dm3_probe', 'select'),
 select ok(not has_function_privilege('anon', 'public.dm3_probe_fn()', 'execute'), 'anon cannot execute a new public function by default');
 select ok(not has_function_privilege('authenticated', 'public.dm3_probe_fn()', 'execute'), 'authenticated cannot execute a new public function by default');
 select ok(not has_function_privilege('authenticated', 'private.dm3_probe_fn()', 'execute'), 'authenticated cannot execute a new private function by default');
--- B10 pass 2 (F1): service_role executes svc.* only (03 §1.1, 02 §4), so the platform's default EXECUTE for it
+-- B10 pass 2 (F1): service_role executes svc.* only (03 §1.1, 02 §1.3), so the platform's default EXECUTE for it
 -- in public is revoked too (the B10 migration), and a new public or private function never inherits it.
 select ok(not has_function_privilege('service_role', 'public.dm3_probe_fn()', 'execute'), 'service_role cannot execute a new public function by default (B10)');
 select ok(not has_function_privilege('service_role', 'private.dm3_probe_fn()', 'execute'), 'service_role cannot execute a new private function by default (B10)');

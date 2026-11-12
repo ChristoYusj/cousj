@@ -11,6 +11,7 @@ import {
   STALE_SSO,
   expand,
   personaOrder,
+  qualified,
   type MatrixPersona,
   type RlsMatrix,
   type RpcMatrix,
@@ -70,18 +71,31 @@ function tableLines(
   }
   for (const [selector, list] of Object.entries(row.select ?? {})) {
     const allowed = expand(list, codes);
+    const empty = row.empty?.[selector] ?? [];
     const where = row.rows?.[selector] ?? 'false';
-    // Review F3: the selector's predicate matches a fixture row for at least one persona, so an allowed
-    // read never passes on "0 of 0" for every persona at once (tests.check_select is unchanged).
+    // Review F3: the selector's predicate matches a fixture row for at least one persona (decision 7).
+    // Pass 2, F8: each predicate is quoted with literal(), as check_select's is, never with a fixed tag.
     const predicates = [
       ...new Set(personas.map((persona) => where.replace(/:uid\b/g, literal(persona.uid)))),
     ];
     lines.push(
-      `select tests.selector_has_rows(${literal(table)}, array[${predicates.map((text) => `$p$${text}$p$`).join(', ')}], '${selector} of ${table} matches a fixture row for at least one persona (F3)');`,
+      `select tests.selector_has_rows(${literal(table)}, array[${predicates.map(literal).join(', ')}], '${selector} of ${table} matches a fixture row for at least one persona (F3)');`,
     );
     for (const persona of personas) {
       const predicate = where.replace(/:uid\b/g, literal(persona.uid));
       const may = allowed.includes(persona.code);
+      // Pass 2, F2: an allowed persona's own predicate matches a fixture row, so its read is never
+      // "0 of 0"; a persona the matrix names under `empty` legitimately owns none, and that is proven.
+      if (may) {
+        const owns = !empty.includes(persona.code);
+        lines.push(
+          `select tests.persona_has_rows(${literal(table)}, ${literal(predicate)}, ${String(owns)}, ${literal(
+            owns
+              ? `${persona.code} owns a fixture row of ${selector} of ${table}, so its read is not "0 of 0" (pass 2)`
+              : `${persona.code} owns no fixture row of ${selector} of ${table}, as the matrix states under empty (pass 2)`,
+          )});`,
+        );
+      }
       lines.push(
         `select tests.check_select('${persona.code}', ${literal(table)}, ${literal(predicate)}, ${String(may)}, '${persona.code} ${may ? 'reads' : 'reads nothing of'} ${selector} of ${table}');`,
       );
@@ -114,11 +128,15 @@ function tableLines(
   return lines;
 }
 
+// validateRpc accepts only a design 03 §1.3 code or an SQLSTATE (pass 2, F7); the code is still escaped for
+// the regex and quoted with literal(), so no value can widen the match or end the SQL string.
 function expectation(code: string): string {
-  return /^[0-9A-Z]{5}$/.test(code) ? `'^${code}:'` : `'^PT[0-9]{3}:${code}$'`;
+  const text = code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return literal(/^[0-9A-Z]{5}$/.test(code) ? `^${text}:` : `^PT[0-9]{3}:${text}$`);
 }
 
 function rpcLines(name: string, row: RpcRow, personas: MatrixPersona[]): string[] {
+  const [schema = '', fn = ''] = qualified(name).split('.');
   const codes = personas.map((persona) => persona.code);
   const uids = new Map(personas.map((persona) => [persona.code, persona.uid]));
   const call = row.call.replace(
@@ -137,22 +155,30 @@ function rpcLines(name: string, row: RpcRow, personas: MatrixPersona[]): string[
     const code = deny[persona];
     if (code !== undefined) {
       lines.push(
-        `select matches(${as(persona)}, ${expectation(code)}, '${persona} is refused ${name} with ${code}');`,
+        `select matches(${as(persona)}, ${expectation(code)}, ${literal(`${persona} is refused ${name} with ${code}`)});`,
       );
     } else if (allowed.includes(persona)) {
-      lines.push(`select is(${as(persona)}, 'ok', '${persona} may call ${name}');`);
+      lines.push(`select is(${as(persona)}, 'ok', ${literal(`${persona} may call ${name}`)});`);
     } else {
       lines.push(
-        `select matches(${as(persona)}, ${expectation(row.others)}, '${persona} is refused ${name} with ${row.others} (others)');`,
+        `select matches(${as(persona)}, ${expectation(row.others)}, ${literal(`${persona} is refused ${name} with ${row.others} (others)`)});`,
       );
     }
   }
   for (const [persona, code] of Object.entries(deny)) {
     if (persona.endsWith(STALE_SSO)) {
       lines.push(
-        `select matches(${as(persona)}, ${expectation(code)}, '${persona} is refused ${name} with ${code}');`,
+        `select matches(${as(persona)}, ${expectation(code)}, ${literal(`${persona} is refused ${name} with ${code}`)});`,
       );
     }
+  }
+  // Pass 2, F1: service_role executes svc.* only (03 §1.1). A public function it may execute can still
+  // refuse it with the row's own code (forbidden), so its EXECUTE is checked in the catalog, over every
+  // argument list of the name.
+  if (schema === 'public' && !row.allow.includes('svc')) {
+    lines.push(
+      `select ok(not exists (select 1 from pg_catalog.pg_proc as p where p.pronamespace = ${literal(schema)}::regnamespace and p.proname = ${literal(fn)} and pg_catalog.has_function_privilege('service_role', p.oid, 'execute')), 'service_role holds no EXECUTE on ${schema}.${fn} (03 §1.1: service_role executes svc.* only)');`,
+    );
   }
   return lines;
 }
@@ -194,7 +220,7 @@ export function generate(
   for (const [name, row] of Object.entries(rpc.rpcs)) {
     files.set(
       `supabase/tests/rpc/${name}.test.sql`,
-      wrap(rpcLines(name, row, personas), [`public.${name}`]),
+      wrap(rpcLines(name, row, personas), [qualified(name)]), // pass 2, F5: svc.x covers svc.x
     );
   }
   files.set('supabase/tests/rpc/private-helpers.test.sql', wrap(privateLines(rpc)));
