@@ -143,6 +143,9 @@ function rpcLines(name: string, row: RpcRow, personas: MatrixPersona[]): string[
     /:((?:U-[A-Z]+)|MOD|ADM)\b/g,
     (_all, code: string) => `'${String(uids.get(code))}'::uuid`,
   );
+  // validateRpc refuses a call with $$ (pass 2 cross-check); the generator refuses it too, so the fixed
+  // tag below can never be closed early.
+  if (call.includes('$$')) throw new Error(`rls-gen: the call of ${name} holds "$$"`);
   const sql = `$$select ${call}$$`;
   const allowed = expand(row.allow, codes);
   const deny = row.deny ?? {};

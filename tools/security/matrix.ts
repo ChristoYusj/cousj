@@ -140,6 +140,30 @@ export function placeholders(call: string): string[] {
   return [...call.matchAll(PLACEHOLDER)].map((match) => String(match[1]));
 }
 
+/**
+ * Whether `call` is one call of the RPC `name`: `<name>(` or `<schema>.<name>(`, then arguments up to the
+ * parenthesis that closes it, and nothing after (pass 2 cross-check). Quoted text is skipped.
+ */
+export function isCallOf(call: string, name: string): boolean {
+  const text = call.trim();
+  const prefix = [qualified(name), name].find((head) => text.startsWith(`${head}(`));
+  if (prefix === undefined) return false;
+  let depth = 0;
+  let quote: string | null = null;
+  for (let at = prefix.length; at < text.length; at += 1) {
+    const char = String(text[at]);
+    if (quote !== null) {
+      if (char === quote) quote = null;
+    } else if (char === "'" || char === '"') quote = char;
+    else if (char === '(') depth += 1;
+    else if (char === ')') {
+      depth -= 1;
+      if (depth === 0) return at === text.length - 1;
+    }
+  }
+  return false;
+}
+
 export function validateRls(doc: RlsMatrix, codes: string[]): string[] {
   const findings: string[] = [];
   for (const [table, row] of Object.entries(doc.tables)) {
@@ -177,6 +201,13 @@ export function validateRls(doc: RlsMatrix, codes: string[]): string[] {
       for (const name of list) {
         if (!may.includes(name))
           findings.push(`${where}: ${name} is not allowed under select.${selector}`);
+      }
+      // Pass 2 cross-check: selector_has_rows counts every persona's predicate, so with every allowed
+      // persona under empty a denied persona's row would leave the allowed side vacuous.
+      if (may.length > 0 && may.every((name) => list.includes(name))) {
+        findings.push(
+          `${where}: every persona select.${selector} allows is under empty, so its allowed reads are all "0 of 0"; at least one must own a fixture row`,
+        );
       }
     }
     for (const [column, rule] of Object.entries(row.columns ?? {})) {
@@ -216,6 +247,18 @@ export function validateRpc(
     } else {
       for (const code of placeholders(row.call)) {
         if (!codes.includes(code)) findings.push(`${where} call: unknown persona ${code}`);
+      }
+      // Pass 2 cross-check: the call is one call of the row's own function, so the generated line tests the
+      // RPC it names; the generator puts it inside a fixed $$ quote, so it holds no $$ and no ";".
+      if (RPC_NAME.test(name) && !isCallOf(row.call, name)) {
+        findings.push(
+          `${where} call: must be one call of ${qualified(name)}(…), with nothing before or after it`,
+        );
+      }
+      if (row.call.includes(';') || row.call.includes('$$')) {
+        findings.push(
+          `${where} call: must hold no ";" and no "$$" (it is one call inside a dollar quote)`,
+        );
       }
     }
     if (typeof row.others !== 'string' || row.others === '') {

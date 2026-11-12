@@ -72,6 +72,8 @@ const PINNED: [path: string, name: string, body: string][] = [
     'supabase db lint --schema public,private,svc --level warning --fail-on error',
   ],
   ['package.json', 'db:advisors', 'node tools/checks/advisors.ts'],
+  // B10: the db job and verify run `pnpm rls:gen --check`.
+  ['package.json', 'rls:gen', 'node security/rls-gen.ts'],
   ['apps/console/package.json', 'test', 'vitest run --coverage'],
   [
     'apps/console/package.json',

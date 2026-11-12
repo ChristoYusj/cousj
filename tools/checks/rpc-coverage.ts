@@ -53,9 +53,75 @@ const TYPE_START = new Set([
   'bit',
   'interval',
   'national',
+  'char',
 ]);
 
-/** The argument types of a routine's argument list: no names, modes or defaults, no `public.`. */
+/** The words that can follow a TYPE_START word inside the type's name, so that word is no argument name. */
+const TYPE_CONTINUES = new Set([
+  'precision',
+  'varying',
+  'with',
+  'without',
+  'character',
+  'char',
+  'year',
+  'month',
+  'day',
+  'hour',
+  'minute',
+  'second',
+]);
+
+/** Postgres's other spellings of a type, to its canonical name (pass 2 cross-check). */
+const ALIASES: Record<string, string> = {
+  int: 'integer',
+  int4: 'integer',
+  int2: 'smallint',
+  int8: 'bigint',
+  bool: 'boolean',
+  float8: 'double precision',
+  float4: 'real',
+  decimal: 'numeric',
+  varchar: 'character varying',
+  'char varying': 'character varying',
+  'national character varying': 'character varying',
+  'national char varying': 'character varying',
+  char: 'character',
+  bpchar: 'character',
+  'national character': 'character',
+  'national char': 'character',
+  timestamptz: 'timestamp with time zone',
+  timestamp: 'timestamp without time zone',
+  timetz: 'time with time zone',
+  time: 'time without time zone',
+  varbit: 'bit varying',
+};
+
+/** One argument's type in its canonical spelling, or '' for an OUT argument (not in the identity). */
+function argumentType(arg: string): string {
+  const text = arg
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\s*(?:\bdefault\b|=).*$/, '')
+    .replace(/"/g, '');
+  // Pass 2 cross-check: an OUT argument is not part of the function's identity.
+  if (/^out\s/.test(text)) return '';
+  const bare = text
+    .replace(/^(?:inout|in|variadic)\s+/, '')
+    .replace(/\s*\([^)]*\)/g, '') // a type modifier, varchar(20) or numeric(10, 2), is not in the identity
+    .replace(/\s*\[\s*\d*\s*\]/g, '[]');
+  const array = /(?:\[\])+$/.exec(bare)?.[0] ?? '';
+  const words = bare.slice(0, bare.length - array.length).split(' ');
+  const named =
+    words.length > 1 && !(TYPE_START.has(String(words[0])) && TYPE_CONTINUES.has(String(words[1])));
+  if (named) words.shift();
+  const type = words.join(' ').replace(/^(?:public|pg_catalog)\./, '');
+  const canonical = type.startsWith('interval') ? 'interval' : (ALIASES[type] ?? type);
+  return type === '' ? '' : `${canonical}${array}`;
+}
+
+/** The argument types of a routine's argument list: no names, modes, defaults or OUT arguments. */
 function argumentTypes(list: string): string {
   const args: string[] = [];
   let depth = 0;
@@ -70,18 +136,7 @@ function argumentTypes(list: string): string {
   }
   args.push(current);
   return args
-    .map((arg) => {
-      const text = arg
-        .toLowerCase()
-        .replace(/\s+/g, ' ')
-        .trim()
-        .replace(/\s*(?:\bdefault\b|=).*$/, '')
-        .replace(/^(?:inout|in|variadic)\s+/, '')
-        .replace(/"/g, '');
-      const words = text.split(' ');
-      if (words.length > 1 && !TYPE_START.has(String(words[0]))) words.shift();
-      return words.join(' ').replace(/^public\./, '');
-    })
+    .map(argumentType)
     .filter((type) => type !== '')
     .join(',');
 }
