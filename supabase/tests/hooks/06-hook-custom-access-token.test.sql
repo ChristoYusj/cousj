@@ -7,6 +7,10 @@
 begin;
 select plan(48);
 
+-- Independent of the live stack: the idp suite signs the same fictitious personas in on this database, so
+-- their accounts are removed first, inside this rolled-back transaction (B09 review of the local loop).
+delete from auth.users;
+
 select set_config('app.auth_allowed_providers', 'keycloak,azure', true);
 select set_config('app.auth_allowed_tids', '11111111-1111-4111-8111-111111111111,33333333-3333-4333-8333-333333333333', true);
 select set_config('app.auth_allowed_email_domains', 'demo.usj.test,net.demo.usj.test', true);

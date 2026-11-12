@@ -265,7 +265,7 @@ select is(
 );
 select ok(private.has_role('b0900000-0000-4000-8000-000000000003', 'moderator'), 'the new moderator has the role at once (live lookup)');
 select is(
-  (select row(a.actor_id::text, a.actor_kind::text, a.entity, a.entity_id, a.diff::text, a.reason)::text from private.audit_log as a where a.action = 'role.grant'),
+  (select row(a.actor_id::text, a.actor_kind::text, a.entity, a.entity_id, a.diff::text, a.reason)::text from private.audit_log as a where a.action = 'role.grant' and a.entity_id = 'b0900000-0000-4000-8000-000000000003'),
   row('b0900000-0000-4000-8000-000000000001', 'admin', 'user', 'b0900000-0000-4000-8000-000000000003', '{"role": "moderator"}', 'moderation duty for the demo')::text,
   'the grant writes one role.grant audit row, actor kind admin (B03c: private.audit reads user_roles now)'
 );
@@ -309,7 +309,7 @@ select is(
   'the bootstrap role has no granting admin and the reason "deployment bootstrap"'
 );
 select is(
-  (select row(a.actor_id::text, a.actor_kind::text, a.diff::text, a.reason)::text from private.audit_log as a where a.action = 'role.bootstrap'),
+  (select row(a.actor_id::text, a.actor_kind::text, a.diff::text, a.reason)::text from private.audit_log as a where a.action = 'role.bootstrap' and a.entity_id = 'b0900000-0000-4000-8000-000000000004'),
   row(null::text, 'system', '{"role": "admin"}', 'deployment bootstrap')::text,
   'the bootstrap writes one role.bootstrap audit row with a null actor'
 );
