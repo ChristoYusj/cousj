@@ -331,3 +331,5 @@ N/A: the console is a web page; no app change.
 - **Ran beyond the build lane's list:** `pnpm console:build` (a local `vite build`, to prove the nonce pipeline against Vite's real output) and `pnpm audit` (read-only); nothing else outside the list.
 - The `index` route renders nothing until the Overview (C02) merges; the sidebar has no item until its pages exist.
 - `jsdom` is 30.1.3 because 31.0 was under 7 days old.
+
+_Correction Thu 12 Nov 2026 (audit, B01b):_ the commits named above (red `f2049075947cadd9b6218401aae26b176ae8393a`, verified `a59ba1aa43bfbbcc3db31bb249faa2eebeac47ed`) were rewritten by a later rebase of the branch and are not on `main`. In the pull request as merged, the red commit is `59ac97ff9aa8a312d6201016f95195e7a424f24d` and the verified commit `9c88d53a8c85c0d84b3a54962516310ff398bf62`; the pull request's head was `03a3958f3b9b4a14bfd7bda106fa7e98c7997cdf`, whose `pr-checks` run passed with `ci-ok` green: https://github.com/ChristoYusj/cousj/actions/runs/43127033734. The merged commit is `e7f77c13194ce0897af721048ba203f36a02c156` (#77). The `pnpm verify` output above was not re-run on the rewritten commits.

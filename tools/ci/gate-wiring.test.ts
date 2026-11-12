@@ -1,7 +1,7 @@
 // The merge gate's own wiring (B02a review): ci-ok cannot pass by being skipped, it needs every other
 // job, and a change to any file of the gate is labelled security-critical.
-import { readFileSync } from 'node:fs';
-import { matchesGlob } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, matchesGlob, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -30,6 +30,186 @@ function configSections(): Map<string, Map<string, string>> {
 
 interface Workflow {
   jobs: Record<string, { if?: string; needs?: string[] }>;
+}
+
+// B01b review: package.json is not labelled (every dependency PR would be), so the scripts that CI runs
+// as a check are pinned here, under tools/ci/**: relaxing one turns this red, and the fix brings the label.
+const PINNED: [path: string, name: string, body: string][] = [
+  ['package.json', 'cleartext-guard', 'node tools/checks/cleartext-guard.ts'],
+  ['package.json', 'native-guard', 'node tools/checks/native-guard.ts'],
+  ['package.json', 'profile-guard', 'node tools/checks/profile-guard.ts'],
+  [
+    'package.json',
+    'idp:test',
+    'pnpm --filter @cousj/tools exec vitest run --config vitest.idp.config.ts',
+  ],
+  ['apps/mobile/package.json', 'test', 'jest --ci --coverage'],
+  // B01b review round 2: every other script that a workflow runs, directly or through another script.
+  ['package.json', 'lint', 'eslint . --max-warnings 0'],
+  ['package.json', 'format:check', 'prettier --check .'],
+  [
+    'package.json',
+    'typecheck',
+    'tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit',
+  ],
+  ['package.json', 'docs:check', 'node tools/docs/check.ts'],
+  ['package.json', 'docs:pdf', 'node tools/docs/pdf.ts'],
+  ['package.json', 'env:check', 'node tools/checks/env-check.ts'],
+  ['package.json', 'i18n:check', 'node tools/checks/i18n.ts'],
+  ['package.json', 'tokens:check', 'node packages/design-tokens/scripts/build.ts --check'],
+  ['package.json', 'test', 'pnpm -r --if-present test'],
+  [
+    'package.json',
+    'mobile:bundle',
+    'node tools/expo.ts staging export --platform android --output-dir ../../node_modules/.cache/mobile-export',
+  ],
+  ['package.json', 'console:build', 'pnpm --filter @cousj/console build'],
+  ['package.json', 'db:reset', 'supabase db reset'],
+  ['package.json', 'db:test', 'supabase test db'],
+  [
+    'package.json',
+    'db:lint',
+    'supabase db lint --schema public,private,svc --level warning --fail-on error',
+  ],
+  ['package.json', 'db:advisors', 'node tools/checks/advisors.ts'],
+  ['apps/console/package.json', 'test', 'vitest run --coverage'],
+  [
+    'apps/console/package.json',
+    'build',
+    'vite build && node scripts/inject-nonce.mjs && node scripts/check-dist.mjs',
+  ],
+  ['packages/design-tokens/package.json', 'test', 'vitest run'],
+  ['packages/i18n/package.json', 'test', 'vitest run'],
+  ['tools/package.json', 'test', 'vitest run --coverage'],
+];
+
+/** The package scripts that a shell line runs through pnpm; pnpm's own commands are left out. */
+function pnpmScripts(
+  run: string,
+): { name: string; filter?: string; dir?: string; recursive?: true }[] {
+  const own = new Set(['audit', 'exec', 'dlx', 'install', 'i', 'store', 'add', 'update', 'why']);
+  const found: { name: string; filter?: string; dir?: string; recursive?: true }[] = [];
+  for (const segment of run.split(/&&|\|\||[;|\n]/)) {
+    const words = segment.trim().split(/\s+/);
+    if (words[0] !== 'pnpm') continue;
+    let filter: string | undefined;
+    let dir: string | undefined;
+    let recursive = false;
+    let index = 1;
+    for (; index < words.length && (words[index] ?? '').startsWith('-'); index += 1) {
+      const word = words[index] ?? '';
+      const [flag, inline] =
+        word.startsWith('--') && word.includes('=') ? word.split(/=(.*)/) : [word];
+      const value = (): string | undefined => inline ?? words[(index += 1)];
+      if (flag === '--filter' || flag === '-F') filter = value();
+      if (flag === '--dir' || flag === '-C') dir = value();
+      if (flag === '-r' || flag === '--recursive') recursive = true;
+    }
+    let name = words[index];
+    if (name === 'run') name = words[index + 1];
+    if (name === undefined || own.has(name)) continue;
+    found.push({
+      name,
+      ...(filter === undefined ? {} : { filter }),
+      ...(dir === undefined ? {} : { dir }),
+      ...(recursive ? { recursive: true as const } : {}),
+    });
+  }
+  return found;
+}
+
+/** Every workspace package.json, by package name (the globs of pnpm-workspace.yaml). */
+function workspacePackages(): Map<string, string> {
+  const packages = new Map<string, string>();
+  const globs = (parse(repoFile('pnpm-workspace.yaml')) as { packages: string[] }).packages;
+  for (const glob of globs) {
+    const dirs = glob.endsWith('/*')
+      ? (() => {
+          const parent = glob.slice(0, -2);
+          const path = fileURLToPath(new URL(`../../${parent}`, import.meta.url));
+          return existsSync(path) ? readdirSync(path).map((dir) => `${parent}/${dir}`) : [];
+        })()
+      : [glob];
+    for (const dir of dirs) {
+      const path = `${dir}/package.json`;
+      if (!existsSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)))) continue;
+      packages.set((JSON.parse(repoFile(path)) as { name: string }).name, path);
+    }
+  }
+  return packages;
+}
+
+/** Every `run:` script of the workflows and of the composite actions (`runs.steps[].run`). */
+function ciRuns(): string[] {
+  const runs: string[] = [];
+  const github = fileURLToPath(new URL('../../.github', import.meta.url));
+  for (const file of readdirSync(join(github, 'workflows')).filter((name) =>
+    /\.ya?ml$/.test(name),
+  )) {
+    const workflow = parse(repoFile(`.github/workflows/${file}`)) as {
+      jobs?: Record<string, { steps?: { run?: string }[] }>;
+    };
+    for (const job of Object.values(workflow.jobs ?? {})) {
+      for (const step of job.steps ?? []) runs.push(step.run ?? '');
+    }
+  }
+  const actions = join(github, 'actions');
+  for (const name of existsSync(actions) ? readdirSync(actions) : []) {
+    for (const file of ['action.yml', 'action.yaml']) {
+      if (!existsSync(join(actions, name, file))) continue;
+      const action = parse(repoFile(`.github/actions/${name}/${file}`)) as {
+        runs?: { steps?: { run?: string }[] };
+      };
+      for (const step of action.runs?.steps ?? []) runs.push(step.run ?? '');
+    }
+  }
+  return runs;
+}
+
+/** "<package.json path> <script>" for every script the workflows run, followed through other scripts. */
+function ciScripts(runs: string[] = ciRuns()): Set<string> {
+  const packages = workspacePackages();
+  const exists = (path: string): boolean =>
+    existsSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)));
+  const scriptsOf = (path: string): Record<string, string> =>
+    (JSON.parse(repoFile(path)) as { scripts?: Record<string, string> }).scripts ?? {};
+  const found = new Set<string>();
+  // A package name, or a path from the calling package's directory (`./x`, `../x`); a glob or a `...`
+  // selector is not resolved here and comes back undefined, so it is reported instead of guessed.
+  const resolve = (from: string, filter?: string, dir?: string): string | undefined => {
+    const base = posix.dirname(from);
+    const path = (value: string): string | undefined => {
+      const file = posix.join(base, value, 'package.json');
+      return exists(file) ? file : undefined;
+    };
+    if (dir !== undefined) return path(dir);
+    if (filter === undefined) return from;
+    return packages.get(filter) ?? (/^\.\.?\//.test(filter) ? path(filter) : undefined);
+  };
+  const visit = (run: string, from: string): void => {
+    for (const { name, filter, dir, recursive } of pnpmScripts(run)) {
+      const target = recursive ? undefined : resolve(from, filter, dir);
+      if (!recursive && target === undefined) {
+        found.add(
+          dir === undefined
+            ? `unresolved filter ${String(filter)} (script ${name})`
+            : `unresolved dir ${dir} (script ${name})`,
+        );
+        continue;
+      }
+      const paths = recursive ? [...packages.values()] : [target ?? from];
+      for (const path of paths) {
+        const body = scriptsOf(path)[name];
+        if (body === undefined && recursive) continue;
+        const entry = `${path} ${name}`;
+        if (found.has(entry)) continue;
+        found.add(entry);
+        if (body !== undefined) visit(body, path);
+      }
+    }
+  };
+  for (const run of runs) visit(run, 'package.json');
+  return found;
 }
 
 describe('pr-checks.yml ci-ok', () => {
@@ -67,6 +247,21 @@ describe('the security-critical label covers the merge gate', () => {
     '.gitleaksignore',
     'infra/scripts/deploy.sh',
   ])('labels %s', (path) => {
+    expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
+  });
+
+  // The audit of Thu 12 Nov 2026: a change to any of these can relax a scanner, a hook or a threshold.
+  it.each([
+    'osv-scanner.toml',
+    'pnpm-workspace.yaml',
+    'security/splinter-allow.yaml',
+    '.githooks/pre-push',
+    '.claude/settings.json',
+    'apps/mobile/jest.config.js',
+    // B01b review round 2: a .semgrepignore entry takes a file out of the Semgrep scan.
+    '.semgrepignore',
+    'apps/console/.semgrepignore',
+  ])('labels %s, since a change there can relax a check', (path) => {
     expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
   });
 });
@@ -236,6 +431,81 @@ describe('the B02c licence check and coverage floor', () => {
       expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
     },
   );
+
+  it.each(PINNED)('pins the %s script %s, since CI runs it as a check', (path, name, body) => {
+    expect(scripts(path)[name]).toBe(body);
+  });
+
+  // B01b review round 2: the list above must cover every script a workflow runs, and every script those
+  // scripts run in turn (`pnpm <name>`, `pnpm -r … <name>`, `pnpm --filter <package> … <name>`).
+  it('pins every package script that a workflow runs, directly or through another script', () => {
+    const pinned = new Set(PINNED.map(([path, name]) => `${path} ${name}`));
+    const missing = [...ciScripts()].filter((entry) => !pinned.has(entry));
+    expect(missing).toEqual([]);
+  });
+
+  it('reads the pnpm forms the workflows and the scripts use', () => {
+    expect(pnpmScripts('pnpm env:check\npnpm profile-guard\n')).toEqual([
+      { name: 'env:check' },
+      { name: 'profile-guard' },
+    ]);
+    expect(pnpmScripts('pnpm -r --if-present test')).toEqual([{ name: 'test', recursive: true }]);
+    expect(pnpmScripts('pnpm --filter @cousj/console build && pnpm run lint')).toEqual([
+      { name: 'build', filter: '@cousj/console' },
+      { name: 'lint' },
+    ]);
+    expect(
+      pnpmScripts('pnpm audit --audit-level high; pnpm exec supabase start; pnpm --version'),
+    ).toEqual([]);
+  });
+
+  // B01b /code-review high: a composite action's steps run scripts too (`runs.steps[].run`).
+  it('reads the run scripts of the composite actions as well as those of the workflows', () => {
+    expect(ciRuns().some((run) => run.includes('corepack enable pnpm'))).toBe(true);
+  });
+
+  // B01b /code-review high: `-C <dir>` and `--dir <dir>` take a value, and any flag can be `--flag=value`.
+  it('reads -C, --dir and the --flag=value forms', () => {
+    expect(pnpmScripts('pnpm -C apps/console build')).toEqual([
+      { name: 'build', dir: 'apps/console' },
+    ]);
+    expect(pnpmScripts('pnpm --dir apps/console run test')).toEqual([
+      { name: 'test', dir: 'apps/console' },
+    ]);
+    expect(pnpmScripts('pnpm --dir=apps/console test')).toEqual([
+      { name: 'test', dir: 'apps/console' },
+    ]);
+    expect(pnpmScripts('pnpm --filter=@cousj/console --reporter=silent build')).toEqual([
+      { name: 'build', filter: '@cousj/console' },
+    ]);
+  });
+
+  // B01b /code-review high: a path filter names a directory; a glob or a `...` selector is reported, not thrown.
+  it('follows -C, --dir and path filters to that package.json', () => {
+    for (const run of [
+      'pnpm -C apps/console build',
+      'pnpm --dir=apps/console build',
+      'pnpm --filter ./apps/console build',
+    ]) {
+      expect([...ciScripts([run])], run).toEqual(['apps/console/package.json build']);
+    }
+  });
+
+  it('reports a filter or a dir it cannot resolve, instead of throwing', () => {
+    expect([
+      ...ciScripts([
+        'pnpm --filter @cousj/* test',
+        'pnpm --filter @cousj/console... build',
+        'pnpm --filter ./nowhere build',
+        'pnpm -C nowhere build',
+      ]),
+    ]).toEqual([
+      'unresolved filter @cousj/* (script test)',
+      'unresolved filter @cousj/console... (script build)',
+      'unresolved filter ./nowhere (script build)',
+      'unresolved dir nowhere (script build)',
+    ]);
+  });
 });
 
 describe('the B03a db job, its static checks and the local stack', () => {

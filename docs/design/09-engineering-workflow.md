@@ -128,7 +128,7 @@ APP-CONCEPT §1: *"Everything is built sequentially and surgically, in as many p
 
 | Words in the rule | Mechanism in this section |
 |---|---|
-| sequentially | The step sequence (§10) is a strict order. A step starts only when the previous one is merged and its DoD is complete. The only exceptions are the answer-triggered steps AT-1 … AT-7, inserted at a step boundary (§10.3) |
+| sequentially | The step sequence (§10) is a strict order. A step starts only when the previous one is merged and its DoD is complete. The only exceptions are the answer-triggered steps AT-1 … AT-7, inserted at a step boundary (§10.3). *Amended Thu 12 Nov 2026 (audit, B01b; S0-166, the student's decision of Wed 11 Nov 2026, "full, never will change, just keep working at night all day, in parallel"):* a step may start out of the cards' order where its dependencies allow, in a parallel lane (its own git worktree and step branch), one heavy local job at a time; B18 was the first under it (decisions log, Wed 11 Nov 2026); B08a, B09, B05b and B06 also started out of order, and B07 had merged before B05 and B06 with no decision recorded (whether S0-166 covers it is the student's call). Each such start names S0-166 in its record; the merge rules (S0-148, S0-163) are unchanged |
 | surgically | A PR touches only what its step needs (DoD A2). A refactor found on the way becomes its own step, inserted with the student's approval before the step that needs it |
 | in as many passes as needed | The pass loop (§3.1). A failed check sends the PR back to pass 1 or 2; nothing is waived silently |
 | full quality | The DoD checklist (§3.2): every item ticked with evidence, or N/A with a written reason |
