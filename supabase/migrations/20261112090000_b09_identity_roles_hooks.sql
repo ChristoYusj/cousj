@@ -246,11 +246,11 @@ as $$
 $$;
 
 -- 08 §5.5: the Custom Access Token hook, on every token (refreshes included): C1 one identity of an allowed
--- provider; C2 its tenant, object id and member account again; C3 the first-login provisioning, or the
--- stored link must match; C5 the 30-day session; C6 no token while the account is being deleted; C4 the
--- SSO time of a real sign-in; C7 the claims app_status and app_priv (UI only: RLS and RPCs read user_roles
--- live). Everything is read from auth.identities, never from user_metadata. Fails closed: any error is a
--- refusal, and the provisioning is rolled back with it.
+-- provider; C2 its tenant, object id and member account again; C3 the first-login provisioning (after B6
+-- again), or the stored link must match; C5 the 30-day session; C6 no token while the account is being
+-- deleted; C4 the SSO time of a real sign-in; C7 the claims app_status and app_priv (UI only: RLS and RPCs
+-- read user_roles live). Everything is read from auth.identities, never from user_metadata. Fails closed:
+-- any error is a refusal, and the provisioning is rolled back with it.
 create function private.hook_custom_access_token(event jsonb) returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -295,6 +295,12 @@ begin
   -- C3
   select * into v_link from private.identity_links as l where l.user_id = v_uid;
   if not found then
+    -- B6 again at the first provisioning: an account created before the Before User Created hook existed
+    -- (the B08a review R2-2) never passed it (08 §5.5 C3, amended by B09).
+    if not private.auth_allowed('app.auth_allowed_email_domains', substring(v_data ->> 'email' from '@([^@]*)$')) then
+      raise log 'cousj.auth.refused hook=custom_access_token rule=C3/B6 provider=%', v_provider;
+      return c_refused;
+    end if;
     v_name := private.clean_name(coalesce(v_data ->> 'name', v_data ->> 'full_name'));
     v_first := coalesce(private.clean_name(coalesce(v_data ->> 'given_name', v_cc ->> 'given_name')),
       private.clean_name(split_part(v_name, ' ', 1)), '.');
@@ -447,7 +453,7 @@ as $$
 $$;
 
 -- 06 §5.4: a staff reason, trimmed, 10 to 500 characters, or reason_required.
-create function private.staff_reason(p_reason text) returns text
+create function private.require_reason(p_reason text) returns text
 language plpgsql immutable set search_path = ''
 as $$
 declare
@@ -480,7 +486,7 @@ begin
     raise exception using errcode = 'PT403', message = 'forbidden', hint = 'errors.forbidden';
   end if;
   perform private.assert_recent_sso(interval '10 minutes');
-  v_reason := private.staff_reason(p_reason);
+  v_reason := private.require_reason(p_reason);
   if p_user_id = v_actor then
     raise exception using errcode = 'PT403', message = 'self_action_forbidden', hint = 'errors.self_action_forbidden';
   end if;
@@ -521,7 +527,7 @@ begin
     raise exception using errcode = 'PT403', message = 'forbidden', hint = 'errors.forbidden';
   end if;
   perform private.assert_recent_sso(interval '10 minutes');
-  v_reason := private.staff_reason(p_reason);
+  v_reason := private.require_reason(p_reason);
   perform 1 from public.user_roles as r where r.role = 'admin' order by r.user_id for update;
   if not exists (select 1 from public.user_roles as r where r.user_id = p_user_id and r.role = p_role) then
     raise exception using
@@ -589,5 +595,5 @@ revoke all on function private.subject_hash(uuid, uuid) from public, anon, authe
 revoke all on function private.auth_allowed(text, text) from public, anon, authenticated, service_role;
 revoke all on function private.claims_eligible(jsonb) from public, anon, authenticated, service_role;
 revoke all on function private.clean_name(text) from public, anon, authenticated, service_role;
-revoke all on function private.staff_reason(text) from public, anon, authenticated, service_role;
+revoke all on function private.require_reason(text) from public, anon, authenticated, service_role;
 revoke all on function private.bootstrap_admin(uuid, uuid) from public, anon, authenticated, service_role;

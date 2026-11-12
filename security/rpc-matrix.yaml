@@ -28,6 +28,8 @@ rpcs:
     deny:
       anon: '42501'
       U-UNR: forbidden
+      U-NEW: forbidden # an admin row is not enough: has_role needs an active, onboarded member (review R1-1)
+      U-SUS: forbidden
       MOD: forbidden
       ADM_stale_sso: reauth_required
     rules:
@@ -48,7 +50,7 @@ private:
     - private.auth_allowed(text, text)
     - private.claims_eligible(jsonb)
     - private.clean_name(text)
-    - private.staff_reason(text)
+    - private.require_reason(text)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
