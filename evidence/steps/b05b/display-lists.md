@@ -110,7 +110,7 @@ One run of `src/ui src/test` printed React's "An update to Animated(View) inside
 
 - [x] Pass 1 build: tests red → green (red above; 59 tests of the eight suites green on `873282b`, 215 in `src/ui` and `src/test`)
 - [ ] Pass 2 review, round 1: the independent Claude reviewer's round is done and its findings fixed or recorded (below); `/code-review high` is recorded by its own lane
-- [ ] Pass 2 review, round 2: required, because round 1 led to a fix in code that is not a test, a comment or a doc (`c79da19`, S0-163); not run yet (not security-critical: the diff touches no `security-critical` path of `.github/labeler.yml`: `apps/mobile/src/ui/**`, `packages/i18n/en.json`, docs; the card's header and 09 §3.4's list do not name it)
+- [x] Pass 2 review, round 2: required, because round 1 led to a fix in code that is not a test, a comment or a doc (`c79da19`, S0-163); done, no finding (below) (not security-critical: the diff touches no `security-critical` path of `.github/labeler.yml`: `apps/mobile/src/ui/**`, `packages/i18n/en.json`, docs; the card's header and 09 §3.4's list do not name it)
 - [x] Pass 2 `/security-review` with the independent cross-check: N/A, not security-critical (the same reasons)
 - [ ] Pass 3 verify: `pnpm verify` not run in this lane (VERIFY_PENDING); the rebase on `main` comes first
 - [ ] Pass 4 document and evidence: `CHANGELOG.md`, `docs/AI-USAGE.md`, `docs/steps-status.yaml` (B05b's notes: part 4) and `docs/steps.md` regenerated, `src/ui/OVERRIDES.md` and this record done; 07 §14 and the decisions log not touched (the open questions below wait for the student)
@@ -171,6 +171,24 @@ $ pnpm i18n:check           i18n: OK (33 keys, 49 source files)
 ```
 
 Round 1 led to a fix in code that is not a test, a comment or a doc (`c79da19`), so a second round on the fixed diff is required (S0-163).
+
+### Round 2, an independent Claude reviewer, Thu 12 Nov 2026
+
+The reviewer read the fixed diff on `046ba5c` (7 commits ahead of `origin/main`, after `git fetch`) read-only and sent no finding. It checked that the three new token reads (`tokens.layout.cardPadding`, `listRowOneLine`, `listRowTwoLine`) are real keys holding 16, 56 and 72; that no new literal, left or right property or literal colour came in; that the 48 dp minimums, roles, names, hidden nodes and the Verified mark are untouched; and that `CountBadge` copies the role's style before `delete chip.lineHeight`, so the shared style from `textStyle()` is not changed. It noted a 126-character comment line in `ListRow.tsx` and did not report it: 12 lines of `apps/mobile/src/ui/*.tsx` already exceed 110 characters, no max-len or printWidth rule applies, and `format:check` and eslint are green. Round 1's finding 3 stays open question 9 and was not re-reported.
+
+No finding, so no code changed in round 2. The targeted run on `046ba5c`, pasted:
+
+```text
+$ npx jest --ci src/ui/CountBadge.test.tsx src/ui/ListRow.test.tsx src/ui/Card.test.tsx src/ui/TripRow.test.tsx   (apps/mobile)
+PASS src/ui/Card.test.tsx (19.19 s)
+PASS src/ui/CountBadge.test.tsx (19.503 s)
+PASS src/ui/ListRow.test.tsx (19.5 s)
+PASS src/ui/TripRow.test.tsx (19.723 s)
+Test Suites: 4 passed, 4 total
+Tests:       29 passed, 29 total
+```
+
+Round 2 was the last round allowed (at most two, S0-163); the review is clean.
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
