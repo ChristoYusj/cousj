@@ -378,3 +378,8 @@ N/A: no screen in this step.
 
 - Open questions for the student: (0) R1-3 is resolved (round 2, independent reviewer); (1) B8 and T-HOOK-BUC-08 moved to B40, or `private.banned_subjects` brought forward into B09? (2) the creation hook reading the event's `user_metadata`: accepted Thu 12 Nov 2026; (3) the local allow-lists from `tools/keycloak/auth-gucs.ts` instead of the seed; (4) the `02-audit-log` / live bootstrap interaction; (5) the role RPCs without MFA until B19; (6) whether `app_priv` should also require onboarding, like `has_role`; (7) whether the hook fixtures may use USJ's real tenant id and `usj.edu.lb` addresses for the production profile (they use stand-ins now, per CLAUDE.md).
 - The step is larger than 09 §1.3's ~600-line guide (about 700 lines of migration and script, 600 of pgTAP and tests, 450 of inventory rows); it was not split, because the hooks, the tables they provision and the role RPCs are only useful together.
+
+## CI after the push (Thu 12 Nov 2026)
+
+- `static` failed on `ba89bff`: Semgrep refused `tools/keycloak/auth-gucs.ts:105`, rule `typescript.react.security.react-insecure-request` (a plain-`http` `fetch` of the local GoTrue health URL). The rule is kept; the script no longer makes the request. It now waits on Docker's own health status of the CLI's GoTrue container (`docker inspect --format '{{.State.Health.Status}}' supabase_auth_cousj`), and the `HEALTH_URL` constant is gone.
+- Proof, a real run on the local stack: with `app.auth_allowed_tids` reset, `node tools/keycloak/auth-gucs.ts` printed `auth-gucs: set the local allow-lists and restarted GoTrue` after 14 s, and the container read `healthy`. Lint and typecheck pass.

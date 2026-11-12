@@ -12,7 +12,6 @@ import { FAKE_TENANT, loadPersonas } from './realm.ts';
 
 export const DB_CONTAINER = 'supabase_db_cousj';
 export const AUTH_CONTAINER = 'supabase_auth_cousj';
-export const HEALTH_URL = 'http://127.0.0.1:54321/auth/v1/health';
 
 export type AuthGucs = Record<
   'app.auth_allowed_providers' | 'app.auth_allowed_tids' | 'app.auth_allowed_email_domains',
@@ -102,10 +101,12 @@ async function main(): Promise<void> {
   psql(gucStatements(gucs).join('\n'));
   execFileSync('docker', ['restart', AUTH_CONTAINER], { stdio: 'ignore' });
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    const healthy = await fetch(HEALTH_URL).then(
-      (response) => response.ok,
-      () => false,
-    );
+    // Docker's own health check of the CLI's GoTrue container, read with `docker inspect`: no HTTP
+    // request from here (Semgrep's react-insecure-request flagged a plain-http fetch, B09 CI).
+    const healthy =
+      execFileSync('docker', ['inspect', '--format', '{{.State.Health.Status}}', AUTH_CONTAINER], {
+        encoding: 'utf8',
+      }).trim() === 'healthy';
     if (healthy) {
       console.log('auth-gucs: set the local allow-lists and restarted GoTrue');
       return;
