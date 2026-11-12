@@ -140,11 +140,11 @@ VERIFY_PENDING
 
 - [x] Pass 1 build: tests red → green (above)
 - [ ] Pass 2 review, round 1: the independent Claude reviewer done (F1, F2 fixed; F3, F4 open: questions 7, 8); `/code-review high` to do
-- [ ] Pass 2 review, round 2: required (security-critical: the card's header, and `supabase/**`, `.github/**`, `tools/checks/**`, `security/*.ts` of `.github/labeler.yml`): to do
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical): to do
+- [x] Pass 2 review, round 2: the independent Claude reviewer done on `1e871dc..711ec71`, no new finding (required: security-critical, the card's header, and `supabase/**`, `.github/**`, `tools/checks/**`, `security/*.ts` of `.github/labeler.yml`); the last round allowed (S0-163)
+- [x] Pass 2 `/security-review` with the independent cross-check: done with round 2, no new finding; F3 and F4 stay open (questions 7, 8)
 - [ ] Pass 3 verify: rebase on main, `pnpm verify`, `pnpm security:all`, 08 §23 P1.4 row: to do
 - [ ] Pass 4 document and evidence: done for this lane (CHANGELOG, decisions log, AI-usage line, `steps-status.yaml`, `rcm.yaml`, `supabase/tests/README.md`, this record); `steps-status` moves to `done` with the merge
-- Review record: round 1 by the independent Claude reviewer below; `/code-review high` still to do.
+- Review record: rounds 1 and 2 by the independent Claude reviewer below; `/code-review high` still to do.
 
 ### Round 1, an independent Claude reviewer, Thu 12 Nov 2026
 
@@ -217,6 +217,26 @@ private.session_sso 1..68 · private.canary 1..68 · 00-structure 1..3
 
 Already disclosed, not re-reported: service_role may execute the public RPCs (open question 2), unlisted personas tested as refused with any error (open question 5).
 
+### Round 2, an independent Claude reviewer, Thu 12 Nov 2026
+
+Reviewed: an independent review plus the `/security-review` cross-check of `git diff origin/main...HEAD`, `1e871dc..711ec71` (6 commits, after `git fetch`). No new finding, so no red test and no fix in this round: nothing in code, tests or docs changed except this record. This is the last round allowed (at most two, S0-163).
+
+Cross-check of the round-1 findings, as the reviewer ran them (outputs quoted from the reviewer's runs):
+
+- **F1, the fix holds.** `tests.no_write_privilege` uses `has_table_privilege(..., 'insert, update, delete, truncate')` and `has_any_column_privilege(..., 'insert, update')` for anon, authenticated and service_role, which count rights through PUBLIC and through role membership; `rls-gen.ts` writes one such check per table under `deny_writes`, in all 15 generated files. A new plant the fixer had not tried, a grant to PUBLIC on a later column plus an update policy (`grant update (badge) on public.profiles to public; create policy b10_r2 on public.profiles for update to authenticated using (true);`, in the file's transaction), turns `rls/public.profiles.test.sql` red: `1..128`, `not ok 80 - anon, authenticated and service_role hold no write privilege on public.profiles, truncate and column grants included (02 DM-1)`, `# Looks like you failed 1 test of 128`; the older update checks, which touch the first column only, still passed. Without the plant: `1..128` and no `not ok`.
+- **F2, the fix holds.** `canaryReadFindings` needs a `# Failed test N: "<U-*|MOD|ADM> reads nothing of <selector> of private.canary` line; the real `supabase test db` output of pass 1 prints them at the start of a line, so the `^…/m` regex matches (Windows line endings included), and an exit code of 0 is already refused by `canaryFindings`. A broken harness could pass only through an error that hits `private.canary` alone; an error that hits every table also fails the other files.
+- **F3, the refutation is agreed.** A guard on each check (`v_all > 0`) is wrong while personas without a role read `public.user_roles` own_rows on 0 rows. `07-matrix-helpers.test.sql` is still red, as disclosed: `1..9`, `not ok 1 - check_select fails an allowed read that matches no fixture row (F3) should fail`, tests 2 to 9 ok, `# Looks like you failed 1 test of 9`. So `pnpm db:test` stays red until the student answers open question 7 (the reviewer's suggestion is option (a) there, not tried).
+- **F4, still open** (open question 8); the reviewer agrees that the change needs the student's approval.
+
+Also covered, nothing found: `07-matrix-helpers.test.sql` undoes its plants with `rollback to savepoint` before asserting, its `plan(9)` is right (`check_test` with a description counts as 2) and nothing persists (schema `tests` 0, `b10%` policies 0, `has_any_column_privilege('authenticated','public.profiles','update')` is `f` after the runs); `canary-wrong-policy.sql` stays outside `supabase/migrations` and `main` drops the table in a `finally`; the new SQL lives only under `supabase/tests` and `supabase/canary`, and config-check's guard on schema `tests` still applies. Not reported: TRIGGER and REFERENCES rights are not write privileges under 02 DM-1, and the reviewer found no way to write through them.
+
+Re-run by the fixer on `711ec71` (`vitest run security/canary.test.ts security/rls-gen.test.ts` in `tools/`):
+
+```text
+ Test Files  2 passed (2)
+      Tests  35 passed (35)
+```
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
@@ -257,7 +277,7 @@ B09's hand-written tests are kept, all of them, and still pass (`04-identity-rol
 - [ ] F1 `pnpm security:all`: pass 3
 - [ ] F2 08 §23.1 checklist (below)
 - [x] F3 08 §23 P1.4 (this step's share): `rls-matrix.yaml` + generator, the canary's failing run and the main run (above, local runs per S0-163), the coverage checks; Splinter and the inventory check stay with B11
-- [ ] F4 Security-critical: round 2 and `/security-review` to do
+- [x] F4 Security-critical: round 2 and `/security-review` with the independent cross-check done (no new finding; F3, F4 open: questions 7, 8)
 
 - [x] Tests written first; the failing run and the passing run are pasted
 - [x] New table or column → N/A: no migration (`private.canary` exists only inside a test transaction, or in the canary run)
