@@ -76,3 +76,30 @@ describe('expectTouchTarget', () => {
     expect(() => expectTouchTarget(screen.getByRole('link'))).toThrow();
   });
 });
+
+describe('touchTarget: a fixed size caps what a child adds', () => {
+  it('reads a 20 x 20 control holding a 48 x 48 child as 20 x 20, and fails it', async () => {
+    await render(
+      <Pressable accessibilityRole="button" style={{ width: 20, height: 20 }}>
+        <View style={{ width: 48, height: 48 }} />
+      </Pressable>,
+    );
+    expect(touchTarget(screen.getByRole('button'))).toEqual({ height: 20, width: 20 });
+    expect(() => expectTouchTarget(screen.getByRole('button'))).toThrow();
+  });
+
+  it('caps each axis on its own, and a minimum alone still lets a child grow the control', async () => {
+    await render(
+      <>
+        <Pressable accessibilityRole="button" style={{ height: 20 }}>
+          <View style={{ width: 64, height: 48 }} />
+        </Pressable>
+        <Pressable accessibilityRole="link" style={{ minHeight: 20, minWidth: 20 }}>
+          <View style={{ width: 64, height: 48 }} />
+        </Pressable>
+      </>,
+    );
+    expect(touchTarget(screen.getByRole('button'))).toEqual({ height: 20, width: 64 });
+    expect(touchTarget(screen.getByRole('link'))).toEqual({ height: 48, width: 64 });
+  });
+});
