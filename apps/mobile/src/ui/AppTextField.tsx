@@ -2,10 +2,12 @@
 // HelperText. Paper draws the 1 dp `outline` edge, the 2 dp `primary` edge while focused (and the `error`
 // one on an error) and the floating label, which is always visible; the wrapper sets radius 16
 // (`radius.md`) and a white fill. The helper is read as the field's hint; an error replaces it, with the
-// error icon, is read as the hint instead and is announced when it appears. With a limit, a counter
+// error icon, is read as the hint instead and is announced when it appears (a polite live region on
+// Android; on iOS, which has none, an announcement: 05's 4.1.3 row). With a limit, a counter
 // ("40 / 200") sits under the end edge and the field refuses the characters past it. The OS text size
 // grows every text with no cap (07 §3.3; Paper caps at 1.5: src/ui/OVERRIDES.md).
-import { View } from 'react-native';
+import { useEffect } from 'react';
+import { AccessibilityInfo, Platform, View } from 'react-native';
 import { HelperText, TextInput } from 'react-native-paper';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../theme/theme';
@@ -46,6 +48,11 @@ export function AppTextField({
   const { t } = useTranslation();
   const hint = error ?? helper;
   const counted = { count: value.length, max: maxLength };
+  useEffect(() => {
+    if (error !== undefined && Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibilityWithOptions(error, { queue: true });
+    }
+  }, [error]);
   return (
     <View testID={testID}>
       <TextInput

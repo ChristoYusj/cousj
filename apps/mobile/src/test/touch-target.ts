@@ -35,7 +35,11 @@ function slopOf(node: TestInstance): TargetSize {
 export function touchTarget(control: TestInstance): TargetSize {
   const boxes: TestInstance[] = [control, ...control.queryAll(() => true)];
   // A parent with this one child is the same box: Paper's IconButton sizes the Surface around its ripple.
+  // The climb stops at a node with a size of its own, which need not fill its parent (a 20 dp control
+  // centred in a 48 dp box is 20 dp).
   for (let node = control; node.parent !== null && node.parent.children.length === 1;) {
+    const own = boxOf(node);
+    if (own.height > 0 || own.width > 0) break;
     node = node.parent;
     boxes.push(node);
   }
