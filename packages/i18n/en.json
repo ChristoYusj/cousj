@@ -1,5 +1,7 @@
 {
   "common.count.overflow": "{{max}}+",
+  "common.count.requests_one": "{{count}} request",
+  "common.count.requests_other": "{{count}} requests",
   "common.field.counter": "{{count}} / {{max}}",
   "common.field.counter.a11y": "{{count}} of {{max}} characters",
   "common.seats.decrease.a11y": "One seat fewer",

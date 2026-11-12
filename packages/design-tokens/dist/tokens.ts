@@ -539,6 +539,7 @@ export const tokens = {
     "iconMd": 24,
     "iconLg": 32,
     "iconTile": 48,
+    "iconTileRow": 44,
     "buttonMd": 48,
     "buttonLg": 56,
     "pinWidth": 30,
@@ -560,6 +561,10 @@ export const tokens = {
     "stopNode": 28,
     "stopListNode": 24,
     "badgeHeight": 24,
+    "countBadge": {
+      "android": 16,
+      "ios": 18
+    },
     "avatarSm": 32,
     "avatarMd": 40,
     "avatarLg": 64,

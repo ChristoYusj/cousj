@@ -40,8 +40,12 @@ export function StatusChip({ ink, icon, label, testID = 'status-chip' }: StatusC
       style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['1'] }}
     >
       <AppIcon name={icon} size="sm" color={colour} />
-      {/* 07 asks the secondary size semibold; no role holds that weight yet (the B05b part 4 record). */}
-      <AppText role="secondary" style={{ color: theme.colors[colour], flexShrink: 1 }}>
+      {/* The secondary size, semibold (05 §4.6): sectionTitle's style, read as text, not as a header. */}
+      <AppText
+        role="sectionTitle"
+        accessibilityRole="text"
+        style={{ color: theme.colors[colour], flexShrink: 1 }}
+      >
         {label}
       </AppText>
     </View>

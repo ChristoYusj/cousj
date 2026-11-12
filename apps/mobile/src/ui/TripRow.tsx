@@ -80,7 +80,7 @@ export function TripRow(props: TripRowProps) {
       >
         <IconTile name={riding ? 'seats' : 'pin.driver'} inRow testID={`${testID}-tile`} />
         <View style={{ flex: 1, gap: theme.space['1'] }}>
-          <AppText role="cardTitle" style={{ color: theme.colors.onSurface }}>
+          <AppText role="cardTitle" numberOfLines={2} style={{ color: theme.colors.onSurface }}>
             {place}
           </AppText>
           <AppText role="secondary" style={secondary}>
@@ -110,7 +110,7 @@ export function TripRow(props: TripRowProps) {
           marginTop: theme.space['3'],
           paddingTop: theme.space['3'],
           borderTopWidth: 1,
-          // Drawn #ECECF2; outlineVariant until a token holds it (the B05b part 4 record).
+          // Drawn #ECECF2, which is no token: outlineVariant (07 §5.5's note of Thu 12 Nov 2026).
           borderTopColor: theme.colors.outlineVariant,
           alignItems: 'center',
         }}

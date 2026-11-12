@@ -19,15 +19,14 @@ const SHADOW: ViewStyle['boxShadow'] = tokens.elevation.tile.map((shadow) => ({
 
 export interface IconTileProps {
   name: AppIconName;
-  /** The list rows' tile, 44 dp (07 §3.4 `size.iconTile`, §4; `TripRow`, S0-69). */
+  /** The list rows' tile, 44 dp (`size.iconTileRow`, tokens v1.12; 07 §3.4, §4; `TripRow`, S0-69). */
   inRow?: boolean;
   testID?: string;
 }
 
 export function IconTile({ name, inRow = false, testID }: IconTileProps) {
   const theme = useAppTheme();
-  // 44 dp has no token of its own: 07 §3.4 writes it as the 48 dp tile "44 dp in list rows".
-  const side = inRow ? theme.size.iconTile - theme.space['1'] : theme.size.iconTile;
+  const side = inRow ? theme.size.iconTileRow : theme.size.iconTile;
   const tile: ViewStyle = {
     width: side,
     height: side,

@@ -1,8 +1,9 @@
 // ListRow (05 §4.6): a whole-row press target whose one accessible name is its visible text, the title and
 // then the supporting line (WCAG 2.5.3), so the caller cannot name it otherwise. 56 dp with one line and 72
 // with two (layout.listRowOneLine and layout.listRowTwoLine, 07 §3.4), a leading node the screen reader
-// skips (an icon tile, an avatar), the texts that wrap and are never cut, and a chevron at the end. Press feedback is Paper's
-// ripple (07 §3.8).
+// skips (an icon tile, an avatar), a title that wraps to two lines and then ends in an ellipsis (07 §3.3:
+// names and place labels; the full value stays in the name), and a chevron at the end. Press feedback is
+// Paper's ripple (07 §3.8).
 import { tokens } from '@cousj/design-tokens';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
@@ -64,7 +65,7 @@ export function ListRow({
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['4'] }}>
         {leading === undefined ? null : <View {...hidden}>{leading}</View>}
         <View style={{ flex: 1 }}>
-          <AppText role="body" style={{ color: ink }}>
+          <AppText role="body" numberOfLines={2} style={{ color: ink }}>
             {title}
           </AppText>
           {supporting === undefined ? null : (
