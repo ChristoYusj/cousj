@@ -1,4 +1,4 @@
-# ADR 0008: the UI dependencies, React Native Paper and the icon set (B05b)
+# ADR 0010: the UI dependencies, React Native Paper and the icon set (B05b)
 
 - **Status:** accepted, Wed 11 Nov 2026 (the versions the B05b plan fixed; Claude, under the student's standing goal)
 - **Step:** B05b (theme, primitives and gallery), its first part: the theme, the text roles and the icons

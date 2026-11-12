@@ -109,7 +109,8 @@ steps:
   B08:
     status: in-progress
   B08a:
-    status: in-progress
+    status: done
+    pr: 76
   B08b:
     notes: 'depends on B05b (S0-165)'
   B18:

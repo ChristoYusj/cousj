@@ -2,7 +2,7 @@
 
 Design 07 §11.4: Paper's components take their colours from the theme; every place where a wrapper or the theme
 overrides what Paper would do is listed here, with the Paper source it relies on, so each is checked again when
-Paper is bumped (it is pinned at 5.15.3, ADR 0008) and migrated when Paper 6 lands.
+Paper is bumped (it is pinned at 5.15.3, ADR 0010) and migrated when Paper 6 lands.
 
 | Where                               | What we change                                                                                                                      | Why                                                                                                                               | Paper 5.15.3 source it relies on                          |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |

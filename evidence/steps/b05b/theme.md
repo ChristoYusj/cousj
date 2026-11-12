@@ -31,7 +31,7 @@ The React Native Paper theme from the tokens and the first pieces every screen d
 
 Also recorded here: the student's UD-READY signature (Wed 11 Nov 2026, `docs/decisions-log.md`), so B00 is done.
 
-Left out, each for a named later part: the gallery and spike S-UI-1 with the Inter ExtraBold brand font and `AppText`'s two `font.brand` styles (part 2: the spike finds the family name each platform gives the embedded file, ADR 0008); the 48 dp touch-target test helper (part 3, with the first control); the 44 dp list-row icon tile (with `TripRow`, part 4); the Lucide check (B18). `AboutScreen` is not restyled (no card line asks).
+Left out, each for a named later part: the gallery and spike S-UI-1 with the Inter ExtraBold brand font and `AppText`'s two `font.brand` styles (part 2: the spike finds the family name each platform gives the embedded file, ADR 0010); the 48 dp touch-target test helper (part 3, with the first control); the 44 dp list-row icon tile (with `TripRow`, part 4); the Lucide check (B18). `AboutScreen` is not restyled (no card line asks).
 
 ## Brief and concept rows
 
@@ -148,7 +148,7 @@ Tests:       1 failed, 10 passed, 11 total
 - [x] Pass 2 review, round 2 on the fixed diff: required, this PR is security-critical by path (`.github/dependabot.yml` under `.github/**`, `tools/ci/eslint-config.test.ts` under `tools/ci/**`; design 09 §3.4). A fresh Claude reviewer on `git diff origin/main...HEAD`, with twelve planted mutants: 1 finding fixed test-first, 3 recorded, 4 refuted (below)
 - [x] Pass 2 `/security-review` with the independent cross-check: done in round 2 by the same fresh reviewer (below); no security finding
 - [ ] Pass 3 verify: regression, compatibility, accessibility, security (below)
-- [x] Pass 4 document and evidence: 07 §3.1, §4, §11.1 dated notes and the six Lucide markers; 05 §1.3's Paper and icon-set rows; ADR 0008; `docs/decisions-log.md` (the UD-READY signature, six B05b rows and the student's answers of Wed 11 Nov 2026: S0-164 confirmed, the hallway test moved to December); `docs/steps-status.yaml` (B00 done, B05a done with #71, B05b in progress) and `docs/steps.md` regenerated; `CHANGELOG.md`; `docs/AI-USAGE.md`; this record
+- [x] Pass 4 document and evidence: 07 §3.1, §4, §11.1 dated notes and the six Lucide markers; 05 §1.3's Paper and icon-set rows; ADR 0010; `docs/decisions-log.md` (the UD-READY signature, six B05b rows and the student's answers of Wed 11 Nov 2026: S0-164 confirmed, the hallway test moved to December); `docs/steps-status.yaml` (B00 done, B05a done with #71, B05b in progress) and `docs/steps.md` regenerated; `CHANGELOG.md`; `docs/AI-USAGE.md`; this record
 - Review record (two rounds; never more): below, under "Review record".
 - Found while building, before the red commit (each made a test pass that was failing for a real reason): the reduce-motion hook lost a change heard before the OS's first answer (fixed: a change heard first wins); `AppText`'s `role` clashed with React Native Text's ARIA `role` prop (fixed: that prop is left out of `AppTextProps`).
 
@@ -158,7 +158,7 @@ Tests:       1 failed, 10 passed, 11 total
 
 - [x] A1 Step issue carries the step card (#73, with the five-PR plan)
 - [x] A2 Only files this part needs; no drive-by refactor (the app rules of `packages/config/eslint.js` are hoisted into `APP_IMPORTS` and `APP_SYNTAX`, unchanged, so the rails can repeat them; ESLint replaces a rule's options in a later config). About 1,290 changed lines of code and tests: the B05b plan's estimate for this part was 1,250, over the ~600 guide, in the split the plan already made
-- [x] A3 New dependencies: ADR 0008 with a licence line and a $0 cost row each (`react-native-paper` 5.15.3 exact, `@expo/vector-icons` 15.1.1, Paper's `@callstack/react-theme-provider` 3.0.9, `color` 3.2.1, `deepmerge` 3.3.0)
+- [x] A3 New dependencies: ADR 0010 with a licence line and a $0 cost row each (`react-native-paper` 5.15.3 exact, `@expo/vector-icons` 15.1.1, Paper's `@callstack/react-theme-provider` 3.0.9, `color` 3.2.1, `deepmerge` 3.3.0)
 - [x] A4 Design followed; deviations recorded with the design updated: 07 §11.1 (reduced motion), §3.1 (the lint rule's form), §4 (the Lucide check at B18, `IconTile`), 05 §1.3; `docs/decisions-log.md`
 
 ### B. Tests
@@ -204,14 +204,14 @@ Tests:       1 failed, 10 passed, 11 total
 - [x] New table or column: N/A, none
 - [x] New function: N/A, no database function
 - [x] No direct client write added; no `user_metadata`, e-mail or domain in any authorization decision (no data code)
-- [x] No new permission or tracker; the new dependencies have ADR 0008 (licence, cost, no trackers)
+- [x] No new permission or tracker; the new dependencies have ADR 0010 (licence, cost, no trackers)
 - [x] No secret, real person, phone number, plate or coordinate of a real home in code, fixtures, screenshots or logs (test strings are "Pickup", "Offline", "Outer words")
 - [x] Logs and notifications checked for personal data (nothing logs)
 - [x] Dossier section and the 08 §2 matrix evidence path: N/A, no security control added
 
 ### G. Docs
 
-- [x] G1 Docs per 09 §3.6 (07, 05, ADR 0008 and its index, the decisions log); `docs/steps.md` regenerated with `pnpm docs:gen`
+- [x] G1 Docs per 09 §3.6 (07, 05, ADR 0010 and its index, the decisions log); `docs/steps.md` regenerated with `pnpm docs:gen`
 - [x] G2 `docs/rcm.yaml`: no row names the step; `docs/steps-status.yaml` (B00 done, B05a done with #71, B05b in progress), `docs/steps.md`; CHANGELOG "Unreleased"
 - [x] G3 No visible string added (icon labels are passed by the caller); `pnpm i18n:check` green
 
@@ -259,12 +259,12 @@ On the code as it is: `Tests:       5 passed, 5 total`. The code needed no chang
 3. **Confirmed, recorded, not fixed.** The rail reads one level of conditional: `{ color: a ? (b ? '#FFFFFF' : x) : y }` is CLEAN, as are `const NAVY = '#232C69'` and `<ActivityIndicator color="white" />`. Not fixed: `no-color-literals` reads the same one level and misses the other two as well (round 1's reading of its source), and review catches the rest.
 4. **Confirmed, recorded, not fixed.** `AppText` spreads the caller's props after its own `accessibilityRole` and `dynamicTypeRamp`, and passes `allowFontScaling` through, so a caller could turn OS font scaling off, which 07 §3.3 keeps on for every text. Not fixed: no caller does, the default is tested (`keeps OS font scaling on`), and `maxFontSizeMultiplier` must stay open for the three places §3.3 caps; the first control part (part 3) can take the prop out of `AppTextProps` if the student wants it enforced.
 
-Refuted: (a) a Paper `Portal` (dialogs, menus, snackbars) escapes the inner `ThemeProvider` and gets the scale of 1: no, Paper 5.15.3's `Portal` gives its children the theme of the place it is declared (`src/components/Portal/Portal.tsx`, line 58, `<ThemeProvider theme={theme}>`). (b) The new `@expo/vector-icons` ignore rule clashes with the major-only `@expo/*` rule: no, Dependabot applies every matching ignore rule, and `tools/ci/gate-wiring.test.ts` checks the result. (c) `react-native-paper` has no Dependabot rule: no, `react-native-*` ignores its three update levels (security updates still come). (d) `deepmerge` 3.3.0 falls in GHSA-gcqx-w48m-w2h4: no, the range is 4.2.0 to 4.3.1 (ADR 0008).
+Refuted: (a) a Paper `Portal` (dialogs, menus, snackbars) escapes the inner `ThemeProvider` and gets the scale of 1: no, Paper 5.15.3's `Portal` gives its children the theme of the place it is declared (`src/components/Portal/Portal.tsx`, line 58, `<ThemeProvider theme={theme}>`). (b) The new `@expo/vector-icons` ignore rule clashes with the major-only `@expo/*` rule: no, Dependabot applies every matching ignore rule, and `tools/ci/gate-wiring.test.ts` checks the result. (c) `react-native-paper` has no Dependabot rule: no, `react-native-*` ignores its three update levels (security updates still come). (d) `deepmerge` 3.3.0 falls in GHSA-gcqx-w48m-w2h4: no, the range is 4.2.0 to 4.3.1 (ADR 0010).
 
 ### Security review (round 2)
 
 - Workflows: none changed; `.github/dependabot.yml` gains one ignore rule (version updates only, so security updates still open their PRs). `zizmor --offline .github/dependabot.yml .github/workflows` (1.32.0): "No findings to report. Good job! (9 suppressed)"; `actionlint`: exit 0, no output. No secret, token, permission or Action pin added or changed.
-- Dependencies: `react-native-paper` exact at 5.15.3 and `@expo/vector-icons` at Expo's `^15.1.1` (locked 15.1.1), both with ADR 0008's licence and cost rows; `pnpm-workspace.yaml` is unchanged (`minimumReleaseAge: 10080`, `trustPolicy: no-downgrade`, no new exclusion), so the 7-day age held at install. `node tools/checks/licences.ts`: "licences: OK (816 packages, 499 shipped in the app or the console)".
+- Dependencies: `react-native-paper` exact at 5.15.3 and `@expo/vector-icons` at Expo's `^15.1.1` (locked 15.1.1), both with ADR 0010's licence and cost rows; `pnpm-workspace.yaml` is unchanged (`minimumReleaseAge: 10080`, `trustPolicy: no-downgrade`, no new exclusion), so the 7-day age held at install. `node tools/checks/licences.ts`: "licences: OK (816 packages, 499 shipped in the app or the console)".
 - Secrets: `node tools/checks/gitleaks-branch.ts`: "7 commits scanned", "no leaks found" (run before the record commit). No `.env` read or written.
 - Untrusted input, CSP and browser storage: N/A; this part reads no network, form or deep-link input and adds no web page (the console starts at B18).
 - Tests that can fail: the twelve mutants above, eleven killed before this round and the twelfth by `62cdac7`; `node tools/checks/no-skipped-tests.ts`: "no-skipped-tests: OK (58 test files)".

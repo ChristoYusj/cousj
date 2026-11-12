@@ -88,7 +88,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   motion, Expo Router's navigation theme from it); `AppText` with the 13 text roles, `AppIcon` on the
   semantic icon map `packages/design-tokens/icons.ts`, and `IconTile`; lint rails that keep
   react-native-paper, the icon set and colour literals inside `src/ui` and `src/theme`; a 60 % line floor
-  for them. React Native Paper 5.15.3 (pinned exactly) and `@expo/vector-icons` 15.1.1 (ADR 0008).
+  for them. React Native Paper 5.15.3 (pinned exactly) and `@expo/vector-icons` 15.1.1 (ADR 0010).
 
 ### Changed
 

@@ -31,7 +31,7 @@ when their trigger fires.
 | B06 | iOS simulator build lane | 1 | planned | | | |
 | B07 | Keycloak realm `usj-dev` | 1 | done | #53 | | |
 | B08 | Sign-in on Android | 1 | in-progress | | | split into B08a and B08b (09 §1.3) |
-| B08a | Sign-in plumbing | 1 | in-progress | | | |
+| B08a | Sign-in plumbing | 1 | done | #76 | | |
 | B08b | Sign-in screens | 1 | planned | | | depends on B05b (S0-165) |
 | B09 | Auth hooks, identity links and roles | 1 | planned | | | |
 | B10 | Persona matrix harness | 1 | planned | | | |
