@@ -5,7 +5,7 @@
 -- (08 §5.6). The identities are as GoTrue stores them (auth.identities.identity_data). Fictitious data only.
 -- Rolled back.
 begin;
-select plan(50);
+select plan(52);
 
 -- Independent of the live stack: the idp suite signs the same fictitious personas in on this database, so
 -- their accounts are removed first, inside this rolled-back transaction (B09 review of the local loop).
@@ -207,6 +207,10 @@ select ok(pg_temp.refused(pg_temp.cat(12, 'token_refresh')), 'no.oid created bef
 select pg_temp.auth_user(19, 'keycloak', jsonb_set(jsonb_set(pg_temp.keycloak_data(), '{email}', '"lookalike@usj.edu"'), '{custom_claims,oid}', '"0d000000-0000-4000-8000-000000000043"'));
 select ok(pg_temp.refused(pg_temp.cat(19, 'token_refresh')), 'lookalike created before B09 is refused at its next refresh (C3, B6)');
 select is((select count(*)::int from public.profiles where id = pg_temp.uid(19)) + (select count(*)::int from private.identity_links where user_id = pg_temp.uid(19)), 0, 'lookalike: nothing is provisioned');
+-- B7 the same way (B09 review round 2): an unverified e-mail domain created before B09 is not provisioned.
+select pg_temp.auth_user(20, 'keycloak', jsonb_set(jsonb_set(pg_temp.keycloak_data(), '{custom_claims,xms_edov}', 'false'), '{custom_claims,oid}', '"0d000000-0000-4000-8000-000000000201"'));
+select ok(pg_temp.refused(pg_temp.cat(20, 'token_refresh')), 'xms_edov false created before B09 is refused at its next refresh (C3, B7)');
+select is((select count(*)::int from public.profiles where id = pg_temp.uid(20)) + (select count(*)::int from private.identity_links where user_id = pg_temp.uid(20)), 0, 'xms_edov false: nothing is provisioned');
 select pg_temp.auth_user(13, 'keycloak', jsonb_set(pg_temp.keycloak_data() - 'email', '{custom_claims,oid}', '"0d000000-0000-4000-8000-000000000131"'));
 select ok(pg_temp.refused(pg_temp.cat(13)), 'an identity without an e-mail cannot be provisioned and gets no token');
 -- C1: a provider outside the list, two identities.
