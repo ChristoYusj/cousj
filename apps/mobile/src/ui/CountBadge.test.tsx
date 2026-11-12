@@ -2,6 +2,7 @@
 // (error with onError numbers, 16 dp on Android and 18 pt on iOS) or the navy tint of a card.
 import { tokens } from '@cousj/design-tokens';
 import { isHiddenFromAccessibility, screen } from '@testing-library/react-native';
+import * as ReactNative from 'react-native';
 import { Platform, StyleSheet, type StyleProp, type TextStyle } from 'react-native';
 import { renderWithI18n } from '../test/render';
 import { CountBadge } from './CountBadge';
@@ -116,5 +117,54 @@ describe('CountBadge (07 §5.7)', () => {
   it('on a card shows nothing at 0', async () => {
     await renderWithI18n(<CountBadge count={0} variant="card" testID="badge" />);
     expect(screen.queryByTestId('badge', { includeHiddenElements: true })).toBeNull();
+  });
+
+  describe('at 200 % text (07 §3.3: scaling on; §5.7: min-height that grows with the text)', () => {
+    const atScale = (fontScale: number) => {
+      const window = { width: 320, height: 640, scale: 2, fontScale };
+      jest.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue(window);
+    };
+    const flat = (text: string) =>
+      StyleSheet.flatten(screen.getByText(text).props.style as StyleProp<TextStyle>);
+
+    it.each(['ios', 'android'] as const)(
+      'red on %s: no fixed height, a min-height of size.countBadge, the chip role line height',
+      async (os) => {
+        jest.replaceProperty(Platform, 'OS', os);
+        atScale(2);
+        await renderWithI18n(<CountBadge count={3} accessibilityLabel={NAME} />);
+        const style = flat('3');
+        expect(style.height).toBeUndefined();
+        expect(style.minHeight).toBe(tokens.size.countBadge[os]);
+        expect(style.lineHeight).toBe(tokens.font.role.chip[os].lineHeight);
+        expect(screen.getByText('3').props.numberOfLines).not.toBe(1);
+      },
+    );
+
+    it.each(['ios', 'android'] as const)(
+      'on a card on %s: no fixed height, a min-height of size.badgeHeight, the chip role line height',
+      async (os) => {
+        jest.replaceProperty(Platform, 'OS', os);
+        atScale(2);
+        await renderWithI18n(<CountBadge count={3} variant="card" />);
+        const style = flat('3 requests');
+        expect(style.height).toBeUndefined();
+        expect(style.minHeight).toBe(tokens.size.badgeHeight);
+        expect(style.lineHeight).toBe(tokens.font.role.chip[os].lineHeight);
+        expect(screen.getByText('3 requests').props.numberOfLines).not.toBe(1);
+      },
+    );
+
+    it('on iOS both variants grow with Dynamic Type: the chip role’s ramp', async () => {
+      await renderWithI18n(
+        <>
+          <CountBadge count={3} accessibilityLabel={NAME} />
+          <CountBadge count={4} variant="card" />
+        </>,
+      );
+      const ramp = tokens.font.role.chip.ios.dynamicTypeRamp;
+      expect(screen.getByText('3').props.dynamicTypeRamp).toBe(ramp);
+      expect(screen.getByText('4 requests').props.dynamicTypeRamp).toBe(ramp);
+    });
   });
 });

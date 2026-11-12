@@ -58,6 +58,13 @@ describe('TripRow (07 §5.5)', () => {
     expect(screen.getByText('Confirmed')).toBeOnTheScreen();
   });
 
+  it('the time line uses tabular figures (07 §3.3: numbers that align)', async () => {
+    await renderWithI18n(riding('Karim Haddad', true));
+    expect(screen.getByText('Pickup 07:39 – 07:43')).toHaveStyle({
+      fontVariant: ['tabular-nums'],
+    });
+  });
+
   it('riding, not Verified: no check, no "Verified" and no "New" anywhere', async () => {
     await renderWithI18n(riding('Jad Tannous', false));
     expect(
