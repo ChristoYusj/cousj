@@ -633,3 +633,63 @@ describe('the UI rails (07 §3.1, §5, §11.4; B05b)', () => {
     expect(await findings(code, FEATURE)).toEqual([]);
   });
 });
+
+// The security cross-check of Thu 12 Nov 2026 (B01b): the console's tsconfig sets allowJs and Vite bundles
+// every script extension, so a .js, .jsx, .mjs, .cjs, .mts or .cts file under apps/console/src must get the
+// R-2, R-5 and R-6 rules too, not only a .ts or .tsx one. The virtual fixtures are not type-checked.
+describe('the console rules on every script extension (cross-check, B01b)', () => {
+  const EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'mts', 'cts'];
+  const FIXTURES = EXTENSIONS.map((extension) => `apps/console/src/fixture.${extension}`);
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files: FIXTURES, ...tseslint.configs.disableTypeChecked },
+  });
+  const RULES = new Set([
+    'no-restricted-syntax',
+    'no-restricted-globals',
+    'no-restricted-properties',
+  ]);
+
+  async function findings(code: string, filePath: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each(FIXTURES)('%s gets the R-2, R-5 and R-6 rules', async (filePath) => {
+    const found = await findings(
+      [
+        "void supabase.from('reports').insert({ id: 1 });",
+        "globalThis.localStorage.setItem('sb-token', x);",
+        "document.cookie = 'k=v';",
+        'globalThis.document.body.innerHTML = x;',
+      ].join('\n'),
+      filePath,
+    );
+    expect(found).toEqual([
+      expect.stringMatching(/R-2/),
+      expect.stringMatching(/R-5/),
+      expect.stringMatching(/R-5/),
+      expect.stringMatching(/R-6/),
+    ]);
+  });
+
+  it.each(EXTENSIONS.map((extension) => `apps/console/src/real.${extension}`))(
+    '%s gets the type-checked, React hooks and console rules',
+    async (path) => {
+      const config = (await new ESLint({ cwd: repoRoot }).calculateConfigForFile(path)) as
+        { rules?: Record<string, unknown> } | undefined;
+      expect(Object.keys(config?.rules ?? {})).toEqual(
+        expect.arrayContaining([
+          '@typescript-eslint/no-floating-promises',
+          'react-hooks/rules-of-hooks',
+          'no-restricted-syntax',
+          'no-restricted-properties',
+        ]),
+      );
+    },
+  );
+});

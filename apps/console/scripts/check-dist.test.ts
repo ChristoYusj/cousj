@@ -65,3 +65,54 @@ describe('checkDist (design 06 §7.2)', () => {
     ]);
   });
 });
+
+// The security cross-check of Thu 12 Nov 2026 (B01b): R-1 asks for every JWT-shaped string, but the literal
+// eyJhbGci is only a header that starts with "alg". A header with another first key or with whitespace
+// before it, and the service_role hidden by base64 in the payload, went through. Fictitious tokens only.
+describe('checkDist, JWT-shaped strings (06 R-1; cross-check, B01b)', () => {
+  const b64url = (text: string): string =>
+    btoa(text).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+  const jwt = (header: string, signature = 'c2lnbmF0dXJlLXRlc3Q'): string =>
+    `${b64url(header)}.${b64url('{"role":"service_role","iss":"cousj.test"}')}.${signature}`;
+  const withChunk = (text: string): { path: string; text: string }[] => [
+    ...page(GOOD),
+    { path: 'assets/chunk-b2.js', text },
+  ];
+
+  it.each([
+    ['typ first', '{"typ":"JWT","alg":"HS256"}'],
+    ['kid first', '{"kid":"test-key-1","alg":"RS256"}'],
+    ['a space before the key', '{ "alg":"HS256","typ":"JWT"}'],
+    ['a new line before the key', '{\n  "alg": "HS256"\n}'],
+    ['a tab before the key', '{\t"alg":"HS256"}'],
+  ])('refuses a JWT whose header has %s', (_kind, header) => {
+    expect(checkDist(withChunk(`const k = "${jwt(header)}";`))).toEqual([
+      'assets/chunk-b2.js: contains a JWT-shaped string (06 R-1)',
+    ]);
+  });
+
+  it('refuses an unsigned JWT (alg none, empty signature) in a binary-looking file', () => {
+    const token = jwt('{"typ":"JWT","alg":"none"}', '');
+    expect(checkDist(withChunk(`\u0000\u00ffAuthorization: Bearer ${token}\u0000`))).toEqual([
+      'assets/chunk-b2.js: contains a JWT-shaped string (06 R-1)',
+    ]);
+  });
+
+  it('names the file, not the token, in the problem', () => {
+    const token = jwt('{"typ":"JWT","alg":"HS256"}');
+    const problems = checkDist(withChunk(`x="${token}"`));
+    expect(problems.join('\n')).not.toContain(token.split('.')[0] ?? token);
+  });
+
+  it('accepts normal bundle text that only looks like dotted base64', () => {
+    const text = [
+      'eyeball.prototype.call(a);',
+      'const ewok = { render: a }; ewok.render.bind(b);',
+      'eyJ0b2tlbg.notJson.x;',
+      `import("./assets/eyJx-${b64url('not json at all')}.chunk.js");`,
+      'const v = "1.2.3"; e.y.z(); a.eyJ.b;',
+      `const img = "data:image/png;base64,${btoa('\u0089PNG\r\n')}";`,
+    ].join('\n');
+    expect(checkDist(withChunk(text))).toEqual([]);
+  });
+});
