@@ -720,3 +720,71 @@ describe('the B18 console build (design 06 §7.2, §7.3; 09 §5.2)', () => {
     expect(scripts['typecheck']).toContain('tsc -p apps/console/tsconfig.json --noEmit');
   });
 });
+
+describe('the B10 persona matrix harness in CI (design 09 §4.3, §5.2; 08 §7.5, §7.6)', () => {
+  const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as {
+    jobs: Record<
+      string,
+      { steps: { run?: string }[]; needs?: string[]; 'timeout-minutes'?: number }
+    >;
+  };
+  const runs = (job: string): string[] =>
+    workflow.jobs[job]?.steps.map((step) => step.run ?? '') ?? [];
+  const scripts = (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> })
+    .scripts;
+  const order = (job: string, commands: string[]): number[] =>
+    commands.map((command) => runs(job).findIndex((run) => run.includes(command)));
+
+  it('db: the staging-style check after the reset, then the stale check, pgTAP and coverage, in order', () => {
+    const at = order('db', [
+      'pnpm db:reset',
+      'node security/config-check.ts --db',
+      'pnpm rls:gen --check',
+      'pnpm db:test',
+      'node security/config-check.ts --db',
+      'node security/matrix-coverage.ts',
+    ]);
+    expect(at.every((index) => index >= 0)).toBe(true);
+    expect(at.slice(0, 4)).toEqual([...at.slice(0, 4)].sort((a, b) => a - b));
+    expect(at[5]).toBeGreaterThan(at[3] ?? Infinity);
+    // config-check runs twice: before any test (a staging-style database) and after the run.
+    expect(
+      runs('db').filter((run) => run.includes('node security/config-check.ts --db')),
+    ).toHaveLength(2);
+  });
+
+  it('canary: the stack, the migrations, then the canary script; ci-ok needs it', () => {
+    const at = order('canary', [
+      'pnpm exec supabase start -x vector,logflare,studio',
+      'pnpm db:reset',
+      'node tools/security/canary.ts',
+    ]);
+    expect(at.every((index) => index >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(workflow.jobs['ci-ok']?.needs).toContain('canary');
+    expect(workflow.jobs['canary']?.['timeout-minutes']).toBeLessThanOrEqual(25);
+  });
+
+  it('static: the RPC coverage check and the static config check, with no database', () => {
+    expect(runs('static').some((run) => run.includes('node tools/checks/rpc-coverage.ts'))).toBe(
+      true,
+    );
+    expect(runs('static').some((run) => run === 'node security/config-check.ts')).toBe(true);
+  });
+
+  it('has pnpm rls:gen, and pnpm verify runs the same checks as the db job', () => {
+    expect(scripts['rls:gen']).toBe('node security/rls-gen.ts');
+    const steps = scripts['verify']?.split(' && ') ?? [];
+    for (const command of [
+      'node tools/checks/rpc-coverage.ts',
+      'node security/config-check.ts --db',
+      'pnpm rls:gen --check',
+      'node security/matrix-coverage.ts',
+    ]) {
+      expect(steps, command).toContain(command);
+    }
+    expect(steps.indexOf('node security/matrix-coverage.ts')).toBeGreaterThan(
+      steps.indexOf('pnpm db:test'),
+    );
+  });
+});

@@ -1,0 +1,102 @@
+// B10: the coverage check (design 08 §7.5, 09 §4.3). It fails when a table, a column restriction or a
+// public/svc function exists in the database but not in the matrix files, or the reverse; and when a private
+// helper the RPC matrix names does not exist. The Realtime topic prefixes join with B12.
+import { describe, expect, it } from 'vitest';
+import type { RlsMatrix, RpcMatrix } from './matrix.ts';
+import { CATALOG_SQL, coverageFindings, type Catalog } from './matrix-coverage.ts';
+
+const rls: RlsMatrix = {
+  version: 1,
+  defaults: { deny_writes: true, anon: 'denied', svc: 'denied' },
+  tables: {
+    'public.profiles': {
+      rls: 'required',
+      rows: { own_row: 'id = :uid' },
+      select: { own_row: ['members'] },
+      columns: { badge: { select: [] } },
+    },
+    'private.canary': {
+      rls: 'required',
+      fixture_only: true,
+      rows: { any_row: 'true' },
+      select: { any_row: [] },
+    },
+  },
+};
+const rpc: RpcMatrix = {
+  version: 1,
+  rpcs: { get_public_config: { call: 'public.get_public_config()', allow: ['anon', 'members'] } },
+  private: { owner_only: ['private.has_role(uuid, staff_role)'] },
+};
+const catalog: Catalog = {
+  tables: ['public.profiles'],
+  restrictedColumns: ['public.profiles.badge'],
+  functions: ['public.get_public_config'],
+  privateFunctions: ['private.has_role(uuid,staff_role)', 'private.is_clean_text(text,integer)'],
+};
+
+describe('coverageFindings', () => {
+  it('passes when the database and the matrices agree', () => {
+    expect(coverageFindings(catalog, rls, rpc)).toEqual([]);
+  });
+
+  it('fails on a planted uncovered table', () => {
+    const planted = { ...catalog, tables: [...catalog.tables, 'public.planted'] };
+    expect(coverageFindings(planted, rls, rpc)).toEqual([
+      'table public.planted is in the database but not in security/rls-matrix.yaml',
+    ]);
+  });
+
+  it('fails on a matrix table the database does not have, except a fixture-only one', () => {
+    const gone = { ...catalog, tables: [], restrictedColumns: [] };
+    expect(coverageFindings(gone, rls, rpc)).toEqual([
+      'table public.profiles is in security/rls-matrix.yaml but not in the database',
+      'column public.profiles.badge is restricted in security/rls-matrix.yaml but not in the database',
+    ]);
+  });
+
+  it('fails on a column restriction the matrix does not list, and on a listed one that is granted', () => {
+    const more = {
+      ...catalog,
+      restrictedColumns: ['public.profiles.badge', 'public.profiles.created_at'],
+    };
+    expect(coverageFindings(more, rls, rpc)).toEqual([
+      'column public.profiles.created_at is restricted in the database but not in security/rls-matrix.yaml',
+    ]);
+    const granted = { ...catalog, restrictedColumns: [] };
+    expect(coverageFindings(granted, rls, rpc)).toEqual([
+      'column public.profiles.badge is restricted in security/rls-matrix.yaml but not in the database',
+    ]);
+  });
+
+  it('fails on a public or svc function the RPC matrix does not list, and the reverse', () => {
+    const more = { ...catalog, functions: [...catalog.functions, 'svc.outbox_claim'] };
+    expect(coverageFindings(more, rls, rpc)).toEqual([
+      'function svc.outbox_claim is in the database but not in security/rpc-matrix.yaml',
+    ]);
+    const none = { ...catalog, functions: [] };
+    expect(coverageFindings(none, rls, rpc)).toEqual([
+      'function public.get_public_config is in security/rpc-matrix.yaml but not in the database',
+    ]);
+  });
+
+  it('fails on a private helper the RPC matrix names that does not exist (spacing and public. ignored)', () => {
+    const none = { ...catalog, privateFunctions: [] };
+    expect(coverageFindings(none, rls, rpc)).toEqual([
+      'function private.has_role(uuid, staff_role) is in security/rpc-matrix.yaml but not in the database',
+    ]);
+    const qualified = {
+      ...catalog,
+      privateFunctions: ['private.has_role(uuid, public.staff_role)'],
+    };
+    expect(coverageFindings(qualified, rls, rpc)).toEqual([]);
+  });
+});
+
+describe('CATALOG_SQL', () => {
+  it('reads our schemas, leaves extension objects out and prints one JSON object', () => {
+    expect(CATALOG_SQL).toContain("('public', 'private', 'svc', 'wallet')");
+    expect(CATALOG_SQL).toContain("deptype = 'e'");
+    expect(CATALOG_SQL.trim().startsWith('select pg_catalog.json_build_object(')).toBe(true);
+  });
+});
