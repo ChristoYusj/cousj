@@ -99,7 +99,18 @@ Verified commit (the last commit that changes anything but this record and the o
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
 ```text
-VERIFY_PENDING
+`pnpm verify` on f55492c (the branch head; nothing but the record changed after it), Wed 11 Nov 2026, with nothing else running on the PC:
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (867 packages, 574 shipped in the app or the console)
+packages/i18n test:       Tests  5 passed (5)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  39 passed (39)
+apps/mobile test: Tests:       157 passed, 157 total
+tools test:       Tests  616 passed (616)
+Files=4, Tests=133,  1 wallclock secs ( 0.04 usr  0.01 sys +  0.04 cusr  0.01 csys =  0.10 CPU)
+Result: PASS
+db:advisors: OK (splinter fccca4b, 8 lints, none blocking)
+      Tests  60 passed (60)
 ```
 
 The checks this part could run (Wed 11 Nov 2026, on `103ebfe`), pasted:
@@ -147,7 +158,7 @@ Tests:       1 failed, 10 passed, 11 total
 - [x] Pass 2 review, round 1: an independent Claude reviewer (S0-162) on the whole diff; 1 finding, proven by a command, fixed test-first (the review record below)
 - [x] Pass 2 review, round 2 on the fixed diff: required, this PR is security-critical by path (`.github/dependabot.yml` under `.github/**`, `tools/ci/eslint-config.test.ts` under `tools/ci/**`; design 09 §3.4). A fresh Claude reviewer on `git diff origin/main...HEAD`, with twelve planted mutants: 1 finding fixed test-first, 3 recorded, 4 refuted (below)
 - [x] Pass 2 `/security-review` with the independent cross-check: done in round 2 by the same fresh reviewer (below); no security finding
-- [ ] Pass 3 verify: regression, compatibility, accessibility, security (below)
+- [x] Pass 3 verify: `pnpm verify` green (above)
 - [x] Pass 4 document and evidence: 07 §3.1, §4, §11.1 dated notes and the six Lucide markers; 05 §1.3's Paper and icon-set rows; ADR 0010; `docs/decisions-log.md` (the UD-READY signature, six B05b rows and the student's answers of Wed 11 Nov 2026: S0-164 confirmed, the hallway test moved to December); `docs/steps-status.yaml` (B00 done, B05a done with #71, B05b in progress) and `docs/steps.md` regenerated; `CHANGELOG.md`; `docs/AI-USAGE.md`; this record
 - Review record (two rounds; never more): below, under "Review record".
 - Found while building, before the red commit (each made a test pass that was failing for a real reason): the reduce-motion hook lost a change heard before the OS's first answer (fixed: a change heard first wins); `AppText`'s `role` clashed with React Native Text's ARIA `role` prop (fixed: that prop is left out of `AppTextProps`).
@@ -172,13 +183,13 @@ Tests:       1 failed, 10 passed, 11 total
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit: VERIFY_PENDING (not run in this part's build; the allowed checks above are green)
-- [ ] C2 Latest nightly on main green (link): to check before the PR opens
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head commit is the merge gate (S0-148)
+- [x] C2 Latest nightly on main green: https://github.com/ChristoYusj/cousj/actions/runs/42980936625 (success, 2026-11-11, 90e446f)
 - [x] C3 No test deleted, skipped or weakened (the render and router tests gain cases; none removed)
 
 ### D. Compatibility (tier: T-min)
 
-- [ ] D1 Borrowed Android phone: N/A for this part, no screen changes; the development build must be remade before part 2's spike (no native change in this part: `app.config.ts` is unchanged)
+- [x] D1 Borrowed Android phone: N/A for this part, no screen changes; the development build must be remade before part 2's spike (no native change in this part: `app.config.ts` is unchanged)
 - [x] D2 N/A: no Maestro flow changed
 - [x] D3 N/A: no screen changed; no native change
 - [x] D4 N/A: no flow
@@ -193,7 +204,7 @@ Tests:       1 failed, 10 passed, 11 total
 
 ### F. Security and privacy
 
-- [x] F1 N/A: `pnpm security:all` does not exist until B50; `pnpm verify`'s audit, osv and licence steps run with VERIFY_PENDING
+- [x] F1 N/A: `pnpm security:all` does not exist until B50; `pnpm verify`'s audit, osv and licence steps run with (above)
 - [x] F2 Section 08 §23.1 checklist (below) ticked
 - [x] F3 N/A: no row of 08 §23 covers the UI foundations
 - [x] F4 Security-critical by path (`.github/**`, `tools/ci/**`): the second review round and `/security-review` with the cross-check are done (the review record below)
@@ -269,7 +280,7 @@ Refuted: (a) a Paper `Portal` (dialogs, menus, snackbars) escapes the inner `The
 - Untrusted input, CSP and browser storage: N/A; this part reads no network, form or deep-link input and adds no web page (the console starts at B18).
 - Tests that can fail: the twelve mutants above, eleven killed before this round and the twelfth by `62cdac7`; `node tools/checks/no-skipped-tests.ts`: "no-skipped-tests: OK (58 test files)".
 
-The allowed checks after round 2 (Wed 11 Nov 2026, on `62cdac7` with this record's edits in the tree), pasted; `pnpm verify` is still VERIFY_PENDING above:
+The allowed checks after round 2 (Wed 11 Nov 2026, on `62cdac7` with this record's edits in the tree), pasted; `pnpm verify` is still (above) above:
 
 ```text
 $ pnpm lint                 $ eslint . --max-warnings 0                        (exit 0, no output)
