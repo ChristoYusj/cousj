@@ -92,9 +92,13 @@ private:
     - private.audit_log_chain()
     - private.audit(uuid, text, text, text, jsonb, text)
     - private.verify_audit_chain()
+    # B11a, 02 §5.1, §5.3 (drafted by Claude from 02 §5.1's internal-helper family): the block helpers.
+    - private.block_set(uuid)
+    - private.is_blocked_between(uuid, uuid)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
+    - private.rls_block_set() # B11a, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family)
   # The auth hooks (08 §5.5): GoTrue's role only.
   supabase_auth_admin:
     - private.hook_before_user_created(jsonb)
