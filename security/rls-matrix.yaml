@@ -138,10 +138,12 @@ tables:
     rls: required
     rows:
       published: 'published_at is not null and published_at <= now()'
-      draft_or_scheduled: 'published_at is null or published_at > now()'
+      draft: 'published_at is null'
+      scheduled: 'published_at > now()' # its own selector, so the F3 guard proves a scheduled row exists (B11a review)
     select:
       published: [members] # every signed-in persona, not-yet-onboarded ones included (they must read to accept)
-      draft_or_scheduled: [] # drafts reach staff through admin_* RPCs only (DM-9)
+      draft: [] # drafts reach staff through admin_* RPCs only (DM-9)
+      scheduled: [] # nor a text before its publication time (02 §6.1.8)
   public.blocks: # 02 §6.7.1: the blocker only (drafted by Claude from 02 §12.2 row "blocks (DRV → BLK)")
     rls: required
     rows:
