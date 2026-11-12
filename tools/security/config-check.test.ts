@@ -2,6 +2,9 @@
 // (schema `tests`) and pgTAP itself live only inside a test transaction, so a database built from the
 // migrations and the seed (a staging-style database) has neither. The check reads that SQL statically and,
 // with --db, reads the database itself.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { databaseFindings, deployedSqlFiles, staticFindings } from './config-check.ts';
 
@@ -55,5 +58,24 @@ describe('databaseFindings: a database after the migrations (and after a test ru
       'schema tests exists in the database (test helpers must never persist)',
       'extension pgtap is installed in the database (a test extension)',
     ]);
+  });
+});
+
+describe('deployedSqlFiles', () => {
+  it('reads the migrations in order, then supabase/seed.sql when it exists', () => {
+    const root = mkdtempSync(join(tmpdir(), 'b10-conf-'));
+    mkdirSync(join(root, 'supabase/migrations'), { recursive: true });
+    writeFileSync(join(root, 'supabase/migrations/2_b.sql'), 'select 2;');
+    writeFileSync(join(root, 'supabase/migrations/1_a.sql'), 'select 1;');
+    writeFileSync(join(root, 'supabase/migrations/README.md'), 'not sql');
+    expect(deployedSqlFiles(root).map((file) => file.path)).toEqual([
+      'supabase/migrations/1_a.sql',
+      'supabase/migrations/2_b.sql',
+    ]);
+    writeFileSync(join(root, 'supabase/seed.sql'), 'create schema tests;');
+    expect(staticFindings(deployedSqlFiles(root))).toEqual([
+      'supabase/seed.sql: creates schema tests (test helpers are installed only inside a test transaction)',
+    ]);
+    rmSync(root, { recursive: true, force: true });
   });
 });

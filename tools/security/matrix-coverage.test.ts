@@ -100,3 +100,21 @@ describe('CATALOG_SQL', () => {
     expect(CATALOG_SQL.trim().startsWith('select pg_catalog.json_build_object(')).toBe(true);
   });
 });
+
+describe('coverageFindings: qualified RPC names and a matrix with no private helpers', () => {
+  it('reads an svc RPC by its qualified name and needs no private section', () => {
+    const svc: RpcMatrix = {
+      version: 1,
+      rpcs: {
+        get_public_config: { call: 'public.get_public_config()', allow: ['anon'] },
+        'svc.outbox_claim': { call: 'svc.outbox_claim(1)', allow: ['svc'] },
+      },
+    };
+    const both = { ...catalog, functions: ['public.get_public_config', 'svc.outbox_claim'] };
+    expect(coverageFindings(both, rls, svc)).toEqual([]);
+    const partial: RpcMatrix = { ...svc, private: { authenticated: ['private.missing(uuid)'] } };
+    expect(coverageFindings(both, rls, partial)).toEqual([
+      'function private.missing(uuid) is in security/rpc-matrix.yaml but not in the database',
+    ]);
+  });
+});

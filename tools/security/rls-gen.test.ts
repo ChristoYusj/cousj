@@ -1,11 +1,15 @@
 // B10: the matrix generator (design 08 §7.2–§7.4, 02 §12, 09 §4.3). security/rls-matrix.yaml and
 // rpc-matrix.yaml become pgTAP files under supabase/tests/rls/ and supabase/tests/rpc/; `--check` fails when
 // the committed files are stale. Fictitious personas only (packages/test-fixtures/personas.json).
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   loadMatrixPersonas,
   loadRls,
   loadRpc,
+  parsePersonasSql,
   personaOrder,
   validateRls,
   validateRpc,
@@ -176,7 +180,7 @@ describe('generate: an RPC file (08 §7.4; rpc-matrix.yaml)', () => {
   });
 
   it('lets the allowed persona call it', () => {
-    expect(lines(path, "tests.call_as('ADM', ")).toEqual([
+    expect(lines(path, "'ok', 'ADM may call")).toEqual([
       `select is(tests.call_as('ADM', ${call}), 'ok', 'ADM may call admin_grant_role');`,
     ]);
   });
@@ -186,7 +190,7 @@ describe('generate: an RPC file (08 §7.4; rpc-matrix.yaml)', () => {
       `select matches(tests.call_as('MOD', ${call}), '^PT[0-9]{3}:forbidden$', 'MOD is refused admin_grant_role with forbidden');`,
     ]);
     expect(lines(path, "tests.call_as('anon', ")[0]).toContain("'^42501:'");
-    expect(lines(path, "tests.call_as('ADM', $$")).toHaveLength(1);
+    expect(lines(path, "tests.call_as('ADM', $$")).toHaveLength(2); // the allowed call and the stale one
     expect(lines(path, ', true), ')).toEqual([
       `select matches(tests.call_as('ADM', ${call}, true), '^PT[0-9]{3}:reauth_required$', 'ADM_stale_sso is refused admin_grant_role with reauth_required');`,
     ]);
@@ -290,5 +294,77 @@ describe('staleFindings (pnpm rls:gen --check)', () => {
   it('finds the committed files up to date with the committed matrices', () => {
     const committed = generate(loadRls(), loadRpc(), personas);
     expect(staleFindings(committed, readGenerated())).toEqual([]);
+  });
+});
+
+describe('generate: the optional parts of a row', () => {
+  it('leaves out what a row or the defaults do not ask for, and lets a granted column be read', () => {
+    const lean: RlsMatrix = {
+      version: 1,
+      defaults: { deny_writes: false },
+      tables: {
+        'public.faculties': {
+          rows: { every_row: 'true' },
+          select: { every_row: ['members'] },
+          columns: { name: { select: ['members'] } },
+        },
+      },
+    };
+    const out = generate(lean, { version: 1, rpcs: {} }, personas);
+    const text = out.get('supabase/tests/rls/public.faculties.test.sql') ?? '';
+    expect(text).not.toContain('relrowsecurity');
+    expect(text).not.toContain("tests.check_select('anon'");
+    expect(text).not.toContain('tests.write_sql(');
+    expect(text).toContain(
+      "select is(tests.call_as('U-DRV', $$select name from public.faculties where false$$), 'ok', 'U-DRV may select public.faculties.name');",
+    );
+    expect(text).toContain(
+      "select matches(tests.call_as('anon', $$select name from public.faculties where false$$), '^42501:', 'anon may not select public.faculties.name');",
+    );
+    expect(out.get('supabase/tests/rpc/private-helpers.test.sql')).toContain('select plan(0);');
+  });
+});
+
+describe('readGenerated', () => {
+  it('reads only the files that carry the header, and none from a missing folder', () => {
+    const root = mkdtempSync(join(tmpdir(), 'b10-gen-'));
+    mkdirSync(join(root, 'supabase/tests/rls'), { recursive: true });
+    writeFileSync(join(root, 'supabase/tests/rls/a.test.sql'), `${GENERATED_HEADER}select 1;\r\n`);
+    writeFileSync(join(root, 'supabase/tests/rls/hand.test.sql'), 'select 1;\n');
+    expect([...readGenerated(root)]).toEqual([
+      ['supabase/tests/rls/a.test.sql', `${GENERATED_HEADER}select 1;\n`],
+    ]);
+    rmSync(root, { recursive: true, force: true });
+  });
+});
+
+describe('validateRls and validateRpc: the shape of a row', () => {
+  it('refuse a select that is not a list, an unknown column persona and an unknown allowed persona', () => {
+    const bad = structuredClone(rls);
+    const profiles = bad.tables['public.profiles'];
+    if (profiles?.select === undefined) throw new Error('fixture');
+    (profiles.select as Record<string, unknown>)['own_row'] = 'members';
+    profiles.columns = { badge: { select: ['members', 'U-XYZ'] } };
+    bad.tables['public.bare'] = {};
+    expect(validateRls(bad, CODES)).toEqual([
+      'rls-matrix.yaml public.profiles select.own_row: must be a list of personas',
+      'rls-matrix.yaml public.profiles columns.badge: unknown persona U-XYZ',
+    ]);
+    const badRpc = structuredClone(rpc);
+    const grant = badRpc.rpcs['admin_grant_role'];
+    if (grant === undefined) throw new Error('fixture');
+    grant.allow = ['members', 'svc', 'U-XYZ'];
+    delete grant.deny;
+    expect(validateRpc(badRpc, CODES)).toEqual([
+      'rpc-matrix.yaml admin_grant_role allow: unknown persona U-XYZ',
+    ]);
+  });
+});
+
+describe('parsePersonasSql', () => {
+  it('refuses a persona line without its 12 values', () => {
+    expect(() => parsePersonasSql("  ('U-DRV', 'karim.haddad'),")).toThrow(
+      "personas.sql: 12 values expected in: ('U-DRV', 'karim.haddad'),",
+    );
   });
 });

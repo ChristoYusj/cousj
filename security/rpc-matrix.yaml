@@ -1,13 +1,23 @@
 # The RPC matrix (design 08 §7.2, §7.4, AZ-11; 03 §1.1 T-SEC-1..4): every function in public and svc, and
-# who may execute the private helpers, with the allowed personas or the exact error code. B10 generates
-# the pgTAP from it and adds the coverage check; until then each step's hand-written pgTAP proves its rows
-# (B09: supabase/tests/database/04-identity-roles.test.sql and supabase/tests/hooks/). Personas: 08 §7.1.
-# Every cell follows the design's defaults (03 §4.9, 06 §5.3, 08 §5.5, §5.9): the student's decision of
-# Wed 11 Nov 2026 ("we already decided on them"; docs/decisions-log.md, B09).
+# who may execute the private helpers, with the allowed personas or the exact error code. security/rls-gen.ts
+# (pnpm rls:gen, B10) writes supabase/tests/rpc/<name>.test.sql from it: each persona makes the `call` (`:<persona>`
+# is that persona's account id) in its own rolled-back subtransaction; an allowed persona succeeds, a denied one
+# gets its code, and any persona not listed is refused. `<persona>_stale_sso` is that persona with an SSO older
+# than the step-up window (08 §5.9). The `rules` rows need their own set-up and stay proven by the hand-written
+# supabase/tests/database/04-identity-roles.test.sql. security/matrix-coverage.ts fails when a public or svc
+# function is missing here, or the reverse. Personas: 08 §7.1. Every cell follows the design's defaults
+# (03 §4.9, 06 §5.3, 08 §5.5, §5.9): the student's decision of Wed 11 Nov 2026 ("we already decided on them";
+# docs/decisions-log.md, B09).
 version: 1
 rpcs:
-  get_public_config: { allow: [anon, members] } # B03b, 02 DM-2
+  get_public_config: # B03b, 02 DM-2
+    call: 'public.get_public_config()'
+    # svc: service_role keeps the platform's EXECUTE on public functions (B03a's default revoke and each RPC's
+    # revoke name public, anon and authenticated only), found by the B10 harness; open question in the B10
+    # record: revoke it (a migration), or keep it.
+    allow: [anon, members, svc]
   admin_grant_role: # B09; PT-BFLA-01
+    call: "public.admin_grant_role(:U-UNR, 'moderator', 'matrix check of the grant')"
     allow: [ADM] # an active admin with an SSO in this session under 10 minutes old (08 §5.9)
     deny:
       anon: '42501'
@@ -24,6 +34,7 @@ rpcs:
       role_already_held: already_has_role
     audit: role.grant
   admin_revoke_role: # B09
+    call: "public.admin_revoke_role(:MOD, 'moderator', 'matrix check of the revoke')"
     allow: [ADM]
     deny:
       anon: '42501'
