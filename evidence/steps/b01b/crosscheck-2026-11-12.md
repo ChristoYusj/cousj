@@ -80,13 +80,13 @@ Prior findings: all 12 of the two rounds checked against `main`; every fix is co
 
 Proof (the reviewer's run on `792e9b4`, `npx eslint --stdin --stdin-filename apps/console/src/<name>`): `probe.jsx` and `probe.mts` with `localStorage.setItem` and `document.cookie` gave only `0:0 warning File ignored because no matching configuration was supplied`; `probe.js` and `probe.mjs` gave only `'document' is not defined no-undef`; `probe.js` with `globalThis.localStorage.setItem('sb-token','x'); globalThis.document.body.innerHTML='x';` gave no output and exit 0. No file of `apps/console/src` uses those extensions today, hence low.
 
-Fix: one glob, `CONSOLE_SRC = 'apps/console/src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'`, used by `consoleRules` and added to `consoleTyped` (the scripts and root config files of `apps/console` keep their current config). Test: `tools/ci/eslint-config.test.ts`, "the console rules on every script extension (cross-check, B01b)": for each of `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts`, `.cts`, a fixture with a table write, `globalThis.localStorage`, `document.cookie` and `globalThis.document.body.innerHTML` gets exactly R-2, R-5, R-5, R-6, and the real file's config holds the type-checked, React hooks and console rules.
+Fix: one glob, `CONSOLE_SRC = 'apps/console/src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'`, used by `consoleRules` and added to `consoleTyped` (the scripts and root config files of `apps/console` keep their current config; round 1 of the review, below, widened `consoleRules` to every console source file). Test: `tools/ci/eslint-config.test.ts`, "the console rules on every script extension (cross-check, B01b)": for each of `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts`, `.cts`, a fixture with a table write, `globalThis.localStorage`, `document.cookie` and `globalThis.document.body.innerHTML` gets exactly R-2, R-5, R-5, R-6, and the real file's config holds the type-checked, React hooks and console rules.
 
 **X3 (low, confirmed, fixed here).** `apps/console/scripts/check-dist.mjs` l.11: R-1 asks the dist scan for "JWT-shaped strings", but `FORBIDDEN` held only the literal `eyJhbGci` (the base64 of `{"alg`). A JWT whose header starts with another key (`{"typ"`, `eyJ0eXAi`; `{"kid"`, `eyJraWQi`) or with whitespace (`{ "`, `eyAi`; `{\n`, `ewo`) went through, and base64 also hides a `"role":"service_role"` payload from the plain-text check. Design 06 §13.4 l.1056 named only the literal, so the design contradicted itself.
 
 Proof (the reviewer's run on `792e9b4`): `checkDist` with an `a.js` holding `eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig` (header `{"typ":"JWT","alg":"HS256"}`, payload `{"role":"service_role"}`, fictitious) returned `[]`. Mitigations: gitleaks's JWT rule likely catches a token hard-coded in source; the remaining path is a token injected at build time through a `VITE_*` variable, which needs a misconfiguration.
 
-Fix: `JWT_SHAPE = /e[wy][A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g`, and a match counts only when its first segment decodes (base64url) to a JSON object, so dotted base64-looking bundle text is not flagged. Any header begins `ey` or `ew` in base64 (`{` then `"`, a space, a tab, a new line or a carriage return). The literal `eyJhbGci` stays in `FORBIDDEN` (nothing weakened). The problem names the file, never the token (`<path>: contains a JWT-shaped string (06 R-1)`), so the build log holds no secret. Design 06 §13.4 is amended to match R-1 (dated note in the row). Tests: `apps/console/scripts/check-dist.test.ts`, "checkDist, JWT-shaped strings": five headers (typ first, kid first, a space, a new line, a tab before the key) and an unsigned `alg: none` token with an empty signature in a binary-looking file are refused; the problem does not hold the token; normal bundle text (`eyeball.prototype.call`, `ewok.render.bind`, `eyJ0b2tlbg.notJson.x`, a chunk name, a version, a base64 data URI) is accepted. The real build passes: `check-dist: OK (12 files, no inline script, no forbidden string)` (below).
+Fix: `JWT_SHAPE = /e[wy][A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g`, and a match counts only when its first segment decodes (base64url) to a JSON object, so dotted base64-looking bundle text is not flagged. Any header that begins with `{` begins `ey` or `ew` in base64 (`{` then `"`, a space, a tab, a new line or a carriage return); whitespace before the `{` (`I`, `C`, `D`) was not caught, and round 1 of the review, below, replaced this pattern. The literal `eyJhbGci` stays in `FORBIDDEN` (nothing weakened). The problem names the file, never the token (`<path>: contains a JWT-shaped string (06 R-1)`), so the build log holds no secret. Design 06 §13.4 is amended to match R-1 (dated note in the row). Tests: `apps/console/scripts/check-dist.test.ts`, "checkDist, JWT-shaped strings": five headers (typ first, kid first, a space, a new line, a tab before the key) and an unsigned `alg: none` token with an empty signature in a binary-looking file are refused; the problem does not hold the token; normal bundle text (`eyeball.prototype.call`, `ewok.render.bind`, `eyJ0b2tlbg.notJson.x`, a chunk name, a version, a base64 data URI) is accepted. The real build passes: `check-dist: OK (12 files, no inline script, no forbidden string)` (below).
 
 ## Tests first (pass 1)
 
@@ -157,15 +157,130 @@ build-exit=0
 
 Verified commit (after the rebase on `main`, pass 3): to fill.
 
+## Round 1, an independent Claude reviewer, Thu 12 Nov 2026
+
+`/code-review high` with a security lens, and an independent Claude reviewer who tried to refute each finding, on the diff `792e9b4..6101966`. Seven findings were confirmed, five of them distinct (R1-1 and R1-3 each had a duplicate); none was refuted. Every proof below is the reviewer's run on `6101966`. Each fix is test-first: red commit `2ee6a29757e2e37f17c6d407ae1d4e064160bd42`, fix commit `62d20aca9bfba3dfa1a6fbc30fbde8069c3f1673`.
+
+**R1-1 (medium, confirmed, fixed; its low duplicate the same).** `check-dist.mjs` l.16: `hasJwt` walked `JWT_SHAPE` with `matchAll`, which goes on after the end of a failed match. A JWT right after base64url text holding `ey` or `ew` was used up by a match that started too early (`ey-eyJ…`, whose "header" is not JSON), and never retried at its own start. Proof: `checkDist` with an `a.js` holding `x="<jwt>"` (header `{"typ":"JWT","alg":"HS256"}`, fictitious) gave `a.js: contains a JWT-shaped string (06 R-1)`; with `apikey-<jwt>`, `new_<jwt>`, `ey<jwt>`, `key-<jwt>`, `x-api-key-<jwt>` and `newkey<jwt>` it gave `[]`.
+
+**R1-2 (low, confirmed, fixed).** `check-dist.mjs` l.16: `JWT_SHAPE` took quadratic time on a long `ey`/`ew` run with no dot (the greedy `{5,}` read to the end of the run from every start). Proof: `'ey'` runs of 10,000, 20,000 and 40,000 characters took 90 ms, 363 ms and 4,638 ms; 100,000 took 29,310 ms; a random 2,000,000-character base64url string took 9,774 ms. The real dist (655 KB, 12 files) passes in 0.118 s, hence low.
+
+**R1-3 (low, confirmed, fixed; its record duplicate the same).** `check-dist.mjs` l.12–16, this record (X3) and 06 §13.4: the comment and the record said any header begins `ey` or `ew`, and §13.4 said "whose first decodes to a JSON object". JSON.parse takes whitespace before the `{`, and ` {"typ":"JWT"}` encodes as `IHsi…`, so it was missed. Proof: tokens with the headers ` {"typ":"JWT"}` (`IHsidHlw…`) and `\n{"typ":"JWT"}` (`CnsidHlw…`) gave `[]`, while `JSON.parse` of the decoded header returned `{ typ: 'JWT', alg: 'HS256' }`.
+
+**R1-4 (low, confirmed, fixed).** `check-dist.test.ts` l.101: "names the file, not the token, in the problem" asserted only that the joined problems do not hold the header, which an empty list also passes. Proof by reading: with `hasJwt` returning `false` the list is `[]` and `''.not.toContain(…)` passes.
+
+**R1-5 (low, confirmed, fixed).** `packages/config/eslint.js` l.223: `consoleRules` matched only `apps/console/src/**` and skipped `*.test.{ts,tsx}`, but Vite bundles whatever `src` imports. Proof: `calculateConfigForFile` gave no `no-restricted-properties` or `no-restricted-globals` for `apps/console/lib/x.ts`, `apps/console/lib/x.js` and `apps/console/src/x.test.ts`; `npx eslint --stdin --stdin-filename apps/console/lib/probe.js` on `globalThis.localStorage.setItem('sb-token','x'); globalThis.document.body.innerHTML='x'; localStorage.setItem('a','b');` printed nothing and exited 0. Also, `**/*.test.{ts,tsx}` did not match a `src/x.test.js`, which got the full rules.
+
+Fixes:
+
+- R1-1, R1-2, R1-3: a new detector. `HEADER_RUN = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]+(?=\.[A-Za-z0-9_-]+\.)/g` finds each whole base64url run that a dot, a non-empty run and a dot follow. The lookbehind lets a match start only at a run's first character, and the match takes only that run, so each run of `a.b.<jwt>` is tried. For each run, every start in its last 1,024 characters is tried: the window is decoded once per base64 alignment (4 times), the decoded bytes must end, after JSON whitespace, with `}`, and JSON.parse runs once per decoded `{` that a start can reach (a start on whitespace reaches the next `{`). A header counts when it is a JSON object with at least one member: an empty `{}` names no `alg` (RFC 7515 §4.1.1), and `e30`, its base64, is a likely minified name (accepted in the normal-text test).
+  - What is caught, exactly: a base64url segment, a dot, a non-empty base64url segment and a dot (the signature may be empty), whose first segment decodes to a JSON object with at least one member, whitespace before or after it allowed, the header at the end of any base64url run and at most 1,024 characters long. The comment at `check-dist.mjs` l.12–22 and 06 §13.4 now say exactly that.
+  - The time is linear in the text: the regex reads each character a bounded number of times, and each run costs at most 4 decodes of 1,024 characters and one JSON.parse of at most 768 bytes per decoded `{`. Measured: the tests' 2,000,000-character inputs take 3 to 53 ms. A crafted worst case took 5,937 ms: 2,000,000 characters of 1,024-character runs, each decoding to `{"a":[` repeated 170 times then `1}`, so every parse reads to the end and then fails. That cost is the HEADER_MAX constant; it does not grow faster than the text.
+  - `eyJhbGci` stays in `FORBIDDEN`; nothing is weakened.
+- R1-4: the test also asserts the exact list `['assets/chunk-b2.js: contains a JWT-shaped string (06 R-1)']`. Mutation proof on the fix commit (`hasJwt` made to return `false`, then restored with `git checkout`): `FAIL … names the file, not the token, in the problem` / `AssertionError: expected [] to deeply equal [ Array(1) ]`.
+- R1-5: `consoleRules` now matches `CONSOLE_FILES = 'apps/console/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'`. Nothing is excluded but `dist/` and `node_modules/`, which `ignores` drops for the whole repository; `vite.config.ts`, `vitest.config.ts` and `scripts/` pass the rules, so they keep them. Two rules cannot apply everywhere, and two blocks lift only those:
+  - `consoleTestRules` (every `apps/console/**/*.test.*` and `src/test-setup.ts`) turns off `no-restricted-globals` and drops the R-5 storage entries and `innerHTML` from `no-restricted-properties`. A test reads `localStorage`, its length and `document.cookie` to prove R-5 (`Shell.test.tsx` l.80), and resets jsdom with `document.head.innerHTML = ''` (`nonce.test.ts` l.9). R-2, the other HTML sinks of R-6, and the i18n, logical-style and `no-console` rules stay on tests.
+  - `consoleScripts` (`apps/console/scripts/*.mjs`) turns off `no-console` only, since the build scripts print the build log. They run in Node and read `dist/` with `node:fs`.
+  - So that a lighter test file cannot carry banned code into the bundle, no console file may import a test file or the test setup: a `no-restricted-imports` pattern, plus `no-restricted-syntax` for `import()` and `require()`.
+  - `consoleTyped` is unchanged.
+
+Red output of `2ee6a29` (trimmed to the failing assertions):
+
+```text
+$ pnpm exec vitest run scripts/check-dist.test.ts   (in apps/console)
+ FAIL  … review round 1 > refuses a JWT that follows apikey-
+ FAIL  … > refuses a JWT that follows new_
+ FAIL  … > refuses a JWT that follows ey
+ FAIL  … > refuses a JWT that follows key-
+ FAIL  … > refuses a JWT that follows x-api-key-
+ FAIL  … > refuses a JWT that follows newkey
+ FAIL  … > refuses a JWT that follows eyey (two failed starts)
+AssertionError: expected [] to deeply equal [ Array(1) ]
+ FAIL  … > refuses a JWT whose header has a space before its {
+ FAIL  … > refuses a JWT whose header has a new line before its {
+ FAIL  … > refuses a JWT whose header has a carriage return and a new line before its {
+ FAIL  … > refuses a JWT whose header has a tab before its {
+ FAIL  … > refuses a JWT whose header has whitespace on both sides before its {
+AssertionError: expected [] to deeply equal [ Array(1) ]
+ FAIL  … > scans a 2,000,000-character base64url blob in under 2 s
+AssertionError: expected 9536.4082 to be less than 2000
+ FAIL  … > scans 'ey' repeated 200,000 times in under 2 s
+AssertionError: expected 245004.9945 to be less than 2000
+      Tests  14 failed | 22 passed (36)
+   Duration  257.62s (tests 99%, environment 1%)
+
+$ pnpm exec vitest run --root tools ci/eslint-config.test.ts
+ FAIL  … every console source file > apps/console/lib/fixture.ts gets the R-2, R-5 and R-6 rules
+ FAIL  … > apps/console/lib/fixture.js gets the R-2, R-5 and R-6 rules
+ FAIL  … > apps/console/fixture.jsx gets the R-2, R-5 and R-6 rules
+AssertionError: expected [] to deeply equal [ StringMatching /R-2/, …(5) ]
+ FAIL  … > apps/console/src/fixture.test.ts gets every console rule but the storage bans and innerHTML
+ FAIL  … > apps/console/src/fixture.test.tsx gets every console rule but the storage bans and innerHTML
+ FAIL  … > apps/console/scripts/fixture.test.ts gets every console rule but the storage bans and innerHTML
+ FAIL  … > apps/console/src/test-setup.ts gets every console rule but the storage bans and innerHTML
+AssertionError: expected [] to deeply equal [ StringMatching /R-2/, …(2) ]
+ FAIL  … > apps/console/src/fixture.test.js gets every console rule but the storage bans and innerHTML
+AssertionError: expected [ …(7) ] to deeply equal [ StringMatching /R-2/, …(2) ]
+ FAIL  … > apps/console/src/fixture.test.js may read storage and reset the DOM to prove R-5
+AssertionError: expected [ …(4) ] to deeply equal []
+ FAIL  … > the build script gets the R-2, R-5 and R-6 rules and may print the build log
+AssertionError: expected [] to deeply equal [ StringMatching /R-2/, …(5) ]
+ FAIL  … > no console file imports a test file: import { x } from './components/Shell.test';
+ FAIL  … > no console file imports a test file: import { x } from './Shell.test.tsx';
+ FAIL  … > no console file imports a test file: import '../test-setup';
+ FAIL  … > no console file imports a test file: import x from '../src/test-setup.ts';
+ FAIL  … > no console file imports a test file: const x = await import('./fixture.test.js');
+AssertionError: expected [] to deeply equal [ StringMatching /test file/ ]
+ FAIL  … > apps/console/lib/real.ts gets the console rules
+ FAIL  … > apps/console/src/real.test.tsx gets the console rules
+ FAIL  … > apps/console/vite.config.ts gets the console rules
+AssertionError: expected [ 'constructor-super', …(135) ] to deeply equal ArrayContaining{…}
+ FAIL  … > apps/console/lib/real.js gets the console rules
+ FAIL  … > apps/console/scripts/real.mjs gets the console rules
+AssertionError: expected [ 'constructor-super', …(63) ] to deeply equal ArrayContaining{…}
+      Tests  20 failed | 134 passed (154)
+```
+
+Green output of `62d20ac` (the touched suites and the checks; **`pnpm verify` not run**, it is due in pass 3 after the rebase):
+
+```text
+$ pnpm exec vitest run --root tools ci/eslint-config.test.ts
+      Tests  154 passed (154)
+$ pnpm --filter @cousj/console test
+ Test Files  6 passed (6)
+      Tests  65 passed (65)
+Lines        : 93.75% ( 90/96 )
+$ pnpm lint
+$ eslint . --max-warnings 0
+lint-exit=0
+$ pnpm typecheck
+typecheck-exit=0
+$ pnpm format:check
+All matched files use Prettier code style!
+$ pnpm docs:check
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+$ pnpm --filter @cousj/console build
+✓ built in 487ms
+inject-nonce: dist/index.html carries the Caddy nonce
+check-dist: OK (12 files, no inline script, no forbidden string)
+$ pnpm exec vitest run scripts/check-dist.test.ts --reporter=verbose   (the timing rows)
+ ✓ … scans a 2,000,000-character base64url blob in under 2 s 14ms
+ ✓ … scans 'ey' repeated 200,000 times in under 2 s 3ms
+ ✓ … scans a 2,040,000-character dotted base64url blob in under 2 s 53ms
+ ✓ … scans 2,000-character 'ey' runs between dots in under 2 s 10ms
+```
+
+Refuted: none.
+
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: `/code-review high` and the independent reviewer on this diff: not run yet
+- [x] Pass 2 review, round 1: `/code-review high` and an independent Claude reviewer on this diff, Thu 12 Nov 2026: 7 confirmed (5 distinct), 0 refuted, all fixed (below)
 - [ ] Pass 2 review, round 2: required (security-critical: `tools/ci/**`): not run yet
 - [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical): not run yet
 - [ ] Pass 3 verify: `pnpm verify`, `pnpm security:all` after the rebase: not run yet
 - [x] Pass 4 document and evidence (partly): this record, the dated lines in `evidence/steps/b08a/record.md` and `evidence/steps/b18/scaffold.md`, the 06 §13.4 amendment, `CHANGELOG.md`, `docs/AI-USAGE.md`
-- Review record: none yet (the cross-check findings above are the subject of this pull request, not its review)
+- Review record: round 1 below (the cross-check findings above are the subject of this pull request, not its review)
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
