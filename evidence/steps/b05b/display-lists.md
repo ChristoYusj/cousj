@@ -111,6 +111,7 @@ One run of `src/ui src/test` printed React's "An update to Animated(View) inside
 - [x] Pass 1 build: tests red → green (red above; 59 tests of the eight suites green on `873282b`, 215 in `src/ui` and `src/test`)
 - [x] Pass 2 review, round 1: the independent Claude reviewer's round is done and its findings fixed or recorded (below); `/code-review high` done Thu 12 Nov 2026: five findings confirmed and fixed test-first, nine refuted ("Pass 2, /code-review high, Thu 12 Nov 2026", below)
 - [x] Pass 2 review, round 2: required, because round 1 led to a fix in code that is not a test, a comment or a doc (`c79da19`, S0-163); done, no finding (below) (not security-critical: the diff touches no `security-critical` path of `.github/labeler.yml`: `apps/mobile/src/ui/**`, `packages/i18n/en.json`, docs; the card's header and 09 §3.4's list do not name it)
+- [x] Pass 2 `/code-review high`, round 2: required, because its finding 1 changed code that is not a test, a comment or a doc (`252c772`, S0-163); done Thu 12 Nov 2026 by an independent Claude reviewer on the fixed diff: four findings confirmed and fixed test-first (`fb8d2b4`, `1cadc95`, `35800076`), one refuted ("Round 2, an independent Claude reviewer on the fixed diff, Thu 12 Nov 2026", below); the last round S0-163 allows
 - [x] Pass 2 `/security-review` with the independent cross-check: N/A, not security-critical (the same reasons)
 - [ ] Pass 3 verify: `pnpm verify` not run in this lane (VERIFY_PENDING); the rebase on `main` comes first
 - [ ] Pass 4 document and evidence: `CHANGELOG.md`, `docs/AI-USAGE.md`, `docs/steps-status.yaml` (B05b's notes: part 4) and `docs/steps.md` regenerated, `src/ui/OVERRIDES.md` and this record done; after the student's decisions (Thu 12 Nov 2026) the decisions log has nine rows, one per question, and 07 §3.3, §3.4, §5.5, §5.7 and §15 have dated notes (below); open only because pass 3 (verify) comes first
@@ -371,6 +372,59 @@ $ pnpm i18n:check           i18n: OK (35 keys, 50 source files)
 ```
 
 `pnpm verify` is not run in this lane (VERIFY_PENDING stays). Finding 1 changed code that is not a test, a comment or a doc; whether `/code-review high` needs a second round on the fixed diff is for the lane that opens the PR (S0-163 allows at most two).
+
+### Round 2, an independent Claude reviewer on the fixed diff, Thu 12 Nov 2026
+
+Required, because finding 1 above changed code that is not a test, a comment or a doc (S0-163). An independent Claude reviewer read the fixed diff (to `7ae8aee`); each candidate went to an adversarial verifier. Four findings were confirmed, one refuted. Fixed test-first: the red commit `fb8d2b4c86447f21cbc4941c625810e17a453a8f` (`test(mobile): round 2 findings, card name, badge width, centring`), a second test commit `1cadc95328c7162f15d0e098ef1564141ea07798` (`test(mobile): the 200 % badge block mocks the window it claims`), then the fix `3580007613f2a5b116099e5d70435ac365d83919` (`fix(mobile): card badge named by its words, width grows with text`).
+
+#### Confirmed findings
+
+1. **MEDIUM, `CountBadge.tsx` l.44: on a card, a caller's `accessibilityLabel` replaced the visible words** (`name = accessibilityLabel ?? words`), against 07 §5.7's amendment (a card badge is "read by its words") and WCAG 2.5.3 (the visible "3 requests" is not part of the name "3 new requests", so "tap 3 requests" by voice control finds nothing). The test "on a card: the count with its words in the navy tint" passed exactly that mismatched pair and checked no name. No caller exists yet (latent; the driverTrip card is B36). **Proof:** the code path above; the test rendered `<CountBadge count={3} variant="card" accessibilityLabel={NAME} />` with `NAME = '3 new requests'`. **Red:** a new test "on a card a name cannot replace its words" (with `@ts-expect-error` on the label): `Expected: "3 requests"`, `Received: "3 new requests"`; and `tsc` on the red commit: `CountBadge.test.tsx(122,7): error TS2578: Unused '@ts-expect-error' directive.` **Fix:** `CountBadgeProps` is a discriminated union: `variant: 'card'` has `accessibilityLabel?: never`; at runtime a card's name is always its words (`name = red ? props.accessibilityLabel : words`). **A test written in this step changed to match the design (disclosed, CLAUDE.md "a test would have to change after it was written"):** "on a card: the count with its words in the navy tint" no longer passes a name and now also asserts the badge's `accessibilityLabel` is `'3 requests'` (stricter; same colour assertions).
+2. **LOW, `CountBadge.tsx` l.58: the width floor stayed Paper's `minWidth: size`** while the height grows with the text, so a one-digit red badge at large text was an upright lozenge (about 20 × 32 on Android at fontScale 2) under `radius.full`. **Proof:** Paper 5.15.3's `Badge.tsx` sets `minWidth: size`; `CountBadge`'s style (merged after it) never set `minWidth`. **Red:** "on ios / on android the width floor grows with the text: a one-digit badge stays a circle" (fontScale 2): `Expected: 34, Received: 18` (iOS) and `Expected: 32, Received: 16` (Android). **Fix:** `minWidth: Math.max(size, line × fontScale + 2 × padding)`, with `fontScale` from `useWindowDimensions()`; at 100 % it stays `size` (new tests "at 100 % the width floor is the size", iOS and Android).
+3. **LOW, `CountBadge.test.tsx` l.69: centring tested on iOS only, the card padding not at all, and the 200 % spy changed nothing the tests checked.** **Proof:** no `jest.replaceProperty(Platform, 'OS', …)` in that test; no `paddingVertical` assertion for the card; Paper's `lineHeight: size / fontScale` is overridden by the chip role's line height either way. Verifying the fix showed more than the finding said: the spy never reached the components at all. `jest.spyOn(ReactNative, 'useWindowDimensions')` on `import * as ReactNative` replaces the function on the test file's namespace copy, while `CountBadge` and Paper call the module's own; and Jest's React Native window already has `fontScale: 2`. A probe printing `fontScale` inside `CountBadge` under `atScale(1)` printed `FS 2`, and the new "at 100 %" tests failed against the fix (`Expected: 18, Received: 34`; `Expected: 16, Received: 32`) until the helper changed. (So pass 2's fontScale-2 probe above saw scale 2 from Jest's default window, not from its mock; its result stands.) **Fix (tests only):** the centring test runs on iOS and Android and asserts the card's padding too ((24 − 16) / 2 = 4); a new check "the chip role's line height fits in every badge size (the padding is never clamped)" asserts `chip[os].lineHeight ≤ size.countBadge[os]` and `≤ size.badgeHeight`; `atScale` now mocks `Dimensions.get` (the one object `useWindowDimensions` reads), in its own commit `1cadc95`, and the 200 % block now asserts the width floor, which depends on fontScale. The two new parametrised checks (centring on Android, the line-height invariant) pass on the old code too: they guard today's correct values, so they have no red.
+4. **LOW, `src/ui/OVERRIDES.md` l.17: the `CountBadge` row did not list every override.** **Proof:** the diff adds `borderRadius: theme.radius.full` (Paper: `size / 2`, `Badge.tsx` l.99) and the row did not name it; its "Why" gave only the half-size / `onError` reason. (The verifier refuted the claim that the growth itself was unlisted: the row did say it.) **Fix (doc):** the row lists `minHeight`, the role's line height with `paddingVertical`, `numberOfLines` 0, the new `minWidth`, `borderRadius` `radius.full`, the iOS `dynamicTypeRamp` and the card's typed-out name, and its "Why" adds 07 §3.3 / §5.7 (growth) and 07 §5.7 / WCAG 2.5.3 (the card's name).
+
+#### Refuted candidate
+
+1. `state.ts` l.7, `RIPPLE = 0.12` cites 07 §3.8, which says pressed is 10 %: §3.8's sentence ends "Paper applies them", 07 §15 source 52 and the S0-60 fix round already take Paper's 12 % (`TouchableRipple/utils.ts:39`), `state.ts` names Paper as the source, and the constant was moved unchanged from `Card` and `ListRow`; at most a wording note for 07 §3.8, older than this step.
+
+#### Red, on `fb8d2b4` (failures only)
+
+```text
+$ npx jest --ci src/ui/CountBadge.test.tsx   (apps/mobile)
+    × on a card a name cannot replace its words (07 §5.7; WCAG 2.5.3)
+      × on ios the width floor grows with the text: a one-digit badge stays a circle
+      × on android the width floor grows with the text: a one-digit badge stays a circle
+    Expected: "3 requests"
+    Received: "3 new requests"
+    Expected: 34
+    Received: 18
+    Expected: 32
+    Received: 16
+Tests:       3 failed, 30 passed, 33 total
+$ npx tsc -p apps/mobile/tsconfig.json --noEmit
+apps/mobile/src/ui/CountBadge.test.tsx(122,7): error TS2578: Unused '@ts-expect-error' directive.
+```
+
+On `1cadc95` with the old `CountBadge.tsx` the same three tests fail with the same values (`Tests: 3 failed, 30 passed, 33 total`).
+
+#### Green, on `35800076`
+
+```text
+$ npx jest --ci src/ui src/theme   (apps/mobile)
+Test Suites: 22 passed, 22 total
+Tests:       249 passed, 249 total        (241 before round 2, plus the 8 new tests)
+$ pnpm tokens:test
+ Test Files  2 passed (2)
+      Tests  465 passed (465)
+$ pnpm lint                 $ eslint . --max-warnings 0   (no output)
+$ pnpm typecheck            $ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit   (no output)
+$ pnpm format:check         All matched files use Prettier code style!
+$ pnpm docs:check           docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+$ pnpm i18n:check           i18n: OK (35 keys, 50 source files)
+```
+
+Round 2 was the last round S0-163 allows (at most two). `pnpm verify` is not run in this lane (VERIFY_PENDING stays); the fix changed code that is not a test, a comment or a doc, so the verified commit and the green output are for the lane that opens the PR.
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
