@@ -21,6 +21,13 @@ function boxOf(node: TestInstance): TargetSize {
   };
 }
 
+// A control whose own style fixes a height (or a width) is that size on that axis: a child larger than it
+// overflows and is not part of the target. A minimum alone does not fix the size, so a child can still grow it.
+function fixedAxes(node: TestInstance): { height: boolean; width: boolean } {
+  const style: ViewStyle = StyleSheet.flatten(node.props['style'] as ViewStyle | undefined) ?? {};
+  return { height: typeof style.height === 'number', width: typeof style.width === 'number' };
+}
+
 function slopOf(node: TestInstance): TargetSize {
   const slop = node.props['hitSlop'] as Insets | number | null | undefined;
   if (typeof slop === 'number') return { height: 2 * slop, width: 2 * slop };
@@ -50,8 +57,13 @@ export function touchTarget(control: TestInstance): TargetSize {
     }),
     { height: 0, width: 0 },
   );
+  const fixed = fixedAxes(control);
+  const own = boxOf(control);
   const slop = slopOf(control);
-  return { height: box.height + slop.height, width: box.width + slop.width };
+  return {
+    height: (fixed.height ? own.height : box.height) + slop.height,
+    width: (fixed.width ? own.width : box.width) + slop.width,
+  };
 }
 
 /** Fails unless the control's target is at least `min` dp each way (48 by default, `size.touchMin`). */
