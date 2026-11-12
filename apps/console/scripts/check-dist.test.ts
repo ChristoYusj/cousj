@@ -178,3 +178,52 @@ describe('checkDist, JWT-shaped strings, review round 1 (06 R-1; cross-check, B0
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 });
+
+// Round 2 of the cross-check's review (Thu 13 Nov 2026, B01b): a compact JWE with an empty encrypted key
+// (alg dir) and a JWS with a detached payload (`header..signature`) have an empty second segment. Their
+// headers here do not start with "alg", so the eyJhbGci literal does not catch them either.
+describe('checkDist, JWT-shaped strings, review round 2 (06 R-1; cross-check, B01b)', () => {
+  const b64url = (text: string): string => Buffer.from(text, 'utf8').toString('base64url');
+  const LEAK = ['assets/chunk-b2.js: contains a JWT-shaped string (06 R-1)'];
+  const withChunk = (text: string): { path: string; text: string }[] => [
+    ...page(GOOD),
+    { path: 'assets/chunk-b2.js', text },
+  ];
+
+  it.each([
+    [
+      'a compact JWE with alg dir',
+      `${b64url('{"enc":"A256GCM","alg":"dir"}')}..aXZpdi10ZXN0.Y2lwaGVy.dGFn`,
+    ],
+    ['a detached-payload JWS', `${b64url('{"typ":"JWT","alg":"HS256"}')}..c2lnbmF0dXJl`],
+    [
+      'a detached-payload JWS after apikey-',
+      `apikey-${b64url('{"kid":"k1","alg":"ES256"}')}..c2ln`,
+    ],
+  ])('refuses %s, whose second segment is empty', (_kind, token) => {
+    expect(checkDist(withChunk(`x="${token}"`))).toEqual(LEAK);
+  });
+
+  it('accepts normal bundle text with two dots in a row', () => {
+    const text = [
+      'const a = [...b, ...c]; f(...args); x...y;',
+      'const r = "1..2"; e30..b.c; abc..def.ghi;',
+      `const p = "${b64url('not json')}..x.y";`,
+    ].join('\n');
+    expect(checkDist(withChunk(text))).toEqual([]);
+  });
+
+  it("scans 2,000-character 'ey' runs between two dots in under 2 s", () => {
+    const started = performance.now();
+    expect(checkDist(withChunk(`${'ey'.repeat(1_000)}..`.repeat(1_000)))).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  it('refuses a JWT whose header is as long as the window (1,024 characters)', () => {
+    // 768 bytes of header encode to exactly 1,024 base64url characters.
+    const kid = 'k'.repeat(768 - '{"typ":"JWT","kid":"","alg":"RS256"}'.length);
+    const header = b64url(`{"typ":"JWT","kid":"${kid}","alg":"RS256"}`);
+    expect(header).toHaveLength(1_024);
+    expect(checkDist(withChunk(`x="${header}.${b64url('{"sub":"a"}')}.c2ln"`))).toEqual(LEAK);
+  });
+});

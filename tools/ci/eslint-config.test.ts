@@ -821,3 +821,122 @@ describe('the console rules on every console source file (cross-check review, B0
     );
   });
 });
+
+// Round 2 of the cross-check's review (Thu 13 Nov 2026, B01b). A test file could still reach the bundle
+// through import.meta.glob or an import() or require() whose path is built at run time, which the rules
+// above read only as a plain string. A console source in a folder named build/, coverage/ or .expo/ was
+// ignored by the repository-wide ignores. And public/, which Vite copies into dist/ as it is, matched the
+// lighter test rules. The virtual fixtures are not type-checked.
+describe('the console rules, cross-check review round 2 (B01b)', () => {
+  const SOURCES = [
+    'apps/console/src/fixture.ts',
+    'apps/console/lib/fixture.js',
+    'apps/console/scripts/fixture.mjs',
+  ];
+  const HIDDEN = [
+    'apps/console/src/build/fixture.ts',
+    'apps/console/src/features/build/Fixture.tsx',
+    'apps/console/src/coverage/fixture.ts',
+    'apps/console/src/.expo/fixture.ts',
+  ];
+  const PUBLIC = ['apps/console/public/fixture.test.js', 'apps/console/public/sw.test.mjs'];
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: {
+      files: [...SOURCES, ...HIDDEN, ...PUBLIC],
+      ...tseslint.configs.disableTypeChecked,
+    },
+  });
+  const RULES = new Set([
+    'no-restricted-syntax',
+    'no-restricted-imports',
+    'no-restricted-globals',
+    'no-restricted-properties',
+  ]);
+
+  async function findings(code: string, filePath: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    expect(messages.filter((message) => message.ruleId === null)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each([
+    "const m = import.meta.glob('./**/*.test.tsx', { eager: true });",
+    "const m = import.meta.glob('./features/**/*.tsx');",
+    "const m = import.meta.glob(['./a/*.ts', '!./a/*.test.ts']);",
+    "const m = import.meta.globEager('./*.ts');",
+  ])('refuses import.meta.glob, which can bring a test file into the bundle: %s', async (code) => {
+    for (const filePath of SOURCES) {
+      expect(await findings(code, filePath)).toEqual([expect.stringMatching(/import\.meta\.glob/)]);
+    }
+  });
+
+  it.each([
+    'const x = await import(`./${n}.test.tsx`);',
+    'const x = await import(name);',
+    "const x = await import('./pages/' + name);",
+    'const x = require(`./${n}`);',
+    'const x = require(name);',
+  ])('refuses an import() or require() whose path is not a plain string: %s', async (code) => {
+    for (const filePath of SOURCES) {
+      expect(await findings(code, filePath)).toEqual([expect.stringMatching(/plain string/)]);
+    }
+  });
+
+  it.each([
+    'const x = await import(`./Shell.test`);',
+    'const x = await import(`../test-setup.ts`);',
+    'const x = require(`./Shell.test.tsx`);',
+  ])('reads a template path without expressions as a string: %s', async (code) => {
+    for (const filePath of SOURCES) {
+      expect(await findings(code, filePath)).toEqual([expect.stringMatching(/test file/)]);
+    }
+  });
+
+  it('accepts plain import paths and the other uses of import.meta', async () => {
+    const code = [
+      "const a = await import('./pages/not-found/NotFoundPage');",
+      'const b = await import(`./pages/Page`);',
+      'const c = import.meta.env.VITE_SUPABASE_URL;',
+      'const d = new URL(`../dist`, import.meta.url);',
+      'const e = import.meta.main;',
+    ].join('\n');
+    for (const filePath of SOURCES) expect(await findings(code, filePath)).toEqual([]);
+  });
+
+  const BANNED = [
+    "globalThis.localStorage.setItem('sb-token', x);",
+    "localStorage.setItem('sb-token', x);",
+    'element.innerHTML = x;',
+  ].join('\n');
+
+  it.each(HIDDEN)('%s is linted with the console rules', async (filePath) => {
+    expect(await new ESLint({ cwd: repoRoot }).isPathIgnored(filePath)).toBe(false);
+    expect(await findings(BANNED, filePath)).toEqual([
+      expect.stringMatching(/R-5/),
+      expect.stringMatching(/R-5/),
+      expect.stringMatching(/R-6/),
+    ]);
+  });
+
+  it.each([
+    'apps/console/dist/assets/index.js',
+    'apps/console/node_modules/x/index.js',
+    'apps/mobile/build/x.ts',
+    'coverage/console/x.js',
+  ])('still leaves the generated %s out', async (filePath) => {
+    expect(await new ESLint({ cwd: repoRoot }).isPathIgnored(filePath)).toBe(true);
+  });
+
+  it.each(PUBLIC)('%s, copied into dist/ as it is, gets the full rules', async (filePath) => {
+    expect(await findings(BANNED, filePath)).toEqual([
+      expect.stringMatching(/R-5/),
+      expect.stringMatching(/R-5/),
+      expect.stringMatching(/R-6/),
+    ]);
+  });
+});
