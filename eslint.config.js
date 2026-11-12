@@ -4,6 +4,8 @@ import {
   appUiRails,
   configFiles,
   consoleRules,
+  consoleScripts,
+  consoleTestRules,
   consoleTyped,
   ignores,
   nodeStrict,
@@ -19,4 +21,6 @@ export default defineConfig(
   appUiRails,
   consoleTyped,
   consoleRules,
+  consoleTestRules,
+  consoleScripts,
 );

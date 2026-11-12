@@ -221,6 +221,21 @@ export const appUiRails = {
 // Every script file under apps/console/src: its tsconfig sets allowJs and Vite bundles each of these, so a
 // .js or .jsx file there must get the console's rules too (security cross-check of Thu 12 Nov 2026, B01b).
 const CONSOLE_SRC = 'apps/console/src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
+// Every source file of apps/console, wherever it lies: Vite bundles whatever src imports, a helper in a new
+// folder, a root module or a build script alike (the cross-check's review round 1, B01b). Nothing is left
+// out but dist/ and node_modules/, which `ignores` drops for the whole repository; the root config files and
+// scripts/ pass the console rules, so they keep them.
+const CONSOLE_FILES = 'apps/console/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
+// The console's tests and their setup file, in every extension.
+const CONSOLE_TESTS = [
+  'apps/console/**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',
+  'apps/console/src/test-setup.ts',
+];
+// A test file or the test setup, by its import path: `./Shell.test`, `../test-setup.ts`. The slash is
+// written \x2f, since a selector's /regex/ ends at the first slash.
+const TEST_PATH = '(?:^|\\x2f)(?:[^\\x2f]*\\.test(?:\\.[^\\x2f]*)?|test-setup(?:\\.[^\\x2f]*)?)$';
+const TEST_IMPORT =
+  'No console file imports a test file: the console rules are lighter in tests (design 06 R-5, R-6).';
 
 /** The console's TypeScript (09 §2.5, §2.6): as the app's, in the browser (B18). */
 export const consoleTyped = {
@@ -255,47 +270,55 @@ const PHYSICAL_CLASS =
 const VIA_DOCUMENT =
   "[object.type='MemberExpression']:matches([object.property.name='document'], [object.property.value='document'])";
 
+/** The console's banned properties: the storage of R-5, the HTML sinks and parsers of R-6. */
+const CONSOLE_PROPERTIES = [
+  ...['window', 'globalThis', 'self'].flatMap((object) => [
+    { object, property: 'localStorage', message: STORAGE },
+    { object, property: 'indexedDB', message: STORAGE },
+    { object, property: 'cookieStore', message: STORAGE },
+  ]),
+  { object: 'document', property: 'cookie', message: STORAGE },
+  { property: 'innerHTML', message: HTML },
+  // The other HTML sinks of the DOM (review round 1).
+  { property: 'outerHTML', message: HTML },
+  { property: 'insertAdjacentHTML', message: HTML },
+  { object: 'document', property: 'write', message: HTML },
+  { object: 'document', property: 'writeln', message: HTML },
+  // And the sinks and parsers left after round 1 (review round 2).
+  { property: 'srcdoc', message: HTML },
+  { property: 'setHTMLUnsafe', message: HTML },
+  { property: 'createContextualFragment', message: HTML },
+  { property: 'parseFromString', message: HTML },
+  { property: 'parseHTMLUnsafe', message: HTML },
+];
+
 /**
  * The console's rules (09 §2.6 (1) to (3), (5) and (6); 06 R-2, R-5, R-6): those of the app, no write on
- * a table, nothing in the browser's storage, no HTML from data, logical classes. Tests may read storage.
+ * a table, nothing in the browser's storage, no HTML from data, logical classes, no import of a test file.
+ * On every console source file; `consoleTestRules` and `consoleScripts` lift what cannot apply there.
  */
 export const consoleRules = {
-  files: [CONSOLE_SRC],
-  ignores: ['**/*.test.{ts,tsx}', 'apps/console/src/test-setup.ts'],
+  files: [CONSOLE_FILES],
   languageOptions: {
     parser: tseslint.parser,
     parserOptions: { ecmaFeatures: { jsx: true } },
   },
   rules: {
     'no-console': 'error',
-    'no-restricted-imports': NO_SUPABASE,
+    'no-restricted-imports': [
+      'error',
+      {
+        paths: APP_IMPORTS.paths,
+        patterns: [...APP_IMPORTS.patterns, { regex: TEST_PATH, message: TEST_IMPORT }],
+      },
+    ],
     'no-restricted-globals': [
       'error',
       { name: 'localStorage', message: STORAGE },
       { name: 'indexedDB', message: STORAGE },
       { name: 'cookieStore', message: STORAGE },
     ],
-    'no-restricted-properties': [
-      'error',
-      ...['window', 'globalThis', 'self'].flatMap((object) => [
-        { object, property: 'localStorage', message: STORAGE },
-        { object, property: 'indexedDB', message: STORAGE },
-        { object, property: 'cookieStore', message: STORAGE },
-      ]),
-      { object: 'document', property: 'cookie', message: STORAGE },
-      { property: 'innerHTML', message: HTML },
-      // The other HTML sinks of the DOM (review round 1).
-      { property: 'outerHTML', message: HTML },
-      { property: 'insertAdjacentHTML', message: HTML },
-      { object: 'document', property: 'write', message: HTML },
-      { object: 'document', property: 'writeln', message: HTML },
-      // And the sinks and parsers left after round 1 (review round 2).
-      { property: 'srcdoc', message: HTML },
-      { property: 'setHTMLUnsafe', message: HTML },
-      { property: 'createContextualFragment', message: HTML },
-      { property: 'parseFromString', message: HTML },
-      { property: 'parseHTMLUnsafe', message: HTML },
-    ],
+    'no-restricted-properties': ['error', ...CONSOLE_PROPERTIES],
     'no-restricted-syntax': [
       'error',
       ...sharedSyntax(CONSOLE_PROPS),
@@ -324,8 +347,43 @@ export const consoleRules = {
         selector: `JSXAttribute[name.name='className'] TemplateElement[value.raw=/${PHYSICAL_CLASS}/]`,
         message: LOGICAL_CLASS,
       },
+      // A test file reached by import() or require(), which no-restricted-imports does not see.
+      { selector: `ImportExpression[source.value=/${TEST_PATH}/]`, message: TEST_IMPORT },
+      {
+        selector: `CallExpression[callee.name='require'][arguments.0.value=/${TEST_PATH}/]`,
+        message: TEST_IMPORT,
+      },
     ],
   },
+};
+
+/**
+ * The console's tests keep every console rule but two, which cannot apply to them: a test reads
+ * localStorage, its length and document.cookie to prove R-5 (Shell.test.tsx), and resets jsdom's DOM with
+ * innerHTML (nonce.test.ts). So the storage bans of R-5 and innerHTML are lifted; R-2, the other HTML sinks
+ * of R-6, the i18n, logical-style and console-output rules stay, and no console file imports a test.
+ */
+export const consoleTestRules = {
+  files: CONSOLE_TESTS,
+  rules: {
+    'no-restricted-globals': 'off',
+    'no-restricted-properties': [
+      'error',
+      ...CONSOLE_PROPERTIES.filter(
+        (entry) => entry.message !== STORAGE && entry.property !== 'innerHTML',
+      ),
+    ],
+  },
+};
+
+/**
+ * The console's build scripts (scripts/*.mjs) print the build log, so no-console cannot apply to them; every
+ * other console rule does. They run in Node and read dist/ with node:fs, so the browser bundle never holds
+ * them.
+ */
+export const consoleScripts = {
+  files: ['apps/console/scripts/*.mjs'],
+  rules: { 'no-console': 'off' },
 };
 
 /** Plain JavaScript configuration files. */
