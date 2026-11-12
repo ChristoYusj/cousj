@@ -283,14 +283,16 @@ max_frequency = "5s"
 # inactivity_timeout = "8h"
 
 # This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
-# [auth.hook.before_user_created]
-# enabled = true
-# uri = "pg-functions://postgres/auth/before-user-created-hook"
+# B09 (08 §5.5): the membership gate at account creation, rules B1 to B9; it fails closed.
+[auth.hook.before_user_created]
+enabled = true
+uri = "pg-functions://postgres/private/hook_before_user_created"
 
 # This hook runs before a token is issued and allows you to add additional claims based on the authentication method used.
-# [auth.hook.custom_access_token]
-# enabled = true
-# uri = "pg-functions://<database>/<schema>/<hook_name>"
+# B09 (08 §5.5): rules C1 to C7 on every token, refreshes included, and the first-login provisioning.
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/private/hook_custom_access_token"
 
 # Configure one of the supported SMS providers: `twilio`, `twilio_verify`, `messagebird`, `textlocal`, `vonage`.
 [auth.sms.twilio]

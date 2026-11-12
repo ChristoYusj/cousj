@@ -1,12 +1,13 @@
 // pnpm dev:doctor (design 01 §5.2.1, 09 §2.3): checks the local toolchain. A stub at B01a: it checks
 // what the repository needs so far; B03a added Docker and the Supabase CLI; later steps add the Android
 // SDK, Maestro and the ports.
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { read } from './checks/lib/repo.ts';
 import { toolVersion } from './ci/fetch-tool.ts';
+import { DB_CONTAINER } from './keycloak/auth-gucs.ts';
 
 interface Check {
   name: string;
@@ -98,9 +99,51 @@ export function checks(): Check[] {
   ];
 }
 
+// The database-level settings both auth hooks read (08 §5.5; B09). `pnpm db:reset` drops them, and
+// tools/keycloak/auth-gucs.ts (run by `pnpm dev:up`) sets them again (B09 review R1-3).
+export const AUTH_ALLOW_LISTS = [
+  'app.auth_allowed_providers',
+  'app.auth_allowed_tids',
+  'app.auth_allowed_email_domains',
+] as const;
+
+/** The three settings as a new connection to the local database sees them, '|'-separated; undefined when it does not answer. */
+function localAllowLists(): string | undefined {
+  const query = `select ${AUTH_ALLOW_LISTS.map((name) => `coalesce(current_setting('${name}', true), '')`).join(" || '|' || ")};`;
+  try {
+    return execFileSync(
+      'docker',
+      ['exec', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-XAtq', '-c', query],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000 },
+    ).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/** The local sign-in allow-lists: a failing line when the database answers and one is unset; nothing when it does not answer. */
+export function authAllowListCheck(
+  read: () => string | undefined = localAllowLists,
+): Check | undefined {
+  const answer = read();
+  if (answer === undefined) return undefined;
+  const values = answer.split('|');
+  const unset = AUTH_ALLOW_LISTS.filter((_, index) => (values[index] ?? '') === '');
+  return {
+    name: 'local sign-in allow-lists',
+    ok: unset.length === 0,
+    detail:
+      unset.length === 0
+        ? 'set (both auth hooks can admit the local personas)'
+        : `${unset.join(', ')} unset, so every local sign-in is refused (pnpm db:reset drops them): run pnpm dev:up or node tools/keycloak/auth-gucs.ts`,
+  };
+}
+
 /* v8 ignore next -- @preserve */
 if (import.meta.main) {
   const results = checks();
+  const allowLists = authAllowListCheck();
+  if (allowLists !== undefined) results.push(allowLists);
   for (const check of results) {
     console.log(`${check.ok ? 'ok  ' : 'FAIL'}  ${check.name.padEnd(24)} ${check.detail}`);
   }

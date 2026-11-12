@@ -114,8 +114,9 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `AZURE_CLIENT_ID` | — |
 | `AZURE_SECRET` | secret |
 | `AZURE_TENANT_URL` | https://login.microsoftonline.com/<tenant-id> |
+| `AUTH_ALLOWED_PROVIDERS` | comma-separated providers the auth hooks accept (keycloak, azure), written to app.auth_allowed_providers (B09) |
 | `AUTH_ALLOWED_TIDS` | comma-separated tenant GUIDs, written to app.auth_allowed_tids |
-| `AUTH_ALLOWED_EMAIL_DOMAINS` | defence in depth only; never used for authorisation |
+| `AUTH_ALLOWED_EMAIL_DOMAINS` | defence in depth only; never used for authorisation; written to app.auth_allowed_email_domains |
 | `GOTRUE_SESSIONS_TIMEBOX` | 720h: the 30-day forced re-SSO |
 | `KC_DB_URL` | idp-dev profile only; never set in production |
 | `KC_DB_USERNAME` | — |

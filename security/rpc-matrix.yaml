@@ -1,0 +1,60 @@
+# The RPC matrix (design 08 §7.2, §7.4, AZ-11; 03 §1.1 T-SEC-1..4): every function in public and svc, and
+# who may execute the private helpers, with the allowed personas or the exact error code. B10 generates
+# the pgTAP from it and adds the coverage check; until then each step's hand-written pgTAP proves its rows
+# (B09: supabase/tests/database/04-identity-roles.test.sql and supabase/tests/hooks/). Personas: 08 §7.1.
+# Every cell follows the design's defaults (03 §4.9, 06 §5.3, 08 §5.5, §5.9): the student's decision of
+# Wed 11 Nov 2026 ("we already decided on them"; docs/decisions-log.md, B09).
+version: 1
+rpcs:
+  get_public_config: { allow: [anon, members] } # B03b, 02 DM-2
+  admin_grant_role: # B09; PT-BFLA-01
+    allow: [ADM] # an active admin with an SSO in this session under 10 minutes old (08 §5.9)
+    deny:
+      anon: '42501'
+      U-UNR: forbidden # a member granting itself a role included (PT-BFLA-01)
+      U-NEW: forbidden
+      U-SUS: forbidden
+      MOD: forbidden
+      ADM_stale_sso: reauth_required
+    rules: # 06 §5.3
+      self: self_action_forbidden
+      reason_outside_10_to_500: reason_required
+      unknown_target: not_found
+      target_not_active: target_not_active # suspended, banned or deleting
+      role_already_held: already_has_role
+    audit: role.grant
+  admin_revoke_role: # B09
+    allow: [ADM]
+    deny:
+      anon: '42501'
+      U-UNR: forbidden
+      U-NEW: forbidden # an admin row is not enough: has_role needs an active, onboarded member (review R1-1)
+      U-SUS: forbidden
+      MOD: forbidden
+      ADM_stale_sso: reauth_required
+    rules:
+      the_last_active_admin: last_admin
+      self: self_action_forbidden
+      reason_outside_10_to_500: reason_required
+      role_not_held: invalid_state
+    audit: role.revoke
+private:
+  # Internal helpers (02 §5.1): the owner only, for SECURITY DEFINER RPCs, hooks and jobs.
+  owner_only:
+    - private.is_active_member(uuid)
+    - private.has_role(uuid, staff_role)
+    - private.in_ride_context(uuid, uuid)
+    - private.assert_recent_sso(interval)
+    - private.subject_hash(uuid, uuid)
+    - private.bootstrap_admin(uuid, uuid) # infra/scripts/bootstrap-admin.sh, by tid + oid (06 §5.7)
+    - private.auth_allowed(text, text)
+    - private.claims_eligible(jsonb)
+    - private.clean_name(text)
+    - private.require_reason(text)
+  # RLS helpers: authenticated, with no viewer parameter.
+  authenticated:
+    - private.rls_in_ride_context(uuid)
+  # The auth hooks (08 §5.5): GoTrue's role only.
+  supabase_auth_admin:
+    - private.hook_before_user_created(jsonb)
+    - private.hook_custom_access_token(jsonb)

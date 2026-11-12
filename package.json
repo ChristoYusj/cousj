@@ -39,7 +39,7 @@
     "verify:fast": "pnpm lint && pnpm typecheck && pnpm test && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check",
     "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm cleartext-guard && pnpm native-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && pnpm test && pnpm mobile:bundle && pnpm console:build && pnpm db:test && pnpm db:lint && pnpm db:advisors && pnpm idp:test",
     "licences": "node tools/checks/licences.ts",
-    "dev:up": "supabase start -x vector,logflare && docker compose -f infra/compose/docker-compose.dev.yml up -d --wait",
+    "dev:up": "supabase start -x vector,logflare && docker compose -f infra/compose/docker-compose.dev.yml up -d --wait && node tools/keycloak/auth-gucs.ts",
     "dev:down": "docker compose -f infra/compose/docker-compose.dev.yml down && supabase stop",
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
