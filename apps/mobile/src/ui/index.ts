@@ -1,5 +1,14 @@
 // The `ui` barrel (07 §5): screens take every component from here, never from react-native-paper or the icon
 // set (the lint rails of packages/config/eslint.js). The wrappers join it step by step in B05b.
+export { ActionBar, type ActionBarProps, type BarAction } from './ActionBar';
+export { AppButton, type AppButtonProps, type ButtonSize, type ButtonVariant } from './AppButton';
 export { AppIcon, type AppIconProps, type IconColour } from './AppIcon';
+export { AppIconButton, type AppIconButtonProps } from './AppIconButton';
 export { AppText, type AppTextProps, type TextRole } from './AppText';
+export { AppTextField, type AppTextFieldProps } from './AppTextField';
+export { AttestationItem, type AttestationItemProps } from './AttestationItem';
 export { IconTile, type IconTileProps } from './IconTile';
+export { NOTE_MAX, NoteField, type NoteFieldProps } from './NoteField';
+export { RouteCard, type RouteCardProps, type TripDirection } from './RouteCard';
+export { SEATS_MAX, SEATS_MIN, SeatStepper, type SeatStepperProps } from './SeatStepper';
+export { ToggleChip, type ToggleChipProps } from './ToggleChip';

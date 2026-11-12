@@ -1,0 +1,78 @@
+// ToggleChip (05 §4.6; 07 §5.7): a chip that is on or off, read as a checkbox (checked or not). Our own
+// composite on Paper's TouchableRipple, because Paper's Chip is read as a button with "selected" and cuts its
+// label to one line (src/ui/OVERRIDES.md). It is drawn as Material 3's filter chip in Paper's colours: off,
+// a 1 dp outline; on, the secondaryContainer tint with an 18 dp check. The pill is 32 dp high at least and
+// grows with its label, which wraps; the hitSlop makes the target 48 dp.
+import { View } from 'react-native';
+import { TouchableRipple } from 'react-native-paper';
+import { useAppTheme } from '../theme/theme';
+import { AppIcon } from './AppIcon';
+import { AppText } from './AppText';
+import { withAlpha } from './colour';
+
+export interface ToggleChipProps {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+  testID?: string;
+}
+
+export function ToggleChip({
+  label,
+  checked,
+  onChange,
+  disabled = false,
+  testID = 'toggle-chip',
+}: ToggleChipProps) {
+  const theme = useAppTheme();
+  const height = theme.space['7']; // 32 dp, Material 3's chip
+  const slop = (theme.size.touchMin - height) / 2;
+  const ink = disabled
+    ? theme.colors.onSurfaceDisabled
+    : checked
+      ? theme.colors.onSecondaryContainer
+      : theme.colors.onSurfaceVariant;
+  const edge = checked ? theme.colors.secondaryContainer : theme.colors.outline;
+  return (
+    <TouchableRipple
+      borderless
+      onPress={() => onChange(!checked)}
+      disabled={disabled}
+      rippleColor={withAlpha(theme.colors.onSurfaceVariant, 0.12)}
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked, disabled }}
+      hitSlop={{ top: slop, bottom: slop }}
+      style={{ borderRadius: theme.radius.full, alignSelf: 'flex-start' }}
+    >
+      <View
+        testID={testID}
+        style={{
+          minHeight: height,
+          minWidth: theme.size.touchMin,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: theme.space['2'],
+          paddingVertical: theme.space['1'],
+          paddingStart: checked ? theme.space['2'] : theme.space['4'],
+          paddingEnd: theme.space['4'],
+          borderRadius: theme.radius.full,
+          borderWidth: 1,
+          borderColor: disabled ? theme.colors.surfaceDisabled : edge,
+          backgroundColor: checked ? theme.colors.secondaryContainer : theme.colors.surface,
+        }}
+      >
+        {checked ? (
+          <View testID={`${testID}-check`}>
+            <AppIcon name="accept" size="sm" color="onSecondaryContainer" />
+          </View>
+        ) : null}
+        <AppText role="chip" style={{ color: ink, flexShrink: 1, textAlign: 'auto' }}>
+          {label}
+        </AppText>
+      </View>
+    </TouchableRipple>
+  );
+}
