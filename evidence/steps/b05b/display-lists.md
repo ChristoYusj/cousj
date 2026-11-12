@@ -61,7 +61,7 @@ Tests:       1 failed, 5 passed, 6 total
 
 Two test commits follow the red one, and neither changes an assertion (see "Open questions for the student", item 1): `ba0a70bab46226a6b192c4c17ebe25e94634b233` (`test(mobile): the long-name fixture is 40 characters, as its test says`: the fixture `LONG` was 41 characters, and the `ListRow` test's own `toHaveLength(40)` caught it on the first green run: `Expected length: 40, Received length: 41`; one letter fewer in `ListRow.test.tsx` and the same string in `TripRow.test.tsx`), and, inside the implementation commit, the tests' visible strings moved into constants (`HINT` in `Card.test.tsx`, `CONFIRMED` in `StatusChip.test.tsx`) and `TripRow.test.tsx`'s no-break space written as `String.fromCharCode(0xa0)`, because the lint rails (`no-restricted-syntax`, the i18n rail; `no-irregular-whitespace`) refused them.
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the branch (not yet rebased or pushed): `873282bb7e6226406f3719526558669f646dcf57` (`feat(mobile): Card, ListRow, Avatar, the badges and TripRow`)
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the branch (not yet rebased or pushed): `c79da191f51b8f10e3fbebde963cd6c1f05cf961` (`fix(mobile): list-row and card tokens, Paper's badge line height`, the round 1 fix; it was `873282b` before the review)
 
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
@@ -109,12 +109,68 @@ One run of `src/ui src/test` printed React's "An update to Animated(View) inside
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (red above; 59 tests of the eight suites green on `873282b`, 215 in `src/ui` and `src/test`)
-- [ ] Pass 2 review, round 1: not run in this lane (`/code-review high` and the independent Claude reviewer, S0-162, come next)
-- [ ] Pass 2 review, round 2: to decide after round 1 (not security-critical: the diff touches no `security-critical` path of `.github/labeler.yml`: `apps/mobile/src/ui/**`, `packages/i18n/en.json`, docs; the card's header and 09 §3.4's list do not name it)
+- [ ] Pass 2 review, round 1: the independent Claude reviewer's round is done and its findings fixed or recorded (below); `/code-review high` is recorded by its own lane
+- [ ] Pass 2 review, round 2: required, because round 1 led to a fix in code that is not a test, a comment or a doc (`c79da19`, S0-163); not run yet (not security-critical: the diff touches no `security-critical` path of `.github/labeler.yml`: `apps/mobile/src/ui/**`, `packages/i18n/en.json`, docs; the card's header and 09 §3.4's list do not name it)
 - [x] Pass 2 `/security-review` with the independent cross-check: N/A, not security-critical (the same reasons)
 - [ ] Pass 3 verify: `pnpm verify` not run in this lane (VERIFY_PENDING); the rebase on `main` comes first
 - [ ] Pass 4 document and evidence: `CHANGELOG.md`, `docs/AI-USAGE.md`, `docs/steps-status.yaml` (B05b's notes: part 4) and `docs/steps.md` regenerated, `src/ui/OVERRIDES.md` and this record done; 07 §14 and the decisions log not touched (the open questions below wait for the student)
-- Review record: none yet.
+- Review record:
+
+### Round 1, an independent Claude reviewer, Thu 12 Nov 2026
+
+The reviewer read `git diff origin/main...HEAD` (`3f7e083..668b015`) read-only and sent three findings. Each was checked before any code changed; the fixes are `2bc0c81` (the red test) and `c79da19` (the fix). No existing test changed.
+
+1. **MEDIUM, tokens only: `ListRow` hard-coded 56 / 72 and said "no token holds them", but the tokens exist.** Confirmed by a command:
+
+   ```text
+   $ grep -n "cardPadding\|listRowOneLine\|listRowTwoLine" packages/design-tokens/dist/tokens.ts apps/mobile/src/ui/AttestationItem.tsx
+   packages/design-tokens/dist/tokens.ts:527:    "cardPadding": 16,
+   packages/design-tokens/dist/tokens.ts:530:    "listRowOneLine": 56,
+   packages/design-tokens/dist/tokens.ts:531:    "listRowTwoLine": 72,
+   apps/mobile/src/ui/AttestationItem.tsx:40:        minHeight: tokens.layout.listRowOneLine,
+   ```
+
+   No red test is possible: the tokens hold the literals' values (56, 72, 16), so every height and padding assertion passes before and after. The proof is the grep above, and the existing assertions (`ListRow` 56 and 72, `TripRow` at least 72, `Card`'s padding 16) show the values did not move. Fix in `c79da19`: `ListRow`'s `minHeight` is `tokens.layout.listRowOneLine` / `listRowTwoLine` (the two constants and the "no token" comment are gone), `TripRow`'s `ROW_MIN` is `tokens.layout.listRowTwoLine`, and `Card` pads with `tokens.layout.cardPadding`. Open question 4 below is corrected. `src/ui/OVERRIDES.md` has no `ListRow` row (it is our own composite, not a Paper override), so nothing there claimed "no token". The 44 dp row tile and `CountBadge`'s 16 / 18 really have no token and stay in question 4.
+
+2. **LOW, visual: `CountBadge` erased Paper's line height while its comment said it kept it.** `{ ...textStyle('chip', …), lineHeight: undefined }` comes last in Paper's style array, and flattening copies the undefined key over Paper's `lineHeight: size / fontScale`. Proved by a new test in `CountBadge.test.tsx` (`2bc0c81`), red on the old code:
+
+   ```text
+   $ npx jest --ci src/ui/CountBadge.test.tsx          (apps/mobile, on 2bc0c81)
+       × keeps Paper's line height, which centres the number, not the chip role's (8 ms)
+     ● CountBadge (07 §5.7) › keeps Paper's line height, which centres the number, not the chip role's
+       expect(received).toBeDefined()
+       Received: undefined
+         at Object.toBeDefined (src/ui/CountBadge.test.tsx:67:24)
+   Tests:       1 failed, 11 passed, 12 total
+   ```
+
+   Fix in `c79da19`: the role's style is copied and its `lineHeight` deleted (`delete chip.lineHeight`), so the key is absent and Paper's own stays. The reviewer's destructuring form (`const { lineHeight: _x, ...chip }`) was refused by the lint rail (`@typescript-eslint/no-unused-vars`). Green:
+
+   ```text
+   $ npx jest --ci src/ui/CountBadge.test.tsx          (apps/mobile, on c79da19)
+       √ keeps Paper's line height, which centres the number, not the chip role's (8 ms)
+   Tests:       12 passed, 12 total
+   ```
+
+3. **LOW, a design question, not a code defect: `ListRow` never cuts its title, where 07 §3.3 says names and place labels wrap to 2 lines, then an ellipsis; `TripRow`'s place has no limit either.** Confirmed by reading: `ListRow.test.tsx` asserts `numberOfLines` is undefined on a 40-character name, `TripRow.tsx` sets `numberOfLines={2}` on the person only, and 07 §3.3 (`docs/design/07-ui-design-system.md:495`) states the rule. Not fixed: the change turns a written test the other way, which is the student's call (CLAUDE.md "Stop and ask"), and neither the card nor 07 says whether a `ListRow` title is ever a member name or a place. Recorded as open question 9 below; the code stays as it is (no text is cut), the most conservative choice until the student decides.
+
+Checks after the fix (Thu 12 Nov 2026, on `c79da19`), pasted:
+
+```text
+$ npx jest --ci src/ui/CountBadge.test.tsx src/ui/ListRow.test.tsx src/ui/Card.test.tsx src/ui/TripRow.test.tsx   (apps/mobile)
+Test Suites: 4 passed, 4 total
+Tests:       29 passed, 29 total
+$ npx jest --ci src/ui src/test          (apps/mobile)
+Test Suites: 22 passed, 22 total
+Tests:       216 passed, 216 total
+$ npx eslint --max-warnings 0 apps/mobile/src/ui/{Card,ListRow,TripRow,CountBadge}.tsx   (no output)
+$ pnpm typecheck            $ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit   (no output)
+$ pnpm format:check         All matched files use Prettier code style!
+$ pnpm tokens:check         tokens: OK (dist/ is what tokens.json builds)
+$ pnpm i18n:check           i18n: OK (33 keys, 49 source files)
+```
+
+Round 1 led to a fix in code that is not a test, a comment or a doc (`c79da19`), so a second round on the fixed diff is required (S0-163).
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -189,11 +245,13 @@ One run of `src/ui src/test` printed React's "An update to Animated(View) inside
 1. **A test changed after it was written** (CLAUDE.md "Stop and ask"). The long-name fixture of the red commit was 41 characters; the test's own length check caught it, and `ba0a70b` takes one letter off it (no assertion changes). The lint rails then made three test files move their visible strings into constants and write the no-break space as `String.fromCharCode(0xa0)` (in `873282b`; no assertion changes). Keep these as they are, or should the red commit be rewritten (a history rewrite of this unpushed branch)?
 2. **The gallery's display page** (the plan's `features/dev/pages/DisplayPage.tsx`, `e2e/maestro/gallery.yaml` and the four-setting screenshots) is not built: the gallery is part 2 and is not on `main`. Most conservative choice taken: the long-name cases are tests here, the page joins part 2's gallery. Confirm.
 3. **`StatusChip`'s word is in `secondary` at 400**, where 07 §5.7 asks the secondary size semibold (500 Android, 600 iPhone): no text role holds that weight, `AppText` lets no caller set one, and a new role is a token change (`build.test.ts` lists the roles). Add a role (the error `StatusStrip` of S0-71 needs the same one)?
-4. **Sizes with no token**, written in the components with a comment: the 44 dp row tile (`size.iconTile − space.1`), `ListRow`'s 56 and 72, `TripRow`'s 72, `CountBadge`'s 16 / 18 (taken as `space.4` and `size.iconSm`). Add tokens (`size.iconTileRow`, list-row heights, `size.badgeSmall`)? Each changes `build.test.ts`'s size list.
+4. **Sizes with no token**, written in the components with a comment: the 44 dp row tile (`size.iconTile − space.1`) and `CountBadge`'s 16 / 18 (taken as `space.4` and `size.iconSm`). Add tokens (`size.iconTileRow`, `size.badgeSmall`)? Each changes `build.test.ts`'s size list. (Corrected after review round 1: `ListRow`'s 56 and 72 and `TripRow`'s 72 do have tokens, `layout.listRowOneLine` and `layout.listRowTwoLine`, and now use them.)
 5. **`CountBadge`'s card variant**: 07 §5.5 draws a "3 requests" count badge in the navy tint on the driver's card. Here it is the number alone at the tab badge's size in the navy tint; whether it carries the word, and its size (24 like §5.7's badges?), are open with the `driverTrip` card.
 6. **`TripRow`'s 1 dp line** is `outlineVariant` (`#DCDCE6`) where S0-71 draws `#ECECF2`, as part 3's route card did (no token).
 7. **`TripRow`'s driving glyph** is `pin.driver` (MDI `car`, 07's glyph) because the icon map has no list name for "the member drives"; a `trip.driving` / `trip.riding` pair in `icons.ts` would read better.
 8. **Claude's readings** to confirm: the place in `cardTitle` (07 says "the name role", which no role is called); the `ListRow` title in `body` and its supporting line in `secondary`; `CountBadge` renders nothing at 0; the initials are the first letters of the first and the last word ("Marie-Joëlle Abou Jaoudé" → "MJ"); `TripRow` reads the time as the caller's `timeSpoken` ("pickup 07:39 to 07:43") and otherwise as shown ("Leaves 17:30").
+
+9. **Names and places in rows: cut at two lines?** 07 §3.3 says names and place labels wrap to 2 lines, then an ellipsis, with the full value in the accessibility label. `TripRow` cuts the person at 2 lines but not the place (`cardTitle`); `ListRow` never cuts its title, and its test asserts that on a 40-character name. Can a `ListRow` title be a member name or a place? If yes, both get `numberOfLines={2}` (and the `ListRow` test is turned around: a test changed after it was written); if no, the fixture and the test's title stop calling it a name. Left as it is until you decide (review round 1, finding 3).
 
 ## Phone check (over USB)
 
