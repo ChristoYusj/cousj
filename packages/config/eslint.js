@@ -21,6 +21,11 @@ export const ignores = {
     'security/reports/**',
     // Design sources (B01b): the canvas boards' generators are design-time scripts, not product code.
     'design/**',
+    // The console's source tree holds no generated output, and Vite bundles whatever src imports, so no
+    // folder of it is left out: a src/build/ or src/coverage/ is source (the cross-check's review round 2,
+    // B01b). Outside src, apps/console's dist/, build/, coverage/, .expo/ and node_modules/ stay out.
+    '!apps/console/src/**',
+    'apps/console/src/**/node_modules/**',
   ],
 };
 
@@ -222,20 +227,28 @@ export const appUiRails = {
 // .js or .jsx file there must get the console's rules too (security cross-check of Thu 12 Nov 2026, B01b).
 const CONSOLE_SRC = 'apps/console/src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
 // Every source file of apps/console, wherever it lies: Vite bundles whatever src imports, a helper in a new
-// folder, a root module or a build script alike (the cross-check's review round 1, B01b). Nothing is left
-// out but dist/ and node_modules/, which `ignores` drops for the whole repository; the root config files and
-// scripts/ pass the console rules, so they keep them.
+// folder, a root module or a build script alike (the cross-check's review round 1, B01b). `ignores` leaves
+// out the folders of generated output, dist/, build/, coverage/, .expo/ and node_modules/, but none under
+// src/ (review round 2); the root config files and scripts/ pass the console rules, so they keep them.
 const CONSOLE_FILES = 'apps/console/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
-// The console's tests and their setup file, in every extension.
+// The console's tests and their setup file, in every extension. Not public/: Vite copies it into dist/ as
+// it is, so a public/*.test.js file would ship with the lighter rules (review round 2).
 const CONSOLE_TESTS = [
   'apps/console/**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',
   'apps/console/src/test-setup.ts',
 ];
+const CONSOLE_PUBLIC = 'apps/console/public/**';
 // A test file or the test setup, by its import path: `./Shell.test`, `../test-setup.ts`. The slash is
 // written \x2f, since a selector's /regex/ ends at the first slash.
 const TEST_PATH = '(?:^|\\x2f)(?:[^\\x2f]*\\.test(?:\\.[^\\x2f]*)?|test-setup(?:\\.[^\\x2f]*)?)$';
 const TEST_IMPORT =
   'No console file imports a test file: the console rules are lighter in tests (design 06 R-5, R-6).';
+const GLOB_IMPORT =
+  'No import.meta.glob in the console: a glob can bring a test file, whose rules are lighter, into the bundle; import each module by its path (design 06 R-5, R-6).';
+const BUILT_PATH =
+  'Import a console module by a plain string path, so the lint can see that it is not a test file (design 06 R-5, R-6).';
+// A path the lint can read: a string, or a template literal without expressions.
+const PLAIN_PATH = "[type='Literal'], [type='TemplateLiteral'][expressions.length=0]";
 
 /** The console's TypeScript (09 §2.5, §2.6): as the app's, in the browser (B18). */
 export const consoleTyped = {
@@ -347,11 +360,34 @@ export const consoleRules = {
         selector: `JSXAttribute[name.name='className'] TemplateElement[value.raw=/${PHYSICAL_CLASS}/]`,
         message: LOGICAL_CLASS,
       },
-      // A test file reached by import() or require(), which no-restricted-imports does not see.
+      // A test file reached by import() or require(), which no-restricted-imports does not see: the path
+      // written as a string or as a template without expressions (review round 2).
       { selector: `ImportExpression[source.value=/${TEST_PATH}/]`, message: TEST_IMPORT },
+      {
+        selector: `ImportExpression > TemplateLiteral.source[expressions.length=0] > TemplateElement[value.cooked=/${TEST_PATH}/]`,
+        message: TEST_IMPORT,
+      },
       {
         selector: `CallExpression[callee.name='require'][arguments.0.value=/${TEST_PATH}/]`,
         message: TEST_IMPORT,
+      },
+      {
+        selector: `CallExpression[callee.name='require'] > TemplateLiteral.arguments:first-child[expressions.length=0] > TemplateElement[value.cooked=/${TEST_PATH}/]`,
+        message: TEST_IMPORT,
+      },
+      // A path built at run time, which the lint cannot read, and import.meta.glob, which reads many files
+      // (review round 2). No console file uses either.
+      {
+        selector: `ImportExpression:not(:has(> .source:matches(${PLAIN_PATH})))`,
+        message: BUILT_PATH,
+      },
+      {
+        selector: `CallExpression[callee.name='require']:not(:has(> .arguments:first-child:matches(${PLAIN_PATH})))`,
+        message: BUILT_PATH,
+      },
+      {
+        selector: "MemberExpression[object.type='MetaProperty'][property.name=/^glob/]",
+        message: GLOB_IMPORT,
       },
     ],
   },
@@ -365,6 +401,7 @@ export const consoleRules = {
  */
 export const consoleTestRules = {
   files: CONSOLE_TESTS,
+  ignores: [CONSOLE_PUBLIC],
   rules: {
     'no-restricted-globals': 'off',
     'no-restricted-properties': [

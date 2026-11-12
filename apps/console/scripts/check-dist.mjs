@@ -9,18 +9,26 @@ import { fileURLToPath } from 'node:url';
 import { CADDY_NONCE } from './inject-nonce.mjs';
 
 export const FORBIDDEN = ['service_role', 'sb_secret_', 'eyJhbGci'];
-// A JWT (R-1): a base64url segment, a dot, a non-empty base64url segment, a dot (the signature may be
-// empty), whose first segment decodes to a JSON object with at least one member (an empty {} names no alg,
-// RFC 7515 §4.1.1). JSON.parse takes whitespace before the { and after the }, so such a header is caught
-// too; base64 also hides a service_role in the payload. The header may be the end of a longer base64url
-// run (apikey-<jwt>, new_<jwt>), so every start in the run's last HEADER_MAX characters is tried (the
-// security cross-check of Thu 12 Nov 2026 and its review round 1, B01b).
+// A JWT (R-1): a base64url segment, a dot, a base64url segment that may be empty (a compact JWE with alg dir
+// has no encrypted key, a JWS with a detached payload no payload), a dot (the signature may be empty), whose
+// first segment decodes to a JSON object with at least one member (an empty {} names no alg, RFC 7515
+// §4.1.1). JSON.parse takes whitespace before the { and after the }, so such a header is caught too; base64
+// also hides a service_role in the payload. The header may be the end of a longer base64url run
+// (apikey-<jwt>, new_<jwt>), so every start in the run's last HEADER_MAX characters is tried (the security
+// cross-check of Thu 12 Nov 2026 and its review rounds 1 and 2, B01b).
+//
+// Out of scope, as R-1's tokens are compact base64url (RFC 7519): a header in the standard base64 alphabet
+// (+ and / end the run) and a header of more than HEADER_MAX = 1,024 characters (768 bytes), both found
+// only when they start with "alg" (the eyJhbGci literal), and a token split across strings.
 //
 // Linear in the text: HEADER_RUN starts only at a run's first character (the lookbehind), so the regex reads
 // each character a bounded number of times; a run is decoded 4 times (one per base64 alignment) over at most
 // its last HEADER_MAX characters, and JSON.parse runs at most once per decoded { there, on at most 768
-// bytes. A header longer than HEADER_MAX characters is not looked for.
-const HEADER_RUN = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]+(?=\.[A-Za-z0-9_-]+\.)/g;
+// bytes. The window sets the cost per character: on a crafted text of 1,019-character runs, each decoding
+// to 127 nested `{"a":[` then `1}`, the scan takes about 4 to 5 µs a character on the Windows PC (about
+// 9 s for 2,000,000 characters), and a 4,096-character window made it about 4 times slower (the review
+// round 2's measurement, in the B01b cross-check record), so the window stays at 1,024.
+const HEADER_RUN = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]+(?=\.[A-Za-z0-9_-]*\.)/g;
 const HEADER_MAX = 1024;
 // The bytes JSON.parse skips around a value: a space, a tab, a new line, a carriage return.
 const JSON_SPACE = new Set([0x20, 0x09, 0x0a, 0x0d]);
