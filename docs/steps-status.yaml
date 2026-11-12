@@ -114,7 +114,7 @@ steps:
   B08b:
     notes: 'depends on B05b (S0-165)'
   B09:
-    status: in-progress
+    status: done
     notes: 'hook rule B8 and T-HOOK-BUC-08 wait for private.banned_subjects (B40); Maestro auth-02 waits for B08b'
   B18:
     status: in-progress

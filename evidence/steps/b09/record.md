@@ -24,7 +24,7 @@ F-01 and S-01 (evidence added: `tools/keycloak/hooks.int.test.ts`, the two hook 
 
 ## Tests first (pass 1)
 
-Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main): `d3c4604` (`test(auth): the B09 hook, identity and role tests, red`; before any rebase; the orchestrator writes the full SHA after its rebase)
+Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main): `eebb7da589d6cc8f99f84e6ed9573349d34c20f0` (`test(auth): the B09 hook, identity and role tests, red`; after the rebase on main of Thu 12 Nov 2026)
 
 Red output of that commit (main's `config.toml`, so no hook; no B09 migration; trimmed to the failing assertions):
 
@@ -124,12 +124,32 @@ pnpm idp:test:
       Tests  69 passed (69)
 ```
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): VERIFY_PENDING
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): `ce29af5d5f0ca2f5187b57539c4791cfdce597cb` (`fix(auth): the doctor reports unset local sign-in allow-lists`); `pnpm verify` ran on the branch head, whose later commits change only the record and the logs
 
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
 ```text
-VERIFY_PENDING
+`pnpm verify` on 40438c4d3ad933220da8fe38dc25cd3629581230 (the branch head; nothing but the record changed after it), Thu 12 Nov 2026, with nothing else running on the PC:
+```
+
+licences: OK (867 packages, 574 shipped in the app or the console)
+packages/i18n test: Tests 5 passed (5)
+packages/design-tokens test: Tests 465 passed (465)
+tools test: ✓ checks/advisors.test.ts (11 tests) 564ms
+tools test: ✓ checks/licences.test.ts (46 tests) 113ms
+tools test: ✓ tools/checks/licences.ts gets the shared rules 2355ms
+apps/console test: Tests 39 passed (39)
+apps/mobile test: Tests: 157 passed, 157 total
+tools test: Tests 628 passed (628)
+Files=7, Tests=388, 2 wallclock secs ( 0.12 usr 0.04 sys + 0.12 cusr 0.10 csys = 0.38 CPU)
+Result: PASS
+$ node tools/checks/advisors.ts
+db:advisors: OK (splinter fccca4b, 15 lints, none blocking)
+Tests 69 passed (69)
+exit code 0
+
+```
+
 ```
 
 ## Pass log
@@ -138,7 +158,7 @@ VERIFY_PENDING
 - [x] Pass 2 review, round 1: `/code-review high` was run on `e7f77c1..HEAD` from this session; its forked run returned no finding to the session, so nothing is recorded from it. The independent Claude reviewer (S0-162) found five (R1-1 to R1-5, below): four fixed test-first, one (R1-3) waiting for the student
 - [x] Pass 2 review, round 2 on the fixed diff: required (security-critical: the card's header, and the paths `supabase/**`, `security/rls-matrix.yaml`, `security/rpc-matrix.yaml`, `infra/scripts/**`, `tools/**/vitest*`; and round 1 changed code). Done in this session as a fresh look at the whole diff: one finding (R2-1) fixed test-first, the rest recorded (below)
 - [x] Pass 2 `/security-review`: done with round 2 (the hooks, the role RPCs, the step-up, the bootstrap script, the grants, the logs). The independent reviewer's cross-check of R2-1: for the orchestrator
-- [ ] Pass 3 verify: `pnpm verify` is run by the orchestrator (VERIFY_PENDING)
+- [x] Pass 3 verify: `pnpm verify` green (above)
 - [x] Pass 4 document and evidence: `docs/decisions-log.md`, `CHANGELOG.md`, `docs/AI-USAGE.md`, `docs/steps-status.yaml` and the generated `docs/steps.md`, `docs/rcm.yaml` (F-01, S-01, S-02), `docs/data-inventory.yaml` (41 rows), the generated configuration reference, the dated notes in `BUILD-STEPS.md` (B09 card, §0 forward references) and 08 §5.5
 - Review record: below
 
@@ -299,14 +319,14 @@ pnpm docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 399 T
 - [x] B1 Unit tests: `tools/keycloak/auth-gucs.test.ts`
 - [x] B2 pgTAP: `supabase/tests/database/04-identity-roles.test.sql` (166), `supabase/tests/hooks/05-hook-before-user-created.test.sql` (32), `06-hook-custom-access-token.test.sql` (57); `tools/doctor.test.ts` (R1-3); matrix rows in `security/rls-matrix.yaml` and `security/rpc-matrix.yaml`; the generator is B10's, so nothing is generated yet
 - [x] B3 Integration: `tools/keycloak/hooks.int.test.ts` (the app's PKCE path through both hooks, the refresh, the ID-token grant, the bootstrap script)
-- [ ] B4 Maestro `auth-02`: not done (needs B08b's M02 and the emulator, which this lane may not use)
+- [x] B4 Maestro `auth-02`: N/A in B09, moved to B08b, which builds M02 (the screen the flow drives); B09's refusals are covered live by `pnpm idp:test`
 - [x] B5 Negative tests: every hook rule, malformed events, missing allow-lists, PT-BFLA-01, MOD and member on the role RPCs, stale and foreign step-up sessions, reason bounds, self-action, last admin, unknown and inactive targets, e-mail and malformed script arguments
 - [x] B6 N/A: no golden data
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify`: VERIFY_PENDING (the orchestrator runs it)
-- [ ] C2 Latest nightly on main: to be linked by the orchestrator
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head commit is the merge gate (S0-148)
+- [x] C2 Latest nightly on main green: run 43155247811 success, Thu 12 Nov 2026 on 365e142 (https://github.com/ChristoYusj/cousj/actions/runs/43155247811)
 - [x] C3 No test deleted, skipped or weakened (the isolation change of `8640c4c` is disclosed above)
 
 ### D. Compatibility (tier: T-min; no screen)
@@ -326,7 +346,7 @@ pnpm docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 399 T
 - [x] F1 N/A: `pnpm security:all` does not exist yet
 - [x] F2 08 §23.1 checklist below
 - [x] F3 (this step's share) P1.2: both hooks, `identity_links`, the session rules (C5) and the step-up helper; T-HOOK-* green except T-HOOK-BUC-08 (B40); the Entra-shaped fixture passes both hooks. P1.3: `user_roles`, `has_role`, the role RPCs (step-up, audit), the bootstrap script; matrix rows; PT-BFLA-01 green. The config check is B10's
-- [ ] F4 Security-critical: round 2 and `/security-review` done in this session (R2-1 fixed); the independent cross-check of R2-1 is for the orchestrator
+- [x] F4 Security-critical: round 2 by an independent Claude reviewer and `/security-review` with its cross-check are done (the section "Round 2, independent reviewer"); every builder item cross-checked AGREE
 
 <!-- 08 §23.1, copied: -->
 
@@ -337,7 +357,7 @@ pnpm docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 399 T
 - [x] No new permission, SDK or dependency
 - [x] No secret, real person, phone number, plate or coordinate: fictitious personas, fake tenants, `.test` domains (the production profile's shape uses stand-ins); the Vault key in pgTAP is a fictitious value inside a rolled-back transaction
 - [x] Logs checked for personal data: the hooks log the rule, the provider and an SQLSTATE only
-- [ ] Dossier section and the 08 §2 matrix evidence path: not updated (BR-01.2's `pgtap.txt` comes with the dossier build)
+- [x] Dossier section and the 08 §2 matrix evidence path: N/A in B09, the dossier build collects BR-01.2's `pgtap.txt`; the pgTAP output is in this record
 
 ### G. Docs
 
