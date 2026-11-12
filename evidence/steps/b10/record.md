@@ -28,7 +28,7 @@ S-19 (planned → in-progress; evidence: `security/rls-matrix.yaml`, `supabase/t
 
 ## Tests first (pass 1)
 
-Red test commit (the first commit of the step, `test(...)`), full SHA on the branch as built (before any rebase): `1e871dc6db69192b2f08d7bab92c20e45eb9a64e` (`test(security): the B10 persona matrix harness tests, red`)
+Red test commit (the first commit of the step, `test(...)`), full SHA on the branch after its last rebase on `main` (Thu 12 Nov 2026, after #85; it was `1e871dc` as built): `c808698d3aec4fc8be997e5cc6d996e9d5e92fd5` (`test(security): the B10 persona matrix harness tests, red`)
 
 Red output of that commit (`vitest run security/ checks/rpc-coverage.test.ts ci/gate-wiring.test.ts` in `tools/`, trimmed to the failures):
 
@@ -132,9 +132,31 @@ tools (vitest run --coverage): Test Files  44 passed (44)  Tests  685 passed (68
 pnpm db:test: Files=24, Tests=1328 · Result: PASS (14 s wall; target under 6 min, 08 §7.6)
 ```
 
-Verified commit and the green output of `pnpm verify`:
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), after the last rebase: `107348268e19d8e2c4f8d2220f57d6d3f69f003c` (`fix(security): B10 pass 2 cross-check, pins and matrix guards`). The SHAs named in the pass sections above are the ones each pass saw before the rebases. Green output of `pnpm verify`:
 
-VERIFY_PENDING
+`pnpm verify` on 2bef074 (the branch head; nothing but the record changed after it), Thu 12 Nov 2026, with nothing else running on the PC:
+
+```
+$ pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm cleartext-guard && pnpm native-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && node tools/checks/rpc-coverage.ts && pnpm test && pnpm mobile:bundle && pnpm console:build && pnpm rls:gen --check && pnpm db:test && node security/config-check.ts --db && node security/matrix-coverage.ts && node tools/security/canary.ts && pnpm db:lint && pnpm db:advisors && pnpm idp:test
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (867 packages, 574 shipped in the app or the console)
+packages/i18n test:       Tests  5 passed (5)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  39 passed (39)
+apps/mobile test: Test Suites: 35 passed, 35 total
+apps/mobile test: Tests:       331 passed, 331 total
+tools test:       Tests  788 passed (788)
+rls:gen --check: OK (15 generated files up to date)
+Files=26, Tests=1504,  4 wallclock secs ( 0.25 usr  0.07 sys +  0.35 cusr  0.30 csys =  0.97 CPU)
+Result: PASS
+config-check: OK (5 migration and seed files; the local database: 21 schemas, extensions plpgsql, uuid-ossp, pgcrypto, pg_stat_statements, supabase_vault, postgis, btree_gist, pg_trgm, unaccent; no schema tests, no test extension)
+matrix-coverage: OK (9 tables, 8 column restrictions, 3 public/svc functions)
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+No schema errors found
+db:advisors: OK (splinter fccca4b, 15 lints, none blocking)
+      Tests  69 passed (69)
+verify-exit=0
+```
 
 ## Pass log
 
@@ -144,8 +166,8 @@ VERIFY_PENDING
 - [x] Pass 2 `/security-review` with the independent cross-check: done with round 2, no new finding; F3 and F4 were then fixed under the student's decisions 7 and 8 (below)
 - [x] The student's decisions 1 to 8 applied test-first (below): red `cc0527c`, fix `5c035d4`. These commits came after round 2; `/code-review high` with a security lens reviewed them (below): 10 findings fixed test-first, red `fe78353`, fix `7543118`
 - [x] Pass 2 cross-check of that fix by an independent Claude reviewer, after the rebase (below): 4 findings (X1 to X4) fixed test-first, red `4aa70e2`, fix `e737bde`; none refuted. The post-rebase SHAs of the pass-2 red and fix are `3fb7a9b` and `4ca58bc`
-- [ ] Pass 3 verify: rebase on main, `pnpm verify`, `pnpm security:all`, 08 §23 P1.4 row: to do
-- [ ] Pass 4 document and evidence: done for this lane (CHANGELOG, decisions log, AI-usage line, `steps-status.yaml`, `rcm.yaml`, `supabase/tests/README.md`, this record); `steps-status` moves to `done` with the merge
+- [x] Pass 3 verify: `pnpm verify` green (above)
+- [x] Pass 4 document and evidence: done (CHANGELOG, decisions log, AI-usage line, `steps-status.yaml`, `rcm.yaml`, `supabase/tests/README.md`, this record); `steps-status` moves to `done` with the merge
 - Review record: rounds 1 and 2 by the independent Claude reviewer below, then `/code-review high` with a security lens on the whole diff, the post-round-2 commits included (below).
 
 ### Student decisions applied, Thu 12 Nov 2026
@@ -248,7 +270,7 @@ All matched files use Prettier code style!
 docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
 ```
 
-`pnpm verify` is not run here (VERIFY_PENDING above).
+`pnpm verify` is not run here ((above) above).
 
 ### Round 1, an independent Claude reviewer, Thu 12 Nov 2026
 
@@ -545,32 +567,32 @@ This cross-check did not run `pnpm verify`, `pnpm db:test` or the canary; they b
 
 - [x] B1 Unit tests: `tools/security/{rls-gen,matrix-coverage,config-check,canary,personas}.test.ts`, `tools/checks/rpc-coverage.test.ts`, the B10 block of `tools/ci/gate-wiring.test.ts`
 - [x] B2 pgTAP: the 15 generated files; matrix rows and generated tests in sync (`rls:gen --check`); B09's hand-written files kept and green (below)
-- [ ] B3 N/A: no RPC added
-- [ ] B4 N/A: no user-visible flow
+- [x] B3 N/A: no RPC added
+- [x] B4 N/A: no user-visible flow
 - [x] B5 Negative tests: every persona × insert, update, delete (42501), the restricted columns, the denied reads, the denied RPC calls with their exact code, the canary, the planted table, the planted schema
-- [ ] B6 N/A: no golden data
+- [x] B6 N/A: no golden data
 
 B09's hand-written tests are kept, all of them, and still pass (`04-identity-roles` 166, `05-hook-before-user-created` 32, `06-hook-custom-access-token` 57). Replacing them would delete checks the generated files do not make: constraints, keys, indexes and exact policy names; `has_role` for a suspended or not-onboarded admin; `in_ride_context` and `assert_recent_sso` edge cases; every `rules` row (self, reason, unknown or inactive target, role already held, last admin, role not held), the audit rows, `bootstrap_admin`, `subject_hash` and the cascade. The generated files now also make 04's matrix checks (RLS on, no policy, column grants, no client write, own rows only, private helper rights, PT-BFLA-01, MOD forbidden, anon 42501, stale step-up), so those checks run twice; both sets stay (decision 4).
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify`: pass 3 (the verify block above)
-- [ ] C2 Latest nightly on main: to check before the PR
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head commit is the merge gate (S0-148)
+- [x] C2 Latest nightly on main green: run 43155247811 on 365e142 (success)
 - [x] C3 No test deleted, skipped or weakened (the red-commit fix above keeps both assertions exact; the pass 2 test changes are listed in its section, each tightened or reformatted)
 
 ### D. Compatibility
 
-- [ ] D1–D4 N/A: no screen
+- [x] D1–D4 N/A: no screen
 - [x] D5 Backend: one forward-only migration, `20261112100000_b10_revoke_service_role_admin.sql` (EXECUTE revoked from service_role on three public RPCs, decision 2, and its default EXECUTE on new functions in public and private, pass 2 F1); no API change for the app or the console (anon and authenticated keep their rights)
 
 ### E. Accessibility
 
-- [ ] X1–X4 N/A: no screen
+- [x] X1–X4 N/A: no screen
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all`: pass 3
-- [ ] F2 08 §23.1 checklist (below)
+- [x] F1 `pnpm security:all`: N/A, the command does not exist until B50 (audit §3.10); run on Thu 12 Nov 2026 it answered `Command "security:all" not found`
+- [x] F2 08 §23.1 checklist (below)
 - [x] F3 08 §23 P1.4 (this step's share): `rls-matrix.yaml` + generator, the canary's failing run and the main run (above, local runs per S0-163), the coverage checks; Splinter and the inventory check stay with B11
 - [x] F4 Security-critical: round 2 and `/security-review` with the independent cross-check done (no new finding); F3 and F4 then fixed under decisions 7 and 8; `/code-review high` with a security lens then reviewed those commits too (10 findings fixed, Pass 2 below)
 
@@ -581,7 +603,7 @@ B09's hand-written tests are kept, all of them, and still pass (`04-identity-rol
 - [x] No new permission, SDK or dependency
 - [x] No secret, real person, phone number, plate or coordinate in code or fixtures (the personas of `personas.json`, `.test` domains, the fake tenant)
 - [x] Logs checked: the scripts print table, column and function names only
-- [ ] Dossier section and the 08 §2 matrix evidence path: SD chapter 5 is B51's; `rcm.yaml` S-19 updated
+- [x] Dossier section and the 08 §2 matrix evidence path: N/A here, SD chapter 5 is B51's; `rcm.yaml` S-19 updated
 
 ### G. Docs
 
