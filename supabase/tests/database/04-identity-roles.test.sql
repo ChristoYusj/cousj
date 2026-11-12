@@ -5,7 +5,7 @@
 -- reason, audited, last-admin guard); private.bootstrap_admin; PT-BFLA-01 (a member grants itself a role).
 -- Hand-written until B10 generates these rows from security/rls-matrix.yaml and rpc-matrix.yaml. Rolled back.
 begin;
-select plan(158);
+select plan(163);
 
 -- Fictitious members (02 §14.2): .test domains, the realm's fake tenant, fixed ids.
 create function pg_temp.member(
@@ -241,6 +241,8 @@ select set_config('request.jwt.claims', '{"sub": "b0900000-0000-4000-8000-000000
 select throws_ok($$select private.assert_recent_sso(interval '10 minutes')$$, 'PT401', 'reauth_required', 'a malformed session id fails closed');
 
 -- admin_grant_role (03 §4.9, 06 §5.3, §9.6): admin, step-up, reason, not self, an active target, audited.
+-- The reason helper has the design's name (06 §5.2, §11; 00 index), so later console RPCs reuse it.
+select has_function('private', 'require_reason', array['text'], 'private.require_reason(text) is the reason helper (06 §5.2)');
 select pg_temp.as_member('b0900000-0000-4000-8000-000000000001', '5e090000-0000-4000-8000-000000000011');
 select throws_ok($$select public.admin_grant_role('b0900000-0000-4000-8000-000000000003', 'moderator', 'moderation duty for the demo')$$, 'PT401', 'reauth_required', 'grant needs a fresh SSO (step-up, 08 §5.9)');
 reset role;
@@ -291,6 +293,19 @@ insert into public.user_roles (user_id, role, reason) values ('b0900000-0000-400
 select pg_temp.as_member('b0900000-0000-4000-8000-000000000001', '5e090000-0000-4000-8000-000000000001');
 select throws_ok($$select public.admin_revoke_role('b0900000-0000-4000-8000-000000000001', 'admin', 'stepping down myself')$$, 'PT403', 'self_action_forbidden', 'an admin cannot revoke their own role');
 select is((public.admin_revoke_role('b0900000-0000-4000-8000-000000000009', 'admin', 'second admin no longer needed')) ->> 'role', 'admin', 'an admin revokes another admin while one active admin remains');
+reset role;
+-- U-SUS and U-NEW (rpc-matrix): an admin row is not enough. A suspended admin (SADM) and an admin who is not
+-- onboarded are forbidden at both RPCs, even with a fresh SSO in their session (B09 review round 1).
+insert into private.session_sso (session_id, user_id, sso_at) values
+  ('5e090000-0000-4000-8000-000000000008', 'b0900000-0000-4000-8000-000000000008', now()),
+  ('5e090000-0000-4000-8000-000000000006', 'b0900000-0000-4000-8000-000000000006', now());
+select pg_temp.as_member('b0900000-0000-4000-8000-000000000008', '5e090000-0000-4000-8000-000000000008');
+select throws_ok($$select public.admin_grant_role('b0900000-0000-4000-8000-000000000009', 'moderator', 'a suspended admin tries to grant')$$, 'PT403', 'forbidden', 'U-SUS: a suspended admin cannot grant a role');
+select throws_ok($$select public.admin_revoke_role('b0900000-0000-4000-8000-000000000001', 'admin', 'a suspended admin tries to revoke')$$, 'PT403', 'forbidden', 'U-SUS: a suspended admin cannot revoke a role');
+reset role;
+select pg_temp.as_member('b0900000-0000-4000-8000-000000000006', '5e090000-0000-4000-8000-000000000006');
+select throws_ok($$select public.admin_grant_role('b0900000-0000-4000-8000-000000000009', 'moderator', 'a new admin tries to grant')$$, 'PT403', 'forbidden', 'U-NEW: an admin not onboarded cannot grant a role');
+select throws_ok($$select public.admin_revoke_role('b0900000-0000-4000-8000-000000000001', 'admin', 'a new admin tries to revoke')$$, 'PT403', 'forbidden', 'U-NEW: an admin not onboarded cannot revoke a role');
 reset role;
 
 -- private.bootstrap_admin (06 §5.7): by tid + oid only, an existing active account, audited as the system.

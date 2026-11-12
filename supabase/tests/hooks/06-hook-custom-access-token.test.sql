@@ -5,7 +5,7 @@
 -- (08 §5.6). The identities are as GoTrue stores them (auth.identities.identity_data). Fictitious data only.
 -- Rolled back.
 begin;
-select plan(48);
+select plan(50);
 
 -- Independent of the live stack: the idp suite signs the same fictitious personas in on this database, so
 -- their accounts are removed first, inside this rolled-back transaction (B09 review of the local loop).
@@ -13,7 +13,8 @@ delete from auth.users;
 
 select set_config('app.auth_allowed_providers', 'keycloak,azure', true);
 select set_config('app.auth_allowed_tids', '11111111-1111-4111-8111-111111111111,33333333-3333-4333-8333-333333333333', true);
-select set_config('app.auth_allowed_email_domains', 'demo.usj.test,net.demo.usj.test', true);
+-- Both profiles' domains, as in 05 (the Entra-shaped fixture's net.usj.test included): C3 applies B6 again.
+select set_config('app.auth_allowed_email_domains', 'demo.usj.test,net.demo.usj.test,usj.test,net.usj.test', true);
 
 -- The Keycloak identity of T-HOOK-BUC-10 as GoTrue stores it (the persona karim.haddad).
 create function pg_temp.keycloak_data() returns jsonb
@@ -201,6 +202,11 @@ select pg_temp.auth_user(11, 'keycloak', jsonb_set(jsonb_set(pg_temp.keycloak_da
 select ok(pg_temp.refused(pg_temp.cat(11, 'token_refresh')), 'guest.acct1 created before B09 is refused at its next refresh (C2, B5)');
 select pg_temp.auth_user(12, 'keycloak', pg_temp.keycloak_data() #- '{custom_claims,oid}');
 select ok(pg_temp.refused(pg_temp.cat(12, 'token_refresh')), 'no.oid created before B09 is refused at its next refresh (C2, B4)');
+-- lookalike (B6) created before B09: the right tenant, a look-alike domain. C3 applies B6 again at the
+-- first provisioning, so it gets no token and no account (B09 review round 1).
+select pg_temp.auth_user(19, 'keycloak', jsonb_set(jsonb_set(pg_temp.keycloak_data(), '{email}', '"lookalike@usj.edu"'), '{custom_claims,oid}', '"0d000000-0000-4000-8000-000000000043"'));
+select ok(pg_temp.refused(pg_temp.cat(19, 'token_refresh')), 'lookalike created before B09 is refused at its next refresh (C3, B6)');
+select is((select count(*)::int from public.profiles where id = pg_temp.uid(19)) + (select count(*)::int from private.identity_links where user_id = pg_temp.uid(19)), 0, 'lookalike: nothing is provisioned');
 select pg_temp.auth_user(13, 'keycloak', jsonb_set(pg_temp.keycloak_data() - 'email', '{custom_claims,oid}', '"0d000000-0000-4000-8000-000000000131"'));
 select ok(pg_temp.refused(pg_temp.cat(13)), 'an identity without an e-mail cannot be provisioned and gets no token');
 -- C1: a provider outside the list, two identities.
