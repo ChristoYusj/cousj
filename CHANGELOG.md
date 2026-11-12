@@ -90,7 +90,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   writes `supabase/tests/rls/` and `supabase/tests/rpc/` from the two matrices, with `--check`; the coverage check
   `security/matrix-coverage.ts`, `tools/checks/rpc-coverage.ts`, `security/config-check.ts` (schema `tests` never
   reaches a deployed database) and the canary (`tools/security/canary.ts`, its CI job). The matrices gain the B03
-  tables and the two unlisted `profiles` columns.
+  tables and the two unlisted `profiles` columns. The student's decisions: service_role may no longer execute
+  `get_public_config`, `admin_grant_role` and `admin_revoke_role` (migration `b10_revoke_service_role_admin`);
+  every RPC row names the exact `others` code unlisted personas get; one guard per selector that its predicate
+  matches a fixture row; the structure file checks schema `wallet` too.
 - B18 (part 1, S0-166): the console scaffold `apps/console` (06 §3): React 19, Vite 8 and React Router's
   data router, Tailwind CSS v4 on the `@cousj/design-tokens` variables and self-hosted Inter, the shell
   (product name, environment badge, sidebar, content), the zod-checked `VITE_*` values, the style-nonce
