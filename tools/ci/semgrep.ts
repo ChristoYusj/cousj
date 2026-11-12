@@ -5,8 +5,10 @@
 // it blocks ERROR, HIGH and CRITICAL (Semgrep's docs: ERROR equals HIGH), any hit of our own rules
 // (`security.semgrep.rules.*`, from B03 on) and any scan error or warning (a timeout or a parse failure
 // leaves a file unscanned). Inline `nosemgrep` comments are ignored (`--disable-nosem`, B01b review); a
-// false positive is excluded in `.semgrepignore`, which the labeler marks security-critical. The
-// repository is mounted read-only. CI runs it; it needs Docker.
+// false positive is excluded in `.semgrepignore`, which the labeler marks security-critical; the file
+// replaces Semgrep's default ignores, so it starts with `:include .gitignore` and those patterns
+// (CONTRIBUTING.md, checked in semgrep.test.ts). The repository is mounted read-only. CI runs it; it
+// needs Docker.
 // Usage: node tools/ci/semgrep.ts
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
