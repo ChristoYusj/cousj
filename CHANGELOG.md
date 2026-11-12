@@ -93,7 +93,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   tables and the two unlisted `profiles` columns. The student's decisions: service_role may no longer execute
   `get_public_config`, `admin_grant_role` and `admin_revoke_role` (migration `b10_revoke_service_role_admin`);
   every RPC row names the exact `others` code unlisted personas get; one guard per selector that its predicate
-  matches a fixture row; the structure file checks schema `wallet` too.
+  matches a fixture row; the structure file checks schema `wallet` too. The pass 2 review: service_role no longer
+  gets EXECUTE by default on new `public` and `private` functions; the matrix validators refuse an `empty` list
+  that covers every allowed persona and an RPC `call` that is not one call of its own function; the overload scan
+  compares argument lists as Postgres identities (no OUT arguments, canonical type names).
 - B18 (part 1, S0-166): the console scaffold `apps/console` (06 §3): React 19, Vite 8 and React Router's
   data router, Tailwind CSS v4 on the `@cousj/design-tokens` variables and self-hosted Inter, the shell
   (product name, environment badge, sidebar, content), the zod-checked `VITE_*` values, the style-nonce

@@ -143,6 +143,7 @@ VERIFY_PENDING
 - [x] Pass 2 review, round 2: the independent Claude reviewer done on `1e871dc..711ec71`, no new finding (required: security-critical, the card's header, and `supabase/**`, `.github/**`, `tools/checks/**`, `security/*.ts` of `.github/labeler.yml`); the last round allowed (S0-163)
 - [x] Pass 2 `/security-review` with the independent cross-check: done with round 2, no new finding; F3 and F4 were then fixed under the student's decisions 7 and 8 (below)
 - [x] The student's decisions 1 to 8 applied test-first (below): red `cc0527c`, fix `5c035d4`. These commits came after round 2; `/code-review high` with a security lens reviewed them (below): 10 findings fixed test-first, red `fe78353`, fix `7543118`
+- [x] Pass 2 cross-check of that fix by an independent Claude reviewer, after the rebase (below): 4 findings (X1 to X4) fixed test-first, red `4aa70e2`, fix `e737bde`; none refuted. The post-rebase SHAs of the pass-2 red and fix are `3fb7a9b` and `4ca58bc`
 - [ ] Pass 3 verify: rebase on main, `pnpm verify`, `pnpm security:all`, 08 §23 P1.4 row: to do
 - [ ] Pass 4 document and evidence: done for this lane (CHANGELOG, decisions log, AI-usage line, `steps-status.yaml`, `rcm.yaml`, `supabase/tests/README.md`, this record); `steps-status` moves to `done` with the merge
 - Review record: rounds 1 and 2 by the independent Claude reviewer below, then `/code-review high` with a security lens on the whole diff, the post-round-2 commits included (below).
@@ -404,6 +405,132 @@ $ node tools/checks/sql-conventions.ts   sql-conventions: OK (5 migrations)
 ```
 
 `pnpm verify` was not run in this pass (pass 3). The local database is left reset with the fixed migration and the auth GUCs restored.
+
+### Pass 2 cross-check, an independent Claude reviewer, Thu 12 Nov 2026
+
+Reviewed: the pass-2 fix on the rebased branch (head `5131ae9`), read-only, by an independent Claude reviewer (8
+agents). Each candidate was handed to a verifier that tried to refute it. 6 candidates were confirmed and none was
+refuted. Two pairs of them were the same defect, which leaves 4 findings, X1 to X4. This cross-check and its fix
+used no database and no Docker, because a `pnpm verify` run owned them. Red tests: `4aa70e2`
+(`test(security): the B10 pass 2 cross-check tests, red`). Fix: `e737bde`
+(`fix(security): B10 pass 2 cross-check, pins and matrix guards`). The fix changes code (`tools/security/matrix.ts`,
+`tools/security/rls-gen.ts`, `tools/checks/rpc-coverage.ts`). No generated pgTAP file changes
+(`rls:gen --check: OK (15 generated files up to date)`).
+
+Note on the SHAs: the pass-2 SHAs above (`fe78353` red, `7543118` fix) and the green output "Green on `7543118`"
+were recorded before the rebase on `main`. After the rebase the same commits are `3fb7a9b` (red) and `4ca58bc`
+(fix). The final `pnpm verify` of pass 3 replaces those SHAs and that green output.
+
+**X1, high: `rls:gen` was missing from PINNED in `tools/ci/gate-wiring.test.ts`.** Proof: `main`'s #83 added the
+test "pins every package script that a workflow runs". B10's db job in `pr-checks.yml` runs `pnpm rls:gen --check`,
+so on the rebased head `npx vitest run ci/gate-wiring.test.ts` gave `Tests  1 failed | 95 passed (96)`. The other
+commands that B10 added to the workflow and to `verify` (`node tools/checks/rpc-coverage.ts`,
+`node security/config-check.ts [--db]`, `node security/matrix-coverage.ts`, `node tools/security/canary.ts`) run
+through `node`, not as package scripts, so the test does not ask for them. The verifier corrected the security half
+of the claim: line 776 already asserted the `rls:gen` body, so the real defect was the red suite. Red, from the
+existing test (no new test was written):
+
+```text
+ FAIL  ci/gate-wiring.test.ts > the B02c licence check and coverage floor > pins every package script that a workflow runs, directly or through another script
+AssertionError: expected [ 'package.json rls:gen' ] to deeply equal []
+ ❯ ci/gate-wiring.test.ts:444:21
+```
+
+Fix: `['package.json', 'rls:gen', 'node security/rls-gen.ts']` is added to PINNED, so the list's own `it.each` pins
+its body too.
+
+**X2, low: an `empty` list could name every persona its selector allows.** Proof (verifier, the real `validateRls`):
+`{select: {own_rows: [U-DRV, MOD]}, empty: {own_rows: [U-DRV, MOD]}}` returned `FINDINGS []`. `selector_has_rows`
+counts the predicates of every persona, denied ones included, and `check_select` passes an allowed "0 of 0". So a
+policy that wrongly blocked every allowed persona would stay green. The gap was latent: today's `user_roles.own_rows`
+leaves MOD and ADM out of `empty`. Red: "refuses an empty list that names every persona the selector allows",
+`expected [] to deeply equal [ Array(1) ]`. Fix: `validateRls` refuses that list with `every persona
+select.<selector> allows is under empty, so its allowed reads are all "0 of 0"; at least one must own a fixture
+row`. A selector that allows no one is unaffected, and a test covers that case.
+
+**X3, low: an RPC row's `call` was not checked.** Proof (verifier, the real `validateRpc` and `generate`): three
+calls got `findings []`, and each one still produced an "ADM may call admin_grant_role" line: `public.admin_grant_role(…)
+where false`, `1; select public.admin_grant_role(…)` and `public.other_fn()`. A `$$` in `call` would also close the
+fixed `$$` quote early. Red, `expected [] to deeply equal …` in two tests: "refuses a call that skips the body,
+names another function or does not start with the name" and "refuses a semicolon or a $$ in the call". A third,
+"never writes a call that holds $$ into a dollar quote", gave `expected [Function] to throw an error`.
+
+Fix:
+
+- `isCallOf` in `matrix.ts` accepts a call only in the form `<name>(` or `<schema>.<name>(`, then its arguments up to
+  the closing parenthesis, with nothing after; quoted text is skipped.
+- `validateRpc` refuses any other call, and any call that holds `;` or `$$`.
+- `rls-gen.ts` throws on a `$$`.
+
+The call keeps its `$$` quote and does not go through `literal()`. With `$$` refused, the quote cannot be closed
+early. Switching to `literal()` would also rewrite the expected output of six existing RPC-file assertions, and
+CLAUDE.md asks the student before a test is changed after it was written. That choice is left to the student.
+
+**X4, low: the overload scan compared raw type text.** Proof (verifier, the real `overloadFindings`):
+`create function public.f(p_a uuid, out p_b int)` followed by `drop function public.f(uuid); create function
+public.f(p_a uuid)` reported `((uuid), (uuid,p_b int))`, and `integer` followed by `int` reported `((int),
+(integer))`. Postgres accepts both sequences, but the check refused them. It fails closed, so there was no bypass.
+Red: 19 cases of the new describe "argument lists compare as Postgres identities", for example:
+
+```text
+ FAIL  checks/rpc-coverage.test.ts > … > leaves OUT arguments out of the identity, so a drop by the IN types forgets the function
++   "public.f is defined with 2 argument lists across the migrations ((uuid), (uuid,p_b int)): …",
+ FAIL  checks/rpc-coverage.test.ts > … > reads integer and int as one type
++   "public.f is defined with 2 argument lists across the migrations ((int), (integer)): …",
+ FAIL  checks/rpc-coverage.test.ts > … > reads an argument named like the first word of a type as a name
++   "public.f is defined with 2 argument lists across the migrations ((time timestamptz,double int), (timestamp with time zone,integer)): …",
+```
+
+Fix: `argumentType` does five things:
+
+- It drops OUT arguments.
+- It drops type modifiers (`varchar(20)`, `numeric(10, 2)`).
+- It drops the `public.` and `pg_catalog.` prefixes and keeps `[]`.
+- It maps each alias to its canonical name: int, int4 → integer; int2 → smallint; int8 → bigint; bool → boolean;
+  float8 → double precision; float4 → real; decimal → numeric; varchar, char varying → character varying; char,
+  bpchar → character; timestamptz, timestamp → timestamp with, without time zone; timetz, time → time with, without
+  time zone; varbit → bit varying; every interval form → interval.
+- A first word that can start a type (`time`, `double`, …) is read as the argument's name, unless the next word
+  continues the type (`precision`, `varying`, `with`, …).
+
+Bare `float` is not mapped. It is `real` or `double precision` depending on its precision, so mapping it could hide
+a true overload. RETURNS TABLE columns were never read as arguments, and the new test "ignores the columns of
+returns table" pins that (it was green before the fix). Distinct types still differ: `timestamptz` against
+`timestamp` is reported as `((timestamp with time zone), (timestamp without time zone))`.
+
+Refuted, one line each: none. The cross-check refuted no candidate. Its one correction, that X1's security half was
+overstated, is recorded under X1.
+
+Tests changed after they were written: none. The only change to a test file in the fix is X1's new PINNED entry,
+which adds a pin and removes none.
+
+Green on `e737bde` (tools and static checks only; no database):
+
+```text
+$ (tools) npx vitest run security/rls-gen.test.ts checks/rpc-coverage.test.ts ci/gate-wiring.test.ts
+ Test Files  3 passed (3)
+      Tests  172 passed (172)
+$ (tools) npx vitest run
+ Test Files  44 passed (44)
+      Tests  788 passed (788)
+$ (tools) pnpm test   (vitest run --coverage, the thresholds included)
+ Test Files  44 passed (44)
+      Tests  788 passed (788)
+Statements   : 96.57% ( 2000/2071 )
+Branches     : 92.26% ( 1276/1383 )
+Functions    : 92.56% ( 386/417 )
+Lines        : 96.86% ( 1794/1852 )
+$ pnpm lint                    eslint . --max-warnings 0: no problem
+$ pnpm typecheck               tsc -b and the two app projects: no error
+$ pnpm format:check            All matched files use Prettier code style!
+$ pnpm docs:check              docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+$ node tools/checks/sql-conventions.ts   sql-conventions: OK (5 migrations)
+$ node security/rls-gen.ts --check       rls:gen --check: OK (15 generated files up to date)
+$ node tools/checks/rpc-coverage.ts      rpc-coverage: OK
+$ node security/config-check.ts          config-check: OK (5 migration and seed files; no schema tests, no test extension)
+```
+
+This cross-check did not run `pnpm verify`, `pnpm db:test` or the canary; they belong to pass 3.
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
