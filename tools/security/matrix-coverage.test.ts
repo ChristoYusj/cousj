@@ -38,7 +38,8 @@ const catalog: Catalog = {
   tables: ['public.profiles'],
   restrictedColumns: ['public.profiles.badge'],
   functions: ['public.get_public_config'],
-  privateFunctions: ['private.has_role(uuid,staff_role)', 'private.is_clean_text(text,integer)'],
+  // Pass 2, F3: an unlisted private helper is now a finding (below), so the agreeing catalog lists none.
+  privateFunctions: ['private.has_role(uuid,staff_role)'],
 };
 
 describe('coverageFindings', () => {
@@ -122,5 +123,55 @@ describe('coverageFindings: qualified RPC names and a matrix with no private hel
     expect(coverageFindings(both, rls, partial)).toEqual([
       'function private.missing(uuid) is in security/rpc-matrix.yaml but not in the database',
     ]);
+  });
+});
+
+// Pass 2, /code-review high with a security lens (Thu 12 Nov 2026; evidence/steps/b10/record.md).
+describe('pass 2: private and wallet functions both ways (F3)', () => {
+  it('fails on a private or wallet function the RPC matrix does not list', () => {
+    const more = {
+      ...catalog,
+      privateFunctions: [
+        ...catalog.privateFunctions,
+        'private.is_clean_text(text,integer)',
+        'wallet.post_entry(uuid,bigint)',
+      ],
+    };
+    expect(coverageFindings(more, rls, rpc)).toEqual([
+      'function private.is_clean_text(text,integer) is in the database but not in security/rpc-matrix.yaml',
+      'function wallet.post_entry(uuid,bigint) is in the database but not in security/rpc-matrix.yaml',
+    ]);
+  });
+
+  it('reads the private and wallet schemas for helpers', () => {
+    expect(CATALOG_SQL).toContain("n.nspname in ('private', 'wallet')");
+  });
+});
+
+describe('pass 2: public and svc functions by argument list, so an overload is caught (F4)', () => {
+  it('fails on a second argument list of a listed RPC', () => {
+    const overloaded = {
+      ...catalog,
+      functions: [
+        'public.get_public_config()',
+        'public.get_public_config(p_lang text)',
+        'svc.outbox_claim(p_limit integer)',
+      ],
+    };
+    const svc: RpcMatrix = {
+      ...rpc,
+      rpcs: {
+        ...rpc.rpcs,
+        'svc.outbox_claim': { call: 'svc.outbox_claim(1)', allow: ['svc'], others: '42501' },
+      },
+    };
+    expect(coverageFindings(overloaded, rls, svc)).toEqual([
+      'function public.get_public_config has 2 argument lists in the database ((), (p_lang text)): the matrix row and its generated test cover one, so drop the overload or rename it',
+    ]);
+  });
+
+  it('reads each function with its identity arguments, one entry per oid', () => {
+    expect(CATALOG_SQL).toContain('pg_catalog.pg_get_function_identity_arguments(p.oid)');
+    expect(CATALOG_SQL).not.toContain('json_agg(distinct');
   });
 });

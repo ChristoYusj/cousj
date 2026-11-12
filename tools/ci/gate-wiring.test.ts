@@ -787,4 +787,33 @@ describe('the B10 persona matrix harness in CI (design 09 §4.3, §5.2; 08 §7.5
       steps.indexOf('pnpm db:test'),
     );
   });
+
+  // Pass 2, F6: ci-ok needs the canary job, so pnpm verify (the whole required suite, locally) runs it too.
+  it('pnpm verify runs the canary after the main pgTAP run, as the canary job does', () => {
+    const steps = scripts['verify']?.split(' && ') ?? [];
+    expect(steps).toContain('node tools/security/canary.ts');
+    expect(steps.indexOf('node tools/security/canary.ts')).toBeGreaterThan(
+      steps.indexOf('pnpm db:test'),
+    );
+  });
+
+  // Pass 2, F9: the harness's generator, coverage, config and canary code stays security-critical.
+  it.each([
+    'security/rls-gen.ts',
+    'security/matrix-coverage.ts',
+    'security/config-check.ts',
+    'tools/security/rls-gen.ts',
+    'tools/security/matrix.ts',
+    'tools/security/canary.ts',
+    'tools/security/db.ts',
+  ])('labels %s security-critical (.github/labeler.yml)', (path) => {
+    const labeler = parse(repoFile('.github/labeler.yml')) as Record<
+      string,
+      { 'changed-files': { 'any-glob-to-any-file': string[] }[] }[]
+    >;
+    const globs = (labeler['security-critical'] ?? []).flatMap((rule) =>
+      rule['changed-files'].flatMap((entry) => entry['any-glob-to-any-file']),
+    );
+    expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
+  });
 });

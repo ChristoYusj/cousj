@@ -1,7 +1,7 @@
 -- The baseline migration's platform part (design 02 §1.1, §13.2, DM-3; B03a).
 -- Probe objects are created inside the test transaction and rolled back.
 begin;
-select plan(18);
+select plan(20);
 
 -- Schemas: private for helpers and internal tables, svc for service-only functions.
 select has_schema('private', 'schema private exists');
@@ -32,6 +32,10 @@ select ok(not has_table_privilege('service_role', 'public.dm3_probe', 'select'),
 select ok(not has_function_privilege('anon', 'public.dm3_probe_fn()', 'execute'), 'anon cannot execute a new public function by default');
 select ok(not has_function_privilege('authenticated', 'public.dm3_probe_fn()', 'execute'), 'authenticated cannot execute a new public function by default');
 select ok(not has_function_privilege('authenticated', 'private.dm3_probe_fn()', 'execute'), 'authenticated cannot execute a new private function by default');
+-- B10 pass 2 (F1): service_role executes svc.* only (03 §1.1, 02 §4), so the platform's default EXECUTE for it
+-- in public is revoked too (the B10 migration), and a new public or private function never inherits it.
+select ok(not has_function_privilege('service_role', 'public.dm3_probe_fn()', 'execute'), 'service_role cannot execute a new public function by default (B10)');
+select ok(not has_function_privilege('service_role', 'private.dm3_probe_fn()', 'execute'), 'service_role cannot execute a new private function by default (B10)');
 -- The extensions' own functions stay callable (the global revoke comes after them).
 select ok(has_function_privilege('authenticated', 'extensions.postgis_lib_version()', 'execute'), 'authenticated can still execute a PostGIS function');
 
