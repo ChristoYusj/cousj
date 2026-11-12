@@ -52,6 +52,7 @@ const rpc: RpcMatrix = {
       call: "public.admin_grant_role(:U-UNR, 'moderator', 'matrix check of the grant')",
       allow: ['ADM'],
       deny: { anon: '42501', MOD: 'forbidden', ADM_stale_sso: 'reauth_required' },
+      others: 'forbidden',
     },
   },
   private: {
@@ -169,6 +170,20 @@ describe('generate: a table file (02 §12.2, §12.3)', () => {
     ]);
   });
 
+  it('checks that each selector matches a fixture row for at least one persona (review F3, decision 7)', () => {
+    const guards = lines(path, 'tests.selector_has_rows(');
+    expect(guards).toHaveLength(2);
+    expect(guards[0]).toBe(
+      `select tests.selector_has_rows('public.profiles', array[${personas.map((persona) => `$p$id = '${persona.uid}'$p$`).join(', ')}], 'own_row of public.profiles matches a fixture row for at least one persona (F3)');`,
+    );
+    expect(guards[1]).toContain("'another_member of public.profiles matches a fixture row");
+    expect(
+      lines('supabase/tests/rls/private.identity_links.test.sql', 'tests.selector_has_rows('),
+    ).toEqual([
+      "select tests.selector_has_rows('private.identity_links', array[$p$true$p$], 'any_row of private.identity_links matches a fixture row for at least one persona (F3)');",
+    ]);
+  });
+
   it('checks the policies and the grants a row says are absent', () => {
     const links = 'supabase/tests/rls/private.identity_links.test.sql';
     expect(lines(links, 'pg_policies')).toHaveLength(1);
@@ -202,11 +217,33 @@ describe('generate: an RPC file (08 §7.4; rpc-matrix.yaml)', () => {
     ]);
   });
 
-  it('refuses every persona the row does not allow', () => {
+  it('refuses every persona the row does not list with the row’s exact others code (decision 5)', () => {
     expect(lines(path, "tests.call_as('U-DRV', ")).toEqual([
-      `select isnt(tests.call_as('U-DRV', ${call}), 'ok', 'U-DRV may not call admin_grant_role');`,
+      `select matches(tests.call_as('U-DRV', ${call}), '^PT[0-9]{3}:forbidden$', 'U-DRV is refused admin_grant_role with forbidden (others)');`,
     ]);
-    expect(lines(path, "tests.call_as('svc', ")[0]).toContain('isnt(');
+    expect(lines(path, "tests.call_as('svc', ")).toEqual([
+      `select matches(tests.call_as('svc', ${call}), '^PT[0-9]{3}:forbidden$', 'svc is refused admin_grant_role with forbidden (others)');`,
+    ]);
+    expect(file(path)).not.toContain('isnt(');
+  });
+
+  it('expects an SQLSTATE others code as a SQLSTATE (decision 5)', () => {
+    const svcOnly: RpcMatrix = {
+      version: 1,
+      rpcs: {
+        get_public_config: {
+          call: 'public.get_public_config()',
+          allow: ['anon', 'members'],
+          others: '42501',
+        },
+      },
+    };
+    const text =
+      generate(rls, svcOnly, personas).get('supabase/tests/rpc/get_public_config.test.sql') ?? '';
+    expect(text).toContain(
+      "select matches(tests.call_as('svc', $$select public.get_public_config()$$), '^42501:', 'svc is refused get_public_config with 42501 (others)');",
+    );
+    expect(text).not.toContain('isnt(');
   });
 
   it('checks who may execute each private helper', () => {
@@ -228,6 +265,7 @@ describe('generate: the structure file (02 §12.3 T-RLS-1)', () => {
       "select tests.rls_enabled('public');",
       "select tests.rls_enabled('private');",
       "select tests.rls_enabled('svc');",
+      "select tests.rls_enabled('wallet');", // 08 §7.4, §7.5 (review F4, decision 8): vacuous until X6
     ]);
   });
 });
@@ -259,6 +297,20 @@ describe('validateRls and validateRpc', () => {
     ]);
     delete (badRpc.rpcs['admin_grant_role'] as { call?: string }).call;
     expect(validateRpc(badRpc, CODES)).toContain('rpc-matrix.yaml admin_grant_role: no call');
+  });
+
+  it('refuse an RPC row that names no others code, or an empty one (decision 5)', () => {
+    const badRpc = structuredClone(rpc);
+    const grant = badRpc.rpcs['admin_grant_role'];
+    if (grant === undefined) throw new Error('fixture');
+    delete (grant as { others?: string }).others;
+    expect(validateRpc(badRpc, CODES)).toEqual([
+      'rpc-matrix.yaml admin_grant_role: no others code (the code every persona the row does not list gets)',
+    ]);
+    grant.others = '';
+    expect(validateRpc(badRpc, CODES)).toEqual([
+      'rpc-matrix.yaml admin_grant_role: no others code (the code every persona the row does not list gets)',
+    ]);
   });
 
   it('refuse anon or svc in a select list (their defaults decide) and a persona both allowed and denied', () => {

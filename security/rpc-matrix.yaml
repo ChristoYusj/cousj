@@ -2,7 +2,9 @@
 # who may execute the private helpers, with the allowed personas or the exact error code. security/rls-gen.ts
 # (pnpm rls:gen, B10) writes supabase/tests/rpc/<name>.test.sql from it: each persona makes the `call` (`:<persona>`
 # is that persona's account id) in its own rolled-back subtransaction; an allowed persona succeeds, a denied one
-# gets its code, and any persona not listed is refused. `<persona>_stale_sso` is that persona with an SSO older
+# gets its code, and every persona the row does not list gets the row's `others` code (a design 03 §1.3 code
+# or an SQLSTATE; required, rls:gen refuses a row without it: the student's decision of Thu 12 Nov 2026,
+# docs/decisions-log.md, B10). `<persona>_stale_sso` is that persona with an SSO older
 # than the step-up window (08 §5.9). The `rules` rows need their own set-up and stay proven by the hand-written
 # supabase/tests/database/04-identity-roles.test.sql. security/matrix-coverage.ts fails when a public or svc
 # function is missing here, or the reverse. Personas: 08 §7.1. Every cell follows the design's defaults
@@ -12,10 +14,11 @@ version: 1
 rpcs:
   get_public_config: # B03b, 02 DM-2
     call: 'public.get_public_config()'
-    # svc: service_role keeps the platform's EXECUTE on public functions (B03a's default revoke and each RPC's
-    # revoke name public, anon and authenticated only), found by the B10 harness; open question in the B10
-    # record: revoke it (a migration), or keep it.
-    allow: [anon, members, svc]
+    allow: [anon, members] # the app and the console, before and after sign-in (01 §21, 02 DM-2)
+    deny:
+      # service_role calls svc.* only (03 §1.1, 08 §7.1); its EXECUTE is revoked by the B10 migration
+      svc: '42501'
+    others: '42501'
   admin_grant_role: # B09; PT-BFLA-01
     call: "public.admin_grant_role(:U-UNR, 'moderator', 'matrix check of the grant')"
     allow: [ADM] # an active admin with an SSO in this session under 10 minutes old (08 §5.9)
@@ -26,6 +29,8 @@ rpcs:
       U-SUS: forbidden
       MOD: forbidden
       ADM_stale_sso: reauth_required
+      svc: '42501' # revoked by the B10 migration (03 §1.1: service_role calls svc.* only)
+    others: forbidden # every other member (03 §4.9)
     rules: # 06 §5.3
       self: self_action_forbidden
       reason_outside_10_to_500: reason_required
@@ -43,6 +48,8 @@ rpcs:
       U-SUS: forbidden
       MOD: forbidden
       ADM_stale_sso: reauth_required
+      svc: '42501' # revoked by the B10 migration
+    others: forbidden
     rules:
       the_last_active_admin: last_admin
       self: self_action_forbidden

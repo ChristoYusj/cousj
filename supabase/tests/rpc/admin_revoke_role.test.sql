@@ -21,7 +21,7 @@ select matches(tests.call_as('U-NEW', $$select public.admin_revoke_role('5b00000
 select isnt(tests.call_as('U-BAN', $$select public.admin_revoke_role('5b000000-0000-4000-8000-000000000013'::uuid, 'moderator', 'matrix check of the revoke')$$), 'ok', 'U-BAN may not call admin_revoke_role');
 select matches(tests.call_as('MOD', $$select public.admin_revoke_role('5b000000-0000-4000-8000-000000000013'::uuid, 'moderator', 'matrix check of the revoke')$$), '^PT[0-9]{3}:forbidden$', 'MOD is refused admin_revoke_role with forbidden');
 select is(tests.call_as('ADM', $$select public.admin_revoke_role('5b000000-0000-4000-8000-000000000013'::uuid, 'moderator', 'matrix check of the revoke')$$), 'ok', 'ADM may call admin_revoke_role');
-select isnt(tests.call_as('svc', $$select public.admin_revoke_role('5b000000-0000-4000-8000-000000000013'::uuid, 'moderator', 'matrix check of the revoke')$$), 'ok', 'svc may not call admin_revoke_role');
+select matches(tests.call_as('svc', $$select public.admin_revoke_role('5b000000-0000-4000-8000-000000000013'::uuid, 'moderator', 'matrix check of the revoke')$$), '^42501:', 'svc is refused admin_revoke_role with 42501');
 select matches(tests.call_as('ADM', $$select public.admin_revoke_role('5b000000-0000-4000-8000-000000000013'::uuid, 'moderator', 'matrix check of the revoke')$$, true), '^PT[0-9]{3}:reauth_required$', 'ADM_stale_sso is refused admin_revoke_role with reauth_required');
 
 select * from finish();

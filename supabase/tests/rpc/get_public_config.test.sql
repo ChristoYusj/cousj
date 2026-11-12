@@ -21,7 +21,7 @@ select is(tests.call_as('U-NEW', $$select public.get_public_config()$$), 'ok', '
 select is(tests.call_as('U-BAN', $$select public.get_public_config()$$), 'ok', 'U-BAN may call get_public_config');
 select is(tests.call_as('MOD', $$select public.get_public_config()$$), 'ok', 'MOD may call get_public_config');
 select is(tests.call_as('ADM', $$select public.get_public_config()$$), 'ok', 'ADM may call get_public_config');
-select is(tests.call_as('svc', $$select public.get_public_config()$$), 'ok', 'svc may call get_public_config');
+select matches(tests.call_as('svc', $$select public.get_public_config()$$), '^42501:', 'svc is refused get_public_config with 42501');
 
 select * from finish();
 rollback;

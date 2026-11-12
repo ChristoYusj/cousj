@@ -4,14 +4,26 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(9);
+select plan(11);
 
--- F3: an allowed read check whose predicate matches no fixture row fails; it never passes vacuously.
+-- F3 (the student's decision of Thu 12 Nov 2026, option (a)): tests.check_select stays as it is, and each
+-- selector gets one generated guard, tests.selector_has_rows, that its predicate matches at least one fixture
+-- row for at least one persona, so an allowed read never passes on "0 of 0" for every persona at once.
 select * from check_test(
-  tests.check_select('U-DRV', 'public.profiles', 'id = ''00000000-0000-4000-8000-0000000000ff''', true, 'vacuous'),
+  tests.selector_has_rows('public.profiles', array['id = ''00000000-0000-4000-8000-0000000000ff''', 'false'], 'vacuous'),
   false,
-  'check_select fails an allowed read that matches no fixture row (F3)',
-  'vacuous (reads 0 of 0)'
+  'selector_has_rows fails a selector whose predicates match no fixture row (F3)',
+  'vacuous (matches 0 rows)'
+);
+select * from check_test(
+  tests.selector_has_rows(
+    'public.profiles',
+    array['false', pg_catalog.format('id = %L', (select p.user_id from tests.personas as p where p.code = 'U-DRV'))],
+    'one persona'
+  ),
+  true,
+  'selector_has_rows passes when one persona''s predicate matches a fixture row (F3)',
+  'one persona (matches 1 rows)'
 );
 
 -- F1: tests.no_write_privilege sees every write privilege an API role could hold: a table-level one
