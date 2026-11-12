@@ -139,12 +139,83 @@ VERIFY_PENDING
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: `/code-review high` and the independent Claude reviewer (S0-162): to do
+- [ ] Pass 2 review, round 1: the independent Claude reviewer done (F1, F2 fixed; F3, F4 open: questions 7, 8); `/code-review high` to do
 - [ ] Pass 2 review, round 2: required (security-critical: the card's header, and `supabase/**`, `.github/**`, `tools/checks/**`, `security/*.ts` of `.github/labeler.yml`): to do
 - [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical): to do
 - [ ] Pass 3 verify: rebase on main, `pnpm verify`, `pnpm security:all`, 08 §23 P1.4 row: to do
 - [ ] Pass 4 document and evidence: done for this lane (CHANGELOG, decisions log, AI-usage line, `steps-status.yaml`, `rcm.yaml`, `supabase/tests/README.md`, this record); `steps-status` moves to `done` with the merge
-- Review record: none yet.
+- Review record: round 1 by the independent Claude reviewer below; `/code-review high` still to do.
+
+### Round 1, an independent Claude reviewer, Thu 12 Nov 2026
+
+Reviewed: `git diff origin/main...HEAD`, `1e871dc..cdc8a08`. Four findings (1 high, 2 medium, 1 low). Fixed: F1 and F2. Not fixed, stopped and asked: F3 (the proposed fix turns 12 generated assertions red) and F4 (an existing assertion would have to change). Red tests: `e97357c` (`test(security): the B10 review round 1 tests, red`). Fix: `6b70e44` (`fix(security): B10 review round 1, write privileges and the canary`). The fix changes code that is not a test, a comment or a doc (`helpers.sql`, `rls-gen.ts`, `canary.ts`), so round 2 is required anyway (it already was: security-critical).
+
+How the pgTAP proofs ran: one file at a time, through `psql` in `supabase_db_cousj`, with `create extension if not exists pgtap with schema extensions;` and the planted SQL added right after the file's own `begin;`, so everything rolls back with the file (a scratch runner, nothing in the repo). After the runs: no schema `tests`, no `private.canary`, no `pgtap` in the database.
+
+Red output of `e97357c` (`vitest run security/rls-gen.test.ts security/canary.test.ts` in `tools/`, trimmed; and `07-matrix-helpers.test.sql`):
+
+```text
+ FAIL  security/canary.test.ts > canaryReadFindings (review F2) > does not count a read check of another table
+ FAIL  security/canary.test.ts > canaryReadFindings (review F2) > fails when the canary file fails on its catalog checks alone: no persona read check caught the policy
+ FAIL  security/canary.test.ts > canaryReadFindings (review F2) > passes when a persona read check of private.canary failed
+ FAIL  security/rls-gen.test.ts > generate: a table file (02 §12.2, §12.3) > checks that no API role holds a write privilege, truncate and column grants included (deny_writes; review F1)
+TypeError: canaryReadFindings is not a function
+AssertionError: expected [] to deeply equal [ Array(1) ]
+ Test Files  2 failed (2)
+      Tests  4 failed | 31 passed (35)
+--- supabase/tests/database/07-matrix-helpers.test.sql
+1..9
+not ok 1 - check_select fails an allowed read that matches no fixture row (F3) should fail
+#         have: true
+#         want: false
+ok 2 - check_select fails an allowed read that matches no fixture row (F3) should have the proper description
+ERROR:  function tests.no_write_privilege(unknown) does not exist
+```
+
+**F1 (high, security): the deny_writes checks missed TRUNCATE and column-level UPDATE grants.** Confirmed.
+
+- Proof before the fix: with `grant truncate on public.app_settings to authenticated;` planted, the generated `rls/public.app_settings.test.sql` gave `1..111` and no `not ok`. With `grant update (account_status, suspended_until) on public.profile_private to authenticated;` and a `for update` policy on `user_id = (select auth.uid())` planted, `rls/public.profile_private.test.sql` gave `1..95` and no `not ok`.
+- Fix: `tests.no_write_privilege(table)` in `helpers.sql` (no `insert, update, delete, truncate` on the table and no `insert, update` on any column, for anon, authenticated and service_role), and one generated assertion per table under `deny_writes` (`rls-gen.ts`); 15 files regenerated (one assertion more in each table file). The behavioural insert, update and delete checks stay.
+- Green after the fix:
+
+```text
+--- 07-matrix-helpers.test.sql
+ok 3 - no API role holds a write privilege on public.app_settings today (F1)
+ok 4 - no_write_privilege sees a truncate grant (F1)
+ok 5 - no_write_privilege sees a column update grant on a later column (F1)
+ok 6 - no_write_privilege sees a column insert grant to anon (F1)
+ok 7 - no_write_privilege sees a delete grant to service_role (F1)
+ok 8 - no_write_privilege ignores a read-only grant (F1)
+ok 9 - the planted grants are rolled back (F1)
+--- planted truncate grant, rls/public.app_settings.test.sql
+1..112
+not ok 64 - anon, authenticated and service_role hold no write privilege on public.app_settings, truncate and column grants included (02 DM-1)
+# Looks like you failed 1 test of 112
+--- planted column update grant and policy, rls/public.profile_private.test.sql
+1..96
+not ok 48 - anon, authenticated and service_role hold no write privilege on public.profile_private, truncate and column grants included (02 DM-1)
+# Looks like you failed 1 test of 96
+--- no plant: every generated table file, no "not ok"
+public.app_settings 1..112 · public.profile_private 1..96 · public.profiles 1..128 · public.user_roles 1..112 ·
+public.faculties 1..66 · private.audit_log 1..68 · private.job_runs 1..68 · private.identity_links 1..68 ·
+private.session_sso 1..68 · private.canary 1..68 · 00-structure 1..3
+```
+
+**F2 (medium, security): the canary passed even when the persona read checks were broken.** Confirmed.
+
+- Proof: with a copy of `helpers.sql` whose not-allowed branch of `check_select` always returns `ok(true)`, and `canary-wrong-policy.sql` applied in the same transaction, `rls/private.canary.test.sql` failed on the two catalog checks only (`not ok 2 - private.canary has no policy`, `not ok 3 - anon, authenticated and service_role hold no privilege on private.canary`, `# Looks like you failed 2 tests of 68`), and `canaryFindings` only asks which file failed, so the canary would have said OK.
+- Fix (the reviewer's first option; the matrix row is unchanged): `canaryReadFindings(output)` in `canary.ts` requires at least one `# Failed test N: "<member persona> reads nothing of … of private.canary` line, and `main` adds its finding whenever the run failed.
+- Green after the fix: `canaryReadFindings` on the output above gives `["no persona read check of supabase/tests/rls/private.canary.test.sql failed: the persona checks did not catch the wrong policy"]`; on the output with the real helpers (`# Looks like you failed 16 tests of 68`, 14 persona read failures) it gives `[]`. Not run: `node tools/security/canary.ts` itself (it runs the whole `pnpm db:test`, a heavy job kept off this shared PC in this lane); pass 3's verify runs it.
+
+**F3 (medium): an allowed read check passed when no fixture row matched.** The defect is confirmed; the proposed fix is refuted for the current matrix, so it is not applied.
+
+- Proof of the defect: `07-matrix-helpers.test.sql` test 1 (`have: true, want: false` above).
+- Proof against the reviewer's "no current row is vacuous": with the proposed `v_all > 0 and …` in the allowed branch, `rls/public.user_roles.test.sql` fails 12 tests, `not ok 4 - U-DRV reads own_rows of public.user_roles (reads 0 of 0)` to `not ok 15 - U-BAN reads own_rows of public.user_roles (reads 0 of 0)`: only MOD and ADM hold a role row, and the matrix lets every member read its own rows.
+- Not fixed: making it pass needs either a test changed after it was written (`07` test 1, or a different guard, such as one generated check per selector that its predicate matches a fixture row for at least one persona) or a matrix or fixture change (the student's cells). Open question 7. Until it is decided, `07-matrix-helpers.test.sql` test 1 stays red, so `pnpm db:test` is red on this branch.
+
+**F4 (low): the structure file left out schema `wallet`.** Confirmed (the generated `rls/00-structure.test.sql` gives `1..3`; 08 §7.5 names `public, svc, private, wallet`). Not fixed: the existing assertion `generate: the structure file` in `rls-gen.test.ts` expects exactly the three schemas, so it would have to change. Open question 8.
+
+Already disclosed, not re-reported: service_role may execute the public RPCs (open question 2), unlisted personas tested as refused with any error (open question 5).
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -216,6 +287,8 @@ B09's hand-written tests are kept, all of them, and still pass (`04-identity-rol
 4. B10's card says B09's hand-written tests are "replaced". They are kept whole (above). Remove from `04-identity-roles.test.sql` the checks the generated files now make, or keep both?
 5. A persona an RPC row does not list is tested as refused (any error). Should each row name a default code for the unlisted personas instead?
 6. The `rules` rows of `rpc-matrix.yaml` stay hand-written (they need a set-up each). Should a later step extend the matrix format to generate them?
+7. Review F3: an allowed read check passes on "0 of 0". The reviewer's fix (fail on 0 of 0) turns `public.user_roles` own_rows red for the 12 personas with no role row. Which do you want: (a) keep `check_select` as it is and generate one check per selector that its predicate matches a fixture row for at least one persona (then `07-matrix-helpers.test.sql` test 1 is rewritten to that), (b) the strict check, with the `user_roles` own_rows cell or its fixtures changed, or (c) something else? Until you decide, test 1 of `07` stays red.
+8. Review F4: may `rls-gen.test.ts`'s structure-file assertion change to include `wallet`, so that `00-structure` checks `public, private, svc, wallet` as 08 §7.5 says (vacuous until X6)?
 
 ## Notes for the reviewer
 
