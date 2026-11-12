@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(111);
+select plan(112);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.user_roles'::regclass), 'RLS is enabled on public.user_roles');
 select tests.check_select('anon', 'public.user_roles', 'true', false, 'anon reads no row of public.user_roles');
@@ -68,6 +68,7 @@ select matches(tests.call_as('U-BAN', $$select reason from public.user_roles whe
 select matches(tests.call_as('MOD', $$select reason from public.user_roles where false$$), '^42501:', 'MOD may not select public.user_roles.reason');
 select matches(tests.call_as('ADM', $$select reason from public.user_roles where false$$), '^42501:', 'ADM may not select public.user_roles.reason');
 select matches(tests.call_as('svc', $$select reason from public.user_roles where false$$), '^42501:', 'svc may not select public.user_roles.reason');
+select ok(tests.no_write_privilege('public.user_roles'), 'anon, authenticated and service_role hold no write privilege on public.user_roles, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'public.user_roles')), '^42501:', 'anon may not insert on public.user_roles');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'public.user_roles')), '^42501:', 'U-DRV may not insert on public.user_roles');
 select matches(tests.call_as('U-ACC', tests.write_sql('insert', 'public.user_roles')), '^42501:', 'U-ACC may not insert on public.user_roles');

@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(67);
+select plan(68);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'private.session_sso'::regclass), 'RLS is enabled on private.session_sso');
 select is((select count(*)::int from pg_catalog.pg_policies where schemaname = 'private' and tablename = 'session_sso'), 0, 'private.session_sso has no policy');
@@ -24,6 +24,7 @@ select tests.check_select('U-NEW', 'private.session_sso', 'true', false, 'U-NEW 
 select tests.check_select('U-BAN', 'private.session_sso', 'true', false, 'U-BAN reads nothing of any_row of private.session_sso');
 select tests.check_select('MOD', 'private.session_sso', 'true', false, 'MOD reads nothing of any_row of private.session_sso');
 select tests.check_select('ADM', 'private.session_sso', 'true', false, 'ADM reads nothing of any_row of private.session_sso');
+select ok(tests.no_write_privilege('private.session_sso'), 'anon, authenticated and service_role hold no write privilege on private.session_sso, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'private.session_sso')), '^42501:', 'anon may not insert on private.session_sso');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'private.session_sso')), '^42501:', 'U-DRV may not insert on private.session_sso');
 select matches(tests.call_as('U-ACC', tests.write_sql('insert', 'private.session_sso')), '^42501:', 'U-ACC may not insert on private.session_sso');

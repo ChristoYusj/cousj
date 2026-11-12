@@ -91,6 +91,10 @@ function tableLines(
     }
   }
   if (rls.defaults.deny_writes) {
+    // The catalog check covers truncate and every column's grant, which the statements below cannot reach.
+    lines.push(
+      `select ok(tests.no_write_privilege(${literal(table)}), 'anon, authenticated and service_role hold no write privilege on ${table}, truncate and column grants included (02 DM-1)');`,
+    );
     for (const verb of ['insert', 'update', 'delete']) {
       for (const persona of everyone) {
         lines.push(

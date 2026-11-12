@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(67);
+select plan(68);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'private.job_runs'::regclass), 'RLS is enabled on private.job_runs');
 select is((select count(*)::int from pg_catalog.pg_policies where schemaname = 'private' and tablename = 'job_runs'), 0, 'private.job_runs has no policy');
@@ -24,6 +24,7 @@ select tests.check_select('U-NEW', 'private.job_runs', 'true', false, 'U-NEW rea
 select tests.check_select('U-BAN', 'private.job_runs', 'true', false, 'U-BAN reads nothing of any_row of private.job_runs');
 select tests.check_select('MOD', 'private.job_runs', 'true', false, 'MOD reads nothing of any_row of private.job_runs');
 select tests.check_select('ADM', 'private.job_runs', 'true', false, 'ADM reads nothing of any_row of private.job_runs');
+select ok(tests.no_write_privilege('private.job_runs'), 'anon, authenticated and service_role hold no write privilege on private.job_runs, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'private.job_runs')), '^42501:', 'anon may not insert on private.job_runs');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'private.job_runs')), '^42501:', 'U-DRV may not insert on private.job_runs');
 select matches(tests.call_as('U-ACC', tests.write_sql('insert', 'private.job_runs')), '^42501:', 'U-ACC may not insert on private.job_runs');

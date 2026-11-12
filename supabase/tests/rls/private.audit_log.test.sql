@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(67);
+select plan(68);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'private.audit_log'::regclass), 'RLS is enabled on private.audit_log');
 select is((select count(*)::int from pg_catalog.pg_policies where schemaname = 'private' and tablename = 'audit_log'), 0, 'private.audit_log has no policy');
@@ -24,6 +24,7 @@ select tests.check_select('U-NEW', 'private.audit_log', 'true', false, 'U-NEW re
 select tests.check_select('U-BAN', 'private.audit_log', 'true', false, 'U-BAN reads nothing of any_row of private.audit_log');
 select tests.check_select('MOD', 'private.audit_log', 'true', false, 'MOD reads nothing of any_row of private.audit_log');
 select tests.check_select('ADM', 'private.audit_log', 'true', false, 'ADM reads nothing of any_row of private.audit_log');
+select ok(tests.no_write_privilege('private.audit_log'), 'anon, authenticated and service_role hold no write privilege on private.audit_log, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'private.audit_log')), '^42501:', 'anon may not insert on private.audit_log');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'private.audit_log')), '^42501:', 'U-DRV may not insert on private.audit_log');
 select matches(tests.call_as('U-ACC', tests.write_sql('insert', 'private.audit_log')), '^42501:', 'U-ACC may not insert on private.audit_log');

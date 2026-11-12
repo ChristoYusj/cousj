@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(111);
+select plan(112);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.app_settings'::regclass), 'RLS is enabled on public.app_settings');
 select tests.check_select('anon', 'public.app_settings', 'true', false, 'anon reads no row of public.app_settings');
@@ -68,6 +68,7 @@ select matches(tests.call_as('U-BAN', $$select reason from public.app_settings w
 select matches(tests.call_as('MOD', $$select reason from public.app_settings where false$$), '^42501:', 'MOD may not select public.app_settings.reason');
 select matches(tests.call_as('ADM', $$select reason from public.app_settings where false$$), '^42501:', 'ADM may not select public.app_settings.reason');
 select matches(tests.call_as('svc', $$select reason from public.app_settings where false$$), '^42501:', 'svc may not select public.app_settings.reason');
+select ok(tests.no_write_privilege('public.app_settings'), 'anon, authenticated and service_role hold no write privilege on public.app_settings, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'public.app_settings')), '^42501:', 'anon may not insert on public.app_settings');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'public.app_settings')), '^42501:', 'U-DRV may not insert on public.app_settings');
 select matches(tests.call_as('U-ACC', tests.write_sql('insert', 'public.app_settings')), '^42501:', 'U-ACC may not insert on public.app_settings');

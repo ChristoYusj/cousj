@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(67);
+select plan(68);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'private.canary'::regclass), 'RLS is enabled on private.canary');
 select is((select count(*)::int from pg_catalog.pg_policies where schemaname = 'private' and tablename = 'canary'), 0, 'private.canary has no policy');
@@ -24,6 +24,7 @@ select tests.check_select('U-NEW', 'private.canary', 'true', false, 'U-NEW reads
 select tests.check_select('U-BAN', 'private.canary', 'true', false, 'U-BAN reads nothing of any_row of private.canary');
 select tests.check_select('MOD', 'private.canary', 'true', false, 'MOD reads nothing of any_row of private.canary');
 select tests.check_select('ADM', 'private.canary', 'true', false, 'ADM reads nothing of any_row of private.canary');
+select ok(tests.no_write_privilege('private.canary'), 'anon, authenticated and service_role hold no write privilege on private.canary, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'private.canary')), '^42501:', 'anon may not insert on private.canary');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'private.canary')), '^42501:', 'U-DRV may not insert on private.canary');
 select matches(tests.call_as('U-ACC', tests.write_sql('insert', 'private.canary')), '^42501:', 'U-ACC may not insert on private.canary');

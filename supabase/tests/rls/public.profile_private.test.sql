@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(95);
+select plan(96);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.profile_private'::regclass), 'RLS is enabled on public.profile_private');
 select tests.check_select('anon', 'public.profile_private', 'true', false, 'anon reads no row of public.profile_private');
@@ -52,6 +52,7 @@ select matches(tests.call_as('U-BAN', $$select badge_source from public.profile_
 select matches(tests.call_as('MOD', $$select badge_source from public.profile_private where false$$), '^42501:', 'MOD may not select public.profile_private.badge_source');
 select matches(tests.call_as('ADM', $$select badge_source from public.profile_private where false$$), '^42501:', 'ADM may not select public.profile_private.badge_source');
 select matches(tests.call_as('svc', $$select badge_source from public.profile_private where false$$), '^42501:', 'svc may not select public.profile_private.badge_source');
+select ok(tests.no_write_privilege('public.profile_private'), 'anon, authenticated and service_role hold no write privilege on public.profile_private, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'public.profile_private')), '^42501:', 'anon may not insert on public.profile_private');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'public.profile_private')), '^42501:', 'U-DRV may not insert on public.profile_private');
 select matches(tests.call_as('U-ACC', tests.write_sql('insert', 'public.profile_private')), '^42501:', 'U-ACC may not insert on public.profile_private');

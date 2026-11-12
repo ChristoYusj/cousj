@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(65);
+select plan(66);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.faculties'::regclass), 'RLS is enabled on public.faculties');
 select tests.check_select('anon', 'public.faculties', 'true', false, 'anon reads no row of public.faculties');
@@ -22,6 +22,7 @@ select tests.check_select('U-NEW', 'public.faculties', 'true', true, 'U-NEW read
 select tests.check_select('U-BAN', 'public.faculties', 'true', true, 'U-BAN reads every_row of public.faculties');
 select tests.check_select('MOD', 'public.faculties', 'true', true, 'MOD reads every_row of public.faculties');
 select tests.check_select('ADM', 'public.faculties', 'true', true, 'ADM reads every_row of public.faculties');
+select ok(tests.no_write_privilege('public.faculties'), 'anon, authenticated and service_role hold no write privilege on public.faculties, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'public.faculties')), '^42501:', 'anon may not insert on public.faculties');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'public.faculties')), '^42501:', 'U-DRV may not insert on public.faculties');
 select matches(tests.call_as('U-ACC', tests.write_sql('insert', 'public.faculties')), '^42501:', 'U-ACC may not insert on public.faculties');

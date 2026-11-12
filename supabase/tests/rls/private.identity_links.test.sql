@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(67);
+select plan(68);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'private.identity_links'::regclass), 'RLS is enabled on private.identity_links');
 select is((select count(*)::int from pg_catalog.pg_policies where schemaname = 'private' and tablename = 'identity_links'), 0, 'private.identity_links has no policy');
@@ -24,6 +24,7 @@ select tests.check_select('U-NEW', 'private.identity_links', 'true', false, 'U-N
 select tests.check_select('U-BAN', 'private.identity_links', 'true', false, 'U-BAN reads nothing of any_row of private.identity_links');
 select tests.check_select('MOD', 'private.identity_links', 'true', false, 'MOD reads nothing of any_row of private.identity_links');
 select tests.check_select('ADM', 'private.identity_links', 'true', false, 'ADM reads nothing of any_row of private.identity_links');
+select ok(tests.no_write_privilege('private.identity_links'), 'anon, authenticated and service_role hold no write privilege on private.identity_links, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'private.identity_links')), '^42501:', 'anon may not insert on private.identity_links');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'private.identity_links')), '^42501:', 'U-DRV may not insert on private.identity_links');
 select matches(tests.call_as('U-ACC', tests.write_sql('insert', 'private.identity_links')), '^42501:', 'U-ACC may not insert on private.identity_links');

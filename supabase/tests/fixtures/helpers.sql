@@ -164,6 +164,19 @@ as $$
   )
 $$;
 
+-- True when anon, authenticated and service_role hold no write privilege on the table (02 DM-1): no insert,
+-- update, delete or truncate (which bypasses RLS) on the table, and no insert or update on any of its columns.
+-- The behavioural write checks reach one column only; this catalog check covers every one (review round 1, F1).
+create function tests.no_write_privilege(p_table text) returns boolean
+language sql
+as $$
+  select not exists (
+    select 1 from unnest(array['anon', 'authenticated', 'service_role']) as r (role)
+    where pg_catalog.has_table_privilege(r.role, p_table, 'insert, update, delete, truncate')
+       or pg_catalog.has_any_column_privilege(r.role, p_table, 'insert, update')
+  )
+$$;
+
 -- basejump's tests.rls_enabled(schema): RLS is on for every table of the schema (02 §12.3 T-RLS-1).
 create function tests.rls_enabled(p_schema text) returns text
 language sql
