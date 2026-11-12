@@ -11,10 +11,10 @@
 create table public.campuses (
   id uuid primary key default gen_random_uuid(),
   code text not null unique constraint campuses_code_chk check (code ~ '^[A-Z]{2,6}(-[A-Z]{2,4})?$'),
-  name text not null,
+  name text not null constraint campuses_name_chk check (private.is_clean_text(name, 120)),
   short_name text not null constraint campuses_short_name_chk check (private.is_clean_text(short_name, 40)),
   aliases text[] not null default '{}' constraint campuses_aliases_chk check (cardinality(aliases) <= 5),
-  address text not null,
+  address text not null constraint campuses_address_chk check (private.is_clean_text(address, 200)),
   location extensions.geography(point, 4326) not null,
   geofence extensions.geography(polygon, 4326),
   timezone text not null default 'Asia/Beirut' constraint campuses_timezone_chk check (timezone = 'Asia/Beirut'),
@@ -33,7 +33,7 @@ create table public.places (
   name text not null constraint places_name_chk check (private.is_clean_text(name, 120)),
   kind public.place_kind not null,
   location extensions.geography(point, 4326) not null,
-  locality text not null,
+  locality text not null constraint places_locality_chk check (private.is_clean_text(locality, 120)),
   district text not null constraint places_district_chk check (
     district in ('Beirut', 'Metn', 'Kesrouan', 'Baabda', 'Koura', 'Tripoli', 'Saida', 'Zahle', 'Other')),
   campus_id uuid references public.campuses (id) on delete cascade,
@@ -127,7 +127,8 @@ create policy blocks_select on public.blocks for select to authenticated using (
 grant select on public.blocks to authenticated;
 
 -- 02 §5.3: everyone the member blocked or was blocked by, in one array. Policies use
--- not (x = any ((select private.rls_block_set()))): an empty array gives true, a null x null (fails closed).
+-- not (x = any ((select private.rls_block_set())::uuid[])) (the cast makes it an array, not a subquery): an
+-- empty array gives true, even for a null x, so a nullable x needs its own `x is not null`.
 create function private.block_set(p_uid uuid) returns uuid[]
 language sql stable security definer set search_path = ''
 as $$
