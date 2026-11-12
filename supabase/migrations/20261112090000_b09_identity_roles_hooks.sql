@@ -345,8 +345,9 @@ begin
   if v_status is null or v_status = 'deleting' then
     return '{"error": {"http_code": 403, "message": "account_inactive"}}'::jsonb;
   end if;
-  -- C4
-  if (event ->> 'authentication_method') is distinct from 'token_refresh' then
+  -- C4: an allow-list. Only an IdP sign-in ('oauth', what GoTrue sends for the app's PKCE sign-in) is an
+  -- SSO for step-up (08 §5.9); an MFA verify, a refresh or an event without a method sets no SSO time.
+  if (event ->> 'authentication_method') = 'oauth' then
     update private.identity_links set last_sso_at = now() where user_id = v_uid;
     insert into private.session_sso (session_id, user_id, sso_at) values (v_session, v_uid, now())
     on conflict (session_id) do update set sso_at = excluded.sso_at where private.session_sso.user_id = excluded.user_id;
@@ -491,6 +492,13 @@ begin
   end if;
   perform private.assert_recent_sso(interval '10 minutes');
   v_reason := private.require_reason(p_reason);
+  if p_role is null then
+    raise exception using
+      errcode = 'PT400',
+      message = 'invalid_input',
+      detail = json_build_object('field', 'role', 'rule', 'required')::text,
+      hint = 'errors.invalid_input';
+  end if;
   if p_user_id = v_actor then
     raise exception using errcode = 'PT403', message = 'self_action_forbidden', hint = 'errors.self_action_forbidden';
   end if;
@@ -532,6 +540,13 @@ begin
   end if;
   perform private.assert_recent_sso(interval '10 minutes');
   v_reason := private.require_reason(p_reason);
+  if p_role is null then
+    raise exception using
+      errcode = 'PT400',
+      message = 'invalid_input',
+      detail = json_build_object('field', 'role', 'rule', 'required')::text,
+      hint = 'errors.invalid_input';
+  end if;
   perform 1 from public.user_roles as r where r.role = 'admin' order by r.user_id for update;
   if not exists (select 1 from public.user_roles as r where r.user_id = p_user_id and r.role = p_role) then
     raise exception using
