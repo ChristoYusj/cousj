@@ -87,3 +87,25 @@ describe('the campus seed follows docs/design/campuses.json', () => {
     },
   );
 });
+
+// The seed's campus outlines and reference points come from OpenStreetMap (ODbL 1.0, not Apache-2.0). The step that
+// first ships them names them in NOTICE's third-party section (design 09 §2.1; the B11a `/code-review high` pass).
+describe('NOTICE attributes the OpenStreetMap data of the seed', () => {
+  const seedSql = readFileSync(join(repoRoot, 'supabase/seed.sql'), 'utf8');
+  const notice = readFileSync(join(repoRoot, 'NOTICE'), 'utf8');
+  const thirdParty =
+    /Third-party attributions\n-+\n([\s\S]*?)\nExpected entries/.exec(notice)?.[1] ?? '';
+
+  it('the seed carries OpenStreetMap data', () => {
+    expect(seedSql).toMatch(/OpenStreetMap contributors/);
+    expect(seedSql).toMatch(/-- OSM way \d+/);
+  });
+
+  it('lists supabase/seed.sql under ODbL 1.0 in the third-party section', () => {
+    expect(thirdParty).toContain('supabase/seed.sql');
+    expect(thirdParty).toContain(
+      '© OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright',
+    );
+    expect(thirdParty).not.toContain('Nothing third-party is shipped yet');
+  });
+});
