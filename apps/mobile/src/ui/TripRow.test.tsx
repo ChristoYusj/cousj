@@ -17,7 +17,7 @@ const glyph = (name: AppIconName) =>
   );
 const CONFIRMED = { ink: 'success', icon: 'status.ok', label: 'Confirmed' } as const;
 const OPEN = { ink: 'neutral', icon: 'seats', label: 'Open' } as const;
-const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Nassar';
+const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Sfeir';
 
 const riding = (person: string, verified: boolean, onPress = jest.fn()) => (
   <TripRow

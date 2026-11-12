@@ -10,7 +10,7 @@ import { ListRow } from './ListRow';
 
 const TITLE = 'Privacy notice';
 const LINE = 'What CoUSJ keeps and for how long';
-const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Nassar';
+const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Sfeir';
 
 const glyph = (name: AppIconName) =>
   String.fromCodePoint(
