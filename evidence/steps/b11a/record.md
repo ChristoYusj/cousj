@@ -98,12 +98,13 @@ Verified commit (the last commit that changes anything but this record and the o
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [x] Pass 2 review, round 1, the independent Claude reviewer (Thu 12 Nov 2026): 4 findings confirmed and fixed or recorded, 2 refuted (below); `/code-review high` recorded by the orchestrator
-- [ ] Pass 2 review, round 2: required (security-critical)
+- [x] Pass 2 review, round 1, the independent Claude reviewer (Thu 12 Nov 2026): 4 findings confirmed and fixed or recorded, 2 refuted (below)
+- [ ] Pass 2 review, round 1, `/code-review high`: its findings and proofs are not in this record yet (round 2, R2-2); the orchestrator writes them under "Round 1, `/code-review high`" below before the PR
+- [x] Pass 2 review, round 2, an independent Claude reviewer (Thu 12 Nov 2026): 5 findings confirmed, fixed or recorded, 2 refuted (below); red `9647edb`, fix `8e9141d`
 - [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical)
 - [ ] Pass 3 verify (the orchestrator runs `pnpm verify`)
 - [x] Pass 4 document and evidence: CHANGELOG, AI-USAGE, decisions log (4 rows), `docs/steps-status.yaml` (the B11 split, B11a in progress), `docs/rcm.yaml` (O-13 in progress), `docs/steps.md` regenerated
-- Review record: round 1 below; round 2 and `/security-review` to come
+- Review record: rounds 1 and 2 below; round 1's `/code-review high` section and `/security-review` to come
 
 ## Round 1, an independent Claude reviewer, Thu 12 Nov 2026
 
@@ -218,6 +219,150 @@ docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(d
 
 `pnpm verify` is run by the orchestrator in pass 3.
 
+## Round 1, `/code-review high`
+
+Not written yet (R2-2 below): the orchestrator ran it and holds its findings; they go here, each with its proof,
+fix or "no findings", before the PR is opened.
+
+## Round 2, an independent Claude reviewer, Thu 12 Nov 2026
+
+Five findings confirmed, two refuted. Each was proven before any change. Red: `9647edb82be6a4f2df2af02004523faca3b45775`
+(`test(db): the B11a round-2 free-text, block and anon schema checks`); fix: `8e9141d3220560ac0f2757615a5e4690624c162f`
+(`fix(db): clean-text checks on campus and place text, block predicate`); the docs commit after it carries this
+section. Database work ran on the local stack after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts` (Fri 13
+Nov 2026); every proof outside pgTAP ran in one `BEGIN … ROLLBACK` and left nothing (`has_schema_privilege('anon',
+'svc', 'usage')` was `f` again after the rollback). The fix changes code that is not a test, a comment or a doc (the
+migration's CHECKs); S0-163 allows at most two rounds, so the student decides whether it needs another look.
+
+### R2-1 (low): campuses.name, campuses.address and places.locality had no clean-text CHECK
+
+- Finding: 02 §1.2 asks for `text` + `private.is_clean_text(x, max)` on every free-text column; the migration
+  followed the column tables of 02 §6.2.1 and §6.2.2, which list it for `short_name` and `places.name` but not for
+  these three. The design contradicts itself; the higher rule (02 §1.2) wins.
+- Proof: the reviewer's insert of an empty campus name, a BEL-only address and the locality `'Kaslik' || chr(7)`
+  succeeded (`INSERT 0 1`, rolled back); `pg_constraint` listed no CHECK on these columns.
+- Red (`pnpm db:test`, `09-member-places.test.sql`, five new `throws_ok`; tests 83–90 fail as knock-ons, because the
+  accepted rows join the seed checks):
+
+  ```text
+  # Failed test 64: "a campus name is clean text, never empty (02 §1.2)"
+  #       caught: no exception
+  #       wanted: 23514
+  # Failed test 65: "a campus name is at most 120 characters (06 §9.7)"
+  # Failed test 66: "a campus address is clean text, no control character (02 §1.2)"
+  # Failed test 67: "a campus address is at most 200 characters (06 §9.7)"
+  # Failed test 75: "a locality is clean text, no control character (02 §1.2)"
+  # Failed test 83: "the 9 campuses of 02 §14.1, in USJ's order"
+  #         have: {TSTE,TSTH,TSTG,TSTF,CSM,CFDSS,CST,CSH,CIS,CLN,CLS,CZB,CZB-TAA}
+  # Looks like you failed 10 tests of 101
+    Failed tests:  64-67, 75, 83-86, 90
+  Files=33, Tests=2236
+  Result: FAIL
+  ```
+
+- Fix: `campuses_name_chk` `is_clean_text(name, 120)` and `campuses_address_chk` `is_clean_text(address, 200)`
+  (the lengths of 06 §9.7; its 3-character minimum stays with `admin_upsert_campus`), `places_locality_chk`
+  `is_clean_text(locality, 120)` (no length in the design; 120 as `places.name` and `trip_series.home_label`, which
+  holds a locality label). The design fix is in the same commit: 02 §6.2.1 and §6.2.2 list the three CHECKs. The 9
+  seed rows pass (addresses 14 to 69 characters). The student may pick another locality length (open question 6).
+- Green: `09-member-places.test.sql … ok` in the run below.
+
+### R2-2 (medium, process): round 1's `/code-review high` was not in the record
+
+- Finding: the pass log said `/code-review high` was "recorded by the orchestrator", but the record held only the
+  independent reviewer's R1-1 to R1-4; TEMPLATE.md and CLAUDE.md step 6 ask for every round-1 finding with its proof.
+- Proof: `grep -n -i "code-review" evidence/steps/b11a/record.md` matched only the pass-log line.
+- Red: not a test (a record gap); the proof above is the red.
+- Fix: the pass log no longer ticks it: one ticked line for the independent reviewer, one open line for
+  `/code-review high`, and the section "Round 1, `/code-review high`" above, which says it is not written yet. This
+  subagent did not run that review and has no copy of its output, so it cannot write the findings without inventing
+  them: the orchestrator fills the section before the PR (not done here).
+- Green: `grep -n -i "code-review"` now finds the open pass-log line and the section.
+
+### R2-3 (low): DoD B1 said "no TypeScript changed"
+
+- Finding: round 1 added `tools/checks/campus-seed.test.ts` (10 Vitest tests in `pnpm test`), so B1's N/A reason
+  was false.
+- Proof: `git diff origin/main...HEAD --stat` lists `tools/checks/campus-seed.test.ts | 89 ++++` (174f077).
+- Red: not a test (a record line).
+- Fix: B1 is ticked with that test and the red and green runs of R1-4.
+- Green: the DoD below.
+
+### R2-4 (low): the block-set comment said a null x "fails closed"
+
+- Finding: the comment on the block helpers (and 02 §5.3) said "an empty array gives true, a null x null (fails
+  closed)". With an empty set, `not (null = any ('{}'))` is true, so a null x passes for every member with no block.
+- Proof (`docker exec -i supabase_db_cousj psql -U postgres -At`, in a transaction, rolled back): the predicate as
+  written does not even compile, because `any ((select …))` reads as a subquery, not an array:
+
+  ```text
+  ERROR:  operator does not exist: uuid = uuid[]
+  LINE 1: select 'dbl', not (null::uuid = any ((select '{}'::uuid[])))...
+  cast_empty|t
+  cast_nonempty|
+  array_sub|t
+  ```
+
+  So a policy copied from 02 §5.3 would fail at `create policy`, and with the `::uuid[]` cast a null x gives true on
+  an empty set and null (refused) on a non-empty one.
+
+- Red: two new pgTAP lines pin the real behaviour as the caller (the blocked member: null; a member with no block:
+  true). They pass on the old code, since the defect is in the comment and the design text, not in a function; the
+  psql output above is the red.
+- Fix: the migration comment and 02 §5.3 give the form that compiles,
+  `not (x = any ((select private.rls_block_set())::uuid[]))`, and say a branch on a nullable x adds `x is not null`.
+  No policy uses the predicate yet (`git grep rls_block_set` finds only the helpers, their grants and the tests).
+- Green: tests "with a block, a null x gives null …" and "with no block, a null x passes …" `ok` in the run below.
+
+### R2-5 (low): T-GRANT-1 did not cover schemas, and T-SEC-4 had no owner
+
+- Finding: 02 DM-2 says "no table, view, sequence or schema grant to `anon`", but T-GRANT-1 checked no schema
+  privilege, and anon has `usage` on `public` (which `get_public_config()` needs); T-SEC-4, deferred by this record,
+  named no step; the CHANGELOG called T-GRANT-1 delivered.
+- Proof and red: the new pgTAP check expects `{"public usage"}`; with a planted `grant usage on schema svc to anon`
+  inside a transaction, its query returns the extra schema (the old T-GRANT-1 checks stay green with the plant):
+
+  ```text
+  BEGIN
+  GRANT
+  {"public usage","svc usage"}
+  ROLLBACK
+  f
+  ```
+
+- Fix: the T-GRANT-1 schema check (anon's usage and create over `public`, `private`, `svc` and `wallet`, expecting
+  `public usage` alone); 02 DM-2 names that one exception; T-SEC-4 is carried to B24, the first step with client
+  RPCs on these tables (`confirm_age_18`, `record_consent`, `attest_driver`), by its `docs/steps-status.yaml` note,
+  and is met there by each RPC's `rpc-matrix.yaml` row (`others`); the CHANGELOG line now says T-GRANT-1 covers
+  schemas and T-SEC-4 is B24's.
+- Green: `09-member-places.test.sql … ok` in the run below (the check passes without the plant).
+
+### Refuted candidates
+
+- `private.rls_block_set()` hands the blocked member the blocker's id, against 02 §5.1 and §6.7.1: refuted; 02 §5.3
+  defines the set as both directions, DM-7 needs it to hide the blocker from the blocked side, the blocked member
+  still reads no `blocks` row (tested), and the 02 §5.1 sentence is a wording point inside one source, already logged.
+- R1-2's fix does not make the merge wait for open question 4, nor answer the size rule: refuted; `docs/steps-status.yaml`
+  says the open questions wait for the student, issue #87 records the split for size, and merged precedent (B08a,
+  B05b, B09) records an over-guide part the same way. Residual, editorial: DoD C3 now names open questions 4 to 6 as
+  answers to have before step 10.
+
+### Round-2 checks (after the fixes, local stack reset)
+
+```text
+pnpm db:test: /dev/cousj-wt-b11/supabase/tests/database/09-member-places.test.sql .......... ok
+              Files=33, Tests=2236, Result: PASS
+rls:gen --check: OK (21 generated files up to date)
+matrix-coverage: OK (15 tables, 9 column restrictions, 3 public/svc functions)
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+$ eslint . --max-warnings 0            (exit 0)
+$ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit   (exit 0)
+All matched files use Prettier code style!
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+```
+
+`pnpm verify` is run by the orchestrator in pass 3.
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
@@ -229,7 +374,7 @@ docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(d
 
 ### B. Tests
 
-- [ ] B1 N/A: no TypeScript changed
+- [x] B1 `tools/checks/campus-seed.test.ts` (10 Vitest tests, in `pnpm test`; red and green under R1-4); the rest is pgTAP (B2)
 - [x] B2 pgTAP for every new table, policy, grant, helper and trigger; matrix rows and generated tests in sync (`rls:gen --check`)
 - [ ] B3 N/A: no RPC the app calls
 - [ ] B4 N/A: no user-visible flow
@@ -240,7 +385,7 @@ docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(d
 
 - [ ] C1 `pnpm verify` green on the verified commit (the line above)
 - [ ] C2 Latest nightly on main (to check before the merge)
-- [x] C3 No test deleted, skipped or weakened (the change after red above, and the round-1 additions below, only add checks; open question 4 puts the change to the student)
+- [x] C3 No test deleted, skipped or weakened (the change after red above, and the round-1 additions below, only add checks; open question 4 puts the change to the student; round 2 adds checks only). Open questions 4 to 6 are for the student to answer before step 10's merge
 
 ### D. Compatibility
 
@@ -256,7 +401,7 @@ docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(d
 - [ ] F1 `pnpm security:all`: to run in pass 3
 - [ ] F2 Section 08 §23.1 checklist (below)
 - [ ] F3 08 §23 P1.4 row: schema test-first, matrix and generator, coverage, Splinter 0 ERROR, inventory rows (the inventory check is B11c)
-- [ ] F4 Security-critical: round 2 and `/security-review` to come
+- [ ] F4 Security-critical: round 2 done (below); `/security-review` to come
 
 - [x] Tests written first; the failing run and the passing run are pasted
 - [x] New table or column → RLS on, matrix rows, `data-inventory.yaml` row (purpose, basis, visibility, retention)
@@ -289,5 +434,6 @@ Open questions (each with the reading taken):
 3. The OSM outlines were read on Fri 13 Nov 2026; CST's way changed on 2 Oct 2026 (version 5, the research day). If the student prefers the outlines frozen in `campuses.json`, they can be copied there in B11c.
 4. To be confirmed by the student (CLAUDE.md: stop and ask when a test would have to change after it was written): the T-GRANT-1 sequence check of `09-member-places.test.sql` was changed after the red commit (the `relkind = 'S'` guard, described under pass 1; assertion and expected value unchanged), and in round 1 the `legal_documents` selector `draft_or_scheduled` of the matrix was split into `draft` and `scheduled`, which regenerates `public.legal_documents.test.sql` (adds checks, removes none). Choice: keep both; the student may ask for either to be reverted or redone.
 5. The first three commits of the branch (f18e520, e46dae7, 47ae3fe) carry `Step: B11`; the later ones carry `Step: B11a`. The squash commit's footer is the one that stays on `main`, and it is `Step: B11a`. Rewording the three earlier footers would rewrite the branch's history, which CLAUDE.md asks the student about first. Choice: leave them; the student decides whether to reword them.
+6. Round 2 (R2-1) gives `places.locality` `is_clean_text(locality, 120)`; no document sets its length (06 §9.7 gives 120 for `name` and 200 for `address` only). Choice: 120, as `places.name` and `trip_series.home_label`; the student may pick another.
 
 Size: about 1,370 hand-written lines (539 of them `data-inventory.yaml` rows, about 150 this record) and 678 generated pgTAP lines. Over the ~600-line guide; the step was already split from B11 (issue #87).

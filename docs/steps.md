@@ -51,7 +51,7 @@ when their trigger fires.
 | B21 | End-to-end lanes | 1 | planned | | | |
 | B22 | Foundations gate (G-F) | 1 | planned | | G-F | |
 | B23 | Seed v1, the holiday calendar and the demo reset | 2 | planned | | | |
-| B24 | First run: onboarding, 18+, charter and driver attestation | 2 | planned | | | |
+| B24 | First run: onboarding, 18+, charter and driver attestation | 2 | planned | | | carries T-SEC-4 (03 §8.1) from B11a: each client RPC on the B11a tables (confirm_age_18, record_consent, attest_driver ...) called by a non-participant returns not_found, through its rpc-matrix.yaml others code |
 | B25 | App shell, notifications inbox and push registration | 2 | planned | | | |
 | B26 | Profile basics, help and about | 2 | planned | | | |
 | B27 | Pin picker and location consent | 2 | planned | | | |
