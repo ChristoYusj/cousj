@@ -1,6 +1,7 @@
 // ActionBar, the form without a map (07 §5.1; S0-66's white slab, which the student chose for the forms too
 // on Wed 11 Nov 2026): white, a 1 dp outlineVariant line along its top, no shadow, one primary lg button and
-// at most one text button, above the bottom inset. The map form comes with AppBottomSheet (B27).
+// at most one low-emphasis action, a soft md pill centred under it (the student, Thu 12 Nov 2026), above the
+// bottom inset. The map form comes with AppBottomSheet (B27).
 import { tokens } from '@cousj/design-tokens';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { StyleSheet, type ViewStyle } from 'react-native';
@@ -11,7 +12,7 @@ import { renderWithI18n } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
 import { ActionBar, type ActionBarProps } from './ActionBar';
 
-const { sys, ext } = tokens.color;
+const { sys } = tokens.color;
 const bar = () => screen.getByTestId('action-bar');
 
 describe('ActionBar (07 §5.1)', () => {
@@ -27,18 +28,27 @@ describe('ActionBar (07 §5.1)', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it('holds at most one text button, under the primary one', async () => {
+  // The student's decision of Thu 12 Nov 2026 (the actionbar-pill mockup, option 1, "Soft pill"): the
+  // low-emphasis action is a soft-filled md pill centred under the primary, no longer a text button.
+  it('holds at most one low-emphasis action: a soft md pill centred under the primary one', async () => {
     await renderWithI18n(
       <ActionBar
-        primary={{ label: 'Request seat', onPress: jest.fn() }}
-        text={{ label: 'Not now', onPress: jest.fn() }}
+        primary={{ label: 'Publish trip', onPress: jest.fn() }}
+        text={{ label: 'Save draft', onPress: jest.fn() }}
       />,
     );
     expect(
       screen.getAllByRole('button').map((button) => button.props.accessibilityLabel as string),
-    ).toEqual(['Request seat', 'Not now']);
-    expect(screen.getByText('Not now')).toHaveStyle({ color: ext.link });
-    expectTouchTarget(screen.getByRole('button', { name: 'Not now' }));
+    ).toEqual(['Publish trip', 'Save draft']);
+    const pill = screen.getByRole('button', { name: 'Save draft' });
+    expect(pill.parent).toHaveStyle({
+      backgroundColor: sys.secondaryContainer,
+      borderRadius: tokens.radius.full,
+    });
+    expect(pill).toHaveStyle({ minHeight: tokens.size.buttonMd });
+    expect(screen.getByText('Save draft')).toHaveStyle({ color: sys.onSecondaryContainer });
+    expect(screen.getByTestId('action-bar-text-row')).toHaveStyle({ alignSelf: 'center' });
+    expectTouchTarget(pill);
   });
 
   it('takes no second primary button and no list of text buttons (by its type)', () => {
