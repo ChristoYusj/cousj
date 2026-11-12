@@ -1,6 +1,7 @@
 // The two build assertions of design 06 §7.2, and the nonce meta tag the pipeline must leave: (a) no inline
 // <script> in dist/index.html, (b) no forbidden string (R-1) anywhere in dist/, and no Caddy template
 // action in index.html but the nonce (Caddy renders index.html as a template, 06 §6.2).
+import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { CADDY_NONCE } from './inject-nonce.mjs';
 import { checkDist } from './check-dist.mjs';
@@ -101,6 +102,8 @@ describe('checkDist, JWT-shaped strings (06 R-1; cross-check, B01b)', () => {
   it('names the file, not the token, in the problem', () => {
     const token = jwt('{"typ":"JWT","alg":"HS256"}');
     const problems = checkDist(withChunk(`x="${token}"`));
+    // Round 1 of the cross-check's review: an empty list must not pass, so the exact list is asserted too.
+    expect(problems).toEqual(['assets/chunk-b2.js: contains a JWT-shaped string (06 R-1)']);
     expect(problems.join('\n')).not.toContain(token.split('.')[0] ?? token);
   });
 
@@ -109,10 +112,69 @@ describe('checkDist, JWT-shaped strings (06 R-1; cross-check, B01b)', () => {
       'eyeball.prototype.call(a);',
       'const ewok = { render: a }; ewok.render.bind(b);',
       'eyJ0b2tlbg.notJson.x;',
+      // An empty object names no alg (RFC 7515 §4.1.1): e30, the base64 of {}, is a likely minified name.
+      'const e30 = a; e30.b.c(); abce30.d.e;',
       `import("./assets/eyJx-${b64url('not json at all')}.chunk.js");`,
       'const v = "1.2.3"; e.y.z(); a.eyJ.b;',
       `const img = "data:image/png;base64,${btoa('\u0089PNG\r\n')}";`,
     ].join('\n');
     expect(checkDist(withChunk(text))).toEqual([]);
+  });
+});
+
+// Round 1 of the cross-check's review (Thu 12 Nov 2026, B01b): a failed match used up a real JWT that
+// followed base64url text holding ey or ew; a header with whitespace before its { was missed; the pattern
+// took quadratic time on a long ey or ew run. Fictitious tokens only.
+describe('checkDist, JWT-shaped strings, review round 1 (06 R-1; cross-check, B01b)', () => {
+  const b64url = (text: string): string => Buffer.from(text, 'utf8').toString('base64url');
+  const jwt = (header: string): string =>
+    `${b64url(header)}.${b64url('{"role":"service_role","iss":"cousj.test"}')}.c2lnbmF0dXJl`;
+  const TOKEN = jwt('{"typ":"JWT","alg":"HS256"}');
+  const LEAK = ['assets/chunk-b2.js: contains a JWT-shaped string (06 R-1)'];
+  const withChunk = (text: string): { path: string; text: string }[] => [
+    ...page(GOOD),
+    { path: 'assets/chunk-b2.js', text },
+  ];
+  /** A dot every 50 characters, so every run is followed by another run and a dot. */
+  const dotted = (text: string): string => text.replaceAll(/(.{50})/g, '$1.');
+
+  it.each([
+    ['apikey-', `x="apikey-${TOKEN}"`],
+    ['new_', `x="new_${TOKEN}"`],
+    ['ey', `x="ey${TOKEN}"`],
+    ['key-', `x="key-${TOKEN}"`],
+    ['x-api-key-', `x="x-api-key-${TOKEN}"`],
+    ['newkey', `x="newkey${TOKEN}"`],
+    ['eyey (two failed starts)', `x="eyey${TOKEN}"`],
+    ['a 10,000-character base64url run', `x="${'Ab0_-'.repeat(2_000)}${TOKEN}"`],
+    ['dotted names', `x=a.b.${TOKEN}`],
+  ])('refuses a JWT that follows %s', (_kind, text) => {
+    expect(checkDist(withChunk(text))).toEqual(LEAK);
+  });
+
+  it.each([
+    ['a space', ' {"typ":"JWT","alg":"HS256"}'],
+    ['a new line', '\n{"typ":"JWT","alg":"HS256"}'],
+    ['a carriage return and a new line', '\r\n{"typ":"JWT","alg":"HS256"}'],
+    ['a tab', '\t{"typ":"JWT","alg":"HS256"}'],
+    ['whitespace on both sides', ' \n\t {"typ":"JWT","alg":"HS256"} \n'],
+  ])('refuses a JWT whose header has %s before its {', (_kind, header) => {
+    expect(checkDist(withChunk(`x="${jwt(header)}"`))).toEqual(LEAK);
+  });
+
+  // A dist chunk may inline a long base64url blob (a wasm or font module, a hashed id table). The bound is
+  // generous for a CI runner; a linear scan takes milliseconds.
+  it.each([
+    ['a 2,000,000-character base64url blob', randomBytes(1_500_000).toString('base64url')],
+    ["'ey' repeated 200,000 times", 'ey'.repeat(200_000)],
+    [
+      'a 2,040,000-character dotted base64url blob',
+      dotted(randomBytes(1_500_000).toString('base64url')),
+    ],
+    ["2,000-character 'ey' runs between dots", `${'ey'.repeat(1_000)}.`.repeat(1_000)],
+  ])('scans %s in under 2 s', (_kind, text) => {
+    const started = performance.now();
+    expect(checkDist(withChunk(text))).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });

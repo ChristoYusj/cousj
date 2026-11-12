@@ -693,3 +693,131 @@ describe('the console rules on every script extension (cross-check, B01b)', () =
     },
   );
 });
+
+// Round 1 of the cross-check's review (Thu 12 Nov 2026, B01b): Vite bundles whatever src imports, so the R-2,
+// R-5 and R-6 rules cover every source file under apps/console, not only src: a helper in a new folder, a
+// root module, a build script and a test file. Tests read the browser's storage to prove R-5 and reset
+// jsdom's DOM, so they keep every rule but the storage bans and innerHTML; no file may import a test file.
+// The virtual fixtures are not type-checked.
+describe('the console rules on every console source file (cross-check review, B01b)', () => {
+  const SOURCES = [
+    'apps/console/lib/fixture.ts',
+    'apps/console/lib/fixture.js',
+    'apps/console/fixture.jsx',
+    'apps/console/src/deep/fixture.mts',
+  ];
+  const TESTS = [
+    'apps/console/src/fixture.test.ts',
+    'apps/console/src/fixture.test.tsx',
+    'apps/console/src/fixture.test.js',
+    'apps/console/scripts/fixture.test.ts',
+    'apps/console/src/test-setup.ts',
+  ];
+  const SCRIPT = 'apps/console/scripts/fixture.mjs';
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: {
+      files: [...SOURCES, ...TESTS, SCRIPT],
+      ...tseslint.configs.disableTypeChecked,
+    },
+  });
+  const RULES = new Set([
+    'no-restricted-syntax',
+    'no-restricted-imports',
+    'no-restricted-globals',
+    'no-restricted-properties',
+    'no-console',
+  ]);
+
+  async function findings(code: string, filePath: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  const BANNED = [
+    "void supabase.from('reports').insert({ id: 1 });",
+    "globalThis.localStorage.setItem('sb-token', x);",
+    "localStorage.setItem('sb-token', x);",
+    "document.cookie = 'k=v';",
+    'globalThis.document.body.innerHTML = x;',
+    'element.outerHTML = x;',
+  ].join('\n');
+
+  it.each(SOURCES)('%s gets the R-2, R-5 and R-6 rules', async (filePath) => {
+    expect(await findings(BANNED, filePath)).toEqual([
+      expect.stringMatching(/R-2/),
+      expect.stringMatching(/R-5/),
+      expect.stringMatching(/R-5/),
+      expect.stringMatching(/R-5/),
+      expect.stringMatching(/R-6/),
+      expect.stringMatching(/R-6/),
+    ]);
+  });
+
+  it.each(TESTS)(
+    '%s gets every console rule but the storage bans and innerHTML',
+    async (filePath) => {
+      expect(await findings(`${BANNED}\nconsole.log(x);`, filePath)).toEqual([
+        expect.stringMatching(/R-2/),
+        expect.stringMatching(/R-6/),
+        expect.stringMatching(/console/),
+      ]);
+    },
+  );
+
+  it.each(TESTS)('%s may read storage and reset the DOM to prove R-5', async (filePath) => {
+    const code = [
+      'localStorage.clear();',
+      'expect(localStorage.length).toBe(0);',
+      "expect(document.cookie).toBe('');",
+      "document.head.innerHTML = '';",
+    ].join('\n');
+    expect(await findings(code, filePath)).toEqual([]);
+  });
+
+  it('the build script gets the R-2, R-5 and R-6 rules and may print the build log', async () => {
+    expect(await findings(`${BANNED}\nconsole.error(x);`, SCRIPT)).toEqual([
+      expect.stringMatching(/R-2/),
+      expect.stringMatching(/R-5/),
+      expect.stringMatching(/R-5/),
+      expect.stringMatching(/R-5/),
+      expect.stringMatching(/R-6/),
+      expect.stringMatching(/R-6/),
+    ]);
+  });
+
+  it.each([
+    "import { x } from './components/Shell.test';",
+    "import { x } from './Shell.test.tsx';",
+    "import '../test-setup';",
+    "import x from '../src/test-setup.ts';",
+    "const x = await import('./fixture.test.js');",
+  ])('no console file imports a test file: %s', async (code) => {
+    for (const filePath of [...SOURCES, SCRIPT]) {
+      expect(await findings(code, filePath)).toEqual([expect.stringMatching(/test file/)]);
+    }
+  });
+
+  it.each([
+    'apps/console/lib/real.ts',
+    'apps/console/lib/real.js',
+    'apps/console/src/real.test.tsx',
+    'apps/console/src/real.test.js',
+    'apps/console/scripts/real.mjs',
+    'apps/console/vite.config.ts',
+  ])('%s gets the console rules', async (path) => {
+    const config = (await new ESLint({ cwd: repoRoot }).calculateConfigForFile(path)) as
+      { rules?: Record<string, unknown> } | undefined;
+    expect(Object.keys(config?.rules ?? {})).toEqual(
+      expect.arrayContaining([
+        'no-restricted-syntax',
+        'no-restricted-imports',
+        'no-restricted-properties',
+      ]),
+    );
+  });
+});
