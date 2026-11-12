@@ -1,7 +1,7 @@
 // IconTile: the 24 dp navy glyph on the 48 dp white tile of quick actions, list leads and empty states (07 §4,
 // S0-52; §5.11), radius 14, lifted by elevation.tile. Android: Paper's Surface at elevation 1 holding the icon;
 // iOS: the two shadows of elevation.tile as drawn. It sits beside a label or a line of text, so the screen
-// reader skips it. The 44 dp list-row tile comes with TripRow, which first needs it.
+// reader skips it. In a list row (TripRow) the tile is 44 dp.
 import { tokens } from '@cousj/design-tokens';
 import type { AppIconName } from '@cousj/design-tokens/icons';
 import { Platform, View, type ViewStyle } from 'react-native';
@@ -19,14 +19,17 @@ const SHADOW: ViewStyle['boxShadow'] = tokens.elevation.tile.map((shadow) => ({
 
 export interface IconTileProps {
   name: AppIconName;
+  /** The list rows' tile, 44 dp (`size.iconTileRow`, tokens v1.12; 07 §3.4, §4; `TripRow`, S0-69). */
+  inRow?: boolean;
   testID?: string;
 }
 
-export function IconTile({ name, testID }: IconTileProps) {
+export function IconTile({ name, inRow = false, testID }: IconTileProps) {
   const theme = useAppTheme();
+  const side = inRow ? theme.size.iconTileRow : theme.size.iconTile;
   const tile: ViewStyle = {
-    width: theme.size.iconTile,
-    height: theme.size.iconTile,
+    width: side,
+    height: side,
     borderRadius: theme.radius.tile,
     // The tile's own white, not Surface's tonal level 1 (src/ui/OVERRIDES.md).
     backgroundColor: theme.colors.iconTile,

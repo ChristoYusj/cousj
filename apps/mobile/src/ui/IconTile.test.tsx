@@ -31,6 +31,24 @@ describe('IconTile (07 §4)', () => {
     });
   });
 
+  it('in a list row is 44 dp, the same radius (07 §3.4, §4; B05b part 4)', async () => {
+    await renderWithI18n(<IconTile name="seats" inRow testID={ID} />);
+    expect(screen.getByTestId(ID, { includeHiddenElements: true })).toHaveStyle({
+      width: 44,
+      height: 44,
+      borderRadius: tokens.radius.tile,
+    });
+  });
+
+  it('in a list row takes its size from size.iconTileRow (tokens v1.12, B05b decision 4)', async () => {
+    await renderWithI18n(<IconTile name="seats" inRow testID={ID} />);
+    expect(tokens.size.iconTileRow).toBe(44);
+    expect(screen.getByTestId(ID, { includeHiddenElements: true })).toHaveStyle({
+      width: tokens.size.iconTileRow,
+      height: tokens.size.iconTileRow,
+    });
+  });
+
   it('holds the 24 dp glyph of its name in the navy onIconTile', async () => {
     await renderWithI18n(<IconTile name="action.find" testID={ID} />);
     const code = (MaterialCommunityIcons.glyphMap as Record<string, number>)[
