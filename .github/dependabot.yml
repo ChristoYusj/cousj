@@ -60,6 +60,16 @@ updates:
           ]
       - dependency-name: '@expo/*'
         update-types: ['version-update:semver-major']
+      # The app's one Expo-pinned @expo/ package (B05b, ADR 0010): Expo 57 pins ^15.0.2, so it moves with
+      # `expo install --fix` like the rest of the set. react-native-paper (pinned exactly, ADR 0010) is
+      # already under 'react-native-*' below.
+      - dependency-name: '@expo/vector-icons'
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
       # jest-expo's major is the SDK (58 needs React Native 0.88 and Jest 30); 'expo-*' does not match it.
       - dependency-name: 'jest-expo'
         update-types:

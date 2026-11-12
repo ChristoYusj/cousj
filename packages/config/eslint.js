@@ -77,13 +77,12 @@ const ASSERTED =
  * 10), (3) `@supabase/supabase-js` only inside `@cousj/api-client`, (5) no `console`. (4) and (6) wait
  * for the code they guard: the server-only packages and the console.
  */
-const NO_SUPABASE = [
-  'error',
-  {
-    paths: [{ name: '@supabase/supabase-js', message: SUPABASE }],
-    patterns: [{ group: ['@supabase/supabase-js/*'], message: SUPABASE }],
-  },
-];
+/** The app's import restrictions (B04a), the console's too (B18); the UI rails below add theirs. */
+const APP_IMPORTS = {
+  paths: [{ name: '@supabase/supabase-js', message: SUPABASE }],
+  patterns: [{ group: ['@supabase/supabase-js/*'], message: SUPABASE }],
+};
+const NO_SUPABASE = ['error', APP_IMPORTS];
 
 /** Rules (1) and (2), the Supabase imports and the translator's name, shared by the app and the console. */
 const sharedSyntax = (visibleProps) => [
@@ -136,6 +135,9 @@ const sharedSyntax = (visibleProps) => [
   },
 ];
 
+/** The app's syntax restrictions (B04a); the UI rails below add theirs. */
+const APP_SYNTAX = sharedSyntax(VISIBLE_PROPS);
+
 export const appRules = {
   files: ['apps/mobile/**/*.{ts,tsx}'],
   languageOptions: {
@@ -145,7 +147,74 @@ export const appRules = {
   rules: {
     'no-console': 'error',
     'no-restricted-imports': NO_SUPABASE,
-    'no-restricted-syntax': ['error', ...sharedSyntax(VISIBLE_PROPS)],
+    'no-restricted-syntax': ['error', ...APP_SYNTAX],
+  },
+};
+
+const UI_ONLY =
+  'Screens use the wrappers of src/ui (`@/ui`), never react-native-paper or the icon set directly (design 07 §4, §5, §11.4).';
+const COLOUR =
+  'No colour literal outside src/ui and src/theme: take the colour from the theme (useAppTheme), which packages/design-tokens fills (design 07 §3.1).';
+// A hex colour (#RGB, #RGBA, #RRGGBB, #RRGGBBAA) or a CSS colour function.
+const HEX = '^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgba?|hsla?)\\()';
+// A style key that holds a colour: color, backgroundColor, borderStartColor, shadowColor, tintColor…
+const IS_COLOUR_KEY = '[key.name=/[cC]olor$/], [key.value=/[cC]olor$/]';
+const COLOUR_KEY = `ObjectExpression > Property:matches(${IS_COLOUR_KEY})`;
+// A value picked by a conditional or a ?? / || fallback: its direct branches, not a comparison.
+const BRANCH = ':matches(ConditionalExpression, LogicalExpression)';
+const UI_PACKAGES = ['react-native-paper', '@expo/vector-icons'];
+
+/**
+ * The UI rails of design 07 §3.1 and §11.4 (B05b), in every app file under src/ outside src/ui and
+ * src/theme: no react-native-paper or @expo/vector-icons import (screens use `@/ui` and AppIcon's semantic
+ * names), and no colour literal: any string under a colour style key, and a hex or rgb()/hsl() string
+ * anywhere in an object or a JSX prop. In place of eslint-plugin-react-native's `no-color-literals`, which
+ * does not support ESLint 10 (the B04a precedent). ESLint replaces a rule's options in a later config, so
+ * these repeat the app's own restrictions.
+ */
+export const appUiRails = {
+  files: ['apps/mobile/src/**/*.{ts,tsx}'],
+  ignores: ['apps/mobile/src/ui/**', 'apps/mobile/src/theme/**'],
+  rules: {
+    'no-restricted-imports': [
+      'error',
+      {
+        paths: [...APP_IMPORTS.paths, ...UI_PACKAGES.map((name) => ({ name, message: UI_ONLY }))],
+        patterns: [
+          ...APP_IMPORTS.patterns,
+          { group: UI_PACKAGES.map((name) => `${name}/*`), message: UI_ONLY },
+        ],
+      },
+    ],
+    'no-restricted-syntax': [
+      'error',
+      ...APP_SYNTAX,
+      ...UI_PACKAGES.flatMap((name) => [
+        { selector: `ImportExpression[source.value='${name}']`, message: UI_ONLY },
+        {
+          selector: `CallExpression[callee.name='require'][arguments.0.value='${name}']`,
+          message: UI_ONLY,
+        },
+      ]),
+      // One selector, so a literal that is both under a colour key and a hex string is reported once.
+      {
+        selector: `:matches(${[
+          `${COLOUR_KEY} > :matches(Literal, TemplateLiteral)`,
+          `${COLOUR_KEY} > ${ASSERTED}`,
+          `ObjectExpression > Property > Literal[value=/${HEX}/]`,
+          `ObjectExpression > Property > :matches(TSAsExpression, TSSatisfiesExpression) > Literal[value=/${HEX}/]`,
+          `ObjectExpression > Property:not(${IS_COLOUR_KEY}) > TemplateLiteral > TemplateElement[value.cooked=/${HEX}/]`,
+          `JSXAttribute > Literal[value=/${HEX}/]`,
+          `JSXAttribute > JSXExpressionContainer > Literal[value=/${HEX}/]`,
+          // A conditional's branch, a ?? / || fallback and a template in a prop (review round 1).
+          `${COLOUR_KEY} > ${BRANCH} > :matches(Literal, TemplateLiteral)`,
+          `ObjectExpression > Property > ${BRANCH} > Literal[value=/${HEX}/]`,
+          `JSXAttribute > JSXExpressionContainer > ${BRANCH} > Literal[value=/${HEX}/]`,
+          `JSXAttribute > JSXExpressionContainer > TemplateLiteral > TemplateElement[value.cooked=/${HEX}/]`,
+        ].join(', ')})`,
+        message: COLOUR,
+      },
+    ],
   },
 };
 

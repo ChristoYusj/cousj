@@ -523,3 +523,113 @@ describe('the console rules, review round 2 (B18)', () => {
     ).toEqual([]);
   });
 });
+
+// The UI rails of design 07 §3.1 and §5 (B05b): Paper and the icon set only through src/ui and src/theme,
+// and no colour literal in a style outside them, as no-restricted-imports and no-restricted-syntax
+// (eslint-plugin-react-native does not support ESLint 10; the B04a precedent).
+describe('the UI rails (07 §3.1, §5, §11.4; B05b)', () => {
+  const FEATURE = 'apps/mobile/src/features/fixture.tsx';
+  const INSIDE = ['apps/mobile/src/ui/fixture.tsx', 'apps/mobile/src/theme/fixture.tsx'];
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files: [FEATURE, ...INSIDE], ...tseslint.configs.disableTypeChecked },
+  });
+
+  async function findings(code: string, filePath: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) =>
+        ['no-restricted-syntax', 'no-restricted-imports'].includes(message.ruleId ?? ''),
+      )
+      .map((message) => message.message);
+  }
+
+  const PAPER = [
+    ['an import', "import { Button } from 'react-native-paper';"],
+    ['a subpath', "import Button from 'react-native-paper/src/components/Button/Button';"],
+    ['a dynamic import', "const m = await import('react-native-paper');"],
+    ['require', "const m = require('react-native-paper');"],
+    ['the icon set', "import Icons from '@expo/vector-icons/MaterialCommunityIcons';"],
+  ] as const;
+
+  it.each(PAPER)(
+    'refuses Paper or the icon set through %s in a feature file',
+    async (_kind, code) => {
+      expect(await findings(code, FEATURE)).toEqual([expect.stringMatching(/@\/ui|src\/ui/)]);
+    },
+  );
+
+  const COLOURS = [
+    ['a hex colour', "const s = { color: '#232C69' };"],
+    ['a short hex in another key', "const s = { tint: '#FFF' };"],
+    ['a hex with alpha', "const s = { shadowColor: '#111A5524' };"],
+    ['an rgb() colour', "const s = { backgroundColor: 'rgb(35, 44, 105)' };"],
+    ['a named colour', "const s = { borderColor: 'white' };"],
+    ['a template colour', 'const s = { color: `#232C69` };'],
+    ['an asserted colour', "const s = { color: '#232C69' as const };"],
+    ['a colour prop', 'const a = <AppIcon name="offline" color="#232C69" />;'],
+    ['a colour prop in braces', "const a = <View backgroundColor={'#FFFFFF'} />;"],
+    // A conditional's branch, a fallback and a template in a prop (review round 1 of B05b).
+    ['a conditional colour', "const s = { color: active ? theme.colors.primary : '#FFFFFF' };"],
+    ['a fallback colour', "const s = { backgroundColor: custom ?? 'white' };"],
+    ['a conditional hex in another key', "const s = { tint: active ? '#FFF' : theme.colors.x };"],
+    [
+      'a conditional colour prop',
+      "const a = <ActivityIndicator color={busy ? theme.colors.primary : '#FFFFFF'} />;",
+    ],
+    ['a template colour prop', 'const a = <View tintColor={`#232C69`} />;'],
+  ] as const;
+
+  it.each(COLOURS)('refuses %s in a feature file', async (_kind, code) => {
+    expect(await findings(code, FEATURE)).toEqual([expect.stringMatching(/tokens/)]);
+  });
+
+  it.each(INSIDE)('lets %s use Paper, the icon set and colour literals', async (path) => {
+    const code = [...PAPER.map(([, line]) => line), ...COLOURS.map(([, line]) => line)].join('\n');
+    expect(await findings(code, path)).toEqual([]);
+  });
+
+  it('keeps the app rules of B04a in a feature file', async () => {
+    const found = await findings(
+      "import { createClient } from '@supabase/supabase-js';\nconst a = <Text>Offer a ride</Text>;\nconst s = { marginLeft: 8 };",
+      FEATURE,
+    );
+    expect(found).toEqual([
+      expect.stringMatching(/@cousj\/api-client/),
+      expect.stringMatching(/i18n key/),
+      expect.stringMatching(/right-to-left/),
+    ]);
+  });
+
+  it('keeps the app rules of B04a inside src/ui', async () => {
+    const found = await findings(
+      "import { createClient } from '@supabase/supabase-js';\nconst a = <Text>Offer a ride</Text>;",
+      INSIDE[0] ?? '',
+    );
+    expect(found).toEqual([
+      expect.stringMatching(/@cousj\/api-client/),
+      expect.stringMatching(/i18n key/),
+    ]);
+  });
+
+  it('accepts colours read from the theme and non-colour strings', async () => {
+    const code = [
+      'const theme = useAppTheme();',
+      "const s = { color: theme.colors.primary, backgroundColor: theme.colors.surface, position: 'absolute' };",
+      'const a = <AppIcon name="offline" color="success" testID="tile" />;',
+    ].join('\n');
+    expect(await findings(code, FEATURE)).toEqual([]);
+  });
+
+  it('accepts a conditional between two theme colours (review round 1 of B05b)', async () => {
+    const code = [
+      'const c = { color: active ? theme.colors.primary : theme.colors.surface };',
+      "const d = { color: mode === 'dark' ? theme.colors.primary : theme.colors.surface };",
+      'const e = { backgroundColor: custom ?? theme.colors.surface };',
+      'const b = <ActivityIndicator color={busy ? theme.colors.primary : theme.colors.surface} />;',
+    ].join('\n');
+    expect(await findings(code, FEATURE)).toEqual([]);
+  });
+});

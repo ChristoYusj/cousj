@@ -1,5 +1,6 @@
-// Test helpers (05 §2, src/test): render with the app's i18n set-up and, as Expo Router's root does, a
-// safe-area provider (no insets unless a test gives its own, B04d); and read every text on screen.
+// Test helpers (05 §2, src/test): render with the app's i18n set-up, the theme of the root layout (B05b)
+// and, as Expo Router's root does, a safe-area provider (no insets unless a test gives its own, B04d); and
+// read every text on screen.
 import en from '@cousj/i18n/en.json';
 import { render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
@@ -8,12 +9,15 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 // The library's own test metrics: a 320 × 640 window with no insets.
 import safeArea from 'react-native-safe-area-context/jest/mock';
 import { createI18n } from '../lib/i18n';
+import { AppThemeProvider } from '../theme/AppThemeProvider';
 
 export async function renderWithI18n(ui: ReactElement, options: { pseudo?: boolean } = {}) {
   const i18n = await createI18n(en, options);
   return render(
     <SafeAreaProvider initialMetrics={safeArea.initialWindowMetrics}>
-      <I18nextProvider i18n={i18n}>{ui}</I18nextProvider>
+      <AppThemeProvider>
+        <I18nextProvider i18n={i18n}>{ui}</I18nextProvider>
+      </AppThemeProvider>
     </SafeAreaProvider>,
   );
 }

@@ -210,5 +210,5 @@ N/A: no app change.
 
 ## Notes for the reviewer
 
-- The B05 split and B05a's start before the UD-READY signature were decided by Claude under the student's standing instruction; not yet confirmed by the student (S0-164, `docs/decisions-log.md`).
+- The B05 split and B05a's start before the UD-READY signature were decided by Claude under the student's standing instruction; confirmed by the student on Wed 11 Nov 2026 (S0-164, `docs/decisions-log.md`).
 - B05b brings the theme that strips Paper's letter spacing on iOS, with its failing test first (round 1, finding 21).
