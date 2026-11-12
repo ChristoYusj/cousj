@@ -139,13 +139,13 @@ VERIFY_PENDING
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: the independent Claude reviewer done (F1, F2 fixed; F3, F4 fixed after the student's decisions 7 and 8, below); `/code-review high` to do
+- [x] Pass 2 review, round 1: the independent Claude reviewer done (F1, F2 fixed; F3, F4 fixed after the student's decisions 7 and 8, below); `/code-review high` done (below, "Pass 2, /code-review high and security lens")
 - [x] Pass 2 review, round 2: the independent Claude reviewer done on `1e871dc..711ec71`, no new finding (required: security-critical, the card's header, and `supabase/**`, `.github/**`, `tools/checks/**`, `security/*.ts` of `.github/labeler.yml`); the last round allowed (S0-163)
 - [x] Pass 2 `/security-review` with the independent cross-check: done with round 2, no new finding; F3 and F4 were then fixed under the student's decisions 7 and 8 (below)
-- [x] The student's decisions 1 to 8 applied test-first (below): red `cc0527c`, fix `5c035d4`. These commits came after round 2 and no reviewer has looked at them yet (two rounds is the most S0-163 allows); the student decides whether `/code-review high`, still to do, covers them
+- [x] The student's decisions 1 to 8 applied test-first (below): red `cc0527c`, fix `5c035d4`. These commits came after round 2; `/code-review high` with a security lens reviewed them (below): 10 findings fixed test-first, red `fe78353`, fix `7543118`
 - [ ] Pass 3 verify: rebase on main, `pnpm verify`, `pnpm security:all`, 08 §23 P1.4 row: to do
 - [ ] Pass 4 document and evidence: done for this lane (CHANGELOG, decisions log, AI-usage line, `steps-status.yaml`, `rcm.yaml`, `supabase/tests/README.md`, this record); `steps-status` moves to `done` with the merge
-- Review record: rounds 1 and 2 by the independent Claude reviewer below; `/code-review high` still to do.
+- Review record: rounds 1 and 2 by the independent Claude reviewer below, then `/code-review high` with a security lens on the whole diff, the post-round-2 commits included (below).
 
 ### Student decisions applied, Thu 12 Nov 2026
 
@@ -340,6 +340,71 @@ Re-run by the fixer on `711ec71` (`vitest run security/canary.test.ts security/r
       Tests  35 passed (35)
 ```
 
+### Pass 2, /code-review high and security lens, Thu 12 Nov 2026
+
+Reviewed: `/code-review high` with a security lens on `git diff origin/main...HEAD`, which includes the post-round-2 commits `cc0527c`, `5c035d4` and `d8c32ad` (the student's decisions 1 to 8) that no reviewer had seen. Each candidate finding was handed to an adversarial verifier that tried to refute it against the code and the local database (BEGIN..ROLLBACK, no residue); 14 candidates were confirmed (several the same defect, grouped below as F1 to F10) and 1 was refuted. Red tests: `fe78353` (`test(security): the B10 pass 2 review tests, red`). Fix: `7543118` (`fix(security): B10 pass 2, service_role defaults and harness gaps`). The fix changes code that is not a test, a comment or a doc (the B10 migration, `helpers.sql`, `rls-gen.ts`, `matrix.ts`, `matrix-coverage.ts`, `rpc-coverage.ts`, `package.json`). S0-163 allows at most two review rounds and both were used, so no further round is run here; the student decides whether this pass needs one more independent look.
+
+**F1, high: service_role kept a default EXECUTE on every new public function.** Proof (verifier, local db): `pg_default_acl` held `postgres|public|f|{postgres=X/postgres,service_role=X/postgres}`; a planted `public.zz_new_rpc()` with the 03 §1.1 recipe got `{postgres=X,service_role=X,authenticated=X}` and ran under `set local role service_role`; with EXECUTE granted back, `tests.call_as('svc', <admin_grant_role call>)` returned `PT403:forbidden`, which an `others: forbidden` row would accept. Red (`fe78353`): `00-baseline.test.sql` `# Failed test 18: "service_role cannot execute a new public function by default (B10)"`; `rls-gen.test.ts` "adds a catalog check over every argument list of the name, so a forbidden code cannot hide a grant" failed. Fix: the B10 migration (not yet merged, so amended) adds `alter default privileges for role postgres in schema public, private revoke execute on functions from service_role;` (svc is left as it is: service_role keeps `svc.*`, 03 §1.1); each generated RPC file of a `public` row that does not allow svc checks that service_role holds no EXECUTE on any argument list of the name (`pg_proc` by name, `has_function_privilege(..., p.oid, ...)`); the DM-3 probe of `00-baseline` covers service_role on a new public and private function; 02 §13.2 is amended (dated line). After `db:reset`, `pg_default_acl` holds `postgres|public|f|{postgres=X/postgres}`. Planted after the fix (grant back on `admin_grant_role` and a new public function, one transaction, the generated file run inside it): `new public fn, service_role execute: false`, `not ok 16 - svc is refused admin_grant_role with 42501`, `not ok 18 - service_role holds no EXECUTE on public.admin_grant_role (03 §1.1: service_role executes svc.* only)`, `# Looks like you failed 2 tests of 18`; afterwards pgtap 0, the grant `f`, the function 0.
+
+**F2, medium: `tests.selector_has_rows` guards a selector, not each persona.** Proof (verifier): `rls/public.user_roles.test.sql` printed `ok 5 - U-DRV reads own_rows of public.user_roles (reads 0 of 0)` and the same for 12 of the 14 allowed personas; a planted policy `using (user_id = (select auth.uid()) and role in ('moderator','admin'))` left the file green. 08 §7.2's amendment ("no read passes on 0 of 0") claimed more than the code does. Red: `08-matrix-pass2.test.sql` `ERROR: function tests.persona_has_rows(unknown, text, boolean, unknown) does not exist`; the three F2 tests of `rls-gen.test.ts` failed. Fix (Claude's choice under decision 7, decisions-log B10 (10), to be confirmed): decision 7's selector guard stays; the generator adds `tests.persona_has_rows` before each allowed persona's read check, so that persona's own predicate matches a fixture row; a selector's `empty` list in `rls-matrix.yaml` names the personas that legitimately own none, and for them the check proves they own none. The strictest form that keeps members out of staff: only `user_roles.own_rows` needs a list (the 12 members who are not staff, since a role row would make them staff); every other allowed persona of every other selector owns a fixture row today (profiles, profile_private, faculties, app_settings), so no fixture row had to be added. The exact guarantee, now in the helper comment and the corrected 08 §7.2 amendment: an allowed read passes on "0 of 0" only for a persona named under `empty`, and that is asserted. What it still cannot catch, stated: a policy regression that hides a member's own `user_roles` rows while that member has none (the verifier's planted policy) needs a non-staff member with a role row, which is a contradiction; the staff branch stays checked by MOD and ADM (1 of 1 each). After the fix the file prints `ok 5 - U-DRV owns no fixture row of own_rows of public.user_roles, as the matrix states under empty (pass 2) (matches 0 rows)` before `ok 6 - U-DRV reads own_rows of public.user_roles (reads 0 of 0)`. `08-matrix-pass2.test.sql` tests the helper both ways, a planted role row for U-DRV included (8 of 8).
+
+**F3, medium: private (and wallet) functions were checked one way only.** Proof (verifier): a planted `private.rls_is_member_of(uuid)` granted to authenticated gave `privateFunctions 33 findings: []`; the database has 32 private functions, the matrix listed 13 (19 unlisted, not 22 as first counted); `wallet` has none today. Red: matrix-coverage "fails on a private or wallet function the RPC matrix does not list" and "reads the private and wallet schemas for helpers". Fix: `coverageFindings` also fails on a catalog function of `private` or `wallet` (the catalog now reads both) that no `private` list names; the 19 helpers get `owner_only` rows. Their real grants are the owner only (`proacl {postgres=X/postgres}`, from B03a's default revoke, no explicit grant in B03), which is their design: the CHECK helpers (02 §1.4), the triggers and the transition check (02 §13.2), the settings validation (02 §6.11.8, 06), the audit log (02 §6.13.5, 03 §1.7) and the internal helpers (02 §5.1), so no grant changes. Planted after the fix (same transaction as the catalog read): `F3 ["function private.rls_is_member_of(uuid) is in the database but not in security/rpc-matrix.yaml"]`, `residue 0`.
+
+**F4, medium: coverage by name let an overload through.** Proof (verifier): a planted `public.admin_grant_role(uuid, public.staff_role)` granted to authenticated left the catalog's name set unchanged and `rpc-coverage` green. Red: the 3 `overloadFindings` tests (not yet exported) and the 2 F4 tests of `matrix-coverage.test.ts`. Fix: the catalog lists each public/svc function once per oid with `pg_get_function_identity_arguments`, and `matrix-coverage` fails on a name with more than one argument list; `rpc-coverage` reads each `create`/`drop function` argument list (types only, names, modes and defaults set aside) across all the migrations and fails on a second one. Planted after the fix: `F4 ["function public.admin_grant_role has 2 argument lists in the database ((p_user_id uuid, p_role staff_role, p_reason text), (p_target uuid, p_role staff_role)): the matrix row and its generated test cover one, so drop the overload or rename it"]`.
+
+**F5, medium: a schema-qualified RPC key.** Proof (verifier): `generate()` with an `svc.outbox_claim` row wrote `-- covers: public.svc.outbox_claim`, and `rpc-coverage` then refused `svc.outbox_claim`. Red: "covers <schema>.<name> in a file named after it, which rpc-coverage accepts". Fix: the covers line uses the same `qualified()` rule as matrix-coverage (moved to `matrix.ts`); a qualified key's file is `rpc/<schema>.<name>.test.sql` (public files keep their names).
+
+**F6, medium: `pnpm verify` did not run the canary.** Proof (verifier): `verify has canary: false`, while `ci-ok` needs the `canary` job. Red: gate-wiring "pnpm verify runs the canary after the main pgTAP run, as the canary job does". Fix: `node tools/security/canary.ts` after `node security/matrix-coverage.ts` in `verify`.
+
+**F7, low: `others` and `deny` codes were not validated.** Proof (verifier): `others: "it's"` broke the SQL; `forbidden|.*` produced `'^PT[0-9]{3}:forbidden|.*$'`, which matches `ok`. Red: the 3 F7 tests (`loadErrorCodes is not a function`, and both refusals). Fix: `validateRpc` accepts only a code of design 03 §1.3's table (read from the doc by `parseErrorCodes`) or an SQLSTATE, and an RPC key `<function>` or `<schema>.<function>`; the generator still escapes the code for the regex and quotes it and each description with `literal()`.
+
+**F8, low: the fixed `$p$` tag and the `format('%s')` rule.** Proof (verifier): a predicate `note like '%$p$%'` gave `ERROR: unterminated quoted string`. Red: "quotes a predicate that holds $p$" and "refuses a predicate that holds a semicolon". Fix: the guard's predicates go through `literal()`, and `validateRls` refuses a predicate that holds `;`. The `%s` exception is recorded in decisions-log B10 (12): the pgTAP helpers under `supabase/tests` must run the matrix's predicate text (a `WHERE` predicate cannot go through `%I` or `%L`); CLAUDE.md's rule governs the app's SQL; the exception is test-only, the text comes only from `rls-matrix.yaml` through the generator, and the table goes through `::regclass`.
+
+**F9, low: the labeler paths were not asserted.** Proof: a planted copy of `.github/labeler.yml` without `security/*.ts` and `tools/security/**` (restored at once, `git diff` empty) made the new `it.each` fail 7 of 7 (`× labels security/rls-gen.ts security-critical (.github/labeler.yml)` … `× labels tools/security/db.ts …`, `Tests  7 failed | 12 passed | 38 skipped (57)`). The test is green on the real file, so it is the regression guard the finding asked for; no other change.
+
+**F10, low: a fourth copy of the psql launcher.** No launcher is importable: `tools/checks/advisors.ts` builds its `docker exec … psql` call inline and exports neither it nor its container constant; `tools/keycloak/auth-gucs.ts` exports only `DB_CONTAINER` and runs as `supabase_admin` with other flags. Left as it is, so no file outside this step changes; follow-up for a later step: one shared `tools/checks/lib/db.ts` launcher (user and flags as parameters) for advisors, auth-gucs, the hooks integration test and `tools/security/db.ts`.
+
+Refuted, one line: the candidate that the DM-3 probe of `00-baseline` "pins" the leak and that no regression test could turn red was refuted, since the probe follows 02 §13.2's text and the generated svc cell (`42501`) already turned each existing RPC's test red; the probe is extended to service_role anyway, as part of F1's fix, because F1 changes that design line.
+
+Tests changed after they were written (each tightened or adjusted to a format the finding changes, none weakened): `rls-gen.test.ts` "checks that each selector matches a fixture row …" now expects `literal()` quoting instead of `$p$` (F8); its two read-check counts ("own row", "another member's row") filter on `tests.check_select(` first, since the guards now hold the same quoted predicate (F8), still 14 each and still exact; `matrix-coverage.test.ts`'s agreeing catalog no longer holds an unlisted `private.is_clean_text`, and its "needs no private section" case has a database with no private helper, since an unlisted helper is now a finding (F3).
+
+Green on `7543118` (the local database reset with the fixed migration, auth GUCs restored):
+
+```text
+$ supabase db reset            (… Applying migration 20261112100000_b10_revoke_service_role_admin.sql …)
+auth-gucs: set the local allow-lists and restarted GoTrue
+config-check: OK (5 migration and seed files; the local database: 17 schemas, …; no schema tests, no test extension)
+$ pnpm db:test
+/dev/cousj-wt-b10/supabase/tests/database/00-baseline.test.sql ............... ok
+/dev/cousj-wt-b10/supabase/tests/database/08-matrix-pass2.test.sql ........... ok
+/dev/cousj-wt-b10/supabase/tests/rls/public.user_roles.test.sql .............. ok
+/dev/cousj-wt-b10/supabase/tests/rpc/admin_grant_role.test.sql ............... ok
+Files=26, Tests=1504,  4 wallclock secs
+Result: PASS
+$ node tools/security/canary.ts
+/dev/cousj-wt-b10/supabase/tests/rls/private.canary.test.sql               (Wstat: 0 Tests: 69 Failed: 16)
+Files=26, Tests=1504
+Result: FAIL
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+config-check: OK (5 migration and seed files; the local database: 25 schemas, …; no schema tests, no test extension)
+matrix-coverage: OK (9 tables, 8 column restrictions, 3 public/svc functions)
+rpc-coverage: OK
+rls:gen --check: OK (15 generated files up to date)
+$ (tools) vitest run security/ checks/ ci/
+ Test Files  33 passed (33)
+      Tests  597 passed (597)
+$ (tools) pnpm test   (vitest run --coverage, the thresholds included)
+ Test Files  44 passed (44)
+      Tests  719 passed (719)
+$ pnpm lint                    eslint . --max-warnings 0: no problem
+$ pnpm typecheck               tsc -b and the two app projects: no error
+$ pnpm format:check            All matched files use Prettier code style!
+$ pnpm docs:check              docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+$ node tools/checks/sql-conventions.ts   sql-conventions: OK (5 migrations)
+```
+
+`pnpm verify` was not run in this pass (pass 3). The local database is left reset with the fixed migration and the auth GUCs restored.
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
@@ -364,12 +429,12 @@ B09's hand-written tests are kept, all of them, and still pass (`04-identity-rol
 
 - [ ] C1 `pnpm verify`: pass 3 (the verify block above)
 - [ ] C2 Latest nightly on main: to check before the PR
-- [x] C3 No test deleted, skipped or weakened (the red-commit fix above keeps both assertions exact)
+- [x] C3 No test deleted, skipped or weakened (the red-commit fix above keeps both assertions exact; the pass 2 test changes are listed in its section, each tightened or reformatted)
 
 ### D. Compatibility
 
 - [ ] D1–D4 N/A: no screen
-- [x] D5 Backend: one forward-only migration, `20261112100000_b10_revoke_service_role_admin.sql` (EXECUTE revoked from service_role on three public RPCs; decision 2); no API change for the app or the console (anon and authenticated keep their rights)
+- [x] D5 Backend: one forward-only migration, `20261112100000_b10_revoke_service_role_admin.sql` (EXECUTE revoked from service_role on three public RPCs, decision 2, and its default EXECUTE on new functions in public and private, pass 2 F1); no API change for the app or the console (anon and authenticated keep their rights)
 
 ### E. Accessibility
 
@@ -380,11 +445,11 @@ B09's hand-written tests are kept, all of them, and still pass (`04-identity-rol
 - [ ] F1 `pnpm security:all`: pass 3
 - [ ] F2 08 §23.1 checklist (below)
 - [x] F3 08 §23 P1.4 (this step's share): `rls-matrix.yaml` + generator, the canary's failing run and the main run (above, local runs per S0-163), the coverage checks; Splinter and the inventory check stay with B11
-- [x] F4 Security-critical: round 2 and `/security-review` with the independent cross-check done (no new finding); F3 and F4 then fixed under decisions 7 and 8, in commits no reviewer has seen yet (Pass log)
+- [x] F4 Security-critical: round 2 and `/security-review` with the independent cross-check done (no new finding); F3 and F4 then fixed under decisions 7 and 8; `/code-review high` with a security lens then reviewed those commits too (10 findings fixed, Pass 2 below)
 
 - [x] Tests written first; the failing run and the passing run are pasted
 - [x] New table or column → N/A: no table or column; the B10 migration only revokes EXECUTE (`private.canary` exists only inside a test transaction, or in the canary run)
-- [x] New function → N/A: no new function in a migration (the B10 migration revokes EXECUTE only, proven by the generated `rpc/` files); the `tests` helpers, `tests.selector_has_rows` included, exist only inside a test transaction
+- [x] New function → N/A: no new function in a migration (the B10 migration revokes EXECUTE only, proven by the generated `rpc/` files); the `tests` helpers, `tests.selector_has_rows` and `tests.persona_has_rows` included, exist only inside a test transaction
 - [x] No direct client write added; no `user_metadata`, e-mail or domain in any authorization decision
 - [x] No new permission, SDK or dependency
 - [x] No secret, real person, phone number, plate or coordinate in code or fixtures (the personas of `personas.json`, `.test` domains, the fake tenant)
