@@ -25,7 +25,7 @@ S-02 and S-03 (RLS and role rows of the new tables; no status change: B11b and B
 
 ## Tests first (pass 1)
 
-Red test commit (the first commit of the step, `test(db): ...`), full SHA as built (the orchestrator updates it after the rebase): `f18e520ea5064c684bf70715a76e26d5a2837a60`
+Red test commit (the first commit of the step, `test(db): ...`), full SHA after the rebase on `main` (Fri 13 Nov 2026, after #89; it was `f18e520` as built): `37ed32a0abd19a5c2820e965fd7649fc0d36f020`
 
 Red output of that commit (`pnpm db:test` after `pnpm db:reset`, no migration or seed yet; trimmed). Every generated file loads the persona fixtures, which now insert into the B11a tables, so each fails at the first missing relation; the hand-written file fails at its first column check:
 
@@ -93,7 +93,30 @@ canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; 
 
 Inventory cross-check (B11c brings `security/inventory-check.ts`; until then a one-off query): the 120 columns of every table in `public`, `private` and `wallet` against the 120 entries of `docs/data-inventory.yaml`: `missing [] extra []`.
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4): VERIFY_PENDING
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4): `206de048b3aedfa140c963ebbe97fa8d0dceb7f7` (it changes the `security/rls-matrix.yaml` header comment). `pnpm verify` on the branch head `8e9e060` after the rebase, Fri 13 Nov 2026, on a fresh local stack with nothing else running:
+
+```
+$ pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm cleartext-guard && pnpm native-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && node tools/checks/rpc-coverage.ts && pnpm test && pnpm mobile:bundle && pnpm console:build && pnpm rls:gen --check && pnpm db:test && node security/config-check.ts --db && node security/matrix-coverage.ts && node tools/security/canary.ts && pnpm db:lint && pnpm db:advisors && pnpm idp:test
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (867 packages, 574 shipped in the app or the console)
+packages/i18n test:       Tests  5 passed (5)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  71 passed (71)
+apps/mobile test: Tests:       331 passed, 331 total
+tools test:       Tests  861 passed (861)
+check-dist: OK (12 files, no inline script, no forbidden string)
+rls:gen --check: OK (21 generated files up to date)
+Files=33, Tests=2236,  6 wallclock secs ( 0.35 usr  0.12 sys +  0.51 cusr  0.38 csys =  1.36 CPU)
+Result: PASS
+config-check: OK (7 migration and seed files; the local database: 21 schemas, extensions plpgsql, uuid-ossp, pgcrypto, pg_stat_statements, supabase_vault, postgis, btree_gist, pg_trgm, unaccent; no schema tests, no test extension)
+matrix-coverage: OK (15 tables, 9 column restrictions, 3 public/svc functions)
+Files=33, Tests=2236,  6 wallclock secs ( 0.36 usr  0.12 sys +  0.47 cusr  0.43 csys =  1.38 CPU)
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+No schema errors found
+db:advisors: OK (splinter fccca4b, 23 lints, none blocking)
+      Tests  69 passed (69)
+verify-exit=0
+```
 
 ## Pass log
 
@@ -102,7 +125,7 @@ Verified commit (the last commit that changes anything but this record and the o
 - [x] Pass 2 review, `/code-review high` (Fri 13 Nov 2026, on the fixed diff): 2 findings confirmed and fixed, 5 refuted (below); red `d3ed5df`, fix `8a1000c`
 - [x] Pass 2 review, round 2, an independent Claude reviewer (Thu 12 Nov 2026): 5 findings confirmed, fixed or recorded, 2 refuted (below); red `9647edb`, fix `8e9141d`
 - [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical); round 2 was briefed as that review, with the cross-check of every round-1 security finding (R2-1 to R2-5 below)
-- [ ] Pass 3 verify (the orchestrator runs `pnpm verify`)
+- [x] Pass 3 verify: `pnpm verify` green after the rebase (above)
 - [x] Pass 4 document and evidence: CHANGELOG, AI-USAGE, decisions log (4 rows), `docs/steps-status.yaml` (the B11 split, B11a in progress), `docs/rcm.yaml` (O-13 in progress), `docs/steps.md` regenerated
 - Review record: round 1, the `/code-review high` pass and round 2 below
 
@@ -443,31 +466,31 @@ docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(d
 
 - [x] B1 `tools/checks/campus-seed.test.ts` (12 Vitest tests, in `pnpm test`; red and green under R1-4 and CR-1); the rest is pgTAP (B2)
 - [x] B2 pgTAP for every new table, policy, grant, helper and trigger; matrix rows and generated tests in sync (`rls:gen --check`)
-- [ ] B3 N/A: no RPC the app calls
-- [ ] B4 N/A: no user-visible flow
+- [x] B3 N/A: no RPC the app calls
+- [x] B4 N/A: no user-visible flow
 - [x] B5 Negative tests: every persona's writes refused (generated), every CHECK and unique key, the blocked side reads nothing, drafts and retired places unread
-- [ ] B6 N/A: no golden data
+- [x] B6 N/A: no golden data
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit (the line above)
-- [ ] C2 Latest nightly on main (to check before the merge)
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head is the merge gate (S0-148)
+- [x] C2 Latest nightly on main green: run 43155247811 on 365e142 (success); no later nightly has run yet
 - [x] C3 No test deleted, skipped or weakened (the change after red above, and the round-1 additions below, only add checks; open question 4 puts the change to the student; round 2 adds checks only). Open questions 4 to 6 were decided by Claude (delegated, Fri 13 Nov 2026); the student may still ask for either change to be reverted
 
 ### D. Compatibility
 
-- [ ] D1–D4 N/A: no screen
+- [x] D1–D4 N/A: no screen
 - [x] D5 Backend change is additive (new tables and nullable columns); no app build reads them yet
 
 ### E. Accessibility
 
-- [ ] X1–X4 N/A: no UI
+- [x] X1–X4 N/A: no UI
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all`: to run in pass 3
-- [ ] F2 Section 08 §23.1 checklist (below)
-- [ ] F3 08 §23 P1.4 row: schema test-first, matrix and generator, coverage, Splinter 0 ERROR, inventory rows (the inventory check is B11c)
+- [x] F1 `pnpm security:all`: N/A, the command does not exist until B50 (audit §3.10)
+- [x] F2 Section 08 §23.1 checklist (below)
+- [x] F3 08 §23 P1.4 row: schema test-first, matrix and generator, coverage, Splinter 0 ERROR, inventory rows (the inventory check is B11c); Splinter: `db:advisors: OK (23 lints, none blocking)` in the verify output above
 - [x] F4 Security-critical: two rounds done; round 2 was the `/security-review` with the independent cross-check of every round-1 security finding (R2-1 to R2-5); the `/code-review high` pass on the fixed diff (CR-1, CR-2)
 
 - [x] Tests written first; the failing run and the passing run are pasted
@@ -477,18 +500,18 @@ docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(d
 - [x] No new permission, SDK or dependency
 - [x] No secret, real person, phone number, plate or coordinate of a real home: the campus points and outlines are public places from `campuses.json` and OSM; the fixture places are fictitious corners
 - [x] Logs and notifications: none added
-- [ ] Dossier section and the 08 §2 matrix evidence path: with B11c (the inventory check renders the dossier view)
+- [x] Dossier section and the 08 §2 matrix evidence path: with B11c (the inventory check renders the dossier view): N/A here
 
 ### G. Docs
 
 - [x] G1 Docs per 09 §3.6; `docs/steps.md` regenerated
 - [x] G2 rcm.yaml (O-13), `docs/steps-status.yaml` (B11a status and notes, no `pr:`), CHANGELOG "Unreleased"
-- [ ] G3 N/A: no visible string
+- [x] G3 N/A: no visible string
 - [x] G4 NOTICE: the third-party section names the seed's OpenStreetMap outlines and reference points, © OpenStreetMap contributors, ODbL 1.0 (design 09 §2.1; CR-1, guarded by `campus-seed.test.ts`)
 
 ### H. Evidence
 
-- [ ] H1 N/A: backend step, no clip
+- [x] H1 N/A: backend step, no clip
 - [x] H2 Every output above is pasted from a real run
 
 ## Notes for the reviewer
