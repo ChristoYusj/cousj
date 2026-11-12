@@ -367,6 +367,43 @@ Then, on `4d9080d` with the docs of this section: `npx jest src/ui src/test` 15 
 `pnpm format:check` exit 0; `pnpm i18n:check` "i18n: OK (30 keys, 42 source files)"; `pnpm docs:check`
 "docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)".
 
+### Review of the decision change, round 1 (an independent Claude reviewer, S0-162; Thu 12 Nov 2026)
+
+On the commits after `7aa415d` (`c137c4e`, `4d9080d`, `6bd5608`): **no finding**. The reviewer edited and committed
+nothing. What it checked:
+
+- The decision is what was built: `ActionBar.tsx` draws `AppButton variant="secondary" size="md"` in a centred row
+  (`alignSelf: 'center'`, `action-bar-text-row`); `secondary` is the `secondaryContainer` fill with
+  `onSecondaryContainer` ink, the `full` radius, a `buttonMd` minimum height and a `touchMin` minimum width. 07 §5.1's
+  amendment, the decisions-log row and this record agree.
+- Role, name and 48 dp: the pill is found by `getByRole('button', { name: 'Save draft' })` and passes
+  `expectTouchTarget`.
+- Logical styles and tokens: a grep of `ActionBar.tsx` for `marginLeft/Right`, `paddingLeft/Right`, `left:`, `right:`
+  and hex colours found nothing.
+- The test change is only what the decision needs: one test file, one test replaced (with its header comment and the
+  unused `ext` import); the test is not vacuous (the red above fails on `transparent` against `#DFE0FF`).
+- No caller other than the `index.ts` export (`git grep ActionBar`); 05 names no screen with a text second action;
+  "one primary per screen" still holds, the pill is not a primary.
+- Not covered: the mockup itself (`actionbar-pill.html` is outside the repo); checked against the student's quoted
+  words and the 07 amendment instead.
+- Notes, not findings: 07 §5.1's first sentence still says "at most one `text` button", overridden by the appended
+  amendment (the doc's append-only convention); the bar-height sentence (12 + 56 + 12 + inset) covers the bar without
+  the second action, which with the pill is 12 + 56 + 8 + 48 + 12 + inset. Left for the student to add to the
+  amendment if wanted.
+
+This session's own re-run on `6bd5608` (`npx jest src/ui/ActionBar.test.tsx src/ui/AppButton.test.tsx` in
+`apps/mobile`):
+
+```text
+PASS src/ui/ActionBar.test.tsx (27.027 s)
+PASS src/ui/AppButton.test.tsx (27.333 s)
+
+Test Suites: 2 passed, 2 total
+Tests:       27 passed, 27 total
+```
+
+No code changed for this review, so no second round is required for it.
+
 ## Phone check (over USB)
 
 N/A: no screen draws these controls yet; the gallery (part 2) is checked on the phone.
