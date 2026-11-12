@@ -210,6 +210,9 @@ describe('the security-critical label covers the merge gate', () => {
     '.githooks/pre-push',
     '.claude/settings.json',
     'apps/mobile/jest.config.js',
+    // B01b review round 2: a .semgrepignore entry takes a file out of the Semgrep scan.
+    '.semgrepignore',
+    'apps/console/.semgrepignore',
   ])('labels %s, since a change there can relax a check', (path) => {
     expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
   });

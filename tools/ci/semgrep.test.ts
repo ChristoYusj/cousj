@@ -60,4 +60,9 @@ describe('semgrepArgs', () => {
     expect(args).toContain('--exclude=/docs');
     expect(args).toContain('--exclude=/design');
   });
+
+  // B01b review round 2: an inline nosemgrep comment would hide a finding in a file the label never sees.
+  it('ignores inline nosemgrep comments, so no finding is hidden in the code', () => {
+    expect(semgrepArgs()).toContain('--disable-nosem');
+  });
 });
