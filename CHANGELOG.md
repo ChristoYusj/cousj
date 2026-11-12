@@ -104,7 +104,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   name), `ListRow` (56 / 72 dp, named by its text), `Avatar` (initials, 32 / 40 / 64, decorative),
   `CountBadge` (red or the card's navy tint, "9+" at most), `VerifiedBadge` (inline and card; nothing at
   all when not earned), `StatusChip` (an icon and a word in the state's ink, no pill) and `TripRow` (a
-  card per trip, its state in a footer, one composed name); `IconTile` gains the 44 dp row size.
+  card per trip, its state in a footer, one composed name); `IconTile` gains the 44 dp row size. With the
+  student's decisions (Thu 12 Nov 2026): tokens v1.12 (`size.iconTileRow`, `size.countBadge`), the card
+  badge's words ("3 requests"), the status word in `sectionTitle`'s style, titles and places on two lines.
 
 ### Changed
 
