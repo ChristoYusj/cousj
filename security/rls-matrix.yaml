@@ -111,9 +111,9 @@ tables:
     columns:
       granted_by: { select: [] }
       reason: { select: [] }
-  # B11 part a (02 §6.1.5, §6.1.7, §6.1.8, §6.2, §6.7.1, §12.2; 08 §7): each cell drafted by Claude from the
+  # B11a (02 §6.1.5, §6.1.7, §6.1.8, §6.2, §6.7.1, §12.2; 08 §7): each cell drafted by Claude from the
   # cited row of 02 §12.2 and the table's RLS line of 02 §6 (the student delegated these technical cells,
-  # Thu 12 Nov 2026; docs/decisions-log.md, B11).
+  # Thu 12 Nov 2026; docs/decisions-log.md, the B11a rows).
   public.attestations: # 02 §6.1.5: own rows (drafted by Claude from 02 §6.14 "own rows", §12.2 Notes)
     rls: required
     rows:

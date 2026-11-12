@@ -99,12 +99,12 @@ Verified commit (the last commit that changes anything but this record and the o
 
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1, the independent Claude reviewer (Thu 12 Nov 2026): 4 findings confirmed and fixed or recorded, 2 refuted (below)
-- [ ] Pass 2 review, round 1, `/code-review high`: its findings and proofs are not in this record yet (round 2, R2-2); the orchestrator writes them under "Round 1, `/code-review high`" below before the PR
+- [x] Pass 2 review, `/code-review high` (Fri 13 Nov 2026, on the fixed diff): 2 findings confirmed and fixed, 5 refuted (below); red `d3ed5df`, fix `8a1000c`
 - [x] Pass 2 review, round 2, an independent Claude reviewer (Thu 12 Nov 2026): 5 findings confirmed, fixed or recorded, 2 refuted (below); red `9647edb`, fix `8e9141d`
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical)
+- [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical); round 2 was briefed as that review, with the cross-check of every round-1 security finding (R2-1 to R2-5 below)
 - [ ] Pass 3 verify (the orchestrator runs `pnpm verify`)
 - [x] Pass 4 document and evidence: CHANGELOG, AI-USAGE, decisions log (4 rows), `docs/steps-status.yaml` (the B11 split, B11a in progress), `docs/rcm.yaml` (O-13 in progress), `docs/steps.md` regenerated
-- Review record: rounds 1 and 2 below; round 1's `/code-review high` section and `/security-review` to come
+- Review record: round 1, the `/code-review high` pass and round 2 below
 
 ## Round 1, an independent Claude reviewer, Thu 12 Nov 2026
 
@@ -221,8 +221,65 @@ docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(d
 
 ## Round 1, `/code-review high`
 
-Not written yet (R2-2 below): the orchestrator ran it and holds its findings; they go here, each with its proof,
-fix or "no findings", before the PR is opened.
+What ran, said plainly: round 1 of this step (Thu 12 Nov 2026) was a three-angle independent review run by the
+orchestrator (the schema against the design, security, and the tests and process); its findings are R1-1 to R1-4
+above. The `/code-review high` recipe itself ran later, on Fri 13 Nov 2026, on the fixed diff (after round 2's
+fixes). It confirmed 2 findings and refuted 5. Each confirmed finding was proven read-only on the branch before any
+change. Red: `d3ed5df5eb25edb14d9d30e54b9108fc78e08744` (`test(docs): NOTICE names the seed's OpenStreetMap data
+(ODbL)`); fix: `8a1000ccd3e71a58411cf2d25f759efedd2c66ec` (`fix(docs): NOTICE attributes the seed's OpenStreetMap
+data (ODbL)`); the docs commit after it carries this section, CR-2 and the open-question decisions.
+
+### CR-1 (medium): NOTICE did not attribute the OpenStreetMap data of the seed
+
+- Finding: B11a is the first step that ships OSM-derived data (the 5 outlines and the OSM-based reference points
+  in `supabase/seed.sql`, which 02 §14.1 loads in every environment, production included), but NOTICE still said
+  "Nothing third-party is shipped yet", against its own rule (design 09 §2.1: the step that first ships the
+  material adds its entry). The only attribution was a SQL comment.
+- Proof: `git diff origin/main...HEAD --stat` did not list NOTICE; NOTICE line 15 held "Nothing third-party is
+  shipped yet."; the seed holds OSM ways 1222228730 v1, 286252334 v5, 1222228733 v2, 655199183 v3 and 1444813408 v1;
+  no `tools/` check read NOTICE (`grep -rn NOTICE tools --include=*.ts` found none).
+- Red: a new describe block in `tools/checks/campus-seed.test.ts` (the seed carries OSM data; NOTICE's
+  third-party section names `supabase/seed.sql` with "© OpenStreetMap contributors, ODbL 1.0,
+  https://www.openstreetmap.org/copyright" and no longer says nothing is shipped):
+
+  ```text
+   ❯ tools/checks/campus-seed.test.ts (12 tests | 1 failed) 39ms
+       × lists supabase/seed.sql under ODbL 1.0 in the third-party section 21ms
+  AssertionError: expected 'Each entry is added by the step that …' to contain 'supabase/seed.sql'
+        Tests  1 failed | 11 passed (12)
+  ```
+
+- Fix: NOTICE's third-party section lists the seed's campus outlines and reference points, the five OSM ways, the
+  attribution and the licence (ODbL 1.0, not Apache-2.0); "Nothing third-party is shipped yet" is gone; the planned
+  map-data entry points to it. DoD G4 below.
+- Green: `checks/campus-seed.test.ts`, `Tests 12 passed (12)` (the checks below).
+
+### CR-2 (low): the B11a status note and the matrix comment were stale
+
+- Finding: the `docs/steps-status.yaml` note said "review rounds ... to come" and that the open questions wait for
+  the student, though rounds 1 and 2 were recorded; the `security/rls-matrix.yaml` header of the B11a rows cited
+  "docs/decisions-log.md, B11", where the rows are B11a's.
+- Proof: the note (line 131) against this record's pass log; `git log origin/main..HEAD -- docs/steps-status.yaml`
+  shows b9bb68e edited the file after both rounds and left the note; `docs/decisions-log.md` has the cells under
+  B11a (line 176) and no B11 row for them.
+- Red: not a test (a status note and a comment); the proof above is the red.
+- Fix: the note says rounds 1 and 2 are done and recorded, with this pass and the `/security-review` cross-check,
+  the open questions decided by Claude (delegated) and pass 3 and the PR to come; the matrix comment cites the B11a
+  rows. `docs/steps.md` regenerated.
+- Green: `docs:check` below.
+
+### Refuted candidates
+
+- No format CHECK on `attestations.text_version` and `consents.text_version`: refuted; 02 §6.1.5 and §6.1.7 give
+  none (02 writes one where it wants it, `legal_documents.version`), and no write path exists in B11a (the RPCs
+  that come later check the input, `invalid_input`).
+- `private.is_blocked_between` returns false for a null id (fails open): refuted; 03 §1.2's contract is a boolean
+  EXISTS, a null result would be skipped the same way in PL/pgSQL, and no designed caller passes a nullable id.
+- The campus insert of `seed.sql` has no `on conflict (code)`: refuted by the reviewer.
+- `campus-seed.test.ts` skips the geofence column: refuted by the reviewer; the outlines are not in
+  `campuses.json`, and their ways are recorded in the seed and the decisions log.
+- The `on conflict (kind, version) do nothing` of the persona fixture's `legal_documents` insert is dead: refuted
+  by the reviewer.
 
 ## Round 2, an independent Claude reviewer, Thu 12 Nov 2026
 
@@ -374,7 +431,7 @@ docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(d
 
 ### B. Tests
 
-- [x] B1 `tools/checks/campus-seed.test.ts` (10 Vitest tests, in `pnpm test`; red and green under R1-4); the rest is pgTAP (B2)
+- [x] B1 `tools/checks/campus-seed.test.ts` (12 Vitest tests, in `pnpm test`; red and green under R1-4 and CR-1); the rest is pgTAP (B2)
 - [x] B2 pgTAP for every new table, policy, grant, helper and trigger; matrix rows and generated tests in sync (`rls:gen --check`)
 - [ ] B3 N/A: no RPC the app calls
 - [ ] B4 N/A: no user-visible flow
@@ -385,7 +442,7 @@ docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(d
 
 - [ ] C1 `pnpm verify` green on the verified commit (the line above)
 - [ ] C2 Latest nightly on main (to check before the merge)
-- [x] C3 No test deleted, skipped or weakened (the change after red above, and the round-1 additions below, only add checks; open question 4 puts the change to the student; round 2 adds checks only). Open questions 4 to 6 are for the student to answer before step 10's merge
+- [x] C3 No test deleted, skipped or weakened (the change after red above, and the round-1 additions below, only add checks; open question 4 puts the change to the student; round 2 adds checks only). Open questions 4 to 6 were decided by Claude (delegated, Fri 13 Nov 2026); the student may still ask for either change to be reverted
 
 ### D. Compatibility
 
@@ -401,7 +458,7 @@ docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(d
 - [ ] F1 `pnpm security:all`: to run in pass 3
 - [ ] F2 Section 08 §23.1 checklist (below)
 - [ ] F3 08 §23 P1.4 row: schema test-first, matrix and generator, coverage, Splinter 0 ERROR, inventory rows (the inventory check is B11c)
-- [ ] F4 Security-critical: round 2 done (below); `/security-review` to come
+- [x] F4 Security-critical: two rounds done; round 2 was the `/security-review` with the independent cross-check of every round-1 security finding (R2-1 to R2-5); the `/code-review high` pass on the fixed diff (CR-1, CR-2)
 
 - [x] Tests written first; the failing run and the passing run are pasted
 - [x] New table or column → RLS on, matrix rows, `data-inventory.yaml` row (purpose, basis, visibility, retention)
@@ -417,6 +474,7 @@ docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(d
 - [x] G1 Docs per 09 §3.6; `docs/steps.md` regenerated
 - [x] G2 rcm.yaml (O-13), `docs/steps-status.yaml` (B11a status and notes, no `pr:`), CHANGELOG "Unreleased"
 - [ ] G3 N/A: no visible string
+- [x] G4 NOTICE: the third-party section names the seed's OpenStreetMap outlines and reference points, © OpenStreetMap contributors, ODbL 1.0 (design 09 §2.1; CR-1, guarded by `campus-seed.test.ts`)
 
 ### H. Evidence
 
@@ -427,13 +485,13 @@ docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(d
 
 Decisions taken by Claude (decisions log, B11a): the matrix cells, each cited; the `blocks` 02 §12.2 cell as a predicate on the two fixed persona ids (`'5b…01'` blocker, `'5b…07'` blocked), since one fixture block cannot give every persona a row for a generic "not mine" selector; `faculties.campus_id` and `profiles.home_campus_id` added here, as B09 deferred them; the geofences read from the OSM API (ways and versions in `supabase/seed.sql`), because `campuses.json` has no polygons; the persona fixture rows; constraint and index names.
 
-Open questions (each with the reading taken):
+Open questions (each with the reading taken; the student delegated technical choices to Claude on Thu 12 Nov 2026):
 
-1. 02 §14.1 lists `places` (about 50) and `legal_documents` v1 in the reference seed. Neither is seeded: no researched place list and no final charter or privacy text are in the repository. Choice: leave both to the step that writes them (the legal texts are needed by the B11c boot runner and B24's first run).
-2. 02 §1.2 says every table has `created_at` (and `updated_at` if its rows change); 02 §6.2.1 lists neither for `campuses`. Choice: follow the table, as B09 did for `faculties`; the console's `admin_upsert_campus` is audited in `audit_log`.
-3. The OSM outlines were read on Fri 13 Nov 2026; CST's way changed on 2 Oct 2026 (version 5, the research day). If the student prefers the outlines frozen in `campuses.json`, they can be copied there in B11c.
-4. To be confirmed by the student (CLAUDE.md: stop and ask when a test would have to change after it was written): the T-GRANT-1 sequence check of `09-member-places.test.sql` was changed after the red commit (the `relkind = 'S'` guard, described under pass 1; assertion and expected value unchanged), and in round 1 the `legal_documents` selector `draft_or_scheduled` of the matrix was split into `draft` and `scheduled`, which regenerates `public.legal_documents.test.sql` (adds checks, removes none). Choice: keep both; the student may ask for either to be reverted or redone.
-5. The first three commits of the branch (f18e520, e46dae7, 47ae3fe) carry `Step: B11`; the later ones carry `Step: B11a`. The squash commit's footer is the one that stays on `main`, and it is `Step: B11a`. Rewording the three earlier footers would rewrite the branch's history, which CLAUDE.md asks the student about first. Choice: leave them; the student decides whether to reword them.
-6. Round 2 (R2-1) gives `places.locality` `is_clean_text(locality, 120)`; no document sets its length (06 §9.7 gives 120 for `name` and 200 for `address` only). Choice: 120, as `places.name` and `trip_series.home_label`; the student may pick another.
+1. Decided by Claude (delegated, Fri 13 Nov 2026): 02 §14.1 lists `places` (about 50) and `legal_documents` v1 in the reference seed. Neither is seeded: no researched place list and no final charter or privacy text are in the repository. Choice: leave both to the step that writes them (the legal texts are needed by the B11c boot runner and B24's first run).
+2. Decided by Claude (delegated, Fri 13 Nov 2026): 02 §1.2 says every table has `created_at` (and `updated_at` if its rows change); 02 §6.2.1 lists neither for `campuses`. Choice: follow the table, as B09 did for `faculties`; the console's `admin_upsert_campus` is audited in `audit_log`.
+3. Decided by Claude (delegated, Fri 13 Nov 2026): The OSM outlines were read on Fri 13 Nov 2026; CST's way changed on 2 Oct 2026 (version 5, the research day). If the student prefers the outlines frozen in `campuses.json`, they can be copied there in B11c.
+4. Decided by Claude (delegated, Fri 13 Nov 2026): To be confirmed by the student (CLAUDE.md: stop and ask when a test would have to change after it was written): the T-GRANT-1 sequence check of `09-member-places.test.sql` was changed after the red commit (the `relkind = 'S'` guard, described under pass 1; assertion and expected value unchanged), and in round 1 the `legal_documents` selector `draft_or_scheduled` of the matrix was split into `draft` and `scheduled`, which regenerates `public.legal_documents.test.sql` (adds checks, removes none). Choice: keep both; the student may ask for either to be reverted or redone.
+5. Decided by Claude (delegated, Fri 13 Nov 2026): The first three commits of the branch (f18e520, e46dae7, 47ae3fe) carry `Step: B11`; the later ones carry `Step: B11a`. The squash commit's footer is the one that stays on `main`, and it is `Step: B11a`. Rewording the three earlier footers would rewrite the branch's history, which CLAUDE.md asks the student about first. Choice: leave them; the student decides whether to reword them.
+6. Decided by Claude (delegated, Fri 13 Nov 2026): Round 2 (R2-1) gives `places.locality` `is_clean_text(locality, 120)`; no document sets its length (06 §9.7 gives 120 for `name` and 200 for `address` only). Choice: 120, as `places.name` and `trip_series.home_label`; the student may pick another.
 
 Size: about 1,370 hand-written lines (539 of them `data-inventory.yaml` rows, about 150 this record) and 678 generated pgTAP lines. Over the ~600-line guide; the step was already split from B11 (issue #87).

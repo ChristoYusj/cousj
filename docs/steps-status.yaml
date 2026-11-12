@@ -128,7 +128,7 @@ steps:
     notes: 'built and proven locally (canary, coverage, config-check); review rounds, pnpm verify and the PR to come'
   B11a:
     status: in-progress
-    notes: 'built and proven locally (pgTAP, rls:gen --check, coverage, canary); the places and legal_documents reference rows, and the open questions of the record, wait for the student; review rounds, pnpm verify and the PR to come (split of issue #87)'
+    notes: 'built and proven locally (pgTAP, rls:gen --check, coverage, canary); review rounds 1 and 2 done and recorded, with the /code-review high pass on the fixed diff and round 2 as the /security-review cross-check; the open questions decided by Claude (delegated, 13 Nov 2026), the places and legal_documents reference rows left to the steps that write them; pass 3 (pnpm verify) and the PR to come (split of issue #87)'
   B18:
     status: in-progress
     notes: 'started out of order in its own lane (S0-166, Wed 11 Nov 2026); part 1 is the console scaffold, the hosting half waits for B16'

@@ -104,7 +104,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   CIS and CLS); their matrix rows and generated pgTAP, persona fixture rows, `data-inventory.yaml` rows, and
   T-GRANT-1 (tables, sequences, functions and schemas), T-GRANT-3, T-FN-1 and T-SEC-1..3 as catalogue tests
   (T-SEC-4 with B24's client RPCs); clean-text CHECKs on every free-text column, `campuses.name`, `address` and
-  `places.locality` included (02 §1.2).
+  `places.locality` included (02 §1.2); NOTICE names the seed's OpenStreetMap outlines and points (ODbL 1.0).
 - B18 (part 1, S0-166): the console scaffold `apps/console` (06 §3): React 19, Vite 8 and React Router's
   data router, Tailwind CSS v4 on the `@cousj/design-tokens` variables and self-hosted Inter, the shell
   (product name, environment badge, sidebar, content), the zod-checked `VITE_*` values, the style-nonce
