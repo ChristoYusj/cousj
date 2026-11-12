@@ -281,6 +281,16 @@ data (ODbL)`); the docs commit after it carries this section, CR-2 and the open-
 - The `on conflict (kind, version) do nothing` of the persona fixture's `legal_documents` insert is dead: refuted
   by the reviewer.
 
+### `/code-review high` checks (after the fixes; no database used, Fri 13 Nov 2026)
+
+```text
+vitest tools/checks: Test Files 22 passed (22), Tests 341 passed (341)   (campus-seed.test.ts: 12 passed)
+$ eslint . --max-warnings 0            (exit 0)
+$ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit   (exit 0)
+All matched files use Prettier code style!
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+```
+
 ## Round 2, an independent Claude reviewer, Thu 12 Nov 2026
 
 Five findings confirmed, two refuted. Each was proven before any change. Red: `9647edb82be6a4f2df2af02004523faca3b45775`
