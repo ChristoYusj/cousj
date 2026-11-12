@@ -64,15 +64,37 @@ describe('CountBadge (07 §5.7)', () => {
 
   // Pass 2 (Thu 12 Nov 2026): was "keeps Paper's line height, which centres the number, not the chip
   // role's"; Paper's line height (size / fontScale) clips the number above 100 % text, so the chip role's
-  // line height is centred by padding instead.
-  it("centres the number: the chip role's line height, padded to the badge's size", async () => {
-    await renderWithI18n(<CountBadge count={3} accessibilityLabel={NAME} />);
-    const style = screen.getByText('3').props.style as StyleProp<TextStyle>;
-    const { lineHeight, paddingVertical } = StyleSheet.flatten(style);
-    const line = tokens.font.role.chip.ios.lineHeight;
-    expect(lineHeight).toBe(line);
-    expect(paddingVertical).toBe((tokens.size.countBadge.ios - line) / 2);
-  });
+  // line height is centred by padding instead. Pass 2 round 2: on both platforms, and the card too.
+  it.each(['ios', 'android'] as const)(
+    "centres the number on %s: the chip role's line height, padded to the badge's size",
+    async (os) => {
+      jest.replaceProperty(Platform, 'OS', os);
+      await renderWithI18n(
+        <>
+          <CountBadge count={3} accessibilityLabel={NAME} />
+          <CountBadge count={4} variant="card" />
+        </>,
+      );
+      const line = tokens.font.role.chip[os].lineHeight;
+      const red = StyleSheet.flatten(screen.getByText('3').props.style as StyleProp<TextStyle>);
+      expect(red.lineHeight).toBe(line);
+      expect(red.paddingVertical).toBe((tokens.size.countBadge[os] - line) / 2);
+      const card = StyleSheet.flatten(
+        screen.getByText('4 requests').props.style as StyleProp<TextStyle>,
+      );
+      expect(card.lineHeight).toBe(line);
+      expect(card.paddingVertical).toBe((tokens.size.badgeHeight - line) / 2);
+    },
+  );
+
+  it.each(['ios', 'android'] as const)(
+    "on %s the chip role's line height fits in every badge size (the padding is never clamped)",
+    (os) => {
+      const line = tokens.font.role.chip[os].lineHeight;
+      expect(line).toBeLessThanOrEqual(tokens.size.countBadge[os]);
+      expect(line).toBeLessThanOrEqual(tokens.size.badgeHeight);
+    },
+  );
 
   it.each(['ios', 'android'] as const)(
     'red on %s: its min-height is the size.countBadge token (tokens v1.12, B05b decision 4)',
@@ -84,12 +106,24 @@ describe('CountBadge (07 §5.7)', () => {
     },
   );
 
-  it('on a card: the count with its words in the navy tint (07 §5.5, §5.7)', async () => {
-    await renderWithI18n(<CountBadge count={3} variant="card" accessibilityLabel={NAME} />);
+  // Pass 2 round 2 (Thu 12 Nov 2026): this test passed a name ("3 new requests") to the card; a card is
+  // read by its words (07 §5.7; WCAG 2.5.3), so it takes none and its name is its visible words.
+  it('on a card: the count with its words in the navy tint, read by those words (07 §5.5, §5.7)', async () => {
+    await renderWithI18n(<CountBadge count={3} variant="card" testID="badge" />);
     expect(screen.getByText('3 requests')).toHaveStyle({
       backgroundColor: sys.primaryContainer,
       color: sys.onPrimaryContainer,
     });
+    expect(screen.getByTestId('badge').props.accessibilityLabel).toBe('3 requests');
+  });
+
+  it('on a card a name cannot replace its words (07 §5.7; WCAG 2.5.3)', async () => {
+    await renderWithI18n(
+      // @ts-expect-error a card badge takes no accessibilityLabel: it is read by its words
+      <CountBadge count={3} variant="card" accessibilityLabel={NAME} testID="badge" />,
+    );
+    expect(screen.getByTestId('badge').props.accessibilityLabel).toBe('3 requests');
+    expect(screen.queryByLabelText(NAME)).toBeNull();
   });
 
   it('on a card: the chip role, at the badges’ height (size.badgeHeight)', async () => {
@@ -156,6 +190,36 @@ describe('CountBadge (07 §5.7)', () => {
         expect(style.minHeight).toBe(tokens.size.badgeHeight);
         expect(style.lineHeight).toBe(tokens.font.role.chip[os].lineHeight);
         expect(screen.getByText('3 requests').props.numberOfLines).not.toBe(1);
+      },
+    );
+
+    // Pass 2 round 2: the width floor grows with the scaled line, so a one-digit badge stays a circle.
+    it.each(['ios', 'android'] as const)(
+      'on %s the width floor grows with the text: a one-digit badge stays a circle',
+      async (os) => {
+        jest.replaceProperty(Platform, 'OS', os);
+        atScale(2);
+        await renderWithI18n(
+          <>
+            <CountBadge count={3} accessibilityLabel={NAME} />
+            <CountBadge count={4} variant="card" />
+          </>,
+        );
+        const line = tokens.font.role.chip[os].lineHeight;
+        const redSize = tokens.size.countBadge[os];
+        const cardSize = tokens.size.badgeHeight;
+        expect(flat('3').minWidth).toBe(Math.max(redSize, line * 2 + (redSize - line)));
+        expect(flat('4 requests').minWidth).toBe(Math.max(cardSize, line * 2 + (cardSize - line)));
+      },
+    );
+
+    it.each(['ios', 'android'] as const)(
+      'on %s at 100 % the width floor is the size',
+      async (os) => {
+        jest.replaceProperty(Platform, 'OS', os);
+        atScale(1);
+        await renderWithI18n(<CountBadge count={3} accessibilityLabel={NAME} />);
+        expect(flat('3').minWidth).toBe(tokens.size.countBadge[os]);
       },
     );
 
