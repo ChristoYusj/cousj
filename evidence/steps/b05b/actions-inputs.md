@@ -282,6 +282,91 @@ Test Suites: 3 failed, 12 passed, 15 total      Tests: 3 failed, 158 passed, 161
 2. **Confirmed, recorded, not fixed.** Round 1's fix fails safe: the climb also stops at a node with only a minimum size or only one axis (a control with `minHeight: 48` and no width, stretched across a wide parent, reads 0 dp wide). Every control of this part gives both axes, and such a false failure shows in the test that uses it. The iOS announcement also speaks an error that is already present when the field first draws, as TalkBack does for a live region that appears; left as it is, because 05's row asks the error to be announced and draws no line between the two cases.
 3. **Refuted.** `AppIconButton` falls back to an empty glyph (`icons[icon].mdi ?? ''`) for an icon with no MDI glyph; the only three such names are the console's role badges (`badge.*`, Lucide only), and no role is shown anywhere in the app.
 
+## Student decision, Thu 12 Nov 2026
+
+After the HTML mockup of the bar (`actionbar-pill.html`, kept outside the repo, option 1), the student decided the
+form `ActionBar`'s low-emphasis action, one of Claude's readings above ("the text button centred under the primary
+one"). Their words, in the chat: "lets do it like above publish in a little pill 'save draft'", then "Soft pill".
+The action ("Save draft") is a soft-filled pill centred under the full-width primary button: `AppButton` variant
+`secondary` (contained-tonal, `secondaryContainer` fill, `onSecondaryContainer` ink), size `md` (at least 48 dp
+high, the `full` radius `AppButton` already uses), not the `text` variant. The prop keeps its name, `text`: a
+rename to `secondary` would collide with the type test that says there is no second primary, and there is no
+caller yet.
+
+**A test changes after it was written, authorised by this decision.** The ActionBar test "holds at most one text
+button, under the primary one" expected the `text` variant's `ext.link` ink; the student changed the product
+decision, so its expectation changes with it: "holds at most one low-emphasis action: a soft md pill centred under
+the primary one" checks the `secondaryContainer` fill and the full radius, the `buttonMd` minimum height, the
+`onSecondaryContainer` ink, the centred row and the 48 dp touch target. No other test changes. Recorded in 07 §5.1
+(_Amended Thu 12 Nov 2026 (student)_) and in the decisions log.
+
+Red (`c137c4e`, the new expectation only; `npx jest src/ui/ActionBar.test.tsx` in `apps/mobile`), failing for the
+right reason, the pill still drawn as a transparent text button:
+
+```text
+FAIL src/ui/ActionBar.test.tsx (25.539 s)
+  ActionBar (07 §5.1)
+    √ holds one primary lg button (175 ms)
+    × holds at most one low-emphasis action: a soft md pill centred under the primary one (119 ms)
+    √ takes no second primary button and no list of text buttons (by its type) (2 ms)
+    √ is the white slab: surface, a 1 dp outlineVariant top line, no shadow (S0-66) (84 ms)
+    √ runs its white down over the bottom inset: 12 + the button + 12 + the inset (47 ms)
+    √ passes loading and disabled to its primary button (1363 ms)
+    √ keeps a long label whole (13 ms)
+
+  ● ActionBar (07 §5.1) › holds at most one low-emphasis action: a soft md pill centred under the primary one
+
+    expect(instance).toHaveStyle()
+
+    - Expected
+    + Received
+
+    - backgroundColor: "#DFE0FF";
+    + backgroundColor: "transparent";
+      borderRadius: 999;
+
+      42 |     ).toEqual(['Publish trip', 'Save draft']);
+      43 |     const pill = screen.getByRole('button', { name: 'Save draft' });
+    > 44 |     expect(pill.parent).toHaveStyle({
+         |                         ^
+      45 |       backgroundColor: sys.secondaryContainer,
+      46 |       borderRadius: tokens.radius.full,
+      47 |     });
+
+      at Object.toHaveStyle (src/ui/ActionBar.test.tsx:44:25)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 6 passed, 7 total
+Snapshots:   0 total
+Time:        27.7 s, estimated 31 s
+Ran all test suites matching /src\\ui\\ActionBar.test.tsx/i.
+```
+
+Green (`4d9080d`, `AppButton variant="secondary" size="md"` in a centred row):
+
+```text
+PASS src/ui/ActionBar.test.tsx (19.165 s)
+  ActionBar (07 §5.1)
+    √ holds one primary lg button (152 ms)
+    √ holds at most one low-emphasis action: a soft md pill centred under the primary one (28 ms)
+    √ takes no second primary button and no list of text buttons (by its type) (1 ms)
+    √ is the white slab: surface, a 1 dp outlineVariant top line, no shadow (S0-66) (16 ms)
+    √ runs its white down over the bottom inset: 12 + the button + 12 + the inset (14 ms)
+    √ passes loading and disabled to its primary button (402 ms)
+    √ keeps a long label whole (12 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       7 passed, 7 total
+Snapshots:   0 total
+Time:        20.127 s, estimated 22 s
+Ran all test suites matching /src\\ui\\ActionBar.test.tsx/i.
+```
+
+Then, on `4d9080d` with the docs of this section: `npx jest src/ui src/test` 15 suites, 161 tests passed (jest's
+"A worker process has failed to exit gracefully" warning shows at the end; exit 0); `pnpm lint`, `pnpm typecheck`,
+`pnpm format:check` exit 0; `pnpm i18n:check` "i18n: OK (30 keys, 42 source files)"; `pnpm docs:check`
+"docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)".
+
 ## Phone check (over USB)
 
 N/A: no screen draws these controls yet; the gallery (part 2) is checked on the phone.
@@ -289,6 +374,6 @@ N/A: no screen draws these controls yet; the gallery (part 2) is checked on the 
 ## Notes for the reviewer
 
 - The student's choice for the forms' `ActionBar` (Wed 11 Nov 2026, "Same white slab and line") is recorded in 07 §5.1, the B05 card (BUILD-STEPS and 09 §10) and the decisions log.
-- Claude's readings, to be confirmed by the student (decisions log, Thu 12 Nov 2026): the text button centred under the primary one; `ToggleChip` drawn as Material 3's filter chip (32 dp pill, `hitSlop` to 48, the `chip` role, the check on); the stepper's value in `body`, with − and + as outlined icon buttons; press feedback left to Paper's ripple (07 §3.8) instead of a Reanimated animation; the English of the 12 keys 05 §13.3 does not give (the rows' spoken names, the announcement after a swap, the counter, the seats).
+- Claude's readings, to be confirmed by the student (decisions log, Thu 12 Nov 2026): the text button centred under the primary one (decided by the student the same day: a soft `secondary` `md` pill, see "Student decision, Thu 12 Nov 2026"); `ToggleChip` drawn as Material 3's filter chip (32 dp pill, `hitSlop` to 48, the `chip` role, the check on); the stepper's value in `body`, with − and + as outlined icon buttons; press feedback left to Paper's ripple (07 §3.8) instead of a Reanimated animation; the English of the 12 keys 05 §13.3 does not give (the rows' spoken names, the announcement after a swap, the counter, the seats).
 - Open design points, no token yet: the route card's 1 dp line between the rows is drawn `#ECECF2` and is `outlineVariant` (`#DCDCE6`) here; the 1 dp and 2 dp line widths are written in the components (no stroke token); the 16 dp spinner and the 32 dp chip take `space.4` and `space.7`.
 - `AppTextField`, `NoteField` and `AttestationItem` pass `maxFontSizeMultiplier` 0 (no cap), where Paper caps at 1.5 (07 §3.3; `src/ui/OVERRIDES.md`).
