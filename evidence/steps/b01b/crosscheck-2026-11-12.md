@@ -174,11 +174,11 @@ Verified commit (after the rebase on `main`, pass 3): to fill.
 Fixes:
 
 - R1-1, R1-2, R1-3: a new detector. `HEADER_RUN = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]+(?=\.[A-Za-z0-9_-]+\.)/g` finds each whole base64url run that a dot, a non-empty run and a dot follow. The lookbehind lets a match start only at a run's first character, and the match takes only that run, so each run of `a.b.<jwt>` is tried. For each run, every start in its last 1,024 characters is tried: the window is decoded once per base64 alignment (4 times), the decoded bytes must end, after JSON whitespace, with `}`, and JSON.parse runs once per decoded `{` that a start can reach (a start on whitespace reaches the next `{`). A header counts when it is a JSON object with at least one member: an empty `{}` names no `alg` (RFC 7515 §4.1.1), and `e30`, its base64, is a likely minified name (accepted in the normal-text test).
-  - What is caught, exactly: a base64url segment, a dot, a non-empty base64url segment and a dot (the signature may be empty), whose first segment decodes to a JSON object with at least one member, whitespace before or after it allowed, the header at the end of any base64url run and at most 1,024 characters long. The comment at `check-dist.mjs` l.12–22 and 06 §13.4 now say exactly that.
-  - The time is linear in the text: the regex reads each character a bounded number of times, and each run costs at most 4 decodes of 1,024 characters and one JSON.parse of at most 768 bytes per decoded `{`. Measured: the tests' 2,000,000-character inputs take 3 to 53 ms. A crafted worst case took 5,937 ms: 2,000,000 characters of 1,024-character runs, each decoding to `{"a":[` repeated 170 times then `1}`, so every parse reads to the end and then fails. That cost is the HEADER_MAX constant; it does not grow faster than the text.
+  - What is caught, exactly: a base64url segment, a dot, a non-empty base64url segment and a dot (the signature may be empty), whose first segment decodes to a JSON object with at least one member, whitespace before or after it allowed, the header at the end of any base64url run and at most 1,024 characters long. The comment at `check-dist.mjs` l.12–22 and 06 §13.4 now say exactly that. (Round 2, below, lets the second segment be empty and states the limits.)
+  - The time is linear in the text: the regex reads each character a bounded number of times, and each run costs at most 4 decodes of 1,024 characters and one JSON.parse of at most 768 bytes per decoded `{`. Measured: the tests' 2,000,000-character inputs take 3 to 53 ms. On a crafted worst case the scan takes about 4 to 5 µs a character, about 9 s for 2,000,000 characters; that cost is the HEADER_MAX constant and does not grow faster than the text. The exact input and the timings are under R2-6 below (round 2 replaced this round's figure of 5,937 ms, which did not reproduce, and its input, `{"a":[` "repeated 170 times", which does not fit the 768-byte window).
   - `eyJhbGci` stays in `FORBIDDEN`; nothing is weakened.
 - R1-4: the test also asserts the exact list `['assets/chunk-b2.js: contains a JWT-shaped string (06 R-1)']`. Mutation proof on the fix commit (`hasJwt` made to return `false`, then restored with `git checkout`): `FAIL … names the file, not the token, in the problem` / `AssertionError: expected [] to deeply equal [ Array(1) ]`.
-- R1-5: `consoleRules` now matches `CONSOLE_FILES = 'apps/console/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'`. Nothing is excluded but `dist/` and `node_modules/`, which `ignores` drops for the whole repository; `vite.config.ts`, `vitest.config.ts` and `scripts/` pass the rules, so they keep them. Two rules cannot apply everywhere, and two blocks lift only those:
+- R1-5: `consoleRules` now matches `CONSOLE_FILES = 'apps/console/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'`. Nothing is excluded but `dist/` and `node_modules/`, which `ignores` drops for the whole repository (round 2 found this untrue for a `src/build/`, `src/coverage/` or `src/.expo/` folder: R2-2 below); `vite.config.ts`, `vitest.config.ts` and `scripts/` pass the rules, so they keep them. Two rules cannot apply everywhere, and two blocks lift only those:
   - `consoleTestRules` (every `apps/console/**/*.test.*` and `src/test-setup.ts`) turns off `no-restricted-globals` and drops the R-5 storage entries and `innerHTML` from `no-restricted-properties`. A test reads `localStorage`, its length and `document.cookie` to prove R-5 (`Shell.test.tsx` l.80), and resets jsdom with `document.head.innerHTML = ''` (`nonce.test.ts` l.9). R-2, the other HTML sinks of R-6, and the i18n, logical-style and `no-console` rules stay on tests.
   - `consoleScripts` (`apps/console/scripts/*.mjs`) turns off `no-console` only, since the build scripts print the build log. They run in Node and read `dist/` with `node:fs`.
   - So that a lighter test file cannot carry banned code into the bundle, no console file may import a test file or the test setup: a `no-restricted-imports` pattern, plus `no-restricted-syntax` for `import()` and `require()`.
@@ -272,15 +272,125 @@ $ pnpm exec vitest run scripts/check-dist.test.ts --reporter=verbose   (the timi
 
 Refuted: none.
 
+## Round 2, an independent Claude reviewer on the fixed diff (and the /security-review cross-check), Thu 13 Nov 2026
+
+`/code-review high` and `/security-review` on the fixed diff `792e9b4..21a3b1c`, and an independent Claude reviewer who tried to refute each finding. Seven findings were confirmed: six to act on (R2-1 to R2-6) and one informational point, folded into R2-5; one candidate was refuted. Every proof below is the reviewer's run on `21a3b1c`. Each fix is test-first: red commit `27f998ef8c5ad1ec775eca0ceba9f256042f5fa7`, fix commit `550e5a62d081bb046e48baf520f2e25c5655e308`. This is the last round S0-163 allows.
+
+**R2-1 (medium, confirmed, fixed).** `packages/config/eslint.js` l.351: the no-test-import rule matched only a string-literal source, so `import.meta.glob` and an `import()` with a template path got past it, and Vite bundles both. Proof: `lintText` with the repo config on `apps/console/src/config.ts`: `import.meta.glob('./**/*.test.tsx', { eager: true })`, `import.meta.glob('./features/**/*.tsx', { eager: true })` and ``await import(`./${n}.test.tsx`)`` gave no message; ``import(`./Shell.test`)`` gave only `no-unsafe-return`; ``require(`./Shell.test`)`` only `no-unsafe-assignment` and `no-require-imports` (so `require` was already banned in the typed files). Controls: `import x from './Shell.test'` and `import('./nonce.test')` were flagged. No console file uses `import.meta.glob` (grep of `apps/console`), and the one `import()` of `src/router.tsx` has a string path.
+Fix: in `consoleRules`, `no-restricted-syntax` now refuses any `import.meta.glob…` member (`globEager` too); any `import()` or `require()` whose path is neither a string nor a template literal without expressions ("Import a console module by a plain string path…"); and a template path without expressions that names a test file, checked by the same `TEST_PATH` as a string.
+
+**R2-2 (medium, confirmed, fixed).** `eslint.js` l.15: the repository-wide ignores `**/build/**`, `**/coverage/**` and `**/.expo/**` also covered folders of those names under `apps/console/src`, which round 1's comment said were linted. Proof: `npx eslint --stdin` on `localStorage.setItem('t','x');` as `apps/console/src/features/build/Page.tsx` and as `apps/console/src/coverage/x.ts` printed only "File ignored because of a matching ignore pattern"; as `apps/console/src/main.tsx` it gave the R-5 `no-restricted-globals` error. The ignore patterns were already on `main`; the false comment came with round 1.
+Fix: `ignores` ends with `'!apps/console/src/**'` and re-ignores `apps/console/src/**/node_modules/**`. The generated folders outside `src` (`apps/console/dist/`, `apps/console/node_modules/`, the repository's `coverage/`, `apps/mobile/build/`) stay ignored (tested). The `CONSOLE_FILES` comment now says which folders `ignores` leaves out. An extra check of the fix, a directory walk over a real file (created, then deleted): with `apps/console/src/build/zz-probe.ts` holding `localStorage.setItem('t', 'x');`, `pnpm exec eslint apps/console/src` printed `apps\console\src\build\zz-probe.ts 1:1 error Unexpected use of 'localStorage' … (design 06 R-5) no-restricted-globals`.
+
+**R2-3 (low, confirmed, fixed).** `eslint.js` l.230: `CONSOLE_TESTS` (`apps/console/**/*.test.*`) also matched `apps/console/public/`, which Vite copies into `dist/` as it is (`vite.config.ts` sets no `publicDir`), so a `public/x.test.js` got the lighter test rules, and no import rule sees it. Proof: `npx eslint --stdin` on `localStorage.setItem("t","x"); export function f(el, d) { el.innerHTML = d; }` as `apps/console/public/x.test.js` reported nothing (exit 0); as `apps/console/public/x.js` it gave `no-restricted-globals` (R-5) and `no-restricted-properties` (R-6), exit 1.
+Fix: `consoleTestRules` has `ignores: ['apps/console/public/**']`, so a `public/` file keeps the full console rules whatever its name.
+
+**R2-4 (low, confirmed, fixed).** `apps/console/scripts/check-dist.mjs` l.23: `HEADER_RUN` needed a non-empty second segment, so a compact JWE with `alg` `dir` (an empty encrypted key) and a detached-payload JWS (`header..signature`) were never tried; only the `eyJhbGci` literal caught one, when `alg` came first. Proof: `checkDist` on an `a.js` holding a JWE with the header `{"enc":"A256GCM","alg":"dir"}` and `..iv.ct.tag`, or `{"typ":"JWT","alg":"HS256"}` then `..sig`, gave `[]`; the alg-first JWE gave only `a.js: contains eyJhbGci (06 R-1)`; the 3-segment control gave `a.js: contains a JWT-shaped string (06 R-1)`. The code matched the wording of 06 §13.4, so the spec is amended with it.
+Fix: the lookahead is `(?=\.[A-Za-z0-9_-]*\.)`. A match still starts only at a run's first character, and an empty segment adds no backtracking (the `\.` fails at once inside a run), so the scan stays linear; a timing test of 2,000-character `ey` runs between two dots passes in milliseconds. Normal text with `..` (spread, `1..2`, `e30..b.c`, a non-JSON run) stays accepted (tested). The comment and 06 §13.4 say the second segment may be empty.
+
+**R2-5 (low, confirmed; the limit kept and stated; the informational point recorded as out of scope).** `check-dist.mjs` l.25: a header longer than `HEADER_MAX` (1,024 characters) is never looked for, and a typ-first or kid-first one is not caught by the literal either. Proof: the header `{typ:'JWT',kid:'k'×800,alg:'RS256'}` (1,115 characters) then `.<payload>.sig` gave no `a.js` problem; the same with a 100-character `kid` was caught. Measured on this PC (the R2-6 input at 500,000 characters, five interleaved runs, each in a fresh process): with a 1,024-character window 1,604 / 3,423 / 3,168 / 2,066 / 1,910 ms (median 2,066); with a 4,096-character window (its run filled to 4,091 characters) 7,523 / 10,245 / 10,459 / 8,840 / 6,544 ms (median 8,840). The cost per character grows with the window, about 4 times here: raising or removing the cap keeps the scan linear but multiplies its constant, so the window stays at 1,024. The limit is now stated exactly in the comment and in 06 §13.4: a header of more than 1,024 characters (768 bytes) is found only when it starts with `alg` (the `eyJhbGci` literal). A new test pins the boundary: a 768-byte typ-first header (exactly 1,024 characters) is caught.
+Informational, out of scope (now said in the comment and 06 §13.4): a header in the standard base64 alphabet (`+`, `/`) is missed unless it starts with `alg`, since `+` and `/` end the run (proof: `{"typ":"JWT","kid":"??>>??>>","alg":"HS256"}` in standard base64 gave `[]`, in base64url the leak); JWTs are base64url (RFC 7519). A token split across strings is out of scope too.
+
+**R2-6 (low, confirmed, fixed in this record).** Round 1's line on the crafted worst case: "5,937 ms" for 2,000,000 characters did not reproduce (the reviewer measured 16,460 and 18,364 ms, then 25,164 ms), and its input, `{"a":[` repeated 170 times (1,022 bytes), does not fit the window: 1,024 base64url characters decode to 768 bytes. Round 1's line now points here. The reproducible measurement is `node worst.mjs <check-dist.mjs> 1024 <n>`, each run in a fresh Node 24.16.0 process on this PC (the script is a scratch file, not committed; its input is built as follows):
+
+```js
+const bytes = (1024 * 3) / 4; // 768, the window's bytes
+// 127 nested `{"a":[` then `1}`: 764 bytes, 1,019 characters; every JSON.parse reads to the end and fails.
+const run = Buffer.from('{"a":['.repeat(Math.floor((bytes - 2) / 6)) + '1}').toString('base64url');
+const text = `${run}.`.repeat(Math.ceil(n / (run.length + 1))).slice(0, n);
+checkDist([
+  { path: 'index.html', text: `<meta property="csp-nonce" nonce="${CADDY_NONCE}">` },
+  { path: 'a.js', text },
+]);
+```
+
+```text
+window=1024 run=1019 n=250000 ms=1700 problems=0
+window=1024 run=1019 n=250000 ms=1869 problems=0
+window=1024 run=1019 n=250000 ms=1993 problems=0
+window=1024 run=1019 n=500000 ms=4457 problems=0
+window=1024 run=1019 n=500000 ms=2087 problems=0
+window=1024 run=1019 n=500000 ms=1973 problems=0
+window=1024 run=1019 n=2000000 ms=9675 problems=0
+window=1024 run=1019 n=2000000 ms=9058 problems=0
+window=1024 run=1019 n=2000000 ms=9077 problems=0
+```
+
+So about 4 to 5 µs a character (medians 1,869 ms at 250,000, 2,087 ms at 500,000 and 9,077 ms at 2,000,000; the PC was loaded and runs vary). The scan is linear, as round 1 said, but a crafted 250,000-character text already takes about 2 s, so the tests' 2 s bound holds for real bundle text, not for a crafted input. The real dist passes in well under a second (the build below). The comment at `check-dist.mjs` gives the same figure.
+
+Refuted (one line): the candidate that the non-empty middle segment misses a detached JWS and a `dir` JWE was refuted as outside the then-documented scope of 06 §13.4; its confirmed twin R2-4 was fixed anyway, so the scope now includes both.
+
+Red output of `27f998e` (the touched suites, trimmed to the failing assertions):
+
+```text
+$ pnpm exec vitest run scripts/check-dist.test.ts   (in apps/console)
+ FAIL  scripts/check-dist.test.ts > checkDist, JWT-shaped strings, review round 2 (06 R-1; cross-check, B01b) > refuses a compact JWE with alg dir, whose second segment is empty
+ FAIL  scripts/check-dist.test.ts > checkDist, JWT-shaped strings, review round 2 (06 R-1; cross-check, B01b) > refuses a detached-payload JWS, whose second segment is empty
+ FAIL  scripts/check-dist.test.ts > checkDist, JWT-shaped strings, review round 2 (06 R-1; cross-check, B01b) > refuses a detached-payload JWS after apikey-, whose second segment is empty
+AssertionError: expected [] to deeply equal [ Array(1) ]
+      Tests  3 failed | 39 passed (42)
+$ pnpm exec vitest run ci/eslint-config.test.ts   (in tools)
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > refuses import.meta.glob, which can bring a test file into the bundle: const m = import.meta.glob('./**/*.test.tsx', { eager: true });
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > refuses import.meta.glob, which can bring a test file into the bundle: const m = import.meta.glob('./features/**/*.tsx');
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > refuses import.meta.glob, which can bring a test file into the bundle: const m = import.meta.glob(['./a/*.ts', '!./a/*.test.ts']);
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > refuses import.meta.glob, which can bring a test file into the bundle: const m = import.meta.globEager('./*.ts');
+AssertionError: expected [] to deeply equal [ StringMatching /import\.meta\.glob/ ]
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > refuses an import() or require() whose path is not a plain string: const x = await import(`./${n}.test.tsx`);
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > refuses an import() or require() whose path is not a plain string: const x = await import(name);
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > refuses an import() or require() whose path is not a plain string: const x = await import('./pages/' + name);
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > refuses an import() or require() whose path is not a plain string: const x = require(`./${n}`);
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > refuses an import() or require() whose path is not a plain string: const x = require(name);
+AssertionError: expected [] to deeply equal [ StringMatching /plain string/ ]
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > reads a template path without expressions as a string: const x = await import(`./Shell.test`);
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > reads a template path without expressions as a string: const x = await import(`../test-setup.ts`);
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > reads a template path without expressions as a string: const x = require(`./Shell.test.tsx`);
+AssertionError: expected [] to deeply equal [ StringMatching /test file/ ]
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > apps/console/src/build/fixture.ts is linted with the console rules
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > apps/console/src/features/build/Fixture.tsx is linted with the console rules
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > apps/console/src/coverage/fixture.ts is linted with the console rules
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > apps/console/src/.expo/fixture.ts is linted with the console rules
+AssertionError: expected true to be false // Object.is equality
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > apps/console/public/fixture.test.js, copied into dist/ as it is, gets the full rules
+ FAIL  ci/eslint-config.test.ts > the console rules, cross-check review round 2 (B01b) > apps/console/public/sw.test.mjs, copied into dist/ as it is, gets the full rules
+AssertionError: expected [] to deeply equal [ StringMatching /R-5/, …(2) ]
+      Tests  18 failed | 159 passed (177)
+```
+
+Green output of `550e5a6` (the touched suites and the checks; **`pnpm verify` not run**, it is due in pass 3 after the rebase):
+
+```text
+$ pnpm exec vitest run --root tools ci/eslint-config.test.ts
+      Tests  177 passed (177)
+$ pnpm --filter @cousj/console test
+ Test Files  6 passed (6)
+      Tests  71 passed (71)
+Lines        : 93.75% ( 90/96 )
+$ pnpm lint
+$ eslint . --max-warnings 0
+lint-exit=0
+$ pnpm typecheck
+typecheck-exit=0
+$ pnpm format:check
+All matched files use Prettier code style!
+$ pnpm docs:check
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+$ pnpm --filter @cousj/console build
+$ vite build && node scripts/inject-nonce.mjs && node scripts/check-dist.mjs
+✓ built in 473ms
+inject-nonce: dist/index.html carries the Caddy nonce
+check-dist: OK (12 files, no inline script, no forbidden string)
+build-exit=0
+```
+
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1: `/code-review high` and an independent Claude reviewer on this diff, Thu 12 Nov 2026: 7 confirmed (5 distinct), 0 refuted, all fixed (below)
-- [ ] Pass 2 review, round 2: required (security-critical: `tools/ci/**`): not run yet
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical): not run yet
+- [x] Pass 2 review, round 2: an independent Claude reviewer on the fixed diff, Thu 13 Nov 2026: 7 confirmed (6 to act on, 1 informational), 1 refuted, all fixed or recorded (above); the last round S0-163 allows
+- [x] Pass 2 `/security-review` with the independent cross-check: run with round 2, Thu 13 Nov 2026 (above)
 - [ ] Pass 3 verify: `pnpm verify`, `pnpm security:all` after the rebase: not run yet
 - [x] Pass 4 document and evidence (partly): this record, the dated lines in `evidence/steps/b08a/record.md` and `evidence/steps/b18/scaffold.md`, the 06 §13.4 amendment, `CHANGELOG.md`, `docs/AI-USAGE.md`
-- Review record: round 1 below (the cross-check findings above are the subject of this pull request, not its review)
+- Review record: rounds 1 and 2 above (the cross-check findings above are the subject of this pull request, not its review)
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -320,7 +430,7 @@ Refuted: none.
 - [ ] F1 `pnpm security:all`: not run yet (pass 3)
 - [x] F2 08 §23.1: tests first (red and green above); no table, function, client write, dependency, secret or real person (the tokens in the tests are fictitious, built in the test); the build problem names a file, never a token
 - [x] F3 N/A: no 08 §23 row of its own; hardens B18's R-1, R-2, R-5, R-6 checks
-- [ ] F4 Security-critical: round 2 and `/security-review` with the cross-check: not run yet
+- [x] F4 Security-critical: round 2 and `/security-review` with the cross-check, Thu 13 Nov 2026 (above)
 
 ### G. Docs
 
