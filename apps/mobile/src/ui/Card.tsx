@@ -2,6 +2,7 @@
 // 16 (radius.md, set here: Paper's own is 3 × roundness), its content padded 16. With onPress the whole card
 // is one button whose name, given by the caller, holds the visible text (WCAG 2.5.3); disabled draws the
 // content at 38 % (07 §5.5's states). Press feedback is Paper's ripple (07 §3.8).
+import { tokens } from '@cousj/design-tokens';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Card as PaperCard, TouchableRipple } from 'react-native-paper';
@@ -46,7 +47,7 @@ export function Card({
   const content = (
     <View
       testID={`${testID}-content`}
-      style={{ padding: theme.space['4'], opacity: disabled ? DISABLED : 1 }}
+      style={{ padding: tokens.layout.cardPadding, opacity: disabled ? DISABLED : 1 }}
     >
       {children}
     </View>

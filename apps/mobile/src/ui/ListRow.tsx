@@ -1,8 +1,9 @@
 // ListRow (05 §4.6): a whole-row press target whose one accessible name is its visible text, the title and
 // then the supporting line (WCAG 2.5.3), so the caller cannot name it otherwise. 56 dp with one line and 72
-// with two (Material 3's one- and two-line list items), a leading node the screen reader skips (an icon tile,
-// an avatar), the texts that wrap and are never cut, and a chevron at the end. Press feedback is Paper's
+// with two (layout.listRowOneLine and layout.listRowTwoLine, 07 §3.4), a leading node the screen reader
+// skips (an icon tile, an avatar), the texts that wrap and are never cut, and a chevron at the end. Press feedback is Paper's
 // ripple (07 §3.8).
+import { tokens } from '@cousj/design-tokens';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
@@ -11,9 +12,6 @@ import { AppIcon } from './AppIcon';
 import { AppText } from './AppText';
 import { withAlpha } from './colour';
 
-/** Material 3's list-item heights; no token holds them (src/ui/OVERRIDES.md, the B05b part 4 record). */
-const ONE_LINE = 56;
-const TWO_LINES = 72;
 const RIPPLE = 0.12; // 07 §3.8
 
 export interface ListRowProps {
@@ -54,7 +52,8 @@ export function ListRow({
       accessibilityState={{ disabled }}
       testID={testID}
       style={{
-        minHeight: supporting === undefined ? ONE_LINE : TWO_LINES,
+        minHeight:
+          supporting === undefined ? tokens.layout.listRowOneLine : tokens.layout.listRowTwoLine,
         minWidth: theme.size.touchMin,
         justifyContent: 'center',
         paddingVertical: theme.space['2'],

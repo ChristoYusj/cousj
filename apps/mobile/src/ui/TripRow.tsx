@@ -6,6 +6,7 @@
 // (StatusChip). The whole card is one button whose name reads the row as one ("To CST Mar Roukoz, pickup
 // 07:39 to 07:43, Karim Haddad, Verified, Confirmed"). It takes preformatted strings: M12 (B36) formats the
 // times and the counts and maps the status enums.
+import { tokens } from '@cousj/design-tokens';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../theme/theme';
@@ -16,8 +17,8 @@ import { IconTile } from './IconTile';
 import { StatusChip, type StatusVisual } from './StatusChip';
 import { VerifiedBadge } from './VerifiedBadge';
 
-/** 07 §5.5: "at least 72 dp"; no token holds it (the B05b part 4 record). */
-const ROW_MIN = 72;
+/** 07 §5.5: "at least 72 dp", the two-line list row (layout.listRowTwoLine). */
+const ROW_MIN = tokens.layout.listRowTwoLine;
 // A no-break space: keeps the check with the name's last word (§5.5).
 const NBSP = String.fromCharCode(0xa0);
 

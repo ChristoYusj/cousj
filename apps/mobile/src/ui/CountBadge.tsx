@@ -32,8 +32,10 @@ export function CountBadge({
   const ios = Platform.OS === 'ios';
   // 16 dp on Android (BottomNavigation.Bar's badge) and 18 pt on iOS (S0-62); no token holds the two.
   const size = ios ? theme.size.iconSm : theme.space['4'];
-  // The role's typography, but Paper's line height, which centres the number in the badge.
-  const chip: TextStyle = { ...textStyle('chip', ios ? 'ios' : 'android'), lineHeight: undefined };
+  // The role's typography, but Paper's line height, which centres the number in the badge: the role's
+  // own is left out (an explicit undefined would erase Paper's when the styles are flattened).
+  const chip: TextStyle = { ...textStyle('chip', ios ? 'ios' : 'android') };
+  delete chip.lineHeight;
   const red = variant === 'red';
   const hidden = accessibilityLabel === undefined;
   return (
