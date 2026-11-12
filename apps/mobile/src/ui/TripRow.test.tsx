@@ -18,6 +18,7 @@ const glyph = (name: AppIconName) =>
 const CONFIRMED = { ink: 'success', icon: 'status.ok', label: 'Confirmed' } as const;
 const OPEN = { ink: 'neutral', icon: 'seats', label: 'Open' } as const;
 const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Sfeir';
+const NBSP = String.fromCharCode(0xa0); // the no-break space before the check
 
 const riding = (person: string, verified: boolean, onPress = jest.fn()) => (
   <TripRow
@@ -51,7 +52,7 @@ describe('TripRow (07 §5.5)', () => {
     expect(screen.getByText('To CST Mar Roukoz')).toBeOnTheScreen();
     expect(screen.getByText('Pickup 07:39 – 07:43')).toBeOnTheScreen();
     expect(screen.getByText(/^Karim Haddad/)).toHaveTextContent(
-      `Karim Haddad ${glyph('verified')}`,
+      `Karim Haddad${NBSP}${glyph('verified')}`,
     );
     expect(screen.getByText(glyph('seats'), { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByText('Confirmed')).toBeOnTheScreen();
@@ -116,6 +117,6 @@ describe('TripRow (07 §5.5)', () => {
     ).toBeOnTheScreen();
     const name = screen.getByText(new RegExp(`^${LONG}`));
     expect(name.props.numberOfLines).toBe(2);
-    expect(name).toHaveTextContent(`${LONG} ${glyph('verified')}`);
+    expect(name).toHaveTextContent(`${LONG}${NBSP}${glyph('verified')}`);
   });
 });

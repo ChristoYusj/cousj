@@ -1,0 +1,121 @@
+// TripRow (07 §5.5, S0-69 "R2", amended by S0-71; 05 §4.6): a trip in the Trips list (M12), each its own
+// white card at radius 16. A row of at least 72 dp: the 44 dp icon tile of the member's side (the seat when
+// they ride, the car when they drive), where the trip goes (cardTitle), then two secondary lines 4 apart:
+// the time over the other person (their full name, S0-34, with the Verified check kept with its last word
+// when earned) or over the passengers; a chevron at the end. Under a 1 dp line, the state, centred
+// (StatusChip). The whole card is one button whose name reads the row as one ("To CST Mar Roukoz, pickup
+// 07:39 to 07:43, Karim Haddad, Verified, Confirmed"). It takes preformatted strings: M12 (B36) formats the
+// times and the counts and maps the status enums.
+import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useAppTheme } from '../theme/theme';
+import { AppIcon } from './AppIcon';
+import { AppText } from './AppText';
+import { Card } from './Card';
+import { IconTile } from './IconTile';
+import { StatusChip, type StatusVisual } from './StatusChip';
+import { VerifiedBadge } from './VerifiedBadge';
+
+/** 07 §5.5: "at least 72 dp"; no token holds it (the B05b part 4 record). */
+const ROW_MIN = 72;
+// A no-break space: keeps the check with the name's last word (§5.5).
+const NBSP = String.fromCharCode(0xa0);
+
+interface TripRowBase {
+  /** Where the trip goes, "To CST Mar Roukoz" (the campus from the campuses table). */
+  place: string;
+  /** The time line as shown, "Pickup 07:39 – 07:43" or "Leaves 17:30". */
+  time: string;
+  /** The time line as read, when it differs ("pickup 07:39 to 07:43"). */
+  timeSpoken?: string;
+  status: StatusVisual;
+  onPress: () => void;
+  testID?: string;
+}
+
+export type TripRowProps = TripRowBase &
+  (
+    | {
+        side: 'riding';
+        /** The driver's full name. */
+        person: string;
+        /** The driver's `verified` from the read model. */
+        verified: boolean;
+      }
+    | {
+        side: 'driving';
+        /** "2 passengers, 1 seat left". */
+        passengers: string;
+      }
+  );
+
+export function TripRow(props: TripRowProps) {
+  const { place, time, timeSpoken, status, onPress, testID = 'trip-row' } = props;
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const riding = props.side === 'riding';
+  const verified = props.side === 'riding' && props.verified;
+  const name = [
+    place,
+    timeSpoken ?? time,
+    props.side === 'riding' ? props.person : props.passengers,
+    verified ? t('common.verified') : undefined,
+    status.label,
+  ]
+    .filter((part) => part !== undefined)
+    .join(', ');
+  const secondary = { color: theme.colors.onSurfaceVariant };
+
+  return (
+    <Card accessibilityLabel={name} onPress={onPress} minHeight={ROW_MIN} testID={testID}>
+      <View
+        style={{
+          // The row is 72 with the card's padding of 16 above and below it.
+          minHeight: ROW_MIN - 2 * theme.space['4'],
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space['3'],
+        }}
+      >
+        <IconTile name={riding ? 'seats' : 'pin.driver'} inRow testID={`${testID}-tile`} />
+        <View style={{ flex: 1, gap: theme.space['1'] }}>
+          <AppText role="cardTitle" style={{ color: theme.colors.onSurface }}>
+            {place}
+          </AppText>
+          <AppText role="secondary" style={secondary}>
+            {time}
+          </AppText>
+          {props.side === 'riding' ? (
+            <AppText role="secondary" numberOfLines={2} style={secondary}>
+              {props.person}
+              {verified ? (
+                <>
+                  {NBSP}
+                  <VerifiedBadge verified variant="inline" decorative />
+                </>
+              ) : null}
+            </AppText>
+          ) : (
+            <AppText role="secondary" style={secondary}>
+              {props.passengers}
+            </AppText>
+          )}
+        </View>
+        <AppIcon name="chevron.next" />
+      </View>
+      <View
+        testID={`${testID}-footer`}
+        style={{
+          marginTop: theme.space['3'],
+          paddingTop: theme.space['3'],
+          borderTopWidth: 1,
+          // Drawn #ECECF2; outlineVariant until a token holds it (the B05b part 4 record).
+          borderTopColor: theme.colors.outlineVariant,
+          alignItems: 'center',
+        }}
+      >
+        <StatusChip {...status} testID={`${testID}-status`} />
+      </View>
+    </Card>
+  );
+}

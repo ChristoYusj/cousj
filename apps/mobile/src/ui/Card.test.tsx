@@ -11,6 +11,7 @@ import { Card } from './Card';
 const TITLE = 'To CST Mar Roukoz';
 const LINE = 'Leaves 17:30';
 const NAME = `${TITLE}, ${LINE}`;
+const HINT = 'Opens the trip';
 const { sys } = tokens.color;
 
 const body = (
@@ -54,13 +55,11 @@ describe('Card (05 §4.6)', () => {
 
   it('carries a hint when given', async () => {
     await renderWithI18n(
-      <Card accessibilityLabel={NAME} accessibilityHint="Opens the trip" onPress={jest.fn()}>
+      <Card accessibilityLabel={NAME} accessibilityHint={HINT} onPress={jest.fn()}>
         {body}
       </Card>,
     );
-    expect(screen.getByRole('button', { name: NAME }).props.accessibilityHint).toBe(
-      'Opens the trip',
-    );
+    expect(screen.getByRole('button', { name: NAME }).props.accessibilityHint).toBe(HINT);
   });
 
   it('disabled: says so, ignores a press and draws its content at 38 %', async () => {

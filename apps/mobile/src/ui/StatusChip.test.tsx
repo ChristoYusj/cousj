@@ -9,6 +9,7 @@ import { renderWithI18n } from '../test/render';
 import { StatusChip, type StatusInk } from './StatusChip';
 
 const { ext, sys } = tokens.color;
+const CONFIRMED = 'Confirmed';
 const glyph = (name: AppIconName) =>
   String.fromCodePoint(
     (MaterialCommunityIcons.glyphMap as Record<string, number>)[icons[name].mdi ?? ''] ?? 0,
@@ -40,16 +41,16 @@ describe('StatusChip (07 §5.7)', () => {
   });
 
   it('is not a button, and its icon is not read', async () => {
-    await renderWithI18n(<StatusChip ink="success" icon="status.ok" label="Confirmed" />);
+    await renderWithI18n(<StatusChip ink="success" icon="status.ok" label={CONFIRMED} />);
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByText(glyph('status.ok'))).toBeNull();
-    expect(screen.getByText('Confirmed')).toBeOnTheScreen();
+    expect(screen.getByText(CONFIRMED)).toBeOnTheScreen();
   });
 
   it('takes only the six inks', async () => {
     await renderWithI18n(
       // @ts-expect-error -- no ink outside 07 §5.7's six
-      <StatusChip ink="red" icon="status.ok" label="Confirmed" />,
+      <StatusChip ink="red" icon="status.ok" label={CONFIRMED} />,
     );
     expect(screen.getByText('Confirmed')).toBeOnTheScreen();
   });
