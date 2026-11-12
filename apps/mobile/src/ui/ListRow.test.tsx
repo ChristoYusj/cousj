@@ -55,10 +55,10 @@ describe('ListRow (05 §4.6)', () => {
     expect(onPress).not.toHaveBeenCalled();
   });
 
-  it('keeps a 40-character name whole: no line limit on the title', async () => {
+  it('keeps a 40-character name in full in its name, on two lines at most on screen (07 §3.3)', async () => {
     expect(LONG).toHaveLength(40);
     await renderWithI18n(<ListRow title={LONG} onPress={jest.fn()} />);
     expect(screen.getByRole('button', { name: LONG })).toBeOnTheScreen();
-    expect(screen.getByText(LONG).props.numberOfLines).toBeUndefined();
+    expect(screen.getByText(LONG).props.numberOfLines).toBe(2);
   });
 });

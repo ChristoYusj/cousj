@@ -429,7 +429,7 @@ describe('dist/tokens.ts: the typed tokens the app reads (07 §3.1, §11.1)', ()
       expect(at(tokens, 'size')).toEqual(expected('size'));
     });
 
-    it('layout and size have the documented values (07 §3.4, §5.12)', () => {
+    it('layout and size have the documented values (07 §3.4, §5.7, §5.12)', () => {
       expect(at(tokens, 'layout')).toMatchObject({
         gutter: 16,
         cardPadding: 16,
@@ -444,6 +444,8 @@ describe('dist/tokens.ts: the typed tokens the app reads (07 §3.1, §11.1)', ()
         iconMd: 24,
         iconLg: 32,
         iconTile: 48,
+        iconTileRow: 44,
+        countBadge: { android: 16, ios: 18 },
         buttonMd: 48,
         buttonLg: 56,
         pinWidth: 30,

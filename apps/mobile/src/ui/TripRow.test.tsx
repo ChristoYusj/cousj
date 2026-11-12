@@ -108,6 +108,26 @@ describe('TripRow (07 §5.5)', () => {
     });
   });
 
+  it('keeps a long place in full in the name, on two lines at most on screen (07 §3.3)', async () => {
+    const place = `To ${LONG}`;
+    await renderWithI18n(
+      <TripRow
+        side="driving"
+        place={place}
+        time="Leaves 17:30"
+        passengers="2 passengers, 1 seat left"
+        status={OPEN}
+        onPress={jest.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole('button', {
+        name: `${place}, Leaves 17:30, 2 passengers, 1 seat left, Open`,
+      }),
+    ).toBeOnTheScreen();
+    expect(screen.getByText(place).props.numberOfLines).toBe(2);
+  });
+
   it('keeps a 40-character name in full in the name, on two lines at most on screen', async () => {
     await renderWithI18n(riding(LONG, true));
     expect(

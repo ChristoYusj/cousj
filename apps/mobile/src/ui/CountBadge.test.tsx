@@ -68,11 +68,52 @@ describe('CountBadge (07 §5.7)', () => {
     expect(lineHeight).not.toBe(tokens.font.role.chip.ios.lineHeight);
   });
 
-  it('on a card: the navy tint', async () => {
+  it.each(['ios', 'android'] as const)(
+    'red on %s: its height is the size.countBadge token (tokens v1.12, B05b decision 4)',
+    async (os) => {
+      jest.replaceProperty(Platform, 'OS', os);
+      expect(tokens.size.countBadge).toEqual({ android: 16, ios: 18 });
+      await renderWithI18n(<CountBadge count={3} accessibilityLabel={NAME} />);
+      expect(screen.getByText('3')).toHaveStyle({ height: tokens.size.countBadge[os] });
+    },
+  );
+
+  it('on a card: the count with its words in the navy tint (07 §5.5, §5.7)', async () => {
     await renderWithI18n(<CountBadge count={3} variant="card" accessibilityLabel={NAME} />);
-    expect(screen.getByText('3')).toHaveStyle({
+    expect(screen.getByText('3 requests')).toHaveStyle({
       backgroundColor: sys.primaryContainer,
       color: sys.onPrimaryContainer,
     });
+  });
+
+  it('on a card: the chip role, at the badges’ height (size.badgeHeight)', async () => {
+    await renderWithI18n(<CountBadge count={3} variant="card" />);
+    expect(screen.getByText('3 requests')).toHaveStyle({
+      height: tokens.size.badgeHeight,
+      fontSize: tokens.font.role.chip.ios.fontSize,
+      fontWeight: tokens.font.role.chip.ios.fontWeight,
+    });
+  });
+
+  it.each([
+    [1, '1 request'],
+    [9, '9 requests'],
+    [12, '12 requests'],
+  ])('on a card shows %d as %p: plural words, no "9+"', async (count, shown) => {
+    await renderWithI18n(<CountBadge count={count} variant="card" />);
+    expect(screen.getByText(shown)).toBeOnTheScreen();
+    expect(screen.queryByText('9+')).toBeNull();
+  });
+
+  it('on a card without a name it is read by its words, not hidden', async () => {
+    await renderWithI18n(<CountBadge count={3} variant="card" testID="badge" />);
+    const badge = screen.getByTestId('badge');
+    expect(isHiddenFromAccessibility(badge)).toBe(false);
+    expect(screen.getByLabelText('3 requests')).toBeOnTheScreen();
+  });
+
+  it('on a card shows nothing at 0', async () => {
+    await renderWithI18n(<CountBadge count={0} variant="card" testID="badge" />);
+    expect(screen.queryByTestId('badge', { includeHiddenElements: true })).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import { tokens } from '@cousj/design-tokens';
 import { icons, type AppIconName } from '@cousj/design-tokens/icons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { screen } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { renderWithI18n } from '../test/render';
 import { StatusChip, type StatusInk } from './StatusChip';
 
@@ -16,6 +17,8 @@ const glyph = (name: AppIconName) =>
   );
 
 describe('StatusChip (07 §5.7)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   const INKS: [StatusInk, AppIconName, string, string][] = [
     ['success', 'status.ok', 'Confirmed', ext.success],
     ['neutral', 'status.pending', 'Pending', sys.onSurfaceVariant],
@@ -39,6 +42,22 @@ describe('StatusChip (07 §5.7)', () => {
     expect(chip.props.style).not.toHaveProperty('backgroundColor');
     expect(chip.props.style).not.toHaveProperty('borderRadius');
   });
+
+  it.each(['ios', 'android'] as const)(
+    'on %s the word is the secondary size, semibold: sectionTitle’s style (05 §4.6), not a header',
+    async (os) => {
+      jest.replaceProperty(Platform, 'OS', os);
+      await renderWithI18n(<StatusChip ink="success" icon="status.ok" label={CONFIRMED} />);
+      const { fontSize, lineHeight, fontWeight } = tokens.font.role.sectionTitle[os];
+      expect({ fontSize, lineHeight, fontWeight }).toEqual(
+        os === 'ios'
+          ? { fontSize: 15, lineHeight: 20, fontWeight: '600' }
+          : { fontSize: 14, lineHeight: 20, fontWeight: '500' },
+      );
+      expect(screen.getByText(CONFIRMED)).toHaveStyle({ fontSize, lineHeight, fontWeight });
+      expect(screen.queryByRole('header')).toBeNull();
+    },
+  );
 
   it('is not a button, and its icon is not read', async () => {
     await renderWithI18n(<StatusChip ink="success" icon="status.ok" label={CONFIRMED} />);
