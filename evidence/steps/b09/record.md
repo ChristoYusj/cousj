@@ -383,3 +383,16 @@ N/A: no screen in this step.
 
 - `static` failed on `ba89bff`: Semgrep refused `tools/keycloak/auth-gucs.ts:105`, rule `typescript.react.security.react-insecure-request` (a plain-`http` `fetch` of the local GoTrue health URL). The rule is kept; the script no longer makes the request. It now waits on Docker's own health status of the CLI's GoTrue container (`docker inspect --format '{{.State.Health.Status}}' supabase_auth_cousj`), and the `HEALTH_URL` constant is gone.
 - Proof, a real run on the local stack: with `app.auth_allowed_tids` reset, `node tools/keycloak/auth-gucs.ts` printed `auth-gucs: set the local allow-lists and restarted GoTrue` after 14 s, and the container read `healthy`. Lint and typecheck pass.
+
+- _Thu 12 Nov 2026, after the fix push:_ `pnpm verify` on `8aff6e96967926f28f5196fd55c25fcc44306ee8` (the new head; the verified commit is now this one), on a fresh local stack (`pnpm dev:up`, `pnpm db:reset`, `auth-gucs`) with nothing else running: `Result: PASS` for pgTAP, every unit suite green, `verify-exit=0`.
+
+  ```
+  packages/i18n test:       Tests  5 passed (5)
+  packages/design-tokens test:       Tests  465 passed (465)
+  apps/console test:       Tests  39 passed (39)
+  apps/mobile test: Tests:       157 passed, 157 total
+  tools test:       Tests  628 passed (628)
+  Files=7, Tests=388,  4 wallclock secs ( 0.17 usr  0.12 sys +  0.19 cusr  0.32 csys =  0.80 CPU)
+  Result: PASS
+  Tests  69 passed (69)
+  ```
