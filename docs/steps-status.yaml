@@ -41,6 +41,11 @@ split:
       title: 'Token package'
     - id: B05b
       title: 'Theme, primitives and gallery'
+  B08:
+    - id: B08a
+      title: 'Sign-in plumbing'
+    - id: B08b
+      title: 'Sign-in screens'
 
 steps:
   B00:
@@ -99,6 +104,12 @@ steps:
   B07:
     status: done
     pr: 53
+  B08:
+    status: in-progress
+  B08a:
+    status: in-progress
+  B08b:
+    notes: 'depends on B05b (S0-165)'
   AT-1:
     notes: 'fired Wed 7 Oct 2026 (ADD-AUTH): Branch B, our own Entra test directory; inserted after B48, before B55'
   AT-3:

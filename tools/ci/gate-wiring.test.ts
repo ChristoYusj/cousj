@@ -5,10 +5,28 @@ import { matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { LOCAL_CLIENT_SECRET } from '../keycloak/realm.ts';
 import config from '../vitest.config.ts';
 
 const repoFile = (path: string): string =>
   readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8');
+
+/** supabase/config.toml as section -> key -> raw value (B03a; B08a). */
+function configSections(): Map<string, Map<string, string>> {
+  const sections = new Map<string, Map<string, string>>();
+  let current = '';
+  for (const line of repoFile('supabase/config.toml').split(/\r?\n/)) {
+    const header = /^\[([^\]]+)\]/.exec(line);
+    if (header) current = header[1] ?? '';
+    const pair = /^(\w+)\s*=\s*(.+?)\s*(?:#.*)?$/.exec(line);
+    if (pair && !header) {
+      const values = sections.get(current) ?? new Map<string, string>();
+      values.set(pair[1] ?? '', pair[2] ?? '');
+      sections.set(current, values);
+    }
+  }
+  return sections;
+}
 
 interface Workflow {
   jobs: Record<string, { if?: string; needs?: string[] }>;
@@ -265,24 +283,72 @@ describe('the B03a db job, its static checks and the local stack', () => {
     expect(scripts['db:advisors']).toBe('node tools/checks/advisors.ts');
   });
 
-  it('turns every sign-up method off in supabase/config.toml (design 09 B03)', () => {
-    const sections = new Map<string, Map<string, string>>();
-    let current = '';
-    for (const line of repoFile('supabase/config.toml').split(/\r?\n/)) {
-      const header = /^\[([^\]]+)\]/.exec(line);
-      if (header) current = header[1] ?? '';
-      const pair = /^(\w+)\s*=\s*(.+?)\s*(?:#.*)?$/.exec(line);
-      if (pair && !header) {
-        const values = sections.get(current) ?? new Map<string, string>();
-        values.set(pair[1] ?? '', pair[2] ?? '');
-        sections.set(current, values);
-      }
-    }
+  // B08a: GoTrue's global sign-up switch (GOTRUE_DISABLE_SIGNUP) also refuses a member's first sign-in through
+  // the identity provider (`signup_disabled`, proved on the local stack in the B08a record), so it is on and
+  // every other way in stays off: e-mail, phone, anonymous and manual linking (01 §6.2; 08 §5.3). Who may
+  // create an account is the Before User Created hook's call (B09).
+  it('leaves SSO the only way in through supabase/config.toml (design 09 B03, B08a; 01 §6.2)', () => {
+    const sections = configSections();
     expect(sections.get('')?.get('project_id')).toBe('"cousj"');
-    expect(sections.get('auth')?.get('enable_signup')).toBe('false');
+    expect(sections.get('auth')?.get('enable_signup')).toBe('true');
     expect(sections.get('auth')?.get('enable_anonymous_sign_ins')).toBe('false');
+    expect(sections.get('auth')?.get('enable_manual_linking')).toBe('false');
     expect(sections.get('auth.email')?.get('enable_signup')).toBe('false');
     expect(sections.get('auth.sms')?.get('enable_signup')).toBe('false');
+    const providers = [...sections]
+      .filter(
+        ([name, values]) => name.startsWith('auth.external.') && values.get('enabled') === 'true',
+      )
+      .map(([name]) => name);
+    expect(providers).toEqual(['auth.external.keycloak']);
+  });
+
+  it("points GoTrue's keycloak provider at the local realm usj-dev (01 §6.2, §8.2; B08a)", () => {
+    const keycloak = configSections().get('auth.external.keycloak');
+    expect(keycloak?.get('client_id')).toBe('"cousj-supabase"');
+    // The realm's dev value, the one infra/compose/docker-compose.dev.yml gives Keycloak (01 §6.3).
+    expect(keycloak?.get('secret')).toBe(`"${LOCAL_CLIENT_SECRET}"`);
+    expect(keycloak?.get('url')).toBe('"http://idp.127.0.0.1.sslip.io:8080/realms/usj-dev"');
+    expect(keycloak?.get('redirect_uri')).toBe(
+      '"http://api.127.0.0.1.sslip.io:54321/auth/v1/callback"',
+    );
+    expect(repoFile('infra/compose/docker-compose.dev.yml')).toContain(
+      `KEYCLOAK_SECRET: ${LOCAL_CLIENT_SECRET}`,
+    );
+  });
+
+  // B08a review round 2: with the global switch on, a Web3 wallet, a third-party JWT issuer, a passkey or
+  // Supabase's own OAuth server would each be a way in that is not the identity provider.
+  it('keeps every other sign-in method off: Web3, third-party JWTs, passkeys, the OAuth server (B08a)', () => {
+    const methods = /^auth\.(external|web3|third_party)\.|^auth\.(passkey|oauth_server)$/;
+    const sections = [...configSections()];
+    expect(sections.some(([name]) => name === 'auth.web3.solana')).toBe(true);
+    const enabled = sections
+      .filter(([name, values]) => methods.test(name) && values.get('enabled') === 'true')
+      .map(([name]) => name);
+    expect(enabled).toEqual(['auth.external.keycloak']);
+  });
+
+  it("allows the development build's redirect, exactly (08 §5.3; 05 §6.1 step 2)", () => {
+    const urls = configSections().get('auth')?.get('additional_redirect_urls') ?? '';
+    expect(urls).toContain('"cousj-dev://auth/callback"');
+    expect(urls).not.toContain('*');
+  });
+});
+
+describe('pr-checks.yml idp (B07, B08a)', () => {
+  const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as {
+    jobs: Record<string, { steps: { run?: string }[] }>;
+  };
+  const runs = (workflow.jobs['idp']?.steps ?? []).map((step) => step.run ?? '');
+
+  it("starts the Supabase CLI stack, then Keycloak, before the sign-in tests: GoTrue's keycloak provider needs both", () => {
+    const supabase = runs.findIndex((run) => run.includes('supabase start'));
+    const keycloak = runs.findIndex((run) => run.includes('docker-compose.dev.yml up'));
+    const tests = runs.findIndex((run) => run.includes('pnpm idp:test'));
+    expect(supabase).toBeGreaterThan(-1);
+    expect(keycloak).toBeGreaterThan(supabase);
+    expect(tests).toBeGreaterThan(keycloak);
   });
 });
 

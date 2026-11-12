@@ -60,7 +60,13 @@ rows:
     text: "« l'authentification des utilisateurs via leur compte institutionnel » — users sign in with their institutional USJ account"
     status: in-progress
     steps: [B07, B08, B09, AT-1] # index §8 F1
-    evidence: [infra/keycloak/realm-usj-dev.json, tools/keycloak/claims.int.test.ts]
+    evidence:
+      [
+        infra/keycloak/realm-usj-dev.json,
+        tools/keycloak/claims.int.test.ts,
+        supabase/config.toml,
+        tools/keycloak/gotrue.int.test.ts,
+      ]
   - id: F-02
     source: brief
     text: '« la publication, … de trajets » — a driver publishes (offers) a trip'
@@ -268,9 +274,9 @@ rows:
   - id: S-01
     source: brief
     text: '« Authentification obligatoire via le compte institutionnel USJ (SSO). » — mandatory sign-in with the USJ institutional account'
-    status: planned
+    status: in-progress
     steps: [B08, B09] # index §8 S1
-    evidence: []
+    evidence: [supabase/config.toml, tools/keycloak/gotrue.int.test.ts]
   - id: S-02
     source: brief
     text: '« Accès réservé à la communauté USJ… » — access reserved to the USJ community'

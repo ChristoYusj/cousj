@@ -12,13 +12,14 @@ An ADR is required for:
 
 ## Index
 
-| ADR                                               | Title                                                                                                                                      | Status                    | Step                   |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ---------------------- |
-| [0001](0001-workspace-toolchain.md)               | The workspace toolchain (amended at B01b, B02a and B02b: the docs tools, the CI tools and Actions, the scanners and the pnpm trust policy) | accepted, Sat 17 Oct 2026 | B01a, B01b, B02a, B02b |
-| [0004](0004-sbom-tool.md)                         | The SBOM tool: `pnpm sbom`                                                                                                                 | accepted, Sat 17 Oct 2026 | B02b                   |
-| [0005](0005-mobile-dependencies.md)               | The app's first dependencies and their install rules (Expo past the trust policy, fixed and accepted advisories)                           | accepted, Sun 18 Oct 2026 | B04b                   |
-| [0006](0006-ios-privacy-and-export-compliance.md) | The iOS privacy manifest and export compliance (no non-exempt encryption; expo-crypto for LargeSecureStore)                                | accepted, Sun 18 Oct 2026 | B04c                   |
-| [0007](0007-maestro-and-the-api-36-result.md)     | Maestro (the end-to-end tool) and the API 36 result                                                                                        | accepted, Tue 3 Nov 2026  | B04d                   |
+| ADR                                               | Title                                                                                                                                             | Status                    | Step                   |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | ---------------------- |
+| [0001](0001-workspace-toolchain.md)               | The workspace toolchain (amended at B01b, B02a and B02b: the docs tools, the CI tools and Actions, the scanners and the pnpm trust policy)        | accepted, Sat 17 Oct 2026 | B01a, B01b, B02a, B02b |
+| [0004](0004-sbom-tool.md)                         | The SBOM tool: `pnpm sbom`                                                                                                                        | accepted, Sat 17 Oct 2026 | B02b                   |
+| [0005](0005-mobile-dependencies.md)               | The app's first dependencies and their install rules (Expo past the trust policy, fixed and accepted advisories)                                  | accepted, Sun 18 Oct 2026 | B04b                   |
+| [0006](0006-ios-privacy-and-export-compliance.md) | The iOS privacy manifest and export compliance (no non-exempt encryption; expo-crypto for LargeSecureStore)                                       | accepted, Sun 18 Oct 2026 | B04c                   |
+| [0007](0007-maestro-and-the-api-36-result.md)     | Maestro (the end-to-end tool) and the API 36 result                                                                                               | accepted, Tue 3 Nov 2026  | B04d                   |
+| [0008](0008-sign-in-dependencies.md)              | The sign-in plumbing's dependencies (supabase-js through `@cousj/api-client`, expo-crypto, expo-secure-store, async-storage; S256 PKCE on Hermes) | accepted, Wed 11 Nov 2026 | B08a                   |
 
 ## Named by the design, not written yet
 

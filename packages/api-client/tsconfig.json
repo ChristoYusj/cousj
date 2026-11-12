@@ -1,0 +1,13 @@
+{
+  "extends": "@cousj/config/tsconfig.node.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "outDir": "../../node_modules/.cache/tsc/api-client",
+    "tsBuildInfoFile": "../../node_modules/.cache/tsc/api-client/tsconfig.tsbuildinfo"
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules"]
+}

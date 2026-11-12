@@ -5,7 +5,7 @@
 # osv-scanner and pnpm audit to `static`; B02c added the licence check to `static` and the coverage
 # floor to `unit` (`pnpm test` runs with --coverage); B03a made `db` the real database job; B04a added the
 # i18n check to `static`; B04b added cleartext-guard to `static`, and the app's Jest tests and Android bundle
-# to `unit`; B07 added the `idp` job (the Keycloak realm and its claim test).
+# to `unit`; B07 added the `idp` job (the Keycloak realm and its claim test); B08a added the Supabase stack to it.
 name: pr-checks
 
 on:
@@ -192,13 +192,13 @@ jobs:
       - name: splinter (design 09 §4.14)
         run: pnpm db:advisors
 
-  # The identity provider job (design 01 §8.2; B07): Keycloak with the realm `usj-dev`, from the dev compose
-  # file alone (its network is the one `supabase start` would create), then the claim test that signs every
-  # persona in through `cousj-supabase`.
+  # The identity provider job (design 01 §8.2; B07): Keycloak with the realm `usj-dev`, then the claim test that
+  # signs every persona in through `cousj-supabase`. B08a added the Supabase CLI stack before it, so the same
+  # run signs a persona in through GoTrue's `keycloak` provider with PKCE and checks the sign-up refusals.
   idp:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -206,17 +206,20 @@ jobs:
 
       - uses: $/.github/actions/setup-pnpm
 
-      - name: Keycloak, realm usj-dev (infra/compose/docker-compose.dev.yml)
-        run: |
-          docker network create supabase_network_cousj
-          docker compose -f infra/compose/docker-compose.dev.yml up -d --wait keycloak
+      - name: Supabase local stack, GoTrue with the keycloak provider (design 01 §5.2.2)
+        run: pnpm exec supabase start -x vector,logflare,studio
 
-      - name: Claim test (pnpm idp:test)
+      - name: Keycloak, realm usj-dev (infra/compose/docker-compose.dev.yml)
+        run: docker compose -f infra/compose/docker-compose.dev.yml up -d --wait keycloak
+
+      - name: Claim and sign-in tests (pnpm idp:test)
         run: pnpm idp:test
 
-      - name: Keycloak log
+      - name: Keycloak and GoTrue logs
         if: failure()
-        run: docker compose -f infra/compose/docker-compose.dev.yml logs keycloak
+        run: |
+          docker compose -f infra/compose/docker-compose.dev.yml logs keycloak
+          docker logs supabase_auth_cousj
 
   ci-ok:
     if: always()
