@@ -218,9 +218,13 @@ export const appUiRails = {
   },
 };
 
+// Every script file under apps/console/src: its tsconfig sets allowJs and Vite bundles each of these, so a
+// .js or .jsx file there must get the console's rules too (security cross-check of Thu 12 Nov 2026, B01b).
+const CONSOLE_SRC = 'apps/console/src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
+
 /** The console's TypeScript (09 §2.5, §2.6): as the app's, in the browser (B18). */
 export const consoleTyped = {
-  files: ['apps/console/**/*.{ts,tsx}'],
+  files: ['apps/console/**/*.{ts,tsx}', CONSOLE_SRC],
   extends: [
     js.configs.recommended,
     tseslint.configs.recommendedTypeChecked,
@@ -256,7 +260,7 @@ const VIA_DOCUMENT =
  * a table, nothing in the browser's storage, no HTML from data, logical classes. Tests may read storage.
  */
 export const consoleRules = {
-  files: ['apps/console/src/**/*.{ts,tsx}'],
+  files: [CONSOLE_SRC],
   ignores: ['**/*.test.{ts,tsx}', 'apps/console/src/test-setup.ts'],
   languageOptions: {
     parser: tseslint.parser,

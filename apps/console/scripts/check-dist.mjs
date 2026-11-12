@@ -9,6 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { CADDY_NONCE } from './inject-nonce.mjs';
 
 export const FORBIDDEN = ['service_role', 'sb_secret_', 'eyJhbGci'];
+// A JWT (R-1): three base64url segments, the first a JSON object. Its base64 starts with ey or ew whatever
+// the header's first key or the whitespace before it ({", { ", a new line), which the literal eyJhbGci
+// ({"alg) alone missed; base64 also hides a service_role in the payload (the security cross-check of
+// Thu 12 Nov 2026, B01b).
+const JWT_SHAPE = /e[wy][A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
 const META = `<meta property="csp-nonce" nonce="${CADDY_NONCE}">`;
 
 /**
@@ -32,17 +37,36 @@ function pageProblems(html) {
 }
 
 /**
+ * @param {string} text
+ * @returns {boolean} whether the text holds a JWT-shaped string: a match whose header decodes to an object
+ */
+function hasJwt(text) {
+  for (const [token] of text.matchAll(JWT_SHAPE)) {
+    const header = Buffer.from(token.slice(0, token.indexOf('.')), 'base64url').toString('utf8');
+    try {
+      const value = /** @type {unknown} */ (JSON.parse(header));
+      if (typeof value === 'object' && value !== null && !Array.isArray(value)) return true;
+    } catch {
+      // Not JSON, so not a JWT header.
+    }
+  }
+  return false;
+}
+
+/**
  * @param {{ path: string, text: string }[]} files every file of dist/, its path relative to dist/
  * @returns {string[]} the problems found, empty when the build passes
  */
 export function checkDist(files) {
   const page = files.find((file) => file.path === 'index.html');
   if (page === undefined) return ['dist/index.html: missing (run vite build first)'];
-  const leaks = files.flatMap((file) =>
-    FORBIDDEN.filter((word) => file.text.includes(word)).map(
+  const leaks = files.flatMap((file) => [
+    ...FORBIDDEN.filter((word) => file.text.includes(word)).map(
       (word) => `${file.path}: contains ${word} (06 R-1)`,
     ),
-  );
+    // The file is named, never the token, so the build log holds no secret.
+    ...(hasJwt(file.text) ? [`${file.path}: contains a JWT-shaped string (06 R-1)`] : []),
+  ]);
   return [...pageProblems(page.text), ...leaks];
 }
 
