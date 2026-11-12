@@ -2,7 +2,7 @@
 // policy; the pgTAP run must then fail, on the canary's generated file and on nothing else.
 import { describe, expect, it } from 'vitest';
 import { read } from '../checks/lib/repo.ts';
-import { CANARY_SQL, canaryFindings, failedFiles } from './canary.ts';
+import { CANARY_SQL, canaryFindings, canaryReadFindings, failedFiles } from './canary.ts';
 
 const summary = (files: string[]): string =>
   [
@@ -56,6 +56,41 @@ describe('canaryFindings', () => {
     expect(canaryFindings(1, 'psql: error: connection refused')).toEqual([
       'the run failed, but not on supabase/tests/rls/private.canary.test.sql',
     ]);
+  });
+});
+
+describe('canaryReadFindings (review F2)', () => {
+  const failing = (lines: string[]): string =>
+    [
+      '/dev/cousj/supabase/tests/rls/private.canary.test.sql .................',
+      ...lines,
+      `Failed ${String(lines.length)}/67 subtests`,
+    ].join('\n');
+
+  it('fails when the canary file fails on its catalog checks alone: no persona read check caught the policy', () => {
+    const output = failing([
+      '# Failed test 2: "private.canary has no policy"',
+      '# Failed test 3: "anon, authenticated and service_role hold no privilege on private.canary"',
+    ]);
+    expect(canaryReadFindings(output)).toEqual([
+      'no persona read check of supabase/tests/rls/private.canary.test.sql failed: the persona checks did not catch the wrong policy',
+    ]);
+  });
+
+  it('passes when a persona read check of private.canary failed', () => {
+    const output = failing([
+      '# Failed test 2: "private.canary has no policy"',
+      '# Failed test 6: "U-DRV reads nothing of any_row of private.canary (reads 1 of 1)"',
+      '# Failed test 19: "ADM reads nothing of any_row of private.canary (reads 1 of 1)"',
+    ]);
+    expect(canaryReadFindings(output)).toEqual([]);
+  });
+
+  it('does not count a read check of another table', () => {
+    const output = failing([
+      '# Failed test 6: "U-DRV reads nothing of another_member of public.profiles (reads 13 of 13)"',
+    ]);
+    expect(canaryReadFindings(output)).toHaveLength(1);
   });
 });
 

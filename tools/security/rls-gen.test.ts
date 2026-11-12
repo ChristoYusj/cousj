@@ -163,6 +163,12 @@ describe('generate: a table file (02 §12.2, §12.3)', () => {
     }
   });
 
+  it('checks that no API role holds a write privilege, truncate and column grants included (deny_writes; review F1)', () => {
+    expect(lines(path, 'tests.no_write_privilege(')).toEqual([
+      "select ok(tests.no_write_privilege('public.profiles'), 'anon, authenticated and service_role hold no write privilege on public.profiles, truncate and column grants included (02 DM-1)');",
+    ]);
+  });
+
   it('checks the policies and the grants a row says are absent', () => {
     const links = 'supabase/tests/rls/private.identity_links.test.sql';
     expect(lines(links, 'pg_policies')).toHaveLength(1);
@@ -322,6 +328,20 @@ describe('generate: the optional parts of a row', () => {
       "select matches(tests.call_as('anon', $$select name from public.faculties where false$$), '^42501:', 'anon may not select public.faculties.name');",
     );
     expect(out.get('supabase/tests/rpc/private-helpers.test.sql')).toContain('select plan(0);');
+  });
+});
+
+describe('generate: no write-privilege check without deny_writes (review F1)', () => {
+  it('leaves the privilege check out when the defaults do not deny writes', () => {
+    const lean: RlsMatrix = {
+      version: 1,
+      defaults: { deny_writes: false },
+      tables: { 'public.faculties': { rows: { every_row: 'true' }, select: { every_row: [] } } },
+    };
+    const out = generate(lean, { version: 1, rpcs: {} }, personas);
+    expect(out.get('supabase/tests/rls/public.faculties.test.sql')).not.toContain(
+      'tests.no_write_privilege(',
+    );
   });
 });
 
