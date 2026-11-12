@@ -9,7 +9,7 @@ Thu 12 Nov 2026 uses evidence/steps/b01b/crosscheck-2026-11-12.md, not record.md
 ## Step
 
 Step: B01b · Docs (the security cross-check of #61, #76 and #77, Thu 12 Nov 2026)
-Issue: # (to open from audit §3.4; the student)
+Issue: #88
 Design: 09 §3.1, §3.4 (the independent cross-check of a security-critical PR); 06 R-1, R-2, R-5, R-6, §1.3, §13.4; audit of Thu 12 Nov 2026 §3.4
 Lanes on the pull request: none (no app or native change)
 
@@ -90,7 +90,7 @@ Fix: `JWT_SHAPE = /e[wy][A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g`, an
 
 ## Tests first (pass 1)
 
-Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the branch (not yet rebased or pushed): `436cd2b81a8fe585b9488a0cadd893393fba97ff`
+Red test commit (the first commit of the step, `test(...)`), full SHA after the rebase on `main` (Fri 13 Nov 2026; it was `436cd2b` as built): `fe6375939689623236ce81653a40b4a8eda10259`
 
 Red output of that commit (trimmed to the failing assertions):
 
@@ -155,7 +155,29 @@ check-dist: OK (12 files, no inline script, no forbidden string)
 build-exit=0
 ```
 
-Verified commit (after the rebase on `main`, pass 3): to fill.
+Verified commit (after the rebase on `main`, pass 3): `2ff3f393d2d40a3b77674c820c2cd24bcc58b609` (the last commit that changes anything but this record and the other docs). `pnpm verify` on the branch head `14ebbac` (nothing but the record changed after it), Fri 13 Nov 2026, on a fresh local stack with nothing else running:
+
+```
+$ pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm cleartext-guard && pnpm native-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && node tools/checks/rpc-coverage.ts && pnpm test && pnpm mobile:bundle && pnpm console:build && pnpm rls:gen --check && pnpm db:test && node security/config-check.ts --db && node security/matrix-coverage.ts && node tools/security/canary.ts && pnpm db:lint && pnpm db:advisors && pnpm idp:test
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (867 packages, 574 shipped in the app or the console)
+packages/i18n test:       Tests  5 passed (5)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  71 passed (71)
+apps/mobile test: Tests:       331 passed, 331 total
+tools test:       Tests  849 passed (849)
+check-dist: OK (12 files, no inline script, no forbidden string)
+rls:gen --check: OK (15 generated files up to date)
+Files=26, Tests=1504,  4 wallclock secs ( 0.28 usr  0.06 sys +  0.38 cusr  0.26 csys =  0.98 CPU)
+Result: PASS
+matrix-coverage: OK (9 tables, 8 column restrictions, 3 public/svc functions)
+Files=26, Tests=1504,  3 wallclock secs ( 0.26 usr  0.08 sys +  0.35 cusr  0.33 csys =  1.02 CPU)
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+No schema errors found
+db:advisors: OK (splinter fccca4b, 15 lints, none blocking)
+      Tests  69 passed (69)
+verify-exit=0
+```
 
 ## Round 1, an independent Claude reviewer, Thu 12 Nov 2026
 
@@ -388,7 +410,7 @@ build-exit=0
 - [x] Pass 2 review, round 1: `/code-review high` and an independent Claude reviewer on this diff, Thu 12 Nov 2026: 7 confirmed (5 distinct), 0 refuted, all fixed (below)
 - [x] Pass 2 review, round 2: an independent Claude reviewer on the fixed diff, Thu 13 Nov 2026: 7 confirmed (6 to act on, 1 informational), 1 refuted, all fixed or recorded (above); the last round S0-163 allows
 - [x] Pass 2 `/security-review` with the independent cross-check: run with round 2, Thu 13 Nov 2026 (above)
-- [ ] Pass 3 verify: `pnpm verify`, `pnpm security:all` after the rebase: not run yet
+- [x] Pass 3 verify: `pnpm verify` green (above); `pnpm security:all` does not exist until B50 (audit §3.10)
 - [x] Pass 4 document and evidence (partly): this record, the dated lines in `evidence/steps/b08a/record.md` and `evidence/steps/b18/scaffold.md`, the 06 §13.4 amendment, `CHANGELOG.md`, `docs/AI-USAGE.md`
 - Review record: rounds 1 and 2 above (the cross-check findings above are the subject of this pull request, not its review)
 
@@ -396,7 +418,7 @@ build-exit=0
 
 ### A. Scope
 
-- [ ] A1 Step issue carries the step card: to open (the student)
+- [x] A1 Step issue: #88
 - [x] A2 Only files this step needs: the two B18 checks, their tests, design 06 §13.4, the records and the logs
 - [x] A3 No new dependency
 - [x] A4 Design followed; 06 §13.4 amended to match R-1 (dated note)
@@ -412,8 +434,8 @@ build-exit=0
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit: not run yet (pass 3)
-- [ ] C2 Latest nightly on main green: to check before the pull request
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head is the merge gate (S0-148)
+- [x] C2 Latest nightly on main green: run 43155247811 on 365e142 (success); no later nightly has run yet
 - [x] C3 No test deleted, skipped or weakened; the `eyJhbGci` literal stays
 
 ### D. Compatibility
@@ -427,7 +449,7 @@ build-exit=0
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all`: not run yet (pass 3)
+- [x] F1 `pnpm security:all`: N/A, the command does not exist until B50 (audit §3.10)
 - [x] F2 08 §23.1: tests first (red and green above); no table, function, client write, dependency, secret or real person (the tokens in the tests are fictitious, built in the test); the build problem names a file, never a token
 - [x] F3 N/A: no 08 §23 row of its own; hardens B18's R-1, R-2, R-5, R-6 checks
 - [x] F4 Security-critical: round 2 and `/security-review` with the cross-check, Thu 13 Nov 2026 (above)
