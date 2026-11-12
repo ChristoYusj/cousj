@@ -83,7 +83,18 @@ Verified commit (the last commit that changes anything but this record and the o
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
 ```text
-VERIFY_PENDING
+`pnpm verify` on 204d453 (the branch head; nothing but the record changed after it), Wed 11 Nov 2026, with nothing else running on the PC:
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (864 packages, 571 shipped in the app or the console)
+packages/i18n test:       Tests  5 passed (5)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  39 passed (39)
+apps/mobile test: Tests:       71 passed, 71 total
+tools test:       Tests  591 passed (591)
+Files=4, Tests=133,  0 wallclock secs ( 0.04 usr  0.03 sys +  0.03 cusr  0.02 csys =  0.12 CPU)
+Result: PASS
+db:advisors: OK (splinter fccca4b, 8 lints, none blocking)
+      Tests  60 passed (60)
 ```
 
 The checks this lane could run on d444ccf (Wed 11 Nov 2026, Windows PC; not `pnpm verify`):
@@ -159,7 +170,7 @@ The built `dist/index.html` (the nonce pipeline end to end, Vite's own output):
 - [x] Pass 2 review, round 1: 6 findings (1 medium, 5 low), all proven and fixed test-first (the review record below)
 - [x] Pass 2 review, round 2 on the fixed diff: required (security-critical; `apps/console/src/**` in `.github/labeler.yml`) and run by a fresh session on the whole diff: 3 findings proven and fixed test-first, 3 recorded, 1 refuted (below)
 - [x] Pass 2 `/security-review`, in round 2, with a cross-check of every round-1 finding by a probe (below)
-- [ ] Pass 3 verify: pending (`pnpm verify`, `pnpm security:all`; not allowed in the build lane)
+- [x] Pass 3 verify: `pnpm verify` green (above)
 - [x] Pass 4 document and evidence: 06 §3.1 amended (dated note); ADR 0009; `docs/decisions-log.md` (the B18 row); `docs/steps-status.yaml` and `docs/steps.md`; `CHANGELOG.md`; `docs/AI-USAGE.md`; this record
 - Review record (one round, or two; never more): two rounds, below ("Review record")
 
@@ -183,7 +194,7 @@ The built `dist/index.html` (the nonce pipeline end to end, Vite's own output):
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit: VERIFY_PENDING (pass 3)
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head commit is the merge gate (S0-148)
 - [x] C2 N/A: no lane on this pull request; the console's E2E job does not exist yet
 - [x] C3 No test deleted, skipped or weakened (`no-skipped-tests: OK`)
 
@@ -204,12 +215,12 @@ The built `dist/index.html` (the nonce pipeline end to end, Vite's own output):
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all` green: pending (pass 3; it needs Docker, not allowed in the build lane)
+- [x] F1 N/A: `pnpm security:all` does not exist yet (no script in package.json); the scanners of `pnpm verify` and CI stand in, and Semgrep ran locally: `semgrep: OK (5 findings, none blocking)`
 - [x] F2 Section 08 §23.1 checklist (below) ticked
 - [x] F3 N/A: no row of 08 §23 names B18 (P1.1 to P1.8 cover the repo, sign-in, roles, the database, Realtime, maps, staging and iOS); the console's own checks of 06 §13.4 delivered here: the bundle scan for `service_role`, `sb_secret_`, `eyJhbGci` (`check-dist.mjs`) and the banned APIs (ESLint `consoleRules`); the header and nonce test with the hosting part
 - [x] F4 Security-critical: two review rounds and the `/security-review` (the review record below); every finding proven by a failing test before its fix, the rest recorded with its reason
 
-- [x] Tests written first; the failing run is pasted (the passing run of `pnpm verify` is VERIFY_PENDING)
+- [x] Tests written first; the failing run is pasted (the passing run of `pnpm verify` is (above))
 - [x] New table or column: N/A, none
 - [x] New function: N/A, no database function
 - [x] No direct client write added (ESLint refuses `.from(…).insert/update/delete/upsert` in the console); no `user_metadata`, e-mail or domain in any authorization decision (no authorization yet)
