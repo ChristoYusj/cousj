@@ -85,6 +85,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   `private.subject_hash`; `admin_grant_role` and `admin_revoke_role` (admin, step-up, reason, audited, last-admin
   guard); `private.bootstrap_admin` and `infra/scripts/bootstrap-admin.sh --tid --oid`; the local allow-lists
   (`tools/keycloak/auth-gucs.ts`). The four edge personas are now refused at sign-in.
+- B10: the persona matrix harness (08 §7, 02 §12): the persona fixtures `supabase/tests/fixtures/personas.sql`
+  and the `tests` helpers (installed only inside a test transaction); `pnpm rls:gen` (`security/rls-gen.ts`), which
+  writes `supabase/tests/rls/` and `supabase/tests/rpc/` from the two matrices, with `--check`; the coverage check
+  `security/matrix-coverage.ts`, `tools/checks/rpc-coverage.ts`, `security/config-check.ts` (schema `tests` never
+  reaches a deployed database) and the canary (`tools/security/canary.ts`, its CI job). The matrices gain the B03
+  tables and the two unlisted `profiles` columns.
 - B18 (part 1, S0-166): the console scaffold `apps/console` (06 §3): React 19, Vite 8 and React Router's
   data router, Tailwind CSS v4 on the `@cousj/design-tokens` variables and self-hosted Inter, the shell
   (product name, environment badge, sidebar, content), the zod-checked `VITE_*` values, the style-nonce
