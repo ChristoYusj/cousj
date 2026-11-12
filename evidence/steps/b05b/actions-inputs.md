@@ -261,7 +261,24 @@ MUTANT 8 (AppTextField's effect runs at mount only):  × is announced politely o
 MUTANT 9 (the reviewer's AppIconButton at 20 × 20):   3 failed, 20 passed, 23 total (round 1's block above)
 ```
 
-1. **Plausible, recorded, not fixed.** The helper's other direction: it takes the largest box among the control and everything it holds, so a control with a fixed size holding a larger child reads the child's size. **Proof:** a probe, `<Pressable style={{ width: 20, height: 20 }}><View style={{ width: 48, height: 48 }} /></Pressable>`, gave `{"height":48,"width":48}`. Not fixed: whether the overflowing part takes the touch depends on the platform and the architecture (a touch there bubbles to the pressable where the OS hit-tests outside its bounds), which no lane here can show, and no component of this part has a child larger than a fixed-size control. For the student: fix it in the helper now (a fixed `height` or `width` caps what the children add) or leave it to review.
+1. **Plausible, now fixed (below).** The helper's other direction: it takes the largest box among the control and everything it holds, so a control with a fixed size holding a larger child reads the child's size. **Proof:** a probe, `<Pressable style={{ width: 20, height: 20 }}><View style={{ width: 48, height: 48 }} /></Pressable>`, gave `{"height":48,"width":48}`. Not fixed: whether the overflowing part takes the touch depends on the platform and the architecture (a touch there bubbles to the pressable where the OS hit-tests outside its bounds), which no lane here can show, and no component of this part has a child larger than a fixed-size control. For the student: fix it in the helper now (a fixed `height` or `width` caps what the children add) or leave it to review.
+   **Item 1 now fixed (Thu 12 Nov 2026, student's call).** A control whose own style gives a numeric `height` (or `width`) is measured by that size on that axis (its `minHeight` still counts); a child cannot make it larger, and a minimum alone still lets a child grow it. Test first, commit `cf81130`; red output of `pnpm exec jest src/test`:
+
+```text
+  (20 x 20 Pressable holding a 48 x 48 View)   Expected  - 2 / Received  + 2:  -"height": 20, -"width": 20, +"height": 48, +"width": 48
+  (height: 20 only, child 64 x 48)             Expected  - 1 / Received  + 1:  -"height": 20, +"height": 48, "width": 64
+  Test Suites: 1 failed, 1 passed, 2 total      Tests: 2 failed, 9 passed, 11 total
+```
+
+Fix commit `d20c3eb`; green, `pnpm exec jest src/test src/ui`: `Test Suites: 15 passed, 15 total`, `Tests: 161 passed, 161 total`. Mutant 10 (`AppIconButton`'s `size` 20 instead of `theme.size.touchMin`, run and put back with `git checkout --`), killed by the fixed helper:
+
+```text
+FAIL src/ui/AppIconButton.test.tsx   ● AppIconButton (07 §5.1) › is a button named by its label, 48 × 48 dp
+FAIL src/ui/RouteCard.test.tsx       ● RouteCard (07 §5.2) › has rows of at least 64 dp and a 48 dp swap button
+FAIL src/ui/SeatStepper.test.tsx     ● SeatStepper (07 §5.2) › steps with − and +, 48 dp each, − disabled at 1 and + at 4
+Test Suites: 3 failed, 12 passed, 15 total      Tests: 3 failed, 158 passed, 161 total
+```
+
 2. **Confirmed, recorded, not fixed.** Round 1's fix fails safe: the climb also stops at a node with only a minimum size or only one axis (a control with `minHeight: 48` and no width, stretched across a wide parent, reads 0 dp wide). Every control of this part gives both axes, and such a false failure shows in the test that uses it. The iOS announcement also speaks an error that is already present when the field first draws, as TalkBack does for a live region that appears; left as it is, because 05's row asks the error to be announced and draws no line between the two cases.
 3. **Refuted.** `AppIconButton` falls back to an empty glyph (`icons[icon].mdi ?? ''`) for an icon with no MDI glyph; the only three such names are the console's role badges (`badge.*`, Lucide only), and no role is shown anywhere in the app.
 
