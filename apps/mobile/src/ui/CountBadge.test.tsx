@@ -2,8 +2,7 @@
 // (error with onError numbers, 16 dp on Android and 18 pt on iOS) or the navy tint of a card.
 import { tokens } from '@cousj/design-tokens';
 import { isHiddenFromAccessibility, screen } from '@testing-library/react-native';
-import * as ReactNative from 'react-native';
-import { Platform, StyleSheet, type StyleProp, type TextStyle } from 'react-native';
+import { Dimensions, Platform, StyleSheet, type StyleProp, type TextStyle } from 'react-native';
 import { renderWithI18n } from '../test/render';
 import { CountBadge } from './CountBadge';
 
@@ -158,9 +157,12 @@ describe('CountBadge (07 §5.7)', () => {
   });
 
   describe('at 200 % text (07 §3.3: scaling on; §5.7: min-height that grows with the text)', () => {
+    // Pass 2 round 2: a spy on `import * as ReactNative`'s useWindowDimensions never reached the
+    // components (that namespace is a copy of the module), and Jest's own window has fontScale 2, so the
+    // block passed at any scale. useWindowDimensions reads Dimensions.get('window'), the one shared object.
     const atScale = (fontScale: number) => {
       const window = { width: 320, height: 640, scale: 2, fontScale };
-      jest.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue(window);
+      jest.spyOn(Dimensions, 'get').mockReturnValue(window);
     };
     const flat = (text: string) =>
       StyleSheet.flatten(screen.getByText(text).props.style as StyleProp<TextStyle>);
