@@ -44,6 +44,43 @@ const PINNED: [path: string, name: string, body: string][] = [
     'pnpm --filter @cousj/tools exec vitest run --config vitest.idp.config.ts',
   ],
   ['apps/mobile/package.json', 'test', 'jest --ci --coverage'],
+  // B01b review round 2: every other script that a workflow runs, directly or through another script.
+  ['package.json', 'lint', 'eslint . --max-warnings 0'],
+  ['package.json', 'format:check', 'prettier --check .'],
+  [
+    'package.json',
+    'typecheck',
+    'tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit',
+  ],
+  ['package.json', 'docs:check', 'node tools/docs/check.ts'],
+  ['package.json', 'docs:pdf', 'node tools/docs/pdf.ts'],
+  ['package.json', 'env:check', 'node tools/checks/env-check.ts'],
+  ['package.json', 'i18n:check', 'node tools/checks/i18n.ts'],
+  ['package.json', 'tokens:check', 'node packages/design-tokens/scripts/build.ts --check'],
+  ['package.json', 'test', 'pnpm -r --if-present test'],
+  [
+    'package.json',
+    'mobile:bundle',
+    'node tools/expo.ts staging export --platform android --output-dir ../../node_modules/.cache/mobile-export',
+  ],
+  ['package.json', 'console:build', 'pnpm --filter @cousj/console build'],
+  ['package.json', 'db:reset', 'supabase db reset'],
+  ['package.json', 'db:test', 'supabase test db'],
+  [
+    'package.json',
+    'db:lint',
+    'supabase db lint --schema public,private,svc --level warning --fail-on error',
+  ],
+  ['package.json', 'db:advisors', 'node tools/checks/advisors.ts'],
+  ['apps/console/package.json', 'test', 'vitest run --coverage'],
+  [
+    'apps/console/package.json',
+    'build',
+    'vite build && node scripts/inject-nonce.mjs && node scripts/check-dist.mjs',
+  ],
+  ['packages/design-tokens/package.json', 'test', 'vitest run'],
+  ['packages/i18n/package.json', 'test', 'vitest run'],
+  ['tools/package.json', 'test', 'vitest run --coverage'],
 ];
 
 /** The package scripts that a shell line runs through pnpm; pnpm's own commands are left out. */
