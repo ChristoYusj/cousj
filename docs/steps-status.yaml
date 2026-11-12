@@ -102,7 +102,7 @@ steps:
     pr: 71
   B05b:
     status: in-progress
-    notes: 'UD-READY signed Wed 11 Nov 2026; five PRs (#73): 1 the theme, text roles, icons and lint rails'
+    notes: 'UD-READY signed Wed 11 Nov 2026; five PRs (#73): 1 the theme, text roles, icons and lint rails; 3 the action and input primitives'
   B07:
     status: done
     pr: 53

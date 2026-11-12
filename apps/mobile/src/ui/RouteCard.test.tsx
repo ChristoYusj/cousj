@@ -1,0 +1,166 @@
+// RouteCard (07 §5.2, S0-68 "F2 A route card"; 05 §4.6): where from and where to as one card, two pressable
+// rows with captions joined by a dotted line, and a 48 dp swap button that flips the direction and says the
+// new order. Queried by role and name; the rows' 64 dp and the swap's 48 dp checked on the styles.
+import { tokens } from '@cousj/design-tokens';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { useState } from 'react';
+import { AccessibilityInfo } from 'react-native';
+import { renderWithI18n, visibleTexts } from '../test/render';
+import { expectTouchTarget, touchTarget } from '../test/touch-target';
+import { RouteCard, type TripDirection } from './RouteCard';
+
+const CAMPUS = 'CST Mar Roukoz';
+const PLACE = 'Gemmayzeh, near the stairs';
+const { sys } = tokens.color;
+
+const handlers = { onPressPlace: jest.fn(), onPressCampus: jest.fn() };
+
+function Card({
+  initial = 'to_campus',
+  place = PLACE,
+}: {
+  initial?: TripDirection;
+  place?: string;
+}) {
+  const [direction, setDirection] = useState<TripDirection>(initial);
+  return (
+    <RouteCard
+      direction={direction}
+      campus={CAMPUS}
+      place={place}
+      onChangeDirection={setDirection}
+      {...handlers}
+    />
+  );
+}
+
+/** The words on the card, without the icon font's glyphs (private-use characters). */
+const words = () => visibleTexts().filter((text) => !/^\p{Co}+$/u.test(text));
+const names = () =>
+  screen.getAllByRole('button').map((button) => button.props.accessibilityLabel as string);
+
+describe('RouteCard (07 §5.2)', () => {
+  let announce: jest.SpyInstance;
+  beforeEach(() => {
+    // React Native's Jest preset already mocks it: clear the calls of the test before.
+    announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+    announce.mockClear();
+    handlers.onPressPlace.mockClear();
+    handlers.onPressCampus.mockClear();
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('to the campus: the pickup point, then the campus, then the swap button', async () => {
+    await renderWithI18n(<Card />);
+    expect(names()).toEqual([
+      `From ${PLACE}. Change the pickup point`,
+      `To ${CAMPUS}. Change the campus`,
+      `Swap the direction: from ${CAMPUS}`,
+    ]);
+    expect(words()).toEqual(['From · pickup point', PLACE, 'To · campus', CAMPUS]);
+  });
+
+  it('from the campus: the campus, then the drop-off point', async () => {
+    await renderWithI18n(<Card initial="from_campus" />);
+    expect(names()).toEqual([
+      `From ${CAMPUS}. Change the campus`,
+      `To ${PLACE}. Change the drop-off point`,
+      `Swap the direction: to ${CAMPUS}`,
+    ]);
+    expect(words()).toEqual(['From · campus', CAMPUS, 'To · drop-off point', PLACE]);
+  });
+
+  it('swaps the direction, the rows trading places, and says the new order once', async () => {
+    await renderWithI18n(<Card />);
+    await fireEvent.press(
+      screen.getByRole('button', { name: `Swap the direction: from ${CAMPUS}` }),
+    );
+    expect(words()).toEqual(['From · campus', CAMPUS, 'To · drop-off point', PLACE]);
+    expect(announce.mock.calls).toEqual([[`Now from ${CAMPUS} to ${PLACE}`, { queue: true }]]);
+    await fireEvent.press(screen.getByRole('button', { name: `Swap the direction: to ${CAMPUS}` }));
+    expect(words()).toEqual(['From · pickup point', PLACE, 'To · campus', CAMPUS]);
+    expect(announce.mock.calls[1]).toEqual([`Now from ${PLACE} to ${CAMPUS}`, { queue: true }]);
+    expect(announce).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens the point and the campus from their rows', async () => {
+    await renderWithI18n(<Card />);
+    await fireEvent.press(
+      screen.getByRole('button', { name: `From ${PLACE}. Change the pickup point` }),
+    );
+    expect(handlers.onPressPlace).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: `To ${CAMPUS}. Change the campus` }));
+    expect(handlers.onPressCampus).toHaveBeenCalledTimes(1);
+  });
+
+  it('has rows of at least 64 dp and a 48 dp swap button', async () => {
+    await renderWithI18n(<Card />);
+    const [point, campus, swap] = screen.getAllByRole('button');
+    for (const row of [point, campus]) {
+      expect(row).toBeDefined();
+      if (row === undefined) continue;
+      expectTouchTarget(row);
+      expect(touchTarget(row).height).toBeGreaterThanOrEqual(tokens.space['10']);
+    }
+    expect(swap).toBeDefined();
+    if (swap !== undefined) expectTouchTarget(swap);
+  });
+
+  it('is white with a 1 dp outline at radius 16; the swap button white with an outlineVariant edge', async () => {
+    await renderWithI18n(<Card />);
+    expect(screen.getByTestId('route-card')).toHaveStyle({
+      backgroundColor: sys.surface,
+      borderWidth: 1,
+      borderColor: sys.outline,
+      borderRadius: tokens.radius.md,
+    });
+    expect(screen.getByTestId('route-card-swap-container')).toHaveStyle({
+      backgroundColor: sys.surface,
+      borderWidth: 1,
+      borderColor: sys.outlineVariant,
+    });
+  });
+
+  it('joins the two marks with a 2 dp dotted outline line', async () => {
+    await renderWithI18n(<Card />);
+    const dots = screen.getAllByTestId('route-card-dots', { includeHiddenElements: true });
+    expect(dots).toHaveLength(2);
+    for (const line of dots) {
+      expect(line).toHaveStyle({
+        borderStyle: 'dotted',
+        borderStartWidth: 2,
+        borderColor: sys.outline,
+      });
+    }
+  });
+
+  it('draws captions in the caption role and the values in body, two lines at most', async () => {
+    await renderWithI18n(<Card />);
+    expect(screen.getByText('To · campus')).toHaveStyle({
+      fontSize: tokens.font.role.caption.ios.fontSize,
+      color: sys.onSurfaceVariant,
+    });
+    expect(screen.getByText(PLACE)).toHaveStyle({ fontSize: tokens.font.role.body.ios.fontSize });
+    expect(screen.getByText(PLACE)).toHaveProp('numberOfLines', 2);
+  });
+
+  it('keeps a long place whole in its row name though the value shows two lines', async () => {
+    const long =
+      'Mar Mikhael, the blue gate after the bakery, second street on the left past the stairs';
+    await renderWithI18n(<Card place={long} />);
+    expect(
+      screen.getByRole('button', { name: `From ${long}. Change the pickup point` }),
+    ).toBeOnTheScreen();
+  });
+
+  it('hides the marks from the screen reader', async () => {
+    await renderWithI18n(<Card />);
+    expect(screen.queryByRole('image')).toBeNull();
+  });
+
+  it('draws its captions and names in the pseudo-locale', async () => {
+    await renderWithI18n(<Card />, { pseudo: true });
+    expect(words()[0]).toMatch(/^\[Ƒŕóɱ · þíçķúþ þóíñţ~+\]$/);
+    expect(names()[2]).toMatch(/^\[Šŵáþ ţĥé ðíŕéçţíóñ: ƒŕóɱ CST Mar Roukoz~+\]$/);
+  });
+});

@@ -79,6 +79,10 @@ export const icons = {
   zoomIn: { mdi: 'plus', lucide: 'plus', mirrorInRtl: false },
   zoomOut: { mdi: 'minus', lucide: 'minus', mirrorInRtl: false },
   fitRoute: { mdi: 'fit-to-screen-outline', lucide: 'scan', mirrorInRtl: false },
+  // B05b part 3 (app only): the route card's swap button (07 §5.2, S0-68) and the seat stepper's − and +.
+  'route.swap': { mdi: 'swap-vertical', lucide: null, mirrorInRtl: false },
+  'stepper.decrease': { mdi: 'minus', lucide: null, mirrorInRtl: false },
+  'stepper.increase': { mdi: 'plus', lucide: null, mirrorInRtl: false },
   'sheet.more': { mdi: 'chevron-up', lucide: null, mirrorInRtl: false },
   'sheet.less': { mdi: 'chevron-down', lucide: null, mirrorInRtl: false },
   pickup: { mdi: 'map-marker', lucide: 'map-pin', mirrorInRtl: false },

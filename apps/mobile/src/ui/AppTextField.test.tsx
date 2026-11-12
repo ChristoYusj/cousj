@@ -1,0 +1,151 @@
+// AppTextField (07 §5.2, S0-68 "E1 Outlined"; 05 §4.6): Paper's outlined TextInput, a 1 dp outline at
+// radius 16, 2 dp primary while focused, the label always visible, the helper under it, an error that
+// replaces the helper and is linked to the field, and a counter under the end edge. Found by its label.
+import { tokens } from '@cousj/design-tokens';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { useState } from 'react';
+import { AccessibilityInfo, Platform } from 'react-native';
+import { renderWithI18n, visibleTexts } from '../test/render';
+import { expectTouchTarget } from '../test/touch-target';
+import { AppTextField, type AppTextFieldProps } from './AppTextField';
+
+const LABEL = 'Car model';
+const HELPER = 'As written on the registration';
+const ERROR = 'Write the model in 40 characters or fewer';
+const { sys } = tokens.color;
+
+function Field(props: Partial<AppTextFieldProps>) {
+  const [value, setValue] = useState(props.value ?? '');
+  return <AppTextField label={LABEL} {...props} value={value} onChangeText={setValue} />;
+}
+
+const input = () => screen.getByLabelText(LABEL);
+const outline = () => screen.getByTestId('text-input-outline', { includeHiddenElements: true });
+
+describe('AppTextField (07 §5.2)', () => {
+  it('is found by its label, shown even while empty', async () => {
+    await renderWithI18n(<Field />);
+    expect(input()).toBeOnTheScreen();
+    expect(visibleTexts()).toContain(LABEL);
+  });
+
+  it('is outlined: 1 dp of outline at radius 16, then 2 dp of primary while focused', async () => {
+    await renderWithI18n(<Field />);
+    expect(outline()).toHaveStyle({
+      borderWidth: 1,
+      borderColor: sys.outline,
+      borderRadius: tokens.radius.md,
+    });
+    await fireEvent(input(), 'focus');
+    expect(outline()).toHaveStyle({ borderWidth: 2, borderColor: sys.primary });
+    await fireEvent(input(), 'blur');
+    expect(outline()).toHaveStyle({ borderWidth: 1, borderColor: sys.outline });
+  });
+
+  it('is at least 48 dp high', async () => {
+    await renderWithI18n(<Field />);
+    expectTouchTarget(input());
+  });
+
+  it('reads the helper as the hint and shows it under the field', async () => {
+    await renderWithI18n(<Field helper={HELPER} />);
+    expect(screen.getByHintText(HELPER)).toBe(input());
+    expect(screen.getByText(HELPER)).toBeOnTheScreen();
+  });
+
+  it('shows an error in place of the helper, with the error icon, linked as the hint', async () => {
+    await renderWithI18n(<Field helper={HELPER} error={ERROR} />);
+    expect(screen.queryByText(HELPER)).toBeNull();
+    expect(screen.getByText(ERROR)).toHaveStyle({ color: sys.error });
+    expect(screen.getByText(ERROR)).toHaveProp('accessibilityLiveRegion', 'polite');
+    expect(input()).toHaveProp('accessibilityHint', ERROR);
+    expect(
+      screen.getByTestId('app-text-field-error-icon', { includeHiddenElements: true }),
+    ).toBeTruthy();
+    expect(outline()).toHaveStyle({ borderWidth: 2, borderColor: sys.error });
+  });
+
+  describe('an error that appears (05 §4.1.3: a live region on Android, an announcement on iOS)', () => {
+    /** A field whose error appears once the text is longer than 3 characters. */
+    function Checked() {
+      const [value, setValue] = useState('');
+      return (
+        <AppTextField
+          label={LABEL}
+          value={value}
+          onChangeText={setValue}
+          error={value.length > 3 ? ERROR : undefined}
+        />
+      );
+    }
+    let announce: jest.SpyInstance;
+    beforeEach(() => {
+      // React Native's Jest preset already mocks it: clear the calls of the test before.
+      announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+      announce.mockClear();
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('is announced politely on iOS when it appears, once', async () => {
+      jest.replaceProperty(Platform, 'OS', 'ios');
+      await renderWithI18n(<Checked />);
+      await fireEvent.changeText(input(), 'Kia');
+      expect(announce.mock.calls).toEqual([]);
+      await fireEvent.changeText(input(), 'Picanto');
+      await fireEvent.changeText(input(), 'Picanto 2019');
+      expect(screen.getByText(ERROR)).toBeOnTheScreen();
+      expect(announce.mock.calls).toEqual([[ERROR, { queue: true }]]);
+    });
+
+    it('is left to the live region on Android, not announced twice', async () => {
+      jest.replaceProperty(Platform, 'OS', 'android');
+      await renderWithI18n(<Checked />);
+      await fireEvent.changeText(input(), 'Picanto');
+      expect(screen.getByText(ERROR)).toHaveProp('accessibilityLiveRegion', 'polite');
+      expect(announce.mock.calls).toEqual([]);
+    });
+  });
+
+  it('counts the characters under the end edge when it has a limit', async () => {
+    await renderWithI18n(<Field maxLength={40} value="Kia Picanto" />);
+    const counter = screen.getByText('11 / 40');
+    expect(counter).toHaveStyle({ marginStart: 'auto' });
+    expect(counter).toHaveProp('accessibilityLabel', '11 of 40 characters');
+    await fireEvent.changeText(input(), 'Kia Picanto 2019');
+    expect(screen.getByText('16 / 40')).toBeOnTheScreen();
+  });
+
+  it('refuses the characters past its limit', async () => {
+    await renderWithI18n(<Field maxLength={5} />);
+    await fireEvent.changeText(input(), 'Picanto');
+    expect(input()).toHaveDisplayValue('Pican');
+    expect(input()).toHaveProp('maxLength', 5);
+  });
+
+  it('shows no counter without a limit', async () => {
+    await renderWithI18n(<Field value="Kia" />);
+    expect(visibleTexts().filter((text) => text.includes(' / '))).toEqual([]);
+  });
+
+  it('is multiline when asked', async () => {
+    await renderWithI18n(<Field multiline />);
+    expect(input()).toHaveProp('multiline', true);
+  });
+
+  it('lets the OS text size grow its text without a cap (07 §3.3; 05 §4.6 asks at least 2)', async () => {
+    await renderWithI18n(<Field helper={HELPER} />);
+    expect(input()).toHaveProp('maxFontSizeMultiplier', 0);
+    expect(screen.getByText(HELPER)).toHaveProp('maxFontSizeMultiplier', 0);
+  });
+
+  it('wraps a long helper rather than cutting it', async () => {
+    const long = `${HELPER}, with the year if you know it, so the passengers find the car at the pickup`;
+    await renderWithI18n(<Field helper={long} />);
+    expect(screen.getByText(long).props.numberOfLines).toBeUndefined();
+  });
+
+  it('draws its counter in the pseudo-locale', async () => {
+    await renderWithI18n(<Field maxLength={40} value="Kia" />, { pseudo: true });
+    expect(visibleTexts().some((text) => text.startsWith('[3 / 40'))).toBe(true);
+  });
+});
