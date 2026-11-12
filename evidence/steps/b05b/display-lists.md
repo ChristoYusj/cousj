@@ -109,7 +109,7 @@ One run of `src/ui src/test` printed React's "An update to Animated(View) inside
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (red above; 59 tests of the eight suites green on `873282b`, 215 in `src/ui` and `src/test`)
-- [ ] Pass 2 review, round 1: the independent Claude reviewer's round is done and its findings fixed or recorded (below); `/code-review high` is recorded by its own lane
+- [x] Pass 2 review, round 1: the independent Claude reviewer's round is done and its findings fixed or recorded (below); `/code-review high` done Thu 12 Nov 2026: five findings confirmed and fixed test-first, nine refuted ("Pass 2, /code-review high, Thu 12 Nov 2026", below)
 - [x] Pass 2 review, round 2: required, because round 1 led to a fix in code that is not a test, a comment or a doc (`c79da19`, S0-163); done, no finding (below) (not security-critical: the diff touches no `security-critical` path of `.github/labeler.yml`: `apps/mobile/src/ui/**`, `packages/i18n/en.json`, docs; the card's header and 09 §3.4's list do not name it)
 - [x] Pass 2 `/security-review` with the independent cross-check: N/A, not security-critical (the same reasons)
 - [ ] Pass 3 verify: `pnpm verify` not run in this lane (VERIFY_PENDING); the rebase on `main` comes first
@@ -310,6 +310,67 @@ $ pnpm tokens:check         tokens: OK (dist/ is what tokens.json builds)
 ```
 
 `pnpm verify` is not run in this lane (VERIFY_PENDING above stays). These changes touch code that is not a test, a comment or a doc after review round 2, the last round S0-163 allows; whether they need a review pass of their own is for the lane that opens the PR.
+
+## Pass 2, /code-review high, Thu 12 Nov 2026
+
+`/code-review high` ran on the step's diff; each candidate went to an adversarial verifier. Five findings were confirmed, nine refuted. Fixed test-first: the red commit `4980877d7bc5838cc4024af93c1c7641eb57764d` (`test(mobile): pass 2 findings, badge growth, row dimming, tabular time`), then the fix `252c772df6ad907cd3a0e0ab46f042956519e06a` (`fix(mobile): badges grow with text, row dims at 38 %, tabular time`).
+
+### Confirmed findings
+
+1. **MEDIUM, `CountBadge.tsx`: neither variant grows with the text.** Paper's `Badge` (`node_modules/react-native-paper/src/components/Badge.tsx`) sets `height: size`, `lineHeight: size / fontScale`, `numberOfLines={1}` and `overflow: 'hidden'`, against 07 §5.7 ("min-height 24 dp (`size.badgeHeight`) that grows with the text") and 07 §3.3 (scaling stays on; `maxFontSizeMultiplier = 1.5` only for "Android tab labels, chips inside the map and the stop-number glyph", so 07 names no cap for badges). `textStyle()` also drops the `chip` role's iOS `dynamicTypeRamp`, and `CountBadge` never set it. **Proof:** a probe with `useWindowDimensions` mocked to `fontScale: 2` printed Paper's flattened style for the red badge: `{"height":18,"lineHeight":9,"fontSize":12,"overflow":"hidden","numberOfLines":1}`: a 12 pt number scaled to 24 inside a fixed 18 pt box with its overflow hidden, so it is clipped. **Red:** five new tests in `CountBadge.test.tsx` ("at 200 % text"): `expect(style.height).toBeUndefined()` received 18 (red, iOS), 16 (red, Android), 24 and 24 (card); the iOS ramp test received `undefined` for `caption1`. **Fix:** `CountBadge` keeps Paper's `Badge` and overrides `height` (unset), `minHeight: size`, the chip role's own line height centred by `paddingVertical: (size − lineHeight) / 2` (1 on iOS and 0 on Android for the red badge, 4 for the card), `borderRadius: radius.full` so the pill stays a pill when it grows, `numberOfLines={0}`, and `dynamicTypeRamp` from `font.role.chip.ios` on iOS. **Existing tests changed, flagged for the student (CLAUDE.md "a test would have to change after it was written"):** five assertions of this step's own `CountBadge.test.tsx` asserted the fixed height the finding removes; `height` became `minHeight` with the same token (`size.countBadge.ios` 18, `.android` 16, both through the token test, and `size.badgeHeight` 24), and the round-1 test "keeps Paper's line height, which centres the number, not the chip role's" became "centres the number: the chip role's line height, padded to the badge's size" (it asserts the role's line height and the padding), with a comment naming the change. No assertion was dropped. `src/ui/OVERRIDES.md`'s `CountBadge` row says the same.
+2. **MEDIUM, `ListRow.test.tsx`: "may lead with a hidden tile" passed with `leading` dropped.** **Proof (planted, local run, reverted):** with `ListRow.tsx`'s leading node replaced by `{null}`, the old test passed: `√ ends with a hidden chevron and may lead with a hidden tile`, `Tests: 4 skipped, 1 passed`. **Strengthened (test only):** the `IconTile` gets `testID="row-tile"`; the test asserts it is drawn (`getByTestId('row-tile', { includeHiddenElements: true })` and its glyph with hidden elements) and keeps the negative check that the screen reader skips it. With the same planted change the new test fails: `× ends with a hidden chevron and may lead with a hidden tile`, `Unable to find an element with testID: row-tile`. Green on the real component.
+3. **LOW, `ListRow` disabled state.** Only the title and the supporting line turned `onSurfaceDisabled`; the leading node and the chevron stayed at full ink, unlike `Card` (07 §3.8 "Disabled content 38 %"). **Red:** "disabled: its whole content, the tile and the chevron too, at 38 %" and "enabled: its content at full opacity": `Unable to find an element with testID: list-row-content`. **Fix:** the row's content `View` (`list-row-content`) holds the tile, the texts and the chevron and takes `opacity: DISABLED` (0.38) when disabled, as `Card.tsx` does; the texts keep their normal inks (`onSurfaceDisabled` under the opacity would dim them twice).
+4. **LOW, `TripRow.tsx`: the time line had no tabular figures** (07 §3.3: "Numbers that align (times, ETAs, amounts, seat counts, counters) use `fontVariant: ['tabular-nums']`"). **Red:** "the time line uses tabular figures": `fontVariant: ["tabular-nums"]` expected, not received. **Fix:** the time `AppText` adds `fontVariant: ['tabular-nums']` to its style (`fontVariant` is not one of the typography keys the role owns).
+5. **LOW, reuse: `RIPPLE = 0.12` and the hidden-node props are copied across `Card`, `ListRow`, `AppButton`, `RouteCard`, `ToggleChip`, `IconTile`.** No shared constant existed in `src/ui` or `src/theme` (`colour.ts` holds only `withAlpha`). **Fix:** a new `src/ui/state.ts` holds `RIPPLE`, `DISABLED` and `hiddenFromAccessibility`, used by `Card` and `ListRow` only (the files of this step's diff); a refactor, so no red test: the suites of both stay green. **Follow-up (not done here, outside the step's diff):** `AppButton.tsx` (`RIPPLE`), `RouteCard.tsx`, `ToggleChip.tsx` and `IconTile.tsx` (their own ripple values or `hidden` objects) still keep their copies; move them to `state.ts` in a later step.
+
+### Refuted candidates (one line each)
+
+1. `TripRow.tsx` l.90, the Verified check cut by the two-line ellipsis of a long name: 07 §3.3 asks for the truncation and "the check stays with the last word" is a wrap rule the NBSP meets; the full name and "Verified" stay in the accessible name; no layout proof in Jest.
+2. `VerifiedBadge.tsx` l.26, nested Text spans ignore accessibility props: the only nested use (`TripRow`) is `decorative` and the row's name says "Verified"; the failure needs a hypothetical future caller.
+3. `CountBadge.tsx` l.42, a caller's label can replace the card's words, and NaN: negatives already show nothing; NaN and the label override are out-of-contract input or hypothetical misuse, with no caller in the diff.
+4. `CountBadge.tsx` l.45, the card badge inherits Paper's `alignSelf: 'flex-end'` and takes no style: neither 07 §5.5 nor §5.7 places the badge, and no caller exists yet (the driverTrip card is B36); a wrapper `View` places it.
+5. `StatusChip.tsx` l.34, no "Late" suffix: the suffix belongs to the `cancelled_by_passenger` row of the status table, deferred with that table to a named later step (recorded here); no caller needs it.
+6. `TripRow.tsx` l.91, the same ellipsis-cuts-the-check claim as 1: refuted for the same reasons (the design's truncation rule; the accessible name keeps the mark).
+7. `CountBadge.tsx` l.45, the card badge cannot grow: this verifier read 07 §5.7's min-height sentence as the custom badges' rule and the `CountBadge` row as the specific one; confirmed finding 1 (07 §3.3's scaling rule and the fontScale-2 probe) was fixed anyway, so the card badge now grows too.
+8. `Card.test.tsx` l.86, "cannot be pressable without a name" proves the opposite at runtime: it is a type-level test enforced by `tsc` in `typecheck` (an unused `@ts-expect-error` is TS2578); the runtime assertion only gives it a body.
+9. `CountBadge.tsx` l.33, NaN or non-integer counts render: no caller passes a count yet, and server data reaches the app only through `@cousj/api-client` parsed by `@cousj/schemas`; defensive hardening, not a defect.
+
+### Red, on `4980877` (failures only)
+
+```text
+$ npx jest --ci src/ui/CountBadge.test.tsx src/ui/ListRow.test.tsx src/ui/TripRow.test.tsx   (apps/mobile)
+FAIL src/ui/ListRow.test.tsx
+    Unable to find an element with testID: list-row-content      (disabled at 38 %)
+    Unable to find an element with testID: list-row-content      (enabled at full opacity)
+FAIL src/ui/TripRow.test.tsx
+    - fontVariant: [ "tabular-nums" ]                            (the time line)
+FAIL src/ui/CountBadge.test.tsx
+    expect(received).toBeUndefined()  Received: 18               (red, iOS, fontScale 2)
+    expect(received).toBeUndefined()  Received: 16               (red, Android)
+    expect(received).toBeUndefined()  Received: 24               (card, iOS)
+    expect(received).toBeUndefined()  Received: 24               (card, Android)
+    Expected: "caption1"  Received: undefined                    (the iOS ramp)
+Test Suites: 3 failed, 3 total
+Tests:       8 failed, 32 passed, 40 total
+```
+
+### Green, on `252c772`
+
+```text
+$ npx jest --ci src/ui src/theme   (apps/mobile)
+Test Suites: 22 passed, 22 total
+Tests:       241 passed, 241 total        (233 before pass 2, plus the 8 new tests)
+$ pnpm tokens:test
+ Test Files  2 passed (2)
+      Tests  465 passed (465)
+$ pnpm lint                 $ eslint . --max-warnings 0   (no output)
+$ pnpm typecheck            $ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit   (no output)
+$ pnpm format:check         All matched files use Prettier code style!
+$ pnpm docs:check           docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+$ pnpm i18n:check           i18n: OK (35 keys, 50 source files)
+```
+
+`pnpm verify` is not run in this lane (VERIFY_PENDING stays). Finding 1 changed code that is not a test, a comment or a doc; whether `/code-review high` needs a second round on the fixed diff is for the lane that opens the PR (S0-163 allows at most two).
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
