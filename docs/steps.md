@@ -35,7 +35,10 @@ when their trigger fires.
 | B08b | Sign-in screens | 1 | planned | | | depends on B05b (S0-165) |
 | B09 | Auth hooks, identity links and roles | 1 | done | | | hook rule B8 and T-HOOK-BUC-08 wait for private.banned_subjects (B40); Maestro auth-02 waits for B08b |
 | B10 | Persona matrix harness | 1 | in-progress | | | built and proven locally (canary, coverage, config-check); review rounds, pnpm verify and the PR to come |
-| B11 | Identity, consent, places and settings schema | 1 | planned | | | |
+| B11 | Identity, consent, places and settings schema | 1 | planned | | | split into B11a and B11b and B11c (09 §1.3) |
+| B11a | Member, block and place tables | 1 | in-progress | | | built and proven locally (pgTAP, rls:gen --check, coverage, canary); the places and legal_documents reference rows, and the open questions of the record, wait for the student; review rounds, pnpm verify and the PR to come (split of issue #87) |
+| B11b | Private tables, helpers and settings rows | 1 | planned | | | |
+| B11c | Inventory check, ERD, types and boot runner | 1 | planned | | | |
 | B12 | Realtime plumbing | 1 | planned | | | |
 | B13 | Push plumbing and the in-app inbox | 1 | planned | | | |
 | B14 | Map foundation | 1 | planned | | | |

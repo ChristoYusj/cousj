@@ -46,6 +46,13 @@ split:
       title: 'Sign-in plumbing'
     - id: B08b
       title: 'Sign-in screens'
+  B11:
+    - id: B11a
+      title: 'Member, block and place tables'
+    - id: B11b
+      title: 'Private tables, helpers and settings rows'
+    - id: B11c
+      title: 'Inventory check, ERD, types and boot runner'
 
 steps:
   B00:
@@ -119,6 +126,9 @@ steps:
   B10:
     status: in-progress
     notes: 'built and proven locally (canary, coverage, config-check); review rounds, pnpm verify and the PR to come'
+  B11a:
+    status: in-progress
+    notes: 'built and proven locally (pgTAP, rls:gen --check, coverage, canary); the places and legal_documents reference rows, and the open questions of the record, wait for the student; review rounds, pnpm verify and the PR to come (split of issue #87)'
   B18:
     status: in-progress
     notes: 'started out of order in its own lane (S0-166, Wed 11 Nov 2026); part 1 is the console scaffold, the hosting half waits for B16'

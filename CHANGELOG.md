@@ -97,6 +97,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   gets EXECUTE by default on new `public` and `private` functions; the matrix validators refuse an `empty` list
   that covers every allowed persona and an RPC `call` that is not one call of its own function; the overload scan
   compares argument lists as Postgres identities (no OUT arguments, canonical type names).
+- B11a (part a of B11, issue #87): the tables `attestations`, `consents` (append-only), `legal_documents`,
+  `blocks` (with `private.block_set`, `private.is_blocked_between` and `private.rls_block_set`), `campuses` and
+  `places` (02 §6.1, §6.2, §6.7.1), with `faculties.campus_id` and `profiles.home_campus_id` (not granted); the 9
+  campus reference rows in `supabase/seed.sql` from `campuses.json` (all active, OSM outlines for CSM, CST, CSH,
+  CIS and CLS); their matrix rows and generated pgTAP, persona fixture rows, `data-inventory.yaml` rows, and
+  T-GRANT-1, T-GRANT-3, T-FN-1 and T-SEC-1..3 as catalogue tests.
 - B18 (part 1, S0-166): the console scaffold `apps/console` (06 §3): React 19, Vite 8 and React Router's
   data router, Tailwind CSS v4 on the `@cousj/design-tokens` variables and self-hosted Inter, the shell
   (product name, environment badge, sidebar, content), the zod-checked `VITE_*` values, the style-nonce
