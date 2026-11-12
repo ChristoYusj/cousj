@@ -591,3 +591,80 @@ describe('pass 2: predicates are quoted with literal() and hold one expression (
     ]);
   });
 });
+
+describe('pass 2 cross-check: an empty list leaves at least one allowed persona with a row', () => {
+  it('refuses an empty list that names every persona the selector allows', () => {
+    const bad = structuredClone(rls);
+    const profiles = bad.tables['public.profiles'];
+    if (profiles?.select === undefined) throw new Error('fixture');
+    profiles.select['own_row'] = ['U-DRV', 'MOD'];
+    profiles.empty = { own_row: ['U-DRV', 'MOD'] };
+    expect(validateRls(bad, CODES)).toEqual([
+      'rls-matrix.yaml public.profiles empty.own_row: every persona select.own_row allows is under empty, so its allowed reads are all "0 of 0"; at least one must own a fixture row',
+    ]);
+    profiles.select['own_row'] = ['members'];
+    profiles.empty = { own_row: [...CODES] };
+    expect(validateRls(bad, CODES)).toEqual([
+      'rls-matrix.yaml public.profiles empty.own_row: every persona select.own_row allows is under empty, so its allowed reads are all "0 of 0"; at least one must own a fixture row',
+    ]);
+  });
+
+  it('accepts an empty list that leaves one allowed persona out, and a selector that allows no one', () => {
+    const ok = structuredClone(rls);
+    const profiles = ok.tables['public.profiles'];
+    if (profiles?.select === undefined) throw new Error('fixture');
+    profiles.select['own_row'] = ['U-DRV', 'MOD'];
+    profiles.empty = { own_row: ['U-DRV'], another_member: [] };
+    expect(validateRls(ok, CODES)).toEqual([]);
+  });
+});
+
+describe('pass 2 cross-check: an RPC row calls its own function, once', () => {
+  const withCall = (call: string): RpcMatrix => {
+    const doc = structuredClone(rpc);
+    const grant = doc.rpcs['admin_grant_role'];
+    if (grant === undefined) throw new Error('fixture');
+    grant.call = call;
+    return doc;
+  };
+  const NOT_ITS_CALL =
+    'rpc-matrix.yaml admin_grant_role call: must be one call of public.admin_grant_role(…), with nothing before or after it';
+  const NO_SEPARATOR =
+    'rpc-matrix.yaml admin_grant_role call: must hold no ";" and no "$$" (it is one call inside a dollar quote)';
+
+  it('accepts the call by its qualified or its bare name', () => {
+    expect(
+      validateRpc(withCall("public.admin_grant_role(:U-UNR, 'moderator', 'x')"), CODES),
+    ).toEqual([]);
+    expect(validateRpc(withCall("admin_grant_role(:U-UNR, 'a (b)', ')')"), CODES)).toEqual([]);
+  });
+
+  it('refuses a call that skips the body, names another function or does not start with the name', () => {
+    expect(
+      validateRpc(withCall("public.admin_grant_role(:U-UNR, 'moderator', 'x') where false"), CODES),
+    ).toEqual([NOT_ITS_CALL]);
+    expect(validateRpc(withCall('public.other_fn()'), CODES)).toEqual([NOT_ITS_CALL]);
+    expect(validateRpc(withCall('public.admin_grant_role_x(1)'), CODES)).toEqual([NOT_ITS_CALL]);
+    expect(validateRpc(withCall("1, public.admin_grant_role(:U-UNR, 'm', 'x')"), CODES)).toEqual([
+      NOT_ITS_CALL,
+    ]);
+    expect(validateRpc(withCall("public.admin_grant_role(:U-UNR, 'm', 'x'"), CODES)).toEqual([
+      NOT_ITS_CALL,
+    ]);
+  });
+
+  it('refuses a semicolon or a $$ in the call', () => {
+    expect(
+      validateRpc(withCall("public.admin_grant_role(:U-UNR, 'm', 'x'); select 1"), CODES),
+    ).toEqual([NOT_ITS_CALL, NO_SEPARATOR]);
+    expect(validateRpc(withCall("public.admin_grant_role(:U-UNR, 'm', $$x$$)"), CODES)).toEqual([
+      NO_SEPARATOR,
+    ]);
+  });
+
+  it('never writes a call that holds $$ into a dollar quote', () => {
+    expect(() =>
+      generate(rls, withCall("public.admin_grant_role(:U-UNR, 'm', $$x$$)"), personas),
+    ).toThrow('rls-gen: the call of admin_grant_role holds "$$"');
+  });
+});

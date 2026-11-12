@@ -105,3 +105,80 @@ create function public.g(p text) returns int as $$ select 1 $$;`,
     expect(overloadFindings(migrationFiles())).toEqual([]);
   });
 });
+
+describe('pass 2 cross-check: argument lists compare as Postgres identities', () => {
+  const findings = (...texts: string[]): string[] =>
+    overloadFindings(texts.map((text, index) => ({ path: `${String(index)}.sql`, text })));
+  const body = 'returns void as $$ select 1 $$;';
+
+  it('leaves OUT arguments out of the identity, so a drop by the IN types forgets the function', () => {
+    expect(
+      findings(
+        `create function public.f(p_a uuid, out p_b int) ${body}`,
+        `drop function public.f(uuid);\ncreate function public.f(p_a uuid) ${body}`,
+      ),
+    ).toEqual([]);
+    expect(
+      findings(
+        `create function public.g(p_a uuid, out integer, inout p_c text) ${body}`,
+        `create or replace function public.g(x uuid, y text) ${body}`,
+      ),
+    ).toEqual([]);
+  });
+
+  it('ignores the columns of returns table, which are not arguments', () => {
+    expect(
+      findings(
+        'create function public.h(p uuid) returns table(a int, b text) as $$ select 1, $$x$$ $$;',
+        `drop function public.h(uuid);\ncreate function public.h(p text) ${body}`,
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['integer', 'int'],
+    ['int4', 'integer'],
+    ['int8', 'bigint'],
+    ['int2', 'smallint'],
+    ['bool', 'boolean'],
+    ['timestamptz', 'timestamp with time zone'],
+    ['timestamp(3) with time zone', 'timestamptz'],
+    ['timestamp', 'timestamp without time zone'],
+    ['timetz', 'time with time zone'],
+    ['varchar(20)', 'character varying'],
+    ['char varying', 'varchar'],
+    ['char(2)', 'character'],
+    ['float8', 'double precision'],
+    ['float4', 'real'],
+    ['decimal(10, 2)', 'numeric'],
+    ['int[]', 'integer[]'],
+    ['pg_catalog.int4', 'int'],
+  ])('reads %s and %s as one type', (first, second) => {
+    expect(
+      findings(
+        `create function public.f(p_a ${first}) ${body}`,
+        `create or replace function public.f(p_a ${second}) ${body}`,
+      ),
+    ).toEqual([]);
+  });
+
+  it('reads an argument named like the first word of a type as a name', () => {
+    expect(
+      findings(
+        `create function public.f(time timestamptz, double int) ${body}`,
+        `create or replace function public.f(p timestamp with time zone, q integer) ${body}`,
+      ),
+    ).toEqual([]);
+  });
+
+  it('still tells distinct types apart, by their canonical names', () => {
+    expect(
+      findings(
+        `create function public.f(p_a timestamptz) ${body}`,
+        `create function public.f(p_a timestamp) ${body}`,
+      ),
+    ).toEqual([
+      'public.f is defined with 2 argument lists across the migrations ((timestamp with time zone), (timestamp without time zone)): the generated test covers one, so drop the overload or rename it',
+    ]);
+  });
+});
