@@ -434,6 +434,8 @@ Every rejection is recorded with a reason code (`B1`…`B9`), the provider and t
 
 Where provisioning should live (C3 in the hook, or a trigger on `auth.identities`), and whether SQL hooks return errors with the same JSON shape as HTTP hooks, are confirmed in spike **S-AUTH-1** [I].
 
+*Amended Thu 12 Nov 2026 (B09, S-AUTH-1 (b) and (c) observed on the pinned local GoTrue, a real sign-in of a fictitious persona; to be confirmed by the student):* GoTrue calls the Before User Created hook before the user and its identity exist, so the event's `user.identities` is empty and the provider's claims are in `user.user_metadata.custom_claims`, which GoTrue copied from the provider at that moment and no member can have edited yet. Rules B1–B9 read the event as sent; B2 refuses more than one identity; the rule above (never `user_metadata`) holds for the Custom Access Token hook, which re-reads `auth.identities` on every token (C1–C3), so a claim read at creation is checked again from the stored identity. The Custom Access Token hook can insert the C3 rows, and both SQL hooks return the `{"error": {"http_code", "message"}}` shape: a Before User Created refusal reaches the app as `error=access_denied&error_description=not_eligible`, a Custom Access Token refusal as HTTP 403 `not_eligible` on `/token`. Rule B8 waits for `private.banned_subjects` (B40). The local allow-lists are set by `tools/keycloak/auth-gucs.ts`, not the seed (§5.1): Postgres 17 lets only a superuser set a custom setting on the database.
+
 **Hook tests (pgTAP, `supabase/tests/hooks/`):**
 | Test | Input fixture | Expected |
 |---|---|---|

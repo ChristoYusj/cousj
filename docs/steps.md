@@ -33,7 +33,7 @@ when their trigger fires.
 | B08 | Sign-in on Android | 1 | in-progress | | | split into B08a and B08b (09 §1.3) |
 | B08a | Sign-in plumbing | 1 | done | #76 | | |
 | B08b | Sign-in screens | 1 | planned | | | depends on B05b (S0-165) |
-| B09 | Auth hooks, identity links and roles | 1 | planned | | | |
+| B09 | Auth hooks, identity links and roles | 1 | in-progress | | | hook rule B8 and T-HOOK-BUC-08 wait for private.banned_subjects (B40); Maestro auth-02 waits for B08b |
 | B10 | Persona matrix harness | 1 | planned | | | |
 | B11 | Identity, consent, places and settings schema | 1 | planned | | | |
 | B12 | Realtime plumbing | 1 | planned | | | |

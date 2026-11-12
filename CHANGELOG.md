@@ -78,6 +78,13 @@ All notable changes to CoUSJ are recorded here. The format follows
   (97 pairs, the 33 MD3 keys, the 5 elevation tones) as a tested function. `color.map.baseHighContrast`,
   deprecated since tokens v1.5, is removed; no token value changes.
 - B08a: the sign-in plumbing (B08 split, S0-165): GoTrue's built-in `keycloak` provider on the local realm `usj-dev`, scopes `openid profile email` only, e-mail, phone and anonymous sign-up refused; the app's Supabase client (PKCE with S256, through the new `@cousj/api-client`), LargeSecureStore (expo-crypto AES-GCM, the key in SecureStore) dropping the provider tokens (T-AUTH-UNIT-02), the boot state machine and the `get_public_config()` reader; the PKCE sign-in and sign-up refusal tests in the CI `idp` job (ADR 0008).
+- B09: the auth hooks, identity links and roles (08 §5.5, 02 §6.1): `faculties`, `profiles`, `profile_private`,
+  `private.identity_links`, `private.session_sso` and `user_roles` with RLS and column grants; the Before User Created
+  hook (B1 to B9, B8 with B40) and the Custom Access Token hook (C1 to C7, the first-login provisioning) on in
+  `supabase/config.toml`; `private.has_role`, the self-only ride context, `private.assert_recent_sso`,
+  `private.subject_hash`; `admin_grant_role` and `admin_revoke_role` (admin, step-up, reason, audited, last-admin
+  guard); `private.bootstrap_admin` and `infra/scripts/bootstrap-admin.sh --tid --oid`; the local allow-lists
+  (`tools/keycloak/auth-gucs.ts`). The four edge personas are now refused at sign-in.
 - B18 (part 1, S0-166): the console scaffold `apps/console` (06 §3): React 19, Vite 8 and React Router's
   data router, Tailwind CSS v4 on the `@cousj/design-tokens` variables and self-hosted Inter, the shell
   (product name, environment badge, sidebar, content), the zod-checked `VITE_*` values, the style-nonce
