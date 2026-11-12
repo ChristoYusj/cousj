@@ -17,7 +17,9 @@ async function renderAt(path: string, env: AppEnv = 'local'): Promise<void> {
       <RouterProvider router={router} />
     </I18nextProvider>,
   );
-  await screen.findByRole('banner');
+  // The routes load lazily; under `pnpm verify`'s parallel load the first render took over the default
+  // 1 s three times on Thu 12 Nov 2026 (B01b), so the wait is longer. The assertion is the same.
+  await screen.findByRole('banner', {}, { timeout: 10_000 });
 }
 
 describe('the console shell (design 06 §8.1)', () => {
