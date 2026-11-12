@@ -1,7 +1,7 @@
 // The merge gate's own wiring (B02a review): ci-ok cannot pass by being skipped, it needs every other
 // job, and a change to any file of the gate is labelled security-critical.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { matchesGlob } from 'node:path';
+import { join, matchesGlob, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -84,18 +84,25 @@ const PINNED: [path: string, name: string, body: string][] = [
 ];
 
 /** The package scripts that a shell line runs through pnpm; pnpm's own commands are left out. */
-function pnpmScripts(run: string): { name: string; filter?: string; recursive?: true }[] {
+function pnpmScripts(
+  run: string,
+): { name: string; filter?: string; dir?: string; recursive?: true }[] {
   const own = new Set(['audit', 'exec', 'dlx', 'install', 'i', 'store', 'add', 'update', 'why']);
-  const found: { name: string; filter?: string; recursive?: true }[] = [];
+  const found: { name: string; filter?: string; dir?: string; recursive?: true }[] = [];
   for (const segment of run.split(/&&|\|\||[;|\n]/)) {
     const words = segment.trim().split(/\s+/);
     if (words[0] !== 'pnpm') continue;
     let filter: string | undefined;
+    let dir: string | undefined;
     let recursive = false;
     let index = 1;
     for (; index < words.length && (words[index] ?? '').startsWith('-'); index += 1) {
-      const flag = words[index];
-      if (flag === '--filter' || flag === '-F') filter = words[(index += 1)];
+      const word = words[index] ?? '';
+      const [flag, inline] =
+        word.startsWith('--') && word.includes('=') ? word.split(/=(.*)/) : [word];
+      const value = (): string | undefined => inline ?? words[(index += 1)];
+      if (flag === '--filter' || flag === '-F') filter = value();
+      if (flag === '--dir' || flag === '-C') dir = value();
       if (flag === '-r' || flag === '--recursive') recursive = true;
     }
     let name = words[index];
@@ -104,6 +111,7 @@ function pnpmScripts(run: string): { name: string; filter?: string; recursive?: 
     found.push({
       name,
       ...(filter === undefined ? {} : { filter }),
+      ...(dir === undefined ? {} : { dir }),
       ...(recursive ? { recursive: true as const } : {}),
     });
   }
@@ -131,16 +139,28 @@ function workspacePackages(): Map<string, string> {
   return packages;
 }
 
-/** Every `run:` script of the workflows. */
+/** Every `run:` script of the workflows and of the composite actions (`runs.steps[].run`). */
 function ciRuns(): string[] {
   const runs: string[] = [];
-  const dir = fileURLToPath(new URL('../../.github/workflows', import.meta.url));
-  for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
+  const github = fileURLToPath(new URL('../../.github', import.meta.url));
+  for (const file of readdirSync(join(github, 'workflows')).filter((name) =>
+    /\.ya?ml$/.test(name),
+  )) {
     const workflow = parse(repoFile(`.github/workflows/${file}`)) as {
       jobs?: Record<string, { steps?: { run?: string }[] }>;
     };
     for (const job of Object.values(workflow.jobs ?? {})) {
       for (const step of job.steps ?? []) runs.push(step.run ?? '');
+    }
+  }
+  const actions = join(github, 'actions');
+  for (const name of existsSync(actions) ? readdirSync(actions) : []) {
+    for (const file of ['action.yml', 'action.yaml']) {
+      if (!existsSync(join(actions, name, file))) continue;
+      const action = parse(repoFile(`.github/actions/${name}/${file}`)) as {
+        runs?: { steps?: { run?: string }[] };
+      };
+      for (const step of action.runs?.steps ?? []) runs.push(step.run ?? '');
     }
   }
   return runs;
@@ -149,14 +169,35 @@ function ciRuns(): string[] {
 /** "<package.json path> <script>" for every script the workflows run, followed through other scripts. */
 function ciScripts(runs: string[] = ciRuns()): Set<string> {
   const packages = workspacePackages();
+  const exists = (path: string): boolean =>
+    existsSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)));
   const scriptsOf = (path: string): Record<string, string> =>
     (JSON.parse(repoFile(path)) as { scripts?: Record<string, string> }).scripts ?? {};
   const found = new Set<string>();
+  // A package name, or a path from the calling package's directory (`./x`, `../x`); a glob or a `...`
+  // selector is not resolved here and comes back undefined, so it is reported instead of guessed.
+  const resolve = (from: string, filter?: string, dir?: string): string | undefined => {
+    const base = posix.dirname(from);
+    const path = (value: string): string | undefined => {
+      const file = posix.join(base, value, 'package.json');
+      return exists(file) ? file : undefined;
+    };
+    if (dir !== undefined) return path(dir);
+    if (filter === undefined) return from;
+    return packages.get(filter) ?? (/^\.\.?\//.test(filter) ? path(filter) : undefined);
+  };
   const visit = (run: string, from: string): void => {
-    for (const { name, filter, recursive } of pnpmScripts(run)) {
-      const paths = recursive
-        ? [...packages.values()]
-        : [filter === undefined ? from : (packages.get(filter) ?? `${filter}/package.json`)];
+    for (const { name, filter, dir, recursive } of pnpmScripts(run)) {
+      const target = recursive ? undefined : resolve(from, filter, dir);
+      if (!recursive && target === undefined) {
+        found.add(
+          dir === undefined
+            ? `unresolved filter ${String(filter)} (script ${name})`
+            : `unresolved dir ${dir} (script ${name})`,
+        );
+        continue;
+      }
+      const paths = recursive ? [...packages.values()] : [target ?? from];
       for (const path of paths) {
         const body = scriptsOf(path)[name];
         if (body === undefined && recursive) continue;
