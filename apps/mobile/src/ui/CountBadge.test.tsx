@@ -2,7 +2,7 @@
 // (error with onError numbers, 16 dp on Android and 18 pt on iOS) or the navy tint of a card.
 import { tokens } from '@cousj/design-tokens';
 import { isHiddenFromAccessibility, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { renderWithI18n } from '../test/render';
 import { CountBadge } from './CountBadge';
 
@@ -59,6 +59,13 @@ describe('CountBadge (07 §5.7)', () => {
       fontSize: tokens.font.role.chip.android.fontSize,
       fontWeight: tokens.font.role.chip.android.fontWeight,
     });
+  });
+
+  it("keeps Paper's line height, which centres the number, not the chip role's", async () => {
+    await renderWithI18n(<CountBadge count={3} accessibilityLabel={NAME} />);
+    const { lineHeight } = StyleSheet.flatten(screen.getByText('3').props.style);
+    expect(lineHeight).toBeDefined();
+    expect(lineHeight).not.toBe(tokens.font.role.chip.ios.lineHeight);
   });
 
   it('on a card: the navy tint', async () => {
