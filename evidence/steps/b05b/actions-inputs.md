@@ -39,7 +39,7 @@ None: no row of `docs/rcm.yaml` names B05 or B05b.
 
 ## Tests first (pass 1)
 
-Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main): `ca9e780b747ab3f240f4e294bf1e51755f42880d` (`test(mobile): the action and input primitives and the 48 dp helper`; before the rebase of pass 3)
+Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main): `da202e93ce09ccfe72937b46abd711128692af7e` (`test(mobile): the action and input primitives and the 48 dp helper`; after the rebase on main of Thu 12 Nov 2026)
 
 Red output of that commit (trimmed to the failing assertions). Run on Thu 12 Nov 2026 with the commit's tree and no implementation file present (stashed, then restored); the helper's own six tests pass, as it is test code:
 
@@ -77,12 +77,29 @@ Tests:       1 failed, 74 passed, 75 total
     Received: undefined
 ```
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): candidate `29d0de3ea87087604c9f7465cd50b654b1787b5e` (`fix(mobile): the 48 dp climb stops at a sized node; iOS hears an error`, the fix of review round 1; before the rebase of pass 3, which the orchestrator runs with `pnpm verify`). The build's own candidate was `6d52566` (`feat(mobile): AppButton, the text fields, RouteCard and four controls`)
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): `4d9080dc46e69655664cf04d6f4eb3964e138a30` (`feat(mobile): the ActionBar draws its low action as a soft md pill`, the student's decision of Thu 12 Nov 2026; after the rebase on main of Thu 12 Nov 2026). The build's own candidate was `6d52566` (`feat(mobile): AppButton, the text fields, RouteCard and four controls`)
 
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
 ```text
-VERIFY_PENDING
+`pnpm verify` on ce571e980f2985de4e0895047ddf70a1885aede5 (the branch head; nothing but the record changed after it), Thu 12 Nov 2026, with nothing else running on the PC:
+```
+
+$ pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm cleartext-guard && pnpm native-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && pnpm test && pnpm mobile:bundle && pnpm console:build && pnpm db:test && pnpm db:lint && pnpm db:advisors && pnpm idp:test
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (867 packages, 574 shipped in the app or the console)
+packages/i18n test: Tests 5 passed (5)
+packages/design-tokens test: Tests 465 passed (465)
+apps/console test: Tests 39 passed (39)
+apps/mobile test: Tests: 248 passed, 248 total
+tools test: Tests 616 passed (616)
+Files=4, Tests=133, 1 wallclock secs ( 0.09 usr 0.04 sys + 0.09 cusr 0.12 csys = 0.34 CPU)
+Result: PASS
+Tests 60 passed (60)
+verify-exit=0
+
+```
+
 ```
 
 The checks this part could run (Thu 12 Nov 2026, on `29d0de3` with this record's round-1 and round-2 edits in the tree), pasted:
@@ -113,7 +130,7 @@ tools test:       Tests  616 passed (616)
 - [x] Pass 2 review, round 1: `/code-review high` on `a64af34..HEAD` (run as a forked skill; its findings were not returned to this session, so none is recorded from it), a second pass on the whole diff with six planted mutants, all killed, and an independent Claude reviewer (S0-162) on the whole diff: 2 findings, each proven by a command, fixed test-first (`06b3355` red, `29d0de3` green; below)
 - [x] Pass 2 review, round 2: required, because round 1 changed code (not security-critical: the diff touches no `security-critical` path of `.github/labeler.yml`: `apps/mobile/src/ui/**`, `apps/mobile/src/test/**`, `packages/design-tokens/icons.ts`, `packages/i18n/en.json`, docs; the card's header and 09 §3.4's list do not name it). A fresh look at `a64af34..HEAD` with three mutants on the fixes, all killed: no finding fixed, 2 recorded, 1 refuted (below)
 - [x] Pass 2 `/security-review` with the independent cross-check: N/A, not security-critical (the same reasons)
-- [ ] Pass 3 verify: `pnpm verify` is the orchestrator's (VERIFY_PENDING above); the allowed checks are green (above)
+- [x] Pass 3 verify: `pnpm verify` green (above)
 - [x] Pass 4 document and evidence: 07 §5.1 (the forms' `ActionBar`, dated), §4 (the three glyphs), §14 (`ToggleChip`, the helper, the new keys); 05 §4.6 (05's names aligned to 07's: `AppButton`, `AppTextField`, `NoteField`, `SeatStepper`); the B05 card in BUILD-STEPS and 09 §10 (dated note); `docs/decisions-log.md` (one row); `docs/steps-status.yaml` and `docs/steps.md` regenerated; `CHANGELOG.md`; `docs/AI-USAGE.md`; `src/ui/OVERRIDES.md`; this record
 - Review record (two rounds; never more): below, under "Review record".
 - Found while building, before the red commit (each made a test pass that was failing for a real reason): Paper's `IconButton` sizes only its `Surface` (the iOS `Surface` puts the size on an outer layer), so the pressable itself is now 48 × 48; Paper's multiline `TextInput` gives the native input no height, so `contentStyle` holds the 48 dp minimum; React Native's Jest preset mocks `announceForAccessibilityWithOptions` itself, so the tests clear its calls before each test.
@@ -138,7 +155,7 @@ tools test:       Tests  616 passed (616)
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit: VERIFY_PENDING (the orchestrator's); `ci-ok` on the pull request's head commit is the merge gate (S0-148)
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head commit is the merge gate (S0-148)
 - [x] C2 Latest nightly on main green: https://github.com/ChristoYusj/cousj/actions/runs/42980936625 (success, 2026-11-11, 90e446f; the last link read, part 1's)
 - [x] C3 No test deleted, skipped or weakened (`icons.test.ts` gains a case; none removed)
 
