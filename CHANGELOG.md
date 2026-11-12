@@ -134,3 +134,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   a scanner, a hook or a coverage floor (`osv-scanner.toml`, `pnpm-workspace.yaml`,
   `security/splinter-allow.yaml`, `.githooks/**`, `.claude/settings.json`, every Jest config); every
   deferred item of the audit has a step card that owns it.
+- B01b (security cross-check of Thu 12 Nov 2026, of #61, #76 and #77): the console's R-2, R-5 and R-6
+  lint rules cover every source file of `apps/console` in every script extension (tests lift only the
+  R-5 storage bans and `innerHTML`, the build scripts only `no-console`, and no file imports a test),
+  and the dist scan refuses any JWT-shaped string in linear time, not only one whose header starts
+  with `"alg"`: after other base64url text too, and with whitespace around the header (06 §13.4
+  amended; review round 1).
