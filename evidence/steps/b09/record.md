@@ -232,7 +232,7 @@ An independent Claude reviewer (S0-162) took round 2 on the fixed diff. Two find
   NOTICE:  grant, null role: sqlstate=23502 message=null value in column "role" of relation "user_roles" violates not-null constraint
   NOTICE:  revoke, null role: sqlstate=PT409 message=invalid_state
   ```
-  Fix: both RPCs, after the caller, step-up and reason checks, refuse a null role with `PT400 invalid_input`, `detail = {"field": "role", "rule": "required"}`, `hint = errors.invalid_input` (03 §1.3's form, raised as `private.audit` raises it). The English `errors.invalid_input` string already exists. Tests: three in `04-identity-roles` (grant and revoke `throws_ok`, and the grant's detail).
+  Fix: both RPCs, after the caller, step-up and reason checks, refuse a null role with `PT400 invalid_input`, `detail = {"field": "role", "rule": "required"}`, `hint = errors.invalid_input` (03 §1.3's form, raised as `private.audit` raises it). The `errors.invalid_input` hint key is already raised by B03b and B03c; its English string arrives with the first screen that uses it, like the other codes under G3 (the i18n check refuses unused keys). Tests: three in `04-identity-roles` (grant and revoke `throws_ok`, and the grant's detail).
 
 Red run of `256cab5` (`pnpm db:reset`, `node tools/keycloak/auth-gucs.ts`, then `pnpm db:test`; and the doctor test):
 
