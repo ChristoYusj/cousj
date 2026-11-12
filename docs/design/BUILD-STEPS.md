@@ -788,7 +788,7 @@ Every extra: **design pass**, a re-check of the extra's F2 boards against the bu
 ### X6 · Wallet in TEST MODE (MockWallet)
 #### B81 · X6 design pass
 - **Depends on** B80 · **Refs** 05 M51–M56b; 06 C15–C17 · **Done when** the re-check of the F2 frames (drawn in B00) with TEST MODE everywhere, against the built core and the payment partner's hosted flow once it is known (S0-26), and the 3-person mini hallway test are signed.
-- *Carried Thu 12 Nov 2026 (audit):* the F2 artboards for M53–M56b, C16 and C17 were never drawn (07 §12.6 item 4, S0-161): this pass draws them, not only re-checks them.
+- *Carried Thu 12 Nov 2026 (audit):* the F2 artboards for M53, M54, M55, M55b, M56b, C16 and C17 were never drawn (07 §12.6 item 4, S0-161): this pass draws them, not only re-checks them.
 
 #### B82 · Ledger, provider and kill switch
 - **Depends on** B81 · **Refs** 03 §3.19, DL-15; 02 §6.12 (X6-DB); 08 §10 · security-critical
