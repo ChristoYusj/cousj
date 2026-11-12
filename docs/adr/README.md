@@ -20,6 +20,7 @@ An ADR is required for:
 | [0006](0006-ios-privacy-and-export-compliance.md) | The iOS privacy manifest and export compliance (no non-exempt encryption; expo-crypto for LargeSecureStore)                                       | accepted, Sun 18 Oct 2026 | B04c                   |
 | [0007](0007-maestro-and-the-api-36-result.md)     | Maestro (the end-to-end tool) and the API 36 result                                                                                               | accepted, Tue 3 Nov 2026  | B04d                   |
 | [0008](0008-sign-in-dependencies.md)              | The sign-in plumbing's dependencies (supabase-js through `@cousj/api-client`, expo-crypto, expo-secure-store, async-storage; S256 PKCE on Hermes) | accepted, Wed 11 Nov 2026 | B08a                   |
+| [0009](0009-console-dependencies.md)              | The console's first dependencies (React Router 7 beside the app's React 19.2.3)                                                                   | accepted, Wed 11 Nov 2026 | B18                    |
 
 ## Named by the design, not written yet
 

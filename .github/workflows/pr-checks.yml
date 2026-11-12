@@ -5,7 +5,8 @@
 # osv-scanner and pnpm audit to `static`; B02c added the licence check to `static` and the coverage
 # floor to `unit` (`pnpm test` runs with --coverage); B03a made `db` the real database job; B04a added the
 # i18n check to `static`; B04b added cleartext-guard to `static`, and the app's Jest tests and Android bundle
-# to `unit`; B07 added the `idp` job (the Keycloak realm and its claim test); B08a added the Supabase stack to it.
+# to `unit`; B07 added the `idp` job (the Keycloak realm and its claim test); B08a added the Supabase stack to it;
+# B18 added the console's build to `unit`.
 name: pr-checks
 
 on:
@@ -151,6 +152,10 @@ jobs:
 
       - name: The app's Android bundle (expo export, B04b)
         run: pnpm mobile:bundle
+
+      # The values are checked when the console starts, not at build time, so this build needs none (06 §7.2).
+      - name: The console's build (vite build, the nonce pipeline, the dist assertions; 06 §7.2, B18)
+        run: pnpm console:build
 
       - name: No skipped or todo case in the JUnit reports (DoD C3)
         run: node tools/ci/junit-skips.ts junit

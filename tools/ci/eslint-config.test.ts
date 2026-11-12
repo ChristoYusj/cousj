@@ -276,3 +276,250 @@ describe('the tokens package, linted since B05a built it (design 09 §2.6)', () 
     expect(await eslint.isPathIgnored('packages/design-tokens/dist/tokens.ts')).toBe(true);
   });
 });
+
+// Design 09 §2.6 rule (6) and 06 R-2, R-5, R-6 arrive with the console (B18): it never writes a table, keeps
+// nothing in the browser's storage and renders no HTML from data. The virtual fixture is not type-checked.
+describe('the console rules (design 06 R-2, R-5, R-6; 09 §2.6; B18)', () => {
+  const FIXTURE = 'apps/console/src/fixture.tsx';
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files: [FIXTURE], ...tseslint.configs.disableTypeChecked },
+  });
+  const RULES = new Set([
+    'no-restricted-syntax',
+    'no-restricted-imports',
+    'no-restricted-globals',
+    'no-restricted-properties',
+    'no-console',
+  ]);
+
+  async function findings(code: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath: FIXTURE });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each([
+    ['an insert', "void supabase.from('reports').insert({ id: 1 });"],
+    ['an update', "void supabase.from('profiles').update({ x: 1 }).eq('id', 1);"],
+    ['a delete', "void supabase.from('trips').delete().eq('id', 1);"],
+    ['an upsert', "void client.from('blocks').upsert([]);"],
+  ])('refuses %s on a table: every write is an admin_* RPC (R-2)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/admin_\* RPC/)]);
+  });
+
+  it.each([
+    ['localStorage', "localStorage.setItem('k', 'v');"],
+    ['window.localStorage', "window.localStorage.getItem('k');"],
+    ['indexedDB', "indexedDB.open('db');"],
+    ['window.indexedDB', "window.indexedDB.open('db');"],
+    ['document.cookie', "document.cookie = 'k=v';"],
+  ])('refuses %s: no token or personal data in the browser (R-5)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/R-5/)]);
+  });
+
+  it.each([
+    ['dangerouslySetInnerHTML', 'const a = <div dangerouslySetInnerHTML={{ __html: x }} />;'],
+    ['innerHTML', 'element.innerHTML = x;'],
+  ])('refuses %s: no HTML rendering of data (R-6)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/R-6/)]);
+  });
+
+  it.each([
+    ['raw JSX text', 'const a = <h1>Reports</h1>;'],
+    ['an aria-label', 'const a = <button aria-label="Close" />;'],
+    ['an alt text', 'const a = <img alt="USJ logo" src={logo} />;'],
+  ])('refuses %s: every visible string is an i18n key', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/i18n key/)]);
+  });
+
+  it.each([
+    ['ml-2', 'const a = <div className="flex ml-2" />;'],
+    ['pr-4', "const a = <div className={'pr-4'} />;"],
+    ['text-left', 'const a = <div className="text-left" />;'],
+    ['border-l', 'const a = <div className="border-l border-border" />;'],
+    ['marginLeft', 'const s = { marginLeft: 8 };'],
+  ])('refuses the physical %s: logical start/end only', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/right-to-left/)]);
+  });
+
+  it('refuses console output and @supabase/supabase-js', async () => {
+    const found = await findings(
+      "import { createClient } from '@supabase/supabase-js';\nconsole.log(createClient);",
+    );
+    expect(found).toHaveLength(2);
+    expect(found.join('\n')).toMatch(/@cousj\/api-client/);
+  });
+
+  it('accepts keys, logical classes, RPC calls and the other uses of from, delete and storage words', async () => {
+    expect(
+      await findings(
+        [
+          "const a = <nav aria-label={t('console.shell.navigation')} className=\"ms-2 ps-4 text-start border-e\">{t('console.shell.menu')}</nav>;",
+          'void api.admin.listReports();',
+          'const list = Array.from(items);',
+          'cache.delete(key);',
+          'const s = { marginInlineStart: 8 };',
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+  });
+
+  it.each(['apps/console/src/main.tsx', 'apps/console/src/config.ts'])(
+    '%s gets the type-checked, React hooks and console rules',
+    async (path) => {
+      const config = (await new ESLint({ cwd: repoRoot }).calculateConfigForFile(path)) as {
+        rules?: Record<string, unknown>;
+      };
+      expect(Object.keys(config.rules ?? {})).toEqual(
+        expect.arrayContaining([
+          '@typescript-eslint/no-floating-promises',
+          'react-hooks/rules-of-hooks',
+          'no-restricted-syntax',
+          'no-restricted-properties',
+        ]),
+      );
+    },
+  );
+});
+
+// Review round 1 of B18: the other HTML sinks, the other ways to a cookie, and physical classes behind an
+// arbitrary variant or in the scroll utilities, which the first rules let through.
+describe('the console rules, review round 1 (B18)', () => {
+  const FIXTURE = 'apps/console/src/fixture.tsx';
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files: [FIXTURE], ...tseslint.configs.disableTypeChecked },
+  });
+  const RULES = new Set([
+    'no-restricted-syntax',
+    'no-restricted-imports',
+    'no-restricted-globals',
+    'no-restricted-properties',
+    'no-console',
+  ]);
+
+  async function findings(code: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath: FIXTURE });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each([
+    ['outerHTML', 'el.outerHTML = x;'],
+    ['insertAdjacentHTML', "el.insertAdjacentHTML('beforeend', x);"],
+    ['document.write', 'document.write(x);'],
+    ['document.writeln', 'document.writeln(x);'],
+    ['srcDoc', 'const a = <iframe srcDoc={x} />;'],
+  ])('refuses %s: no HTML rendering of data (R-6, finding 2)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/R-6/)]);
+  });
+
+  it.each([
+    ['window.document.cookie', "window.document.cookie = 'k=v';"],
+    ['cookieStore', "void cookieStore.set('k', 'v');"],
+    ['window.cookieStore', "void window.cookieStore.set('k', 'v');"],
+  ])(
+    'refuses %s: no token or personal data in the browser (R-5, finding 3)',
+    async (_kind, code) => {
+      expect(await findings(code)).toEqual([expect.stringMatching(/R-5/)]);
+    },
+  );
+
+  it.each([
+    ['[&>*]:ml-2', 'const a = <div className="[&>*]:ml-2" />;'],
+    ['group-[.open]:pl-4', 'const a = <div className="group-[.open]:pl-4" />;'],
+    ['scroll-ml-2', 'const a = <div className="scroll-ml-2" />;'],
+    ['scroll-pr-4', 'const a = <div className="scroll-pr-4" />;'],
+  ])('refuses the physical %s: logical start/end only (finding 6)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/right-to-left/)]);
+  });
+
+  it('accepts their logical forms and the other uses of cookie and write', async () => {
+    expect(
+      await findings(
+        [
+          'const a = <div className="[&>*]:ms-2 group-[.open]:ps-4 scroll-ms-2 scroll-pe-4" />;',
+          'const jar = { cookie: 1 };',
+          'void jar.cookie;',
+          'stream.write(chunk);',
+          "const b = <iframe src={url} title={t('console.shell.menu')} />;",
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+  });
+});
+
+// Review round 2 of B18: the HTML sinks left after round 1, the leading important modifier, and
+// document.cookie written with a computed name.
+describe('the console rules, review round 2 (B18)', () => {
+  const FIXTURE = 'apps/console/src/fixture.tsx';
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files: [FIXTURE], ...tseslint.configs.disableTypeChecked },
+  });
+  const RULES = new Set([
+    'no-restricted-syntax',
+    'no-restricted-imports',
+    'no-restricted-globals',
+    'no-restricted-properties',
+    'no-console',
+  ]);
+
+  async function findings(code: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath: FIXTURE });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each([
+    ['window.document.write', 'window.document.write(x);'],
+    ['globalThis.document.writeln', 'globalThis.document.writeln(x);'],
+    ['the srcdoc property', 'frame.srcdoc = x;'],
+    ['setHTMLUnsafe', 'el.setHTMLUnsafe(x);'],
+    ['createContextualFragment', 'range.createContextualFragment(x);'],
+    ['DOMParser', "new DOMParser().parseFromString(x, 'text/html');"],
+    ['parseHTMLUnsafe', 'Document.parseHTMLUnsafe(x);'],
+  ])('refuses %s: no HTML rendering of data (R-6, finding 1)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/R-6/)]);
+  });
+
+  it.each([
+    ['!ml-2', 'const a = <div className="!ml-2" />;'],
+    ['lg:!pr-4', 'const a = <div className="lg:!pr-4" />;'],
+  ])('refuses the physical %s behind the important modifier (finding 2)', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/right-to-left/)]);
+  });
+
+  it.each([
+    ["window['document'].cookie", "window['document'].cookie = 'k=v';"],
+    ["window.document['cookie']", "window.document['cookie'] = 'k=v';"],
+  ])(
+    'refuses %s: no token or personal data in the browser (R-5, finding 3)',
+    async (_kind, code) => {
+      expect(await findings(code)).toEqual([expect.stringMatching(/R-5/)]);
+    },
+  );
+
+  it('accepts the logical important class and other parsers and documents', async () => {
+    expect(
+      await findings(
+        [
+          'const a = <div className="!ms-2 lg:!pe-4" />;',
+          'const n = Number.parseFloat(x);',
+          'const d = { document: 1 };',
+          'void d.document;',
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+  });
+});

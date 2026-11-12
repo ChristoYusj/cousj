@@ -399,3 +399,54 @@ describe('the B05a token gates (design 07 §3.1; 09 §5.2)', () => {
     expect(scripts[script]?.split(' && ')).toContain('pnpm tokens:check');
   });
 });
+
+describe('the B18 console build (design 06 §7.2, §7.3; 09 §5.2)', () => {
+  const unit =
+    (
+      parse(repoFile('.github/workflows/pr-checks.yml')) as {
+        jobs: Record<string, { steps: { run?: string; if?: string }[] }>;
+      }
+    ).jobs['unit']?.steps ?? [];
+  const scripts = (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> })
+    .scripts;
+  const consolePkg = JSON.parse(repoFile('apps/console/package.json')) as {
+    name: string;
+    scripts: Record<string, string>;
+  };
+
+  it('builds with vite, then the nonce pipeline, then the two dist assertions (06 §7.2)', () => {
+    expect(consolePkg.name).toBe('@cousj/console');
+    expect(consolePkg.scripts['build']).toBe(
+      'vite build && node scripts/inject-nonce.mjs && node scripts/check-dist.mjs',
+    );
+  });
+
+  it('has console:dev and console:build at the root (09 §2.2)', () => {
+    expect(scripts['console:dev']).toBe('pnpm --filter @cousj/console dev');
+    expect(scripts['console:build']).toBe('pnpm --filter @cousj/console build');
+  });
+
+  it('runs the console unit tests with their coverage floor through pnpm test', () => {
+    expect(consolePkg.scripts['test']).toBe('vitest run --coverage');
+    expect(scripts['test']).toBe('pnpm -r --if-present test');
+  });
+
+  it('runs the console build in pnpm verify, after the app bundle', () => {
+    const steps = scripts['verify']?.split(' && ') ?? [];
+    expect(steps.indexOf('pnpm console:build')).toBeGreaterThan(
+      steps.indexOf('pnpm mobile:bundle'),
+    );
+  });
+
+  it('runs it in the unit job as a step that can fail: the command alone, no `if`', () => {
+    const build = unit.filter((step) => (step.run ?? '').includes('console:build'));
+    expect(build).toHaveLength(1);
+    expect(build[0]?.run).toBe('pnpm console:build');
+    expect(build[0]).not.toHaveProperty('if');
+    expect(build[0]).not.toHaveProperty('continue-on-error');
+  });
+
+  it('type-checks the console in pnpm typecheck', () => {
+    expect(scripts['typecheck']).toContain('tsc -p apps/console/tsconfig.json --noEmit');
+  });
+});

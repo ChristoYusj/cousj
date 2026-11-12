@@ -1,0 +1,24 @@
+// Vitest for the console (design 06 §13.2): React Testing Library in jsdom. In GitHub Actions it also writes
+// the JUnit report of the unit job (design 09 §5.2). `pnpm test` runs it with --coverage and fails below
+// 70 % of lines (09 §4.12).
+import { configDefaults, defineConfig } from 'vitest/config';
+
+const ci = process.env['GITHUB_ACTIONS'] === 'true';
+
+export default defineConfig({
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['src/test-setup.ts'],
+    exclude: [...configDefaults.exclude, 'e2e/**'],
+    reporters: ci ? ['default', 'github-actions', 'junit'] : ['default'],
+    outputFile: { junit: '../../junit/console.xml' },
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}', 'scripts/**/*.mjs'],
+      exclude: ['**/*.test.{ts,tsx}', 'src/vite-env.d.ts'],
+      reporter: ['text-summary'],
+      reportsDirectory: '../../coverage/console',
+      thresholds: { lines: 70 },
+    },
+  },
+});

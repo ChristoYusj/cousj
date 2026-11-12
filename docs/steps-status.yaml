@@ -110,6 +110,9 @@ steps:
     status: in-progress
   B08b:
     notes: 'depends on B05b (S0-165)'
+  B18:
+    status: in-progress
+    notes: 'started out of order in its own lane (S0-166, Wed 11 Nov 2026); part 1 is the console scaffold, the hosting half waits for B16'
   AT-1:
     notes: 'fired Wed 7 Oct 2026 (ADD-AUTH): Branch B, our own Entra test directory; inserted after B48, before B55'
   AT-3:

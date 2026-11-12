@@ -136,6 +136,8 @@ A page exists in the code only once its build step has merged (§14). Inside a p
 | Error tracking | `@sentry/react` sending to our GlitchTip project `console` (section 01 §14.3) | With 01's scrubbing rules (`sendDefaultPii: false`, `beforeSend` strips `request.data`, query strings, e-mail and IP; `user = { id }` only). **Banned integrations:** Session Replay and User Feedback (they record the DOM or inject styles). Empty DSN locally |
 | Tests | Vitest + React Testing Library; Playwright + `@axe-core/playwright` | §13 |
 
+*Amended Wed 11 Nov 2026 (B18, ADR 0009):* the scaffold pins React 19.2.3, the app's version under Expo SDK 57, and React Router 7.18 (React Router 8 needs React 19.2.7, and the workspace keeps one React). The theme imports `@cousj/design-tokens/tokens.css` directly in `src/index.css` instead of a generated copy in `src/theme/` (§3.2). Until our own Semgrep rules exist, R-2, R-5 and R-6 are ESLint rules on `apps/console/src` (`packages/config/eslint.js`, `consoleRules`), with tests in `tools/ci/eslint-config.test.ts`.
+
 ### 3.2 Layout in the monorepo
 ```
 apps/console/
