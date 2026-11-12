@@ -135,9 +135,9 @@ VERIFY_PENDING
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: `/code-review high` was run on `e7f77c1..HEAD` from this session; its forked run returned no finding to the session, so nothing is recorded from it. The independent Claude reviewer's review (S0-162) is still to be done by the orchestrator. This session's own checks are above (mutants, privilege audit) and below
-- [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical: the card's header, and the paths `supabase/**`, `security/rls-matrix.yaml`, `security/rpc-matrix.yaml`, `infra/scripts/**`, `tools/**/vitest*`): to be done
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical): to be done
+- [x] Pass 2 review, round 1: `/code-review high` was run on `e7f77c1..HEAD` from this session; its forked run returned no finding to the session, so nothing is recorded from it. The independent Claude reviewer (S0-162) found five (R1-1 to R1-5, below): four fixed test-first, one (R1-3) waiting for the student
+- [x] Pass 2 review, round 2 on the fixed diff: required (security-critical: the card's header, and the paths `supabase/**`, `security/rls-matrix.yaml`, `security/rpc-matrix.yaml`, `infra/scripts/**`, `tools/**/vitest*`; and round 1 changed code). Done in this session as a fresh look at the whole diff: one finding (R2-1) fixed test-first, the rest recorded (below)
+- [x] Pass 2 `/security-review`: done with round 2 (the hooks, the role RPCs, the step-up, the bootstrap script, the grants, the logs). The independent reviewer's cross-check of R2-1: for the orchestrator
 - [ ] Pass 3 verify: `pnpm verify` is run by the orchestrator (VERIFY_PENDING)
 - [x] Pass 4 document and evidence: `docs/decisions-log.md`, `CHANGELOG.md`, `docs/AI-USAGE.md`, `docs/steps-status.yaml` and the generated `docs/steps.md`, `docs/rcm.yaml` (F-01, S-01, S-02), `docs/data-inventory.yaml` (41 rows), the generated configuration reference, the dated notes in `BUILD-STEPS.md` (B09 card, §0 forward references) and 08 §5.5
 - Review record: below
@@ -149,6 +149,64 @@ VERIFY_PENDING
 - **The Before User Created hook cannot read `auth.identities`** (the identity does not exist yet) and its event has `identities: []`: B1–B9 read `user.app_metadata.provider`, `user.email` and `user.user_metadata.custom_claims` as GoTrue sends them. Why this is safe: the hook runs before the user exists, so no member can have edited that metadata, and the ID-token grant's claims come from a signed IdP token; every token is checked again from `auth.identities` (C1–C3), refreshes included (pgTAP: CAT-02, the pre-B09 users of R2-2; live: the ID-token grant). This departs from 08 §5.2's "never from `user_metadata`" for the creation hook only; 08 §5.5 carries the dated note. For the student.
 - **`pnpm db:test` after `pnpm idp:test` on the same database:** B03c's `02-audit-log` asserts that the first audit row links to the genesis hash, and the idp suite's bootstrap test writes a `role.bootstrap` row (the audit log is append-only), so a second `pnpm db:test` without `pnpm db:reset` fails that one assertion (seen locally: `02-audit-log.test.sql (Tests: 55 Failed: 1)`). CI is unaffected (the `db` and `idp` jobs have their own stacks), and `pnpm verify` runs `db:test` before `idp:test`. Not fixed: it needs either B03c's test to change (a test written earlier) or the live bootstrap test to go. For the student; the database is left reset at the end of this session.
 - **Concurrency of the last-admin guard:** `admin_revoke_role` locks every admin row before it counts, so two admins revoking each other cannot both pass.
+
+### Review round 1 (the independent Claude reviewer, S0-162; fixes Thu 12 Nov 2026)
+
+Commits: `f1df83a` (`test(auth): B09 review round 1, the missing role and hook cases, red`), then `43a31f6` (`fix(auth): B6 again at first provisioning; private.require_reason`), then this record. SHAs before any rebase.
+
+- **R1-1 (medium) U-SUS and U-NEW were never tested at the role RPCs.** Proof (the reviewer's): with `not private.has_role(v_actor, 'admin')` replaced by a bare `user_roles` lookup in `admin_grant_role` (M1) or `admin_revoke_role` (M2), 04 stayed 158/158. Fix, tests only: a suspended admin (SADM) and an admin not onboarded, each with a fresh SSO in its own session, get `forbidden` from both RPCs (four tests); the rpc-matrix lists U-NEW and U-SUS for `admin_revoke_role` too (they were in `admin_grant_role`'s row only; the design default, for the student to confirm). The new tests pass on the code and fail under the mutants (rolled-back psql runs of 04 with the mutant planted after `begin`, the local stack):
+  ```text
+  == m1
+  not ok 148 - U-SUS: a suspended admin cannot grant a role
+  not ok 150 - U-NEW: an admin not onboarded cannot grant a role
+  == m2
+  not ok 149 - U-SUS: a suspended admin cannot revoke a role
+  not ok 151 - U-NEW: an admin not onboarded cannot revoke a role
+  ```
+  (both runs also showed `not ok 126`, R1-4's red test, since they ran on the red commit)
+- **R1-2 (low) the look-alike persona created before B09 got a member token.** Proof (the reviewer's): a rolled-back `auth.users` + Keycloak identity of `lookalike` (the fake tenant, `lookalike@usj.edu`, `xms_edov` true) and a session; `private.hook_custom_access_token(... 'token_refresh')` returned `{"app_priv": [], "app_status": "active"}` and provisioned a profile. The Before User Created hook does not run for an existing user, and C2 re-checks only B3–B5. Fix: C3 applies B6 before the first provisioning (`rule=C3/B6` in the log, the same 403 `not_eligible`); dated amendment of 08 §5.5; decisions log. 06 now allows both profiles' domains, as 05 does (the Entra-shaped fixture's `net.usj.test` included), so the Entra tests keep passing under B6: a setup change of an earlier test, no assertion changed, disclosed here.
+- **R1-3 (low) `pnpm db:reset` drops the local allow-lists.** Proof (this session, on the local stack after `pnpm db:reset`): `select coalesce(current_setting('app.auth_allowed_tids', true), '<unset>') || '|' || coalesce(current_setting('app.auth_allowed_providers', true), '<unset>')` gives `<unset>|<unset>`, so both hooks refuse every local sign-in until `node tools/keycloak/auth-gucs.ts` or `pnpm dev:up` runs again. **Not fixed: waiting for the student.** The proposed fix (`"db:reset": "supabase db reset && node tools/keycloak/auth-gucs.ts"`) breaks the earlier test `tools/ci/gate-wiring.test.ts` ("has the commands of design 01 §5.2.5"), which pins `scripts['db:reset']` to exactly `supabase db reset`; CLAUDE.md says to stop and ask when a test written earlier would have to change. 09 §2.3 already describes `db:reset` as `supabase db reset` followed by more (the demo generator for `local`), and CI's `db` job runs `pnpm db:reset` too (the pgTAP files set their own lists, so it needs none). Options for the student: (a) change the script and that assertion (to "starts with `supabase db reset`" plus the new script); (b) keep it and document "run `pnpm dev:up` after `pnpm db:reset`".
+- **R1-4 (low) the reason helper's name.** Proof (the reviewer's): 06 §5.2, 06 §11 and the 00 index name `private.require_reason(text)`; the migration had `private.staff_reason`. Red: `not ok 126 - private.require_reason(text) is the reason helper (06 §5.2)`. Fix: renamed (same body, the trimmed return, the revoke), both callers and the rpc-matrix `owner_only` entry.
+- **R1-5 (low) the badge's group step was a silent deferral.** Proof (the reviewer's): 08 §5.2 orders app role → a group object id mapped in `app_settings['auth.badge_groups']` → e-mail domain; C3 reads the first and the last only, and nothing recorded it. Fix, docs only: the B09 decisions-log entry and a BUILD-STEPS §0 row. The design names no step for that 08 key (B11 creates the 03 §1.6 rows): for the student.
+
+Red run of `f1df83a` (`pnpm db:reset`, then `pnpm db:test`):
+
+```text
+/dev/cousj-wt-b09/supabase/tests/database/04-identity-roles.test.sql .........
+# Failed test 126: "private.require_reason(text) is the reason helper (06 §5.2)"
+Failed 1/163 subtests
+/dev/cousj-wt-b09/supabase/tests/hooks/06-hook-custom-access-token.test.sql ..
+# Failed test 35: "lookalike created before B09 is refused at its next refresh (C3, B6)"
+# Failed test 36: "lookalike: nothing is provisioned"
+Failed 2/50 subtests
+Files=7, Tests=378 · Result: FAIL
+```
+
+Green on `43a31f6` (`pnpm db:reset`, then `pnpm db:test`): `Files=7, Tests=378 · Result: PASS`.
+
+### Review round 2 (this session, a fresh look at the whole diff with the `/security-review`; Thu 12 Nov 2026)
+
+Commits: `7e93ad6` (`test(auth): B09 review round 2, B7 again at first provisioning, red`), then `9330abb` (`fix(auth): B7 again before the first provisioning (C3)`).
+
+- **R2-1 (low) the same gap as R1-2 for B7.** Proof (rolled-back psql on the local stack): an `auth.users` row, a Keycloak identity with the fake tenant, an allowed domain, `acct` 0 and `xms_edov` false, and a session; `private.hook_custom_access_token(... 'token_refresh')` returned `{"app_priv": [], "app_status": "active"}` and `select count(*) from public.profiles` for that user gave `1`. No persona of `personas.json` has `xms_edov` false, so the live suite never showed it. Tried to refute: the hooks exist from the first staging and production deploy that has accounts, so only an account made before B09 (local, or a staging that ran B08a) is exposed; that is the same class R1-2 fixed, so it is fixed the same way. Fix: C3 refuses an `xms_edov` that is not the boolean true before the first provisioning (`rule=C3/B7`); 08 §5.5's amendment and the decisions log name B6 and B7. Red of `7e93ad6`: `# Failed test 37: "xms_edov false created before B09 is refused at its next refresh (C3, B7)"`, `# Failed test 38: "xms_edov false: nothing is provisioned"`, `Failed 2/52 subtests`, `Result: FAIL`; green on `9330abb`: `Files=7, Tests=380 · Result: PASS`.
+- Checked and refuted or recorded, no change:
+  - B1, B2 and B9 for accounts made before B09: C1 refuses a provider outside the list and any count of identities other than one; the unique `(tid, oid)` key refuses a second account (06's CAT-04 and the second-account test). Nothing left.
+  - A local database that provisioned an edge persona before this fix keeps its `identity_links` row, so C3's link branch lets it through. Local only; `pnpm db:reset` clears it, and staging and production have no such row (the hooks exist before their first sign-in). Recorded.
+  - `private.has_role` accepts a suspended member whose suspension has ended (02 §5.2's `is_active_member`), while C7's `app_priv` lists roles only when `account_status` is `active`. The claim is for the UI only; RLS and the RPCs read `has_role` live. The design's rule as written; recorded.
+  - `bootstrap-admin.sh`: the e-mail refusal comes before parsing, both ids pass a UUID check and reach SQL as psql variables (`:'tid'`), and `ON_ERROR_STOP` is on. No injection path.
+  - Grants: the renamed `private.require_reason(text)` is revoked from `public, anon, authenticated, service_role`, like the other owner-only helpers. The two new log lines carry the rule and the provider only (no e-mail, name or id).
+  - The round-1 change to 06's allow-list (both profiles' domains) hides no refusal: every refused case in 06 is refused by C1, C2, C3 or C5, not by a domain outside the list, except the new B6 case, whose `usj.edu` is on neither profile's list.
+
+After both rounds (`pnpm db:reset`, then `pnpm db:test`; then `pnpm idp:test`):
+
+```text
+Files=7, Tests=380 · Result: PASS
+auth-gucs: set the local allow-lists and restarted GoTrue
+ ✓ keycloak/gotrue.int.test.ts (8 tests)
+ ✓ keycloak/claims.int.test.ts (52 tests)
+ ✓ keycloak/hooks.int.test.ts (9 tests)
+      Tests  69 passed (69)
+```
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -162,7 +220,7 @@ VERIFY_PENDING
 ### B. Tests
 
 - [x] B1 Unit tests: `tools/keycloak/auth-gucs.test.ts`
-- [x] B2 pgTAP: `supabase/tests/database/04-identity-roles.test.sql` (158), `supabase/tests/hooks/05-hook-before-user-created.test.sql` (32), `06-hook-custom-access-token.test.sql` (48); matrix rows in `security/rls-matrix.yaml` and `security/rpc-matrix.yaml`; the generator is B10's, so nothing is generated yet
+- [x] B2 pgTAP: `supabase/tests/database/04-identity-roles.test.sql` (163), `supabase/tests/hooks/05-hook-before-user-created.test.sql` (32), `06-hook-custom-access-token.test.sql` (52); matrix rows in `security/rls-matrix.yaml` and `security/rpc-matrix.yaml`; the generator is B10's, so nothing is generated yet
 - [x] B3 Integration: `tools/keycloak/hooks.int.test.ts` (the app's PKCE path through both hooks, the refresh, the ID-token grant, the bootstrap script)
 - [ ] B4 Maestro `auth-02`: not done (needs B08b's M02 and the emulator, which this lane may not use)
 - [x] B5 Negative tests: every hook rule, malformed events, missing allow-lists, PT-BFLA-01, MOD and member on the role RPCs, stale and foreign step-up sessions, reason bounds, self-action, last admin, unknown and inactive targets, e-mail and malformed script arguments
@@ -191,7 +249,7 @@ VERIFY_PENDING
 - [x] F1 N/A: `pnpm security:all` does not exist yet
 - [x] F2 08 §23.1 checklist below
 - [x] F3 (this step's share) P1.2: both hooks, `identity_links`, the session rules (C5) and the step-up helper; T-HOOK-* green except T-HOOK-BUC-08 (B40); the Entra-shaped fixture passes both hooks. P1.3: `user_roles`, `has_role`, the role RPCs (step-up, audit), the bootstrap script; matrix rows; PT-BFLA-01 green. The config check is B10's
-- [ ] F4 Security-critical: round 2 and `/security-review` with the independent cross-check: to be done
+- [ ] F4 Security-critical: round 2 and `/security-review` done in this session (R2-1 fixed); the independent cross-check of R2-1 is for the orchestrator
 
 <!-- 08 §23.1, copied: -->
 
@@ -221,5 +279,5 @@ N/A: no screen in this step.
 
 ## Notes for the reviewer
 
-- Open questions for the student: (1) B8 and T-HOOK-BUC-08 moved to B40, or `private.banned_subjects` brought forward into B09? (2) the creation hook reading the event's `user_metadata` (above); (3) the local allow-lists from `tools/keycloak/auth-gucs.ts` instead of the seed; (4) the `02-audit-log` / live bootstrap interaction; (5) the role RPCs without MFA until B19; (6) whether `app_priv` should also require onboarding, like `has_role`; (7) whether the hook fixtures may use USJ's real tenant id and `usj.edu.lb` addresses for the production profile (they use stand-ins now, per CLAUDE.md).
+- Open questions for the student: (0) R1-3, `pnpm db:reset` and the local allow-lists (round 1, above); (1) B8 and T-HOOK-BUC-08 moved to B40, or `private.banned_subjects` brought forward into B09? (2) the creation hook reading the event's `user_metadata` (above); (3) the local allow-lists from `tools/keycloak/auth-gucs.ts` instead of the seed; (4) the `02-audit-log` / live bootstrap interaction; (5) the role RPCs without MFA until B19; (6) whether `app_priv` should also require onboarding, like `has_role`; (7) whether the hook fixtures may use USJ's real tenant id and `usj.edu.lb` addresses for the production profile (they use stand-ins now, per CLAUDE.md).
 - The step is larger than 09 §1.3's ~600-line guide (about 700 lines of migration and script, 600 of pgTAP and tests, 450 of inventory rows); it was not split, because the hooks, the tables they provision and the role RPCs are only useful together.
