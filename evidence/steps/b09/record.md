@@ -165,7 +165,7 @@ Commits: `f1df83a` (`test(auth): B09 review round 1, the missing role and hook c
   ```
   (both runs also showed `not ok 126`, R1-4's red test, since they ran on the red commit)
 - **R1-2 (low) the look-alike persona created before B09 got a member token.** Proof (the reviewer's): a rolled-back `auth.users` + Keycloak identity of `lookalike` (the fake tenant, `lookalike@usj.edu`, `xms_edov` true) and a session; `private.hook_custom_access_token(... 'token_refresh')` returned `{"app_priv": [], "app_status": "active"}` and provisioned a profile. The Before User Created hook does not run for an existing user, and C2 re-checks only B3–B5. Fix: C3 applies B6 before the first provisioning (`rule=C3/B6` in the log, the same 403 `not_eligible`); dated amendment of 08 §5.5; decisions log. 06 now allows both profiles' domains, as 05 does (the Entra-shaped fixture's `net.usj.test` included), so the Entra tests keep passing under B6: a setup change of an earlier test, no assertion changed, disclosed here.
-- **R1-3 (low) `pnpm db:reset` drops the local allow-lists.** Proof (this session, on the local stack after `pnpm db:reset`): `select coalesce(current_setting('app.auth_allowed_tids', true), '<unset>') || '|' || coalesce(current_setting('app.auth_allowed_providers', true), '<unset>')` gives `<unset>|<unset>`, so both hooks refuse every local sign-in until `node tools/keycloak/auth-gucs.ts` or `pnpm dev:up` runs again. **Not fixed: waiting for the student.** The proposed fix (`"db:reset": "supabase db reset && node tools/keycloak/auth-gucs.ts"`) breaks the earlier test `tools/ci/gate-wiring.test.ts` ("has the commands of design 01 §5.2.5"), which pins `scripts['db:reset']` to exactly `supabase db reset`; CLAUDE.md says to stop and ask when a test written earlier would have to change. 09 §2.3 already describes `db:reset` as `supabase db reset` followed by more (the demo generator for `local`), and CI's `db` job runs `pnpm db:reset` too (the pgTAP files set their own lists, so it needs none). Options for the student: (a) change the script and that assertion (to "starts with `supabase db reset`" plus the new script); (b) keep it and document "run `pnpm dev:up` after `pnpm db:reset`".
+- **R1-3 (low) `pnpm db:reset` drops the local allow-lists.** Proof (this session, on the local stack after `pnpm db:reset`): `select coalesce(current_setting('app.auth_allowed_tids', true), '<unset>') || '|' || coalesce(current_setting('app.auth_allowed_providers', true), '<unset>')` gives `<unset>|<unset>`, so both hooks refuse every local sign-in until `node tools/keycloak/auth-gucs.ts` or `pnpm dev:up` runs again. **Not fixed in round 1: waiting for the student; resolved Thu 12 Nov 2026 in round 2, below (the doctor warns, `db:reset` unchanged).** The proposed fix (`"db:reset": "supabase db reset && node tools/keycloak/auth-gucs.ts"`) breaks the earlier test `tools/ci/gate-wiring.test.ts` ("has the commands of design 01 §5.2.5"), which pins `scripts['db:reset']` to exactly `supabase db reset`; CLAUDE.md says to stop and ask when a test written earlier would have to change. 09 §2.3 already describes `db:reset` as `supabase db reset` followed by more (the demo generator for `local`), and CI's `db` job runs `pnpm db:reset` too (the pgTAP files set their own lists, so it needs none). Options for the student: (a) change the script and that assertion (to "starts with `supabase db reset`" plus the new script); (b) keep it and document "run `pnpm dev:up` after `pnpm db:reset`".
 - **R1-4 (low) the reason helper's name.** Proof (the reviewer's): 06 §5.2, 06 §11 and the 00 index name `private.require_reason(text)`; the migration had `private.staff_reason`. Red: `not ok 126 - private.require_reason(text) is the reason helper (06 §5.2)`. Fix: renamed (same body, the trimmed return, the revoke), both callers and the rpc-matrix `owner_only` entry.
 - **R1-5 (low) the badge's group step was a silent deferral.** Proof (the reviewer's): 08 §5.2 orders app role → a group object id mapped in `app_settings['auth.badge_groups']` → e-mail domain; C3 reads the first and the last only, and nothing recorded it. Fix, docs only: the B09 decisions-log entry and a BUILD-STEPS §0 row. The design names no step for that 08 key (B11 creates the 03 §1.6 rows): for the student.
 
@@ -208,6 +208,83 @@ auth-gucs: set the local allow-lists and restarted GoTrue
       Tests  69 passed (69)
 ```
 
+### Round 2, independent reviewer (Thu 12 Nov 2026)
+
+An independent Claude reviewer (S0-162) took round 2 on the fixed diff. Two findings, each proven with a rolled-back probe on the local stack before any change, then fixed test-first. Commits: `256cab5` (`test(auth): B09 review round 2, C4 allow-list and null role, red`), `09252ac` (`fix(auth): C4 records the step-up only for an IdP sign-in; role required`), `8269287` (`fix(auth): the doctor reports unset local sign-in allow-lists`), then this record and the docs. SHAs before any rebase.
+
+- **F1 (medium, security) C4 was a deny-list.** The migration's C4 read `if (event ->> 'authentication_method') is distinct from 'token_refresh'`, so any other method, or none, counted as a fresh SSO: a token minted by an MFA verify (`totp`, `mfa/phone`, `mfa/webauthn`) or an event without a method moved `session_sso.sso_at` to `now()` and passed `private.assert_recent_sso` without a sign-in at the IdP (08 §5.9). Proof (the reviewer's probe, re-run on this session's stack before the fix, rolled back; a fictitious account and session):
+  ```text
+  NOTICE:  step-up before totp: reauth_required
+   totp_token
+  ------------
+   active
+   sso_age_after_totp
+  --------------------
+   00:00:00
+  NOTICE:  step-up after totp: PASSED
+   sso_age_after_no_method
+  -------------------------
+   00:00:00
+  ```
+  Fix: C4 is an allow-list, `if (event ->> 'authentication_method') = 'oauth'`. The real PKCE sign-in sends `oauth` (the capture in this record's build proofs: `authentication_method "oauth", then "token_refresh" on a refresh`). The live suite now asserts that after a real sign-in a `private.session_sso` row exists for that session and user (`tools/keycloak/hooks.int.test.ts`); that assertion passes before and after the fix: it guards the allow-list against refusing the real path, so it is not part of the red run. Dated amendment of 08 §5.5 C4 (`*Amended Thu 12 Nov 2026 (B09 review):*`). Tests: five in `06-hook-custom-access-token` (`totp`, `mfa/phone`, `mfa/webauthn` and a missing method each leave `sso_at` unchanged; none of them moves `last_sso_at`).
+- **F2 (low) `admin_grant_role` with a null role raised a raw 23502.** Proof (the reviewer's probe, re-run before the fix, rolled back):
+  ```text
+  NOTICE:  grant, null role: sqlstate=23502 message=null value in column "role" of relation "user_roles" violates not-null constraint
+  NOTICE:  revoke, null role: sqlstate=PT409 message=invalid_state
+  ```
+  Fix: both RPCs, after the caller, step-up and reason checks, refuse a null role with `PT400 invalid_input`, `detail = {"field": "role", "rule": "required"}`, `hint = errors.invalid_input` (03 §1.3's form, raised as `private.audit` raises it). The English `errors.invalid_input` string already exists. Tests: three in `04-identity-roles` (grant and revoke `throws_ok`, and the grant's detail).
+
+Red run of `256cab5` (`pnpm db:reset`, `node tools/keycloak/auth-gucs.ts`, then `pnpm db:test`; and the doctor test):
+
+```text
+/dev/cousj-wt-b09/supabase/tests/database/04-identity-roles.test.sql .........
+# Failed test 130: "grant: a missing role is invalid_input, not a raw 23502 (B09 review round 2, F2)"
+# Failed test 131: "grant: the missing role names the field and the rule (03 §1.3)"
+# Failed test 143: "revoke: a missing role is invalid_input (B09 review round 2, F2)"
+Failed 3/166 subtests
+/dev/cousj-wt-b09/supabase/tests/hooks/06-hook-custom-access-token.test.sql ..
+# Failed test 13: "C4: a totp token leaves the session's SSO time unchanged"
+# Failed test 14: "C4: an mfa/phone token leaves the session's SSO time unchanged"
+# Failed test 15: "C4: an mfa/webauthn token leaves the session's SSO time unchanged"
+# Failed test 16: "C4: a token without authentication_method leaves the session's SSO time unchanged"
+# Failed test 17: "C4: none of those tokens sets last_sso_at"
+Failed 5/57 subtests
+Files=7, Tests=388 · Result: FAIL
+
+pnpm --filter @cousj/tools exec vitest run doctor.test.ts
+     ✓ runs its eight checks and reports a detail for each 2539ms
+     × fails with the fix when the database answers and a list is unset 3ms
+     × passes when the three lists are set 0ms
+     × reports nothing when the local database does not answer 0ms
+     × asks the local database itself by default, without throwing 0ms
+TypeError: authAllowListCheck is not a function
+      Tests  4 failed | 1 passed (5)
+```
+
+Green on `8269287` (Thu 12 Nov 2026, the local stack):
+
+```text
+pnpm db:reset, then node tools/doctor.ts (the new line)
+FAIL  local sign-in allow-lists app.auth_allowed_providers, app.auth_allowed_tids, app.auth_allowed_email_domains unset, so every local sign-in is refused (pnpm db:reset drops them): run pnpm dev:up or node tools/keycloak/auth-gucs.ts
+node tools/keycloak/auth-gucs.ts
+auth-gucs: set the local allow-lists and restarted GoTrue
+node tools/doctor.ts (the new line)
+ok    local sign-in allow-lists set (both auth hooks can admit the local personas)
+pnpm db:test:  Files=7, Tests=388 · Result: PASS
+pnpm idp:test: auth-gucs: the local allow-lists are set · ✓ keycloak/hooks.int.test.ts (9 tests) · Test Files  3 passed (3) · Tests  69 passed (69)
+doctor.test.ts: Test Files  1 passed (1) · Tests  5 passed (5)
+pnpm lint: ok (eslint . --max-warnings 0) · pnpm typecheck: ok · pnpm format:check: All matched files use Prettier code style!
+pnpm docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 399 TODO(docs) stubs)
+```
+
+(The doctor's existing "repo at C:/dev/cousj" line fails in this worktree, `C:/dev/cousj-wt-b09`, as it did before this change.)
+
+**R1-3, now resolved** (Claude's choice under the student's standing rule; technical only): `pnpm db:reset` is unchanged (`tools/ci/gate-wiring.test.ts` still pins it), and `pnpm dev:doctor` prints a failing line naming the unset `app.auth_allowed_*` settings and the fix when the local database answers; when it does not answer (Docker or the stack down), the check reports nothing and fails nothing. The doctor's existing eight-check test is untouched: the new check is its own export (`authAllowListCheck`), which the doctor's entry point adds to the printed list. `CONTRIBUTING.md`, where it describes `db:reset`, says to run `pnpm dev:up` again. Decisions log row.
+
+**The independent reviewer's cross-check of the builder's round 2** (the six items of "Review round 2" above): R2-1 (B7 again at the first provisioning): AGREE. B1, B2 and B9 for accounts made before B09: AGREE. A local `identity_links` row of an edge persona provisioned before the fix: AGREE. `private.has_role` and an ended suspension, against C7's `app_priv`: AGREE. `bootstrap-admin.sh` has no injection path: AGREE. The grants of `private.require_reason` and the two log lines: AGREE.
+
+**The creation-hook exception** (this session's own review, above): accepted by the student on Thu 12 Nov 2026 (decisions log).
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
@@ -220,7 +297,7 @@ auth-gucs: set the local allow-lists and restarted GoTrue
 ### B. Tests
 
 - [x] B1 Unit tests: `tools/keycloak/auth-gucs.test.ts`
-- [x] B2 pgTAP: `supabase/tests/database/04-identity-roles.test.sql` (163), `supabase/tests/hooks/05-hook-before-user-created.test.sql` (32), `06-hook-custom-access-token.test.sql` (52); matrix rows in `security/rls-matrix.yaml` and `security/rpc-matrix.yaml`; the generator is B10's, so nothing is generated yet
+- [x] B2 pgTAP: `supabase/tests/database/04-identity-roles.test.sql` (166), `supabase/tests/hooks/05-hook-before-user-created.test.sql` (32), `06-hook-custom-access-token.test.sql` (57); `tools/doctor.test.ts` (R1-3); matrix rows in `security/rls-matrix.yaml` and `security/rpc-matrix.yaml`; the generator is B10's, so nothing is generated yet
 - [x] B3 Integration: `tools/keycloak/hooks.int.test.ts` (the app's PKCE path through both hooks, the refresh, the ID-token grant, the bootstrap script)
 - [ ] B4 Maestro `auth-02`: not done (needs B08b's M02 and the emulator, which this lane may not use)
 - [x] B5 Negative tests: every hook rule, malformed events, missing allow-lists, PT-BFLA-01, MOD and member on the role RPCs, stale and foreign step-up sessions, reason bounds, self-action, last admin, unknown and inactive targets, e-mail and malformed script arguments
@@ -279,5 +356,5 @@ N/A: no screen in this step.
 
 ## Notes for the reviewer
 
-- Open questions for the student: (0) R1-3, `pnpm db:reset` and the local allow-lists (round 1, above); (1) B8 and T-HOOK-BUC-08 moved to B40, or `private.banned_subjects` brought forward into B09? (2) the creation hook reading the event's `user_metadata` (above); (3) the local allow-lists from `tools/keycloak/auth-gucs.ts` instead of the seed; (4) the `02-audit-log` / live bootstrap interaction; (5) the role RPCs without MFA until B19; (6) whether `app_priv` should also require onboarding, like `has_role`; (7) whether the hook fixtures may use USJ's real tenant id and `usj.edu.lb` addresses for the production profile (they use stand-ins now, per CLAUDE.md).
+- Open questions for the student: (0) R1-3 is resolved (round 2, independent reviewer); (1) B8 and T-HOOK-BUC-08 moved to B40, or `private.banned_subjects` brought forward into B09? (2) the creation hook reading the event's `user_metadata`: accepted Thu 12 Nov 2026; (3) the local allow-lists from `tools/keycloak/auth-gucs.ts` instead of the seed; (4) the `02-audit-log` / live bootstrap interaction; (5) the role RPCs without MFA until B19; (6) whether `app_priv` should also require onboarding, like `has_role`; (7) whether the hook fixtures may use USJ's real tenant id and `usj.edu.lb` addresses for the production profile (they use stand-ins now, per CLAUDE.md).
 - The step is larger than 09 §1.3's ~600-line guide (about 700 lines of migration and script, 600 of pgTAP and tests, 450 of inventory rows); it was not split, because the hooks, the tables they provision and the role RPCs are only useful together.

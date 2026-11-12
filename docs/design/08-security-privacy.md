@@ -438,6 +438,8 @@ Where provisioning should live (C3 in the hook, or a trigger on `auth.identities
 
 *Amended Thu 12 Nov 2026 (B09 review round 1; Claude, to be confirmed by the student):* C3 applies B6 (the e-mail domain on `app.auth_allowed_email_domains`) and B7 (`xms_edov` true) again before the first provisioning, with the same 403 `not_eligible`. An account created before the Before User Created hook existed never passed B1–B9, and C2 re-checks only B3–B5 (C1 covers B1 and B2, the `identity_links` key B9), so without them the look-alike persona (`usj.edu` in an allowed tenant) or an unverified domain would be provisioned at its next token.
 
+*Amended Thu 12 Nov 2026 (B09 review):* C4 records the step-up only for an IdP sign-in: `identity_links.last_sso_at` and `session_sso.sso_at` move only when `authentication_method` = `oauth` (what the pinned GoTrue sends for the app's PKCE sign-in, observed in the B09 record). The rule above read as a deny-list (anything but `token_refresh`), so a token minted by an MFA verify (`totp`, `mfa/phone`, `mfa/webauthn`) or an event without a method counted as a fresh SSO and passed §5.9's step-up without a sign-in at the IdP. Any other method mints a token and leaves both times unchanged (pgTAP `06-hook-custom-access-token`).
+
 **Hook tests (pgTAP, `supabase/tests/hooks/`):**
 | Test | Input fixture | Expected |
 |---|---|---|

@@ -6,7 +6,7 @@ The repository is being built step by step (`docs/steps.md`). Some commands and 
 
 ## 1. Install
 
-Follow the Installation guide, [`docs/ig/`](docs/ig/README.md) (design 09 §9.2; it is drafted at B52 and proven by the stranger test at B107). Until then, the short version is in [`README.md`](README.md): Node 24 LTS and Git, pnpm through Corepack, `pnpm install` (which also points Git at the hooks in `.githooks/`), then `pnpm dev:doctor`. From B03a the local backend runs in Docker: `pnpm dev:up` starts the Supabase CLI stack and the sidecar, `pnpm dev:down` stops them, and `pnpm db:reset` rebuilds the local database from the migrations.
+Follow the Installation guide, [`docs/ig/`](docs/ig/README.md) (design 09 §9.2; it is drafted at B52 and proven by the stranger test at B107). Until then, the short version is in [`README.md`](README.md): Node 24 LTS and Git, pnpm through Corepack, `pnpm install` (which also points Git at the hooks in `.githooks/`), then `pnpm dev:doctor`. From B03a the local backend runs in Docker: `pnpm dev:up` starts the Supabase CLI stack and the sidecar, `pnpm dev:down` stops them, and `pnpm db:reset` rebuilds the local database from the migrations. From B09 a reset also drops the local sign-in allow-lists, so every local sign-in is refused until `pnpm dev:up` (or `node tools/keycloak/auth-gucs.ts`) runs again; `pnpm dev:doctor` reports it.
 
 ## 2. How a change is made
 
