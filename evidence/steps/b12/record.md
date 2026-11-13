@@ -17,7 +17,7 @@ Lanes on the pull request: none (no screen)
 
 Built on the unmerged B11c branch (PR #92). Delivered:
 
-- The migration `20261113110000_b12_realtime.sql`: the policy `realtime_select` on `realtime.messages` (SELECT, to `authenticated`) with its one branch, `extension = 'broadcast' and realtime.topic() = 'user:' || auth.uid()` (02 §7.2, word for word); no INSERT policy (nobody sends on `user:`), no presence policy, no staff branch. `private.broadcast(topic, event, payload)` (03 §1.7), owner-only: a `user:<uuid>` topic only, the events `notification.created` and `account.changed` only, a flat payload of at most 8 lower-case keys whose values are uuids, short lower-case state words, whole numbers, booleans or null, no coordinate key; `invalid_input` otherwise; then `realtime.send(..., private => true)`.
+- The migration `20261113110000_b12_realtime.sql`: the policy `realtime_select` on `realtime.messages` (SELECT, to `authenticated`) with its one branch, `extension = 'broadcast' and realtime.topic() = 'user:' || auth.uid()` (02 §7.2, word for word); no INSERT policy (nobody sends on `user:`), no presence policy, no staff branch. `private.broadcast(topic, event, payload)` (03 §1.7), owner-only: a `user:<uuid>` topic only, the events `notification.created` and `account.changed` only, a flat payload of at most 8 keys, each event with its own keys and kinds of value (round 1, R1-1: `notification.created` `{notification_id: uuid}`; `account.changed` `{status: account_status}`, with `seq`, digits only and at most 2^31 - 1 since round 2, and `final`, a boolean, optional), no coordinate key; `invalid_input` otherwise; then `realtime.send(..., private => true)`.
 - The tenant settings of 01 §12: `infra/realtime/tenant.json` (local, staging and both production columns; private_only true everywhere) and `tools/realtime/tenant.ts`, which applies the local row to the CLI's tenant and waits until a public join is refused; `pnpm dev:up` and the integration suite's setup run it. Staging's values are the same file's `staging` entry, for deploy.sh (B16). `supabase/config.toml` carries a comment, not keys (decision 1).
 - `@cousj/api-client`: `createClient` pins `realtime.vsn = '1.0.0'` on every client (`REALTIME_VSN`, `REALTIME_FRAMES = ['text']`), and `bindRealtimeAuth` hands each token of `TOKEN_REFRESHED` and `SIGNED_IN` to `realtime.setAuth` (F14); the package gets `vitest run` as its `test` script.
 - The matrix: `topics` in `security/rls-matrix.yaml` (`user:`: select `[self]`, insert `[]`), `private.broadcast(text, text, jsonb)` in `rpc-matrix.yaml`'s `owner_only` (drafted by Claude from 02 §7.2, 08 §6.8 and 03 §1.7; the student delegated); `matrix-coverage` reads each prefix the policies on `realtime.messages` name, by command, against `topics`.
@@ -203,11 +203,11 @@ A sanity bound only (p95 under 2 s): the real targets come with B101's load test
 
 - [x] Pass 1 build: tests red → green
 - [x] Pass 2 review, round 1: Claude `/code-review high` on the diff, each candidate checked by an independent Claude verifier (S0-162): 8 confirmed and fixed, 3 refuted (Round 1 below)
-- [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical); to come
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical); to come
+- [x] Pass 2 review, round 2 on the fixed diff: required (security-critical); an independent Claude reviewer, each candidate checked by an independent Claude verifier: 4 confirmed (3 distinct findings) and fixed, 2 refuted (Round 2 below)
+- [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical); run with round 2, its findings are in Round 2 below
 - [ ] Pass 3 verify: to come once B11c is merged and the branch is rebased on `main`
 - [ ] Pass 4 document and evidence: CHANGELOG, AI-USAGE, decisions log, steps-status and 05 §8 done; the SHAs and the lane line after pass 3
-- Review record: Round 1 below.
+- Review record: Round 1 and Round 2 below.
 
 ## Round 1, /code-review high, Fri 13 Nov 2026
 
@@ -337,7 +337,55 @@ The other checks on the fix commit (not `pnpm verify`): `eslint . --max-warnings
 - `bindRealtimeAuth` ignores `INITIAL_SESSION`: a restored session is covered by 05 §8's `setAuth()` before every private subscribe and by realtime-js's own `accessToken` callback, and B12 makes no app join.
 - A duplicated `publishableKey()` and PKCE sign-in, with hard-coded scopes: a maintainability nit. `gotrue.int.test.ts` pins the scopes, the policy reads only `sub`, and the shared helper would be a refactor outside B12.
 
-Open for the student: 02 §7.2 and 05 §8 name `account.changed` `{status}` only. The allowlist also takes `seq` and `final` as optional keys, because the step's own pgTAP test (`account.changed with a state, a whole number and a boolean`) sends them, and a test is not changed after it is written without asking. Should `account.changed` be narrowed to `{status}`? That would change that test.
+Open for the student: 02 §7.2 and 05 §8 name `account.changed` `{status}` only. The allowlist also takes `seq` and `final` as optional keys, because the step's own pgTAP test (`account.changed with a state, a whole number and a boolean`) sends them, and a test is not changed after it is written without asking. Should `account.changed` be narrowed to `{status}`? That would change that test. _(Round 2, R2-1: `seq` is now bounded at 2^31 - 1, but a 31-bit counter can still carry one e6 latitude per message; only the narrowing closes that.)_
+
+## Round 2, an independent Claude reviewer and /security-review, Fri 13 Nov 2026
+
+The fixed diff (round 1's head `1a25268`) reviewed by an independent Claude reviewer and `/security-review`, each candidate checked by an independent Claude verifier. 4 confirmed, two of them the same defect (`seq`), so 3 distinct findings (1 medium, 2 low); 2 refuted. Red test commit `3d502cac44b90ee5b017d34797fb8c208a2c5ef5` (`test(realtime): B12 round 2, seq is a bounded counter, red`); fix commit `d6b57c231fbb0597594bfdf810db3507e16a45ab` (`fix(realtime): B12 round 2, a bounded seq and a token-safe refresh check`). The stack was reset first (`pnpm db:reset`, `node tools/keycloak/auth-gucs.ts`). Every proof ran in BEGIN..ROLLBACK or in a throwaway test file that was deleted; `select count(*) from realtime.messages` read `0` afterwards. This is the second and last round (S0-163).
+
+### Confirmed
+
+**R2-1 (medium; two reviewer findings) `account.changed`'s `seq` still let a packed coordinate or a name through.** `supabase/migrations/20261113110000_b12_realtime.sql`, the `count` kind. R1-1's fix checked only "a JSON number, at least 0, equal to its trunc": no upper bound, and a `2.0` literal passed. Proof (the verifiers', as the owner in BEGIN..ROLLBACK): `{"status":"active","seq":33893800035501800}` (lat and lng packed at e6), `seq` 1e30, `seq` 2.0 and `seq` 93547596713874453746250361 (a name read as base-256 digits) were all accepted and stored in `realtime.messages`; the count was 0 after the rollback. Nothing calls `private.broadcast` yet and only the owner can execute it.
+Red, four new pgTAP cases (`pnpm db:test`: `12-realtime.test.sql ... Tests: 49 Failed: 4, Failed tests: 44-46, 48`):
+
+```text
+# Failed test 44: "a seq above 2^31 - 1 is refused (a packed lat and lng)"
+#         have: {"state": "none"}
+#         want: {"hint": "errors.invalid_input", "state": "PT400", "detail": {"rule": "ids_and_states", "field": "payload"}, "message": "invalid_input"}
+# Failed test 45: "a seq of 2^31 is refused"
+#         have: {"state": "none"}
+#         want: {"hint": "errors.invalid_input", "state": "PT400", "detail": {"rule": "ids_and_states", "field": "payload"}, "message": "invalid_input"}
+# Failed test 46: "a seq written with a fraction is refused"
+#         have: {"state": "none"}
+#         want: {"hint": "errors.invalid_input", "state": "PT400", "detail": {"rule": "ids_and_states", "field": "payload"}, "message": "invalid_input"}
+# Failed test 48: "only the one valid call wrote a message on U-DRV's topic: no refused call wrote one"
+#         have: 4
+#         want: 1
+# Looks like you failed 4 tests of 49
+```
+
+Test 47, "a seq of 2^31 - 1 is still taken" (on U-NEW's topic), is the bound's edge: green on red and after. A JSON exponent needs no case of its own: jsonb stores `1e3` as `1000` and `1e30` as its 31 digits (checked with psql), so the bound covers it. Fix: `seq` is digits only (`^(0|[1-9][0-9]{0,9})$`, so no `2.0`) and at most 2^31 - 1. No earlier test changed; the step's own `seq: 3` case stays green. 02 §7.2's note, the decisions-log row and the CHANGELOG say so. Green: `pnpm db:test` `12-realtime.test.sql ... ok`, `Files=38, Tests=2589 ... Result: PASS`. The four probes above, rerun in BEGIN..ROLLBACK, each raised `invalid_input` `{"field" : "payload", "rule" : "ids_and_states"}`, and the count read `0` afterwards.
+What the bound does not close: a 31-bit counter can still hold one e6 latitude per message, so only narrowing `account.changed` to `{status}` (02 §7.2, 05 §8) shuts the channel. That stays the student's call (below), since it changes the step's own pgTAP case.
+
+**R2-2 (low) The F14 refresh test would print both access tokens when it failed.** `tools/realtime/user-topic.int.test.ts`. `expect(after).not.toBe(before)` compared the two raw token strings, while the comment below it promised a failure never prints a token. Proof, a throwaway vitest file (deleted after) with the sentinel `eyJFAKE.SENTINEL.TOKEN` in both variables:
+
+```text
+ FAIL  r2probe/leak.probe.test.ts > old form
+AssertionError: expected 'eyJFAKE.SENTINEL.TOKEN' not to be 'eyJFAKE.SENTINEL.TOKEN' // Object.is equality
+ FAIL  r2probe/leak.probe.test.ts > new form
+AssertionError: expected false to be true // Object.is equality
+```
+
+Fix: `expect(after !== before).toBe(true)`, the same check as a boolean, so the assertion is not weakened. Green: `pnpm int:test -- realtime/user-topic` `Test Files 1 passed (1)`, `Tests 9 passed (9)`; the full `pnpm int:test` the same.
+
+**R2-3 (low) The CHANGELOG still gave the payload rule from before round 1.** `CHANGELOG.md` said "a flat payload of uuids, state words, whole numbers and booleans"; the verifier also found the same old rule in this record's migration summary (Goal and scope). Proof: `git show --stat 8ebe5f3 1a25268` lists no CHANGELOG change, while the migration has the per-event lists. A docs gap, so no test. Fix: both now give the per-event keys and the bounded `seq`.
+
+### Refuted (one line each)
+
+- A joined `user:` channel keeps the previous member's events after sign-out, and an old token still joins after a global logout: the sign-out order (`removeAllChannels` before `signOut`, 05 §6.1) belongs to MOB-02 and Maestro auth-03, 01 §12 accepts a token living until its expiry, B12 writes no sign-out path, and the payloads carry ids and states only.
+- The record's list of test changes is out of date: the three rewritten integration tests are recorded as R1-3, R1-4 and R1-8, each stricter, so nothing is missing; C3's stale wording now points at them.
+
+The other checks on the fix (not `pnpm verify`): `eslint` on the test file clean; Prettier clean on the changed docs; `pnpm typecheck` clean; `docs:check: OK`; `sql-conventions: OK (8 migrations)`; `no-skipped-tests: OK (137 test files)`; `db:types: OK`; `db lint` "No schema errors found"; `db:advisors: OK (splinter fccca4b, 25 lints, none blocking)`.
 
 ## Decisions (decided by Claude, delegated; in `docs/decisions-log.md`)
 
@@ -361,7 +409,7 @@ Open for the student: 02 §7.2 and 05 §8 name `account.changed` `{status}` only
 ### B. Tests
 
 - [x] B1 Unit tests: `tenant.test.ts`, `matrix-coverage.test.ts` (topic prefixes), `gate-wiring.test.ts` (B12 block), `packages/api-client/src/realtime.test.ts`, `realtime-binding.test.ts` (round 1); green above
-- [x] B2 pgTAP: `12-realtime.test.sql` (45 since round 1) and the regenerated `private-helpers.test.sql`; `rls:gen --check` green
+- [x] B2 pgTAP: `12-realtime.test.sql` (49 since round 2) and the regenerated `private-helpers.test.sql`; `rls:gen --check` green
 - [x] B3 Integration: `pnpm int:test`, 9 tests since round 1 (no new RPC the app calls)
 - [x] B4 N/A: no user-visible flow (the app's `useTopic` comes with the screens)
 - [x] B5 Negative tests: another member, staff, anon, the casing and suffix variants, presence, a client insert, every broadcast refusal, a public and an anonymous join, a bad mid-session token
@@ -371,7 +419,7 @@ Open for the student: 02 §7.2 and 05 §8 name `account.changed` `{status}` only
 
 - [ ] C1 `pnpm verify` on the verified commit: pass 3
 - [ ] C2 Latest nightly on main: checked at pass 3
-- [x] C3 No test deleted, skipped or weakened (the two test changes above are a comparison form and a stricter match)
+- [x] C3 No test deleted, skipped or weakened (the two test changes above are a comparison form and a stricter match; round 1's stricter rewrites of three integration tests are R1-3, R1-4 and R1-8; round 2's change of one comparison to the same check as a boolean is R2-2)
 
 ### D. Compatibility (tier: T-min)
 
@@ -390,7 +438,7 @@ Open for the student: 02 §7.2 and 05 §8 name `account.changed` `{status}` only
 - [ ] F1 `pnpm security:all`: pass 3
 - [ ] F2 Section 08 §23.1 checklist (below)
 - [ ] F3 08 §23 P1.5 (Realtime half): private channels, one policy branch per prefix, id-only payloads; PT-RT-01 user part green; the push half is B13
-- [ ] F4 Security-critical: round 2 and `/security-review` with the cross-check, to come
+- [x] F4 Security-critical: round 2 and `/security-review` with the cross-check, Round 2 below
 
 - [x] Tests written first; the failing run and the passing run are pasted
 - [x] New table or column → N/A: none (the policy is on Supabase's `realtime.messages`)

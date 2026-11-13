@@ -124,8 +124,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   `packages/api-client/src/database.types.ts` (exported as `Database` and `Json`); the `db` job and `pnpm verify`
   run the three with their drift checks after pgTAP. The boot runner is left to B24 with `get_my_account_state`.
 - B12 (issue #93): Realtime plumbing. The policy `realtime_select` on `realtime.messages` with its `user:<uid>`
-  branch and `private.broadcast` (ids and states only: a flat payload of uuids, state words, whole numbers and
-  booleans, no coordinate) (02 §7.2, 03 §1.7, 08 §6.8); the tenant settings of 01 §12 in
+  branch and `private.broadcast` (ids and states only, a list of keys per event: `notification.created`
+  `{notification_id}`, `account.changed` `{status}` as an `account_status` with an optional `seq`, a counter of
+  at most 2^31 - 1, and `final`, a boolean; no coordinate) (02 §7.2, 03 §1.7, 08 §6.8); the tenant settings of 01 §12 in
   `infra/realtime/tenant.json`, applied to the local tenant by `tools/realtime/tenant.ts` (`pnpm dev:up`);
   `@cousj/api-client` pins the Realtime protocol `vsn=1.0.0` (text frames only) and hands each refreshed token
   to the socket (PLAN F14); the matrix's `topics` and the coverage check of topic prefixes; `pnpm int:test`, the
