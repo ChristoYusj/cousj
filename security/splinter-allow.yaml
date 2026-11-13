@@ -13,3 +13,9 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_admin_revoke_role_p_user_id uuid, p_role public.staff_role, p_reason text
     reason: the same template for admin_revoke_role, with the last-admin guard (06 §5.3), proved by the same pgTAP file (B09)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_register_push_token_p_token text, p_platform public.device_platform, p_app_version text
+    reason: by design (03 §1.1, §4.1), the member stores its own device token through this SECURITY DEFINER RPC, since push_tokens has no client grant (08 §6.3); the caller is auth.uid(), it is not deleted, the token is an Expo token and 10 a day pass (08 §14), proved by supabase/tests/database/13-push-outbox.test.sql (B13a)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_unregister_push_token_p_token text
+    reason: the same template for unregister_push_token at logout; it deletes only the caller's own token, proved by the same pgTAP file (B13a)

@@ -197,9 +197,8 @@ tables:
     select:
       own_rows: [members] # the inbox, in any account state (a suspended member still reads why)
       another_member: [] # no staff branch (DM-9)
-    empty: # only U-DRV has an inbox row in the fixtures
-      own_rows:
-        [U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-SUS, U-PAST, U-CXL, U-NEW, U-BAN, MOD, ADM]
+    empty: # only U-DRV and U-ACC have an inbox row in the fixtures
+      own_rows: [U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-SUS, U-PAST, U-CXL, U-NEW, U-BAN, MOD, ADM]
   private.notification_outbox: # 02 §6.6.2: system only (drafted by Claude from 02 §6.6.2 "RLS enabled, no policy. Grants: none")
     rls: required
     policies: none

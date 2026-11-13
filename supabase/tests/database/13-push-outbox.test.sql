@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(108);
+select plan(109);
 set local search_path = "$user", public, extensions;
 
 -- What a statement raises, as {state, message, detail (parsed), hint}; {"state": "none"} when it raises nothing.
@@ -367,9 +367,9 @@ update private.notification_outbox set sent_at = now() - interval '5 minutes' wh
 select is(pg_temp.run_as('svc', $$select svc.push_receipts_due()$$),
   jsonb_build_array(jsonb_build_object('ticket_id', 'tk-' || (pg_temp.outbox('b13:fifty:1')).id, 'token', 'ExponentPushToken[b13-unr]')),
   'only the ticket sent 20 minutes ago is due (15 min after sending, before the next run''s window)');
-select is(pg_temp.run_as('svc', $$select svc.prune_push_token('ExponentPushToken[b13-unr]')$$), 'true',
+select is(pg_temp.run_as('svc', $$select to_jsonb(svc.prune_push_token('ExponentPushToken[b13-unr]'))$$), 'true',
   'DeviceNotRegistered prunes the token');
-select is(pg_temp.run_as('svc', $$select svc.prune_push_token('ExponentPushToken[b13-unr]')$$), 'false',
+select is(pg_temp.run_as('svc', $$select to_jsonb(svc.prune_push_token('ExponentPushToken[b13-unr]'))$$), 'false',
   'a second prune finds nothing');
 select is(pg_temp.run_as('svc', $$select svc.push_receipts_due()$$), '[]', 'a ticket whose token is gone is not due');
 
@@ -415,14 +415,16 @@ update private.notification_outbox set status = 'sending', claimed_at = now() - 
 update private.notification_outbox set status = 'sending', claimed_at = now() - interval '6 minutes', attempts = 6
   where dedupe_key = 'b13:fifty:5';
 update private.notification_outbox set status = 'failed', attempts = 6 where dedupe_key = 'b13:fifty:6';
+create temporary table runs_before on commit drop as select coalesce(max(r.id), 0) as id from private.job_runs as r;
 select is(private.job_outbox_sweep(now()), 3, 'the sweep moves three rows');
 select is(array[(pg_temp.outbox('b13:fifty:3')).status, (pg_temp.outbox('b13:fifty:4')).status,
     (pg_temp.outbox('b13:fifty:5')).status, (pg_temp.outbox('b13:fifty:6')).status],
   array['pending', 'sending', 'dead', 'dead']::public.outbox_status[],
   'stuck over 5 minutes: pending again; under 5: left; at 6 attempts: dead');
 select is((select jsonb_build_object('rows', r.rows, 'finished', r.finished_at is not null, 'error', r.error)
-    from private.job_runs as r where r.job = 'outbox-sweep' and r.xmin::text = pg_current_xact_id()::xid::text),
-  '{"rows": 3, "finished": true, "error": null}', 'one job_runs row');
+    from private.job_runs as r where r.job = 'outbox-sweep' and r.id > (select b.id from runs_before as b)
+    and r.rows = 3),
+  '{"rows": 3, "finished": true, "error": null}', 'one job_runs row (the cron runs, committed meanwhile, move none)');
 select is(pg_temp.queued('notify-dispatch'), 1::bigint, 'due rows exist, so it wakes notify-dispatch');
 delete from net.http_request_queue;
 update private.notification_outbox set status = 'sent' where status in ('pending', 'failed');
@@ -432,10 +434,10 @@ select is(pg_temp.queued('notify-dispatch'), 0::bigint, 'with nothing due it wak
 -- private.job_push_receipts (03 §6): wakes push-receipts when tickets are due.
 update private.notification_outbox set sent_at = now() - interval '20 minutes', ticket_ids = '[{"id": "tk-r"}]'
   where dedupe_key = 'b13:fifty:7';
-select private.job_push_receipts(now());
-select is(pg_temp.queued('push-receipts'), 1::bigint, 'tickets sent 15 to 30 minutes ago wake push-receipts');
+select is(private.job_push_receipts(now()), 2, 'two rows hold tickets sent 15 to 30 minutes ago');
+select is(pg_temp.queued('push-receipts'), 1::bigint, 'so push-receipts is woken once');
 select is((select count(*) from private.job_runs as r where r.job = 'push-receipts'
-    and r.xmin::text = pg_current_xact_id()::xid::text), 1::bigint, 'with its job_runs row');
+    and r.id > (select b.id from runs_before as b) and r.rows = 2), 1::bigint, 'with its job_runs row');
 
 select * from finish();
 rollback;

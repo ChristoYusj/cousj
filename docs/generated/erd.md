@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-17 tables in the schemas `public`, `private`, `svc` and `wallet`, 15 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+20 tables in the schemas `public`, `private`, `svc` and `wallet`, 18 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -48,6 +48,25 @@ erDiagram
     timestamptz finished_at "nullable"
     int4 rows "nullable"
     text error "nullable"
+  }
+  private_notification_outbox {
+    int8 id PK
+    uuid notification_id FK
+    uuid recipient_id
+    text event_type
+    text generic_key
+    text priority
+    text collapse_key "nullable"
+    text dedupe_key UK
+    timestamptz not_before
+    outbox_status status
+    int2 attempts
+    timestamptz next_attempt_at
+    timestamptz claimed_at "nullable"
+    jsonb ticket_ids
+    text last_error "nullable"
+    timestamptz created_at
+    timestamptz sent_at "nullable"
   }
   private_rate_limit_counters {
     text action PK
@@ -129,6 +148,16 @@ erDiagram
     uuid created_by FK "nullable"
     timestamptz created_at
   }
+  public_notifications {
+    uuid id PK
+    uuid user_id FK
+    text type
+    jsonb ctx
+    text deep_link "nullable"
+    text dedupe_key UK "nullable"
+    timestamptz read_at "nullable"
+    timestamptz created_at
+  }
   public_places {
     uuid id PK
     text name
@@ -165,6 +194,16 @@ erDiagram
     timestamptz updated_at
     uuid home_campus_id FK "nullable"
   }
+  public_push_tokens {
+    uuid id PK
+    uuid user_id FK
+    text token UK
+    push_provider provider
+    device_platform platform
+    text app_version
+    timestamptz created_at
+    timestamptz last_seen_at
+  }
   public_user_roles {
     uuid user_id PK, FK
     staff_role role PK
@@ -173,6 +212,7 @@ erDiagram
     text reason
   }
   public_profiles ||--o| private_identity_links : "identity_links_user_id_fkey"
+  public_notifications ||--o{ private_notification_outbox : "notification_outbox_notification_id_fkey"
   public_profiles ||--o{ private_session_sso : "session_sso_user_id_fkey"
   public_profiles |o--o{ public_app_settings : "app_settings_updated_by_fkey"
   public_profiles ||--o{ public_attestations : "attestations_user_id_fkey"
@@ -180,11 +220,13 @@ erDiagram
   public_profiles ||--o{ public_blocks : "blocks_blocker_id_fkey"
   public_campuses |o--o{ public_faculties : "faculties_campus_id_fkey"
   public_profiles |o--o{ public_legal_documents : "legal_documents_created_by_fkey"
+  public_profiles ||--o{ public_notifications : "notifications_user_id_fkey"
   public_campuses |o--o{ public_places : "places_campus_id_fkey"
   public_profiles ||--o| public_profile_private : "profile_private_user_id_fkey"
   public_faculties |o--o{ public_profiles : "profiles_faculty_code_fkey"
   public_campuses |o--o{ public_profiles : "profiles_home_campus_id_fkey"
   auth_users ||--o| public_profiles : "profiles_id_fkey"
+  public_profiles ||--o{ public_push_tokens : "push_tokens_user_id_fkey"
   public_profiles |o--o{ public_user_roles : "user_roles_granted_by_fkey"
   public_profiles ||--o{ public_user_roles : "user_roles_user_id_fkey"
 ```

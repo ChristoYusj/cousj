@@ -110,11 +110,14 @@ from tests.personas as p where p.code = 'U-DRV';
 insert into private.rate_limit_counters (action, subject, window_start, hits)
 select 'fixture.action@60', p.user_id::text, date_trunc('minute', now()), 1 from tests.personas as p where p.code = 'U-DRV';
 
--- B13a (02 §6.6): U-DRV has one inbox row, one push token and the outbox row of that notification; nobody else
--- has any. The outbox row's insert wakes nothing: no Edge Function address is in Vault here.
+-- B13a (02 §6.6): U-DRV has one inbox row, one push token and the outbox row of that notification, U-ACC one
+-- inbox row; nobody else has any. The outbox row's insert wakes nothing: no Edge Function address is in Vault.
 insert into public.notifications (id, user_id, type, ctx, dedupe_key)
 select 'a1300000-0000-4000-8000-000000000001', p.user_id, 'request.created', '{}', 'fixture:request.created'
 from tests.personas as p where p.code = 'U-DRV';
+insert into public.notifications (id, user_id, type, ctx, dedupe_key)
+select 'a1300000-0000-4000-8000-000000000002', p.user_id, 'request.accepted', '{}', 'fixture:request.accepted'
+from tests.personas as p where p.code = 'U-ACC';
 insert into public.push_tokens (user_id, token, platform, app_version)
 select p.user_id, 'ExponentPushToken[fixture-u-drv]', 'android', '1.0.0' from tests.personas as p where p.code = 'U-DRV';
 insert into private.notification_outbox (notification_id, recipient_id, event_type, generic_key, priority, dedupe_key)

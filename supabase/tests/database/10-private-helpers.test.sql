@@ -75,7 +75,8 @@ select is((select count(*)::int from pg_catalog.pg_policy as p
 
 -- ---------------------------------------------------------------------------------------------------------
 -- The helpers' template (03 §1.1, 02 §5.1): in private, search_path = '', and SECURITY DEFINER for every one
--- that reads or writes a table (lock_key and emit read none: plain functions).
+-- that reads or writes a table (lock_key reads none: a plain function; emit, a stub until B13a, writes the
+-- inbox and the outbox since B13a).
 select is(
   (select array_agg(p.oid::regprocedure::text order by 1) from pg_catalog.pg_proc as p
    where p.pronamespace = 'private'::regnamespace
@@ -98,7 +99,7 @@ select is(
    where p.pronamespace = 'private'::regnamespace and p.prosecdef
      and p.proname in ('assert_active_member', 'assert_not_deleted', 'assert_driver', 'idem_begin', 'idem_finish',
        'emit', 'setting', 'lock_key', 'feature', 'rl_hit')),
-  array['assert_active_member', 'assert_driver', 'assert_not_deleted', 'feature', 'idem_begin', 'idem_finish',
+  array['assert_active_member', 'assert_driver', 'assert_not_deleted', 'emit', 'feature', 'idem_begin', 'idem_finish',
     'rl_hit', 'setting'],
   'the helpers that read or write a table are SECURITY DEFINER (02 §5.1)');
 
@@ -257,10 +258,11 @@ select is(private.idem_begin(pg_temp.uid('U-INV'), 'cancel_booking', 'a1000000-0
   null::jsonb, 'idem_begin: after a call that raised, the same key runs again (the key rolled back with it)');
 
 -- ---------------------------------------------------------------------------------------------------------
--- 03 §1.7 emit: a stub until B13 (the notifications and the outbox arrive there). It takes the signature of
--- §1.7, returns nothing and writes nothing.
-select is(pg_temp.error_of(format('select private.emit(%L, %L, %L, %L)', 'booking.accepted', pg_temp.uid('U-ACC'),
-    '{"trip_id": "t1"}', 'booking.accepted:b1')) ->> 'state',
+-- 03 §1.7 emit: a stub until B13a, which completes it (13-push-outbox.test.sql proves what it writes). It takes
+-- the signature of §1.7 and returns nothing; since B13a the event is one of 03 §3.20's catalogue
+-- (booking.accepted, the stub's example, is not one: the passenger's event is request.accepted).
+select is(pg_temp.error_of(format('select private.emit(%L, %L, %L, %L)', 'request.accepted', pg_temp.uid('U-ACC'),
+    '{"trip_id": "t1"}', 'request.accepted:b1')) ->> 'state',
   'none', 'emit: the stub accepts the 03 §1.7 arguments (not_before defaults to now())');
 select is(pg_temp.error_of(format('select private.emit(%L, %L, %L, %L, %L)', 'reminder.t15', pg_temp.uid('U-ACC'),
     '{}', 'reminder.t15:b1', now() + interval '1 hour')) ->> 'state',
@@ -443,7 +445,8 @@ select is(
    where s.visibility = 'staff' and s.key not like 'fixture.%'),
   array['arrival.too_early_floor_s', 'arrival.too_early_leg_factor', 'chat.max_per_minute', 'chat.purge_after_trip',
     'chat.read_only_after_cancel', 'chat.read_only_after_trip', 'invite.max_detour_growth_s', 'invite.max_pending_per_trip',
-    'limits.exports_per_day', 'limits.reports_per_day', 'limits.trips_per_day', 'match.corridor_radius_m',
+    'limits.exports_per_day', 'limits.push_tokens_per_day', 'limits.reports_per_day', 'limits.trips_per_day',
+    'match.corridor_radius_m',
     'match.max_detour_s', 'match.refine_top_n', 'match.time_window_min', 'moderation.ban_requires_admin',
     'moderation.suspend_days', 'notify.max_attempts', 'notify.quiet_hours', 'pin.max_open_per_passenger',
     'release.t1_window', 'release.t2_window', 'reliability.window', 'request.expiry_before_departure',
