@@ -80,10 +80,10 @@ $$;
 -- on `user:` only the database sends; the client sends of `live:` come with B38a).
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'realtime.messages'::regclass),
   'RLS is on for realtime.messages');
-select results_eq(
-  $$select p.policyname::text, p.cmd::text, p.roles::text, p.permissive::text
-    from pg_catalog.pg_policies as p where p.schemaname = 'realtime' and p.tablename = 'messages'$$,
-  $$values ('realtime_select', 'SELECT', '{authenticated}', 'PERMISSIVE')$$,
+select is(
+  (select string_agg(concat_ws(' ', p.policyname, p.cmd, p.roles::text, p.permissive), ', ')
+    from pg_catalog.pg_policies as p where p.schemaname = 'realtime' and p.tablename = 'messages'),
+  'realtime_select SELECT {authenticated} PERMISSIVE',
   'realtime.messages has one policy: realtime_select, SELECT, to authenticated (02 §7.2)');
 select ok((select p.qual from pg_catalog.pg_policies as p
     where p.schemaname = 'realtime' and p.tablename = 'messages' and p.policyname = 'realtime_select')

@@ -919,7 +919,7 @@ describe('the B12 integration suite in CI (design 09 §4.4, §5.2; 01 §12)', ()
     'tools/vitest.int.setup.ts',
     'tools/vitest.int.config.ts',
     'infra/realtime/tenant.json',
-    'packages/api-client/src/realtime.ts',
+    'packages/api-client/src/realtime.test.ts',
     'packages/api-client/index.ts',
   ])('labels %s security-critical (.github/labeler.yml)', (path) => {
     const labeler = parse(repoFile('.github/labeler.yml')) as Record<

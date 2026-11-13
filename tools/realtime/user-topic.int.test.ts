@@ -9,12 +9,7 @@ import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from 'node:c
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join as joinPath } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  REALTIME_VSN,
-  createClient,
-  type RealtimeChannel,
-  type SupabaseClient,
-} from '@cousj/api-client';
+import { REALTIME_VSN, createClient, type RealtimeChannel } from '@cousj/api-client';
 import { repoRoot } from '../checks/lib/repo.ts';
 import { PERSONA_PASSWORD } from '../keycloak/realm.ts';
 
@@ -97,14 +92,16 @@ class RecordingSocket extends WebSocket {
       frames.push({ direction: 'in', kind: kindOf(event.data), bytes: sizeOf(event.data) });
     });
   }
-  override send(data: string | ArrayBufferLike | Blob | ArrayBufferView): void {
+  override send(data: Parameters<WebSocket['send']>[0]): void {
     frames.push({ direction: 'out', kind: kindOf(data), bytes: sizeOf(data) });
     super.send(data);
   }
 }
 
+type Client = ReturnType<typeof client>;
+
 /** The app's own client, without storage or its own refresh timer: the tests refresh by hand. */
-function client(): SupabaseClient {
+function client() {
   return createClient(API, KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     realtime: { transport: RecordingSocket },
@@ -118,7 +115,7 @@ interface Joined {
 
 /** Joins a topic; resolves once subscribed, rejects with the server's reason when refused. */
 function join(
-  supabase: SupabaseClient,
+  supabase: Client,
   topic: string,
   options: { private: boolean } = { private: true },
 ): Promise<Joined> {
@@ -135,7 +132,8 @@ function join(
     const timer = setTimeout(() => {
       reject(new Error(`${topic}: no answer to the join within 10 s`));
     }, 10_000);
-    channel.subscribe((status, error) => {
+    channel.subscribe((state, error) => {
+      const status: string = state;
       if (status === 'SUBSCRIBED') {
         clearTimeout(timer);
         resolve({ channel, received });
@@ -209,12 +207,12 @@ async function until(predicate: () => boolean, what: string, ms = 10_000): Promi
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-let karim: SupabaseClient;
-let maya: SupabaseClient;
+let karim: Client;
+let maya: Client;
 let karimId: string;
 let mayaId: string;
 let sender: Sender;
-const clients: SupabaseClient[] = [];
+const clients: Client[] = [];
 
 beforeAll(async () => {
   sender = new Sender();
@@ -272,7 +270,7 @@ describe('the user: topic, live (02 §7.2; 08 §6.8)', () => {
   it('an anonymous private join is refused', async () => {
     const anon = client();
     clients.push(anon);
-    await expect(join(anon, `user:${karimId}`)).rejects.toThrow(/^CHANNEL_ERROR: /);
+    await expect(join(anon, `user:${karimId}`)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
   });
 
   it('the channel survives a token refresh: the new token reaches the socket (PLAN F14)', async () => {

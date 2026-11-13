@@ -46,6 +46,11 @@ export interface RlsMatrix {
   version: 1;
   defaults: { deny_writes: boolean; anon?: 'denied'; svc?: 'denied' };
   tables: Record<string, TableRow>;
+  /**
+   * B12: the Realtime topic prefixes (02 §7.2, 08 §6.8), e.g. `user:`: who receives (`select`) and who may
+   * send from a client (`insert`; empty when only the database sends).
+   */
+  topics?: Record<string, { select: string[]; insert: string[] }>;
 }
 
 export interface RpcRow {

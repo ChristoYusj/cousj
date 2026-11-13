@@ -5,7 +5,8 @@
 # generator and claim tests, the persona fixtures and every Vitest config (the idp gate's). The audit of
 # Thu 12 Nov 2026 (B01b) added the files that can relax a scanner, a hook or a coverage threshold.
 # B10 added the persona matrix's generator, coverage, config and canary scripts. B11c added the database types
-# generator, whose --check is a db job gate.
+# generator, whose --check is a db job gate. B12 added the Realtime tenant settings and their script, the
+# integration suite's setup (a db job gate) and @cousj/api-client, the one package that talks to Supabase.
 security-critical:
   - changed-files:
       - any-glob-to-any-file:
@@ -40,3 +41,7 @@ security-critical:
           - '.githooks/**'
           - '.claude/settings.json'
           - '**/jest.config.*'
+          - 'infra/realtime/**'
+          - 'tools/realtime/**'
+          - 'tools/vitest.*.setup.ts'
+          - 'packages/api-client/**'

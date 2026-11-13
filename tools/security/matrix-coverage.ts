@@ -3,7 +3,8 @@
 // rpc-matrix.yaml, or the reverse, and when a public/svc function has more than one argument list (the matrix
 // row and its generated test cover one; pass 2, F3 and F4). A column restriction is a column that
 // `authenticated` may not select on a table where it may select some columns. Realtime topic prefixes join
-// with the first topic (B12). Runs on the local database after `supabase db reset`.
+// with the first topic (B12): each prefix a policy on realtime.messages names, read (SELECT) or sent to
+// (INSERT), against the matrix's `topics`. Runs on the local database after `supabase db reset`.
 // The launcher is security/matrix-coverage.ts, where the design names it.
 import { qualified, type RlsMatrix, type RpcMatrix } from './matrix.ts';
 
@@ -14,11 +15,22 @@ export interface Catalog {
   functions: string[];
   /** Each private and wallet function, as a regprocedure. */
   privateFunctions: string[];
+  /** B12: the topic prefixes the policies on realtime.messages name, by command, e.g. `user:`. */
+  topics?: { select: string[]; insert: string[] };
 }
 
 const OURS = "('public', 'private', 'svc', 'wallet')";
 const NOT_EXTENSION = (table: string, oid: string): string =>
   `not exists (select 1 from pg_catalog.pg_depend as d where d.classid = '${table}'::regclass and d.objid = ${oid} and d.deptype = 'e')`;
+
+/** The prefixes ('user:', 'trip:' …) quoted in one expression of the policies on realtime.messages. */
+function topicPrefixes(column: 'qual' | 'with_check', command: string): string {
+  return `coalesce((
+      select pg_catalog.json_agg(t.prefix order by t.prefix) from (
+        select distinct m[1] as prefix
+        from pg_catalog.pg_policies as p, pg_catalog.regexp_matches(p.${column}, '''([a-z_]+:)', 'g') as m
+        where p.schemaname = 'realtime' and p.tablename = 'messages' and ${command}) as t), '[]')`;
+}
 
 export const CATALOG_SQL = `
 select pg_catalog.json_build_object(
@@ -42,7 +54,10 @@ select pg_catalog.json_build_object(
   'privateFunctions', coalesce((
     select pg_catalog.json_agg(p.oid::pg_catalog.regprocedure::text order by 1)
     from pg_catalog.pg_proc as p join pg_catalog.pg_namespace as n on n.oid = p.pronamespace
-    where n.nspname in ('private', 'wallet') and ${NOT_EXTENSION('pg_catalog.pg_proc', 'p.oid')}), '[]'))
+    where n.nspname in ('private', 'wallet') and ${NOT_EXTENSION('pg_catalog.pg_proc', 'p.oid')}), '[]'),
+  'topics', pg_catalog.json_build_object(
+    'select', ${topicPrefixes('qual', "p.cmd in ('SELECT', 'ALL')")},
+    'insert', ${topicPrefixes('with_check', "p.cmd in ('INSERT', 'ALL')")}))
 `;
 
 /** A signature without spaces and without the `public.` of an argument type. */
@@ -116,6 +131,38 @@ export function coverageFindings(catalog: Catalog, rls: RlsMatrix, rpc: RpcMatri
   for (const fn of catalog.privateFunctions) {
     if (!inMatrix.has(signature(fn)))
       findings.push(`function ${fn} is in the database but not in ${rpcFile}`);
+  }
+  findings.push(...topicFindings(catalog.topics ?? { select: [], insert: [] }, rls, rlsFile));
+  return findings;
+}
+
+/** B12: every prefix the policies read or send to is in the matrix with that right, and the reverse. */
+function topicFindings(
+  db: { select: string[]; insert: string[] },
+  rls: RlsMatrix,
+  rlsFile: string,
+): string[] {
+  const findings: string[] = [];
+  const rows = Object.entries(rls.topics ?? {});
+  const sides = [
+    ['select', 'read', db.select],
+    ['insert', 'sent to', db.insert],
+  ] as const;
+  for (const [command, verb, prefixes] of sides) {
+    const listed = new Set(rows.filter(([, row]) => row[command].length > 0).map(([p]) => p));
+    const found = new Set(prefixes);
+    for (const prefix of prefixes) {
+      if (!listed.has(prefix))
+        findings.push(
+          `topic prefix ${prefix} is ${verb} through realtime.messages in the database but not in ${rlsFile}`,
+        );
+    }
+    for (const prefix of listed) {
+      if (!found.has(prefix))
+        findings.push(
+          `topic prefix ${prefix} is ${verb} in ${rlsFile} but not through realtime.messages in the database`,
+        );
+    }
   }
   return findings;
 }
