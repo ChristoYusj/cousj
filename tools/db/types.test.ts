@@ -1,6 +1,7 @@
 // B11c: pnpm db:types (design 09 §2.3, l.267 and l.333): `supabase gen types typescript --local` into
 // packages/api-client/src/database.types.ts, formatted with the repository's Prettier settings. With --check
 // it writes nothing and fails when the committed file differs (the db job and pnpm verify).
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GEN_ARGS, TYPES_HEADER, TYPES_PATH, formatTypes, typesDrift } from './types.ts';
 
@@ -34,5 +35,18 @@ describe('the generated database types', () => {
     expect(typesDrift('a\n', 'b\n')).toBe(
       'packages/api-client/src/database.types.ts is out of date with the database: run pnpm db:types and commit it',
     );
+  });
+
+  it('is described as part of @cousj/api-client by the package itself (Round 1, /code-review high)', () => {
+    const pkg = JSON.parse(
+      readFileSync(new URL('../../packages/api-client/package.json', import.meta.url), 'utf8'),
+    ) as { description: string };
+    const index = readFileSync(
+      new URL('../../packages/api-client/index.ts', import.meta.url),
+      'utf8',
+    );
+    expect(index).toContain("export type { Database, Json } from './src/database.types.ts';");
+    expect(pkg.description).toContain('the generated database types (pnpm db:types)');
+    expect(pkg.description).not.toMatch(/database types and the typed RPC wrappers join it/);
   });
 });
