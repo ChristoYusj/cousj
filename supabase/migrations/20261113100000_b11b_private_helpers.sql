@@ -260,22 +260,43 @@ $$;
 -- The settings registry's cross-key rules (03 §1.6, DL-16; 06 §9.9, §11): outside the demo profile,
 -- trip.publish_min_lead stays above request.expiry_before_departure (compared as durations, each in the unit
 -- of its value_schema); the product wallet ceilings stay at or below the legal ones. A constraint trigger
--- deferred to commit, so one save (admin_update_settings, 06) may change both keys of a pair.
+-- deferred to commit, so one save (admin_update_settings, 06) may change both keys of a pair; a delete of one
+-- of these keys is checked the same way. It fails closed: an operand it cannot read (a missing key, a
+-- duration with no unit) raises settings_registry_unreadable (XX000, like setting_missing) instead of skipping
+-- the rule. SECURITY DEFINER, because a deferred trigger runs as the role in force at commit (authenticated
+-- for an admin_* RPC called through PostgREST), which RLS would hide the staff rows from. It takes one
+-- settings advisory lock before it reads (03 §1.8), so two saves that each change one key of a pair run their
+-- checks one after the other and the second reads the first (no write skew under READ COMMITTED).
 create function private.check_settings_registry() returns trigger
-language plpgsql set search_path = ''
+language plpgsql security definer set search_path = ''
 as $$
 declare
   v_profile text;
   v_lead interval;
   v_cutoff interval;
+  v_product numeric;
+  v_legal numeric;
   v_pair record;
 begin
+  perform pg_catalog.pg_advisory_xact_lock(private.lock_key('settings', '00000000-0000-0000-0000-000000000000'));
   select s.value #>> '{}' into v_profile from public.app_settings as s where s.key = 'profile';
+  if v_profile is null then
+    raise exception using errcode = 'XX000', message = 'settings_registry_unreadable',
+      detail = json_build_object('key', 'profile')::text;
+  end if;
   select (s.value #>> '{}')::float8 * ('1 ' || (s.value_schema ->> 'unit'))::interval into v_lead
   from public.app_settings as s where s.key = 'trip.publish_min_lead';
+  if v_lead is null then
+    raise exception using errcode = 'XX000', message = 'settings_registry_unreadable',
+      detail = json_build_object('key', 'trip.publish_min_lead')::text;
+  end if;
   select (s.value #>> '{}')::float8 * ('1 ' || (s.value_schema ->> 'unit'))::interval into v_cutoff
   from public.app_settings as s where s.key = 'request.expiry_before_departure';
-  if v_profile is distinct from 'demo' and v_lead <= v_cutoff then
+  if v_cutoff is null then
+    raise exception using errcode = 'XX000', message = 'settings_registry_unreadable',
+      detail = json_build_object('key', 'request.expiry_before_departure')::text;
+  end if;
+  if v_profile <> 'demo' and v_lead <= v_cutoff then
     raise exception using
       errcode = 'PT400',
       message = 'invalid_input',
@@ -288,8 +309,17 @@ begin
       ('wallet.max_balance_minor', 'wallet.legal.max_balance_minor'),
       ('wallet.max_inflow_month_minor', 'wallet.legal.max_inflow_month_minor')) as t (product, legal)
   loop
-    if (select (p.value #>> '{}')::numeric from public.app_settings as p where p.key = v_pair.product)
-       > (select (l.value #>> '{}')::numeric from public.app_settings as l where l.key = v_pair.legal) then
+    select (p.value #>> '{}')::numeric into v_product from public.app_settings as p where p.key = v_pair.product;
+    if v_product is null then
+      raise exception using errcode = 'XX000', message = 'settings_registry_unreadable',
+        detail = json_build_object('key', v_pair.product)::text;
+    end if;
+    select (l.value #>> '{}')::numeric into v_legal from public.app_settings as l where l.key = v_pair.legal;
+    if v_legal is null then
+      raise exception using errcode = 'XX000', message = 'settings_registry_unreadable',
+        detail = json_build_object('key', v_pair.legal)::text;
+    end if;
+    if v_product > v_legal then
       raise exception using
         errcode = 'PT400',
         message = 'invalid_input',
@@ -304,6 +334,10 @@ $$;
 create constraint trigger app_settings_registry after insert or update on public.app_settings
   deferrable initially deferred for each row
   when (new.key in ('profile', 'trip.publish_min_lead', 'request.expiry_before_departure') or new.key like 'wallet.%')
+  execute function private.check_settings_registry();
+create constraint trigger app_settings_registry_delete after delete on public.app_settings
+  deferrable initially deferred for each row
+  when (old.key in ('profile', 'trip.publish_min_lead', 'request.expiry_before_departure') or old.key like 'wallet.%')
   execute function private.check_settings_registry();
 
 revoke all on function private.assert_not_deleted(uuid) from public, anon, authenticated, service_role;
