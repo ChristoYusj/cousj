@@ -132,11 +132,14 @@ steps:
   B11b:
     status: in-progress
     notes: 'built and proven locally on top of the unmerged B11a branch (pgTAP, rls:gen --check, coverage, config-check, canary, db lint, advisors); design readings decided by Claude (delegated, 13 Nov 2026) and recorded; review rounds 1 and 2, /security-review, pass 3 (pnpm verify) and the PR to come once B11a is merged (split of issue #87)'
+  B11c:
+    status: in-progress
+    notes: 'built and proven locally on top of the unmerged B11b branch (inventory check with planted rows, ERD, pnpm db:types, their drift checks in the db job and verify); the boot runner moves to B24 with get_my_account_state (decided by Claude, delegated, 13 Nov 2026); review rounds 1 and 2, /security-review, pass 3 (pnpm verify) and the PR to come once B11b is merged (split of issue #87)'
   B18:
     status: in-progress
     notes: 'started out of order in its own lane (S0-166, Wed 11 Nov 2026); part 1 is the console scaffold, the hosting half waits for B16'
   B24:
-    notes: 'carries T-SEC-4 (03 §8.1) from B11a: each client RPC on the B11a tables (confirm_age_18, record_consent, attest_driver ...) called by a non-participant returns not_found, through its rpc-matrix.yaml others code'
+    notes: 'carries T-SEC-4 (03 §8.1) from B11a: each client RPC on the B11a tables (confirm_age_18, record_consent, attest_driver ...) called by a non-participant returns not_found, through its rpc-matrix.yaml others code; carries the boot runner from B11c (05 §6.1: get_my_account_state, the 10 s timeout, the offline account_state_cache), since B24 builds get_my_account_state'
   AT-1:
     notes: 'fired Wed 7 Oct 2026 (ADD-AUTH): Branch B, our own Entra test directory; inserted after B48, before B55'
   AT-3:

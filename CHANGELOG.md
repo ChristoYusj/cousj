@@ -116,6 +116,13 @@ All notable changes to CoUSJ are recorded here. The format follows
   lock); `rl_hit` counts each window of an action apart (`<action>@<window seconds>`); matrix rows, generated
   pgTAP, fixture and inventory rows. 02 and 08 amended: a rate-limit counter is purged 48 h after its window
   ends.
+- B11c (part c of B11, issue #87): the inventory check `security/inventory-check.ts` (02 §11, 08 T-INV-01):
+  every column of the tables in `public`, `private`, `svc` and `wallet` has one `docs/data-inventory.yaml`
+  entry and every entry names a column, a P, L, S or F column names its retention job, a column granted to
+  `authenticated` is not marked visible to the system only, and every entry has 02 §11's fields; the ERD
+  `docs/generated/erd.md` from `tools/docs/erd.ts` (Mermaid `erDiagram`); `pnpm db:types` writing
+  `packages/api-client/src/database.types.ts` (exported as `Database` and `Json`); the `db` job and `pnpm verify`
+  run the three with their drift checks after pgTAP. The boot runner is left to B24 with `get_my_account_state`.
 - B18 (part 1, S0-166): the console scaffold `apps/console` (06 §3): React 19, Vite 8 and React Router's
   data router, Tailwind CSS v4 on the `@cousj/design-tokens` variables and self-hosted Inter, the shell
   (product name, environment badge, sidebar, content), the zod-checked `VITE_*` values, the style-nonce

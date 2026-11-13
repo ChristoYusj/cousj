@@ -289,6 +289,7 @@ Every card has: **Phase** and **depends on** (the step whose output it needs; th
 - **Done when:** matrix 100 % for these tables (and B09's); T-GRANT-1 and T-SEC-1…4 pass; the settings registry refuses `trip.publish_min_lead ≤ request.expiry_before_departure` outside the demo profile; inventory check passes; ERD generated; splinter 0 ERROR; session recorded.
 - *Carried Thu 12 Nov 2026 (audit):* `pnpm db:types` with its drift check (09 §2.3: `supabase gen types` with a drift check); B03a left it to the first schema step and B09's PR #80 does not add it (owner chosen by Claude, to be confirmed by the student).
 - *Carried Thu 12 Nov 2026 (audit):* the boot runner that calls `get_my_account_state()` (05 §6.1), which the B08a record left for B09 or B11: it needs this step's `legal_documents` (owner chosen by Claude, to be confirmed by the student).
+- *Carried Fri 13 Nov 2026 (B11c; Claude, delegated, to be confirmed by the student):* the boot runner moves to B24. `get_my_account_state()` does not exist yet and is in B24's scope (its onboarding answer reads the 18+ attestation and the current charter and privacy consents that B24's RPCs write); B11c delivers the inventory check, the ERD and `pnpm db:types`. The pure boot logic is B08a's `decideBoot`.
 
 #### B12 · Realtime plumbing
 - **Phase** 1 · **Depends on** B11 · **Refs** 01 §12, ARCH-7; 02 §7.2; 08 §6.8, P1.5 · security-critical
@@ -391,6 +392,7 @@ Each core step extends the seed with the rows its feature needs, adds its Maestr
 - **Amended Sun 11 Oct 2026 (S0-81, replacing S0-80; 05 M08, M15):** no Driving row on M15 and no withdraw sheet; M08 (route `app/(app)/driver.tsx`) is reached only from the publish flow when `attest_driver` is missing or its version is old, then returns to the draft; `withdraw_driver_attestation` is not built.
 - **Amended Sun 11 Oct 2026 (S0-82; 05 M09, M10):** M10 reuses the splash layout (logo, sentence, Update or Try again, the X5 Emergency text button at the bottom); M09 reuses M06's page layout: the headline, the grey date and reason line and trips line, three list rows (M60, M61, M67) and an outlined Sign out at the bottom.
 - **Amended Mon 12 Oct 2026 (S0-88; 05 M06, M11):** after M06's Continue the app lands on Home and presents the "How CoUSJ works" sheet once (a `BottomSheetModal` with `enablePanDownToClose={false}`, no backdrop press, the Android back button ignored; "Got it" closes it and records that it was seen).
+- *Carried Fri 13 Nov 2026 (B11c; Claude, delegated, to be confirmed by the student):* the boot runner of 05 §6.1 (`get_public_config()` and `get_my_account_state()` with the 10 s timeout, the offline `account_state_cache` of 05 §7.6, then B08a's `decideBoot`), from B11's carried line.
 
 #### B25 · App shell, notifications inbox and push registration
 - **Phase** 2 · **Depends on** B24 · **Refs** 05 §3, §11, §12, MOB-04; 01 §10

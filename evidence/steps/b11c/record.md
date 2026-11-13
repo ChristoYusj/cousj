@@ -1,0 +1,210 @@
+# Step record
+
+<!--
+The step record (S0-163; design 09 §3.2), made from evidence/steps/TEMPLATE.md. Every output here is pasted
+from a real run on the local stack (Fri 13 Nov 2026). Fictitious data only.
+-->
+
+## Step
+
+Step: B11c (part c of B11) · Identity, consent, places and settings schema: the inventory check, the ERD and the generated database types
+Issue: #87
+Design: 02 §11 (DM-14); 08 P1.4, P1.5, BR-04.1 (T-INV-01); 09 §2.3 (l.267, l.333), §4.3, §5.2 (the `db` job, l.1012), §9.3 (l.1584), §9.4
+Security-critical: yes. The diff touches `security-critical` paths of `.github/labeler.yml` (`.github/**`, `security/*.ts`, `tools/security/**`, `tools/ci/**`, and `tools/db/**`, added by this step), and the B11 card's header says security-critical. No migration, policy or function changes.
+Lanes on the pull request: none (no screen)
+
+## Goal and scope
+
+B11 is split in three steps (issue #87): this is B11c, built on the unmerged B11b branch (PR #91). Delivered:
+
+- `security/inventory-check.ts` (the launcher) and `tools/security/inventory-check.ts` (the check, T-INV-01): every column of every table in `public`, `private`, `svc` and `wallet` has exactly one `docs/data-inventory.yaml` entry, and every entry names a column the database has; 02 §11's two rules (a P, L, S or F column names a `retention_job`; a column `authenticated` may select is not marked `visible_to: [system]`); each entry's fields and enums.
+- `tools/docs/erd.ts`: the Mermaid `erDiagram` of those tables in `docs/generated/erd.md` (17 tables, 15 foreign keys), with `--check`.
+- `pnpm db:types` (`tools/db/types.ts`): `supabase gen types typescript --local --schema public` into `packages/api-client/src/database.types.ts`, with a header, formatted with the repository's Prettier settings, exported from `@cousj/api-client` as `Database` and `Json`; `pnpm db:types --check` fails on any difference.
+- The `db` job of `pr-checks.yml` and `pnpm verify` run the three checks after pgTAP and the matrix coverage; `db:types` is pinned in `tools/ci/gate-wiring.test.ts`; `tools/db/**` is labelled `security-critical`.
+
+Left out, a natural seam (decision 4): the boot runner of 05 §6.1. `get_my_account_state()` does not exist (no migration defines it; B09 did not add it) and it is in B24's card scope (`BUILD-STEPS.md` l.385): its onboarding answer reads the 18+ attestation and the current charter and privacy consents that B24's `confirm_age_18` and `accept_legal_document` write, and its matrix cells are the student's to decide. The pure boot logic (`decideBoot`, B08a) and the `get_public_config()` reader already exist; the runner that joins them moves to B24, recorded on both cards.
+
+## Brief and concept rows
+
+S-06 (planned → in-progress, evidence `security/inventory-check.ts` and its test). S-02, S-03 and S-05 unchanged.
+
+## Tests first (pass 1)
+
+Red test commit (the first commit of the step, `test(db): B11c, the inventory check, ERD and types drift`), full SHA as built on top of the unmerged B11b branch (it changes after the rebase on `main` once B11b is merged): `53b8191f019f5b4ae3f21943314f0d232025cb07`
+
+Red output of that commit (`pnpm exec vitest run security/inventory-check.test.ts docs/erd.test.ts db/types.test.ts ci/gate-wiring.test.ts` in `tools/`; trimmed). The three new modules do not exist yet, and the wiring tests fail on the missing script, CI steps, verify steps and labeler path:
+
+```text
+ FAIL  db/types.test.ts [ db/types.test.ts ]
+Error: Cannot find module './types.ts' imported from C:/dev/cousj-wt-b11c/tools/db/types.test.ts
+ FAIL  docs/erd.test.ts [ docs/erd.test.ts ]
+Error: Cannot find module './erd.ts' imported from C:/dev/cousj-wt-b11c/tools/docs/erd.test.ts
+ FAIL  security/inventory-check.test.ts [ security/inventory-check.test.ts ]
+Error: Cannot find module './inventory-check.ts' imported from C:/dev/cousj-wt-b11c/tools/security/inventory-check.test.ts
+ FAIL  ci/gate-wiring.test.ts > the B02c licence check and coverage floor > pins the package.json script db:types, since CI runs it as a check
+AssertionError: expected undefined to be 'node tools/db/types.ts' // Object.is equality
+ FAIL  ci/gate-wiring.test.ts > the B11c inventory, types and ERD checks in CI (design 09 §2.3, §5.2, §9.3; 02 §11) > db: runs the inventory check, the types drift and the ERD drift after the migrations
+AssertionError: node security/inventory-check.ts: expected -1 to be greater than 3
+ FAIL  ci/gate-wiring.test.ts > the B11c inventory, types and ERD checks in CI (design 09 §2.3, §5.2, §9.3; 02 §11) > pnpm verify runs the same three checks after pgTAP
+AssertionError: node security/inventory-check.ts: expected [ 'pnpm lint', …(27) ] to include 'node security/inventory-check.ts'
+ FAIL  ci/gate-wiring.test.ts > the B11c inventory, types and ERD checks in CI (design 09 §2.3, §5.2, §9.3; 02 §11) > labels tools/db/types.ts security-critical (.github/labeler.yml)
+AssertionError: expected false to be true // Object.is equality
+ Test Files  4 failed (4)
+      Tests  4 failed | 99 passed (103)
+```
+
+Changes to a test after the red commit, recorded here (inside the build commit `7ca0f8d`): `pnpm lint` refused one `catalog.columns[1]!` in `tools/security/inventory-check.test.ts` (`@typescript-eslint/no-non-null-assertion`); it is now the same row written out (`{ column: 'public.profiles.first_name', granted: true }`). No assertion or expected value changed.
+
+Build commit: `7ca0f8d` (`feat(db): B11c, the inventory check, the ERD and pnpm db:types`). One change inside it before the commit: the ERD's first draft called a referenced table "outside" when the catalogue did not list it; it now means outside the four schemas, as the summary line says (the renderer test caught it).
+
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4): VERIFY_PENDING (pass 3's `pnpm verify` runs after the rebase on `main`; the build commit is `7ca0f8d6373e3088faa73cbee4d49cd8bcd1ecdd` as built on B11b)
+
+Green outputs (local stack after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts`, Fri 13 Nov 2026). `pnpm verify` is not run yet (pass 3).
+
+The four test files, `pnpm exec vitest run security/inventory-check.test.ts docs/erd.test.ts db/types.test.ts ci/gate-wiring.test.ts` in `tools/`:
+
+```text
+ ✓ docs/erd.test.ts (4 tests) 6ms
+ ✓ db/types.test.ts (4 tests) 106ms
+ ✓ security/inventory-check.test.ts (15 tests) 68ms
+ ✓ ci/gate-wiring.test.ts (103 tests) 181ms
+ Test Files  4 passed (4)
+      Tests  126 passed (126)
+```
+
+`pnpm --filter @cousj/tools test` (the whole tools suite with the coverage floor):
+
+```text
+ Test Files  48 passed (48)
+      Tests  890 passed (890)
+Statements   : 96.64% ( 2106/2179 )
+Branches     : 92.34% ( 1352/1464 )
+Lines        : 96.96% ( 1887/1946 )
+```
+
+The database checks, in the `db` job's order:
+
+```text
+config-check: OK (8 migration and seed files; the local database: 17 schemas, extensions plpgsql, uuid-ossp, pgcrypto, pg_stat_statements, supabase_vault, postgis, btree_gist, pg_trgm, unaccent; no schema tests, no test extension)
+$ node security/rls-gen.ts --check
+rls:gen --check: OK (23 generated files up to date)
+Files=37, Tests=2537,  7 wallclock secs ( 0.37 usr  0.09 sys +  0.47 cusr  0.42 csys =  1.35 CPU)
+Result: PASS
+config-check: OK (8 migration and seed files; the local database: 21 schemas, extensions plpgsql, uuid-ossp, pgcrypto, pg_stat_statements, supabase_vault, postgis, btree_gist, pg_trgm, unaccent; no schema tests, no test extension)
+matrix-coverage: OK (17 tables, 9 column restrictions, 3 public/svc functions)
+inventory-check: OK (130 columns, each with its docs/data-inventory.yaml entry)
+$ node tools/db/types.ts --check
+db:types: OK (packages/api-client/src/database.types.ts matches the database)
+erd: OK (docs/generated/erd.md matches the database)
+rpc-coverage: OK
+{"results":[],"message":"db lint"}
+```
+
+`pnpm db:advisors` ends with the two WARN notes it had before this step (`admin_revoke_role`, `get_public_config`), no ERROR.
+
+Planted rows on the local database (a scratch script outside the repository; the column is added inside `BEGIN … ROLLBACK`, and the catalogue is read in the same transaction):
+
+```text
+planted column: [
+  'column public.places.planted_note is in the database but not in docs/data-inventory.yaml'
+]
+planted entry: [
+  'entry public.app_settings.planted_extra is in docs/data-inventory.yaml but not in the database'
+]
+clean: []
+residue: 0
+```
+
+Static checks: `pnpm lint` (clean), `pnpm typecheck` (clean), `pnpm format:check` ("All matched files use Prettier code style!"), `pnpm docs:check` ("docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)"), `pnpm env:check`, `pnpm i18n:check`, `pnpm profile-guard`, `stack-parity`, `no-skipped-tests` (132 test files), `sql-conventions` (7 migrations), `licences` (exit 0). The app and console still build on the changed `@cousj/api-client`: mobile `jest --ci src/features` 4 suites, 27 tests passed; console `vitest run` 6 files, 71 tests passed; `pnpm --filter @cousj/console build` with `check-dist: OK`.
+
+## Decisions (Claude, delegated)
+
+1. **Inventory scope and rules.** The check reads `public`, `private`, `svc` and `wallet`: 02 §11 names three, `svc` is a schema we own (CLAUDE.md) and `matrix-coverage.ts` reads the same four; it holds no table yet. Tables are `relkind` `r` and `p`, without extension-owned ones. A `retention_job` of `none` counts as none for 02 §11's P/L/S/F rule. "Granted to `authenticated`" means `has_column_privilege(..., 'select')`, and the rule fires only on `visible_to` exactly `[system]`. The 130 entries already in the file pass, so no row changes; entries for Storage buckets and log sources arrive with their steps and will need the check to accept them.
+2. **ERD.** Columns, types and keys come from `information_schema.columns` as 09 §9.3 says; the foreign keys come from `pg_catalog.pg_constraint`, because `information_schema.constraint_column_usage` lists only tables the current role owns and hides `profiles_id_fkey` into `auth.users` from `postgres` (seen on the local stack). Entities are named `schema_table` (Mermaid accepts them unquoted). The parent end is `||`, or `|o` when a referencing column may be null; the child end is `o|` when the referencing columns are a primary or unique key, else `o{`. The ERD needs the database, so `node tools/docs/erd.ts` writes it after `db:reset` and its `--check` runs in the `db` job and `pnpm verify`, not in `docs:check` (which runs in `static`, without a database).
+3. **Database types.** `pnpm db:types` generates the `public` schema only (the one PostgREST exposes; `private`, `svc` and `wallet` never reach a client), adds a two-line header and formats with Prettier so the file passes `format:check` and is the same on every run. ESLint skips that one generated file (its `never` unions trip `no-redundant-type-constituents`); the drift check keeps it honest. `db:types` is pinned and `tools/db/**` is `security-critical`, since its `--check` is a gate.
+4. **The boot runner moves to B24** (to be confirmed by the student). It needs `get_my_account_state()`, which does not exist and is in B24's scope with the onboarding RPCs it reads; writing it here would take B24's matrix cells and its onboarding rules ahead of their step. `BUILD-STEPS.md` B11 and B24 carry the line; `docs/steps-status.yaml` B24's notes name it.
+
+## Pass log
+
+- [x] Pass 1 build: tests red → green (above)
+- [ ] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162)
+- [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical)
+- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical)
+- [ ] Pass 3 verify: after the rebase on `main` once B11b is merged
+- [ ] Pass 4 document and evidence: CHANGELOG, AI-USAGE, the decisions log, `docs/rcm.yaml` (S-06), `docs/steps-status.yaml`, `docs/steps.md` regenerated, `docs/generated/README.md`, `BUILD-STEPS.md` B11 and B24 carried lines; this record to finish after passes 2 and 3
+- Review record (one round, or two; never more): to come
+
+## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
+
+### A. Scope
+
+- [x] A1 Step issue carries the step card (#87, with the split)
+- [x] A2 Only files this step needs; no drive-by refactor (the `data-inventory.yaml` header now names B11c as the check's step instead of B10, which did not add it)
+- [x] A3 No new dependency (`yaml` and `prettier` are already in `@cousj/tools`; the Supabase CLI is already pinned)
+- [x] A4 Design followed; the deviations recorded (decisions 2 and 4) and `BUILD-STEPS.md` updated
+- Size: 771 changed lines without the two generated files (1630 with `database.types.ts`, 669 lines, and `erd.md`)
+
+### B. Tests
+
+- [x] B1 Unit tests (Vitest): the inventory check, the ERD renderer and drift, the types formatter and drift, the CI and verify wiring
+- [ ] B2 N/A: no new table, policy, grant, RPC, trigger or job; pgTAP stays green (2537 tests)
+- [ ] B3 N/A: no new RPC path
+- [ ] B4 N/A: no user-visible flow
+- [x] B5 Negative tests: a planted missing column, a planted extra entry, a duplicate, P/L/S/F without a job, a granted column marked system-only, malformed entries; the types formatter refuses empty CLI output
+- [ ] B6 N/A: no golden data
+
+### C. Regression
+
+- [ ] C1 `pnpm verify` on the verified commit: pass 3
+- [ ] C2 Latest nightly on main green: at pass 3
+- [x] C3 No test deleted, skipped or weakened
+
+### D. Compatibility (tier: T-min)
+
+- [ ] D1 N/A: no screen
+- [ ] D2 N/A: no Maestro flow
+- [ ] D3 N/A: no screen
+- [ ] D4 N/A: no flow
+- [x] D5 No schema change; the app and console still build and pass their tests on the changed `@cousj/api-client` (type-only export)
+
+### E. Accessibility
+
+- [ ] X1 to X4 N/A: no screen or console page
+
+### F. Security and privacy
+
+- [ ] F1 `pnpm security:all`: pass 3
+- [x] F2 Section 08 §23.1 checklist (below)
+- [x] F3 08 P1.4/P1.5: `data-inventory.yaml` + check (T-INV-01), in the `db` job
+- [ ] F4 Security-critical: the second round and `/security-review` with the cross-check, to come
+
+<!-- 08 §23.1, copied: -->
+
+- [x] Tests written first; the failing run and the passing run are pasted
+- [x] New table or column → N/A (none); the check now enforces this line in CI
+- [x] New function → N/A (no database function)
+- [x] No direct client write added; no `user_metadata`, e-mail or domain in any authorization decision
+- [x] No new permission, SDK or dependency
+- [x] No secret, real person, phone number, plate or coordinate of a real home in code, fixtures, screenshots or logs (the ERD and the types hold names and types only)
+- [x] Logs checked for personal data: the checks print table and column names only
+- [ ] Dossier section and the 08 §2 matrix evidence path: BR-04.1's evidence path (`security/inventory-check.ts`) now exists; SD chapter 6 is a later step's
+
+### G. Docs
+
+- [x] G1 Docs per 09 §3.6; `docs/generated/erd.md` generated, `docs/steps.md` regenerated
+- [x] G2 `rcm.yaml` S-06; `docs/steps-status.yaml` B11c `in-progress`; CHANGELOG "Unreleased"
+- [ ] G3 N/A: no visible string
+
+### H. Evidence
+
+- [ ] H1 N/A (backend and tooling, no screen)
+- [x] H2 Every output above is pasted from a real run
+
+## Phone check (over USB)
+
+N/A: no app change.
+
+## Notes for the reviewer
+
+- The ERD's Mermaid syntax (`PK, FK`, quoted comments, `text[]` types, quoted relationship labels) follows the Mermaid `erDiagram` reference; it has not been rendered in a browser in this step.
+- The inventory check will need to accept the Storage bucket and log-source entries of 02 §11 when the first one is added.
