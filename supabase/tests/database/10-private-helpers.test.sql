@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(109);
+select plan(115);
 set local search_path = "$user", public, extensions;
 
 -- name type [not null] [default …], in column order.
@@ -511,6 +511,47 @@ select is(
   (select c.condeferrable and c.condeferred from pg_catalog.pg_constraint as c
    where c.conrelid = 'public.app_settings'::regclass and c.conname = 'app_settings_registry'),
   true, 'registry: the check is a constraint trigger deferred to commit, so one save may change both keys');
+
+-- Round 2 (B11b): the registry fails closed. An operand it cannot read (a missing key, a duration with no unit)
+-- raises instead of skipping the rule; a deleted key of a pair is caught at commit like an update; the check
+-- reads the staff rows whatever the role at commit (a deferred trigger runs as the session role, which is
+-- authenticated for a SECURITY DEFINER admin_* RPC called through PostgREST); and it serialises saves on one
+-- advisory lock, so two saves that each change one key of a pair cannot both pass (write skew).
+set constraints all immediate;
+select is(pg_temp.error_of('update public.app_settings set value_schema = ''{"type":"integer","minimum":1}'', value = ''5'' where key = ''trip.publish_min_lead'''),
+  '{"state": "XX000", "message": "settings_registry_unreadable", "detail": {"key": "trip.publish_min_lead"}, "hint": null}'::jsonb,
+  'registry: a publish lead whose value_schema has no unit is refused, never skipped (fails closed)');
+select is(pg_temp.error_of('delete from public.app_settings where key = ''request.expiry_before_departure'''),
+  '{"state": "XX000", "message": "settings_registry_unreadable", "detail": {"key": "request.expiry_before_departure"}, "hint": null}'::jsonb,
+  'registry: deleting the request cut-off is refused (the pair rule cannot be skipped by a delete)');
+select is(pg_temp.error_of('delete from public.app_settings where key = ''wallet.legal.max_balance_minor'''),
+  '{"state": "XX000", "message": "settings_registry_unreadable", "detail": {"key": "wallet.legal.max_balance_minor"}, "hint": null}'::jsonb,
+  'registry: deleting a legal wallet ceiling is refused');
+select is(pg_temp.error_of('delete from public.app_settings where key = ''profile'''),
+  '{"state": "XX000", "message": "settings_registry_unreadable", "detail": {"key": "profile"}, "hint": null}'::jsonb,
+  'registry: deleting the profile is refused (a missing profile is never read as standard or demo)');
+savepoint registry_lock;
+update public.app_settings set value = '31' where key = 'trip.publish_min_lead';
+select is(pg_temp.holds_lock(private.lock_key('settings', '00000000-0000-0000-0000-000000000000')), true,
+  'registry: the check takes the settings advisory lock before it reads the pair (no write skew between saves)');
+rollback to savepoint registry_lock;
+set constraints all deferred;
+create function public.zz_b11b_save_setting(p_key text, p_value jsonb) returns void
+language sql security definer set search_path = '' as $$
+  update public.app_settings set value = p_value where key = p_key
+$$;
+grant execute on function public.zz_b11b_save_setting(text, jsonb) to authenticated;
+grant execute on function pg_temp.error_of(text) to authenticated;
+savepoint registry_as_member;
+select set_config('request.jwt.claims', json_build_object('sub', pg_temp.uid('U-DRV'), 'role', 'authenticated')::text, true);
+set local role authenticated;
+select public.zz_b11b_save_setting('trip.publish_min_lead', '10');
+select pg_temp.error_of('set constraints app_settings_registry immediate') as registry_as_member \gset
+reset role;
+select is(:'registry_as_member'::jsonb ->> 'message', 'invalid_input',
+  'registry: a lead below the cut-off saved by a SECURITY DEFINER function and checked as authenticated is refused (the staff rows are read)');
+rollback to savepoint registry_as_member;
+set constraints all deferred;
 
 select * from finish();
 rollback;
