@@ -165,11 +165,11 @@ outbox-sweep|succeeded|2
 
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1: Claude `/code-review high` on the diff, each candidate checked by an independent Claude verifier (S0-162): 9 confirmed entries (6 distinct findings: 1 high, 1 medium, 4 low), 5 fixed in code and 1 by a design amendment, 2 refuted (Round 1 below)
-- [ ] Pass 2 review, round 2: required (security-critical) (to come)
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical) (to come)
+- [x] Pass 2 review, round 2: an independent Claude reviewer on the fixed diff, each candidate checked by an independent Claude verifier: 2 confirmed (both low), 3 refuted; both fixed by documentation, no code changed (Round 2 below)
+- [x] Pass 2 `/security-review` with the independent cross-check: run in the same round, its candidates pooled with the reviewer's and each checked by the verifier (Round 2 below)
 - [ ] Pass 3 verify: after the rebase on `main` once B12 is merged (VERIFY_PENDING)
 - [x] Pass 4 document and evidence (this record, the docs below), except what pass 3 adds
-- Review record: Round 1 below.
+- Review record: Round 1 and Round 2 below.
 
 ## Round 1, /code-review high, Fri 13 Nov 2026
 
@@ -307,11 +307,67 @@ Lines        : 96.94% ( 1938/1999 )
 
 `db:advisors` printed the same allow-listed WARNs as before. Round 1 changed code that is not a test, a comment or a doc (the migration), so round 2 is required on the fixed diff, as it already was (security-critical).
 
+## Round 2, an independent Claude reviewer and /security-review, Fri 13 Nov 2026
+
+An independent Claude reviewer and `/security-review` on the fixed diff (HEAD `5026e4b`), their candidates pooled and each checked by an independent Claude verifier (S0-162): 2 confirmed (both low), 3 refuted. Neither confirmed finding is in code: R2-1 is a hole in the B16 open item as written (the migration cannot close it, proof below), R2-2 a stale number in this record. So no red test commit exists for this round: each finding's red is the rolled-back proof run or the file text below, and its green the fixed text with `pnpm docs:check`. No code changed, so no third round is needed. The stack was reset first (`pnpm db:reset`, `node tools/keycloak/auth-gucs.ts`); every proof ran inside `BEGIN … ROLLBACK`, and `net.http_request_queue` held 0 rows afterwards.
+
+### R2-1 (low): the B16 open item leaves `anon` and `authenticated` their own grants on schema `net`
+
+- Finding: line 13 of the migration installs pg_net. On the Supabase image this gives `anon` and `authenticated` explicit grants, made by `supabase_admin`: USAGE on schema `net` and EXECUTE on the SECURITY DEFINER `net.http_post` and `net.http_get`. Decision 3, the "Open for B16" note and the decisions-log row named only a revoke from PUBLIC, which leaves both grants in place. That conflicts with "anon gets nothing". Nothing reaches `net` today, because `supabase/config.toml` exposes `public` and `graphql_public` only. But a future SECURITY INVOKER function, an exposed schema or an injection bug would let a member send any HTTP request inside the Docker network and read the reply from `net._http_response`.
+- Proof and red (local stack, rolled back; the repeated "no privileges could be revoked" warnings for each `net` function, the table rules, the `RESET` lines and the `claims_set` row are cut). The queries, in order: the ACLs of schema `net`, of `http_post` and `http_get`, and of the two tables; then `set local role authenticated` with jwt claims and `net.http_post(...)`; `set local role anon` and `net.http_get(...)`; as `postgres`, `revoke usage on schema net from public` and `revoke execute on all functions in schema net from public`; the two privilege checks; `rollback`; the queue count:
+
+```text
+ nspacl
+ {supabase_admin=UC/supabase_admin,=U/supabase_admin,supabase_functions_admin=U/supabase_admin,postgres=U/supabase_admin,anon=U/supabase_admin,authenticated=U/supabase_admin,service_role=U/supabase_admin}
+
+                      fn                       | prosecdef | proacl
+ net.http_get(text,jsonb,jsonb,integer)        | t         | {supabase_admin=X/supabase_admin,supabase_functions_admin=X/supabase_admin,postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+ net.http_post(text,jsonb,jsonb,jsonb,integer) | t         | {supabase_admin=X/supabase_admin,supabase_functions_admin=X/supabase_admin,postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+
+      relname       |                              relacl
+ _http_response     | {supabase_admin=arwdDxtm/supabase_admin,=arwdDxtm/supabase_admin}
+ http_request_queue | {supabase_admin=arwdDxtm/supabase_admin,=arwdDxtm/supabase_admin}
+
+BEGIN
+SET
+ authenticated_req_id
+                    1
+SET
+ anon_req_id
+           2
+WARNING:  no privileges could be revoked for "net"
+REVOKE
+REVOKE
+ anon_exec_after_public_revoke | authenticated_usage_after_public_revoke
+ t                             | t
+ROLLBACK
+ queue_rows_after_rollback
+                         0
+```
+
+The migration cannot fix this. Run as `postgres` (not a superuser and not a member of `supabase_admin`): `revoke usage on schema net from anon, authenticated` prints "no privileges could be revoked" and both privileges stay true; `... granted by supabase_admin` fails with "grantor must be current user"; `set local role supabase_admin` fails with "permission denied to set role". The grants come from the image's event trigger `issue_pg_net_access` (`grant_pg_net_access`).
+
+- Fix (documentation, which carries the work to the step that runs as `supabase_admin`): decision 3 and the "Open for B16" note above now name `anon` and `authenticated`, the decisions log has a round-2 row, the B16 card in `BUILD-STEPS.md` carries the revoke and a Done-when line (`has_schema_privilege` and `has_function_privilege` false for both roles on staging), and the controls and proof of 08 §23 P1.7 carry the same.
+- Green: `pnpm docs:check` → `docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)`; `npx prettier --write` left the table aligned (1 line added to `docs/decisions-log.md`).
+
+### R2-2 (low): item B2 still said 109 tests
+
+- Finding: Definition of Done item B2 said `13-push-outbox.test.sql` has 109 tests, while the file has `select plan(125);` (line 11), the scope section says "125 after round 1" and the round-1 green output shows 125.
+- Proof and red: `supabase/tests/database/13-push-outbox.test.sql:11` is `select plan(125);`, and item B2 read "`13-push-outbox.test.sql` (109 tests)".
+- Fix: item B2 now reads "(125 tests, after round 1; 109 before it)".
+- Green: item B2 now gives the same count as `plan(125)` and the round-1 green run.
+
+### Refuted (one line each)
+
+- `private.emit`'s coordinate-key guard matches exact names only and has no message-body check: 03 §1.7 and 02's `ctx` rule ask only for `private.params_ok`, which is enforced and tested; coordinates are always `lat`/`lng` (03); `emit` has no caller and no grant yet, so each emitting step's review checks its own ctx.
+- The wake's HMAC signs neither the body nor a nonce: the body is the constant `{}`, and the dispatcher reads its work from `svc.outbox_claim`, not from the request; `call_function` accepts two names only; no client can read `net` (not exposed); the replay window is B13b's open item.
+- A late Expo success after the 5-minute sweep reset is dropped and the row is sent again: this is 03 §3.20 step 5's designed at-least-once past the stuck timeout; the record's "0 duplicates" is about retried marks, and the end-to-end crash case is B13b's.
+
 ## Decisions (decided by Claude, delegated; in `docs/decisions-log.md`, the B13a rows)
 
 1. B13 is split in three at this seam: B13a (this step, about 1,700 changed lines without the generated files), B13b (the Edge Functions, the provider, the fake Expo Push server, `functions:test`, Done-when (1), (2) end to end, (4) on the fake server, and the card's two carried items), B13c (the student's Firebase and EAS credentials, (3), (4) on the phone). `BUILD-STEPS.md` B13, `docs/steps-status.yaml`, `docs/steps.md`.
 2. `notifications.id` is a uuid (02 §6.6.1 said bigint identity), so B12's `notification.created {notification_id: uuid}`, its tests and `private.broadcast` stand unchanged; `notification_outbox.notification_id` follows. 02 §6.6.1 and §6.6.2 amended. For the student to confirm.
-3. The wake sends `x-internal-auth: v1:<unix seconds>:<hex HMAC-SHA256(secret, name ':' seconds)>`, not the secret (01 §4 row 16 amended), because PUBLIC can read `net.http_request_queue` (proof above); the address is the Vault entry `internal_functions_url` (01 §21 amended), so no admin setting and no session can point the signed wake elsewhere; with either entry missing, an address that is not http(s) or a secret under 32 characters, nothing is queued. B13b verifies the header within a short window; B16's deploy script should revoke PUBLIC on schema `net` as `supabase_admin` (open item). For the student to confirm.
+3. The wake sends `x-internal-auth: v1:<unix seconds>:<hex HMAC-SHA256(secret, name ':' seconds)>`, not the secret (01 §4 row 16 amended), because PUBLIC can read `net.http_request_queue` (proof above); the address is the Vault entry `internal_functions_url` (01 §21 amended), so no admin setting and no session can point the signed wake elsewhere; with either entry missing, an address that is not http(s) or a secret under 32 characters, nothing is queued. B13b verifies the header within a short window; B16's deploy script should revoke, as `supabase_admin`, USAGE on schema `net` and EXECUTE on `net.*` from PUBLIC, `anon` and `authenticated`, and PUBLIC's privileges on its two tables (open item; `anon` and `authenticated` added by round 2, R2-1). For the student to confirm.
 4. `register_push_token` takes `p_app_version` (02 §6.6.3's column is not null; 03 §4.1 amended) and counts 10 a Beirut day (`limits.push_tokens_per_day`, the "new" setting of 08 §14). `svc.push_receipts_due()` reads rows sent 15 to 35 minutes ago with no stored mark, so two runs in a row overlap by 5 minutes (03 §3.20 step 5 amended; 30 minutes before round 1 R1-3). After round 1, a refresh of the caller's own token is not counted (R1-2). A due row whose recipient has no token left is `cancelled` with `no_token` at claim time.
 5. The catalogue is `private.push_catalogue`; an event outside it is `invalid_input`. Where 03 gives a role its own push column, the row is the push case and the emitting step refines it. The three B11b assertions changed with the stub (above).
 6. The matrix cells of the three tables, the two token RPCs and the four `svc` functions are drafted by Claude from 02 §6.6, §12.2 and 03 §1.1, §4.1, §4.13.
@@ -328,7 +384,7 @@ Lines        : 96.94% ( 1938/1999 )
 ### B. Tests
 
 - [x] B1 Unit tests: N/A for TypeScript code (no new tool code); the tools suite stays green (above)
-- [x] B2 pgTAP for every new table, policy, grant, RPC, trigger and job: the generated files of the three tables and six functions, `private-helpers.test.sql` (the five new private functions), `13-push-outbox.test.sql` (109 tests); matrix rows and generated tests in sync (`rls:gen --check`)
+- [x] B2 pgTAP for every new table, policy, grant, RPC, trigger and job: the generated files of the three tables and six functions, `private-helpers.test.sql` (the five new private functions), `13-push-outbox.test.sql` (125 tests, after round 1; 109 before it); matrix rows and generated tests in sync (`rls:gen --check`)
 - [x] B3 Integration test for every new RPC path the app calls: `tools/push/push-token.int.test.ts` (register, unregister, the token table unreadable, a bad token, anon, the inbox through RLS); the `svc` functions are B13b's to call over PostgREST
 - [x] B4 Maestro flow: N/A (no screen; the app registers its token in B25)
 - [x] B5 Negative tests: anon, svc and every persona per the matrix; invalid tokens, platforms, versions, batches, results, ticket shapes and error codes; the rate limit at the eleventh registration; a deleting account; replays (dedupe key, a second mark, a second unregister, a second prune)
@@ -357,7 +413,7 @@ Lines        : 96.94% ( 1938/1999 )
 - [ ] F1 `pnpm security:all`: pass 3
 - [x] F2 Section 08 §23.1 checklist (below)
 - [x] F3 This step's row of 08 §23 (P1.5, the database part): generic lock-screen keys only (`generic_key` is a `push.*` key by CHECK; a claim never returns ctx), tokens never readable by a client (no grant; the int test), tokens deleted at logout and on DeviceNotRegistered, no push about a member who blocked the actor; the lock-screen screenshot is B13c's
-- [ ] F4 Security-critical: the second round and `/security-review` with the cross-check (to come)
+- [x] F4 Security-critical: the second round and `/security-review` with the cross-check (Round 2 below)
 
 - [x] Tests written first; the failing run and the passing run are pasted
 - [x] New table or column → RLS on, matrix rows, `data-inventory.yaml` rows (33)
@@ -383,5 +439,5 @@ Lines        : 96.94% ( 1938/1999 )
 
 - The pg_cron jobs run in every local and CI database from this migration on: `outbox-sweep` every minute (a `job_runs` row each time, wakes nothing without Vault entries) and `push-receipts` every 15 minutes. pgTAP runs are unaffected (they see only committed rows); the `job_runs` checks of `13-push-outbox.test.sql` are written for it.
 - `svc` is not yet in PostgREST's `api.schemas` (`supabase/config.toml`): B13b adds it with the functions that call it.
-- Open for B16: revoke PUBLIC on schema `net` and its tables as `supabase_admin` in the deploy script (a migration runs as `postgres` and cannot).
+- Open for B16: revoke, as `supabase_admin` in the deploy script, USAGE on schema `net` and EXECUTE on `net.*` from PUBLIC, `anon` and `authenticated`, and PUBLIC's privileges on `net.http_request_queue` and `net._http_response` (a migration runs as `postgres` and cannot; `anon` and `authenticated` added by round 2, R2-1; the B16 card and 08 §23 P1.7 carry it).
 - Size: about 1,715 changed lines without the generated files (2,299 with them), of which 363 are the 33 inventory rows.
