@@ -21,12 +21,12 @@ Built on the unmerged B12 branch (`step/b12-realtime`, PR #94); B11c and earlier
 - `pg_net` (in `extensions`) and `pg_cron`, as 02 §1.1 names them; the setting `limits.push_tokens_per_day` = 10 (08 §14).
 - `public.notifications` (the inbox, the source of truth; SELECT own rows, every account state; `id` a uuid, decision 2), `private.notification_outbox` and `public.push_tokens` (RLS on, no policy, no grant), with 02 §6.6's columns, CHECKs and indexes.
 - `private.push_catalogue(event)`: 03 §3.20's event catalogue (push or in-app, the generic `push.*` key, the priority).
-- `private.emit` complete (B11b's stub had its signature): the inbox row, one per dedupe key, with its `notification.created` broadcast on `user:<recipient>` (B12); for a push event of a member with a token, one outbox row (unique dedupe key); never to the actor (`auth.uid()`), never to a member who blocked the actor; a low event in quiet hours waits for 07:00 Beirut; ctx flat with no coordinate key.
-- `register_push_token(p_token, p_platform, p_app_version)` (not deleted; an Expo token; 10 a Beirut day; a token another member holds moves to the caller) and `unregister_push_token(p_token)` (own token only, natural idempotency).
-- `svc.outbox_claim(batch)` (1 to 100, `FOR UPDATE SKIP LOCKED`, sending with one more attempt, the recipient's tokens and the keys but never the inbox ctx; a due row with no token left is `cancelled`), `svc.outbox_mark(results)` (only a sending row moves, once; back-off 2^attempts minutes; dead at `notify.max_attempts`; an error is a code), `svc.push_receipts_due()` (tickets sent 15 to 30 minutes ago, with their tokens) and `svc.prune_push_token(token)`.
+- `private.emit` with 03 §1.7's signature (B11b's stub had it; DL-17's operation key for bulk operations is B36's, round 1 R1-4): the inbox row, one per dedupe key, with its `notification.created` broadcast on `user:<recipient>` (B12); for a push event of a member with a token, one outbox row (unique dedupe key); never to the actor (`auth.uid()`), never to a member who blocked the actor; a low event in quiet hours waits for 07:00 Beirut; ctx flat with no coordinate key.
+- `register_push_token(p_token, p_platform, p_app_version)` (not deleted; an Expo token; 10 new or moved tokens a Beirut day, a refresh of the caller's own not counted (round 1 R1-2); a token another member holds moves to the caller) and `unregister_push_token(p_token)` (own token only, natural idempotency).
+- `svc.outbox_claim(batch)` (1 to 100, `FOR UPDATE SKIP LOCKED`, sending with one more attempt, the recipient's tokens and the keys but never the inbox ctx; a due row with no token left is `cancelled`; each row with its `attempt`, the claim's token), `svc.outbox_mark(results)` (only a row still sending under the result's `attempt` moves, once (round 1 R1-1); back-off 2^attempts minutes; dead at `notify.max_attempts`; an error is a code), `svc.push_receipts_due()` (tickets sent 15 to 35 minutes ago, with their tokens; round 1 R1-3) and `svc.prune_push_token(token)`.
 - `private.call_function(name)`: the pg_net wake of `notify-dispatch` or `push-receipts`, only with the Vault entries `internal_functions_url` and `internal_functions_secret`, with the signed header `x-internal-auth: v1:<seconds>:<HMAC>` instead of the secret (decision 3); the outbox's statement trigger `notification_outbox_wake` (a row due now); `private.job_outbox_sweep(p_now)` and `private.job_push_receipts(p_now)`, scheduled by pg_cron as `outbox-sweep` (`* * * * *`) and `push-receipts` (`11-59/15 * * * *`), each with its `job_runs` row.
 
-Also: the matrix rows (`security/rls-matrix.yaml`, `security/rpc-matrix.yaml`, drafted by Claude, decision 6), the generated pgTAP, the fixture rows, the hand-written `supabase/tests/database/13-push-outbox.test.sql` (109 tests), 33 `docs/data-inventory.yaml` rows, `database.types.ts` and the ERD regenerated, two splinter allow-list entries with their reasons, and the integration test `tools/push/push-token.int.test.ts` (the token RPCs through PostgREST).
+Also: the matrix rows (`security/rls-matrix.yaml`, `security/rpc-matrix.yaml`, drafted by Claude, decision 6), the generated pgTAP, the fixture rows, the hand-written `supabase/tests/database/13-push-outbox.test.sql` (109 tests; 125 after round 1), 33 `docs/data-inventory.yaml` rows, `database.types.ts` and the ERD regenerated, two splinter allow-list entries with their reasons, and the integration test `tools/push/push-token.int.test.ts` (the token RPCs through PostgREST).
 
 Left out, by the split: the Edge Functions `notify-dispatch` and `push-receipts`, the `PushProvider` (`ExpoPushProvider` on a configurable URL, `FakePushProvider`), the fake Expo Push server, `pnpm functions:test` (Deno 2.1.4, the edge runtime's), exposing `svc` in PostgREST, the end-to-end duplicate run and the p95 against the fake server (B13b, with the two carried items of the card: the Edge Function reload time and lint rule (4) of 09 §2.6); the Firebase project, the EAS credentials, the clip, the lock-screen screenshot and the phone p95 (B13c). By other steps: retention (`job_retention_notifications`, B43's `privacy-retention`), `mark_notifications_read`, `list_notifications` and the app's registration (B25), the message collapse and the staff digest (B35, 06 §12).
 
@@ -164,19 +164,155 @@ outbox-sweep|succeeded|2
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: `/code-review high` and an independent Claude reviewer (to come; not run in this session)
+- [x] Pass 2 review, round 1: Claude `/code-review high` on the diff, each candidate checked by an independent Claude verifier (S0-162): 9 confirmed entries (6 distinct findings: 1 high, 1 medium, 4 low), 5 fixed in code and 1 by a design amendment, 2 refuted (Round 1 below)
 - [ ] Pass 2 review, round 2: required (security-critical) (to come)
 - [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical) (to come)
 - [ ] Pass 3 verify: after the rebase on `main` once B12 is merged (VERIFY_PENDING)
 - [x] Pass 4 document and evidence (this record, the docs below), except what pass 3 adds
-- Review record: none yet.
+- Review record: Round 1 below.
+
+## Round 1, /code-review high, Fri 13 Nov 2026
+
+Claude `/code-review high` on the diff, each candidate checked by an independent Claude verifier (S0-162). 9 confirmed entries, which are 6 distinct findings (two pairs of entries were duplicates: R1-2 and R1-4 were each reported twice), and 2 refuted. Each confirmed finding was proven first (the verifier's proof, then a red test), fixed and run green. Red test commit `acf21dc5fcaae2b6d6d60cbb713aa87c8eb85688` (`test(db): B13a round 1, the review's findings, red`); fix commit `1079bbb4885870438cbb972c0d770176d764ef25` (`fix(db): B13a round 1, claim attempts, token refreshes, receipts`). The stack was brought up (`pnpm dev:up`, after a `supabase stop`: only the database container had been running) and reset (`pnpm db:reset`, `node tools/keycloak/auth-gucs.ts`) before the red run and again before the green run. Every proof ran inside pgTAP's rolled-back transaction; `config-check --db` afterwards read "no schema tests, no test extension" and `git status` was clean.
+
+The red run (`pnpm db:test`, the 16 new or changed cases of `13-push-outbox.test.sql`, which now has 125 tests; every other file passed):
+
+```text
+# Failed test 51: "twelve boots re-registering the caller's own token in a day are never rate_limited"
+#         have: {"{\"registered\": true}","{\"state\": \"PT429\", \"message\": \"rate_limited\"}"}
+#         want: {"{\"registered\": true}"}
+# Failed test 53: "the first registration of that token counted once, the eleven refreshes not at all"
+#         have: 10
+#         want: 1
+# Failed test 65: "a claimed row carries ids, keys and tokens, never the inbox ctx (03 §3.20: generic text only)"
+#         have: {collapse_key,deep_link,generic_key,id,notification_id,priority,tokens,type}
+#         want: {attempt,collapse_key,deep_link,generic_key,id,notification_id,priority,tokens,type}
+# Failed test 68: "and carries that attempt, the claim's token its result is marked with (round 1, finding 1)"
+#         have: NULL
+#         want: 1
+# Failed test 78: "a ticket without a token_id is refused"
+#         have: {"state": "none"}
+#         want: {"hint": "errors.invalid_input", "state": "PT400", "detail": {"rule": "tickets", "field": "results"}, "message": "invalid_input"}
+# Failed test 79: "a ticket without an id is refused"
+# Failed test 80: "a ticket id is a string"
+# Failed test 81: "a result without its claim's attempt is refused"
+#         have: {"state": "none"}
+#         want: {"hint": "errors.invalid_input", "state": "PT400", "detail": {"rule": "attempt", "field": "results"}, "message": "invalid_input"}
+# Failed test 82: "the attempt is an integer"
+# Failed test 97: "the two claims of the row carry attempts 1 and 2"
+#         have: {NULL,NULL}
+#         want: {1,2}
+# Failed test 98: "claim A's late result is skipped"
+#         have: {"marked": 1, "skipped": 0}
+#         want: {"marked": 0, "skipped": 1}
+# Failed test 99: "so claim B's row is still sending"
+#         have: dead
+#         want: sending
+# Failed test 100: "claim B's result is marked"
+#         have: {"marked": 0, "skipped": 1}
+#         want: {"marked": 1, "skipped": 0}
+# Failed test 101: "the row is sent, as claim B delivered it"
+#         have: {"error": "InvalidCredentials", "status": "dead", "attempts": 2}
+#         want: {"error": null, "status": "sent", "attempts": 2}
+# Failed test 103: "a ticket sent 32 minutes ago is still due (the windows overlap by 5 minutes)"
+#         have: 0
+#         want: 1
+# Failed test 104: "and the job counts it with the 20-minute one (the same window)"
+#         have: 1
+#         want: 2
+/dev/cousj-wt-b13/supabase/tests/database/13-push-outbox.test.sql                (Wstat: 0 Tests: 125 Failed: 16)
+  Failed tests:  51, 53, 65, 68, 78-82, 97-101, 103-104
+Files=48, Tests=3061,  8 wallclock secs ( 0.47 usr  0.11 sys +  0.66 cusr  0.53 csys =  1.77 CPU)
+Result: FAIL
+```
+
+(79, 80 and 82 have the same `have: {"state": "none"}` as 78 and 81.) Tests changed after they were written, each made stricter, not weaker (CLAUDE.md "a test would have to change": decided by Claude, delegated): the claim's key list gains `attempt` (test 65), and the existing `svc.outbox_mark` calls name the attempt of the claim they answer, because a result without one is now refused. The five new `error_of` cases end in `reset role`, so in the red state, where they raise nothing, the rest of the file still runs as the owner.
+
+### Confirmed
+
+**R1-1 (high) `svc.outbox_mark` did not check which claim a result belongs to.** `supabase/migrations/20261113120000_b13a_push_outbox.sql`. It matched on `id` and `status = 'sending'` only. After `outbox-sweep` reset a row stuck in `sending` (03 §3.20 step 5) and a second dispatcher claimed it, the first dispatcher's late result was applied to the second claim. The verifier's proof, in a rolled-back transaction on the local stack: claim A, `claimed_at` set 6 minutes back, `private.job_outbox_sweep(now())` returned 1, claim B (`sending | 2`); A's late `{ok: false, error: 'InvalidCredentials'}` gave `{"marked": 1, "skipped": 0}`, B's real success `{"marked": 0, "skipped": 1}`, and the row ended `dead | 2 | InvalidCredentials` although B delivered the push. Red: tests 65, 68, 81, 82 and 97 to 101 above, which replay that sequence through the real sweep. Fix: `svc.outbox_claim` returns each row's `attempt` (attempts after the increment, which a sweep reset does not change and the next claim raises), `svc.outbox_mark` requires an integer `attempt` in each result (`invalid_input`, rule `attempt`) and moves a row only while it is `sending` with that attempt; 03 §3.20 step 3 amended, two `rules` rows in `security/rpc-matrix.yaml`. Green: below.
+
+**R1-2 (medium) `register_push_token` counted a refresh of the caller's own token.** Reported twice (the second entry added that 05 §10.2 still named another signature). `private.rl_hit` ran on every call, and 05 §10.2 re-registers at each boot and on `addPushTokenListener`, so the 11th launch in a Beirut day failed with `rate_limited`, and a token Expo rotated after that could not be stored until the next day. The verifiers' proofs, in rolled-back transactions: U-ACC and then U-REQ called `register_push_token` with the same own token 11 times; calls 1 to 10 returned `{"registered": true}`, call 11 `PT429 rate_limited`, a rotated token after it also `rate_limited`. Red: tests 51 and 53 (U-BLK re-registers its own token 12 times). Fix: `rl_hit` runs only when the caller does not already hold that token, so a new token and one moved from another member count and a refresh does not (the 11th new token is still `rate_limited`, the existing test); 03 §4.1, 08 §14 amended; 05 §10.2 step 3 and the sign-out line amended to 03 §4.1's signatures (`register_push_token(p_token, p_platform, p_app_version)`, `unregister_push_token(token)`: every token is an Expo token and the row is keyed by the token). Green: below.
+
+**R1-3 (low) The receipt windows of two runs did not tile.** Reported twice. `svc.push_receipts_due()` read rows sent 15 to 30 minutes before its own `now()`, and each run reaches it at its own delay after the cron tick (pg_net, a cold start), so a run that arrived later after its tick than the run before left a slice of tickets in no window. The verifiers ran the exact predicate read-only: runs at 10:11:01 and 10:26:04 never read rows sent 09:56:02 to 09:56:04. Red: tests 103 and 104 (a ticket sent 32 minutes ago, the job's count). Fix, decided by Claude (delegated; decisions log): the window is 15 to 35 minutes in both `svc.push_receipts_due` and `private.job_push_receipts`, so two runs in a row overlap by 5 minutes; a run up to 5 minutes later than the one before leaves no gap, and a ticket in the overlap is read twice, which changes nothing (a receipt read has no effect, `svc.prune_push_token` is idempotent). This keeps the function's signature and needs no new column; a stored "checked" mark was the other option and stays open if the jitter proves larger. 03 §3.20 step 5's amendment rewritten to say so. The existing case "only the ticket sent 20 minutes ago is due" (rows at 5, 20 and 40 minutes) is unchanged and still passes. Green: below.
+
+**R1-4 (low) `private.emit` was called complete, but cannot express DL-17.** Reported twice (once medium; that verifier lowered it). One `p_dedupe_key` keys both the inbox row and the outbox row and emit has no operation key, so "5 inbox rows and 1 push" for a Mon-Fri series edit (03 DL-17, §3.20 "Bulk operations", T-OUT-5) cannot be written; 03 §1.7's signature has no operation key while §3.20 says emit takes one. Proven by reading the code (both verifiers; the live proof could not run while the stack was down). Not fixed in code: adding the parameter means dropping and recreating `private.emit`, and B11b's merged `10-private-helpers.test.sql` and the generated `rpc/private-helpers.test.sql` name the 5-argument signature, so the change belongs with its first caller. Fix, decided by Claude (delegated; decisions log): 03 §1.7 amended (B36, the first bulk operation, adds the operation key in a forward migration and proves T-OUT-5), the B36 card says so, and "`private.emit` complete" is gone from the migration's header and emit's comment, `BUILD-STEPS.md` B13, `CHANGELOG.md` and this record. No red test: no behaviour changed. The second entry's other point (a key without the recipient drops other recipients' inbox rows) is 02 §6.6.1's designed unique key, as its verifier said, and was not changed.
+
+**R1-5 (low) A ticket without `id` or `token_id` passed `svc.outbox_mark`'s check.** A missing key made the regex term null, so `exists (...)` found no bad ticket; a ticket without a `token_id` then never matches `push_tokens` in `svc.push_receipts_due`, and a `DeviceNotRegistered` on it is never pruned. The verifier ran the exact predicate: `count = 0` for `[{"id":"tk","bogus":"x"}]`. Red: tests 78 to 80 (no `token_id`, no `id`, a numeric `id`). Fix: inside a `case` on the ticket being an object, `id` and `token_id` must both be JSON strings (`jsonb_typeof(...) is distinct from 'string'` also catches a missing key) before their patterns are checked; a `rules` row in `security/rpc-matrix.yaml`. The `case` also keeps `jsonb_object_keys` off a ticket that is not an object. Green: below.
+
+**R1-6 (low) `tools/push/**` was not a `security-critical` path.** `.github/labeler.yml`. B12 added `tools/realtime/**` for the same kind of file, and `tools/push/push-token.int.test.ts` is the only PostgREST-level proof that `push_tokens` is never readable; a later PR that touched only `tools/push/**` would get no label. The verifier matched the 36 globs with Node's `path.matchesGlob`: `tools/push/push-token.int.test.ts -> []`. Red (`tools/ci/gate-wiring.test.ts`, the file added to the pinned list):
+
+```text
+     × labels tools/push/push-token.int.test.ts security-critical (.github/labeler.yml) 10ms
+      Tests  1 failed | 116 passed (117)
+```
+
+Fix: `'tools/push/**'` beside `'tools/realtime/**'` and the header comment. Green: `Tests  117 passed (117)`.
+
+### Refuted
+
+- `svc.prune_push_token` deletes by token string, not by `token_id` and `last_seen_at`: refuted, the design names `svc.prune_push_token(token)` and Expo's verified rule is about the token string; the harm rests on unverified Expo behaviour and heals at the next boot's registration (a point for B13b's push-receipts at most).
+- "50 retried sends give 0 duplicates" overclaims: refuted, the test, this record and `docs/steps.md` already say "at the database boundary", and the crash between Expo's accept and the mark is B13b's fake-server run (09 Done-when (2)).
+
+### Green, on the fix commit `1079bbb`
+
+After `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts` (no `pnpm verify` was run):
+
+```text
+$ pnpm db:test
+/dev/cousj-wt-b13/supabase/tests/database/13-push-outbox.test.sql .................. ok
+/dev/cousj-wt-b13/supabase/tests/rpc/register_push_token.test.sql .................. ok
+/dev/cousj-wt-b13/supabase/tests/rpc/svc.outbox_claim.test.sql ..................... ok
+/dev/cousj-wt-b13/supabase/tests/rpc/svc.outbox_mark.test.sql ...................... ok
+/dev/cousj-wt-b13/supabase/tests/rpc/svc.prune_push_token.test.sql ................. ok
+/dev/cousj-wt-b13/supabase/tests/rpc/svc.push_receipts_due.test.sql ................ ok
+/dev/cousj-wt-b13/supabase/tests/rpc/unregister_push_token.test.sql ................ ok
+Files=48, Tests=3061,  8 wallclock secs ( 0.45 usr  0.11 sys +  0.65 cusr  0.55 csys =  1.76 CPU)
+Result: PASS
+$ pnpm rls:gen --check
+rls:gen --check: OK (32 generated files up to date)
+$ node security/config-check.ts --db
+config-check: OK (10 migration and seed files; the local database: 23 schemas, extensions plpgsql, uuid-ossp, pgcrypto, pg_stat_statements, supabase_vault, postgis, btree_gist, pg_trgm, unaccent, pg_net, pg_cron; no schema tests, no test extension)
+$ node security/matrix-coverage.ts
+matrix-coverage: OK (20 tables, 9 column restrictions, 9 public/svc functions, 1 topic prefixes)
+$ node security/inventory-check.ts
+inventory-check: OK (163 columns, each with its docs/data-inventory.yaml entry)
+$ pnpm db:types --check
+db:types: OK (packages/api-client/src/database.types.ts matches the database)
+$ node tools/docs/erd.ts --check
+erd: OK (docs/generated/erd.md matches the database)
+$ node tools/checks/sql-conventions.ts
+sql-conventions: OK (9 migrations)
+$ node tools/checks/rpc-coverage.ts
+rpc-coverage: OK
+$ pnpm db:lint
+No schema errors found
+$ pnpm db:advisors
+db:advisors: OK (splinter fccca4b, 29 lints, none blocking)
+$ pnpm int:test
+ Test Files  2 passed (2)
+      Tests  15 passed (15)
+$ pnpm format:check
+All matched files use Prettier code style!
+$ pnpm docs:check
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+$ pnpm lint
+$ pnpm typecheck
+$ pnpm --filter @cousj/tools test
+ Test Files  49 passed (49)
+      Tests  920 passed (920)
+Branches     : 92.45% ( 1385/1498 )
+Lines        : 96.94% ( 1938/1999 )
+```
+
+`db:advisors` printed the same allow-listed WARNs as before. Round 1 changed code that is not a test, a comment or a doc (the migration), so round 2 is required on the fixed diff, as it already was (security-critical).
 
 ## Decisions (decided by Claude, delegated; in `docs/decisions-log.md`, the B13a rows)
 
 1. B13 is split in three at this seam: B13a (this step, about 1,700 changed lines without the generated files), B13b (the Edge Functions, the provider, the fake Expo Push server, `functions:test`, Done-when (1), (2) end to end, (4) on the fake server, and the card's two carried items), B13c (the student's Firebase and EAS credentials, (3), (4) on the phone). `BUILD-STEPS.md` B13, `docs/steps-status.yaml`, `docs/steps.md`.
 2. `notifications.id` is a uuid (02 §6.6.1 said bigint identity), so B12's `notification.created {notification_id: uuid}`, its tests and `private.broadcast` stand unchanged; `notification_outbox.notification_id` follows. 02 §6.6.1 and §6.6.2 amended. For the student to confirm.
 3. The wake sends `x-internal-auth: v1:<unix seconds>:<hex HMAC-SHA256(secret, name ':' seconds)>`, not the secret (01 §4 row 16 amended), because PUBLIC can read `net.http_request_queue` (proof above); the address is the Vault entry `internal_functions_url` (01 §21 amended), so no admin setting and no session can point the signed wake elsewhere; with either entry missing, an address that is not http(s) or a secret under 32 characters, nothing is queued. B13b verifies the header within a short window; B16's deploy script should revoke PUBLIC on schema `net` as `supabase_admin` (open item). For the student to confirm.
-4. `register_push_token` takes `p_app_version` (02 §6.6.3's column is not null; 03 §4.1 amended) and counts 10 a Beirut day (`limits.push_tokens_per_day`, the "new" setting of 08 §14). `svc.push_receipts_due()` reads rows sent 15 to 30 minutes ago, so each 15-minute run reads each ticket once with no stored mark (03 §3.20 step 5 amended). A due row whose recipient has no token left is `cancelled` with `no_token` at claim time.
+4. `register_push_token` takes `p_app_version` (02 §6.6.3's column is not null; 03 §4.1 amended) and counts 10 a Beirut day (`limits.push_tokens_per_day`, the "new" setting of 08 §14). `svc.push_receipts_due()` reads rows sent 15 to 35 minutes ago with no stored mark, so two runs in a row overlap by 5 minutes (03 §3.20 step 5 amended; 30 minutes before round 1 R1-3). After round 1, a refresh of the caller's own token is not counted (R1-2). A due row whose recipient has no token left is `cancelled` with `no_token` at claim time.
 5. The catalogue is `private.push_catalogue`; an event outside it is `invalid_input`. Where 03 gives a role its own push column, the row is the push case and the emitting step refines it. The three B11b assertions changed with the stub (above).
 6. The matrix cells of the three tables, the two token RPCs and the four `svc` functions are drafted by Claude from 02 §6.6, §12.2 and 03 §1.1, §4.1, §4.13.
 
@@ -210,7 +346,7 @@ outbox-sweep|succeeded|2
 - [x] D2 Emulator: N/A (no flow changed)
 - [x] D3 T-std: N/A (no screen)
 - [x] D4 Offline / poor network: N/A (no client code; the outbox's retries are the server's own, tested above)
-- [x] D5 Backend change compatible with the last tagged app build: no app build calls these RPCs yet; nothing existing changed its contract (`private.emit` kept its signature)
+- [x] D5 Backend change compatible with the last tagged app build: no app build calls these RPCs yet; nothing existing changed its contract (`private.emit` kept its signature; round 1 changed only B13a's own `svc.outbox_claim` and `svc.outbox_mark` contracts, which nothing calls yet)
 
 ### E. Accessibility
 
