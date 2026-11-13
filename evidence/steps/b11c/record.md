@@ -163,13 +163,64 @@ Received: "The one package that talks to Supabase: the supabase-js client and it
 - Schema list and extension filter copied again instead of reused: there is no shared export to reuse; centralising them would refactor B10/B11a files outside this step. A cleanup step, not a defect.
 - Storage bucket and log-source entries not accepted: 02 §11 defines T-INV-01 for columns only; the limit is already recorded (decision 1, the reviewer notes, `docs/decisions-log.md`).
 
+## Round 2, an independent Claude reviewer and /security-review, Fri 13 Nov 2026
+
+An independent Claude reviewer and `/security-review` on the fixed diff `step/b11b-private-helpers...763167b`, each candidate verified independently. Two findings confirmed (both low, documentation only, no behaviour or security impact), two candidates refuted. One red commit (`04e76c1`, two new cases in `tools/db/types.test.ts`) and one fix (`2247508`).
+
+### R2-1 (low): the design names two paths for the generated types
+
+- **Proof.** `grep -rn "db-types"` finds `packages/db-types/database.ts` only in `docs/design/02-data-model.md` l.2188 (§13.4 item 5, "must equal the committed …") and l.2368 (the file list); 09 l.197 and l.333 and 05 l.249 name `packages/api-client/src/database.types.ts`, the path `tools/db/types.ts` l.13 writes. `ls packages` has no `db-types`. Neither this record nor `docs/decisions-log.md` mentioned it. 02, 05 and 09 are one level of the sources (`docs/design/`), so the code keeps the path most of the design names; 02 is the document to fix (CLAUDE.md: tell the student, propose the fix in the same PR).
+- **Red** (`04e76c1`; `npx vitest run tools/db/types.test.ts`):
+
+```text
+ FAIL  tools/db/types.test.ts > the generated database types > is named at the same path by every design document (Round 2, an independent Claude reviewer)
+AssertionError: expected [ '02-data-model.md' ] to deeply equal []
+- []
++ [
++   "02-data-model.md",
++ ]
+```
+
+- **Fix** (`2247508`): 02 l.2188 and l.2368 name `packages/api-client/src/database.types.ts`; a `docs/decisions-log.md` row records it for the student to confirm.
+
+### R2-2 (low): R1-1's fix did not reach CONTRIBUTING.md and the `db` job comment
+
+- **Proof.** `git diff --stat step/b11b-private-helpers...763167b -- CONTRIBUTING.md` was empty. CONTRIBUTING.md l.142 gave `pnpm db:types` "Available from: TODO(docs): the step that adds it" (the `rls:gen` row under it names B10); l.94 listed "the types drift" among the checks "later steps add"; `.github/workflows/pr-checks.yml` l.177-179 said "later steps add the types and the functions" above the `pnpm db:types --check` step this diff adds. R1-1's test pinned only `packages/api-client/package.json`.
+- **Red** (`04e76c1`):
+
+```text
+ FAIL  tools/db/types.test.ts > the generated database types > is named as the B11c command by CONTRIBUTING.md and the db job (Round 2, an independent Claude reviewer)
+AssertionError: expected '| `pnpm db:types`     | Regenerates t…' not to contain 'TODO(docs)'
+Expected: "TODO(docs)"
+Received: "| `pnpm db:types`     | Regenerates the database types in `packages/api-client/src/database.types.ts`; CI fails on any difference (design 09 §2.5)                                                                      | TODO(docs): the step that adds it                                                                                                    |"
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 5 passed (7)
+```
+
+- **Fix** (`2247508`): the `db:types` row reads "B11c (the inventory check, the ERD and the types)"; the `db` row names B10's and B11c's checks and leaves the golden tests, Deno and the integration suites to later steps; the workflow comment says "B11c the data inventory check, the types drift and the ERD check; later steps add the functions."
+
+### Green (both findings)
+
+```text
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+```
+
+`npx prettier --check` on the five files ("All matched files use Prettier code style!"), `npx eslint tools/db/types.test.ts` clean, `pnpm typecheck` exit 0, `pnpm docs:check` "docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)". No database work was needed (documentation and a file test only).
+
+### Refuted
+
+- The 02 §11 rules match exact strings only (`None`, `n/a`, `[System]` pass): reproduced, but 02 §11 states both rules literally, the whole inventory uses only `none` and `[system]`, and the free-text fields mean no normalisation could close the class; an optional hardening, not a defect.
+- The inventory header says "public, private and wallet" while the check reads `svc` too: the words predate this step and copy 02 §11 l.2033; DM-4 puts no table in `svc`, and the check's wider list only fails louder.
+
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1: Claude `/code-review high` on the diff (Fri 13 Nov 2026: 1 confirmed and fixed, 6 refuted, above)
 - [ ] Pass 2 review, round 1: an independent Claude reviewer's second review (S0-162)
-- [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical)
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical)
+- [x] Pass 2 review, round 2 on the fixed diff: required (security-critical) (Fri 13 Nov 2026: an independent Claude reviewer, 2 confirmed and fixed, 2 refuted, above)
+- [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical) (Fri 13 Nov 2026, with round 2: no security finding; the two confirmed findings are documentation only)
 - [ ] Pass 3 verify: after the rebase on `main` once B11b is merged
 - [ ] Pass 4 document and evidence: CHANGELOG, AI-USAGE, the decisions log, `docs/rcm.yaml` (S-06), `docs/steps-status.yaml`, `docs/steps.md` regenerated, `docs/generated/README.md`, `BUILD-STEPS.md` B11 and B24 carried lines; this record to finish after passes 2 and 3
 - Review record (one round, or two; never more): to come
