@@ -141,6 +141,16 @@ All notable changes to CoUSJ are recorded here. The format follows
   dead at 6), `svc.push_receipts_due` and `svc.prune_push_token`; the pg_net wake of the Edge Functions with a
   signed timestamp instead of the secret; the pg_cron jobs `outbox-sweep` and `push-receipts`. B13 is split in
   three (B13b the functions and the fake Expo Push server, B13c the credentials and the phone).
+- B13b (issue #95): the push rail's Edge Functions. `notify-dispatch` claims through `svc.outbox_claim`,
+  sends one generic `push.*` text per token (never a name, a place or a message text) in requests of at most
+  100 messages, 6 at once, marks each row under its claim's attempt and prunes `DeviceNotRegistered` tokens;
+  `push-receipts` prunes the tokens whose receipts say so. Both accept only the signed `x-internal-auth`
+  header of their own name, 60 s at most after its stamp. `packages/push`: the `PushProvider`,
+  `ExpoPushProvider` (the configured `EXPO_PUSH_URL` only), `FakePushProvider` and the fake Expo Push
+  server. `svc` exposed to PostgREST for the server key only; the `push.*` texts in `packages/i18n`;
+  `pnpm functions:test` (`deno check`, `deno lint`, `deno test`) with Deno 2.1.4 pinned by SHA-256 (zip
+  support in `fetch-tool`), in the `db` job and `verify`; the end-to-end suite against the fake server (50
+  retried sends, 0 duplicates; p95 about 1 s); lint rule (4), no server-only code in the apps.
 - B18 (part 1, S0-166): the console scaffold `apps/console` (06 §3): React 19, Vite 8 and React Router's
   data router, Tailwind CSS v4 on the `@cousj/design-tokens` variables and self-hosted Inter, the shell
   (product name, environment badge, sidebar, content), the zod-checked `VITE_*` values, the style-nonce
