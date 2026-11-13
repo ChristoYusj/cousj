@@ -146,7 +146,7 @@ licences: OK (867 packages, 574 shipped in the app or the console)
 
 ### Done-when, B13b's share
 
-- (1) Deno tests pass, dispatch, idempotency and dead-token pruning: 25 tests (`internal-auth.test.ts` 5, `internal-handler.test.ts` 6, `dispatch.test.ts` 10, `receipts.test.ts` 4): the generic text and the ids only; batches of at most 100 messages and 6 requests at once over 250 rows of 7 tokens; 429, 5xx and network retried, another 4xx dead; `DeviceNotRegistered` pruned once with the row sent through the other device; `MessageRateExceeded` retried; 50 rows failed once and retried by two dispatchers delivered once each; a retried mark and the late mark of a sweep-reset claim skipped; the signed header (window, name, secret, malformed forms); the HTTP shell refusing before any call; a real-socket run against the fake server.
+- (1) Deno tests pass, dispatch, idempotency and dead-token pruning: 37 tests after the two review rounds (`internal-auth.test.ts` 5, `internal-handler.test.ts` 6, `dispatch.test.ts` 21, `receipts.test.ts` 5; 25 before round 1, with `dispatch.test.ts` 10 and `receipts.test.ts` 4): the generic text and the ids only; batches of at most 100 messages and 6 requests at once over 250 rows of 7 tokens; 429, 5xx and network retried, another 4xx dead; `DeviceNotRegistered` pruned once with the row sent through the other device; `MessageRateExceeded` retried; 50 rows failed once and retried by two dispatchers delivered once each; a retried mark and the late mark of a sweep-reset claim skipped; the signed header (window, name, secret, malformed forms); the HTTP shell refusing before any call; a real-socket run against the fake server.
 - (2) 50 retried sends give 0 duplicates end to end: `dup-run` above. 50 events, emitted in four transactions; each row's first send is refused (four requests: 500, 503, 429 and an error ticket `MessageRateExceeded` per message, by the fake's script); the back-off is passed by hand and six dispatchers are woken at once (with the trigger's and the sweep's wakes); every row ends `sent` at attempt 2 and each notification reached the device once: `delivered=50 duplicates=0`. The one duplicate source is a response lost after Expo accepted (`lost-run`: one row, two deliveries), 03 §3.20 step 5's at-least-once, now stated in 03 §3.20 (amended).
 - (3) The phone clip and the lock-screen screenshot: B13c.
 - (4) p95 under 10 s over 20 sends, outbox row to the fake server, locally: `p95-run` above, p95 1,003 ms (p50 951 ms), measured from before the event's transaction starts (psql through `docker exec` included, so an upper bound) to the delivery at the fake server; most of it is pg_net's worker picking up the queued wake. On the phone: B13c.
@@ -180,11 +180,11 @@ No cost ($0, open source). No jsr or npm package is imported by the functions (n
 
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1: Claude `/code-review high` on the diff, each candidate checked by a verifier: 9 confirmed, proven, fixed (`195a188` red, `01aac2d` fix), 1 refuted (below)
-- [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical): not run yet
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical): not run yet
+- [x] Pass 2 review, round 2 on the fixed diff (security-critical): an independent Claude reviewer, each candidate checked by a verifier: 6 confirmed, proven, fixed (`fb246a6` red, `93a88f4` fix), 0 refuted (below)
+- [x] Pass 2 `/security-review` with the independent cross-check: run with round 2; its candidates are among the 6 above, each cross-checked by the verifier (below)
 - [ ] Pass 3 verify: after the rebase on `main` once B13a (PR #96) is merged; `pnpm verify` not run yet
 - [x] Pass 4 document and evidence: this record, the design amendments, `CHANGELOG.md`, `docs/AI-USAGE.md`, the decisions log, `docs/steps-status.yaml` and `docs/steps.md`, `docs/rcm.yaml`
-- Review record: round 1 below.
+- Review record: rounds 1 and 2 below.
 
 ## Round 1, /code-review high, Fri 13 Nov 2026
 
@@ -260,6 +260,73 @@ no-skipped-tests: OK (156 test files)
 
 Red output of `195a188` (trimmed): `pnpm functions:test` gave `FAILED | 25 passed | 6 failed` (the six tests above), `pnpm --filter @cousj/push test` gave `Tests  2 failed | 9 passed (11)`, and the end-to-end suite gave the `afterAll` error above. Round 1 led to fixes in code that is not a test, a comment or a doc, so round 2 on the fixed diff is required. It was required already, because the step is security-critical.
 
+## Round 2, an independent Claude reviewer and /security-review, Fri 13 Nov 2026
+
+An independent Claude reviewer and `/security-review` ran on the fixed diff, and a verifier checked each candidate before it counted. 6 confirmed (1 medium, 5 low), 0 refuted. Each was proven first: by a failing test in the red commit `fb246a67b6f8c3afbaff2ea1d7befe134f655a66` (`test(push): B13b round 2, the review findings' tests, red`), or, for the two a test cannot hold, as written below. The code fixes are in `93a88f46c1195e465dfcd95f2c46bbeb1f3b2093` (`fix(push): B13b round 2, the split's codes, lone refusals, counts`), with the docs in this record's commit. No test written before this round changed. Two of the six new tests are guards that were green in the red commit: they keep what the fix must not break.
+
+1. **Medium, `notify-dispatch/dispatch.ts:79`: round 1's split treated every non-retryable whole-request failure except 401 and 403 as one message's refusal.** A 404 or 405 (a wrong `EXPO_PUSH_URL` path, an endpoint change) or a 408 was split down to single messages. That is 2n-1 requests a chunk, 199 for 100 rows (the verifier's throwaway run gave `calls 199, {claimed:100, sent:0, dead:100}` for each of 400, 404, 405 and 408). The rows were already dead before round 1; the amplification is round 1's. Red: `a 404, 405 or 408 refusal of the whole request is not split: one request, not 2n-1` (`AssertionError: http_404`, more than 1 call). Fix: only `http_400` and `http_413` are split. These are the two refusals one message can cause: a token Expo refuses or a mix of projects, and a body too large. Any other refusal is the same for every part. Green: one request for each of the three codes, and the 10 rows `dead` with the code. Guard, green before and after: `a 413 refusal is still split, so only the message it refuses is dead`. **Left as is:** a 400 that refuses every part still costs 2n-1 requests, because a split cannot tell it from refused messages in both halves. It prunes nothing (finding 2's guard).
+2. **Low, `dispatch.ts:88`: a token refused at request level was never pruned, so the split was paid again on every later push to that member.** Proof: the verifier's throwaway run had 10 refused tokens of one member and 90 members with one good token each in one claim. It made 27 sends a wake instead of 1, with `pruned 0`, and the same on the next wake. `register_push_token`'s pattern accepts such a token (a valid token of another Expo project), and `limits.push_tokens_per_day` lets a member hold 10. Red: `a token whose message is refused alone while its request-mates were taken is pruned, so the split is paid once` (pruned `[]`, expected Mallory's three tokens). Fix: a message refused alone after a split, with a 400 or a 413, is pruned like a `DeviceNotRegistered` one. This happens only when Expo took another message of the same 100-message request (an ok or an error ticket), which proves the refusal is that token's own. A refusal of every part, or a lone message with no request-mate, prunes nothing, so an Expo-wide 400 can never delete every member's tokens. The row stays `dead` with `http_400`. Green: the three tokens are pruned (`pruned 3`), the five other rows are `sent`, and the next wake sends one request of 5. Guard, green before and after: `a 400 that refuses every request, or a lone message with no request-mate taken, prunes nothing` (1 and 4 rows). **Not proven:** whether real Expo answers a lone token of another project with a whole-request 4xx or takes it alone. If it takes it alone, nothing is pruned and the split recurs. Recorded in the decisions log, for the student to confirm.
+3. **Low, `dispatch.ts:163`: a retried mark whose first call had applied, with its answer lost, was counted as skipped.** Proof: the verifier's throwaway run gave `{"claimed":1,"sent":0,"skipped":1}` with the row `sent`. Red: `a mark applied whose answer was lost counts as sent when its retry finds the row moved, not as skipped` (`sent: 0, skipped: 1`, expected `sent: 1, skipped: 0`). Fix: `markOne` reports whether the mark applied. A retry that finds the row moved (`marked = 0` after a failed call) counts by its own outcome, since its earlier call most likely applied. A stale claim whose answer was also lost would be counted the same way; that affects a count only. Delivery and state never depended on it, thanks to the attempt guard. Green: the test passes, and round 1's `the counts are those of the marks outbox_mark applied, not of the stale ones` stays green (a stale mark with no failed call is still skipped).
+4. **Low, `dispatch.ts:210`: the prune loop in the `finally` was not guarded.** One failing prune stopped the loop, and its error replaced the mark failure being rethrown. Proof: the verifier's throwaway run gave `attempted prunes: 1 error: PRUNE 503` with two dead tokens. Red: `every dead token of a round is tried when a prune fails too, and the round throws the mark failure` (`The input did not match the regular expression /MARK 503/. Input: 'Error: PRUNE 503'`). Fix: each prune is tried on its own, and the round keeps its first failure (a mark's before a prune's). Green: both dead tokens are tried and `MARK 503` is thrown.
+5. **Low, `tools/push/dispatch.int.test.ts:200`: `afterAll` killed `supabase functions serve`, then at once removed its container and renamed the stack's runtime back to the same name.** On Linux the CLI handles SIGTERM, and after a shutdown grace period its clean-up removes the container by name (`docker container rm -f -v supabase_edge_runtime_cousj`). A late clean-up could therefore remove the stack's restored runtime. Proof: the verifier read the installed CLI 2.122.0: the wrapper forwards SIGTERM, and `functions.serve.removeContainer` removes the container by its name. No red: on Windows `kill()` ends the wrapper with no clean-up, so the race cannot occur here, and no Linux CLI binary is installed (downloading one needs approval). Fix: `afterAll` waits for the child's `exit` (at most 20 s) before `docker rm -f` and the rename. Green: the suite passes on Windows and the runtime is `Up` afterwards (below). The Linux run is still the PR's `db` job.
+6. **Low, this record: the Definition of Done still gave the counts from before round 1.** B1 said `packages/push` 9 and the Deno tests 25; Done-when (1) said 25 tests with `dispatch.test.ts` 10 and `receipts.test.ts` 4. The round 1 green block shows 11 and 31. Proof: the verifier's runs, `Tests 11 passed (11)` and `ok | 31 passed | 0 failed`. No test can hold this (a doc). Fix: B1 and Done-when (1) give the counts after round 2: 11 Vitest and 37 Deno tests (`dispatch.test.ts` 21, `receipts.test.ts` 5).
+
+Refuted: none.
+
+Red output of `fb246a6` (`pnpm functions:test`, trimmed):
+
+```text
+running 21 tests from ./supabase/functions/notify-dispatch/dispatch.test.ts
+a token whose message is refused alone while its request-mates were taken is pruned, so the split is paid once ... FAILED (4ms)
+a 400 that refuses every request, or a lone message with no request-mate taken, prunes nothing ... ok (0ms)
+a 404, 405 or 408 refusal of the whole request is not split: one request, not 2n-1 ... FAILED (1ms)
+a 413 refusal is still split, so only the message it refuses is dead ... ok (0ms)
+error: AssertionError: http_404
+error: AssertionError: Values are not equal:   (- sent: 0, skipped: 1 / + sent: 1, skipped: 0)
+error: AssertionError: The input did not match the regular expression /MARK 503/. Input: 'Error: PRUNE 503'
+FAILED | 33 passed | 4 failed (2s)
+```
+
+The first test's failure is the `svc.pruned` assertion (actual `[]`).
+
+Green after the fix commit, after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts` on the local stack (no `pnpm verify`):
+
+```text
+$ pnpm functions:test
+Checked 14 files
+running 5 tests from ./supabase/functions/_shared/internal-auth.test.ts
+running 6 tests from ./supabase/functions/_shared/internal-handler.test.ts
+running 21 tests from ./supabase/functions/notify-dispatch/dispatch.test.ts
+running 5 tests from ./supabase/functions/push-receipts/receipts.test.ts
+ok | 37 passed | 0 failed (2s)
+$ pnpm --filter @cousj/push test
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
+$ pnpm int:test
+dup-run: rows=50 refused_first=50 refused_requests=5 send_requests=10 extra_wakes=6 delivered=50 duplicates=0 attempts=2
+lost-run: rows=1 delivered=2
+p95-run: n=20 p50=957ms p95=995ms max=1014ms all=158,922,917,945,990,925,966,995,937,966,992,922,965,1014,957,994,944,984,913,971
+ ✓ push/dispatch.int.test.ts (6 tests) 32578ms
+ ✓ realtime/user-topic.int.test.ts (9 tests) 25910ms
+ ✓ push/push-token.int.test.ts (6 tests) 1034ms
+ Test Files  3 passed (3)
+      Tests  21 passed (21)
+$ docker ps -a --format '{{.Names}} {{.Status}}' | grep edge
+supabase_edge_runtime_cousj Up 36 seconds
+$ curl -X POST http://127.0.0.1:54321/functions/v1/notify-dispatch -d '{}'   (status only)
+notify-dispatch unsigned: 500
+$ psql: Vault internal_functions_* | outbox rows | push tokens | b13b- accounts
+0|0|0|0
+$ pnpm lint            (exit 0)
+$ pnpm typecheck       (exit 0)
+$ pnpm format:check
+All matched files use Prettier code style!
+$ node tools/checks/no-skipped-tests.ts
+no-skipped-tests: OK (156 test files)
+```
+
+`dup-run`'s `refused_requests` and `send_requests` were 5 and 10 here, against 4 and 6 in round 1. They depend on how the six parallel wakes share the 50 rows between claims. The refusals are 500, 503, 429 and an error ticket, and none of them is split. Its assertions (50 delivered, 0 duplicates, attempt 2) hold. No third round is run: S0-163 allows at most two.
+
 ## Decisions (decided by Claude, delegated; in `docs/decisions-log.md`, the B13b rows)
 
 1. Deno 2.1.4 pinned with the official SHA-256 and installed by `fetch-tool`, which gains zip support (Node's zlib; size and CRC-32 checked). No npm or jsr package.
@@ -281,7 +348,7 @@ Red output of `195a188` (trimmed): `pnpm functions:test` gave `FAILED | 25 passe
 
 ### B. Tests
 
-- [x] B1 Unit tests: `packages/push` (9, Vitest), `tools/ci/functions-test.test.ts`, `tools/ci/fetch-tool.test.ts` (zip), `tools/push/fake-expo-node.test.ts`, the wiring and lint tests; the Deno tests (25)
+- [x] B1 Unit tests: `packages/push` (11, Vitest), `tools/ci/functions-test.test.ts`, `tools/ci/fetch-tool.test.ts` (zip), `tools/push/fake-expo-node.test.ts`, the wiring and lint tests; the Deno tests (37)
 - [x] B2 pgTAP: N/A for new SQL (no migration); the B13a suite stays green (3061)
 - [x] B3 Integration test for every new RPC path: the four `svc` functions through PostgREST's `svc` profile with the server key (end to end), and refused to a client key
 - [x] B4 Maestro flow: N/A (no screen)
@@ -309,7 +376,7 @@ Red output of `195a188` (trimmed): `pnpm functions:test` gave `FAILED | 25 passe
 - [x] F1 `pnpm security:all`: N/A, the command does not exist until B50 (audit §3.10)
 - [x] F2 Section 08 §23.1 checklist (below)
 - [x] F3 This step's row of 08 §23 (P1.5, the functions' part): the lock-screen text is the generic key's text only (the claim carries no ctx; a key without a text sends nothing); the data holds ids only; the functions log counts only (a test checks the log line holds no token, text, id or key); tokens pruned on `DeviceNotRegistered` at send and at receipt; the wake is signed and checked; the lock-screen screenshot is B13c's
-- [ ] F4 Security-critical: the second review round and `/security-review` with the cross-check: not run yet (pass 2)
+- [x] F4 Security-critical: the second review round and `/security-review` with the cross-check: round 2 below
 
 - [x] Tests written first; the failing run and the passing run are pasted
 - [x] New table or column: none
