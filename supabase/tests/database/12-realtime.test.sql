@@ -160,9 +160,9 @@ select results_eq(
   $$values ('notification.created'::text, true, 'broadcast'::text, 'a1000000-0000-4000-8000-000000000001'::text)$$,
   'as a private broadcast on the member''s topic, with the id');
 select is(pg_temp.error_of(format(
-    $$select private.broadcast(%L, 'account.changed', '{"status": "suspended", "seq": 3, "final": false}')$$,
+    $$select private.broadcast(%L, 'account.changed', '{"status": "suspended"}')$$,
     'user:' || pg_temp.uid('U-SUS'))),
-  '{"state": "none"}', 'account.changed with a state, a whole number and a boolean');
+  '{"state": "none"}', 'account.changed with its status');
 
 select is(pg_temp.error_of(format(
     $$select private.broadcast(%L, 'trip.updated', '{}')$$, 'trip:' || pg_temp.uid('U-DRV'))),
@@ -231,25 +231,24 @@ select is(pg_temp.error_of(format(
 select is(pg_temp.error_of(format(
     $$select private.broadcast(%L, 'notification.created', '{}')$$, 'user:' || pg_temp.uid('U-DRV'))),
   pg_temp.invalid('payload', 'ids_and_states'), 'notification.created without its id is refused');
--- account.changed's seq is a small counter, not a channel for a number (Round 2 of the B12 review): above
--- 2^31 - 1, or written with a fraction (2.0), it is refused, so a name or an e6 coordinate packed
--- into one large number cannot ride on it.
+-- account.changed carries its status only (05 §8, 02 §7.2; B12 pass 3): no counter or flag rides on it, so
+-- no number at all, small or packed (a name or an e6 coordinate), reaches realtime.messages through it.
 select is(pg_temp.error_of(format(
     $$select private.broadcast(%L, 'account.changed', '{"status": "active", "seq": 33893800035501800}')$$,
     'user:' || pg_temp.uid('U-DRV'))),
-  pg_temp.invalid('payload', 'ids_and_states'), 'a seq above 2^31 - 1 is refused (a packed lat and lng)');
+  pg_temp.invalid('payload', 'ids_and_states'), 'a packed lat and lng under seq is refused');
 select is(pg_temp.error_of(format(
-    $$select private.broadcast(%L, 'account.changed', '{"status": "active", "seq": 2147483648}')$$,
+    $$select private.broadcast(%L, 'account.changed', '{"status": "active", "seq": 3}')$$,
     'user:' || pg_temp.uid('U-DRV'))),
-  pg_temp.invalid('payload', 'ids_and_states'), 'a seq of 2^31 is refused');
+  pg_temp.invalid('payload', 'ids_and_states'), 'even a small seq is refused: the status is the only key');
 select is(pg_temp.error_of(format(
-    $$select private.broadcast(%L, 'account.changed', '{"status": "active", "seq": 2.0}')$$,
+    $$select private.broadcast(%L, 'account.changed', '{"status": "active", "final": false}')$$,
     'user:' || pg_temp.uid('U-DRV'))),
-  pg_temp.invalid('payload', 'ids_and_states'), 'a seq written with a fraction is refused');
+  pg_temp.invalid('payload', 'ids_and_states'), 'a final flag is refused too');
 select is(pg_temp.error_of(format(
-    $$select private.broadcast(%L, 'account.changed', '{"status": "active", "seq": 2147483647}')$$,
+    $$select private.broadcast(%L, 'account.changed', '{"status": "active"}')$$,
     'user:' || pg_temp.uid('U-NEW'))),
-  '{"state": "none"}', 'a seq of 2^31 - 1 is still taken');
+  '{"state": "none"}', 'the status alone is taken');
 select is(pg_temp.sent('user:' || pg_temp.uid('U-DRV')), 1::bigint,
   'only the one valid call wrote a message on U-DRV''s topic: no refused call wrote one');
 
