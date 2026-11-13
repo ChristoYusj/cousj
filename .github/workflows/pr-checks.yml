@@ -176,8 +176,8 @@ jobs:
           retention-days: 14
 
   # The database job (design 09 §5.2; B03a): the Supabase CLI stack, every migration, pgTAP, the SQL lint and
-  # splinter. B10 added the config check, the generated persona matrix and its coverage check; later steps add
-  # the types and the functions.
+  # splinter. B10 added the config check, the generated persona matrix and its coverage check; B11c the data
+  # inventory check, the types drift and the ERD check; later steps add the functions.
   db:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
