@@ -210,6 +210,15 @@ jobs:
       - name: Matrix coverage (design 08 §7.5; B10)
         run: node security/matrix-coverage.ts
 
+      - name: Data inventory, one entry per column (design 02 §11, 08 T-INV-01; B11c)
+        run: node security/inventory-check.ts
+
+      - name: Generated database types up to date (design 09 §2.3; B11c)
+        run: pnpm db:types --check
+
+      - name: Generated ERD up to date (design 09 §9.3; B11c)
+        run: node tools/docs/erd.ts --check
+
       - name: SQL lint, plpgsql_check (design 09 §2.4)
         run: pnpm db:lint
 

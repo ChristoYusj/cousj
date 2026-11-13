@@ -94,7 +94,10 @@ describe('inventoryFindings (T-INV-01)', () => {
       'entry public.profiles.id: authenticated may select it, but visible_to is [system] (02 §11)',
     ]);
     const notGranted = {
-      columns: [{ column: 'public.profiles.id', granted: false }, catalog.columns[1]!],
+      columns: [
+        { column: 'public.profiles.id', granted: false },
+        { column: 'public.profiles.first_name', granted: true },
+      ],
     };
     expect(inventoryFindings(notGranted, hidden)).toEqual([]);
     const more = {

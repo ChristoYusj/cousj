@@ -1,6 +1,6 @@
 # The data inventory (design 02 §11, DM-14): one entry per column of every table in public, private and
 # wallet (and per Storage bucket and log source). Section 08 §20.4 renders it in the dossier; the inventory
-# check (security/inventory-check.ts, from B10) fails CI on a column without an entry. Started at B03b.
+# check (security/inventory-check.ts, from B11c) fails CI on a column without an entry. Started at B03b.
 # sensitivity: R | M | P | L | S | F | X (02 §6); source: member | idp | system | derived | admin;
 # legal_basis: membership | consent | legal.
 version: 1
