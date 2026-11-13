@@ -313,9 +313,9 @@ rows:
   - id: S-06
     source: brief
     text: '« …et limitation de la collecte aux informations strictement nécessaires. » — collect only what is strictly necessary'
-    status: planned
+    status: in-progress
     steps: [B11] # index §8 S4: the inventory check, from B11 onwards
-    evidence: []
+    evidence: [security/inventory-check.ts, tools/security/inventory-check.test.ts]
   - id: S-07
     source: brief
     text: '« Les informations sensibles (adresses, …) doivent être protégées contre tout accès non autorisé. » — addresses protected from unauthorised access'

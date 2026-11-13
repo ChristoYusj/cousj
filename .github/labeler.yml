@@ -4,7 +4,8 @@
 # B02c added the licence lists, since an entry there relaxes the licence check. B07 added the realm's
 # generator and claim tests, the persona fixtures and every Vitest config (the idp gate's). The audit of
 # Thu 12 Nov 2026 (B01b) added the files that can relax a scanner, a hook or a coverage threshold.
-# B10 added the persona matrix's generator, coverage, config and canary scripts.
+# B10 added the persona matrix's generator, coverage, config and canary scripts. B11c added the database types
+# generator, whose --check is a db job gate.
 security-critical:
   - changed-files:
       - any-glob-to-any-file:
@@ -13,6 +14,7 @@ security-critical:
           - 'security/rpc-matrix.yaml'
           - 'security/*.ts'
           - 'tools/security/**'
+          - 'tools/db/**'
           - 'infra/keycloak/**'
           - 'tools/keycloak/**'
           - 'packages/test-fixtures/**'

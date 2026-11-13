@@ -74,6 +74,8 @@ const PINNED: [path: string, name: string, body: string][] = [
   ['package.json', 'db:advisors', 'node tools/checks/advisors.ts'],
   // B10: the db job and verify run `pnpm rls:gen --check`.
   ['package.json', 'rls:gen', 'node security/rls-gen.ts'],
+  // B11c: the db job and verify run `pnpm db:types --check`.
+  ['package.json', 'db:types', 'node tools/db/types.ts'],
   ['apps/console/package.json', 'test', 'vitest run --coverage'],
   [
     'apps/console/package.json',
@@ -808,6 +810,56 @@ describe('the B10 persona matrix harness in CI (design 09 §4.3, §5.2; 08 §7.5
     'tools/security/matrix.ts',
     'tools/security/canary.ts',
     'tools/security/db.ts',
+  ])('labels %s security-critical (.github/labeler.yml)', (path) => {
+    const labeler = parse(repoFile('.github/labeler.yml')) as Record<
+      string,
+      { 'changed-files': { 'any-glob-to-any-file': string[] }[] }[]
+    >;
+    const globs = (labeler['security-critical'] ?? []).flatMap((rule) =>
+      rule['changed-files'].flatMap((entry) => entry['any-glob-to-any-file']),
+    );
+    expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
+  });
+});
+
+describe('the B11c inventory, types and ERD checks in CI (design 09 §2.3, §5.2, §9.3; 02 §11)', () => {
+  const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as {
+    jobs: Record<string, { steps: { run?: string }[] }>;
+  };
+  const runs = (job: string): string[] =>
+    workflow.jobs[job]?.steps.map((step) => step.run ?? '') ?? [];
+  const scripts = (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> })
+    .scripts;
+  const commands = [
+    'node security/inventory-check.ts',
+    'pnpm db:types --check',
+    'node tools/docs/erd.ts --check',
+  ];
+
+  it('db: runs the inventory check, the types drift and the ERD drift after the migrations', () => {
+    const reset = runs('db').findIndex((run) => run.includes('pnpm db:reset'));
+    const coverage = runs('db').findIndex((run) =>
+      run.includes('node security/matrix-coverage.ts'),
+    );
+    for (const command of commands) {
+      const at = runs('db').findIndex((run) => run.includes(command));
+      expect(at, command).toBeGreaterThan(reset);
+      expect(at, command).toBeGreaterThan(coverage);
+    }
+  });
+
+  it('pnpm verify runs the same three checks after pgTAP', () => {
+    const steps = scripts['verify']?.split(' && ') ?? [];
+    for (const command of commands) {
+      expect(steps, command).toContain(command);
+      expect(steps.indexOf(command), command).toBeGreaterThan(steps.indexOf('pnpm db:test'));
+    }
+  });
+
+  it.each([
+    'security/inventory-check.ts',
+    'tools/security/inventory-check.ts',
+    'tools/db/types.ts',
   ])('labels %s security-critical (.github/labeler.yml)', (path) => {
     const labeler = parse(repoFile('.github/labeler.yml')) as Record<
       string,

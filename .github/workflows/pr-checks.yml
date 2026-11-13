@@ -176,8 +176,8 @@ jobs:
           retention-days: 14
 
   # The database job (design 09 §5.2; B03a): the Supabase CLI stack, every migration, pgTAP, the SQL lint and
-  # splinter. B10 added the config check, the generated persona matrix and its coverage check; later steps add
-  # the types and the functions.
+  # splinter. B10 added the config check, the generated persona matrix and its coverage check; B11c the data
+  # inventory check, the types drift and the ERD check; later steps add the functions.
   db:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -209,6 +209,15 @@ jobs:
 
       - name: Matrix coverage (design 08 §7.5; B10)
         run: node security/matrix-coverage.ts
+
+      - name: Data inventory, one entry per column (design 02 §11, 08 T-INV-01; B11c)
+        run: node security/inventory-check.ts
+
+      - name: Generated database types up to date (design 09 §2.3; B11c)
+        run: pnpm db:types --check
+
+      - name: Generated ERD up to date (design 09 §9.3; B11c)
+        run: node tools/docs/erd.ts --check
 
       - name: SQL lint, plpgsql_check (design 09 §2.4)
         run: pnpm db:lint
