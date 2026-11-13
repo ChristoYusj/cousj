@@ -77,9 +77,11 @@ begin
         and (v_value #>> '{}') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       when 'account_status' then jsonb_typeof(v_value) = 'string'
         and (v_value #>> '{}') = any (enum_range(null::public.account_status)::text[])
+      -- A small counter: digits only (no fraction such as 2.0), at most 2^31 - 1, so one large number cannot
+      -- carry a name or a packed coordinate (B12 review round 2).
       when 'count' then jsonb_typeof(v_value) = 'number'
-        and (v_value #>> '{}')::numeric >= 0
-        and (v_value #>> '{}')::numeric = trunc((v_value #>> '{}')::numeric)
+        and (v_value #>> '{}') ~ '^(0|[1-9][0-9]{0,9})$'
+        and (v_value #>> '{}')::bigint <= 2147483647
       when 'boolean' then jsonb_typeof(v_value) = 'boolean'
       else false
     end;

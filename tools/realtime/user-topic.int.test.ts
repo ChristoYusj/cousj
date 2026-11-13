@@ -381,7 +381,7 @@ describe('the user: topic, live (02 §7.2; 08 §6.8)', () => {
     expect(error).toBeNull();
     const after = data.session?.access_token;
     expect(after).toBeDefined();
-    expect(after).not.toBe(before);
+    expect(after !== before).toBe(true); // a boolean, so a failure never prints either token
     await until(() => karim.realtime.accessTokenValue === after, 'the socket to take the token');
     // Compared as booleans, so a failure never prints a token.
     const pushed = (): boolean =>
