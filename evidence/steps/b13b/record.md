@@ -179,12 +179,86 @@ No cost ($0, open source). No jsr or npm package is imported by the functions (n
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer (S0-162): not run yet
+- [x] Pass 2 review, round 1: Claude `/code-review high` on the diff, each candidate checked by a verifier: 9 confirmed, proven, fixed (`195a188` red, `01aac2d` fix), 1 refuted (below)
 - [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical): not run yet
 - [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical): not run yet
 - [ ] Pass 3 verify: after the rebase on `main` once B13a (PR #96) is merged; `pnpm verify` not run yet
 - [x] Pass 4 document and evidence: this record, the design amendments, `CHANGELOG.md`, `docs/AI-USAGE.md`, the decisions log, `docs/steps-status.yaml` and `docs/steps.md`, `docs/rcm.yaml`
-- Review record: none yet.
+- Review record: round 1 below.
+
+## Round 1, /code-review high, Fri 13 Nov 2026
+
+`/code-review high` on the diff against `step/b13a-push-server`, each candidate checked by a verifier before it counted. 9 confirmed (3 medium, 6 low), 1 refuted. Each confirmed one was proven first. The proof is a failing test in the red commit `195a188616f333128d2ae9b628114a90d5debcb6` (`test(push): B13b round 1, the review findings' tests, red`) or, for the two that a test cannot hold, a command. All of them are fixed in `01aac2d990bdf25d529c35af646e45deb8539de5` (`fix(push): B13b round 1, marks per row, the 4xx split and https only`), with the docs in this record's commit. No test written before this round changed. The in-memory svc (`_shared/testing/memory-svc.ts`) now also refuses a mark that breaks `svc.outbox_mark`'s input rules, as the SQL does. The fake provider gains `refuseWith`, a whole-request refusal for a given token. Both are test helpers, changed in the red commit, and the 25 earlier Deno tests stayed green with them.
+
+1. **Medium, `notify-dispatch/dispatch.ts`: one `outbox_mark` call per round, not retried, with the prune after it.** Proof: a mark that failed once left `['sending','sending','sending']`, and after the sweep every member got the push twice (the reviewer's throwaway run: accepted 3, then 6). Dead tokens found in a round whose mark threw were not pruned. One row breaking `outbox_mark`'s rules (a ticket id of another form, more than 100 tickets) failed the whole call. Red, three tests: `a mark that fails once is retried: no row is left sending, so none is pushed twice` (`error: Error: svc.outbox_mark: HTTP 503`); `the dead tokens of a round are pruned even when its mark keeps failing, and the round still throws` (pruned `[]`, expected `[ExponentPushToken[b13b-old-phone]]`); `a ticket outbox_mark would refuse, or more than 100 tickets, never poisons the other rows of the claim` (`error: Error: invalid_input`). Fix: each row is marked on its own call, at most 6 at once, and tried up to three times (200 ms and 800 ms waits). Repeating a mark is safe because of the attempt guard. A row's tickets keep only ids of `outbox_mark`'s form, at most 100. The prune runs in a `finally`, so it happens even when a mark fails, and the round still throws afterwards. Green: all three pass.
+2. **Medium, `packages/push/src/expo.ts:79` with `dispatch.ts:85` (two candidates, merged here): a whole-request 4xx made every row of the 100-message chunk dead.** Proof: the reviewers' throwaway runs. Three members in one chunk with `http_400` ended `dead` ×3. A 150-character token, which the database accepts, made the fake answer 400, and Maya's row in the same chunk ended dead. The fake took only `{1,100}` characters while `register_push_token` takes `{1,200}`. Red: `a request refused as a whole with a 4xx is split, so only the message it refuses is dead` (every row `dead`/`http_400`, expected three `sent`); `takes every token register_push_token accepts: up to 200 characters inside the brackets` (`expected 400 to be 200`). Fix: a non-retryable whole-request failure of a chunk with more than one message is split in halves and sent again, until the refused message is alone. Expo took none of the refused request, so the resend pushes nothing twice. 401 and 403 are not split, because every part would get the same answer. The fake server's token pattern is `{1,200}`. Green: both pass, and the four rows end `sent, dead http_400, sent, sent` with 3 deliveries. **Not done: making 401/403 retryable.** Design 03 §3.20 step 4 says they are not retryable, and `expo.test.ts`'s earlier test asserts `['http_401', false]`, so the change would alter a test written before this round. This is left for the student and recorded in 03 §3.20 (amended) and the decisions log.
+3. **Low, `packages/push/src/expo.ts:49`: `http://` was accepted for any host, so the access token could go in cleartext.** Proof: the reviewer's throwaway run sent `http://exp.host/--/api/v2/push/send auth=present`. Red: `takes plain http only for a loopback, the local fake or a .test host: the token never goes in cleartext` (`http://exp.host/--/api/v2: expected [Function] to throw an error`). Fix: plain http is refused unless the host is `127.0.0.1`, `localhost`, `[::1]`, `host.docker.internal` or a reserved `.test` name (RFC 2606, the unit tests' hosts). 01 §4 row 6 is HTTPS and 08 A04 says TLS everywhere. The host allowlist of 08 §15.5 stays with `safeFetch`'s step. Green: passes.
+4. **Low, `push-receipts/receipts.ts:27`: dead tokens were pruned only after every chunk.** Proof: the reviewer's throwaway run with 1,001 tickets, where call 2 threw `http_503`, pruned 0. Red: `the dead tokens of a receipt chunk are pruned even when a later chunk fails` (pruned `[]`, expected `[ExponentPushToken[b13b-device-0]]`). Fix: each chunk's dead tokens are pruned before the next request, once each. Green: passes.
+5. **Low, `tools/push/dispatch.int.test.ts:150`: `afterAll` removed the stack's own edge runtime.** `functions serve` had replaced it under the same name. Proof, red: a check added at the end of `afterAll` (`the stack's runtime ran before the suite, so it must run after`) turned the suite red after its 6 tests passed:
+
+   ```text
+    FAIL  push/dispatch.int.test.ts [ push/dispatch.int.test.ts ]
+   Error: the suite left the stack without supabase start's edge runtime
+    Test Files  1 failed (1)
+         Tests  6 passed (6)
+   ```
+
+   Running `supabase start` again does not restore it: it prints `Stopped services: [... supabase_edge_runtime_cousj ...]` and nothing else, so only `supabase stop` followed by a start brings it back. Fix: before it serves, the suite stops the stack's runtime and renames it aside (`supabase_edge_runtime_cousj_b13b_kept`). At the end it removes only the served container, renames the kept one back and starts it. It refuses to run if a kept container is left over from an earlier run. With the stack's runtime stopped, the readiness probe's 403 can only come from the served runtime. Green: the suite passes, `supabase_edge_runtime_cousj` is `Up` afterwards, and an unsigned POST to `notify-dispatch` answers 500, which is the stack's runtime with no secret (it was 503 before the fix).
+
+6. **Low, `dispatch.ts:153`: the counts came from the marks submitted, not the marks applied.** A stale mark was counted as skipped and also as sent. Red: `the counts are those of the marks outbox_mark applied, not of the stale ones` (first summary `sent: 1`, expected `0`, with `skipped: 1`). Fix: each row's own mark result decides its count: `marked = 0` counts as skipped, otherwise sent, failed or dead. Green: the first run gives `{claimed 1, sent 0, skipped 1}` and the second `{claimed 1, sent 1, skipped 0}`.
+7. **Low, `tsconfig.json:5`: the references were reflowed to multi-line objects.** Proof, by command: `git diff origin/step/b13a-push-server...28b2bd7 -- tsconfig.json` showed 4 deletions and 16 insertions where 1 insertion was needed, and Prettier keeps the one-line form. No test can hold this (cosmetic). Fix: the one-line form back, with `./packages/push` added. `git diff origin/step/b13a-push-server -- tsconfig.json` is now `-    { "path": "./packages/api-client" }` / `+    { "path": "./packages/api-client" },` / `+    { "path": "./packages/push" }`.
+8. **Low, `docs/design/01-architecture.md:249` (and `docs/decisions-log.md`'s B13b row): the path was written as `C:devcousj`, with the backslashes lost.** Proof, by command: `grep -n 'C:devcousj'` found one line in each file. Fix: `C:\dev\cousj` in both. `grep -rn 'C:devcousj' docs` now finds nothing.
+
+Refuted (1):
+
+- The Deno pin test's title says "checked against denoland/deno's .sha256sum files", but the test only compares hard-coded values. Refuted: the bracket names where the values came from, the source check was done by hand and is recorded (Deno section above, decisions log), and `install()` refuses a zip whose hash does not match.
+
+Green after the fix commit, after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts` on the local stack (no `pnpm verify`):
+
+```text
+$ pnpm functions:test
+Checked 14 files
+running 5 tests from ./supabase/functions/_shared/internal-auth.test.ts
+running 6 tests from ./supabase/functions/_shared/internal-handler.test.ts
+running 15 tests from ./supabase/functions/notify-dispatch/dispatch.test.ts
+running 5 tests from ./supabase/functions/push-receipts/receipts.test.ts
+ok | 31 passed | 0 failed (1s)
+$ pnpm --filter @cousj/push test
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
+$ pnpm int:test
+dup-run: rows=50 refused_first=50 refused_requests=4 send_requests=6 extra_wakes=6 delivered=50 duplicates=0 attempts=2
+lost-run: rows=1 delivered=2
+p95-run: n=20 p50=958ms p95=1006ms max=1016ms all=171,932,946,973,1016,968,1006,934,958,995,937,993,928,947,989,928,991,906,971,1003
+ ✓ push/dispatch.int.test.ts (6 tests) 31897ms
+ ✓ realtime/user-topic.int.test.ts (9 tests) 25817ms
+ ✓ push/push-token.int.test.ts (6 tests) 759ms
+ Test Files  3 passed (3)
+      Tests  21 passed (21)
+$ docker ps -a --format '{{.Names}} {{.Status}}' | grep edge
+supabase_edge_runtime_cousj Up 29 seconds
+$ curl -X POST http://127.0.0.1:54321/functions/v1/notify-dispatch -d '{}'   (status only)
+notify-dispatch unsigned: 500
+$ psql: Vault internal_functions_* | outbox rows | push tokens | b13b- accounts
+0|0|0|0
+$ pnpm --filter @cousj/tools test
+ Test Files  51 passed (51)
+      Tests  975 passed (975)
+$ pnpm lint            (exit 0)
+$ pnpm typecheck       (exit 0)
+$ pnpm format:check
+All matched files use Prettier code style!
+$ pnpm docs:check
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+$ pnpm i18n:check
+i18n: OK (46 keys, 60 source files)
+$ pnpm env:check
+env:check: OK (5 example files, 128 names, no values)
+$ node tools/checks/no-skipped-tests.ts
+no-skipped-tests: OK (156 test files)
+```
+
+Red output of `195a188` (trimmed): `pnpm functions:test` gave `FAILED | 25 passed | 6 failed` (the six tests above), `pnpm --filter @cousj/push test` gave `Tests  2 failed | 9 passed (11)`, and the end-to-end suite gave the `afterAll` error above. Round 1 led to fixes in code that is not a test, a comment or a doc, so round 2 on the fixed diff is required. It was required already, because the step is security-critical.
 
 ## Decisions (decided by Claude, delegated; in `docs/decisions-log.md`, the B13b rows)
 
@@ -260,6 +334,6 @@ No cost ($0, open source). No jsr or npm package is imported by the functions (n
 
 - Size: about 2,950 changed lines without `pnpm-lock.yaml` and the generated docs (1,704 in tests, 1,249 in code, config and docs), above the ~1,500 the split asked for. The natural seam, if the student wants two PRs: (i) `packages/push`, the fake server, the Deno pin with `fetch-tool`'s zip support and `functions:test`'s launcher; (ii) the two functions, `svc` in PostgREST, the CI wiring, the end-to-end suite and lint rule (4). Each is green alone, but (i) proves nothing of the Done-when.
 - The CI `db` job runs the end-to-end suite on Linux, where the fake server listens on 0.0.0.0 and the served function reaches it as `host.docker.internal` (the CLI maps it to the host gateway on Linux): proven on Windows only so far; the PR's `db` job is its first Linux run.
-- `pnpm int:test` now replaces the stack's edge runtime with `supabase functions serve` for its run and removes it at the end, as the CLI does when serve exits; `pnpm dev:up` (or `supabase start`) brings it back.
+- `pnpm int:test` puts the stack's edge runtime aside (stopped, renamed) while it runs `supabase functions serve`, then renames it back and starts it again (round 1, finding 5).
 - PostgREST reads `api.schemas` at start: a running local stack needs `pnpm dev:down && pnpm dev:up` once after this branch is checked out, or the `svc` calls answer 406.
 - Open for B13c: set `EXPO_PUSH_URL` and `EXPO_ACCESS_TOKEN` with the student's Expo project (enhanced push security on), the phone clip, the lock-screen screenshot and the phone p95. Open for B16: the deploy script sets the Vault entries `internal_functions_url` (a host without underscores) and `internal_functions_secret`, and the functions' `INTERNAL_FUNCTIONS_SECRET` to the same value.
