@@ -214,11 +214,24 @@ Received: "| `pnpm db:types`     | Regenerates the database types in `packages/a
 - The 02 §11 rules match exact strings only (`None`, `n/a`, `[System]` pass): reproduced, but 02 §11 states both rules literally, the whole inventory uses only `none` and `[system]`, and the free-text fields mean no normalisation could close the class; an optional hardening, not a defect.
 - The inventory header says "public, private and wallet" while the check reads `svc` too: the words predate this step and copy 02 §11 l.2033; DM-4 puts no table in `svc`, and the check's wider list only fails louder.
 
+## Cross-check of the round 2 fixes, an independent Claude reviewer, Fri 13 Nov 2026
+
+Read-only, after round 2 (beyond S0-163's two rounds; only documentation changed in round 2, so this was a check of those
+edits). One finding, low, documentation:
+
+- XC-1: the round 2 decisions-log row cited "the §17 file list" of design 02; the amended file list (02 l.2368) is under
+  "New names proposed", not §17 "Sources" (l.2326-2334). Proof: the headings of `docs/design/02-data-model.md` (l.2326
+  "## 17. Sources", l.2351 "## New names proposed") and `git diff` showing the two hunks at l.2188 and l.2368. The
+  reviewer also checked that this record's R2-1 proof cites the lines correctly. Fix: the row now says "the \"New names
+  proposed\" file list"; no test (a citation in a log row), `prettier --check docs/decisions-log.md` clean.
+- Refuted: The R2-1 fix rewrites two lines of design 02 (§13.4 item 5 and the file list at l.2368) without the inline dated marker the document uses for every other post-lock change, for example "(amended Fri 13 Nov 2026, B11b cross-check: ...)" at l.1804, l.1809 and l.2017. Nothing in 02 itself shows that the
+- Refuted: The round-2 record commit (b3d061d) ticks "round 2" and "/security-review" in the pass log. It leaves "Pass 2 review, round 1: an independent Claude reviewer's second review (S0-162)" unticked, F4 still says "the second round and /security-review with the cross-check, to come", and "Review record: t
+
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1: Claude `/code-review high` on the diff (Fri 13 Nov 2026: 1 confirmed and fixed, 6 refuted, above)
-- [ ] Pass 2 review, round 1: an independent Claude reviewer's second review (S0-162)
+- [x] Pass 2 review, independent Claude reviewer (S0-162): round 2 on the fixed diff and the cross-check of its fixes (above)
 - [x] Pass 2 review, round 2 on the fixed diff: required (security-critical) (Fri 13 Nov 2026: an independent Claude reviewer, 2 confirmed and fixed, 2 refuted, above)
 - [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical) (Fri 13 Nov 2026, with round 2: no security finding; the two confirmed findings are documentation only)
 - [ ] Pass 3 verify: after the rebase on `main` once B11b is merged
