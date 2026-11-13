@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(115);
+select plan(123);
 set local search_path = "$user", public, extensions;
 
 -- name type [not null] [default …], in column order.
@@ -351,19 +351,25 @@ select ok(
     between 1 and 60,
   'rl_hit: detail.retry_after_s is the seconds left in the window (1 to 60 for a minute)');
 select is(
-  (select c.hits from private.rate_limit_counters as c where c.action = 'search_trips' and c.subject = 'subject-1'),
+  (select c.hits from private.rate_limit_counters as c where c.action = 'search_trips@60' and c.subject = 'subject-1'),
   2, 'rl_hit: a refused hit is not counted (it rolls back with its call)');
 select is(
-  (select c.window_start from private.rate_limit_counters as c where c.action = 'search_trips' and c.subject = 'subject-1'),
+  (select c.window_start from private.rate_limit_counters as c where c.action = 'search_trips@60' and c.subject = 'subject-1'),
   date_trunc('minute', now()), 'rl_hit: the window starts on its fixed boundary (whole minutes for a minute)');
 select is(private.rl_hit('search_trips', 'subject-2', 2, interval '1 minute'), 1, 'rl_hit: another subject has its own counter');
 select is(private.rl_hit('send_message', 'subject-1', 2, interval '1 minute'), 1, 'rl_hit: another action has its own counter');
+-- Cross-check (B11b): 08 §14.2 gives one action two limits (search_trips: 60 per 10 min and 400 per day), so the
+-- stored action is the action and its window length in seconds, one counter per (action, window).
+select is(
+  (select array_agg(c.action order by c.action) from private.rate_limit_counters as c where c.subject = 'subject-1'),
+  array['search_trips@60', 'send_message@60'],
+  'rl_hit: the stored action is <action>@<window seconds> (one counter per limit of an action, 08 §14.2)');
 -- 03 §1.5: "today" is a Beirut day. A window of whole days starts at Beirut midnight, whatever the session zone.
 savepoint day_window;
 set local timezone = 'America/New_York';
 select is(private.rl_hit('limits.trips_per_day', 'subject-1', 1, interval '1 day'), 1, 'rl_hit: a one-day window');
 select is(
-  (select c.window_start from private.rate_limit_counters as c where c.action = 'limits.trips_per_day'),
+  (select c.window_start from private.rate_limit_counters as c where c.action = 'limits.trips_per_day@86400'),
   ((now() at time zone 'Asia/Beirut')::date)::timestamp at time zone 'Asia/Beirut',
   'rl_hit: a day window starts at Beirut midnight (03 §1.5), never UTC or the session time zone');
 select is(
@@ -374,10 +380,24 @@ select is(
 select is(private.rl_hit('limits.contests_per_week', 'subject-1', 5, interval '7 days'), 1, 'rl_hit: a seven-day window');
 select is(
   (select c.window_start at time zone 'Asia/Beirut' from private.rate_limit_counters as c
-   where c.action = 'limits.contests_per_week'),
+   where c.action = 'limits.contests_per_week@604800'),
   (date '1970-01-01' + ((now() at time zone 'Asia/Beirut')::date - date '1970-01-01') / 7 * 7)::timestamp,
   'rl_hit: a window of whole days starts at a Beirut midnight, the days counted from 1 Jan 1970');
 rollback to savepoint day_window;
+-- Cross-check (B11b): the two limits of one action count apart even when their windows start at the same
+-- instant, as a 10-minute window and the day window do from 00:00 to 00:10 Beirut. An epoch-aligned window of e
+-- seconds, e the epoch of today's Beirut midnight, starts exactly at that midnight, whatever the hour now.
+select extract(epoch from ((now() at time zone 'Asia/Beirut')::date)::timestamp at time zone 'Asia/Beirut')::bigint
+  as beirut_midnight_s \gset
+select is(private.rl_hit('search_trips', 'subject-4', 400, interval '1 day'), 1, 'rl_hit: the first hit on the day limit');
+select is(private.rl_hit('search_trips', 'subject-4', 60, make_interval(secs => :beirut_midnight_s)), 1,
+  'rl_hit: a shorter window of the same action that starts at the same Beirut midnight has its own counter');
+select is(private.rl_hit('search_trips', 'subject-4', 400, interval '1 day'), 2,
+  'rl_hit: the day counter counts only its own hits');
+select is(
+  (select count(distinct c.window_start)::int || ' start, ' || count(*)::int || ' rows'
+   from private.rate_limit_counters as c where c.subject = 'subject-4'),
+  '1 start, 2 rows', 'rl_hit: the two counters share a window start but not a row');
 select is(pg_temp.error_of('select private.rl_hit(''search_trips'', ''subject-3'', 0, interval ''1 minute'')') ->> 'message',
   'rate_limited', 'rl_hit: a limit of 0 refuses the first hit');
 select is(pg_temp.error_of('select private.rl_hit(''search_trips'', ''subject-3'', 5, interval ''0 seconds'')') -> 'detail',
@@ -532,6 +552,27 @@ select is(pg_temp.error_of('delete from public.app_settings where key = ''wallet
 select is(pg_temp.error_of('delete from public.app_settings where key = ''profile'''),
   '{"state": "XX000", "message": "settings_registry_unreadable", "detail": {"key": "profile"}, "hint": null}'::jsonb,
   'registry: deleting the profile is refused (a missing profile is never read as standard or demo)');
+-- Cross-check (B11b): renaming a key of a pair away removes it like a delete, so it is checked the same way; a
+-- truncate (which fires no row trigger) is refused. Each result is read inside a savepoint and asserted after
+-- its rollback, so a write that is wrongly accepted leaves nothing behind.
+savepoint registry_rename;
+select pg_temp.error_of('update public.app_settings set key = ''zz.renamed'' where key = ''request.expiry_before_departure''')
+  as registry_rename_cutoff \gset
+rollback to savepoint registry_rename;
+select pg_temp.error_of('update public.app_settings set key = ''zz.renamed'' where key = ''wallet.legal.max_balance_minor''')
+  as registry_rename_legal \gset
+rollback to savepoint registry_rename;
+select pg_temp.error_of('truncate public.app_settings') as registry_truncate \gset
+rollback to savepoint registry_rename;
+select is(:'registry_rename_cutoff'::jsonb,
+  '{"state": "XX000", "message": "settings_registry_unreadable", "detail": {"key": "request.expiry_before_departure"}, "hint": null}'::jsonb,
+  'registry: renaming the request cut-off away is refused like its delete');
+select is(:'registry_rename_legal'::jsonb,
+  '{"state": "XX000", "message": "settings_registry_unreadable", "detail": {"key": "wallet.legal.max_balance_minor"}, "hint": null}'::jsonb,
+  'registry: renaming a legal wallet ceiling away is refused');
+select is(:'registry_truncate'::jsonb,
+  '{"state": "PT403", "message": "forbidden", "detail": {"table": "public.app_settings", "operation": "truncate"}, "hint": "errors.forbidden"}'::jsonb,
+  'registry: truncating app_settings is refused (forbidden), never an unchecked removal of every operand');
 savepoint registry_lock;
 update public.app_settings set value = '31' where key = 'trip.publish_min_lead';
 select pg_temp.holds_lock(private.lock_key('settings', '00000000-0000-0000-0000-000000000000')) as registry_lock \gset
