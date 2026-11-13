@@ -74,7 +74,49 @@ Changed after the red commit, in the build commit: nothing in a test file. Befor
 
 Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main):
 
-VERIFY_PENDING
+`88e7f08e385954a43cf7d8984f6180380ad22e2c` (`fix(push): B13b cross-check, resend a lone refusal before a prune`); the commits after it change only this record, `CHANGELOG.md` and the design, decisions-log and AI-usage text. After the rebase on `main` `3464b15` (B13a merged, #96), the red test commit is `1c3dc7ecaa72b021858c2f33f03842441221f4c6`; the SHAs quoted in the sections below are the pre-rebase ones (round 1 `195a188`→`c5a478e` red, `01aac2d`→`04baa82` fix; round 2 `fb246a6`→`61bc07f` red, `93a88f4`→`46ac327` fix; cross-check `3d65f95`→`e3e0441` red, `8d0878c`→`88e7f08` fix).
+
+`pnpm verify` on the branch head `194687c`, Fri 13 Nov 2026, on a fresh local stack with nothing else running (the second `Result: FAIL` is the canary run, which must fail on the planted file alone; `canary: OK` follows it):
+
+```
+$ pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm cleartext-guard && pnpm native-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && node tools/checks/rpc-coverage.ts && pnpm test && pnpm mobile:bundle && pnpm console:build && pnpm rls:gen --check && pnpm db:test && node security/config-check.ts --db && node security/matrix-coverage.ts && node security/inventory-check.ts && pnpm db:types --check && pnpm functions:test && pnpm int:test && node tools/docs/erd.ts --check && node tools/security/canary.ts && pnpm db:lint && pnpm db:advisors && pnpm idp:test
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+env:check: OK (5 example files, 128 names, no values)
+tokens: OK (dist/ is what tokens.json builds)
+i18n: OK (46 keys, 60 source files)
+no-skipped-tests: OK (156 test files)
+licences: OK (867 packages, 574 shipped in the app or the console)
+sql-conventions: OK (9 migrations)
+rpc-coverage: OK
+packages/i18n test:       Tests  5 passed (5)
+packages/push test:       Tests  11 passed (11)
+packages/api-client test:       Tests  7 passed (7)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  71 passed (71)
+apps/mobile test: Tests:       331 passed, 331 total
+tools test:       Tests  975 passed (975)
+check-dist: OK (12 files, no inline script, no forbidden string)
+rls:gen --check: OK (32 generated files up to date)
+Files=48, Tests=3061,  9 wallclock secs ( 0.49 usr  0.08 sys +  0.59 cusr  0.54 csys =  1.70 CPU)
+Result: PASS
+config-check: OK (10 migration and seed files; the local database: 23 schemas, extensions plpgsql, uuid-ossp, pgcrypto, pg_stat_statements, supabase_vault, postgis, btree_gist, pg_trgm, unaccent, pg_net, pg_cron; no schema tests, no test extension)
+matrix-coverage: OK (20 tables, 9 column restrictions, 9 public/svc functions, 1 topic prefixes)
+inventory-check: OK (163 columns, each with its docs/data-inventory.yaml entry)
+db:types: OK (packages/api-client/src/database.types.ts matches the database)
+ok | 38 passed | 0 failed (3s)
+      Tests  21 passed (21)
+erd: OK (docs/generated/erd.md matches the database)
+/dev/cousj-wt-b13b/supabase/tests/rls/private.canary.test.sql                     (Wstat: 0 Tests: 69 Failed: 16)
+Files=48, Tests=3061,  8 wallclock secs ( 0.45 usr  0.12 sys +  0.66 cusr  0.47 csys =  1.70 CPU)
+Result: FAIL
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+No schema errors found
+db:advisors: OK (splinter fccca4b, 29 lints, none blocking)
+      Tests  69 passed (69)
+verify-exit=0
+```
+
+The first `pnpm verify` on the same head, minutes before, failed one test outside this step's change: `tools/ci/fetch-tool.test.ts` › "installs the binary from a pinned .tar.gz" (B02c), `Test timed out in 5000ms` (`Tests  1 failed | 974 passed (975)`). It spawns `tar`, which B13b does not touch (B13b adds `extractZip` beside it). Alone it passes in 139 to 151 ms (three runs); in the earlier verify logs it took 997 to 2,104 ms while the mobile Jest suites ran in parallel, and the same family timed out once before. It is a load-dependent flake, recorded here and left to its own hygiene PR (proposed to the student); nothing was changed to get the second run green.
 
 Green outputs on the build commit `72a63ac43638b60a30720a4988ac679819680dfe` (`feat(push): B13b, notify-dispatch, push-receipts and the PushProvider`), after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts` on the local stack (no `pnpm verify` was run):
 
@@ -183,7 +225,7 @@ No cost ($0, open source). No jsr or npm package is imported by the functions (n
 - [x] Pass 2 review, round 2 on the fixed diff (security-critical): an independent Claude reviewer, each candidate checked by a verifier: 6 confirmed, proven, fixed (`fb246a6` red, `93a88f4` fix), 0 refuted (below)
 - [x] Pass 2 `/security-review` with the independent cross-check: run with round 2; its candidates are among the 6 above, each cross-checked by the verifier (below)
 - [x] Pass 2 cross-check of the round 2 fixes: 1 confirmed, proven, fixed (`3d65f95` red, `8d0878c` fix), 1 refuted (below)
-- [ ] Pass 3 verify: after the rebase on `main` once B13a (PR #96) is merged; `pnpm verify` not run yet
+- [x] Pass 3 verify: rebased on `main` `3464b15` (B13a merged), `pnpm verify` green on the head `194687c` (above; the first run's flake recorded)
 - [x] Pass 4 document and evidence: this record, the design amendments, `CHANGELOG.md`, `docs/AI-USAGE.md`, the decisions log, `docs/steps-status.yaml` and `docs/steps.md`, `docs/rcm.yaml`
 - Review record: rounds 1 and 2 below.
 
@@ -386,7 +428,7 @@ An independent verifier checked the round 2 fixes; each candidate was proven or 
 ### A. Scope
 
 - [x] A1 Step issue carries the step card (#95, with the three-way split)
-- [ ] A2 Only files this step needs; no drive-by refactor: yes, but the diff is about 2,950 changed lines without the lockfile and the generated docs (1,704 of them tests), above the ~1,500 the split asked for; see the notes
+- [x] A2 Only files this step needs; no drive-by refactor (the round-1 `tsconfig.json` reflow was reverted): yes. The diff is about 4,000 changed lines with the review fixes and their tests (57 files), above the ~1,500 the split asked for; kept as one PR (decided by Claude, delegated, in the decisions log): the only seam leaves a first part that proves no Done-when item, which CLAUDE.md's split rule excludes ("each part is useful and green on its own"), and both review rounds and the cross-check already ran on the whole diff
 - [x] A3 No new dependency: Deno is the design-named CI tool, pinned with its licence line (MIT) and $0 cost (above); no npm or jsr package (`@cousj/push` is a workspace package; the lockfile changes only by its links)
 - [x] A4 Design followed; deviations recorded and the design amended: 01 §4 row 16, §5.2.1, §6, §10.1; 03 §3.20 steps 3 and 4; 09 §2.6, §5.2
 
@@ -401,8 +443,8 @@ An independent verifier checked the round 2 fixes; each candidate was proven or 
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit: pending (pass 3, after the rebase)
-- [ ] C2 Latest nightly on main green: to read at pass 3
+- [x] C1 `pnpm verify` green on the verified commit: on the head `194687c`, which holds it (above)
+- [x] C2 Latest nightly on main green: run 43361009529 on `9dcec8c`, success (Fri 13 Nov 2026, 03:45 UTC)
 - [x] C3 No test deleted, skipped or weakened (the one changed assertion, above, still asserts the refusal)
 
 ### D. Compatibility (tier: T-min)
