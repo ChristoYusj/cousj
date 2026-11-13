@@ -2,7 +2,7 @@
 -- persona is the one of packages/test-fixtures/personas.json with the same code (tools/security/personas.test.ts
 -- is the drift test); its account id is its Keycloak `sub`. A generated test file (security/rls-gen.ts) sets
 -- cousj_fixtures and includes this file inside its own transaction, so everything here rolls back with it.
--- The rows exist for the tables of B03, B09, B11a and B11b; each later step adds its fixture rows of 02 §12.1 (T1,
+-- The rows exist for the tables of B03, B09, B11a, B11b and B13a; each later step adds its fixture rows of 02 §12.1 (T1,
 -- V1, C1 …) with its tables. U-BAN's banned_subjects row arrives with that table (B40).
 --
 -- pg_prove runs every .sql file under supabase/tests, this one too: run on its own, it loads nothing and
@@ -109,6 +109,17 @@ select p.user_id, 'f1000000-0000-4000-8000-000000000001', 'fixture_rpc', repeat(
 from tests.personas as p where p.code = 'U-DRV';
 insert into private.rate_limit_counters (action, subject, window_start, hits)
 select 'fixture.action@60', p.user_id::text, date_trunc('minute', now()), 1 from tests.personas as p where p.code = 'U-DRV';
+
+-- B13a (02 §6.6): U-DRV has one inbox row, one push token and the outbox row of that notification; nobody else
+-- has any. The outbox row's insert wakes nothing: no Edge Function address is in Vault here.
+insert into public.notifications (id, user_id, type, ctx, dedupe_key)
+select 'a1300000-0000-4000-8000-000000000001', p.user_id, 'request.created', '{}', 'fixture:request.created'
+from tests.personas as p where p.code = 'U-DRV';
+insert into public.push_tokens (user_id, token, platform, app_version)
+select p.user_id, 'ExponentPushToken[fixture-u-drv]', 'android', '1.0.0' from tests.personas as p where p.code = 'U-DRV';
+insert into private.notification_outbox (notification_id, recipient_id, event_type, generic_key, priority, dedupe_key)
+select 'a1300000-0000-4000-8000-000000000001', p.user_id, 'request.created', 'push.request', 'high',
+  'fixture:request.created' from tests.personas as p where p.code = 'U-DRV';
 
 -- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
 -- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with

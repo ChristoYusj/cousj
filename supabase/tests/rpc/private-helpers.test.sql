@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(143);
+select plan(158);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -134,6 +134,21 @@ select ok(not has_function_privilege('service_role', 'private.check_settings_reg
 select ok(not has_function_privilege('anon', 'private.broadcast(text, text, jsonb)', 'execute'), 'anon may not execute private.broadcast(text, text, jsonb)');
 select ok(not has_function_privilege('authenticated', 'private.broadcast(text, text, jsonb)', 'execute'), 'authenticated may not execute private.broadcast(text, text, jsonb)');
 select ok(not has_function_privilege('service_role', 'private.broadcast(text, text, jsonb)', 'execute'), 'service_role may not execute private.broadcast(text, text, jsonb)');
+select ok(not has_function_privilege('anon', 'private.push_catalogue(text)', 'execute'), 'anon may not execute private.push_catalogue(text)');
+select ok(not has_function_privilege('authenticated', 'private.push_catalogue(text)', 'execute'), 'authenticated may not execute private.push_catalogue(text)');
+select ok(not has_function_privilege('service_role', 'private.push_catalogue(text)', 'execute'), 'service_role may not execute private.push_catalogue(text)');
+select ok(not has_function_privilege('anon', 'private.call_function(text)', 'execute'), 'anon may not execute private.call_function(text)');
+select ok(not has_function_privilege('authenticated', 'private.call_function(text)', 'execute'), 'authenticated may not execute private.call_function(text)');
+select ok(not has_function_privilege('service_role', 'private.call_function(text)', 'execute'), 'service_role may not execute private.call_function(text)');
+select ok(not has_function_privilege('anon', 'private.outbox_wake()', 'execute'), 'anon may not execute private.outbox_wake()');
+select ok(not has_function_privilege('authenticated', 'private.outbox_wake()', 'execute'), 'authenticated may not execute private.outbox_wake()');
+select ok(not has_function_privilege('service_role', 'private.outbox_wake()', 'execute'), 'service_role may not execute private.outbox_wake()');
+select ok(not has_function_privilege('anon', 'private.job_outbox_sweep(timestamp with time zone)', 'execute'), 'anon may not execute private.job_outbox_sweep(timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.job_outbox_sweep(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_outbox_sweep(timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.job_outbox_sweep(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_outbox_sweep(timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.job_push_receipts(timestamp with time zone)', 'execute'), 'anon may not execute private.job_push_receipts(timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.job_push_receipts(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_push_receipts(timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.job_push_receipts(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_push_receipts(timestamp with time zone)');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');

@@ -187,6 +187,35 @@ tables:
       any_row: 'true'
     select:
       any_row: []
+  # B13a (02 §6.6, §12.2 "push_tokens (own)" and "every private.* table"; 08 §6.3, §7): each cell drafted by
+  # Claude from the cited row of 02 (the student delegated these technical cells, Fri 13 Nov 2026).
+  public.notifications: # 02 §6.6.1: own rows (drafted by Claude from 02 §6.6.1 "SELECT own rows")
+    rls: required
+    rows:
+      own_rows: 'user_id = :uid'
+      another_member: 'user_id <> :uid'
+    select:
+      own_rows: [members] # the inbox, in any account state (a suspended member still reads why)
+      another_member: [] # no staff branch (DM-9)
+    empty: # only U-DRV has an inbox row in the fixtures
+      own_rows:
+        [U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-SUS, U-PAST, U-CXL, U-NEW, U-BAN, MOD, ADM]
+  private.notification_outbox: # 02 §6.6.2: system only (drafted by Claude from 02 §6.6.2 "RLS enabled, no policy. Grants: none")
+    rls: required
+    policies: none
+    grants: none # private.emit writes it; notify-dispatch reads it through svc.outbox_claim (03 §3.20)
+    rows:
+      any_row: 'true'
+    select:
+      any_row: []
+  public.push_tokens: # 02 §6.6.3: never readable (drafted by Claude from 02 §6.6.3, §12.2 "push_tokens (own)": ❌ for all)
+    rls: required
+    policies: none
+    grants: none # tokens are credentials (08 §6.3): register_push_token writes, svc.outbox_claim reads
+    rows:
+      any_row: 'true'
+    select:
+      any_row: []
 # Realtime topics (B12; 02 §7.2, 08 §6.8): one SELECT branch per prefix in the policy realtime_select on
 # realtime.messages, and the INSERT branches of realtime_insert (live: only, B38a). `select` names who receives
 # and `insert` who may send from a client; security/matrix-coverage.ts fails when a prefix of the policies is
