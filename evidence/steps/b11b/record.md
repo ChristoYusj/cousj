@@ -96,11 +96,11 @@ Green output of `pnpm verify` on the verified commit: to be pasted in pass 3, af
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1: `/code-review high` on the diff (below, Fri 13 Nov 2026)
 - [ ] Pass 2 review, round 1: the independent Claude reviewer's second review (S0-162)
-- [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical)
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical)
+- [x] Pass 2 review, round 2 on the fixed diff: an independent Claude reviewer (below, Fri 13 Nov 2026)
+- [x] Pass 2 `/security-review` with the independent cross-check (in round 2, below, Fri 13 Nov 2026)
 - [ ] Pass 3 verify: rebase on `main`, `pnpm verify`, `pnpm security:all`, 08 §23's row
 - [x] Pass 4 document and evidence (this record, CHANGELOG, AI-USAGE, decisions log, steps-status notes); to be completed after passes 2 and 3
-- Review record: "Round 1, /code-review high, Fri 13 Nov 2026" below; the rest to come.
+- Review record: "Round 1, /code-review high, Fri 13 Nov 2026" and "Round 2, an independent Claude reviewer and /security-review, Fri 13 Nov 2026" below.
 
 ## Round 1, /code-review high, Fri 13 Nov 2026
 
@@ -185,9 +185,131 @@ db lint: {"results":[],"message":"db lint"}
 - `setting` raises `XX000` with no hint, unlike PT500 or `not_found`: deliberate and recorded (decision 5); 03 §1.3 has no internal code; both reach the app as HTTP 500 and `errors.unknown`.
 - The `profile` row is editable and the demo lift has no production guard: the lift is what 03 §1.6 and DL-16 specify; the production refusal (`non_production_only`) belongs to `admin_update_settings` (06 §9.10, B45) and the config test to the seed; no write path exists.
 - The registry fails open on a null operand: only the table owner can create one (no UPDATE or DELETE grant for `authenticated` or `service_role`, checked), and `setting()` already fails loudly on a missing key. Hardening only.
+  - Correction (Fri 13 Nov 2026, round 2): wrong. A deferred trigger runs as the role in force at commit, so through a SECURITY DEFINER `admin_*` RPC called by PostgREST it runs as `authenticated`, and RLS hides the two staff rows: null operands are the normal case there, not an owner-only one. Confirmed and fixed as R2-1 and R2-2.
 - No concurrency test for `idem_begin` or `rl_hit`: 03 puts T-RACE-* in `tests/integration/concurrency` (one pgTAP session cannot race itself), owned by the accept RPC's step; the verifier's two-session probe behaved as designed.
 - The red run did not show each assertion failing: 09's "right reason" is the missing object, which the red run shows; with ON_ERROR_STOP each new file would still stop at its first missing relation; B09 and B11a follow the same pattern.
 - The two-key deferred save is tested only through catalog flags: the trigger reads both keys back at commit, and both planted mutations (not deferrable, a key missing from WHEN) turn an existing test red.
+
+## Round 2, an independent Claude reviewer and /security-review, Fri 13 Nov 2026
+
+The second round on the fixed diff (required: the step is security-critical): an independent Claude reviewer's review and `/security-review`, with a verifier cross-checking every candidate against the code, the design and the local stack (BEGIN..ROLLBACK, no residue). Four candidates were confirmed, making four findings below (R2-4 is the record's wording and shares R2-1's fix); one was refuted.
+
+Red test commit of the round: `405e6297d6f5993f7770e9a156e38e85abdedb35` (`test(db): B11b round 2, the registry fails closed under a lock`). Fix commit: `f37528f4b74a10f4df618a71437b83c343f815a1` (`fix(db): B11b round 2, a fail-closed registry under a lock`). Test commit `468fb62552311591fc6d9a031eb8ecd68aa35778` (`test(db): B11b round 2, assert the last two cases after the rollback`) moves the two last assertions out of their savepoints, each assertion unchanged: in the first red and green runs pgTAP printed `# Looks like you planned 115 tests but ran 113`, because an assertion rolled back with its savepoint also rolls back pgTAP's count when no later test runs. Both red runs are below; the second ran the moved tests against the pre-fix migration (checked out from `405e629`, `pnpm db:reset`, run, restored, reset again).
+
+### R2-1 (high): the registry failed open when it ran as `authenticated` at commit
+
+- Finding: `private.check_settings_registry()` was not SECURITY DEFINER and its trigger is deferred to commit. A deferred trigger runs as the role in force when it fires, not as the SECURITY DEFINER function that queued the event; through PostgREST that is `authenticated`, which `app_settings_select` (b03b) lets read `public` and `member` rows only. `trip.publish_min_lead` and `request.expiry_before_departure` are `staff` rows, so both read as null, `v_lead <= v_cutoff` is null and nothing was raised. The wallet pair was unaffected (its four rows are `member`). Reachable once `admin_update_settings` (06, B45) exists; 03 §1.6 says the registry "refuses otherwise", and 06 AC-18 asks for every write path.
+- Proof (verifier, local stack, BEGIN..ROLLBACK): a temporary SECURITY DEFINER `public.tmp_upd()` set the lead to 10. As `postgres`, `set constraints all immediate` printed `NOTICE:  postgres: PT400 invalid_input`; after `set local role authenticated` it printed `current_user = authenticated | visible = 0`, then `NOTICE:  authenticated: no error`, and the rows read `profile "standard" | request.expiry_before_departure 15 | trip.publish_min_lead 10`. After the rollback `tmp_upd` no longer existed.
+- Red: test 115 (a SECURITY DEFINER stand-in for `admin_update_settings` saves a lead of 10; `set constraints app_settings_registry immediate` then runs as `authenticated`).
+- Fix (`f37528f`): the trigger function is `security definer set search_path = ''`, owned by `postgres`, the table owner, which RLS does not apply to. It stays revoked from `public`, `anon`, `authenticated` and `service_role` (a trigger function needs no execute grant). It also fails closed (R2-2), so a hidden row would raise even if a later change brought the role back.
+
+### R2-2 (low): a null operand, a missing unit or a deleted key skipped the rule
+
+- Finding: when a pair could not be read (a missing row, a `value_schema` with no `unit`), the operand was null and so was the comparison: no raise. The trigger had no DELETE event, so deleting one key of a pair was never checked.
+- Proof (verifier, BEGIN..ROLLBACK, `set constraints all immediate`): no unit and a lead of 5 gave `A: no unit, lead 5 accepted`; the control with the unit gave `ERROR: invalid_input DETAIL: {"field" : "trip.publish_min_lead", "rule" : "greater_than", "than" : "request.expiry_before_departure"}`; the cut-off deleted, then a lead of 1, gave `B: cutoff key deleted, lead 1 accepted`; the legal ceiling deleted, then the product one at 999999999, gave `C: legal key deleted, product ceiling raised accepted`. Afterwards the rows read 30, 15, 300000 and 300000.
+- Red: tests 110 to 113 (no unit; deleting the cut-off, a legal ceiling, the profile).
+- Fix (`f37528f`): every operand (`profile`, the lead, the cut-off, each product and legal wallet value) that reads as null raises `XX000 settings_registry_unreadable` with detail `{key}` (a programming or configuration error, like `setting_missing`; decision 13). A second deferred constraint trigger, `app_settings_registry_delete`, runs the same function after a delete of one of these keys.
+
+### R2-3 (low): write skew between two saves of one pair
+
+- Finding: the check read the other key of the pair under READ COMMITTED with no lock, so two concurrent saves, each changing one key of a pair, could both pass at commit and leave lead 16 ≤ cut-off 20 (or a product ceiling above a lowered legal one).
+- Proof (verifier, two sessions, both rolled back): A set the lead to 16 and passed the immediate check, holding its transaction 6 s; B, started 2 s later, set the cut-off to 20 and returned at once (`B passed check while A uncommitted|30`). A true two-commit proof was not run (`max_prepared_transactions = 0`, and nothing is committed on the shared database).
+- Red: test 114 (the trigger holds the settings advisory lock after it fires).
+- Fix (`f37528f`): the trigger first takes `pg_advisory_xact_lock(private.lock_key('settings', '00000000-0000-0000-0000-000000000000'))` (decision 13). The second save's check waits until the first transaction ends; each of its reads then takes a new READ COMMITTED snapshot, so it sees the first save and raises. It takes no row lock, so it cannot deadlock with the `wallet.enabled` row lock of 03 §1.8 level 1.
+- Two-session check after the fix (local stack, both rolled back): A set the lead to 16 and held 6 s; B set the cut-off to 20 2 s later.
+
+```text
+A passed check at 00:42:45
+B start 00:42:47
+
+B passed check at 00:42:51
+A rollback at 00:42:51
+profile|"standard"
+request.expiry_before_departure|15
+trip.publish_min_lead|30
+```
+
+B's check waited 4 s for A's lock and ran only when A ended; A rolled back, so B's pair was valid. No residue (the last three lines).
+
+### R2-4 (low): two statements of this record were wrong
+
+- Finding: the reviewer note said the trigger "runs as the writer (the owner, or a SECURITY DEFINER `admin_*` RPC)"; deferred, it runs as the role at commit. The round-1 refuted candidate called the null-operand fail-open owner-only "hardening"; through PostgREST it was the normal case (R2-1).
+- Proof: the verifier's probe of R2-1, with a second deferred trigger logging `current_user`, printed `NOTICE: deferred trigger current_user=authenticated, sees lead row=0`.
+- Fix: the reviewer note now describes the fixed code; the round-1 refutation keeps its text with a dated correction line under it.
+
+### Red output of the round
+
+`pnpm db:test` at `405e629` (the first red run):
+
+```text
+/dev/cousj-wt-b11b/supabase/tests/database/10-private-helpers.test.sql ........
+# Failed test 110: "registry: a publish lead whose value_schema has no unit is refused, never skipped (fails closed)"
+#         have: {"state": "none"}
+#         want: {"hint": null, "state": "XX000", "detail": {"key": "trip.publish_min_lead"}, "message": "settings_registry_unreadable"}
+# Failed test 111: "registry: deleting the request cut-off is refused (the pair rule cannot be skipped by a delete)"
+#         have: {"state": "none"}
+#         want: {"hint": null, "state": "XX000", "detail": {"key": "request.expiry_before_departure"}, "message": "settings_registry_unreadable"}
+# Failed test 112: "registry: deleting a legal wallet ceiling is refused"
+#         have: {"state": "none"}
+#         want: {"hint": null, "state": "XX000", "detail": {"key": "wallet.legal.max_balance_minor"}, "message": "settings_registry_unreadable"}
+# Failed test 113: "registry: deleting the profile is refused (a missing profile is never read as standard or demo)"
+#         have: {"state": "none"}
+#         want: {"hint": null, "state": "XX000", "detail": {"key": "profile"}, "message": "settings_registry_unreadable"}
+# Failed test 114: "registry: the check takes the settings advisory lock before it reads the pair (no write skew between saves)"
+#         have: false
+#         want: true
+# Failed test 115: "registry: a lead below the cut-off saved by a SECURITY DEFINER function and checked as authenticated is refused (the staff rows are read)"
+#         have: NULL
+#         want: invalid_input
+# Looks like you planned 115 tests but ran 113
+Failed 6/115 subtests
+/dev/cousj-wt-b11b/supabase/tests/database/10-private-helpers.test.sql      (Wstat: 0 Tests: 115 Failed: 6)
+  Failed tests:  110-115
+Files=36, Tests=2522,  6 wallclock secs ( 0.37 usr  0.08 sys +  0.56 cusr  0.34 csys =  1.35 CPU)
+Result: FAIL
+```
+
+`pnpm db:test` with the tests of `468fb62` on the pre-fix migration: the same six failures with the same `have` and `want` lines (tests 110 to 114 as above), and pgTAP's count right:
+
+```text
+# Failed test 115: "registry: a lead below the cut-off saved by a SECURITY DEFINER function and checked as authenticated is refused (the staff rows are read)"
+#         have: NULL
+#         want: invalid_input
+# Looks like you failed 6 tests of 115
+Failed 6/115 subtests
+/dev/cousj-wt-b11b/supabase/tests/database/10-private-helpers.test.sql      (Wstat: 0 Tests: 115 Failed: 6)
+  Failed tests:  110-115
+Files=36, Tests=2522,  6 wallclock secs ( 0.36 usr  0.08 sys +  0.51 cusr  0.38 csys =  1.33 CPU)
+Result: FAIL
+```
+
+### Green after the round
+
+`pnpm db:test` at `468fb62` (the code of `f37528f` and the moved tests), after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts`:
+
+```text
+/dev/cousj-wt-b11b/supabase/tests/database/10-private-helpers.test.sql ........ ok
+Files=36, Tests=2522,  6 wallclock secs ( 0.38 usr  0.10 sys +  0.48 cusr  0.44 csys =  1.40 CPU)
+Result: PASS
+```
+
+```text
+rls:gen --check: OK (23 generated files up to date)
+matrix-coverage: OK (17 tables, 9 column restrictions, 3 public/svc functions)
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+$ eslint . --max-warnings 0            (no output, exit 0)
+$ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit   (no output, exit 0)
+All matched files use Prettier code style!
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+sql-conventions: OK (7 migrations)
+db lint: {"results":[],"message":"db lint"}
+```
+
+`pnpm verify` was not run in this round (it belongs to pass 3).
+
+### Refuted candidates
+
+- `idem_begin`'s `invalid_state` detail `{rpc, state: "unfinished"}` lacks 03 §1.3's `allowed` key: 03 itself uses other `invalid_state` details (update_trip's `detail.field`, send_message's `detail.reason`, a bare status in its reference accept code); every `errors.invalid_state` string of 05 is fixed text; only `detail.state` is ever read, and `idem_begin` fills it; no client code reads `detail.allowed`. Not a contract defect.
 
 ## Decisions (decided by Claude, delegated: the student delegated these technical choices)
 
@@ -210,6 +332,7 @@ Design readings (the higher or more specific source wins):
 10. The demo column of 03 §1.6 is not stored: 02 §6.11.8 has no column for it and 03 does not say how the override is applied; the timing-profile switch (06 §9.10, CON-8, B45) brings it. Until then `setting()` returns the stored value.
 11. The registry rules are one deferred constraint trigger on `app_settings` (06 AC-18: the registry is stored in the database, so every write path is checked, `admin_update_settings` included, and one save may change both keys of a pair). It also enforces 03 §1.6's "product wallet values ≤ the legal ones". The refusal is `invalid_input` with `{field, rule, than}`.
 12. The purge job's name in the inventory is 02's `private.job_purge_counters` (02 §6.13 retention table); 03 §6's `privacy-retention` job also lists `idempotency_keys`: whichever step writes the retention jobs reconciles the two.
+13. Round 2: the registry trigger fails closed (an operand it cannot read raises `XX000 settings_registry_unreadable` with `{key}`: a programming or configuration error, like `setting_missing`, so no 03 §1.3 code and no `errors.<code>` string), checks a delete like an update (a second deferred constraint trigger, `app_settings_registry_delete`), is SECURITY DEFINER (a deferred trigger runs as the role at commit) and first takes one transaction advisory lock, `private.lock_key('settings', '00000000-0000-0000-0000-000000000000')` (a singleton object, so the nil uuid), which serialises the cross-key checks of concurrent saves (03 §1.8 has no settings level; the lock is taken at commit, after the save's own writes, and with no row lock).
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -249,7 +372,7 @@ Design readings (the higher or more specific source wins):
 - [ ] F1 `pnpm security:all` (pass 3)
 - [ ] F2 Section 08 §23.1 checklist (after pass 2)
 - [ ] F3 This step's row of section 08 §23 (pass 3)
-- [ ] F4 Security-critical: the second review round and `/security-review` with the cross-check (pass 2)
+- [x] F4 Security-critical: the second review round and `/security-review` with the cross-check (pass 2, round 2 above)
 
 ### G. Docs
 
@@ -265,5 +388,5 @@ Design readings (the higher or more specific source wins):
 ## Notes for the reviewer
 
 - The diff is about 1,200 lines, of which 193 are generated tests (`rls:gen`) and 110 inventory rows.
-- `private.check_settings_registry` is not SECURITY DEFINER: it runs as the writer (the owner, or a SECURITY DEFINER `admin_*` RPC).
+- `private.check_settings_registry` is SECURITY DEFINER (round 2): its triggers are deferred, so they fire as the role in force at commit (`authenticated` for an `admin_*` RPC called through PostgREST), and as the owner it reads the staff rows RLS would hide. It fails closed on an operand it cannot read and takes the settings advisory lock first.
 - The registry rule is deferred to commit: a test (or an RPC that wants the error at the statement) uses `set constraints app_settings_registry immediate`.

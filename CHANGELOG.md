@@ -111,7 +111,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   the 81 rows of 03 §1.6 in `app_settings` with 02 §6.11.8's visibility (every `features.*` false and
   read-only, no `campus.multi_enabled`); the settings registry's cross-key rules as a deferred constraint
   trigger (`trip.publish_min_lead` above `request.expiry_before_departure` outside the demo profile, the
-  product wallet ceilings at or below the legal ones); matrix rows, generated pgTAP, fixture and inventory rows.
+  product wallet ceilings at or below the legal ones; fail-closed on an unreadable operand, deletes checked,
+  SECURITY DEFINER and serialised on one settings advisory lock); matrix rows, generated pgTAP, fixture and
+  inventory rows.
 - B18 (part 1, S0-166): the console scaffold `apps/console` (06 §3): React 19, Vite 8 and React Router's
   data router, Tailwind CSS v4 on the `@cousj/design-tokens` variables and self-hosted Inter, the shell
   (product name, environment badge, sidebar, content), the zod-checked `VITE_*` values, the style-nonce
