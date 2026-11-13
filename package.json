@@ -37,9 +37,9 @@
     "docs:pdf": "node tools/docs/pdf.ts",
     "rcm-check": "node tools/checks/rcm-check.ts",
     "verify:fast": "pnpm lint && pnpm typecheck && pnpm test && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check",
-    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm cleartext-guard && pnpm native-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && node tools/checks/rpc-coverage.ts && pnpm test && pnpm mobile:bundle && pnpm console:build && pnpm rls:gen --check && pnpm db:test && node security/config-check.ts --db && node security/matrix-coverage.ts && node security/inventory-check.ts && pnpm db:types --check && node tools/docs/erd.ts --check && node tools/security/canary.ts && pnpm db:lint && pnpm db:advisors && pnpm idp:test",
+    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm cleartext-guard && pnpm native-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && node tools/checks/rpc-coverage.ts && pnpm test && pnpm mobile:bundle && pnpm console:build && pnpm rls:gen --check && pnpm db:test && node security/config-check.ts --db && node security/matrix-coverage.ts && node security/inventory-check.ts && pnpm db:types --check && pnpm int:test && node tools/docs/erd.ts --check && node tools/security/canary.ts && pnpm db:lint && pnpm db:advisors && pnpm idp:test",
     "licences": "node tools/checks/licences.ts",
-    "dev:up": "supabase start -x vector,logflare && docker compose -f infra/compose/docker-compose.dev.yml up -d --wait && node tools/keycloak/auth-gucs.ts",
+    "dev:up": "supabase start -x vector,logflare && docker compose -f infra/compose/docker-compose.dev.yml up -d --wait && node tools/keycloak/auth-gucs.ts && node tools/realtime/tenant.ts",
     "dev:down": "docker compose -f infra/compose/docker-compose.dev.yml down && supabase stop",
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
@@ -48,7 +48,8 @@
     "rls:gen": "node security/rls-gen.ts",
     "db:types": "node tools/db/types.ts",
     "realm:gen": "node tools/keycloak/realm.ts",
-    "idp:test": "pnpm --filter @cousj/tools exec vitest run --config vitest.idp.config.ts"
+    "idp:test": "pnpm --filter @cousj/tools exec vitest run --config vitest.idp.config.ts",
+    "int:test": "pnpm --filter @cousj/tools exec vitest run --config vitest.int.config.ts"
   },
   "devDependencies": {
     "@cousj/config": "workspace:*",

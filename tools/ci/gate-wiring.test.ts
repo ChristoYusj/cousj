@@ -76,6 +76,13 @@ const PINNED: [path: string, name: string, body: string][] = [
   ['package.json', 'rls:gen', 'node security/rls-gen.ts'],
   // B11c: the db job and verify run `pnpm db:types --check`.
   ['package.json', 'db:types', 'node tools/db/types.ts'],
+  // B12: the db job and verify run `pnpm int:test`; `pnpm test` reaches the api-client tests.
+  [
+    'package.json',
+    'int:test',
+    'pnpm --filter @cousj/tools exec vitest run --config vitest.int.config.ts',
+  ],
+  ['packages/api-client/package.json', 'test', 'vitest run'],
   ['apps/console/package.json', 'test', 'vitest run --coverage'],
   [
     'apps/console/package.json',
@@ -860,6 +867,60 @@ describe('the B11c inventory, types and ERD checks in CI (design 09 §2.3, §5.2
     'security/inventory-check.ts',
     'tools/security/inventory-check.ts',
     'tools/db/types.ts',
+  ])('labels %s security-critical (.github/labeler.yml)', (path) => {
+    const labeler = parse(repoFile('.github/labeler.yml')) as Record<
+      string,
+      { 'changed-files': { 'any-glob-to-any-file': string[] }[] }[]
+    >;
+    const globs = (labeler['security-critical'] ?? []).flatMap((rule) =>
+      rule['changed-files'].flatMap((entry) => entry['any-glob-to-any-file']),
+    );
+    expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
+  });
+});
+
+describe('the B12 integration suite in CI (design 09 §4.4, §5.2; 01 §12)', () => {
+  const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as {
+    jobs: Record<string, { steps: { run?: string }[] }>;
+  };
+  const runs = (job: string): string[] =>
+    workflow.jobs[job]?.steps.map((step) => step.run ?? '') ?? [];
+  const scripts = (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> })
+    .scripts;
+  const at = (command: string): number => runs('db').findIndex((run) => run.includes(command));
+
+  it('db: starts Keycloak after the migrations, then runs pnpm int:test as a step that can fail', () => {
+    const keycloak = at(
+      'docker compose -f infra/compose/docker-compose.dev.yml up -d --wait keycloak',
+    );
+    expect(keycloak).toBeGreaterThan(at('pnpm db:reset'));
+    expect(at('pnpm int:test')).toBeGreaterThan(keycloak);
+    expect(at('pnpm int:test')).toBeGreaterThan(at('pnpm db:test'));
+    expect(runs('db')[at('pnpm int:test')]).toBe('pnpm int:test');
+  });
+
+  it('pnpm verify runs pnpm int:test after pgTAP', () => {
+    const steps = scripts['verify']?.split(' && ') ?? [];
+    expect(steps).toContain('pnpm int:test');
+    expect(steps.indexOf('pnpm int:test')).toBeGreaterThan(steps.indexOf('pnpm db:test'));
+  });
+
+  it('sets the Realtime tenant in pnpm dev:up and in the suite setup (01 §12: private channels only)', () => {
+    expect(scripts['dev:up']?.split(' && ')).toContain('node tools/realtime/tenant.ts');
+    expect(repoFile('tools/vitest.int.setup.ts')).toContain("'realtime/tenant.ts'");
+    expect(repoFile('tools/vitest.int.config.ts')).toContain(
+      "globalSetup: ['vitest.int.setup.ts']",
+    );
+  });
+
+  it.each([
+    'tools/realtime/tenant.ts',
+    'tools/realtime/user-topic.int.test.ts',
+    'tools/vitest.int.setup.ts',
+    'tools/vitest.int.config.ts',
+    'infra/realtime/tenant.json',
+    'packages/api-client/src/realtime.ts',
+    'packages/api-client/index.ts',
   ])('labels %s security-critical (.github/labeler.yml)', (path) => {
     const labeler = parse(repoFile('.github/labeler.yml')) as Record<
       string,

@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(140);
+select plan(143);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -131,6 +131,9 @@ select ok(not has_function_privilege('service_role', 'private.rl_hit(text, text,
 select ok(not has_function_privilege('anon', 'private.check_settings_registry()', 'execute'), 'anon may not execute private.check_settings_registry()');
 select ok(not has_function_privilege('authenticated', 'private.check_settings_registry()', 'execute'), 'authenticated may not execute private.check_settings_registry()');
 select ok(not has_function_privilege('service_role', 'private.check_settings_registry()', 'execute'), 'service_role may not execute private.check_settings_registry()');
+select ok(not has_function_privilege('anon', 'private.broadcast(text, text, jsonb)', 'execute'), 'anon may not execute private.broadcast(text, text, jsonb)');
+select ok(not has_function_privilege('authenticated', 'private.broadcast(text, text, jsonb)', 'execute'), 'authenticated may not execute private.broadcast(text, text, jsonb)');
+select ok(not has_function_privilege('service_role', 'private.broadcast(text, text, jsonb)', 'execute'), 'service_role may not execute private.broadcast(text, text, jsonb)');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');

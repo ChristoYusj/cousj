@@ -219,6 +219,12 @@ jobs:
       - name: Generated ERD up to date (design 09 §9.3; B11c)
         run: node tools/docs/erd.ts --check
 
+      - name: Keycloak, realm usj-dev, for the integration suite's sign-ins (B12)
+        run: docker compose -f infra/compose/docker-compose.dev.yml up -d --wait keycloak
+
+      - name: Integration suite, the Realtime topic harness (design 09 §4.4; B12)
+        run: pnpm int:test
+
       - name: SQL lint, plpgsql_check (design 09 §2.4)
         run: pnpm db:lint
 
