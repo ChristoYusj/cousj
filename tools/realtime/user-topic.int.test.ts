@@ -97,27 +97,45 @@ const sizeOf = (data: unknown): number =>
           ? data.size
           : 0;
 
-/** Node's own WebSocket, recording every frame (realtime-js takes a transport class). */
-class RecordingSocket extends WebSocket {
-  constructor(url: string | URL, protocols?: string | string[]) {
-    super(url, protocols);
-    this.addEventListener('message', (event: MessageEvent) => {
-      frames.push({ direction: 'in', kind: kindOf(event.data), bytes: sizeOf(event.data) });
-    });
+/** One frame, with its client's name and, for a vsn 1.0.0 text frame (one JSON object), its topic and event. */
+function frameOf(client: string, direction: Frame['direction'], data: unknown): Frame {
+  const frame: Frame = { direction, kind: kindOf(data), bytes: sizeOf(data), client };
+  if (typeof data === 'string') {
+    frame.text = data;
+    try {
+      const message = JSON.parse(data) as { topic?: unknown; event?: unknown };
+      if (typeof message.topic === 'string') frame.topic = message.topic;
+      if (typeof message.event === 'string') frame.event = message.event;
+    } catch {
+      // Not JSON: kept as text, with no topic or event.
+    }
   }
-  override send(data: Parameters<WebSocket['send']>[0]): void {
-    frames.push({ direction: 'out', kind: kindOf(data), bytes: sizeOf(data) });
-    super.send(data);
-  }
+  return frame;
+}
+
+/** Node's own WebSocket, recording every frame of one client's sockets (realtime-js takes a transport class). */
+function recordingSocket(name: string): typeof WebSocket {
+  return class RecordingSocket extends WebSocket {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(url, protocols);
+      this.addEventListener('message', (event: MessageEvent) => {
+        frames.push(frameOf(name, 'in', event.data));
+      });
+    }
+    override send(data: Parameters<WebSocket['send']>[0]): void {
+      frames.push(frameOf(name, 'out', data));
+      super.send(data);
+    }
+  };
 }
 
 type Client = ReturnType<typeof client>;
 
 /** The app's own client, without storage or its own refresh timer: the tests refresh by hand. */
-function client() {
+function client(name: string) {
   return createClient(API, KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    realtime: { transport: RecordingSocket },
+    realtime: { transport: recordingSocket(name) },
   });
 }
 
@@ -159,35 +177,61 @@ function join(
   });
 }
 
-/** One psql session in the database container, as the owner: private.broadcast is owner-only (02 §5.1). */
+/** The senders whose psql session is open: `until` fails at once, with psql's error, when one has failed. */
+const senders = new Set<Sender>();
+
+/** psql in the database container, as the owner, stopping on the first error. */
+const PSQL = [
+  'exec',
+  '-i',
+  DB_CONTAINER,
+  'psql',
+  '-U',
+  'postgres',
+  '-d',
+  'postgres',
+  '-X',
+  '-q',
+  '-At',
+];
+
+/**
+ * One psql session in the database container, as the owner: private.broadcast is owner-only (02 §5.1). psql
+ * stops on the first error (ON_ERROR_STOP), so its stderr and its exit are kept and reported by `until`,
+ * `send` and `close`, never left for a timeout.
+ */
 class Sender {
   private readonly psql: ChildProcessWithoutNullStreams;
+  private readonly closed: Promise<void>;
   private errors = '';
+  private exit: number | null | undefined;
   readonly topics = new Set<string>();
 
   constructor() {
-    this.psql = spawn('docker', [
-      'exec',
-      '-i',
-      DB_CONTAINER,
-      'psql',
-      '-U',
-      'postgres',
-      '-d',
-      'postgres',
-      '-X',
-      '-q',
-      '-At',
-      '-v',
-      'ON_ERROR_STOP=1',
-    ]);
+    this.psql = spawn('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1']);
     this.psql.stderr.on('data', (chunk: Buffer) => (this.errors += chunk.toString()));
+    this.psql.stdin.on('error', (error) => (this.errors += `stdin: ${error.message}\n`));
     this.psql.stdout.resume();
+    this.closed = new Promise((resolve) => {
+      this.psql.on('close', (code) => {
+        this.exit = code;
+        resolve();
+      });
+    });
+    senders.add(this);
+  }
+
+  /** psql's error, or its exit, once either has happened. */
+  failure(): string | undefined {
+    if (this.errors !== '') return `psql: ${this.errors}`;
+    if (this.exit !== undefined) return `psql: the session ended (exit ${String(this.exit)})`;
+    return undefined;
   }
 
   /** Sends notification.created with a new id on a user: topic; returns the id and when it was sent. */
   send(uid: string): { id: string; at: number } {
-    if (this.errors !== '') throw new Error(`psql: ${this.errors}`);
+    const failure = this.failure();
+    if (failure !== undefined) throw new Error(failure);
     const id = randomUUID();
     const topic = `user:${uid}`;
     this.topics.add(topic);
@@ -198,13 +242,30 @@ class Sender {
     return { id, at: performance.now() };
   }
 
-  /** Deletes every message this run sent, then ends the session. */
+  /**
+   * Deletes every message this run sent, then ends the session. When psql has already stopped, the deletes run
+   * in a psql of their own, so nothing is left behind, and the first error is still reported.
+   */
   async close(): Promise<void> {
-    for (const topic of this.topics) {
-      this.psql.stdin.write(`delete from realtime.messages where topic = '${topic}';\n`);
+    senders.delete(this);
+    // Each topic is `user:` and a UUID made here (or a literal of this file), so nothing is quoted from outside.
+    const deletes = [...this.topics]
+      .map((topic) => `delete from realtime.messages where topic = '${topic}';\n`)
+      .join('');
+    if (this.exit === undefined && this.errors === '') {
+      this.psql.stdin.write(deletes);
+      this.psql.stdin.end();
+      await this.closed;
+    } else {
+      this.psql.stdin.destroy();
+      await this.closed;
+      if (deletes !== '') {
+        execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+          input: deletes,
+          stdio: ['pipe', 'ignore', 'pipe'],
+        });
+      }
     }
-    this.psql.stdin.end();
-    await new Promise((resolve) => this.psql.on('close', resolve));
     if (this.errors !== '') throw new Error(`psql: ${this.errors}`);
   }
 }
@@ -213,6 +274,10 @@ class Sender {
 async function until(predicate: () => boolean, what: string, ms = 10_000): Promise<void> {
   const end = performance.now() + ms;
   while (!predicate()) {
+    for (const open of senders) {
+      const failure = open.failure();
+      if (failure !== undefined) throw new Error(failure);
+    }
     if (performance.now() > end) throw new Error(`timed out waiting for ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
@@ -229,8 +294,8 @@ const clients: Client[] = [];
 
 beforeAll(async () => {
   sender = new Sender();
-  karim = client();
-  maya = client();
+  karim = client('karim');
+  maya = client('maya');
   clients.push(karim, maya);
   for (const [supabase, username] of [
     [karim, 'karim.haddad'],
@@ -299,7 +364,7 @@ describe('the user: topic, live (02 §7.2; 08 §6.8)', () => {
   });
 
   it('an anonymous private join is refused', async () => {
-    const anon = client();
+    const anon = client('anon');
     clients.push(anon);
     await expect(join(anon, `user:${karimId}`)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
   });
@@ -353,7 +418,7 @@ describe('the user: topic, live (02 §7.2; 08 §6.8)', () => {
   });
 
   it('the server checks a token handed over mid-session: a bad one closes the channel', async () => {
-    const control = client();
+    const control = client('control');
     clients.push(control);
     const { error } = await control.auth.setSession(await signIn('jad.tannous'));
     expect(error).toBeNull();
