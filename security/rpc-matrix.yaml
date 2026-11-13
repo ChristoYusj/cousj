@@ -70,7 +70,7 @@ rpcs:
       token_not_an_expo_token: invalid_input
       platform_missing: invalid_input
       app_version_not_x_y_z: invalid_input
-      the_eleventh_registration_in_a_beirut_day: rate_limited # 08 §14: limits.push_tokens_per_day (10)
+      the_eleventh_registration_in_a_beirut_day: rate_limited # 08 §14: limits.push_tokens_per_day (10), new or moved tokens; a refresh of the caller's own token is not counted (B13a round 1)
       account_deleting: account_inactive
   unregister_push_token: # 03 §4.1: own token, at logout; another member's token is left alone, silently
     call: "public.unregister_push_token('ExponentPushToken[matrix-check]')"
@@ -99,6 +99,8 @@ rpcs:
       results_not_an_array_of_at_most_100: invalid_input
       a_result_without_an_integer_id_or_a_boolean_ok: invalid_input
       an_error_that_is_not_a_code: invalid_input
+      a_ticket_without_a_string_id_and_token_id: invalid_input # B13a round 1
+      a_result_without_its_claims_attempt: invalid_input # B13a round 1: a stale claim's result is skipped
   svc.push_receipts_due: # 03 §3.20 step 5, §4.13: push-receipts only
     call: 'svc.push_receipts_due()'
     allow: [svc]

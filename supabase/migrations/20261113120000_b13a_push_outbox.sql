@@ -1,6 +1,7 @@
 -- B13a, the notification rail's database part (design 02 §6.6, P1-DB-4; 03 §1.7, §3.20, §4.1, §4.13, §6;
 -- 01 §10.1; 08 §6.3, §14; BUILD-STEPS B13, issue #95): the in-app inbox (the source of truth), the push outbox
--- and the push tokens; private.emit complete (B11b's stub had its signature); register_push_token and
+-- and the push tokens; private.emit with 03 §1.7's signature (B11b's stub; DL-17's operation key is B36's,
+-- T-OUT-5); register_push_token and
 -- unregister_push_token; the svc functions notify-dispatch and push-receipts call; the pg_net wake of those
 -- Edge Functions and the pg_cron jobs outbox-sweep and push-receipts. The Edge Functions, the PushProvider and
 -- the fake Expo Push server are B13b; the push credentials and the phone check B13c (decisions log, B13a).
@@ -185,7 +186,9 @@ $$;
 -- row). Never to the actor (auth.uid(), null in a job) about their own action, never to a member who blocked
 -- the actor. A low event in quiet hours (notify.quiet_hours, Beirut time) waits for their end. ctx is checked
 -- here as well as by the table: flat, and no coordinate key. An event outside the catalogue, a null recipient
--- or a bad ctx is a programming error of the calling RPC: invalid_input.
+-- or a bad ctx is a programming error of the calling RPC: invalid_input. The inbox row and the outbox row share
+-- the dedupe key, so DL-17's one push per recipient per bulk operation (03 §3.20, T-OUT-5) needs the operation
+-- key 03 §1.7 does not list yet: B36, the first bulk operation, adds it (round 1, 03 §1.7 amended).
 create or replace function private.emit(
   p_event_type text, p_recipient_id uuid, p_ctx jsonb, p_dedupe_key text, p_not_before timestamptz default now())
 returns void
@@ -273,8 +276,9 @@ create trigger notification_outbox_wake after insert on private.notification_out
   referencing new table as inserted for each statement execute function private.outbox_wake();
 
 -- 03 §4.1: a device's token, after the member opted in. Not deleted (a suspended or banned member still gets
--- account notices); an Expo token, a platform, an x.y.z app version (02 §6.6.3); 10 a Beirut day (08 §14).
--- Upsert by token: a token another member holds moves to the caller (a shared device); seen now.
+-- account notices); an Expo token, a platform, an x.y.z app version (02 §6.6.3); 10 new or moved tokens a
+-- Beirut day (08 §14), since the app re-registers at each boot (05 §10.2): a refresh of the caller's own token
+-- is not counted. Upsert by token: a token another member holds moves to the caller (a shared device); seen now.
 create function public.register_push_token(p_token text, p_platform public.device_platform, p_app_version text)
 returns jsonb
 language plpgsql volatile security definer set search_path = ''
@@ -296,8 +300,10 @@ begin
     raise exception using errcode = 'PT400', message = 'invalid_input',
       detail = json_build_object('field', 'app_version', 'rule', 'format')::text, hint = 'errors.invalid_input';
   end if;
-  perform private.rl_hit('register_push_token', v_uid::text,
-    (private.setting('limits.push_tokens_per_day') #>> '{}')::integer, interval '1 day');
+  if not exists (select 1 from public.push_tokens as t where t.token = p_token and t.user_id = v_uid) then
+    perform private.rl_hit('register_push_token', v_uid::text,
+      (private.setting('limits.push_tokens_per_day') #>> '{}')::integer, interval '1 day');
+  end if;
   insert into public.push_tokens (user_id, token, platform, app_version)
   values (v_uid, p_token, p_platform, p_app_version)
   on conflict (token) do update set user_id = excluded.user_id, platform = excluded.platform,
@@ -308,7 +314,7 @@ $$;
 revoke all on function public.register_push_token(text, public.device_platform, text) from public, anon, service_role;
 grant execute on function public.register_push_token(text, public.device_platform, text) to authenticated;
 comment on function public.register_push_token(text, public.device_platform, text) is
-  'B13a, 03 §4.1: stores the caller''s Expo push token (moves it from another member); 10 a day (08 §14).';
+  'B13a, 03 §4.1: stores the caller''s Expo push token (moves it from another member); 10 new a day (08 §14).';
 
 -- 03 §4.1: deletes the caller's own token, at logout. Another member's token is left alone; a token already
 -- gone is a no-op (natural idempotency).
@@ -334,7 +340,8 @@ comment on function public.unregister_push_token(text) is
 -- 03 §3.20 step 3: notify-dispatch claims up to p_batch due rows (pending or failed, not_before and
 -- next_attempt_at passed), FOR UPDATE SKIP LOCKED, so two dispatchers never claim one row; each is set sending
 -- with one attempt more. A due row whose recipient has no token left is cancelled (no_token). Each claimed row
--- comes with its recipient's tokens and its keys, never the inbox ctx: the lock-screen text is generic.
+-- comes with its recipient's tokens and its keys, never the inbox ctx: the lock-screen text is generic; and with
+-- its attempt, the claim's token, which svc.outbox_mark requires (a sweep-reset claim's late result is stale).
 create function svc.outbox_claim(p_batch integer) returns jsonb
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -361,10 +368,12 @@ begin
     update private.notification_outbox as o
     set status = 'sending', attempts = o.attempts + 1, claimed_at = now()
     from due where o.id = due.id
-    returning o.id, o.notification_id, o.recipient_id, o.event_type, o.generic_key, o.priority, o.collapse_key
+    returning o.id, o.attempts, o.notification_id, o.recipient_id, o.event_type, o.generic_key, o.priority,
+      o.collapse_key
   )
   select coalesce(jsonb_agg(jsonb_build_object(
-      'id', c.id, 'notification_id', c.notification_id, 'type', c.event_type, 'generic_key', c.generic_key,
+      'id', c.id, 'attempt', c.attempts, 'notification_id', c.notification_id, 'type', c.event_type,
+      'generic_key', c.generic_key,
       'priority', c.priority, 'collapse_key', c.collapse_key, 'deep_link', n.deep_link,
       'tokens', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'token', t.token) order by t.id), '[]')
         from public.push_tokens as t where t.user_id = c.recipient_id))
@@ -379,8 +388,9 @@ grant execute on function svc.outbox_claim(integer) to service_role;
 comment on function svc.outbox_claim(integer) is
   'B13a, 03 §3.20: notify-dispatch claims up to 100 due outbox rows (sending, attempts + 1), with their tokens.';
 
--- 03 §3.20 steps 3-4: records what Expo answered, per claimed row: [{id, ok, retry?, error?, tickets?}].
--- Only a row still sending moves, once, so a retried mark changes nothing: ok → sent with its tickets
+-- 03 §3.20 steps 3-4: records what Expo answered, per claimed row: [{id, attempt, ok, retry?, error?, tickets?}].
+-- Only a row still sending under the same claim (its attempt) moves, once, so a retried mark, or the late result
+-- of a claim the sweep reset and another dispatcher took again, changes nothing: ok → sent with its tickets
 -- ({id, token_id}); a retryable failure (network, 429, 5xx) → failed, tried again after 2^attempts minutes,
 -- or dead at notify.max_attempts; any other failure → dead. An error is a code (no payload echo, 02 §6.6.2).
 -- Dead tokens are pruned by svc.prune_push_token. Returns {marked, skipped}.
@@ -413,14 +423,21 @@ begin
     if v_result ? 'tickets' and (jsonb_typeof(v_result -> 'tickets') <> 'array'
       or jsonb_array_length(v_result -> 'tickets') > 100 or exists (
         select 1 from jsonb_array_elements(v_result -> 'tickets') as t
-        where jsonb_typeof(t.value) <> 'object' or (t.value ->> 'id') !~ '^[A-Za-z0-9_-]{1,100}$'
-          or (t.value ->> 'token_id') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-          or (select count(*) from jsonb_object_keys(t.value)) <> 2)) then
+        where case when jsonb_typeof(t.value) <> 'object' then true
+          else jsonb_typeof(t.value -> 'id') is distinct from 'string'
+            or jsonb_typeof(t.value -> 'token_id') is distinct from 'string'
+            or (t.value ->> 'id') !~ '^[A-Za-z0-9_-]{1,100}$'
+            or (t.value ->> 'token_id') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            or (select count(*) from jsonb_object_keys(t.value)) <> 2 end)) then
       raise exception using errcode = 'PT400', message = 'invalid_input',
         detail = json_build_object('field', 'results', 'rule', 'tickets')::text, hint = 'errors.invalid_input';
     end if;
+    if jsonb_typeof(v_result -> 'attempt') is distinct from 'number' or (v_result ->> 'attempt') !~ '^[0-9]{1,5}$' then
+      raise exception using errcode = 'PT400', message = 'invalid_input',
+        detail = json_build_object('field', 'results', 'rule', 'attempt')::text, hint = 'errors.invalid_input';
+    end if;
     select * into v_row from private.notification_outbox as o
-    where o.id = (v_result ->> 'id')::bigint and o.status = 'sending'
+    where o.id = (v_result ->> 'id')::bigint and o.status = 'sending' and o.attempts = (v_result ->> 'attempt')::integer
     for update;
     if not found then
       v_skipped := v_skipped + 1;
@@ -449,11 +466,13 @@ $$;
 revoke all on function svc.outbox_mark(jsonb) from public, anon, authenticated;
 grant execute on function svc.outbox_mark(jsonb) to service_role;
 comment on function svc.outbox_mark(jsonb) is
-  'B13a, 03 §3.20: records the push results of claimed rows (sent, failed with back-off, or dead); once per row.';
+  'B13a, 03 §3.20: records the push results of claimed rows (sent, failed with back-off, or dead); once per claim.';
 
--- 03 §3.20 step 5: the tickets push-receipts reads, [{ticket_id, token}]: those of rows sent 15 to 30 minutes
--- ago, so the job of every 15 minutes (03 §6) reads each ticket once, after Expo's recommended 15 minutes and
--- well inside its 24 hours. A ticket whose token is gone is left out.
+-- 03 §3.20 step 5: the tickets push-receipts reads, [{ticket_id, token}]: those of rows sent 15 to 35 minutes
+-- ago, after Expo's recommended 15 minutes and well inside its 24 hours. The job runs every 15 minutes (03 §6)
+-- and each run's window is set by when it reaches this function, so the windows overlap by 5 minutes: a run
+-- up to 5 minutes later after its tick than the one before still reads every ticket, and a ticket in the
+-- overlap is read twice, which changes nothing (round 1). A ticket whose token is gone is left out.
 create function svc.push_receipts_due() returns jsonb
 language sql stable security definer set search_path = ''
 as $$
@@ -462,12 +481,12 @@ as $$
   from private.notification_outbox as o
   cross join lateral jsonb_array_elements(o.ticket_ids) as k
   join public.push_tokens as t on t.id::text = k.value ->> 'token_id'
-  where o.status = 'sent' and o.sent_at > now() - interval '30 minutes' and o.sent_at <= now() - interval '15 minutes'
+  where o.status = 'sent' and o.sent_at > now() - interval '35 minutes' and o.sent_at <= now() - interval '15 minutes'
 $$;
 revoke all on function svc.push_receipts_due() from public, anon, authenticated;
 grant execute on function svc.push_receipts_due() to service_role;
 comment on function svc.push_receipts_due() is
-  'B13a, 03 §3.20: the Expo tickets of rows sent 15 to 30 minutes ago, with their tokens, for push-receipts.';
+  'B13a, 03 §3.20: the Expo tickets of rows sent 15 to 35 minutes ago, with their tokens, for push-receipts.';
 
 -- 03 §3.20 step 4: Expo says DeviceNotRegistered, so the token is deleted (stop sending to it).
 create function svc.prune_push_token(p_token text) returns boolean
@@ -525,7 +544,7 @@ begin
 end;
 $$;
 
--- 03 §6 push-receipts (every 15 minutes at :11): wakes the Edge Function when tickets sent 15 to 30 minutes
+-- 03 §6 push-receipts (every 15 minutes at :11): wakes the Edge Function when tickets sent 15 to 35 minutes
 -- before p_now exist (svc.push_receipts_due's window); one job_runs row.
 create function private.job_push_receipts(p_now timestamptz default now()) returns integer
 language plpgsql volatile security definer set search_path = ''
@@ -540,7 +559,7 @@ begin
   begin
     select count(*) into v_rows from private.notification_outbox as o
     where o.status = 'sent' and o.ticket_ids <> '[]'::jsonb
-      and o.sent_at > p_now - interval '30 minutes' and o.sent_at <= p_now - interval '15 minutes';
+      and o.sent_at > p_now - interval '35 minutes' and o.sent_at <= p_now - interval '15 minutes';
     if v_rows > 0 then
       perform private.call_function('push-receipts');
     end if;

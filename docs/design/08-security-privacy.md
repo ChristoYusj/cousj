@@ -1123,7 +1123,7 @@ All device events are POST bodies (never URLs), carry `client_event_id` for idem
 | Top-up requests (extra 6) | member | 10 per day | `limits.topups_per_day` (new) |
 | Withdrawal requests (extra 6) | member | 3 per day | `limits.withdrawals_per_day` (new) |
 | Live session starts | driver | 5 per trip | `limits.live_starts_per_trip` (new) |
-| Push token registrations | member | 10 per day | `limits.push_tokens_per_day` (new) |
+| Push token registrations | member | 10 per day (new or moved tokens; a refresh of the member's own token is not counted, B13a review round 1) | `limits.push_tokens_per_day` (new) |
 | Sign-in, sign-up, token | IP | Supabase defaults | Auth config |
 
 **Shared addresses (added Wed 7 Oct 2026, ADD-SEC).** Campus Wi-Fi and mobile carriers put many members behind few addresses (NAT) [I]. The per-IP limits only stop floods; every business limit above is per member. Before go-live (B100) the edge values and Auth's per-IP values are checked against the k6 morning-peak profile and STI's answer on campus NAT (01 OQ-WAF-3), so a busy campus address is not refused at 08:00.
