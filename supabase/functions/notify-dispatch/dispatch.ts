@@ -12,6 +12,14 @@
 // Expo refuses as a whole with a 4xx (not 401 or 403, which every part would get) is split in halves and
 // sent again, so only the message it refuses is dead, not the other members' sharing its request.
 //
+// Round 2, an independent Claude reviewer and /security-review (B13b): only a 400 or a 413 is split (a 404,
+// 405 or 408 is about the request, not a message, so splitting it would cost 2n-1 requests for nothing); a
+// token whose message is refused alone while Expo took another message of the same request is pruned, so the
+// split is paid once, not on every later push to that member (a refusal of every request prunes nothing); a
+// retried mark that finds its row already moved counts by its own outcome (its earlier try most likely
+// applied, its answer lost); and each dead token's prune is tried on its own, the round keeping its first
+// failure.
+//
 // A row's outcome (decisions log, B13b): sent when at least one of its tokens got an ok ticket (with those
 // tickets), so a retry never pushes twice to a device that already has it; otherwise failed with a retry
 // when any token's failure was retryable (network, 429, 5xx, MessageRateExceeded), else dead. A row whose
@@ -47,7 +55,8 @@ export interface DispatchSummary {
   skipped: number;
 }
 
-type Outcome = { ok: true; ticket: string } | { ok: false; error: string; retry: boolean };
+type Outcome =
+  { ok: true; ticket: string } | { ok: false; error: string; retry: boolean; refusedAlone?: true };
 
 interface Outgoing {
   row: ClaimedRow;
@@ -74,9 +83,17 @@ async function inParallel(tasks: (() => Promise<void>)[], limit: number): Promis
   await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
 }
 
-/** An auth refusal is the same for every message, so splitting the request would not help. */
+/**
+ * Only a refusal that one message can cause is split: a 400 (a token Expo refuses, a mix of projects) or a 413.
+ * Any other (401 or 403 for the access token, 404 or 405 for the address, 408) is the same for every part.
+ */
+const SPLITTABLE = new Set(['http_400', 'http_413']);
 const splittable = (failure: PushSendError): boolean =>
-  !failure.retryable && failure.code !== 'http_401' && failure.code !== 'http_403';
+  !failure.retryable && SPLITTABLE.has(failure.code);
+
+/** Expo took the request that carried this message: its outcome is a ticket. */
+const taken = (outcome: Outcome | undefined): boolean =>
+  outcome !== undefined && (outcome.ok || outcome.error.startsWith('ticket:'));
 
 async function sendChunk(
   provider: PushProvider,
@@ -111,6 +128,9 @@ async function sendChunk(
     chunk.forEach((_entry, index) => {
       outcomes[start + index] = { ok: false, error: failure.code, retry: failure.retryable };
     });
+    if (chunk.length === 1 && splittable(failure)) {
+      outcomes[start] = { ok: false, error: failure.code, retry: false, refusedAlone: true };
+    }
   }
 }
 
@@ -119,7 +139,18 @@ async function sendAll(provider: PushProvider, outgoing: Outgoing[]): Promise<Ou
   const tasks: (() => Promise<void>)[] = [];
   for (let start = 0; start < outgoing.length; start += MAX_SEND) {
     const chunk = outgoing.slice(start, start + MAX_SEND);
-    tasks.push(() => sendChunk(provider, chunk, start, outcomes));
+    tasks.push(async () => {
+      await sendChunk(provider, chunk, start, outcomes);
+      // A message refused alone is that token's own refusal only if Expo took another of the request.
+      const range = outcomes.slice(start, start + chunk.length);
+      if (!range.some(taken)) {
+        range.forEach((outcome, index) => {
+          if (outcome !== undefined && !outcome.ok && outcome.refusedAlone === true) {
+            outcomes[start + index] = { ok: false, error: outcome.error, retry: false };
+          }
+        });
+      }
+    });
   }
   await inParallel(tasks, MAX_PARALLEL);
   return outcomes;
@@ -149,11 +180,16 @@ function resultFor(row: ClaimedRow, outcomes: { tokenId: string; outcome: Outcom
   };
 }
 
-/** Marks one row, tried up to three times. */
-async function markOne(svc: Svc, mark: MarkResult): Promise<{ marked: number; skipped: number }> {
+/**
+ * Marks one row, tried up to three times; true when the mark applied. A retry that finds the row already
+ * moved counts as applied: its earlier try most likely did, with its answer lost (a stale claim whose answer
+ * was also lost would be counted too, a count only).
+ */
+async function markOne(svc: Svc, mark: MarkResult): Promise<boolean> {
   for (let index = 0; ; index += 1) {
     try {
-      return await svc.mark([mark]);
+      const { marked } = await svc.mark([mark]);
+      return marked > 0 || index > 0;
     } catch (error) {
       const wait = MARK_RETRY_MS[index];
       if (wait === undefined) throw error;
@@ -189,7 +225,8 @@ async function round(svc: Svc, provider: PushProvider, summary: DispatchSummary)
   const byRow = new Map<number, { tokenId: string; outcome: Outcome }[]>();
   outgoing.forEach((entry, index) => {
     const outcome = outcomes[index] ?? { ok: false, error: 'provider_error', retry: true };
-    if (!outcome.ok && outcome.error === `ticket:${DEAD_TOKEN}`) dead.add(entry.message.to);
+    if (!outcome.ok && (outcome.error === `ticket:${DEAD_TOKEN}` || outcome.refusedAlone === true))
+      dead.add(entry.message.to);
     const list = byRow.get(entry.row.id) ?? [];
     list.push({ tokenId: entry.tokenId, outcome });
     byRow.set(entry.row.id, list);
@@ -201,8 +238,7 @@ async function round(svc: Svc, provider: PushProvider, summary: DispatchSummary)
   try {
     const tasks = [...results.values()].map((mark) => async () => {
       try {
-        const { marked } = await markOne(svc, mark);
-        if (marked === 0) summary.skipped += 1;
+        if (!(await markOne(svc, mark))) summary.skipped += 1;
         else if (mark.ok) summary.sent += 1;
         else if (mark.retry === true) summary.failed += 1;
         else summary.dead += 1;
@@ -213,7 +249,11 @@ async function round(svc: Svc, provider: PushProvider, summary: DispatchSummary)
     await inParallel(tasks, MAX_PARALLEL);
   } finally {
     for (const token of dead) {
-      if (await svc.prune(token)) summary.pruned += 1;
+      try {
+        if (await svc.prune(token)) summary.pruned += 1;
+      } catch (error) {
+        failure ??= error;
+      }
     }
   }
   if (failure !== undefined) throw failure;

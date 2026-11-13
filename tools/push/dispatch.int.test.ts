@@ -99,6 +99,21 @@ let vaultWritten = false;
 let stackRuntime = false;
 let keptAside = false;
 
+/**
+ * Resolves once the child has exited, or after `ms` (B13b round 2): on Linux the CLI's own SIGTERM clean-up
+ * removes its container by name, so it must be over before the stack's runtime takes that name back.
+ */
+function exited(child: ChildProcess, ms: number): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    child.once('exit', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 /** Whether a container of exactly this name exists, running or not. */
 function exists(name: string): boolean {
   return (
@@ -185,7 +200,10 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(async () => {
-  serve?.kill();
+  if (serve !== undefined) {
+    serve.kill();
+    await exited(serve, 20_000);
+  }
   try {
     // The served runtime's container only: the stack's own waits under KEPT_CONTAINER.
     execFileSync('docker', ['rm', '-f', EDGE_CONTAINER], { stdio: 'ignore' });
