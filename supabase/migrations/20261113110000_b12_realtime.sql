@@ -19,8 +19,8 @@ create policy realtime_select on realtime.messages for select to authenticated u
 -- states only: the stored copy stays in realtime.messages for days (research 09 §3.1), so a payload is one
 -- flat object of at most 8 keys, each from its event's own list with its own kind of value (B12 review, round
 -- 1: a free state word or number could carry a name or a fixed-point coordinate): notification.created
--- {notification_id: uuid}; account.changed {status: an account_status; seq: a whole number >= 0, final: a
--- boolean, both optional}. A coordinate key name is refused by its own rule. Only a prefix with its policy
+-- {notification_id: uuid}; account.changed {status: an account_status} only (05 §8; B12 pass 3: no number
+-- rides on it, so none can carry a packed name or coordinate). A coordinate key name is refused by its own rule. Only a prefix with its policy
 -- branch is accepted, each with its events of 02 §7.2 (B28 and B35 add theirs), and never `live:`, which only
 -- the driver's client sends. A refusal is a programming error of the calling RPC, so it raises invalid_input; a
 -- failure inside realtime.send is only a warning there, and the caller's transaction goes on.
@@ -60,7 +60,7 @@ begin
   -- Each event's keys, the kind of value each takes, and the keys it must carry (02 §7.2; 05 §8).
   v_kinds := case p_event
     when 'notification.created' then '{"notification_id": "uuid"}'::jsonb
-    when 'account.changed' then '{"status": "account_status", "seq": "count", "final": "boolean"}'::jsonb
+    when 'account.changed' then '{"status": "account_status"}'::jsonb
   end;
   v_required := case p_event
     when 'notification.created' then array['notification_id']
@@ -77,12 +77,6 @@ begin
         and (v_value #>> '{}') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       when 'account_status' then jsonb_typeof(v_value) = 'string'
         and (v_value #>> '{}') = any (enum_range(null::public.account_status)::text[])
-      -- A small counter: digits only (no fraction such as 2.0), at most 2^31 - 1, so one large number cannot
-      -- carry a name or a packed coordinate (B12 review round 2).
-      when 'count' then jsonb_typeof(v_value) = 'number'
-        and (v_value #>> '{}') ~ '^(0|[1-9][0-9]{0,9})$'
-        and (v_value #>> '{}')::bigint <= 2147483647
-      when 'boolean' then jsonb_typeof(v_value) = 'boolean'
       else false
     end;
     if not v_ok then

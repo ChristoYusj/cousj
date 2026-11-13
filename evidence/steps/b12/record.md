@@ -17,7 +17,7 @@ Lanes on the pull request: none (no screen)
 
 Built on the unmerged B11c branch (PR #92). Delivered:
 
-- The migration `20261113110000_b12_realtime.sql`: the policy `realtime_select` on `realtime.messages` (SELECT, to `authenticated`) with its one branch, `extension = 'broadcast' and realtime.topic() = 'user:' || auth.uid()` (02 §7.2, word for word); no INSERT policy (nobody sends on `user:`), no presence policy, no staff branch. `private.broadcast(topic, event, payload)` (03 §1.7), owner-only: a `user:<uuid>` topic only, the events `notification.created` and `account.changed` only, a flat payload of at most 8 keys, each event with its own keys and kinds of value (round 1, R1-1: `notification.created` `{notification_id: uuid}`; `account.changed` `{status: account_status}`, with `seq`, digits only and at most 2^31 - 1 since round 2, and `final`, a boolean, optional), no coordinate key; `invalid_input` otherwise; then `realtime.send(..., private => true)`.
+- The migration `20261113110000_b12_realtime.sql`: the policy `realtime_select` on `realtime.messages` (SELECT, to `authenticated`) with its one branch, `extension = 'broadcast' and realtime.topic() = 'user:' || auth.uid()` (02 §7.2, word for word); no INSERT policy (nobody sends on `user:`), no presence policy, no staff branch. `private.broadcast(topic, event, payload)` (03 §1.7), owner-only: a `user:<uuid>` topic only, the events `notification.created` and `account.changed` only, a flat payload of at most 8 keys, each event with its own keys and kinds of value (round 1, R1-1: `notification.created` `{notification_id: uuid}`; `account.changed` `{status: account_status}` only since pass 3; rounds 1 and 2 had allowed an optional `seq` and `final`), no coordinate key; `invalid_input` otherwise; then `realtime.send(..., private => true)`.
 - The tenant settings of 01 §12: `infra/realtime/tenant.json` (local, staging and both production columns; private_only true everywhere) and `tools/realtime/tenant.ts`, which applies the local row to the CLI's tenant and waits until a public join is refused; `pnpm dev:up` and the integration suite's setup run it. Staging's values are the same file's `staging` entry, for deploy.sh (B16). `supabase/config.toml` carries a comment, not keys (decision 1).
 - `@cousj/api-client`: `createClient` pins `realtime.vsn = '1.0.0'` on every client (`REALTIME_VSN`, `REALTIME_FRAMES = ['text']`), and `bindRealtimeAuth` hands each token of `TOKEN_REFRESHED` and `SIGNED_IN` to `realtime.setAuth` (F14); the package gets `vitest run` as its `test` script.
 - The matrix: `topics` in `security/rls-matrix.yaml` (`user:`: select `[self]`, insert `[]`), `private.broadcast(text, text, jsonb)` in `rpc-matrix.yaml`'s `owner_only` (drafted by Claude from 02 §7.2, 08 §6.8 and 03 §1.7; the student delegated); `matrix-coverage` reads each prefix the policies on `realtime.messages` name, by command, against `topics`.
@@ -337,7 +337,7 @@ The other checks on the fix commit (not `pnpm verify`): `eslint . --max-warnings
 - `bindRealtimeAuth` ignores `INITIAL_SESSION`: a restored session is covered by 05 §8's `setAuth()` before every private subscribe and by realtime-js's own `accessToken` callback, and B12 makes no app join.
 - A duplicated `publishableKey()` and PKCE sign-in, with hard-coded scopes: a maintainability nit. `gotrue.int.test.ts` pins the scopes, the policy reads only `sub`, and the shared helper would be a refactor outside B12.
 
-Open for the student: 02 §7.2 and 05 §8 name `account.changed` `{status}` only. The allowlist also takes `seq` and `final` as optional keys, because the step's own pgTAP test (`account.changed with a state, a whole number and a boolean`) sends them, and a test is not changed after it is written without asking. Should `account.changed` be narrowed to `{status}`? That would change that test. _(Round 2, R2-1: `seq` is now bounded at 2^31 - 1, but a 31-bit counter can still carry one e6 latitude per message; only the narrowing closes that.)_
+Open for the student: 02 §7.2 and 05 §8 name `account.changed` `{status}` only. The allowlist also takes `seq` and `final` as optional keys, because the step's own pgTAP test (`account.changed with a state, a whole number and a boolean`) sends them, and a test is not changed after it is written without asking. Should `account.changed` be narrowed to `{status}`? That would change that test. _(Round 2, R2-1: `seq` is now bounded at 2^31 - 1, but a 31-bit counter can still carry one e6 latitude per message; only the narrowing closes that.)_ _(Pass 3, Fri 13 Nov 2026: decided by Claude, delegated, since the design is the higher source and the change is stricter. `account.changed` is narrowed to `{status}`; see "Pass 3, account.changed narrowed" below.)_
 
 ## Round 2, an independent Claude reviewer and /security-review, Fri 13 Nov 2026
 
@@ -386,6 +386,26 @@ Fix: `expect(after !== before).toBe(true)`, the same check as a boolean, so the 
 - The record's list of test changes is out of date: the three rewritten integration tests are recorded as R1-3, R1-4 and R1-8, each stricter, so nothing is missing; C3's stale wording now points at them.
 
 The other checks on the fix (not `pnpm verify`): `eslint` on the test file clean; Prettier clean on the changed docs; `pnpm typecheck` clean; `docs:check: OK`; `sql-conventions: OK (8 migrations)`; `no-skipped-tests: OK (137 test files)`; `db:types: OK`; `db lint` "No schema errors found"; `db:advisors: OK (splinter fccca4b, 25 lints, none blocking)`.
+
+## Pass 3, account.changed narrowed to its status, Fri 13 Nov 2026
+
+The open question above, decided by Claude (delegated): 05 §8 and 02 §7.2 name `account.changed` `{status}` only, the design outranks the step's own test, and the change is stricter. Round 2 had bounded `seq`, but a 31-bit counter could still carry one e6 latitude per message. With `seq` and `final` gone, no number at all rides on `account.changed`. Done after the rebase on `main` `5baa01d` (B11c merged).
+
+Changes to tests written earlier in this step (each stricter, none weaker): the build's case `account.changed with a state, a whole number and a boolean` now sends `{"status": "suspended"}` (`account.changed with its status`); round 2's four `seq` cases became: a packed lat and lng under `seq` is refused (kept), even a small `seq` is refused, a `final` flag is refused, and the status alone is taken (on U-NEW). The plan stays at 49.
+
+Red test commit `ec011a5a6f8ff05fe40f35436ba238a46526fbca` (`test(realtime): B12 pass 3, account.changed carries its status only, red`), after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts`:
+
+```
+# Failed test 45: "even a small seq is refused: the status is the only key"
+# Failed test 46: "a final flag is refused too"
+# Failed test 48: "only the one valid call wrote a message on U-DRV's topic: no refused call wrote one"
+/dev/cousj-wt-b12/supabase/tests/database/12-realtime.test.sql                   (Wstat: 0 Tests: 49 Failed: 3)
+  Failed tests:  45-46, 48
+Files=38, Tests=2589,  8 wallclock secs ( 0.47 usr  0.09 sys +  0.51 cusr  0.54 csys =  1.61 CPU)
+Result: FAIL
+```
+
+Test 48 counts the messages on U-DRV's topic: it was red because the small `seq` and the `final` calls were still stored. Fix: the `account.changed` list in `private.broadcast` is `{"status": "account_status"}`, and the `count` and `boolean` kinds are removed (no event uses them). Green, after `pnpm db:reset`: `Files=38, Tests=2589 ... Result: PASS`. CHANGELOG, the decisions log and 02 §7.2 are amended to match.
 
 ## Decisions (decided by Claude, delegated; in `docs/decisions-log.md`)
 
