@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(109);
+select plan(125);
 set local search_path = "$user", public, extensions;
 
 -- What a statement raises, as {state, message, detail (parsed), hint}; {"state": "none"} when it raises nothing.
@@ -240,6 +240,17 @@ select is((select count(*) from public.push_tokens as t where t.user_id = pg_tem
   'ten registrations in a day pass');
 select is(pg_temp.run_as('U-PIN', $$select public.register_push_token('ExponentPushToken[b13-pin-11]', 'android', '1.0.0')$$) ->> 'message',
   'rate_limited', 'the eleventh in the same Beirut day is rate_limited (08 §14: limits.push_tokens_per_day)');
+-- Round 1 (finding 2): the app re-registers its token at each boot (05 §10.2), so a refresh of the caller's own
+-- token is not a registration the limit counts; a new token, or one moved from another member, is.
+select is((select array_agg(distinct pg_temp.run_as('U-BLK',
+    $$select public.register_push_token('ExponentPushToken[b13-same]', 'android', '1.0.0')$$)::text)
+    from generate_series(1, 12)),
+  array['{"registered": true}'], 'twelve boots re-registering the caller''s own token in a day are never rate_limited');
+select is((select count(*) from public.push_tokens as t where t.token = 'ExponentPushToken[b13-same]'), 1::bigint,
+  'and they hold one row');
+select is((select sum(r.hits)::int from private.rate_limit_counters as r where r.action like 'register_push_token@%'
+    and r.subject = pg_temp.uid('U-BLK')::text), 1,
+  'the first registration of that token counted once, the eleven refreshes not at all');
 
 update public.profile_private set account_status = 'deleting' where user_id = pg_temp.uid('U-CXL');
 select is(pg_temp.run_as('U-CXL', $$select public.register_push_token('ExponentPushToken[b13-cxl]', 'android', '1.0.0')$$) ->> 'message',
@@ -275,7 +286,7 @@ select is((select array_agg(e ->> 'type' order by (e ->> 'id')::bigint) from cla
   array['request.created', 'invite.created', 'invite.accepted'], 'in id order');
 select is((select array_agg(k order by k) from claimed as c, jsonb_array_elements(c.v) as e, jsonb_object_keys(e) as k
     where (e ->> 'id')::bigint = (pg_temp.outbox('b13:claim:1')).id),
-  array['collapse_key', 'deep_link', 'generic_key', 'id', 'notification_id', 'priority', 'tokens', 'type'],
+  array['attempt', 'collapse_key', 'deep_link', 'generic_key', 'id', 'notification_id', 'priority', 'tokens', 'type'],
   'a claimed row carries ids, keys and tokens, never the inbox ctx (03 §3.20: generic text only)');
 select is((select e -> 'tokens' -> 0 ->> 'token' from claimed as c, jsonb_array_elements(c.v) as e
     where (e ->> 'id')::bigint = (pg_temp.outbox('b13:claim:1')).id),
@@ -283,6 +294,9 @@ select is((select e -> 'tokens' -> 0 ->> 'token' from claimed as c, jsonb_array_
 select is((select jsonb_build_object('status', o.status, 'attempts', o.attempts, 'claimed', o.claimed_at = now())
     from private.notification_outbox as o where o.dedupe_key = 'b13:claim:1'),
   '{"status": "sending", "attempts": 1, "claimed": true}', 'a claimed row is sending, with one attempt more');
+select is((select (e ->> 'attempt')::int from claimed as c, jsonb_array_elements(c.v) as e
+    where (e ->> 'id')::bigint = (pg_temp.outbox('b13:claim:1')).id), 1,
+  'and carries that attempt, the claim''s token its result is marked with (round 1, finding 1)');
 select is(array[(pg_temp.outbox('b13:quiet:low')).status, (pg_temp.outbox('b13:quiet:high')).status],
   array['pending', 'pending']::public.outbox_status[], 'rows not due yet stay pending');
 select is((select jsonb_build_object('status', o.status, 'error', o.last_error)
@@ -304,33 +318,48 @@ select is(pg_temp.error_of($$select tests.authenticate_as('svc'); select svc.out
   pg_temp.invalid('results', 'error_code'), 'an error is a code, never a payload echo (02 §6.6.2)');
 select is(pg_temp.error_of($$select tests.authenticate_as('svc'); select svc.outbox_mark('[{"id": 1, "ok": true, "tickets": [{"id": "a b"}]}]')$$),
   pg_temp.invalid('results', 'tickets'), 'tickets are {id, token_id} with a plain id');
+-- Round 1 (finding 5): a ticket that lacks id or token_id is refused, not let through by a null comparison.
+select is(pg_temp.error_of($$select tests.authenticate_as('svc'); select svc.outbox_mark('[{"id": 1, "ok": true, "tickets": [{"id": "tk", "bogus": "x"}]}]'); reset role$$),
+  pg_temp.invalid('results', 'tickets'), 'a ticket without a token_id is refused');
+select is(pg_temp.error_of($$select tests.authenticate_as('svc'); select svc.outbox_mark('[{"id": 1, "ok": true, "tickets": [{"token_id": "5b000000-0000-4000-8000-000000000002", "x": "y"}]}]'); reset role$$),
+  pg_temp.invalid('results', 'tickets'), 'a ticket without an id is refused');
+select is(pg_temp.error_of($$select tests.authenticate_as('svc'); select svc.outbox_mark('[{"id": 1, "ok": true, "tickets": [{"id": 7, "token_id": "5b000000-0000-4000-8000-000000000002"}]}]'); reset role$$),
+  pg_temp.invalid('results', 'tickets'), 'a ticket id is a string');
+-- Round 1 (finding 1): each result names the attempt of the claim it answers.
+select is(pg_temp.error_of($$select tests.authenticate_as('svc'); select svc.outbox_mark('[{"id": 1, "ok": true}]'); reset role$$),
+  pg_temp.invalid('results', 'attempt'), 'a result without its claim''s attempt is refused');
+select is(pg_temp.error_of($$select tests.authenticate_as('svc'); select svc.outbox_mark('[{"id": 1, "attempt": "1", "ok": true}]'); reset role$$),
+  pg_temp.invalid('results', 'attempt'), 'the attempt is an integer');
+-- (Each of these ends in `reset role`, so a check that raises nothing gives the owner back; and its claims.)
+select pg_catalog.set_config('request.jwt.claims', '', true);
 
-select is(pg_temp.run_as('svc', format($$select svc.outbox_mark('[{"id": %s, "ok": true, "tickets": [{"id": "tk-1", "token_id": "%s"}]}]')$$,
+select is(pg_temp.run_as('svc', format($$select svc.outbox_mark('[{"id": %s, "attempt": 1, "ok": true, "tickets": [{"id": "tk-1", "token_id": "%s"}]}]')$$,
     (pg_temp.outbox('b13:claim:1')).id,
     (select t.id from public.push_tokens as t where t.token = 'ExponentPushToken[b13-req]'))),
   '{"marked": 1, "skipped": 0}', 'an accepted send is marked');
 select is((select jsonb_build_object('status', o.status, 'sent', o.sent_at = now(), 'tickets', o.ticket_ids -> 0 ->> 'id',
     'claimed_at', o.claimed_at) from private.notification_outbox as o where o.dedupe_key = 'b13:claim:1'),
   '{"status": "sent", "sent": true, "tickets": "tk-1", "claimed_at": null}', 'sent, with its ticket');
-select is(pg_temp.run_as('svc', format($$select svc.outbox_mark('[{"id": %s, "ok": false, "retry": true, "error": "http_503"}]')$$,
+select is(pg_temp.run_as('svc', format($$select svc.outbox_mark('[{"id": %s, "attempt": 1, "ok": false, "retry": true, "error": "http_503"}]')$$,
     (pg_temp.outbox('b13:claim:1')).id)),
   '{"marked": 0, "skipped": 1}', 'a second mark of the same row changes nothing (a retried mark)');
 select is((pg_temp.outbox('b13:claim:1')).status, 'sent'::public.outbox_status, 'the row stays sent');
 
-select is(pg_temp.run_as('svc', format($$select svc.outbox_mark('[{"id": %s, "ok": false, "retry": true, "error": "http_503"}]')$$,
+select is(pg_temp.run_as('svc', format($$select svc.outbox_mark('[{"id": %s, "attempt": 1, "ok": false, "retry": true, "error": "http_503"}]')$$,
     (pg_temp.outbox('b13:claim:2')).id)),
   '{"marked": 1, "skipped": 0}', 'a retryable failure is marked');
 select is((select jsonb_build_object('status', o.status, 'next', o.next_attempt_at - now(), 'error', o.last_error)
     from private.notification_outbox as o where o.dedupe_key = 'b13:claim:2'),
   '{"status": "failed", "next": "00:02:00", "error": "http_503"}', 'failed, tried again after 2^1 minutes (T-OUT-4)');
 update private.notification_outbox set status = 'sending', attempts = 6 where dedupe_key = 'b13:claim:2';
-select pg_temp.run_as('svc', format($$select svc.outbox_mark('[{"id": %s, "ok": false, "retry": true, "error": "http_429"}]')$$,
+select pg_temp.run_as('svc', format($$select svc.outbox_mark('[{"id": %s, "attempt": 6, "ok": false, "retry": true, "error": "http_429"}]')$$,
   (pg_temp.outbox('b13:claim:2')).id));
 select is((pg_temp.outbox('b13:claim:2')).status, 'dead'::public.outbox_status, 'a sixth failed attempt is dead (notify.max_attempts)');
 select is((select o.status from private.notification_outbox as o
     where o.notification_id = 'a1300000-0000-4000-8000-000000000001'), 'sending'::public.outbox_status, 'U-DRV''s row is still sending');
-select pg_temp.run_as('svc', format($$select svc.outbox_mark('[{"id": %s, "ok": false, "retry": false, "error": "MessageTooBig"}]')$$,
-  (select o.id from private.notification_outbox as o where o.notification_id = 'a1300000-0000-4000-8000-000000000001')));
+select pg_temp.run_as('svc', format($$select svc.outbox_mark('[{"id": %s, "attempt": %s, "ok": false, "retry": false, "error": "MessageTooBig"}]')$$,
+  (select o.id from private.notification_outbox as o where o.notification_id = 'a1300000-0000-4000-8000-000000000001'),
+  (select o.attempts from private.notification_outbox as o where o.notification_id = 'a1300000-0000-4000-8000-000000000001')));
 select is((select o.status from private.notification_outbox as o where o.notification_id = 'a1300000-0000-4000-8000-000000000001'),
   'dead'::public.outbox_status, 'a failure that is not retryable is dead at once');
 
@@ -344,11 +373,13 @@ select private.emit('request.created', pg_temp.uid('U-UNR'), '{}', 'b13:fifty:' 
 select is((select count(*) from private.notification_outbox), 50::bigint, '50 events emitted twice give 50 outbox rows');
 create temporary table round1 on commit drop as select pg_temp.run_as('svc', $$select svc.outbox_claim(100)$$) as v;
 select pg_temp.run_as('svc', format($$select svc.outbox_mark(%L)$$, (select jsonb_agg(jsonb_build_object(
-  'id', (e ->> 'id')::bigint, 'ok', false, 'retry', true, 'error', 'http_503')) from round1 as r, jsonb_array_elements(r.v) as e)));
+  'id', (e ->> 'id')::bigint, 'attempt', (e ->> 'attempt')::int, 'ok', false, 'retry', true, 'error', 'http_503'))
+  from round1 as r, jsonb_array_elements(r.v) as e)));
 update private.notification_outbox set next_attempt_at = now() where status = 'failed'; -- two minutes pass
 create temporary table round2 on commit drop as select pg_temp.run_as('svc', $$select svc.outbox_claim(100)$$) as v;
 create temporary table marks on commit drop as select (select jsonb_agg(jsonb_build_object(
-  'id', (e ->> 'id')::bigint, 'ok', true, 'tickets', jsonb_build_array(jsonb_build_object('id', 'tk-' || (e ->> 'id'),
+  'id', (e ->> 'id')::bigint, 'attempt', (e ->> 'attempt')::int, 'ok', true,
+  'tickets', jsonb_build_array(jsonb_build_object('id', 'tk-' || (e ->> 'id'),
   'token_id', e -> 'tokens' -> 0 ->> 'id')))) from round2 as r, jsonb_array_elements(r.v) as e) as v;
 select is(pg_temp.run_as('svc', format($$select svc.outbox_mark(%L)$$, (select m.v from marks as m))),
   '{"marked": 50, "skipped": 0}', 'the retry round sends all 50');
@@ -359,6 +390,26 @@ select is((select jsonb_build_object('sent', count(*) filter (where o.status = '
     'tickets', sum(jsonb_array_length(o.ticket_ids)), 'attempts', sum(o.attempts)) from private.notification_outbox as o),
   '{"sent": 50, "tickets": 50, "attempts": 100}', '50 sent, one ticket each, two attempts each: 0 duplicates');
 
+-- Round 1 (finding 1): a late result of a claim the sweep reset never lands on the claim after it. Claim A
+-- hangs, the sweep puts the row back after 5 minutes (03 §3.20 step 5), claim B takes it; A answers last.
+select private.emit('request.created', pg_temp.uid('U-UNR'), '{}', 'b13:stale');
+create temporary table claim_a on commit drop as select pg_temp.run_as('svc', $$select svc.outbox_claim(100)$$) as v;
+update private.notification_outbox set claimed_at = now() - interval '6 minutes' where dedupe_key = 'b13:stale';
+select private.job_outbox_sweep(now());
+create temporary table claim_b on commit drop as select pg_temp.run_as('svc', $$select svc.outbox_claim(100)$$) as v;
+select is(array[(select (c.v -> 0 ->> 'attempt')::int from claim_a as c), (select (c.v -> 0 ->> 'attempt')::int from claim_b as c)],
+  array[1, 2], 'the two claims of the row carry attempts 1 and 2');
+select is(pg_temp.run_as('svc', format($$select svc.outbox_mark('[{"id": %s, "attempt": 1, "ok": false, "error": "InvalidCredentials"}]')$$,
+    (pg_temp.outbox('b13:stale')).id)),
+  '{"marked": 0, "skipped": 1}', 'claim A''s late result is skipped');
+select is((pg_temp.outbox('b13:stale')).status, 'sending'::public.outbox_status, 'so claim B''s row is still sending');
+select is(pg_temp.run_as('svc', format($$select svc.outbox_mark('[{"id": %s, "attempt": 2, "ok": true, "tickets": [{"id": "tk-stale", "token_id": "%s"}]}]')$$,
+    (pg_temp.outbox('b13:stale')).id, (select t.id from public.push_tokens as t where t.token = 'ExponentPushToken[b13-unr]'))),
+  '{"marked": 1, "skipped": 0}', 'claim B''s result is marked');
+select is((select jsonb_build_object('status', o.status, 'attempts', o.attempts, 'error', o.last_error)
+    from private.notification_outbox as o where o.dedupe_key = 'b13:stale'),
+  '{"status": "sent", "attempts": 2, "error": null}', 'the row is sent, as claim B delivered it');
+
 -- svc.push_receipts_due and svc.prune_push_token (03 §3.20 steps 4-5): tickets sent 15 to 30 minutes ago, once.
 update private.notification_outbox set sent_at = now() - interval '20 minutes' where dedupe_key = 'b13:fifty:1';
 update private.notification_outbox set sent_at = now() - interval '40 minutes' where dedupe_key = 'b13:fifty:2';
@@ -367,6 +418,14 @@ update private.notification_outbox set sent_at = now() - interval '5 minutes' wh
 select is(pg_temp.run_as('svc', $$select svc.push_receipts_due()$$),
   jsonb_build_array(jsonb_build_object('ticket_id', 'tk-' || (pg_temp.outbox('b13:fifty:1')).id, 'token', 'ExponentPushToken[b13-unr]')),
   'only the ticket sent 20 minutes ago is due (15 min after sending, before the next run''s window)');
+-- Round 1 (finding 3): a run that reaches the function up to 5 minutes later after its tick than the run before
+-- it still reads the tickets that run's window ended on: the windows overlap by 5 minutes.
+update private.notification_outbox set sent_at = now() - interval '32 minutes' where dedupe_key = 'b13:fifty:8';
+select is((select count(*) from jsonb_array_elements(pg_temp.run_as('svc', $$select svc.push_receipts_due()$$)) as e
+    where e ->> 'ticket_id' = 'tk-' || (pg_temp.outbox('b13:fifty:8')).id), 1::bigint,
+  'a ticket sent 32 minutes ago is still due (the windows overlap by 5 minutes)');
+select is(private.job_push_receipts(now()), 2, 'and the job counts it with the 20-minute one (the same window)');
+update private.notification_outbox set sent_at = now() - interval '5 minutes' where dedupe_key = 'b13:fifty:8';
 select is(pg_temp.run_as('svc', $$select to_jsonb(svc.prune_push_token('ExponentPushToken[b13-unr]'))$$), 'true',
   'DeviceNotRegistered prunes the token');
 select is(pg_temp.run_as('svc', $$select to_jsonb(svc.prune_push_token('ExponentPushToken[b13-unr]'))$$), 'false',

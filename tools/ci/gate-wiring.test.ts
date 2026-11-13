@@ -925,6 +925,7 @@ describe('the B12 integration suite in CI (design 09 §4.4, §5.2; 01 §12)', ()
   it.each([
     'tools/realtime/tenant.ts',
     'tools/realtime/user-topic.int.test.ts',
+    'tools/push/push-token.int.test.ts',
     'tools/vitest.int.setup.ts',
     'tools/vitest.int.config.ts',
     'infra/realtime/tenant.json',
