@@ -20,6 +20,10 @@
 // applied, its answer lost); and each dead token's prune is tried on its own, the round keeping its first
 // failure.
 //
+// Cross-check of the round 2 fixes (B13b): a lone refused message is sent alone once more after Expo took
+// another of its request, and its token is pruned only if that resend is refused too, so a request-level 400
+// that clears partway through the split (a proxy or gateway glitch) prunes no valid token.
+//
 // A row's outcome (decisions log, B13b): sent when at least one of its tokens got an ok ticket (with those
 // tickets), so a retry never pushes twice to a device that already has it; otherwise failed with a retry
 // when any token's failure was retryable (network, 429, 5xx, MessageRateExceeded), else dead. A row whose
@@ -141,9 +145,16 @@ async function sendAll(provider: PushProvider, outgoing: Outgoing[]): Promise<Ou
     const chunk = outgoing.slice(start, start + MAX_SEND);
     tasks.push(async () => {
       await sendChunk(provider, chunk, start, outcomes);
-      // A message refused alone is that token's own refusal only if Expo took another of the request.
+      // A message refused alone is that token's own refusal only if Expo took another of the request and,
+      // sent alone once more after that, refuses it again: a request-level 400 that cleared mid-split
+      // takes it then (cross-check of the round 2 fixes).
       const range = outcomes.slice(start, start + chunk.length);
-      if (!range.some(taken)) {
+      if (range.some(taken)) {
+        for (const [index, outcome] of range.entries()) {
+          if (outcome !== undefined && !outcome.ok && outcome.refusedAlone === true)
+            await sendChunk(provider, chunk.slice(index, index + 1), start + index, outcomes);
+        }
+      } else {
         range.forEach((outcome, index) => {
           if (outcome !== undefined && !outcome.ok && outcome.refusedAlone === true) {
             outcomes[start + index] = { ok: false, error: outcome.error, retry: false };
