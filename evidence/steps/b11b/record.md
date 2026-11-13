@@ -441,6 +441,88 @@ db lint: No schema errors found {"results":[],"message":"db lint"}
 - `session_replication_role = replica` turns the registry's ordinary triggers off: only the owner or a restore sets it, every trigger and foreign key is then off too, and owner sessions are trusted in this design; not a defect of this step.
 - The settings advisory lock sits outside 03 §1.8's lock order and could deadlock if a save made the check immediate and then took more row locks: the check takes no row lock and runs last in the default deferred mode; an `admin_*` RPC that makes it immediate is reviewed in its own step (B45).
 
+## Final review of the cross-check fixes, Fri 13 Nov 2026
+
+A read-only review of `da30b18`, `3ddf355` and `8b7bc38`, each candidate checked by an independent Claude verifier: one finding confirmed, three refuted. Red test commit: `b8f28b72fee6e614712bdeb975c766c83f8df5e7` (`test(db): B11b final review, the counter action format`). Fix commit: `f74be52fc5cd4af5001dc6a93e9f0e6eafb728d4` (`fix(db): B11b final review, enforce the counter action format`).
+
+### F-1 (low): the `<action>@<window seconds>` format was not enforced
+
+- Finding: 02 §6.13.2 defines `rate_limit_counters.action` as `<action>@<seconds>`, and the B43 purge is told to read the window from the seconds after the `@`, but the column was plain `text not null`, and `supabase/tests/fixtures/personas.sql:110` inserted the bare `fixture.action`. A purge that casts `split_part(action, '@', 2)` would fail on that row (22P02), and one that skips rows with no `@` would never delete them.
+- Proof: the fixture line and the column definition (no CHECK) at `8b7bc38`; the red run below shows a bare action, two `@` and a non-numeric suffix all accepted (`have: none`). The window seconds: every limit of 08 §14.2 is whole minutes, days or weeks, and every action name in 08 §14.2 and in the rl_hit tests is lower-case letters, digits, `_` and `.` (`search_trips`, `search_passenger_requests`, `limits.trips_per_day`); but `rl_hit` built the suffix with `trim_scale(extract(epoch from p_window))`, so `interval '1.5 seconds'` was accepted and stored `@1.5` (red test 99: `have: NULL`, the call returned a hit).
+- Fix (`f74be52`): `constraint rate_limit_counters_action_chk check (action ~ '^[a-z][a-z0-9_.]*@[1-9][0-9]*$')` (02 §1.2's `<table>_<what>_chk`); `rl_hit` refuses a window that is not whole seconds with `invalid_input` `{field: p_window, rule: whole_seconds}` and stores the seconds as `bigint` digits (decision 16). The fixture is now `fixture.action@60`. 02 §6.13.2's `action` row, the inventory row of `action` and BUILD-STEPS B43's carried line (the window seconds are the digits after the one `@`, now enforced by the CHECK) are amended.
+- Tests (6 new, plan 123 to 129): the CHECK's definition; a bare action, two `@` and a non-numeric window refused with 23514; `search_trips@600` accepted; `rl_hit` with a 1.5 s window is `invalid_input` `whole_seconds`.
+
+### Red output of the pass
+
+`pnpm db:test` at `b8f28b7` (the new tests and the fixture on the cross-check migration), after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts`:
+
+```text
+# Failed test 94: "rate_limit_counters_action_chk: the action is <action>@<window seconds> (02 §6.13.2)"
+#         have: NULL
+#         want: CHECK ((action ~ '^[a-z][a-z0-9_.]*@[1-9][0-9]*$'::text))
+# Failed test 95: "rate_limit_counters: a bare action with no @<seconds> is refused"
+#         have: none
+#         want: 23514
+# Failed test 96: "rate_limit_counters: an action with two @ is refused"
+#         have: none
+#         want: 23514
+# Failed test 97: "rate_limit_counters: a window that is not whole seconds in digits is refused"
+#         have: none
+#         want: 23514
+# Failed test 99: "rl_hit: a window that is not whole seconds is invalid_input"
+#         have: NULL
+#         want: {"rule": "whole_seconds", "field": "p_window"}
+# Looks like you failed 5 tests of 129
+Failed 5/129 subtests
+/dev/cousj-wt-b11b/supabase/tests/database/10-private-helpers.test.sql            (Wstat: 0 Tests: 129 Failed: 5)
+  Failed tests:  94-97, 99
+Files=37, Tests=2537,  7 wallclock secs ( 0.40 usr  0.08 sys +  0.49 cusr  0.46 csys =  1.43 CPU)
+Result: FAIL
+```
+
+### Green after the pass
+
+`pnpm db:test` at `f74be52`, after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts`:
+
+```text
+/dev/cousj-wt-b11b/supabase/tests/database/10-private-helpers.test.sql .............. ok
+All tests successful.
+Files=37, Tests=2537,  6 wallclock secs ( 0.37 usr  0.10 sys +  0.57 cusr  0.40 csys =  1.44 CPU)
+Result: PASS
+```
+
+A local probe, each block rolled back: the old fixture value is refused, and the stored seconds parse as integers.
+
+```text
+begin; insert into private.rate_limit_counters (action, subject, window_start) values ('fixture.action', 's', now()); rollback;
+ERROR:  new row for relation "rate_limit_counters" violates check constraint "rate_limit_counters_action_chk"
+begin; select private.rl_hit('search_trips', 'proof', 5, interval '10 minutes'); select private.rl_hit('search_trips', 'proof', 5, interval '7 days');
+select action, split_part(action, '@', 2)::bigint as window_s from private.rate_limit_counters where subject = 'proof' order by 1; rollback;
+       action        | window_s
+---------------------+----------
+ search_trips@600    |      600
+ search_trips@604800 |   604800
+```
+
+```text
+rls:gen --check: OK (23 generated files up to date)
+matrix-coverage: OK (17 tables, 9 column restrictions, 3 public/svc functions)
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+$ eslint . --max-warnings 0            (no output, exit 0)
+$ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit   (no output, exit 0)
+All matched files use Prettier code style!
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+sql-conventions: OK (7 migrations)
+```
+
+`pnpm verify` was not run in this pass (it belongs to pass 3).
+
+### Refuted candidates
+
+- A whole-day window ends at a Beirut midnight (167 h or 169 h over a DST change), not at `window_start` + its seconds: the rule is "48 h after the window ends", the seconds clause only glosses it, and the worst case purges 47 h after the real end, when the counter is already dead.
+- The table owner can `ALTER TABLE public.app_settings DISABLE TRIGGER`: owner power over its own table is the trust class already placed out of scope (the `session_replication_role` candidate above), and no non-owner has a write grant.
+- The isolation guard's `invalid_state` detail is `{isolation, allowed}`, not 03 §1.3's `{state, allowed}`: 03 already uses other detail keys for `invalid_state` (`field`, `reason`), the guard follows b03c's merged `audit_log_chain`, and no client parses it.
+
 ## Decisions (decided by Claude, delegated: the student delegated these technical choices)
 
 Matrix cells, each drafted by Claude and cited in the matrix files:
@@ -465,6 +547,7 @@ Design readings (the higher or more specific source wins):
 13. Round 2: the registry trigger fails closed (an operand it cannot read raises `XX000 settings_registry_unreadable` with `{key}`: a programming or configuration error, like `setting_missing`, so no 03 §1.3 code and no `errors.<code>` string), checks a delete like an update (a second deferred constraint trigger, `app_settings_registry_delete`), is SECURITY DEFINER (a deferred trigger runs as the role at commit) and first takes one transaction advisory lock, `private.lock_key('settings', '00000000-0000-0000-0000-000000000000')` (a singleton object, so the nil uuid), which serialises the cross-key checks of concurrent saves (03 §1.8 has no settings level; the lock is taken at commit, after the save's own writes, and with no row lock).
 14. Cross-check: a rename of a registry key is checked like its delete (a third deferred constraint trigger, `app_settings_registry_rename`, `after update of key`); a truncate of `app_settings` raises `forbidden` (PT403, `{table, operation}`), as b03b's `forbid_update_delete` does for an append-only table; the check refuses any isolation but READ COMMITTED with `invalid_state` (PT409, `{isolation, allowed}`), as b03c's audit chain does.
 15. Cross-check: `rl_hit` stores the action as `<p_action>@<window seconds>` (`trim_scale`, so `search_trips@600`), so each (action, window length) has its own counter; 02 §6.13.2's columns and primary key stay (the higher source), and its `action` row, the retention (48 h after the window ends) and 08 §14.1, §20.4, §20.7 are amended with a dated note; the purge step is told on B43's card.
+16. Final review: `rate_limit_counters_action_chk` enforces the format, `^[a-z][a-z0-9_.]*@[1-9][0-9]*$` (an action name of lower-case letters, digits, `_` and `.`, as every name in 08 §14.2 and the tests; one `@`; a positive whole number of seconds with no leading zero, since `rl_hit` refuses a window that is not positive); `rl_hit` refuses a window that is not whole seconds (`invalid_input`, rule `whole_seconds`, a new rule name beside `positive` and `required`) rather than round it, and stores the seconds with `::bigint` in place of decision 15's `trim_scale` (the same digits for every whole window).
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
