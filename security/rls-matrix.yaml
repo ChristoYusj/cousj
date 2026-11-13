@@ -171,3 +171,19 @@ tables:
     select:
       active_place: [members]
       inactive_place: [] # a retired place is read by staff through admin_* RPCs only (DM-9)
+  private.idempotency_keys: # B11b, 02 §6.13.1: system only (drafted by Claude from 02 §6.13.1 "system only", 08 §7 row "rate_limit_counters, idempotency_keys | private | none | RPCs")
+    rls: required
+    policies: none
+    grants: none # private.idem_begin / idem_finish write it inside the calling RPC (03 §1.4)
+    rows:
+      any_row: 'true'
+    select:
+      any_row: []
+  private.rate_limit_counters: # B11b, 02 §6.13.2: system only (drafted by Claude from 02 §6.13.2 "system only", 08 §7, §14)
+    rls: required
+    policies: none
+    grants: none # private.rl_hit upserts it inside the calling RPC (08 §14)
+    rows:
+      any_row: 'true'
+    select:
+      any_row: []
