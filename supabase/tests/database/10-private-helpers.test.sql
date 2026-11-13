@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(103);
+select plan(109);
 set local search_path = "$user", public, extensions;
 
 -- name type [not null] [default …], in column order.
@@ -301,7 +301,7 @@ rollback to savepoint flag_on;
 -- ---------------------------------------------------------------------------------------------------------
 -- 03 §1.8 lock_key: a stable bigint per (kind, id), for pg_advisory_xact_lock.
 select is(private.lock_key('user', 'a2000000-0000-4000-8000-000000000001'),
-  private.lock_key('user', 'a2000000-0000-4000-8000-000000000001'), 'lock_key: the same kind and id give the same key');
+  -1583392514147803469::bigint, 'lock_key: a fixed kind and id give a fixed key (pinned, the same on every server and version)');
 select isnt(private.lock_key('user', 'a2000000-0000-4000-8000-000000000001'),
   private.lock_key('user', 'a2000000-0000-4000-8000-000000000002'), 'lock_key: another id gives another key');
 select isnt(private.lock_key('user', 'a2000000-0000-4000-8000-000000000001'),
@@ -311,8 +311,25 @@ select is(private.lock_key('user', 'a2000000-0000-4000-8000-000000000001'),
   'lock_key: the first 64 bits of md5(kind:id), the same on every server and version');
 select is((select p.provolatile::text from pg_catalog.pg_proc as p where p.oid = 'private.lock_key(text,uuid)'::regprocedure),
   'i', 'lock_key is immutable');
-select is(pg_temp.error_of('select pg_advisory_xact_lock(private.lock_key(''user'', ''a2000000-0000-4000-8000-000000000001''))') ->> 'state',
-  'none', 'lock_key: its value takes a transaction advisory lock (03 §1.8 level 4)');
+-- Whether this session holds the transaction advisory lock of a bigint key (pg_locks splits it in two oids).
+create function pg_temp.holds_lock(p_key bigint) returns boolean
+language sql volatile as $$
+  select exists (select from pg_catalog.pg_locks as l
+    where l.locktype = 'advisory' and l.pid = pg_catalog.pg_backend_pid() and l.objsubid = 1 and l.granted
+      and ((l.classid::bigint << 32) | l.objid::bigint) = p_key)
+$$;
+savepoint lock_taken;
+select is(pg_temp.holds_lock(private.lock_key('user', 'a2000000-0000-4000-8000-000000000001')), false,
+  'lock_key: no lock is held on the key before it is taken');
+select pg_advisory_xact_lock(private.lock_key('user', 'a2000000-0000-4000-8000-000000000001'));
+select is(pg_temp.holds_lock(private.lock_key('user', 'a2000000-0000-4000-8000-000000000001')), true,
+  'lock_key: its value takes a transaction advisory lock this session holds on that key (03 §1.8 level 4)');
+rollback to savepoint lock_taken;
+select is(pg_temp.error_of('select private.lock_key(''user'', null)') - 'detail',
+  '{"state": "XX000", "message": "lock_key_null"}'::jsonb,
+  'lock_key: a null id raises (never a null key, which would take no lock: fails closed)');
+select is(pg_temp.error_of('select private.lock_key(null, ''a2000000-0000-4000-8000-000000000001'')') - 'detail',
+  '{"state": "XX000", "message": "lock_key_null"}'::jsonb, 'lock_key: a null kind raises');
 
 -- ---------------------------------------------------------------------------------------------------------
 -- 08 §14 rl_hit(action, subject, limit, window): fixed-window counters; above the limit, rate_limited (429)
@@ -341,11 +358,26 @@ select is(
   date_trunc('minute', now()), 'rl_hit: the window starts on its fixed boundary (whole minutes for a minute)');
 select is(private.rl_hit('search_trips', 'subject-2', 2, interval '1 minute'), 1, 'rl_hit: another subject has its own counter');
 select is(private.rl_hit('send_message', 'subject-1', 2, interval '1 minute'), 1, 'rl_hit: another action has its own counter');
-select is(private.rl_hit('limits.exports_per_day', 'subject-1', 1, interval '1 day'), 1, 'rl_hit: a one-day window');
+-- 03 §1.5: "today" is a Beirut day. A window of whole days starts at Beirut midnight, whatever the session zone.
+savepoint day_window;
+set local timezone = 'America/New_York';
+select is(private.rl_hit('limits.trips_per_day', 'subject-1', 1, interval '1 day'), 1, 'rl_hit: a one-day window');
 select is(
-  (select c.window_start from private.rate_limit_counters as c where c.action = 'limits.exports_per_day'),
-  to_timestamp(floor(extract(epoch from now()) / 86400) * 86400),
-  'rl_hit: a day window starts at 00:00 UTC (fixed windows, never the session time zone)');
+  (select c.window_start from private.rate_limit_counters as c where c.action = 'limits.trips_per_day'),
+  ((now() at time zone 'Asia/Beirut')::date)::timestamp at time zone 'Asia/Beirut',
+  'rl_hit: a day window starts at Beirut midnight (03 §1.5), never UTC or the session time zone');
+select is(
+  (pg_temp.error_of('select private.rl_hit(''limits.trips_per_day'', ''subject-1'', 1, interval ''1 day'')')
+     #>> '{detail,retry_after_s}')::int,
+  ceil(extract(epoch from ((((now() at time zone 'Asia/Beirut')::date + 1)::timestamp at time zone 'Asia/Beirut') - now())))::int,
+  'rl_hit: retry_after_s of a day window points at the next Beirut midnight');
+select is(private.rl_hit('limits.contests_per_week', 'subject-1', 5, interval '7 days'), 1, 'rl_hit: a seven-day window');
+select is(
+  (select c.window_start at time zone 'Asia/Beirut' from private.rate_limit_counters as c
+   where c.action = 'limits.contests_per_week'),
+  (date '1970-01-01' + ((now() at time zone 'Asia/Beirut')::date - date '1970-01-01') / 7 * 7)::timestamp,
+  'rl_hit: a window of whole days starts at a Beirut midnight, the days counted from 1 Jan 1970');
+rollback to savepoint day_window;
 select is(pg_temp.error_of('select private.rl_hit(''search_trips'', ''subject-3'', 0, interval ''1 minute'')') ->> 'message',
   'rate_limited', 'rl_hit: a limit of 0 refuses the first hit');
 select is(pg_temp.error_of('select private.rl_hit(''search_trips'', ''subject-3'', 5, interval ''0 seconds'')') -> 'detail',
