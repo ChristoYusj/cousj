@@ -1,7 +1,7 @@
 // B11c: pnpm db:types (design 09 §2.3, l.267 and l.333): `supabase gen types typescript --local` into
 // packages/api-client/src/database.types.ts, formatted with the repository's Prettier settings. With --check
 // it writes nothing and fails when the committed file differs (the db job and pnpm verify).
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GEN_ARGS, TYPES_HEADER, TYPES_PATH, formatTypes, typesDrift } from './types.ts';
 
@@ -48,5 +48,37 @@ describe('the generated database types', () => {
     expect(index).toContain("export type { Database, Json } from './src/database.types.ts';");
     expect(pkg.description).toContain('the generated database types (pnpm db:types)');
     expect(pkg.description).not.toMatch(/database types and the typed RPC wrappers join it/);
+  });
+
+  it('is named at the same path by every design document (Round 2, an independent Claude reviewer)', () => {
+    const dir = new URL('../../docs/design/', import.meta.url);
+    const stale = readdirSync(dir)
+      .filter((name) => name.endsWith('.md'))
+      .filter((name) => readFileSync(new URL(name, dir), 'utf8').includes('packages/db-types'));
+    expect(stale).toEqual([]);
+    const model = readFileSync(new URL('02-data-model.md', dir), 'utf8');
+    expect(model).toContain(`must equal the committed \`${TYPES_PATH}\``);
+  });
+
+  it('is named as the B11c command by CONTRIBUTING.md and the db job (Round 2, an independent Claude reviewer)', () => {
+    const lines = readFileSync(new URL('../../CONTRIBUTING.md', import.meta.url), 'utf8').split(
+      /\r?\n/,
+    );
+    const row = lines.find((line) => line.startsWith('| `pnpm db:types`'));
+    expect(row).toBeDefined();
+    expect(row).not.toContain('TODO(docs)');
+    expect(row).toMatch(/\| B11c \(/);
+    const dbRow = lines.find((line) => line.startsWith('| `db`'));
+    expect(dbRow).not.toMatch(/later steps add[^|]*the types drift/);
+    const workflow = readFileSync(
+      new URL('../../.github/workflows/pr-checks.yml', import.meta.url),
+      'utf8',
+    );
+    const comment = workflow.slice(
+      workflow.indexOf('  # The database job'),
+      workflow.indexOf('\n  db:'),
+    );
+    expect(comment).toContain('B11c');
+    expect(comment).not.toContain('later steps add the types');
   });
 });
