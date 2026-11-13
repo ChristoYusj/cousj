@@ -1393,7 +1393,7 @@ entries:
     tag: Core
   - table: private.rate_limit_counters
     column: action
-    purpose: the limited action and its window length, <action>@<seconds> (search_trips@600, send_message@60 …)
+    purpose: the limited action and its window length, <action>@<seconds> (search_trips@600, send_message@60 …), the format enforced by rate_limit_counters_action_chk
     sensitivity: X
     source: system
     visible_to: [system]

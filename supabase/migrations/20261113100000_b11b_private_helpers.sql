@@ -20,9 +20,10 @@ alter table private.idempotency_keys enable row level security; -- no policy, no
 revoke all on private.idempotency_keys from public, anon, authenticated, service_role;
 
 -- 02 §6.13.2, 08 §14: fixed-window counters. The action is stored as <action>@<window seconds> (one counter per
--- limit: 08 §14.2 gives one action two windows). Kept until its window ends plus 48 h (02 job_purge_counters).
+-- limit: 08 §14.2 gives one action two windows), the seconds a whole number in digits after the one '@' (the
+-- CHECK). Kept until its window ends plus 48 h (02 job_purge_counters).
 create table private.rate_limit_counters (
-  action text not null,
+  action text not null constraint rate_limit_counters_action_chk check (action ~ '^[a-z][a-z0-9_.]*@[1-9][0-9]*$'),
   subject text not null,
   window_start timestamptz not null,
   hits integer not null default 0,
@@ -204,7 +205,8 @@ $$;
 -- "today" is a Beirut day), the days counted from 1 Jan 1970, and ends at the Beirut midnight that many days
 -- later (so a 23 or 25 hour day is one day); a shorter window is aligned on the epoch. Never the session zone.
 -- The counter's action is p_action '@' the window's seconds, so an action's two limits (08 §14.2: 60 per 10 min
--- and 400 per day) never share a row when their windows start at the same instant (a Beirut midnight).
+-- and 400 per day) never share a row when their windows start at the same instant (a Beirut midnight). A window
+-- that is not whole seconds is invalid_input, so the stored seconds are always digits (the table's CHECK).
 -- Above the limit, rate_limited (429) with {limit, retry_after_s}. It runs in the calling RPC's transaction,
 -- so a refused call (the raise rolls the hit back) changes nothing. Returns the hits in the window.
 create function private.rl_hit(p_action text, p_subject text, p_limit integer, p_window interval) returns integer
@@ -233,6 +235,13 @@ begin
       hint = 'errors.invalid_input';
   end if;
   v_seconds := extract(epoch from p_window);
+  if v_seconds <> trunc(v_seconds) then
+    raise exception using
+      errcode = 'PT400',
+      message = 'invalid_input',
+      detail = json_build_object('field', 'p_window', 'rule', 'whole_seconds')::text,
+      hint = 'errors.invalid_input';
+  end if;
   if v_seconds % 86400 = 0 then
     v_days := (v_seconds / 86400)::integer;
     v_day := (now() at time zone 'Asia/Beirut')::date;
@@ -244,7 +253,7 @@ begin
     v_end := v_start + p_window;
   end if;
   insert into private.rate_limit_counters as c (action, subject, window_start, hits)
-  values (p_action || '@' || trim_scale(v_seconds)::text, p_subject, v_start, 1)
+  values (p_action || '@' || v_seconds::bigint::text, p_subject, v_start, 1)
   on conflict (action, subject, window_start) do update set hits = c.hits + 1
   returning c.hits into v_hits;
   if v_hits > p_limit then
