@@ -378,6 +378,39 @@ Deno.test(
   },
 );
 
+// Cross-check of the round 2 fixes (B13b): a request-level 400 that clears partway through the split is not
+// the lone message's own refusal, so it never prunes a valid token.
+
+Deno.test(
+  'a request-level 400 that clears partway through the split prunes no valid token: each lone refusal is sent once more',
+  async () => {
+    for (const refusals of [3, 4]) {
+      const svc = new MemorySvc();
+      const provider = new FakePushProvider();
+      const names = ['maya', 'rami', 'karim', 'lea'];
+      for (const name of names) svc.addRecipient(name, [token(name)]);
+      const rows = names.map((name) => svc.addRow(name));
+      for (let index = 0; index < refusals; index += 1)
+        provider.failNext.push(new PushSendError('http_400', false));
+      const summary = await dispatch(svc, provider, 1);
+      assert.deepEqual(
+        svc.pruned,
+        [],
+        `${String(refusals)} refusals: pruned ${JSON.stringify(svc.pruned)}`,
+      );
+      assert.deepEqual(
+        [summary.sent, summary.dead, summary.pruned],
+        [4, 0, 0],
+        `${String(refusals)} refusals`,
+      );
+      assert.ok(
+        rows.every((row) => row.status === 'sent'),
+        `${String(refusals)} refusals`,
+      );
+    }
+  },
+);
+
 Deno.test(
   'a 404, 405 or 408 refusal of the whole request is not split: one request, not 2n-1',
   async () => {
