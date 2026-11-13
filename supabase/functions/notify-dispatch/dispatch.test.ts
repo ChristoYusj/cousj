@@ -331,3 +331,131 @@ Deno.test(
     assert.deepEqual(second, { claimed: 1, sent: 1, failed: 0, dead: 0, pruned: 0, skipped: 0 });
   },
 );
+
+// Round 2, an independent Claude reviewer and /security-review (B13b): the split's cost and its codes, the
+// count of a retried mark, and the prune of a round whose marks and prunes fail.
+
+Deno.test(
+  'a token whose message is refused alone while its request-mates were taken is pruned, so the split is paid once',
+  async () => {
+    const svc = new MemorySvc();
+    const provider = new FakePushProvider();
+    const bad = ['a', 'b', 'c'].map((name) => token(`mallory-${name}`));
+    svc.addRecipient('mallory', bad);
+    for (const entry of bad) provider.refuseWith.set(entry, new PushSendError('http_400', false));
+    const others = ['maya', 'rami', 'karim', 'lina', 'omar'];
+    for (const name of others) svc.addRecipient(name, [token(name)]);
+    const first = ['mallory', ...others].map((name) => svc.addRow(name));
+    const summary = await dispatch(svc, provider, 1);
+    assert.deepEqual(
+      first.map((row) => [row.status, row.last_error]),
+      [['dead', 'http_400'], ...others.map(() => ['sent', null])],
+    );
+    assert.deepEqual(svc.pruned.sort(), [...bad].sort());
+    assert.equal(summary.pruned, 3);
+    assert.deepEqual(svc.tokens.get('mallory'), []);
+    const before = provider.sendSizes.length;
+    for (const name of others) svc.addRow(name);
+    await dispatch(svc, provider, 1);
+    assert.deepEqual(provider.sendSizes.slice(before), [5]);
+  },
+);
+
+Deno.test(
+  'a 400 that refuses every request, or a lone message with no request-mate taken, prunes nothing',
+  async () => {
+    for (const names of [['maya'], ['maya', 'rami', 'karim', 'lina']]) {
+      const svc = new MemorySvc();
+      const provider = new FakePushProvider();
+      for (const name of names) svc.addRecipient(name, [token(name)]);
+      const rows = names.map((name) => svc.addRow(name));
+      provider.send = () => Promise.reject(new PushSendError('http_400', false));
+      const summary = await dispatch(svc, provider, 1);
+      assert.deepEqual(svc.pruned, []);
+      assert.equal(summary.pruned, 0);
+      assert.ok(rows.every((row) => row.status === 'dead' && row.last_error === 'http_400'));
+    }
+  },
+);
+
+Deno.test(
+  'a 404, 405 or 408 refusal of the whole request is not split: one request, not 2n-1',
+  async () => {
+    for (const code of ['http_404', 'http_405', 'http_408']) {
+      const svc = new MemorySvc();
+      const provider = new FakePushProvider();
+      const names = Array.from({ length: 10 }, (_, index) => `member-${String(index)}`);
+      for (const name of names) svc.addRecipient(name, [token(name)]);
+      const rows = names.map((name) => svc.addRow(name));
+      let calls = 0;
+      provider.send = () => {
+        calls += 1;
+        return Promise.reject(new PushSendError(code, false));
+      };
+      const summary = await dispatch(svc, provider, 1);
+      assert.equal(calls, 1, code);
+      assert.deepEqual([summary.dead, summary.pruned], [10, 0], code);
+      assert.ok(
+        rows.every((row) => row.status === 'dead' && row.last_error === code),
+        code,
+      );
+    }
+  },
+);
+
+Deno.test('a 413 refusal is still split, so only the message it refuses is dead', async () => {
+  const svc = new MemorySvc();
+  const provider = new FakePushProvider();
+  for (const name of ['maya', 'rami', 'karim']) svc.addRecipient(name, [token(name)]);
+  provider.refuseWith.set(token('rami'), new PushSendError('http_413', false));
+  const rows = ['maya', 'rami', 'karim'].map((name) => svc.addRow(name));
+  await dispatch(svc, provider, 1);
+  assert.deepEqual(
+    rows.map((row) => row.status),
+    ['sent', 'dead', 'sent'],
+  );
+});
+
+Deno.test(
+  'a mark applied whose answer was lost counts as sent when its retry finds the row moved, not as skipped',
+  async () => {
+    const svc = new MemorySvc();
+    const provider = new FakePushProvider();
+    svc.addRecipient('nour', [token('nour')]);
+    const row = svc.addRow('nour');
+    const mark = svc.mark.bind(svc);
+    let lost = 1;
+    svc.mark = async (results) => {
+      const answer = await mark(results);
+      if (lost > 0) {
+        lost -= 1;
+        throw new Error('svc.outbox_mark: the answer was lost');
+      }
+      return answer;
+    };
+    const summary = await dispatch(svc, provider, 1);
+    assert.equal(row.status, 'sent');
+    assert.deepEqual(summary, { claimed: 1, sent: 1, failed: 0, dead: 0, pruned: 0, skipped: 0 });
+  },
+);
+
+Deno.test(
+  'every dead token of a round is tried when a prune fails too, and the round throws the mark failure',
+  async () => {
+    const svc = new MemorySvc();
+    const provider = new FakePushProvider();
+    for (const name of ['maya', 'karim']) {
+      provider.deadTokens.add(token(`${name}-dead`));
+      svc.addRecipient(name, [token(`${name}-dead`), token(`${name}-good`)]);
+      svc.addRow(name);
+    }
+    const tried: string[] = [];
+    svc.mark = () => Promise.reject(new Error('MARK 503'));
+    svc.prune = (dead) => {
+      tried.push(dead);
+      return Promise.reject(new Error('PRUNE 503'));
+    };
+    await assert.rejects(dispatch(svc, provider, 1), /MARK 503/);
+    assert.deepEqual(tried.sort(), [token('karim-dead'), token('maya-dead')].sort());
+  },
+);
