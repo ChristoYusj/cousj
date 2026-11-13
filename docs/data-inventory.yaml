@@ -1393,12 +1393,12 @@ entries:
     tag: Core
   - table: private.rate_limit_counters
     column: action
-    purpose: the limited action (search_trips, create_ride_request, send_message …)
+    purpose: the limited action and its window length, <action>@<seconds> (search_trips@600, send_message@60 …)
     sensitivity: X
     source: system
     visible_to: [system]
     legal_basis: membership
-    retention: 48 h (02 §6.13.2)
+    retention: 48 h after the window ends (02 §6.13.2)
     retention_job: private.job_purge_counters
     on_account_deletion: delete
     tag: Core
@@ -1409,7 +1409,7 @@ entries:
     source: system
     visible_to: [system]
     legal_basis: membership
-    retention: 48 h (02 §6.13.2)
+    retention: 48 h after the window ends (02 §6.13.2)
     retention_job: private.job_purge_counters
     on_account_deletion: delete
     tag: Core
@@ -1420,7 +1420,7 @@ entries:
     source: system
     visible_to: [system]
     legal_basis: membership
-    retention: 48 h (02 §6.13.2)
+    retention: 48 h after the window ends (02 §6.13.2)
     retention_job: private.job_purge_counters
     on_account_deletion: delete
     tag: Core
@@ -1431,7 +1431,7 @@ entries:
     source: system
     visible_to: [system]
     legal_basis: membership
-    retention: 48 h (02 §6.13.2)
+    retention: 48 h after the window ends (02 §6.13.2)
     retention_job: private.job_purge_counters
     on_account_deletion: delete
     tag: Core

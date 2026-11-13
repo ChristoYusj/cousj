@@ -149,7 +149,7 @@ Column grants apply to every `authenticated` user, staff included; staff-only fi
 | 55 | `wallet_adjustments` *(new)* | wallet | X6 | none | – | legal |
 | 56 | `wallet_recon_exceptions` *(new)* | wallet | go-live | none | – | **Not built in v1** (critic pass: in Mock mode the ledger is the money, section 03 §6) |
 | 57 | `idempotency_keys` *(new)* | private | Core | none | – | 7 days |
-| 58 | `rate_limit_counters` *(new)* | private | Core | none | – | 48 h |
+| 58 | `rate_limit_counters` *(new)* | private | Core | none | – | 48 h after its window ends (§6.13.2) |
 | 59 | `job_runs` *(new)* | private | P1 | none | – | 90 days |
 | 60 | `audit_log` | private | P1 | none (RPC) | yes | 12 months (money actions: legal) |
 
@@ -1801,12 +1801,12 @@ In production the licensed partner's books are authoritative and these tables **
 #### 6.13.2 `private.rate_limit_counters` (Core, new; section 08 §14)
 | Column | Type | Null | Default | Constraint / note |
 |---|---|---|---|---|
-| `action` | text | no | — | e.g. `search_trips`, `create_ride_request`, `send_message` |
+| `action` | text | no | — | the action and its window length in seconds, `<action>@<seconds>`: e.g. `search_trips@600`, `search_trips@86400`, `send_message@60` (amended Fri 13 Nov 2026, B11b cross-check: 08 §14.2 gives one action two limits, and two windows that start at the same instant must not share a row; `private.rl_hit` builds it from its `p_action` and `p_window`) |
 | `subject` | text | no | — | the member id (or a hashed IP for pre-auth paths) |
 | `window_start` | timestamptz | no | — | fixed window |
 | `hits` | integer | no | 0 | |
 
-**Keys:** PK `(action, subject, window_start)` (`private.rl_hit` upserts). **Retention:** 48 h. **Inventory:** anti-abuse · **X** · system only.
+**Keys:** PK `(action, subject, window_start)` (`private.rl_hit` upserts). **Retention:** 48 h after the window ends, that is until `window_start` + the window's seconds (the `@` suffix of `action`) + 48 h (amended Fri 13 Nov 2026, B11b cross-check: a flat 48 h after `window_start` would reset a counter whose window is longer, such as 08 §14.2's 5 contests per week). **Inventory:** anti-abuse · **X** · system only.
 
 #### 6.13.3 `private.traffic_api_usage` (X2, new; section 04 §3.6.4)
 **Purpose:** the traffic adapter's budget guard: one row per external call, **no coordinates, no durations**.
@@ -2014,7 +2014,7 @@ Section 08 §20.7 names the sub-steps; section 03 §6 runs them in one nightly j
 | `job_retention_moderation` | closed reports (and their evidence) 12 months after `closed_at`; moderation actions 12 months after the sanction ends; lifted bans' `banned_subjects` rows at once (done by the lift) | `reports`, `moderation_actions`, `banned_subjects` |
 | `job_retention_reliability` | reliability events older than 12 months; disputes 12 months after `resolved_at` | `reliability_events`, `disputes` |
 | `job_retention_audit` | `audit_log` rows older than 12 months, except money actions, after writing a checkpoint hash; `job_runs` after 90 days | `audit_log`, `job_runs` |
-| `job_purge_counters` | `rate_limit_counters` after 48 h; `idempotency_keys` after 7 days; `wallet_provider_events` after 90 days | private and wallet counters |
+| `job_purge_counters` | `rate_limit_counters` 48 h after their window ends (§6.13.2, amended Fri 13 Nov 2026, B11b cross-check); `idempotency_keys` after 7 days; `wallet_provider_events` after 90 days | private and wallet counters |
 | `job_retention_exports` (new) | export objects at `expires_at` (status `expired`), rows 30 days later; `session_sso` rows whose session ended | `data_exports`, `session_sso` |
 | `job_retention_reference` (new) | `holidays` older than 2 years; `traffic_api_usage` older than 13 months; `trip_series_exceptions` 12 months after their date; `consents` of deleted members 12 months after deletion; archived `vehicles` 12 months after `archived_at` | reference and consent rows |
 

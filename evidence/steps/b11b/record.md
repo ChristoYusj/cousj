@@ -100,7 +100,8 @@ Green output of `pnpm verify` on the verified commit: to be pasted in pass 3, af
 - [x] Pass 2 `/security-review` with the independent cross-check (in round 2, below, Fri 13 Nov 2026)
 - [ ] Pass 3 verify: rebase on `main`, `pnpm verify`, `pnpm security:all`, 08 §23's row
 - [x] Pass 4 document and evidence (this record, CHANGELOG, AI-USAGE, decisions log, steps-status notes); to be completed after passes 2 and 3
-- Review record: "Round 1, /code-review high, Fri 13 Nov 2026" and "Round 2, an independent Claude reviewer and /security-review, Fri 13 Nov 2026" below.
+- [x] Cross-check of the round 1 and 2 fixes: an independent Claude reviewer (below, Fri 13 Nov 2026; beyond S0-163's two rounds, because round 2's security fixes had no review)
+- Review record: "Round 1, /code-review high, Fri 13 Nov 2026", "Round 2, an independent Claude reviewer and /security-review, Fri 13 Nov 2026" and "Cross-check of the round 1 and 2 fixes, an independent Claude reviewer, Fri 13 Nov 2026" below.
 
 ## Round 1, /code-review high, Fri 13 Nov 2026
 
@@ -311,6 +312,135 @@ db lint: {"results":[],"message":"db lint"}
 
 - `idem_begin`'s `invalid_state` detail `{rpc, state: "unfinished"}` lacks 03 §1.3's `allowed` key: 03 itself uses other `invalid_state` details (update_trip's `detail.field`, send_message's `detail.reason`, a bare status in its reference accept code); every `errors.invalid_state` string of 05 is fixed text; only `detail.state` is ever read, and `idem_begin` fills it; no client code reads `detail.allowed`. Not a contract defect.
 
+## Cross-check of the round 1 and 2 fixes, an independent Claude reviewer, Fri 13 Nov 2026
+
+This pass is beyond S0-163's two rounds. Round 2's fixes changed security code (the registry trigger became SECURITY DEFINER and fail-closed, gained a delete trigger and an advisory lock) and no one had reviewed them, so an independent Claude reviewer cross-checked the round 1 and round 2 fixes, with planted proofs on the local stack (BEGIN..ROLLBACK, no residue) and an adversarial verifier on every candidate. Six candidates were confirmed, making four findings (two candidates are the same rename gap); two were refuted.
+
+Red test commit: `da30b184d0302fc8970da8a253773a737be8d72e` (`test(db): B11b cross-check, rename, truncate, isolation, rl_hit keys`). Fix commit: `3ddf355216c323d7800c0c89cc4e3512073bbfc5` (`fix(db): B11b cross-check, rename, truncate, isolation, rl_hit keys`). The design amendments of X-3 and X-4 and this section are in the `docs(db): ...` commit that follows.
+
+### X-1 (low; two candidates): a rename away and a truncate skipped the registry
+
+- Finding: the UPDATE trigger's WHEN clause tested only `new.key`, so renaming a key of a pair away (an UPDATE of `key`) removed an operand unchecked, which R2-2's delete trigger was added to stop; nothing fired on TRUNCATE.
+- Proof (verifier, `docker exec supabase_db_cousj psql -U postgres`, each in BEGIN..ROLLBACK with `set constraints all immediate`): `update public.app_settings set key = 'zz.renamed' where key = 'request.expiry_before_departure'` gave `UPDATE 1`, `SET CONSTRAINTS` and a count of 0 for the cut-off; `truncate public.app_settings cascade` gave `TRUNCATE TABLE`, `SET CONSTRAINTS`; the control delete gave `ERROR: settings_registry_unreadable DETAIL: {"key" : "request.expiry_before_departure"}`. Owner only today (no client has a write grant), and the next registry write would fail closed.
+- Red: tests 119 to 121 (rename the cut-off away, rename a legal wallet ceiling away, truncate), each read inside a savepoint and asserted after its rollback, so a write wrongly accepted leaves nothing behind.
+- Fix (`3ddf355`): a third deferred constraint trigger, `app_settings_registry_rename`, `after update of key ... when (old.key in (...) or old.key like 'wallet.%')` (an INSERT trigger's WHEN cannot read `old`, so it is not folded into `app_settings_registry`); and a statement-level BEFORE TRUNCATE trigger, `app_settings_registry_truncate`, on the same function, which raises `forbidden` (PT403, `{table, operation: "truncate"}`, `errors.forbidden`), the code and detail b03b's `private.forbid_update_delete` already raises for a truncate (decision 14).
+
+### X-2 (low): under REPEATABLE READ the advisory lock no longer prevents write skew
+
+- Finding: after the lock, only READ COMMITTED reads take a new snapshot; a REPEATABLE READ writer reads its old snapshot and can pass a pair another save has just made invalid, so R2-3's skew returns. PostgREST runs at READ COMMITTED, so only direct sessions reach it.
+- Proof (verifier, two sessions on a throwaway table `public.zz_xcheck_rr` with the real settings lock key; dropped afterwards, `to_regclass` null): A (REPEATABLE READ) set the lead to 16, took the lock, read cut-off 15 and committed; B (REPEATABLE READ, its snapshot taken earlier) set the cut-off to 20, waited for the lock and then printed `B got lock at 00:55:49.010222 isolation=repeatable read sees lead=30 cutoff=20`, a stale lead.
+- Red: `11-settings-registry-isolation.test.sql` test 1 (a save at REPEATABLE READ with the check immediate: `caught: no exception`).
+- Fix (`3ddf355`): `check_settings_registry` refuses any isolation but READ COMMITTED before it takes the lock, as `private.audit_log_chain` does (b03c, line 136): `invalid_state` (PT409) with `{isolation, allowed: ["read committed"]}`. A local probe at SERIALIZABLE after the fix (rolled back; the lead read 30 afterwards):
+
+```text
+ERROR:  PT409: invalid_state
+DETAIL:  {"isolation" : "serializable", "allowed" : ["read committed"]}
+HINT:  errors.invalid_state
+CONTEXT:  PL/pgSQL function private.check_settings_registry() line 18 at RAISE
+```
+
+### X-3 (medium): an action's two limits shared one counter when their windows started together
+
+- Finding: `rl_hit` keyed a counter on `(action, subject, window_start)`, but 08 §14.2 gives one action two limits (`search_trips` 60 per 10 min and 400 per day; `search_passenger_requests` 30 and 200; messages 30 per minute and 300 per day). Whenever both windows start at the same instant (every Beirut midnight for a 10-minute and a day window, since round 1), both limits count on one row: from 00:00 to 00:10 Beirut each search adds 2, the 10-minute limit trips after 30 searches and the day counter starts double. Latent: nothing in B11b calls `rl_hit` yet.
+- Proof (verifier, BEGIN..ROLLBACK, Beirut day 20770, an even number): `rl_hit('search_trips','probe-y',400,'1 day')` = 1, `rl_hit('search_trips','probe-y',3,'2 days')` = 2, `rl_hit('search_trips','probe-y',400,'1 day')` = 3, all on one row (`window_start` 2026-11-12 22:00:00+00, hits 3); the function's formulas give that same start for a 10-minute window at 00:05 Beirut; 0 probe rows after the rollback.
+- Red: tests 77, 78, 81, 83 and 86 (the stored action is `<action>@<window seconds>`: the three existing lookups of `rate_limit_counters` now name `search_trips@60`, `limits.trips_per_day@86400` and `limits.contests_per_week@604800`, each assertion otherwise unchanged; test 81 is new) and tests 88 to 90 (a day window and an epoch-aligned window of e seconds, e the epoch of today's Beirut midnight, both start at that midnight whatever the hour, as a 10-minute window does from 00:00 to 00:10 Beirut).
+- Fix (`3ddf355`): `rl_hit` stores `p_action || '@' || trim_scale(<window seconds>)` as the action, so each (action, window length) has its own counter and 02's primary key stays as it is. Decided by Claude (delegated), decision 15: the higher source, 02 §6.13.2, fixes the columns and the primary key `(action, subject, window_start)`, and 08 §14.1 and its New names table repeat them, so the stored key changes, not the table. 02 §6.13.2's `action` row, 08 §14.1 and the inventory row of `action` are amended (dated Fri 13 Nov 2026). The test changes above point lookups at the new stored key; no assertion is weakened (Definition of Done C3).
+
+### X-4 (low): a 48 h purge would reset a weekly counter
+
+- Finding: round 1 allows windows of several Beirut days (`limits.contests_per_week`, 7 days; its test "a seven-day window"), but 02 §6.13.2, 02's `job_purge_counters` and 08 §14.1, §20.7 delete a counter 48 h after `window_start`. On day 3 of the week the row would go and the count restart at 0. The design contradicts itself (08 §14.2: "5 per week").
+- Proof (from the quoted text, no run needed): 08 §14.1 "Counters are purged after 48 h", 08 §14.2's contests row "5 per week", 02 §6.13.2 "Retention: 48 h", 02's jobs table and 08 §20.7 "after 48 h"; the migration's 7-day window keeps one `window_start` for 7 days.
+- Fix (docs, the `docs(db): ...` commit): no purge function exists yet (B11b decision 12), so there is nothing for a pgTAP check to call now. The retention rule is amended with a dated note in 02 (the table list, §6.13.2's keys line, the jobs table) and 08 (§14.1, §20.4, §20.7): a counter is kept until `window_start` + its window's seconds (the `@` suffix of `action`, X-3) + 48 h. The four inventory rows of `private.rate_limit_counters` say "48 h after the window ends". The purge step is told on B43's card (`BUILD-STEPS.md`, a carried line with its pgTAP case: a 7-day counter survives day 3).
+
+### Red output of the pass
+
+`pnpm db:test` at `da30b18` (the new tests on the round 2 migration), after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts`. pgTAP counts 9 failures where the harness counts 11: tests 83 and 86 run inside the `day_window` savepoint, whose rollback also rolls back pgTAP's own count, as noted in round 2.
+
+```text
+/dev/cousj-wt-b11b/supabase/tests/database/10-private-helpers.test.sql ..............
+# Failed test 77: "rl_hit: a refused hit is not counted (it rolls back with its call)"
+#         have: NULL
+#         want: 2
+# Failed test 78: "rl_hit: the window starts on its fixed boundary (whole minutes for a minute)"
+#         have: NULL
+#         want: 2026-11-13 01:00:00+00
+# Failed test 81: "rl_hit: the stored action is <action>@<window seconds> (one counter per limit of an action, 08 §14.2)"
+#         have: {search_trips,send_message}
+#         want: {search_trips@60,send_message@60}
+# Failed test 83: "rl_hit: a day window starts at Beirut midnight (03 §1.5), never UTC or the session time zone"
+#         have: NULL
+#         want: 2026-11-12 17:00:00-05
+# Failed test 86: "rl_hit: a window of whole days starts at a Beirut midnight, the days counted from 1 Jan 1970"
+#         have: NULL
+#         want: 2026-11-12 00:00:00
+# Failed test 88: "rl_hit: a shorter window of the same action that starts at the same Beirut midnight has its own counter"
+#         have: 2
+#         want: 1
+# Failed test 89: "rl_hit: the day counter counts only its own hits"
+#         have: 3
+#         want: 2
+# Failed test 90: "rl_hit: the two counters share a window start but not a row"
+#         have: 1 start, 1 rows
+#         want: 1 start, 2 rows
+# Failed test 119: "registry: renaming the request cut-off away is refused like its delete"
+#         have: {"state": "none"}
+#         want: {"hint": null, "state": "XX000", "detail": {"key": "request.expiry_before_departure"}, "message": "settings_registry_unreadable"}
+# Failed test 120: "registry: renaming a legal wallet ceiling away is refused"
+#         have: {"state": "none"}
+#         want: {"hint": null, "state": "XX000", "detail": {"key": "wallet.legal.max_balance_minor"}, "message": "settings_registry_unreadable"}
+# Failed test 121: "registry: truncating app_settings is refused (forbidden), never an unchecked removal of every operand"
+#         have: {"state": "none"}
+#         want: {"hint": "errors.forbidden", "state": "PT403", "detail": {"table": "public.app_settings", "operation": "truncate"}, "message": "forbidden"}
+# Looks like you failed 9 tests of 123
+Failed 11/123 subtests
+/dev/cousj-wt-b11b/supabase/tests/database/11-settings-registry-isolation.test.sql ..
+# Failed test 1: "registry: a save at REPEATABLE READ is refused (the lock prevents write skew only under READ COMMITTED)"
+#       caught: no exception
+#       wanted: PT409
+# Looks like you failed 1 test of 1
+Failed 1/1 subtests
+
+Test Summary Report
+-------------------
+/dev/cousj-wt-b11b/supabase/tests/database/10-private-helpers.test.sql            (Wstat: 0 Tests: 123 Failed: 11)
+  Failed tests:  77-78, 81, 83, 86, 88-90, 119-121
+/dev/cousj-wt-b11b/supabase/tests/database/11-settings-registry-isolation.test.sql (Wstat: 0 Tests: 1 Failed: 1)
+  Failed test:  1
+Files=37, Tests=2531,  6 wallclock secs ( 0.36 usr  0.11 sys +  0.52 cusr  0.42 csys =  1.41 CPU)
+Result: FAIL
+```
+
+### Green after the pass
+
+`pnpm db:test` at `3ddf355` (the fix, with this pass's docs on top, which change no SQL), after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts`:
+
+```text
+/dev/cousj-wt-b11b/supabase/tests/database/10-private-helpers.test.sql .............. ok
+/dev/cousj-wt-b11b/supabase/tests/database/11-settings-registry-isolation.test.sql .. ok
+Files=37, Tests=2531,  6 wallclock secs ( 0.38 usr  0.11 sys +  0.57 cusr  0.41 csys =  1.47 CPU)
+Result: PASS
+```
+
+```text
+rls:gen --check: OK (23 generated files up to date)
+matrix-coverage: OK (17 tables, 9 column restrictions, 3 public/svc functions)
+config-check: OK (8 migration and seed files; the local database: 21 schemas, extensions plpgsql, uuid-ossp, pgcrypto, pg_stat_statements, supabase_vault, postgis, btree_gist, pg_trgm, unaccent; no schema tests, no test extension)
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+$ eslint . --max-warnings 0            (no output, exit 0)
+$ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit   (no output, exit 0)
+All matched files use Prettier code style!
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+sql-conventions: OK (7 migrations)
+db lint: No schema errors found {"results":[],"message":"db lint"}
+```
+
+`pnpm verify` was not run in this pass (it belongs to pass 3).
+
+### Refuted candidates
+
+- `session_replication_role = replica` turns the registry's ordinary triggers off: only the owner or a restore sets it, every trigger and foreign key is then off too, and owner sessions are trusted in this design; not a defect of this step.
+- The settings advisory lock sits outside 03 §1.8's lock order and could deadlock if a save made the check immediate and then took more row locks: the check takes no row lock and runs last in the default deferred mode; an `admin_*` RPC that makes it immediate is reviewed in its own step (B45).
+
 ## Decisions (decided by Claude, delegated: the student delegated these technical choices)
 
 Matrix cells, each drafted by Claude and cited in the matrix files:
@@ -333,6 +463,8 @@ Design readings (the higher or more specific source wins):
 11. The registry rules are one deferred constraint trigger on `app_settings` (06 AC-18: the registry is stored in the database, so every write path is checked, `admin_update_settings` included, and one save may change both keys of a pair). It also enforces 03 §1.6's "product wallet values ≤ the legal ones". The refusal is `invalid_input` with `{field, rule, than}`.
 12. The purge job's name in the inventory is 02's `private.job_purge_counters` (02 §6.13 retention table); 03 §6's `privacy-retention` job also lists `idempotency_keys`: whichever step writes the retention jobs reconciles the two.
 13. Round 2: the registry trigger fails closed (an operand it cannot read raises `XX000 settings_registry_unreadable` with `{key}`: a programming or configuration error, like `setting_missing`, so no 03 §1.3 code and no `errors.<code>` string), checks a delete like an update (a second deferred constraint trigger, `app_settings_registry_delete`), is SECURITY DEFINER (a deferred trigger runs as the role at commit) and first takes one transaction advisory lock, `private.lock_key('settings', '00000000-0000-0000-0000-000000000000')` (a singleton object, so the nil uuid), which serialises the cross-key checks of concurrent saves (03 §1.8 has no settings level; the lock is taken at commit, after the save's own writes, and with no row lock).
+14. Cross-check: a rename of a registry key is checked like its delete (a third deferred constraint trigger, `app_settings_registry_rename`, `after update of key`); a truncate of `app_settings` raises `forbidden` (PT403, `{table, operation}`), as b03b's `forbid_update_delete` does for an append-only table; the check refuses any isolation but READ COMMITTED with `invalid_state` (PT409, `{isolation, allowed}`), as b03c's audit chain does.
+15. Cross-check: `rl_hit` stores the action as `<p_action>@<window seconds>` (`trim_scale`, so `search_trips@600`), so each (action, window length) has its own counter; 02 §6.13.2's columns and primary key stay (the higher source), and its `action` row, the retention (48 h after the window ends) and 08 §14.1, §20.4, §20.7 are amended with a dated note; the purge step is told on B43's card.
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -356,7 +488,7 @@ Design readings (the higher or more specific source wins):
 
 - [ ] C1 `pnpm verify` green on the verified commit (pass 3)
 - [ ] C2 Latest nightly on main green (pass 3)
-- [x] C3 No test deleted, skipped or weakened (the two corrections above are recorded)
+- [x] C3 No test deleted, skipped or weakened (the two corrections above are recorded; the cross-check points three `rate_limit_counters` lookups at the new stored key, X-3)
 
 ### D. Compatibility
 
@@ -378,7 +510,7 @@ Design readings (the higher or more specific source wins):
 
 - [x] G1 Docs per 09 §3.6 (`docs:check` green)
 - [x] G2 CHANGELOG "Unreleased", `docs/steps-status.yaml` notes, decisions log
-- [x] G3 No visible string added; the codes raised (`account_inactive`, `driver_attestation_required`, `idempotency_key_reused`, `invalid_state`, `rate_limited`, `invalid_input`) are 03 §1.3's and get their `errors.<code>` strings when a screen first uses them (the i18n check refuses unused keys, as B09)
+- [x] G3 No visible string added; the codes raised (`account_inactive`, `driver_attestation_required`, `idempotency_key_reused`, `invalid_state`, `rate_limited`, `invalid_input`, `forbidden`) are 03 §1.3's and get their `errors.<code>` strings when a screen first uses them (the i18n check refuses unused keys, as B09)
 
 ### H. Evidence
 
@@ -388,5 +520,6 @@ Design readings (the higher or more specific source wins):
 ## Notes for the reviewer
 
 - The diff is about 1,200 lines, of which 193 are generated tests (`rls:gen`) and 110 inventory rows.
-- `private.check_settings_registry` is SECURITY DEFINER (round 2): its triggers are deferred, so they fire as the role in force at commit (`authenticated` for an `admin_*` RPC called through PostgREST), and as the owner it reads the staff rows RLS would hide. It fails closed on an operand it cannot read and takes the settings advisory lock first.
+- `private.check_settings_registry` is SECURITY DEFINER (round 2): its triggers are deferred, so they fire as the role in force at commit (`authenticated` for an `admin_*` RPC called through PostgREST), and as the owner it reads the staff rows RLS would hide. It fails closed on an operand it cannot read, checks a rename like a delete, refuses a truncate and any isolation but READ COMMITTED, and takes the settings advisory lock first.
+- `rate_limit_counters.action` holds `<action>@<window seconds>` (cross-check X-3); a caller passes the bare action name to `rl_hit`.
 - The registry rule is deferred to commit: a test (or an RPC that wants the error at the statement) uses `set constraints app_settings_registry immediate`.
