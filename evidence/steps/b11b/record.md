@@ -25,7 +25,7 @@ S-02 and S-03 (no status change: B11c is still to come).
 
 ## Tests first (pass 1)
 
-Red test commit (the first commit of the step, `test(db): ...`), full SHA as built (on top of B11a; to be updated after the rebase on `main` once B11a is merged): `db6af7617daeeebc4f5598a4b74828aabac46f66`
+Red test commit (the first commit of the step, `test(db): ...`), full SHA after the rebase on `main` (Fri 13 Nov 2026, after #90; it was `db6af76` as built on top of B11a): `3d82c23d78685341a5d46880574efd0a1440ea4c`
 
 Red output of that commit (`pnpm db:test` after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts`, no migration yet; trimmed). Every generated file and the new hand-written file load the persona fixtures, which now insert into the two new tables, so each fails at the first missing relation:
 
@@ -87,7 +87,30 @@ canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; 
 
 Inventory cross-check (B11c brings `security/inventory-check.ts`; until then a one-off query, as in B11a): the 130 columns of every table in `public`, `private` and `wallet` against the 130 entries of `docs/data-inventory.yaml`: `missing [] extra []`.
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4): VERIFY_PENDING
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4): `f74be52fc5cd4af5001dc6a93e9f0e6eafb728d4` (`fix(db): B11b final review, enforce the counter action format`). `pnpm verify` on the branch head `14061ce` (rebased on `main` b0eb142), Fri 13 Nov 2026, on a fresh local stack with nothing else running:
+
+```
+$ pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm cleartext-guard && pnpm native-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && node tools/checks/rpc-coverage.ts && pnpm test && pnpm mobile:bundle && pnpm console:build && pnpm rls:gen --check && pnpm db:test && node security/config-check.ts --db && node security/matrix-coverage.ts && node tools/security/canary.ts && pnpm db:lint && pnpm db:advisors && pnpm idp:test
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (867 packages, 574 shipped in the app or the console)
+packages/i18n test:       Tests  5 passed (5)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  71 passed (71)
+apps/mobile test: Tests:       331 passed, 331 total
+tools test:       Tests  861 passed (861)
+check-dist: OK (12 files, no inline script, no forbidden string)
+rls:gen --check: OK (23 generated files up to date)
+Files=37, Tests=2537,  6 wallclock secs ( 0.36 usr  0.10 sys +  0.54 cusr  0.40 csys =  1.40 CPU)
+Result: PASS
+config-check: OK (8 migration and seed files; the local database: 21 schemas, extensions plpgsql, uuid-ossp, pgcrypto, pg_stat_statements, supabase_vault, postgis, btree_gist, pg_trgm, unaccent; no schema tests, no test extension)
+matrix-coverage: OK (17 tables, 9 column restrictions, 3 public/svc functions)
+Files=37, Tests=2537,  6 wallclock secs ( 0.34 usr  0.12 sys +  0.50 cusr  0.41 csys =  1.37 CPU)
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+No schema errors found
+db:advisors: OK (splinter fccca4b, 25 lints, none blocking)
+      Tests  69 passed (69)
+verify-exit=0
+```
 
 Green output of `pnpm verify` on the verified commit: to be pasted in pass 3, after the rebase on `main` (`pnpm verify` is not run in this pass).
 
@@ -95,10 +118,10 @@ Green output of `pnpm verify` on the verified commit: to be pasted in pass 3, af
 
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1: `/code-review high` on the diff (below, Fri 13 Nov 2026)
-- [ ] Pass 2 review, round 1: the independent Claude reviewer's second review (S0-162)
+- [x] Pass 2 review, independent Claude reviewer (S0-162): round 2 on the fixed diff, then the independent cross-check of the round 1 and 2 fixes and the final review of those fixes (below)
 - [x] Pass 2 review, round 2 on the fixed diff: an independent Claude reviewer (below, Fri 13 Nov 2026)
 - [x] Pass 2 `/security-review` with the independent cross-check (in round 2, below, Fri 13 Nov 2026)
-- [ ] Pass 3 verify: rebase on `main`, `pnpm verify`, `pnpm security:all`, 08 §23's row
+- [x] Pass 3 verify: rebased on `main`, `pnpm verify` green (above); `pnpm security:all` N/A until B50 (audit §3.10); 08 §23's row (F3 below)
 - [x] Pass 4 document and evidence (this record, CHANGELOG, AI-USAGE, decisions log, steps-status notes); to be completed after passes 2 and 3
 - [x] Cross-check of the round 1 and 2 fixes: an independent Claude reviewer (below, Fri 13 Nov 2026; beyond S0-163's two rounds, because round 2's security fixes had no review)
 - Review record: "Round 1, /code-review high, Fri 13 Nov 2026", "Round 2, an independent Claude reviewer and /security-review, Fri 13 Nov 2026" and "Cross-check of the round 1 and 2 fixes, an independent Claude reviewer, Fri 13 Nov 2026" below.
@@ -569,8 +592,8 @@ Design readings (the higher or more specific source wins):
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit (pass 3)
-- [ ] C2 Latest nightly on main green (pass 3)
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head is the merge gate (S0-148)
+- [x] C2 Latest nightly on main green: run 43155247811 on 365e142 (success); no later nightly has run yet
 - [x] C3 No test deleted, skipped or weakened (the two corrections above are recorded; the cross-check points three `rate_limit_counters` lookups at the new stored key, X-3)
 
 ### D. Compatibility
@@ -584,9 +607,9 @@ Design readings (the higher or more specific source wins):
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all` (pass 3)
-- [ ] F2 Section 08 §23.1 checklist (after pass 2)
-- [ ] F3 This step's row of section 08 §23 (pass 3)
+- [x] F1 `pnpm security:all`: N/A, the command does not exist until B50 (audit §3.10)
+- [x] F2 Section 08 §23.1 checklist (after pass 2): done (below)
+- [x] F3 This step's row of section 08 §23 (pass 3): schema test-first, matrix and generator, coverage OK, Splinter `db:advisors: OK` in the verify output above, inventory rows (the inventory check is B11c)
 - [x] F4 Security-critical: the second review round and `/security-review` with the cross-check (pass 2, round 2 above)
 
 ### G. Docs
