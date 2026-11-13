@@ -5,6 +5,13 @@
 // empty or MAX_ROUNDS is reached (the one-minute sweep wakes it again). Nothing about a message (a token, a
 // text) is logged or returned: only counts.
 //
+// Round 1, /code-review high (B13b): each row is marked on its own call, retried (a mark is safe to repeat:
+// the attempt guard), so one failed call or one refused row never leaves the rest of the claim sending for
+// the sweep to push again; its tickets keep only what outbox_mark takes (an id of its form, at most 100); the
+// dead tokens are pruned even when a mark fails; the counts are those of the marks that applied. A request
+// Expo refuses as a whole with a 4xx (not 401 or 403, which every part would get) is split in halves and
+// sent again, so only the message it refuses is dead, not the other members' sharing its request.
+//
 // A row's outcome (decisions log, B13b): sent when at least one of its tokens got an ok ticket (with those
 // tickets), so a retry never pushes twice to a device that already has it; otherwise failed with a retry
 // when any token's failure was retryable (network, 429, 5xx, MessageRateExceeded), else dead. A row whose
@@ -25,6 +32,11 @@ export const CLAIM_BATCH = 100;
 /** 01 §10.1: at most 6 parallel connections to Expo. */
 export const MAX_PARALLEL = 6;
 export const MAX_ROUNDS = 10;
+/** The waits before a mark's second and third try (ms). */
+export const MARK_RETRY_MS = [200, 800] as const;
+/** svc.outbox_mark's rules for a ticket (B13a): this id form, at most 100 a row. */
+const TICKET_ID = /^[A-Za-z0-9_-]{1,100}$/;
+const MAX_TICKETS = 100;
 
 export interface DispatchSummary {
   claimed: number;
@@ -62,44 +74,69 @@ async function inParallel(tasks: (() => Promise<void>)[], limit: number): Promis
   await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
 }
 
+/** An auth refusal is the same for every message, so splitting the request would not help. */
+const splittable = (failure: PushSendError): boolean =>
+  !failure.retryable && failure.code !== 'http_401' && failure.code !== 'http_403';
+
+async function sendChunk(
+  provider: PushProvider,
+  chunk: Outgoing[],
+  start: number,
+  outcomes: Outcome[],
+): Promise<void> {
+  try {
+    const tickets = await provider.send(chunk.map((entry) => entry.message));
+    tickets.forEach((ticket, index) => {
+      if (ticket.status === 'ok') {
+        outcomes[start + index] = { ok: true, ticket: ticket.id };
+      } else {
+        const code = errorCode(ticket);
+        outcomes[start + index] = {
+          ok: false,
+          error: `ticket:${code}`,
+          retry: RETRYABLE_TICKET_ERRORS.has(code),
+        };
+      }
+    });
+  } catch (error) {
+    const failure =
+      error instanceof PushSendError ? error : new PushSendError('provider_error', true);
+    if (chunk.length > 1 && splittable(failure)) {
+      // Expo took none of it: send each half again, until the refused message is alone.
+      const half = Math.ceil(chunk.length / 2);
+      await sendChunk(provider, chunk.slice(0, half), start, outcomes);
+      await sendChunk(provider, chunk.slice(half), start + half, outcomes);
+      return;
+    }
+    chunk.forEach((_entry, index) => {
+      outcomes[start + index] = { ok: false, error: failure.code, retry: failure.retryable };
+    });
+  }
+}
+
 async function sendAll(provider: PushProvider, outgoing: Outgoing[]): Promise<Outcome[]> {
   const outcomes: Outcome[] = new Array<Outcome>(outgoing.length);
   const tasks: (() => Promise<void>)[] = [];
   for (let start = 0; start < outgoing.length; start += MAX_SEND) {
     const chunk = outgoing.slice(start, start + MAX_SEND);
-    tasks.push(async () => {
-      try {
-        const tickets = await provider.send(chunk.map((entry) => entry.message));
-        tickets.forEach((ticket, index) => {
-          if (ticket.status === 'ok') {
-            outcomes[start + index] = { ok: true, ticket: ticket.id };
-          } else {
-            const code = errorCode(ticket);
-            outcomes[start + index] = {
-              ok: false,
-              error: `ticket:${code}`,
-              retry: RETRYABLE_TICKET_ERRORS.has(code),
-            };
-          }
-        });
-      } catch (error) {
-        const failure =
-          error instanceof PushSendError ? error : new PushSendError('provider_error', true);
-        chunk.forEach((_entry, index) => {
-          outcomes[start + index] = { ok: false, error: failure.code, retry: failure.retryable };
-        });
-      }
-    });
+    tasks.push(() => sendChunk(provider, chunk, start, outcomes));
   }
   await inParallel(tasks, MAX_PARALLEL);
   return outcomes;
 }
 
 function resultFor(row: ClaimedRow, outcomes: { tokenId: string; outcome: Outcome }[]): MarkResult {
-  const tickets = outcomes.flatMap(({ tokenId, outcome }) =>
-    outcome.ok ? [{ id: outcome.ticket, token_id: tokenId }] : [],
-  );
-  if (tickets.length > 0) return { id: row.id, attempt: row.attempt, ok: true, tickets };
+  if (outcomes.some(({ outcome }) => outcome.ok)) {
+    // Only the tickets outbox_mark takes; one it would refuse is left unread by push-receipts.
+    const tickets = outcomes
+      .flatMap(({ tokenId, outcome }) =>
+        outcome.ok && TICKET_ID.test(outcome.ticket)
+          ? [{ id: outcome.ticket, token_id: tokenId }]
+          : [],
+      )
+      .slice(0, MAX_TICKETS);
+    return { id: row.id, attempt: row.attempt, ok: true, tickets };
+  }
   const failures = outcomes.flatMap(({ outcome }) => (outcome.ok ? [] : [outcome]));
   const retryable = failures.find((failure) => failure.retry);
   const first = retryable ?? failures[0];
@@ -110,6 +147,19 @@ function resultFor(row: ClaimedRow, outcomes: { tokenId: string; outcome: Outcom
     retry: retryable !== undefined,
     error: first?.error ?? 'no_token',
   };
+}
+
+/** Marks one row, tried up to three times. */
+async function markOne(svc: Svc, mark: MarkResult): Promise<{ marked: number; skipped: number }> {
+  for (let index = 0; ; index += 1) {
+    try {
+      return await svc.mark([mark]);
+    } catch (error) {
+      const wait = MARK_RETRY_MS[index];
+      if (wait === undefined) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
 }
 
 /** One claim, its sends and its marks. */
@@ -147,18 +197,27 @@ async function round(svc: Svc, provider: PushProvider, summary: DispatchSummary)
   for (const row of rows) {
     if (!results.has(row.id)) results.set(row.id, resultFor(row, byRow.get(row.id) ?? []));
   }
-  const marks = [...results.values()];
-  const { marked, skipped } = await svc.mark(marks);
-  summary.skipped += skipped;
-  for (const mark of marks) {
-    if (mark.ok) summary.sent += 1;
-    else if (mark.retry === true) summary.failed += 1;
-    else summary.dead += 1;
+  let failure: unknown;
+  try {
+    const tasks = [...results.values()].map((mark) => async () => {
+      try {
+        const { marked } = await markOne(svc, mark);
+        if (marked === 0) summary.skipped += 1;
+        else if (mark.ok) summary.sent += 1;
+        else if (mark.retry === true) summary.failed += 1;
+        else summary.dead += 1;
+      } catch (error) {
+        failure ??= error;
+      }
+    });
+    await inParallel(tasks, MAX_PARALLEL);
+  } finally {
+    for (const token of dead) {
+      if (await svc.prune(token)) summary.pruned += 1;
+    }
   }
-  for (const token of dead) {
-    if (await svc.prune(token)) summary.pruned += 1;
-  }
-  return marked + skipped;
+  if (failure !== undefined) throw failure;
+  return rows.length;
 }
 
 export async function dispatch(

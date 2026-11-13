@@ -22,6 +22,13 @@ export interface ExpoPushOptions {
   timeoutMs?: number;
 }
 
+/**
+ * The hosts plain http may reach (B13b round 1; 01 §4 row 6 is HTTPS, 08 A04 TLS everywhere): a loopback, the
+ * local fake as the served runtime reaches it, and a reserved `.test` name (RFC 2606) of the unit tests.
+ */
+const CLEARTEXT_HOST =
+  /^(?:127\.0\.0\.1|localhost|\[::1\]|host\.docker\.internal|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.test)$/;
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -48,6 +55,9 @@ export class ExpoPushProvider implements PushProvider {
     }
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       throw new Error('ExpoPushProvider: the push URL must be http(s)');
+    }
+    if (parsed.protocol === 'http:' && !CLEARTEXT_HOST.test(parsed.hostname)) {
+      throw new Error('ExpoPushProvider: the push URL must be https outside a local host');
     }
     this.base = options.url.replace(/\/+$/, '');
     this.headers = {

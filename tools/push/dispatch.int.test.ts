@@ -4,7 +4,10 @@
 // Expo Push server on this machine, then marks. The suite starts `supabase functions serve` itself with a
 // test secret it generates (never printed, never stored outside this run), writes that secret and the
 // functions' address into the Vault for the run, and removes both, its rows and the served runtime at the
-// end. Fictitious recipients (`.test` e-mail), fictitious tokens; no real push service is ever called.
+// end. `functions serve` replaces the container of `supabase start`'s own edge runtime, so the suite stops
+// that one and renames it aside first, and renames it back and starts it again at the end (B13b round 1):
+// the stack keeps its functions, and the readiness probe's 403 can only come from the served runtime.
+// Fictitious recipients (`.test` e-mail), fictitious tokens; no real push service is ever called.
 // Needs `pnpm dev:up`.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
@@ -18,6 +21,8 @@ const API = process.env['SUPABASE_API_URL'] ?? 'http://127.0.0.1:54321';
 const FUNCTIONS = `${API}/functions/v1`;
 const DB_CONTAINER = 'supabase_db_cousj';
 const EDGE_CONTAINER = 'supabase_edge_runtime_cousj';
+/** Where the stack's own edge runtime waits while the suite serves the functions. */
+const KEPT_CONTAINER = `${EDGE_CONTAINER}_b13b_kept`;
 // pg_net in the database container reaches the functions through the stack's gateway, by its network alias
 // (private.call_function's address check takes no underscore, so not the container's name).
 const FUNCTIONS_FROM_DB = 'http://kong:8000/functions/v1';
@@ -92,6 +97,16 @@ let serve: ChildProcess | undefined;
 let vaultWritten = false;
 /** Whether `supabase start`'s own edge runtime was running before the suite (round 1: it must be again after). */
 let stackRuntime = false;
+let keptAside = false;
+
+/** Whether a container of exactly this name exists, running or not. */
+function exists(name: string): boolean {
+  return (
+    execFileSync('docker', ['ps', '-aq', '--filter', `name=^/${name}$`], {
+      encoding: 'utf8',
+    }).trim() !== ''
+  );
+}
 
 /** Whether a container of exactly this name is running. */
 function running(name: string): boolean {
@@ -116,6 +131,10 @@ const notificationIds = (prefix: string): string[] =>
     .filter((line) => line !== '');
 
 beforeAll(async () => {
+  if (exists(KEPT_CONTAINER))
+    throw new Error(
+      `${KEPT_CONTAINER} is left from an earlier run: rename it back to ${EDGE_CONTAINER} and start it`,
+    );
   stackRuntime = running(EDGE_CONTAINER);
   served = await serveFake(fake.handle, process.platform === 'linux' ? '0.0.0.0' : '127.0.0.1');
   const existing = psql(`select count(*) from vault.secrets
@@ -135,6 +154,11 @@ beforeAll(async () => {
   vaultWritten = true;
   psql(`select vault.create_secret('${SECRET}', 'internal_functions_secret');
     select vault.create_secret('${FUNCTIONS_FROM_DB}', 'internal_functions_url');`);
+  if (exists(EDGE_CONTAINER)) {
+    execFileSync('docker', ['stop', EDGE_CONTAINER], { stdio: 'ignore' });
+    execFileSync('docker', ['rename', EDGE_CONTAINER, KEPT_CONTAINER], { stdio: 'ignore' });
+    keptAside = true;
+  }
   serve = spawn(
     process.execPath,
     [joinPath(repoRoot, 'node_modules/supabase/dist/supabase.js'), 'functions', 'serve'],
@@ -163,9 +187,14 @@ beforeAll(async () => {
 afterAll(async () => {
   serve?.kill();
   try {
+    // The served runtime's container only: the stack's own waits under KEPT_CONTAINER.
     execFileSync('docker', ['rm', '-f', EDGE_CONTAINER], { stdio: 'ignore' });
   } catch {
     // already gone: the CLI removed its container on exit
+  }
+  if (keptAside) {
+    execFileSync('docker', ['rename', KEPT_CONTAINER, EDGE_CONTAINER], { stdio: 'ignore' });
+    if (stackRuntime) execFileSync('docker', ['start', EDGE_CONTAINER], { stdio: 'ignore' });
   }
   if (vaultWritten) {
     psql(`delete from vault.secrets where name in ('internal_functions_url', 'internal_functions_secret');

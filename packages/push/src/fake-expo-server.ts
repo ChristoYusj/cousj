@@ -42,7 +42,8 @@ export interface FakeExpoServer {
   readonly receiptLookups: string[];
 }
 
-const TOKEN = /^Expo(?:nent)?PushToken\[[A-Za-z0-9_-]{1,100}\]$/;
+/** register_push_token's form (B13a), so the fake takes every token the database holds (B13b round 1). */
+const TOKEN = /^Expo(?:nent)?PushToken\[[A-Za-z0-9_-]{1,200}\]$/;
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const validation = (): Response => json(400, { errors: [{ code: 'VALIDATION_ERROR' }] });
