@@ -2,10 +2,30 @@
 // (pgTAP proves those): a claim takes due rows atomically, sets them sending with one attempt more and gives
 // each its tokens; a row with no token left is cancelled; a mark moves a row only while it is still sending
 // under the result's attempt, once; a retryable failure is failed until the test lets the back-off pass
-// (passBackOff), dead at 6 attempts; prune deletes a token by its string. Fictitious data only.
+// (passBackOff), dead at 6 attempts; prune deletes a token by its string. Like the SQL, a mark whose input
+// breaks outbox_mark's rules (more than 100 results or tickets, a ticket id or token id of the wrong form, an
+// error code of the wrong form) is refused as a whole with invalid_input. Fictitious data only.
 import type { ClaimedRow, DueReceipt, MarkResult, Svc } from '../svc.ts';
 
 export const MAX_ATTEMPTS = 6;
+
+const TICKET_ID = /^[A-Za-z0-9_-]{1,100}$/;
+const TOKEN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ERROR_CODE = /^[A-Za-z0-9_.:-]{1,100}$/;
+
+/** svc.outbox_mark's input checks (B13a): true when the SQL would raise invalid_input. */
+function refusedBySql(results: MarkResult[]): boolean {
+  if (results.length > 100) return true;
+  return results.some(
+    (result) =>
+      (result.error !== undefined && !ERROR_CODE.test(result.error)) ||
+      (result.tickets !== undefined &&
+        (result.tickets.length > 100 ||
+          result.tickets.some(
+            (ticket) => !TICKET_ID.test(ticket.id) || !TOKEN_ID.test(ticket.token_id),
+          ))),
+  );
+}
 
 export interface MemoryRow {
   id: number;
@@ -111,6 +131,7 @@ export class MemorySvc implements Svc {
 
   mark(results: MarkResult[]): Promise<{ marked: number; skipped: number }> {
     this.calls.mark += 1;
+    if (refusedBySql(results)) return Promise.reject(new Error('invalid_input'));
     let marked = 0;
     let skipped = 0;
     for (const result of results) {

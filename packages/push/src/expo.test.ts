@@ -125,6 +125,29 @@ describe('ExpoPushProvider (01 §10.1)', () => {
     expect(() => new ExpoPushProvider({ url: 'not a url' })).toThrow(/not a URL/);
     expect(() => new ExpoPushProvider({ url: 'ftp://push.test' })).toThrow(/http\(s\)/);
   });
+
+  // Round 1, /code-review high (B13b): 01 §4 row 6 (HTTPS 443) and 08 A04 (TLS everywhere).
+  it('takes plain http only for a loopback, the local fake or a .test host: the token never goes in cleartext', () => {
+    for (const url of [
+      'http://exp.host/--/api/v2',
+      'http://push.example.com/--/api/v2',
+      'http://10.0.0.5/--/api/v2',
+      'http://test/--/api/v2',
+      'http://push.test.example.com/--/api/v2',
+    ]) {
+      expect(() => new ExpoPushProvider({ url }), url).toThrow(/https/);
+    }
+    for (const url of [
+      'https://exp.host/--/api/v2',
+      'http://127.0.0.1:8080/--/api/v2',
+      'http://localhost:8080/--/api/v2',
+      'http://[::1]:8080/--/api/v2',
+      'http://host.docker.internal:8080/--/api/v2',
+      'http://push.test/--/api/v2',
+    ]) {
+      expect(() => new ExpoPushProvider({ url }), url).not.toThrow();
+    }
+  });
 });
 
 describe('the fake Expo Push server (B13b)', () => {
@@ -143,6 +166,21 @@ describe('the fake Expo Push server (B13b)', () => {
     expect((await send(Array.from({ length: 101 }, () => message('a')))).status).toBe(400);
     expect((await send([message('a')])).status).toBe(200);
     expect(server.sendRequests()).toBe(1);
+  });
+
+  // Round 1, /code-review high (B13b): the same token form as register_push_token (B13a), up to 200 characters.
+  it('takes every token register_push_token accepts: up to 200 characters inside the brackets', async () => {
+    const server = createFakeExpoServer();
+    const send = (to: string) =>
+      server.handle(
+        new Request(`${BASE}/push/send`, {
+          method: 'POST',
+          body: JSON.stringify([{ ...message('a'), to }]),
+        }),
+      );
+    expect((await send(`ExponentPushToken[${'a'.repeat(200)}]`)).status).toBe(200);
+    expect((await send(`ExpoPushToken[${'b'.repeat(150)}]`)).status).toBe(200);
+    expect((await send(`ExponentPushToken[${'a'.repeat(201)}]`)).status).toBe(400);
   });
 });
 

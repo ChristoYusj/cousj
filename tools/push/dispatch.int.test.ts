@@ -90,6 +90,21 @@ const fake = createFakeExpoServer({
 let served: Served | undefined;
 let serve: ChildProcess | undefined;
 let vaultWritten = false;
+/** Whether `supabase start`'s own edge runtime was running before the suite (round 1: it must be again after). */
+let stackRuntime = false;
+
+/** Whether a container of exactly this name is running. */
+function running(name: string): boolean {
+  return (
+    execFileSync(
+      'docker',
+      ['ps', '-q', '--filter', `name=^/${name}$`, '--filter', 'status=running'],
+      {
+        encoding: 'utf8',
+      },
+    ).trim() !== ''
+  );
+}
 
 const delivered = (id: string): number =>
   fake.deliveries.filter((delivery) => delivery.message.data['id'] === id).length;
@@ -101,6 +116,7 @@ const notificationIds = (prefix: string): string[] =>
     .filter((line) => line !== '');
 
 beforeAll(async () => {
+  stackRuntime = running(EDGE_CONTAINER);
   served = await serveFake(fake.handle, process.platform === 'linux' ? '0.0.0.0' : '127.0.0.1');
   const existing = psql(`select count(*) from vault.secrets
     where name in ('internal_functions_url', 'internal_functions_secret');`);
@@ -156,6 +172,8 @@ afterAll(async () => {
       delete from auth.users where id in ('${MAYA}', '${RAMI}');`);
   }
   await served?.close();
+  if (stackRuntime && !running(EDGE_CONTAINER))
+    throw new Error("the suite left the stack without supabase start's edge runtime");
 }, 60_000);
 
 describe('the svc schema through PostgREST (02 DM-4, 08 AZ-1)', () => {

@@ -216,3 +216,118 @@ Deno.test(
     assert.deepEqual([summary.claimed, row.status, provider.sendSizes.length], [0, 'cancelled', 0]);
   },
 );
+
+// Round 1, /code-review high (B13b): the mark, the chunk-wide refusal and the counts.
+
+Deno.test(
+  'a mark that fails once is retried: no row is left sending, so none is pushed twice',
+  async () => {
+    const svc = new MemorySvc();
+    const provider = new FakePushProvider();
+    for (const name of ['maya', 'rami', 'karim']) {
+      svc.addRecipient(name, [token(name)]);
+      svc.addRow(name);
+    }
+    const mark = svc.mark.bind(svc);
+    let failures = 1;
+    svc.mark = (results) => {
+      if (failures > 0) {
+        failures -= 1;
+        return Promise.reject(new Error('svc.outbox_mark: HTTP 503'));
+      }
+      return mark(results);
+    };
+    await dispatch(svc, provider);
+    assert.deepEqual(
+      svc.rows.map((row) => row.status),
+      ['sent', 'sent', 'sent'],
+    );
+    svc.resetStuck(); // the sweep finds nothing stuck
+    await dispatch(svc, provider);
+    assert.equal(provider.accepted.length, 3);
+  },
+);
+
+Deno.test(
+  'the dead tokens of a round are pruned even when its mark keeps failing, and the round still throws',
+  async () => {
+    const svc = new MemorySvc();
+    const provider = new FakePushProvider();
+    provider.deadTokens.add(token('old-phone'));
+    svc.addRecipient('maya', [token('old-phone'), token('new-phone')]);
+    svc.addRow('maya');
+    svc.mark = () => Promise.reject(new Error('svc.outbox_mark: HTTP 503'));
+    await assert.rejects(dispatch(svc, provider));
+    assert.deepEqual(svc.pruned, [token('old-phone')]);
+  },
+);
+
+Deno.test(
+  'a ticket outbox_mark would refuse, or more than 100 tickets, never poisons the other rows of the claim',
+  async () => {
+    const svc = new MemorySvc();
+    const provider = new FakePushProvider();
+    svc.addRecipient('odd', [token('odd')]);
+    svc.addRecipient(
+      'crowd',
+      Array.from({ length: 101 }, (_, index) => token(`crowd-${String(index)}`)),
+    );
+    svc.addRecipient('maya', [token('maya')]);
+    const odd = svc.addRow('odd');
+    const crowd = svc.addRow('crowd');
+    const maya = svc.addRow('maya');
+    const send = provider.send.bind(provider);
+    provider.send = async (batch) =>
+      (await send(batch)).map((ticket, index) =>
+        ticket.status === 'ok' && batch[index]?.to === token('odd')
+          ? { status: 'ok', id: 'not a ticket id!' }
+          : ticket,
+      );
+    await dispatch(svc, provider);
+    assert.deepEqual([odd.status, crowd.status, maya.status], ['sent', 'sent', 'sent']);
+    assert.deepEqual(odd.tickets, []);
+    assert.equal(crowd.tickets.length, 100);
+    assert.equal(maya.tickets.length, 1);
+  },
+);
+
+Deno.test(
+  'a request refused as a whole with a 4xx is split, so only the message it refuses is dead',
+  async () => {
+    const svc = new MemorySvc();
+    const provider = new FakePushProvider();
+    for (const name of ['maya', 'rami', 'karim', 'lina']) svc.addRecipient(name, [token(name)]);
+    provider.refuseWith.set(token('rami'), new PushSendError('http_400', false));
+    const rows = ['maya', 'rami', 'karim', 'lina'].map((name) => svc.addRow(name));
+    const summary = await dispatch(svc, provider);
+    assert.deepEqual(
+      rows.map((row) => [row.status, row.last_error]),
+      [
+        ['sent', null],
+        ['dead', 'http_400'],
+        ['sent', null],
+        ['sent', null],
+      ],
+    );
+    assert.deepEqual([summary.sent, summary.dead], [3, 1]);
+    assert.equal(provider.accepted.length, 3);
+  },
+);
+
+Deno.test(
+  'the counts are those of the marks outbox_mark applied, not of the stale ones',
+  async () => {
+    const svc = new MemorySvc();
+    const provider = new FakePushProvider();
+    provider.delayMs = 30;
+    svc.addRecipient('nour', [token('nour')]);
+    svc.addRow('nour');
+    const slow = dispatch(svc, provider, 1);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    svc.resetStuck();
+    const second = await dispatch(svc, provider, 1);
+    const first = await slow;
+    assert.deepEqual(first, { claimed: 1, sent: 0, failed: 0, dead: 0, pruned: 0, skipped: 1 });
+    assert.deepEqual(second, { claimed: 1, sent: 1, failed: 0, dead: 0, pruned: 0, skipped: 0 });
+  },
+);

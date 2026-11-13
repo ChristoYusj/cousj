@@ -81,3 +81,28 @@ Deno.test('nothing due: no request at all', async () => {
   assert.deepEqual(await checkReceipts(svc, provider), { checked: 0, errors: 0, pruned: 0 });
   assert.equal(asked, 0);
 });
+
+// Round 1, /code-review high (B13b).
+Deno.test(
+  'the dead tokens of a receipt chunk are pruned even when a later chunk fails',
+  async () => {
+    const svc = new MemorySvc();
+    const provider = new FakePushProvider();
+    svc.addRecipient(
+      'many',
+      Array.from({ length: 11 }, (_, index) => token(`device-${String(index)}`)),
+    );
+    for (let index = 0; index < 91; index += 1) svc.addRow('many'); // 1,001 tickets
+    await dispatch(svc, provider);
+    provider.deadTokens.add(token('device-0'));
+    const receipts = provider.receipts.bind(provider);
+    let calls = 0;
+    provider.receipts = (ids) => {
+      calls += 1;
+      return calls === 2 ? Promise.reject(new PushSendError('http_503', true)) : receipts(ids);
+    };
+    await assert.rejects(checkReceipts(svc, provider), PushSendError);
+    assert.equal(calls, 2);
+    assert.deepEqual(svc.pruned, [token('device-0')]);
+  },
+);
