@@ -193,8 +193,7 @@ begin
   if p_kind is null or p_id is null then
     raise exception using
       errcode = 'XX000',
-      message = 'lock_key_null',
-      detail = json_build_object('kind', p_kind)::text;
+      message = 'lock_key_null';
   end if;
   return ('x' || left(md5(p_kind || ':' || p_id::text), 16))::bit(64)::bigint;
 end;
