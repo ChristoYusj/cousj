@@ -143,7 +143,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   three (B13b the functions and the fake Expo Push server, B13c the credentials and the phone).
 - B13b (issue #95): the push rail's Edge Functions. `notify-dispatch` claims through `svc.outbox_claim`,
   sends one generic `push.*` text per token (never a name, a place or a message text) in requests of at most
-  100 messages, 6 at once, marks each row under its claim's attempt and prunes `DeviceNotRegistered` tokens;
+  100 messages, 6 at once, marks each row under its claim's attempt and prunes `DeviceNotRegistered` tokens; a request refused
+  with a 400 or 413 is split in halves, and a token refused alone twice while Expo took another message of
+  that request is pruned too;
   `push-receipts` prunes the tokens whose receipts say so. Both accept only the signed `x-internal-auth`
   header of their own name, 60 s at most after its stamp. `packages/push`: the `PushProvider`,
   `ExpoPushProvider` (the configured `EXPO_PUSH_URL` only), `FakePushProvider` and the fake Expo Push
