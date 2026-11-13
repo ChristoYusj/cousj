@@ -167,6 +167,7 @@ outbox-sweep|succeeded|2
 - [x] Pass 2 review, round 1: Claude `/code-review high` on the diff, each candidate checked by an independent Claude verifier (S0-162): 9 confirmed entries (6 distinct findings: 1 high, 1 medium, 4 low), 5 fixed in code and 1 by a design amendment, 2 refuted (Round 1 below)
 - [x] Pass 2 review, round 2: an independent Claude reviewer on the fixed diff, each candidate checked by an independent Claude verifier: 2 confirmed (both low), 3 refuted; both fixed by documentation, no code changed (Round 2 below)
 - [x] Pass 2 `/security-review` with the independent cross-check: run in the same round, its candidates pooled with the reviewer's and each checked by the verifier (Round 2 below)
+- [x] Pass 2 cross-check of the round 2 fixes: an independent Claude reviewer on the round-2 documentation fixes, its candidate checked by an independent Claude verifier: 1 confirmed (medium), 0 refuted; fixed by documentation, no code changed (Cross-check of the round 2 fixes below)
 - [ ] Pass 3 verify: after the rebase on `main` once B12 is merged (VERIFY_PENDING)
 - [x] Pass 4 document and evidence (this record, the docs below), except what pass 3 adds
 - Review record: Round 1 and Round 2 below.
@@ -363,11 +364,78 @@ The migration cannot fix this. Run as `postgres` (not a superuser and not a memb
 - The wake's HMAC signs neither the body nor a nonce: the body is the constant `{}`, and the dispatcher reads its work from `svc.outbox_claim`, not from the request; `call_function` accepts two names only; no client can read `net` (not exposed); the replay window is B13b's open item.
 - A late Expo success after the 5-minute sweep reset is dropped and the row is sent again: this is 03 §3.20 step 5's designed at-least-once past the stuck timeout; the record's "0 duplicates" is about retried marks, and the end-to-end crash case is B13b's.
 
+## Cross-check of the round 2 fixes, Fri 13 Nov 2026
+
+An independent Claude reviewer on round 2's documentation fixes (HEAD `fc444c8`), its candidate checked by an independent Claude verifier (S0-162): 1 confirmed (medium), 0 refuted. The finding is in the B16 open item as round 2 wrote it, not in code: no migration of this step can run the revoke or the grant (both need `supabase_admin`, R2-1), so no red test commit exists; the red is the rolled-back proof run below and the verifier's committed run, the green the rolled-back run of the fixed sequence and the fixed text with `pnpm docs:check`. No code changed, so no further round is needed. The stack was reset first (`pnpm db:reset`, `node tools/keycloak/auth-gucs.ts`); every proof of this section ran inside `BEGIN … ROLLBACK` as `supabase_admin`, and afterwards both ACLs were unchanged and `net.http_request_queue` held 0 rows.
+
+### XC-1 (medium): the carried revoke on the two `net` tables stops pg_net's worker
+
+- Finding: R2-1's fix tells B16's deploy script to revoke every privilege on `net.http_request_queue` and `net._http_response` from PUBLIC (the B16 card, 08 §23 P1.7, the decisions-log row, decision 3 and "Open for B16"). pg_net's background worker connects as the `pg_net.username` role, `postgres`, which is not a superuser, not a member of `supabase_admin` and reaches both tables only through PUBLIC's `arwdDxtm`. Applied as written, the revoke takes away the worker's DELETE on the queue and its INSERT on the responses: `net.http_post` (SECURITY DEFINER, owned by `supabase_admin`) still queues, `private.call_function` still returns a request id and `job_runs` shows no error, but nothing is sent, so `notify-dispatch` and `push-receipts` are never woken. The Done-when checked only `anon` and `authenticated`, so it would pass on a dead outbox. (The schema and function revokes do not touch `postgres`: it holds its own `U` on `net` and `X` on `http_post` and `http_get`, R2-1's ACLs above.)
+- Proof and red (local stack, rolled back, as `supabase_admin`):
+
+```text
+ worker_role | postgres_super | postgres_in_supabase_admin
+-------------+----------------+----------------------------
+ postgres    | f              | f
+
+ usename  |     backend_type
+----------+----------------------
+ postgres | pg_net 0.20.4 worker
+
+      relname       |                              relacl
+--------------------+-------------------------------------------------------------------
+ _http_response     | {supabase_admin=arwdDxtm/supabase_admin,=arwdDxtm/supabase_admin}
+ http_request_queue | {supabase_admin=arwdDxtm/supabase_admin,=arwdDxtm/supabase_admin}
+
+BEGIN
+REVOKE
+ red_queue_delete | red_response_insert
+------------------+---------------------
+ f                | f
+
+ROLLBACK
+```
+
+The verifier also committed the revoke on the local stack and queued `net.http_get('http://127.0.0.1:9/x')`: after 4 seconds the queue still held 1 row and `net._http_response` 0, and the database log repeated `ERROR: permission denied for table _http_response` and `background worker "pg_net 0.20.4 worker" exited with exit code 1` about once a second; `grant all ... to public` drained the queue within 4 seconds, and `pnpm db:reset` with `auth-gucs` restored the stack (ACLs as above, 0 rows in both tables).
+
+- Fix (documentation, carried to the step that runs as `supabase_admin`): the B16 card and 08 §23 P1.7 now grant, in the same `supabase_admin` block and before the revoke, SELECT, INSERT, UPDATE and DELETE on both tables to the `pg_net.username` role (`postgres`), and add to the Done-when: `has_table_privilege` true for that role and false for `anon` and `authenticated` on both tables, and a wake from `private.call_function` leaving the queue and reaching its endpoint on staging after the revoke. Decision 3 and "Open for B16" name the grant; the decisions log has an XC-1 row.
+- Green (the fixed sequence, rolled back, as `supabase_admin`: `grant select, insert, update, delete on net.http_request_queue, net._http_response to postgres; revoke all on net.http_request_queue, net._http_response from public;`, then the privilege table, `rollback`, the ACLs and the queue count):
+
+```text
+BEGIN
+GRANT
+REVOKE
+     role      |          tbl           | s | i | u | d
+---------------+------------------------+---+---+---+---
+ anon          | net._http_response     | f | f | f | f
+ anon          | net.http_request_queue | f | f | f | f
+ authenticated | net._http_response     | f | f | f | f
+ authenticated | net.http_request_queue | f | f | f | f
+ postgres      | net._http_response     | t | t | t | t
+ postgres      | net.http_request_queue | t | t | t | t
+
+ROLLBACK
+      relname       |                              relacl
+--------------------+-------------------------------------------------------------------
+ _http_response     | {supabase_admin=arwdDxtm/supabase_admin,=arwdDxtm/supabase_admin}
+ http_request_queue | {supabase_admin=arwdDxtm/supabase_admin,=arwdDxtm/supabase_admin}
+
+ queue_rows
+------------
+          0
+```
+
+- Green, the text: `pnpm docs:check` → `docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)`; `npx prettier --check` on the four changed files is clean (1 line added to `docs/decisions-log.md`).
+
+### Refuted (one line each)
+
+- None: the cross-check's one candidate was confirmed.
+
 ## Decisions (decided by Claude, delegated; in `docs/decisions-log.md`, the B13a rows)
 
 1. B13 is split in three at this seam: B13a (this step, about 1,700 changed lines without the generated files), B13b (the Edge Functions, the provider, the fake Expo Push server, `functions:test`, Done-when (1), (2) end to end, (4) on the fake server, and the card's two carried items), B13c (the student's Firebase and EAS credentials, (3), (4) on the phone). `BUILD-STEPS.md` B13, `docs/steps-status.yaml`, `docs/steps.md`.
 2. `notifications.id` is a uuid (02 §6.6.1 said bigint identity), so B12's `notification.created {notification_id: uuid}`, its tests and `private.broadcast` stand unchanged; `notification_outbox.notification_id` follows. 02 §6.6.1 and §6.6.2 amended. For the student to confirm.
-3. The wake sends `x-internal-auth: v1:<unix seconds>:<hex HMAC-SHA256(secret, name ':' seconds)>`, not the secret (01 §4 row 16 amended), because PUBLIC can read `net.http_request_queue` (proof above); the address is the Vault entry `internal_functions_url` (01 §21 amended), so no admin setting and no session can point the signed wake elsewhere; with either entry missing, an address that is not http(s) or a secret under 32 characters, nothing is queued. B13b verifies the header within a short window; B16's deploy script should revoke, as `supabase_admin`, USAGE on schema `net` and EXECUTE on `net.*` from PUBLIC, `anon` and `authenticated`, and PUBLIC's privileges on its two tables (open item; `anon` and `authenticated` added by round 2, R2-1). For the student to confirm.
+3. The wake sends `x-internal-auth: v1:<unix seconds>:<hex HMAC-SHA256(secret, name ':' seconds)>`, not the secret (01 §4 row 16 amended), because PUBLIC can read `net.http_request_queue` (proof above); the address is the Vault entry `internal_functions_url` (01 §21 amended), so no admin setting and no session can point the signed wake elsewhere; with either entry missing, an address that is not http(s) or a secret under 32 characters, nothing is queued. B13b verifies the header within a short window; B16's deploy script should revoke, as `supabase_admin`, USAGE on schema `net` and EXECUTE on `net.*` from PUBLIC, `anon` and `authenticated`, and PUBLIC's privileges on its two tables once the `pg_net.username` role (`postgres`) has its own SELECT, INSERT, UPDATE and DELETE on them (open item; `anon` and `authenticated` added by round 2, R2-1; the worker's grant by the round-2 cross-check, XC-1). For the student to confirm.
 4. `register_push_token` takes `p_app_version` (02 §6.6.3's column is not null; 03 §4.1 amended) and counts 10 a Beirut day (`limits.push_tokens_per_day`, the "new" setting of 08 §14). `svc.push_receipts_due()` reads rows sent 15 to 35 minutes ago with no stored mark, so two runs in a row overlap by 5 minutes (03 §3.20 step 5 amended; 30 minutes before round 1 R1-3). After round 1, a refresh of the caller's own token is not counted (R1-2). A due row whose recipient has no token left is `cancelled` with `no_token` at claim time.
 5. The catalogue is `private.push_catalogue`; an event outside it is `invalid_input`. Where 03 gives a role its own push column, the row is the push case and the emitting step refines it. The three B11b assertions changed with the stub (above).
 6. The matrix cells of the three tables, the two token RPCs and the four `svc` functions are drafted by Claude from 02 §6.6, §12.2 and 03 §1.1, §4.1, §4.13.
@@ -439,5 +507,5 @@ The migration cannot fix this. Run as `postgres` (not a superuser and not a memb
 
 - The pg_cron jobs run in every local and CI database from this migration on: `outbox-sweep` every minute (a `job_runs` row each time, wakes nothing without Vault entries) and `push-receipts` every 15 minutes. pgTAP runs are unaffected (they see only committed rows); the `job_runs` checks of `13-push-outbox.test.sql` are written for it.
 - `svc` is not yet in PostgREST's `api.schemas` (`supabase/config.toml`): B13b adds it with the functions that call it.
-- Open for B16: revoke, as `supabase_admin` in the deploy script, USAGE on schema `net` and EXECUTE on `net.*` from PUBLIC, `anon` and `authenticated`, and PUBLIC's privileges on `net.http_request_queue` and `net._http_response` (a migration runs as `postgres` and cannot; `anon` and `authenticated` added by round 2, R2-1; the B16 card and 08 §23 P1.7 carry it).
+- Open for B16: revoke, as `supabase_admin` in the deploy script, USAGE on schema `net` and EXECUTE on `net.*` from PUBLIC, `anon` and `authenticated`, and PUBLIC's privileges on `net.http_request_queue` and `net._http_response`, after granting the `pg_net.username` role (`postgres`) SELECT, INSERT, UPDATE and DELETE on both, or pg_net's worker stops (a migration runs as `postgres` and cannot; `anon` and `authenticated` added by round 2, R2-1; the worker's grant and a Done-when line that a wake still goes out by the round-2 cross-check, XC-1; the B16 card and 08 §23 P1.7 carry it).
 - Size: about 1,715 changed lines without the generated files (2,299 with them), of which 363 are the 33 inventory rows.
