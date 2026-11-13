@@ -182,6 +182,7 @@ No cost ($0, open source). No jsr or npm package is imported by the functions (n
 - [x] Pass 2 review, round 1: Claude `/code-review high` on the diff, each candidate checked by a verifier: 9 confirmed, proven, fixed (`195a188` red, `01aac2d` fix), 1 refuted (below)
 - [x] Pass 2 review, round 2 on the fixed diff (security-critical): an independent Claude reviewer, each candidate checked by a verifier: 6 confirmed, proven, fixed (`fb246a6` red, `93a88f4` fix), 0 refuted (below)
 - [x] Pass 2 `/security-review` with the independent cross-check: run with round 2; its candidates are among the 6 above, each cross-checked by the verifier (below)
+- [x] Pass 2 cross-check of the round 2 fixes: 1 confirmed, proven, fixed (`3d65f95` red, `8d0878c` fix), 1 refuted (below)
 - [ ] Pass 3 verify: after the rebase on `main` once B13a (PR #96) is merged; `pnpm verify` not run yet
 - [x] Pass 4 document and evidence: this record, the design amendments, `CHANGELOG.md`, `docs/AI-USAGE.md`, the decisions log, `docs/steps-status.yaml` and `docs/steps.md`, `docs/rcm.yaml`
 - Review record: rounds 1 and 2 below.
@@ -326,6 +327,49 @@ no-skipped-tests: OK (156 test files)
 ```
 
 `dup-run`'s `refused_requests` and `send_requests` were 5 and 10 here, against 4 and 6 in round 1. They depend on how the six parallel wakes share the 50 rows between claims. The refusals are 500, 503, 429 and an error ticket, and none of them is split. Its assertions (50 delivered, 0 duplicates, attempt 2) hold. No third round is run: S0-163 allows at most two.
+
+## Cross-check of the round 2 fixes, Fri 13 Nov 2026
+
+An independent verifier checked the round 2 fixes; each candidate was proven or refuted. This is not a third review round.
+
+### Confirmed (1)
+
+1. **Low-medium, `supabase/functions/notify-dispatch/dispatch.ts:146`: round 2's prune of a lone refused token pruned valid tokens when a request-level 400 cleared partway through the split.** `sendAll` cleared `refusedAlone` only when nothing in the 100-message chunk was taken, checked once after the sequential split, so a taken request-mate later in the split was taken as proof, with no regard to time or cause. Round 2's item 2 above says a taken request-mate "proves the refusal is that token's own": it does not. Proof: the verifier's throwaway Deno test (deleted after the run, `git status` clean), 4 members with one valid token each and `FakePushProvider.failNext` = 4 × `http_400`: summary `{"claimed":4,"sent":2,"failed":0,"dead":2,"pruned":2,"skipped":0}`, `sendSizes` `[4,2,1,1,2]`, `svc.pruned` `["ExponentPushToken[b13b-maya]","ExponentPushToken[b13b-rami]"]`. Red (`3d65f95`): `a request-level 400 that clears partway through the split prunes no valid token: each lone refusal is sent once more`, with 3 and 4 refusals:
+
+   ```text
+   a request-level 400 that clears partway through the split prunes no valid token: each lone refusal is sent once more ... FAILED (8ms)
+   error: AssertionError: 3 refusals: pruned ["ExponentPushToken[b13b-maya]"]
+   FAILED | 0 passed | 1 failed | 21 filtered out (11ms)
+   ```
+
+   Fix (`8d0878c`): when Expo took another message of the chunk, each message refused alone is sent alone once more, after the split; its token is pruned only if that resend is refused again with a 400 or a 413. A resend Expo takes gives the row its ticket; a resend refused otherwise is an ordinary failure (retryable or not by its code), with no prune. A refusal of every part still sends nothing more and prunes nothing. The cost is one extra request per token Expo really refuses. 03 §3.20 step 4 is amended and the decisions log has the row. Green:
+
+   ```text
+   $ pnpm functions:test
+   Checked 14 files
+   a token whose message is refused alone while its request-mates were taken is pruned, so the split is paid once ... ok (0ms)
+   a request-level 400 that clears partway through the split prunes no valid token: each lone refusal is sent once more ... ok (0ms)
+   ok | 38 passed | 0 failed (2s)
+   $ pnpm --filter @cousj/tools exec vitest run --config vitest.int.config.ts push/dispatch.int.test.ts
+    Test Files  1 passed (1)
+         Tests  6 passed (6)
+   $ psql: Vault internal_functions_* | outbox rows | push tokens | b13b- accounts
+   0|0|0|0
+   $ pnpm lint            (exit 0)
+   $ pnpm typecheck       (exit 0)
+   $ pnpm format:check
+   All matched files use Prettier code style!
+   $ node tools/checks/no-skipped-tests.ts
+   no-skipped-tests: OK (156 test files)
+   $ pnpm docs:check
+   docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+   ```
+
+   Round 2's prune test still passes unchanged (Mallory's three tokens are pruned, the next wake sends one request of 5), as does its guard (a 400 refusing every request prunes nothing). Still not proven, as round 2 says: how real Expo answers a lone token of another project. A 400 that turns off, on and off again across the split and the resend could still prune; that needs two separate glitches on one wake. Correction to round 2's item 2, dated Fri 13 Nov 2026: a taken request-mate is necessary, not sufficient; the resend is the proof.
+
+### Refuted (1)
+
+- A lone message refused with `http_413` prunes its token: the documented round 2 design (03 §3.20, round 2 amendment; decisions log), and not reachable, since every message is under about 1 KB and differs from its request-mates by a few hundred bytes, Expo reports an oversized notification as a `MessageTooBig` ticket, and the app registers its token again at each boot (05 §10.2; 03 §4.1 does not count it against the daily limit). Test-coverage nit kept as is: the 413 guard test does not assert `svc.pruned`.
 
 ## Decisions (decided by Claude, delegated; in `docs/decisions-log.md`, the B13b rows)
 
