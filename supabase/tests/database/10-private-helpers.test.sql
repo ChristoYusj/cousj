@@ -377,7 +377,8 @@ select is(
     'limits.exports_per_day', 'limits.reports_per_day', 'limits.trips_per_day', 'match.corridor_radius_m',
     'match.max_detour_s', 'match.refine_top_n', 'match.time_window_min', 'moderation.ban_requires_admin',
     'moderation.suspend_days', 'notify.max_attempts', 'notify.quiet_hours', 'pin.max_open_per_passenger',
-    'release.t1_window', 'release.t2_window', 'reliability.window', 'request.max_created_per_day',
+    'release.t1_window', 'release.t2_window', 'reliability.window', 'request.expiry_before_departure',
+    'request.max_created_per_day',
     'request.max_pending_per_passenger', 'request.ttl', 'route.quote_ttl', 'route.shift_notify_threshold_s',
     'series.max_unfunded_renewals', 'series.renewal_funds_deadline', 'trip.arrival_reminder_after',
     'trip.auto_close_after', 'trip.boarding_lead', 'trip.local_time_window', 'trip.max_promise_span', 'trip.min_lead',
@@ -451,8 +452,10 @@ select is(pg_temp.error_of('update public.app_settings set value = ''10'' where 
 select is(pg_temp.error_of('update public.app_settings set value = ''30'' where key = ''request.expiry_before_departure''') -> 'detail',
   '{"field": "trip.publish_min_lead", "rule": "greater_than", "than": "request.expiry_before_departure"}'::jsonb,
   'registry: raising the request cut-off to the publish lead runs the same pair check (06 §9.9)');
+savepoint lead_16;
 select is(pg_temp.error_of('update public.app_settings set value = ''16'' where key = ''trip.publish_min_lead''') ->> 'state',
   'none', 'registry: a publish lead one minute above the cut-off is accepted');
+rollback to savepoint lead_16;
 select is(pg_temp.error_of('update public.app_settings set value = ''29'' where key = ''request.expiry_before_departure''') ->> 'state',
   'none', 'registry: a cut-off one minute below the publish lead is accepted');
 savepoint demo_profile;
