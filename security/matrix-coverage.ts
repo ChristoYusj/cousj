@@ -1,5 +1,6 @@
 // node security/matrix-coverage.ts (design 08 §7.5, 09 §4.3; B10): reads the local database's catalog and fails
-// when a table, a column restriction or a public/svc function is missing from the matrices, or the reverse.
+// when a table, a column restriction, a public/svc function or a Realtime topic prefix (B12) is missing from
+// the matrices, or the reverse.
 // Local stack only. The check and its tests are tools/security/matrix-coverage.ts and its test file.
 import { psqlJson } from '../tools/security/db.ts';
 import { loadRls, loadRpc } from '../tools/security/matrix.ts';
@@ -16,7 +17,7 @@ function main(): number {
     return 1;
   }
   console.log(
-    `matrix-coverage: OK (${String(catalog.tables.length)} tables, ${String(catalog.restrictedColumns.length)} column restrictions, ${String(catalog.functions.length)} public/svc functions)`,
+    `matrix-coverage: OK (${String(catalog.tables.length)} tables, ${String(catalog.restrictedColumns.length)} column restrictions, ${String(catalog.functions.length)} public/svc functions, ${String(catalog.topics?.select.length ?? 0)} topic prefixes)`,
   );
   return 0;
 }

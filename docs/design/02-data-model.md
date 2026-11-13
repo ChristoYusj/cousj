@@ -1924,7 +1924,8 @@ Realtime runs **private channels only** (section 01 §12). Topics, with the payl
 -- one permissive policy per command (advisor 0006); every branch checks its own prefix,
 -- because policies are OR-combined (research 09 §3.2)
 create policy realtime_select on realtime.messages for select to authenticated using (
-  realtime.messages.extension = 'broadcast' and (
+  realtime.messages.extension = 'broadcast'
+  and realtime.messages.topic = (select realtime.topic()) and (
        (select realtime.topic()) = 'user:' || (select auth.uid())::text
     or ((select realtime.topic()) like 'trip:%'
         and private.rls_trip_participant(private.topic_uuid((select realtime.topic()))))
@@ -1939,6 +1940,8 @@ create policy realtime_insert on realtime.messages for insert to authenticated w
   and private.rls_can_send_live(private.topic_uuid((select realtime.topic()))));
 -- no presence policy (presence denied); no staff branch: admins and moderators never see a position (section 04 PV-5)
 ```
+- *(Amended Fri 13 Nov 2026, B12 review round 1.)* `realtime.messages.topic = (select realtime.topic())`: each branch checks the topic in the setting, so without this line a session whose `realtime.topic` is its own topic could read every stored row of every topic with no topic filter of its own. Realtime's own join and replay reads filter by topic, so this is defence in depth (pgTAP `12-realtime.test.sql`).
+- *(Amended Fri 13 Nov 2026, B12 review round 1.)* "Ids and states" is a list of keys per event, each with its kind of value, enforced by `private.broadcast`: `notification.created` `{notification_id: uuid}`; `account.changed` `{status: account_status}`, with `seq` (a whole number ≥ 0) and `final` (a boolean) optional. A free state word or whole number would let a name or a fixed-point coordinate through. *(Amended the same day, round 2.)* `seq` is a small counter: digits only (no `2.0`), at most 2^31 − 1, so one large number cannot carry a packed lat and lng or a name. *(Amended the same day, B12 pass 3.)* `account.changed` is `{status}` only, as 05 §8 and the table above say: `seq` and `final` are gone, so no number at all rides on it. B28 and B35 add their events' lists.
 - Authorisation is cached per connection until the JWT is refreshed [V, research 05 verification #39]. Instant revocation of a live share is a **new topic**: a roster change ends the session and the driver's app starts a new uuid (research 09 §3.2). For `trip:` and `conversation:` topics the residual window after a cancellation carries ids and states only, never content [I].
 - Database-originated broadcasts are stored in `realtime.messages` for up to 4 days [V, research 09 §3.1]; that is why they carry ids and states only. Positions never use them.
 

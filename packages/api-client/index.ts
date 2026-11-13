@@ -1,7 +1,64 @@
 // @cousj/api-client (design 09 §2.6, rule 3): only this package imports @supabase/supabase-js, so the app and
 // the console reach Supabase through it. B08a starts it with the client factory and the auth types the app's
-// sign-in needs; B11c adds the generated database types (pnpm db:types); the typed RPC wrappers come with their
-// steps.
-export { createClient } from '@supabase/supabase-js';
-export type { Session, SupabaseClient, SupportedStorage } from '@supabase/supabase-js';
+// sign-in needs; B11c adds the generated database types (pnpm db:types); B12 makes every client speak the
+// pinned Realtime protocol version and hand each refreshed token to the socket (01 §12, §7.4; 05 §8; PLAN
+// trap F14; tested in src/realtime.test.ts); the typed RPC wrappers come with their steps.
+import { createClient as createSupabaseClient } from '@supabase/supabase-js';
+
+export type {
+  RealtimeChannel,
+  Session,
+  SupabaseClient,
+  SupportedStorage,
+} from '@supabase/supabase-js';
 export type { Database, Json } from './src/database.types.ts';
+
+/** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
+export interface RealtimeAuthTarget {
+  auth: {
+    onAuthStateChange(
+      callback: (event: string, session: { access_token: string } | null) => void,
+    ): {
+      data: { subscription: { unsubscribe(): void } };
+    };
+  };
+  realtime: { setAuth(token?: string | null): Promise<void> };
+}
+
+/**
+ * The Realtime protocol version every client speaks (01 §12). 1.0.0 sends text frames with JSON only; 2.0.0,
+ * realtime-js's default, adds binary frames for broadcast. The WAF integration sheet (01 §7.4) names the
+ * frame types from this pin, so a change here changes the sheet (src/realtime.test.ts turns red).
+ */
+export const REALTIME_VSN = '1.0.0';
+
+/** The WebSocket frame types that REALTIME_VSN uses, for the WAF integration sheet (01 §7.4). */
+export const REALTIME_FRAMES: readonly ['text'] = ['text'];
+
+/**
+ * Hands every new access token to the Realtime socket (PLAN F14): Realtime keeps a channel's authorisation
+ * until the token expires, then drops it, so a long session needs each refreshed token. supabase-js does the
+ * same internally today; this keeps it true if that changes (05 §8 left it to verify, which B12 did).
+ */
+export function bindRealtimeAuth(client: RealtimeAuthTarget): { unsubscribe(): void } {
+  const { data } = client.auth.onAuthStateChange((event, session) => {
+    if ((event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && session !== null) {
+      void client.realtime.setAuth(session.access_token);
+    }
+  });
+  return data.subscription;
+}
+
+/** supabase-js's createClient, with the pinned protocol version and the token hand-over on every client. */
+export const createClient = ((
+  url: string,
+  key: string,
+  options?: Parameters<typeof createSupabaseClient>[2],
+) => {
+  const client = createSupabaseClient(url, key, {
+    ...options,
+    realtime: { ...options?.realtime, vsn: REALTIME_VSN },
+  });
+  bindRealtimeAuth(client);
+  return client;
+}) as typeof createSupabaseClient;

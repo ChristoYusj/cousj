@@ -109,6 +109,9 @@ private:
     - private.lock_key(text, uuid)
     - private.rl_hit(text, text, integer, interval)
     - private.check_settings_registry()
+    # B12, 03 §1.7, 02 §7.2, 08 §6.8 (drafted by Claude from 03 §1.7 and 02 §5.1's internal-helper family): the
+    # status-only Realtime send; SECURITY DEFINER RPCs call it, never a client.
+    - private.broadcast(text, text, jsonb)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)

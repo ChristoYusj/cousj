@@ -180,3 +180,44 @@ describe('pass 2: public and svc functions by argument list, so an overload is c
     expect(CATALOG_SQL).not.toContain('json_agg(distinct');
   });
 });
+
+// B12: the Realtime topic prefixes (02 §7.2, 08 §6.8, 09 §4.3 "or a Realtime topic prefix").
+describe('B12: Realtime topic prefixes both ways', () => {
+  const topics: RlsMatrix = { ...rls, topics: { 'user:': { select: ['self'], insert: [] } } };
+  const withTopics = { ...catalog, topics: { select: ['user:'], insert: [] } };
+
+  it('passes when the policies and the matrix name the same prefixes', () => {
+    expect(coverageFindings(withTopics, topics, rpc)).toEqual([]);
+  });
+
+  it('fails on a prefix of the SELECT policy the matrix does not list, and the reverse', () => {
+    const more = { ...catalog, topics: { select: ['trip:', 'user:'], insert: [] } };
+    expect(coverageFindings(more, topics, rpc)).toEqual([
+      'topic prefix trip: is read through realtime.messages in the database but not in security/rls-matrix.yaml',
+    ]);
+    const none = { ...catalog, topics: { select: [], insert: [] } };
+    expect(coverageFindings(none, topics, rpc)).toEqual([
+      'topic prefix user: is read in security/rls-matrix.yaml but not through realtime.messages in the database',
+    ]);
+  });
+
+  it('fails on a client-send prefix the matrix does not allow, and the reverse', () => {
+    const sends = { ...catalog, topics: { select: ['user:'], insert: ['user:'] } };
+    expect(coverageFindings(sends, topics, rpc)).toEqual([
+      'topic prefix user: is sent to through realtime.messages in the database but not in security/rls-matrix.yaml',
+    ]);
+    const allowed: RlsMatrix = {
+      ...rls,
+      topics: { 'user:': { select: ['self'], insert: ['self'] } },
+    };
+    expect(coverageFindings(withTopics, allowed, rpc)).toEqual([
+      'topic prefix user: is sent to in security/rls-matrix.yaml but not through realtime.messages in the database',
+    ]);
+  });
+
+  it('reads the prefixes from the policies on realtime.messages, by command', () => {
+    expect(CATALOG_SQL).toContain("p.schemaname = 'realtime' and p.tablename = 'messages'");
+    expect(CATALOG_SQL).toContain("p.cmd in ('SELECT', 'ALL')");
+    expect(CATALOG_SQL).toContain("p.cmd in ('INSERT', 'ALL')");
+  });
+});

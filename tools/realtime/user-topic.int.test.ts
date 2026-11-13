@@ -1,0 +1,493 @@
+// B12, the topic harness (design 09 §4.4 "Realtime"; 02 §7.2; 08 §6.8, PT-RT-01 user part; 01 §12, §7.4;
+// PLAN F14), live against the local stack: two personas sign in through Keycloak and GoTrue as the app does
+// (PKCE), and join Realtime with the app's own client (@cousj/api-client). The database sends through
+// private.broadcast. Proven here: a member receives their own user: topic and nobody else does; a public
+// join and an anonymous join are refused; the channel survives a token refresh; the frames are text, as the
+// pinned protocol version says; the latency p50/p95. Needs `pnpm dev:up`. Usage: pnpm int:test
+// Every message this file sends is deleted from realtime.messages at the end; fictitious personas only.
+import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { join as joinPath } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { REALTIME_VSN, createClient, type RealtimeChannel } from '@cousj/api-client';
+import { repoRoot } from '../checks/lib/repo.ts';
+import { PERSONA_PASSWORD } from '../keycloak/realm.ts';
+
+const API = process.env['SUPABASE_API_URL'] ?? 'http://127.0.0.1:54321';
+const AUTH = `${API}/auth/v1`;
+const REDIRECT = 'cousj-dev://auth/callback';
+const DB_CONTAINER = 'supabase_db_cousj';
+
+/** The local stack's publishable key, from the CLI (a local default, never printed). */
+function publishableKey(): string {
+  const fromEnv = process.env['SUPABASE_PUBLISHABLE_KEY'];
+  if (fromEnv !== undefined && fromEnv !== '') return fromEnv;
+  const out = execFileSync(
+    process.execPath,
+    [joinPath(repoRoot, 'node_modules/supabase/dist/supabase.js'), 'status', '-o', 'json'],
+    { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  const key = (JSON.parse(out) as { PUBLISHABLE_KEY?: string }).PUBLISHABLE_KEY;
+  if (key === undefined) throw new Error('supabase status: no publishable key (is the stack up?)');
+  return key;
+}
+const KEY = publishableKey();
+
+/** A session for a persona: Keycloak's login page, GoTrue's callback, then the PKCE code exchange. */
+async function signIn(username: string): Promise<{ access_token: string; refresh_token: string }> {
+  const verifier = randomBytes(56).toString('hex');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  const query = new URLSearchParams({
+    provider: 'keycloak',
+    redirect_to: REDIRECT,
+    scopes: 'openid profile email',
+    code_challenge: challenge,
+    code_challenge_method: 's256',
+  });
+  const start = await fetch(`${AUTH}/authorize?${query}`, { redirect: 'manual' });
+  const page = await fetch(start.headers.get('location') ?? '', { redirect: 'manual' });
+  const jar = page.headers
+    .getSetCookie()
+    .map((line) => line.split(';')[0])
+    .join('; ');
+  const action = /<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"/.exec(await page.text())?.[1];
+  if (action === undefined) throw new Error(`${username}: no login form`);
+  const login = await fetch(action.replaceAll('&amp;', '&'), {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: jar },
+    body: new URLSearchParams({ username, password: PERSONA_PASSWORD, credentialId: '' }),
+  });
+  const back = await fetch(login.headers.get('location') ?? '', { redirect: 'manual' });
+  const code = new URL(back.headers.get('location') ?? '').searchParams.get('code');
+  if (code === null) throw new Error(`${username}: no code in the redirect`);
+  const token = await fetch(`${AUTH}/token?grant_type=pkce`, {
+    method: 'POST',
+    headers: { apikey: KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
+  });
+  if (!token.ok) throw new Error(`${username}: the code exchange failed (${String(token.status)})`);
+  return (await token.json()) as { access_token: string; refresh_token: string };
+}
+
+/**
+ * Each WebSocket frame a client sends or receives: its kind (text or binary) and its size; and, for a text
+ * frame, which client's socket, the frame's topic and event, and its text (kept in memory only, never printed:
+ * the join and access_token frames carry a token).
+ */
+interface Frame {
+  direction: 'in' | 'out';
+  kind: 'text' | 'binary';
+  bytes: number;
+  client?: string;
+  topic?: string;
+  event?: string;
+  text?: string;
+}
+const frames: Frame[] = [];
+const kindOf = (data: unknown): 'text' | 'binary' => (typeof data === 'string' ? 'text' : 'binary');
+const sizeOf = (data: unknown): number =>
+  typeof data === 'string'
+    ? Buffer.byteLength(data)
+    : data instanceof ArrayBuffer
+      ? data.byteLength
+      : ArrayBuffer.isView(data)
+        ? data.byteLength
+        : data instanceof Blob
+          ? data.size
+          : 0;
+
+/** One frame, with its client's name and, for a vsn 1.0.0 text frame (one JSON object), its topic and event. */
+function frameOf(client: string, direction: Frame['direction'], data: unknown): Frame {
+  const frame: Frame = { direction, kind: kindOf(data), bytes: sizeOf(data), client };
+  if (typeof data === 'string') {
+    frame.text = data;
+    try {
+      const message = JSON.parse(data) as { topic?: unknown; event?: unknown };
+      if (typeof message.topic === 'string') frame.topic = message.topic;
+      if (typeof message.event === 'string') frame.event = message.event;
+    } catch {
+      // Not JSON: kept as text, with no topic or event.
+    }
+  }
+  return frame;
+}
+
+/** Node's own WebSocket, recording every frame of one client's sockets (realtime-js takes a transport class). */
+function recordingSocket(name: string): typeof WebSocket {
+  return class RecordingSocket extends WebSocket {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(url, protocols);
+      this.addEventListener('message', (event: MessageEvent) => {
+        frames.push(frameOf(name, 'in', event.data));
+      });
+    }
+    override send(data: Parameters<WebSocket['send']>[0]): void {
+      frames.push(frameOf(name, 'out', data));
+      super.send(data);
+    }
+  };
+}
+
+type Client = ReturnType<typeof client>;
+
+/** The app's own client, without storage or its own refresh timer: the tests refresh by hand. */
+function client(name: string) {
+  return createClient(API, KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    realtime: { transport: recordingSocket(name) },
+  });
+}
+
+interface Joined {
+  channel: RealtimeChannel;
+  received: { event: string; payload: Record<string, unknown>; at: number }[];
+}
+
+/** Joins a topic; resolves once subscribed, rejects with the server's reason when refused. */
+function join(
+  supabase: Client,
+  topic: string,
+  options: { private: boolean } = { private: true },
+): Promise<Joined> {
+  const received: Joined['received'] = [];
+  const channel = supabase.channel(topic, { config: { private: options.private } });
+  channel.on('broadcast', { event: '*' }, (message: { event: string; payload: unknown }) => {
+    received.push({
+      event: message.event,
+      payload: message.payload as Record<string, unknown>,
+      at: performance.now(),
+    });
+  });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${topic}: no answer to the join within 10 s`));
+    }, 10_000);
+    channel.subscribe((state, error) => {
+      const status: string = state;
+      if (status === 'SUBSCRIBED') {
+        clearTimeout(timer);
+        resolve({ channel, received });
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        clearTimeout(timer);
+        void supabase.removeChannel(channel);
+        reject(new Error(`${status}: ${error?.message ?? ''}`));
+      }
+    });
+  });
+}
+
+/** The senders whose psql session is open: `until` fails at once, with psql's error, when one has failed. */
+const senders = new Set<Sender>();
+
+/** psql in the database container, as the owner, stopping on the first error. */
+const PSQL = [
+  'exec',
+  '-i',
+  DB_CONTAINER,
+  'psql',
+  '-U',
+  'postgres',
+  '-d',
+  'postgres',
+  '-X',
+  '-q',
+  '-At',
+];
+
+/**
+ * One psql session in the database container, as the owner: private.broadcast is owner-only (02 §5.1). psql
+ * stops on the first error (ON_ERROR_STOP), so its stderr and its exit are kept and reported by `until`,
+ * `send` and `close`, never left for a timeout.
+ */
+class Sender {
+  private readonly psql: ChildProcessWithoutNullStreams;
+  private readonly closed: Promise<void>;
+  private errors = '';
+  private exit: number | null | undefined;
+  readonly topics = new Set<string>();
+
+  constructor() {
+    this.psql = spawn('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1']);
+    this.psql.stderr.on('data', (chunk: Buffer) => (this.errors += chunk.toString()));
+    this.psql.stdin.on('error', (error) => (this.errors += `stdin: ${error.message}\n`));
+    this.psql.stdout.resume();
+    this.closed = new Promise((resolve) => {
+      this.psql.on('close', (code) => {
+        this.exit = code;
+        resolve();
+      });
+    });
+    senders.add(this);
+  }
+
+  /** psql's error, or its exit, once either has happened. */
+  failure(): string | undefined {
+    if (this.errors !== '') return `psql: ${this.errors}`;
+    if (this.exit !== undefined) return `psql: the session ended (exit ${String(this.exit)})`;
+    return undefined;
+  }
+
+  /** Sends notification.created with a new id on a user: topic; returns the id and when it was sent. */
+  send(uid: string): { id: string; at: number } {
+    const failure = this.failure();
+    if (failure !== undefined) throw new Error(failure);
+    const id = randomUUID();
+    const topic = `user:${uid}`;
+    this.topics.add(topic);
+    // Both values are UUIDs made here, so nothing is quoted from outside.
+    this.psql.stdin.write(
+      `select private.broadcast('${topic}', 'notification.created', '{"notification_id": "${id}"}');\n`,
+    );
+    return { id, at: performance.now() };
+  }
+
+  /**
+   * Deletes every message this run sent, then ends the session. When psql has already stopped, the deletes run
+   * in a psql of their own, so nothing is left behind, and the first error is still reported.
+   */
+  async close(): Promise<void> {
+    senders.delete(this);
+    // Each topic is `user:` and a UUID made here (or a literal of this file), so nothing is quoted from outside.
+    const deletes = [...this.topics]
+      .map((topic) => `delete from realtime.messages where topic = '${topic}';\n`)
+      .join('');
+    if (this.exit === undefined && this.errors === '') {
+      this.psql.stdin.write(deletes);
+      this.psql.stdin.end();
+      await this.closed;
+    } else {
+      this.psql.stdin.destroy();
+      await this.closed;
+      if (deletes !== '') {
+        execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+          input: deletes,
+          stdio: ['pipe', 'ignore', 'pipe'],
+        });
+      }
+    }
+    if (this.errors !== '') throw new Error(`psql: ${this.errors}`);
+  }
+}
+
+/** Waits until the predicate holds, or fails after the timeout. */
+async function until(predicate: () => boolean, what: string, ms = 10_000): Promise<void> {
+  const end = performance.now() + ms;
+  while (!predicate()) {
+    for (const open of senders) {
+      const failure = open.failure();
+      if (failure !== undefined) throw new Error(failure);
+    }
+    if (performance.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+let karim: Client;
+let maya: Client;
+let karimId: string;
+let mayaId: string;
+let sender: Sender;
+const clients: Client[] = [];
+
+beforeAll(async () => {
+  sender = new Sender();
+  karim = client('karim');
+  maya = client('maya');
+  clients.push(karim, maya);
+  for (const [supabase, username] of [
+    [karim, 'karim.haddad'],
+    [maya, 'maya.khoury'],
+  ] as const) {
+    const { error } = await supabase.auth.setSession(await signIn(username));
+    if (error !== null) throw error;
+  }
+  karimId = (await karim.auth.getSession()).data.session?.user.id ?? '';
+  mayaId = (await maya.auth.getSession()).data.session?.user.id ?? '';
+  expect(karimId).toMatch(UUID);
+  expect(mayaId).toMatch(UUID);
+  expect(karimId).not.toBe(mayaId);
+});
+
+afterAll(async () => {
+  for (const supabase of clients) await supabase.removeAllChannels();
+  await sender.close();
+});
+
+describe('the user: topic, live (02 §7.2; 08 §6.8)', () => {
+  it('a member joins their own topic privately and receives what the database sends', async () => {
+    const own = await join(karim, `user:${karimId}`);
+    const { id } = sender.send(karimId);
+    await until(() => own.received.length === 1, 'the broadcast');
+    expect(own.received[0]?.event).toBe('notification.created');
+    expect(own.received[0]?.payload['notification_id']).toBe(id);
+    await karim.removeChannel(own.channel);
+  });
+
+  it("a non-member is refused on another member's topic and receives 0 of its messages (PT-RT-01)", async () => {
+    await expect(join(maya, `user:${karimId}`)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
+    const owner = await join(karim, `user:${karimId}`);
+    const other = await join(maya, `user:${mayaId}`);
+    const ids: string[] = [];
+    for (let index = 0; index < 5; index += 1) ids.push(sender.send(karimId).id);
+    await until(() => owner.received.length === 5, 'the five broadcasts');
+    // Time for a stray copy to arrive, had one been routed to the other member.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(other.received).toHaveLength(0);
+    // Round 1 of the B12 review: `other` listens on Maya's own topic, so it cannot see a frame of Karim's topic.
+    // Her socket itself is read instead: the harness sees it (her own join's reply), and no frame on it is a
+    // broadcast of Karim's topic or carries one of the ids sent to him.
+    const hers = frames.filter((frame) => frame.client === 'maya' && frame.direction === 'in');
+    expect(
+      hers.some(
+        (frame) => frame.topic === `realtime:user:${mayaId}` && frame.event === 'phx_reply',
+      ),
+    ).toBe(true);
+    expect(
+      hers.filter(
+        (frame) => frame.topic === `realtime:user:${karimId}` && frame.event === 'broadcast',
+      ),
+    ).toHaveLength(0);
+    expect(
+      hers.filter((frame) => ids.some((id) => frame.text?.includes(id) === true)),
+    ).toHaveLength(0);
+    await karim.removeChannel(owner.channel);
+    await maya.removeChannel(other.channel);
+  });
+
+  it('a public join is refused: the tenant allows private channels only (01 §12)', async () => {
+    await expect(join(karim, `user:${karimId}`, { private: false })).rejects.toThrow(
+      /^CHANNEL_ERROR: PrivateOnly/,
+    );
+  });
+
+  it('an anonymous private join is refused', async () => {
+    const anon = client('anon');
+    clients.push(anon);
+    await expect(join(anon, `user:${karimId}`)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
+  });
+
+  // Round 1 of the B12 review: the old token is still valid here (1 h), so a broadcast alone proves nothing
+  // about the hand-over. The new token must leave on the joined channel as an access_token push, and the server,
+  // which checks every pushed token (the next test), must keep the channel. The drop at the old token's expiry
+  // itself is not reached locally.
+  it('the channel survives a token refresh: the new token is pushed to the server and kept (PLAN F14)', async () => {
+    const own = await join(karim, `user:${karimId}`);
+    const topic = `realtime:user:${karimId}`;
+    const before = (await karim.auth.getSession()).data.session?.access_token;
+    const { data, error } = await karim.auth.refreshSession();
+    expect(error).toBeNull();
+    const after = data.session?.access_token;
+    expect(after).toBeDefined();
+    expect(after !== before).toBe(true); // a boolean, so a failure never prints either token
+    await until(() => karim.realtime.accessTokenValue === after, 'the socket to take the token');
+    // Compared as booleans, so a failure never prints a token.
+    const pushed = (): boolean =>
+      frames.some(
+        (frame) =>
+          frame.client === 'karim' &&
+          frame.direction === 'out' &&
+          frame.topic === topic &&
+          frame.event === 'access_token' &&
+          frame.text !== undefined &&
+          (JSON.parse(frame.text) as { payload?: { access_token?: string } }).payload
+            ?.access_token === after,
+      );
+    await until(pushed, 'the access_token push of the new token');
+    const pushedAt = frames.length;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(
+      frames
+        .slice(pushedAt)
+        .filter(
+          (frame) =>
+            frame.client === 'karim' &&
+            frame.topic === topic &&
+            ['phx_error', 'phx_close', 'system'].includes(frame.event ?? ''),
+        ),
+    ).toHaveLength(0);
+    const { id } = sender.send(karimId);
+    await until(
+      () => own.received.some((m) => m.payload['notification_id'] === id),
+      'the broadcast',
+    );
+    expect(own.channel.state).toBe('joined');
+    await karim.removeChannel(own.channel);
+  });
+
+  it('the server checks a token handed over mid-session: a bad one closes the channel', async () => {
+    const control = client('control');
+    clients.push(control);
+    const { error } = await control.auth.setSession(await signIn('jad.tannous'));
+    expect(error).toBeNull();
+    const uid = (await control.auth.getSession()).data.session?.user.id ?? '';
+    const own = await join(control, `user:${uid}`);
+    await control.realtime.setAuth('not-a-jwt');
+    await until(() => own.channel.state !== 'joined', 'the channel to leave the joined state');
+    sender.send(uid);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(own.received).toHaveLength(0);
+  });
+});
+
+describe('the protocol and the latency (01 §12, §7.4)', () => {
+  // Round 1 of the B12 review: the test makes its own join and broadcast, so it holds alone and in any order,
+  // and it needs an inbound broadcast frame, the kind vsn 2.0.0 would make binary.
+  it(`speaks vsn ${REALTIME_VSN} with text frames only`, async () => {
+    expect(new URL(karim.realtime.endpointURL()).searchParams.get('vsn')).toBe('1.0.0');
+    const start = frames.length;
+    const own = await join(karim, `user:${karimId}`);
+    const { id } = sender.send(karimId);
+    await until(
+      () => own.received.some((m) => m.payload['notification_id'] === id),
+      'the broadcast',
+    );
+    await karim.removeChannel(own.channel);
+    const mine = frames.slice(start).filter((frame) => frame.client === 'karim');
+    expect(
+      mine.some(
+        (frame) => frame.direction === 'in' && frame.event === 'broadcast' && frame.kind === 'text',
+      ),
+    ).toBe(true);
+    expect(new Set(mine.map((frame) => frame.kind))).toEqual(new Set(['text']));
+    expect(new Set(frames.map((frame) => frame.kind))).toEqual(new Set(['text']));
+  });
+
+  it('measures the latency from the send to the event, p50 and p95 over 100 messages', async () => {
+    const own = await join(karim, `user:${karimId}`);
+    const latencies: number[] = [];
+    for (let index = 0; index < 100; index += 1) {
+      const { id, at } = sender.send(karimId);
+      await until(
+        () => own.received.some((m) => m.payload['notification_id'] === id),
+        'a broadcast',
+      );
+      const got = own.received.find((m) => m.payload['notification_id'] === id);
+      latencies.push((got?.at ?? at) - at);
+    }
+    latencies.sort((a, b) => a - b);
+    const at = (q: number): number => latencies[Math.ceil(q * latencies.length) - 1] ?? 0;
+    const largest = Math.max(...frames.map((frame) => frame.bytes));
+    process.stdout.write(
+      `realtime latency over ${String(latencies.length)} messages: p50 ${at(0.5).toFixed(1)} ms, p95 ${at(0.95).toFixed(1)} ms, max ${at(1).toFixed(1)} ms; frames: ${String(frames.length)}, all text, largest ${String(largest)} bytes\n`,
+    );
+    // A sanity bound, not a target: 01 §15 sets the real ones with B101's load test.
+    expect(at(0.95)).toBeLessThan(2000);
+    await karim.removeChannel(own.channel);
+  });
+});
+
+// Round 1 of the B12 review: a statement that fails must fail the test that waits on it with psql's own error,
+// and the run must still end and clean up, not wait for a broadcast that never comes.
+describe('the harness itself', () => {
+  it("a failing statement stops the wait with psql's error, and close still ends", async () => {
+    const broken = new Sender();
+    broken.send('not-a-uuid');
+    await expect(until(() => false, 'nothing', 5000)).rejects.toThrow(
+      /^psql: [\s\S]*invalid_input/,
+    );
+    await expect(broken.close()).rejects.toThrow(/invalid_input/);
+  }, 20_000);
+});
