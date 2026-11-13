@@ -124,10 +124,50 @@ Static checks: `pnpm lint` (clean), `pnpm typecheck` (clean), `pnpm format:check
 3. **Database types.** `pnpm db:types` generates the `public` schema only (the one PostgREST exposes; `private`, `svc` and `wallet` never reach a client), adds a two-line header and formats with Prettier so the file passes `format:check` and is the same on every run. ESLint skips that one generated file (its `never` unions trip `no-redundant-type-constituents`); the drift check keeps it honest. `db:types` is pinned and `tools/db/**` is `security-critical`, since its `--check` is a gate.
 4. **The boot runner moves to B24** (to be confirmed by the student). It needs `get_my_account_state()`, which does not exist and is in B24's scope with the onboarding RPCs it reads; writing it here would take B24's matrix cells and its onboarding rules ahead of their step. `BUILD-STEPS.md` B11 and B24 carry the line; `docs/steps-status.yaml` B24's notes name it.
 
+## Round 1, /code-review high, Fri 13 Nov 2026
+
+Claude `/code-review high` on the diff `step/b11b-private-helpers...HEAD`, each candidate verified independently. One finding confirmed, six candidates refuted.
+
+### R1-1 (low): the `@cousj/api-client` description still promises the database types for a later step
+
+- **Proof.** `git diff step/b11b-private-helpers...HEAD --stat` lists `packages/api-client/index.ts` and `src/database.types.ts` but not `packages/api-client/package.json`, whose `description` still read "The generated database types and the typed RPC wrappers join it with their steps." while `index.ts` (rewritten in this step) says "B11c adds the generated database types" and exports `Database` and `Json`. The package's two self-descriptions disagree (09 §3.6).
+- **Red** (`bc77b13`, a new case in `tools/db/types.test.ts`; `npx vitest run tools/db/types.test.ts`):
+
+```text
+ FAIL  tools/db/types.test.ts > the generated database types > is described as part of @cousj/api-client by the package itself (Round 1, /code-review high)
+AssertionError: expected 'The one package that talks to Supabas…' to contain 'the generated database types (pnpm db…'
+
+Expected: "the generated database types (pnpm db:types)"
+Received: "The one package that talks to Supabase: the supabase-js client and its types for the app and the console (design 09 §2.6). The generated database types and the typed RPC wrappers join it with their steps."
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 passed (5)
+```
+
+- **Fix** (`87a2b10`): the description now reads "B11c adds the generated database types (pnpm db:types); the typed RPC wrappers join it with their steps."
+- **Green:**
+
+```text
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+```
+
+`npx prettier --check` on both files ("All matched files use Prettier code style!"), `pnpm lint` and `pnpm typecheck` clean, `pnpm docs:check` "docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)".
+
+### Refuted
+
+- `retention_job` matched only as exact lower-case `none`: 02 §11 asks only that a P/L/S/F column has a retention job; the field is free prose, no comparison could tell a real job from prose, and all 46 `none` values are lower case on R entries. Hardening note, not a defect.
+- `visible_to: [system]` matched exactly: that is 02 §11's literal rule; the 26 system entries are exactly `[system]` (24) or `[system, admins_counts]` (2); variants appear nowhere.
+- Hard-coded four schemas, tables `r`/`p` only: DM-4 defines the four schemas and `rls-gen.ts`, `matrix-coverage.ts` and pgTAP T-GRANT use the same list; 02 §11 scopes the inventory to tables.
+- ERD `uk` on each column of a composite unique key, unique indexes ignored: Mermaid has no composite-key syntax (PK is drawn the same way); the only unique index is partial, so not a key; every `o|` in `erd.md` is right.
+- Schema list and extension filter copied again instead of reused: there is no shared export to reuse; centralising them would refactor B10/B11a files outside this step. A cleanup step, not a defect.
+- Storage bucket and log-source entries not accepted: 02 §11 defines T-INV-01 for columns only; the limit is already recorded (decision 1, the reviewer notes, `docs/decisions-log.md`).
+
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162)
+- [x] Pass 2 review, round 1: Claude `/code-review high` on the diff (Fri 13 Nov 2026: 1 confirmed and fixed, 6 refuted, above)
+- [ ] Pass 2 review, round 1: an independent Claude reviewer's second review (S0-162)
 - [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical)
 - [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical)
 - [ ] Pass 3 verify: after the rebase on `main` once B11b is merged
