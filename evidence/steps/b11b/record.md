@@ -94,12 +94,100 @@ Green output of `pnpm verify` on the verified commit: to be pasted in pass 3, af
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162)
+- [x] Pass 2 review, round 1: `/code-review high` on the diff (below, Fri 13 Nov 2026)
+- [ ] Pass 2 review, round 1: the independent Claude reviewer's second review (S0-162)
 - [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical)
 - [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical)
 - [ ] Pass 3 verify: rebase on `main`, `pnpm verify`, `pnpm security:all`, 08 §23's row
 - [x] Pass 4 document and evidence (this record, CHANGELOG, AI-USAGE, decisions log, steps-status notes); to be completed after passes 2 and 3
-- Review record: to come.
+- Review record: "Round 1, /code-review high, Fri 13 Nov 2026" below; the rest to come.
+
+## Round 1, /code-review high, Fri 13 Nov 2026
+
+`/code-review high` on the B11b diff. A verifier checked every candidate against the code, the design and the local stack (BEGIN..ROLLBACK, no residue). Four candidates were confirmed, making three findings (two candidates are the same rl_hit window defect); ten were refuted.
+
+Red test commit of the round: `21133d2d877177b5a56f24a960f7d685826eeb95` (`test(db): B11b round 1, Beirut-day windows and a null lock_key`). Fix commits: `05b7a49983ca8cb2478afb68d24f531db3f18a5c` (`fix(db): B11b round 1, Beirut-day rl_hit windows, a null lock_key`) and `9bb411b096e5cc9e8a577cadd0665d829422854f` (`fix(db): B11b round 1, lock_key_null without a stable detail`).
+
+### R1-1 (low; two candidates): rl_hit's day windows were UTC days
+
+- Finding: `rl_hit` aligned every window on the Unix epoch, so a 1-day window (`limits.trips_per_day`, `limits.reports_per_day`, `request.max_created_per_day`, `pin.max_created_per_day`, ...) started at 00:00 UTC, which is 02:00 Beirut (03:00 in summer), and a 7-day window started on a Thursday at 00:00 UTC. 03 §1.5 makes "today" a Beirut day, and 03 §3 publish_trip's rule 9 says "≤ 10 publishes per Beirut day". Nothing in 08 §14.1 backs UTC days, so decision 7's choice loses to 03. Not reachable yet: nothing in B11b calls `rl_hit`. The candidate's exports example does not apply, because `limits.exports_per_day` is enforced by `data_exports.next_allowed_at`, a rolling 24 h.
+- Proof (local stack, BEGIN..ROLLBACK, the function's own formula): `select to_timestamp(floor(extract(epoch from timestamptz '2026-11-16 22:30Z')/86400)*86400) at time zone 'Asia/Beirut', ... '2026-11-17 00:30Z' ...` gave `2026-11-16 02:00:00|2026-11-17 02:00:00`. So 00:30 and 02:30 Beirut on Tue 17 Nov fell in two windows: a daily limit of N allowed 2N in one Beirut day, and `retry_after_s` pointed at 02:00.
+- Red (`pnpm db:test` at `21133d2`, after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts`; the test sets the session zone to America/New_York):
+
+```text
+# Failed test 82: "rl_hit: a day window starts at Beirut midnight (03 §1.5), never UTC or the session time zone"
+#         have: 2026-11-12 19:00:00-05
+#         want: 2026-11-12 17:00:00-05
+# Failed test 83: "rl_hit: retry_after_s of a day window points at the next Beirut midnight"
+#         have: 85173
+#         want: 77973
+# Failed test 85: "rl_hit: a window of whole days starts at a Beirut midnight, the days counted from 1 Jan 1970"
+#         have: 2026-11-12 02:00:00
+#         want: 2026-11-12 00:00:00
+```
+
+- Fix (`05b7a49`): a window of whole days starts at `(date '1970-01-01' + (beirut_date - date '1970-01-01') / n * n)::timestamp at time zone 'Asia/Beirut'` and ends at the Beirut midnight `n` days later. A 23 or 25 hour day therefore stays one day, and `retry_after_s` points at the next Beirut midnight. A shorter window stays on the epoch. Decision 7 and the decisions log row are corrected. The old test "a day window starts at 00:00 UTC" pinned the defect, so it is replaced by the Beirut-midnight check above, which now runs under a non-UTC session zone. The verifier's planted `date_trunc('day', now())` had passed the old check in a UTC session.
+- Probe after the fix (BEGIN..ROLLBACK): Beirut's 29 Mar 2026 measures `23:00:00` from midnight to midnight; under `set local timezone = 'Asia/Tokyo'`, `private.rl_hit('review.probe','x',10,interval '1 day')` returned `1`; after the rollback, `select count(*) from private.rate_limit_counters` gave `0`.
+
+### R1-2 (low): lock_key returned a null key, which takes no lock
+
+- Finding: `lock_key` had no null guard. A null kind or id gave a null key, and `pg_advisory_xact_lock(null)` (a strict function) returned null, took no lock and raised nothing. 02's deletion sets `bookings.passenger_id` and similar columns to null, and 03's accept reads `v_pax` before `pg_advisory_xact_lock(private.lock_key('user', v_pax))`. A later caller could therefore run level 4 of 03 §1.8 unserialised.
+- Proof (verifier, BEGIN..ROLLBACK): `select private.lock_key('user', null) is null` → `t`; `select pg_advisory_xact_lock(private.lock_key('user', null)) is null` → `t`; the backend's advisory locks: `0`.
+- Red (`21133d2`):
+
+```text
+# Failed test 69: "lock_key: a null id raises (never a null key, which would take no lock: fails closed)"
+#         have: {"state": "none"}
+#         want: {"state": "XX000", "message": "lock_key_null"}
+# Failed test 70: "lock_key: a null kind raises"
+#         have: {"state": "none"}
+#         want: {"state": "XX000", "message": "lock_key_null"}
+```
+
+- Fix (`05b7a49`, `9bb411b`): `lock_key` is now PL/pgSQL, still immutable, and raises `XX000 lock_key_null` on a null kind or id. Like `setting_missing`, this is a programming error with no `errors.<code>` string. `9bb411b` drops the raise's `json_build_object` detail, which `pnpm db:lint` (plpgsql_check) flagged as STABLE inside an IMMUTABLE function (`routine is marked as IMMUTABLE, but expression is STABLE`).
+- A change to a test after the red commit (`99550a3`, `test(db): B11b round 1, lock_key_null carries no hint`): the two cases compared the error, minus its detail, with an object that had no `hint` key. `error_of` always returns `hint` (null here), so after the fix they failed for that reason alone (`have: {"hint": null, "state": "XX000", "message": "lock_key_null"}`). They now expect `"hint": null`, which also pins that no hint is set.
+
+### R1-3 (low): vacuous and unpinned helper assertions
+
+- Finding (partly confirmed): `lock_key(x) = lock_key(x)` holds for any deterministic function, and `pg_advisory_xact_lock(lock_key(...))` not raising holds for any bigint. The verifier planted `hashtextextended`, and both stayed green. The day-window check ran only in a UTC session, so it could not catch a session-zone bug. The claim against the md5-formula check is refuted: it went red under the plant.
+- Fix (`21133d2`): the same-key check is now a pinned literal (`lock_key('user', 'a2000000-…0001') = -1583392514147803469`, read from the local stack before the change). The "takes a lock" check is now two assertions on `pg_locks` through `pg_temp.holds_lock`: no lock on the key before, and the session holds it after. The day-window check runs under `set local timezone = 'America/New_York'` inside a savepoint. A first draft compared the backend's whole advisory-lock list and failed on a lock an earlier case holds (`have: {-1583392514147803469,-1565080541}`), so it was narrowed to the key before the red commit. Plan 103 → 109.
+
+### Green after the round
+
+`pnpm db:test` at `9bb411b`, after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts`:
+
+```text
+/dev/cousj-wt-b11b/supabase/tests/database/10-private-helpers.test.sql ........ ok
+Files=36, Tests=2516,  6 wallclock secs ( 0.40 usr  0.07 sys +  0.46 cusr  0.46 csys =  1.39 CPU)
+Result: PASS
+```
+
+```text
+rls:gen --check: OK (23 generated files up to date)
+matrix-coverage: OK (17 tables, 9 column restrictions, 3 public/svc functions)
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+$ eslint . --max-warnings 0            (no output, exit 0)
+$ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit   (no output, exit 0)
+All matched files use Prettier code style!
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+sql-conventions: OK (7 migrations)
+db lint: {"results":[],"message":"db lint"}
+```
+
+`pnpm verify` was not run in this round (it belongs to pass 3).
+
+### Refuted candidates
+
+- The registry header cites 06 §9.9 and §11 but misses `late.grace_s < late.full_refund_after_s` and presets ≤ max balance: 06 §11 puts those checks in `admin_update_settings` (B45), and 03 §1.6 asks the registry only for the two rules it has. At most a comment nit.
+- `emit` accepts any event type: nothing calls it before B13, which brings the registry it would check (B12 adds no emit caller), and the stub is recorded.
+- The registry trigger lacks the late and preset cross-key rules (second candidate): same answer; 06 §11 and RQ-5 assign them to `admin_update_settings`, B45.
+- `assert_driver` inlines `can_drive` instead of creating it: `can_drive` is not in B11's helper list and does not exist yet; the predicate equals 02 §5.2's; the choice is recorded (decision 3).
+- `setting` raises `XX000` with no hint, unlike PT500 or `not_found`: deliberate and recorded (decision 5); 03 §1.3 has no internal code; both reach the app as HTTP 500 and `errors.unknown`.
+- The `profile` row is editable and the demo lift has no production guard: the lift is what 03 §1.6 and DL-16 specify; the production refusal (`non_production_only`) belongs to `admin_update_settings` (06 §9.10, B45) and the config test to the seed; no write path exists.
+- The registry fails open on a null operand: only the table owner can create one (no UPDATE or DELETE grant for `authenticated` or `service_role`, checked), and `setting()` already fails loudly on a missing key. Hardening only.
+- No concurrency test for `idem_begin` or `rl_hit`: 03 puts T-RACE-* in `tests/integration/concurrency` (one pgTAP session cannot race itself), owned by the accept RPC's step; the verifier's two-session probe behaved as designed.
+- The red run did not show each assertion failing: 09's "right reason" is the missing object, which the red run shows; with ON_ERROR_STOP each new file would still stop at its first missing relation; B09 and B11a follow the same pattern.
+- The two-key deferred save is tested only through catalog flags: the trigger reads both keys back at commit, and both planted mutations (not deferrable, a key missing from WHEN) turn an existing test red.
 
 ## Decisions (decided by Claude, delegated: the student delegated these technical choices)
 
@@ -115,8 +203,8 @@ Design readings (the higher or more specific source wins):
 3. `assert_driver` checks the active member first, then 02 §5.2's `can_drive` rule inline (no `can_drive` function exists yet); `vehicle_required` waits for X3's vehicles.
 4. `idem_begin(uid, rpc, key, args)`: a null key means no idempotency (returns null, writes nothing); `args_hash` is sha256 of the arguments' canonical jsonb text (key order does not matter); the same key for another rpc counts as reused (`idempotency_key_reused`, detail `{rpc}`); a key row whose call stored no response is refused with `invalid_state` (`{rpc, state: unfinished}`) rather than run twice. `idem_finish` returns the response it stores (a SQL null is stored as JSON null).
 5. `setting(key)` returns the stored value; an unknown key raises SQLSTATE `XX000`, message `setting_missing`: a programming error, not a 03 §1.3 business code, so it has no `errors.<code>` string. `feature(name)` fails closed (unknown or null → false).
-6. `lock_key(kind, id)` is the first 64 bits of `md5(kind ':' id)`, immutable, the same on every server.
-7. `rl_hit` keeps 08 §14's four arguments (it is not a job, so no `p_now`; `now()` is the transaction's time); windows are aligned on the epoch (a day starts at 00:00 UTC, never the session zone); `detail.limit` is the limit's number; a null limit or a window that is not positive is `invalid_input`.
+6. `lock_key(kind, id)` is the first 64 bits of `md5(kind ':' id)`, immutable, the same on every server; a null kind or id raises `XX000 lock_key_null` (round 1: a null key took no lock).
+7. `rl_hit` keeps 08 §14's four arguments (it is not a job, so no `p_now`; `now()` is the transaction's time); a window of whole days starts at a Beirut midnight (03 §1.5, "today"), the days counted from 1 Jan 1970, and ends at the Beirut midnight that many days later; a shorter window is aligned on the epoch; never the session zone (round 1: first written as UTC days, which 03 §1.5 refuses); `detail.limit` is the limit's number; a null limit or a window that is not positive is `invalid_input`.
 8. `emit` returns `void` and does nothing until B13.
 9. The 03 §1.6 rows: a duration or distance is an integer whose unit is in its `value_schema` (`"unit"`, 06 §11's example), in the unit 03 writes the default in, except the windows with a minute-scale demo value, stored in minutes (`contest.window` 1440, `release.t2_window` 1440, `trip.auto_close_after` 120); bounds are only `minimum` (and 0–100 for percentages, 0–1 for the leg factor); `setting_group` is the key's first segment; `description_key` is `settings.<key>.help`; the `profile` row (`standard` | `demo`, member) is created because the registry rule reads it; `editable = false` for every `features.*` flag (06 §9.10), the legal ceilings, `wallet.enabled` (its own RPC, 06 §11) and 06 §9.9's read-only rules (`cancel.driver_reason_max_chars`, `chat.read_only_after_trip`, `chat.purge_after_trip`, `reliability.window`, `moderation.suspend_days`, `moderation.ban_requires_admin`). 03 §1.6 rows only: 06's `moderation.*_target_h`, `wallet.withdrawals_paused`, 04's `eta.*`/`traffic.*`, `live.start_offset_s` and X5's `urgence.numbers` come with their own steps.
 10. The demo column of 03 §1.6 is not stored: 02 §6.11.8 has no column for it and 03 does not say how the override is applied; the timing-profile switch (06 §9.10, CON-8, B45) brings it. Until then `setting()` returns the stored value.
