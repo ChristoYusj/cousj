@@ -202,21 +202,151 @@ A sanity bound only (p95 under 2 s): the real targets come with B101's load test
 ## Pass log
 
 - [x] Pass 1 build: tests red → green
-- [ ] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162); to come
+- [x] Pass 2 review, round 1: Claude `/code-review high` on the diff, each candidate checked by an independent Claude verifier (S0-162): 8 confirmed and fixed, 3 refuted (Round 1 below)
 - [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical); to come
 - [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical); to come
 - [ ] Pass 3 verify: to come once B11c is merged and the branch is rebased on `main`
 - [ ] Pass 4 document and evidence: CHANGELOG, AI-USAGE, decisions log, steps-status and 05 §8 done; the SHAs and the lane line after pass 3
-- Review record: none yet.
+- Review record: Round 1 below.
+
+## Round 1, /code-review high, Fri 13 Nov 2026
+
+Claude `/code-review high` on the diff, each candidate checked by an independent Claude verifier (S0-162). 8 confirmed (2 medium, 6 low), 3 refuted. Each confirmed finding was proven first (verifier's proof, then a red test or a planted-failure run), fixed and run green. Red test commit `8e4c512d6bb59fdb673adf521dfd22d8a6f864e6` (`test(realtime): B12 round 1, the review's findings, red`); fix commit `8ebe5f3ae2e97af7b9a616f23c055e890d1a24ec` (`fix(realtime): B12 round 1, per-event payloads, topic-tied policy`). The stack was reset first (`pnpm db:reset`, `node tools/keycloak/auth-gucs.ts`). Every proof ran in a rolled-back transaction, a throwaway file that was deleted, or a workflow edit that was restored; `select count(*) from realtime.messages` read `0` after each run and `git status` was clean.
+
+### Confirmed
+
+**R1-1 (medium) `private.broadcast` let a name or a fixed-point coordinate through.** `supabase/migrations/20261113110000_b12_realtime.sql`. "Ids and states only" was a 14-key denylist plus a free lower-case-word rule and any whole number, so `{"driver": "maya", "passenger": "karim_haddad", "pickup_lat_e6": 33893800, "pickup_lng_e6": 35501800}` was sent and stored (the verifier's proof: as the owner in a rolled-back transaction, `realtime.messages` held that payload verbatim). Nothing calls it yet, and only the owner can execute it.
+Red, seven new pgTAP cases (`pnpm db:test`: `12-realtime.test.sql ... Tests: 45 Failed: 9, Failed tests: 19, 37-44`; through psql):
+
+```text
+not ok 37 - a lower-case first name is not a state
+#         have: {"state": "none"}
+#         want: {"hint": "errors.invalid_input", "state": "PT400", "detail": {"rule": "ids_and_states", "field": "payload"}, "message": "invalid_input"}
+not ok 38 - a key outside the event's list is refused (a name under it)
+not ok 39 - a fixed-point coordinate under another key name is refused
+not ok 40 - account.changed without its status is refused
+not ok 41 - notification.created carries its id and nothing else
+not ok 42 - a notification_id that is not a uuid is refused
+not ok 43 - notification.created without its id is refused
+not ok 44 - only the one valid call wrote a message on U-DRV's topic: no refused call wrote one
+#         have: 8
+#         want: 1
+```
+
+(each of 38–43 has the same `have: {"state": "none"}`, and test 44 counts their stored rows). Fix: an allowlist of keys per event, each with its kind of value, plus the keys each event must carry: `notification.created` `{notification_id: uuid}`; `account.changed` `{status: an account_status value}`, with `seq` (a whole number ≥ 0) and `final` (a boolean) optional. The coordinate key rule and the 8-key size rule stay. Anything else is `invalid_input`, rule `ids_and_states`. No earlier test changed. 02 §7.2 is amended (a note under the policy) and so is the decisions-log row. Green: `pnpm db:test` `Files=38, Tests=2585 ... Result: PASS`.
+
+**R1-2 (low) `realtime_select` checked only the setting, not the row's topic.** If a session set `realtime.topic` to its own topic, it could read every member's stored rows when it ran a query with no topic filter. The verifier proved this in BEGIN..ROLLBACK. The rows are out of reach today: the `realtime` schema is not exposed, and Realtime's own reads filter by topic. The policy was 02 §7.2 word for word. Red, a new pgTAP case using a helper that reads without a topic filter:
+
+```text
+not ok 19 - a member on their own topic reads no row of another member's topic, even without a topic filter
+#         have: 1
+#         want: 0
+```
+
+Fix: `and realtime.messages.topic = (select realtime.topic())` in the policy, with 02 §7.2's policy text amended the same way (a dated note). Green: pgTAP above. Realtime's joins still pass with it: `pnpm int:test` 9/9 below.
+
+**R1-3 (low) The F14 refresh test could not fail for F14's reason.** `tools/realtime/user-topic.int.test.ts`. It checked only the client-side `accessTokenValue` and a broadcast that the old, still-valid token (1 h) also receives. The verifier's planted change dropped every `access_token` push, and the test still passed. Red: the test now requires the refreshed token to leave on the joined channel as an outbound `access_token` frame on `realtime:user:<karim>`. It compares booleans, so no token is ever printed. After the push, the test also requires no `phx_error`, `phx_close` or `system` frame on that topic for 1.5 s. Run alone on the old harness, which recorded no topic or event:
+
+```text
+× the channel survives a token refresh: the new token is pushed to the server and kept (PLAN F14) 10054ms
+Error: timed out waiting for the access_token push of the new token
+```
+
+Fix: the harness records each frame's client, topic, event and text, in memory only. Green alone: `✓ ... the new token is pushed to the server and kept (PLAN F14) 1585ms`. Planted-failure proof after the fix: in a throwaway copy, deleted afterwards, the channel's `channelAdapter.push` drops `access_token`:
+
+```text
+× the channel survives a token refresh: the new token is pushed to the server and kept (PLAN F14) 10073ms
+Error: timed out waiting for the access_token push of the new token
+      Tests  1 failed | 8 skipped (9)
+```
+
+The existing test "a bad one closes the channel" shows that the server checks each pushed token. The drop at the old token's expiry itself is still not reached locally. 05 §8's amendment and the decisions-log row now say exactly that, instead of "verified".
+
+**R1-4 (medium) PT-RT-01's "receives 0" could not fail.** `other` listened on Maya's own topic. Maya's refused channel had been removed, and the client routes frames by topic, so a leaked frame for Karim's topic would have been dropped silently (the verifier read this in phoenix's `isMember` and `onConnMessage`). Red: the test now reads Maya's socket itself. It must see her own join's `phx_reply`, and no inbound frame on her socket may be a broadcast on `realtime:user:<karim>` or carry one of the five ids sent to him. On the old harness:
+
+```text
+× a non-member is refused on another member's topic and receives 0 of its messages (PT-RT-01) 6580ms
+AssertionError: expected false to be true // Object.is equality
+```
+
+(the harness could not see whose socket a frame was on). Fix: per-client recording, the same one as R1-3. Green alone: `✓ ... (PT-RT-01) 6597ms`. Planted-failure proof after the fix: a throwaway copy, deleted afterwards, points the same checks at Karim's socket, which does receive those broadcasts:
+
+```text
+× a non-member is refused on another member's topic and receives 0 of its messages (PT-RT-01) 6589ms
+AssertionError: expected [ { direction: 'in', …(6) }, …(4) ] to have a length of +0 but got 5
+```
+
+**R1-5 (low) No test guarded `createClient`'s own `bindRealtimeAuth` call.** `packages/api-client/index.ts:62`. supabase-js 2.118 calls `realtime.setAuth` on its own, so deleting the line left all 6 tests green (the verifier's planted run). New test `packages/api-client/src/realtime-binding.test.ts`: supabase-js's `createClient` is stubbed with a client that does nothing of its own, so only `@cousj/api-client`'s binding can hand a refreshed token to `setAuth`. It is green on the code as it stands (the code was right; the guard was missing). Planted-failure proof: with line 62 deleted and then restored from a copy (`git status` clean):
+
+```text
+× hands a refreshed token to the socket of a client it made, with nothing from supabase-js 10ms
+✓ src/realtime.test.ts (6 tests) 56ms
+AssertionError: expected [] to have a length of 1 but got +0
+      Tests  1 failed | 6 passed (7)
+```
+
+No code change. Green: `Test Files 2 passed (2), Tests 7 passed (7)`. The F14 half of this finding is R1-3.
+
+**R1-6 (low) The B12 gate-wiring pin did not check `if` or `continue-on-error`.** `tools/ci/gate-wiring.test.ts`. New test "db: the int:test step has no `if` and no continue-on-error". It is green on today's workflow. Planted-failure proof: `.github/workflows/pr-checks.yml` was edited by `sed` and restored from a copy afterwards (`git status .github` clean). With `continue-on-error: true` under `run: pnpm int:test`, the new test is `×` and every other B12 test shown stays `✓`. With `if: false`:
+
+```text
+× db: the int:test step has no `if` and no continue-on-error 9ms
+AssertionError: expected { …(3) } to not have property "if"
+      Tests  1 failed | 10 passed | 105 skipped (116)
+```
+
+**R1-7 (low) The psql sender hid psql's error, and its `close` could hang.** psql stops on the first error, but `send` checked stderr only before writing, so the waiting test reported "timed out waiting for the broadcast". The verifier also found that `close` registered its `close` listener after psql had already exited, so `afterAll` would hang and its cleanup deletes would never run. New test "the harness itself: a failing statement stops the wait with psql's error, and close still ends" sends on `user:not-a-uuid`. Red:
+
+```text
+× a failing statement stops the wait with psql's error, and close still ends 5027ms
+AssertionError: expected [Function] to throw error matching /^psql: [\s\S]*invalid_input/ but got 'timed out waiting for nothing'
+```
+
+Fix: the sender keeps psql's stderr, its stdin errors and its exit, and `until` fails at once with that text. `close` waits on a promise made when the session starts. If psql has already stopped, `close` runs the cleanup deletes in a psql of its own and then reports the first error. Green alone: `✓ ... close still ends 318ms`.
+
+**R1-8 (low) The vsn and text-frame test depended on test order.** It read the module-level `frames`, which only the earlier tests fill. The verifier ran it alone: `AssertionError: expected 0 to be greater than 0`. The new test makes its own join and broadcast, and it requires an inbound `broadcast` frame (the kind vsn 2.0.0 makes binary) to be text on Karim's socket. Red, alone on the old harness:
+
+```text
+× speaks vsn 1.0.0 with text frames only 56ms
+AssertionError: expected false to be true // Object.is equality
+```
+
+Fix: per-client recording (R1-3). Green alone: `Tests 1 passed | 8 skipped (9)`.
+
+Green, the whole integration suite after the fixes:
+
+```text
+realtime latency over 100 messages: p50 3.6 ms, p95 4.5 ms, max 11.8 ms; frames: 153, all text, largest 1776 bytes
+ ✓ realtime/user-topic.int.test.ts (9 tests) 24359ms
+     ✓ a non-member is refused on another member's topic and receives 0 of its messages (PT-RT-01) 6566ms
+     ✓ a public join is refused: the tenant allows private channels only (01 §12) 5004ms
+     ✓ an anonymous private join is refused 5014ms
+     ✓ the channel survives a token refresh: the new token is pushed to the server and kept (PLAN F14) 1555ms
+     ✓ the server checks a token handed over mid-session: a bad one closes the channel 1650ms
+     ✓ measures the latency from the send to the event, p50 and p95 over 100 messages 3111ms
+      Tests  9 passed (9)
+```
+
+On the red commit, the full suite also showed cascade failures: a public join, the latency test and the vsn test timed out. The failing PT-RT-01 test had left its channels open, and realtime-js reuses a channel with the same topic. Each red above is therefore a run of that one test alone.
+
+The other checks on the fix commit (not `pnpm verify`): `eslint . --max-warnings 0` clean; Prettier clean; `tsc -b` and the app and console typechecks clean; `docs:check: OK`; `sql-conventions: OK (8 migrations)`; `no-skipped-tests: OK (137 test files)`; `rls:gen --check: OK (23 generated files up to date)`; `matrix-coverage: OK (... 1 topic prefixes)`; `inventory-check: OK (130 columns ...)`; `db:types: OK`; `db lint` "No schema errors found"; `db:advisors: OK (splinter fccca4b, 25 lints, none blocking)`; tools `Test Files 49 passed (49), Tests 919 passed (919)`; api-client `Tests 7 passed (7)`.
+
+### Refuted (one line each)
+
+- `createClient` throws with supabase-js's `accessToken` option (third-party auth): reproduced, but no caller uses that option and the design rules it out (GoTrue sessions, 01 §6.2), so it is not a defect in B12.
+- `bindRealtimeAuth` ignores `INITIAL_SESSION`: a restored session is covered by 05 §8's `setAuth()` before every private subscribe and by realtime-js's own `accessToken` callback, and B12 makes no app join.
+- A duplicated `publishableKey()` and PKCE sign-in, with hard-coded scopes: a maintainability nit. `gotrue.int.test.ts` pins the scopes, the policy reads only `sub`, and the shared helper would be a refactor outside B12.
+
+Open for the student: 02 §7.2 and 05 §8 name `account.changed` `{status}` only. The allowlist also takes `seq` and `final` as optional keys, because the step's own pgTAP test (`account.changed with a state, a whole number and a boolean`) sends them, and a test is not changed after it is written without asking. Should `account.changed` be narrowed to `{status}`? That would change that test.
 
 ## Decisions (decided by Claude, delegated; in `docs/decisions-log.md`)
 
 1. **The tenant settings live in `infra/realtime/tenant.json`, not in `supabase/config.toml`.** The card puts the local values in config.toml, but the CLI has no key for them and ignores one silently (proof above); a key there would claim a setting it does not make. The file holds 01 §12's four columns; local takes staging's tenant values; the local listener's `MAX_CONNECTIONS` stays the CLI's (it sets the container). `tenant.test.ts` keeps the file equal to 01 §12's table.
-2. **`private.broadcast`'s rules.** Only a prefix that has its policy branch (`user:` now; B28 and B35 widen it with their events), never `live:`; the events of 02 §7.2 for that prefix; "ids and states" read as: one flat object, at most 8 keys `^[a-z][a-z0-9_]{0,39}$`, values a uuid, a state word `^[a-z][a-z0-9_]{0,39}$`, a whole number, a boolean or null; a coordinate key name (`lat`, `lng`, `latitude`, `position` …) refused even with a whole number. A refusal raises `invalid_input` (`detail.field`, `detail.rule`), since only our own RPCs call it; `realtime.send` keeps its own behaviour (a failure is a warning, the caller's transaction goes on).
+2. **`private.broadcast`'s rules.** Only a prefix that has its policy branch (`user:` now; B28 and B35 widen it with their events), never `live:`; the events of 02 §7.2 for that prefix; "ids and states" read as: one flat object, at most 8 keys `^[a-z][a-z0-9_]{0,39}$`, values a uuid, a state word `^[a-z][a-z0-9_]{0,39}$`, a whole number, a boolean or null; a coordinate key name (`lat`, `lng`, `latitude`, `position` …) refused even with a whole number. _(Amended in round 1, R1-1: each event's own keys and kinds of value instead of free state words and numbers.)_ A refusal raises `invalid_input` (`detail.field`, `detail.rule`), since only our own RPCs call it; `realtime.send` keeps its own behaviour (a failure is a warning, the caller's transaction goes on).
 3. **`private.topic_uuid` waits for B28.** 02 §5.1 lists it, but the `user:` branch compares the whole topic with `'user:' || auth.uid()`, which already admits only the canonical uuid; the branches that look an object up by its id are the ones that need it.
 4. **The `user:` branch checks no account state:** `account.changed` must reach a suspended, banned or not-yet-onboarded member (pgTAP 10–12).
 5. **The integration suite starts in `tools/`, with real sign-ins.** `pnpm int:test` runs `tools/realtime/*.int.test.ts` through `vitest.int.config.ts`, as the idp suite does; the `tests/integration` package of 09 §4.4 can take it over when the RPC suites arrive. Personas sign in through Keycloak and GoTrue with PKCE instead of tokens signed with the local signing key (09 §4.4's `helpers/jwt.ts`), so no key is read and the refresh is GoTrue's own. The `db` job starts Keycloak for it (about a minute).
-6. **`@cousj/api-client` owns the pin and the hand-over.** `createClient` sets `vsn` over any caller's value; `bindRealtimeAuth` calls `setAuth` on `TOKEN_REFRESHED` and `SIGNED_IN`. supabase-js 2.118 already does the same internally (`_handleTokenChanged`); the suite proves the token reaches the socket and the channel stays joined, which answers 05 §8's [U] (amended). The code sits in `index.ts`: the app's and the console's tsconfigs refuse a `.ts` extension on a value import.
+6. **`@cousj/api-client` owns the pin and the hand-over.** `createClient` sets `vsn` over any caller's value; `bindRealtimeAuth` calls `setAuth` on `TOKEN_REFRESHED` and `SIGNED_IN`. supabase-js 2.118 already does the same internally (`_handleTokenChanged`); the suite proves the token reaches the socket and the channel stays joined, which answers 05 §8's [U] (amended). _(Amended in round 1, R1-3 and R1-5: the suite proves the refreshed token is pushed on the joined channel and kept, not the drop at expiry; `realtime-binding.test.ts` guards the binding itself.)_ The code sits in `index.ts`: the app's and the console's tsconfigs refuse a `.ts` extension on a value import.
 7. **Labels:** `infra/realtime/**`, `tools/realtime/**`, `packages/api-client/**` and `tools/vitest.*.setup.ts` (which also covers the idp suite's setup, unlabelled before).
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
@@ -230,9 +360,9 @@ A sanity bound only (p95 under 2 s): the real targets come with B101's load test
 
 ### B. Tests
 
-- [x] B1 Unit tests: `tenant.test.ts`, `matrix-coverage.test.ts` (topic prefixes), `gate-wiring.test.ts` (B12 block), `packages/api-client/src/realtime.test.ts`; green above
-- [x] B2 pgTAP: `12-realtime.test.sql` (37) and the regenerated `private-helpers.test.sql`; `rls:gen --check` green
-- [x] B3 Integration: `pnpm int:test`, 8 tests (no new RPC the app calls)
+- [x] B1 Unit tests: `tenant.test.ts`, `matrix-coverage.test.ts` (topic prefixes), `gate-wiring.test.ts` (B12 block), `packages/api-client/src/realtime.test.ts`, `realtime-binding.test.ts` (round 1); green above
+- [x] B2 pgTAP: `12-realtime.test.sql` (45 since round 1) and the regenerated `private-helpers.test.sql`; `rls:gen --check` green
+- [x] B3 Integration: `pnpm int:test`, 9 tests since round 1 (no new RPC the app calls)
 - [x] B4 N/A: no user-visible flow (the app's `useTopic` comes with the screens)
 - [x] B5 Negative tests: another member, staff, anon, the casing and suffix variants, presence, a client insert, every broadcast refusal, a public and an anonymous join, a bad mid-session token
 - [x] B6 N/A: no golden data
