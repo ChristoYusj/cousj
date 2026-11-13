@@ -103,7 +103,36 @@ Changes to a test after the red commit (inside the build commit `c473dd1`), reco
 
 Build commit: `c473dd1885a96c876eceee9216f1e975d08101e6` (`feat(realtime): B12, private topics, user: branch, broadcast, vsn`).
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4): VERIFY_PENDING
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4): `424e86f57f2b89a9320b17f8f075d59fb76e0a05` (`fix(realtime): B12 pass 3, account.changed carries its status only`). After the rebase on `main` `5baa01d` (B11c merged), the red test commit is `692f3d395f15cb0ded732db9104f852641324e37` and the build commit `adc6e6b89194bedcc07eeca91b32958b1d0965f3`; the SHAs quoted in the sections below are the pre-rebase ones. `pnpm verify` on `424e86f`, Fri 13 Nov 2026, on a fresh local stack with nothing else running (the second `Result: FAIL` is the canary run, which must fail on the planted file alone; `canary: OK` follows it):
+
+```
+$ pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm cleartext-guard && pnpm native-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && node tools/checks/rpc-coverage.ts && pnpm test && pnpm mobile:bundle && pnpm console:build && pnpm rls:gen --check && pnpm db:test && node security/config-check.ts --db && node security/matrix-coverage.ts && node security/inventory-check.ts && pnpm db:types --check && pnpm int:test && node tools/docs/erd.ts --check && node tools/security/canary.ts && pnpm db:lint && pnpm db:advisors && pnpm idp:test
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (867 packages, 574 shipped in the app or the console)
+packages/i18n test:       Tests  5 passed (5)
+packages/api-client test:       Tests  7 passed (7)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  71 passed (71)
+apps/mobile test: Tests:       331 passed, 331 total
+tools test:       Tests  919 passed (919)
+check-dist: OK (12 files, no inline script, no forbidden string)
+rls:gen --check: OK (23 generated files up to date)
+Files=38, Tests=2589,  6 wallclock secs ( 0.37 usr  0.11 sys +  0.53 cusr  0.47 csys =  1.48 CPU)
+Result: PASS
+config-check: OK (9 migration and seed files; the local database: 21 schemas, extensions plpgsql, uuid-ossp, pgcrypto, pg_stat_statements, supabase_vault, postgis, btree_gist, pg_trgm, unaccent; no schema tests, no test extension)
+matrix-coverage: OK (17 tables, 9 column restrictions, 3 public/svc functions, 1 topic prefixes)
+inventory-check: OK (130 columns, each with its docs/data-inventory.yaml entry)
+db:types: OK (packages/api-client/src/database.types.ts matches the database)
+      Tests  9 passed (9)
+erd: OK (docs/generated/erd.md matches the database)
+Files=38, Tests=2589,  7 wallclock secs ( 0.39 usr  0.10 sys +  0.50 cusr  0.46 csys =  1.45 CPU)
+Result: FAIL
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+No schema errors found
+db:advisors: OK (splinter fccca4b, 25 lints, none blocking)
+      Tests  69 passed (69)
+verify-exit=0
+```
 
 Green outputs on `c473dd1`, Fri 13 Nov 2026 (not `pnpm verify`, which pass 3 runs). The `db` gates, after `pnpm db:reset`:
 
@@ -205,8 +234,8 @@ A sanity bound only (p95 under 2 s): the real targets come with B101's load test
 - [x] Pass 2 review, round 1: Claude `/code-review high` on the diff, each candidate checked by an independent Claude verifier (S0-162): 8 confirmed and fixed, 3 refuted (Round 1 below)
 - [x] Pass 2 review, round 2 on the fixed diff: required (security-critical); an independent Claude reviewer, each candidate checked by an independent Claude verifier: 4 confirmed (3 distinct findings) and fixed, 2 refuted (Round 2 below)
 - [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical); run with round 2, its findings are in Round 2 below
-- [ ] Pass 3 verify: to come once B11c is merged and the branch is rebased on `main`
-- [ ] Pass 4 document and evidence: CHANGELOG, AI-USAGE, decisions log, steps-status and 05 §8 done; the SHAs and the lane line after pass 3
+- [x] Pass 3 verify: rebased on `main` `5baa01d`, `pnpm verify` green on `424e86f` (above); `pnpm security:all` N/A until B50 (audit §3.10); 08 §23's row (F3 below); pass 3 also narrowed `account.changed` (section below) with an independent cross-check
+- [x] Pass 4 document and evidence: CHANGELOG, AI-USAGE, decisions log, steps-status and 05 §8 done; the SHAs after pass 3 (above); no GitHub-only lane needed (`int:test` runs in the `db` job of `ci-ok`)
 - Review record: Round 1 and Round 2 below.
 
 ## Round 1, /code-review high, Fri 13 Nov 2026
@@ -405,7 +434,9 @@ Files=38, Tests=2589,  8 wallclock secs ( 0.47 usr  0.09 sys +  0.51 cusr  0.54 
 Result: FAIL
 ```
 
-Test 48 counts the messages on U-DRV's topic: it was red because the small `seq` and the `final` calls were still stored. Fix: the `account.changed` list in `private.broadcast` is `{"status": "account_status"}`, and the `count` and `boolean` kinds are removed (no event uses them). Green, after `pnpm db:reset`: `Files=38, Tests=2589 ... Result: PASS`. CHANGELOG, the decisions log and 02 §7.2 are amended to match.
+Test 48 counts the messages on U-DRV's topic: it was red because the small `seq` and the `final` calls were still stored. Fix: the `account.changed` list in `private.broadcast` is `{"status": "account_status"}`, and the `count` and `boolean` kinds are removed (no event uses them). Green, after `pnpm db:reset`: `Files=38, Tests=2589 ... Result: PASS`. CHANGELOG, the decisions log and 02 §7.2 are amended to match. Fix commit `424e86f`.
+
+Cross-check of this fix (it changed security code after round 2): an independent Claude reviewer read `3e3224b..424e86f` statically. No finding: only the `uuid` and `account_status` kinds remain, nothing else used `count` or `boolean`, the generated files and matrices are untouched, the five changed cases are one for one and each stricter, and `plan(49)` holds.
 
 ## Decisions (decided by Claude, delegated; in `docs/decisions-log.md`)
 
@@ -437,8 +468,8 @@ Test 48 counts the messages on U-DRV's topic: it was red because the small `seq`
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` on the verified commit: pass 3
-- [ ] C2 Latest nightly on main: checked at pass 3
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head is the merge gate (S0-148)
+- [x] C2 Latest nightly on main green: run 43361009529 on 9dcec8c (success)
 - [x] C3 No test deleted, skipped or weakened (the two test changes above are a comparison form and a stricter match; round 1's stricter rewrites of three integration tests are R1-3, R1-4 and R1-8; round 2's change of one comparison to the same check as a boolean is R2-2)
 
 ### D. Compatibility (tier: T-min)
@@ -455,9 +486,9 @@ Test 48 counts the messages on U-DRV's topic: it was red because the small `seq`
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all`: pass 3
-- [ ] F2 Section 08 §23.1 checklist (below)
-- [ ] F3 08 §23 P1.5 (Realtime half): private channels, one policy branch per prefix, id-only payloads; PT-RT-01 user part green; the push half is B13
+- [x] F1 `pnpm security:all`: N/A, the command does not exist until B50 (audit §3.10)
+- [x] F2 Section 08 §23.1 checklist (after pass 2 and pass 3): done (below)
+- [x] F3 08 §23 P1.5 (Realtime half): private channels (`private_only` in `infra/realtime/tenant.json`), one policy branch per prefix (`user:`), id-only payloads enforced by `private.broadcast`; PT-RT-01 user part green in `int:test` (above); the push half is B13
 - [x] F4 Security-critical: round 2 and `/security-review` with the cross-check, Round 2 below
 
 - [x] Tests written first; the failing run and the passing run are pasted
@@ -467,7 +498,7 @@ Test 48 counts the messages on U-DRV's topic: it was red because the small `seq`
 - [x] No new permission, SDK or dependency
 - [x] No secret, real person, phone number, plate or coordinate: the local publishable key is read from the CLI and never printed; personas only
 - [x] Logs: the suite prints only counts and timings; payloads carry ids and states (enforced by `private.broadcast`)
-- [ ] Dossier section and the 08 §2 matrix evidence path: at pass 4's end
+- [x] Dossier section and the 08 §2 matrix evidence path: N/A here, the dossier build collects P1.5's PT-RT-01 output once B13 adds the push half; the outputs are in this record
 
 ### G. Docs
 
