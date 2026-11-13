@@ -184,14 +184,25 @@ as $$
 $$;
 
 -- 03 §1.8: the advisory lock key of an object, pg_advisory_xact_lock(private.lock_key('user', uid)): the first
--- 64 bits of md5(kind ':' id), the same on every server and version.
+-- 64 bits of md5(kind ':' id), the same on every server and version. A null kind or id raises (XX000, a
+-- programming error): a null key would make pg_advisory_xact_lock take no lock and raise nothing.
 create function private.lock_key(p_kind text, p_id uuid) returns bigint
-language sql immutable parallel safe set search_path = ''
+language plpgsql immutable parallel safe set search_path = ''
 as $$
-  select ('x' || left(md5(p_kind || ':' || p_id::text), 16))::bit(64)::bigint
+begin
+  if p_kind is null or p_id is null then
+    raise exception using
+      errcode = 'XX000',
+      message = 'lock_key_null',
+      detail = json_build_object('kind', p_kind)::text;
+  end if;
+  return ('x' || left(md5(p_kind || ':' || p_id::text), 16))::bit(64)::bigint;
+end;
 $$;
 
--- 08 §14: one hit on a fixed-window counter (windows aligned on the epoch, so a day starts at 00:00 UTC);
+-- 08 §14: one hit on a fixed-window counter. A window of whole days starts at a Beirut midnight (03 §1.5:
+-- "today" is a Beirut day), the days counted from 1 Jan 1970, and ends at the Beirut midnight that many days
+-- later (so a 23 or 25 hour day is one day); a shorter window is aligned on the epoch. Never the session zone.
 -- above the limit, rate_limited (429) with {limit, retry_after_s}. It runs in the calling RPC's transaction,
 -- so a refused call (the raise rolls the hit back) changes nothing. Returns the hits in the window.
 create function private.rl_hit(p_action text, p_subject text, p_limit integer, p_window interval) returns integer
@@ -199,7 +210,10 @@ language plpgsql volatile security definer set search_path = ''
 as $$
 declare
   v_seconds numeric;
+  v_days integer;
+  v_day date;
   v_start timestamptz;
+  v_end timestamptz;
   v_hits integer;
 begin
   if p_limit is null then
@@ -217,7 +231,16 @@ begin
       hint = 'errors.invalid_input';
   end if;
   v_seconds := extract(epoch from p_window);
-  v_start := to_timestamp(floor(extract(epoch from now()) / v_seconds) * v_seconds);
+  if v_seconds % 86400 = 0 then
+    v_days := (v_seconds / 86400)::integer;
+    v_day := (now() at time zone 'Asia/Beirut')::date;
+    v_day := date '1970-01-01' + (v_day - date '1970-01-01') / v_days * v_days;
+    v_start := v_day::timestamp at time zone 'Asia/Beirut';
+    v_end := (v_day + v_days)::timestamp at time zone 'Asia/Beirut';
+  else
+    v_start := to_timestamp(floor(extract(epoch from now()) / v_seconds) * v_seconds);
+    v_end := v_start + p_window;
+  end if;
   insert into private.rate_limit_counters as c (action, subject, window_start, hits)
   values (p_action, p_subject, v_start, 1)
   on conflict (action, subject, window_start) do update set hits = c.hits + 1
@@ -228,7 +251,7 @@ begin
       message = 'rate_limited',
       detail = json_build_object(
         'limit', p_limit,
-        'retry_after_s', greatest(1, ceil(extract(epoch from v_start + p_window - now())))::integer)::text,
+        'retry_after_s', greatest(1, ceil(extract(epoch from v_end - now())))::integer)::text,
       hint = 'errors.rate_limited';
   end if;
   return v_hits;
