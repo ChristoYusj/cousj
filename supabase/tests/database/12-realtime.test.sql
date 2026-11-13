@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(45);
+select plan(49);
 set local search_path = "$user", public, extensions;
 
 -- What a statement raises, as {state, message, detail (parsed), hint}; {"state": "none"} when it raises nothing.
@@ -231,6 +231,25 @@ select is(pg_temp.error_of(format(
 select is(pg_temp.error_of(format(
     $$select private.broadcast(%L, 'notification.created', '{}')$$, 'user:' || pg_temp.uid('U-DRV'))),
   pg_temp.invalid('payload', 'ids_and_states'), 'notification.created without its id is refused');
+-- account.changed's seq is a small counter, not a channel for a number (Round 2 of the B12 review): above
+-- 2^31 - 1, or written with a fraction (2.0), it is refused, so a name or an e6 coordinate packed
+-- into one large number cannot ride on it.
+select is(pg_temp.error_of(format(
+    $$select private.broadcast(%L, 'account.changed', '{"status": "active", "seq": 33893800035501800}')$$,
+    'user:' || pg_temp.uid('U-DRV'))),
+  pg_temp.invalid('payload', 'ids_and_states'), 'a seq above 2^31 - 1 is refused (a packed lat and lng)');
+select is(pg_temp.error_of(format(
+    $$select private.broadcast(%L, 'account.changed', '{"status": "active", "seq": 2147483648}')$$,
+    'user:' || pg_temp.uid('U-DRV'))),
+  pg_temp.invalid('payload', 'ids_and_states'), 'a seq of 2^31 is refused');
+select is(pg_temp.error_of(format(
+    $$select private.broadcast(%L, 'account.changed', '{"status": "active", "seq": 2.0}')$$,
+    'user:' || pg_temp.uid('U-DRV'))),
+  pg_temp.invalid('payload', 'ids_and_states'), 'a seq written with a fraction is refused');
+select is(pg_temp.error_of(format(
+    $$select private.broadcast(%L, 'account.changed', '{"status": "active", "seq": 2147483647}')$$,
+    'user:' || pg_temp.uid('U-NEW'))),
+  '{"state": "none"}', 'a seq of 2^31 - 1 is still taken');
 select is(pg_temp.sent('user:' || pg_temp.uid('U-DRV')), 1::bigint,
   'only the one valid call wrote a message on U-DRV''s topic: no refused call wrote one');
 
