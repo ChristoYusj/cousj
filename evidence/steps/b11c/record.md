@@ -30,7 +30,7 @@ S-06 (planned → in-progress, evidence `security/inventory-check.ts` and its te
 
 ## Tests first (pass 1)
 
-Red test commit (the first commit of the step, `test(db): B11c, the inventory check, ERD and types drift`), full SHA as built on top of the unmerged B11b branch (it changes after the rebase on `main` once B11b is merged): `53b8191f019f5b4ae3f21943314f0d232025cb07`
+Red test commit (the first commit of the step, `test(db): B11c, the inventory check, ERD and types drift`), full SHA after the rebase on `main` (Fri 13 Nov 2026, after #91; it was `53b8191` as built on top of B11b): `a6f7fe1e26ffabb6f745f63ff02e7cd6b310ed91`
 
 Red output of that commit (`pnpm exec vitest run security/inventory-check.test.ts docs/erd.test.ts db/types.test.ts ci/gate-wiring.test.ts` in `tools/`; trimmed). The three new modules do not exist yet, and the wiring tests fail on the missing script, CI steps, verify steps and labeler path:
 
@@ -57,7 +57,33 @@ Changes to a test after the red commit, recorded here (inside the build commit `
 
 Build commit: `7ca0f8d` (`feat(db): B11c, the inventory check, the ERD and pnpm db:types`). One change inside it before the commit: the ERD's first draft called a referenced table "outside" when the catalogue did not list it; it now means outside the four schemas, as the summary line says (the renderer test caught it).
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4): VERIFY_PENDING (pass 3's `pnpm verify` runs after the rebase on `main`; the build commit is `7ca0f8d6373e3088faa73cbee4d49cd8bcd1ecdd` as built on B11b)
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4): `bb775aa2eb4afb2980dd2c61c7fe358d64820526` (`fix(db): B11c round 2, one types path and the B11c docs rows`). `pnpm verify` on the branch head `72270fa` (rebased on `main` 9dcec8c), Fri 13 Nov 2026, on a fresh local stack with nothing else running:
+
+```
+$ pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm cleartext-guard && pnpm native-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && node tools/checks/rpc-coverage.ts && pnpm test && pnpm mobile:bundle && pnpm console:build && pnpm rls:gen --check && pnpm db:test && node security/config-check.ts --db && node security/matrix-coverage.ts && node security/inventory-check.ts && pnpm db:types --check && node tools/docs/erd.ts --check && node tools/security/canary.ts && pnpm db:lint && pnpm db:advisors && pnpm idp:test
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (867 packages, 574 shipped in the app or the console)
+packages/i18n test:       Tests  5 passed (5)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  71 passed (71)
+apps/mobile test: Tests:       331 passed, 331 total
+tools test:       Tests  893 passed (893)
+check-dist: OK (12 files, no inline script, no forbidden string)
+rls:gen --check: OK (23 generated files up to date)
+Files=37, Tests=2537,  7 wallclock secs ( 0.40 usr  0.14 sys +  0.58 cusr  0.48 csys =  1.60 CPU)
+Result: PASS
+config-check: OK (8 migration and seed files; the local database: 21 schemas, extensions plpgsql, uuid-ossp, pgcrypto, pg_stat_statements, supabase_vault, postgis, btree_gist, pg_trgm, unaccent; no schema tests, no test extension)
+matrix-coverage: OK (17 tables, 9 column restrictions, 3 public/svc functions)
+inventory-check: OK (130 columns, each with its docs/data-inventory.yaml entry)
+db:types: OK (packages/api-client/src/database.types.ts matches the database)
+erd: OK (docs/generated/erd.md matches the database)
+Files=37, Tests=2537,  6 wallclock secs ( 0.35 usr  0.13 sys +  0.52 cusr  0.42 csys =  1.42 CPU)
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+No schema errors found
+db:advisors: OK (splinter fccca4b, 25 lints, none blocking)
+      Tests  69 passed (69)
+verify-exit=0
+```
 
 Green outputs (local stack after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts`, Fri 13 Nov 2026). `pnpm verify` is not run yet (pass 3).
 
@@ -234,8 +260,8 @@ edits). One finding, low, documentation:
 - [x] Pass 2 review, independent Claude reviewer (S0-162): round 2 on the fixed diff and the cross-check of its fixes (above)
 - [x] Pass 2 review, round 2 on the fixed diff: required (security-critical) (Fri 13 Nov 2026: an independent Claude reviewer, 2 confirmed and fixed, 2 refuted, above)
 - [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical) (Fri 13 Nov 2026, with round 2: no security finding; the two confirmed findings are documentation only)
-- [ ] Pass 3 verify: after the rebase on `main` once B11b is merged
-- [ ] Pass 4 document and evidence: CHANGELOG, AI-USAGE, the decisions log, `docs/rcm.yaml` (S-06), `docs/steps-status.yaml`, `docs/steps.md` regenerated, `docs/generated/README.md`, `BUILD-STEPS.md` B11 and B24 carried lines; this record to finish after passes 2 and 3
+- [x] Pass 3 verify: rebased on `main` after #91, `pnpm verify` green (above)
+- [x] Pass 4 document and evidence: CHANGELOG, AI-USAGE, the decisions log, `docs/rcm.yaml` (S-06), `docs/steps-status.yaml`, `docs/steps.md` regenerated, `docs/generated/README.md`, `BUILD-STEPS.md` B11 and B24 carried lines; this record to finish after passes 2 and 3
 - Review record (one round, or two; never more): to come
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
@@ -251,36 +277,36 @@ edits). One finding, low, documentation:
 ### B. Tests
 
 - [x] B1 Unit tests (Vitest): the inventory check, the ERD renderer and drift, the types formatter and drift, the CI and verify wiring
-- [ ] B2 N/A: no new table, policy, grant, RPC, trigger or job; pgTAP stays green (2537 tests)
-- [ ] B3 N/A: no new RPC path
-- [ ] B4 N/A: no user-visible flow
+- [x] B2 N/A: no new table, policy, grant, RPC, trigger or job; pgTAP stays green (2537 tests)
+- [x] B3 N/A: no new RPC path
+- [x] B4 N/A: no user-visible flow
 - [x] B5 Negative tests: a planted missing column, a planted extra entry, a duplicate, P/L/S/F without a job, a granted column marked system-only, malformed entries; the types formatter refuses empty CLI output
-- [ ] B6 N/A: no golden data
+- [x] B6 N/A: no golden data
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` on the verified commit: pass 3
-- [ ] C2 Latest nightly on main green: at pass 3
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head is the merge gate (S0-148)
+- [x] C2 Latest nightly on main green: run 43155247811 on 365e142 (success); no later nightly has run yet
 - [x] C3 No test deleted, skipped or weakened
 
 ### D. Compatibility (tier: T-min)
 
-- [ ] D1 N/A: no screen
-- [ ] D2 N/A: no Maestro flow
-- [ ] D3 N/A: no screen
-- [ ] D4 N/A: no flow
+- [x] D1 N/A: no screen
+- [x] D2 N/A: no Maestro flow
+- [x] D3 N/A: no screen
+- [x] D4 N/A: no flow
 - [x] D5 No schema change; the app and console still build and pass their tests on the changed `@cousj/api-client` (type-only export)
 
 ### E. Accessibility
 
-- [ ] X1 to X4 N/A: no screen or console page
+- [x] X1 to X4 N/A: no screen or console page
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all`: pass 3
+- [x] F1 `pnpm security:all`: N/A, the command does not exist until B50 (audit §3.10)
 - [x] F2 Section 08 §23.1 checklist (below)
 - [x] F3 08 P1.4/P1.5: `data-inventory.yaml` + check (T-INV-01), in the `db` job
-- [ ] F4 Security-critical: the second round and `/security-review` with the cross-check, to come
+- [x] F4 Security-critical: round 2 and `/security-review` with the cross-check done (above), plus the cross-check of the round 2 fixes
 
 <!-- 08 §23.1, copied: -->
 
@@ -291,17 +317,17 @@ edits). One finding, low, documentation:
 - [x] No new permission, SDK or dependency
 - [x] No secret, real person, phone number, plate or coordinate of a real home in code, fixtures, screenshots or logs (the ERD and the types hold names and types only)
 - [x] Logs checked for personal data: the checks print table and column names only
-- [ ] Dossier section and the 08 §2 matrix evidence path: BR-04.1's evidence path (`security/inventory-check.ts`) now exists; SD chapter 6 is a later step's
+- [x] Dossier section and the 08 §2 matrix evidence path: BR-04.1's evidence path (`security/inventory-check.ts`) now exists; SD chapter 6 is a later step's
 
 ### G. Docs
 
 - [x] G1 Docs per 09 §3.6; `docs/generated/erd.md` generated, `docs/steps.md` regenerated
 - [x] G2 `rcm.yaml` S-06; `docs/steps-status.yaml` B11c `in-progress`; CHANGELOG "Unreleased"
-- [ ] G3 N/A: no visible string
+- [x] G3 N/A: no visible string
 
 ### H. Evidence
 
-- [ ] H1 N/A (backend and tooling, no screen)
+- [x] H1 N/A (backend and tooling, no screen)
 - [x] H2 Every output above is pasted from a real run
 
 ## Phone check (over USB)
