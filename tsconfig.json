@@ -2,9 +2,20 @@
   "//": "`pnpm typecheck` runs `tsc -b` over every TypeScript project; later steps add their references.",
   "files": [],
   "references": [
-    { "path": "./tools" },
-    { "path": "./packages/i18n" },
-    { "path": "./packages/design-tokens" },
-    { "path": "./packages/api-client" }
+    {
+      "path": "./tools"
+    },
+    {
+      "path": "./packages/i18n"
+    },
+    {
+      "path": "./packages/design-tokens"
+    },
+    {
+      "path": "./packages/api-client"
+    },
+    {
+      "path": "./packages/push"
+    }
   ]
 }

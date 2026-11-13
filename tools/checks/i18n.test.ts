@@ -312,3 +312,23 @@ describe('B04b: the route files in src/app (09 §1; 05 §2 amended)', () => {
     expect(isSourceFile(path)).toBe(expected);
   });
 });
+
+describe('B13b: the Edge Functions render the lock-screen texts push.* (03 §3.20)', () => {
+  it.each([
+    ['supabase/functions/_shared/push-text.ts', true],
+    ['supabase/functions/notify-dispatch/dispatch.ts', true],
+    ['supabase/functions/notify-dispatch/dispatch.test.ts', false],
+    ['supabase/functions/deno.json', false],
+    ['supabase/migrations/20261113120000_b13a_push_outbox.sql', false],
+  ])('reads %s as source: %s', (path, expected) => {
+    expect(isSourceFile(path)).toBe(expected);
+  });
+
+  it('counts the push.* keys the functions mark with tk() as used', () => {
+    const uses = findKeyUses(
+      'supabase/functions/_shared/push-text.ts',
+      "import { tk } from '../../../packages/i18n/index.ts';\nexport const KEYS = [tk('push.request')];",
+    );
+    expect([...uses.keys.keys()]).toEqual(['push.request']);
+  });
+});
