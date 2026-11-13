@@ -326,10 +326,10 @@ select is(pg_temp.holds_lock(private.lock_key('user', 'a2000000-0000-4000-8000-0
   'lock_key: its value takes a transaction advisory lock this session holds on that key (03 §1.8 level 4)');
 rollback to savepoint lock_taken;
 select is(pg_temp.error_of('select private.lock_key(''user'', null)') - 'detail',
-  '{"state": "XX000", "message": "lock_key_null"}'::jsonb,
+  '{"state": "XX000", "message": "lock_key_null", "hint": null}'::jsonb,
   'lock_key: a null id raises (never a null key, which would take no lock: fails closed)');
 select is(pg_temp.error_of('select private.lock_key(null, ''a2000000-0000-4000-8000-000000000001'')') - 'detail',
-  '{"state": "XX000", "message": "lock_key_null"}'::jsonb, 'lock_key: a null kind raises');
+  '{"state": "XX000", "message": "lock_key_null", "hint": null}'::jsonb, 'lock_key: a null kind raises');
 
 -- ---------------------------------------------------------------------------------------------------------
 -- 08 §14 rl_hit(action, subject, limit, window): fixed-window counters; above the limit, rate_limited (429)
