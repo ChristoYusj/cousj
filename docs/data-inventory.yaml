@@ -1435,3 +1435,366 @@ entries:
     retention_job: private.job_purge_counters
     on_account_deletion: delete
     tag: Core
+  - table: public.notifications
+    column: id
+    purpose: the inbox row, named in the push data and in notification.created (02 §7.2)
+    sensitivity: P
+    source: system
+    visible_to: [the recipient]
+    legal_basis: membership
+    retention: 90 days (02 §6.6.1)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.notifications
+    column: user_id
+    purpose: the recipient
+    sensitivity: P
+    source: system
+    visible_to: [the recipient]
+    legal_basis: membership
+    retention: 90 days (02 §6.6.1)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.notifications
+    column: type
+    purpose: the event code of 03 §3.20, e.g. request.created
+    sensitivity: P
+    source: system
+    visible_to: [the recipient]
+    legal_basis: membership
+    retention: 90 days (02 §6.6.1)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.notifications
+    column: ctx
+    purpose: ids, names, times and amounts for the in-app text; never a coordinate or a message body (03 §1.7)
+    sensitivity: P
+    source: system
+    visible_to: [the recipient]
+    legal_basis: membership
+    retention: 90 days (02 §6.6.1)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.notifications
+    column: deep_link
+    purpose: the app link the row opens (01 §7.3 scheme)
+    sensitivity: P
+    source: system
+    visible_to: [the recipient]
+    legal_basis: membership
+    retention: 90 days (02 §6.6.1)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.notifications
+    column: dedupe_key
+    purpose: one row per event, e.g. reminder.t60:<booking_id> (03 RC-22)
+    sensitivity: P
+    source: system
+    visible_to: [the recipient]
+    legal_basis: membership
+    retention: 90 days (02 §6.6.1)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.notifications
+    column: read_at
+    purpose: when the recipient read it (the badge)
+    sensitivity: P
+    source: member
+    visible_to: [the recipient]
+    legal_basis: membership
+    retention: 90 days (02 §6.6.1)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.notifications
+    column: created_at
+    purpose: when the event happened
+    sensitivity: P
+    source: system
+    visible_to: [the recipient]
+    legal_basis: membership
+    retention: 90 days (02 §6.6.1)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: id
+    purpose: the outbox row
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: notification_id
+    purpose: the inbox row it pushes (cascade)
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: recipient_id
+    purpose: the member it goes to
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: event_type
+    purpose: the event code, as notifications.type
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: generic_key
+    purpose: the generic lock-screen text key (push.*), never a name, a place or a message
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: priority
+    purpose: high, normal or low; quiet hours defer low (03 §3.20)
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: collapse_key
+    purpose: groups pushes, e.g. one per conversation until read
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: dedupe_key
+    purpose: one push per event (03 RC-22, DL-17)
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: not_before
+    purpose: the earliest send time (quiet hours)
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: status
+    purpose: pending, sending, sent, failed, dead or cancelled (03 §3.20)
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: attempts
+    purpose: send attempts; dead after notify.max_attempts
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: next_attempt_at
+    purpose: the back-off, 2^attempts minutes after a failure
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: claimed_at
+    purpose: when notify-dispatch claimed it (stuck after 5 minutes)
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: ticket_ids
+    purpose: Expo ticket ids with the push_tokens row each went to, never the token
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: last_error
+    purpose: an error code, at most 500 characters, never a payload echo
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: created_at
+    purpose: when the event was written
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: private.notification_outbox
+    column: sent_at
+    purpose: when Expo accepted it (receipts are read 15 to 30 minutes later)
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: sent, dead and cancelled rows 7 days after they end (02 §6.6.2)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.push_tokens
+    column: id
+    purpose: the token row, named in the outbox tickets
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: consent
+    retention: until logout, account deletion, a DeviceNotRegistered receipt or 90 days unseen (02 §6.6.3)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.push_tokens
+    column: user_id
+    purpose: the member whose device it is
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: consent
+    retention: until logout, account deletion, a DeviceNotRegistered receipt or 90 days unseen (02 §6.6.3)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.push_tokens
+    column: token
+    purpose: the Expo push token, a credential never readable by a client (08 §6.3)
+    sensitivity: X
+    source: member
+    visible_to: [system]
+    legal_basis: consent
+    retention: until logout, account deletion, a DeviceNotRegistered receipt or 90 days unseen (02 §6.6.3)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.push_tokens
+    column: provider
+    purpose: expo (fcm and apns only with the direct provider, 01 §10.1)
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: consent
+    retention: until logout, account deletion, a DeviceNotRegistered receipt or 90 days unseen (02 §6.6.3)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.push_tokens
+    column: platform
+    purpose: android or ios
+    sensitivity: X
+    source: member
+    visible_to: [system]
+    legal_basis: consent
+    retention: until logout, account deletion, a DeviceNotRegistered receipt or 90 days unseen (02 §6.6.3)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.push_tokens
+    column: app_version
+    purpose: the app version that registered it (x.y.z)
+    sensitivity: X
+    source: member
+    visible_to: [system]
+    legal_basis: consent
+    retention: until logout, account deletion, a DeviceNotRegistered receipt or 90 days unseen (02 §6.6.3)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.push_tokens
+    column: created_at
+    purpose: when the device was first registered
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: consent
+    retention: until logout, account deletion, a DeviceNotRegistered receipt or 90 days unseen (02 §6.6.3)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1
+  - table: public.push_tokens
+    column: last_seen_at
+    purpose: the last registration; 90 days unseen deletes it
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: consent
+    retention: until logout, account deletion, a DeviceNotRegistered receipt or 90 days unseen (02 §6.6.3)
+    retention_job: private.job_retention_notifications
+    on_account_deletion: delete
+    tag: P1

@@ -1239,7 +1239,7 @@ booting ──no session──────────────────�
 
 **Onboarding** M05 (18+) → M06 (charter + privacy notice) → M07 (notifications pre-prompt) → Home (M05b retired on 2 Oct 2026: no faculty or role step; faculty is optional later on M44). The driver attestation (M08) is **not** part of first run unless the member taps "Offer a ride"; it runs just in time and resumes the publish draft.
 
-**Sign-out** 1) `unregister_push_token(install_id)` (best effort, 3 s timeout); 2) `supabase.removeAllChannels()`; 3) `supabase.auth.signOut({ scope: 'local' })`; 4) `queryClient.clear()`; 5) delete user-scoped prefs (§7.6), keep the install id; 6) reset the navigation to M02. The Microsoft/Keycloak browser session may persist, so the next sign-in uses `prompt=select_account`.
+**Sign-out** 1) `unregister_push_token(install_id)` (best effort, 3 s timeout; *amended Fri 13 Nov 2026, B13a review round 1: `unregister_push_token(token)`, 03 §4.1, with the token the app holds*); 2) `supabase.removeAllChannels()`; 3) `supabase.auth.signOut({ scope: 'local' })`; 4) `queryClient.clear()`; 5) delete user-scoped prefs (§7.6), keep the install id; 6) reset the navigation to M02. The Microsoft/Keycloak browser session may persist, so the next sign-in uses `prompt=select_account`.
 
 **Accept (flow)** Maestro `auth-01..04` (§19.2): a fictitious Keycloak student signs in and reaches Home after M05–M07; a guest-shaped user lands on M04; sign-out then sign-in as another user shows none of the first user's data. *Amended Sun 11 Oct 2026 (S0-74): the guest-shaped user lands on M02 with the error box, not on M04.* *Amended Sun 11 Oct 2026 (S0-77): the student reaches Home after M06 and M07.* *S0-78: after M06 alone.*
 
@@ -1514,7 +1514,7 @@ Never asked at launch, in onboarding, on Home (Home's map is framed from the mem
 
 1. Create the Android channels **before** asking (Android 13 shows the prompt only after a channel exists) [V] https://docs.expo.dev/versions/latest/sdk/notifications/ : `trip_updates` (high), `requests` (high), `reminders` (high), `messages` (high), `account` (default), `wallet` (default, X6), `live_location` (low, the foreground-service notice of the core live task, S0-58).
 2. Ask at M07, or just in time after the first publish or request if still undetermined ("Get notified when Karim Haddad answers?"). Never more than once per 7 days after a "Not now".
-3. Granted → `getExpoPushTokenAsync({ projectId })` → `register_push_token({ token, provider: 'expo', platform, install_id, app_version })`; re-register at each boot and on `addPushTokenListener`.
+3. Granted → `getExpoPushTokenAsync({ projectId })` → `register_push_token({ token, provider: 'expo', platform, install_id, app_version })`; re-register at each boot and on `addPushTokenListener`. *Amended Fri 13 Nov 2026 (B13a review round 1): the RPC is 03 §4.1's, `register_push_token(p_token, p_platform, p_app_version)`: every token is an Expo token (02 `push_provider` defaults to `expo`) and the row is keyed by the token, not an install id. A re-registration of the member's own token is not counted by the daily limit (08 §14).*
 4. Denied → the inbox and badges still work; M64 shows the state and **Open settings**; Home shows a dismissible banner at most once a week when there are upcoming trips.
 5. iOS simulator without an Apple team: token fetch fails gracefully (logged at info level); the inbox carries the demo (research 03 §2.4).
 

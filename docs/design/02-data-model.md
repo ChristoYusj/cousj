@@ -1126,7 +1126,7 @@ create policy messages_select on public.messages for select to authenticated usi
 
 | Column | Type | Null | Default | Constraint / note |
 |---|---|---|---|---|
-| `id` | bigint | no | identity | PK |
+| `id` | uuid | no | gen_random_uuid() | PK (*amended Fri 13 Nov 2026, B13a: was bigint identity; a uuid, as 02 §1.1 gives entity ids and as B12's `notification.created` carries it, §7.2*) |
 | `user_id` | uuid | no | — | FK → `profiles(id)` (cascade) |
 | `type` | text | no | — | `type ~ '^[a-z0-9_]+(\.[a-z0-9_]+)+$'`; a code of section 03's member catalogue or section 06's staff catalogue (e.g. `request.created`, `trip.edited`, `reminder.t60`, `moderation.warned`, `staff.report_new`) |
 | `ctx` | jsonb | no | `'{}'` | `private.params_ok(ctx)`: ids, names, times, amounts for the i18n text; never a coordinate or a message body (the in-app text may name people because only the recipient reads it, section 03 §1.7) |
@@ -1145,7 +1145,7 @@ create policy messages_select on public.messages for select to authenticated usi
 | Column | Type | Null | Default | Constraint / note |
 |---|---|---|---|---|
 | `id` | bigint | no | identity | PK |
-| `notification_id` | bigint | no | — | FK → `notifications(id)` (cascade) |
+| `notification_id` | uuid | no | — | FK → `notifications(id)` (cascade) (*amended Fri 13 Nov 2026, B13a: uuid, as `notifications.id`*) |
 | `recipient_id` | uuid | no | — | |
 | `event_type` | text | no | — | as `notifications.type` |
 | `generic_key` | text | no | — | the **generic** lock-screen text key (never a place, a name or a message) |
@@ -1157,7 +1157,7 @@ create policy messages_select on public.messages for select to authenticated usi
 | `attempts` | smallint | no | 0 | `dead` after `notify.max_attempts` (6) |
 | `next_attempt_at` | timestamptz | no | now() | back-off |
 | `claimed_at` | timestamptz | yes | null | `for update skip locked` claim |
-| `ticket_ids` | jsonb | no | `'[]'` | Expo tickets |
+| `ticket_ids` | jsonb | no | `'[]'` | Expo tickets, `[{id, token_id}]`: the ticket and the `push_tokens` row it went to, never the token (*B13a*) |
 | `last_error` | text | yes | null | ≤ 500 characters, no payload echo |
 | `created_at` | timestamptz | no | now() | |
 | `sent_at` | timestamptz | yes | null | |

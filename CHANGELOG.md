@@ -132,6 +132,15 @@ All notable changes to CoUSJ are recorded here. The format follows
   to the socket (PLAN F14); the matrix's `topics` and the coverage check of topic prefixes; `pnpm int:test`, the
   live topic harness (PT-RT-01 user part, public and anonymous joins refused, a token refresh, latency p50/p95),
   in the `db` job and `pnpm verify`.
+- B13a (issue #95): the push rail's database part. `notifications` (the in-app inbox, the source of truth),
+  `private.notification_outbox` and `push_tokens` (02 §6.6); `private.emit` (03 §1.7; DL-17's operation key is B36's): the inbox row with its
+  `notification.created` broadcast, and for a push event of a member with a token one outbox row with the
+  generic `push.*` key, one per dedupe key, never to the actor or to a member who blocked the actor, low events
+  held for quiet hours (03 §1.7, §3.20); `register_push_token` (10 new tokens a day) and `unregister_push_token`
+  (03 §4.1); `svc.outbox_claim` (SKIP LOCKED), `svc.outbox_mark` (once per claim, by its attempt; back-off 2^attempts minutes,
+  dead at 6), `svc.push_receipts_due` and `svc.prune_push_token`; the pg_net wake of the Edge Functions with a
+  signed timestamp instead of the secret; the pg_cron jobs `outbox-sweep` and `push-receipts`. B13 is split in
+  three (B13b the functions and the fake Expo Push server, B13c the credentials and the phone).
 - B18 (part 1, S0-166): the console scaffold `apps/console` (06 §3): React 19, Vite 8 and React Router's
   data router, Tailwind CSS v4 on the `@cousj/design-tokens` variables and self-hosted Inter, the shell
   (product name, environment badge, sidebar, content), the zod-checked `VITE_*` values, the style-nonce

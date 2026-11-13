@@ -288,6 +288,48 @@ export type Database = {
           },
         ];
       };
+      notifications: {
+        Row: {
+          created_at: string;
+          ctx: NonNullable<Json>;
+          dedupe_key: string | null;
+          deep_link: string | null;
+          id: string;
+          read_at: string | null;
+          type: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          ctx?: NonNullable<Json>;
+          dedupe_key?: string | null;
+          deep_link?: string | null;
+          id?: string;
+          read_at?: string | null;
+          type: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          ctx?: NonNullable<Json>;
+          dedupe_key?: string | null;
+          deep_link?: string | null;
+          id?: string;
+          read_at?: string | null;
+          type?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'notifications_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       places: {
         Row: {
           active: boolean;
@@ -439,6 +481,48 @@ export type Database = {
           },
         ];
       };
+      push_tokens: {
+        Row: {
+          app_version: string;
+          created_at: string;
+          id: string;
+          last_seen_at: string;
+          platform: Database['public']['Enums']['device_platform'];
+          provider: Database['public']['Enums']['push_provider'];
+          token: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          app_version: string;
+          created_at?: string;
+          id?: string;
+          last_seen_at?: string;
+          platform: Database['public']['Enums']['device_platform'];
+          provider?: Database['public']['Enums']['push_provider'];
+          token: string;
+          user_id: string;
+        };
+        Update: {
+          app_version?: string;
+          created_at?: string;
+          id?: string;
+          last_seen_at?: string;
+          platform?: Database['public']['Enums']['device_platform'];
+          provider?: Database['public']['Enums']['push_provider'];
+          token?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'push_tokens_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       user_roles: {
         Row: {
           granted_at: string;
@@ -501,6 +585,15 @@ export type Database = {
         Returns: Json;
       };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
+      register_push_token: {
+        Args: {
+          p_app_version: string;
+          p_platform: Database['public']['Enums']['device_platform'];
+          p_token: string;
+        };
+        Returns: Json;
+      };
+      unregister_push_token: { Args: { p_token: string }; Returns: Json };
     };
     Enums: {
       account_status: 'active' | 'suspended' | 'banned' | 'deleting';
