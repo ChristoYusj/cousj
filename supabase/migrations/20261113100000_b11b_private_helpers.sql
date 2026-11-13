@@ -19,7 +19,8 @@ create table private.idempotency_keys (
 alter table private.idempotency_keys enable row level security; -- no policy, no grant
 revoke all on private.idempotency_keys from public, anon, authenticated, service_role;
 
--- 02 §6.13.2, 08 §14: fixed-window counters. Purged after 48 h (02 job_purge_counters).
+-- 02 §6.13.2, 08 §14: fixed-window counters. The action is stored as <action>@<window seconds> (one counter per
+-- limit: 08 §14.2 gives one action two windows). Kept until its window ends plus 48 h (02 job_purge_counters).
 create table private.rate_limit_counters (
   action text not null,
   subject text not null,
@@ -202,7 +203,9 @@ $$;
 -- 08 §14: one hit on a fixed-window counter. A window of whole days starts at a Beirut midnight (03 §1.5:
 -- "today" is a Beirut day), the days counted from 1 Jan 1970, and ends at the Beirut midnight that many days
 -- later (so a 23 or 25 hour day is one day); a shorter window is aligned on the epoch. Never the session zone.
--- above the limit, rate_limited (429) with {limit, retry_after_s}. It runs in the calling RPC's transaction,
+-- The counter's action is p_action '@' the window's seconds, so an action's two limits (08 §14.2: 60 per 10 min
+-- and 400 per day) never share a row when their windows start at the same instant (a Beirut midnight).
+-- Above the limit, rate_limited (429) with {limit, retry_after_s}. It runs in the calling RPC's transaction,
 -- so a refused call (the raise rolls the hit back) changes nothing. Returns the hits in the window.
 create function private.rl_hit(p_action text, p_subject text, p_limit integer, p_window interval) returns integer
 language plpgsql volatile security definer set search_path = ''
@@ -241,7 +244,7 @@ begin
     v_end := v_start + p_window;
   end if;
   insert into private.rate_limit_counters as c (action, subject, window_start, hits)
-  values (p_action, p_subject, v_start, 1)
+  values (p_action || '@' || trim_scale(v_seconds)::text, p_subject, v_start, 1)
   on conflict (action, subject, window_start) do update set hits = c.hits + 1
   returning c.hits into v_hits;
   if v_hits > p_limit then
@@ -266,7 +269,9 @@ $$;
 -- the rule. SECURITY DEFINER, because a deferred trigger runs as the role in force at commit (authenticated
 -- for an admin_* RPC called through PostgREST), which RLS would hide the staff rows from. It takes one
 -- settings advisory lock before it reads (03 §1.8), so two saves that each change one key of a pair run their
--- checks one after the other and the second reads the first (no write skew under READ COMMITTED).
+-- checks one after the other and the second reads the first. That holds only under READ COMMITTED (a stricter
+-- isolation reads its old snapshot after the lock), so any other level is refused, as b03c's audit chain does.
+-- A rename of one of these keys is checked like its delete; a truncate is refused (forbidden).
 create function private.check_settings_registry() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -278,6 +283,21 @@ declare
   v_legal numeric;
   v_pair record;
 begin
+  if tg_op = 'TRUNCATE' then
+    raise exception using
+      errcode = 'PT403',
+      message = 'forbidden',
+      detail = json_build_object('table', tg_table_schema || '.' || tg_table_name, 'operation', 'truncate')::text,
+      hint = 'errors.forbidden';
+  end if;
+  if pg_catalog.current_setting('transaction_isolation') <> 'read committed' then
+    raise exception using
+      errcode = 'PT409',
+      message = 'invalid_state',
+      detail = json_build_object(
+        'isolation', pg_catalog.current_setting('transaction_isolation'), 'allowed', json_build_array('read committed'))::text,
+      hint = 'errors.invalid_state';
+  end if;
   perform pg_catalog.pg_advisory_xact_lock(private.lock_key('settings', '00000000-0000-0000-0000-000000000000'));
   select s.value #>> '{}' into v_profile from public.app_settings as s where s.key = 'profile';
   if v_profile is null then
@@ -335,10 +355,16 @@ create constraint trigger app_settings_registry after insert or update on public
   deferrable initially deferred for each row
   when (new.key in ('profile', 'trip.publish_min_lead', 'request.expiry_before_departure') or new.key like 'wallet.%')
   execute function private.check_settings_registry();
+create constraint trigger app_settings_registry_rename after update of key on public.app_settings
+  deferrable initially deferred for each row
+  when (old.key in ('profile', 'trip.publish_min_lead', 'request.expiry_before_departure') or old.key like 'wallet.%')
+  execute function private.check_settings_registry();
 create constraint trigger app_settings_registry_delete after delete on public.app_settings
   deferrable initially deferred for each row
   when (old.key in ('profile', 'trip.publish_min_lead', 'request.expiry_before_departure') or old.key like 'wallet.%')
   execute function private.check_settings_registry();
+create trigger app_settings_registry_truncate before truncate on public.app_settings
+  for each statement execute function private.check_settings_registry();
 
 revoke all on function private.assert_not_deleted(uuid) from public, anon, authenticated, service_role;
 revoke all on function private.assert_active_member(uuid) from public, anon, authenticated, service_role;
