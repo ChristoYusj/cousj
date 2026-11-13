@@ -218,9 +218,9 @@ rows:
   - id: O-13
     source: brief
     text: '« …et le support du multi-campus. » — multi-campus support'
-    status: planned
+    status: in-progress
     steps: [B11, B23, B44, B47] # index §8 multi-campus line
-    evidence: []
+    evidence: [supabase/seed.sql, supabase/tests/database/09-member-places.test.sql]
 
   # Research 01 §1.5: constraints (C-04..C-10)
   - id: C-04

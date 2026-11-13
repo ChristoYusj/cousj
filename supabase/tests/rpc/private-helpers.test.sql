@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(98);
+select plan(107);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -92,9 +92,18 @@ select ok(not has_function_privilege('service_role', 'private.audit(uuid, text, 
 select ok(not has_function_privilege('anon', 'private.verify_audit_chain()', 'execute'), 'anon may not execute private.verify_audit_chain()');
 select ok(not has_function_privilege('authenticated', 'private.verify_audit_chain()', 'execute'), 'authenticated may not execute private.verify_audit_chain()');
 select ok(not has_function_privilege('service_role', 'private.verify_audit_chain()', 'execute'), 'service_role may not execute private.verify_audit_chain()');
+select ok(not has_function_privilege('anon', 'private.block_set(uuid)', 'execute'), 'anon may not execute private.block_set(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.block_set(uuid)', 'execute'), 'authenticated may not execute private.block_set(uuid)');
+select ok(not has_function_privilege('service_role', 'private.block_set(uuid)', 'execute'), 'service_role may not execute private.block_set(uuid)');
+select ok(not has_function_privilege('anon', 'private.is_blocked_between(uuid, uuid)', 'execute'), 'anon may not execute private.is_blocked_between(uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.is_blocked_between(uuid, uuid)', 'execute'), 'authenticated may not execute private.is_blocked_between(uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.is_blocked_between(uuid, uuid)', 'execute'), 'service_role may not execute private.is_blocked_between(uuid, uuid)');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');
+select ok(has_function_privilege('authenticated', 'private.rls_block_set()', 'execute'), 'authenticated may execute private.rls_block_set()');
+select ok(not has_function_privilege('anon', 'private.rls_block_set()', 'execute'), 'anon may not execute private.rls_block_set()');
+select ok(not has_function_privilege('service_role', 'private.rls_block_set()', 'execute'), 'service_role may not execute private.rls_block_set()');
 select ok(has_function_privilege('supabase_auth_admin', 'private.hook_before_user_created(jsonb)', 'execute'), 'supabase_auth_admin may execute private.hook_before_user_created(jsonb)');
 select ok(not has_function_privilege('anon', 'private.hook_before_user_created(jsonb)', 'execute'), 'anon may not execute private.hook_before_user_created(jsonb)');
 select ok(not has_function_privilege('authenticated', 'private.hook_before_user_created(jsonb)', 'execute'), 'authenticated may not execute private.hook_before_user_created(jsonb)');

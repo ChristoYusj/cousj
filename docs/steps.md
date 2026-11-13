@@ -35,7 +35,10 @@ when their trigger fires.
 | B08b | Sign-in screens | 1 | planned | | | depends on B05b (S0-165) |
 | B09 | Auth hooks, identity links and roles | 1 | done | | | hook rule B8 and T-HOOK-BUC-08 wait for private.banned_subjects (B40); Maestro auth-02 waits for B08b |
 | B10 | Persona matrix harness | 1 | in-progress | | | built and proven locally (canary, coverage, config-check); review rounds, pnpm verify and the PR to come |
-| B11 | Identity, consent, places and settings schema | 1 | planned | | | |
+| B11 | Identity, consent, places and settings schema | 1 | planned | | | split into B11a and B11b and B11c (09 §1.3) |
+| B11a | Member, block and place tables | 1 | in-progress | | | built and proven locally (pgTAP, rls:gen --check, coverage, canary); review rounds 1 and 2 done and recorded, with the /code-review high pass on the fixed diff and round 2 as the /security-review cross-check; the open questions decided by Claude (delegated, 13 Nov 2026), the places and legal_documents reference rows left to the steps that write them; pass 3 (pnpm verify) and the PR to come (split of issue #87) |
+| B11b | Private tables, helpers and settings rows | 1 | planned | | | |
+| B11c | Inventory check, ERD, types and boot runner | 1 | planned | | | |
 | B12 | Realtime plumbing | 1 | planned | | | |
 | B13 | Push plumbing and the in-app inbox | 1 | planned | | | |
 | B14 | Map foundation | 1 | planned | | | |
@@ -48,7 +51,7 @@ when their trigger fires.
 | B21 | End-to-end lanes | 1 | planned | | | |
 | B22 | Foundations gate (G-F) | 1 | planned | | G-F | |
 | B23 | Seed v1, the holiday calendar and the demo reset | 2 | planned | | | |
-| B24 | First run: onboarding, 18+, charter and driver attestation | 2 | planned | | | |
+| B24 | First run: onboarding, 18+, charter and driver attestation | 2 | planned | | | carries T-SEC-4 (03 §8.1) from B11a: each client RPC on the B11a tables (confirm_age_18, record_consent, attest_driver ...) called by a non-participant returns not_found, through its rpc-matrix.yaml others code |
 | B25 | App shell, notifications inbox and push registration | 2 | planned | | | |
 | B26 | Profile basics, help and about | 2 | planned | | | |
 | B27 | Pin picker and location consent | 2 | planned | | | |

@@ -12,13 +12,16 @@ S0-147).
 Third-party attributions
 ------------------------
 Each entry is added by the step that first ships the material (design 09 §2.1), with its licence.
-Nothing third-party is shipped yet.
+- Map data (B11a): the campus outlines (geofences) and reference points in `supabase/seed.sql`, taken
+  from OpenStreetMap ways 1222228730, 286252334, 1222228733, 655199183 and 1444813408 (the ways are
+  listed in the seed). © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright.
+  This data is under the Open Database License 1.0, not the Apache License, Version 2.0.
 In the repository only, not shipped in the app: the vendored AI-assistant skills in `.claude/skills`
 (B04d): `expo-router`, Copyright (c) 2025-present 650 Industries, Inc. (aka Expo), MIT; `react-native-testing`,
 Copyright (c) 2018 Callstack and Rally Health, MIT. Each folder holds its LICENSE file.
 
 Expected entries, as the design plans them:
-- Map data: OpenStreetMap contributors, Open Database License (ODbL) 1.0.
+- Map data: OpenStreetMap contributors, Open Database License (ODbL) 1.0 (the seed's campus data, above).
 - Map style: adapted from OpenFreeMap's OSM Liberty style (CC BY 4.0), tiles in the OpenMapTiles schema.
 - Vehicle fuel-consumption data: ADEME (Licence Ouverte / Etalab 2.0) and the US EPA (public domain).
 - Icons: Material Design Icons (Apache License 2.0).

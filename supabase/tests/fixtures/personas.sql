@@ -2,7 +2,7 @@
 -- persona is the one of packages/test-fixtures/personas.json with the same code (tools/security/personas.test.ts
 -- is the drift test); its account id is its Keycloak `sub`. A generated test file (security/rls-gen.ts) sets
 -- cousj_fixtures and includes this file inside its own transaction, so everything here rolls back with it.
--- The rows exist for the tables of B03 and B09 only; each later step adds its fixture rows of 02 §12.1 (T1,
+-- The rows exist for the tables of B03, B09 and B11a; each later step adds its fixture rows of 02 §12.1 (T1,
 -- V1, C1 …) with its tables. U-BAN's banned_subjects row arrives with that table (B40).
 --
 -- pg_prove runs every .sql file under supabase/tests, this one too: run on its own, it loads nothing and
@@ -74,6 +74,34 @@ values
   ('fixture.member_row', 'true', '{"type":"boolean"}', 'member', false, 'fixture', 'P1', 'settings.fixture.help'),
   ('fixture.staff_row', 'true', '{"type":"boolean"}', 'staff', false, 'fixture', 'P1', 'settings.fixture.help');
 insert into private.job_runs (job, finished_at, rows) values ('fixture.job', now(), 0);
+
+-- B11a (02 §12.1): every onboarded persona attested 18+ and accepted the charter and the privacy notice;
+-- U-NEW has done none of it yet; U-DRV also attested the licence and insurance. U-DRV blocked U-BLK.
+insert into public.attestations (user_id, kind, text_version)
+select p.user_id, 'age_18_plus', 'age_18_plus@v1' from tests.personas as p
+where p.user_id is not null and p.state <> 'not_onboarded';
+insert into public.attestations (user_id, kind, text_version, valid_until)
+select p.user_id, 'driver_licence_insurance', 'driver_licence_insurance@v1', now() + interval '12 months'
+from tests.personas as p where p.code = 'U-DRV';
+insert into public.consents (user_id, purpose, action, text_version)
+select p.user_id, c.purpose::public.consent_purpose, 'grant', c.version
+from tests.personas as p, (values ('charter', 'charter@v1'), ('privacy_notice', 'privacy@v1')) as c (purpose, version)
+where p.user_id is not null and p.state <> 'not_onboarded';
+insert into public.blocks (blocker_id, blocked_id)
+select d.user_id, b.user_id from tests.personas as d, tests.personas as b where d.code = 'U-DRV' and b.code = 'U-BLK';
+-- The published texts, a draft and a text scheduled for later (nobody reads the last two directly).
+insert into public.legal_documents (kind, version, title, body_md, published_at) values
+  ('charter', 'charter@v1', 'Community charter', 'The fixture charter.', now() - interval '30 days'),
+  ('privacy_notice', 'privacy@v1', 'Privacy notice', 'The fixture privacy notice.', now() - interval '30 days'),
+  ('licences', 'fixture_draft@v1', 'Draft', 'A draft.', null),
+  ('licences', 'fixture_scheduled@v1', 'Scheduled', 'Published tomorrow.', now() + interval '1 day')
+on conflict (kind, version) do nothing;
+-- The 9 campuses come from supabase/seed.sql (all active); a closed one, and an active and a retired place.
+insert into public.campuses (code, name, short_name, address, location, active, sort)
+values ('FXTC', 'Fixture Campus', 'Fixture Campus', 'Fixture address', 'SRID=4326;POINT(35.6 33.9)', false, 99);
+insert into public.places (name, kind, location, locality, district, active) values
+  ('Fixture corner, Kaslik', 'landmark', 'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik', 'Kesrouan', true),
+  ('Fixture old meeting point', 'meeting_point', 'SRID=4326;POINT(35.5600 33.8700)', 'Mkalles', 'Metn', false);
 
 -- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
 -- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with

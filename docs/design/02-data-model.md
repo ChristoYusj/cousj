@@ -18,7 +18,7 @@
 | # | Rule | How the database enforces it |
 |---|---|---|
 | DM-1 | **Postgres is the only enforcement point.** RLS is enabled on every table in every schema we own, and no client writes any table directly | `enable row level security` everywhere (section 08 AZ-2); **no `INSERT`/`UPDATE`/`DELETE` grant to `anon` or `authenticated` on any table** (AZ-4); every state change is a `SECURITY DEFINER` RPC with `set search_path = ''`, an explicit caller check and row locks (section 03 §1.1); the console writes only through `admin_*` RPCs (section 06 R-2); photos are uploaded by an Edge Function, not by the client (§7.3) |
-| DM-2 | **`anon` can do almost nothing.** The single anon-callable object is the read-only `get_public_config()` (section 01), which returns only `app_settings` rows with `visibility = 'public'` (the IdP choice and the minimum app version, needed before sign-in) | No table, view, sequence or schema grant to `anon`; one function grant; pgTAP T-GRANT-1 lists everything `anon` can touch and expects exactly that function (section 08 AZ-3 is amended by this one exception, §15) |
+| DM-2 | **`anon` can do almost nothing.** The single anon-callable object is the read-only `get_public_config()` (section 01), which returns only `app_settings` rows with `visibility = 'public'` (the IdP choice and the minimum app version, needed before sign-in) | No table, view, sequence or schema grant to `anon`, except `usage` on `public`, which the one function grant needs (B11a round 2); one function grant; pgTAP T-GRANT-1 lists everything `anon` can touch and expects exactly that function (section 08 AZ-3 is amended by this one exception, §15) |
 | DM-3 | **Explicit grants only.** Supabase stopped auto-granting `select/insert/update/delete` on new `public` tables to `anon`, `authenticated` and `service_role` (new projects from 30 May 2026, every project from 30 Oct 2026) [V] | The baseline migration also revokes the old defaults, so the CLI stack, CI and the self-hosted image (section 01 AR-1) behave the same whatever their defaults [I]; then every table gets column-listed `SELECT` grants only |
 | DM-4 | **Four schemas of ours.** `public` = what PostgREST exposes to members (RLS-protected reads, client RPCs, `admin_*` RPCs); `svc` = service RPCs, exposed, `usage` for `service_role` only; `private` = server-only tables, helpers and jobs; `wallet` = the ledger (X6). `private` and `wallet` are never exposed | PostgREST `db-schemas = public, svc`; `pg_graphql` not installed (AZ-1) |
 | DM-5 | **No member directory.** A member's full name, photo and car are visible to another member **only inside a ride context** (search results, requests and invites, the trip page, chat); the faculty, when the member has set one, only on the person card inside that context (S0-20, confirmed by S0-36); the member role (badge) **never** (S0-19; stored for console totals only, S0-37). The only trust mark is the earned **"Verified"** (S0-35, §5.5): a milestone stored once as `profiles.verified_at` and kept for good (S0-38), which members receive only as the boolean `verified`; being a USJ member is stated once as plain text ("Signed in with a USJ account"), never as a badge | `profiles` RLS calls `private.rls_in_ride_context(id)` (§5.3, section 08 §6.4); `profiles.badge` is not granted to `authenticated`; search and pin results embed the few card fields themselves (name, photo, car, the `verified` boolean; no faculty, no badge); `profiles.verified_at` is not granted to `authenticated` either, and only `private.mark_verified` writes it (§5.5); no RPC lists or searches people (the console's `admin_search_users` is staff-only and audited) |
@@ -329,8 +329,9 @@ language sql stable security definer set search_path = '' as $$
     union
     select b.blocker_id      from public.blocks b where b.blocked_id = p_uid) s;
 $$;
--- private.rls_block_set() = block_set(auth.uid()); policies use  not (x = any ((select private.rls_block_set())))
--- (an empty array gives true; a null x gives null, so the branch fails closed)
+-- private.rls_block_set() = block_set(auth.uid()); policies use  not (x = any ((select private.rls_block_set())::uuid[]))
+-- (the cast is needed: `any ((select …))` reads as a subquery and fails with uuid = uuid[]; an empty array gives
+-- true even for a null x, so a branch on a nullable x adds `x is not null`; B11a round 2)
 
 -- "live" booking = not cancelled, or cancelled less than 24 h ago (section 03 §1.2, section 08 §6.4)
 create function private.booking_is_live(p_status public.booking_status, p_cancelled_at timestamptz) returns boolean
@@ -642,10 +643,10 @@ create policy profile_private_select on public.profile_private for select to aut
 |---|---|---|---|---|
 | `id` | uuid | no | gen_random_uuid() | PK |
 | `code` | text | no | — | unique; CHECK `code ~ '^[A-Z]{2,6}(-[A-Z]{2,4})?$'` [I]; USJ's own code, e.g. `'CST'`, `'CSM'`, `'CFDSS'`; `'CZB-TAA'` is ours for the Taanaïl site (USJ has none; campuses.md Q4) |
-| `name` | text | no | — | English name, e.g. `'Science and Technology Campus'` |
+| `name` | text | no | — | `is_clean_text(name, 120)` (02 §1.2; 06 §9.7's 3–120, the minimum in `admin_upsert_campus`); English name, e.g. `'Science and Technology Campus'` |
 | `short_name` | text | no | — | `is_clean_text(short_name, 40)`; e.g. `'CST Mar Roukoz'`, `'CSM Medical Sciences'` (the "Where to?" list, cards, buttons; added by the integration pass for sections 05–07) |
 | `aliases` | text[] | no | `'{}'` | other codes or spellings matched by the "Where to?" search, e.g. `{CSS}` for CFDSS (campuses.md Q10); CHECK `cardinality(aliases) <= 5`; each element clean text of ≤ 40 characters, checked by `admin_upsert_campus` (campus update, new) |
-| `address` | text | no | — | the 2025-26 catalogue address |
+| `address` | text | no | — | `is_clean_text(address, 200)` (02 §1.2; 06 §9.7's ≤ 200); the 2025-26 catalogue address |
 | `location` | geography(Point,4326) | no | — | the **reference point**: where a trip to the campus ends and a trip from it starts until USJ names a gate (campuses.md Q1). None of the seeded points is a gate (they are OSM outline centroids, OSM named points or USJ Live-map pins, campuses.md §1); a gate, once known, is a `places` row of kind `campus_gate` (§6.2.2) |
 | `geofence` | geography(Polygon,4326) | **yes** | null | the campus outline for the arrival geofence (Core since S0-58, build step B38c; the device adds `arrival.campus_buffer_m`, 50 m, section 04 D4-11). **Null = no outline known**: section 04's fallback circle of `arrival.campus_fallback_radius_m` (300 m) around `location` applies (campus update, 2 Oct 2026: was NOT NULL, which 04's fallback already contradicted). Seeded from OSM outlines for CST, CSM, CSH, CIS and CLS; null for CFDSS, CLN, CZB (building only) and CZB-TAA until USJ confirms (campuses.md Q9) |
 | `timezone` | text | no | `'Asia/Beirut'` | CHECK `= 'Asia/Beirut'` in v1 |
@@ -665,7 +666,7 @@ create policy profile_private_select on public.profile_private for select to aut
 | `name` | text | no | — | `is_clean_text(name, 120)`, e.g. `'Kaslik exit, Jounieh highway'` |
 | `kind` | place_kind | no | — | |
 | `location` | geography(Point,4326) | no | — | |
-| `locality` | text | no | — | `'Kaslik'` |
+| `locality` | text | no | — | `is_clean_text(locality, 120)` (02 §1.2; 120 as `name` and `trip_series.home_label`), e.g. `'Kaslik'` |
 | `district` | text | no | — | `in ('Beirut','Metn','Kesrouan','Baabda','Koura','Tripoli','Saida','Zahle','Other')` (campus update, 2 Oct 2026: the districts of the regional campuses CLN, CLS, CZB and CZB-TAA added [I]) |
 | `campus_id` | uuid | yes | null | FK → `campuses(id)` (cascade); CHECK `(kind = 'campus_gate') = (campus_id is not null)` |
 | `active` | boolean | no | true | |

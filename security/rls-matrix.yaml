@@ -69,6 +69,7 @@ tables:
       badge: { select: [] } # console totals only, never granted (S0-19, S0-37)
       created_at: { select: [] } # outside the column grant of 02 §6.1.1 (B10: found by the coverage check)
       updated_at: { select: [] }
+      home_campus_id: { select: [] } # B11a: only get_my_profile() returns it (02 §6.1.1, S0-124; drafted by Claude)
   public.profile_private: # B09, 02 §6.1.2
     rls: required
     rows:
@@ -110,3 +111,63 @@ tables:
     columns:
       granted_by: { select: [] }
       reason: { select: [] }
+  # B11a (02 §6.1.5, §6.1.7, §6.1.8, §6.2, §6.7.1, §12.2; 08 §7): each cell drafted by Claude from the
+  # cited row of 02 §12.2 and the table's RLS line of 02 §6 (the student delegated these technical cells,
+  # Thu 12 Nov 2026; docs/decisions-log.md, the B11a rows).
+  public.attestations: # 02 §6.1.5: own rows (drafted by Claude from 02 §6.14 "own rows", §12.2 Notes)
+    rls: required
+    rows:
+      own_rows: 'user_id = :uid'
+      another_member: 'user_id <> :uid'
+    select:
+      own_rows: [members] # suspended and banned members included: own-row branches never check standing (DM-8)
+      another_member: [] # no staff branch (DM-9)
+    empty: # U-NEW has signed in but not attested 18+ yet (02 §12.1), so it owns no row
+      own_rows: [U-NEW]
+  public.consents: # 02 §6.1.7: own rows (drafted by Claude from 02 §6.14 "own rows", DM-8, DM-9)
+    rls: required
+    rows:
+      own_rows: 'user_id = :uid'
+      another_member: 'user_id <> :uid'
+    select:
+      own_rows: [members]
+      another_member: [] # admins read consents through an audited RPC only (02 §6.1.7)
+    empty: # U-NEW has accepted no charter or privacy notice yet (not onboarded)
+      own_rows: [U-NEW]
+  public.legal_documents: # 02 §6.1.8: published rows (drafted by Claude from 02 §6.14, §12.2 "reference tables")
+    rls: required
+    rows:
+      published: 'published_at is not null and published_at <= now()'
+      draft: 'published_at is null'
+      scheduled: 'published_at > now()' # its own selector, so the F3 guard proves a scheduled row exists (B11a review)
+    select:
+      published: [members] # every signed-in persona, not-yet-onboarded ones included (they must read to accept)
+      draft: [] # drafts reach staff through admin_* RPCs only (DM-9)
+      scheduled: [] # nor a text before its publication time (02 §6.1.8)
+  public.blocks: # 02 §6.7.1: the blocker only (drafted by Claude from 02 §12.2 row "blocks (DRV → BLK)")
+    rls: required
+    rows:
+      own_blocks: 'blocker_id = :uid'
+      drv_blocks_blk: "blocker_id = '5b000000-0000-4000-8000-000000000001' and blocked_id = '5b000000-0000-4000-8000-000000000007'"
+    select:
+      own_blocks: [members] # a blocker reads its own blocks
+      drv_blocks_blk: [U-DRV] # 02 §12.2: only U-DRV; U-BLK never learns it, staff neither (DM-9)
+    empty: # 02 §12.1 has one block, U-DRV's, so every other persona blocks no one
+      own_blocks:
+        [U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-SUS, U-PAST, U-CXL, U-NEW, U-BAN, MOD, ADM]
+  public.campuses: # 02 §6.2.1: every row (drafted by Claude from 02 §6.14, §12.2 "reference tables")
+    rls: required
+    rows:
+      active_campus: 'active'
+      inactive_campus: 'not active'
+    select:
+      active_campus: [members]
+      inactive_campus: [members] # the console and old trips still name a closed campus (02 §6.2.1)
+  public.places: # 02 §6.2.2: active rows (drafted by Claude from 02 §6.14 "places_select ... using (active)")
+    rls: required
+    rows:
+      active_place: 'active'
+      inactive_place: 'not active'
+    select:
+      active_place: [members]
+      inactive_place: [] # a retired place is read by staff through admin_* RPCs only (DM-9)
