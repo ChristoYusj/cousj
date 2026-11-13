@@ -53,6 +53,25 @@
           "bin": "osv-scanner"
         }
       }
+    },
+    "deno": {
+      "version": "2.1.4",
+      "licence": "MIT",
+      "source": "https://github.com/denoland/deno",
+      "assets": {
+        "linux-x64": {
+          "url": "https://github.com/denoland/deno/releases/download/v2.1.4/deno-x86_64-unknown-linux-gnu.zip",
+          "sha256": "54a81939cccb2af114c4d0a68a554cf4a04b1f08728e70f663f83781de19d785",
+          "archive": "zip",
+          "bin": "deno"
+        },
+        "win32-x64": {
+          "url": "https://github.com/denoland/deno/releases/download/v2.1.4/deno-x86_64-pc-windows-msvc.zip",
+          "sha256": "d85abec3fc5533c20f1369b9c2fbb5f49348d1f69994779c09f56383bd46aa10",
+          "archive": "zip",
+          "bin": "deno.exe"
+        }
+      }
     }
   },
   "images": {

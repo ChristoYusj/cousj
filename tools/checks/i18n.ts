@@ -253,18 +253,19 @@ export function compareKeys(catalogue: Record<string, unknown>, uses: KeyUses): 
   return problems;
 }
 
-// The apps' code, routes included (src/app, 09 §1).
-const SOURCE = /^apps\/[^/]+\/src\/.+\.tsx?$/;
+// The apps' code, routes included (src/app, 09 §1), and the Edge Functions, which render the lock-screen
+// texts `push.*` (03 §3.20; B13b).
+const SOURCE = /^(?:apps\/[^/]+\/src\/.+\.tsx?|supabase\/functions\/.+\.ts)$/;
 const TEST = /\.(?:test|spec)\.tsx?$|\/__tests__\//;
 
-/** An app source file the check reads: under apps/<app>/src, and not a test. */
+/** A source file the check reads: under apps/<app>/src or supabase/functions, and not a test. */
 export function isSourceFile(path: string): boolean {
   return SOURCE.test(path) && !TEST.test(path);
 }
 
-/** The apps' source files the check reads. */
+/** The source files the check reads. */
 export function sourceFiles(): string[] {
-  return walk('apps').filter(isSourceFile);
+  return [...walk('apps'), ...walk('supabase/functions')].filter(isSourceFile);
 }
 
 /** The whole check on the repository: every problem, or none. */

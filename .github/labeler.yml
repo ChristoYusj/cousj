@@ -7,7 +7,8 @@
 # B10 added the persona matrix's generator, coverage, config and canary scripts. B11c added the database types
 # generator, whose --check is a db job gate. B12 added the Realtime tenant settings and their script, the
 # integration suite's setup (a db job gate) and @cousj/api-client, the one package that talks to Supabase.
-# B13a's review added tools/push, the push rail's integration tests beside tools/realtime's.
+# B13a's review added tools/push, the push rail's integration tests beside tools/realtime's. B13b added
+# packages/push, the push provider and the fake Expo Push server; the Edge Functions are under supabase/**.
 security-critical:
   - changed-files:
       - any-glob-to-any-file:
@@ -45,5 +46,6 @@ security-critical:
           - 'infra/realtime/**'
           - 'tools/realtime/**'
           - 'tools/push/**'
+          - 'packages/push/**'
           - 'tools/vitest.*.setup.ts'
           - 'packages/api-client/**'

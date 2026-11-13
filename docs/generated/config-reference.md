@@ -156,9 +156,5 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | Name | Notes |
 | --- | --- |
 | `EXPO_ACCESS_TOKEN` | Expo push service, enhanced security (notify-dispatch, push-receipts; B13) |
+| `EXPO_PUSH_URL` | Expo push API base URL (notify-dispatch, push-receipts; B13b): no default, so nothing reaches a real host until it is set (the fake Expo Push server in tests, Expo's own in B13c) |
 | `INTERNAL_FUNCTIONS_SECRET` | Shared secret for internal function calls and pg_net callers |
-| `OPS_HEALTH_TOKEN` | Header token the watchdog probe sends to ops-health (B16) |
-| `MAPBOX_TOKEN` | Extra X2 only: traffic provider (trip-quote, eta-live); empty means traffic.provider = none |
-| `MOCKWALLET_WEBHOOK_SECRET` | Extra X6 only: MockWallet |
-| `WALLET_PROVIDER` | — |
-| `WALLET_ALLOW_MOCK` | — |

@@ -12,8 +12,9 @@ enabled = true
 # Port to use for the API URL.
 port = 54321
 # Schemas to expose in your API. Tables, views and stored procedures in this schema will get API
-# endpoints. `public` and `graphql_public` schemas are included by default.
-schemas = ["public", "graphql_public"]
+# endpoints. `public` and `graphql_public` schemas are included by default. `svc` holds the service RPCs
+# the Edge Functions call; only service_role has USAGE on it (design 02 DM-4, 08 AZ-1; B13b).
+schemas = ["public", "graphql_public", "svc"]
 # Extra schemas to add to the search_path of every request.
 extra_search_path = ["public", "extensions"]
 # The maximum number of rows returns from a view, table, or stored procedure. Limits payload size
@@ -409,8 +410,21 @@ inspector_port = 8083
 # The Deno major version to use.
 deno_version = 2
 
-# [edge_runtime.secrets]
-# secret_key = "env(SECRET_VALUE)"
+# The push functions' settings (design 01 §6, §10.1; B13b), read from the environment of `supabase start`
+# or `supabase functions serve`; an unset one is left out, and the functions then refuse every call. Names
+# only (supabase/functions/.env.example): the end-to-end suite sets a generated test value for its run.
+[edge_runtime.secrets]
+INTERNAL_FUNCTIONS_SECRET = "env(INTERNAL_FUNCTIONS_SECRET)"
+EXPO_PUSH_URL = "env(EXPO_PUSH_URL)"
+EXPO_ACCESS_TOKEN = "env(EXPO_ACCESS_TOKEN)"
+
+# The internal functions take no user JWT: pg_net's wake carries the signed x-internal-auth header, which each
+# function checks before anything else (01 §4 row 16; B13b).
+[functions.notify-dispatch]
+verify_jwt = false
+
+[functions.push-receipts]
+verify_jwt = false
 
 [analytics]
 enabled = true
