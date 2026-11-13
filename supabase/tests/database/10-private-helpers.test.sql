@@ -516,7 +516,9 @@ select is(
 -- raises instead of skipping the rule; a deleted key of a pair is caught at commit like an update; the check
 -- reads the staff rows whatever the role at commit (a deferred trigger runs as the session role, which is
 -- authenticated for a SECURITY DEFINER admin_* RPC called through PostgREST); and it serialises saves on one
--- advisory lock, so two saves that each change one key of a pair cannot both pass (write skew).
+-- advisory lock, so two saves that each change one key of a pair cannot both pass (write skew). The two last
+-- cases read their result inside a savepoint and assert it after the rollback: a rolled-back assertion would
+-- also roll back pgTAP's count of the tests run.
 set constraints all immediate;
 select is(pg_temp.error_of('update public.app_settings set value_schema = ''{"type":"integer","minimum":1}'', value = ''5'' where key = ''trip.publish_min_lead'''),
   '{"state": "XX000", "message": "settings_registry_unreadable", "detail": {"key": "trip.publish_min_lead"}, "hint": null}'::jsonb,
@@ -532,9 +534,10 @@ select is(pg_temp.error_of('delete from public.app_settings where key = ''profil
   'registry: deleting the profile is refused (a missing profile is never read as standard or demo)');
 savepoint registry_lock;
 update public.app_settings set value = '31' where key = 'trip.publish_min_lead';
-select is(pg_temp.holds_lock(private.lock_key('settings', '00000000-0000-0000-0000-000000000000')), true,
-  'registry: the check takes the settings advisory lock before it reads the pair (no write skew between saves)');
+select pg_temp.holds_lock(private.lock_key('settings', '00000000-0000-0000-0000-000000000000')) as registry_lock \gset
 rollback to savepoint registry_lock;
+select is(:'registry_lock'::boolean, true,
+  'registry: the check takes the settings advisory lock before it reads the pair (no write skew between saves)');
 set constraints all deferred;
 create function public.zz_b11b_save_setting(p_key text, p_value jsonb) returns void
 language sql security definer set search_path = '' as $$
@@ -548,9 +551,9 @@ set local role authenticated;
 select public.zz_b11b_save_setting('trip.publish_min_lead', '10');
 select pg_temp.error_of('set constraints app_settings_registry immediate') as registry_as_member \gset
 reset role;
+rollback to savepoint registry_as_member;
 select is(:'registry_as_member'::jsonb ->> 'message', 'invalid_input',
   'registry: a lead below the cut-off saved by a SECURITY DEFINER function and checked as authenticated is refused (the staff rows are read)');
-rollback to savepoint registry_as_member;
 set constraints all deferred;
 
 select * from finish();
