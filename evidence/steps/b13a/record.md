@@ -64,7 +64,36 @@ Changed after the red commit, in the build commit (each a fix of the test, not o
 
 Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main):
 
-VERIFY_PENDING (pass 3: `pnpm verify` after the rebase on `main`, once B12 is merged; not run in this session)
+`aa7dd89dab20de90bc513e1762e4fe9c9a2e9224` (`fix(db): B13a round 1, claim attempts, token refreshes, receipts`); the commits after it change only this record and design, decisions-log and BUILD-STEPS text. After the rebase on `main` `789d34f` (B12 merged), the red test commit is `d92ac24815aa6a0e61ca7aa7e0dadb08de97a501`; the SHAs quoted in the sections below are the pre-rebase ones. `pnpm verify` on the branch head `8098e70`, Fri 13 Nov 2026, on a fresh local stack with nothing else running (the second `Result: FAIL` is the canary run, which must fail on the planted file alone; `canary: OK` follows it):
+
+```
+$ pnpm lint && pnpm format:check && pnpm typecheck && pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm cleartext-guard && pnpm native-guard && node tools/checks/no-skipped-tests.ts && node tools/checks/gitleaks-branch.ts && pnpm audit --audit-level high && node tools/checks/licences.ts && node tools/checks/sql-conventions.ts && node tools/checks/stack-parity.ts && node tools/checks/rpc-coverage.ts && pnpm test && pnpm mobile:bundle && pnpm console:build && pnpm rls:gen --check && pnpm db:test && node security/config-check.ts --db && node security/matrix-coverage.ts && node security/inventory-check.ts && pnpm db:types --check && pnpm int:test && node tools/docs/erd.ts --check && node tools/security/canary.ts && pnpm db:lint && pnpm db:advisors && pnpm idp:test
+tokens: OK (dist/ is what tokens.json builds)
+licences: OK (867 packages, 574 shipped in the app or the console)
+packages/i18n test:       Tests  5 passed (5)
+packages/api-client test:       Tests  7 passed (7)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  71 passed (71)
+apps/mobile test: Tests:       331 passed, 331 total
+tools test:       Tests  920 passed (920)
+check-dist: OK (12 files, no inline script, no forbidden string)
+rls:gen --check: OK (32 generated files up to date)
+Files=48, Tests=3061,  9 wallclock secs ( 0.46 usr  0.11 sys +  0.66 cusr  0.51 csys =  1.74 CPU)
+Result: PASS
+config-check: OK (10 migration and seed files; the local database: 23 schemas, extensions plpgsql, uuid-ossp, pgcrypto, pg_stat_statements, supabase_vault, postgis, btree_gist, pg_trgm, unaccent, pg_net, pg_cron; no schema tests, no test extension)
+matrix-coverage: OK (20 tables, 9 column restrictions, 9 public/svc functions, 1 topic prefixes)
+inventory-check: OK (163 columns, each with its docs/data-inventory.yaml entry)
+db:types: OK (packages/api-client/src/database.types.ts matches the database)
+      Tests  15 passed (15)
+erd: OK (docs/generated/erd.md matches the database)
+Files=48, Tests=3061, 11 wallclock secs ( 0.54 usr  0.18 sys +  0.70 cusr  0.68 csys =  2.10 CPU)
+Result: FAIL
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+No schema errors found
+db:advisors: OK (splinter fccca4b, 29 lints, none blocking)
+      Tests  69 passed (69)
+verify-exit=0
+```
 
 Green outputs on the build commit `55c6033dc2e8695cc7cac8a1b24bbe4a549f7e7e`, after `pnpm db:reset` and `node tools/keycloak/auth-gucs.ts` on the local stack (no `pnpm verify` was run):
 
@@ -168,7 +197,7 @@ outbox-sweep|succeeded|2
 - [x] Pass 2 review, round 2: an independent Claude reviewer on the fixed diff, each candidate checked by an independent Claude verifier: 2 confirmed (both low), 3 refuted; both fixed by documentation, no code changed (Round 2 below)
 - [x] Pass 2 `/security-review` with the independent cross-check: run in the same round, its candidates pooled with the reviewer's and each checked by the verifier (Round 2 below)
 - [x] Pass 2 cross-check of the round 2 fixes: an independent Claude reviewer on the round-2 documentation fixes, its candidate checked by an independent Claude verifier: 1 confirmed (medium), 0 refuted; fixed by documentation, no code changed (Cross-check of the round 2 fixes below)
-- [ ] Pass 3 verify: after the rebase on `main` once B12 is merged (VERIFY_PENDING)
+- [x] Pass 3 verify: rebased on `main` `789d34f`, `pnpm verify` green on `8098e70` (above); `pnpm security:all` N/A until B50 (audit §3.10); 08 §23's row (F3 below)
 - [x] Pass 4 document and evidence (this record, the docs below), except what pass 3 adds
 - Review record: Round 1 and Round 2 below.
 
@@ -460,8 +489,8 @@ ROLLBACK
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit: pass 3 (VERIFY_PENDING)
-- [ ] C2 Latest nightly on main green: checked at pass 3
+- [x] C1 `pnpm verify` green on the verified commit (above); `ci-ok` on the pull request's head is the merge gate (S0-148)
+- [x] C2 Latest nightly on main green: run 43361009529 on 9dcec8c (success)
 - [x] C3 No test deleted, skipped or weakened (the three B11b assertions, above, assert the same on the completed function)
 
 ### D. Compatibility (tier: T-min)
@@ -478,7 +507,7 @@ ROLLBACK
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all`: pass 3
+- [x] F1 `pnpm security:all`: N/A, the command does not exist until B50 (audit §3.10)
 - [x] F2 Section 08 §23.1 checklist (below)
 - [x] F3 This step's row of 08 §23 (P1.5, the database part): generic lock-screen keys only (`generic_key` is a `push.*` key by CHECK; a claim never returns ctx), tokens never readable by a client (no grant; the int test), tokens deleted at logout and on DeviceNotRegistered, no push about a member who blocked the actor; the lock-screen screenshot is B13c's
 - [x] F4 Security-critical: the second round and `/security-review` with the cross-check (Round 2 below)
