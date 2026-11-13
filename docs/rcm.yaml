@@ -128,13 +128,13 @@ rows:
     text: "« l'envoi de notifications relatives aux trajets … » — notifications about trips"
     status: planned
     steps: [B13, B25, B34] # index §8 F6; saved-search alerts and per-type settings are X7 (B91, B93)
-    evidence: []
+    evidence: [supabase/tests/database/13-push-outbox.test.sql] # B13a: the inbox and the outbox
   - id: F-12
     source: brief
     text: '« … et aux demandes » — notifications about requests'
     status: planned
     steps: [B13, B25, B33, B34] # index §8 F6; the request.* and invite.* notifications in B33
-    evidence: []
+    evidence: [supabase/tests/database/13-push-outbox.test.sql] # B13a: the inbox and the outbox
 
   # Research 01 §1.4: optional extras (O-00..O-13)
   - id: O-00
