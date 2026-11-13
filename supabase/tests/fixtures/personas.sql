@@ -108,7 +108,7 @@ insert into private.idempotency_keys (user_id, key, rpc, args_hash, response)
 select p.user_id, 'f1000000-0000-4000-8000-000000000001', 'fixture_rpc', repeat('0', 64), '{"ok": true}'
 from tests.personas as p where p.code = 'U-DRV';
 insert into private.rate_limit_counters (action, subject, window_start, hits)
-select 'fixture.action', p.user_id::text, date_trunc('minute', now()), 1 from tests.personas as p where p.code = 'U-DRV';
+select 'fixture.action@60', p.user_id::text, date_trunc('minute', now()), 1 from tests.personas as p where p.code = 'U-DRV';
 
 -- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
 -- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with

@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(123);
+select plan(129);
 set local search_path = "$user", public, extensions;
 
 -- name type [not null] [default …], in column order.
@@ -404,6 +404,23 @@ select is(pg_temp.error_of('select private.rl_hit(''search_trips'', ''subject-3'
   '{"field": "p_window", "rule": "positive"}'::jsonb, 'rl_hit: a window that is not positive is invalid_input');
 select is(pg_temp.error_of('select private.rl_hit(''search_trips'', ''subject-3'', null, interval ''1 minute'')') -> 'detail',
   '{"field": "p_limit", "rule": "required"}'::jsonb, 'rl_hit: a null limit is invalid_input (never unlimited)');
+-- Final review (B11b): the stored action is <action>@<window seconds>, enforced by a CHECK (02 §6.13.2), so the
+-- counter purge (B43) can read the window as the whole seconds after the one '@'.
+select is(
+  (select pg_catalog.pg_get_constraintdef(c.oid) from pg_catalog.pg_constraint as c
+   where c.conrelid = 'private.rate_limit_counters'::regclass and c.conname = 'rate_limit_counters_action_chk'),
+  'CHECK ((action ~ ''^[a-z][a-z0-9_.]*@[1-9][0-9]*$''::text))',
+  'rate_limit_counters_action_chk: the action is <action>@<window seconds> (02 §6.13.2)');
+select is(pg_temp.error_of('insert into private.rate_limit_counters (action, subject, window_start) values (''search_trips'', ''subject-5'', now())') ->> 'state',
+  '23514', 'rate_limit_counters: a bare action with no @<seconds> is refused');
+select is(pg_temp.error_of('insert into private.rate_limit_counters (action, subject, window_start) values (''search_trips@60@60'', ''subject-5'', now())') ->> 'state',
+  '23514', 'rate_limit_counters: an action with two @ is refused');
+select is(pg_temp.error_of('insert into private.rate_limit_counters (action, subject, window_start) values (''search_trips@sixty'', ''subject-5'', now())') ->> 'state',
+  '23514', 'rate_limit_counters: a window that is not whole seconds in digits is refused');
+select is(pg_temp.error_of('insert into private.rate_limit_counters (action, subject, window_start) values (''search_trips@600'', ''subject-5'', now())') ->> 'state',
+  'none', 'rate_limit_counters: <action>@<window seconds> is accepted');
+select is(pg_temp.error_of('select private.rl_hit(''search_trips'', ''subject-5'', 5, interval ''1.5 seconds'')') -> 'detail',
+  '{"field": "p_window", "rule": "whole_seconds"}'::jsonb, 'rl_hit: a window that is not whole seconds is invalid_input');
 
 -- ---------------------------------------------------------------------------------------------------------
 -- 03 §1.6 rows of app_settings, with the visibility of 02 §6.11.8 (B03b has the public rows).
