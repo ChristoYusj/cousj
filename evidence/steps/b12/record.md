@@ -1,0 +1,289 @@
+# Step record
+
+<!--
+The step record (S0-163; design 09 §3.2), made from evidence/steps/TEMPLATE.md. Every output here is pasted
+from a real run on the local stack (Fri 13 Nov 2026). Fictitious data only.
+-->
+
+## Step
+
+Step: B12 · Realtime plumbing
+Issue: #93
+Design: 01 §12, §7.4 (ARCH-7); 02 §7.2; 03 §1.7; 05 §8 (lifecycle rules); 08 §6.8, §23 P1.5, PT-RT-01 (user part); 09 §4.4 (Realtime); PLAN trap F14
+Security-critical: yes. The card's header says so, and the diff touches `security-critical` paths of `.github/labeler.yml` (`supabase/**`, `security/*.yaml`, `security/*.ts`, `tools/security/**`, `tools/ci/**`, `.github/**`, `**/vitest*.config.*`, and the paths this step adds: `infra/realtime/**`, `tools/realtime/**`, `tools/vitest.*.setup.ts`, `packages/api-client/**`).
+Lanes on the pull request: none (no screen)
+
+## Goal and scope
+
+Built on the unmerged B11c branch (PR #92). Delivered:
+
+- The migration `20261113110000_b12_realtime.sql`: the policy `realtime_select` on `realtime.messages` (SELECT, to `authenticated`) with its one branch, `extension = 'broadcast' and realtime.topic() = 'user:' || auth.uid()` (02 §7.2, word for word); no INSERT policy (nobody sends on `user:`), no presence policy, no staff branch. `private.broadcast(topic, event, payload)` (03 §1.7), owner-only: a `user:<uuid>` topic only, the events `notification.created` and `account.changed` only, a flat payload of at most 8 lower-case keys whose values are uuids, short lower-case state words, whole numbers, booleans or null, no coordinate key; `invalid_input` otherwise; then `realtime.send(..., private => true)`.
+- The tenant settings of 01 §12: `infra/realtime/tenant.json` (local, staging and both production columns; private_only true everywhere) and `tools/realtime/tenant.ts`, which applies the local row to the CLI's tenant and waits until a public join is refused; `pnpm dev:up` and the integration suite's setup run it. Staging's values are the same file's `staging` entry, for deploy.sh (B16). `supabase/config.toml` carries a comment, not keys (decision 1).
+- `@cousj/api-client`: `createClient` pins `realtime.vsn = '1.0.0'` on every client (`REALTIME_VSN`, `REALTIME_FRAMES = ['text']`), and `bindRealtimeAuth` hands each token of `TOKEN_REFRESHED` and `SIGNED_IN` to `realtime.setAuth` (F14); the package gets `vitest run` as its `test` script.
+- The matrix: `topics` in `security/rls-matrix.yaml` (`user:`: select `[self]`, insert `[]`), `private.broadcast(text, text, jsonb)` in `rpc-matrix.yaml`'s `owner_only` (drafted by Claude from 02 §7.2, 08 §6.8 and 03 §1.7; the student delegated); `matrix-coverage` reads each prefix the policies on `realtime.messages` name, by command, against `topics`.
+- The topic harness: `pnpm int:test` (`tools/vitest.int.config.ts`, `tools/realtime/user-topic.int.test.ts`), run by the `db` job after Keycloak starts, and by `pnpm verify`; pinned in `gate-wiring.test.ts`.
+
+Left out (by the card): the `trip:`, `conversation:` and `live:` branches (B28, B35, B38a) and `private.topic_uuid`, which only those branches use (decision 3). No column, so no inventory row.
+
+## Brief and concept rows
+
+None moves: ADD-SEC and ADD-SEC-WAF list B12, but their evidence is the WAF lane and the pentest at G-SUBMIT; the frame types measured here (below) are an input to that sheet. `docs/rcm.yaml` unchanged.
+
+## Tests first (pass 1)
+
+Red test commit (the first commit of the step, `test(realtime): B12, the user: topic, broadcast and vsn pin, red`), full SHA as built on top of B11c (not yet rebased on `main`): `28c4864b607f928f1556dd80389d05bf277192de`
+
+Red output of that commit (trimmed). pgTAP (`pnpm db:test`): no policy and no `private.broadcast` yet, so the own-topic reads see 0 and every broadcast call is `42883`; the generated helper test stops on the missing function:
+
+```text
+psql:/dev/cousj-wt-b12/supabase/tests/rpc/private-helpers.test.sql:134: ERROR:  function "private.broadcast(text, text, jsonb)" does not exist
+/dev/cousj-wt-b12/supabase/tests/database/12-realtime.test.sql                   (Wstat: 0 Tests: 37 Failed: 24)
+  Failed tests:  2-5, 10-12, 20-36
+/dev/cousj-wt-b12/supabase/tests/rpc/private-helpers.test.sql                    (Wstat: 768 (exited 3) Tests: 126 Failed: 0)
+  Parse errors: Bad plan.  You planned 143 tests but ran 126.
+Result: FAIL
+```
+
+The same file through psql, for the reasons (first lines):
+
+```text
+not ok 2 - realtime.messages has one policy: realtime_select, SELECT, to authenticated (02 §7.2)
+#         have: NULL
+#         want: (realtime_select,SELECT,{authenticated},PERMISSIVE)
+not ok 4 - a member reads their own user: topic
+#         have: 0
+#         want: 1
+not ok 10 - a suspended member reads their own topic
+#         have: 0
+#         want: 1
+not ok 20 - broadcast sends notification.created with an id
+#         have: {"hint": "No function matches the given name and argument types. ...", "state": "42883", "detail": null, "message": "function private.broadcast(unknown, unknown, jsonb) does not exist"}
+#         want: {"state": "none"}
+not ok 33 - a coordinate key is refused, even with a whole number
+#         have: {... "state": "42883", ... "message": "function private.broadcast(unknown, unknown, unknown) does not exist"}
+#         want: {"hint": "errors.invalid_input", "state": "PT400", "detail": {"rule": "coordinate", "field": "payload"}, "message": "invalid_input"}
+```
+
+Tools (`vitest run realtime/tenant.test.ts security/matrix-coverage.test.ts ci/gate-wiring.test.ts`) and api-client (`vitest run`):
+
+```text
+ FAIL  realtime/tenant.test.ts [ realtime/tenant.test.ts ]
+Error: Cannot find module './tenant.ts' imported from C:/dev/cousj-wt-b12/tools/realtime/tenant.test.ts
+     × fails on a prefix of the SELECT policy the matrix does not list, and the reverse 9ms
+     × fails on a client-send prefix the matrix does not allow, and the reverse 1ms
+     × reads the prefixes from the policies on realtime.messages, by command 6ms
+     × labels tools/realtime/tenant.ts security-critical (.github/labeler.yml) 10ms
+     × labels infra/realtime/tenant.json security-critical (.github/labeler.yml) 2ms
+     × labels packages/api-client/index.ts security-critical (.github/labeler.yml) 2ms
+ Test Files  3 failed (3)
+      Tests  9 failed | 122 passed (131)
+ FAIL  src/realtime.test.ts > the pinned Realtime protocol version (01 §12, §7.4) > is 1.0.0, which sends text frames with JSON only
+AssertionError: expected undefined to be '1.0.0' // Object.is equality
+ FAIL  src/realtime.test.ts > the pinned Realtime protocol version (01 §12, §7.4) > reaches the socket of every client createClient makes, and its URL
+AssertionError: expected '2.0.0' to be '1.0.0' // Object.is equality
+      Tests  6 failed (6)
+```
+
+The integration suite. `pnpm int:test` stops in its setup (`tools/realtime/tenant.ts` does not exist yet). Run once without the setup (a throwaway config, deleted after), it fails on the missing policy and the unpinned client; the two refusals pass, because a refused join needs no policy (the tenant had private_only set by the probe below):
+
+```text
+ × a member joins their own topic privately and receives what the database sends 5031ms
+ × a non-member is refused on another member's topic and receives 0 of its messages (PT-RT-01) 10020ms
+ ✓ a public join is refused: the tenant allows private channels only (01 §12) 5004ms
+ ✓ an anonymous private join is refused 5010ms
+ × the channel survives a token refresh: the new token reaches the socket (PLAN F14) 5006ms
+ × the server checks a token handed over mid-session: a bad one closes the channel 5134ms
+ × speaks vsn undefined with text frames only 4ms
+ × measures the latency from the send to the event, p50 and p95 over 100 messages 5008ms
+Error: CHANNEL_ERROR: Unauthorized: You do not have permissions to read from this Channel topic: user:9306a37d-22ff-40bf-ae85-815bc5d9527a
+AssertionError: expected '2.0.0' to be '1.0.0' // Object.is equality
+```
+
+Changes to a test after the red commit (inside the build commit `c473dd1`), recorded here: (1) pgTAP test 2 compared the policy row with `results_eq`, which `pnpm db:test` (pg_prove) refused with "could not determine which collation to use" once the policy existed; it now compares one `concat_ws` string with `is()`, the same four values. (2) The anonymous-join test expected `/^CHANNEL_ERROR: /`; it now names the refusal, `/^CHANNEL_ERROR: .*Unauthorized/` (stricter). (3) `pnpm lint` and `pnpm typecheck` refused three forms in the integration file (an enum compared with a string, the `send` parameter type, a return type); no assertion changed.
+
+Build commit: `c473dd1885a96c876eceee9216f1e975d08101e6` (`feat(realtime): B12, private topics, user: branch, broadcast, vsn`).
+
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4): VERIFY_PENDING
+
+Green outputs on `c473dd1`, Fri 13 Nov 2026 (not `pnpm verify`, which pass 3 runs). The `db` gates, after `pnpm db:reset`:
+
+```text
+Finished supabase db reset on branch step/b12-realtime.
+auth-gucs: set the local allow-lists and restarted GoTrue
+realtime-tenant: set private channels only and the limits of infra/realtime/tenant.json
+config-check: OK (9 migration and seed files; the local database: 17 schemas, extensions plpgsql, uuid-ossp, pgcrypto, pg_stat_statements, supabase_vault, postgis, btree_gist, pg_trgm, unaccent; no schema tests, no test extension)
+rls:gen --check: OK (23 generated files up to date)
+Files=38, Tests=2577,  6 wallclock secs ( 0.40 usr  0.08 sys +  0.54 cusr  0.41 csys =  1.43 CPU)
+Result: PASS
+matrix-coverage: OK (17 tables, 9 column restrictions, 3 public/svc functions, 1 topic prefixes)
+inventory-check: OK (130 columns, each with its docs/data-inventory.yaml entry)
+db:types: OK (packages/api-client/src/database.types.ts matches the database)
+erd: OK (docs/generated/erd.md matches the database)
+auth-gucs: the local allow-lists are set
+realtime-tenant: the local tenant is set
+realtime latency over 100 messages: p50 3.5 ms, p95 5.4 ms, max 17.4 ms; frames: 147, all text, largest 1776 bytes
+ ✓ realtime/user-topic.int.test.ts (8 tests) 22992ms
+   ✓ the user: topic, live (02 §7.2; 08 §6.8) (6)
+     ✓ a non-member is refused on another member's topic and receives 0 of its messages (PT-RT-01) 6566ms
+     ✓ a public join is refused: the tenant allows private channels only (01 §12) 5003ms
+     ✓ an anonymous private join is refused 5010ms
+     ✓ the server checks a token handed over mid-session: a bad one closes the channel 1628ms
+   ✓ the protocol and the latency (01 §12, §7.4) (2)
+     ✓ measures the latency from the send to the event, p50 and p95 over 100 messages 3099ms
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+{"results":[],"message":"db lint"}
+db:advisors: OK (splinter fccca4b, 25 lints, none blocking)
+```
+
+The static gates and the unit tests:
+
+```text
+$ eslint . --max-warnings 0
+$ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit
+All matched files use Prettier code style!
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+sql-conventions: OK (8 migrations)
+rpc-coverage: OK
+no-skipped-tests: OK (136 test files)
+ Test Files  49 passed (49)            (tools, vitest run --coverage)
+      Tests  918 passed (918)
+Branches     : 92.45% ( 1385/1498 )
+Lines        : 96.94% ( 1938/1999 )
+ Test Files  1 passed (1)              (packages/api-client)
+      Tests  6 passed (6)
+```
+
+`pnpm test` on the build tree also ran the app (331 Jest tests, 35 suites) and the console (71) green, since every client the app makes now comes from the changed `createClient`.
+
+### Proofs on the local stack (each rolled back or removed)
+
+- **A planted wrong policy turns pgTAP red.** The test file, copied into the database container with one line added after `plan(37)` inside its own transaction, `alter policy realtime_select on realtime.messages using (realtime.messages.extension = 'broadcast')` (the `user:` check dropped); the policy afterwards is unchanged:
+
+  ```text
+  not ok 6 - a member reads nothing on another member's user: topic (PT-RT-01)
+  #         have: 1
+  #         want: 0
+  not ok 7 - nor does a moderator: no staff branch
+  not ok 13 - an upper-case uuid is refused
+  not ok 17 - another prefix with the member's own id is refused
+  not ok 37 - another member reads nothing of what was sent to U-SUS
+  #         have: 2
+  #         want: 0
+  ((extension = 'broadcast'::text) AND (( SELECT realtime.topic() AS topic) = ('user:'::text || (( SELECT auth.uid() AS uid))::text)))
+  ```
+
+- **private_only is what refuses the public join.** A public join with the publishable key, before and after `update _realtime.tenants set private_only = ...` (Realtime's tenant cache took under 30 s to follow):
+
+  ```text
+  private_only false: SUBSCRIBED
+  private_only true, t+0:  SUBSCRIBED
+  private_only true, t+30: CHANNEL_ERROR PrivateOnly: This project only allows private channels
+  private_only true, t+60: CHANNEL_ERROR PrivateOnly: This project only allows private channels
+  ```
+
+- **The CLI's Realtime seeds its defaults again on every start**, so the setting cannot live in the database alone: `private_only` read `t`, then `docker restart supabase_realtime_cousj`, then `f`. The suite was then run straight after a restart (a cold Realtime, as in CI): the setup set the tenant again and the 8 tests passed.
+- **config.toml cannot carry it.** A copy of `supabase/config.toml` with `private_only = true` and `max_concurrent_users = 500` under `[realtime]`: `supabase status` reads it without an error or a warning, and the CLI's config schema has no such key (only `ip_version` and `max_header_length` for Realtime in 2.122.0).
+- **No residue:** the suite deletes every message it sent; `select count(*) from realtime.messages` reads `0` after each run.
+
+### Latency, protocol and frames (for 01 §12, §7.4 and the WAF integration sheet)
+
+| Measure                                                         | Value (local stack, Windows + WSL2 Docker, 100 messages, one member)          |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| p50 (send by `private.broadcast` in psql → event in the client) | 3.3 – 3.5 ms (five runs)                                                      |
+| p95                                                             | 4.8 – 5.6 ms                                                                  |
+| max                                                             | 11.4 – 17.4 ms                                                                |
+| Protocol                                                        | `vsn=1.0.0` in the socket URL, pinned by `@cousj/api-client`                  |
+| Frame types                                                     | 147 frames in and out per run, every one a text frame (JSON); no binary frame |
+| Largest frame                                                   | 1,774 – 1,776 bytes (the join, which carries the access token)                |
+
+A sanity bound only (p95 under 2 s): the real targets come with B101's load test. The local numbers have no network between the client and Realtime.
+
+## Pass log
+
+- [x] Pass 1 build: tests red → green
+- [ ] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162); to come
+- [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical); to come
+- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical); to come
+- [ ] Pass 3 verify: to come once B11c is merged and the branch is rebased on `main`
+- [ ] Pass 4 document and evidence: CHANGELOG, AI-USAGE, decisions log, steps-status and 05 §8 done; the SHAs and the lane line after pass 3
+- Review record: none yet.
+
+## Decisions (decided by Claude, delegated; in `docs/decisions-log.md`)
+
+1. **The tenant settings live in `infra/realtime/tenant.json`, not in `supabase/config.toml`.** The card puts the local values in config.toml, but the CLI has no key for them and ignores one silently (proof above); a key there would claim a setting it does not make. The file holds 01 §12's four columns; local takes staging's tenant values; the local listener's `MAX_CONNECTIONS` stays the CLI's (it sets the container). `tenant.test.ts` keeps the file equal to 01 §12's table.
+2. **`private.broadcast`'s rules.** Only a prefix that has its policy branch (`user:` now; B28 and B35 widen it with their events), never `live:`; the events of 02 §7.2 for that prefix; "ids and states" read as: one flat object, at most 8 keys `^[a-z][a-z0-9_]{0,39}$`, values a uuid, a state word `^[a-z][a-z0-9_]{0,39}$`, a whole number, a boolean or null; a coordinate key name (`lat`, `lng`, `latitude`, `position` …) refused even with a whole number. A refusal raises `invalid_input` (`detail.field`, `detail.rule`), since only our own RPCs call it; `realtime.send` keeps its own behaviour (a failure is a warning, the caller's transaction goes on).
+3. **`private.topic_uuid` waits for B28.** 02 §5.1 lists it, but the `user:` branch compares the whole topic with `'user:' || auth.uid()`, which already admits only the canonical uuid; the branches that look an object up by its id are the ones that need it.
+4. **The `user:` branch checks no account state:** `account.changed` must reach a suspended, banned or not-yet-onboarded member (pgTAP 10–12).
+5. **The integration suite starts in `tools/`, with real sign-ins.** `pnpm int:test` runs `tools/realtime/*.int.test.ts` through `vitest.int.config.ts`, as the idp suite does; the `tests/integration` package of 09 §4.4 can take it over when the RPC suites arrive. Personas sign in through Keycloak and GoTrue with PKCE instead of tokens signed with the local signing key (09 §4.4's `helpers/jwt.ts`), so no key is read and the refresh is GoTrue's own. The `db` job starts Keycloak for it (about a minute).
+6. **`@cousj/api-client` owns the pin and the hand-over.** `createClient` sets `vsn` over any caller's value; `bindRealtimeAuth` calls `setAuth` on `TOKEN_REFRESHED` and `SIGNED_IN`. supabase-js 2.118 already does the same internally (`_handleTokenChanged`); the suite proves the token reaches the socket and the channel stays joined, which answers 05 §8's [U] (amended). The code sits in `index.ts`: the app's and the console's tsconfigs refuse a `.ts` extension on a value import.
+7. **Labels:** `infra/realtime/**`, `tools/realtime/**`, `packages/api-client/**` and `tools/vitest.*.setup.ts` (which also covers the idp suite's setup, unlabelled before).
+
+## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
+
+### A. Scope
+
+- [x] A1 Step issue carries the step card (#93)
+- [x] A2 Only files this step needs; no drive-by refactor
+- [x] A3 No new dependency: `vitest` (already in the lockfile) for `@cousj/api-client`'s tests and a workspace link `@cousj/api-client` in `tools/`
+- [x] A4 Design followed; the deviations are decisions 1, 3 and 5, and 05 §8 is amended
+
+### B. Tests
+
+- [x] B1 Unit tests: `tenant.test.ts`, `matrix-coverage.test.ts` (topic prefixes), `gate-wiring.test.ts` (B12 block), `packages/api-client/src/realtime.test.ts`; green above
+- [x] B2 pgTAP: `12-realtime.test.sql` (37) and the regenerated `private-helpers.test.sql`; `rls:gen --check` green
+- [x] B3 Integration: `pnpm int:test`, 8 tests (no new RPC the app calls)
+- [x] B4 N/A: no user-visible flow (the app's `useTopic` comes with the screens)
+- [x] B5 Negative tests: another member, staff, anon, the casing and suffix variants, presence, a client insert, every broadcast refusal, a public and an anonymous join, a bad mid-session token
+- [x] B6 N/A: no golden data
+
+### C. Regression
+
+- [ ] C1 `pnpm verify` on the verified commit: pass 3
+- [ ] C2 Latest nightly on main: checked at pass 3
+- [x] C3 No test deleted, skipped or weakened (the two test changes above are a comparison form and a stricter match)
+
+### D. Compatibility (tier: T-min)
+
+- [x] D1 N/A: no screen
+- [x] D2 N/A: no Maestro flow
+- [x] D3 N/A: T-min
+- [x] D4 N/A: no flow (the reconnect rules of 05 §8 come with `useTopic`)
+- [x] D5 Compatible: no app build uses Realtime yet
+
+### E. Accessibility
+
+- [x] X1–X4 N/A: no UI
+
+### F. Security and privacy
+
+- [ ] F1 `pnpm security:all`: pass 3
+- [ ] F2 Section 08 §23.1 checklist (below)
+- [ ] F3 08 §23 P1.5 (Realtime half): private channels, one policy branch per prefix, id-only payloads; PT-RT-01 user part green; the push half is B13
+- [ ] F4 Security-critical: round 2 and `/security-review` with the cross-check, to come
+
+- [x] Tests written first; the failing run and the passing run are pasted
+- [x] New table or column → N/A: none (the policy is on Supabase's `realtime.messages`)
+- [x] New function → `security definer`, `set search_path = ''`, `revoke all … from public, anon, authenticated, service_role`, `rpc-matrix.yaml` row (owner-only; no client calls it, so no rate limit or idempotency key)
+- [x] No direct client write added (no INSERT policy); the policy reads `auth.uid()` only
+- [x] No new permission, SDK or dependency
+- [x] No secret, real person, phone number, plate or coordinate: the local publishable key is read from the CLI and never printed; personas only
+- [x] Logs: the suite prints only counts and timings; payloads carry ids and states (enforced by `private.broadcast`)
+- [ ] Dossier section and the 08 §2 matrix evidence path: at pass 4's end
+
+### G. Docs
+
+- [x] G1 Docs per 09 §3.6 (05 §8 amended); no generated doc changes
+- [x] G2 rcm.yaml unchanged (above); steps-status; CHANGELOG "Unreleased"
+- [x] G3 N/A: no visible string
+
+### H. Evidence
+
+- [x] H1 N/A: backend
+- [x] H2 Every output above is pasted from a real run
+
+## Notes for the reviewer
+
+- The local stack is shared with other worktrees: one `pnpm int:test` run failed with joins timing out while the Realtime log showed the database connection refused (another worktree's reset); the five runs after it passed, a cold restart included.
+- A refused join takes about 5 s to come back (Realtime's answer, the same with or without this step's code); the suite's join timeout is 10 s.
+- The diff is about 1,340 lines before this record (the generated `private-helpers.test.sql` and the lockfile included), over the ~1,200 the task set; the code was complete at that point, so no split was made.

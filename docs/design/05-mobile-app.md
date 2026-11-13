@@ -1461,7 +1461,7 @@ All channels are **private** (`config: { private: true }`, public access off, RL
 
 **Lifecycle rules**
 - `useTopic(topic, handlers, { onResubscribed })` subscribes on screen focus (`useFocusEffect`) and removes the channel on blur; the `user:` channel lives in the `(app)` layout.
-- Before subscribing to a private channel: `await supabase.realtime.setAuth()` [I]; after each token refresh supabase-js updates the socket token (verify in the Realtime spike; otherwise call `setAuth` from `onAuthStateChange('TOKEN_REFRESHED')`) [U].
+- Before subscribing to a private channel: `await supabase.realtime.setAuth()` [I]; after each token refresh supabase-js updates the socket token (verify in the Realtime spike; otherwise call `setAuth` from `onAuthStateChange('TOKEN_REFRESHED')`) [U]. *(Amended Fri 13 Nov 2026, B12: verified. supabase-js 2.118 updates the socket token on `TOKEN_REFRESHED`, and `@cousj/api-client`'s `createClient` also calls `realtime.setAuth` from `onAuthStateChange` (`bindRealtimeAuth`), so it stays true if supabase-js changes; `pnpm int:test` shows the channel still joined and receiving after a refresh. Every client also pins `vsn=1.0.0`, 01 §12.)*
 - On background: remove every channel (the driver's live task uses its own client and keeps broadcasting); on foreground: re-subscribe and **gap-fill** by invalidating the affected queries.
 - Status `CHANNEL_ERROR` / `TIMED_OUT` / `CLOSED` → exponential re-subscribe (1, 2, 4 … 30 s); after `SUBSCRIBED` following an error → `onResubscribed()` (gap-fill). A "Reconnecting…" line appears after 5 s without a subscription on chat and trip day.
 - At most 4 channels open at once per device (user + trip + conversation + live).

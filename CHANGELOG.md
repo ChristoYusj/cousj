@@ -123,6 +123,14 @@ All notable changes to CoUSJ are recorded here. The format follows
   `docs/generated/erd.md` from `tools/docs/erd.ts` (Mermaid `erDiagram`); `pnpm db:types` writing
   `packages/api-client/src/database.types.ts` (exported as `Database` and `Json`); the `db` job and `pnpm verify`
   run the three with their drift checks after pgTAP. The boot runner is left to B24 with `get_my_account_state`.
+- B12 (issue #93): Realtime plumbing. The policy `realtime_select` on `realtime.messages` with its `user:<uid>`
+  branch and `private.broadcast` (ids and states only: a flat payload of uuids, state words, whole numbers and
+  booleans, no coordinate) (02 §7.2, 03 §1.7, 08 §6.8); the tenant settings of 01 §12 in
+  `infra/realtime/tenant.json`, applied to the local tenant by `tools/realtime/tenant.ts` (`pnpm dev:up`);
+  `@cousj/api-client` pins the Realtime protocol `vsn=1.0.0` (text frames only) and hands each refreshed token
+  to the socket (PLAN F14); the matrix's `topics` and the coverage check of topic prefixes; `pnpm int:test`, the
+  live topic harness (PT-RT-01 user part, public and anonymous joins refused, a token refresh, latency p50/p95),
+  in the `db` job and `pnpm verify`.
 - B18 (part 1, S0-166): the console scaffold `apps/console` (06 §3): React 19, Vite 8 and React Router's
   data router, Tailwind CSS v4 on the `@cousj/design-tokens` variables and self-hosted Inter, the shell
   (product name, environment badge, sidebar, content), the zod-checked `VITE_*` values, the style-nonce
