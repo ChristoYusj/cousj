@@ -182,7 +182,7 @@ No cost ($0, open source). No jsr or npm package is imported by the functions (n
 - [ ] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer (S0-162): not run yet
 - [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical): not run yet
 - [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical): not run yet
-- [ ] Pass 3 verify: after the rebase on `main` once B13a (PR #96) is merged; `pnpm verify` not run (VERIFY_PENDING)
+- [ ] Pass 3 verify: after the rebase on `main` once B13a (PR #96) is merged; `pnpm verify` not run yet
 - [x] Pass 4 document and evidence: this record, the design amendments, `CHANGELOG.md`, `docs/AI-USAGE.md`, the decisions log, `docs/steps-status.yaml` and `docs/steps.md`, `docs/rcm.yaml`
 - Review record: none yet.
 
