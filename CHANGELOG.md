@@ -105,6 +105,17 @@ All notable changes to CoUSJ are recorded here. The format follows
   T-GRANT-1 (tables, sequences, functions and schemas), T-GRANT-3, T-FN-1 and T-SEC-1..3 as catalogue tests
   (T-SEC-4 with B24's client RPCs); clean-text CHECKs on every free-text column, `campuses.name`, `address` and
   `places.locality` included (02 §1.2); NOTICE names the seed's OpenStreetMap outlines and points (ODbL 1.0).
+- B11b (part b of B11, issue #87): `private.idempotency_keys` and `private.rate_limit_counters` (02 §6.13,
+  system only); the 03 §1 helpers `assert_active_member`, `assert_not_deleted`, `assert_driver`, `idem_begin`,
+  `idem_finish`, `emit` (a stub until B13), `setting`, `feature`, `lock_key` and `rl_hit` (08 §14), owner only;
+  the 81 rows of 03 §1.6 in `app_settings` with 02 §6.11.8's visibility (every `features.*` false and
+  read-only, no `campus.multi_enabled`); the settings registry's cross-key rules as a deferred constraint
+  trigger (`trip.publish_min_lead` above `request.expiry_before_departure` outside the demo profile, the
+  product wallet ceilings at or below the legal ones; fail-closed on an unreadable operand, deletes and renames
+  checked, truncate refused, READ COMMITTED only, SECURITY DEFINER and serialised on one settings advisory
+  lock); `rl_hit` counts each window of an action apart (`<action>@<window seconds>`); matrix rows, generated
+  pgTAP, fixture and inventory rows. 02 and 08 amended: a rate-limit counter is purged 48 h after its window
+  ends.
 - B18 (part 1, S0-166): the console scaffold `apps/console` (06 §3): React 19, Vite 8 and React Router's
   data router, Tailwind CSS v4 on the `@cousj/design-tokens` variables and self-hosted Inter, the shell
   (product name, environment badge, sidebar, content), the zod-checked `VITE_*` values, the style-nonce

@@ -2,7 +2,7 @@
 -- persona is the one of packages/test-fixtures/personas.json with the same code (tools/security/personas.test.ts
 -- is the drift test); its account id is its Keycloak `sub`. A generated test file (security/rls-gen.ts) sets
 -- cousj_fixtures and includes this file inside its own transaction, so everything here rolls back with it.
--- The rows exist for the tables of B03, B09 and B11a; each later step adds its fixture rows of 02 §12.1 (T1,
+-- The rows exist for the tables of B03, B09, B11a and B11b; each later step adds its fixture rows of 02 §12.1 (T1,
 -- V1, C1 …) with its tables. U-BAN's banned_subjects row arrives with that table (B40).
 --
 -- pg_prove runs every .sql file under supabase/tests, this one too: run on its own, it loads nothing and
@@ -102,6 +102,13 @@ values ('FXTC', 'Fixture Campus', 'Fixture Campus', 'Fixture address', 'SRID=432
 insert into public.places (name, kind, location, locality, district, active) values
   ('Fixture corner, Kaslik', 'landmark', 'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik', 'Kesrouan', true),
   ('Fixture old meeting point', 'meeting_point', 'SRID=4326;POINT(35.5600 33.8700)', 'Mkalles', 'Metn', false);
+
+-- B11b (02 §6.13.1, §6.13.2): a finished idempotency key of U-DRV and a rate-limit counter.
+insert into private.idempotency_keys (user_id, key, rpc, args_hash, response)
+select p.user_id, 'f1000000-0000-4000-8000-000000000001', 'fixture_rpc', repeat('0', 64), '{"ok": true}'
+from tests.personas as p where p.code = 'U-DRV';
+insert into private.rate_limit_counters (action, subject, window_start, hits)
+select 'fixture.action@60', p.user_id::text, date_trunc('minute', now()), 1 from tests.personas as p where p.code = 'U-DRV';
 
 -- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
 -- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with

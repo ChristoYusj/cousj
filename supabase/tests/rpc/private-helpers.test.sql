@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(107);
+select plan(140);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -98,6 +98,39 @@ select ok(not has_function_privilege('service_role', 'private.block_set(uuid)', 
 select ok(not has_function_privilege('anon', 'private.is_blocked_between(uuid, uuid)', 'execute'), 'anon may not execute private.is_blocked_between(uuid, uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_blocked_between(uuid, uuid)', 'execute'), 'authenticated may not execute private.is_blocked_between(uuid, uuid)');
 select ok(not has_function_privilege('service_role', 'private.is_blocked_between(uuid, uuid)', 'execute'), 'service_role may not execute private.is_blocked_between(uuid, uuid)');
+select ok(not has_function_privilege('anon', 'private.assert_active_member(uuid)', 'execute'), 'anon may not execute private.assert_active_member(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.assert_active_member(uuid)', 'execute'), 'authenticated may not execute private.assert_active_member(uuid)');
+select ok(not has_function_privilege('service_role', 'private.assert_active_member(uuid)', 'execute'), 'service_role may not execute private.assert_active_member(uuid)');
+select ok(not has_function_privilege('anon', 'private.assert_not_deleted(uuid)', 'execute'), 'anon may not execute private.assert_not_deleted(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.assert_not_deleted(uuid)', 'execute'), 'authenticated may not execute private.assert_not_deleted(uuid)');
+select ok(not has_function_privilege('service_role', 'private.assert_not_deleted(uuid)', 'execute'), 'service_role may not execute private.assert_not_deleted(uuid)');
+select ok(not has_function_privilege('anon', 'private.assert_driver(uuid)', 'execute'), 'anon may not execute private.assert_driver(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.assert_driver(uuid)', 'execute'), 'authenticated may not execute private.assert_driver(uuid)');
+select ok(not has_function_privilege('service_role', 'private.assert_driver(uuid)', 'execute'), 'service_role may not execute private.assert_driver(uuid)');
+select ok(not has_function_privilege('anon', 'private.idem_begin(uuid, text, uuid, jsonb)', 'execute'), 'anon may not execute private.idem_begin(uuid, text, uuid, jsonb)');
+select ok(not has_function_privilege('authenticated', 'private.idem_begin(uuid, text, uuid, jsonb)', 'execute'), 'authenticated may not execute private.idem_begin(uuid, text, uuid, jsonb)');
+select ok(not has_function_privilege('service_role', 'private.idem_begin(uuid, text, uuid, jsonb)', 'execute'), 'service_role may not execute private.idem_begin(uuid, text, uuid, jsonb)');
+select ok(not has_function_privilege('anon', 'private.idem_finish(uuid, uuid, jsonb)', 'execute'), 'anon may not execute private.idem_finish(uuid, uuid, jsonb)');
+select ok(not has_function_privilege('authenticated', 'private.idem_finish(uuid, uuid, jsonb)', 'execute'), 'authenticated may not execute private.idem_finish(uuid, uuid, jsonb)');
+select ok(not has_function_privilege('service_role', 'private.idem_finish(uuid, uuid, jsonb)', 'execute'), 'service_role may not execute private.idem_finish(uuid, uuid, jsonb)');
+select ok(not has_function_privilege('anon', 'private.emit(text, uuid, jsonb, text, timestamp with time zone)', 'execute'), 'anon may not execute private.emit(text, uuid, jsonb, text, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.emit(text, uuid, jsonb, text, timestamp with time zone)', 'execute'), 'authenticated may not execute private.emit(text, uuid, jsonb, text, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.emit(text, uuid, jsonb, text, timestamp with time zone)', 'execute'), 'service_role may not execute private.emit(text, uuid, jsonb, text, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.setting(text)', 'execute'), 'anon may not execute private.setting(text)');
+select ok(not has_function_privilege('authenticated', 'private.setting(text)', 'execute'), 'authenticated may not execute private.setting(text)');
+select ok(not has_function_privilege('service_role', 'private.setting(text)', 'execute'), 'service_role may not execute private.setting(text)');
+select ok(not has_function_privilege('anon', 'private.feature(text)', 'execute'), 'anon may not execute private.feature(text)');
+select ok(not has_function_privilege('authenticated', 'private.feature(text)', 'execute'), 'authenticated may not execute private.feature(text)');
+select ok(not has_function_privilege('service_role', 'private.feature(text)', 'execute'), 'service_role may not execute private.feature(text)');
+select ok(not has_function_privilege('anon', 'private.lock_key(text, uuid)', 'execute'), 'anon may not execute private.lock_key(text, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.lock_key(text, uuid)', 'execute'), 'authenticated may not execute private.lock_key(text, uuid)');
+select ok(not has_function_privilege('service_role', 'private.lock_key(text, uuid)', 'execute'), 'service_role may not execute private.lock_key(text, uuid)');
+select ok(not has_function_privilege('anon', 'private.rl_hit(text, text, integer, interval)', 'execute'), 'anon may not execute private.rl_hit(text, text, integer, interval)');
+select ok(not has_function_privilege('authenticated', 'private.rl_hit(text, text, integer, interval)', 'execute'), 'authenticated may not execute private.rl_hit(text, text, integer, interval)');
+select ok(not has_function_privilege('service_role', 'private.rl_hit(text, text, integer, interval)', 'execute'), 'service_role may not execute private.rl_hit(text, text, integer, interval)');
+select ok(not has_function_privilege('anon', 'private.check_settings_registry()', 'execute'), 'anon may not execute private.check_settings_registry()');
+select ok(not has_function_privilege('authenticated', 'private.check_settings_registry()', 'execute'), 'authenticated may not execute private.check_settings_registry()');
+select ok(not has_function_privilege('service_role', 'private.check_settings_registry()', 'execute'), 'service_role may not execute private.check_settings_registry()');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');

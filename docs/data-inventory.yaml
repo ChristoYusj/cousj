@@ -1325,3 +1325,113 @@ entries:
     retention_job: none
     on_account_deletion: not_personal
     tag: P1
+  - table: private.idempotency_keys
+    column: user_id
+    purpose: the member whose retry the key belongs to (03 §1.4)
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 7 days (02 §6.13.1)
+    retention_job: private.job_purge_counters
+    on_account_deletion: delete
+    tag: Core
+  - table: private.idempotency_keys
+    column: key
+    purpose: the client request id of one user intent (p_client_request_id)
+    sensitivity: X
+    source: member
+    visible_to: [system]
+    legal_basis: membership
+    retention: 7 days (02 §6.13.1)
+    retention_job: private.job_purge_counters
+    on_account_deletion: delete
+    tag: Core
+  - table: private.idempotency_keys
+    column: rpc
+    purpose: the RPC the key was used for
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 7 days (02 §6.13.1)
+    retention_job: private.job_purge_counters
+    on_account_deletion: delete
+    tag: Core
+  - table: private.idempotency_keys
+    column: args_hash
+    purpose: sha256 of the canonical arguments, never the arguments themselves
+    sensitivity: X
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: 7 days (02 §6.13.1)
+    retention_job: private.job_purge_counters
+    on_account_deletion: delete
+    tag: Core
+  - table: private.idempotency_keys
+    column: response
+    purpose: the stored response a retry replays
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 7 days (02 §6.13.1)
+    retention_job: private.job_purge_counters
+    on_account_deletion: delete
+    tag: Core
+  - table: private.idempotency_keys
+    column: created_at
+    purpose: when the key was first used (the purge reads it)
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 7 days (02 §6.13.1)
+    retention_job: private.job_purge_counters
+    on_account_deletion: delete
+    tag: Core
+  - table: private.rate_limit_counters
+    column: action
+    purpose: the limited action and its window length, <action>@<seconds> (search_trips@600, send_message@60 …), the format enforced by rate_limit_counters_action_chk
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 48 h after the window ends (02 §6.13.2)
+    retention_job: private.job_purge_counters
+    on_account_deletion: delete
+    tag: Core
+  - table: private.rate_limit_counters
+    column: subject
+    purpose: the member id (or a hashed IP for a pre-auth path) the counter limits
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 48 h after the window ends (02 §6.13.2)
+    retention_job: private.job_purge_counters
+    on_account_deletion: delete
+    tag: Core
+  - table: private.rate_limit_counters
+    column: window_start
+    purpose: the start of the fixed window
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 48 h after the window ends (02 §6.13.2)
+    retention_job: private.job_purge_counters
+    on_account_deletion: delete
+    tag: Core
+  - table: private.rate_limit_counters
+    column: hits
+    purpose: the hits counted in the window
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 48 h after the window ends (02 §6.13.2)
+    retention_job: private.job_purge_counters
+    on_account_deletion: delete
+    tag: Core

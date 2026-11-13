@@ -95,6 +95,20 @@ private:
     # B11a, 02 §5.1, §5.3 (drafted by Claude from 02 §5.1's internal-helper family): the block helpers.
     - private.block_set(uuid)
     - private.is_blocked_between(uuid, uuid)
+    # B11b, 03 §1.2, §1.4, §1.6, §1.7, §1.8, 08 §14 (drafted by Claude from 02 §5.1's internal-helper family and
+    # 03 §1.1 "Internal: other functions and pg_cron (owner)"): the caller checks, idempotency, the event stub,
+    # the settings reads, the lock key, the rate limit and the settings registry's trigger.
+    - private.assert_active_member(uuid)
+    - private.assert_not_deleted(uuid)
+    - private.assert_driver(uuid)
+    - private.idem_begin(uuid, text, uuid, jsonb)
+    - private.idem_finish(uuid, uuid, jsonb)
+    - private.emit(text, uuid, jsonb, text, timestamp with time zone)
+    - private.setting(text)
+    - private.feature(text)
+    - private.lock_key(text, uuid)
+    - private.rl_hit(text, text, integer, interval)
+    - private.check_settings_registry()
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
