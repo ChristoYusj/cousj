@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { crc32, deflateRawSync } from 'node:zlib';
 import {
   checkVersions,
   extractTarGz,
+  extractZip,
   imageRef,
   install,
   selectAsset,
@@ -75,8 +77,9 @@ describe('checkVersions (design 09 §5.11: tools by version with a SHA-256 check
     expect(checkVersions(doc({ sha256: 'ABC' }))).toEqual([
       'tool linux-x64: sha256 must be 64 lowercase hex characters',
     ]);
-    expect(checkVersions(doc({ archive: 'zip' }))).toEqual([
-      'tool linux-x64: archive must be tar.gz or none',
+    // B13b: zip became a known archive type (Deno ships zips), so the unknown type here is rar.
+    expect(checkVersions(doc({ archive: 'rar' }))).toEqual([
+      'tool linux-x64: archive must be tar.gz, zip or none',
     ]);
     expect(checkVersions(doc({ bin: '../tool' }))).toEqual([
       'tool linux-x64: bin must be a plain file name',
@@ -340,5 +343,112 @@ describe('checkVersions, values of the wrong type (B02c coverage)', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+/** A zip with one entry per member (stored or deflated), as a release asset would be (B13b). */
+function zipOf(members: { name: string; data: Buffer; deflate: boolean; crc?: number }[]): Buffer {
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const member of members) {
+    const name = Buffer.from(member.name);
+    const body = member.deflate ? deflateRawSync(member.data) : member.data;
+    const crc = member.crc ?? crc32(member.data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(member.deflate ? 8 : 0, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(body.length, 18);
+    local.writeUInt32LE(member.data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(member.deflate ? 8 : 0, 10);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(body.length, 20);
+    central.writeUInt32LE(member.data.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, name, body);
+    centrals.push(central, name);
+    offset += local.length + name.length + body.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(members.length, 8);
+  end.writeUInt16LE(members.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+}
+
+describe('extractZip (B13b: Deno ships zips; Git for Windows has no unzip)', () => {
+  const binary = Buffer.from('#!deno binary '.repeat(50));
+
+  it('extracts the named member, deflated or stored, and nothing else', () => {
+    for (const deflate of [true, false]) {
+      const out = mkdtempSync(join(tmpdir(), 'zip-'));
+      const zip = zipOf([
+        { name: 'README.md', data: Buffer.from('other'), deflate },
+        { name: 'deno', data: binary, deflate },
+      ]);
+      extractZip(zip, 'deno', out);
+      expect(readFileSync(join(out, 'deno'))).toEqual(binary);
+      expect(existsSync(join(out, 'README.md'))).toBe(false);
+    }
+  });
+
+  it('refuses a member whose CRC-32 does not match, a missing member and a file that is no zip', () => {
+    const out = mkdtempSync(join(tmpdir(), 'zip-'));
+    const bad = zipOf([{ name: 'deno', data: binary, deflate: true, crc: 1 }]);
+    expect(() => {
+      extractZip(bad, 'deno', out);
+    }).toThrow(/CRC/);
+    expect(existsSync(join(out, 'deno'))).toBe(false);
+    expect(() => {
+      extractZip(zipOf([{ name: 'deno', data: binary, deflate: true }]), 'deno.exe', out);
+    }).toThrow(/no member deno\.exe/);
+    expect(() => {
+      extractZip(Buffer.from('not a zip at all, just some bytes'), 'deno', out);
+    }).toThrow(/end of central directory/);
+  });
+
+  it('installs a pinned zip asset when its SHA-256 matches', async () => {
+    const zip = zipOf([{ name: 'deno', data: binary, deflate: true }]);
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(new Uint8Array(zip))));
+    const pinned = {
+      version: 1,
+      binaries: {
+        deno: {
+          version: '2.1.4',
+          assets: {
+            [`${process.platform}-${process.arch}`]: {
+              url: 'https://github.com/denoland/deno/releases/download/v2.1.4/deno.zip',
+              sha256: sha256Hex(zip),
+              archive: 'zip',
+              bin: 'deno',
+            },
+          },
+        },
+      },
+    };
+    try {
+      const out = mkdtempSync(join(tmpdir(), 'install-'));
+      expect(readFileSync(await install(pinned, 'deno', out))).toEqual(binary);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('pins Deno 2.1.4 with the official SHA-256 of each zip (checked against denoland/deno’s .sha256sum files)', () => {
+    expect(selectAsset(real, 'deno', 'linux-x64')?.sha256).toBe(
+      '54a81939cccb2af114c4d0a68a554cf4a04b1f08728e70f663f83781de19d785',
+    );
+    expect(selectAsset(real, 'deno', 'win32-x64')?.sha256).toBe(
+      'd85abec3fc5533c20f1369b9c2fbb5f49348d1f69994779c09f56383bd46aa10',
+    );
+    expect(selectAsset(real, 'deno', 'win32-x64')?.bin).toBe('deno.exe');
   });
 });

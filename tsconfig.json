@@ -5,6 +5,7 @@
     { "path": "./tools" },
     { "path": "./packages/i18n" },
     { "path": "./packages/design-tokens" },
-    { "path": "./packages/api-client" }
+    { "path": "./packages/api-client" },
+    { "path": "./packages/push" }
   ]
 }

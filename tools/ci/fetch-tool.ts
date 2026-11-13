@@ -15,6 +15,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { crc32, inflateRawSync } from 'node:zlib';
 import { read, repoRoot } from '../checks/lib/repo.ts';
 
 export interface Asset {
@@ -31,7 +32,7 @@ interface Binary {
 
 const PLATFORM = /^(?:linux|darwin|win32)-(?:x64|arm64)$/;
 const RELEASE_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/download\//;
-const ARCHIVES = ['tar.gz', 'none'];
+const ARCHIVES = ['tar.gz', 'zip', 'none'];
 
 const binariesOf = (doc: unknown): Record<string, Binary> | undefined => {
   const binaries = (doc as { binaries?: unknown } | null)?.binaries;
@@ -89,7 +90,7 @@ export function checkVersions(doc: unknown): string[] {
         findings.push(`${where}: sha256 must be 64 lowercase hex characters`);
       }
       if (!ARCHIVES.includes(String(asset['archive']))) {
-        findings.push(`${where}: archive must be tar.gz or none`);
+        findings.push(`${where}: archive must be tar.gz, zip or none`);
       }
       // No path, and no leading dot or dash: tar must never read it as an option.
       if (!/^[\w.-]+$/.test(String(asset['bin'])) || /^[.-]/.test(String(asset['bin']))) {
@@ -172,6 +173,47 @@ export function extractTarGz(archive: Uint8Array, member: string, dir: string): 
   copyFileSync(join(work, member), join(dir, member));
 }
 
+/**
+ * Extracts one member of a .zip into `dir` (B13b: Deno ships zips, and Git for Windows has no unzip). Node's
+ * zlib reads it: the central directory gives the member's offset, a stored (0) or deflated (8) member is
+ * supported, and its size and CRC-32 must match. The name is matched exactly, so nothing leaves the folder.
+ */
+export function extractZip(archive: Uint8Array, member: string, dir: string): void {
+  const zip = Buffer.from(archive.buffer, archive.byteOffset, archive.byteLength);
+  let end = -1;
+  for (let at = zip.length - 22; at >= Math.max(0, zip.length - 22 - 0xffff); at -= 1) {
+    if (zip.readUInt32LE(at) === 0x06054b50) {
+      end = at;
+      break;
+    }
+  }
+  if (end < 0) throw new Error('zip: no end of central directory');
+  let at = zip.readUInt32LE(end + 16);
+  for (let entry = zip.readUInt16LE(end + 10); entry > 0; entry -= 1) {
+    if (zip.readUInt32LE(at) !== 0x02014b50) throw new Error('zip: malformed central directory');
+    const method = zip.readUInt16LE(at + 10);
+    const crc = zip.readUInt32LE(at + 16);
+    const compressed = zip.readUInt32LE(at + 20);
+    const size = zip.readUInt32LE(at + 24);
+    const nameLength = zip.readUInt16LE(at + 28);
+    const local = zip.readUInt32LE(at + 42);
+    const name = zip.toString('utf8', at + 46, at + 46 + nameLength);
+    at += 46 + nameLength + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
+    if (name !== member) continue;
+    if (zip.readUInt32LE(local) !== 0x04034b50) throw new Error('zip: malformed local header');
+    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+    const raw = zip.subarray(start, start + compressed);
+    if (method !== 0 && method !== 8)
+      throw new Error(`zip: ${member} uses method ${String(method)}`);
+    const bytes = method === 0 ? raw : inflateRawSync(raw);
+    if (bytes.length !== size || crc32(bytes) !== crc)
+      throw new Error(`zip: ${member} fails its CRC`);
+    writeFileSync(join(dir, member), bytes);
+    return;
+  }
+  throw new Error(`zip: no member ${member}`);
+}
+
 const platform = `${process.platform}-${process.arch}`;
 
 /** Downloads one pinned tool into binDir; a SHA-256 that differs from the pin is refused before any write. */
@@ -188,6 +230,8 @@ export async function install(doc: unknown, name: string, binDir: string): Promi
   const target = join(binDir, asset.bin);
   if (asset.archive === 'tar.gz') {
     extractTarGz(bytes, asset.bin, binDir);
+  } else if (asset.archive === 'zip') {
+    extractZip(bytes, asset.bin, binDir);
   } else {
     writeFileSync(target, bytes);
   }

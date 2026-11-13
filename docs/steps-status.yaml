@@ -149,7 +149,8 @@ steps:
     status: in-progress
     notes: 'built and proven locally on top of the unmerged B12 branch (pgTAP with 50 retried sends giving 0 duplicates at the database boundary, rls:gen --check, coverage, inventory, types and ERD drift, db lint, advisors, int:test for the token RPCs); B13 split in three at this seam (decided by Claude, delegated, 13 Nov 2026); review rounds 1 and 2, /security-review, pass 3 (pnpm verify) and the PR to come once B12 is merged (issue #95)'
   B13b:
-    notes: "notify-dispatch and push-receipts, the PushProvider (ExpoPushProvider on a configurable URL), the fake Expo Push server, pnpm functions:test (Deno 2.1.4, the edge runtime's), Done-when (1), (2) end to end and (4) against the fake server; carries the Edge Function reload time (01 §5.2.1) and lint rule (4) of 09 §2.6 from the B13 card"
+    status: in-progress
+    notes: 'notify-dispatch and push-receipts with the signed internal header, packages/push (ExpoPushProvider, https only outside local hosts; FakePushProvider; the fake Expo Push server), svc exposed to PostgREST, pnpm functions:test (Deno 2.1.4 pinned by SHA-256) in the db job and verify, lint rule (4); Done-when (1) 38 Deno tests, (2) 50 retried sends with 0 duplicates end to end, (4) p95 about 1 s against the fake server; two review rounds, /security-review and a cross-check of the round 2 fixes, 16 findings fixed; pnpm verify green after the rebase on B13a; B13c (the credentials and the phone) remains (issue #95)'
   B13c:
     notes: "needs the student's Firebase project cousj-nonprod and the EAS push credentials: the real provider wiring, Done-when (3) the clip and the lock-screen screenshot, and (4) p95 on the phone"
   B18:

@@ -940,3 +940,60 @@ describe('the console rules, cross-check review round 2 (B01b)', () => {
     ]);
   });
 });
+
+// Rule (4) of design 09 §2.6 (B13b): no server-only code in an app, the Edge Functions and @cousj/push,
+// by package name or by a relative path, static, dynamic or required; in the app (its UI rails too) and
+// the console alike.
+describe('rule (4): no server-only code in the apps (design 09 §2.6; B13b)', () => {
+  const files = [
+    'apps/mobile/src/app/fixture.tsx',
+    'apps/mobile/src/ui/fixture.tsx',
+    'apps/mobile/app.config.fixture.ts',
+    'apps/console/src/fixture.tsx',
+  ];
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files, ...tseslint.configs.disableTypeChecked },
+  });
+  const RULES = new Set(['no-restricted-syntax', 'no-restricted-imports']);
+
+  async function findings(code: string, filePath: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each(
+    files.flatMap((file) =>
+      [
+        "import { ExpoPushProvider } from '@cousj/push';",
+        "import { FakePushProvider } from '@cousj/push/src/fake.ts';",
+        "import { dispatch } from '../../../../supabase/functions/notify-dispatch/dispatch.ts';",
+        "import { MAX_SEND } from '../../../packages/push/src/provider.ts';",
+        "const push = import('@cousj/push');",
+        "const auth = import('../../../supabase/functions/_shared/internal-auth.ts');",
+        "const push = require('@cousj/push');",
+      ].map((code) => [file, code] as const),
+    ),
+  )('%s: refuses %s', async (file, code) => {
+    const found = await findings(code, file);
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    expect(found.join('\n')).toMatch(/server-only/);
+  });
+
+  it('accepts the app’s own modules and the shared client packages', async () => {
+    expect(
+      await findings(
+        [
+          "import { tk } from '@cousj/i18n';",
+          "import { pushPermission } from '../lib/push-permission.ts';",
+          "import { pushed } from './pushed.ts';",
+        ].join('\n'),
+        'apps/mobile/src/app/fixture.tsx',
+      ),
+    ).toEqual([]);
+  });
+});

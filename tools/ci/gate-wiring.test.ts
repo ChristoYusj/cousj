@@ -83,6 +83,9 @@ const PINNED: [path: string, name: string, body: string][] = [
     'pnpm --filter @cousj/tools exec vitest run --config vitest.int.config.ts',
   ],
   ['packages/api-client/package.json', 'test', 'vitest run'],
+  // B13b: the db job and verify run `pnpm functions:test`; `pnpm test` reaches the push package's tests.
+  ['package.json', 'functions:test', 'node tools/ci/functions-test.ts'],
+  ['packages/push/package.json', 'test', 'vitest run'],
   ['apps/console/package.json', 'test', 'vitest run --coverage'],
   [
     'apps/console/package.json',
@@ -931,6 +934,79 @@ describe('the B12 integration suite in CI (design 09 §4.4, §5.2; 01 §12)', ()
     'infra/realtime/tenant.json',
     'packages/api-client/src/realtime.test.ts',
     'packages/api-client/index.ts',
+  ])('labels %s security-critical (.github/labeler.yml)', (path) => {
+    const labeler = parse(repoFile('.github/labeler.yml')) as Record<
+      string,
+      { 'changed-files': { 'any-glob-to-any-file': string[] }[] }[]
+    >;
+    const globs = (labeler['security-critical'] ?? []).flatMap((rule) =>
+      rule['changed-files'].flatMap((entry) => entry['any-glob-to-any-file']),
+    );
+    expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
+  });
+});
+
+describe('the B13b Edge Functions in CI (design 09 §2, §5.2, §5.11; 01 §4 rows 16 and 18)', () => {
+  const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as {
+    jobs: Record<string, { steps: { run?: string }[] }>;
+  };
+  const steps = workflow.jobs['db']?.steps ?? [];
+  const at = (command: string): number => steps.findIndex((step) => step.run === command);
+  const scripts = (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> })
+    .scripts;
+  const sections = configSections();
+
+  it('db: installs the pinned Deno first, then runs functions:test after the types and before int:test', () => {
+    expect(at('node tools/ci/fetch-tool.ts deno')).toBeGreaterThanOrEqual(0);
+    expect(at('node tools/ci/fetch-tool.ts deno')).toBeLessThan(at('pnpm functions:test'));
+    expect(at('pnpm functions:test')).toBeGreaterThan(at('pnpm db:types --check'));
+    expect(at('pnpm functions:test')).toBeLessThan(at('pnpm int:test'));
+    const step = steps[at('pnpm functions:test')];
+    expect(step).not.toHaveProperty('if');
+    expect(step).not.toHaveProperty('continue-on-error');
+  });
+
+  it('pnpm verify runs pnpm functions:test after the types drift and before int:test', () => {
+    const verify = scripts['verify']?.split(' && ') ?? [];
+    expect(verify.indexOf('pnpm functions:test')).toBeGreaterThan(
+      verify.indexOf('pnpm db:types --check'),
+    );
+    expect(verify.indexOf('pnpm functions:test')).toBeLessThan(verify.indexOf('pnpm int:test'));
+  });
+
+  it('pins Deno 2.1.4, the edge runtime’s, for the Linux runner and the Windows PC', () => {
+    const deno = (
+      JSON.parse(repoFile('tools/ci/versions.json')) as {
+        binaries: Record<
+          string,
+          { version: string; licence: string; assets: Record<string, { archive: string }> }
+        >;
+      }
+    ).binaries['deno'];
+    expect(deno?.version).toBe('2.1.4');
+    expect(deno?.licence).toBe('MIT');
+    expect(Object.keys(deno?.assets ?? {}).sort()).toEqual(['linux-x64', 'win32-x64']);
+    expect(Object.values(deno?.assets ?? {}).map((asset) => asset.archive)).toEqual(['zip', 'zip']);
+  });
+
+  it('exposes svc to PostgREST, and the push functions take the signed header, not a user JWT', () => {
+    expect(sections.get('api')?.get('schemas')).toBe('["public", "graphql_public", "svc"]');
+    for (const name of ['notify-dispatch', 'push-receipts']) {
+      expect(sections.get(`functions.${name}`)?.get('verify_jwt')).toBe('false');
+    }
+    const secrets = sections.get('edge_runtime.secrets');
+    for (const name of ['INTERNAL_FUNCTIONS_SECRET', 'EXPO_PUSH_URL', 'EXPO_ACCESS_TOKEN']) {
+      expect(secrets?.get(name)).toBe(`"env(${name})"`);
+    }
+  });
+
+  it.each([
+    'supabase/functions/notify-dispatch/index.ts',
+    'supabase/functions/_shared/internal-auth.ts',
+    'packages/push/src/expo.ts',
+    'packages/push/src/fake-expo-server.ts',
+    'tools/push/dispatch.int.test.ts',
+    'tools/ci/functions-test.ts',
   ])('labels %s security-critical (.github/labeler.yml)', (path) => {
     const labeler = parse(repoFile('.github/labeler.yml')) as Record<
       string,
