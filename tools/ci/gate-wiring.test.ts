@@ -831,10 +831,11 @@ describe('the B10 persona matrix harness in CI (design 09 §4.3, §5.2; 08 §7.5
 
 describe('the B11c inventory, types and ERD checks in CI (design 09 §2.3, §5.2, §9.3; 02 §11)', () => {
   const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as {
-    jobs: Record<string, { steps: { run?: string }[] }>;
+    jobs: Record<string, { steps: Record<string, unknown>[] }>;
   };
   const runs = (job: string): string[] =>
-    workflow.jobs[job]?.steps.map((step) => step.run ?? '') ?? [];
+    workflow.jobs[job]?.steps.map((step) => (typeof step['run'] === 'string' ? step['run'] : '')) ??
+    [];
   const scripts = (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> })
     .scripts;
   const commands = [
@@ -897,6 +898,14 @@ describe('the B12 integration suite in CI (design 09 §4.4, §5.2; 01 §12)', ()
     expect(at('pnpm int:test')).toBeGreaterThan(keycloak);
     expect(at('pnpm int:test')).toBeGreaterThan(at('pnpm db:test'));
     expect(runs('db')[at('pnpm int:test')]).toBe('pnpm int:test');
+  });
+
+  // Round 1 of the B12 review: the command alone is not enough, the step must be able to fail the job.
+  it('db: the int:test step has no `if` and no continue-on-error', () => {
+    const step = workflow.jobs['db']?.steps[at('pnpm int:test')];
+    expect(step?.['run']).toBe('pnpm int:test');
+    expect(step).not.toHaveProperty('if');
+    expect(step).not.toHaveProperty('continue-on-error');
   });
 
   it('pnpm verify runs pnpm int:test after pgTAP', () => {

@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(37);
+select plan(45);
 set local search_path = "$user", public, extensions;
 
 -- What a statement raises, as {state, message, detail (parsed), hint}; {"state": "none"} when it raises nothing.
@@ -69,6 +69,31 @@ begin
 end;
 $$;
 
+-- What a persona reads of realtime.messages with no topic filter of its own, the topic in realtime.topic: one
+-- probe row on that topic and one on another topic are written as the owner first. Returns how many visible
+-- rows belong to another topic, as text (Round 1 of the B12 review: the policy must tie the row's own topic to
+-- realtime.topic, not only the setting to the caller). It all runs in a subtransaction that rolls back.
+create function pg_temp.reads_elsewhere(p_code text, p_topic text, p_other text) returns text
+language plpgsql
+as $$
+declare
+  v_state text;
+  v_message text;
+begin
+  begin
+    insert into realtime.messages (topic, extension, event, payload, private)
+    values (p_topic, 'broadcast', 'probe', '{}', true), (p_other, 'broadcast', 'probe', '{}', true);
+    perform tests.authenticate_as(p_code);
+    perform pg_catalog.set_config('realtime.topic', p_topic, true);
+    raise exception using errcode = 'P0U01', message = (
+      select count(*)::text from realtime.messages as m where m.topic is distinct from p_topic);
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
+  end;
+  return case when v_state = 'P0U01' then v_message else v_state end;
+end;
+$$;
+
 -- The rows private.broadcast wrote, as the owner.
 create function pg_temp.sent(p_topic text) returns bigint
 language sql stable as $$
@@ -111,6 +136,10 @@ select is(pg_temp.reads('U-DRV', 'trip:' || pg_temp.uid('U-DRV')), '0',
   'another prefix with the member''s own id is refused');
 select is(pg_temp.reads('U-DRV', 'user:' || pg_temp.uid('U-DRV'), 'presence'), '0',
   'presence is refused on the own topic (08 §6.8: no presence policy)');
+-- The row's own topic counts, not only the setting: a read with no topic filter of its own sees nothing of
+-- another member's topic (Round 1 of the B12 review; 02 §7.2 amended).
+select is(pg_temp.reads_elsewhere('U-ACC', 'user:' || pg_temp.uid('U-ACC'), 'user:' || pg_temp.uid('U-DRV')), '0',
+  'a member on their own topic reads no row of another member''s topic, even without a topic filter');
 
 -- No client sends on user: (08 §6.8 "nobody (server sends)").
 select is(tests.call_as('U-DRV', format(
@@ -174,6 +203,34 @@ select is(pg_temp.error_of(format(
     $$select private.broadcast(%L, 'account.changed', '{"a": 1, "b": 2, "c": 3, "d": 4, "e": 5, "f": 6, "g": 7, "h": 8, "i": 9}')$$,
     'user:' || pg_temp.uid('U-DRV'))),
   pg_temp.invalid('payload', 'size'), 'more than 8 keys are refused');
+-- Each event's own keys and values only (Round 1 of the B12 review): notification.created carries its
+-- notification_id, account.changed its status (an account_status), and nothing else that could hold a name or a
+-- coordinate. Every refusal here is invalid_input, rule ids_and_states.
+select is(pg_temp.error_of(format(
+    $$select private.broadcast(%L, 'account.changed', '{"status": "maya"}')$$, 'user:' || pg_temp.uid('U-DRV'))),
+  pg_temp.invalid('payload', 'ids_and_states'), 'a lower-case first name is not a state');
+select is(pg_temp.error_of(format(
+    $$select private.broadcast(%L, 'account.changed', '{"status": "active", "driver": "maya", "passenger": "karim_haddad"}')$$,
+    'user:' || pg_temp.uid('U-DRV'))),
+  pg_temp.invalid('payload', 'ids_and_states'), 'a key outside the event''s list is refused (a name under it)');
+select is(pg_temp.error_of(format(
+    $$select private.broadcast(%L, 'account.changed', '{"status": "active", "pickup_lat_e6": 33893800, "pickup_lng_e6": 35501800}')$$,
+    'user:' || pg_temp.uid('U-DRV'))),
+  pg_temp.invalid('payload', 'ids_and_states'), 'a fixed-point coordinate under another key name is refused');
+select is(pg_temp.error_of(format(
+    $$select private.broadcast(%L, 'account.changed', '{"seq": 3}')$$, 'user:' || pg_temp.uid('U-DRV'))),
+  pg_temp.invalid('payload', 'ids_and_states'), 'account.changed without its status is refused');
+select is(pg_temp.error_of(format(
+    $$select private.broadcast(%L, 'notification.created', jsonb_build_object('notification_id', %L::uuid, 'seq', 1))$$,
+    'user:' || pg_temp.uid('U-DRV'), 'a1000000-0000-4000-8000-000000000002')),
+  pg_temp.invalid('payload', 'ids_and_states'), 'notification.created carries its id and nothing else');
+select is(pg_temp.error_of(format(
+    $$select private.broadcast(%L, 'notification.created', '{"notification_id": "maya"}')$$,
+    'user:' || pg_temp.uid('U-DRV'))),
+  pg_temp.invalid('payload', 'ids_and_states'), 'a notification_id that is not a uuid is refused');
+select is(pg_temp.error_of(format(
+    $$select private.broadcast(%L, 'notification.created', '{}')$$, 'user:' || pg_temp.uid('U-DRV'))),
+  pg_temp.invalid('payload', 'ids_and_states'), 'notification.created without its id is refused');
 select is(pg_temp.sent('user:' || pg_temp.uid('U-DRV')), 1::bigint,
   'only the one valid call wrote a message on U-DRV''s topic: no refused call wrote one');
 

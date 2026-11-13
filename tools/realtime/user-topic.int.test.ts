@@ -70,8 +70,21 @@ async function signIn(username: string): Promise<{ access_token: string; refresh
   return (await token.json()) as { access_token: string; refresh_token: string };
 }
 
-/** Each WebSocket frame the client sends or receives: its kind (text or binary) and its size. */
-const frames: { direction: 'in' | 'out'; kind: 'text' | 'binary'; bytes: number }[] = [];
+/**
+ * Each WebSocket frame a client sends or receives: its kind (text or binary) and its size; and, for a text
+ * frame, which client's socket, the frame's topic and event, and its text (kept in memory only, never printed:
+ * the join and access_token frames carry a token).
+ */
+interface Frame {
+  direction: 'in' | 'out';
+  kind: 'text' | 'binary';
+  bytes: number;
+  client?: string;
+  topic?: string;
+  event?: string;
+  text?: string;
+}
+const frames: Frame[] = [];
 const kindOf = (data: unknown): 'text' | 'binary' => (typeof data === 'string' ? 'text' : 'binary');
 const sizeOf = (data: unknown): number =>
   typeof data === 'string'
@@ -252,11 +265,29 @@ describe('the user: topic, live (02 §7.2; 08 §6.8)', () => {
     await expect(join(maya, `user:${karimId}`)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
     const owner = await join(karim, `user:${karimId}`);
     const other = await join(maya, `user:${mayaId}`);
-    for (let index = 0; index < 5; index += 1) sender.send(karimId);
+    const ids: string[] = [];
+    for (let index = 0; index < 5; index += 1) ids.push(sender.send(karimId).id);
     await until(() => owner.received.length === 5, 'the five broadcasts');
     // Time for a stray copy to arrive, had one been routed to the other member.
     await new Promise((resolve) => setTimeout(resolve, 1500));
     expect(other.received).toHaveLength(0);
+    // Round 1 of the B12 review: `other` listens on Maya's own topic, so it cannot see a frame of Karim's topic.
+    // Her socket itself is read instead: the harness sees it (her own join's reply), and no frame on it is a
+    // broadcast of Karim's topic or carries one of the ids sent to him.
+    const hers = frames.filter((frame) => frame.client === 'maya' && frame.direction === 'in');
+    expect(
+      hers.some(
+        (frame) => frame.topic === `realtime:user:${mayaId}` && frame.event === 'phx_reply',
+      ),
+    ).toBe(true);
+    expect(
+      hers.filter(
+        (frame) => frame.topic === `realtime:user:${karimId}` && frame.event === 'broadcast',
+      ),
+    ).toHaveLength(0);
+    expect(
+      hers.filter((frame) => ids.some((id) => frame.text?.includes(id) === true)),
+    ).toHaveLength(0);
     await karim.removeChannel(owner.channel);
     await maya.removeChannel(other.channel);
   });
@@ -273,8 +304,13 @@ describe('the user: topic, live (02 §7.2; 08 §6.8)', () => {
     await expect(join(anon, `user:${karimId}`)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
   });
 
-  it('the channel survives a token refresh: the new token reaches the socket (PLAN F14)', async () => {
+  // Round 1 of the B12 review: the old token is still valid here (1 h), so a broadcast alone proves nothing
+  // about the hand-over. The new token must leave on the joined channel as an access_token push, and the server,
+  // which checks every pushed token (the next test), must keep the channel. The drop at the old token's expiry
+  // itself is not reached locally.
+  it('the channel survives a token refresh: the new token is pushed to the server and kept (PLAN F14)', async () => {
     const own = await join(karim, `user:${karimId}`);
+    const topic = `realtime:user:${karimId}`;
     const before = (await karim.auth.getSession()).data.session?.access_token;
     const { data, error } = await karim.auth.refreshSession();
     expect(error).toBeNull();
@@ -282,6 +318,31 @@ describe('the user: topic, live (02 §7.2; 08 §6.8)', () => {
     expect(after).toBeDefined();
     expect(after).not.toBe(before);
     await until(() => karim.realtime.accessTokenValue === after, 'the socket to take the token');
+    // Compared as booleans, so a failure never prints a token.
+    const pushed = (): boolean =>
+      frames.some(
+        (frame) =>
+          frame.client === 'karim' &&
+          frame.direction === 'out' &&
+          frame.topic === topic &&
+          frame.event === 'access_token' &&
+          frame.text !== undefined &&
+          (JSON.parse(frame.text) as { payload?: { access_token?: string } }).payload
+            ?.access_token === after,
+      );
+    await until(pushed, 'the access_token push of the new token');
+    const pushedAt = frames.length;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(
+      frames
+        .slice(pushedAt)
+        .filter(
+          (frame) =>
+            frame.client === 'karim' &&
+            frame.topic === topic &&
+            ['phx_error', 'phx_close', 'system'].includes(frame.event ?? ''),
+        ),
+    ).toHaveLength(0);
     const { id } = sender.send(karimId);
     await until(
       () => own.received.some((m) => m.payload['notification_id'] === id),
@@ -307,9 +368,25 @@ describe('the user: topic, live (02 §7.2; 08 §6.8)', () => {
 });
 
 describe('the protocol and the latency (01 §12, §7.4)', () => {
-  it(`speaks vsn ${REALTIME_VSN} with text frames only`, () => {
+  // Round 1 of the B12 review: the test makes its own join and broadcast, so it holds alone and in any order,
+  // and it needs an inbound broadcast frame, the kind vsn 2.0.0 would make binary.
+  it(`speaks vsn ${REALTIME_VSN} with text frames only`, async () => {
     expect(new URL(karim.realtime.endpointURL()).searchParams.get('vsn')).toBe('1.0.0');
-    expect(frames.length).toBeGreaterThan(0);
+    const start = frames.length;
+    const own = await join(karim, `user:${karimId}`);
+    const { id } = sender.send(karimId);
+    await until(
+      () => own.received.some((m) => m.payload['notification_id'] === id),
+      'the broadcast',
+    );
+    await karim.removeChannel(own.channel);
+    const mine = frames.slice(start).filter((frame) => frame.client === 'karim');
+    expect(
+      mine.some(
+        (frame) => frame.direction === 'in' && frame.event === 'broadcast' && frame.kind === 'text',
+      ),
+    ).toBe(true);
+    expect(new Set(mine.map((frame) => frame.kind))).toEqual(new Set(['text']));
     expect(new Set(frames.map((frame) => frame.kind))).toEqual(new Set(['text']));
   });
 
@@ -335,4 +412,17 @@ describe('the protocol and the latency (01 §12, §7.4)', () => {
     expect(at(0.95)).toBeLessThan(2000);
     await karim.removeChannel(own.channel);
   });
+});
+
+// Round 1 of the B12 review: a statement that fails must fail the test that waits on it with psql's own error,
+// and the run must still end and clean up, not wait for a broadcast that never comes.
+describe('the harness itself', () => {
+  it("a failing statement stops the wait with psql's error, and close still ends", async () => {
+    const broken = new Sender();
+    broken.send('not-a-uuid');
+    await expect(until(() => false, 'nothing', 5000)).rejects.toThrow(
+      /^psql: [\s\S]*invalid_input/,
+    );
+    await expect(broken.close()).rejects.toThrow(/invalid_input/);
+  }, 20_000);
 });
