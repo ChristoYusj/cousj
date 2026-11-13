@@ -37,7 +37,7 @@ when their trigger fires.
 | B10 | Persona matrix harness | 1 | in-progress | | | built and proven locally (canary, coverage, config-check); review rounds, pnpm verify and the PR to come |
 | B11 | Identity, consent, places and settings schema | 1 | planned | | | split into B11a and B11b and B11c (09 §1.3) |
 | B11a | Member, block and place tables | 1 | in-progress | | | built and proven locally (pgTAP, rls:gen --check, coverage, canary); review rounds 1 and 2 done and recorded, with the /code-review high pass on the fixed diff and round 2 as the /security-review cross-check; the open questions decided by Claude (delegated, 13 Nov 2026), the places and legal_documents reference rows left to the steps that write them; pass 3 (pnpm verify) and the PR to come (split of issue #87) |
-| B11b | Private tables, helpers and settings rows | 1 | planned | | | |
+| B11b | Private tables, helpers and settings rows | 1 | in-progress | | | built and proven locally on top of the unmerged B11a branch (pgTAP, rls:gen --check, coverage, config-check, canary, db lint, advisors); design readings decided by Claude (delegated, 13 Nov 2026) and recorded; review rounds 1 and 2, /security-review, pass 3 (pnpm verify) and the PR to come once B11a is merged (split of issue #87) |
 | B11c | Inventory check, ERD, types and boot runner | 1 | planned | | | |
 | B12 | Realtime plumbing | 1 | planned | | | |
 | B13 | Push plumbing and the in-app inbox | 1 | planned | | | |
