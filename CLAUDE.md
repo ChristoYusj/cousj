@@ -28,7 +28,10 @@ here and must never be copied in.
 
 ## The step loop: how every change is made
 
-1. Take the next step in `docs/steps.md`. One step at a time; a step starts only when the previous one is merged.
+1. Take a step from `docs/steps.md`. The step order is flexible, based on the project and the scope decided. Work
+   runs in parallel as much as possible when the parallel pieces do not interfere with each other: different files,
+   each lane in its own git worktree and step branch, and the one shared local database used by one lane at a time
+   (S0-166; the student's decision of Mon 16 Nov 2026).
 2. Open the step issue from the step card (design 09 §10). If scope, UX or data is left open, ask the student one
    to four questions before writing anything. Do not invent requirements.
 3. Branch `step/<id>-<slug>` from an up-to-date `main`.
@@ -50,11 +53,11 @@ here and must never be copied in.
    checks, `pnpm security:all`, and the step's row of design 08 §23. Write the SHAs of the red test commit and of
    the verified commit in the step record after that rebase.
 8. Pass 4: the docs (design 09 §3.6), regenerated docs, `docs/rcm.yaml`, `docs/steps.md`, `CHANGELOG.md`, and the
-   demo clip for UI steps. In `docs/steps-status.yaml` set the step's `status` (and `notes`), not its own `pr:`: no
-   PR exists yet, and the squash subject's `(#N)` names it. Finish the step record: every Definition of Done item
-   ticked with evidence (or N/A with a reason), the lane the step needs on its PR, if any (`e2e`, `ios-lane`), and
-   the commit `pnpm verify` ran green on (the last commit that changes anything but the record and the other docs of
-   pass 4).
+   demo clip for UI steps. In `docs/steps-status.yaml` set the step's `status` to `done` (the squash merge makes it
+   true) and its `notes`, not its own `pr:`: no PR exists yet, and the squash subject's `(#N)` names it. Finish
+   the step record: every Definition of Done item ticked with evidence (or N/A with a reason), the lane the step
+   needs on its PR, if any (`e2e`, `ios-lane`), and the commit `pnpm verify` ran green on (the last commit that
+   changes anything but the record and the other docs of pass 4).
 9. Only once passes 1 to 4 are done locally, push the branch and open the PR from the short template, not as a
    draft: the step, the link to the step record, `Closes #<issue>` and the labels' reasons. Nothing is pasted or
    ticked in the PR body, so it is not edited after it is opened. If the branch is rebased or rewritten after pass 3
@@ -99,6 +102,9 @@ here and must never be copied in.
   table. Every state change is a `SECURITY DEFINER` RPC with `set search_path = ''`, schema-qualified names, a caller
   check, `revoke all ... from public, anon` and `grant execute ... to authenticated` (design 03 §1.1).
 - The caller is always `(select auth.uid())`. Authorisation never reads `user_metadata`, e-mail, UPN or domain.
+  One exception, accepted by the student on Thu 12 Nov 2026 (decisions log; noted here Mon 16 Nov 2026): B09's
+  Before User Created hook reads the provider's claims from `user_metadata.custom_claims`, since GoTrue sends it no
+  identity yet; every token then re-checks `auth.identities` (08 §5.5).
 - No string-built SQL. Dynamic SQL only through `format()` with `%I` and `%L`.
 - Table, column, function and policy changes are test-first: rows in `security/rls-matrix.yaml` and
   `security/rpc-matrix.yaml` (the student decides each cell) → `pnpm rls:gen` → pgTAP → migration. Every column gets
@@ -160,14 +166,14 @@ here and must never be copied in.
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm dev:up`, `pnpm dev:down`, `pnpm dev:doctor`                       | start or stop the local stack (CLI + Keycloak + OSRM + tiles); check the setup                                                     |
 | `pnpm mobile:dev`, `pnpm mobile:bundle`, `pnpm android:device`          | Expo dev server (APP_ENV=development, --localhost); the Android bundle check; install the development build on the connected phone |
-| `pnpm db:reset`, `pnpm demo:reset --target local`                       | reset the local database and demo data                                                                                             |
+| `pnpm db:reset`, `pnpm demo:reset --target local`                       | reset the local database and demo data (`demo:reset` from B23)                                                                     |
 | `pnpm verify:fast`                                                      | lint, typecheck, unit tests, docs and env checks (before every push; the hook runs it)                                             |
 | `pnpm verify`                                                           | the whole required CI suite, locally (before the PR is opened; the step record names the commit it ran green on)                   |
 | `pnpm db:test`, `pnpm int:test`, `pnpm functions:test`                  | pgTAP; integration; Deno                                                                                                           |
-| `pnpm e2e:android -- --suite <name>`, `pnpm e2e:console`                | Maestro on the running emulator or phone; Playwright                                                                               |
-| `pnpm rls:gen`, `pnpm golden:gen`, `pnpm db:types`, `pnpm tokens:build` | regenerate after changing their sources                                                                                            |
+| `pnpm e2e:android -- --suite <name>`, `pnpm e2e:console`                | Maestro on the running emulator or phone; Playwright (`e2e:console` from a later B18 part)                                         |
+| `pnpm rls:gen`, `pnpm golden:gen`, `pnpm db:types`, `pnpm tokens:build` | regenerate after changing their sources (`golden:gen` from B15)                                                                    |
 | `pnpm docs:gen`, `pnpm docs:check`                                      | regenerate and check the docs                                                                                                      |
-| `pnpm security:all`                                                     | every local security tool; report in `security/reports/<date>/`                                                                    |
+| `pnpm security:all`                                                     | every local security tool; report in `security/reports/<date>/` (from B50)                                                         |
 
 ## Environment notes: Windows PC, no Mac
 
