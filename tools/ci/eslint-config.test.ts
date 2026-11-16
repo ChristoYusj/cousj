@@ -2,7 +2,7 @@
 // eslint.config.js once made the files next to it lint with an empty config, and lint still passed (the
 // ESLint 10 upgrade, #16). Every kind of file must get the repository's rules.
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import tseslint from 'typescript-eslint';
 import { repoRoot } from '../checks/lib/repo.ts';
 
@@ -17,6 +17,16 @@ function fixtureEslint(): ESLint {
     },
   });
 }
+
+// B01b (#100): the first lint of a TSX file loads the TypeScript parser and every rule, and took up to
+// 4.5 s under load in "refuses raw JSX text" (5 s limit), whichever test came first. That cold load now
+// happens once, here, with its own limit, so each test below lints with everything loaded. It asserts
+// nothing; the tests are unchanged.
+beforeAll(async () => {
+  await fixtureEslint().lintText('const n: number = 1;\n', {
+    filePath: 'apps/mobile/src/app/fixture.tsx',
+  });
+}, 60_000);
 
 // The first config ESLint builds loads every plugin and parser (about 13 s on the Windows PC since the
 // app's packages arrived, B04b), so this file gets a longer timeout; the assertions are unchanged.
