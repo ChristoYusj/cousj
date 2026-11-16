@@ -685,6 +685,27 @@ results: 0 errors: 0
 `npx vitest run doctor.test.ts` in `tools/`: `Tests  8 passed (8)`; `eslint` and `tsc` clean. `pnpm verify` runs
 again on the new head before the merge.
 
+Verified commit after this push: `0a1a441dd7a4212e65434c00d0665aa91a4472bd`. `pnpm verify` on a fresh stack, nothing else on it (trimmed):
+
+```text
+Tests  7 passed (7)
+Tests  465 passed (465)
+Tests  5 passed (5)
+Tests  11 passed (11)
+Tests  71 passed (71)
+Tests:       331 passed, 331 total
+Tests  992 passed (992)
+Result: PASS
+ok | 38 passed | 0 failed (3s)
+Tests  21 passed (21)
+Result: FAIL
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+Tests  69 passed (69)
+verify-exit=0
+```
+
+CI on `0a1a441`: `static` green (the Semgrep scan parses the file); `db` hit the Realtime cold-start flake of #100 on attempt 1 (run 43967929704; 6.9 s probe time, the root cause's signature; the fix is the B12 lane) and passed on its re-run; `ci-ok` green.
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
@@ -707,7 +728,8 @@ again on the new head before the merge.
 
 ### C. Regression
 
-- [x] C1 `pnpm verify` green on the verified commit `7d11729` ("Pass 3", below)
+- [x] C1 `pnpm verify` green on the verified commit `7d11729` ("Pass 3", below), and again on `0a1a441` after the
+      Semgrep fix ("After the pull request opened", below)
 - [ ] C2 Latest nightly on main: not checked in this lane
 - [x] C3 No test deleted, skipped or weakened: every old assertion still checks the same thing (one assertion's text changed, round 1, R1-1); the doctor test asserts more (the command lines asked, and a machine that answers none); four tests have their own limit (three from pass 1, one from round 1), each with its reason in a comment
 
