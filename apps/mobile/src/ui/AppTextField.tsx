@@ -37,7 +37,7 @@ export function AppTextField({
   value,
   onChangeText,
   helper,
-  error,
+  error: given,
   maxLength,
   multiline = false,
   onFocus,
@@ -46,6 +46,9 @@ export function AppTextField({
 }: AppTextFieldProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
+  // An empty error is no error: the helper stays and nothing turns red or is announced (the retro review
+  // of #81, B01b).
+  const error = given === '' ? undefined : given;
   const hint = error ?? helper;
   const counted = { count: value.length, max: maxLength };
   useEffect(() => {

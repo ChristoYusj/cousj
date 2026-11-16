@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { read } from './checks/lib/repo.ts';
 import { toolVersion } from './ci/fetch-tool.ts';
-import { DB_CONTAINER } from './keycloak/auth-gucs.ts';
+import { AUTH_GUC_NAMES, DB_CONTAINER, settingsQuery } from './keycloak/auth-gucs.ts';
 
 interface Check {
   name: string;
@@ -104,16 +104,14 @@ export function checks(runner: Runner = run): Check[] {
 }
 
 // The database-level settings both auth hooks read (08 §5.5; B09). `pnpm db:reset` drops them, and
-// tools/keycloak/auth-gucs.ts (run by `pnpm dev:up`) sets them again (B09 review R1-3).
-export const AUTH_ALLOW_LISTS = [
-  'app.auth_allowed_providers',
-  'app.auth_allowed_tids',
-  'app.auth_allowed_email_domains',
-] as const;
+// tools/keycloak/auth-gucs.ts (run by `pnpm dev:up`) sets them again (B09 review R1-3). The list and the
+// query are auth-gucs.ts's own, so a setting added there is checked here too (the retro review of #80, B01b).
+export const AUTH_ALLOW_LISTS = AUTH_GUC_NAMES;
+export const ALLOW_LIST_QUERY = settingsQuery(AUTH_ALLOW_LISTS, "'|'");
 
-/** The three settings as a new connection to the local database sees them, '|'-separated; undefined when it does not answer. */
+/** The settings as a new connection to the local database sees them, '|'-separated; undefined when it does not answer. */
 function localAllowLists(): string | undefined {
-  const query = `select ${AUTH_ALLOW_LISTS.map((name) => `coalesce(current_setting('${name}', true), '')`).join(" || '|' || ")};`;
+  const query = ALLOW_LIST_QUERY;
   try {
     return execFileSync(
       'docker',

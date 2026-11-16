@@ -68,6 +68,15 @@ const RAW_TEXT =
 const LOGICAL =
   'Use the logical *Start / *End style keys and textAlign "auto", so a later right-to-left version is configuration (design 09 §2.6).';
 const SUPABASE = 'Only @cousj/api-client talks to Supabase (design 09 §2.6).';
+// Rule (3) covers every @supabase/ package, not only supabase-js: its client packages (postgrest-js,
+// auth-js, realtime-js, storage-js) sit in the root node_modules (nodeLinker: hoisted) and would build a
+// client outside api-client too (the retro review of #35, B01b). The slash is written \x2f, since a
+// selector's /regex/ ends at the first slash.
+const SUPABASE_SOURCE = '^@supabase(?:\\x2f|$)';
+const CONSOLE_OUT =
+  'No console output, also through globalThis, window, self or an alias of console: never log tokens, e-mails, message bodies or coordinates (design 09 §2.6 rule (5)).';
+// The global objects console is reached through, besides its own name.
+const GLOBAL_OBJECT = '[object.name=/^(?:globalThis|window|self|global)$/]';
 const SERVER_ONLY =
   'No server-only code in an app: the Edge Functions and @cousj/push run on the server only (design 09 §2.6 rule (4)).';
 // Rule (4) (B13b): the server-only code, by package name or by path. The path patterns are gitignore-style,
@@ -95,14 +104,17 @@ const ASSERTED =
 /**
  * The app's rules of design 09 §2.6 (B04a): (1) no physical direction style keys, (2) no literal text
  * in JSX, in place of `react/jsx-no-literals` (eslint-plugin-react 7.37.5 accepts ESLint up to ^9.7, not
- * 10), (3) `@supabase/supabase-js` only inside `@cousj/api-client`, (4) no server-only code (the Edge
- * Functions and `@cousj/push`, B13b), (5) no `console`. (6) is the console's.
+ * 10), (3) `@supabase/supabase-js`, and every other `@supabase/` package, only inside `@cousj/api-client`,
+ * (4) no server-only code (the Edge Functions and `@cousj/push`, B13b), (5) no `console`, also through a
+ * global object or an alias (the retro review of #35, B01b). (6) is the console's.
  */
 /** The app's import restrictions (B04a), the console's too (B18); the UI rails below add theirs. */
 const APP_IMPORTS = {
-  paths: [{ name: '@supabase/supabase-js', message: SUPABASE }],
+  // @supabase/supabase-js and its subpaths are @supabase/* names too, so the package needs no path entry
+  // of its own, which would report each of its imports twice (the retro review of #35, B01b).
+  paths: [],
   patterns: [
-    { group: ['@supabase/supabase-js/*'], message: SUPABASE },
+    { group: ['@supabase/*'], message: SUPABASE },
     { group: SERVER_ONLY_PATHS, message: SERVER_ONLY },
   ],
 };
@@ -146,14 +158,32 @@ const sharedSyntax = (visibleProps) => [
     selector: `${TEXT_ALIGN} > TemplateLiteral > TemplateElement[value.cooked=/${SIDE}/]`,
     message: LOGICAL,
   },
-  { selector: "ImportExpression[source.value='@supabase/supabase-js']", message: SUPABASE },
+  { selector: `ImportExpression[source.value=/${SUPABASE_SOURCE}/]`, message: SUPABASE },
+  // A template literal, with or without expressions, whose text starts with @supabase/ (retro review of #35).
+  {
+    selector: `ImportExpression > TemplateLiteral.source > TemplateElement:first-child[value.cooked=/${SUPABASE_SOURCE}/]`,
+    message: SUPABASE,
+  },
+  {
+    selector: `CallExpression[callee.name='require'] > TemplateLiteral.arguments:first-child > TemplateElement:first-child[value.cooked=/${SUPABASE_SOURCE}/]`,
+    message: SUPABASE,
+  },
+  // Rule (5) beyond no-console, which sees only a direct console.x: console through a global object, and
+  // console taken whole into a name or destructured (retro review of #35). A console spy in a test, which
+  // passes console as an argument, stays allowed.
+  {
+    selector: `MemberExpression${GLOBAL_OBJECT}:matches([property.name='console'][computed=false], [property.value='console'])`,
+    message: CONSOLE_OUT,
+  },
+  { selector: "VariableDeclarator[init.name='console']", message: CONSOLE_OUT },
+  { selector: "AssignmentExpression[right.name='console']", message: CONSOLE_OUT },
   { selector: `ImportExpression[source.value=/${SERVER_ONLY_SOURCE}/]`, message: SERVER_ONLY },
   {
     selector: `CallExpression[callee.name='require'][arguments.0.value=/${SERVER_ONLY_SOURCE}/]`,
     message: SERVER_ONLY,
   },
   {
-    selector: "CallExpression[callee.name='require'][arguments.0.value='@supabase/supabase-js']",
+    selector: `CallExpression[callee.name='require'][arguments.0.value=/${SUPABASE_SOURCE}/]`,
     message: SUPABASE,
   },
   // tools/checks/i18n.ts reads t() calls, so the translator keeps its name (review round 1).
