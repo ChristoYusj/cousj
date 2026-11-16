@@ -95,16 +95,39 @@ export const semgrepVersionArgs = (image: string): string[] => [
 export const semgrepVersionMatches = (output: string, pinned: string): boolean =>
   output.trim() === pinned;
 
+/**
+ * Why the version check failed, one message for each cause, or undefined when it passed: docker could not be
+ * started, docker could not run the image (Docker down, or the pull failed), or the image answered another
+ * version than the one versions.json writes beside its digest.
+ */
+export function versionProblem(
+  run: { error?: Error; status: number | null; stdout: string; stderr: string },
+  pinned: string,
+  image: string,
+): string | undefined {
+  if (run.error !== undefined) {
+    return `semgrep: docker was not found (${run.error.message}). Semgrep ${pinned} (${image}) runs through Docker: install or start Docker Desktop (pnpm dev:doctor checks Docker)`;
+  }
+  if (run.status !== 0) {
+    return `semgrep: docker could not run ${image} (exit ${String(run.status)}): Docker is not running, or the image could not be pulled (pnpm dev:doctor checks Docker)\n${`${run.stdout}${run.stderr}`.slice(-2000)}`;
+  }
+  if (!semgrepVersionMatches(run.stdout, pinned)) {
+    return `semgrep: the image answered "${run.stdout.trim()}", but tools/ci/versions.json pins Semgrep ${pinned} beside its digest: the version and the digest disagree (${image})`;
+  }
+  return undefined;
+}
+
 /* v8 ignore next -- @preserve */
 function main(): void {
   const image = pinnedImage('semgrep');
   const pinned = pinnedImageVersion('semgrep');
-  const version = spawnSync('docker', semgrepVersionArgs(image), { encoding: 'utf8' });
-  if (version.error !== undefined || !semgrepVersionMatches(version.stdout, pinned)) {
-    console.error(
-      `semgrep: Semgrep ${pinned} (${image}) is needed, through Docker: start Docker Desktop and run again (pnpm dev:doctor checks Docker)`,
-    );
-    console.error(version.error?.message ?? `${version.stdout}${version.stderr}`.slice(-2000));
+  const problem = versionProblem(
+    spawnSync('docker', semgrepVersionArgs(image), { encoding: 'utf8' }),
+    pinned,
+    image,
+  );
+  if (problem !== undefined) {
+    console.error(problem);
     process.exit(1);
   }
   const out = mkdtempSync(join(tmpdir(), 'semgrep-'));

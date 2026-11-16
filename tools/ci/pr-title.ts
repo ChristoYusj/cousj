@@ -5,7 +5,8 @@
 // re-run sees an edited title); the event payload is the fallback. No `${{ }}` reaches a shell.
 // B02a local-ci: with --local (pnpm verify), the same rule runs before gh pr create. The number is not known
 // yet, so it counts " (#999)", or as many nines as the widest number on main's history; PR_NUMBER gives the
-// real one. It also checks every commit of the branch with the commit-msg hook's rules.
+// real one. It also checks every commit of the branch with the commit-msg hook's rules, as a warning only
+// (CI has no commit check). It prints where the title and the number came from.
 // Usage: PR_TITLE="…" PR_NUMBER=n node tools/ci/pr-title.ts
 //        node tools/ci/pr-title.ts --local "<title>"   (or PR_TITLE set; PowerShell: $env:PR_TITLE = '…')
 import { execFileSync } from 'node:child_process';
@@ -41,11 +42,47 @@ export function parseArgs(
 ): { local: boolean; title: string | undefined; prNumber: number | undefined } {
   const given = argv.find((arg) => !arg.startsWith('--')) ?? env['PR_TITLE'];
   const number = Number(env['PR_NUMBER']);
+  const local = argv.includes('--local');
   return {
-    local: argv.includes('--local'),
-    title: given === undefined || given === '' ? undefined : given,
+    local,
+    // In CI an empty PR_TITLE is checked (and refused), never replaced by the event's older title.
+    title: local && given === '' ? undefined : given,
     prNumber: Number.isInteger(number) && number > 0 ? number : undefined,
   };
+}
+
+/** The first ref that has a base, asked one at a time (so a missing later ref is never asked). */
+export function findBase(
+  refs: string[],
+  lookup: (ref: string) => string | undefined,
+): string | undefined {
+  for (const ref of refs) {
+    const base = lookup(ref);
+    if (base !== undefined) return base;
+  }
+  return undefined;
+}
+
+/** What --local counted and where it came from, so a PR_TITLE or PR_NUMBER left in the shell shows. */
+export function localNotes(
+  argv: string[],
+  env: Record<string, string | undefined>,
+  assumed: number,
+): string[] {
+  const { prNumber } = parseArgs(argv, env);
+  const fromArgument = argv.some((arg) => !arg.startsWith('--'));
+  const notes =
+    !fromArgument && env['PR_TITLE']
+      ? [
+          "pr-title: the title comes from PR_TITLE (unset it if it is not this pull request's title)",
+        ]
+      : [];
+  notes.push(
+    prNumber === undefined
+      ? `pr-title: no PR number yet, so the squash subject counts " (#${String(assumed)})" (PR_NUMBER gives the real one)`
+      : `pr-title: the squash subject counts " (#${String(prNumber)})", from PR_NUMBER (unset it if it is not this pull request's number)`,
+  );
+  return notes;
 }
 
 /** A number as wide as the widest " (#N)" in these subjects, and at least three digits: 999, 9999, … */
@@ -78,31 +115,52 @@ export const checkCommits = (commits: { sha: string; message: string }[]): strin
     checkCommitMessage(message).map((finding) => `commit ${sha.slice(0, 8)}: ${finding}`),
   );
 
+/**
+ * The local check: the title rule refuses, as in CI. CI has no commit check, so a branch commit that breaks
+ * the commit-msg hook's rules (one made on GitHub, or by Dependabot) is only a warning here.
+ */
+export const checkLocal = (
+  title: string,
+  subjects: string[],
+  commits: { sha: string; message: string }[],
+  prNumber?: number,
+): { refused: string[]; warnings: string[] } => ({
+  refused: checkLocalTitle(title, subjects, prNumber),
+  warnings: checkCommits(commits),
+});
+
 /* v8 ignore next -- @preserve */
 function main(): void {
+  const argv = process.argv.slice(2);
   const git = (args: string[]): string =>
     execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' });
   const localFindings = (title: string, prNumber: number | undefined): string[] => {
-    const base = ['origin/main', 'main']
-      .map((ref) => {
-        try {
-          return git(['merge-base', 'HEAD', ref]).trim();
-        } catch {
-          return '';
-        }
-      })
-      .find((sha) => sha !== '');
+    const base = findBase(['origin/main', 'main'], (ref) => {
+      try {
+        // git's "Not a valid object name" for a missing ref is not shown: the next ref is tried.
+        return execFileSync('git', ['merge-base', 'HEAD', ref], {
+          cwd: repoRoot,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
+        }).trim();
+      } catch {
+        return undefined;
+      }
+    });
     if (base === undefined) return ['no main or origin/main to compare the branch with'];
     const subjects = git(['log', '--format=%s', base]).split(/\r?\n/);
     const log = git(['log', '--no-merges', '--format=%H%x1f%B%x1e', `${base}..HEAD`]);
-    if (prNumber === undefined) {
+    for (const note of localNotes(argv, process.env, assumedPrNumber(subjects))) console.log(note);
+    const { refused, warnings } = checkLocal(title, subjects, parseLog(log), prNumber);
+    if (warnings.length > 0) {
       console.log(
-        `pr-title: no PR number yet, so the squash subject counts " (#${String(assumedPrNumber(subjects))})" (PR_NUMBER gives the real one)`,
+        'pr-title: warning, not refused (CI has no commit check; the squash commit takes the title):',
       );
+      for (const warning of warnings) console.log(`  - ${warning}`);
     }
-    return [...checkLocalTitle(title, subjects, prNumber), ...checkCommits(parseLog(log))];
+    return refused;
   };
-  const { local, title: given, prNumber } = parseArgs(process.argv.slice(2), process.env);
+  const { local, title: given, prNumber } = parseArgs(argv, process.env);
   const eventPath = process.env['GITHUB_EVENT_PATH'];
   const title =
     given ??
