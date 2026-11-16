@@ -10,7 +10,7 @@ database was used: no `pnpm dev:up`, `db:reset`, `db:test`, `int:test`, `functio
 ## Step
 
 Step: B01b · Engineering hygiene: the load-dependent unit-test timeouts and the Jest worker warning
-Issue: #100 (Refs #100)
+Issue: #100 (`Refs #100`, not `Closes #100`: #100 stays open for the Jest choice and the Realtime flake; round 1, R1-8)
 Design: 09 §4.11 (flaky tests: find the cause, never weaken), 09 §2.3 (the doctor), 09 §5.11 (fetch-tool), 05 §13.2 (the i18n check), 09 §2.6 (the ESLint config)
 Security-critical: yes. The diff touches `tools/ci/**` (`tools/ci/fetch-tool.ts`, `tools/ci/fetch-tool.test.ts`, `tools/ci/eslint-config.test.ts`) and `tools/checks/**` (`tools/checks/i18n.test.ts`) of `.github/labeler.yml`. `tools/doctor.ts`, `tools/doctor.test.ts` and this record match no labeler path. No Vitest or Jest config is touched.
 Lanes on the pull request: none (no screen, no native change)
@@ -20,14 +20,14 @@ Lanes on the pull request: none (no screen, no native change)
 Make each test of #100 independent of machine load without weakening any assertion, and find the cause of the
 Jest warning "A worker process has failed to exit gracefully". For each test the real cause was found first:
 
-| Test                                                                                                                                             | Cause                                                                                                                                                                                                                                     | Fix                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tools/doctor.test.ts` "runs its eight checks and reports a detail for each"                                                                     | ran eight real commands (`pnpm exec supabase`, `docker version`, `gitleaks`, git): 18.7 to 75.4 s under load                                                                                                                              | `checks()` takes its command runner (`run()` by default, so `pnpm dev:doctor` is unchanged); the test hands it a machine that answers every command and one that answers none, and asserts the command lines asked. A new test checks the checks pass and fail rightly; a new test runs `run()` itself on two shell built-ins, with its own limit (its job is to start a shell) |
-| `tools/ci/fetch-tool.test.ts` "installs the binary from a pinned .tar.gz"                                                                        | two `tar` processes: one to make the fixture, one inside `install()`                                                                                                                                                                      | the fixture is built in the test (`tarGzOf`: one ustar block, gzip); `install()` takes its `.tar.gz` extractor (`extractTarGz` by default) and the test gives a fake one and asserts the bytes, member and folder it got                                                                                                                                                        |
-| `tools/ci/fetch-tool.test.ts` "extracts one member from a .tar.gz, with relative paths only"                                                     | two `tar` processes, the same way                                                                                                                                                                                                         | the fixture is built in the test; the one real `tar` stays, since running it is this test's job (B02a review), and the test gets its own 60 s limit with the reason                                                                                                                                                                                                             |
-| `tools/checks/i18n.test.ts` "checkRepo: the repository as it stands > is clean"                                                                  | parses all 60 app and Edge Function source files with the TypeScript compiler; under v8 coverage the parser is slow (0.7 s without coverage, 2.8 s with it, alone)                                                                        | the whole-repository run is the test's job, and it grows with the app, so the test gets its own 60 s limit with the reason; the check and its assertion are unchanged                                                                                                                                                                                                           |
-| `tools/ci/eslint-config.test.ts` (the test of #100 was not named in the audit; the run below shows it is "the app rules > refuses raw JSX text") | the first lint of a TSX file loads the TypeScript parser and every rule; that cold load fell in the first test of "the app rules", which has the 5 s default                                                                              | a file-level `beforeAll` lints one fixture once, with its own 60 s limit and the reason; it asserts nothing; no test changes                                                                                                                                                                                                                                                    |
-| `apps/mobile` Jest "A worker process has failed to exit gracefully"                                                                              | no open handle in any suite (below): each worker's JavaScript ends within 41 ms of Jest's end message, but Windows takes 326 to 560 ms to end the 15 large worker processes, and Jest force-exits any worker not gone in its fixed 500 ms | not changed in this PR: the fix is a choice for the student (Notes)                                                                                                                                                                                                                                                                                                             |
+| Test                                                                                                                                                                                                    | Cause                                                                                                                                                                                                                                                  | Fix                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools/doctor.test.ts` "runs its eight checks and reports a detail for each"                                                                                                                            | ran eight real commands (`pnpm exec supabase`, `docker version`, `gitleaks`, git): 18.7 to 75.4 s under load                                                                                                                                           | `checks()` takes its command runner (`run()` by default, so `pnpm dev:doctor` is unchanged); the test hands it a machine that answers every command and one that answers none, and asserts the command lines asked. A new test checks the checks pass and fail rightly; a new test runs `run()` itself on two shell built-ins, with its own limit (its job is to start a shell) |
+| `tools/ci/fetch-tool.test.ts` "installs the binary from a pinned .tar.gz"                                                                                                                               | two `tar` processes: one to make the fixture, one inside `install()`                                                                                                                                                                                   | the fixture is built in the test (`tarGzOf`: one ustar block, gzip); `install()` takes its `.tar.gz` extractor (`extractTarGz` by default) and the test gives a fake one and asserts the bytes, member and folder it got                                                                                                                                                        |
+| `tools/ci/fetch-tool.test.ts` "extracts one member from a .tar.gz, with relative paths only"                                                                                                            | two `tar` processes, the same way                                                                                                                                                                                                                      | the fixture is built in the test; the one real `tar` stays, since running it is this test's job (B02a review), and the test gets its own 60 s limit with the reason                                                                                                                                                                                                             |
+| `tools/checks/i18n.test.ts` "checkRepo: the repository as it stands > is clean"                                                                                                                         | parses all 60 app and Edge Function source files with the TypeScript compiler; under v8 coverage the parser is slow (0.7 s without coverage, 2.8 s with it, alone)                                                                                     | the whole-repository run is the test's job, and it grows with the app, so the test gets its own 60 s limit with the reason; the check and its assertion are unchanged                                                                                                                                                                                                           |
+| `tools/ci/eslint-config.test.ts` (the audit did not name the test, and no run here failed; the target, "the app rules > refuses raw JSX text", is inferred: it was the slowest 5 s test below, 4474 ms) | the first lint of a TSX file loads the TypeScript parser and every rule; that cold load fell in the first test of "the app rules", which has the 5 s default                                                                                           | a file-level `beforeAll` lints one fixture once, with its own 60 s limit and the reason; it asserts nothing; no test changes                                                                                                                                                                                                                                                    |
+| `apps/mobile` Jest "A worker process has failed to exit gracefully"                                                                                                                                     | no open handle in any suite (below): each worker's JavaScript ends 1 to 13 ms after it receives Jest's end message, but Windows takes 326 to 560 ms to end the 15 large worker processes, and Jest force-exits any worker not gone in its fixed 500 ms | not changed in this PR: the fix is a choice for the student (Notes)                                                                                                                                                                                                                                                                                                             |
 
 Left out: the B09 test "asks the local database itself by default, without throwing" in `tools/doctor.test.ts` (it
 already has a 60 s limit; it took up to 30.1 s with every core busy, below); no Vitest or Jest config; no
@@ -43,7 +43,8 @@ Red test commits (not yet rebased on `main`; `main` moved to `357c260`, #98, whi
 
 - `8cc4c81e939ca7bceccc61754e606cdad3ed5b1c` `test(ci): run the doctor's checks against a fake command runner`
 - `b7610e63cf861b9357d2c4f8bb8adfcdef303271` `test(ci): build the .tar.gz fixture in-test and fake the extractor`
-- `e691dd86f3a168661e41d6d0b6d37c5549cf7cd5` and `ee7fa5f7293e91df594f1857f6208515c822d29f` change tests only (a limit, a warm-up); their red is the stress run before the change (below)
+- `e691dd86f3a168661e41d6d0b6d37c5549cf7cd5` changes a test only (a limit); its red is the stress run before the change (below: the i18n test failed 3 of 5 runs at 5 s)
+- `ee7fa5f7293e91df594f1857f6208515c822d29f` changes a test only (a warm-up). It has no red: the ESLint file passed 4 of 4 runs before the change (below), and the audit's failure was not reproduced. The test it targets is inferred from the slowest 5 s test of that run (round 1, R1-6)
 
 Red output of the doctor's test on its red commit (`tools/doctor.ts` of `8cc4c81`, `pnpm exec vitest run doctor.test.ts` in `tools`):
 
@@ -80,15 +81,19 @@ AssertionError: expected [] to deeply equal [ { …(3) } ]
 content `binary`, passed, which also shows that the archive built by `tarGzOf` is one that the real `tar` reads)
 
 The fix commit `896f12d` also changed the test's fixture type (`tarGzOf` returns a `Uint8Array`, which `fetch`'s
-`Response` takes; `tsc` refused the `Buffer`), with no assertion changed. `897ded7` gave the new `run()` test its
-own limit after the stress run showed it starts two shells (0.2 to 0.9 s with every core busy).
+`Response` takes; `tsc` refused the `Buffer`). That changed the text of the red test's assertion: its expected value
+was `archive: new Uint8Array(archive)` and is now `archive`. It checks the same bytes, so it is not weaker, but the
+assertion line did change (the commit message of `896f12d` says "no assertion changed"; that is wrong, and is
+corrected here, with no history rewrite). `897ded7` gave the new `run()` test its own limit after the stress run
+showed it starts two shells (0.2 to 0.9 s with every core busy). Both are tests changed after they were written;
+round 1, R1-1, records them and the decision.
 
-Verified commit: `897ded7460b050afb1836cfd1b10a7afe2ecc355` (`test(ci): give the doctor's shell test its own limit`). `pnpm verify` was not run in this lane (it uses the one local database; Claude runs it later, one lane at a time). What ran green on `897ded7`:
+Verified commit: `62689394102b90d5fd240c2d0e7d4e0e0984421c` (`test(ci): correct the comments on the i18n and ESLint limits`, the last commit of round 1; before round 1 it was `897ded7`, with 977 tests). `pnpm verify` was not run in this lane (it uses the one local database; Claude runs it later, one lane at a time). What ran green on `6268939`:
 
 ```text
 $ pnpm --filter @cousj/tools test
  Test Files  51 passed (51)
-      Tests  977 passed (977)
+      Tests  979 passed (979)
 Statements   : 96.71% ( 2237/2313 )
 Branches     : 92.58% ( 1424/1538 )
 Functions    : 93.14% ( 435/467 )
@@ -158,7 +163,7 @@ Reading them: the doctor's test and the install test no longer start a process (
 at 5 s; with its own limit it passes 5 of 5 (5.2 to 6.8 s). In the ESLint file the cold load moved out of the 5 s
 tests: "refuses raw JSX text" went from 4.5 s to 1.5 s at most. In the after run, 12 other ESLint tests took 1.5
 to 3.0 s with every core busy (the stress script lists each test over 1.5 s); they are under the 5 s default and
-were not changed.
+were not changed. That run's list was not kept, so the 12 are not named here; round 1, R1-5, has a new run.
 
 The "ms per run" of "refuses raw JSX text" holds two tests a run: the one in "the app rules" (the first value of
 each pair, the one that took the cold load) and the one in "the console rules" (the second).
@@ -202,12 +207,223 @@ takes 326 to 560 ms.
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: not done in this lane (the orchestrator's next step)
+- Tests changed after they were written (design 09 §4.2): the assertion text of "installs the binary from a pinned
+  .tar.gz" (`896f12d`, `tsc` refused the `Buffer` fixture), the 60 s limit of the doctor's `run()` test (`897ded7`,
+  it starts two real shells), and the comments of the i18n and ESLint limits (`6268939`, comments only). No
+  assertion is weaker. Decided by Claude under the student's delegation of technical choices; for the student to
+  confirm (round 1, R1-1; `docs/decisions-log.md`)
+- [x] Pass 2 review, round 1: `/code-review high` and the independent review; 8 findings fixed (two new tests,
+      comments, this record), 3 candidates refuted (round 1, below)
 - [ ] Pass 2 review, round 2: required, since the diff touches `tools/ci/**` and `tools/checks/**` (security-critical) and round 1 will review a code change (`tools/doctor.ts`, `tools/ci/fetch-tool.ts`)
 - [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical paths)
 - [ ] Pass 3 verify: `pnpm verify` not run in this lane (the one local database); lint, typecheck and the tools package's unit tests are green (above)
 - [ ] Pass 4 document and evidence: this record; `CHANGELOG.md`, `docs/AI-USAGE.md` and `docs/decisions-log.md` not touched in this lane
-- Review record: none yet
+- Review record: round 1, below
+
+## Round 1, /code-review high and the independent review
+
+Both reviews ran on the branch at `8835914`. A third pass tried to refute each candidate. 11 findings were
+confirmed; with the duplicates merged they are 8 defects (R1-1 to R1-8). 3 candidates were refuted. Each finding
+was proven first (the proof is with it), then fixed. Fix commits:
+
+- `f84bc85b0c3984bc0c84a58177c5c7cc60c5d398` `test(ci): check that the doctor's checks run through run() by default` (R1-3)
+- `557fc1e3ba1032a9baee8671deb62550dbc3f344` `test(ci): check that install() uses extractTarGz by default` (R1-2)
+- `62689394102b90d5fd240c2d0e7d4e0e0984421c` `test(ci): correct the comments on the i18n and ESLint limits` (R1-4, R1-5)
+- the record commit after these, `docs(ci): round 1 of the flaky-test lane's review` (R1-1, R1-5, R1-6, R1-7, R1-8, and the `docs/decisions-log.md` row)
+
+### R1-1 (medium; two findings): tests changed after they were written, with no question asked
+
+Finding: the fix commit `896f12d` changed the text of the assertion that red commit `b7610e6` had added, and
+`897ded7` added a 60 s limit to the doctor's `run()` test after its green commit `768e442`. The record said "with no
+assertion changed". CLAUDE.md lists "a test would have to change after it was written" under "Stop and ask", and
+design 09 §4.2 asks for the change and its reason in the pass log. Neither was done.
+
+Proof: `git diff b7610e6 896f12d -- tools/ci/fetch-tool.test.ts` shows
+`-      expect(extracted).toEqual([{ archive: new Uint8Array(archive), member: 'tool', dir: out }]);` and
+`+      expect(extracted).toEqual([{ archive, member: 'tool', dir: out }]);`. `git show 897ded7 -- tools/doctor.test.ts`
+adds `}, 60_000);` to "runs a command line through the shell". The pass log listed neither.
+
+Not weaker: `install()` hands its extractor `new Uint8Array(await response.arrayBuffer())`, and the fixture is now a
+`Uint8Array` too, so both sides are a `Uint8Array` with the same bytes. A time limit is not an assertion.
+
+Fix: no test (a process gap, with no code to test). The sentence under "Tests first" is corrected. The pass log now
+lists both changes, the comment changes of R1-4 and R1-5, and their reasons. `docs/decisions-log.md` gains a row.
+The decision is to keep both changes: going back to the old assertion text would be one more test change, and `tsc`
+refuses the `Buffer` fixture. Claude decided it, since the student delegated technical choices (Thu 12 Nov 2026),
+as in B11a and B13b for their test changes. It is marked for the student to confirm. The commit message of
+`896f12d` ("no assertion changed") is not reworded, since that would rewrite history; this record corrects it.
+
+### R1-2 (low; two findings): no test covered install()'s default extractor
+
+Finding: every `.tar.gz` call of `install()` in the tests passed a fake extractor, so a wrong default
+(`extractTar = () => {}`) passed every test. CI's fetch-tool step uses the default. On `main`, the old install test
+ran the real `tar` through `install()`.
+
+Proof and red: the new test, with the default planted as `() => {}` in `tools/ci/fetch-tool.ts` (not committed),
+`pnpm exec vitest run ci/fetch-tool.test.ts` in `tools` (the temp folder is shortened to `<temp>`):
+
+```text
+-  extractTar: typeof extractTarGz = extractTarGz,
++  extractTar: typeof extractTarGz = () => {},
+ ❯ ci/fetch-tool.test.ts (29 tests | 1 failed) 175ms
+     × installs a pinned .tar.gz with the real extractTarGz when it is given no extractor 8ms
+ FAIL  ci/fetch-tool.test.ts > checkVersions, values of the wrong type (B02c coverage) > installs a pinned .tar.gz with the real extractTarGz when it is given no extractor
+Error: ENOENT: no such file or directory, chmod '<temp>\install-CC07hI\tool'
+ ❯ install ci/fetch-tool.ts:246:3
+ Test Files  1 failed (1)
+      Tests  1 failed | 28 passed (29)
+```
+
+Fix (`557fc1e`): a test that runs `install()` on a `.tar.gz` with no extractor, so the real `extractTarGz` and one
+real `tar` run. That process is the test's job, so it has its own 60 s limit with the reason, like the
+`extractTarGz` test. The code was right, so the fix is the test alone. Green, with the default restored
+(`--reporter=verbose`):
+
+```text
+ ✓ ci/fetch-tool.test.ts > extractTarGz (B02a review: the tar call must not break on Windows paths) > extracts one member from a .tar.gz, with relative paths only 54ms
+ ✓ ci/fetch-tool.test.ts > checkVersions, values of the wrong type (B02c coverage) > installs the binary from a pinned .tar.gz 4ms
+ ✓ ci/fetch-tool.test.ts > checkVersions, values of the wrong type (B02c coverage) > installs a pinned .tar.gz with the real extractTarGz when it is given no extractor 49ms
+ Test Files  1 passed (1)
+      Tests  29 passed (29)
+```
+
+### R1-3 (low; two findings): no test covered the doctor's default runner
+
+Finding: both doctor tests that call `checks()` pass a fake runner, and the one caller that uses the default is the
+`import.meta.main` block, which coverage ignores. A wrong default (`runner: Runner = () => undefined`) passed every
+test, while `pnpm dev:doctor` would then report every command check FAIL.
+
+Proof and red: the new test, with the default planted as `() => undefined` in `tools/doctor.ts` (not committed),
+`pnpm exec vitest run doctor.test.ts` in `tools`:
+
+```text
+-export function checks(runner: Runner = run): Check[] {
++export function checks(runner: Runner = () => undefined): Check[] {
+ ❯ doctor.test.ts (8 tests | 1 failed) 370ms
+     × runs its commands through run() when it is given no runner 19ms
+ FAIL  doctor.test.ts > the doctor (design 01 §5.2.1, 09 §2.3) > runs its commands through run() when it is given no runner
+AssertionError: expected [] to deeply equal [ 'pnpm --version', …(5) ]
+- Expected
++ Received
+- [
+-   "pnpm --version",
+-   "git rev-parse --show-toplevel",
+-   "git config --get core.hooksPath",
+-   "gitleaks version",
+-   "docker version --format \"{{.Server.Version}}\"",
+-   "pnpm exec supabase --version",
+- ]
++ []
+ Test Files  1 failed (1)
+      Tests  1 failed | 7 passed (8)
+```
+
+Fix (`f84bc85`): `doctor.test.ts` wraps the real `execSync` in a `vi.fn` (`vi.mock('node:child_process')`; the rest
+of the module is the real one). The new test answers `execSync` for the six command lines, calls `checks()` with no
+runner, and asserts that the six lines went through `execSync` and that the checks pass. It then resets the wrapper
+to the real `execSync`. No process starts. The `run()` test runs after it and still starts the real shells and
+passes, which shows the reset works. The code was right, so the fix is the test alone. Green, with the default
+restored (`--reporter=verbose`):
+
+```text
+ ✓ doctor.test.ts > the doctor (design 01 §5.2.1, 09 §2.3) > runs its eight checks and reports a detail for each 10ms
+ ✓ doctor.test.ts > the doctor (design 01 §5.2.1, 09 §2.3) > passes the checks a command answers rightly, and fails them when it does not answer 2ms
+ ✓ doctor.test.ts > the doctor (design 01 §5.2.1, 09 §2.3) > runs its commands through run() when it is given no runner 3ms
+ ✓ doctor.test.ts > the doctor (design 01 §5.2.1, 09 §2.3) > runs a command line through the shell: its trimmed output, or undefined when it fails 85ms
+ ✓ doctor.test.ts > the doctor: the local sign-in allow-lists (B09 review R1-3) > fails with the fix when the database answers and a list is unset 1ms
+ ✓ doctor.test.ts > the doctor: the local sign-in allow-lists (B09 review R1-3) > passes when the three lists are set 1ms
+ ✓ doctor.test.ts > the doctor: the local sign-in allow-lists (B09 review R1-3) > reports nothing when the local database does not answer 0ms
+ ✓ doctor.test.ts > the doctor: the local sign-in allow-lists (B09 review R1-3) > asks the local database itself by default, without throwing 123ms
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+```
+
+### R1-4 (low; two findings): the i18n comment's figure did not match the record
+
+Finding: the comment said "Under coverage that takes up to two seconds alone", but the record measured 2.8 s with
+coverage, alone. Its "60 files today" would also go stale.
+
+Proof: the comment in `tools/checks/i18n.test.ts` against the i18n row of the Goal table ("2.8 s with it, alone").
+
+Fix (`6268939`): a comment only, so no test. It now says "about three seconds alone" and "more files with each
+step", with no count. The limit and the assertion are unchanged.
+
+### R1-5 (low): the ESLint comments were stale, and the record did not name the 12 slower tests
+
+Finding: the first `describe`'s comment still said that the first config ESLint builds loads every plugin and
+parser, but the new file-level `beforeAll` now does that load. The `beforeAll` comment said "each test below
+lints", but the first `describe`'s tests build configs and do not lint. The record did not name the 12 ESLint tests
+it said took 1.5 to 3.0 s.
+
+Proof: the reviewer's probe, a cold config build against one after the warm-up lint: `eslint.config.js` took
+3860 ms and 3168 ms cold, 48 ms and 19 ms after the warm-up. The record's after run agrees (at most 415 ms).
+
+Fix (`6268939`): comments only, so no test. The `describe` comment now says that its tests build configs, that the
+cold load falls in the `beforeAll`, and that it keeps its 60 s limit because one config (`licences.ts`) still took
+up to 4 s under load. The `beforeAll` comment says the tests below start with the parser, plugins and rules loaded.
+The 12 tests: the first after run's list of tests over 1.5 s was not kept, so they cannot be named from it. A new run
+of the same stress script on `6268939`, 4 runs with 16 CPU burners, found no test over 1.5 s (the script prints a
+line for each one, and printed none):
+
+```text
+file ci/eslint-config.test.ts: 4 runs, 16 CPU burners: 4 passed, 0 failed
+  "eslint.config.js gets the shared rules": ms per run [99, 97, 194, 129], max 194
+  "licences.ts gets the shared rules": ms per run [644, 881, 899, 783], max 899
+  "refuses raw JSX text": ms per run [248, 54, 393, 51, 371, 69, 324, 41], max 393
+```
+
+The load from other lanes was lighter than in the first run. Whether those tests have enough headroom under a full
+`pnpm verify` is not shown either way. The reviewer did not show a test near 5 s, and this lane does not use the
+shared stack.
+
+### R1-6 (medium): the ESLint warm-up had no red, and its target was inferred
+
+Finding: the record said the red of `ee7fa5f` is the stress run before the change, but in that run the ESLint file
+passed 4 of 4 times (its slowest 5 s test, "refuses raw JSX text", took 4474 ms). It also said the run "shows" which
+test failed in the audit, but it only shows which test was slowest. #100 names only "the eslint-config test".
+
+Proof: the BEFORE block above (`ci/eslint-config.test.ts: 4 runs, 16 CPU burners: 4 passed, 0 failed`) and
+`gh issue view 100` (no test name).
+
+Fix: the record only, so no test. The Goal table row and "Tests first" now say that the failure was not reproduced,
+that `ee7fa5f` has no red, and that its target is inferred from the slowest 5 s test. The file's other describes
+keep the 5 s default. If the audit's failure was in one of them, the warm-up still takes the cold load out of it,
+but no red shows this.
+
+### R1-7 (low): "41 ms" in the Goal table had no run behind it
+
+Finding: the Jest row said each worker's JavaScript ends "within 41 ms of Jest's end message". The pasted evidence
+says "1 to 13 ms after it received END", and no pasted output shows 41 ms.
+
+Proof: `grep -n "41 ms" evidence/steps/b01b/flaky.md` found it only in the table.
+
+Fix: the record only, so no test. The row now says "1 to 13 ms after it receives Jest's end message", as the
+evidence does.
+
+### R1-8 (low): the record did not say what happens to #100
+
+Finding: #100 asks for two fixes, the load-dependent timeouts and the Jest open handle, and this PR leaves the Jest
+choice to the student. CLAUDE.md step 9 and the PR template use `Closes #<issue>`, which would close #100 with the
+Jest item still open. #100 also has a comment about a Realtime integration flake in CI
+(`realtime/user-topic.int.test.ts`, PR #98), which this lane does not touch.
+
+Proof: `gh issue view 100 --comments`.
+
+Fix: the record only, so no test. The PR body is to use `Refs #100`, not `Closes #100`, so #100 stays open for the
+Jest choice (Notes, options a and b) and the Realtime flake. The Step header says so. No new issue was opened (the
+student opens issues).
+
+### Refuted candidates
+
+- "`run()` is now exported and runs `execSync` through a shell, an injection risk": refuted. Every call site in
+  `tools/doctor.ts` passes a fixed command line, `tools/` is not a published package, and any module could already
+  import `execSync`. The one new importer is the test.
+- "The doctor test works out its expected pins with the same logic as the code, so it cannot catch a wrong pin
+  read": refuted. A wrong regex, a wrong devDependency or an `unknown` answer in `doctor.ts` alone each turned 2
+  tests red (mutation runs). Only the same edit in both files stays green.
+- "The record calls `897ded7` the Verified commit, but `pnpm verify` did not run on it": refuted. The label is
+  TEMPLATE.md's own term (the last commit that changes anything but the record), and the same line says that
+  `pnpm verify` was not run. The SHA is updated after the rebase in pass 3.
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -220,7 +436,7 @@ takes 326 to 560 ms.
 
 ### B. Tests
 
-- [x] B1 Unit tests: two new doctor tests, the changed fetch-tool tests (above)
+- [x] B1 Unit tests: three new doctor tests, a new fetch-tool test and the changed fetch-tool tests (above and round 1)
 - [ ] B2 N/A: no table, policy, grant or RPC
 - [ ] B3 N/A: no RPC path
 - [ ] B4 N/A: no user-visible flow
@@ -231,7 +447,7 @@ takes 326 to 560 ms.
 
 - [ ] C1 `pnpm verify`: not run in this lane (above)
 - [ ] C2 Latest nightly on main: not checked in this lane
-- [x] C3 No test deleted, skipped or weakened: every old assertion is kept; the doctor test asserts more (the command lines asked, and a machine that answers none); three tests gained their own limit, each with its reason in a comment
+- [x] C3 No test deleted, skipped or weakened: every old assertion still checks the same thing (one assertion's text changed, round 1, R1-1); the doctor test asserts more (the command lines asked, and a machine that answers none); four tests have their own limit (three from pass 1, one from round 1), each with its reason in a comment
 
 ### D. Compatibility
 
@@ -281,9 +497,11 @@ N/A: no app change.
   path (`**/jest.config.*`); option (a) does not touch it.
 - `renderRouter` leaves Jest's fake timers on at the end of `src/__tests__/router.test.tsx`; it holds no real handle
   and is not the cause above, so nothing was changed.
-- Three tests now carry their own 60 s limit, each because its job is the real external thing: the real `tar`
-  (`extractTarGz`), the real shell (`run()`), and the whole-repository i18n check. The ESLint warm-up hook also has
+- Four tests now carry their own 60 s limit, each because its job is the real external thing: the real `tar`
+  (`extractTarGz`, and `install()`'s default from round 1, R1-2), the real shell (`run()`), and the
+  whole-repository i18n check. The ESLint warm-up hook also has
   60 s, like the file's first `describe`.
 - The B09 test "asks the local database itself by default" took up to 30.1 s with every core busy; its 60 s limit
   holds, so it is left as it is.
+- The PR body is to say `Refs #100`, not `Closes #100` (round 1, R1-8).
 - The branch is on `15523dd`; `main` is at `357c260` (#98, which touches none of these files). Rebase before pass 3.
