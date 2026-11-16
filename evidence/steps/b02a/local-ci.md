@@ -40,13 +40,14 @@ opened: Semgrep (#76, #80), osv-scanner (#69) and the PR title's 72-character li
 - Semgrep first asks the pinned image (by digest) for its version with `--network=none` and refuses anything
   but `versions.json`'s `1.179.0`, with one message for each cause (since round 1). The scan itself is unchanged (`dockerRunArgs` is
   the old inline argument list, moved into a tested function).
-- osv-scanner uses `fetch-tool`'s local install when there is one (else the PATH, as before), refuses any version
-  but the pin `2.6.0`, and is now pinned for `win32-x64` too.
+- osv-scanner uses `fetch-tool`'s install when there is one (else the PATH, as before), refuses any version
+  but the pin `2.6.0`, and is now pinned for `win32-x64` too. Since round 2 it looks in the folder fetch-tool
+  writes to (`RUNNER_TEMP`'s in CI) and refuses that install unless its SHA-256 is the pin.
 
 Left out: actionlint, zizmor and the JUnit skip gate stay CI only (CONTRIBUTING says why). `.github/workflows` is
 not changed: the static job already calls these scripts, and a gate-wiring test pins that it still passes the live
-title without `--local`. `CLAUDE.md` is not changed: its `pnpm verify` row ("the whole required CI suite") is
-truer now, and the title's refusal says how to give the title (decisions log, Mon 16 Nov 2026).
+title without `--local`. `CLAUDE.md` changes in one line (round 1, finding 6): its `pnpm verify` row now reads
+"(with `PR_TITLE`, before the PR is opened; …)". The student confirms that edit (decisions log, Mon 16 Nov 2026).
 
 ## Brief and concept rows
 
@@ -219,11 +220,11 @@ osv-scanner version: 2.6.0
 
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162): 10 findings confirmed, 3 candidates refuted; fixed test-first in a2e7bbe (red) and 9136624 (green), the docs in the next commit (section "Round 1" below)
-- [ ] Pass 2 review, round 2 on the fixed diff: required, the step is security-critical by path (`tools/ci/**`, below), and round 1 changed code. TODO
-- [ ] Pass 2 `/security-review` with the independent cross-check: required, security-critical by path. TODO
+- [x] Pass 2 review, round 2 on the fixed diff: required, the step is security-critical by path (`tools/ci/**`, below), and round 1 changed code. 3 findings confirmed, 0 candidates refuted; fixed test-first in adee9b8 (red) and 95b9e3f (green), the docs in the next commit (section "Round 2" below). This is the last round (at most two, S0-163)
+- [x] Pass 2 `/security-review` with the independent cross-check: required, security-critical by path. Its one finding (the osv-scanner SHA-256) is round 2's finding 1, confirmed by the independent reviewer
 - [ ] Pass 3 verify: rebase on main (main has moved: 357c260, #98), then `pnpm verify` with `PR_TITLE` set. TODO
-- [ ] Pass 4 document and evidence: CHANGELOG, CONTRIBUTING, AI-USAGE, the decisions log and this record are written; to finish after passes 2 and 3
-- Review record: round 1 in the section below; round 2 and `/security-review` TODO (pass 2)
+- [ ] Pass 4 document and evidence: CHANGELOG, CONTRIBUTING, AI-USAGE, the decisions log and this record are written; to finish after pass 3
+- Review record: round 1 and round 2 (with `/security-review`) in the sections below
 
 Security-critical by path (`.github/labeler.yml`, checked with minimatch, `dot: true`): `tools/ci/fetch-tool.ts`,
 `tools/ci/fetch-tool.test.ts`, `tools/ci/gate-wiring.test.ts`, `tools/ci/osv.ts`, `tools/ci/osv.test.ts`,
@@ -426,12 +427,155 @@ env:check: OK (5 example files, 128 names, no values)
 i18n: OK (46 keys, 60 source files)
 ```
 
+## Round 2, independent review and /security-review
+
+The second round, on the fixed diff (round 1's fixes included), then an independent Claude reviewer who tried to
+refute each candidate and reproduced it outside the repository. 3 findings were confirmed, 0 candidates were
+refuted. `/security-review` gave finding 1; the independent review gave findings 2 and 3. This is the last round
+(at most two, S0-163).
+
+Red test commit of round 2: adee9b8f402843b81a1574a28a787909db922286 (`test(ci): add failing tests for the
+osv-scanner SHA-256 check`). Red output, `npx vitest run ci/osv.test.ts ci/fetch-tool.test.ts` in `tools/`:
+
+```text
+ FAIL  ci/fetch-tool.test.ts > toolsBinDir (B02a local-ci, round 2) > is node_modules/.cache/tools/bin on the PC, and RUNNER_TEMP/cousj-tools in CI
+TypeError: toolsBinDir is not a function
+ FAIL  ci/osv.test.ts > the osv-scanner binary’s SHA-256, round 2 review (B02a local-ci) > passes the binary whose SHA-256 is the pin
+TypeError: osvPinFindings is not a function
+ FAIL  ci/osv.test.ts > the osv-scanner binary’s SHA-256, round 2 review (B02a local-ci) > refuses a binary whose SHA-256 is not the pin, even one that answers the pinned version
+TypeError: osvPinFindings is not a function
+ FAIL  ci/osv.test.ts > the osv-scanner binary’s SHA-256, round 2 review (B02a local-ci) > refuses when versions.json pins no osv-scanner for this platform
+TypeError: osvPinFindings is not a function
+ FAIL  ci/osv.test.ts > the osv-scanner binary’s SHA-256, round 2 review (B02a local-ci) > does not read a binary found only on the PATH (CI always has fetch-tool’s file)
+TypeError: osvPinFindings is not a function
+ FAIL  ci/osv.test.ts > the osv-scanner binary’s SHA-256, round 2 review (B02a local-ci) > in CI, looks in the RUNNER_TEMP folder fetch-tool wrote to, not node_modules
+TypeError: toolsBinDir is not a function
+ Test Files  2 failed (2)
+      Tests  6 failed | 36 passed (42)
+```
+
+Fix commit: 95b9e3f550599c02b53a491400432f1f1d4d9076 (`fix(ci): check the SHA-256 of the osv-scanner binary before
+it runs`). Green output, the same two files:
+
+```text
+ ✓ ci/osv.test.ts > the osv-scanner binary’s SHA-256, round 2 review (B02a local-ci) > passes the binary whose SHA-256 is the pin
+ ✓ ci/osv.test.ts > the osv-scanner binary’s SHA-256, round 2 review (B02a local-ci) > refuses a binary whose SHA-256 is not the pin, even one that answers the pinned version
+ ✓ ci/osv.test.ts > the osv-scanner binary’s SHA-256, round 2 review (B02a local-ci) > refuses when versions.json pins no osv-scanner for this platform
+ ✓ ci/osv.test.ts > the osv-scanner binary’s SHA-256, round 2 review (B02a local-ci) > does not read a binary found only on the PATH (CI always has fetch-tool’s file)
+ ✓ ci/osv.test.ts > the osv-scanner binary’s SHA-256, round 2 review (B02a local-ci) > in CI, looks in the RUNNER_TEMP folder fetch-tool wrote to, not node_modules
+ ✓ ci/fetch-tool.test.ts > toolsBinDir (B02a local-ci, round 2) > is node_modules/.cache/tools/bin on the PC, and RUNNER_TEMP/cousj-tools in CI
+ Test Files  2 passed (2)
+      Tests  42 passed (42)
+```
+
+And the five test files of the lane (`ci/pr-title.test.ts ci/semgrep.test.ts ci/osv.test.ts ci/fetch-tool.test.ts
+ci/gate-wiring.test.ts`): `Test Files  5 passed (5)`, `Tests  204 passed (204)`.
+
+### Findings
+
+1. **osv.ts runs fetch-tool's binary without checking its SHA-256 again** (low, `tools/ci/osv.ts`; from
+   `/security-review`). Design 09 §5.11 pins tools "by version and SHA-256". fetch-tool checks the hash once, when it
+   downloads, but osv.ts then ran whatever file sat in `node_modules/.cache/tools/bin`, checking only the
+   `--version` line. `tools/checks/advisors.ts` (`fetchPinned`) already hashes its cache file each time; osv.ts did
+   not. Proof (the reviewer's scratch mirror outside the repository: the branch's unchanged `osv.ts`, `fetch-tool.ts`,
+   `versions.json`, `lib/repo.ts` and `package.json`, a one-line `pnpm-lock.yaml`, and a fake `osv-scanner.exe`
+   built with Windows' `csc.exe` that answers "osv-scanner version: 2.6.0" and exits 0 with an empty stderr; rerun
+   here, the scratchpad path shortened to `<scratchpad>`):
+
+   ```text
+   sha256 of the fake: fbaee061fbfb188ee9f0576220641de03699ef28b293b5e473ee4534e5c709e8   (pin: e0ed7644118b717b028c249ee9d3515024e55e8510747ca08906eb96765354d6)
+   $ node tools/ci/osv.ts   (before the fix)
+   fake scanner: scanned nothing
+   osv: OK (no known vulnerability in pnpm-lock.yaml)
+   exit=0
+   ```
+
+   Fix (95b9e3f): `osvPinFindings` hashes the file osv.ts is about to run and refuses it unless the SHA-256 is
+   `selectAsset(versions, 'osv-scanner', platform).sha256`, before `--version` runs. fetch-tool's folder now comes
+   from one function, `toolsBinDir` (`RUNNER_TEMP/cousj-tools` in CI, else `node_modules/.cache/tools/bin`), and
+   `osvBinary` takes `RUNNER_TEMP`, so in CI osv.ts finds and hashes the very file fetch-tool wrote (the reviewer had
+   found that CI ran it through the PATH, never through the `node_modules` folder, so CI was not affected; it is now
+   checked too). Tests: the six tests of "the osv-scanner binary’s SHA-256, round 2 review" and "toolsBinDir" (red
+   and green above). The same mirror with the fixed `osv.ts` and `fetch-tool.ts`:
+
+   ```text
+   $ node tools/ci/osv.ts   (the fixed osv.ts and fetch-tool.ts, the same fake binary)
+   osv: <scratchpad>\osvmirror\node_modules\.cache\tools\bin\osv-scanner.exe has the SHA-256 fbaee061fbfb188ee9f0576220641de03699ef28b293b5e473ee4534e5c709e8, but tools/ci/versions.json pins e0ed7644118b717b028c249ee9d3515024e55e8510747ca08906eb96765354d6 for win32-x64: refused (reinstall it: node tools/ci/fetch-tool.ts osv-scanner)
+   exit=1
+   $ RUNNER_TEMP=<empty folder> node tools/ci/osv.ts   (CI layout, nothing under RUNNER_TEMP, no osv-scanner on the PATH)
+   osv: no fetch-tool install, so the osv-scanner on the PATH runs (its version is checked)
+   osv: osv-scanner 2.6.0 is needed (node tools/ci/fetch-tool.ts osv-scanner); found none
+   exit=1
+   ```
+
+   And a second mirror with the real pinned binary (copied from this worktree's fetch-tool install) and the
+   branch's `pnpm-lock.yaml` and `osv-scanner.toml` (the four "filtered out because" lines of the accepted
+   advisories and the timing line are cut here):
+
+   ```text
+   sha256 of the real binary: e0ed7644118b717b028c249ee9d3515024e55e8510747ca08906eb96765354d6
+   $ node tools/ci/osv.ts   (the fixed osv.ts, the pinned binary, the branch pnpm-lock.yaml)
+   Starting filesystem walk for root: C:\
+   Scanned <scratchpad>\osvmirror-real\pnpm-lock.yaml file and found 1036 packages
+   Loaded filter from: <scratchpad>\osvmirror-real\osv-scanner.toml
+   Filtered 4 vulnerabilities from output
+
+   No issues found
+   osv: OK (no known vulnerability in pnpm-lock.yaml)
+   exit=0
+   ```
+
+   **Not fixed:** an osv-scanner found only on the PATH (no fetch-tool install) still runs with its version
+   checked only, and osv.ts now says so in one line. CI never takes that path (fetch-tool's file is always there in
+   both jobs that run osv.ts), and refusing it would change how `pnpm verify` works for a developer who installed
+   osv-scanner another way: left to the student (decisions log, round 2). As the reviewer noted, anyone who can
+   write into `node_modules` can also change osv.ts itself, so the check mainly catches a stale or hand-copied
+   binary.
+
+2. **The record said `CLAUDE.md` is not changed** (low, this record, "Goal and scope"). Proof:
+   `git diff origin/main...HEAD -- CLAUDE.md` shows the `pnpm verify` row changed to "(with `PR_TITLE`, before the
+   PR is opened; …)" in 4469dde, while "Goal and scope" said "`CLAUDE.md` is not changed", and A2 did not name the
+   file. Fix (docs only, no test can show it): "Goal and scope" and A2 now name the `CLAUDE.md` change, and the
+   student is asked to confirm it (decisions log, round 2). The first B02a row of the decisions log, which also says
+   "`CLAUDE.md` is unchanged", is left as it is: the round 1 row after it records the change, and the round 2 row
+   says the later row holds.
+3. **The decisions log recorded the test change as `[\/]` to `[\/]`** (low, `docs/decisions-log.md`, the round 1
+   row). Proof: the row's backtick spans gave `[\/]` twice; the record (round 1, finding 1) and
+   `git diff b1da764 9a64084 -- tools/ci/osv.test.ts` show `[\/]` becoming `[\\/]`. Fix (docs only, no test can
+   show it): the second one now reads `[\\/]`. The row is not merged yet, so it may still be corrected.
+
+### Refuted candidates
+
+None: the reviewer refuted no candidate of round 2. Parts it found weaker than stated are written under each
+finding (CI was not affected by finding 1; the round 1 section already named the `CLAUDE.md` change).
+
+### Checks after the fix (95b9e3f plus the round 2 docs)
+
+The checks this lane may run, on 95b9e3f plus the round 2 docs (this section, before it was committed):
+
+```text
+$ pnpm format:check
+All matched files use Prettier code style!
+$ pnpm lint
+lint exit 0
+$ pnpm typecheck
+typecheck exit 0
+$ pnpm docs:check
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+$ pnpm env:check
+env:check: OK (5 example files, 128 names, no values)
+$ pnpm i18n:check
+i18n: OK (46 keys, 60 source files)
+```
+
+`pnpm verify` is not run in this lane (one database on this PC); it runs in pass 3.
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
 
 - [ ] A1 Step issue carries the step card. TODO: the student opens the issue
-- [x] A2 Only files this change needs: the three gate scripts, `fetch-tool.ts`'s image-version lookup, `versions.json`'s Windows pin, `package.json`'s `verify`, their tests and the docs
+- [x] A2 Only files this change needs: the three gate scripts, `fetch-tool.ts`'s image-version lookup and its `toolsBinDir` (round 2), `versions.json`'s Windows pin, `package.json`'s `verify`, their tests, the docs, and one row of `CLAUDE.md` (the `pnpm verify` row names `PR_TITLE`, round 1, to be confirmed by the student)
 - [x] A3 No new dependency (Docker and the osv-scanner binary were already the CI tools; the Windows binary is the same release)
 - [x] A4 Design followed (09 §2.8, §5.11); CONTRIBUTING's CI paragraph amended; no design doc names these checks as CI only except the S0-163 history paragraph, left as it was
 
@@ -441,14 +585,14 @@ i18n: OK (46 keys, 60 source files)
 - [x] B2 N/A: no database change
 - [x] B3 N/A: no RPC
 - [x] B4 N/A: no user-visible flow
-- [x] B5 Negative tests: a too-long title with the assumed number, a bad header, a bad commit, a wrong or near-miss version (`2.6.01`, `1.179.01`), an empty version output, an unpinned image
+- [x] B5 Negative tests: a too-long title with the assumed number, a bad header, a bad commit, a wrong or near-miss version (`2.6.01`, `1.179.01`), an empty version output, an unpinned image, an osv-scanner binary whose SHA-256 is not the pin (round 2), a platform with no pin
 - [x] B6 No golden data changed
 
 ### C. Regression
 
 - [ ] C1 `pnpm verify` green on the verified commit. TODO (pass 3)
 - [ ] C2 Latest nightly on main green (link). TODO (pass 3)
-- [x] C3 No test deleted, skipped or weakened. One new test was corrected after it was written (the path separator, above): it is not weaker, it now runs on both systems (decided in the decisions log, round 1). Round 1 changed no existing test; it added 8
+- [x] C3 No test deleted, skipped or weakened. One new test was corrected after it was written (the path separator, above): it is not weaker, it now runs on both systems (decided in the decisions log, round 1). Round 1 changed no existing test; it added 8. Round 2 changed no existing test; it added 6
 
 ### D. Compatibility (tier: T-min)
 
@@ -470,7 +614,7 @@ i18n: OK (46 keys, 60 source files)
 - [ ] F1 `pnpm security:all` green. TODO (pass 3)
 - [ ] F2 Section 08 §23.1 checklist (below)
 - [x] F3 N/A: no row of 08 §23 for a CI tooling change
-- [ ] F4 Security-critical by path: the second review round and `/security-review` with the cross-check. TODO (pass 2)
+- [x] F4 Security-critical by path: the second review round and `/security-review` with the independent cross-check (section "Round 2")
 
 <!-- 08 §23.1, copied: -->
 
