@@ -40,10 +40,14 @@ const FIXED: Fixed[] = [
   },
 ];
 
+// The lockfile is large: it is read and parsed once, not once per test.
+const lockedKeys = Object.keys(
+  (parse(read('pnpm-lock.yaml')) as { packages?: Record<string, unknown> }).packages ?? {},
+);
+
 /** Every version of `name` in the lockfile's packages section (keys look like `name@1.2.3`). */
 function lockedVersions(name: string): string[] {
-  const lock = parse(read('pnpm-lock.yaml')) as { packages?: Record<string, unknown> };
-  return Object.keys(lock.packages ?? {})
+  return lockedKeys
     .filter((key) => key.startsWith(`${name}@`))
     .map((key) => key.slice(name.length + 1));
 }
