@@ -57,12 +57,16 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
    tested), and `expo-*` does not match its name. Dependabot ignores the updates that leave Expo 57's pinned
    set (`.github/dependabot.yml`; a test in `tools/ci/gate-wiring.test.ts` keeps the two in step).
 2. Known advisories are fixed where a fix exists, and accepted with an expiry where none does (08 §18.4):
-   - `uuid` (GHSA-w5hq-g745-h8pq): `xcode>uuid: 11.1.1`; xcode calls only `uuid.v4()` without a buffer.
+   - `uuid` (GHSA-w5hq-g745-h8pq): `xcode>uuid: 11.1.1`; xcode 3 called only `uuid.v4()` without a buffer.
+     Unused since Mon 16 Nov 2026 (`evidence/deps/osv-december.md`): Expo 57.0.32 moves to xcode 4.0.0,
+     which has no uuid dependency, and pnpm installs with an override that matches nothing, without an
+     error. It goes in the next grouped pass, with a dated line here.
    - `decode-uri-component` (GHSA-vcc3-ghjq-m6fr, in the app's bundle through expo-router's query-string):
      `query-string>decode-uri-component: 0.5.1` (0.5.0 until Nov 2026, when GHSA-qr28-fpjm-wq7f was fixed
      in 0.5.1) and a 2-line patch that gives it back the CommonJS
      export query-string requires. Expo Router 58.0.13 drops query-string; pnpm then fails on the unused
-     override and patch, which is the reminder to delete them.
+     patch (an unused override alone does not fail, as the `uuid` one shows), which is the reminder to
+     delete both.
    - `node-forge` (the 1.4.0 and 1.4.1 advisories, GHSA-86w9-cpqp-85rv among them): `node-forge: 1.4.3`
      (1.4.1 from Tue 3 Nov 2026, #60; 1.4.3 from Wed 11 Nov 2026, #70). Expo's CLI and its code-signing
      package use it, in development and CI only, never in the app.
