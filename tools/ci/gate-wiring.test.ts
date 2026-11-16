@@ -43,7 +43,9 @@ const PINNED: [path: string, name: string, body: string][] = [
     'idp:test',
     'pnpm --filter @cousj/tools exec vitest run --config vitest.idp.config.ts',
   ],
-  ['apps/mobile/package.json', 'test', 'jest --ci --coverage'],
+  // B01b flaky lane (#100): half the cores, so each Jest worker exits inside Jest's 500 ms force-exit window on
+  // Windows (the student's choice, Mon 16 Nov 2026).
+  ['apps/mobile/package.json', 'test', 'jest --ci --coverage --maxWorkers=50%'],
   // B01b review round 2: every other script that a workflow runs, directly or through another script.
   ['package.json', 'lint', 'eslint . --max-warnings 0'],
   ['package.json', 'format:check', 'prettier --check .'],
