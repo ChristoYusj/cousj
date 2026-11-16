@@ -1322,9 +1322,10 @@ When two sources disagree, the higher one wins. Tell the student and propose the
 8. Pass 4: the docs (design 09 §3.6), regenerated docs, `docs/rcm.yaml`, `docs/steps.md`, `CHANGELOG.md`, and the
    demo clip for UI steps. In `docs/steps-status.yaml` set the step's `status` to `done` (the squash merge makes it
    true; a step built in parts under one step id stays `in-progress` until its last part) and its `notes`, not its
-   own `pr:`: no PR exists yet, and the squash subject's `(#N)` names it. Finish the step record: every Definition of Done item ticked with evidence (or N/A with a reason), the lane the step
-   needs on its PR, if any (`e2e`, `ios-lane`), and the commit `pnpm verify` ran green on (the last commit that
-   changes anything but the record and the other docs of pass 4).
+   own `pr:`: no PR exists yet, and the squash subject's `(#N)` names it. Finish the step record: every Definition
+   of Done item ticked with evidence (or N/A with a reason), the lane the step needs on its PR, if any (`e2e`,
+   `ios-lane`), and the commit `pnpm verify` ran green on (the last commit that changes anything but the record and
+   the other docs of pass 4).
 9. Only once passes 1 to 4 are done locally, push the branch and open the PR from the short template, not as a
    draft: the step, the link to the step record, `Closes #<issue>` and the labels' reasons. Nothing is pasted or
    ticked in the PR body, so it is not edited after it is opened. If the branch is rebased or rewritten after pass 3
