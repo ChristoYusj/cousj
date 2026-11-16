@@ -77,11 +77,41 @@ const CONSOLE_OUT =
   'No console output, also through globalThis, window, self or an alias of console: never log tokens, e-mails, message bodies or coordinates (design 09 §2.6 rule (5)).';
 // The global objects console is reached through, besides its own name.
 const GLOBAL_NAME = '/^(?:globalThis|window|self|global)$/';
-const GLOBAL_OBJECT = `[object.name=${GLOBAL_NAME}]`;
+// Round 2 of the retro lane (B01b): a TypeScript wrapper keeps the value it wraps (`as`, `satisfies`, `!`,
+// `<T>x`; each has the wrapped value in .expression), so rule (5) looks through up to TS_DEPTH of them in a
+// row, and through a global object reached through up to GLOBAL_DEPTH others (`globalThis.window.self`).
+// Limit: a longer run of wrappers, or a longer chain of global objects, is not followed.
+const TS_DEPTH = 3;
+const GLOBAL_DEPTH = 2;
+/** The attribute paths of the value at `path`, bare or under up to TS_DEPTH TypeScript wrappers. */
+const unwrapped = (path) =>
+  Array.from({ length: TS_DEPTH + 1 }, (_, depth) => path + '.expression'.repeat(depth));
+/** A test that the node at `path` is console, bare or wrapped (`minDepth` 1: wrapped only). */
+const consoleAt = (path, minDepth = 0) =>
+  `:matches(${unwrapped(path)
+    .slice(minDepth)
+    .map((at) => `[${at}.name='console']`)
+    .join(', ')})`;
+/** The alternatives for a global object at `path`: a global name, or a global object's global key. */
+const globalAlternatives = (path, depth) =>
+  unwrapped(path).flatMap((at) => [
+    `[${at}.name=${GLOBAL_NAME}]`,
+    ...(depth === 0
+      ? []
+      : globalAlternatives(`${at}.object`, depth - 1).map(
+          (inner) =>
+            `[${at}.type='MemberExpression']${inner}:matches([${at}.property.name=${GLOBAL_NAME}], [${at}.property.value=${GLOBAL_NAME}])`,
+        )),
+  ]);
+/** A test that the node at `path` is a global object: bare, wrapped, or reached through another one. */
+const globalAt = (path) => `:matches(${globalAlternatives(path, GLOBAL_DEPTH).join(', ')})`;
+const GLOBAL_OBJECT = globalAt('object');
 const GLOBAL_ALIAS =
   'Do not take globalThis, window, self or global into a name: the console rule cannot follow it (design 09 §2.6 rule (5)).';
 // A key named console, as a name or a string.
 const CONSOLE_KEY = "Property:matches([key.name='console'], [key.value='console'])";
+// A key named after a global object (round 2 of the retro lane, B01b).
+const GLOBAL_KEY = `Property:matches([key.name=${GLOBAL_NAME}], [key.value=${GLOBAL_NAME}])`;
 const SERVER_ONLY =
   'No server-only code in an app: the Edge Functions and @cousj/push run on the server only (design 09 §2.6 rule (4)).';
 // Rule (4) (B13b): the server-only code, by package name or by path. The path patterns are gitignore-style,
@@ -180,25 +210,50 @@ const sharedSyntax = (visibleProps) => [
     selector: `MemberExpression${GLOBAL_OBJECT}:matches([property.name='console'][computed=false], [property.value='console'])`,
     message: CONSOLE_OUT,
   },
-  { selector: "VariableDeclarator[init.name='console']", message: CONSOLE_OUT },
-  { selector: "AssignmentExpression[right.name='console']", message: CONSOLE_OUT },
+  // console taken into a name, also under TypeScript wrappers and as a default value (round 2, B01b).
+  { selector: `VariableDeclarator${consoleAt('init')}`, message: CONSOLE_OUT },
+  { selector: `AssignmentExpression${consoleAt('right')}`, message: CONSOLE_OUT },
+  { selector: `AssignmentPattern${consoleAt('right')}`, message: CONSOLE_OUT },
+  // A member of a wrapped console (`(console satisfies Console).log`); no-console sees only a bare one.
+  { selector: `MemberExpression${consoleAt('object', 1)}`, message: CONSOLE_OUT },
   // Round 1 of the retro lane (B01b): console destructured out of a global object, the global object taken
-  // into a name (also under `as`, `satisfies` or `!`), and a template key. A global object passed as an
-  // argument stays allowed, like a console spy.
+  // into a name, and a template key. Round 2: as a default value too, and a global object destructured out
+  // of another one; every global object here may be wrapped or reached through another one (globalAt). A
+  // global object passed as an argument stays allowed, like a console spy.
   {
-    selector: `VariableDeclarator:matches([init.name=${GLOBAL_NAME}], [init.expression.name=${GLOBAL_NAME}]) > ObjectPattern.id > ${CONSOLE_KEY}`,
+    selector: `VariableDeclarator${globalAt('init')} > ObjectPattern.id > ${CONSOLE_KEY}`,
     message: CONSOLE_OUT,
   },
   {
-    selector: `AssignmentExpression:matches([right.name=${GLOBAL_NAME}], [right.expression.name=${GLOBAL_NAME}]) > ObjectPattern.left > ${CONSOLE_KEY}`,
+    selector: `AssignmentExpression${globalAt('right')} > ObjectPattern.left > ${CONSOLE_KEY}`,
     message: CONSOLE_OUT,
   },
   {
-    selector: `VariableDeclarator[id.type='Identifier']:matches([init.name=${GLOBAL_NAME}], [init.expression.name=${GLOBAL_NAME}])`,
+    selector: `AssignmentPattern${globalAt('right')} > ObjectPattern.left > ${CONSOLE_KEY}`,
+    message: CONSOLE_OUT,
+  },
+  {
+    selector: `VariableDeclarator[id.type='Identifier']${globalAt('init')}`,
     message: GLOBAL_ALIAS,
   },
   {
-    selector: `AssignmentExpression[left.type='Identifier']:matches([right.name=${GLOBAL_NAME}], [right.expression.name=${GLOBAL_NAME}])`,
+    selector: `AssignmentExpression[left.type='Identifier']${globalAt('right')}`,
+    message: GLOBAL_ALIAS,
+  },
+  {
+    selector: `AssignmentPattern[left.type='Identifier']${globalAt('right')}`,
+    message: GLOBAL_ALIAS,
+  },
+  {
+    selector: `VariableDeclarator${globalAt('init')} > ObjectPattern.id > ${GLOBAL_KEY}`,
+    message: GLOBAL_ALIAS,
+  },
+  {
+    selector: `AssignmentExpression${globalAt('right')} > ObjectPattern.left > ${GLOBAL_KEY}`,
+    message: GLOBAL_ALIAS,
+  },
+  {
+    selector: `AssignmentPattern${globalAt('right')} > ObjectPattern.left > ${GLOBAL_KEY}`,
     message: GLOBAL_ALIAS,
   },
   {
