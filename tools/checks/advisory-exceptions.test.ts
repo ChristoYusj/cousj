@@ -3,28 +3,11 @@
 // pnpm has no expiry. Nobody may hide an advisory in one list only, or push its review far away.
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { auditIgnore, osvExceptions } from './lib/advisories.ts';
 import { read } from './lib/repo.ts';
 
-interface Entry {
-  id: string;
-  ignoreUntil: string;
-  reason: string;
-}
-
-function osvEntries(toml: string): Entry[] {
-  return toml
-    .split('[[IgnoredVulns]]')
-    .slice(1)
-    .map((block) => ({
-      id: /^id = "([^"]+)"$/m.exec(block)?.[1] ?? '',
-      ignoreUntil: /^ignoreUntil = (\d{4}-\d{2}-\d{2})$/m.exec(block)?.[1] ?? '',
-      reason: /^reason = "([^"]*)"$/m.exec(block)?.[1] ?? '',
-    }));
-}
-
-const osv = osvEntries(read('osv-scanner.toml'));
-const pnpmIgnore = (parse(read('pnpm-workspace.yaml')) as { audit?: { ignore?: string[] } }).audit
-  ?.ignore;
+const osv = osvExceptions();
+const pnpmIgnore = auditIgnore();
 
 describe('the advisory exceptions (08 §18.4)', () => {
   it('holds only [[IgnoredVulns]] tables: a package-wide ignore would have no expiry (review round 1)', () => {
@@ -34,7 +17,7 @@ describe('the advisory exceptions (08 §18.4)', () => {
 
   it('osv-scanner and pnpm audit ignore the same advisories', () => {
     expect(osv.length).toBeGreaterThan(0);
-    expect([...(pnpmIgnore ?? [])].sort()).toEqual(osv.map((entry) => entry.id).sort());
+    expect([...pnpmIgnore].sort()).toEqual(osv.map((entry) => entry.id).sort());
   });
 
   // 08 §18.4 as amended (S0-157): every entry comes back within 30 days, Medium ones too (review round 1).
@@ -46,5 +29,21 @@ describe('the advisory exceptions (08 §18.4)', () => {
       expect(entry.ignoreUntil).not.toBe('');
       expect(Date.parse(entry.ignoreUntil)).toBeLessThanOrEqual(limit);
     }
+  });
+});
+
+// ADR 0005, install rules item 2, is the list CONTRIBUTING.md sends readers to: every pnpm override in
+// pnpm-workspace.yaml is named there, with its version and its reason (review round 2).
+describe('ADR 0005 names every override', () => {
+  const overrides =
+    (parse(read('pnpm-workspace.yaml')) as { overrides?: Record<string, string> }).overrides ?? {};
+  const adr = read('docs/adr/0005-mobile-dependencies.md');
+
+  it('names each one as `selector: version`, so a new or moved override needs its ADR line', () => {
+    const lines = Object.entries(overrides).map(
+      ([selector, version]) => `\`${selector}: ${version}\``,
+    );
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.filter((line) => !adr.includes(line))).toEqual([]);
   });
 });
