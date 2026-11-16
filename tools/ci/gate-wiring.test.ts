@@ -1020,3 +1020,15 @@ describe('the B13b Edge Functions in CI (design 09 §2, §5.2, §5.11; 01 §4 ro
     expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
   });
 });
+
+// B01b flaky lane (#100): on this PC, with other work running, the packages' test suites started together by
+// `pnpm test` ran short of memory, and Vitest refused the console's workers after its fixed 60 s start limit.
+// The hook runs the same checks with one package at a time. CI's unit job is unchanged: it runs `pnpm test` on a
+// runner that does nothing else.
+describe('the pre-push hook', () => {
+  const lines = repoFile('.githooks/pre-push').trimEnd().split('\n');
+
+  it('ends with pnpm verify:fast, one workspace package at a time', () => {
+    expect(lines.at(-1)).toBe('pnpm_config_workspace_concurrency=1 pnpm verify:fast');
+  });
+});
