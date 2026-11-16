@@ -90,7 +90,7 @@ corrected here, with no history rewrite). `897ded7` gave the new `run()` test it
 showed it starts two shells (0.2 to 0.9 s with every core busy). Both are tests changed after they were written;
 round 1, R1-1, records them and the decision.
 
-Verified commit: `62689394102b90d5fd240c2d0e7d4e0e0984421c` (`test(ci): correct the comments on the i18n and ESLint limits`, the last commit of round 1; before round 1 it was `897ded7`, with 977 tests). `pnpm verify` was not run in this lane (it uses the one local database; Claude runs it later, one lane at a time). What ran green on `6268939`:
+Verified commit before the addendum: `62689394102b90d5fd240c2d0e7d4e0e0984421c` (`test(ci): correct the comments on the i18n and ESLint limits`, the last commit of round 1; the addendum's code commit `12284b8` comes after it, so pass 3 names the new verified commit after the rebase; before round 1 it was `897ded7`, with 977 tests). `pnpm verify` was not run in this lane (it uses the one local database; Claude runs it later, one lane at a time). What ran green on `6268939`:
 
 ```text
 $ pnpm --filter @cousj/tools test
@@ -221,8 +221,12 @@ takes 326 to 560 ms.
       fixed (round 2, below)
 - [x] Pass 2 `/security-review` with the independent cross-check: ran with round 2 on `08b2839`; no finding beyond
       round 2's two (round 2, below)
+- [x] The addendum (the student's Jest choice and the hook, after round 2): an independent review and
+      `/security-review` on `dcc1e39..e8d83c2`, each finding sent to a refutation pass; 3 findings, all in this
+      record, fixed; 2 refuted; no security finding ("Review of the addendum", below)
 - [ ] Pass 3 verify: `pnpm verify` not run in this lane (the one local database); lint, typecheck and the tools package's unit tests are green (above)
-- [ ] Pass 4 document and evidence: this record and one `docs/decisions-log.md` row (round 1, R1-1); `CHANGELOG.md`
+- [ ] Pass 4 document and evidence: this record and `docs/decisions-log.md` (the R1-1 row, now confirmed, and the
+      Jest and hook rows of the addendum); `CHANGELOG.md`
       and `docs/AI-USAGE.md` not touched in this lane
 - Review record: rounds 1 and 2, below
 
@@ -532,7 +536,9 @@ docs:check exit 0
 
 None: round 2 confirmed both of its candidates.
 
-No third round: CLAUDE.md allows at most two rounds, and round 2 changed only this record.
+No third round: CLAUDE.md allows at most two rounds, and round 2 changed only this record. The addendum below is
+not a third round of this diff: it is new work the student asked for after round 2, and its own review is
+recorded with it.
 
 ## The student's answers and the hook (Mon 16 Nov 2026)
 
@@ -572,13 +578,35 @@ Fix: `12284b8` (`apps/mobile/package.json` and `.githooks/pre-push`; `sh -n` pas
 `pnpm test` in `apps/mobile` after the fix: `Test Suites: 35 passed, 35 total`, `Tests: 331 passed, 331 total`, and no
 "failed to exit gracefully" line.
 
+### Review of the addendum
+
+The addendum changes `.githooks/pre-push`, a `security-critical` path (`.github/labeler.yml`, `.githooks/**`), after
+round 2. So it had its own review on `dcc1e39..e8d83c2`: an independent Claude reviewer and `/security-review` by
+another, then a refutation pass (one more subagent per finding). `/security-review` found nothing: the hook still
+refuses `main` and tags and a dirty tree, and still runs every step of `verify:fast`; the variable only orders the
+packages. The code review found 5 candidates: 3 confirmed, 2 refuted.
+
+1. **Medium, this record:** the review of the hook change was not recorded, and the pass log and F4 read as if
+   round 2 covered it. Fixed: this section, the pass log line, the "No third round" note and F4.
+2. **Low, this record:** A2, the pass 4 line, D1 to D5 and the phone check did not name the new files. Fixed.
+3. **Low, this record:** the verified commit still named `6268939`, before the addendum's code commit `12284b8`,
+   and the `push-exit=0` above came from the realign lane's branch with the variable set by hand. Fixed: the
+   verified-commit line says pass 3 names the new commit after the rebase, and pass 3 runs `pnpm verify` and this
+   branch's own push.
+
+Refuted: (a) "the Jest row hides that CI changes too": CI's `unit` job does run it, but on this private repo's
+2-vCPU runner Jest uses 1 worker with or without `--maxWorkers=50%` (`jest-config`'s `getMaxWorkers`), and the pin
+test's name says CI runs the script; (b) "design 09 §2 and CONTRIBUTING still say the hook runs `pnpm verify:fast`":
+it still does, only one package at a time, so neither text is wrong.
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
 
 - [x] A1 Step issue carries the step card: #100 (the flaky-test issue of B01b's hygiene work)
-- [x] A2 Only files this step needs: six files under `tools/`, one row of `docs/decisions-log.md` (round 1, R1-1),
-      plus this record
+- [x] A2 Only files this step needs: seven files under `tools/` (the six above and `ci/gate-wiring.test.ts`),
+      `.githooks/pre-push`, the `test` script of `apps/mobile/package.json`, three rows of `docs/decisions-log.md`
+      (R1-1, the Jest choice, the hook), plus this record
 - [x] A3 No new dependency
 - [x] A4 Design followed (09 §4.11: cause found, no assertion weakened, no test skipped or deleted)
 
@@ -599,7 +627,8 @@ Fix: `12284b8` (`apps/mobile/package.json` and `.githooks/pre-push`; `sh -n` pas
 
 ### D. Compatibility
 
-- [ ] D1–D5 N/A: no app, console or backend change
+- [ ] D1–D5 N/A: no app, console or backend code changes; only the app's Jest command (`--maxWorkers=50%`), which
+      runs the same 35 suites and 331 tests
 
 ### E. Accessibility
 
@@ -610,7 +639,8 @@ Fix: `12284b8` (`apps/mobile/package.json` and `.githooks/pre-push`; `sh -n` pas
 - [ ] F1 `pnpm security:all`: not run in this lane
 - [ ] F2 Section 08 §23.1 checklist: below
 - [ ] F3 N/A: no row of 08 §23 for this hygiene work
-- [x] F4 Security-critical: yes; the second round and `/security-review` with the cross-check ran (round 2)
+- [x] F4 Security-critical: yes; the second round and `/security-review` with the cross-check ran (round 2); the
+      addendum touches `.githooks/**` too, and had its own independent review and `/security-review`
 
 - [x] Tests written first; the failing run and the passing run are pasted
 - [ ] N/A New table or column
@@ -634,7 +664,7 @@ Fix: `12284b8` (`apps/mobile/package.json` and `.githooks/pre-push`; `sh -n` pas
 
 ## Phone check (over USB)
 
-N/A: no app change.
+N/A: no app code changes (only the Jest command of its tests).
 
 ## Notes for the reviewer
 
