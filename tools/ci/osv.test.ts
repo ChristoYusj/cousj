@@ -25,9 +25,9 @@ describe('osvVerdict (design 08 §18.1: known-vulnerable dependencies)', () => {
 describe('the local osv-scanner run (B02a local-ci)', () => {
   it('uses fetch-tool’s local binary when it exists, else the one on the PATH', () => {
     expect(osvBinary('win32', () => true)).toMatch(
-      /node_modules[\/]\.cache[\/]tools[\/]bin[\/]osv-scanner\.exe$/,
+      /node_modules[\\/]\.cache[\\/]tools[\\/]bin[\\/]osv-scanner\.exe$/,
     );
-    expect(osvBinary('linux', () => true)).toMatch(/bin[\/]osv-scanner$/);
+    expect(osvBinary('linux', () => true)).toMatch(/bin[\\/]osv-scanner$/);
     expect(osvBinary('linux', () => false)).toBe('osv-scanner');
   });
 
