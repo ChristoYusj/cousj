@@ -7,7 +7,7 @@
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start --dev-client --localhost",
-    "test": "jest --ci --coverage"
+    "test": "jest --ci --coverage --maxWorkers=50%"
   },
   "dependencies": {
     "@cousj/api-client": "workspace:*",
