@@ -72,7 +72,8 @@ Verified commit: to be written when `pnpm verify` runs on this branch, after the
    - 09 §2.4: the naming sentence for the records of a step built in parts.
 2. `3b45a9a` docs(docs): set the six merged steps to done in the step list
    - `docs/steps-status.yaml`: B10, B11a, B11b, B11c, B12, B13a `done` (with B11 `done`); B13 and B13b stay
-     `in-progress` for B13c. `docs/steps.md` regenerated (`pnpm docs:gen`).
+     `in-progress` for B13c. `docs/steps.md` regenerated (`pnpm docs:gen`). (Round 1, finding 1: B13b is merged
+     too, so it is `done` in `9a22ebd`; only B13 waits for B13c, and seven merged steps were left `in-progress`.)
 3. `1221877` docs(docs): owners for the orphan follow-ups and the audit amendments
    - `BUILD-STEPS.md`: each of the 17 "to be confirmed by the student" lines gains a dated "Confirmed by the student,
      Mon 16 Nov 2026" note, its words kept. New carried lines: the shared ripple helper (B05b part 5), the shared
@@ -82,7 +83,8 @@ Verified commit: to be written when `pnpm verify` runs on this branch, after the
      pointers on B55 and B110, and the B06 line's source (#47 body l.194).
    - 08 §5.1 l.351: a dated amendment that adds `net.demo.usj.test`.
    - 07 §12.6 item 10: the canvas files sit in `design/canvas/project/`.
-   - TD 13: the measured CI times (runs 43127033734 and 43409152876; 5 of 45 runs over 600 s).
+   - TD 13: the measured CI times (runs 43127033734 and 43409152876; 5 of 45 runs over 600 s). (Round 1, finding 5:
+     8 of the 45 runs, 5 of the 42 first attempts; fixed in `d84695c`.)
    - `docs/handover/accounts-inventory.md`: rows for Firebase (`cousj-nonprod`, 01 §10.3) and the Azure Blob
      backups (01 AR-3, §13.1).
 4. `7f7b222` docs(docs): dated correction lines in nine step records
@@ -140,10 +142,133 @@ i18n: OK (46 keys, 60 source files)
 The stubs count is 400, two more than the audit's 398: the two `TODO(docs)` cells of the new Firebase and Azure
 Blob rows in the accounts inventory (which account, and the transfer path, are the student's to give).
 
+## Round 1, /code-review high
+
+Seven findings, each proven before the fix. The lane changes docs only, so the red and green proof is one
+read-only `node` check script (kept outside the repo, not committed; it reads the files named below and prints `OK`
+or `FAIL` per finding). Ten other claims of the review were refuted by its own checks (the SHA maps, the log
+clean-up, the "from Bnn" marks, TD 13's job times, the CLAUDE.md copy in 09 §8, the section citations, the `svc`
+line, the record corrections, `docs:check` and prettier, and the labeler paths); nothing changes for them.
+
+1. **`docs/steps-status.yaml` l.155 (medium): B13b is merged (#97) but left `in-progress`.** Proof:
+   `git log --oneline origin/main` shows `15523dd feat(push): B13b, the dispatch functions and the fake Expo server
+(#97)`; B13c is its own step id, so only B13 waits for it. The CHANGELOG, 09 §3.1 and the decisions log said "six
+   merged steps"; it is seven. Check: B13b's `status` is `done`, and no file says "six merged steps". Fix:
+   `9a22ebd` (B13b `done`, `docs/steps.md` regenerated with `pnpm docs:gen`, "seven" in the three files).
+2. **`CLAUDE.md` l.56 (low): the pass-4 status rule has no exception for a step built in parts.** Proof: B05b parts
+   1, 3 and 4 (#78, #81, #85) and B18 part 1 (#77) are merged, and both steps are rightly `in-progress`. Check: CLAUDE.md
+   step 8, its copy in 09 §8 and the 09 §3.1 row each name "built in parts" and "last part", and the 09 §8 copy of
+   step 8 stays identical to CLAUDE.md. Fix: `9a22ebd` ("a step built in parts under one step id stays
+   `in-progress` until its last part", in all three places).
+3. **`docs/decisions-log.md` l.218 (low): the "Yes, accept all" row confirms the text button, which the student
+   replaced.** Proof: the next B05b row of Thu 12 Nov 2026 records the student's "Soft pill", `AppButton`
+   `secondary`, "not the `text` variant"; `apps/mobile/src/ui/ActionBar.tsx:50` has `variant="secondary"`. Check: the
+   row does not list "(the text button" as confirmed, and says the student replaced it. Fix: `d84695c`.
+4. **`docs/design/BUILD-STEPS.md` l.279 (low): the confirmed B09 line still says the JWT helper comes with B10.**
+   Proof: 09 §4.4 (amended in this lane) says no JWT helper is written and `tests/integration/helpers/jwt.ts` is
+   withdrawn. Check: the B09 line on the helper says it is withdrawn. Fix: `d84695c` (a dated withdrawal note; the
+   decisions-log row on the helper now names the BUILD-STEPS B09 line too).
+5. **`docs/td/13-quality-and-testing.md` l.23 (low): "5 of the 45 runs" is out of 42 first attempts; 8 of the 45
+   took over 600 s.** Proof (`gh run list --workflow pr-checks.yml --limit 200 --json
+databaseId,createdAt,updatedAt,attempt`, runs created Tue 10 to Fri 13 Nov 2026, Beirut time):
+
+   ```text
+   runs Tue 10 to Fri 13 Nov (Beirut): 45 attempt 2: 3
+   over 600 s: 8 first attempts over 600 s: 5
+   42857296837 attempt 2 895 s
+   42902233495 attempt 1 613 s
+   43127033734 attempt 1 656 s
+   43263209345 attempt 1 604 s
+   43327621303 attempt 1 630 s
+   43348588879 attempt 1 623 s
+   43371358559 attempt 2 6426 s
+   43382455073 attempt 2 892 s
+   ```
+
+   Check: TD 13 says "8 of the 45", not "5 of the 45". Fix: `d84695c` (8 of the 45; the three re-runs with their
+   times; the five first attempts as 5 of the 42).
+
+6. **`docs/design/BUILD-STEPS.md` l.241 (low): the ripple and hidden-node helper line misses three copies.** Proof:
+   `grep -n "hiddenFromAccessibility\|no-hide-descendants\|rippleColor" apps/mobile/src/ui/*.tsx` shows
+   `Avatar.tsx:40-41` with the props spelled out and `AppIcon.tsx:50-51`, `CountBadge.tsx:66-67` with them behind a
+   flag; only `Card.tsx` and `ListRow.tsx` import `./state`. Check: every `src/ui` component that has `rippleColor`
+   or `no-hide-descendants` and does not import `./state` is named in the line. Fix: `d84695c`.
+7. **`docs/design/BUILD-STEPS.md` l.748 (low): the new delegated owners have no decisions-log row.** Proof:
+   `grep -n 'expo-animation\|C14\|trustPolicy\|psql launcher\|rls-gen --docs' docs/decisions-log.md` found none of
+   them; CLAUDE.md, Logging: decisions go in the log, never silently. Check: a Mon 16 Nov 2026 "Decided by Claude
+   (delegated)" row names C14, `expo-animation` and B27, trustPolicy, the psql launcher, `rls-gen --docs`, 08 §5.3,
+   `settings.*.help`, the ripple helper and UD-READY item 3. Fix: `d84695c` (one row, after the other Mon 16 Nov
+   2026 rows, "For the student to confirm").
+
+The same script also checks that the decisions log stays in date order with no duplicate row.
+
+Red, on `92e8152` (before the fixes):
+
+```text
+FAIL F1a: steps-status.yaml B13b status is in-progress
+FAIL F1b: files that still say "six merged steps": CHANGELOG.md, docs/design/09-engineering-workflow.md, docs/decisions-log.md
+FAIL F2: CLAUDE.md step 8 names the multi-part exception
+FAIL F2: 09 §8 copy names the multi-part exception
+FAIL F2: 09 §3.1 row names the multi-part exception
+OK   F2c: 09 §8 copy of step 8 is identical to CLAUDE.md
+FAIL F3: the "Yes, accept all" row does not list the text button as confirmed
+FAIL F4: the B09 line on the JWT helper says it is withdrawn
+FAIL F5: TD 13 says 8 of the 45 runs, not 5 of the 45
+FAIL F6: copies not named in the carried line: AppIcon.tsx, Avatar.tsx, CountBadge.tsx
+FAIL F7: delegated choices with no Mon 16 Nov 2026 row: C14, expo-animation, B27, trustPolicy, psql launcher, rls-gen --docs, 08 §5.3, settings.*.help, ripple, UD-READY item 3
+OK   log: decisions log order and duplicates: none
+```
+
+The F3 check changed after it was written. Its first form failed on any "the text button" in the row, so it also
+failed on the fix's own words ("the student replaced the text button"). It now checks the real claim: the text button
+is not in the confirmed list, and the row says the student replaced it. The new form, run on the tree before and
+after `d84695c` (`git stash`, then `git stash pop`):
+
+```text
+FAIL F3: the "Yes, accept all" row does not list the text button as confirmed, and says the student replaced it
+OK   F3: the "Yes, accept all" row does not list the text button as confirmed, and says the student replaced it
+```
+
+The decisions log's text column was kept under its widest row, so prettier did not pad the whole table again (a
+first wording of the F3 fix did, and was shortened before the commit).
+
+Green, on `d84695c`:
+
+```text
+OK   F1a: steps-status.yaml B13b status is done
+OK   F1b: files that still say "six merged steps": none
+OK   F2: CLAUDE.md step 8 names the multi-part exception
+OK   F2: 09 §8 copy names the multi-part exception
+OK   F2: 09 §3.1 row names the multi-part exception
+OK   F2c: 09 §8 copy of step 8 is identical to CLAUDE.md
+OK   F3: the "Yes, accept all" row does not list the text button as confirmed, and says the student replaced it
+OK   F4: the B09 line on the JWT helper says it is withdrawn
+OK   F5: TD 13 says 8 of the 45 runs, not 5 of the 45
+OK   F6: copies not named in the carried line: none
+OK   F7: delegated choices with no Mon 16 Nov 2026 row: none
+OK   log: decisions log order and duplicates: none
+```
+
+The other checks on `d84695c`:
+
+```text
+$ prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+$ node tools/docs/check.ts
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 400 TODO(docs) stubs)
+env:check: OK (5 example files, 128 names, no values)
+i18n: OK (46 keys, 60 source files)
+$ eslint . --max-warnings 0
+lint exit 0
+```
+
 ## Pass log
 
 - [x] Pass 1 build: N/A for tests (docs only); the changes above
-- [ ] Pass 2 review: not run in this lane (the task); to be run before the pull request is opened
+- [ ] Pass 2 review: round 1 of `/code-review high` is recorded above (seven findings, all fixed); the second
+      reviewer's round 1 is not recorded yet. No second round is required by the fixes: they change docs only, and
+      no changed file is a `security-critical` path
 - [ ] Pass 3 verify: `pnpm verify` not run in this lane (one shared local database); Claude runs it later
 - [x] Pass 4 document and evidence: CHANGELOG, AI-USAGE, this record
 
