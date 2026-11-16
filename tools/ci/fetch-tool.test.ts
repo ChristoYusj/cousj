@@ -13,6 +13,7 @@ import {
   install,
   selectAsset,
   sha256Hex,
+  toolsBinDir,
   toolVersion,
 } from './fetch-tool.ts';
 
@@ -518,5 +519,13 @@ describe('extractZip (B13b: Deno ships zips; Git for Windows has no unzip)', () 
       'd85abec3fc5533c20f1369b9c2fbb5f49348d1f69994779c09f56383bd46aa10',
     );
     expect(selectAsset(real, 'deno', 'win32-x64')?.bin).toBe('deno.exe');
+  });
+});
+
+// Round 2 review (B02a local-ci): one function names the tools folder, so osv.ts looks where fetch-tool wrote.
+describe('toolsBinDir (B02a local-ci, round 2)', () => {
+  it('is node_modules/.cache/tools/bin on the PC, and RUNNER_TEMP/cousj-tools in CI', () => {
+    expect(toolsBinDir(undefined)).toMatch(/node_modules[\\/]\.cache[\\/]tools[\\/]bin$/);
+    expect(toolsBinDir(join('runner', 'temp'))).toBe(join('runner', 'temp', 'cousj-tools'));
   });
 });
