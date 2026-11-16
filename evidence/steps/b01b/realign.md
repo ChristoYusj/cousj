@@ -80,7 +80,8 @@ Verified commit: to be written when `pnpm verify` runs on this branch, after the
      psql launcher, `rls-gen --docs`, the 08 §5.3 config-check rules, UD-READY item 3 (B05b part 2), the trustPolicy
      proof (`deps/g-f`), C14's artboard (B68, Claude's delegated choice: its Refs already name 06 C12–C14, and X3
      comes before X7), the 11 `settings.*.help` strings, and `expo-animation` re-pointed to B27. The stubs-rule
-     pointers on B55 and B110, and the B06 line's source (#47 body l.194).
+     pointers on B55 and B110, and the B06 line's source (#47 body l.194). (Round 2, finding 1: the migrations store
+     92 help keys, not 11, because B11b builds 81 of them; fixed in `bd87d28`.)
    - 08 §5.1 l.351: a dated amendment that adds `net.demo.usj.test`.
    - 07 §12.6 item 10: the canvas files sit in `design/canvas/project/`.
    - TD 13: the measured CI times (runs 43127033734 and 43409152876; 5 of 45 runs over 600 s). (Round 1, finding 5:
@@ -263,11 +264,105 @@ $ eslint . --max-warnings 0
 lint exit 0
 ```
 
+## Round 2, independent review
+
+The independent Claude reviewer ran on the diff after round 1's fixes (`a513db0`). Four findings, each proven
+before the fix. As in round 1, the red and green proof is one read-only `node` check script, kept outside the repo
+and not committed. Seven other claims were refuted by the reviewer's own checks (B13b `done` and the count of
+seven, the 09 §8 copy of step 8, the 17 BUILD-STEPS lines, the facts of the delegated-owner row, the TD 13
+re-count, the accounts-inventory sources, prettier); nothing changes for them.
+
+1. **`docs/design/BUILD-STEPS.md` l.612 (medium): the B45 line says 11 `settings.*.help` keys have no string; the
+   count is 92.** Proof: `grep -rhoE "settings\.[a-z_.]+\.help" supabase/migrations | sort -u | wc -l` gives 11 (the keys
+   written out in B03b and B13a). `supabase/migrations/20261113100000_b11b_private_helpers.sql` l.395-397 builds
+   `description_key` as `'settings.' || r.key || '.help'` for each row of its VALUES list (l.399-480), and that list
+   has 81 rows, from `features.vehicles` to `notify.max_attempts`. No key is in both sets, so 92 keys in all;
+   `grep -c help packages/i18n/en.json` gives 0, and no later migration sets `description_key`. A search for the key
+   text misses the 81, so B45 would get about an eighth of the work. Check: the script reads every migration, counts
+   the written-out keys and the keys built from a VALUES list (92), and checks that the B45 carried line and the
+   delegated-owner row in the decisions log name that number and not 11, and that this record's "What changed"
+   item 3 carries the correction. Fix: `bd87d28` (the B45 line names the 92 keys, where the 81 come from and why a
+   search misses them, with a dated correction; the log row says 92); item 3 above gains a Round 2 note in this
+   record's commit.
+2. **`docs/design/08-security-privacy.md` l.437 and l.439 (low): the two B09 amendments of §5.5 still say "to be
+   confirmed by the student".** Proof: `grep -rn "to be confirmed by the student" docs/design/0[1-9]*.md` finds 08
+   l.437 and l.439 with no confirmation. The decisions log records both as confirmed: l.147, "The creation-hook
+   exception, accepted by the student on Thu 12 Nov 2026" (l.437), and l.218, "Yes, accept all", which names "B6 and
+   B7 again in the token hook" (l.439). Design 08 ranks above the log, so it contradicted it. Check: no line of
+   `docs/design/0[1-9]*.md` that says "to be confirmed by the student" is left without a dated "confirmed by the
+   student" note or a later settlement on the same line. Fix: `bd87d28` (l.437 gains "confirmed by the student, Thu
+   12 Nov 2026, decisions log"; l.439 "confirmed by the student, Mon 16 Nov 2026, decisions log"; their words kept,
+   as on the BUILD-STEPS lines).
+3. **`docs/decisions-log.md` l.218 (low): round 1's F3 fix points to "next row" for the text button, the wrong
+   row.** Proof: `grep -n "next row" docs/decisions-log.md` matches only l.218; l.219 is "The same answer,
+   continued" (B13a, B13b, the 17 BUILD-STEPS lines) and says nothing of the text button. The student's
+   replacement is l.151, the B05b row of Thu 12 Nov 2026 with "Soft pill". Check: the "Yes, accept all" row does not
+   say "next row" and names the "Soft pill". Fix: `bd87d28` ("the "Soft pill" replaced the text button"). The text
+   column was kept under its widest row, so prettier re-padded only the two changed rows.
+4. **`CLAUDE.md` l.58 (nit): round 1's F2 fix left a line of 190 characters in step 8, and its 09 §8 copy at
+   l.1325.** Proof: `awk 'length>120{print FNR": "length}' CLAUDE.md` reports `58: 190`; no other line of steps 1 to
+   10 is over 120; in 09, `awk 'NR>=1271 && length>120 && /Finish the step record/'` reports `1325 190`. Prettier
+   does not re-wrap prose, so no check catches it. Check: no line of the step loop is over 120 characters in
+   CLAUDE.md or in the 09 §8 copy, and the copy of step 8 stays identical to CLAUDE.md. Fix: `bd87d28` (step 8
+   re-wrapped at 120, the same words, in both files).
+
+The F2 check changed after it was written. Its first form failed on every "to be confirmed by the student" line with
+no dated confirmation, so it also flagged two 07 lines that are settled later on the same line: 07 l.683 (the text
+button, replaced by `*Amended Thu 12 Nov 2026 (student):*`, the "Soft pill") and 07 l.1531 (OQ-UI-3, `*Settled
+Thu 8 Oct 2026 (S0-56, the student):*`). Those are not open, and the finding does not name them. The check now also
+accepts a `*Settled` or an `(student):*` amendment on the same line. First form, on `a513db0`:
+
+```text
+FAIL F2: design lines still "to be confirmed" with no confirmation note: 07-ui-design-system.md:683, 07-ui-design-system.md:1531, 08-security-privacy.md:437, 08-security-privacy.md:439
+```
+
+Red, on `a513db0` (before the fixes), with the narrowed F2 check:
+
+```text
+FAIL F1a: the B45 carried line names all 92 stored help keys
+FAIL F1b: the delegated-owner row names 92 help strings
+FAIL F1c: the record's "What changed" corrects the count of 11
+FAIL F2: design lines still "to be confirmed" with no confirmation note: 08-security-privacy.md:437, 08-security-privacy.md:439
+FAIL F3: the "Yes, accept all" row names the "Soft pill" row, not "next row"
+FAIL F4a: CLAUDE.md step loop lines over 120: 1
+FAIL F4b: 09 §8 copy step loop lines over 120: 1
+OK   F4c: 09 §8 copy of step 8 is identical to CLAUDE.md
+```
+
+Green, on `bd87d28` with this record's change in the working tree (F1c reads this record):
+
+```text
+OK   F1a: the B45 carried line names all 92 stored help keys
+OK   F1b: the delegated-owner row names 92 help strings
+OK   F1c: the record's "What changed" corrects the count of 11
+OK   F2: design lines still "to be confirmed" with no confirmation note: none
+OK   F3: the "Yes, accept all" row names the "Soft pill" row, not "next row"
+OK   F4a: CLAUDE.md step loop lines over 120: 0
+OK   F4b: 09 §8 copy step loop lines over 120: 0
+OK   F4c: 09 §8 copy of step 8 is identical to CLAUDE.md
+```
+
+The other checks, on the same tree:
+
+```text
+$ prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 400 TODO(docs) stubs)
+$ eslint . --max-warnings 0
+lint exit 0
+env:check: OK (5 example files, 128 names, no values)
+i18n: OK (46 keys, 60 source files)
+```
+
+No second round is required by these fixes: they change docs and this record only, and no changed file is a
+`security-critical` path of `.github/labeler.yml`.
+
 ## Pass log
 
 - [x] Pass 1 build: N/A for tests (docs only); the changes above
-- [ ] Pass 2 review: round 1 of `/code-review high` is recorded above (seven findings, all fixed); the second
-      reviewer's round 1 is not recorded yet. No second round is required by the fixes: they change docs only, and
+- [x] Pass 2 review: `/code-review high` (seven findings) and the independent reviewer (four findings, "Round 2,
+      independent review" above), all fixed. No second round is required by the fixes: they change docs only, and
       no changed file is a `security-critical` path
 - [ ] Pass 3 verify: `pnpm verify` not run in this lane (one shared local database); Claude runs it later
 - [x] Pass 4 document and evidence: CHANGELOG, AI-USAGE, this record
