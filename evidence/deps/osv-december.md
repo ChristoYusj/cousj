@@ -344,14 +344,16 @@ the native guard again.
 - [x] Pass 1 build: tests red → green (above)
 - [ ] Pass 2 review, round 1: `/code-review high` on the diff is done, its three findings fixed (see "Round
       1, /code-review high" below). The independent Claude reviewer's second review (S0-162) is not done yet
-- [ ] Pass 2 review, round 2 on the fixed diff: required, because the pass is security-critical
+- [x] Pass 2 review, round 2 on the fixed diff: required, because the pass is security-critical
       (`osv-scanner.toml` and `pnpm-workspace.yaml` are `security-critical` paths of `.github/labeler.yml`).
-      Not done yet
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical). Not done yet
+      Done with the independent review: one finding, fixed (see "Round 2, independent review and
+      /security-review" below)
+- [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical). Done in
+      round 2, with the same one finding
 - [ ] Pass 3 verify: the checks above ran; the rebase on main, `pnpm verify` and `pnpm security:all` are not
       done yet
 - [x] Pass 4 document and evidence: this record, the decisions log, the AI-usage log, the changelog
-- Review record: "Round 1, /code-review high" below
+- Review record: "Round 1, /code-review high" and "Round 2, independent review and /security-review" below
 
 ## Round 1, /code-review high
 
@@ -532,6 +534,123 @@ The whole suite (with coverage and the native guard) runs again in `pnpm verify`
 - The branch is not on `main`: its merge-base is `origin/main` 15523dd.
 - The fixed-advisories check is not wired in: it runs green with the exception check.
 
+## Round 2, independent review and /security-review
+
+One finding, low. It was proven by a command before any change, and the fix is test-first. The review also
+tried eleven other claims and refuted them, each with a run (below the finding).
+
+### Finding 1: ADR 0005 does not list the two new overrides
+
+ADR 0005, "Install rules, in `pnpm-workspace.yaml`", item 2, lists each advisory override with its reason.
+CONTRIBUTING.md sends readers there for overrides. This pass added `'@expo/fingerprint>glob': 14.0.4` and
+`'minimatch@10': 11.0.5` but did not touch the ADR. The decisions-log row exists, so the decision is not
+silent; the gap is that the list readers are sent to no longer names every override.
+
+Proof (the reviewer's runs, in this worktree):
+
+```text
+$ git -C C:/dev/cousj-wt-deps diff --stat origin/main...HEAD
+(12 files; docs/adr/0005-mobile-dependencies.md is not one of them)
+ADR 0005 lines 58-64, item 2: `xcode>uuid: 11.1.1` and `query-string>decode-uri-component: 0.5.1`,
+each with its reason; nothing about glob or minimatch
+CONTRIBUTING.md:92: force its fixed version with a pnpm override in `pnpm-workspace.yaml` (ADR 0005)
+```
+
+Precedent: #60 (`eddb531`) changed an override and updated item 2 in the same PR.
+
+The new test found one more gap of the same kind: the `node-forge: 1.4.3` override (#60 and #70) was not in
+item 2 either. Item 2 still said node-forge had no fixed version and was accepted until 2026-11-17, with
+braces and sprintf-js, which #60 had removed. It is fixed in the same change.
+
+Test (first, red): `tools/checks/advisory-exceptions.test.ts` gains "ADR 0005 names every override". It reads
+the overrides of `pnpm-workspace.yaml` and checks that ADR 0005 holds each one as `` `selector: version` ``.
+A new override, or one moved to another version, now needs its ADR line. Commit `4cf3077`.
+
+Red output of `4cf3077` (`pnpm --filter @cousj/tools exec vitest run checks/advisory-exceptions.test.ts`,
+trimmed to the failing assertion):
+
+```text
+   ❯ ADR 0005 names every override (1)
+     × names each one as `selector: version`, so a new or moved override needs its ADR line
+ FAIL  checks/advisory-exceptions.test.ts > ADR 0005 names every override > names each one as `selector: version`, so a new or moved override needs its ADR line
+AssertionError: expected [ '`node-forge: 1.4.3`', …(2) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "`node-forge: 1.4.3`",
++   "`@expo/fingerprint>glob: 14.0.4`",
++   "`minimatch@10: 11.0.5`",
++ ]
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+[ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL] Command failed with exit code 1: vitest run checks/advisory-exceptions.test.ts
+```
+
+Fix: commit `08ca84c`. Item 2 of ADR 0005 now names `node-forge: 1.4.3` (with #60 and #70),
+`@expo/fingerprint>glob: 14.0.4` and `minimatch@10: 11.0.5` (with their users, the calls they make and when
+each override can go), and says how accepted advisories are kept, which entries came first and how they went.
+The `xcode>uuid` line is left as it is (see the notes for the reviewer).
+
+Green output on `08ca84c`:
+
+```text
+$ pnpm --filter @cousj/tools exec vitest run checks/advisory-exceptions.test.ts
+ ✓ checks/advisory-exceptions.test.ts (4 tests)
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+```
+
+### Checks run after the fix (on `08ca84c`)
+
+```text
+lint exit=0                 $ eslint . --max-warnings 0
+typecheck exit=0            $ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit
+format exit=0               All matched files use Prettier code style!
+docs exit=0                 docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+```
+
+`pnpm --filter @cousj/tools test`, first run: one test failed, in a file this round does not touch.
+
+```text
+ FAIL  ci/fetch-tool.test.ts > checkVersions, values of the wrong type (B02c coverage) > installs the binary from a pinned .tar.gz
+ Test Files  1 failed | 52 passed (53)
+      Tests  1 failed | 986 passed (987)
+```
+
+Run alone, `ci/fetch-tool.test.ts` passed (`Tests  28 passed (28)`). The whole suite, run again:
+
+```text
+ Test Files  53 passed (53)
+      Tests  987 passed (987)
+tools=0
+```
+
+### Refuted in round 2 (each with the reviewer's run)
+
+- Round 1's fixes are wrong or incomplete: no. Only `jest-config` 29.7.0 (deepmerge 4.3.1) and
+  `@callstack/react-theme-provider` 3.0.9 (deepmerge 3.3.0) depend on deepmerge, and only those two import
+  it. ESLint 10.15.0 asks for `@eslint/config-array` ^0.23.6, which asks for minimatch ^11.0.5, so upgrading
+  ESLint also covers `@eslint/config-array` 0.23.5.
+- The shared reader weakens `advisory-exceptions.test.ts`: no. `auditIgnore()` returns `[]` when the list is
+  missing, as `pnpmIgnore ?? []` did, and no assertion changed.
+- An override pins an older or unvetted version: no. glob 14.0.4 and minimatch 11.0.5 are past the fixes
+  (14.0.2, 11.0.1) and the 7-day release age; `trustPolicyExclude` is unchanged; the lockfile adds no tarball
+  or git source.
+- A new package runs install scripts: no. None of the 80 new package versions has a preinstall, install or
+  postinstall script; `strictDepBuilds` with `allowBuilds {}` is unchanged.
+- xcode 4.0.0 is a hijacked or unknown major: no. The same Apache Cordova maintainer published it, from
+  apache/cordova-node-xcode; its only dependency is simple-plist.
+- More than one package name is added, or one is dropped: no, only `@isaacs/nonrecursive-glob-match` is added.
+- The lockfile is out of sync, or `pnpm audit` is not clean: no. The frozen offline dry run says it is up to
+  date, and `pnpm audit` reports only the ignored low, exit 0.
+- minimatch 10 or glob 13 is still resolved somewhere: no. Every snapshot resolves minimatch 11.0.5 or 3.1.5,
+  and glob 14.0.4 or 7.2.3.
+- glob 14 or minimatch 11 needs a Node version CI lacks: no. Their engines allow Node 24 (`.nvmrc`).
+- The other overrides broke: no. decode-uri-component 0.5.1 with its patch and node-forge 1.4.3 are still
+  applied.
+- Commits lack the Step footer: no. Every commit carries `Step: B02b`, and the first is `test(deps)`.
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
@@ -576,7 +695,8 @@ The whole suite (with coverage and the native guard) runs again in `pnpm verify`
 - [ ] F1 `pnpm security:all` green: not run yet
 - [ ] F2 Section 08 §23.1 checklist (below)
 - [ ] F3 N/A: no step row of 08 §23
-- [ ] F4 Security-critical: the second review round and `/security-review` with the cross-check, not done yet
+- [ ] F4 Security-critical: round 2 and `/security-review` are done, one finding fixed (see "Round 2"). Still
+      open: the round 1 independent review line in the pass log
 
 - [x] Tests written first; the failing run and the passing run are pasted
 - [ ] N/A: no new table or column
@@ -612,6 +732,10 @@ The whole suite (with coverage and the native guard) runs again in `pnpm verify`
   `fixed-advisories.test.ts` turns red. Both are for the next grouped pass.
 - The `xcode>uuid` override no longer matches anything (xcode 4.0.0 has no uuid dependency). Proposed for
   the next grouped pass: remove it, with a dated line in ADR 0005 and its comment in `pnpm-workspace.yaml`.
+  The ADR check added in round 2 needs only that each override is in the ADR, so removing the override
+  keeps it green; the ADR line is then deleted or dated in the same change.
+- ADR 0005's "Consequences" still says the SDK 58 upgrade "may let node-forge go when forge 1.4.1 ships".
+  node-forge is fixed by the 1.4.3 override now. This line is outside item 2 and is left for the next pass.
 - `@expo/cli` 57.0.33's own range is `glob ^14.0.3`, so it never asks for an affected glob.
 - The test change after `561e3ae` only moves the lockfile read out of the helper, so the file is read and
   parsed once. No assertion changed. The red run above is of `561e3ae` as written.
