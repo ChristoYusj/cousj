@@ -1062,3 +1062,42 @@ describe('the pre-push hook', () => {
     expect(lines.at(-1)).toBe('pnpm_config_workspace_concurrency=1 pnpm verify:fast');
   });
 });
+
+// B02a local-ci: Semgrep (#76, #80), osv-scanner (#69) and the PR title (#94) turned pull requests red after
+// they were opened, because only the static job ran them. pnpm verify now runs them in the static job's order.
+describe('pnpm verify runs the checks that were CI only (B02a local-ci)', () => {
+  const steps =
+    (
+      parse(repoFile('.github/workflows/pr-checks.yml')) as {
+        jobs: Record<string, { steps: { run?: string }[] }>;
+      }
+    ).jobs['static']?.steps.map((step) => step.run ?? '') ?? [];
+  const verify =
+    (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> }).scripts[
+      'verify'
+    ]?.split(' && ') ?? [];
+  const at = (command: string): number => verify.indexOf(command);
+
+  it('checks the would-be PR title and the branch commits after typecheck, before docs:check', () => {
+    expect(at('node tools/ci/pr-title.ts --local')).toBeGreaterThan(at('pnpm typecheck'));
+    expect(at('node tools/ci/pr-title.ts --local')).toBeLessThan(at('pnpm docs:check'));
+    expect(at('pnpm typecheck')).toBeGreaterThanOrEqual(0);
+  });
+
+  it('runs Semgrep, then osv-scanner, after gitleaks and before pnpm audit, as static does', () => {
+    expect(at('node tools/ci/semgrep.ts')).toBeGreaterThan(
+      at('node tools/checks/gitleaks-branch.ts'),
+    );
+    expect(at('node tools/ci/osv.ts')).toBeGreaterThan(at('node tools/ci/semgrep.ts'));
+    expect(at('pnpm audit --audit-level high')).toBeGreaterThan(at('node tools/ci/osv.ts'));
+    expect(at('node tools/checks/gitleaks-branch.ts')).toBeGreaterThanOrEqual(0);
+  });
+
+  it('leaves the static job as it was: the live title and number, the scanners by the same scripts', () => {
+    const title = steps.find((run) => run.includes('node tools/ci/pr-title.ts')) ?? '';
+    expect(title).toContain('PR_TITLE="$(gh pr view');
+    expect(title).not.toContain('--local');
+    expect(steps).toContain('node tools/ci/semgrep.ts');
+    expect(steps).toContain('node tools/ci/osv.ts');
+  });
+});

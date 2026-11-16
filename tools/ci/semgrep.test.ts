@@ -2,7 +2,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from '../checks/lib/repo.ts';
-import { blocking, semgrepArgs } from './semgrep.ts';
+import {
+  blocking,
+  dockerRunArgs,
+  semgrepArgs,
+  semgrepVersionArgs,
+  semgrepVersionMatches,
+} from './semgrep.ts';
 
 const result = (check_id: string, severity: string) => ({
   check_id,
@@ -79,5 +85,43 @@ describe('semgrepArgs', () => {
       .map((line) => line.trim());
     expect(lines).toContain(':include .gitignore');
     expect(lines.some((line) => /^\/?(\*\*\/)?node_modules\/?$/.test(line))).toBe(true);
+  });
+});
+
+// B02a local-ci: pnpm verify runs the same scan as the static job, on the same pinned image.
+describe('the local Semgrep run (B02a local-ci)', () => {
+  const image = `docker.io/semgrep/semgrep@sha256:${'a'.repeat(64)}`;
+
+  it('mounts the repository read-only and the report folder apart, then runs the pinned image', () => {
+    const args = dockerRunArgs('C:\\dev\\cousj\\', 'C:\\tmp\\semgrep-1', image);
+    expect(args.slice(0, 2)).toEqual(['run', '--rm']);
+    expect(args).toContain('--volume=C:\\dev\\cousj:/src:ro');
+    expect(args).toContain('--volume=C:\\tmp\\semgrep-1:/out');
+    expect(args).toContain('--env=SEMGREP_SEND_METRICS=off');
+    expect(args).toContain('--env=SEMGREP_ENABLE_VERSION_CHECK=0');
+    expect(args.slice(args.indexOf(image) + 1)).toEqual(semgrepArgs());
+    expect(dockerRunArgs('/home/runner/work/cousj/', '/tmp/x', image)).toContain(
+      '--volume=/home/runner/work/cousj:/src:ro',
+    );
+  });
+
+  it('asks the pinned image for its version with no network and no version check', () => {
+    expect(semgrepVersionArgs(image)).toEqual([
+      'run',
+      '--rm',
+      '--network=none',
+      '--env=SEMGREP_SEND_METRICS=off',
+      '--env=SEMGREP_ENABLE_VERSION_CHECK=0',
+      image,
+      'semgrep',
+      '--version',
+    ]);
+  });
+
+  it('accepts only the pinned version', () => {
+    expect(semgrepVersionMatches('1.179.0\n', '1.179.0')).toBe(true);
+    expect(semgrepVersionMatches('1.179.01\n', '1.179.0')).toBe(false);
+    expect(semgrepVersionMatches('1.178.0\n', '1.179.0')).toBe(false);
+    expect(semgrepVersionMatches('', '1.179.0')).toBe(false);
   });
 });

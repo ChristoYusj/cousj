@@ -9,6 +9,7 @@ import {
   extractTarGz,
   extractZip,
   imageRef,
+  imageVersion,
   install,
   selectAsset,
   sha256Hex,
@@ -171,6 +172,11 @@ describe('container images in versions.json (design 09 §5.11: images by digest)
     expect(selectAsset(real, 'osv-scanner', 'linux-x64')?.archive).toBe('none');
   });
 
+  // B02a local-ci: the local Semgrep run refuses an image that does not answer with the pinned version.
+  it("reads the Semgrep image's pinned version", () => {
+    expect(imageVersion(real, 'semgrep')).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
   it('refuses an image without a sha256 digest, a version or a licence', () => {
     const images = (entry: Record<string, unknown>): unknown => ({
       version: 1,
@@ -281,6 +287,7 @@ describe('checkVersions and the lookups, malformed input (B02c coverage)', () =>
 
   it('throws for an image or a tool that is not pinned', () => {
     expect(() => imageRef({}, 'semgrep')).toThrow('versions.json pins no image semgrep');
+    expect(() => imageVersion({}, 'semgrep')).toThrow('versions.json pins no image semgrep');
     expect(() => toolVersion('no-such-tool')).toThrow('versions.json has no tool no-such-tool');
   });
 });
