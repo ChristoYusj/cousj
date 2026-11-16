@@ -1,0 +1,408 @@
+# Dependency security pass: osv-december
+
+<!--
+Made from evidence/steps/TEMPLATE.md. Design 09 §2.4 names evidence/deps/<gate, lower case>.md for the
+grouped dependency pass taken before a gate. This pass is not that one: it is a security pass, taken at once
+in its own deps/… branch (CLAUDE.md, "Commits and pull requests"; ADR 0005's advisory review), because the
+four advisory exceptions in osv-scanner.toml expire on Thu 3 Dec 2026. After that date osv-scanner refuses
+every pull request and the nightly. So the record is named after that pass, osv-december, not after a gate.
+Every output here is pasted from a real run.
+-->
+
+## Step
+
+Step: B02b · Scanners (a dependency security pass; the footer of every commit is `Step: B02b`, as in #70)
+Issue: none yet (the student opens one, or the PR names this record)
+Design: 08 §18.1, §18.4; 09 §2.4, §4.14; ADR 0005
+Lanes on the pull request: none (no native code, no screen changes)
+
+## Goal and scope
+
+The four accepted exceptions in `osv-scanner.toml` (and pnpm's `audit.ignore`) expire on Thu 3 Dec 2026.
+Dependabot alerts 10, 11, 12 and 14 are the same four advisories. For each one: fix it now if a fixed version
+can be used without breaking Expo SDK 57's tools; if not, keep the entry and write a renewal for the student
+to approve.
+
+| Alert | Advisory            | Package and range                 | Outcome                                                                                       |
+| ----- | ------------------- | --------------------------------- | --------------------------------------------------------------------------------------------- |
+| 10    | GHSA-mrhx-c7xc-m3w5 | zod < 4.6.6 (high)                | Fixed: Expo 57.0.32's CLI (`@expo/cli` 57.0.33) no longer uses zod 3                          |
+| 12    | GHSA-3g3m-2fjr-6pw4 | glob >= 9.0.0, <= 14.0.1 (medium) | Fixed: Expo 57.0.32 uses glob 14.0.4; an override moves `@expo/fingerprint`'s glob 13 too     |
+| 14    | GHSA-g3hv-75wg-m249 | minimatch >= 7.0.0, < 11.0.1      | Fixed: an override moves every minimatch 10 to 11.0.5                                         |
+| 11    | GHSA-gcqx-w48m-w2h4 | deepmerge >= 4.2.0, <= 4.3.1      | Not fixable: no fixed version exists. Entry kept; a renewal is proposed below for the student |
+
+Left out on purpose:
+
+- Expo 57.0.33 (published Thu 12 Nov 2026) is newer, but the 7-day release age (`minimumReleaseAge`) refuses
+  it until Thu 19 Nov 2026. 57.0.32 (Thu 5 Nov 2026) is the newest one allowed, and it is enough.
+- `@expo/fingerprint` 0.20.16 (Thu 12 Nov 2026, drops glob) and `@eslint/config-array` 0.23.6 (Fri 13 Nov
+  2026, moves to minimatch 11) are too new for the release age too. The overrides do their job in the
+  meantime.
+- The `xcode>uuid` override (B04b) is now unused: Expo 57.0.32 moves to xcode 4.0.0, which has no uuid
+  dependency. pnpm accepts the unused override. It is left as it is, because removing it also means a dated
+  line in ADR 0005; see the notes for the reviewer.
+- No minimumReleaseAgeExclude entry was needed: every new version is older than the 7-day limit.
+
+## How each advisory was traced (pnpm why)
+
+On `main` (15523dd), the lockfile held zod 3.25.76, glob 13.0.6, minimatch 10.2.6 and deepmerge 4.3.1.
+On this branch, `pnpm why -r` gives:
+
+```text
+=== zod
+zod@4.6.7
+├── @cousj/console@1.0.0 (dependencies)
+├── @cousj/mobile@1.0.0 (dependencies)
+├─┬ eslint-plugin-react-hooks@7.1.1
+│ └── cousj@0.0.0 (devDependencies)
+└─┬ zod-validation-error@4.0.2
+  └── eslint-plugin-react-hooks@7.1.1 [deduped]
+Found 1 version of zod
+=== glob
+glob@7.2.3          (Jest 29: @jest/reporters, jest-config, jest-runtime, test-exclude)
+glob@14.0.4         (@expo/cli 57.0.33, @expo/config 57.0.11, @expo/fingerprint 0.20.15 through the override)
+=== minimatch
+minimatch@3.1.5     (glob 7.2.3 and test-exclude 6.0.0, Jest 29's coverage)
+minimatch@11.0.5    (@eslint/config-array 0.23.5, @typescript-eslint/typescript-estree, @expo/fingerprint 0.20.15)
+=== deepmerge
+deepmerge@3.3.0
+└─┬ @callstack/react-theme-provider@3.0.9
+  └─┬ react-native-paper@5.15.3
+    └── @cousj/mobile@1.0.0 (dependencies)
+deepmerge@4.3.1
+└─┬ jest-config@29.7.0
+  ├─┬ @jest/core@29.7.0
+  │ ├── jest@29.7.0
+  │ └── jest-cli@29.7.0
+  ├─┬ create-jest@29.7.0
+  │ └── jest-cli@29.7.0 [deduped]
+  └── jest-cli@29.7.0 [deduped]
+Found 2 versions of deepmerge
+```
+
+(The glob and minimatch trees are long; their direct users are written in brackets.) glob 7.2.3 is outside
+GHSA-3g3m-2fjr-6pw4's range (>= 9.0.0), minimatch 3.1.5 is outside GHSA-g3hv-75wg-m249's (>= 7.0.0), and
+deepmerge 3.3.0 is outside GHSA-gcqx-w48m-w2h4's (>= 4.2.0). The ranges are read from GitHub's advisory
+database through the Dependabot alerts (read only):
+
+```text
+{"ghsa":"GHSA-mrhx-c7xc-m3w5","n":10,"pkg":"zod","sev":"high","vulns":[{"f":"4.6.6","p":"zod","r":"< 4.6.6"}]}
+{"ghsa":"GHSA-gcqx-w48m-w2h4","n":11,"pkg":"deepmerge","sev":"low","vulns":[{"f":null,"p":"deepmerge","r":">= 4.2.0, <= 4.3.1"}]}
+{"ghsa":"GHSA-3g3m-2fjr-6pw4","n":12,"pkg":"glob","sev":"medium","vulns":[{"f":"14.0.2","p":"glob","r":">= 9.0.0, <= 14.0.1"}]}
+{"ghsa":"GHSA-g3hv-75wg-m249","n":14,"pkg":"minimatch","sev":"medium","vulns":[{"f":"11.0.1","p":"minimatch","r":">= 7.0.0, < 11.0.1"}]}
+```
+
+## What changed
+
+- `apps/mobile/package.json`: `expo` ~57.0.32 and the Expo packages it brings to their 57.0 patches
+  (`expo-build-properties`, `expo-constants`, `expo-dev-client`, `expo-linking`, `expo-router`,
+  `expo-splash-screen`, `jest-expo`). They all stay on SDK 57.
+- `pnpm-workspace.yaml`: two overrides, `'@expo/fingerprint>glob': 14.0.4` and `'minimatch@10': 11.0.5`,
+  with their reason. The three ids leave `audit.ignore`.
+- `osv-scanner.toml`: the zod, glob and minimatch entries are gone. The deepmerge entry is kept as it is.
+- `pnpm-lock.yaml`: the new resolution. Only one package name is new, `@isaacs/nonrecursive-glob-match`
+  1.1.0 (BlueOak-1.0.0, a dependency of minimatch 11.0.5, by minimatch's author); none is dropped.
+- `tools/checks/fixed-advisories.test.ts`: the new check (commit `561e3ae`), then one change that reads the
+  lockfile once instead of once per test (commit `b4aa4a7`). No assertion changed.
+
+Commits on `deps/osv-december` (before the rebase on main): `561e3ae` test(deps): the fixed zod, glob and
+minimatch advisories stay fixed; `b4aa4a7` test(deps): the fixed-advisories check reads the lockfile once;
+`6b23021` fix(deps): Expo 57.0.32 fixes the zod, glob and minimatch advisories; then this record and the logs.
+
+Why the overrides are safe: the left-behind users call only `glob()` (`@expo/fingerprint`'s
+`ProjectWorkflow.js`), `new Minimatch(...)` and `minimatch()` (`@eslint/config-array`, typescript-eslint's
+`useProgramFromProjectService.js`, `@expo/fingerprint`'s `utils/Path.js`). glob 14.0.4 and minimatch 11.0.5
+still export all three:
+
+```text
+11.0.5 function function     (minimatch: typeof minimatch, typeof Minimatch)
+14.0.4 function function     (glob: typeof glob, typeof globSync)
+```
+
+Every new version was published before the 7-day limit (npm's `time` field):
+
+```text
+expo@57.0.32 2026-11-05T09:33:34.724Z
+@expo/cli@57.0.33 2026-11-05T09:34:03.899Z
+glob@14.0.4 2026-11-06T03:47:55.681Z
+minimatch@11.0.5 2026-11-05T23:30:59.365Z
+@expo/fingerprint@0.20.15 2026-11-05T09:34:18.108Z
+expo-router@57.0.30 2026-11-05T09:32:42.882Z
+jest-expo@57.0.6 2026-10-12T14:25:09.011Z
+expo-dev-client@57.0.21 2026-11-05T09:35:05.002Z
+expo-constants@57.0.23 2026-11-05T09:37:13.929Z
+expo-build-properties@57.0.23 2026-11-05T09:34:50.455Z
+expo-linking@57.0.13 2026-10-14T16:32:00.305Z
+expo-splash-screen@57.0.11 2026-11-05T09:31:41.138Z
+@isaacs/nonrecursive-glob-match 1.1.0 2026-11-05T21:38:25.286Z
+xcode 4.0.0 2026-10-20T09:34:44.560Z
+```
+
+The app's other Expo packages match Expo 57.0.32's own list (`expo/bundledNativeModules.json`): the only
+differences are ranges that already hold the locked version (`expo-application` ~57.0.0 locks 57.0.3,
+`expo-status-bar` ~57.0.0 locks 57.0.1, `@expo/vector-icons` ^15.1.1).
+
+## Proposed renewal for the student (GHSA-gcqx-w48m-w2h4, deepmerge)
+
+Not applied. The current entry stays until Thu 3 Dec 2026. deepmerge 4.3.1 is the newest release (no fixed
+version exists), and Jest 30's `jest-config` still asks for `deepmerge ^4.3.1`, so a newer Jest does not help
+either. Replacing deepmerge with another package by an override would change how Jest merges its config, which
+is not a safe swap.
+
+What changed since the last reason: Expo's config tooling no longer uses deepmerge (`@expo/config` 57.0.10
+asked for `^4.3.1`; 57.0.11 has no deepmerge). Only Jest's config loader is left.
+
+Proposed entry, if the student approves:
+
+```toml
+[[IgnoredVulns]]
+id = "GHSA-gcqx-w48m-w2h4"
+ignoreUntil = 2026-12-16
+reason = "deepmerge 4.3.1, low (prototype poisoning from a malicious source object), no fixed version: 4.3.1 is the newest release, and Jest 30 asks for it too. Only Jest's config loader (jest-config 29.7.0) uses it, to merge our own configuration objects on the development machine and in CI; never in the app's bundle, never untrusted input. The app's own deepmerge 3.3.0 (react-native-paper's theme) is outside the advisory's range."
+```
+
+The date: the task asked for a date at most 60 days away, but design 08 §18.4 (as amended by S0-157) says
+every entry expires within 30 days, and `tools/checks/advisory-exceptions.test.ts` refuses a date more than
+31 days away. The design wins, so the proposal is 30 days from today (Mon 16 Nov 2026). If the student approves
+on a later day, the date moves to 30 days after that day. `audit.ignore` keeps its line unchanged.
+
+## Tests first (pass 1)
+
+Red test commit (the first commit of the pass, `test(deps)`), full SHA:
+561e3ae5d6ebff89b77ad3082c1ce186ba28ea5d (before the rebase on main; to update after pass 3's rebase)
+
+Red output of that commit (the fix stashed, so the tree was exactly 561e3ae; trimmed to the failing
+assertions):
+
+```text
+ ❯ checks/fixed-advisories.test.ts (6 tests | 6 failed)
+   ❯ the fixed advisories stay fixed (08 §18.4) (6)
+     × GHSA-mrhx-c7xc-m3w5: no zod version in its range is locked
+     × GHSA-mrhx-c7xc-m3w5: no exception is kept for it
+     × GHSA-3g3m-2fjr-6pw4: no glob version in its range is locked
+     × GHSA-3g3m-2fjr-6pw4: no exception is kept for it
+     × GHSA-g3hv-75wg-m249: no minimatch version in its range is locked
+     × GHSA-g3hv-75wg-m249: no exception is kept for it
+
+ FAIL  ... > GHSA-mrhx-c7xc-m3w5: no zod version in its range is locked
+AssertionError: expected [ '3.25.76' ] to deeply equal []
+ FAIL  ... > GHSA-mrhx-c7xc-m3w5: no exception is kept for it
+AssertionError: expected [ 'GHSA-mrhx-c7xc-m3w5', …(3) ] to not include 'GHSA-mrhx-c7xc-m3w5'
+ FAIL  ... > GHSA-3g3m-2fjr-6pw4: no glob version in its range is locked
+AssertionError: expected [ '13.0.6' ] to deeply equal []
+ FAIL  ... > GHSA-3g3m-2fjr-6pw4: no exception is kept for it
+AssertionError: expected [ 'GHSA-mrhx-c7xc-m3w5', …(3) ] to not include 'GHSA-3g3m-2fjr-6pw4'
+ FAIL  ... > GHSA-g3hv-75wg-m249: no minimatch version in its range is locked
+AssertionError: expected [ '10.2.6' ] to deeply equal []
+ FAIL  ... > GHSA-g3hv-75wg-m249: no exception is kept for it
+AssertionError: expected [ 'GHSA-mrhx-c7xc-m3w5', …(3) ] to not include 'GHSA-g3hv-75wg-m249'
+
+ Test Files  1 failed (1)
+      Tests  6 failed (6)
+exit=1
+```
+
+Green output of the same check on the fix, with the exception check beside it:
+
+```text
+ ✓ checks/advisory-exceptions.test.ts (3 tests)
+ ✓ checks/fixed-advisories.test.ts (6 tests)
+
+ Test Files  2 passed (2)
+      Tests  9 passed (9)
+exit=0
+```
+
+Verified commit: to be written after pass 3's rebase and `pnpm verify` (Claude runs it later, one lane at a
+time, because the machine has one database).
+
+Green output of `pnpm verify` on the verified commit:
+
+```text
+not run yet (see above)
+```
+
+## Checks run on the fix (before pass 3)
+
+`pnpm install --frozen-lockfile`:
+
+```text
+Scope: all 10 workspace projects
+Already up to date
+install exit=0
+```
+
+The OSV list (the data osv-scanner reads), asked through its public API about every package version in the
+lockfile, on `main` and on this branch. osv-scanner itself is not installed on this Windows PC:
+`tools/ci/versions.json` pins only its linux-x64 binary, and CI runs it in the `static` job and the nightly.
+The script sends only public package names and versions to `api.osv.dev/v1/querybatch`.
+
+```text
+== main 15523dd
+1036 package versions checked
+GHSA-3g3m-2fjr-6pw4 glob@13.0.6
+GHSA-g3hv-75wg-m249 minimatch@10.2.6
+GHSA-gcqx-w48m-w2h4 deepmerge@4.3.1
+GHSA-mrhx-c7xc-m3w5 zod@3.25.76
+== worktree
+1035 package versions checked
+GHSA-gcqx-w48m-w2h4 deepmerge@4.3.1
+```
+
+`pnpm audit` (all levels), then `pnpm audit --audit-level high` as `pnpm verify` runs it:
+
+```text
+All found vulnerabilities were already reviewed and decided to be ignored
+1 ignored: 1 low
+exit=0
+audit-level-high exit=0
+```
+
+The tools that use the changed packages:
+
+```text
+lint exit=0                 $ eslint . --max-warnings 0          (ESLint on minimatch 11.0.5)
+format:check exit=0         All matched files use Prettier code style!
+typecheck exit=0            $ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit
+docs:check exit=0           docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+env:check exit=0            env:check: OK (5 example files, 128 names, no values)
+i18n:check exit=0           i18n: OK (46 keys, 60 source files)
+licences exit=0             licences: OK (868 packages, 574 shipped in the app or the console)
+cleartext-guard: OK (staging and production: no cleartext HTTP, 08 §16.2 permissions only)
+```
+
+`pnpm test` (every workspace unit suite; the mobile one is Jest with coverage, on glob 7 and minimatch 3):
+
+```text
+packages/i18n test:       Tests  5 passed (5)
+packages/push test:       Tests  11 passed (11)
+packages/api-client test:       Tests  7 passed (7)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  71 passed (71)
+apps/mobile test: Statements   : 99.67% ( 303/304 )
+apps/mobile test: Branches     : 95.62% ( 306/320 )
+apps/mobile test: Functions    : 100% ( 80/80 )
+apps/mobile test: Lines        : 100% ( 280/280 )
+apps/mobile test: Test Suites: 35 passed, 35 total
+apps/mobile test: Tests:       331 passed, 331 total
+tools test:  Test Files  52 passed (52)
+tools test:       Tests  981 passed (981)
+test exit=0
+```
+
+Expo's config, its bundle and its fingerprint tool (the user of both overrides):
+
+```text
+$ node tools/expo.ts staging config --type public
+config exit=0
+  name: 'CoUSJ Staging',
+  slug: 'cousj',
+  sdkVersion: '57.0.0',
+    bundleIdentifier: 'app.cousj.staging',
+    package: 'app.cousj.staging',
+installed: expo 57.0.32, @expo/cli 57.0.33
+
+$ pnpm mobile:bundle
+bundle exit=0
+› android bundles (1):
+_expo/static/js/android/entry-07aff0306a7f316d38606c3505d9dcbb.hbc (3.4MB)
+Exported: ../../node_modules/.cache/mobile-export
+
+$ node node_modules/@expo/fingerprint/bin/cli.js fingerprint:generate .   (in apps/mobile)
+hash 2ca348cdeff2f8fafb463ebabc9782454237e85d sources 63 dirs 56
+exit=0
+```
+
+## Pass log
+
+- [x] Pass 1 build: tests red → green (above)
+- [ ] Pass 2 review, round 1: `/code-review high` on the diff and an independent Claude reviewer's second
+      review (S0-162). Not done yet
+- [ ] Pass 2 review, round 2 on the fixed diff: required, because the pass is security-critical
+      (`osv-scanner.toml` and `pnpm-workspace.yaml` are `security-critical` paths of `.github/labeler.yml`).
+      Not done yet
+- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical). Not done yet
+- [ ] Pass 3 verify: the checks above ran; the rebase on main, `pnpm verify` and `pnpm security:all` are not
+      done yet
+- [x] Pass 4 document and evidence: this record, the decisions log, the AI-usage log, the changelog
+- Review record: none yet
+
+## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
+
+### A. Scope
+
+- [ ] A1 Step issue carries the step card: no issue yet; the student decides whether this pass gets one
+- [x] A2 Only files this pass needs; no drive-by refactor (the unused `xcode>uuid` override is left as it is)
+- [x] A3 No new direct dependency. One new indirect package, `@isaacs/nonrecursive-glob-match` (BlueOak-1.0.0,
+      minimatch 11's), passes the licence check; no cost
+- [x] A4 Design followed (08 §18.4: fix what can be fixed now, keep the rest within 30 days). The task's
+      60-day limit disagrees with 08 §18.4; the design wins (see the proposed renewal)
+
+### B. Tests
+
+- [x] B1 Unit test: `tools/checks/fixed-advisories.test.ts`
+- [ ] B2 N/A: no table, policy, grant, RPC, trigger or job
+- [ ] B3 N/A: no RPC path
+- [ ] B4 N/A: no user-visible flow changes
+- [x] B5 Negative tests: the check fails on an affected version in the lockfile and on a kept exception (red
+      output above)
+- [ ] B6 N/A: no golden data
+
+### C. Regression
+
+- [ ] C1 `pnpm verify` green on the verified commit: not run yet
+- [ ] C2 Latest nightly on main green: to check before the merge
+- [x] C3 No test deleted, skipped or weakened
+
+### D. Compatibility (tier: T-min)
+
+- [ ] D1 N/A: no screen changes; the Android bundle builds (above)
+- [ ] D2 N/A: no Maestro flow changes
+- [ ] D3 N/A: T-min
+- [ ] D4 N/A: no flow changes
+- [ ] D5 N/A: no backend change
+
+### E. Accessibility
+
+- [ ] X1 to X4 N/A: no UI change
+
+### F. Security and privacy
+
+- [ ] F1 `pnpm security:all` green: not run yet
+- [ ] F2 Section 08 §23.1 checklist (below)
+- [ ] F3 N/A: no step row of 08 §23
+- [ ] F4 Security-critical: the second review round and `/security-review` with the cross-check, not done yet
+
+- [x] Tests written first; the failing run and the passing run are pasted
+- [ ] N/A: no new table or column
+- [ ] N/A: no new function
+- [x] No direct client write added; no `user_metadata`, e-mail or domain in any authorization decision
+- [x] No new permission, SDK or dependency that needs an ADR (Expo stays on SDK 57)
+- [x] No secret, real person, phone number, plate or coordinate in code, fixtures, screenshots or logs
+- [x] Logs and notifications checked for personal data: none touched
+- [ ] N/A: no dossier section changes
+
+### G. Docs
+
+- [x] G1 Docs: the reasons in `pnpm-workspace.yaml` and `osv-scanner.toml`; `pnpm docs:check` green
+- [x] G2 CHANGELOG "Unreleased"; no rcm row or step status changes (not a step of `docs/steps.md`)
+- [x] G3 N/A for strings (none added); `pnpm i18n:check` green
+
+### H. Evidence
+
+- [ ] H1 N/A: no UI change, so no demo clip
+- [x] H2 Every output above is pasted from a real run
+
+## Notes for the reviewer
+
+- After the merge, Dependabot alerts 10, 12 and 14 should close by themselves, because the lockfile on
+  `main` no longer has an affected version. This is not checked yet (it can only be seen after the merge).
+  Alert 11 (deepmerge) stays open as a reminder.
+- When the release age allows them (Expo 57.0.33 and `@expo/fingerprint` 0.20.16 from Thu 19 Nov 2026,
+  `@eslint/config-array` 0.23.6 from Fri 20 Nov 2026), the `'@expo/fingerprint>glob'` override can go. The
+  `'minimatch@10'` override stays until `@expo/fingerprint` and typescript-eslint ask for minimatch 11
+  (0.20.16 still asks for ^10.2.6). Both are for the next grouped pass.
+- The `xcode>uuid` override no longer matches anything (xcode 4.0.0 has no uuid dependency). Proposed for
+  the next grouped pass: remove it, with a dated line in ADR 0005 and its comment in `pnpm-workspace.yaml`.
+- `@expo/cli` 57.0.33's own range is `glob ^14.0.3`, so it never asks for an affected glob.
+- The test change after `561e3ae` only moves the lockfile read out of the helper, so the file is read and
+  parsed once. No assertion changed. The red run above is of `561e3ae` as written.

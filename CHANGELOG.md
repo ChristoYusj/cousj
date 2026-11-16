@@ -196,3 +196,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   and the dist scan refuses any JWT-shaped string in linear time, not only one whose header starts
   with `"alg"`: after other base64url text too, and with whitespace around the header (06 §13.4
   amended; review round 1).
+- Security pass osv-december: Expo 57.0.32 and two overrides (glob 14.0.4 for `@expo/fingerprint`,
+  minimatch 11.0.5 for every minimatch 10) fix GHSA-mrhx-c7xc-m3w5 (zod 3), GHSA-3g3m-2fjr-6pw4 (glob 13)
+  and GHSA-g3hv-75wg-m249 (minimatch 10), so their exceptions are gone; a check keeps them fixed. The
+  deepmerge exception (no fixed version) stays until the student renews it.
