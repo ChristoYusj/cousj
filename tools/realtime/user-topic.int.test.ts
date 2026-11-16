@@ -395,6 +395,9 @@ beforeAll(async () => {
   await realtimeReady();
 });
 
+/** Removes every channel of every client: the tidy-up after each test. (Red stub: removes nothing yet.) */
+async function removeEveryChannel(): Promise<void> {}
+
 // Issue #100: a test that throws never reaches its own removeChannel. Removing every client's channels after
 // each test keeps one failure to one test.
 afterEach(async () => {
@@ -612,8 +615,15 @@ describe('the harness itself', () => {
     expect(performance.now() - started).toBeLessThan(1000);
   }, 20_000);
 
-  // Runs after the test above, which leaves its channel open: the tidy-up after each test removed it.
-  it('no client holds a channel when a test starts: the tidy-up after each test removed them', () => {
-    expect(clients.map((supabase) => supabase.getChannels().length)).toEqual(clients.map(() => 0));
-  });
+  // In the file's order this runs after the test above, which leaves its channel open: the tidy-up after each
+  // test removed it. Round 1 of the review: alone (`-t`), or after the test above failed before its join, that
+  // first check proves nothing, so the test also leaves a channel of its own and runs the tidy-up's body itself.
+  it('no client holds a channel when a test starts: the tidy-up after each test removed them', async () => {
+    const held = (): number[] => clients.map((supabase) => supabase.getChannels().length);
+    expect(held()).toEqual(clients.map(() => 0));
+    await join(karim, `user:${karimId}`); // left open on purpose
+    expect(karim.getChannels()).toHaveLength(1);
+    await removeEveryChannel();
+    expect(held()).toEqual(clients.map(() => 0));
+  }, 20_000);
 });

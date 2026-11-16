@@ -5,6 +5,7 @@
 // for good. The integration suite therefore waits, with a bound, until the slot is active, and fails loudly
 // when it is not. Realtime's own comment allows up to about 30 s for the replication connection to start.
 // tools/realtime/user-topic.int.test.ts runs the query in the database container; this module holds the logic.
+import { execFileSync } from 'node:child_process';
 
 /** The name Realtime gives its broadcast replication slot, before the per-node suffix. */
 export const SLOT_PREFIX = 'supabase_realtime_messages_replication_slot_';
@@ -53,4 +54,36 @@ export async function waitForReplication(
     }
     await sleep(intervalMs);
   }
+}
+
+/** The bound of one probe command (round 1 of the review): a docker exec or psql that hangs fails, never blocks. */
+export const PROBE_TIMEOUT_MS = 5000;
+
+/** Runs one probe command and returns its output. (Red stub: no bound yet.) */
+export function probe(file: string, args: readonly string[], timeoutMs = PROBE_TIMEOUT_MS): string {
+  if (!(timeoutMs > 0)) throw new Error('probe: the bound must be a positive number of ms');
+  return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+/** psql's counts of Realtime's tenant backends (its pool, then its replication connection), `|`-separated. */
+export const BACKENDS_QUERY =
+  "select count(*) filter (where application_name = 'realtime_connect'), count(*) filter (where application_name = 'realtime_replication_connection') from pg_stat_activity;";
+
+/** How the tenant stood before the readiness join. */
+export type Start = 'cold' | 'replication down' | 'warm';
+
+/** The start, from psql's counts for BACKENDS_QUERY. (Red stub.) */
+export function startOf(text: string): Start {
+  if (text === '') throw new Error('ready: psql printed nothing, not two counts');
+  return 'warm';
+}
+
+/** The harness's readiness line. (Red stub: the line of fd4f904, without the start.) */
+export function readyReport(report: {
+  start: Start;
+  waitedMs: number;
+  polls: number;
+  totalMs: number;
+}): string {
+  return `realtime ready: a slot active after ${report.waitedMs.toFixed(0)} ms (${String(report.polls)} polls), the round trip done after ${report.totalMs.toFixed(0)} ms`;
 }

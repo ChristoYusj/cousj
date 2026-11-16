@@ -129,15 +129,16 @@ describe('tenantStatement', () => {
 });
 
 // Issue #100: whether the first public probe was accepted told the CI runs apart. An accepted probe starts
-// Realtime's database connection for the tenant (a warm start); a refused one starts nothing, so the first
-// private join of the suite meets a cold tenant. The line says how many probes it took and how the first ended.
+// Realtime's database connection for the tenant; a refused one starts nothing (round 1 of the review: that alone
+// does not make the tenant cold, since the connection can be up from an earlier run, so the line says only what
+// the probe did). The line says how many probes it took and how the first ended.
 describe('tenantReport', () => {
   it('names the probe that was refused and how the first probe ended', () => {
     expect(tenantReport(true, ['refused'])).toBe(
-      'realtime-tenant: set private channels only and the limits of infra/realtime/tenant.json; a public join refused at probe 1 of 1, the first probe refused (no warm start)',
+      'realtime-tenant: set private channels only and the limits of infra/realtime/tenant.json; a public join refused at probe 1 of 1, the first probe refused (it started nothing)',
     );
     expect(tenantReport(false, ['accepted', 'accepted', 'refused'])).toBe(
-      'realtime-tenant: the local tenant is set; a public join refused at probe 3 of 3, the first probe accepted (a warm start)',
+      "realtime-tenant: the local tenant is set; a public join refused at probe 3 of 3, the first probe accepted (it started the tenant's database connection)",
     );
     expect(tenantReport(false, ['failed', 'refused'])).toBe(
       'realtime-tenant: the local tenant is set; a public join refused at probe 2 of 2, the first probe failed with another error',
@@ -146,7 +147,7 @@ describe('tenantReport', () => {
 
   it('says so when no probe was refused', () => {
     expect(tenantReport(false, ['accepted', 'failed'])).toBe(
-      'realtime-tenant: the local tenant is set; no public join refused in 2 probes, the first probe accepted (a warm start)',
+      "realtime-tenant: the local tenant is set; no public join refused in 2 probes, the first probe accepted (it started the tenant's database connection)",
     );
   });
 });
