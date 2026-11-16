@@ -3,6 +3,7 @@
 // pnpm-lock.yaml, and its exception does not come back into osv-scanner.toml or pnpm's audit.ignore.
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { auditIgnore, osvExceptions } from './lib/advisories.ts';
 import { read } from './lib/repo.ts';
 
 type Version = [number, number, number];
@@ -52,9 +53,8 @@ function lockedVersions(name: string): string[] {
     .map((key) => key.slice(name.length + 1));
 }
 
-const osvIds = [...read('osv-scanner.toml').matchAll(/^id = "([^"]+)"$/gm)].map((m) => m[1]);
-const auditIgnore =
-  (parse(read('pnpm-workspace.yaml')) as { audit?: { ignore?: string[] } }).audit?.ignore ?? [];
+const osvIds = osvExceptions().map((entry) => entry.id);
+const auditIds = auditIgnore();
 
 describe('the fixed advisories stay fixed (08 §18.4)', () => {
   for (const advisory of FIXED) {
@@ -70,7 +70,7 @@ describe('the fixed advisories stay fixed (08 §18.4)', () => {
 
     it(`${advisory.id}: no exception is kept for it`, () => {
       expect(osvIds).not.toContain(advisory.id);
-      expect(auditIgnore).not.toContain(advisory.id);
+      expect(auditIds).not.toContain(advisory.id);
     });
   }
 });
