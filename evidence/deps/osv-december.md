@@ -14,7 +14,10 @@ Every output here is pasted from a real run.
 Step: B02b · Scanners (a dependency security pass; the footer of every commit is `Step: B02b`, as in #70)
 Issue: none yet (the student opens one, or the PR names this record)
 Design: 08 §18.1, §18.4; 09 §2.4, §4.14; ADR 0005
-Lanes on the pull request: none (no native code, no screen changes)
+Lanes on the pull request: none can run yet. The pass is native-affecting (Expo 57.0.27 to 57.0.32 moves
+native modules and the prebuild tools; see D3), so D3 asks for `ios-lane`, but the iOS simulator lane does
+not exist yet (B06 planned), as in B08a. No `e2e`: C2 relies on the nightly, and no E2E smoke exists yet
+(no `e2e-smoke` job in `.github/workflows`)
 
 ## Goal and scope
 
@@ -38,8 +41,9 @@ Left out on purpose:
   2026, moves to minimatch 11) are too new for the release age too. The overrides do their job in the
   meantime.
 - The `xcode>uuid` override (B04b) is now unused: Expo 57.0.32 moves to xcode 4.0.0, which has no uuid
-  dependency. pnpm accepts the unused override. It is left as it is, because removing it also means a dated
-  line in ADR 0005; see the notes for the reviewer.
+  dependency. pnpm accepts the unused override. It stays (removing it changes the lockfile); since the
+  independent review of round 1, its comment and ADR 0005 say it is unused. It goes in the next grouped
+  pass, with a dated line in ADR 0005; see the notes for the reviewer.
 - No minimumReleaseAgeExclude entry was needed: every new version is older than the 7-day limit.
 
 ## How each advisory was traced (pnpm why)
@@ -342,8 +346,9 @@ the native guard again.
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: `/code-review high` on the diff is done, its three findings fixed (see "Round
-      1, /code-review high" below). The independent Claude reviewer's second review (S0-162) is not done yet
+- [x] Pass 2 review, round 1: `/code-review high` on the diff, three findings fixed (see "Round 1,
+      /code-review high" below), and the independent Claude reviewer's review (S0-162), two findings fixed
+      (see "Round 1, independent review (Mon 16 Nov 2026)" below; it ran after round 2)
 - [x] Pass 2 review, round 2 on the fixed diff: required, because the pass is security-critical
       (`osv-scanner.toml` and `pnpm-workspace.yaml` are `security-critical` paths of `.github/labeler.yml`).
       Done with the independent review: one finding, fixed (see "Round 2, independent review and
@@ -353,7 +358,8 @@ the native guard again.
 - [ ] Pass 3 verify: the checks above ran; the rebase on main, `pnpm verify` and `pnpm security:all` are not
       done yet
 - [x] Pass 4 document and evidence: this record, the decisions log, the AI-usage log, the changelog
-- Review record: "Round 1, /code-review high" and "Round 2, independent review and /security-review" below
+- Review record: "Round 1, /code-review high", "Round 1, independent review (Mon 16 Nov 2026)" and "Round 2,
+  independent review and /security-review" below
 
 ## Round 1, /code-review high
 
@@ -534,6 +540,119 @@ The whole suite (with coverage and the native guard) runs again in `pnpm verify`
 - The branch is not on `main`: its merge-base is `origin/main` 15523dd.
 - The fixed-advisories check is not wired in: it runs green with the exception check.
 
+## Round 1, independent review (Mon 16 Nov 2026)
+
+Round 1's second review by an independent Claude reviewer (09 §3.1, S0-146, S0-162). It ran after round 2,
+because the earlier workflow ran `/code-review high` alone in round 1. So the reviewer saw the diff as it
+stood after both rounds (on `8941343`). Two findings, both confirmed by a second, independent verifier that
+tried to refute each one with its own runs. Each was proven by a command before any change.
+
+### Finding 1 (medium): the record calls a native change "no native code" and puts it at T-min
+
+The record said "Lanes on the pull request: none (no native code, no screen changes)", put section D at
+tier T-min and marked D3 N/A. The Expo 57.0.27 to 57.0.32 set moves native modules that ship in the app and
+the prebuild tools. Design 09 §3.2 D3 lists "build config" and native modules as native-affecting, which
+means tier T-std with the iOS simulator lane on the pull request. And the standalone `pnpm native-guard`
+did not finish here (no Java 17), so no complete local Android native build ran.
+
+Proof (run in this worktree):
+
+```text
+$ git diff origin/main...HEAD -- pnpm-lock.yaml | grep -E "^-  '?(expo-modules-core|xcode|expo-dev-client|@expo/prebuild-config|expo-build-properties)@"
+-  '@expo/prebuild-config@57.0.17':
+-  expo-build-properties@57.0.22:
+-  expo-dev-client@57.0.19:
+-  expo-modules-core@57.0.21:
+-  xcode@3.0.1:
+(then the matching snapshot lines, trimmed here)
+$ ... | grep -E "^\+  '?(expo-modules-core|xcode|expo-dev-client|@expo/prebuild-config|expo-build-properties)@"
++  '@expo/prebuild-config@57.0.20':
++  expo-build-properties@57.0.23:
++  expo-dev-client@57.0.21:
++  expo-modules-core@57.0.25:
++  xcode@4.0.0:
+(then the matching snapshot lines, trimmed here)
+$ ls node_modules/expo-modules-core | grep -E "^(ios|android)$"
+android
+ios
+```
+
+The verifier also found expo-modules-jsi 57.1.1 to 57.1.3, expo-dev-launcher 57.0.20 to 57.0.22,
+expo-splash-screen 57.0.10 to 57.0.11, expo-constants 57.0.21 to 57.0.23, expo-glass-effect 57.0.4 to
+57.0.5, `@expo/ui` 57.0.22 to 57.0.26, expo-router 57.0.25 to 57.0.30 and `@expo/config-plugins` 57.0.10 to
+57.0.12, and native fixes in expo-modules-core's CHANGELOG for 57.0.22 to 57.0.25 (Android and iOS).
+docs/design/09 line 662 (D3) names "build config" and "a new native module"; line 904 defines T-std.
+
+One line of the verifier's cross-check does not hold here: it says an `ios-sim.yml` runs on a push to
+`main`. No such workflow exists; `weekly.yml` names `ios-sim` only as a job still to come, and `docs/steps.md`
+lists B06 (the iOS simulator build lane) as planned. It does not change the finding.
+
+Test: none. The fix is a change to this record only (the lanes line and section D), with no code.
+
+Fix: in this record's commit. The lanes line now says the pass is native-affecting and that `ios-lane`
+cannot run, since the lane does not exist yet (B06 planned), as B08a recorded. `e2e` is not named: C2
+relies on the nightly, and no E2E smoke job exists. Section D is at T-std; D3 lists the native modules and
+the build config that moved, what ran (the prebuild file check inside `pnpm test`) and what is still open:
+the standalone `pnpm native-guard` with its Gradle merge, which needs a JDK 17 this PC lacks
+(`C:/Program Files/Java` and `C:/Program Files/Eclipse Adoptium` do not exist). It runs in pass 3 on a
+machine with a JDK 17, and CI's `static` job runs it for `ci-ok`. D3 stays unticked until then.
+
+### Finding 2 (low): the unused `xcode>uuid` override is still described as a fix in force
+
+Expo 57.0.32 resolves xcode 4.0.0, which has no uuid dependency, so `'xcode>uuid': 11.1.1` matches nothing.
+Three lines in files this diff touches said otherwise: the `pnpm-workspace.yaml` comment ("xcode 3 ... pins
+uuid ^7"), ADR 0005 item 2 (the uuid override listed as a fix), and ADR 0005 and the workspace comment on
+decode-uri-component ("pnpm then fails on the unused override and patch"), while this pass shows pnpm
+installs with an unused override and no error. The round 2 ADR check only needs each override named, so it
+stays green with a dead one.
+
+Proof (run in this worktree):
+
+```text
+$ grep -n -A3 '^  xcode@4.0.0:' pnpm-lock.yaml
+10834:  xcode@4.0.0:
+10835-    dependencies:
+10836-      simple-plist: 1.3.1
+$ grep -n '^  uuid@' pnpm-lock.yaml
+4978:  uuid@14.0.3:
+10702:  uuid@14.0.3: {}
+$ grep -n "xcode>uuid" pnpm-lock.yaml
+8:  xcode>uuid: 11.1.1
+```
+
+`pnpm install --frozen-lockfile` exits 0 with the override still set (pasted under "Checks run after the
+three fixes" above: "Already up to date").
+
+Test: none. The fix corrects stale wording only; no code or config value changes. A test that every
+override still matches a package in the lockfile would show the dead override, but making it green means
+removing the override, which changes the lockfile and needs an install. That is left to the next grouped
+pass, with the test (see the notes for the reviewer).
+
+Fix: commit `4482754`. The `pnpm-workspace.yaml` comment and ADR 0005 item 2 say xcode 3 "pinned" uuid
+^7, that the override is unused since Mon 16 Nov 2026 (xcode 4.0.0 has no uuid dependency, and pnpm
+installs with an override that matches nothing, without an error) and that it goes in the next grouped
+pass. The decode-uri-component lines say pnpm fails on the unused patch, not on an unused override alone.
+
+### Checks run after the two fixes (on `4482754` and this record)
+
+```text
+$ pnpm --filter @cousj/tools exec vitest run checks/advisory-exceptions.test.ts checks/fixed-advisories.test.ts
+ ✓ checks/fixed-advisories.test.ts (6 tests) 8ms
+ Test Files  2 passed (2)
+      Tests  10 passed (10)
+tests exit=0
+lint exit=0                 $ eslint . --max-warnings 0
+typecheck exit=0            $ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit
+format exit=0               All matched files use Prettier code style!
+docs exit=0                 docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+```
+
+`format:check` and `docs:check` were run again once this section was finished, with the same results.
+
+### Refuted in this review
+
+None. Both candidate findings were confirmed.
+
 ## Round 2, independent review and /security-review
 
 One finding, low. It was proven by a command before any change, and the fix is test-first. The review also
@@ -656,7 +775,8 @@ tools=0
 ### A. Scope
 
 - [ ] A1 Step issue carries the step card: no issue yet; the student decides whether this pass gets one
-- [x] A2 Only files this pass needs; no drive-by refactor (the unused `xcode>uuid` override is left as it is)
+- [x] A2 Only files this pass needs; no drive-by refactor (the unused `xcode>uuid` override stays; its comment
+      and ADR 0005 say it is unused)
 - [x] A3 No new direct dependency. One new indirect package, `@isaacs/nonrecursive-glob-match` (BlueOak-1.0.0,
       minimatch 11's), passes the licence check; no cost
 - [x] A4 Design followed (08 §18.4: fix what can be fixed now, keep the rest within 30 days). The task's
@@ -678,11 +798,19 @@ tools=0
 - [ ] C2 Latest nightly on main green: to check before the merge
 - [x] C3 No test deleted, skipped or weakened
 
-### D. Compatibility (tier: T-min)
+### D. Compatibility (tier: T-std; native-affecting, no screen change)
 
 - [ ] D1 N/A: no screen changes; the Android bundle builds (above)
 - [ ] D2 N/A: no Maestro flow changes
-- [ ] D3 N/A: T-min
+- [ ] D3 T-std, native-affecting: Expo 57.0.27 to 57.0.32 moves native modules (expo-modules-core,
+      expo-dev-client, expo-dev-launcher, expo-splash-screen, expo-constants, expo-glass-effect,
+      expo-modules-jsi, `@expo/ui`, expo-router) and the build config (xcode 3.0.1 to 4.0.0,
+      `@expo/prebuild-config`, `@expo/config-plugins`, expo-build-properties); see "Round 1, independent
+      review". Small screen, font 2.0, landscape, dark mode: N/A, no screen change. Done: the prebuild file
+      check inside `pnpm test` (`native-guard.test.ts`, "generates clean native files"). Open: the standalone
+      `pnpm native-guard` with its Gradle merge, which needs a JDK 17 this PC lacks; it runs in pass 3 on a
+      machine with one, and CI's `static` job runs it for `ci-ok`. No `ios-lane` run: the iOS simulator lane
+      does not exist yet (B06 planned), as in B08a
 - [ ] D4 N/A: no flow changes
 - [ ] D5 N/A: no backend change
 
@@ -695,8 +823,9 @@ tools=0
 - [ ] F1 `pnpm security:all` green: not run yet
 - [ ] F2 Section 08 §23.1 checklist (below)
 - [ ] F3 N/A: no step row of 08 §23
-- [ ] F4 Security-critical: round 2 and `/security-review` are done, one finding fixed (see "Round 2"). Still
-      open: the round 1 independent review line in the pass log
+- [x] F4 Security-critical: round 1 (`/code-review high`, three findings, and the independent review, two
+      findings, all fixed), round 2 and `/security-review` (one finding, fixed) are done; see the three
+      review sections above
 
 - [x] Tests written first; the failing run and the passing run are pasted
 - [ ] N/A: no new table or column
@@ -730,10 +859,12 @@ tools=0
   2026, allowed from Fri 20 Nov 2026) asks for ^11.0.5. `@expo/fingerprint` 0.20.16 still asks for ^10.2.6.
   If one of them still asks for minimatch 10 when the override goes, minimatch 10 comes back and
   `fixed-advisories.test.ts` turns red. Both are for the next grouped pass.
-- The `xcode>uuid` override no longer matches anything (xcode 4.0.0 has no uuid dependency). Proposed for
-  the next grouped pass: remove it, with a dated line in ADR 0005 and its comment in `pnpm-workspace.yaml`.
-  The ADR check added in round 2 needs only that each override is in the ADR, so removing the override
-  keeps it green; the ADR line is then deleted or dated in the same change.
+- The `xcode>uuid` override no longer matches anything (xcode 4.0.0 has no uuid dependency). Its comment
+  in `pnpm-workspace.yaml` and ADR 0005 item 2 say so since the independent review of round 1. Proposed for
+  the next grouped pass: remove it and its comment, with a dated line in ADR 0005. The ADR check added in
+  round 2 needs only that each override is in the ADR, so it stays green with an override that matches
+  nothing, and pnpm does not fail on one either. Proposed with that removal: a check that every override
+  still matches a package in the lockfile, so the next unused override is seen.
 - ADR 0005's "Consequences" still says the SDK 58 upgrade "may let node-forge go when forge 1.4.1 ships".
   node-forge is fixed by the 1.4.3 override now. This line is outside item 2 and is left for the next pass.
 - `@expo/cli` 57.0.33's own range is `glob ^14.0.3`, so it never asks for an affected glob.
