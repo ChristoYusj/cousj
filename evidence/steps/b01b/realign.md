@@ -48,8 +48,11 @@ already guards the generated `docs/steps.md` against `docs/steps-status.yaml`, a
 
 Red test commit: N/A (no test).
 
-Verified commit: 73971d27c9d7bc6470ad110367897b212eac9c46 (pass 3's `git rebase origin/main` on Mon 16 Nov 2026 found
-the branch up to date on `15523dd`; a fresh local stack, `pnpm dev:up` then `pnpm db:reset`).
+Verified commit: fce5756ae728d17871e16ddf0979f040ad70a925, after the rebase on `357c260` (#98) on Mon 16 Nov 2026; a
+fresh local stack, `pnpm dev:up` then `pnpm db:reset`. The rebase stopped on `docs/decisions-log.md`,
+`CHANGELOG.md` and `docs/AI-USAGE.md`; each kept both sides (#98's `deps` rows first, as on `main`), and the
+duplicate B05b rows were dropped. The first verified commit, `73971d27c9d7bc6470ad110367897b212eac9c46` (on
+`15523dd`), is kept here as a dated line: it was green before #98 merged.
 
 Green output of `pnpm verify` on that commit (trimmed to the summary lines):
 
@@ -59,7 +62,7 @@ packages/push test:       Tests  11 passed (11)
 packages/design-tokens test:       Tests  465 passed (465)
 packages/api-client test:       Tests  7 passed (7)
 apps/console test:       Tests  71 passed (71)
-tools test:       Tests  975 passed (975)
+tools test:       Tests  987 passed (987)
 Result: PASS
       Tests  21 passed (21)
 Result: FAIL
@@ -71,7 +74,10 @@ The second `Result: FAIL` is the canary run, which must fail; `canary: OK` follo
 commit were not green, and none failed on this lane's files: Docker Desktop was not running (the first); Deno 2.1.4
 was not installed for `pnpm functions:test` (the second; then installed with `node tools/ci/fetch-tool.ts deno`,
 checksum verified); `ci/fetch-tool.test.ts` "extracts one member from a .tar.gz" timed out at 9.4 s under load (the
-third; it passes alone). That timeout and the i18n `checkRepo` one go to clean-up part 2 (the flaky tests).
+third; it passes alone). That timeout and the i18n `checkRepo` one go to clean-up part 2 (the flaky tests). After the rebase on `357c260`, one run on
+`fce5756` was not green either, on three timeouts in files this lane does not touch, while the part 2 agents ran tests
+on the same PC: the i18n `checkRepo` test, the Prettier CLI header test and the composite-actions test. The green run
+above followed on a quiet PC.
 
 ## What changed
 
@@ -387,7 +393,7 @@ No second round is required by these fixes: they change docs and this record onl
 - [x] Pass 2 review: `/code-review high` (seven findings) and the independent reviewer (four findings, "Round 2,
       independent review" above), all fixed. No second round is required by the fixes: they change docs only, and
       no changed file is a `security-critical` path
-- [x] Pass 3 verify: rebased on `main` (`15523dd`, no change), `pnpm verify` green on `73971d2` (above);
+- [x] Pass 3 verify: rebased on `main` (`357c260`, #98), `pnpm verify` green on `fce5756` (above);
       `pnpm security:all` does not exist until B50
 - [x] Pass 4 document and evidence: CHANGELOG, AI-USAGE, this record
 
@@ -400,7 +406,7 @@ Only the items that apply to a docs lane are filled; the others are N/A (no code
 - [x] A3 No new dependency
 - [x] A4 Design followed; each change is a dated amendment or a dated line
 - B1–B6 N/A: no code
-- [x] C1 `pnpm verify` green on the verified commit `73971d2` (Tests first, above)
+- [x] C1 `pnpm verify` green on the verified commit `fce5756` (Tests first, above)
 - C2, C3, D1–D5, X1–X4 N/A: no code, no screen, no test changed
 - F1 N/A: `pnpm security:all` does not exist until B50. F2: no code, policy or secret is touched. F3 N/A: no step
   row of 08 §23. F4 N/A: no changed file matches a `security-critical` glob of `.github/labeler.yml` (checked
