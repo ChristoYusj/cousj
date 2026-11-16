@@ -19,15 +19,16 @@ export function NoteField({ value, onChangeText, ...props }: NoteFieldProps) {
       value={value}
       maxLength={NOTE_MAX}
       multiline
+      // AppTextField has already cut the text to NOTE_MAX, so it is passed on as it is (the retro review
+      // of #81, B01b).
       onChangeText={(text) => {
-        const next = text.slice(0, NOTE_MAX);
-        if (next.length !== value.length && ANNOUNCED.has(next.length)) {
+        if (text.length !== value.length && ANNOUNCED.has(text.length)) {
           AccessibilityInfo.announceForAccessibilityWithOptions(
-            t('common.field.counter.a11y', { count: next.length, max: NOTE_MAX }),
+            t('common.field.counter.a11y', { count: text.length, max: NOTE_MAX }),
             { queue: true },
           );
         }
-        onChangeText(next);
+        onChangeText(text);
       }}
     />
   );

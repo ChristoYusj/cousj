@@ -8,6 +8,7 @@ import { Platform, View, type ViewStyle } from 'react-native';
 import { Surface } from 'react-native-paper';
 import { useAppTheme } from '../theme/theme';
 import { AppIcon } from './AppIcon';
+import { hiddenFromAccessibility } from './state';
 
 const SHADOW: ViewStyle['boxShadow'] = tokens.elevation.tile.map((shadow) => ({
   offsetX: shadow.offsetX,
@@ -36,12 +37,7 @@ export function IconTile({ name, inRow = false, testID }: IconTileProps) {
     alignItems: 'center',
     justifyContent: 'center',
   };
-  const hidden = {
-    testID,
-    accessible: false,
-    accessibilityElementsHidden: true,
-    importantForAccessibility: 'no-hide-descendants',
-  } as const;
+  const hidden = { testID, ...hiddenFromAccessibility };
   const icon = <AppIcon name={name} color="onIconTile" />;
   if (Platform.OS === 'android') {
     return (
