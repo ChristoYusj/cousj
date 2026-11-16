@@ -322,9 +322,28 @@ async function until(predicate: () => boolean, what: string, ms = 10_000): Promi
   }
 }
 
-/** Waits until Realtime streams database broadcasts (issue #100; tools/realtime/ready.ts). */
+/**
+ * Waits until Realtime streams database broadcasts (issue #100; tools/realtime/ready.ts): a private join on
+ * Karim's own topic, which starts the tenant's database connection when it is cold; the bounded wait for an
+ * active replication slot; then one broadcast, which must arrive in the usual 10 s (no retry). Fails loudly
+ * otherwise, and always removes its channel.
+ */
 async function realtimeReady(): Promise<void> {
-  await waitForReplication({ activeSlots });
+  const started = performance.now();
+  const warm = await join(karim, `user:${karimId}`);
+  try {
+    const { waitedMs, polls } = await waitForReplication({ activeSlots });
+    const { id } = sender.send(karimId);
+    await until(
+      () => warm.received.some((m) => m.payload['notification_id'] === id),
+      'the readiness broadcast',
+    );
+    process.stdout.write(
+      `realtime ready: a slot active after ${waitedMs.toFixed(0)} ms (${String(polls)} polls), the round trip done after ${(performance.now() - started).toFixed(0)} ms\n`,
+    );
+  } finally {
+    await karim.removeChannel(warm.channel);
+  }
 }
 
 /**
@@ -372,6 +391,8 @@ beforeAll(async () => {
   expect(karimId).toMatch(UUID);
   expect(mayaId).toMatch(UUID);
   expect(karimId).not.toBe(mayaId);
+  // Issue #100: test 1's one broadcast was lost on a cold tenant; nothing is sent before Realtime streams.
+  await realtimeReady();
 });
 
 // Issue #100: a test that throws never reaches its own removeChannel. Removing every client's channels after
