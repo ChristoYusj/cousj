@@ -18,9 +18,9 @@ function fixtureEslint(): ESLint {
   });
 }
 
-// B01b (#100): the first lint of a TSX file loads the TypeScript parser and every rule, and took up to
-// 4.5 s under load in "refuses raw JSX text" (5 s limit), whichever test came first. That cold load now
-// happens once, here, with its own limit, so each test below lints with everything loaded. It asserts
+// B01b (#100): the first lint of a TSX file loads the TypeScript parser and every plugin and rule, and
+// took up to 4.5 s under load in "refuses raw JSX text" (5 s limit), whichever test came first. That cold
+// load now happens once, here, with its own limit, so every test below starts with them loaded. It asserts
 // nothing; the tests are unchanged.
 beforeAll(async () => {
   await fixtureEslint().lintText('const n: number = 1;\n', {
@@ -28,8 +28,10 @@ beforeAll(async () => {
   });
 }, 60_000);
 
-// The first config ESLint builds loads every plugin and parser (about 13 s on the Windows PC since the
-// app's packages arrived, B04b), so this file gets a longer timeout; the assertions are unchanged.
+// These tests build the config of each kind of file; they do not lint. The cold load of the plugins and
+// the parser (about 13 s on the Windows PC since the app's packages arrived, B04b) now falls in the
+// beforeAll above (B01b), but one config still took up to 4 s under load (licences.ts), so this describe
+// keeps its longer timeout; the assertions are unchanged.
 describe('the ESLint config each file gets (design 09 §2.6)', { timeout: 60_000 }, () => {
   const eslint = new ESLint({ cwd: repoRoot });
 
