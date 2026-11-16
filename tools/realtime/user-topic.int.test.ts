@@ -12,6 +12,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { REALTIME_VSN, createClient, type RealtimeChannel } from '@cousj/api-client';
 import { repoRoot } from '../checks/lib/repo.ts';
 import { PERSONA_PASSWORD } from '../keycloak/realm.ts';
+import { READY_QUERY, parseActiveSlots, waitForReplication } from './ready.ts';
 
 const API = process.env['SUPABASE_API_URL'] ?? 'http://127.0.0.1:54321';
 const AUTH = `${API}/auth/v1`;
@@ -282,6 +283,32 @@ class Sender {
   }
 }
 
+/** psql in the database container as supabase_admin: only a superuser may end Realtime's own backends. */
+const ADMIN_PSQL = [
+  'exec',
+  DB_CONTAINER,
+  'psql',
+  '-U',
+  'supabase_admin',
+  '-d',
+  'postgres',
+  '-X',
+  '-v',
+  'ON_ERROR_STOP=1',
+  '-At',
+  '-c',
+];
+
+/** How many of Realtime's broadcast replication slots are active (the query of tools/realtime/ready.ts). */
+function activeSlots(): number {
+  return parseActiveSlots(
+    execFileSync('docker', [...PSQL, '-c', READY_QUERY], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+  );
+}
+
 /** Waits until the predicate holds, or fails after the timeout. */
 async function until(predicate: () => boolean, what: string, ms = 10_000): Promise<void> {
   const end = performance.now() + ms;
@@ -293,6 +320,30 @@ async function until(predicate: () => boolean, what: string, ms = 10_000): Promi
     if (performance.now() > end) throw new Error(`timed out waiting for ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
+}
+
+/** Waits until Realtime streams database broadcasts (issue #100; tools/realtime/ready.ts). */
+async function realtimeReady(): Promise<void> {
+  await waitForReplication({ activeSlots });
+}
+
+/**
+ * Plants a cold start (issue #100): ends Realtime's replication connection as a superuser and waits until its
+ * temporary slot is gone. Realtime keeps answering private joins meanwhile, and makes a new slot only after
+ * its back-off of 5 s or more (v2.147.1, connect.ex): the window that the first join of a cold tenant meets.
+ * Returns how many backends it ended.
+ */
+async function plantColdStart(): Promise<number> {
+  const ended = execFileSync(
+    'docker',
+    [
+      ...ADMIN_PSQL,
+      "select count(*) filter (where pg_terminate_backend(pid)) from pg_stat_activity where application_name = 'realtime_replication_connection';",
+    ],
+    { encoding: 'utf8' },
+  );
+  await until(() => activeSlots() === 0, 'the replication slot to go', 5000);
+  return Number(ended.trim());
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -508,6 +559,24 @@ describe('the harness itself', () => {
     );
     await expect(broken.close()).rejects.toThrow(/invalid_input/);
   }, 20_000);
+
+  // Issue #100, the cause: on a cold tenant Realtime answered the first private join before its replication
+  // slot existed, and the slot streams only what is written after it is made, so test 1's one broadcast was
+  // lost. The harness waits for an active slot before it sends; a planted cold start proves the wait.
+  it('a planted cold start is waited out: the first broadcast after it arrives', async () => {
+    expect(await plantColdStart()).toBeGreaterThanOrEqual(1);
+    expect(activeSlots()).toBe(0);
+    await realtimeReady();
+    const own = await join(karim, `user:${karimId}`);
+    const { id } = sender.send(karimId);
+    await until(
+      () => own.received.some((m) => m.payload['notification_id'] === id),
+      'the broadcast',
+    );
+    expect(own.received.find((m) => m.payload['notification_id'] === id)?.event).toBe(
+      'notification.created',
+    );
+  }, 60_000);
 
   // Issue #100 (CI, the db job): a test that failed before its removeChannel left its channel behind, and
   // supabase-js hands that same, already joined channel to the next join of the topic, whose subscribe then
