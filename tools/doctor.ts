@@ -18,8 +18,11 @@ interface Check {
 // The CI pin is the one source of the version (tools/ci/versions.json).
 const GITLEAKS_VERSION = toolVersion('gitleaks');
 
+/** Runs a command line and gives its trimmed output, or undefined when it fails. */
+export type Runner = (commandLine: string) => string | undefined;
+
 // Fixed command lines only (no outside input), run through the shell so Windows finds pnpm's .CMD shim.
-function run(commandLine: string): string | undefined {
+export function run(commandLine: string): string | undefined {
   try {
     return execSync(commandLine, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
@@ -39,17 +42,18 @@ function supabaseVersion(): string {
   return pkg.devDependencies?.['supabase'] ?? 'unknown';
 }
 
-export function checks(): Check[] {
+/** The checks; `runner` runs their commands (B01b, #100: the unit test gives a fake one). */
+export function checks(runner: Runner = run): Check[] {
   // 24.12 or newer: stable type stripping (09 §2.3) and import.meta.main, which the checks rely on.
   const [nodeMajor = 0, nodeMinor = 0] = process.versions.node.split('.').map(Number);
-  const pnpm = run('pnpm --version');
+  const pnpm = runner('pnpm --version');
   const wantPnpm = packageManagerVersion();
-  const top = run('git rev-parse --show-toplevel');
-  const hooksPath = run('git config --get core.hooksPath');
-  const gitleaks = run('gitleaks version');
+  const top = runner('git rev-parse --show-toplevel');
+  const hooksPath = runner('git config --get core.hooksPath');
+  const gitleaks = runner('gitleaks version');
   const wslconfig = join(homedir(), '.wslconfig');
-  const docker = run('docker version --format "{{.Server.Version}}"');
-  const supabase = run('pnpm exec supabase --version');
+  const docker = runner('docker version --format "{{.Server.Version}}"');
+  const supabase = runner('pnpm exec supabase --version');
   const wantSupabase = supabaseVersion();
   return [
     {
