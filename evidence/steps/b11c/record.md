@@ -338,3 +338,5 @@ N/A: no app change.
 
 - The ERD's Mermaid syntax (`PK, FK`, quoted comments, `text[]` types, quoted relationship labels) follows the Mermaid `erDiagram` reference; it has not been rendered in a browser in this step.
 - The inventory check will need to accept the Storage bucket and log-source entries of 02 §11 when the first one is added.
+
+_Correction Mon 16 Nov 2026 (audit of Fri 13 Nov 2026, B01b realign):_ the pass log's last lines are out of date: "this record to finish after passes 2 and 3" and "Review record (one round, or two; never more): to come". The review record is in the sections "Round 1", "Round 2" and "Cross-check of the round 2 fixes" above, and the record was finished before the pull request (#92) was opened.
