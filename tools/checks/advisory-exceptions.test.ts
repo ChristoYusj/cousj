@@ -2,6 +2,7 @@
 // and expiry, and blocks again on that date; pnpm-workspace.yaml's audit.ignore lists the same ids, since
 // pnpm has no expiry. Nobody may hide an advisory in one list only, or push its review far away.
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { auditIgnore, osvExceptions } from './lib/advisories.ts';
 import { read } from './lib/repo.ts';
 
@@ -28,5 +29,21 @@ describe('the advisory exceptions (08 §18.4)', () => {
       expect(entry.ignoreUntil).not.toBe('');
       expect(Date.parse(entry.ignoreUntil)).toBeLessThanOrEqual(limit);
     }
+  });
+});
+
+// ADR 0005, install rules item 2, is the list CONTRIBUTING.md sends readers to: every pnpm override in
+// pnpm-workspace.yaml is named there, with its version and its reason (review round 2).
+describe('ADR 0005 names every override', () => {
+  const overrides =
+    (parse(read('pnpm-workspace.yaml')) as { overrides?: Record<string, string> }).overrides ?? {};
+  const adr = read('docs/adr/0005-mobile-dependencies.md');
+
+  it('names each one as `selector: version`, so a new or moved override needs its ADR line', () => {
+    const lines = Object.entries(overrides).map(
+      ([selector, version]) => `\`${selector}: ${version}\``,
+    );
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.filter((line) => !adr.includes(line))).toEqual([]);
   });
 });
