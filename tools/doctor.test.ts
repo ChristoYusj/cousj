@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { execSync } from 'node:child_process';
+import { describe, expect, it, vi } from 'vitest';
 import { toolVersion } from './ci/fetch-tool.ts';
 import { read } from './checks/lib/repo.ts';
 import { authAllowListCheck, checks, run } from './doctor.ts';
+
+// B01b review round 1: execSync is the real one, wrapped so that one test can answer for it (below).
+vi.mock('node:child_process', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:child_process')>();
+  return { ...real, execSync: vi.fn(real.execSync) };
+});
 
 describe('the doctor (design 01 §5.2.1, 09 §2.3)', () => {
   const pkg = JSON.parse(read('package.json')) as {
@@ -53,6 +60,28 @@ describe('the doctor (design 01 §5.2.1, 09 §2.3)', () => {
         .map((check) => check.ok);
     expect(ok((line) => answers[line])).toEqual([true, true, true, true, true, true, true]);
     expect(ok(() => undefined)).toEqual([true, false, false, false, false, false, false]);
+  });
+
+  // B01b review round 1: `pnpm dev:doctor` calls checks() with no runner, so its commands must go through
+  // run(), and so execSync. This test answers execSync itself, so no process starts.
+  it('runs its commands through run() when it is given no runner', () => {
+    const shell = vi.mocked(execSync);
+    shell.mockClear();
+    shell.mockImplementation((line: string) => {
+      const answer = answers[line];
+      if (answer === undefined) throw new Error(`no answer for ${line}`);
+      return `${answer}
+`;
+    });
+    try {
+      const results = checks();
+      expect(shell.mock.calls.map(([line]) => line)).toEqual(Object.keys(answers));
+      expect(
+        results.filter((check) => check.name !== '.wslconfig present').map((check) => check.ok),
+      ).toEqual([true, true, true, true, true, true, true]);
+    } finally {
+      shell.mockReset();
+    }
   });
 
   // This test's job is to start two real shells (cmd.exe on Windows), so it has its own limit, like the
