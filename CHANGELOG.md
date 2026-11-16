@@ -225,5 +225,6 @@ All notable changes to CoUSJ are recorded here. The format follows
   builds it).
 - B02a (local CI parity): `pnpm verify` also runs the PR-title rule (`node tools/ci/pr-title.ts --local`,
   with the title in `PR_TITLE`, counting " (#999)" until the PR number is known, and the commit-msg rules
-  on every commit of the branch), Semgrep (the pinned image, through Docker) and osv-scanner (now pinned
-  for Windows too), with CI's versions and arguments; osv-scanner and Semgrep refuse any other version.
+  on every commit of the branch as a warning only, since CI has no commit check), Semgrep (the pinned
+  image, through Docker) and osv-scanner (now pinned for Windows too), with CI's versions and arguments;
+  osv-scanner and Semgrep refuse any other version, and say which cause stopped them.

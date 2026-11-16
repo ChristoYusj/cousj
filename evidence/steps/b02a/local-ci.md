@@ -34,10 +34,11 @@ opened: Semgrep (#76, #80), osv-scanner (#69) and the PR title's 72-character li
 - `node tools/ci/pr-title.ts --local`, after `pnpm typecheck`, before `pnpm docs:check`: the title comes from the
   argument or `PR_TITLE` (it refuses, with a hint, without one). With no PR number yet it counts " (#999)", or as
   many nines as the widest " (#N)" on main's history, at least three; `PR_NUMBER` gives the real one. It also checks
-  every commit of the branch (`merge-base` with `origin/main`, else `main`) with the commit-msg hook's rules.
+  every commit of the branch (`merge-base` with `origin/main`, else `main`) with the commit-msg hook's rules, as a
+  warning only since round 1 (CI has no commit check), and prints where the title and the number came from.
 - `node tools/ci/semgrep.ts` and `node tools/ci/osv.ts`, after gitleaks, before `pnpm audit`.
 - Semgrep first asks the pinned image (by digest) for its version with `--network=none` and refuses anything
-  but `versions.json`'s `1.179.0`, with a hint to start Docker. The scan itself is unchanged (`dockerRunArgs` is
+  but `versions.json`'s `1.179.0`, with one message for each cause (since round 1). The scan itself is unchanged (`dockerRunArgs` is
   the old inline argument list, moved into a tested function).
 - osv-scanner uses `fetch-tool`'s local install when there is one (else the PATH, as before), refuses any version
   but the pin `2.6.0`, and is now pinned for `win32-x64` too.
@@ -111,15 +112,28 @@ AssertionError: expected 'C:\dev\cousj-wt-localci\node_modules\…' to match /no
 The fix is `[\\/]` (either separator); the path it checks, and every other assertion, is unchanged. The fix was
 meant as its own `test(ci)` commit, but the pre-commit hook refused that commit (an unstaged `package.json`), the
 staged test file stayed staged and went into the next commit, 9a64084 (`ci(ci): …`). Its diff in that commit is
-these two lines only. The commit was not rewritten (CLAUDE.md: ask before rewriting history).
+these two lines only. The commit was not rewritten (CLAUDE.md: ask before rewriting history). Round 1 of the review
+found that nobody had decided this; the decision is now in the decisions log (round 1, finding 1).
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): 9a64084cdd77d8cb83e83288a4990e0fd1827971 (before the rebase; TODO: the rebased SHA in pass 3)
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): 91366244388b81f1ea1a0e8b6dd83ff00c417a1b, the round 1 fix (before the rebase; TODO: the rebased SHA in pass 3). Before round 1 it was 9a64084cdd77d8cb83e83288a4990e0fd1827971.
 
-Green output of the five test files on that commit (`npx vitest run` in `tools/`):
+Green output of the five test files on 9a64084 (`npx vitest run` in `tools/`):
 
 ```text
  Test Files  5 passed (5)
       Tests  190 passed (190)
+```
+
+The same five files on 9136624, after round 1 (8 new tests):
+
+```text
+ ✓ ci/osv.test.ts (7 tests)
+ ✓ ci/semgrep.test.ts (14 tests)
+ ✓ ci/pr-title.test.ts (16 tests)
+ ✓ ci/fetch-tool.test.ts (29 tests)
+ ✓ ci/gate-wiring.test.ts (132 tests)
+ Test Files  5 passed (5)
+      Tests  198 passed (198)
 ```
 
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
@@ -204,17 +218,213 @@ osv-scanner version: 2.6.0
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162). TODO: not done by this lane
-- [ ] Pass 2 review, round 2 on the fixed diff: required, the step is security-critical by path (`tools/ci/**`, below). TODO
+- [x] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162): 10 findings confirmed, 3 candidates refuted; fixed test-first in a2e7bbe (red) and 9136624 (green), the docs in the next commit (section "Round 1" below)
+- [ ] Pass 2 review, round 2 on the fixed diff: required, the step is security-critical by path (`tools/ci/**`, below), and round 1 changed code. TODO
 - [ ] Pass 2 `/security-review` with the independent cross-check: required, security-critical by path. TODO
 - [ ] Pass 3 verify: rebase on main (main has moved: 357c260, #98), then `pnpm verify` with `PR_TITLE` set. TODO
 - [ ] Pass 4 document and evidence: CHANGELOG, CONTRIBUTING, AI-USAGE, the decisions log and this record are written; to finish after passes 2 and 3
-- Review record: TODO (pass 2)
+- Review record: round 1 in the section below; round 2 and `/security-review` TODO (pass 2)
 
 Security-critical by path (`.github/labeler.yml`, checked with minimatch, `dot: true`): `tools/ci/fetch-tool.ts`,
 `tools/ci/fetch-tool.test.ts`, `tools/ci/gate-wiring.test.ts`, `tools/ci/osv.ts`, `tools/ci/osv.test.ts`,
 `tools/ci/pr-title.ts`, `tools/ci/pr-title.test.ts`, `tools/ci/semgrep.ts`, `tools/ci/semgrep.test.ts`,
 `tools/ci/versions.json`, all by `tools/ci/**`. No other path of the diff matches.
+
+## Round 1, /code-review high and the independent review
+
+`/code-review high` on the diff (main..2512c7d), then an independent Claude reviewer who tried to refute each
+candidate. 10 findings were confirmed (each proof below is the reviewer's, rerun or reproduced where it says so),
+3 candidates were refuted. Every real run below was made outside the repository or changed nothing in it.
+
+Red test commit of round 1: a2e7bbed08a583a8484fbd7e64652199b80c2a2c (`test(ci): add failing tests for the round 1
+review of the local checks`). Red output, `npx vitest run ci/pr-title.test.ts ci/semgrep.test.ts` in `tools/`:
+
+```text
+ FAIL  ci/pr-title.test.ts > the local title check, round 1 review (B02a local-ci) > keeps an empty PR_TITLE in CI, so it is refused there, and treats it as missing only with --local
+AssertionError: expected { Object (local, title, ...) } to deeply equal { local: false, title: '', …(1) }
+ FAIL  ci/pr-title.test.ts > the local title check, round 1 review (B02a local-ci) > looks up the next base only when the one before it is missing
+TypeError: findBase is not a function
+ FAIL  ci/pr-title.test.ts > the local title check, round 1 review (B02a local-ci) > refuses on the title only; a commit that breaks the hook rules is a warning (CI has no commit check)
+TypeError: checkLocal is not a function
+ FAIL  ci/pr-title.test.ts > the local title check, round 1 review (B02a local-ci) > says where the title and the number came from, so a PR_TITLE or PR_NUMBER left in the shell shows
+TypeError: localNotes is not a function
+ FAIL  ci/semgrep.test.ts > the Semgrep version check, round 1 review (B02a local-ci) > passes when the image answers the pinned version
+TypeError: versionProblem is not a function
+ FAIL  ci/semgrep.test.ts > the Semgrep version check, round 1 review (B02a local-ci) > says Docker was not found only when docker could not be started
+TypeError: versionProblem is not a function
+ FAIL  ci/semgrep.test.ts > the Semgrep version check, round 1 review (B02a local-ci) > says docker could not run the image, with what docker said, when docker fails
+TypeError: versionProblem is not a function
+ FAIL  ci/semgrep.test.ts > the Semgrep version check, round 1 review (B02a local-ci) > names both versions when the image answers another one, and does not blame Docker
+TypeError: versionProblem is not a function
+ Test Files  2 failed (2)
+      Tests  8 failed | 22 passed (30)
+```
+
+Fix commit: 91366244388b81f1ea1a0e8b6dd83ff00c417a1b (`fix(ci): the round 1 review of the local title and Semgrep
+checks`). Green output: the five files above, `Tests  198 passed (198)`. The docs fixes (findings 1, 6 and 10, and the
+docs of the others) are in the next commit, with this section.
+
+### Findings
+
+1. **A test changed after it was written, and nobody decided it** (medium, `evidence/steps/b02a/local-ci.md`, the
+   paragraph "A test changed after it was written"). Proof: `git diff b1da764 9a64084 -- tools/ci/osv.test.ts` shows
+   the two regular expressions going from `[\/]` to `[\\/]` inside the `ci(ci)` commit; the reviewer ran b1da764's
+   expression on `path.win32.join(...)` and it gave `false`. The CLAUDE.md rule says stop and ask; the lane only wrote
+   it down, and the decisions log had no row for it (B04b, B11a and B13b each have one). Fix (docs only, no test can
+   show it): a decisions-log row of Mon 16 Nov 2026 decides it under the student's delegation of technical choices
+   (Thu 12 Nov 2026, as B11a did), to be confirmed by the student: the change is accepted (the same assertion, now on
+   both systems). **Not fixed:** the commit placement. Moving the test change into a `test(ci)` commit means
+   rewriting the branch's history, which needs the student's go-ahead; the squash merge folds it away anyway.
+2. **The local commit check is a gate CI does not have** (low, `tools/ci/pr-title.ts` `checkCommits`). Proof:
+   `pr-checks.yml`'s static job runs `node tools/ci/pr-title.ts` with no commit check; the reviewer's
+   `checkCommits([{ sha, message: 'wip\n' }])` gave two refusals while `checkPrTitle('ci(ci): x', 97)` gave none.
+   Fix, together with finding 7: the commit findings are now a warning, not a refusal (`checkLocal`). Test: "refuses
+   on the title only; a commit that breaks the hook rules is a warning" (red above, green in 9136624).
+3. **The Semgrep version container is redundant, and its message misleads** (low, `tools/ci/semgrep.ts`). Proof: the
+   image is pulled by digest, so `--version` can only answer 1.179.0; with `versions.json` set to 1.178.0 and Docker
+   up, the old code printed "start Docker Desktop and run again". Fix: the message part, as finding 9. **Not fixed:**
+   the container itself stays. It is the only thing that ties the `version` string in `versions.json` to the
+   digest (`checkVersions` checks only the x.y.z shape), and removing it would also delete the tests written for it,
+   which needs the student. Recorded in the decisions log.
+4. **The base lookup asks both refs and lets git's error through** (low, `tools/ci/pr-title.ts` main). Proof (the
+   reviewer's clone, rerun here): with `origin/main` and no local `main`, the old code printed
+   `fatal: Not a valid object name main` and then `pr-title: OK`. Fix: `findBase` asks one ref at a time and stops at
+   the first base; `merge-base` runs with git's stderr hidden. Test: "looks up the next base only when the one before
+   it is missing" (red above). The hidden stderr has no unit test (it lives in `main`, which talks to git); the real
+   run below shows it.
+5. **An empty PR_TITLE in CI fell back to the event's older title** (low, `tools/ci/pr-title.ts` `parseArgs`).
+   Proof: with `PR_TITLE=''` and an event file titled "feat(db): stale title from the event", the old code printed
+   `pr-title: OK (feat(db): stale title from the event)`; main's code refused "". Fix: an empty `PR_TITLE` counts as
+   missing only with `--local`; in CI it is checked and refused, as before the lane. Test: "keeps an empty PR_TITLE in
+   CI" (red above). The existing test `parseArgs(['--local'], { PR_TITLE: '' })` is unchanged and still passes.
+6. **A PR_TITLE or PR_NUMBER left in the shell is used, and the docs do not say verify needs PR_TITLE** (low,
+   `tools/ci/pr-title.ts` and `CLAUDE.md`). Proof: `PR_TITLE='ci(ci): an old title' PR_NUMBER=97 node
+tools/ci/pr-title.ts --local` printed only `pr-title: OK (ci(ci): an old title)`; `grep PR_TITLE` finds nothing in
+   CLAUDE.md. Fix: the local run prints where the title came from when it is `PR_TITLE`, and the number it counted
+   (`localNotes`; test "says where the title and the number came from", red above). `CLAUDE.md`'s `pnpm verify` row
+   now says "with `PR_TITLE`"; CONTRIBUTING says to unset a value left from an earlier step. Design 09's Commands
+   table is an earlier copy of CLAUDE.md that already differs from it (no `pnpm mobile:bundle`), so it is left as it
+   is. **Not fixed:** nothing can tie `PR_TITLE` to the title later typed into `gh pr create`; the printed source is
+   what the reader checks, and CI's own check still runs on the live title.
+7. **The local commit check refuses Dependabot and GitHub-made commits, so their PRs can never meet the merge rule
+   locally** (medium, `tools/ci/pr-title.ts`). Proof (the reviewer's clone, rerun here): on Dependabot's branch
+   `dependabot/docker_compose/infra/compose/keycloak/keycloak-26.8.2` (commit c537833), the old code refused
+   `commit c5378337: the footer "Step: <id>" is missing or malformed`. Fix: as finding 2, the commit findings are a
+   warning; the title rule still refuses. Same test (its example is a Dependabot message with `Signed-off-by:` and no
+   `Step:` footer).
+8. **A PR_NUMBER left in the shell under-counts the squash subject without a word** (low, `tools/ci/pr-title.ts`).
+   Proof: a 66-character title passed with `PR_NUMBER=98 … --local` and was refused in CI mode with `PR_NUMBER=105`
+   (73 characters). Fix: the local run always prints the number it counted and that it came from `PR_NUMBER`
+   (`localNotes`, same test as finding 6). The count itself is unchanged: using the wider of `PR_NUMBER` and the
+   assumed number would refuse a real older PR (#99 open while main has #101).
+9. **Every failure of the Semgrep version check says "start Docker Desktop"** (low, `tools/ci/semgrep.ts`). Proof:
+   the reviewer's scratch copy with `version` 1.178.0 and Docker up printed that line, then `1.179.0` with no label.
+   Fix: `versionProblem` gives one message for each cause: docker not found, docker could not run the image (Docker
+   down or the pull failed, with docker's output), or the image answered another version than `versions.json`. Tests:
+   the four tests of "the Semgrep version check, round 1 review" (red above).
+10. **The full local Semgrep scan is still unproven** (info, this record). Proof: the reviewer ran the pinned image
+    with `--network=none`, the worktree read-only and the 8.3 temp folder at `/out`, with a local rule and
+    `semgrepArgs()`'s flags: `Scan completed successfully … Targets scanned: 238`, exit 0, `errors []`, after
+    `fatal: not a git repository: /src/C:/dev/cousj/.git/worktrees/cousj-wt-localci` (the worktree's `.git` file
+    points to a Windows path). Fix (docs only, no test): the note for the reviewer below says to expect that line in
+    a worktree run. The registry-pack scan still runs in pass 3.
+
+### Refuted candidates
+
+- `osvBinary` copies fetch-tool's bin folder and binary name: both resolve to the same path today (the reviewer
+  compared them for win32 and linux), and a later mismatch would stop with "found none", not pass in silence.
+- The assumed " (#999)" refuses a valid #99 title: #99 and #100 are already taken (one counter for issues and PRs),
+  so the next PR has three digits and the local count equals CI's.
+- `pnpm verify` stops at exit 2 with no title, so no later check runs: intended and written down (decisions log,
+  CONTRIBUTING, this record), and no documented flow runs `pnpm verify` without a PR title.
+
+### Real runs after the fix (9136624)
+
+In the worktree (T is `ci(ci): ` and 58 x's, 66 characters; `event.json` is in the scratchpad and holds the title
+"feat(db): stale title from the event"):
+
+```text
+$ PR_NUMBER=98 node tools/ci/pr-title.ts --local "$T"
+pr-title: the squash subject counts " (#98)", from PR_NUMBER (unset it if it is not this pull request's number)
+pr-title: OK (ci(ci): xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)
+exit 0
+$ PR_TITLE="ci(ci): an old title" PR_NUMBER=97 node tools/ci/pr-title.ts --local
+pr-title: the title comes from PR_TITLE (unset it if it is not this pull request's title)
+pr-title: the squash subject counts " (#97)", from PR_NUMBER (unset it if it is not this pull request's number)
+pr-title: OK (ci(ci): an old title)
+exit 0
+$ PR_TITLE= PR_NUMBER=5 GITHUB_EVENT_PATH=event.json node tools/ci/pr-title.ts
+pr-title: refused (design 09 §2.8: the PR title is the squash subject)
+  - the title must read "type(scope): subject", got ""
+exit 1
+$ env -u PR_TITLE PR_NUMBER=5 GITHUB_EVENT_PATH=event.json node tools/ci/pr-title.ts
+pr-title: OK (feat(db): stale title from the event)
+exit 0
+```
+
+In a throwaway clone in the scratchpad (`git clone --single-branch -b step/b02a-local-ci`, then
+`git fetch origin main:refs/remotes/origin/main`, so there is `origin/main` and no local `main`):
+
+```text
+$ node tools/ci/pr-title.ts --local "ci(ci): x"   (the code before the fix)
+fatal: Not a valid object name main
+pr-title: no PR number yet, so the squash subject counts " (#999)" (PR_NUMBER gives the real one)
+pr-title: OK (ci(ci): x)
+exit 0
+$ node tools/ci/pr-title.ts --local "ci(ci): x"   (the fixed script)
+pr-title: no PR number yet, so the squash subject counts " (#999)" (PR_NUMBER gives the real one)
+pr-title: OK (ci(ci): x)
+exit 0
+```
+
+The same clone on Dependabot's commit c537833 (`dependabot[bot]`, `build(deps): bump keycloak/keycloak in
+/infra/compose`), with the lane's `pr-title.ts`, `commit-msg.ts` and `lib/repo.ts` laid on top:
+
+```text
+$ node tools/ci/pr-title.ts --local "build(deps): bump keycloak/keycloak in /infra/compose"   (the fixed script)
+pr-title: no PR number yet, so the squash subject counts " (#999)" (PR_NUMBER gives the real one)
+pr-title: warning, not refused (CI has no commit check; the squash commit takes the title):
+  - commit c5378337: the footer "Step: <id>" is missing or malformed (for example "Step: B01a")
+pr-title: OK (build(deps): bump keycloak/keycloak in /infra/compose)
+exit 0
+$ the same command, with the script before the fix
+fatal: Not a valid object name main
+pr-title: no PR number yet, so the squash subject counts " (#999)" (PR_NUMBER gives the real one)
+pr-title: refused (design 09 §2.8: the PR title is the squash subject)
+  - commit c5378337: the footer "Step: <id>" is missing or malformed (for example "Step: B01a")
+exit 1
+```
+
+Semgrep, from a copy of `semgrep.ts`, `fetch-tool.ts`, `versions.json`, `tools/checks/lib/` and `package.json` in the
+scratchpad (the repository is not changed):
+
+```text
+$ docker version --format 'docker server {{.Server.Version}} is up'
+docker server 29.6.2 is up
+$ node tools/ci/semgrep.ts   (the copy's versions.json says 1.178.0, the digest unchanged)
+semgrep: the image answered "1.179.0", but tools/ci/versions.json pins Semgrep 1.178.0 beside its digest: the version and the digest disagree (docker.io/semgrep/semgrep@sha256:93963d9295a366f59e4850127b1550400ee7b388f04fe144e4a1f6325d96e01b)
+exit 1
+$ node tools/ci/semgrep.ts   (versions.json as in the repo; PATH holds only the node folder, so there is no docker)
+semgrep: docker was not found (spawnSync docker ENOENT). Semgrep 1.179.0 (docker.io/semgrep/semgrep@sha256:93963d9295a366f59e4850127b1550400ee7b388f04fe144e4a1f6325d96e01b) runs through Docker: install or start Docker Desktop (pnpm dev:doctor checks Docker)
+exit 1
+```
+
+The "docker could not run the image" message (Docker down, or a failed pull) is shown by its unit test only: Docker
+was not stopped, since other lanes use it on this PC.
+
+The checks this lane may run, on 9136624 plus the round 1 docs (this section, before it was committed):
+
+```text
+$ prettier --check .
+All matched files use Prettier code style!
+$ eslint . --max-warnings 0
+lint exit 0
+$ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit
+typecheck exit 0
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+env:check: OK (5 example files, 128 names, no values)
+i18n: OK (46 keys, 60 source files)
+```
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -238,7 +448,7 @@ Security-critical by path (`.github/labeler.yml`, checked with minimatch, `dot: 
 
 - [ ] C1 `pnpm verify` green on the verified commit. TODO (pass 3)
 - [ ] C2 Latest nightly on main green (link). TODO (pass 3)
-- [x] C3 No test deleted, skipped or weakened. One new test was corrected after it was written (the path separator, above): it is not weaker, it now runs on both systems
+- [x] C3 No test deleted, skipped or weakened. One new test was corrected after it was written (the path separator, above): it is not weaker, it now runs on both systems (decided in the decisions log, round 1). Round 1 changed no existing test; it added 8
 
 ### D. Compatibility (tier: T-min)
 
@@ -294,8 +504,11 @@ N/A: no app change.
   pass 3: `$env:PR_TITLE = '<title>'` in PowerShell.
 - The assumed " (#999)" is one character stricter than CI below #1000 (a title that fits with " (#98)" can be
   refused locally). `PR_NUMBER` lifts it once the number is known.
-- In CI the title script now treats an empty `PR_TITLE` as missing and falls back to the event payload, where it
-  used to check the empty string (and refuse it). `gh pr view` always returns a title for an open PR.
-- The commit check runs locally only (CI has no such step); it uses the commit-msg hook's own rules, so a commit
-  that passed the hook passes it.
-- Semgrep through Docker on Windows is slow, as CONTRIBUTING already said.
+- In CI an empty `PR_TITLE` is checked and refused, as before this lane (round 1, finding 5); only `--local` treats
+  it as missing.
+- The commit check runs locally only (CI has no such step) and, since round 1, only warns: a commit that never met
+  the hook (Dependabot's, one made on GitHub) has no `Step:` footer, and the squash commit takes the title anyway.
+- The local run prints where the title and the PR number came from, so a value left in the shell shows.
+- Semgrep through Docker on Windows is slow, as CONTRIBUTING already said. In a git worktree, Semgrep prints
+  `fatal: not a git repository: /src/C:/dev/cousj/.git/worktrees/…` and a `safe.directory` error (the worktree's
+  `.git` file points to a Windows path), then scans and exits 0 (round 1, finding 10).
