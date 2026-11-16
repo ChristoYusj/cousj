@@ -273,8 +273,8 @@ docs of the others) are in the next commit, with this section.
    expression on `path.win32.join(...)` and it gave `false`. The CLAUDE.md rule says stop and ask; the lane only wrote
    it down, and the decisions log had no row for it (B04b, B11a and B13b each have one). Fix (docs only, no test can
    show it): a decisions-log row of Mon 16 Nov 2026 decides it under the student's delegation of technical choices
-   (Thu 12 Nov 2026, as B11a did), to be confirmed by the student: the change is accepted (the same assertion, now on
-   both systems). **Not fixed:** the commit placement. Moving the test change into a `test(ci)` commit means
+   (Thu 12 Nov 2026, as B11a did): the change is accepted (the same assertion, now on both systems); the student
+   confirmed it on Mon 16 Nov 2026. **Not fixed:** the commit placement. Moving the test change into a `test(ci)` commit means
    rewriting the branch's history, which needs the student's go-ahead; the squash merge folds it away anyway.
 2. **The local commit check is a gate CI does not have** (low, `tools/ci/pr-title.ts` `checkCommits`). Proof:
    `pr-checks.yml`'s static job runs `node tools/ci/pr-title.ts` with no commit check; the reviewer's
