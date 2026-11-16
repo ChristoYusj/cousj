@@ -14,7 +14,7 @@ Issue: # (to open; the student)
 Design: 09 §3.1, §3.4 (the review rounds and the independent cross-check); 09 §2.6 rules (3) and (5); 07 §3.8; 02 §11, §6.1.8; 08 §5.9, §20.10; ADR 0005; the audit of Fri 13 Nov 2026 (problem 23 and the step table, l.30–48)
 Lanes on the pull request: none (no native change; the app changes are in `src/ui` components, checked by Jest)
 
-Security-critical: **yes** (design 09 §3.4). The diff touches `tools/ci/eslint-config.test.ts` (`tools/ci/**`), `tools/keycloak/auth-gucs.ts` (`tools/keycloak/**`), `tools/security/inventory-check.ts` and its test (`tools/security/**`), all `security-critical` paths of `.github/labeler.yml` (checked with minimatch, under "Notes for the reviewer"). Pass 2 on this diff therefore needs two rounds and `/security-review` with the independent cross-check before the pull request is opened. Round 1 is recorded under "Round 1, /code-review high and the independent review"; round 2 and `/security-review` are not run in this lane yet.
+Security-critical: **yes** (design 09 §3.4). The diff touches `tools/ci/eslint-config.test.ts` (`tools/ci/**`), `tools/keycloak/auth-gucs.ts` (`tools/keycloak/**`), `tools/security/inventory-check.ts` and its test (`tools/security/**`), all `security-critical` paths of `.github/labeler.yml` (checked with minimatch, under "Notes for the reviewer"). Pass 2 on this diff therefore needs two rounds and `/security-review` with the independent cross-check before the pull request is opened. Round 1 is recorded under "Round 1, /code-review high and the independent review"; round 2 and `/security-review` under "Round 2, independent review and /security-review".
 
 ## Goal and scope
 
