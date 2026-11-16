@@ -8,4 +8,4 @@
 [[IgnoredVulns]]
 id = "GHSA-gcqx-w48m-w2h4"
 ignoreUntil = 2026-12-03
-reason = "deepmerge 4.3.1, low (prototype poisoning from a malicious source object), no fixed version. Expo's config tooling and Jest's config merge only our own configuration objects, on the development machine and in CI; never in the app's bundle, never untrusted input."
+reason = "deepmerge 4.3.1, low (prototype poisoning from a malicious source object), no fixed version. Only Jest's config loader uses it (Expo's config dropped it in 57.0.11), to merge our own configuration objects, on the development machine and in CI; never in the app's bundle, never untrusted input."

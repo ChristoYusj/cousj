@@ -62,7 +62,7 @@ glob@7.2.3          (Jest 29: @jest/reporters, jest-config, jest-runtime, test-e
 glob@14.0.4         (@expo/cli 57.0.33, @expo/config 57.0.11, @expo/fingerprint 0.20.15 through the override)
 === minimatch
 minimatch@3.1.5     (glob 7.2.3 and test-exclude 6.0.0, Jest 29's coverage)
-minimatch@11.0.5    (@eslint/config-array 0.23.5, @typescript-eslint/typescript-estree, @expo/fingerprint 0.20.15)
+minimatch@11.0.5    (eslint 10.13.0, @eslint/config-array 0.23.5, @typescript-eslint/typescript-estree, @expo/fingerprint 0.20.15)
 === deepmerge
 deepmerge@3.3.0
 └─┬ @callstack/react-theme-provider@3.0.9
@@ -103,15 +103,19 @@ database through the Dependabot alerts (read only):
   1.1.0 (BlueOak-1.0.0, a dependency of minimatch 11.0.5, by minimatch's author); none is dropped.
 - `tools/checks/fixed-advisories.test.ts`: the new check (commit `561e3ae`), then one change that reads the
   lockfile once instead of once per test (commit `b4aa4a7`). No assertion changed.
+- `tools/checks/lib/advisories.ts` and its test (review round 1): one reader for `osv-scanner.toml`'s
+  entries and pnpm's `audit.ignore`, used by `fixed-advisories.test.ts` and `advisory-exceptions.test.ts`.
 
 Commits on `deps/osv-december` (before the rebase on main): `561e3ae` test(deps): the fixed zod, glob and
 minimatch advisories stay fixed; `b4aa4a7` test(deps): the fixed-advisories check reads the lockfile once;
 `6b23021` fix(deps): Expo 57.0.32 fixes the zod, glob and minimatch advisories; then this record and the logs.
 
 Why the overrides are safe: the left-behind users call only `glob()` (`@expo/fingerprint`'s
-`ProjectWorkflow.js`), `new Minimatch(...)` and `minimatch()` (`@eslint/config-array`, typescript-eslint's
-`useProgramFromProjectService.js`, `@expo/fingerprint`'s `utils/Path.js`). glob 14.0.4 and minimatch 11.0.5
-still export all three:
+`ProjectWorkflow.js`), `new Minimatch(...)` and `minimatch()` (ESLint's own `lib/eslint/eslint-helpers.js`,
+which also calls `.match(path, true)`, a partial match; `@eslint/config-array`; typescript-eslint's
+`useProgramFromProjectService.js`; `@expo/fingerprint`'s `utils/Path.js`). glob 14.0.4 and minimatch 11.0.5
+still export all three (ESLint's caller was added in review round 1, with the reviewer's run that compares
+minimatch 10 and 11 on the repo's patterns):
 
 ```text
 11.0.5 function function     (minimatch: typeof minimatch, typeof Minimatch)
@@ -149,7 +153,9 @@ either. Replacing deepmerge with another package by an override would change how
 is not a safe swap.
 
 What changed since the last reason: Expo's config tooling no longer uses deepmerge (`@expo/config` 57.0.10
-asked for `^4.3.1`; 57.0.11 has no deepmerge). Only Jest's config loader is left.
+asked for `^4.3.1`; 57.0.11 has no deepmerge). Only Jest's config loader is left. Review round 1 already
+corrected the current reason in `osv-scanner.toml` and the comment in `audit.ignore` to say so; the date was
+not changed. The renewal below changes the date and adds the Jest 30 and deepmerge 3.3.0 facts.
 
 Proposed entry, if the student approves:
 
@@ -163,7 +169,8 @@ reason = "deepmerge 4.3.1, low (prototype poisoning from a malicious source obje
 The date: the task asked for a date at most 60 days away, but design 08 §18.4 (as amended by S0-157) says
 every entry expires within 30 days, and `tools/checks/advisory-exceptions.test.ts` refuses a date more than
 31 days away. The design wins, so the proposal is 30 days from today (Mon 16 Nov 2026). If the student approves
-on a later day, the date moves to 30 days after that day. `audit.ignore` keeps its line unchanged.
+on a later day, the date moves to 30 days after that day. `audit.ignore` keeps the id, with the comment
+round 1 corrected (`deepmerge, Jest's config only`).
 
 ## Tests first (pass 1)
 
@@ -418,8 +425,11 @@ the native guard again.
   Alert 11 (deepmerge) stays open as a reminder.
 - When the release age allows them (Expo 57.0.33 and `@expo/fingerprint` 0.20.16 from Thu 19 Nov 2026,
   `@eslint/config-array` 0.23.6 from Fri 20 Nov 2026), the `'@expo/fingerprint>glob'` override can go. The
-  `'minimatch@10'` override stays until `@expo/fingerprint` and typescript-eslint ask for minimatch 11
-  (0.20.16 still asks for ^10.2.6). Both are for the next grouped pass.
+  `'minimatch@10'` override stays until ESLint, `@expo/fingerprint` and typescript-eslint all ask for
+  minimatch 11. ESLint 10.13.0 (pinned in `tools/package.json`) asks for ^10.2.5; ESLint 10.15.0 (Fri 13 Nov
+  2026, allowed from Fri 20 Nov 2026) asks for ^11.0.5. `@expo/fingerprint` 0.20.16 still asks for ^10.2.6.
+  If one of them still asks for minimatch 10 when the override goes, minimatch 10 comes back and
+  `fixed-advisories.test.ts` turns red. Both are for the next grouped pass.
 - The `xcode>uuid` override no longer matches anything (xcode 4.0.0 has no uuid dependency). Proposed for
   the next grouped pass: remove it, with a dated line in ADR 0005 and its comment in `pnpm-workspace.yaml`.
 - `@expo/cli` 57.0.33's own range is `glob ^14.0.3`, so it never asks for an affected glob.

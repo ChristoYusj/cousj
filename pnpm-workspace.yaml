@@ -62,4 +62,4 @@ patchedDependencies:
 # and blocks again on that date (08 §18.4; B04b). Keep both lists the same.
 audit:
   ignore:
-    - GHSA-gcqx-w48m-w2h4 # deepmerge, Expo's config and Jest only
+    - GHSA-gcqx-w48m-w2h4 # deepmerge, Jest's config only
