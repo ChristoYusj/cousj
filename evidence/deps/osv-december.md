@@ -312,6 +312,25 @@ hash 2ca348cdeff2f8fafb463ebabc9782454237e85d sources 63 dirs 56
 exit=0
 ```
 
+The native guard. Inside `pnpm test`, `tools/checks/native-guard.test.ts` passed, including "the app as it
+stands (expo prebuild, staging and production) > generates clean native files". The standalone
+`pnpm native-guard` did not finish on this PC. Its Gradle step (the merged release manifest) failed, because
+no Java 17 toolchain is installed and Gradle could not download one (from the Gradle daemon log):
+
+```text
+FAILURE: Build failed with an exception.
+Could not determine the dependencies of task ':gradle-plugin:settings-plugin:compileKotlin'.
+> Cannot find a Java installation on your machine (Windows 11 10.0 amd64) matching: {languageVersion=17,
+  vendor=any vendor, implementation=vendor-specific, nativeImageCapable=false}. Some toolchain resolvers
+  had provisioning failures: foojay (Unable to download toolchain ...)
+```
+
+This comes from the PC, not from this change: `@react-native/gradle-plugin` is 0.86.3 on `main` and on this
+branch, and it asks for `jvmToolchain(17)` in both. A second run tried the same download again, so its shell was
+stopped. Its Gradle client and daemon (Java processes 30928 and 38820) were still running when this was
+written; the student may stop them (`gradlew --stop`, or Task Manager). `pnpm verify` (pass 3) and CI run
+the native guard again.
+
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
