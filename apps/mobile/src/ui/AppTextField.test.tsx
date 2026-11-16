@@ -118,6 +118,22 @@ describe('AppTextField (07 §5.2)', () => {
       expect(outline()).toHaveStyle({ borderWidth: 1, borderColor: sys.outline });
       expect(announce.mock.calls).toEqual([]);
     });
+
+    // Round 1 of the retro lane (B01b): an error of only white space is no error either.
+    it.each([' ', '\n', ' \t '])(
+      'treats an error of only white space (%j) as none, like an empty one',
+      async (blank) => {
+        jest.replaceProperty(Platform, 'OS', 'ios');
+        await renderWithI18n(<Field helper={HELPER} error={blank} />);
+        expect(screen.getByText(HELPER)).toBeOnTheScreen();
+        expect(input()).toHaveProp('accessibilityHint', HELPER);
+        expect(
+          screen.queryByTestId('app-text-field-error-icon', { includeHiddenElements: true }),
+        ).toBeNull();
+        expect(outline()).toHaveStyle({ borderWidth: 1, borderColor: sys.outline });
+        expect(announce.mock.calls).toEqual([]);
+      },
+    );
   });
 
   it('counts the characters under the end edge when it has a limit', async () => {

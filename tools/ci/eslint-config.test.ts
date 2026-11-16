@@ -1092,3 +1092,82 @@ describe('rules (3) and (5), the retro review of #35 (B01b)', () => {
     },
   );
 });
+
+// Round 1 of this lane's own review (B01b, Mon 16 Nov 2026): rule (5) still let console through when it
+// was destructured out of a global object, when the global object itself was taken into a name, or when
+// the key was a template literal; rule (4) let a template-literal import() or require() of the server-only
+// code through, as rule (3) did before the retro review of #35. In the app (its UI rails too), its config
+// file for rule (4), and the console alike.
+describe('rules (4) and (5), round 1 of the retro lane (B01b)', () => {
+  const consoleFiles = [
+    'apps/mobile/src/app/fixture.tsx',
+    'apps/mobile/src/ui/fixture.tsx',
+    'apps/console/src/fixture.tsx',
+  ];
+  const serverOnlyFiles = [...consoleFiles, 'apps/mobile/app.config.fixture.ts'];
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files: serverOnlyFiles, ...tseslint.configs.disableTypeChecked },
+  });
+  const RULES = new Set(['no-restricted-syntax', 'no-restricted-imports', 'no-console']);
+
+  async function findings(code: string, filePath: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each(
+    consoleFiles.flatMap((file) =>
+      [
+        "const { console } = globalThis;\nconsole.log('x');",
+        "const { console: out } = globalThis;\nout.log('x');",
+        "const { 'console': out } = window;\nout.log('x');",
+        "let out;\n({ console: out } = self);\nout.log('x');",
+        "const g = globalThis;\ng.console.log('x');",
+        "let g;\ng = window;\ng.console.log('x');",
+        "const g = globalThis as { console: Console };\ng.console.log('x');",
+        "globalThis[`console`].log('x');",
+      ].map((code) => [file, code] as const),
+    ),
+  )('%s: refuses console output through %s', async (file, code) => {
+    const found = await findings(code, file);
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    expect(found.join('\n')).toMatch(/console/i);
+  });
+
+  it.each(consoleFiles)('%s: accepts other reads of a global object', async (file) => {
+    expect(
+      await findings(
+        [
+          'const { fetch } = globalThis;',
+          'const original = globalThis.fetch;',
+          'installWebCrypto(globalThis);',
+          'const f = globalThis[`fetch`];',
+          'const settings = { console: true };',
+          'const { console: flag } = settings;',
+        ].join('\n'),
+        file,
+      ),
+    ).toEqual([]);
+  });
+
+  it.each(
+    serverOnlyFiles.flatMap((file) =>
+      [
+        'const push = import(`@cousj/push`);',
+        'const push = import(`@cousj/push/${name}`);',
+        'const push = require(`@cousj/push`);',
+        'const dispatch = import(`../../../../supabase/functions/notify-dispatch/dispatch.ts`);',
+        'const provider = require(`${name}/packages/push/src/provider.ts`);',
+      ].map((code) => [file, code] as const),
+    ),
+  )('%s: refuses %s (no server-only code in an app)', async (file, code) => {
+    const found = await findings(`const name = 'x';\n${code}`, file);
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    expect(found.join('\n')).toMatch(/server-only/);
+  });
+});
