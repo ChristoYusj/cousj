@@ -830,7 +830,7 @@ tools=0
 ### C. Regression
 
 - [x] C1 `pnpm verify` green on the verified commit `1d29a79` (above)
-- [ ] C2 Latest nightly on main green: to check before the merge
+- [x] C2 Latest nightly on main green: run of Mon 16 Nov 2026 03:23 UTC on `15523dd`, success
 - [x] C3 No test deleted, skipped or weakened
 
 ### D. Compatibility (tier: T-std; native-affecting, no screen change)
