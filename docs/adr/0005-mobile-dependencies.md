@@ -63,11 +63,22 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
      in 0.5.1) and a 2-line patch that gives it back the CommonJS
      export query-string requires. Expo Router 58.0.13 drops query-string; pnpm then fails on the unused
      override and patch, which is the reminder to delete them.
-   - `node-forge`, `braces`, `sprintf-js`: no fixed version exists anywhere. Each is reached only by
-     development tooling (Expo's CLI, Metro's file map, Jest's coverage), never by the phone's bundle
-     (checked with real exports). `osv-scanner.toml` accepts them until 2026-11-17 with a reason each and
-     blocks again on that date; `audit.ignore` lists the same ids (a test keeps them equal). GitHub's
-     Dependabot alerts stay open on purpose, as a reminder.
+   - `node-forge` (the 1.4.0 and 1.4.1 advisories, GHSA-86w9-cpqp-85rv among them): `node-forge: 1.4.3`
+     (1.4.1 from Tue 3 Nov 2026, #60; 1.4.3 from Wed 11 Nov 2026, #70). Expo's CLI and its code-signing
+     package use it, in development and CI only, never in the app.
+   - `glob` (GHSA-3g3m-2fjr-6pw4) and `minimatch` (GHSA-g3hv-75wg-m249), from Mon 16 Nov 2026
+     (`evidence/deps/osv-december.md`): Expo 57.0.32 moves its own tooling to glob 14 and minimatch 11. Two
+     overrides move the users left behind: `@expo/fingerprint>glob: 14.0.4` (@expo/fingerprint 0.20.15
+     still asks for glob 13; 0.20.16 drops glob) and `minimatch@10: 11.0.5` (ESLint, typescript-eslint and
+     @expo/fingerprint ask for minimatch 10; @eslint/config-array 0.23.6 moves to 11). They call only
+     `glob()`, `new Minimatch(...).match()` and `minimatch()`, which glob 14 and minimatch 11 keep. All
+     are development and CI tools, never in the app. Each override goes once its users ask for the fixed
+     major themselves.
+   - Where no fixed version exists, the advisory is accepted: `osv-scanner.toml` holds each one with its
+     reason and an expiry at most 30 days away, and blocks again on that date; `audit.ignore` lists the
+     same ids (a test keeps them equal, and another keeps this list in step with the overrides). GitHub's
+     Dependabot alerts stay open on purpose, as a reminder. The first entries were `node-forge`, `braces`
+     and `sprintf-js`, until 2026-11-17; #60 fixed node-forge and dropped the two unused ones.
 
 ## Consequences
 
