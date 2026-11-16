@@ -1,9 +1,10 @@
 # CoUSJ demo script
 
 > **v0, drafted by Claude for the student's review (Sun 18 Oct 2026). Not reviewed, not accepted.**
-> Nothing here is decided until the student accepts it. Once accepted, it moves to
-> `docs/presentation/demo-script.md` in a docs PR (B00 scope (3); 09 §9.2). Until then this file lives
-> in Claude's scratch folder only.
+> Nothing here is decided until the student accepts it. It is already in
+> `docs/presentation/demo-script.md` (B00 scope (3); 09 §9.2), as a draft; the acceptance, when it comes, goes
+> in the decisions log. _(Corrected Mon 16 Nov 2026, B01b realign: this line said the file lived in Claude's
+> scratch folder only.)_
 > Revised Wed 21 Oct 2026 after an independent check. Every change is listed in `fixes-r1.md` beside this
 > file. It is still v0.
 > Revised again the same day after a second check (`fixes-r2.md`). Every open question is now closed with the
