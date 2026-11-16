@@ -39,7 +39,9 @@ None (engineering hygiene; no product row).
 
 ## Tests first (pass 1)
 
-Red test commits (not yet rebased on `main`; `main` moved to `357c260`, #98, which touches none of these files):
+Red test commits (not yet rebased on `main`; `main` moved to `357c260`, #98, which touches none of the six `tools/`
+files, but adds its own row to `docs/decisions-log.md` where round 1 adds this lane's row, so the rebase stops
+there with a conflict; round 2, R2-1):
 
 - `8cc4c81e939ca7bceccc61754e606cdad3ed5b1c` `test(ci): run the doctor's checks against a fake command runner`
 - `b7610e63cf861b9357d2c4f8bb8adfcdef303271` `test(ci): build the .tar.gz fixture in-test and fake the extractor`
@@ -214,11 +216,15 @@ takes 326 to 560 ms.
   confirm (round 1, R1-1; `docs/decisions-log.md`)
 - [x] Pass 2 review, round 1: `/code-review high` and the independent review; 8 findings fixed (two new tests,
       comments, this record), 3 candidates refuted (round 1, below)
-- [ ] Pass 2 review, round 2: required, since the diff touches `tools/ci/**` and `tools/checks/**` (security-critical) and round 1 will review a code change (`tools/doctor.ts`, `tools/ci/fetch-tool.ts`)
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical paths)
+- [x] Pass 2 review, round 2: required, since the diff touches `tools/ci/**` and `tools/checks/**` (security-critical)
+      and round 1 led to a code change (`tools/doctor.ts`, `tools/ci/fetch-tool.ts`); 2 findings, both in this record,
+      fixed (round 2, below)
+- [x] Pass 2 `/security-review` with the independent cross-check: ran with round 2 on `08b2839`; no finding beyond
+      round 2's two (round 2, below)
 - [ ] Pass 3 verify: `pnpm verify` not run in this lane (the one local database); lint, typecheck and the tools package's unit tests are green (above)
-- [ ] Pass 4 document and evidence: this record; `CHANGELOG.md`, `docs/AI-USAGE.md` and `docs/decisions-log.md` not touched in this lane
-- Review record: round 1, below
+- [ ] Pass 4 document and evidence: this record and one `docs/decisions-log.md` row (round 1, R1-1); `CHANGELOG.md`
+      and `docs/AI-USAGE.md` not touched in this lane
+- Review record: rounds 1 and 2, below
 
 ## Round 1, /code-review high and the independent review
 
@@ -425,12 +431,116 @@ student opens issues).
   TEMPLATE.md's own term (the last commit that changes anything but the record), and the same line says that
   `pnpm verify` was not run. The SHA is updated after the rebase in pass 3.
 
+## Round 2, independent review and /security-review
+
+Both ran on the branch at `08b2839` (after round 1), `main` at `357c260`. A third pass tried to refute each
+candidate. 2 findings were confirmed (R2-1, R2-2), both in this record; no candidate was refuted, and the two runs
+raised no other candidate. Both findings are doc-only: no test can show them, so they have no
+red or green test run. Their proof before the fix and the check after it are pasted. Fix commit: the record commit
+after round 1, `docs(ci): round 2 of the flaky-test lane's review` (R2-1, R2-2). No code or test changes.
+
+### R2-1 (low): the record said the rebase on `main` would be clean, and it is not
+
+Finding: "Tests first" and the Notes said `main` `357c260` (#98) "touches none of these files". Round 1 added a
+row to `docs/decisions-log.md`, and #98 added its own row at the same place (after the second Thu 12 Nov B05b row),
+so the pass-3 rebase stops with a conflict in `docs/decisions-log.md`.
+
+Proof (before the fix):
+
+```text
+$ git merge-tree --name-only --write-tree origin/main HEAD; echo "exit $?"
+c17d34d76f72855f6593edf926cc5432821662f8
+docs/decisions-log.md
+
+Auto-merging docs/decisions-log.md
+CONFLICT (content): Merge conflict in docs/decisions-log.md
+exit 1
+$ git merge-base origin/main HEAD
+15523dd2cdc871b8a8a3b916c8b92ad4b40708aa
+$ git diff --name-only 15523dd origin/main | grep -F -x -f <(git diff --name-only 15523dd HEAD)
+docs/decisions-log.md
+```
+
+`git diff 15523dd origin/main -- docs/decisions-log.md` adds the `| Mon 16 Nov 2026 | deps |` row in hunk
+`@@ -217,6 +217,7 @@`; `git diff 15523dd HEAD -- docs/decisions-log.md` adds the `| Mon 16 Nov 2026 | B01b |` row
+in the same hunk, at the same line. The one file both sides change is `docs/decisions-log.md`.
+
+Fix: "Tests first" and the Notes now say that #98 touches none of the six `tools/` files but conflicts in
+`docs/decisions-log.md`, and how to resolve it: keep both rows (#98's `deps` row first, as on `main`, then this
+lane's `B01b` row), then rerun the checks and update the SHAs, as pass 3 requires. The rebase itself is not done
+here: it is pass 3, with `pnpm verify`, which runs later, one lane at a time.
+
+### R2-2 (low): the record contradicted itself on the files the lane touches
+
+Finding: after round 1, the pass log line for pass 4 still said `docs/decisions-log.md` was "not touched in this
+lane", and A2 still said "six files under `tools/`, plus this record", while round 1 (R1-1) added a
+`docs/decisions-log.md` row and the record points to it. The pass log line for round 2 still said "round 1 will
+review a code change", and F4 still said the second round was "still to do".
+
+Proof (before the fix):
+
+```text
+$ git diff --stat origin/main...HEAD | tail -1
+ 8 files changed, 711 insertions(+), 46 deletions(-)
+$ grep -n "touches none\|six files under\|not touched in this lane\|round 1 will\|still to do" evidence/steps/b01b/flaky.md
+42:Red test commits (not yet rebased on `main`; `main` moved to `357c260`, #98, which touches none of these files):
+217:- [ ] Pass 2 review, round 2: required, since the diff touches `tools/ci/**` and `tools/checks/**` (security-critical) and round 1 will review a code change (`tools/doctor.ts`, `tools/ci/fetch-tool.ts`)
+220:- [ ] Pass 4 document and evidence: this record; `CHANGELOG.md`, `docs/AI-USAGE.md` and `docs/decisions-log.md` not touched in this lane
+433:- [x] A2 Only files this step needs: six files under `tools/`, plus this record
+465:- [ ] F4 Security-critical: yes; the second round and `/security-review` are still to do
+479:- [ ] G2 `CHANGELOG.md`, `docs/steps-status.yaml`: not touched in this lane
+507:- The branch is on `15523dd`; `main` is at `357c260` (#98, which touches none of these files). Rebase before pass 3.
+```
+
+The 8 files are the six `tools/` files, this record and `docs/decisions-log.md` (`git diff --stat origin/main...HEAD`).
+Line 479 (G2) is right and is not changed.
+
+Fix: the pass 4 line and A2 now name the `docs/decisions-log.md` row; the round 2 line says round 1 led to a code
+change and that round 2 is done; F4 says the second round and `/security-review` ran. After the fix, before this
+section was added:
+
+```text
+$ grep -n "touches none\|six files under\|not touched in this lane\|round 1 will\|still to do\|decisions-log" evidence/steps/b01b/flaky.md
+42:Red test commits (not yet rebased on `main`; `main` moved to `357c260`, #98, which touches none of the six `tools/`
+43:files, but adds its own row to `docs/decisions-log.md` where round 1 adds this lane's row, so the rebase stops
+216:  confirm (round 1, R1-1; `docs/decisions-log.md`)
+225:- [ ] Pass 4 document and evidence: this record and one `docs/decisions-log.md` row (round 1, R1-1); `CHANGELOG.md`
+226:      and `docs/AI-USAGE.md` not touched in this lane
+238:- the record commit after these, `docs(ci): round 1 of the flaky-test lane's review` (R1-1, R1-5, R1-6, R1-7, R1-8, and the `docs/decisions-log.md` row)
+256:lists both changes, the comment changes of R1-4 and R1-5, and their reasons. `docs/decisions-log.md` gains a row.
+439:- [x] A2 Only files this step needs: six files under `tools/`, one row of `docs/decisions-log.md` (round 1, R1-1),
+486:- [ ] G2 `CHANGELOG.md`, `docs/steps-status.yaml`: not touched in this lane
+514:- The branch is on `15523dd`; `main` is at `357c260` (#98). #98 touches none of the six `tools/` files, but the
+515:  rebase stops with a conflict in `docs/decisions-log.md`: #98 and round 1 each add a Mon 16 Nov 2026 row after the
+```
+
+Checks on the fixed record (before the commit):
+
+```text
+$ pnpm format:check
+$ prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+format:check exit 0
+$ pnpm docs:check
+$ node tools/docs/check.ts
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+docs:check exit 0
+```
+
+### Refuted candidates
+
+None: round 2 confirmed both of its candidates.
+
+No third round: CLAUDE.md allows at most two rounds, and round 2 changed only this record.
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
 
 - [x] A1 Step issue carries the step card: #100 (the flaky-test issue of B01b's hygiene work)
-- [x] A2 Only files this step needs: six files under `tools/`, plus this record
+- [x] A2 Only files this step needs: six files under `tools/`, one row of `docs/decisions-log.md` (round 1, R1-1),
+      plus this record
 - [x] A3 No new dependency
 - [x] A4 Design followed (09 §4.11: cause found, no assertion weakened, no test skipped or deleted)
 
@@ -462,7 +572,7 @@ student opens issues).
 - [ ] F1 `pnpm security:all`: not run in this lane
 - [ ] F2 Section 08 §23.1 checklist: below
 - [ ] F3 N/A: no row of 08 §23 for this hygiene work
-- [ ] F4 Security-critical: yes; the second round and `/security-review` are still to do
+- [x] F4 Security-critical: yes; the second round and `/security-review` with the cross-check ran (round 2)
 
 - [x] Tests written first; the failing run and the passing run are pasted
 - [ ] N/A New table or column
@@ -504,4 +614,7 @@ N/A: no app change.
 - The B09 test "asks the local database itself by default" took up to 30.1 s with every core busy; its 60 s limit
   holds, so it is left as it is.
 - The PR body is to say `Refs #100`, not `Closes #100` (round 1, R1-8).
-- The branch is on `15523dd`; `main` is at `357c260` (#98, which touches none of these files). Rebase before pass 3.
+- The branch is on `15523dd`; `main` is at `357c260` (#98). #98 touches none of the six `tools/` files, but the
+  rebase stops with a conflict in `docs/decisions-log.md`: #98 and round 1 each add a Mon 16 Nov 2026 row after the
+  second Thu 12 Nov B05b row. Keep both rows (#98's `deps` row first, as on `main`, then this lane's `B01b` row),
+  then rerun the checks and update the SHAs, as pass 3 requires (round 2, R2-1). Rebase before pass 3.
