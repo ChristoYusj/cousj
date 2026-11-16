@@ -180,7 +180,8 @@ round 1 corrected (`deepmerge, Jest's config only`).
 ## Tests first (pass 1)
 
 Red test commit (the first commit of the pass, `test(deps)`), full SHA:
-561e3ae5d6ebff89b77ad3082c1ce186ba28ea5d (before the rebase on main; to update after pass 3's rebase)
+561e3ae5d6ebff89b77ad3082c1ce186ba28ea5d (pass 3's `git rebase origin/main` on Mon 16 Nov 2026 found the branch
+up to date on `15523dd`, so the SHA did not change)
 
 Red output of that commit (the fix stashed, so the tree was exactly 561e3ae; trimmed to the failing
 assertions):
@@ -224,14 +225,48 @@ Green output of the same check on the fix, with the exception check beside it:
 exit=0
 ```
 
-Verified commit: to be written after pass 3's rebase and `pnpm verify` (Claude runs it later, one lane at a
-time, because the machine has one database).
+Verified commit: 1d29a790470cb454cba3fe3b4c850ecf5ab64896 (on `15523dd`, the tip of `main`; a fresh local stack,
+`pnpm dev:up` then `pnpm db:reset`, Mon 16 Nov 2026).
 
 Green output of `pnpm verify` on the verified commit:
 
 ```text
-not run yet (see above)
+$ pnpm lint && pnpm format:check && pnpm typecheck && ... && pnpm db:advisors && pnpm idp:test
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+env:check: OK (5 example files, 128 names, no values)
+i18n: OK (46 keys, 60 source files)
+cleartext-guard: OK (staging and production: no cleartext HTTP, 08 §16.2 permissions only)
+native-guard: OK (staging and production native files and merged release manifests; ios skipped: Expo generates it on macOS and Linux only)
+no-skipped-tests: OK (158 test files)
+licences: OK (868 packages, 574 shipped in the app or the console)
+packages/design-tokens test:       Tests  465 passed (465)
+apps/console test:       Tests  71 passed (71)
+apps/mobile test: Tests:       331 passed, 331 total
+tools test:       Tests  987 passed (987)
+Exported: ../../node_modules/.cache/mobile-export
+rls:gen --check: OK (32 generated files up to date)
+Files=48, Tests=3061, 17 wallclock secs
+Result: PASS
+inventory-check: OK (163 columns, each with its docs/data-inventory.yaml entry)
+db:types: OK (packages/api-client/src/database.types.ts matches the database)
+ok | 38 passed | 0 failed (3s)
+      Tests  21 passed (21)
+erd: OK (docs/generated/erd.md matches the database)
+Result: FAIL
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+No schema errors found
+db:advisors: OK (splinter fccca4b, 29 lints, none blocking)
+      Tests  69 passed (69)
+verify-exit=0
 ```
+
+Trimmed to the summary lines. The second `Result: FAIL` is the canary run, which must fail; `canary: OK`
+follows it. `38 passed` is `pnpm functions:test` (Deno 2.1.4, installed with `node tools/ci/fetch-tool.ts deno`,
+checksum verified), `21 passed` is `pnpm int:test`, `69 passed` is `pnpm idp:test`. Two earlier `pnpm verify` runs
+on the same tree are not the green run and are recorded honestly: the first stopped at the tools suite on
+`checks/i18n.test.ts` "checkRepo ... is clean", which timed out at 5 s under load (6.1 s; it passes alone); the
+second was the same run with no Deno on this PC for `functions:test`. Neither touched this pass's files. The
+i18n and fetch-tool timeouts go to clean-up part 2 (the flaky tests).
 
 ## Checks run on the fix (before pass 3)
 
@@ -355,8 +390,8 @@ the native guard again.
       /security-review" below)
 - [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical). Done in
       round 2, with the same one finding
-- [ ] Pass 3 verify: the checks above ran; the rebase on main, `pnpm verify` and `pnpm security:all` are not
-      done yet
+- [x] Pass 3 verify: rebased on `main` (`15523dd`, no change), `pnpm verify` green on `1d29a79` (above);
+      `pnpm security:all` does not exist until B50 (F1)
 - [x] Pass 4 document and evidence: this record, the decisions log, the AI-usage log, the changelog
 - Review record: "Round 1, /code-review high", "Round 1, independent review (Mon 16 Nov 2026)" and "Round 2,
   independent review and /security-review" below
@@ -794,7 +829,7 @@ tools=0
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit: not run yet
+- [x] C1 `pnpm verify` green on the verified commit `1d29a79` (above)
 - [ ] C2 Latest nightly on main green: to check before the merge
 - [x] C3 No test deleted, skipped or weakened
 
@@ -802,14 +837,15 @@ tools=0
 
 - [ ] D1 N/A: no screen changes; the Android bundle builds (above)
 - [ ] D2 N/A: no Maestro flow changes
-- [ ] D3 T-std, native-affecting: Expo 57.0.27 to 57.0.32 moves native modules (expo-modules-core,
+- [x] D3 T-std, native-affecting: Expo 57.0.27 to 57.0.32 moves native modules (expo-modules-core,
       expo-dev-client, expo-dev-launcher, expo-splash-screen, expo-constants, expo-glass-effect,
       expo-modules-jsi, `@expo/ui`, expo-router) and the build config (xcode 3.0.1 to 4.0.0,
       `@expo/prebuild-config`, `@expo/config-plugins`, expo-build-properties); see "Round 1, independent
       review". Small screen, font 2.0, landscape, dark mode: N/A, no screen change. Done: the prebuild file
-      check inside `pnpm test` (`native-guard.test.ts`, "generates clean native files"). Open: the standalone
-      `pnpm native-guard` with its Gradle merge, which needs a JDK 17 this PC lacks; it runs in pass 3 on a
-      machine with one, and CI's `static` job runs it for `ci-ok`. No `ios-lane` run: the iOS simulator lane
+      check inside `pnpm test` (`native-guard.test.ts`, "generates clean native files"). The standalone
+      `pnpm native-guard`, with its Gradle merge of the release manifests, passed inside pass 3's `pnpm verify`
+      ("native-guard: OK (staging and production native files and merged release manifests ...)"); CI's
+      `static` job runs it again for `ci-ok`. No `ios-lane` run: the iOS simulator lane
       does not exist yet (B06 planned), as in B08a
 - [ ] D4 N/A: no flow changes
 - [ ] D5 N/A: no backend change
@@ -820,8 +856,9 @@ tools=0
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all` green: not run yet
-- [ ] F2 Section 08 §23.1 checklist (below)
+- [ ] F1 N/A: `pnpm security:all` does not exist until B50; its tools that exist ran inside `pnpm verify`
+      (gitleaks, `pnpm audit`, licences, the canary, `db:advisors`)
+- [x] F2 Section 08 §23.1 checklist (below; every line ticked or N/A with a reason)
 - [ ] F3 N/A: no step row of 08 §23
 - [x] F4 Security-critical: round 1 (`/code-review high`, three findings, and the independent review, two
       findings, all fixed), round 2 and `/security-review` (one finding, fixed) are done; see the three
