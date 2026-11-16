@@ -948,6 +948,34 @@ describe('the B12 integration suite in CI (design 09 §4.4, §5.2; 01 §12)', ()
   });
 });
 
+// Issue #100: the CI Realtime flake left no Realtime log to read, since the stack runs without vector and
+// logflare. A db job that fails prints the Realtime container's log, and only then: the step can neither mask a
+// failure nor run on a green job.
+describe("the db job prints Realtime's log when it fails (issue #100)", () => {
+  const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as {
+    jobs: Record<string, { steps: Record<string, unknown>[] }>;
+  };
+  const steps = workflow.jobs['db']?.steps ?? [];
+  const logs = steps.findIndex(
+    (step) => typeof step['run'] === 'string' && step['run'].includes('docker logs'),
+  );
+  const projectId = configSections().get('')?.get('project_id');
+
+  it("names the CLI's Realtime container, supabase_realtime_<project_id>", () => {
+    expect(projectId).toBe('"cousj"');
+    expect(steps[logs]?.['run']).toBe('docker logs --timestamps supabase_realtime_cousj');
+  });
+
+  it('runs only on failure, after the integration suite, and can fail nothing itself', () => {
+    expect(logs).toBeGreaterThan(steps.findIndex((step) => step['run'] === 'pnpm int:test'));
+    expect(logs).toBe(steps.length - 1);
+    expect(steps[logs]?.['if']).toBe('failure()');
+    expect(steps[logs]).not.toHaveProperty('continue-on-error');
+    expect(steps[logs]).not.toHaveProperty('env');
+    expect(steps[logs]).not.toHaveProperty('uses');
+  });
+});
+
 describe('the B13b Edge Functions in CI (design 09 §2, §5.2, §5.11; 01 §4 rows 16 and 18)', () => {
   const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as {
     jobs: Record<string, { steps: { run?: string }[] }>;

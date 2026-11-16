@@ -490,4 +490,22 @@ describe('the harness itself', () => {
     );
     await expect(broken.close()).rejects.toThrow(/invalid_input/);
   }, 20_000);
+
+  // Issue #100 (CI, the db job): a test that failed before its removeChannel left its channel behind, and
+  // supabase-js hands that same, already joined channel to the next join of the topic, whose subscribe then
+  // never answers. So one lost message failed six tests, each after 10 s. A join on a topic the client still
+  // holds must fail at once, and say why.
+  it('a join on a topic the client still holds fails at once, naming the leftover channel', async () => {
+    await join(karim, `user:${karimId}`); // left open on purpose, as a test that throws leaves it
+    const started = performance.now();
+    await expect(join(karim, `user:${karimId}`)).rejects.toThrow(
+      /^user:[0-9a-f-]{36}: this client already has a channel on realtime:user:/,
+    );
+    expect(performance.now() - started).toBeLessThan(1000);
+  }, 20_000);
+
+  // Runs after the test above, which leaves its channel open: the tidy-up after each test removed it.
+  it('no client holds a channel when a test starts: the tidy-up after each test removed them', () => {
+    expect(clients.map((supabase) => supabase.getChannels().length)).toEqual(clients.map(() => 0));
+  });
 });
