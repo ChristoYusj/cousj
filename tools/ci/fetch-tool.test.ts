@@ -1,10 +1,9 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { crc32, deflateRawSync } from 'node:zlib';
+import { crc32, deflateRawSync, gzipSync } from 'node:zlib';
 import {
   checkVersions,
   extractTarGz,
@@ -117,14 +116,14 @@ describe('toolVersion', () => {
 });
 
 describe('extractTarGz (B02a review: the tar call must not break on Windows paths)', () => {
+  // B01b (#100): this test's job is to run the real tar, so it keeps its one tar process and gets its own
+  // limit; the archive is now built in the test (tarGzOf), not by a second tar. Alone the test takes well
+  // under a second; on the Windows PC under load, starting Git for Windows' tar took up to 9.4 s.
   it('extracts one member from a .tar.gz, with relative paths only', () => {
-    const work = mkdtempSync(join(tmpdir(), 'tar-test-'));
-    writeFileSync(join(work, 'tool'), 'binary');
-    execFileSync('tar', ['-czf', 'asset.tar.gz', 'tool'], { cwd: work });
     const out = mkdtempSync(join(tmpdir(), 'tar-out-'));
-    extractTarGz(readFileSync(join(work, 'asset.tar.gz')), 'tool', out);
+    extractTarGz(tarGzOf('tool', 'binary'), 'tool', out);
     expect(readFileSync(join(out, 'tool'), 'utf8')).toBe('binary');
-  });
+  }, 60_000);
 });
 
 describe('checkVersions, stricter (Claude review tools-7, B02a)', () => {
@@ -315,11 +314,15 @@ describe('checkVersions, values of the wrong type (B02c coverage)', () => {
     ]);
   });
 
+  // B01b (#100): install() hands the archive to its tar extractor, which the test above runs for real;
+  // here a fake one takes its place, so this test starts no process.
   it('installs the binary from a pinned .tar.gz', async () => {
-    const work = mkdtempSync(join(tmpdir(), 'tar-test-'));
-    writeFileSync(join(work, 'tool'), 'binary');
-    execFileSync('tar', ['-czf', 'asset.tar.gz', 'tool'], { cwd: work });
-    const archive = readFileSync(join(work, 'asset.tar.gz'));
+    const archive = tarGzOf('tool', 'binary');
+    const extracted: { archive: Uint8Array; member: string; dir: string }[] = [];
+    const extractTar = (bytes: Uint8Array, member: string, dir: string): void => {
+      extracted.push({ archive: bytes, member, dir });
+      writeFileSync(join(dir, member), 'binary');
+    };
     vi.stubGlobal('fetch', () => Promise.resolve(new Response(archive)));
     const pinned = {
       version: 1,
@@ -339,12 +342,40 @@ describe('checkVersions, values of the wrong type (B02c coverage)', () => {
     };
     const out = mkdtempSync(join(tmpdir(), 'install-'));
     try {
-      expect(readFileSync(await install(pinned, 'tool', out), 'utf8')).toBe('binary');
+      expect(readFileSync(await install(pinned, 'tool', out, extractTar), 'utf8')).toBe('binary');
+      expect(extracted).toEqual([{ archive: new Uint8Array(archive), member: 'tool', dir: out }]);
     } finally {
       vi.unstubAllGlobals();
     }
   });
 });
+
+/**
+ * A .tar.gz with one regular file, as a release asset would be (B01b, #100: built here, so no tar process
+ * makes the fixture). One POSIX ustar header block, the data padded to 512 bytes, two zero blocks, gzip.
+ */
+function tarGzOf(name: string, data: string): Buffer {
+  const body = Buffer.from(data);
+  const header = Buffer.alloc(512);
+  const field = (text: string, at: number): void => {
+    header.write(text, at, 'ascii');
+  };
+  field(name, 0);
+  field('0000644\0', 100);
+  field('0000000\0', 108);
+  field('0000000\0', 116);
+  field(`${body.length.toString(8).padStart(11, '0')}\0`, 124);
+  field('00000000000\0', 136);
+  field('        ', 148);
+  field('0', 156);
+  field('ustar\0', 257);
+  field('00', 263);
+  let sum = 0;
+  for (const byte of header) sum += byte;
+  field(`${sum.toString(8).padStart(6, '0')}\0 `, 148);
+  const padding = Buffer.alloc((512 - (body.length % 512)) % 512);
+  return gzipSync(Buffer.concat([header, body, padding, Buffer.alloc(1024)]));
+}
 
 /** A zip with one entry per member (stored or deflated), as a release asset would be (B13b). */
 function zipOf(members: { name: string; data: Buffer; deflate: boolean; crc?: number }[]): Buffer {
