@@ -516,3 +516,5 @@ Cross-check of this fix (it changed security code after round 2): an independent
 - The local stack is shared with other worktrees: one `pnpm int:test` run failed with joins timing out while the Realtime log showed the database connection refused (another worktree's reset); the five runs after it passed, a cold restart included.
 - A refused join takes about 5 s to come back (Realtime's answer, the same with or without this step's code); the suite's join timeout is 10 s.
 - The diff is about 1,340 lines before this record (the generated `private-helpers.test.sql` and the lockfile included), over the ~1,200 the task set; the code was complete at that point, so no split was made.
+
+_Correction Mon 16 Nov 2026 (audit of Fri 13 Nov 2026, B01b realign):_ the red test commit named above, `28c4864` "as built on top of B11c (not yet rebased on `main`)", is not in the pull request as merged. The same patch (`git patch-id --stable`) is `692f3d395f15cb0ded732db9104f852641324e37` in PR #94; the verified commit `424e86f` is in the pull request, and the squash commit on `main` is `789d34f`.

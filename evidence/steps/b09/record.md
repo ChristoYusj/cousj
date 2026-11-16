@@ -396,3 +396,5 @@ N/A: no screen in this step.
   Result: PASS
   Tests  69 passed (69)
   ```
+
+_Correction Mon 16 Nov 2026 (audit of Fri 13 Nov 2026, B01b realign):_ in the pass log, "The independent reviewer's cross-check of R2-1: for the orchestrator" is a leftover from the build. The cross-check was done and is recorded under "Round 2, independent reviewer" ("The independent reviewer's cross-check of the builder's round 2": R2-1 AGREE).
