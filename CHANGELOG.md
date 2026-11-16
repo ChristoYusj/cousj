@@ -202,5 +202,5 @@ All notable changes to CoUSJ are recorded here. The format follows
   deepmerge exception (no fixed version) stays until the student renews it.
 - B01b (realign after the audit of Fri 13 Nov 2026): the step order is flexible and work runs in
   parallel where the pieces do not interfere (S0-166, Mon 16 Nov 2026); pass 4 sets a merged step to
-  `done`, and the six merged steps left `in-progress` are `done`; the student's yes to Claude's
+  `done`, and the seven merged steps left `in-progress` are `done`; the student's yes to Claude's
   delegated technical choices is recorded; the follow-ups with no owner have a step card.
