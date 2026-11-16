@@ -15,7 +15,6 @@ import { AppIcon } from './AppIcon';
 import { AppIconButton } from './AppIconButton';
 import { AppText } from './AppText';
 import { withAlpha } from './colour';
-import { RIPPLE, hiddenFromAccessibility as hidden } from './state';
 
 /** 02's `trip_direction`. */
 export type TripDirection = 'to_campus' | 'from_campus';
@@ -49,6 +48,11 @@ export function RouteCard({
   const { t } = useTranslation();
   const toCampus = direction === 'to_campus';
   const mark = theme.size.iconMd; // 24 dp, the campus square and the point's halo
+  const hidden = {
+    accessible: false,
+    accessibilityElementsHidden: true,
+    importantForAccessibility: 'no-hide-descendants',
+  } as const;
 
   const pointMark = (
     <View
@@ -111,7 +115,7 @@ export function RouteCard({
   ) => (
     <TouchableRipple
       onPress={onPress}
-      rippleColor={withAlpha(theme.colors.onSurface, RIPPLE)}
+      rippleColor={withAlpha(theme.colors.onSurface, 0.12)}
       accessibilityRole="button"
       accessibilityLabel={name}
       style={{ minHeight: theme.space['10'], minWidth: theme.size.touchMin }}

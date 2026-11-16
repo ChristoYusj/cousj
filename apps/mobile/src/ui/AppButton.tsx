@@ -13,7 +13,6 @@ import { useAppTheme } from '../theme/theme';
 import { AppIcon, type IconColour } from './AppIcon';
 import { AppText, type TextRole } from './AppText';
 import { withAlpha } from './colour';
-import { RIPPLE } from './state';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'text' | 'destructive';
 export type ButtonSize = 'md' | 'lg';
@@ -26,6 +25,9 @@ const LOOK: Record<ButtonVariant, { fill: IconColour | 'transparent'; ink: IconC
   text: { fill: 'transparent', ink: 'link' }, // text, ext.link ink
   destructive: { fill: 'error', ink: 'onError' }, // contained, error colours
 };
+
+/** Paper's ripple: the ink at 12 %. */
+const RIPPLE = 0.12;
 
 export interface AppButtonProps {
   label: string;
