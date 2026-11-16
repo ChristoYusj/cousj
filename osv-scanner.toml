@@ -6,21 +6,6 @@
 # What can be fixed now is fixed instead: see overrides and patchedDependencies in pnpm-workspace.yaml.
 
 [[IgnoredVulns]]
-id = "GHSA-mrhx-c7xc-m3w5"
-ignoreUntil = 2026-12-03
-reason = "zod 3.25.76, high (memory exhaustion validating an oversized array), fixed only in zod 4. Only Expo's CLI uses zod 3 (its newest SDK 57 patch, 57.0.32, still does), on its own configuration on the development machine and in CI; never in the app's bundle. The app's own zod is 4.6.7, past the fix."
-
-[[IgnoredVulns]]
-id = "GHSA-3g3m-2fjr-6pw4"
-ignoreUntil = 2026-12-03
-reason = "glob 13.0.6, medium (an aborted walk keeps reading directories), fixed only in glob 14. Only Expo's CLI and config tooling use it, on the repository's own folders on the development machine and in CI, with no AbortSignal from untrusted input; never in the app's bundle."
-
-[[IgnoredVulns]]
-id = "GHSA-g3hv-75wg-m249"
-ignoreUntil = 2026-12-03
-reason = "minimatch 3.1.5 and 10.2.6, medium (pattern amplification with optimizationLevel 2 or more), fixed only in minimatch 11. ESLint, typescript-eslint, glob, Expo's fingerprint tool and Jest's coverage use it with the repository's own patterns, on the development machine and in CI; never in the app's bundle, never with an attacker's pattern."
-
-[[IgnoredVulns]]
 id = "GHSA-gcqx-w48m-w2h4"
 ignoreUntil = 2026-12-03
 reason = "deepmerge 4.3.1, low (prototype poisoning from a malicious source object), no fixed version. Expo's config tooling and Jest's config merge only our own configuration objects, on the development machine and in CI; never in the app's bundle, never untrusted input."
