@@ -8,7 +8,7 @@
 import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join as joinPath } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { REALTIME_VSN, createClient, type RealtimeChannel } from '@cousj/api-client';
 import { repoRoot } from '../checks/lib/repo.ts';
 import { PERSONA_PASSWORD } from '../keycloak/realm.ts';
@@ -144,12 +144,24 @@ interface Joined {
   received: { event: string; payload: Record<string, unknown>; at: number }[];
 }
 
-/** Joins a topic; resolves once subscribed, rejects with the server's reason when refused. */
+/**
+ * Joins a topic; resolves once subscribed, rejects with the server's reason when refused. A topic the client
+ * still holds is refused at once (issue #100): supabase-js would hand back that same channel, whose subscribe
+ * never answers again, and the join would only time out.
+ */
 function join(
   supabase: Client,
   topic: string,
   options: { private: boolean } = { private: true },
 ): Promise<Joined> {
+  const leftover = supabase.getChannels().find((held) => held.topic === `realtime:${topic}`);
+  if (leftover !== undefined) {
+    return Promise.reject(
+      new Error(
+        `${topic}: this client already has a channel on realtime:${topic} (${leftover.state}), left behind by an earlier join`,
+      ),
+    );
+  }
   const received: Joined['received'] = [];
   const channel = supabase.channel(topic, { config: { private: options.private } });
   channel.on('broadcast', { event: '*' }, (message: { event: string; payload: unknown }) => {
@@ -309,6 +321,12 @@ beforeAll(async () => {
   expect(karimId).toMatch(UUID);
   expect(mayaId).toMatch(UUID);
   expect(karimId).not.toBe(mayaId);
+});
+
+// Issue #100: a test that throws never reaches its own removeChannel. Removing every client's channels after
+// each test keeps one failure to one test.
+afterEach(async () => {
+  for (const supabase of clients) await supabase.removeAllChannels();
 });
 
 afterAll(async () => {
