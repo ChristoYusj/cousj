@@ -8,6 +8,7 @@ import {
   semgrepArgs,
   semgrepVersionArgs,
   semgrepVersionMatches,
+  versionProblem,
 } from './semgrep.ts';
 
 const result = (check_id: string, severity: string) => ({
@@ -123,5 +124,37 @@ describe('the local Semgrep run (B02a local-ci)', () => {
     expect(semgrepVersionMatches('1.179.01\n', '1.179.0')).toBe(false);
     expect(semgrepVersionMatches('1.178.0\n', '1.179.0')).toBe(false);
     expect(semgrepVersionMatches('', '1.179.0')).toBe(false);
+  });
+});
+
+// B02a local-ci, round 1 of the review: one message for each way the version check can fail.
+describe('the Semgrep version check, round 1 review (B02a local-ci)', () => {
+  const image = `docker.io/semgrep/semgrep@sha256:${'a'.repeat(64)}`;
+  const ran = (status: number | null, stdout: string, stderr = '') => ({ status, stdout, stderr });
+
+  it('passes when the image answers the pinned version', () => {
+    expect(versionProblem(ran(0, '1.179.0\n'), '1.179.0', image)).toBeUndefined();
+  });
+
+  it('says Docker was not found only when docker could not be started', () => {
+    const missing = { ...ran(null, ''), error: new Error('spawnSync docker ENOENT') };
+    expect(versionProblem(missing, '1.179.0', image)).toBe(
+      `semgrep: docker was not found (spawnSync docker ENOENT). Semgrep 1.179.0 (${image}) runs through Docker: install or start Docker Desktop (pnpm dev:doctor checks Docker)`,
+    );
+  });
+
+  it('says docker could not run the image, with what docker said, when docker fails', () => {
+    const failed = ran(125, '', 'Unable to find image locally\nerror pulling image');
+    expect(versionProblem(failed, '1.179.0', image)).toBe(
+      `semgrep: docker could not run ${image} (exit 125): Docker is not running, or the image could not be pulled (pnpm dev:doctor checks Docker)\nUnable to find image locally\nerror pulling image`,
+    );
+  });
+
+  it('names both versions when the image answers another one, and does not blame Docker', () => {
+    const problem = versionProblem(ran(0, '1.179.0\n'), '1.178.0', image);
+    expect(problem).toBe(
+      `semgrep: the image answered "1.179.0", but tools/ci/versions.json pins Semgrep 1.178.0 beside its digest: the version and the digest disagree (${image})`,
+    );
+    expect(problem).not.toContain('Docker Desktop');
   });
 });

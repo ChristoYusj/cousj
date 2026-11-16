@@ -3,7 +3,10 @@ import {
   assumedPrNumber,
   checkCommits,
   checkLocalTitle,
+  checkLocal,
   checkPrTitle,
+  findBase,
+  localNotes,
   parseArgs,
   parseLog,
   titleFromEvent,
@@ -129,6 +132,59 @@ describe('the local title check (B02a local-ci)', () => {
     expect(checkCommits([good, bad])).toEqual([
       'commit 01234567: the header must read "type(scope): subject", got "wip"',
       'commit 01234567: the footer "Step: <id>" is missing or malformed (for example "Step: B01a")',
+    ]);
+  });
+});
+
+// B02a local-ci, round 1 of the review (/code-review high and the independent review).
+describe('the local title check, round 1 review (B02a local-ci)', () => {
+  it('keeps an empty PR_TITLE in CI, so it is refused there, and treats it as missing only with --local', () => {
+    expect(parseArgs([], { PR_TITLE: '' })).toEqual({
+      local: false,
+      title: '',
+      prNumber: undefined,
+    });
+    expect(checkPrTitle('')).toEqual(['the title must read "type(scope): subject", got ""']);
+  });
+
+  it('looks up the next base only when the one before it is missing', () => {
+    const asked: string[] = [];
+    const lookup = (ref: string): string | undefined => {
+      asked.push(ref);
+      return ref === 'origin/main' ? 'abc123' : undefined;
+    };
+    expect(findBase(['origin/main', 'main'], lookup)).toBe('abc123');
+    expect(asked).toEqual(['origin/main']);
+    expect(findBase(['origin/main', 'main'], () => undefined)).toBeUndefined();
+  });
+
+  it('refuses on the title only; a commit that breaks the hook rules is a warning (CI has no commit check)', () => {
+    const subjects = ['feat(push): B13b, the dispatch functions and the fake Expo server (#97)'];
+    const dependabot = {
+      sha: 'c'.repeat(40),
+      message: 'build(deps): bump eslint from 9.1.0 to 9.2.0\n\nSigned-off-by: dependabot[bot]\n',
+    };
+    expect(
+      checkLocal('build(deps): bump eslint from 9.1.0 to 9.2.0', subjects, [dependabot]),
+    ).toEqual({
+      refused: [],
+      warnings: [
+        'commit cccccccc: the footer "Step: <id>" is missing or malformed (for example "Step: B01a")',
+      ],
+    });
+    expect(checkLocal('Add CI', subjects, [])).toEqual({
+      refused: ['the title must read "type(scope): subject", got "Add CI"'],
+      warnings: [],
+    });
+  });
+
+  it('says where the title and the number came from, so a PR_TITLE or PR_NUMBER left in the shell shows', () => {
+    expect(localNotes(['--local', 'ci(ci): x'], {}, 999)).toEqual([
+      'pr-title: no PR number yet, so the squash subject counts " (#999)" (PR_NUMBER gives the real one)',
+    ]);
+    expect(localNotes(['--local'], { PR_TITLE: 'ci(ci): x', PR_NUMBER: '98' }, 999)).toEqual([
+      "pr-title: the title comes from PR_TITLE (unset it if it is not this pull request's title)",
+      'pr-title: the squash subject counts " (#98)", from PR_NUMBER (unset it if it is not this pull request\'s number)',
     ]);
   });
 });
