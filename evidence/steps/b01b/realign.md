@@ -48,7 +48,30 @@ already guards the generated `docs/steps.md` against `docs/steps-status.yaml`, a
 
 Red test commit: N/A (no test).
 
-Verified commit: to be written when `pnpm verify` runs on this branch, after the rebase on `main`.
+Verified commit: 73971d27c9d7bc6470ad110367897b212eac9c46 (pass 3's `git rebase origin/main` on Mon 16 Nov 2026 found
+the branch up to date on `15523dd`; a fresh local stack, `pnpm dev:up` then `pnpm db:reset`).
+
+Green output of `pnpm verify` on that commit (trimmed to the summary lines):
+
+```text
+packages/i18n test:       Tests  5 passed (5)
+packages/push test:       Tests  11 passed (11)
+packages/design-tokens test:       Tests  465 passed (465)
+packages/api-client test:       Tests  7 passed (7)
+apps/console test:       Tests  71 passed (71)
+tools test:       Tests  975 passed (975)
+Result: PASS
+      Tests  21 passed (21)
+Result: FAIL
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+verify-exit=0
+```
+
+The second `Result: FAIL` is the canary run, which must fail; `canary: OK` follows it. Three earlier runs on the same
+commit were not green, and none failed on this lane's files: Docker Desktop was not running (the first); Deno 2.1.4
+was not installed for `pnpm functions:test` (the second; then installed with `node tools/ci/fetch-tool.ts deno`,
+checksum verified); `ci/fetch-tool.test.ts` "extracts one member from a .tar.gz" timed out at 9.4 s under load (the
+third; it passes alone). That timeout and the i18n `checkRepo` one go to clean-up part 2 (the flaky tests).
 
 ## What changed
 
@@ -364,7 +387,8 @@ No second round is required by these fixes: they change docs and this record onl
 - [x] Pass 2 review: `/code-review high` (seven findings) and the independent reviewer (four findings, "Round 2,
       independent review" above), all fixed. No second round is required by the fixes: they change docs only, and
       no changed file is a `security-critical` path
-- [ ] Pass 3 verify: `pnpm verify` not run in this lane (one shared local database); Claude runs it later
+- [x] Pass 3 verify: rebased on `main` (`15523dd`, no change), `pnpm verify` green on `73971d2` (above);
+      `pnpm security:all` does not exist until B50
 - [x] Pass 4 document and evidence: CHANGELOG, AI-USAGE, this record
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
@@ -376,9 +400,11 @@ Only the items that apply to a docs lane are filled; the others are N/A (no code
 - [x] A3 No new dependency
 - [x] A4 Design followed; each change is a dated amendment or a dated line
 - B1–B6 N/A: no code
-- [ ] C1 `pnpm verify` green on the verified commit: not run yet (see Pass 3)
+- [x] C1 `pnpm verify` green on the verified commit `73971d2` (Tests first, above)
 - C2, C3, D1–D5, X1–X4 N/A: no code, no screen, no test changed
-- F1–F4: to be done with pass 2 and 3; no code, policy or secret is touched
+- F1 N/A: `pnpm security:all` does not exist until B50. F2: no code, policy or secret is touched. F3 N/A: no step
+  row of 08 §23. F4 N/A: no changed file matches a `security-critical` glob of `.github/labeler.yml` (checked
+  with minimatch against its 39 globs), and the card is not security-critical
 - [x] G1 Docs per 09 §3.6; `docs/steps.md` regenerated
 - [x] G2 `docs/steps.md` (from `docs/steps-status.yaml`); CHANGELOG
 - G3 N/A: no string added
