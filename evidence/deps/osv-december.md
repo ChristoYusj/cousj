@@ -109,6 +109,7 @@ database through the Dependabot alerts (read only):
 Commits on `deps/osv-december` (before the rebase on main): `561e3ae` test(deps): the fixed zod, glob and
 minimatch advisories stay fixed; `b4aa4a7` test(deps): the fixed-advisories check reads the lockfile once;
 `6b23021` fix(deps): Expo 57.0.32 fixes the zod, glob and minimatch advisories; then this record and the logs.
+Review round 1: `0ca57e2` test(deps), `619060c` refactor(deps), `9a0b94c` fix(deps), then its record section.
 
 Why the overrides are safe: the left-behind users call only `glob()` (`@expo/fingerprint`'s
 `ProjectWorkflow.js`), `new Minimatch(...)` and `minimatch()` (ESLint's own `lib/eslint/eslint-helpers.js`,
@@ -341,8 +342,8 @@ the native guard again.
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: `/code-review high` on the diff and an independent Claude reviewer's second
-      review (S0-162). Not done yet
+- [ ] Pass 2 review, round 1: `/code-review high` on the diff is done, its three findings fixed (see "Round
+      1, /code-review high" below). The independent Claude reviewer's second review (S0-162) is not done yet
 - [ ] Pass 2 review, round 2 on the fixed diff: required, because the pass is security-critical
       (`osv-scanner.toml` and `pnpm-workspace.yaml` are `security-critical` paths of `.github/labeler.yml`).
       Not done yet
@@ -350,7 +351,186 @@ the native guard again.
 - [ ] Pass 3 verify: the checks above ran; the rebase on main, `pnpm verify` and `pnpm security:all` are not
       done yet
 - [x] Pass 4 document and evidence: this record, the decisions log, the AI-usage log, the changelog
-- Review record: none yet
+- Review record: "Round 1, /code-review high" below
+
+## Round 1, /code-review high
+
+Three findings, all low. Each was proven by a command before any change; the fix of finding 3 is test-first.
+The review also tried eleven other claims and refuted them, each with a run (below the findings).
+
+### Finding 1: the minimatch note and caller list leave out ESLint itself
+
+The note on when the `'minimatch@10'` override can go named only `@expo/fingerprint` and typescript-eslint.
+ESLint core also asks for minimatch 10 and calls `new Minimatch(...).match(path, true)`. The caller list in
+"How each advisory was traced" and "Why the overrides are safe" left it out too. If the next pass followed the
+note, ESLint would bring minimatch 10 back.
+
+Proof (run in this worktree):
+
+```text
+$ node -e "...require('./node_modules/eslint/package.json')..."
+eslint 10.13.0 minimatch ^10.2.5
+installed minimatch for eslint: 11.0.5
+$ grep -n "Minimatch\|\.match(.*true)" node_modules/eslint/lib/eslint/eslint-helpers.js
+32:const Minimatch = minimatch.Minimatch;
+210:	const matcher = new Minimatch(patternToUse, MINIMATCH_OPTIONS);
+214:			return !found && matcher.match(entry.path, true);
+290:		return new Minimatch(patternToUse, MINIMATCH_OPTIONS);
+305:			if (!matchers.some(matcher => matcher.match(entry.path, true))) {
+$ npm view eslint@latest version dependencies.minimatch
+version = '10.15.0'
+dependencies.minimatch = '^11.0.5'
+$ npm view eslint time --json | grep '"10\.1[3-5]\.'
+  "10.13.0": "2026-10-16T14:24:10.765Z",
+  "10.14.0": "2026-10-30T14:12:27.179Z",
+  "10.15.0": "2026-11-13T21:33:34.115Z"
+$ npm view eslint@10.14.0 dependencies.minimatch
+^10.2.6
+```
+
+The override itself is safe for ESLint: the reviewer compared minimatch 10.2.6 and 11.0.5 on the 80 patterns
+of `eslint.config.js` and `@expo/fingerprint`'s default ignore paths, 1705 repo paths, partial match on and
+off, and `flipNegate`: 545600 checks, 0 differences (the reviewer's run, not repeated here).
+
+Red output: none. This is a sentence in this record, not code, so no test can show it. The check that guards
+the result already exists: `fixed-advisories.test.ts` turns red if minimatch 10 comes back.
+
+Fix: commit `9a0b94c`. ESLint 10.13.0 is in the minimatch 11 caller list, in "Why the overrides are safe"
+(with its partial match), and in the note for the reviewer, with the ESLint 10.15.0 range and date.
+
+### Finding 2: the deepmerge exception still names Expo's config
+
+The `audit.ignore` comment (`pnpm-workspace.yaml`) and the `osv-scanner.toml` reason said Expo's config uses
+deepmerge. After this pass it does not. The proposed renewal fixed the reason but kept the stale comment.
+
+Proof (run in this worktree):
+
+```text
+$ node -e "...require('./node_modules/@expo/config/package.json')..."
+@expo/config 57.0.11 deepmerge undefined
+$ awk (every snapshot in pnpm-lock.yaml that depends on deepmerge)
+  '@callstack/react-theme-provider@3.0.9(react@19.2.3)': ->       deepmerge: 3.3.0
+  jest-config@29.7.0(@types/node@24.19.2)(supports-color@8.1.1): ->       deepmerge: 4.3.1
+$ grep -n "Expo's config" pnpm-workspace.yaml osv-scanner.toml
+pnpm-workspace.yaml:65:    - GHSA-gcqx-w48m-w2h4 # deepmerge, Expo's config and Jest only
+osv-scanner.toml:11:reason = "deepmerge 4.3.1, low (...), no fixed version. Expo's config tooling and Jest's config merge only our own configuration objects, ..."
+```
+
+Red output: none. These are a comment and a reason, not behaviour, so no test can show them; the exception
+check (`advisory-exceptions.test.ts`) still checks the id, the reason's length and the expiry.
+
+Fix: commit `9a0b94c`. The comment is now `deepmerge, Jest's config only`, and the reason now starts "Only
+Jest's config loader uses it (Expo's config dropped it in 57.0.11)". The id and the expiry (2026-12-03) did
+not change, so this is not the renewal: that still waits for the student. The proposed renewal above now says
+the comment was corrected.
+
+### Finding 3: two checks parse the exception files with their own code
+
+`fixed-advisories.test.ts` read the `osv-scanner.toml` ids and `audit.ignore` with its own regex and yaml
+parse. `advisory-exceptions.test.ts` already did both (`osvEntries()` and `pnpmIgnore`). Duplication only,
+not a bug: both ran green (9 passed, in "Tests first" above).
+
+Fix, test first. Commit `0ca57e2` adds `tools/checks/lib/advisories.test.ts` for a shared reader. Red output
+(the module does not exist yet):
+
+```text
+ FAIL  checks/lib/advisories.test.ts [ checks/lib/advisories.test.ts ]
+Error: Cannot find module './advisories.ts' imported from C:/dev/cousj-wt-deps/tools/checks/lib/advisories.test.ts
+ ❯ checks/lib/advisories.test.ts:2:1
+      1| import { describe, expect, it } from 'vitest';
+      2| import { auditIgnore, osvExceptions } from './advisories.ts';
+       | ^
+
+ Test Files  1 failed (1)
+      Tests  no tests
+exit=1
+```
+
+Commit `619060c` adds `tools/checks/lib/advisories.ts` (`osvExceptions()` and `auditIgnore()`), and both
+checks use it. No assertion changed. One small difference: `fixed-advisories.test.ts` now reads ids only
+inside `[[IgnoredVulns]]` tables, not anywhere in the file. An id outside such a table ignores nothing in
+osv-scanner, and `advisory-exceptions.test.ts` refuses any other table, so no real exception is missed.
+
+Green output (the three files):
+
+```text
+ ✓ checks/advisory-exceptions.test.ts (3 tests) 7ms
+ ✓ checks/lib/advisories.test.ts (5 tests) 24ms
+ ✓ checks/fixed-advisories.test.ts (6 tests) 8ms
+
+ Test Files  3 passed (3)
+      Tests  14 passed (14)
+exit=0
+```
+
+A planted run shows the checks still go red after the change: an `[[IgnoredVulns]]` entry for
+GHSA-mrhx-c7xc-m3w5 was added to `osv-scanner.toml`, the checks run, and the file restored with
+`git checkout` (never committed):
+
+```text
+ ❯ checks/advisory-exceptions.test.ts (3 tests | 1 failed) 13ms
+     × osv-scanner and pnpm audit ignore the same advisories 7ms
+ ❯ checks/fixed-advisories.test.ts (6 tests | 1 failed) 13ms
+     × GHSA-mrhx-c7xc-m3w5: no exception is kept for it 6ms
+AssertionError: expected [ 'GHSA-gcqx-w48m-w2h4' ] to deeply equal [ 'GHSA-gcqx-w48m-w2h4', …(1) ]
+AssertionError: expected [ 'GHSA-gcqx-w48m-w2h4', …(1) ] to not include 'GHSA-mrhx-c7xc-m3w5'
+ Test Files  2 failed (2)
+      Tests  2 failed | 7 passed (9)
+exit=1
+```
+
+### Checks run after the three fixes (on `9a0b94c`)
+
+```text
+install exit=0              pnpm install --frozen-lockfile: Already up to date
+lint exit=0
+typecheck exit=0
+format exit=0               All matched files use Prettier code style!
+docs exit=0                 docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+```
+
+`pnpm --filter @cousj/tools test` did not pass on this PC:
+
+```text
+ FAIL  checks/i18n.test.ts > checkRepo: the repository as it stands > is clean
+Error: Test timed out in 5000ms.
+ FAIL  checks/native-guard.test.ts > the app as it stands (expo prebuild, staging and production) > generates clean native files
+Error: EPERM, Permission denied: \\?\C:\dev\cousj-wt-deps\node_modules\.cache\native-guard\staging
+ Test Files  2 failed | 51 passed (53)
+      Tests  2 failed | 984 passed (986)
+```
+
+Neither file is touched by this round. Run alone, `checks/i18n.test.ts` passes (`Tests  58 passed (58)`,
+exit=0). The native guard could not delete its cache folder. The cause was not confirmed; the Gradle Java
+processes 30928 and 38820 from the earlier native-guard run are still running and may hold it. They were not
+stopped. The rest of the suite, without the native guard:
+
+```text
+$ npx vitest run --exclude "checks/native-guard.test.ts" --exclude "**/*.int.test.ts"
+ Test Files  52 passed (52)
+      Tests  949 passed (949)
+exit=0
+```
+
+The whole suite (with coverage and the native guard) runs again in `pnpm verify` (pass 3).
+
+### Refuted in round 1 (each with the reviewer's run)
+
+- minimatch 11.0.5 changes matching for ESLint, `@eslint/config-array`, typescript-eslint or
+  `@expo/fingerprint`: no, 0 differences in 545600 checks (finding 1).
+- A caller needs `makeRe`, `matchOne`, `.set` or `.regexp`, which minimatch 11 changed: no caller uses them.
+- glob 14 changes `@expo/fingerprint`'s `glob('**/.gitignore', ...)`: glob 13.0.6 and 14.0.4 give the same
+  lists for `apps/mobile` and the repo root.
+- `@expo/cli` 57.0.33 still bundles zod 3: no, its package.json has no zod.
+- The `^id = ...$` regex misses ids on CRLF checkouts: no, `.gitattributes` sets `eol=lf`.
+- `startsWith('glob@')` also matches `glob-parent`: no, the prefix includes `@`.
+- The Expo packages were not moved as one set: they match Expo 57.0.32's `bundledNativeModules.json`, with
+  the three exceptions this record names.
+- Other lockfiles still hold the affected versions: only the root `pnpm-lock.yaml` is read by Dependabot and
+  osv-scanner.
+- More than one package name is added: no, only `@isaacs/nonrecursive-glob-match`.
+- The branch is not on `main`: its merge-base is `origin/main` 15523dd.
+- The fixed-advisories check is not wired in: it runs green with the exception check.
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
