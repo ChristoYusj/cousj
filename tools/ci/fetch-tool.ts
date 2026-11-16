@@ -216,8 +216,16 @@ export function extractZip(archive: Uint8Array, member: string, dir: string): vo
 
 const platform = `${process.platform}-${process.arch}`;
 
-/** Downloads one pinned tool into binDir; a SHA-256 that differs from the pin is refused before any write. */
-export async function install(doc: unknown, name: string, binDir: string): Promise<string> {
+/**
+ * Downloads one pinned tool into binDir; a SHA-256 that differs from the pin is refused before any write.
+ * `extractTar` unpacks a .tar.gz, extractTarGz by default (B01b, #100: the unit test gives a fake one).
+ */
+export async function install(
+  doc: unknown,
+  name: string,
+  binDir: string,
+  extractTar: typeof extractTarGz = extractTarGz,
+): Promise<string> {
   const asset = selectAsset(doc, name, platform);
   if (asset === undefined) throw new Error(`versions.json pins no ${name} for ${platform}`);
   const response = await fetch(asset.url, { redirect: 'follow' });
@@ -229,7 +237,7 @@ export async function install(doc: unknown, name: string, binDir: string): Promi
   }
   const target = join(binDir, asset.bin);
   if (asset.archive === 'tar.gz') {
-    extractTarGz(bytes, asset.bin, binDir);
+    extractTar(bytes, asset.bin, binDir);
   } else if (asset.archive === 'zip') {
     extractZip(bytes, asset.bin, binDir);
   } else {

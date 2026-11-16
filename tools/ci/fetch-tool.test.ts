@@ -343,7 +343,7 @@ describe('checkVersions, values of the wrong type (B02c coverage)', () => {
     const out = mkdtempSync(join(tmpdir(), 'install-'));
     try {
       expect(readFileSync(await install(pinned, 'tool', out, extractTar), 'utf8')).toBe('binary');
-      expect(extracted).toEqual([{ archive: new Uint8Array(archive), member: 'tool', dir: out }]);
+      expect(extracted).toEqual([{ archive, member: 'tool', dir: out }]);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -354,7 +354,7 @@ describe('checkVersions, values of the wrong type (B02c coverage)', () => {
  * A .tar.gz with one regular file, as a release asset would be (B01b, #100: built here, so no tar process
  * makes the fixture). One POSIX ustar header block, the data padded to 512 bytes, two zero blocks, gzip.
  */
-function tarGzOf(name: string, data: string): Buffer {
+function tarGzOf(name: string, data: string): Uint8Array<ArrayBuffer> {
   const body = Buffer.from(data);
   const header = Buffer.alloc(512);
   const field = (text: string, at: number): void => {
@@ -374,7 +374,7 @@ function tarGzOf(name: string, data: string): Buffer {
   for (const byte of header) sum += byte;
   field(`${sum.toString(8).padStart(6, '0')}\0 `, 148);
   const padding = Buffer.alloc((512 - (body.length % 512)) % 512);
-  return gzipSync(Buffer.concat([header, body, padding, Buffer.alloc(1024)]));
+  return new Uint8Array(gzipSync(Buffer.concat([header, body, padding, Buffer.alloc(1024)])));
 }
 
 /** A zip with one entry per member (stored or deflated), as a release asset would be (B13b). */
