@@ -1,27 +1,64 @@
 import { describe, expect, it } from 'vitest';
 import { toolVersion } from './ci/fetch-tool.ts';
-import { authAllowListCheck, checks } from './doctor.ts';
+import { read } from './checks/lib/repo.ts';
+import { authAllowListCheck, checks, run } from './doctor.ts';
 
 describe('the doctor (design 01 §5.2.1, 09 §2.3)', () => {
+  const pkg = JSON.parse(read('package.json')) as {
+    packageManager: string;
+    devDependencies: Record<string, string>;
+  };
+  const pnpmPin = /^pnpm@([^+]+)/.exec(pkg.packageManager)?.[1] ?? '';
+  // The command lines the doctor runs, each with the answer of a machine that has the whole toolchain.
+  const answers: Record<string, string> = {
+    'pnpm --version': pnpmPin,
+    'git rev-parse --show-toplevel': 'C:/dev/cousj',
+    'git config --get core.hooksPath': '.githooks',
+    'gitleaks version': toolVersion('gitleaks'),
+    'docker version --format "{{.Server.Version}}"': '29.0.1',
+    'pnpm exec supabase --version': pkg.devDependencies['supabase'] ?? '',
+  };
+
   // B03a adds Docker and the Supabase CLI, as the B01a stub announced (01 §5.2.5).
+  // B01b (#100): the checks take their command runner, so this test runs no process: the real commands
+  // (pnpm exec, Docker) took over 120 s under a busy machine. It runs the eight checks against a machine
+  // that answers every command and one that answers none; run() itself is tested below.
   it('runs its eight checks and reports a detail for each', () => {
-    const results = checks();
-    expect(results.map((check) => check.name)).toEqual([
-      'Node 24.12 or newer 24.x',
-      expect.stringMatching(/^pnpm \d+\.\d+\.\d+$/),
-      'repo at C:/dev/cousj',
-      'hooks enabled',
-      `gitleaks ${toolVersion('gitleaks')}`,
-      '.wslconfig present',
-      'Docker engine running',
-      expect.stringMatching(/^Supabase CLI \d+\.\d+\.\d+$/),
-    ]);
-    for (const check of results) expect(check.detail).not.toBe('');
-    expect(results[0]?.ok).toBe(true);
-    // Eight external commands; pnpm exec alone takes seconds on Windows. Alone the test takes about
-    // 6 s; inside a full `pnpm verify`, with the local stack's containers busy, the Docker and pnpm
-    // commands took over 30 s twice on Tue 10 Nov 2026. The limit is this test's own; no assertion changes.
-  }, 120_000);
+    for (const answer of [(line: string) => answers[line], () => undefined]) {
+      const asked: string[] = [];
+      const results = checks((line) => {
+        asked.push(line);
+        return answer(line);
+      });
+      expect(asked).toEqual(Object.keys(answers));
+      expect(results.map((check) => check.name)).toEqual([
+        'Node 24.12 or newer 24.x',
+        expect.stringMatching(/^pnpm \d+\.\d+\.\d+$/),
+        'repo at C:/dev/cousj',
+        'hooks enabled',
+        `gitleaks ${toolVersion('gitleaks')}`,
+        '.wslconfig present',
+        'Docker engine running',
+        expect.stringMatching(/^Supabase CLI \d+\.\d+\.\d+$/),
+      ]);
+      for (const check of results) expect(check.detail).not.toBe('');
+      expect(results[0]?.ok).toBe(true);
+    }
+  });
+
+  it('passes the checks a command answers rightly, and fails them when it does not answer', () => {
+    const ok = (answer: (line: string) => string | undefined): boolean[] =>
+      checks(answer)
+        .filter((check) => check.name !== '.wslconfig present')
+        .map((check) => check.ok);
+    expect(ok((line) => answers[line])).toEqual([true, true, true, true, true, true, true]);
+    expect(ok(() => undefined)).toEqual([true, false, false, false, false, false, false]);
+  });
+
+  it('runs a command line through the shell: its trimmed output, or undefined when it fails', () => {
+    expect(run('echo ok')).toBe('ok');
+    expect(run('exit 3')).toBeUndefined();
+  });
 });
 
 // B09 review R1-3: `pnpm db:reset` drops the database-level sign-in allow-lists that both auth hooks read,
