@@ -224,10 +224,10 @@ takes 326 to 560 ms.
 - [x] The addendum (the student's Jest choice and the hook, after round 2): an independent review and
       `/security-review` on `dcc1e39..e8d83c2`, each finding sent to a refutation pass; 3 findings, all in this
       record, fixed; 2 refuted; no security finding ("Review of the addendum", below)
-- [ ] Pass 3 verify: `pnpm verify` not run in this lane (the one local database); lint, typecheck and the tools package's unit tests are green (above)
-- [ ] Pass 4 document and evidence: this record and `docs/decisions-log.md` (the R1-1 row, now confirmed, and the
-      Jest and hook rows of the addendum); `CHANGELOG.md`
-      and `docs/AI-USAGE.md` not touched in this lane
+- [x] Pass 3 verify: rebased on `main` (`cc89199`, #99), `pnpm verify` green on `7d11729` on a fresh stack ("Pass 3", below);
+      `pnpm security:all` does not exist until B50
+- [x] Pass 4 document and evidence: this record, `docs/decisions-log.md` (the R1-1 row, now confirmed, and the
+      Jest and hook rows of the addendum), `CHANGELOG.md` and `docs/AI-USAGE.md`
 - Review record: rounds 1 and 2, below
 
 ## Round 1, /code-review high and the independent review
@@ -599,6 +599,66 @@ Refuted: (a) "the Jest row hides that CI changes too": CI's `unit` job does run 
 test's name says CI runs the script; (b) "design 09 §2 and CONTRIBUTING still say the hook runs `pnpm verify:fast`":
 it still does, only one package at a time, so neither text is wrong.
 
+## Pass 3
+
+Rebased on `cc89199` (#99) on Mon 16 Nov 2026. The rebase stopped on `docs/decisions-log.md` alone (round 2, R2-1, said
+it would): #99's rows are kept first, as on `main`, then this lane's; the two B05b rows of Thu 12 Nov 2026 that #99
+removed as duplicates stay removed, and the R1-1 row is kept once, in its confirmed form (`7d11729`).
+
+The rebase gave every commit a new SHA. The SHAs above are the ones before it; they map one to one, by subject:
+
+| Before    | After     | Subject                                                                  |
+| --------- | --------- | ------------------------------------------------------------------------ |
+| `8cc4c81` | `7034ac7` | test(ci): run the doctor's checks against a fake command runner (red)    |
+| `768e442` | `9542662` | fix(ci): let the doctor's checks take their command runner               |
+| `b7610e6` | `3deeaf3` | test(ci): build the .tar.gz fixture in-test and fake the extractor (red) |
+| `896f12d` | `89143f0` | fix(ci): let install() take its .tar.gz extractor                        |
+| `e691dd8` | `6bd01b2` | test(ci): give the whole-repository i18n check its own limit             |
+| `ee7fa5f` | `32cab62` | test(ci): load ESLint's parser and rules once                            |
+| `897ded7` | `dfffacc` | test(ci): give the doctor's shell test its own limit                     |
+| `8835914` | `8c40a30` | docs(ci): the record of the flaky-test lane                              |
+| `f84bc85` | `6153381` | test(ci): the doctor's checks run through run() by default (R1-3)        |
+| `557fc1e` | `7166c00` | test(ci): install() uses extractTarGz by default (R1-2)                  |
+| `6268939` | `82826b4` | test(ci): correct the comments on the i18n and ESLint limits             |
+| `08b2839` | `75c9b47` | docs(ci): round 1                                                        |
+| `dcc1e39` | `4751027` | docs(ci): round 2                                                        |
+| `aca2c33` | `48af0b8` | test(ci): pin the app's Jest to half the cores (red)                     |
+| `65d48fd` | `26050ec` | test(ci): the pre-push hook runs one package's tests at a time (red)     |
+| `12284b8` | `9bb2dcf` | fix(ci): Jest on half the cores, the hook's tests one package at a time  |
+| `e8d83c2` | `1163d48` | docs(ci): the student's answers and the hook                             |
+| `800f0e3` | `5da7edf` | docs(ci): the review of the addendum                                     |
+| (new)     | `7d11729` | docs(ci): one R1-1 row after the rebase on #99                           |
+
+Red test commits after the rebase: `7034ac7`, `3deeaf3`, `48af0b8`, `26050ec` (and round 1's `6153381`, `7166c00`, red on
+a planted broken default). Verified commit: `7d117299a2da0be7475249aa3ad2f3ac94361a8b`; the last code commit is `9bb2dcf`.
+
+Green output of `pnpm verify` on that commit (a fresh stack: `pnpm dev:up`, `pnpm db:reset`, the auth GUCs; with
+`pnpm_config_workspace_concurrency=1`, as the new hook runs it; trimmed to the summary lines):
+
+```text
+Tests  7 passed (7)
+      Tests  465 passed (465)
+      Tests  5 passed (5)
+      Tests  11 passed (11)
+      Tests  71 passed (71)
+Tests:       331 passed, 331 total
+      Tests  992 passed (992)
+Result: PASS
+ok | 38 passed | 0 failed (2s)
+      Tests  21 passed (21)
+Result: FAIL
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+      Tests  69 passed (69)
+verify-exit=0
+```
+
+The second `Result: FAIL` is the canary run, which must fail; `canary: OK` follows it. No "failed to exit gracefully"
+line appears in the app's Jest output. Two earlier runs on `7d11729` were not green, and neither failed on this
+lane's files: the local stack did not start (`cousj-dev-keycloak-1 is unhealthy`, then `supabase_rest_cousj
+unexpected status 503`), with 0.5 GB of 16 GB free while other work ran on the PC, so the database tests ran on an
+empty database; a third run's log was lost to a helper script's bug (the lock and the log shared a variable). The
+green run followed with nothing else on the stack.
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
@@ -621,7 +681,7 @@ it still does, only one package at a time, so neither text is wrong.
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify`: not run in this lane (above)
+- [x] C1 `pnpm verify` green on the verified commit `7d11729` ("Pass 3", below)
 - [ ] C2 Latest nightly on main: not checked in this lane
 - [x] C3 No test deleted, skipped or weakened: every old assertion still checks the same thing (one assertion's text changed, round 1, R1-1); the doctor test asserts more (the command lines asked, and a machine that answers none); four tests have their own limit (three from pass 1, one from round 1), each with its reason in a comment
 

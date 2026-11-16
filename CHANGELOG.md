@@ -204,3 +204,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   parallel where the pieces do not interfere (S0-166, Mon 16 Nov 2026); pass 4 sets a merged step to
   `done`, and the seven merged steps left `in-progress` are `done`; the student's yes to Claude's
   delegated technical choices is recorded; the follow-ups with no owner have a step card.
+- B01b (flaky tests, #100): the doctor's checks and fetch-tool's .tar.gz install take their command runner
+  and extractor, so their tests no longer start real tools; the whole-repository i18n check and the ESLint
+  cold load have their own limits; the app's Jest runs on half the cores (the student's choice), and the
+  pre-push hook runs one workspace package's tests at a time, so a busy PC no longer runs short of memory.
