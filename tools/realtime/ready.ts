@@ -4,7 +4,8 @@
 // NOEXPORT_SNAPSHOT, so it streams only what is written after it exists: a broadcast sent in that window is lost
 // for good. The integration suite therefore waits, with a bound, until the slot is active, and fails loudly
 // when it is not. Realtime's own comment allows up to about 30 s for the replication connection to start.
-// tools/realtime/user-topic.int.test.ts runs the query in the database container; this module holds the logic.
+// tools/realtime/user-topic.int.test.ts runs the queries in the database container; this module holds the logic,
+// and every probe command is bounded (round 1 of the review).
 import { execFileSync } from 'node:child_process';
 
 /** The name Realtime gives its broadcast replication slot, before the per-node suffix. */
@@ -59,31 +60,60 @@ export async function waitForReplication(
 /** The bound of one probe command (round 1 of the review): a docker exec or psql that hangs fails, never blocks. */
 export const PROBE_TIMEOUT_MS = 5000;
 
-/** Runs one probe command and returns its output. (Red stub: no bound yet.) */
+/**
+ * Runs one probe command and returns its output. The command is killed at the bound and the probe fails, naming
+ * it: a synchronous call blocks the event loop, so no timer of the wait or of Vitest could end it otherwise.
+ */
 export function probe(file: string, args: readonly string[], timeoutMs = PROBE_TIMEOUT_MS): string {
   if (!(timeoutMs > 0)) throw new Error('probe: the bound must be a positive number of ms');
-  return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    return execFileSync(file, args, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: timeoutMs,
+    });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ETIMEDOUT') {
+      throw new Error(
+        `probe: ${[file, ...args].join(' ')} gave no answer within ${String(timeoutMs / 1000)} s`,
+        { cause: error },
+      );
+    }
+    throw error;
+  }
 }
 
 /** psql's counts of Realtime's tenant backends (its pool, then its replication connection), `|`-separated. */
 export const BACKENDS_QUERY =
   "select count(*) filter (where application_name = 'realtime_connect'), count(*) filter (where application_name = 'realtime_replication_connection') from pg_stat_activity;";
 
-/** How the tenant stood before the readiness join. */
+/**
+ * How the tenant stood before the readiness join: cold (no pool, so the join starts the tenant's database
+ * connection, CI's case after a db reset), its replication connection down (the planted cold start), or warm.
+ */
 export type Start = 'cold' | 'replication down' | 'warm';
 
-/** The start, from psql's counts for BACKENDS_QUERY. (Red stub.) */
+/** The start, from psql's counts for BACKENDS_QUERY; anything that is not two counts is an error. */
 export function startOf(text: string): Start {
-  if (text === '') throw new Error('ready: psql printed nothing, not two counts');
-  return 'warm';
+  const counts = /^(\d+)\|(\d+)$/.exec(text.trim());
+  if (counts === null) throw new Error(`ready: psql printed "${text.trim()}", not two counts`);
+  if (Number(counts[1]) === 0) return 'cold';
+  return Number(counts[2]) === 0 ? 'replication down' : 'warm';
 }
 
-/** The harness's readiness line. (Red stub: the line of fd4f904, without the start.) */
+const START: Record<Start, string> = {
+  cold: 'a cold start (no realtime_connect backend before the join)',
+  'replication down':
+    'the replication connection down before the join (realtime_connect up, no realtime_replication_connection)',
+  warm: 'a warm start (realtime_replication_connection up before the join)',
+};
+
+/** The harness's readiness line: the start the join met, the wait for the slot, and the whole round trip. */
 export function readyReport(report: {
   start: Start;
   waitedMs: number;
   polls: number;
   totalMs: number;
 }): string {
-  return `realtime ready: a slot active after ${report.waitedMs.toFixed(0)} ms (${String(report.polls)} polls), the round trip done after ${report.totalMs.toFixed(0)} ms`;
+  return `realtime ready: ${START[report.start]}; a slot active after ${report.waitedMs.toFixed(0)} ms (${String(report.polls)} polls), the round trip done after ${report.totalMs.toFixed(0)} ms`;
 }

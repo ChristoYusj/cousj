@@ -12,7 +12,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { REALTIME_VSN, createClient, type RealtimeChannel } from '@cousj/api-client';
 import { repoRoot } from '../checks/lib/repo.ts';
 import { PERSONA_PASSWORD } from '../keycloak/realm.ts';
-import { READY_QUERY, parseActiveSlots, waitForReplication } from './ready.ts';
+import {
+  BACKENDS_QUERY,
+  READY_QUERY,
+  parseActiveSlots,
+  probe,
+  readyReport,
+  startOf,
+  waitForReplication,
+} from './ready.ts';
 
 const API = process.env['SUPABASE_API_URL'] ?? 'http://127.0.0.1:54321';
 const AUTH = `${API}/auth/v1`;
@@ -301,12 +309,7 @@ const ADMIN_PSQL = [
 
 /** How many of Realtime's broadcast replication slots are active (the query of tools/realtime/ready.ts). */
 function activeSlots(): number {
-  return parseActiveSlots(
-    execFileSync('docker', [...PSQL, '-c', READY_QUERY], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }),
-  );
+  return parseActiveSlots(probe('docker', [...PSQL, '-c', READY_QUERY]));
 }
 
 /** Waits until the predicate holds, or fails after the timeout. */
@@ -329,6 +332,8 @@ async function until(predicate: () => boolean, what: string, ms = 10_000): Promi
  * otherwise, and always removes its channel.
  */
 async function realtimeReady(): Promise<void> {
+  // Which start the join meets (round 1 of the review): tenant.ts's refused probe alone does not say.
+  const start = startOf(probe('docker', [...ADMIN_PSQL, BACKENDS_QUERY]));
   const started = performance.now();
   const warm = await join(karim, `user:${karimId}`);
   try {
@@ -339,7 +344,7 @@ async function realtimeReady(): Promise<void> {
       'the readiness broadcast',
     );
     process.stdout.write(
-      `realtime ready: a slot active after ${waitedMs.toFixed(0)} ms (${String(polls)} polls), the round trip done after ${(performance.now() - started).toFixed(0)} ms\n`,
+      `${readyReport({ start, waitedMs, polls, totalMs: performance.now() - started })}\n`,
     );
   } finally {
     await karim.removeChannel(warm.channel);
@@ -353,14 +358,10 @@ async function realtimeReady(): Promise<void> {
  * Returns how many backends it ended.
  */
 async function plantColdStart(): Promise<number> {
-  const ended = execFileSync(
-    'docker',
-    [
-      ...ADMIN_PSQL,
-      "select count(*) filter (where pg_terminate_backend(pid)) from pg_stat_activity where application_name = 'realtime_replication_connection';",
-    ],
-    { encoding: 'utf8' },
-  );
+  const ended = probe('docker', [
+    ...ADMIN_PSQL,
+    "select count(*) filter (where pg_terminate_backend(pid)) from pg_stat_activity where application_name = 'realtime_replication_connection';",
+  ]);
   await until(() => activeSlots() === 0, 'the replication slot to go', 5000);
   return Number(ended.trim());
 }
@@ -395,17 +396,17 @@ beforeAll(async () => {
   await realtimeReady();
 });
 
-/** Removes every channel of every client: the tidy-up after each test. (Red stub: removes nothing yet.) */
-async function removeEveryChannel(): Promise<void> {}
+/** Removes every channel of every client: the tidy-up after each test. */
+async function removeEveryChannel(): Promise<void> {
+  for (const supabase of clients) await supabase.removeAllChannels();
+}
 
 // Issue #100: a test that throws never reaches its own removeChannel. Removing every client's channels after
 // each test keeps one failure to one test.
-afterEach(async () => {
-  for (const supabase of clients) await supabase.removeAllChannels();
-});
+afterEach(removeEveryChannel);
 
 afterAll(async () => {
-  for (const supabase of clients) await supabase.removeAllChannels();
+  await removeEveryChannel();
   await sender.close();
 });
 

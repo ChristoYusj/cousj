@@ -124,15 +124,16 @@ export function upToDate(limits: TenantLimits, current: string): boolean {
 export type Probe = 'accepted' | 'refused' | 'failed';
 
 const FIRST: Record<Probe, string> = {
-  accepted: 'accepted (a warm start)',
-  refused: 'refused (no warm start)',
+  accepted: "accepted (it started the tenant's database connection)",
+  refused: 'refused (it started nothing)',
   failed: 'failed with another error',
 };
 
 /**
  * The script's last line: how many probes it took and how the first ended (issue #100). An accepted probe
- * starts Realtime's database connection for the tenant; a refused one starts nothing, so the suite's first
- * private join then meets a cold tenant.
+ * starts Realtime's database connection for the tenant; a refused one starts nothing. A refused first probe does
+ * not make the tenant cold (round 1 of the review): the connection can still be up from an earlier run, and it
+ * stops only after about ten idle minutes. The harness's `realtime ready:` line says which start a run met.
  */
 export function tenantReport(changed: boolean, probes: readonly Probe[]): string {
   const head = changed
