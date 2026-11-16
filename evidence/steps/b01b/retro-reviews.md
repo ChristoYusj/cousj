@@ -385,7 +385,7 @@ $ pnpm env:check       env:check: OK (5 example files, 128 names, no values)
 
 ## Round 1, /code-review high and the independent review
 
-Pass 2, round 1, on this lane's own diff (`origin/main...620557d`), Mon 16 Nov 2026: `/code-review high` and a second review by an independent Claude reviewer, then a refutation pass (another Claude subagent) on every finding. Each finding below was confirmed by that pass with a command or a probe; none of them edited the repository. Two of the confirmed findings were reported by both reviews and one report held two findings, so 9 reports make 7 findings. All 7 are fixed here or carried: the code ones test-first, the doc ones with no test (a doc fix has nothing a test can show).
+Pass 2, round 1, on this lane's own diff (`origin/main...620557d`), Mon 16 Nov 2026: `/code-review high` and a second review by an independent Claude reviewer, then a refutation pass (another Claude subagent) on every finding. Each finding below was confirmed by that pass with a command or a probe; none of them edited the repository. Three of the confirmed findings were reported by both reviews and one report held two findings, so 9 reports make 7 findings. All 7 are fixed here or carried: the code ones test-first, the doc ones with no test (a doc fix has nothing a test can show).
 
 Red test commit: `be030a0bb714b1e9c3a8a5d4cd96e785dbdd0703` (`test(security): round 1 findings of the retro-review lane`). Fix commit: `da6233dc2e88a2926ab86de177ba67d47a34f5cc` (`fix(security): close the round 1 gaps of the retro-review lane`). The doc fixes (R1-1, R1-2, R1-6) are in the record commit that follows them.
 
@@ -399,7 +399,7 @@ Fix: the two prose lines now say only that the test timed out under load and pas
 
 **R1-3 (low, confirmed, fixed here, test-first).** `packages/config/eslint.js` l.174: rule (5) still let console through in both apps when it was destructured out of a global object (`const { console } = globalThis`, `const { console: out } = globalThis`), when the global object itself was taken into a name (`const g = globalThis; g.console.log(…)`), or when the key was a template literal (``globalThis[`console`]``). These are the twins of the forms the retro-review fix refuses. Reported by both reviews.
 Proof (the refutation pass, ESLint `lintText` on the branch config with `disableTypeChecked`, as the test file does): `PASSES LINT` for each of those forms in `apps/mobile/src/features/probe.tsx`, `apps/mobile/src/ui/probe.tsx` and `apps/console/src/probe.tsx`, while `globalThis.console.log('x')` gave `no-restricted-syntax` and `console.log('x')` gave `no-console`.
-Fix: rule (5) also refuses a `console` key destructured out of `globalThis`, `window`, `self` or `global` (in a declaration or an assignment, also under `as`, `satisfies` or `!`), any of those global objects taken into a name, and a template key `` `console` `` on them. A global object passed as an argument (`installWebCrypto(globalThis)`) stays allowed, like a console spy, and a test shows it. Limit: a global object handed to a function can still reach console inside it; the lint cannot follow values across calls.
+Fix: rule (5) also refuses a `console` key destructured out of `globalThis`, `window`, `self` or `global` (in a declaration or an assignment, also under `as`, `satisfies` or `!`), any of those global objects taken into a name, and a template key `` `console` `` on them. A global object passed as an argument (`installWebCrypto(globalThis)`) stays allowed, like a console spy, and a test shows it. Limit: a global object handed to a function can still reach console inside it; the lint cannot follow values across calls. Round 2 found that the `as`, `satisfies` or `!` part held only in part, and named more forms (R2-1, R2-2).
 Tests: `tools/ci/eslint-config.test.ts`, "rules (4) and (5), round 1 of the retro lane (B01b)": "refuses console output through %s" (8 forms in 3 files) and "accepts other reads of a global object" (3 files).
 
 **R1-4 (low, confirmed, fixed here, test-first).** `packages/config/eslint.js` l.180: rule (4) (B13b, #97) let a template-literal `import()` or `require()` of the server-only code through in both apps. The first version of this record proved it and left it in "Notes for the reviewer" with no owner: no carried line, no row in the Totals table. Reported by both reviews.
@@ -489,23 +489,82 @@ $ pnpm env:check       env:check: OK (5 example files, 128 names, no values)
 - The exported `settingsQuery(names, separator)` puts any string into SQL: not a new flaw. `readQuery` on `main` already built the same SQL from `Object.keys(gucs)`, and a wider object passes as `AuthGucs` with no cast (the pass's probe gave the same injected string before and after); only constants reach it, in a local-only dev tool.
 - The B41 carried line takes one side of a design disagreement on `wallet.step_up_max_age`: not real. 08 §5.9 names `admin_grant_role` and `admin_revoke_role` and calls this "the only step-up check, for the app and the console", and 03 l.1192 and l.1198 agree; 03's "used by" column gives examples (it already lists deletion, a Core flow). At most that column could also list role changes.
 
+## Round 2, independent review and /security-review
+
+Pass 2, round 2, on the fixed diff (`origin/main...590e88f`), Mon 16 Nov 2026: a second review by an independent Claude reviewer and `/security-review`, then a refutation pass (another Claude subagent) on every finding. Each finding below was confirmed by that pass with a probe; none of them edited the repository. 3 findings, all low, all confirmed, none refuted. The two code ones are fixed here test-first; the doc one has no test (a doc fix has nothing a test can show). This is the last round: S0-163 allows at most two.
+
+Red test commit: `d86e17f` (`test(security): round 2 findings of the retro-review lane`). Fix commit: `ee9b4df` (`fix(security): close the round 2 gaps of the retro-review lane`). The doc fix (R2-3) is in the record commit that follows them.
+
+**R2-1 (low, confirmed, fixed here, test-first).** `packages/config/eslint.js` l.180: round 1 looked through `as`, `satisfies` and `!` only in its new alias and destructuring selectors, and only one of them. The direct member selector and the two console alias selectors still needed a bare name. So a TypeScript cast or check on a global object, or on console itself, let console output through in both apps: `(globalThis satisfies object).console.log(…)`, `(window as Window).console.log(…)`, `const c = console satisfies Console`, `(console satisfies Console).log(…)`, and a double cast, `const g = globalThis as unknown as { console: Console }`. R1-3 said rule (5) covers these forms "also under `as`, `satisfies` or `!`"; that held in part only.
+Proof (the reviewer and the refutation pass, ESLint `lintText` on the branch config with `disableTypeChecked`, as the test file does): these forms gave no `no-restricted-syntax` and no `no-console` in `apps/mobile/src/app`, `apps/mobile/src/ui` and `apps/console/src`, while `globalThis.console.log('x')`, `const c = console; c.log('x')` and the single cast `const g = globalThis as { console: Console }` were refused. Under the full type-aware config, other rules catch `as any`, `!` and `as Console`, but the `satisfies` forms and the double cast still gave zero lint messages, and `tsc --strict` accepts them.
+Fix: every rule (5) selector now looks through up to three TypeScript wrappers in a row (`as`, `satisfies`, `!`, `<T>x`; each keeps the wrapped value in `.expression`): the member selector, the template key, console taken into a name, console destructured out of a global object, and a global object taken into a name. A member of a wrapped console (`(console satisfies Console).log`) is refused too, since `no-console` sees only a bare one. Limit, stated in the comment above `TS_DEPTH`: four or more wrappers in a row are not followed. A local probe after the fix (scratchpad only) gave `REFUSED` for three wrappers and `PASSES` for four, in both apps.
+Tests: `tools/ci/eslint-config.test.ts`, "rule (5), round 2 of the retro lane (B01b)": "refuses console output through %s" (the cast forms among its 22 forms, in 3 files) and "accepts other casts and defaults of a global object" (3 files).
+
+**R2-2 (low, confirmed, fixed here, test-first).** `packages/config/eslint.js` l.197: the global alias rule refused only a declaration or an assignment. Three other simple forms reached console through a global object, and the record did not name them as limits: a default parameter (`function f(g = globalThis) { g.console.log(…) }`, `function f(c = console) { c.log(…) }`), a global object reached through another one (`globalThis.window.console.log(…)`, `window.self.console.log(…)`), and a global object destructured out of another one (`const { window: w } = globalThis; w.console.log(…)`).
+Proof (the reviewer and the refutation pass, the same probe): each of these, and `const { console: c } = globalThis.window`, gave no `no-restricted-syntax`, no `no-console` and no fatal error in the three files, while the control `const c = console; c.log('x')` was refused. A grep of `evidence/steps/b01b/` and `eslint.js` found no note of these forms.
+Fix: a default value (`AssignmentPattern`) is checked like a declaration: console, console destructured out of a global object, or a global object as the default is refused. A global object is also one reached through up to two others (`globalThis.window.self`), by name or by string key. A key named after a global object, destructured out of a global object, is refused with the global alias message. Limit, stated in the comment above `GLOBAL_DEPTH`: a chain of four or more global objects is not followed (the probe gave `REFUSED` for `globalThis.window.self.console` and `PASSES` with a fourth). R1-3's limit stays: a global object handed to a function can still reach console inside it.
+Tests: the same block, its default-parameter and global-chain forms; the accepted list keeps `function f(read = globalThis.fetch, flag = settings.console)` and `const { window: frame } = settings` allowed.
+
+**R2-3 (low, confirmed, fixed here; doc only, no test).** The round 1 intro said "Two of the confirmed findings were reported by both reviews", but the record marks three findings "Reported by both reviews" (R1-1, R1-3, R1-4). The count only works with three: 9 reports, plus 1 because one report held two findings, gives 10, and 10 minus 3 is 7.
+Proof: `grep -n "Reported by both reviews" evidence/steps/b01b/retro-reviews.md` gave three lines, under R1-1, R1-3 and R1-4.
+Fix: the intro now says "Three of the confirmed findings". R1-3 now points to R2-1 and R2-2 for the part of its claim that held only in part.
+
+Red output of `d86e17f` (`npx vitest run ci/eslint-config.test.ts -t "round 2 of the retro lane"` in `tools/`; trimmed to a few failing rows and the summary):
+
+```text
+ FAIL  ci/eslint-config.test.ts > rule (5), round 2 of the retro lane (B01b) > apps/mobile/src/app/fixture.tsx: refuses console output through (globalThis satisfies object).console.log('x');
+ FAIL  ci/eslint-config.test.ts > rule (5), round 2 of the retro lane (B01b) > apps/mobile/src/app/fixture.tsx: refuses console output through const c = console satisfies Console;
+ FAIL  ci/eslint-config.test.ts > rule (5), round 2 of the retro lane (B01b) > apps/mobile/src/app/fixture.tsx: refuses console output through const g = globalThis as unknown as { console: Console };
+ FAIL  ci/eslint-config.test.ts > rule (5), round 2 of the retro lane (B01b) > apps/mobile/src/ui/fixture.tsx: refuses console output through function f(g = globalThis) {
+ FAIL  ci/eslint-config.test.ts > rule (5), round 2 of the retro lane (B01b) > apps/console/src/fixture.tsx: refuses console output through globalThis.window.console.log('x');
+ FAIL  ci/eslint-config.test.ts > rule (5), round 2 of the retro lane (B01b) > apps/console/src/fixture.tsx: refuses console output through const { window: w } = globalThis;
+   (66 such rows: the 22 forms in each of the 3 files)
+AssertionError: expected 0 to be greater than or equal to 1
+     ✓ apps/mobile/src/app/fixture.tsx: accepts other casts and defaults of a global object
+     ✓ apps/mobile/src/ui/fixture.tsx: accepts other casts and defaults of a global object
+     ✓ apps/console/src/fixture.tsx: accepts other casts and defaults of a global object
+ Test Files  1 failed (1)
+      Tests  66 failed | 3 passed | 307 skipped (376)
+```
+
+All 66 failures are the new refusal cases, failing for the right reason: each form gives no rule (5) message. The accepted forms pass before and after.
+
+Green output (the tool suites on `ee9b4df`; the checks with this record in the working tree; trimmed to the summary lines):
+
+```text
+tools$ npx vitest run ci/eslint-config.test.ts doctor.test.ts security/inventory-check.test.ts keycloak/auth-gucs.test.ts
+ Test Files  4 passed (4)
+      Tests  412 passed (412)
+
+$ pnpm lint            (eslint . --max-warnings 0)    exit 0
+$ pnpm typecheck       (tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit)    exit 0
+$ pnpm format:check    All matched files use Prettier code style!
+$ pnpm docs:check      docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+$ pnpm i18n:check      i18n: OK (46 keys, 60 source files)
+$ pnpm env:check       env:check: OK (5 example files, 128 names, no values)
+```
+
+One earlier run of the same four tool suites, with other lanes running tests on this PC, gave `Tests  1 failed | 411 passed (412)`; its output was not kept, so the failing test is not named here. The next three runs gave `412 passed (412)` each. `pnpm verify` (pass 3) runs them again.
+
+**Refuted candidates (the refutation pass):** none. The pass narrowed R2-1: under the full type-aware config, `(globalThis as any).console.log(token)`, `globalThis!.console…` and `console as Console` are already caught by `no-explicit-any`, the `no-unsafe-*` rules, `no-non-null-assertion` and `no-unnecessary-type-assertion`. The `satisfies` forms and the double cast were not, so the finding stands; the fix covers all of them in rule (5) itself.
+
 ## Decisions-log row, proposed
 
 Not written to `docs/decisions-log.md` from this lane; Claude adds it after the realign pull request merges.
 
 ```text
-| Mon 16 Nov 2026 | B01b        | Decided by Claude (delegated), the retro reviews of #35, #37, #47, #80, #81, #90 and #92 (the audit of Fri 13 Nov 2026, problem 23 and its step table): 13 findings confirmed, all low, 2 refuted. Fixed test-first: rules (3) and (5) of 09 §2.6 widened (every @supabase/ package, template imports, console through a global object or an alias), and in round 1 of the lane's own review rules (4) and (5) again (template imports of the server-only code; console destructured from a global object, a global object taken into a name, a template key), the doctor's allow-lists taken from auth-gucs.ts, AppTextField's empty error, the disabled checked ToggleChip, the inventory enum shape; NoteField simplified. Carried: the expo-* trust exclusion to the deps/g-f pass (B22), the role RPCs' step-up setting to B41, legal_documents.created_by to B45 with a design fix to 02 §6.1.8 (for the student), the hook's single read to B47, the state.ts copies to B05b part 5 (with NO_CAP), the container-name copies and the labeler question (for the student) to B22. For the student to confirm. | `evidence/steps/b01b/retro-reviews.md` |
+| Mon 16 Nov 2026 | B01b        | Decided by Claude (delegated), the retro reviews of #35, #37, #47, #80, #81, #90 and #92 (the audit of Fri 13 Nov 2026, problem 23 and its step table): 13 findings confirmed, all low, 2 refuted. Fixed test-first: rules (3) and (5) of 09 §2.6 widened (every @supabase/ package, template imports, console through a global object or an alias), and in round 1 of the lane's own review rules (4) and (5) again (template imports of the server-only code; console destructured from a global object, a global object taken into a name, a template key), and in round 2 rule (5) once more (TypeScript casts on console or a global object, default values, a global object reached through or destructured out of another one), the doctor's allow-lists taken from auth-gucs.ts, AppTextField's empty error, the disabled checked ToggleChip, the inventory enum shape; NoteField simplified. Carried: the expo-* trust exclusion to the deps/g-f pass (B22), the role RPCs' step-up setting to B41, legal_documents.created_by to B45 with a design fix to 02 §6.1.8 (for the student), the hook's single read to B47, the state.ts copies to B05b part 5 (with NO_CAP), the container-name copies and the labeler question (for the student) to B22. For the student to confirm. | `evidence/steps/b01b/retro-reviews.md` |
 ```
 
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1, on this diff: `/code-review high` and the independent Claude review, Mon 16 Nov 2026; 7 findings confirmed (from 9 reports), 4 refuted; all 7 fixed or carried, the code ones test-first (red `be030a0`, fix `da6233d`; "Round 1, /code-review high and the independent review" above)
-- [ ] Pass 2 review, round 2 on the fixed diff: required, since the diff is security-critical (a `security-critical` path of `.github/labeler.yml`) and round 1 led to fixes in code that is not a test, a comment or a doc (`packages/config/eslint.js`, `tools/doctor.ts`, `AppTextField.tsx`); to come
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical); not run in this lane
+- [x] Pass 2 review, round 2 on the fixed diff: required, since the diff is security-critical (a `security-critical` path of `.github/labeler.yml`) and round 1 led to fixes in code that is not a test, a comment or a doc (`packages/config/eslint.js`, `tools/doctor.ts`, `AppTextField.tsx`); done Mon 16 Nov 2026 with `/security-review`: 3 findings confirmed, none refuted; all 3 fixed, the code ones test-first (red `d86e17f`, fix `ee9b4df`; "Round 2, independent review and /security-review" above). The last round (S0-163: at most two)
+- [x] Pass 2 `/security-review` with the independent cross-check: in round 2, its findings checked by the refutation pass (R2-1 to R2-3 above)
 - [ ] Pass 3 verify: `pnpm verify` after the rebase on `main`, by Claude, one lane at a time
 - [ ] Pass 4 document and evidence: this record, the carried lines and the proposed decisions-log row are written; `docs/AI-USAGE.md`, `CHANGELOG.md` and `docs/steps-status.yaml` are left to the realign merge, which edits the same files
-- Review record: the retro reviews above are the review of the seven merged pull requests, not of this diff; this diff's own round 1 is recorded above, and its round 2 and `/security-review` are still to come.
+- Review record: the retro reviews above are the review of the seven merged pull requests, not of this diff; this diff's own round 1, round 2 and `/security-review` are recorded above.
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -522,7 +581,7 @@ Not written to `docs/decisions-log.md` from this lane; Claude adds it after the 
 - [x] B2 N/A: no table, policy, grant, RPC, trigger or job changed
 - [x] B3 N/A: no RPC path
 - [x] B4 N/A: no user-visible flow changed (no screen uses `AppTextField` or `ToggleChip` yet)
-- [x] B5 Negative tests: the refused imports and console forms, and the accepted ones (`@cousj/api-client`, a console spy, `settings.console`, and from round 1 a global object passed as an argument or read for another key); a list in each enum field; an error of only white space
+- [x] B5 Negative tests: the refused imports and console forms, and the accepted ones (`@cousj/api-client`, a console spy, `settings.console`, and from round 1 a global object passed as an argument or read for another key, and from round 2 a cast global object read for another key and a default that is not a global object); a list in each enum field; an error of only white space
 - [x] B6 N/A: no golden data
 
 ### C. Regression
@@ -551,7 +610,7 @@ Not written to `docs/decisions-log.md` from this lane; Claude adds it after the 
 - [ ] F1 `pnpm security:all`: to come with pass 3
 - [x] F2 08 §23.1: tests first (red and green above); no table, function, client write, dependency, secret or real person; the lint now refuses more ways to log
 - [x] F3 N/A: no 08 §23 row of its own
-- [ ] F4 Security-critical: the second round and `/security-review` with the cross-check, to come
+- [x] F4 Security-critical: the second round and `/security-review` with the cross-check, in "Round 2, independent review and /security-review" above
 
 ### G. Docs
 
