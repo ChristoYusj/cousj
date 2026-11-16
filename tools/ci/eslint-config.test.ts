@@ -1171,3 +1171,80 @@ describe('rules (4) and (5), round 1 of the retro lane (B01b)', () => {
     expect(found.join('\n')).toMatch(/server-only/);
   });
 });
+
+// Round 2 of this lane's own review (B01b, Mon 16 Nov 2026): rule (5) followed `as`, `satisfies` and `!`
+// only in the round 1 selectors, and one level of them only, so a cast on a global object or on console
+// itself still let console through (`satisfies` and `as unknown as` pass the type-aware rules too). A
+// default parameter, a global object reached through another one and a global object destructured out of
+// another one passed as well. In the app (its UI rails too) and the console alike.
+describe('rule (5), round 2 of the retro lane (B01b)', () => {
+  const files = [
+    'apps/mobile/src/app/fixture.tsx',
+    'apps/mobile/src/ui/fixture.tsx',
+    'apps/console/src/fixture.tsx',
+  ];
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files, ...tseslint.configs.disableTypeChecked },
+  });
+  const RULES = new Set(['no-restricted-syntax', 'no-restricted-imports', 'no-console']);
+
+  async function findings(code: string, filePath: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each(
+    files.flatMap((file) =>
+      [
+        "(globalThis satisfies object).console.log('x');",
+        "(globalThis as any).console.log('x');",
+        "globalThis!.console.log('x');",
+        "(window as Window).console.log('x');",
+        "(globalThis as any)['console'].log('x');",
+        "(globalThis as any)[`console`].log('x');",
+        "const { log } = (globalThis satisfies object).console;\nlog('x');",
+        "(globalThis as unknown as { console: Console }).console.log('x');",
+        "const c = console as Console;\nc.log('x');",
+        "const c = console satisfies Console;\nc.log('x');",
+        "const { log } = console satisfies Console;\nlog('x');",
+        "(console satisfies Console).log('x');",
+        "const g = globalThis as unknown as { console: Console };\ng.console.log('x');",
+        "const { console: c } = globalThis as unknown as { console: Console };\nc.log('x');",
+        "function f(g = globalThis) {\n  g.console.log('x');\n}\nf();",
+        "function f(c = console) {\n  c.log('x');\n}\nf();",
+        "function f({ console: c } = globalThis) {\n  c.log('x');\n}\nf();",
+        "globalThis.window.console.log('x');",
+        "window.self.console.log('x');",
+        "const w = globalThis.window;\nw.console.log('x');",
+        "const { window: w } = globalThis;\nw.console.log('x');",
+        "const { console: c } = globalThis.window;\nc.log('x');",
+      ].map((code) => [file, code] as const),
+    ),
+  )('%s: refuses console output through %s', async (file, code) => {
+    const found = await findings(code, file);
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    expect(found.join('\n')).toMatch(/console|globalThis/);
+  });
+
+  it.each(files)('%s: accepts other casts and defaults of a global object', async (file) => {
+    expect(
+      await findings(
+        [
+          'const { fetch } = globalThis as typeof globalThis;',
+          'const original = (globalThis as { fetch: typeof fetch }).fetch;',
+          '(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;',
+          'function f(read = globalThis.fetch, flag = settings.console) {\n  return [read, flag];\n}',
+          'const settings = { console: true, window: 1 };',
+          'const { window: frame } = settings;',
+          'installWebCrypto(globalThis as typeof globalThis);',
+        ].join('\n'),
+        file,
+      ),
+    ).toEqual([]);
+  });
+});
