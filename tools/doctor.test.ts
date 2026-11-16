@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process';
+import type * as ChildProcess from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
 import { toolVersion } from './ci/fetch-tool.ts';
 import { read } from './checks/lib/repo.ts';
@@ -6,7 +7,8 @@ import { authAllowListCheck, checks, run } from './doctor.ts';
 
 // B01b review round 1: execSync is the real one, wrapped so that one test can answer for it (below).
 vi.mock('node:child_process', async (importOriginal) => {
-  const real = await importOriginal<typeof import('node:child_process')>();
+  // Semgrep's TypeScript parser refuses `typeof import(...)` as a type argument, so the type is imported.
+  const real = await importOriginal<typeof ChildProcess>();
   return { ...real, execSync: vi.fn(real.execSync) };
 });
 

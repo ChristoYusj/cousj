@@ -659,6 +659,32 @@ unexpected status 503`), with 0.5 GB of 16 GB free while other work ran on the P
 empty database; a third run's log was lost to a helper script's bug (the lock and the log shared a variable). The
 green run followed with nothing else on the stack.
 
+## After the pull request opened (Tue 17 Nov 2026)
+
+CI's `static` job refused `190f4b8`: `semgrep: refused`, with `scan error: Syntax error at line tools/doctor.test.ts:9`
+(`>()` was unexpected). Semgrep's TypeScript parser cannot read `typeof import('...')` as a type argument, and a scan
+error blocks (08 §18.1), as B08a found (`evidence/steps/b08a/record.md` l.333). Round 1's `vi.mock` of
+`node:child_process` (R1-3) wrote `importOriginal<typeof import('node:child_process')>()`. Local `pnpm verify` does not
+run Semgrep yet; the local-ci lane (B02a) adds it.
+
+Fix: the type comes from `import type * as ChildProcess from 'node:child_process'`, and the call is
+`importOriginal<typeof ChildProcess>()`. Only the type changes; no assertion and no test body. It is a test changed
+after it was written: decided by Claude under the student's delegation, for the student to confirm
+(`docs/decisions-log.md`).
+
+Proof, the pinned image (`semgrep/semgrep@sha256:93963d92…`, `p/typescript`) on the file before and after:
+
+```text
+== old
+results: 0 errors: 1 Syntax error at line doctor.test.ts:9:
+ `>()` was unexpected
+== new
+results: 0 errors: 0
+```
+
+`npx vitest run doctor.test.ts` in `tools/`: `Tests  8 passed (8)`; `eslint` and `tsc` clean. `pnpm verify` runs
+again on the new head before the merge.
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
