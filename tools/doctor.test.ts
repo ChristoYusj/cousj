@@ -55,10 +55,12 @@ describe('the doctor (design 01 §5.2.1, 09 §2.3)', () => {
     expect(ok(() => undefined)).toEqual([true, false, false, false, false, false, false]);
   });
 
+  // This test's job is to start two real shells (cmd.exe on Windows), so it has its own limit, like the
+  // other tests that start a process (#100): 0.2 to 0.9 s with every core busy, more under pnpm verify.
   it('runs a command line through the shell: its trimmed output, or undefined when it fails', () => {
     expect(run('echo ok')).toBe('ok');
     expect(run('exit 3')).toBeUndefined();
-  });
+  }, 60_000);
 });
 
 // B09 review R1-3: `pnpm db:reset` drops the database-level sign-in allow-lists that both auth hooks read,
