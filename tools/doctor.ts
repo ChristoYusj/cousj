@@ -109,15 +109,34 @@ export function checks(runner: Runner = run): Check[] {
 export const AUTH_ALLOW_LISTS = AUTH_GUC_NAMES;
 export const ALLOW_LIST_QUERY = settingsQuery(AUTH_ALLOW_LISTS, "'|'");
 
-/** The settings as a new connection to the local database sees them, '|'-separated; undefined when it does not answer. */
-function localAllowLists(): string | undefined {
-  const query = ALLOW_LIST_QUERY;
+/** Runs a program with an argument array (no shell) and returns its output. */
+type Exec = (file: string, args: readonly string[]) => string;
+
+const execOutput: Exec = (file, args) =>
+  execFileSync(file, [...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+    timeout: 30_000,
+  });
+
+/**
+ * The settings as a new connection to the local database sees them, '|'-separated; undefined when it does
+ * not answer. `exec` is there for the test that reads the command line (round 1 of the retro lane, B01b).
+ */
+export function localAllowLists(exec: Exec = execOutput): string | undefined {
   try {
-    return execFileSync(
-      'docker',
-      ['exec', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-XAtq', '-c', query],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000 },
-    ).trim();
+    return exec('docker', [
+      'exec',
+      DB_CONTAINER,
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      'postgres',
+      '-XAtq',
+      '-c',
+      ALLOW_LIST_QUERY,
+    ]).trim();
   } catch {
     return undefined;
   }

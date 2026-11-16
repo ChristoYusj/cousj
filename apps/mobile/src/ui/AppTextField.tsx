@@ -46,9 +46,9 @@ export function AppTextField({
 }: AppTextFieldProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
-  // An empty error is no error: the helper stays and nothing turns red or is announced (the retro review
-  // of #81, B01b).
-  const error = given === '' ? undefined : given;
+  // An empty error, or one of only white space, is no error: the helper stays and nothing turns red or is
+  // announced (the retro review of #81 and round 1 of the retro lane, B01b).
+  const error = given?.trim() === '' ? undefined : given;
   const hint = error ?? helper;
   const counted = { count: value.length, max: maxLength };
   useEffect(() => {

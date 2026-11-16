@@ -76,7 +76,12 @@ const SUPABASE_SOURCE = '^@supabase(?:\\x2f|$)';
 const CONSOLE_OUT =
   'No console output, also through globalThis, window, self or an alias of console: never log tokens, e-mails, message bodies or coordinates (design 09 §2.6 rule (5)).';
 // The global objects console is reached through, besides its own name.
-const GLOBAL_OBJECT = '[object.name=/^(?:globalThis|window|self|global)$/]';
+const GLOBAL_NAME = '/^(?:globalThis|window|self|global)$/';
+const GLOBAL_OBJECT = `[object.name=${GLOBAL_NAME}]`;
+const GLOBAL_ALIAS =
+  'Do not take globalThis, window, self or global into a name: the console rule cannot follow it (design 09 §2.6 rule (5)).';
+// A key named console, as a name or a string.
+const CONSOLE_KEY = "Property:matches([key.name='console'], [key.value='console'])";
 const SERVER_ONLY =
   'No server-only code in an app: the Edge Functions and @cousj/push run on the server only (design 09 §2.6 rule (4)).';
 // Rule (4) (B13b): the server-only code, by package name or by path. The path patterns are gitignore-style,
@@ -177,9 +182,41 @@ const sharedSyntax = (visibleProps) => [
   },
   { selector: "VariableDeclarator[init.name='console']", message: CONSOLE_OUT },
   { selector: "AssignmentExpression[right.name='console']", message: CONSOLE_OUT },
+  // Round 1 of the retro lane (B01b): console destructured out of a global object, the global object taken
+  // into a name (also under `as`, `satisfies` or `!`), and a template key. A global object passed as an
+  // argument stays allowed, like a console spy.
+  {
+    selector: `VariableDeclarator:matches([init.name=${GLOBAL_NAME}], [init.expression.name=${GLOBAL_NAME}]) > ObjectPattern.id > ${CONSOLE_KEY}`,
+    message: CONSOLE_OUT,
+  },
+  {
+    selector: `AssignmentExpression:matches([right.name=${GLOBAL_NAME}], [right.expression.name=${GLOBAL_NAME}]) > ObjectPattern.left > ${CONSOLE_KEY}`,
+    message: CONSOLE_OUT,
+  },
+  {
+    selector: `VariableDeclarator[id.type='Identifier']:matches([init.name=${GLOBAL_NAME}], [init.expression.name=${GLOBAL_NAME}])`,
+    message: GLOBAL_ALIAS,
+  },
+  {
+    selector: `AssignmentExpression[left.type='Identifier']:matches([right.name=${GLOBAL_NAME}], [right.expression.name=${GLOBAL_NAME}])`,
+    message: GLOBAL_ALIAS,
+  },
+  {
+    selector: `MemberExpression${GLOBAL_OBJECT}[computed=true] > TemplateLiteral.property > TemplateElement:first-child[tail=true][value.cooked='console']`,
+    message: CONSOLE_OUT,
+  },
   { selector: `ImportExpression[source.value=/${SERVER_ONLY_SOURCE}/]`, message: SERVER_ONLY },
   {
     selector: `CallExpression[callee.name='require'][arguments.0.value=/${SERVER_ONLY_SOURCE}/]`,
+    message: SERVER_ONLY,
+  },
+  // A template literal too, the path in any of its parts (round 1 of the retro lane, B01b).
+  {
+    selector: `ImportExpression > TemplateLiteral.source > TemplateElement[value.cooked=/${SERVER_ONLY_SOURCE}/]`,
+    message: SERVER_ONLY,
+  },
+  {
+    selector: `CallExpression[callee.name='require'] > TemplateLiteral.arguments:first-child > TemplateElement[value.cooked=/${SERVER_ONLY_SOURCE}/]`,
     message: SERVER_ONLY,
   },
   {
