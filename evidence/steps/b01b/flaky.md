@@ -212,8 +212,8 @@ takes 326 to 560 ms.
 - Tests changed after they were written (design 09 §4.2): the assertion text of "installs the binary from a pinned
   .tar.gz" (`896f12d`, `tsc` refused the `Buffer` fixture), the 60 s limit of the doctor's `run()` test (`897ded7`,
   it starts two real shells), and the comments of the i18n and ESLint limits (`6268939`, comments only). No
-  assertion is weaker. Decided by Claude under the student's delegation of technical choices; for the student to
-  confirm (round 1, R1-1; `docs/decisions-log.md`)
+  assertion is weaker. Decided by Claude under the student's delegation of technical choices; confirmed by the
+  student on Mon 16 Nov 2026 (round 1, R1-1; `docs/decisions-log.md`)
 - [x] Pass 2 review, round 1: `/code-review high` and the independent review; 8 findings fixed (two new tests,
       comments, this record), 3 candidates refuted (round 1, below)
 - [x] Pass 2 review, round 2: required, since the diff touches `tools/ci/**` and `tools/checks/**` (security-critical)
@@ -534,6 +534,44 @@ None: round 2 confirmed both of its candidates.
 
 No third round: CLAUDE.md allows at most two rounds, and round 2 changed only this record.
 
+## The student's answers and the hook (Mon 16 Nov 2026)
+
+The student confirmed R1-1 (the tests changed after they were written) and chose option (a) for the Jest warning:
+`--maxWorkers=50%` on the app's `test` script. Both are rows of `docs/decisions-log.md`.
+
+The same day, pass 3 of the realign lane (#99) could not push: the pre-push hook failed four times in a row. Each time
+the console's Vitest refused its workers ("Timeout waiting for worker to respond", Vitest 5.0.5's fixed 60 s start
+limit), and the tools suite timed out on the tests this lane fixes. Another project's test suite, with its Playwright
+browsers, was running on the same PC, which had 1.8 to 2.6 GB of 15.7 GB free and 4 GB in the page file. Alone, the
+console suite passed (`Tests 71 passed (71)`). `pnpm test` starts four workspace packages at once, and each suite
+starts its own workers, so they ran short of memory together. With `pnpm_config_workspace_concurrency=1` the same
+hook passed (`push-exit=0`, every package's tests green). The hook now sets it. It is local only and skips
+nothing; CI's `unit` job still runs `pnpm test` on a runner that does nothing else. (`npm_config_workspace_concurrency`
+does nothing in pnpm 11: `pnpm config get workspace-concurrency` printed `undefined` with it and `1` with the
+`pnpm_config_` name.)
+
+Tests first: `aca2c33` (the pin) and `65d48fd` (the hook), both in `tools/ci/gate-wiring.test.ts`. Red, on `65d48fd`:
+
+```text
+     × pins the apps/mobile/package.json script test, since CI runs it as a check 29ms
+     × ends with pnpm verify:fast, one workspace package at a time 3ms
+Expected: "jest --ci --coverage --maxWorkers=50%"
+Received: "jest --ci --coverage"
+Expected: "pnpm_config_workspace_concurrency=1 pnpm verify:fast"
+Received: "pnpm verify:fast"
+ Test Files  1 failed (1)
+```
+
+Fix: `12284b8` (`apps/mobile/package.json` and `.githooks/pre-push`; `sh -n` passes on the hook). Green:
+
+```text
+ Test Files  1 passed (1)
+      Tests  130 passed (130)
+```
+
+`pnpm test` in `apps/mobile` after the fix: `Test Suites: 35 passed, 35 total`, `Tests: 331 passed, 331 total`, and no
+"failed to exit gracefully" line.
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
@@ -600,7 +638,8 @@ N/A: no app change.
 
 ## Notes for the reviewer
 
-- The Jest warning needs the student's choice; no option is in this PR. (a) `--maxWorkers=50%` on the app's `test`
+- The Jest warning: the student chose (a) on Mon 16 Nov 2026, and it is in this PR (section "The student's
+  answers" above). The two options were: (a) `--maxWorkers=50%` on the app's `test`
   script in `apps/mobile/package.json` (0 of 2 runs warned, and the suite ran faster on this PC; the exit times still
   came within 33 ms of the 500 ms window in one run, so it lowers the odds, it does not remove them). (b) Leave it:
   it is a warning, it fails nothing, and no handle leaks. `apps/mobile/jest.config.js` is a `security-critical`
