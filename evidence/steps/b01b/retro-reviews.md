@@ -14,7 +14,7 @@ Issue: # (to open; the student)
 Design: 09 §3.1, §3.4 (the review rounds and the independent cross-check); 09 §2.6 rules (3) and (5); 07 §3.8; 02 §11, §6.1.8; 08 §5.9, §20.10; ADR 0005; the audit of Fri 13 Nov 2026 (problem 23 and the step table, l.30–48)
 Lanes on the pull request: none (no native change; the app changes are in `src/ui` components, checked by Jest)
 
-Security-critical: **yes** (design 09 §3.4). The diff touches `tools/ci/eslint-config.test.ts` (`tools/ci/**`), `tools/keycloak/auth-gucs.ts` (`tools/keycloak/**`), `tools/security/inventory-check.ts` and its test (`tools/security/**`), all `security-critical` paths of `.github/labeler.yml` (checked with minimatch, under "Notes for the reviewer"). Pass 2 on this diff therefore needs two rounds and `/security-review` with the independent cross-check before the pull request is opened. Those rounds are not run in this lane.
+Security-critical: **yes** (design 09 §3.4). The diff touches `tools/ci/eslint-config.test.ts` (`tools/ci/**`), `tools/keycloak/auth-gucs.ts` (`tools/keycloak/**`), `tools/security/inventory-check.ts` and its test (`tools/security/**`), all `security-critical` paths of `.github/labeler.yml` (checked with minimatch, under "Notes for the reviewer"). Pass 2 on this diff therefore needs two rounds and `/security-review` with the independent cross-check before the pull request is opened. Round 1 is recorded under "Round 1, /code-review high and the independent review"; round 2 and `/security-review` are not run in this lane yet.
 
 ## Goal and scope
 
@@ -28,7 +28,7 @@ None advanced (a review of merged work, with hardening fixes to the lint guards,
 
 ## Totals
 
-7 pull requests reviewed. 13 findings sent to the refutation pass: 11 confirmed, 2 refuted. 4 more weaknesses were already fixed on `main` since their merge. Of the 11 confirmed:
+7 pull requests reviewed. 15 findings sent to the refutation pass: 13 confirmed, 2 refuted. 4 more weaknesses were already fixed on `main` since their merge. Of the 13 confirmed:
 
 | Finding                                                               | PR  | Severity | Outcome                                                                                  |
 | --------------------------------------------------------------------- | --- | -------- | ---------------------------------------------------------------------------------------- |
@@ -40,7 +40,7 @@ None advanced (a review of merged work, with hardening fixes to the lint guards,
 | F80-4 the access-token hook reads `auth.identities` twice             | #80 | low      | carried to B47 (or the first step that re-creates the hook)                              |
 | F81-2 an empty error string counts as an error                        | #81 | low      | fixed here, test-first                                                                   |
 | F81-3 a disabled checked `ToggleChip` looks half active               | #81 | low      | fixed here, test-first                                                                   |
-| F81-4 the ripple, hidden-node and no-cap values are copied            | #81 | low      | left to B05b part 5, which the realign pull request carries (see F81-4)                  |
+| F81-4 the ripple, hidden-node and no-cap values are copied            | #81 | low      | left to B05b part 5 (the realign pull request; `NO_CAP`: carried line l.240)             |
 | F81-5 `NoteField` slices text that is already cut                     | #81 | low      | simplified here (no behaviour change, no red test)                                       |
 | F90-1 every member can read `legal_documents.created_by`              | #90 | low      | carried to B45 (before `admin_publish_legal_document` writes a row), with the design fix |
 | F92-1 the inventory enum check accepts a one-element list             | #92 | low      | fixed here, test-first                                                                   |
@@ -127,7 +127,7 @@ react-native         checked
 ```
 
 No test or check limits which `expo-*` names the pattern lets through (`git grep -n trustPolicy -- tools tests apps packages .github` finds nothing). `minimumReleaseAge`, the frozen lockfile and the ADR rule for a new direct dependency lower the risk, but none covers a new transitive `expo-*` package. Severity low.
-**Why carried, not fixed here:** the fix (exact names, or a check against an allow-list of Expo-owned names) changes what `pnpm install` resolves, and only a resolving install shows that the exact list misses no Expo package that needs the exclusion. That install belongs to the grouped dependency pass before G-F (`deps/g-f`, `Step: B22`), not to this lane, where only `pnpm install --frozen-lockfile` runs. Carried line: `docs/design/BUILD-STEPS.md` l.372 (the B22 card).
+**Why carried, not fixed here:** the fix (exact names, or a check against an allow-list of Expo-owned names) changes what `pnpm install` resolves, and only a resolving install shows that the exact list misses no Expo package that needs the exclusion. That install belongs to the grouped dependency pass before G-F (`deps/g-f`, `Step: B22`), not to this lane, where only `pnpm install --frozen-lockfile` runs. Carried line: `docs/design/BUILD-STEPS.md` l.373 (the B22 card).
 
 **Fixed since the merge:**
 
@@ -168,32 +168,32 @@ No test or check limits which `expo-*` names the pattern lets through (`git grep
 - The iOS checks: ATS loosening keys, `NSExceptionDomains`, `NSUserTrackingUsageDescription`, a missing `PrivacyInfo.xcprivacy` and more than one target are refused; a plist of an unexpected shape throws (fails closed).
 - `app.config.ts`: `usesNonExemptEncryption: false` and the Required Reason entries match ADR 0006; no secret or token.
 
-**A lead outside the PR, not a finding:** `app.config.ts` on `main` still has `NSPrivacyCollectedDataTypes: []`, though members sign in since B08a. ADR 0006 says each feature pull request that collects data adds its row, and the sign-in types are already carried to B08b (`BUILD-STEPS.md` l.269, item 4), so nothing new is carried.
+**A lead outside the PR, not a finding:** `app.config.ts` on `main` still has `NSPrivacyCollectedDataTypes: []`, though members sign in since B08a. ADR 0006 says each feature pull request that collects data adds its row, and the sign-in types are already carried to B08b (`BUILD-STEPS.md` l.270, item 4), so nothing new is carried.
 
 ### #80, B09 (auth hooks, identity links and roles), merge `d437e60236ac7ccc22d9804a04230f93dcb7b47b`
 
 **Why:** the audit of Fri 13 Nov 2026 (step table l.44): the round-1 `/code-review high` result of B09 is not recorded in `evidence/steps/b09/record.md`.
-**Kind:** a retro `/code-review high` from its 8 angles on the PR's diff, each candidate checked against `origin/main` at `357c260`. The reviewer also ran `tools/keycloak/auth-gucs.test.ts` and `tools/doctor.test.ts`; in its first run `doctor.test.ts` failed its "runs its eight checks" case after 171 s, under load from other lanes, and passed alone (5 of 5 in 6.8 s). It did not use the shared database.
+**Kind:** a retro `/code-review high` from its 8 angles on the PR's diff, each candidate checked against `origin/main` at `357c260`. The reviewer also ran `tools/keycloak/auth-gucs.test.ts` and `tools/doctor.test.ts`; in its first run `doctor.test.ts` failed its "runs its eight checks" case on a timeout, under load from other lanes, and passed alone (5 of 5). It did not use the shared database.
 
 **Summary.** No correctness or security defect is still open. One security-relevant gap was already fixed. Four low findings were sent to the refutation pass: three confirmed, one refuted.
 
 **F80-1 (low, confirmed, carried to B41).** `supabase/migrations/20261112090000_b09_identity_roles_hooks.sql` l.493 (`admin_grant_role`) and l.541 (`admin_revoke_role`) call `private.assert_recent_sso(interval '10 minutes')` with a fixed value. B11b has since added the editable setting `wallet.step_up_max_age` and the reader `private.setting()`, but nothing reads the setting, so changing it never changes the step-up time of the role RPCs. 08 §5.9 (l.504–505) lists both RPCs among the step-up actions and says the RPC calls `assert_recent_sso` with `wallet.step_up_max_age`; the B09 comment (l.479) says "the setting row arrives with B11".
 Proof (the reviewer's, read-only on `origin/main`): l.493 and l.541 hold `perform private.assert_recent_sso(interval '10 minutes');`; the B11b migration creates `private.setting(p_key text) returns jsonb` (l.164) and seeds `('wallet.step_up_max_age', '10', …, 'staff', true, 'X6')` (l.477); `git grep step_up_max_age` finds only that seed row, the B09 comment and a key list in `10-private-helpers.test.sql` l.458.
 Verdict: **real**, no harm yet. No later migration (B11c, B12, B13a, B13b, #98) redefines either RPC; no step postponed the work (nothing in the B11a–B11c records or the decisions log; its B09 row, l.143, says only "a 10-minute step-up now"). `admin_update_settings` does not exist yet, so no supported path can change the value today, and while it stays 10 the two agree. It becomes a real gap once the console's settings editor ships. Severity low.
-**Why carried:** the fix is a new forward migration that re-creates both RPCs, with pgTAP, in the step that brings them into the console and already has "role changes … need step-up (pgTAP)" in its Done-when: B41, before B45's `admin_update_settings`. Carried line: `BUILD-STEPS.md` l.582.
+**Why carried:** the fix is a new forward migration that re-creates both RPCs, with pgTAP, in the step that brings them into the console and already has "role changes … need step-up (pgTAP)" in its Done-when: B41, before B45's `admin_update_settings`. Carried line: `BUILD-STEPS.md` l.583.
 
 **F80-2 (low, confirmed; the doctor part fixed here, the container name carried to B22).** `tools/doctor.ts` l.104 repeated, as `AUTH_ALLOW_LISTS`, the three setting names that `tools/keycloak/auth-gucs.ts` holds as the `AuthGucs` keys, and l.112 rebuilt the `coalesce(current_setting(...))` query that `auth-gucs.ts` exports as `readQuery()`. If a fourth allow-list were added to `auth-gucs.ts` alone, the doctor would not check it. The local container name `supabase_db_cousj` is also copied in 8 places.
 Proof (the reviewer's `git grep` on `origin/main`): `auth-gucs.ts:13` exports `DB_CONTAINER`, `:65` exports `readQuery`; `doctor.ts:104` lists the same three names; `hooks.int.test.ts:27` redefines `DB_CONTAINER`, as do files of `tools/push`, `tools/realtime` and `tools/security` added after B09.
 Verdict: **real**. The refutation pass found the 8 copies of the literal (`auth-gucs.ts:13`, `keycloak/hooks.int.test.ts:27`, `push/dispatch.int.test.ts:22`, `push/push-token.int.test.ts:19`, `realtime/tenant.ts:15`, `realtime/user-topic.int.test.ts:19`, `security/db.ts:5`, a second export, and `checks/advisors.ts:16`) and no test tying `AUTH_ALLOW_LISTS` to the `AuthGucs` keys. Planted-drift proof, on a `git archive` copy in the scratchpad only: with a fourth key added to `localAuthGucs()`, `authAllowListCheck(() => 'keycloak|1111...|usj.test|')` returned `{"ok":true,"detail":"set (both auth hooks can admit the local personas)"}` with the fourth value unset. Typecheck would not catch it either. Severity low (a maintenance risk in a local check).
 **Fixed here:** `auth-gucs.ts` exports the list `AUTH_GUC_NAMES` (its `AuthGucs` type is built from it) and `settingsQuery(names, separator)` (which `readQuery` now uses); the doctor's `AUTH_ALLOW_LISTS` is that same list and its `ALLOW_LIST_QUERY` is `settingsQuery(AUTH_ALLOW_LISTS, "'|'")`. Tests: `tools/doctor.test.ts`, "the doctor: one list of the allow-lists".
-**Carried:** the 8 copies of the container name span `tools/keycloak`, `tools/push`, `tools/realtime`, `tools/security` and `tools/checks`, and four of them are integration tests that only the database lane runs, which this lane may not use. Carried line: `BUILD-STEPS.md` l.373, item (2) (the B22 card).
+**Carried:** the 8 copies of the container name span `tools/keycloak`, `tools/push`, `tools/realtime`, `tools/security` and `tools/checks`, and four of them are integration tests that only the database lane runs, which this lane may not use. Carried line: `BUILD-STEPS.md` l.374, item (2) (the B22 card).
 
 **F80-3 (low, refuted).** "`admin_revoke_role` locks every admin row with `FOR UPDATE` on every call (l.550), also for a moderator revoke, which only the last-admin count needs."
 Verdict: **not real**. The code fact is true, but the premise is wrong: the lock also serialises moderator revokes, and the function relies on it. The caller must hold admin (l.538), so every revoke locks the same row set. The not-held check (l.551) is a separate statement from the delete (l.570), which never checks its row count (`if not found` appears only at l.297, l.506 and l.599). Under READ COMMITTED, two admins revoking the same moderator at once: today the second waits at l.550, then its check sees the row gone and raises `invalid_state`. With the lock only for `p_role = 'admin'`, both pass the check, one deletes, the other deletes 0 rows and still writes a second `role.revoke` audit row and returns success. The cost is one short transaction on a rare, step-up-gated console action. (No two-session race was run: the shared local database is off limits; the proof is from the source and Postgres's READ COMMITTED rules.)
 
 **F80-4 (low, confirmed, carried to B47).** The migration's l.279 and l.284: the Custom Access Token hook reads `auth.identities` twice on every token, refreshes included (a `count(*)` for rule C1, then `provider` and `identity_data`). One read could do both.
 Verdict: **real**. The hook is defined only in this file (its only commit is `d437e60`). One statement keeps the behaviour: `select count(*) over ()::int, i.provider, i.identity_data into v_count, v_provider, v_data from auth.identities as i where i.user_id = v_uid limit 1;` then `if v_count is distinct from 1` (zero rows leaves `v_count` null and still refuses with the C1 log line; `into strict` would not work, as its error would be logged as `rule=error`). It also closes a small gap: under READ COMMITTED a second identity could be inserted between the two reads. Limits: the cost is tiny (both are lookups by `user_id`), and the fix is a new forward migration with its pgTAP run. Not run in a database (off limits).
-**Why carried:** a migration that re-creates the hook, in a security-critical area, is bigger than this lane and needs the database lane. Carried line: `BUILD-STEPS.md` l.621 (the B47 card; the first step that re-creates the hook for another reason takes it, §0 forward references).
+**Why carried:** a migration that re-creates the hook, in a security-critical area, is bigger than this lane and needs the database lane. Carried line: `BUILD-STEPS.md` l.622 (the B47 card; the first step that re-creates the hook for another reason takes it, §0 forward references).
 
 **Fixed since the merge:** `admin_grant_role` and `admin_revoke_role` could be run by `service_role`: B09 revoked EXECUTE only from `public` and `anon`, and the platform's default privileges gave `service_role` EXECUTE. Fixed in `18ea093` (#86, B10): `supabase/migrations/20261112100000_b10_revoke_service_role_admin.sql` revokes EXECUTE on both RPCs from `service_role`, and the default privilege in `public` and `private`.
 
@@ -202,7 +202,7 @@ Verdict: **real**. The hook is defined only in this file (its only commit is `d4
 - C7: `app_priv` is empty (and `app_status` says `suspended`) for an admin whose suspension ended, while `private.has_role` counts them active: already recorded as the design's rule (`evidence/steps/b09/record.md` l.215, agreed at l.304); a UI claim only, and open question (6) is with the student.
 - Provisioning rows left behind when C5 or C6 refuses after first provisioning: GoTrue runs the hook inside the token transaction, and an error output aborts it; even if they stayed, the next sign-in finds a matching link.
 - `clean_name` output failing `is_clean_text` and blocking sign-in for good: `clean_name` removes U+0001–U+001F and U+007F–U+009F and cuts at 60 characters; `is_clean_text` rejects a subset of those and allows 60; the `.` fallback is never empty.
-- B09's error codes missing from 03 §1.3: they are listed under 06 §10 (00-DESIGN-INDEX l.387, 06 §5.3). No `errors.*` string exists yet because the i18n check rejects keys no app uses: a project-wide gap (carried to B08b, l.269), not one B09 added.
+- B09's error codes missing from 03 §1.3: they are listed under 06 §10 (00-DESIGN-INDEX l.387, 06 §5.3). No `errors.*` string exists yet because the i18n check rejects keys no app uses: a project-wide gap (carried to B08b, l.270), not one B09 added.
 - String-built SQL in `gucStatements()`: each value is first checked against a strict shape; `ALTER DATABASE SET` takes no bind parameter; a local-only Node tool.
 - `supabase_auth_admin` reaching other private functions through `grant usage on schema private`: B03a's default-privilege revoke and B09's explicit revokes leave it EXECUTE on the two hooks only.
 - `last_admin` raised before `self_action_forbidden` when the only admin revokes their own role: both refuse; neither 06 §5.3 nor 03 §4.9 orders them.
@@ -231,7 +231,7 @@ Verdict: **real**. Its own probe printed `{"fill":"#DFE0FF","border":"rgba(27,27
 
 **F81-4 (low, confirmed, left to B05b part 5).** `RouteCard.tsx` l.118 and others: #81 copied the same values in several places. The 12 % ripple is a literal `0.12` in `RouteCard` and `ToggleChip` and a local `RIPPLE` in `AppButton`; the hidden-node props are a local `hidden` object in `RouteCard` (and `IconTile`); `NO_CAP` is a local constant in `AppTextField` and `AttestationItem`. On `main`, `state.ts` (#85) exports `RIPPLE` and `hiddenFromAccessibility`, and its header admits the copies as "a follow-up, B05b pass 2".
 Verdict: **real**, a reuse issue with no bug (the copies have the same values). `Card.tsx` and `ListRow.tsx` already import from `./state`.
-**Why not fixed here:** this lane first moved the copies to `state.ts` (commit `dfc01c6`, with the `src/ui` suites green: 20 suites, 235 tests). The realign pull request, open at the same time, carries the same move to a planned step, B05b part 5, in a wider form (also `Avatar.tsx`, and the hidden-node props behind a flag in `AppIcon.tsx` and `CountBadge.tsx`; `evidence/steps/b05b/display-lists.md`, finding 5). A half move here would leave that line half done, so commit `5cbec8e` restores the six files as they are on `main` and leaves the whole move to B05b part 5. The one value that line does not name is `NO_CAP` (`AppTextField.tsx` l.18, `AttestationItem.tsx` l.12): B05b part 5 should move it to `state.ts` too (proposed here for that step's card; the realign line is not on `main` yet, so it is not edited from this lane).
+**Why not fixed here:** this lane first moved the copies to `state.ts` (commit `dfc01c6`, with the `src/ui` suites green: 20 suites, 235 tests). The realign pull request, open at the same time, carries the same move to a planned step, B05b part 5, in a wider form (also `Avatar.tsx`, and the hidden-node props behind a flag in `AppIcon.tsx` and `CountBadge.tsx`; `evidence/steps/b05b/display-lists.md`, finding 5). A half move here would leave that line half done, so commit `5cbec8e` restores the six files as they are on `main` and leaves the whole move to B05b part 5. The one value that line does not name is `NO_CAP` (`AppTextField.tsx` l.18, `AttestationItem.tsx` l.12): B05b part 5 should move it to `state.ts` too. The realign line is not on `main` yet, so it is not edited from this lane; round 1 of this lane gave `NO_CAP` its own carried line on the B05 card, `BUILD-STEPS.md` l.240 (R1-6 below).
 
 **F81-5 (low, confirmed, simplified here).** `NoteField.tsx` l.23 ran `text.slice(0, NOTE_MAX)` on text that `AppTextField` had already cut to `maxLength` (`AppTextField.tsx` l.61, with `maxLength={NOTE_MAX}`). The second slice never changed anything.
 Verdict: **real**. `AppTextField` calls the `onChangeText` it is given only there; `NoteFieldProps` omits `maxLength`, so no caller can change it. The refutation pass's probe, run on `''`, `'a'`, 199, 200, 201 and 5,000 characters and 150 emoji: `{ calls: 7, secondSliceChangedSomething: 0 }`.
@@ -256,7 +256,7 @@ Verdict: **real**. `AppTextField` calls the `onChangeText` it is given only ther
 **F90-1 (low, confirmed, carried to B45 with the design fix).** The B11a migration l.113, `grant select on public.legal_documents to authenticated`, is a grant on the whole table, so every member can read `created_by`, the profile id of the admin who wrote the text. 08 §20.10 (l.1526) and 03 (export-my-data) say a member never gets a staff member's name or id, "that would expose moderators to retaliation". 02 §6.1.8 ("select on all columns") and `docs/data-inventory.yaml` (`legal_documents.created_by`, `visible_to: [members (published rows), admins]`) allow it, so the design sections disagree. Once `admin_publish_legal_document` sets `created_by`, a member who shares a ride with that admin can match the id.
 Proof (read-only on `origin/main`): `grep -n 'grant select on public.legal_documents'` on the migration prints `113:grant select on public.legal_documents to authenticated;` (no column list); B09 l.36 grants `profiles.id` to `authenticated` and l.140's `profiles_select` lets a co-rider's id be read; the inventory l.1042–1047 holds the `created_by` row; `08-security-privacy.md:1526` holds the rule; `git grep -n legal_documents -- supabase/migrations supabase/functions supabase/seed.sql` finds only the B11a migration, so nothing writes a row yet.
 Verdict: **real**, latent. The migration's l.104 is `created_by uuid references public.profiles (id) on delete set null`; the only filter is the row policy (l.111–112, published rows); no later revoke or column grant; the pgTAP and RLS tests check columns, the foreign key, the policy and visible rows, never column privileges. Everywhere else the design hides staff ids from members (02 l.1261 `moderation_actions` without `reason` or `moderator_id`; l.1517 `fuel_prices` and its kin without `decided_by` and `reason`; l.2108 `reports`; l.1865 `user_roles`), so 02 §6.1.8 and the inventory row are the odd ones out, and a lower text that conflicts with the wider rule does not refute the finding. Severity low.
-**Why carried:** the fix is a forward migration (a column grant without `created_by`), a matrix and inventory change, pgTAP, and a design change to 02 §6.1.8 that the student approves: bigger than this lane, in the database lane, and due before the step that first writes the column, B45 (`admin_publish_legal_document`). Carried line: `BUILD-STEPS.md` l.609.
+**Why carried:** the fix is a forward migration (a column grant without `created_by`), a matrix and inventory change, pgTAP, and a design change to 02 §6.1.8 that the student approves: bigger than this lane, in the database lane, and due before the step that first writes the column, B45 (`admin_publish_legal_document`). Carried line: `BUILD-STEPS.md` l.610.
 **The design fix, proposed for the student** (CLAUDE.md: when two sources disagree, tell the student and propose the fix): 02 §6.1.8 reads "`select` on every column except `created_by`" (as 02 l.1517 does for `fuel_prices`); `docs/data-inventory.yaml`, `legal_documents.created_by`: `visible_to: [admins]`; `security/rls-matrix.yaml`: the `legal_documents` columns for `authenticated` without `created_by`.
 
 **Fixed since the merge:** nothing.
@@ -286,7 +286,7 @@ Verdict: **real**, with one part overstated: the P/L/S/F retention rule (l.94–
 **F92-2 (low, confirmed, for the student; carried to B22).** `.github/labeler.yml` l.17: B11c put `tools/db/**` on the security-critical paths because its `--check` is a db job gate, but two other inputs of the new db job gates are on no path: `tools/docs/erd.ts` (its `--check` is the next db job step and a `pnpm verify` gate) and `docs/data-inventory.yaml` (what T-INV-01, BR-04.1, checks against; an entry moved from P to R with `retention_job: none` passes the check, which relaxes it, like the licence lists the labeler covers "since an entry there relaxes the licence check"). A pull request that changes only one of them gets no `security-critical` label and no second round.
 Proof (the reviewer's `node label.ts`, the labeler's globs tested with `node:path` `matchesGlob`): `docs/data-inventory.yaml false`, `tools/docs/erd.ts false`, `tools/db/types.ts true`, `security/inventory-check.ts true`, `security/rls-matrix.yaml true`.
 Verdict: **real**, a consistency gap, not a bug. The refutation pass's own run (37 globs) gave the same; no test catches it (`tools/ci/gate-wiring.test.ts`'s three path lists name neither file). Limits: 09 §3.4's "What counts" list names neither file; a normal inventory change comes with a migration under `supabase/**`, which gets the label; and a stale ERD is a docs problem, though the labeler's stated reason for `tools/db/**` is the gate, which the ERD generator meets too.
-**Why not fixed here:** adding paths to the labeler widens what needs a second round, a process choice that 09 §3.4 does not settle and the finding leaves to the student. Carried line: `BUILD-STEPS.md` l.373, item (1) (the B22 card). If the student agrees, the change is two globs in `.github/labeler.yml` and their rows in `tools/ci/gate-wiring.test.ts`.
+**Why not fixed here:** adding paths to the labeler widens what needs a second round, a process choice that 09 §3.4 does not settle and the finding leaves to the student. Carried line: `BUILD-STEPS.md` l.374, item (1) (the B22 card). If the student agrees, the change is two globs in `.github/labeler.yml` and their rows in `tools/ci/gate-wiring.test.ts`.
 
 **Fixed since the merge:** nothing.
 
@@ -344,15 +344,14 @@ FAIL src/ui/AppTextField.test.tsx
 Tests:       2 failed, 20 passed, 22 total
 ```
 
-Of the 58 tool failures, 57 are the new tests, failing for the right reason. The 58th is the existing "runs its eight checks" case of `doctor.test.ts`, which timed out at 120 s (287,683 ms) under load from other lanes on this PC; this lane did not touch it, and it passed in the green run (9,789 ms).
+Of the 58 tool failures, 57 are the new tests, failing for the right reason. The 58th is the existing "runs its eight checks" case of `doctor.test.ts`, which timed out under load from other lanes on this PC; this lane did not touch it, and it passed in the green run.
 
 Fix commit: `da3b008c24fdd0185daac2d4d2013760413f23b1` (`fix(security): close the confirmed retro-review gaps`). Then `dfc01c6e24a003488bbc46764bd863bddc4e5d2f` (the `state.ts` move) and `5cbec8ef20925d520473c3e5c7559ff7b9eb7d06` (that move restored, the `NoteField` simplification kept; see F81-4).
 
-Green output. The tool suites ran on `da3b008` (no tool file changes after it); the rest on `5cbec8e`, the head of the code commits:
+Green output. The tool suites ran on `da3b008` (no tool file changes after it); the rest on `5cbec8e`, the head of the code commits (trimmed to the summary lines):
 
 ```text
 tools$ npx vitest run ci/eslint-config.test.ts doctor.test.ts security/inventory-check.test.ts keycloak/auth-gucs.test.ts
-     ✓ runs its eight checks and reports a detail for each 9789ms
  Test Files  4 passed (4)
       Tests  294 passed (294)
 
@@ -374,33 +373,139 @@ $ pnpm env:check       env:check: OK (5 example files, 128 names, no values)
 
 ## Fixes made here, in short
 
-| File                                             | Change                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/config/eslint.js`                      | Rule (3): the import pattern `@supabase/*` (and no separate `supabase-js` path entry, which would report each import twice); `import()` and `require()` of any `@supabase/` name, a template literal too. Rule (5): console through `globalThis`, `window`, `self` or `global`, and console taken into a name or destructured. A console spy in a test (`jest.spyOn(console, 'warn')`) stays allowed. |
-| `tools/keycloak/auth-gucs.ts`, `tools/doctor.ts` | `AUTH_GUC_NAMES` and `settingsQuery()` in `auth-gucs.ts`; the doctor uses both                                                                                                                                                                                                                                                                                                                        |
-| `apps/mobile/src/ui/AppTextField.tsx`            | `error=""` is no error                                                                                                                                                                                                                                                                                                                                                                                |
-| `apps/mobile/src/ui/ToggleChip.tsx`              | disabled and checked: fill `surfaceDisabled`, check `onSurfaceDisabled`                                                                                                                                                                                                                                                                                                                               |
-| `apps/mobile/src/ui/NoteField.tsx`               | no second slice                                                                                                                                                                                                                                                                                                                                                                                       |
-| `tools/security/inventory-check.ts`              | an enum field must be a string                                                                                                                                                                                                                                                                                                                                                                        |
-| `docs/design/BUILD-STEPS.md`                     | carried lines: B22 l.372 (F37-1), l.373 (F92-2, F80-2's container name), B41 l.582 (F80-1), B45 l.609 (F90-1), B47 l.621 (F80-4)                                                                                                                                                                                                                                                                      |
+| File                                             | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/config/eslint.js`                      | Rule (3): the import pattern `@supabase/*` (and no separate `supabase-js` path entry, which would report each import twice); `import()` and `require()` of any `@supabase/` name, a template literal too. Rule (5): console through `globalThis`, `window`, `self` or `global`, and console taken into a name or destructured. A console spy in a test (`jest.spyOn(console, 'warn')`) stays allowed. Round 1: rule (4) refuses a template-literal `import()` or `require()` of the server-only code; rule (5) refuses console destructured out of a global object, a global object taken into a name and a template key. |
+| `tools/keycloak/auth-gucs.ts`, `tools/doctor.ts` | `AUTH_GUC_NAMES` and `settingsQuery()` in `auth-gucs.ts`; the doctor uses both. Round 1: `localAllowLists` is exported with an injectable `exec`, so a test reads the query it sends; the alias is gone                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `apps/mobile/src/ui/AppTextField.tsx`            | `error=""` is no error, nor (round 1) an error of only white space                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `apps/mobile/src/ui/ToggleChip.tsx`              | disabled and checked: fill `surfaceDisabled`, check `onSurfaceDisabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `apps/mobile/src/ui/NoteField.tsx`               | no second slice                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `tools/security/inventory-check.ts`              | an enum field must be a string                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `docs/design/BUILD-STEPS.md`                     | carried lines: B05 l.240 (F81-4's `NO_CAP`, round 1), B22 l.373 (F37-1), l.374 (F92-2, F80-2's container name), B41 l.583 (F80-1), B45 l.610 (F90-1), B47 l.622 (F80-4)                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+## Round 1, /code-review high and the independent review
+
+Pass 2, round 1, on this lane's own diff (`origin/main...620557d`), Mon 16 Nov 2026: `/code-review high` and a second review by an independent Claude reviewer, then a refutation pass (another Claude subagent) on every finding. Each finding below was confirmed by that pass with a command or a probe; none of them edited the repository. Two of the confirmed findings were reported by both reviews and one report held two findings, so 9 reports make 7 findings. All 7 are fixed here or carried: the code ones test-first, the doc ones with no test (a doc fix has nothing a test can show).
+
+Red test commit: `be030a0bb714b1e9c3a8a5d4cd96e785dbdd0703` (`test(security): round 1 findings of the retro-review lane`). Fix commit: `da6233dc2e88a2926ab86de177ba67d47a34f5cc` (`fix(security): close the round 1 gaps of the retro-review lane`). The doc fixes (R1-1, R1-2, R1-6) are in the record commit that follows them.
+
+**R1-1 (medium as reported, confirmed, fixed here; doc only, no test).** The Totals line said "13 findings sent to the refutation pass: 11 confirmed, 2 refuted" and "Of the 11 confirmed", and the proposed decisions-log row said "11 findings confirmed". Reported by both reviews (one as medium, one as low).
+Proof: `grep -cE '^\*\*F[0-9]+-[0-9]+ '` on this record gives 15 finding headings, 13 marked confirmed and 2 refuted (F80-3, F81-1); the Totals table has 13 rows; the per-PR summaries add up to 2 + 1 + 4 + 5 + 1 + 2 = 15.
+Fix: the Totals line now says 15 sent, 13 confirmed, 2 refuted, and "Of the 13 confirmed"; the proposed decisions-log row says 13. "All low" stays true: the one medium, F81-1, was refuted.
+
+**R1-2 (low, confirmed, fixed here; doc only, no test).** The record had durations in its text, which this lane's rule forbids: in the #80 "Kind" line, in the note under the red output, and in one line of the pasted green output.
+Proof: `grep -nE '[0-9]+(,[0-9]+)? ?(ms|s)\b'` on the record listed those three lines.
+Fix: the two prose lines now say only that the test timed out under load and passed alone; the pasted green output is trimmed to its summary lines (the paste is real output, so it is trimmed, not edited). The same grep now prints nothing.
+
+**R1-3 (low, confirmed, fixed here, test-first).** `packages/config/eslint.js` l.174: rule (5) still let console through in both apps when it was destructured out of a global object (`const { console } = globalThis`, `const { console: out } = globalThis`), when the global object itself was taken into a name (`const g = globalThis; g.console.log(…)`), or when the key was a template literal (``globalThis[`console`]``). These are the twins of the forms the retro-review fix refuses. Reported by both reviews.
+Proof (the refutation pass, ESLint `lintText` on the branch config with `disableTypeChecked`, as the test file does): `PASSES LINT` for each of those forms in `apps/mobile/src/features/probe.tsx`, `apps/mobile/src/ui/probe.tsx` and `apps/console/src/probe.tsx`, while `globalThis.console.log('x')` gave `no-restricted-syntax` and `console.log('x')` gave `no-console`.
+Fix: rule (5) also refuses a `console` key destructured out of `globalThis`, `window`, `self` or `global` (in a declaration or an assignment, also under `as`, `satisfies` or `!`), any of those global objects taken into a name, and a template key `` `console` `` on them. A global object passed as an argument (`installWebCrypto(globalThis)`) stays allowed, like a console spy, and a test shows it. Limit: a global object handed to a function can still reach console inside it; the lint cannot follow values across calls.
+Tests: `tools/ci/eslint-config.test.ts`, "rules (4) and (5), round 1 of the retro lane (B01b)": "refuses console output through %s" (8 forms in 3 files) and "accepts other reads of a global object" (3 files).
+
+**R1-4 (low, confirmed, fixed here, test-first).** `packages/config/eslint.js` l.180: rule (4) (B13b, #97) let a template-literal `import()` or `require()` of the server-only code through in both apps. The first version of this record proved it and left it in "Notes for the reviewer" with no owner: no carried line, no row in the Totals table. Reported by both reviews.
+Proof (the refutation pass): `npx eslint --stdin --stdin-filename src/lib/env.ts` in `apps/mobile`, on ``export const p = import(`@cousj/push`);`` and `export const q = import('@cousj/push');`, reported only line 2, with "No server-only code in an app … (design 09 §2.6 rule (4))"; the same in `apps/console` as `src/config.ts`.
+Fix: two template selectors with `SERVER_ONLY_SOURCE`, for `import()` and `require()`, matching the path in any part of the template (so `` `${root}/packages/push/…` `` is refused too).
+Tests: the same block, "refuses %s (no server-only code in an app)" (5 forms in 4 files, the app's config file included).
+
+**R1-5 (low, confirmed, fixed here, test-first).** `tools/doctor.test.ts` l.74: the tests added for F80-2 compared only the exported constants (`AUTH_ALLOW_LISTS` is `AUTH_GUC_NAMES`, `ALLOW_LIST_QUERY` is `settingsQuery(...)`); no test read the query the doctor sends to psql. `const query = ALLOW_LIST_QUERY;` in `doctor.ts` was an alias with no use.
+Proof (the refutation pass, scratch copies only): with `doctor.ts` sending the old inline query over two names, `-t "one list of the allow-lists"` gave "Tests 2 passed | 5 skipped (7)".
+Fix: `localAllowLists` is exported and takes an `exec` (by default `execFileSync` with the same options); the alias is gone. The new test gives it an `exec` that records the call and checks that the last argument is `settingsQuery(AUTH_GUC_NAMES, "'|'")`.
+Tests: `tools/doctor.test.ts`, "the doctor: the query it sends (round 1 of the retro lane, B01b)" (2 cases).
+Planted-drift proof, after the fix (the old inline query over two names put back in the working tree, the suite run, then `git checkout -- tools/doctor.ts`; `git status --short` clean after; trimmed):
+
+```text
+     × runs psql in the local database container with the query auth-gucs.ts builds
+ FAIL  doctor.test.ts > the doctor: the query it sends (round 1 of the retro lane, B01b) > runs psql in the local database container with the query auth-gucs.ts builds
+Expected: "select coalesce(current_setting('app.auth_allowed_providers', true), '') || '|' || coalesce(current_setting('app.auth_allowed_tids', true), '') || '|' || coalesce(current_setting('app.auth_allowed_email_domains', true), '');"
+Received: "select coalesce(current_setting('app.auth_allowed_providers', true), '') || '|' || coalesce(current_setting('app.auth_allowed_tids', true), '');"
+      Tests  1 failed | 8 passed (9)
+```
+
+**R1-6 (low, confirmed, carried; doc only, no test).** F81-4's `NO_CAP` move was "proposed here for that step's card" but written in no card, and the proposed decisions-log row said "with NO_CAP". If this record's note were lost, no step would own it.
+Proof (the refutation pass): `git diff origin/main...HEAD -- docs/design/BUILD-STEPS.md` added lines only under B22, B41, B45 and B47; a grep of `docs/` found `NO_CAP` nowhere.
+Fix: a carried line on the B05 card, `docs/design/BUILD-STEPS.md` l.240, for B05b part 5: `NO_CAP` moves to `src/ui/state.ts` with the ripple and the hidden-node props. The F81-4 text and its Totals row point to it. The new line moves the later lines of `BUILD-STEPS.md` down by one; this record's references to them are updated.
+
+**R1-7 (low, confirmed, fixed here, test-first).** `apps/mobile/src/ui/AppTextField.tsx` l.51: F81-2's fix compared with `''` only, so an error of only white space (`' '`, `'\n'`) still hid the helper, showed the error icon with a blank message, set a blank `accessibilityHint` and, on iOS, announced the blank string.
+Proof (the refutation pass, a Jest probe outside the repository with the worktree's jest-expo preset): `PROBE {"error":" ","helperShown":false,"errorIconShown":true,"hint":" ","announced":[[" ",{"queue":true}]]}`, and the same for `"\n"`, while `""` gave `helperShown: true` and nothing announced. Latent: no caller passes `error=` today.
+Fix: `given?.trim() === '' ? undefined : given`, as `tools/security/inventory-check.ts` reads text.
+Test: `AppTextField.test.tsx`, "treats an error of only white space (%j) as none, like an empty one" (`' '`, `'\n'`, `' \t '`).
+
+Red output of `be030a0` (`npx vitest run ci/eslint-config.test.ts doctor.test.ts` in `tools/`, and `npx jest --ci src/ui/AppTextField.test.tsx` in `apps/mobile`; trimmed to the failing assertions):
+
+```text
+ FAIL  ci/eslint-config.test.ts > rules (4) and (5), round 1 of the retro lane (B01b) > apps/console/src/fixture.tsx: refuses console output through const { console } = globalThis;
+ FAIL  ci/eslint-config.test.ts > rules (4) and (5), round 1 of the retro lane (B01b) > apps/console/src/fixture.tsx: refuses console output through const g = globalThis;
+ FAIL  ci/eslint-config.test.ts > rules (4) and (5), round 1 of the retro lane (B01b) > apps/console/src/fixture.tsx: refuses console output through globalThis[`console`].log('x');
+   (24 such rows: the 8 console forms in each of the 3 files)
+AssertionError: expected 0 to be greater than or equal to 1
+ FAIL  ci/eslint-config.test.ts > rules (4) and (5), round 1 of the retro lane (B01b) > apps/console/src/fixture.tsx: refuses const push = import(`@cousj/push`); (no server-only code in an app)
+ FAIL  ci/eslint-config.test.ts > rules (4) and (5), round 1 of the retro lane (B01b) > apps/console/src/fixture.tsx: refuses const push = import(`@cousj/push/${name}`); (no server-only code in an app)
+   (20 such rows: the 5 forms in each of the 4 files)
+AssertionError: expected 0 to be greater than or equal to 1
+AssertionError: expected 'Import a console module by a plain st…' to match /server-only/
+     ✓ apps/mobile/src/app/fixture.tsx: accepts other reads of a global object
+     ✓ apps/mobile/src/ui/fixture.tsx: accepts other reads of a global object
+     ✓ apps/console/src/fixture.tsx: accepts other reads of a global object
+ FAIL  doctor.test.ts > the doctor: the query it sends (round 1 of the retro lane, B01b) > runs psql in the local database container with the query auth-gucs.ts builds
+ FAIL  doctor.test.ts > the doctor: the query it sends (round 1 of the retro lane, B01b) > gives undefined when the database does not answer
+TypeError: localAllowLists is not a function
+ Test Files  2 failed (2)
+      Tests  46 failed | 270 passed (316)
+
+  ● AppTextField (07 §5.2) › an error that appears (05 §4.1.3: a live region on Android, an announcement on iOS) › treats an error of only white space (" ") as none, like an empty one
+    Unable to find an element with text: As written on the registration
+  ● AppTextField (07 §5.2) › an error that appears (05 §4.1.3: a live region on Android, an announcement on iOS) › treats an error of only white space ("\n") as none, like an empty one
+    Unable to find an element with text: As written on the registration
+  ● AppTextField (07 §5.2) › an error that appears (05 §4.1.3: a live region on Android, an announcement on iOS) › treats an error of only white space (" \t ") as none, like an empty one
+    Unable to find an element with text: As written on the registration
+Tests:       3 failed, 15 passed, 18 total
+```
+
+All 46 tool failures and the 3 Jest failures are the new tests, failing for the right reason: the forms pass the lint (in the console, a template with an expression gets only the console's own `BUILT_PATH` message, not rule (4)'s), `localAllowLists` is not exported, and the helper is hidden. The other reads of a global object pass before and after.
+
+Green output (the tool suites and `src/ui` on `da6233d`; the checks with this record and the carried line in the working tree; trimmed to the summary lines):
+
+```text
+tools$ npx vitest run ci/eslint-config.test.ts doctor.test.ts security/inventory-check.test.ts keycloak/auth-gucs.test.ts
+ Test Files  4 passed (4)
+      Tests  343 passed (343)
+
+apps/mobile$ npx jest --ci src/ui
+Test Suites: 20 passed, 20 total
+Tests:       238 passed, 238 total
+
+$ pnpm lint            (eslint . --max-warnings 0)    exit 0
+$ pnpm typecheck       (tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit)    exit 0
+$ pnpm format:check    All matched files use Prettier code style!
+$ pnpm docs:check      docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 398 TODO(docs) stubs)
+$ pnpm i18n:check      i18n: OK (46 keys, 60 source files)
+$ pnpm env:check       env:check: OK (5 example files, 128 names, no values)
+```
+
+**Refuted candidates (the refutation pass):**
+
+- F90-1's carried fix comes too late, since B23 seeds `legal_documents` v1 first: not real. The v1 rows are in the Reference layer, `supabase/seed.sql` (02 §14.1), which holds no person, and `created_by` references `profiles`, which has no row when `seed.sql` runs, so `created_by` is null there; the only writer of a non-null value is B45's `admin_publish_legal_document`, which the carried line already comes before.
+- Two carried items sit on the B22 gate card, where no step builds them: not real. Only the `expo-*` line names the `deps/g-f` pass; the line with the labeler and the container name says "for the student before G-F", and a `fix/b22-…` pull request with `Step: B22` and its own record is a valid place for them (09 §2.4); a carried line puts the work in that step's scope, so it is no drive-by refactor.
+- The exported `settingsQuery(names, separator)` puts any string into SQL: not a new flaw. `readQuery` on `main` already built the same SQL from `Object.keys(gucs)`, and a wider object passes as `AuthGucs` with no cast (the pass's probe gave the same injected string before and after); only constants reach it, in a local-only dev tool.
+- The B41 carried line takes one side of a design disagreement on `wallet.step_up_max_age`: not real. 08 §5.9 names `admin_grant_role` and `admin_revoke_role` and calls this "the only step-up check, for the app and the console", and 03 l.1192 and l.1198 agree; 03's "used by" column gives examples (it already lists deletion, a Core flow). At most that column could also list role changes.
 
 ## Decisions-log row, proposed
 
 Not written to `docs/decisions-log.md` from this lane; Claude adds it after the realign pull request merges.
 
 ```text
-| Mon 16 Nov 2026 | B01b        | Decided by Claude (delegated), the retro reviews of #35, #37, #47, #80, #81, #90 and #92 (the audit of Fri 13 Nov 2026, problem 23 and its step table): 11 findings confirmed, all low, 2 refuted. Fixed test-first: rules (3) and (5) of 09 §2.6 widened (every @supabase/ package, template imports, console through a global object or an alias), the doctor's allow-lists taken from auth-gucs.ts, AppTextField's empty error, the disabled checked ToggleChip, the inventory enum shape; NoteField simplified. Carried: the expo-* trust exclusion to the deps/g-f pass (B22), the role RPCs' step-up setting to B41, legal_documents.created_by to B45 with a design fix to 02 §6.1.8 (for the student), the hook's single read to B47, the state.ts copies to B05b part 5 (with NO_CAP), the container-name copies and the labeler question (for the student) to B22. For the student to confirm. | `evidence/steps/b01b/retro-reviews.md` |
+| Mon 16 Nov 2026 | B01b        | Decided by Claude (delegated), the retro reviews of #35, #37, #47, #80, #81, #90 and #92 (the audit of Fri 13 Nov 2026, problem 23 and its step table): 13 findings confirmed, all low, 2 refuted. Fixed test-first: rules (3) and (5) of 09 §2.6 widened (every @supabase/ package, template imports, console through a global object or an alias), and in round 1 of the lane's own review rules (4) and (5) again (template imports of the server-only code; console destructured from a global object, a global object taken into a name, a template key), the doctor's allow-lists taken from auth-gucs.ts, AppTextField's empty error, the disabled checked ToggleChip, the inventory enum shape; NoteField simplified. Carried: the expo-* trust exclusion to the deps/g-f pass (B22), the role RPCs' step-up setting to B41, legal_documents.created_by to B45 with a design fix to 02 §6.1.8 (for the student), the hook's single read to B47, the state.ts copies to B05b part 5 (with NO_CAP), the container-name copies and the labeler question (for the student) to B22. For the student to confirm. | `evidence/steps/b01b/retro-reviews.md` |
 ```
 
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1, on this diff: not run in this lane
-- [ ] Pass 2 review, round 2 on the fixed diff: required, since the diff is security-critical (a `security-critical` path of `.github/labeler.yml`) and its fixes change code that is not a test, a comment or a doc; not run in this lane
+- [x] Pass 2 review, round 1, on this diff: `/code-review high` and the independent Claude review, Mon 16 Nov 2026; 7 findings confirmed (from 9 reports), 4 refuted; all 7 fixed or carried, the code ones test-first (red `be030a0`, fix `da6233d`; "Round 1, /code-review high and the independent review" above)
+- [ ] Pass 2 review, round 2 on the fixed diff: required, since the diff is security-critical (a `security-critical` path of `.github/labeler.yml`) and round 1 led to fixes in code that is not a test, a comment or a doc (`packages/config/eslint.js`, `tools/doctor.ts`, `AppTextField.tsx`); to come
 - [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical); not run in this lane
 - [ ] Pass 3 verify: `pnpm verify` after the rebase on `main`, by Claude, one lane at a time
 - [ ] Pass 4 document and evidence: this record, the carried lines and the proposed decisions-log row are written; `docs/AI-USAGE.md`, `CHANGELOG.md` and `docs/steps-status.yaml` are left to the realign merge, which edits the same files
-- Review record: the retro reviews above are the review of the seven merged pull requests, not of this diff; this diff's own rounds are still to come.
+- Review record: the retro reviews above are the review of the seven merged pull requests, not of this diff; this diff's own round 1 is recorded above, and its round 2 and `/security-review` are still to come.
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -417,7 +522,7 @@ Not written to `docs/decisions-log.md` from this lane; Claude adds it after the 
 - [x] B2 N/A: no table, policy, grant, RPC, trigger or job changed
 - [x] B3 N/A: no RPC path
 - [x] B4 N/A: no user-visible flow changed (no screen uses `AppTextField` or `ToggleChip` yet)
-- [x] B5 Negative tests: the refused imports and console forms, and the accepted ones (`@cousj/api-client`, a console spy, `settings.console`); a list in each enum field
+- [x] B5 Negative tests: the refused imports and console forms, and the accepted ones (`@cousj/api-client`, a console spy, `settings.console`, and from round 1 a global object passed as an argument or read for another key); a list in each enum field; an error of only white space
 - [x] B6 N/A: no golden data
 
 ### C. Regression
@@ -466,5 +571,5 @@ N/A: no screen changed.
 ## Notes for the reviewer
 
 - Security-critical paths of this diff (`.github/labeler.yml`, checked with minimatch): `tools/ci/eslint-config.test.ts` (`tools/ci/**`), `tools/keycloak/auth-gucs.ts` (`tools/keycloak/**`), `tools/security/inventory-check.ts` and `tools/security/inventory-check.test.ts` (`tools/security/**`). The others (`packages/config/eslint.js`, `tools/doctor.ts` and its test, `apps/mobile/src/ui/*`, `docs/design/BUILD-STEPS.md`, this record) match no path. `packages/config/eslint.js` holds security lint rules but is still on no path, as the cross-check of Thu 12 Nov 2026 proposed to the student.
-- Found while fixing F35-1, outside the seven pull requests (B13b's rule (4), #97), proven and not fixed here: a template-literal import of the server-only package passes the lint in both apps, as the Supabase one did. `eslint --stdin` on `apps/mobile/src/lib/env.ts` and `apps/console/src/config.ts`: `export const p = import(\`@cousj/push\`);`PASSES LINT in both, while`export const q = import('@cousj/push');`is refused with "No server-only code in an app … (design 09 §2.6 rule (4))". The fix is the same two template selectors with`SERVER_ONLY_SOURCE`; it needs its own red test, in this lane's next round or a later one.
+- Found while fixing F35-1, outside the seven pull requests (B13b's rule (4), #97): a template-literal import of the server-only package passed the lint in both apps, as the Supabase one did. The first version of this record left it as a note with no owner; round 1 of this lane's review confirmed that, and it is now fixed here test-first (R1-4).
 - F80-1's carried Done-when (a pgTAP case with the setting at 5 minutes refusing a session signed in 6 minutes ago) and F90-1's (a `has_column_privilege` case) are Claude's proposals, to be confirmed by the student with the carried lines.
