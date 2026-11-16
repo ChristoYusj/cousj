@@ -1009,3 +1009,86 @@ describe('rule (4): no server-only code in the apps (design 09 §2.6; B13b)', ()
     ).toEqual([]);
   });
 });
+
+// The retro review of #35 (B01b, Mon 16 Nov 2026): rule (3) refused only @supabase/supabase-js, so the
+// client packages it is built from, and a template-literal import(), passed in both apps; rule (5) was
+// no-console alone, which sees only a direct `console.x`, so `globalThis.console.log` and an alias of
+// console passed. In the app (its UI rails too) and the console alike.
+describe('rules (3) and (5), the retro review of #35 (B01b)', () => {
+  const files = [
+    'apps/mobile/src/app/fixture.tsx',
+    'apps/mobile/src/ui/fixture.tsx',
+    'apps/console/src/fixture.tsx',
+  ];
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files, ...tseslint.configs.disableTypeChecked },
+  });
+  const RULES = new Set(['no-restricted-syntax', 'no-restricted-imports', 'no-console']);
+
+  async function findings(code: string, filePath: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each(
+    files.flatMap((file) =>
+      [
+        "import { PostgrestClient } from '@supabase/postgrest-js';",
+        "import { AuthClient } from '@supabase/auth-js';",
+        "import { RealtimeClient } from '@supabase/realtime-js';",
+        "import { StorageClient } from '@supabase/storage-js';",
+        "export { PostgrestClient } from '@supabase/postgrest-js';",
+        "const m = import('@supabase/postgrest-js');",
+        'const m = import(`@supabase/supabase-js`);',
+        'const m = import(`@supabase/${name}`);',
+        "const m = require('@supabase/realtime-js');",
+        'const m = require(`@supabase/supabase-js`);',
+      ].map((code) => [file, code] as const),
+    ),
+  )('%s: refuses %s (only @cousj/api-client talks to Supabase)', async (file, code) => {
+    const found = await findings(`const name = 'x';\n${code}`, file);
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    expect(found.join('\n')).toMatch(/@cousj\/api-client/);
+  });
+
+  it.each(
+    files.flatMap((file) =>
+      [
+        "globalThis.console.log('x');",
+        "window.console.log('x');",
+        "self.console.warn('x');",
+        "globalThis['console'].log('x');",
+        "const { log } = console;\nlog('x');",
+        "const out = console;\nout.log('x');",
+        "const { log } = globalThis.console;\nlog('x');",
+      ].map((code) => [file, code] as const),
+    ),
+  )('%s: refuses console output through %s', async (file, code) => {
+    const found = await findings(code, file);
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    expect(found.join('\n')).toMatch(/console/i);
+  });
+
+  it.each(files)(
+    '%s: accepts api-client, a console spy in a test and other uses of the word',
+    async (file) => {
+      expect(
+        await findings(
+          [
+            "import { tk } from '@cousj/i18n';",
+            "const client = import('@cousj/api-client');",
+            "const spy = jest.spyOn(console, 'warn');",
+            'const settings = { console: true };',
+            'const kind = settings.console;',
+          ].join('\n'),
+          file,
+        ),
+      ).toEqual([]);
+    },
+  );
+});
