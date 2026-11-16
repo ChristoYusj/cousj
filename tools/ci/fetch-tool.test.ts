@@ -348,6 +348,36 @@ describe('checkVersions, values of the wrong type (B02c coverage)', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  // B01b review round 1: CI's fetch-tool step calls install() with no extractor, so a .tar.gz must go to
+  // the real extractTarGz. This test's job is that one real tar process, so it has its own limit, like the
+  // extractTarGz test (up to 9.4 s on the Windows PC under load).
+  it('installs a pinned .tar.gz with the real extractTarGz when it is given no extractor', async () => {
+    const archive = tarGzOf('tool', 'binary');
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(archive)));
+    const pinned = {
+      version: 1,
+      binaries: {
+        tool: {
+          version: '1.2.3',
+          assets: {
+            [`${process.platform}-${process.arch}`]: {
+              url: 'https://github.com/owner/tool/releases/download/v1.2.3/tool.tar.gz',
+              sha256: sha256Hex(archive),
+              archive: 'tar.gz',
+              bin: 'tool',
+            },
+          },
+        },
+      },
+    };
+    const out = mkdtempSync(join(tmpdir(), 'install-'));
+    try {
+      expect(readFileSync(await install(pinned, 'tool', out), 'utf8')).toBe('binary');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, 60_000);
 });
 
 /**
