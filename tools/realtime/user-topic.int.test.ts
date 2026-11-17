@@ -8,7 +8,7 @@
 import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join as joinPath } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { REALTIME_VSN, createClient, type RealtimeChannel } from '@cousj/api-client';
 import { repoRoot } from '../checks/lib/repo.ts';
 import { PERSONA_PASSWORD } from '../keycloak/realm.ts';
@@ -617,14 +617,19 @@ describe('the harness itself', () => {
   }, 20_000);
 
   // In the file's order this runs after the test above, which leaves its channel open: the tidy-up after each
-  // test removed it. Round 1 of the review: alone (`-t`), or after the test above failed before its join, that
-  // first check proves nothing, so the test also leaves a channel of its own and runs the tidy-up's body itself.
+  // test removed it. Alone (`-t`), or after the test above failed before its join, that first check proves
+  // nothing, so the test leaves a channel of its own and checks it once the test is over (round 2 of the
+  // review: round 1 called the tidy-up's body itself, which proved the body but not that the afterEach runs).
+  // Vitest runs onTestFinished after the afterEach hooks, and an error there fails this test.
   it('no client holds a channel when a test starts: the tidy-up after each test removed them', async () => {
     const held = (): number[] => clients.map((supabase) => supabase.getChannels().length);
     expect(held()).toEqual(clients.map(() => 0));
-    await join(karim, `user:${karimId}`); // left open on purpose
+    await join(karim, `user:${karimId}`); // left open on purpose, for the afterEach to remove
     expect(karim.getChannels()).toHaveLength(1);
-    await removeEveryChannel();
-    expect(held()).toEqual(clients.map(() => 0));
+    onTestFinished(() => {
+      expect(held(), 'the tidy-up after each test (afterEach) left a channel').toEqual(
+        clients.map(() => 0),
+      );
+    });
   }, 20_000);
 });
