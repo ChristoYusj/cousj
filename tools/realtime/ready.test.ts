@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BACKENDS_QUERY,
+  PLANTED_READY_DEADLINE_MS,
   PROBE_TIMEOUT_MS,
   READY_DEADLINE_MS,
   READY_QUERY,
@@ -154,5 +155,61 @@ describe('the start before the readiness join', () => {
     expect(readyReport({ start: 'warm', ...times })).toMatch(
       /^realtime ready: a warm start \(realtime_replication_connection up before the join\); a slot active/,
     );
+  });
+});
+
+// Round 2 of the review, R2-5 (decision 12): the planted cold start ends Realtime's replication connection, and
+// Realtime v2.147.1 starts a new one after DBConnection's rand_exp back-off; a start that fails draws again, past
+// 30 s. Only the planted test's wait gets a bound that covers one failed start; the beforeAll wait keeps 30 s.
+describe("the planted cold start's bound", () => {
+  /** Realtime's back-off: Backoff.new(backoff_min: :timer.seconds(5), backoff_max: :timer.minutes(5)), connect.ex:270. */
+  const BACKOFF_MIN_MS = 5000;
+  const BACKOFF_MAX_MS = 300_000;
+  /** Realtime's "(up to ~30s) synchronous connect" of the replication connection, connect.ex:609. */
+  const CONNECT_MS = 30_000;
+
+  /**
+   * The largest delays DBConnection's rand_exp back-off can draw in a row, from its reset state, written as
+   * backoff.ex does it: new/reset give {min, lower = max(min, div(max, 3))} (l.99-102, l.64-66); each draw is
+   * rand(min(prev, lower), min(prev * 3, max)), uniform with both ends included (l.50-56, l.108-110), and becomes
+   * the next prev. The top of each range is the worst case, and it raises the next range's top too.
+   */
+  function worstDelays(draws: number): { lowest: number; highest: number }[] {
+    const lower = Math.max(BACKOFF_MIN_MS, Math.floor(BACKOFF_MAX_MS / 3));
+    let prev = BACKOFF_MIN_MS;
+    const ranges: { lowest: number; highest: number }[] = [];
+    for (let draw = 0; draw < draws; draw += 1) {
+      const range = { lowest: Math.min(prev, lower), highest: Math.min(prev * 3, BACKOFF_MAX_MS) };
+      ranges.push(range);
+      prev = range.highest;
+    }
+    return ranges;
+  }
+
+  it('draws its first delay from 5 to 15 s, and after one failed start the next from that delay up to 45 s', () => {
+    expect(worstDelays(2)).toEqual([
+      { lowest: 5000, highest: 15_000 },
+      { lowest: 15_000, highest: 45_000 },
+    ]);
+  });
+
+  it('covers the two delays and the failed start between them: 15 + 30 + 45 = 90 s', () => {
+    const [first, second] = worstDelays(2).map((range) => range.highest);
+    expect(PLANTED_READY_DEADLINE_MS).toBe((first ?? 0) + CONNECT_MS + (second ?? 0));
+    expect(PLANTED_READY_DEADLINE_MS).toBe(90_000);
+    expect(READY_DEADLINE_MS).toBe(CONNECT_MS);
+  });
+
+  it('still fails loudly at its bound, naming it', async () => {
+    const time = clock();
+    await expect(
+      waitForReplication({
+        activeSlots: () => 0,
+        deadlineMs: PLANTED_READY_DEADLINE_MS,
+        now: time.now,
+        sleep: time.sleep,
+      }),
+    ).rejects.toThrow('Realtime replication not ready after 90 s');
+    expect(time.now()).toBe(90_000);
   });
 });
