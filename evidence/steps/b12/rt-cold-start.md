@@ -381,7 +381,7 @@ evidence/steps/b12/rt-cold-start.md: -
 ### C. Regression
 
 - [x] C1 `pnpm verify` green on the verified commit `f616fc6` ("Pass 3", below)
-- [ ] C2 Latest nightly on main green: to check before the merge
+- [x] C2 Latest nightly on main green: run 43797878529, Mon 16 Nov 2026 (`15523dd`), success
 - [x] C3 No test deleted, skipped or weakened; one timeout raised, by decision 12 (R2-5): the planted test's own wait, 90 s, and its test timeout, 150 s from 60 s; the `beforeAll` wait keeps 30 s; test 1 still sends once. Round 1 changed two already-written tests: the tidy-up test of `user-topic.int.test.ts` (approved by the student) gained a standalone part, and `tenant.test.ts`'s two `tenantReport` tests expect the new label (decision 8, for the student to confirm). Round 2: the tidy-up test checks its own leftover channel after the `afterEach` (the approved file), and `gate-wiring.test.ts`'s log-step test expects `failure() || cancelled()` (decision 11, for the student to confirm)
 
 ### D. Compatibility (tier: T-min)
