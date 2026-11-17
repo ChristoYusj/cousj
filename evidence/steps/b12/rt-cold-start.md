@@ -314,7 +314,7 @@ $ zizmor .github/workflows/pr-checks.yml
 No findings to report. Good job! (6 suppressed)
 ```
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4): `15055b0d3a6ce743736ee8ba75cc550f7e1484b2` after R2-5 (`368edd5` after round 2's other fixes, `a00d79d` after round 1, `261537a` before), not yet rebased. Pass 3 (the rebase on `main`, `pnpm verify`, `pnpm security:all`) has not run yet: its SHAs and output go here.
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4): `f616fc610a4d811c216da94cdb775e857a2ae99b`, after the rebase on `60eb16d` ("Pass 3", below); before the rebase `15055b0` after R2-5 (`368edd5` after round 2's other fixes, `a00d79d` after round 1, `261537a` before).
 
 ## Pass log
 
@@ -322,7 +322,7 @@ Verified commit (the last commit that changes anything but this record and the o
 - [x] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162), each finding through a refutation pass; 8 confirmed (6 defects), 2 refuted; every finding proven, then fixed test first ("Pass 2, round 1", below)
 - [x] Pass 2 review, round 2 on the fixed diff: required (security-critical paths, below; and round 1 changed code that is not a test or a doc, `ready.ts` and `tenant.ts`). 5 confirmed (two name the same defect), 3 refuted; R2-1 and R2-4 fixed test first, R2-2 and R2-3 (one defect) fixed in this record with their command proof, R2-5 settled by Claude (delegated, decision 12) and fixed test first ("Pass 2, round 2", below; first recorded as open for the student). The last round (S0-163)
 - [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical). Run on the whole branch diff at `72e4cf2`, after decision 12's change; no finding confirmed, none refuted, no code changed ("Pass 2, /security-review with the independent cross-check", below)
-- [ ] Pass 3 verify. Not run yet.
+- [x] Pass 3 verify: rebased on `main` (`60eb16d`), `pnpm verify` green on `f616fc6` on a fresh stack ("Pass 3", below)
 - [x] Pass 4 document and evidence: the design note, the B25 carried line, the decisions-log rows, CHANGELOG, AI-USAGE, this record (the verify and review parts follow passes 2 and 3)
 - Review record: rounds 1 and 2 and the `/security-review`, below.
 
@@ -380,7 +380,7 @@ evidence/steps/b12/rt-cold-start.md: -
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` on the verified commit: pass 3, not run yet
+- [x] C1 `pnpm verify` green on the verified commit `f616fc6` ("Pass 3", below)
 - [ ] C2 Latest nightly on main green: to check before the merge
 - [x] C3 No test deleted, skipped or weakened; one timeout raised, by decision 12 (R2-5): the planted test's own wait, 90 s, and its test timeout, 150 s from 60 s; the `beforeAll` wait keeps 30 s; test 1 still sends once. Round 1 changed two already-written tests: the tidy-up test of `user-topic.int.test.ts` (approved by the student) gained a standalone part, and `tenant.test.ts`'s two `tenantReport` tests expect the new label (decision 8, for the student to confirm). Round 2: the tidy-up test checks its own leftover channel after the `afterEach` (the approved file), and `gate-wiring.test.ts`'s log-step test expects `failure() || cancelled()` (decision 11, for the student to confirm)
 
@@ -395,7 +395,7 @@ evidence/steps/b12/rt-cold-start.md: -
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all`: pass 3, not run yet
+- [x] F1 N/A: `pnpm security:all` does not exist until B50
 - [x] F2 08 §23.1 checklist (below)
 - [ ] F3 08 §23 row: N/A, B12's row was delivered by #94; this PR changes no control
 - [x] F4 Security-critical: rounds 1 and 2 done; `/security-review` with the independent cross-check done on the whole branch diff at `72e4cf2` (Tue 17 Nov 2026): no confirmed finding, so no fix and no third round ("Pass 2, /security-review with the independent cross-check", below)
@@ -987,6 +987,70 @@ independent Claude reviewer's cross-check (S0-146, S0-162), confirmed or refuted
 No confirmed finding, so nothing to prove, no fix, no code changed and no cross-check of a fix is needed.
 The question this record left for this review, what the failure-only `docker logs` step can print (F, the line on
 secrets and logs), was inside the reviewed scope and raised no finding.
+
+## Pass 3 (Tue 17 Nov 2026)
+
+Rebased on `60eb16d` (#101, the flaky-test lane; #99 before it). The rebase stopped on `CHANGELOG.md`,
+`docs/AI-USAGE.md` and `docs/decisions-log.md` only: main's rows kept, this lane's added after them, rows compared with
+whitespace collapsed (Prettier re-pads a table when a column widens). A check compared what the lane adds before and
+after the rebase, file by file: the same 13, 6, 11, 2, 1, 1, 25 and 5 added lines in `CHANGELOG.md`, `AI-USAGE.md`,
+the decisions log, 05, 02, BUILD-STEPS, `gate-wiring.test.ts` and `pr-checks.yml`, and no line of main removed outside
+this lane's own edits.
+
+The rebase gave every commit a new SHA. The SHAs above are the ones before it; they map one to one, by subject:
+
+| Before    | After     | Subject                                                                 |
+| --------- | --------- | ----------------------------------------------------------------------- |
+| `5ffe4ad` | `a42760b` | test(realtime): the harness cascade, the probe line, the log step       |
+| `f39a4ef` | `d57ce9c` | fix(realtime): tenant.ts says how many probes it took                   |
+| `c28cb53` | `a9d0b1b` | ci(ci): print the Realtime log when the db job fails                    |
+| `4446fee` | `cdbaa48` | fix(realtime): one failed harness test stays one failure                |
+| `fd4f904` | `d28cfb9` | test(realtime): a planted cold start, and the readiness wait            |
+| `261537a` | `64638fc` | fix(realtime): wait until Realtime streams before the first test        |
+| `5c95e65` | `ef047bc` | docs(realtime): the cold-start fix's design note and record             |
+| `9f8e07b` | `74e46af` | test(realtime): round 1, the probe bound, start line, lone tidy-up      |
+| `a00d79d` | `5364bbf` | fix(realtime): bounded probes, and the start each run met               |
+| `b4b5e05` | `eb3841e` | docs(realtime): round 1, the design note narrowed, the record fixed     |
+| `67503c6` | `a35a417` | test(realtime): round 2, the tidy-up test proves the afterEach runs     |
+| `ec045d7` | `da977a0` | test(ci): round 2, the Realtime log step runs on a cancelled db job too |
+| `368edd5` | `491d7ef` | ci(ci): print the Realtime log when the db job is cancelled too         |
+| `e065bef` | `ded4123` | docs(realtime): round 2, the record and the decisions corrected         |
+| `18b9c91` | `7423a4e` | test(realtime): round 2, the planted wait's bound covers one failure    |
+| `15055b0` | `d83edd9` | fix(realtime): round 2, the planted wait's own 90 s bound               |
+| `72e4cf2` | `7d8b59f` | docs(realtime): round 2, decision 12 settled, the planted wait's bound  |
+| `c587dc3` | `f616fc6` | docs(realtime): the /security-review and its cross-check, no finding    |
+
+Verified commit: `f616fc610a4d811c216da94cdb775e857a2ae99b`; the last code commit is `d83edd9` (was `15055b0`, R2-5).
+
+Green output of `pnpm verify` on that commit (a fresh stack: `pnpm dev:up`, `pnpm db:reset`, the auth GUCs; nothing
+else on the stack; trimmed to the summary lines and the new Realtime lines):
+
+```text
+realtime-tenant: set private channels only and the limits of infra/realtime/tenant.json; a public join refused at probe 7 of 7, the first probe accepted (it started the tenant's database connection)
+Tests  7 passed (7)
+Tests  465 passed (465)
+Tests  5 passed (5)
+Tests  11 passed (11)
+Tests  71 passed (71)
+Tests:       331 passed, 331 total
+Tests  1012 passed (1012)
+Result: PASS
+ok | 38 passed | 0 failed (3s)
+realtime-tenant: set private channels only and the limits of infra/realtime/tenant.json; a public join refused at probe 8 of 8, the first probe accepted (it started the tenant's database connection)
+realtime ready: a warm start (realtime_replication_connection up before the join); a slot active after 176 ms (1 polls), the round trip done after 251 ms
+realtime ready: the replication connection down before the join (realtime_connect up, no realtime_replication_connection); a slot active after 5407 ms (15 polls), the round trip done after 5447 ms
+Tests  24 passed (24)
+Result: FAIL
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+Tests  69 passed (69)
+verify-exit=0
+```
+
+The second `Result: FAIL` is the canary run, which must fail; `canary: OK` follows it. `realtime ready` printed both
+starts: a warm one before the harness's first test (a slot after 176 ms) and the planted one (the replication
+connection down, a slot after 5407 ms). The app's Jest printed one "worker failed to exit gracefully" line in this
+run: `--maxWorkers=50%` (#101) lowers its odds and does not remove it, as `evidence/steps/b01b/flaky.md` says; it
+fails nothing. `pnpm security:all` does not exist until B50.
 
 ## Notes for the reviewer
 
