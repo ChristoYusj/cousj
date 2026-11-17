@@ -14,6 +14,8 @@ import { repoRoot } from '../checks/lib/repo.ts';
 import { PERSONA_PASSWORD } from '../keycloak/realm.ts';
 import {
   BACKENDS_QUERY,
+  PLANTED_READY_DEADLINE_MS,
+  READY_DEADLINE_MS,
   READY_QUERY,
   parseActiveSlots,
   probe,
@@ -329,15 +331,15 @@ async function until(predicate: () => boolean, what: string, ms = 10_000): Promi
  * Waits until Realtime streams database broadcasts (issue #100; tools/realtime/ready.ts): a private join on
  * Karim's own topic, which starts the tenant's database connection when it is cold; the bounded wait for an
  * active replication slot; then one broadcast, which must arrive in the usual 10 s (no retry). Fails loudly
- * otherwise, and always removes its channel.
+ * otherwise, and always removes its channel. The planted test alone passes its own bound (decision 12).
  */
-async function realtimeReady(): Promise<void> {
+async function realtimeReady(deadlineMs = READY_DEADLINE_MS): Promise<void> {
   // Which start the join meets (round 1 of the review): tenant.ts's refused probe alone does not say.
   const start = startOf(probe('docker', [...ADMIN_PSQL, BACKENDS_QUERY]));
   const started = performance.now();
   const warm = await join(karim, `user:${karimId}`);
   try {
-    const { waitedMs, polls } = await waitForReplication({ activeSlots });
+    const { waitedMs, polls } = await waitForReplication({ activeSlots, deadlineMs });
     const { id } = sender.send(karimId);
     await until(
       () => warm.received.some((m) => m.payload['notification_id'] === id),
@@ -365,6 +367,9 @@ async function plantColdStart(): Promise<number> {
   await until(() => activeSlots() === 0, 'the replication slot to go', 5000);
   return Number(ended.trim());
 }
+
+/** The planted test's timeout: its own wait's bound, and 60 s for the bounded steps around it (below). */
+const PLANTED_TEST_TIMEOUT_MS = PLANTED_READY_DEADLINE_MS + 60_000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -587,21 +592,28 @@ describe('the harness itself', () => {
 
   // Issue #100, the cause: on a cold tenant Realtime answered the first private join before its replication
   // slot existed, and the slot streams only what is written after it is made, so test 1's one broadcast was
-  // lost. The harness waits for an active slot before it sends; a planted cold start proves the wait.
-  it('a planted cold start is waited out: the first broadcast after it arrives', async () => {
-    expect(await plantColdStart()).toBeGreaterThanOrEqual(1);
-    expect(activeSlots()).toBe(0);
-    await realtimeReady();
-    const own = await join(karim, `user:${karimId}`);
-    const { id } = sender.send(karimId);
-    await until(
-      () => own.received.some((m) => m.payload['notification_id'] === id),
-      'the broadcast',
-    );
-    expect(own.received.find((m) => m.payload['notification_id'] === id)?.event).toBe(
-      'notification.created',
-    );
-  }, 60_000);
+  // lost. The harness waits for an active slot before it sends; a planted cold start proves the wait. Its wait
+  // alone has a bound that covers one failed replication start after the plant (ready.ts; round 2, R2-5,
+  // decision 12). The test's timeout adds 60 s for the bounded steps around that wait: the plant's probe and its
+  // wait for the slot to go, the start probe and activeSlots(), 5 s each; two joins and two broadcasts, 10 s each.
+  it(
+    'a planted cold start is waited out: the first broadcast after it arrives',
+    async () => {
+      expect(await plantColdStart()).toBeGreaterThanOrEqual(1);
+      expect(activeSlots()).toBe(0);
+      await realtimeReady(PLANTED_READY_DEADLINE_MS);
+      const own = await join(karim, `user:${karimId}`);
+      const { id } = sender.send(karimId);
+      await until(
+        () => own.received.some((m) => m.payload['notification_id'] === id),
+        'the broadcast',
+      );
+      expect(own.received.find((m) => m.payload['notification_id'] === id)?.event).toBe(
+        'notification.created',
+      );
+    },
+    PLANTED_TEST_TIMEOUT_MS,
+  );
 
   // Issue #100 (CI, the db job): a test that failed before its removeChannel left its channel behind, and
   // supabase-js hands that same, already joined channel to the next join of the topic, whose subscribe then

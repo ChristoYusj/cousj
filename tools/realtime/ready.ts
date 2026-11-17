@@ -17,6 +17,22 @@ export const READY_QUERY = `select count(*) from pg_replication_slots where slot
 /** The bound of the wait: Realtime's "(up to ~30s) synchronous connect" of the replication connection. */
 export const READY_DEADLINE_MS = 30_000;
 
+/**
+ * The bound of the planted cold start's wait only (round 2 of the review, R2-5; decision 12); the `beforeAll`
+ * wait keeps READY_DEADLINE_MS. The plant ends Realtime's replication connection, and Realtime v2.147.1 starts a
+ * new one after DBConnection's back-off, `Backoff.new(backoff_min: 5 s, backoff_max: 5 min, backoff_type:
+ * :rand_exp)` (connect.ex:270), reset by each start that succeeds (connect.ex:450). Reset, its state is
+ * {5 s, lower = max(5 s, div(5 min, 3)) = 100 s} (backoff.ex:64-66, 99-102), and each draw is uniform from
+ * min(prev, lower) to min(3 × prev, 5 min), both ends included, and becomes the next prev (backoff.ex:50-56,
+ * 108-110). So:
+ * - the first delay (connect.ex:595, 598-601) is at most min(3 × 5 s, 5 min) = 15 s;
+ * - a start that fails takes up to the "(up to ~30s) synchronous connect" (connect.ex:609), and draws again with
+ *   no reset (connect.ex:458-464): at most min(3 × 15 s, 5 min) = 45 s.
+ * 15 + 30 + 45 = 90 s covers one failed start. A second failure, or a Realtime that never makes its slot, still
+ * fails loudly here, as "Realtime replication not ready after 90 s".
+ */
+export const PLANTED_READY_DEADLINE_MS = 15_000 + READY_DEADLINE_MS + 45_000;
+
 const INTERVAL_MS = 250;
 
 export interface ReadyOptions {
