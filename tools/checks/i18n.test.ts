@@ -224,9 +224,13 @@ describe('compareKeys: the catalogue and the keys the apps use (05 §13.2)', () 
 });
 
 describe('checkRepo: the repository as it stands', () => {
+  // B01b (#100): this test's job is to run the whole check on the real repository, which parses every app
+  // and Edge Function source file with the TypeScript compiler (more files with each step). Under coverage
+  // that takes about three seconds alone, and up to 10 s on the Windows PC under load, over the 5 s
+  // default; so the test has its own limit. The check and its assertion are unchanged.
   it('is clean', () => {
     expect(checkRepo()).toEqual([]);
-  });
+  }, 60_000);
 });
 
 describe('review round 1 (Codex)', () => {
