@@ -8,10 +8,21 @@
 import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join as joinPath } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { REALTIME_VSN, createClient, type RealtimeChannel } from '@cousj/api-client';
 import { repoRoot } from '../checks/lib/repo.ts';
 import { PERSONA_PASSWORD } from '../keycloak/realm.ts';
+import {
+  BACKENDS_QUERY,
+  PLANTED_READY_DEADLINE_MS,
+  READY_DEADLINE_MS,
+  READY_QUERY,
+  parseActiveSlots,
+  probe,
+  readyReport,
+  startOf,
+  waitForReplication,
+} from './ready.ts';
 
 const API = process.env['SUPABASE_API_URL'] ?? 'http://127.0.0.1:54321';
 const AUTH = `${API}/auth/v1`;
@@ -144,12 +155,24 @@ interface Joined {
   received: { event: string; payload: Record<string, unknown>; at: number }[];
 }
 
-/** Joins a topic; resolves once subscribed, rejects with the server's reason when refused. */
+/**
+ * Joins a topic; resolves once subscribed, rejects with the server's reason when refused. A topic the client
+ * still holds is refused at once (issue #100): supabase-js would hand back that same channel, whose subscribe
+ * never answers again, and the join would only time out.
+ */
 function join(
   supabase: Client,
   topic: string,
   options: { private: boolean } = { private: true },
 ): Promise<Joined> {
+  const leftover = supabase.getChannels().find((held) => held.topic === `realtime:${topic}`);
+  if (leftover !== undefined) {
+    return Promise.reject(
+      new Error(
+        `${topic}: this client already has a channel on realtime:${topic} (${leftover.state}), left behind by an earlier join`,
+      ),
+    );
+  }
   const received: Joined['received'] = [];
   const channel = supabase.channel(topic, { config: { private: options.private } });
   channel.on('broadcast', { event: '*' }, (message: { event: string; payload: unknown }) => {
@@ -270,6 +293,27 @@ class Sender {
   }
 }
 
+/** psql in the database container as supabase_admin: only a superuser may end Realtime's own backends. */
+const ADMIN_PSQL = [
+  'exec',
+  DB_CONTAINER,
+  'psql',
+  '-U',
+  'supabase_admin',
+  '-d',
+  'postgres',
+  '-X',
+  '-v',
+  'ON_ERROR_STOP=1',
+  '-At',
+  '-c',
+];
+
+/** How many of Realtime's broadcast replication slots are active (the query of tools/realtime/ready.ts). */
+function activeSlots(): number {
+  return parseActiveSlots(probe('docker', [...PSQL, '-c', READY_QUERY]));
+}
+
 /** Waits until the predicate holds, or fails after the timeout. */
 async function until(predicate: () => boolean, what: string, ms = 10_000): Promise<void> {
   const end = performance.now() + ms;
@@ -282,6 +326,50 @@ async function until(predicate: () => boolean, what: string, ms = 10_000): Promi
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 }
+
+/**
+ * Waits until Realtime streams database broadcasts (issue #100; tools/realtime/ready.ts): a private join on
+ * Karim's own topic, which starts the tenant's database connection when it is cold; the bounded wait for an
+ * active replication slot; then one broadcast, which must arrive in the usual 10 s (no retry). Fails loudly
+ * otherwise, and always removes its channel. The planted test alone passes its own bound (decision 12).
+ */
+async function realtimeReady(deadlineMs = READY_DEADLINE_MS): Promise<void> {
+  // Which start the join meets (round 1 of the review): tenant.ts's refused probe alone does not say.
+  const start = startOf(probe('docker', [...ADMIN_PSQL, BACKENDS_QUERY]));
+  const started = performance.now();
+  const warm = await join(karim, `user:${karimId}`);
+  try {
+    const { waitedMs, polls } = await waitForReplication({ activeSlots, deadlineMs });
+    const { id } = sender.send(karimId);
+    await until(
+      () => warm.received.some((m) => m.payload['notification_id'] === id),
+      'the readiness broadcast',
+    );
+    process.stdout.write(
+      `${readyReport({ start, waitedMs, polls, totalMs: performance.now() - started })}\n`,
+    );
+  } finally {
+    await karim.removeChannel(warm.channel);
+  }
+}
+
+/**
+ * Plants a cold start (issue #100): ends Realtime's replication connection as a superuser and waits until its
+ * temporary slot is gone. Realtime keeps answering private joins meanwhile, and makes a new slot only after
+ * its back-off of 5 s or more (v2.147.1, connect.ex): the window that the first join of a cold tenant meets.
+ * Returns how many backends it ended.
+ */
+async function plantColdStart(): Promise<number> {
+  const ended = probe('docker', [
+    ...ADMIN_PSQL,
+    "select count(*) filter (where pg_terminate_backend(pid)) from pg_stat_activity where application_name = 'realtime_replication_connection';",
+  ]);
+  await until(() => activeSlots() === 0, 'the replication slot to go', 5000);
+  return Number(ended.trim());
+}
+
+/** The planted test's timeout: its own wait's bound, and 60 s for the bounded steps around it (below). */
+const PLANTED_TEST_TIMEOUT_MS = PLANTED_READY_DEADLINE_MS + 60_000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -309,10 +397,21 @@ beforeAll(async () => {
   expect(karimId).toMatch(UUID);
   expect(mayaId).toMatch(UUID);
   expect(karimId).not.toBe(mayaId);
+  // Issue #100: test 1's one broadcast was lost on a cold tenant; nothing is sent before Realtime streams.
+  await realtimeReady();
 });
 
-afterAll(async () => {
+/** Removes every channel of every client: the tidy-up after each test. */
+async function removeEveryChannel(): Promise<void> {
   for (const supabase of clients) await supabase.removeAllChannels();
+}
+
+// Issue #100: a test that throws never reaches its own removeChannel. Removing every client's channels after
+// each test keeps one failure to one test.
+afterEach(removeEveryChannel);
+
+afterAll(async () => {
+  await removeEveryChannel();
   await sender.close();
 });
 
@@ -489,5 +588,60 @@ describe('the harness itself', () => {
       /^psql: [\s\S]*invalid_input/,
     );
     await expect(broken.close()).rejects.toThrow(/invalid_input/);
+  }, 20_000);
+
+  // Issue #100, the cause: on a cold tenant Realtime answered the first private join before its replication
+  // slot existed, and the slot streams only what is written after it is made, so test 1's one broadcast was
+  // lost. The harness waits for an active slot before it sends; a planted cold start proves the wait. Its wait
+  // alone has a bound that covers one failed replication start after the plant (ready.ts; round 2, R2-5,
+  // decision 12). The test's timeout adds 60 s for the bounded steps around that wait: the plant's probe and its
+  // wait for the slot to go, the start probe and activeSlots(), 5 s each; two joins and two broadcasts, 10 s each.
+  it(
+    'a planted cold start is waited out: the first broadcast after it arrives',
+    async () => {
+      expect(await plantColdStart()).toBeGreaterThanOrEqual(1);
+      expect(activeSlots()).toBe(0);
+      await realtimeReady(PLANTED_READY_DEADLINE_MS);
+      const own = await join(karim, `user:${karimId}`);
+      const { id } = sender.send(karimId);
+      await until(
+        () => own.received.some((m) => m.payload['notification_id'] === id),
+        'the broadcast',
+      );
+      expect(own.received.find((m) => m.payload['notification_id'] === id)?.event).toBe(
+        'notification.created',
+      );
+    },
+    PLANTED_TEST_TIMEOUT_MS,
+  );
+
+  // Issue #100 (CI, the db job): a test that failed before its removeChannel left its channel behind, and
+  // supabase-js hands that same, already joined channel to the next join of the topic, whose subscribe then
+  // never answers. So one lost message failed six tests, each after 10 s. A join on a topic the client still
+  // holds must fail at once, and say why.
+  it('a join on a topic the client still holds fails at once, naming the leftover channel', async () => {
+    await join(karim, `user:${karimId}`); // left open on purpose, as a test that throws leaves it
+    const started = performance.now();
+    await expect(join(karim, `user:${karimId}`)).rejects.toThrow(
+      /^user:[0-9a-f-]{36}: this client already has a channel on realtime:user:/,
+    );
+    expect(performance.now() - started).toBeLessThan(1000);
+  }, 20_000);
+
+  // In the file's order this runs after the test above, which leaves its channel open: the tidy-up after each
+  // test removed it. Alone (`-t`), or after the test above failed before its join, that first check proves
+  // nothing, so the test leaves a channel of its own and checks it once the test is over (round 2 of the
+  // review: round 1 called the tidy-up's body itself, which proved the body but not that the afterEach runs).
+  // Vitest runs onTestFinished after the afterEach hooks, and an error there fails this test.
+  it('no client holds a channel when a test starts: the tidy-up after each test removed them', async () => {
+    const held = (): number[] => clients.map((supabase) => supabase.getChannels().length);
+    expect(held()).toEqual(clients.map(() => 0));
+    await join(karim, `user:${karimId}`); // left open on purpose, for the afterEach to remove
+    expect(karim.getChannels()).toHaveLength(1);
+    onTestFinished(() => {
+      expect(held(), 'the tidy-up after each test (afterEach) left a channel').toEqual(
+        clients.map(() => 0),
+      );
+    });
   }, 20_000);
 });

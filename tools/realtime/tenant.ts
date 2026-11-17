@@ -3,7 +3,8 @@
 // them, and its Realtime container seeds the tenant again with upstream's defaults (private_only false) every
 // time it starts, a `supabase db reset` included (proof in the B12 record). So this script sets the row of
 // _realtime.tenants as supabase_admin inside the CLI's database container, then waits until Realtime, whose
-// tenant cache lasts up to 30 s, refuses a public join. `pnpm dev:up` and the integration suite run it.
+// tenant cache lasts up to 30 s, refuses a public join; its last line says how many probes that took and how
+// the first ended (issue #100). `pnpm dev:up` and the integration suite run it.
 // Staging and production get theirs from deploy.sh (B16). Local stack only.
 // Usage: node tools/realtime/tenant.ts
 import { execFileSync } from 'node:child_process';
@@ -119,6 +120,34 @@ export function upToDate(limits: TenantLimits, current: string): boolean {
   return current.trim() === want;
 }
 
+/** How one public probe ended: joined, refused as private only, or answered with another error. */
+export type Probe = 'accepted' | 'refused' | 'failed';
+
+const FIRST: Record<Probe, string> = {
+  accepted: "accepted (it started the tenant's database connection)",
+  refused: 'refused (it started nothing)',
+  failed: 'failed with another error',
+};
+
+/**
+ * The script's last line: how many probes it took and how the first ended (issue #100). An accepted probe
+ * starts Realtime's database connection for the tenant; a refused one starts nothing. A refused first probe does
+ * not make the tenant cold (round 1 of the review): the connection can still be up from an earlier run, and it
+ * stops only after about ten idle minutes. The harness's `realtime ready:` line says which start a run met.
+ */
+export function tenantReport(changed: boolean, probes: readonly Probe[]): string {
+  const head = changed
+    ? 'realtime-tenant: set private channels only and the limits of infra/realtime/tenant.json'
+    : 'realtime-tenant: the local tenant is set';
+  const at = probes.indexOf('refused');
+  const count = String(probes.length);
+  const outcome =
+    at < 0
+      ? `no public join refused in ${count} probes`
+      : `a public join refused at probe ${String(at + 1)} of ${count}`;
+  return `${head}; ${outcome}, the first probe ${FIRST[probes[0] ?? 'failed']}`;
+}
+
 /* v8 ignore next -- @preserve */
 async function main(): Promise<void> {
   const { createClient } = await import('@cousj/api-client');
@@ -152,28 +181,29 @@ async function main(): Promise<void> {
   const key = (JSON.parse(status) as { PUBLISHABLE_KEY?: string }).PUBLISHABLE_KEY ?? '';
   const api = process.env['SUPABASE_API_URL'] ?? 'http://127.0.0.1:54321';
   const supabase = createClient(api, key, { auth: { persistSession: false } });
+  const probes: Probe[] = [];
   try {
     for (let attempt = 0; attempt < 30; attempt += 1) {
-      const refused = await new Promise<boolean>((resolve) => {
+      const probe = await new Promise<Probe>((resolve) => {
         const channel = supabase.channel('tenant-check:public', { config: { private: false } });
         channel.subscribe((state, error) => {
           const status: string = state;
-          if (status === 'SUBSCRIBED') resolve(false);
-          else if (status !== 'CLOSED') resolve(/PrivateOnly/.test(error?.message ?? ''));
+          if (status === 'SUBSCRIBED') resolve('accepted');
+          else if (status !== 'CLOSED')
+            resolve(/PrivateOnly/.test(error?.message ?? '') ? 'refused' : 'failed');
         });
       });
+      probes.push(probe);
       await supabase.removeAllChannels();
-      if (refused) {
-        console.log(
-          changed
-            ? 'realtime-tenant: set private channels only and the limits of infra/realtime/tenant.json'
-            : 'realtime-tenant: the local tenant is set',
-        );
+      if (probe === 'refused') {
+        console.log(tenantReport(changed, probes));
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 3000));
     }
-    throw new Error('realtime-tenant: Realtime still accepts a public join after 90 s');
+    throw new Error(
+      `realtime-tenant: Realtime still accepts a public join after 90 s (${String(probes.length)} probes: ${probes.join(', ')})`,
+    );
   } finally {
     await supabase.realtime.disconnect();
   }

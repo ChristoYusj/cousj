@@ -238,6 +238,12 @@ jobs:
       - name: splinter (design 09 §4.14)
         run: pnpm db:advisors
 
+      # Issue #100: the stack runs without vector and logflare, so a failed job kept no Realtime log to read.
+      # cancelled() too: a job that reaches timeout-minutes is cancelled, not failed (round 2 of the review).
+      - name: Realtime logs
+        if: failure() || cancelled()
+        run: docker logs --timestamps supabase_realtime_cousj
+
   # The identity provider job (design 01 §8.2; B07): Keycloak with the realm `usj-dev`, then the claim test that
   # signs every persona in through `cousj-supabase`. B08a added the Supabase CLI stack before it, so the same
   # run signs a persona in through GoTrue's `keycloak` provider with PKCE and checks the sign-up refusals.

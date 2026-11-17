@@ -208,3 +208,18 @@ All notable changes to CoUSJ are recorded here. The format follows
   and extractor, so their tests no longer start real tools; the whole-repository i18n check and the ESLint
   cold load have their own limits; the app's Jest runs on half the cores (the student's choice), and the
   pre-push hook runs one workspace package's tests at a time, so a busy PC no longer runs short of memory.
+
+### Fixed
+
+- B12 (issue #100): the CI Realtime join flake of the `db` job. The topic harness waits, before its first test,
+  until Realtime's broadcast replication slot is active and one broadcast has made the round trip
+  (`tools/realtime/ready.ts`, at most 30 s, then it fails as "Realtime replication not ready"): on a cold tenant
+  Realtime answered the first private join before the slot existed, and that test's one broadcast was lost. A
+  planted cold start proves the wait on every run, its own wait bounded at 90 s, one failed replication start of
+  Realtime's back-off. A join on a topic the client still holds fails at once, and
+  every channel is removed after each test, so one failure no longer fails six tests. `tenant.ts` says how many
+  probes it took and how the first ended, the readiness line which start the run met (cold, replication down,
+  warm), and every probe command of the harness fails at 5 s instead of hanging; a failed or cancelled `db` job
+  prints the Realtime container's log. 05 §8, D7 and
+  02 §6.6.1 amended: the app also refetches the inbox on the first `SUBSCRIBED` of its `user:` channel (B25
+  builds it).
