@@ -966,10 +966,12 @@ describe("the db job prints Realtime's log when it fails (issue #100)", () => {
     expect(steps[logs]?.['run']).toBe('docker logs --timestamps supabase_realtime_cousj');
   });
 
-  it('runs only on failure, after the integration suite, and can fail nothing itself', () => {
+  // Round 2 of the review: a job that reaches its timeout-minutes is cancelled, not failed, and some synchronous
+  // calls of the suite (globalSetup's scripts, the CLI status read) have no bound of their own.
+  it('runs only when the job failed or was cancelled, after the integration suite, and can fail nothing itself', () => {
     expect(logs).toBeGreaterThan(steps.findIndex((step) => step['run'] === 'pnpm int:test'));
     expect(logs).toBe(steps.length - 1);
-    expect(steps[logs]?.['if']).toBe('failure()');
+    expect(steps[logs]?.['if']).toBe('failure() || cancelled()');
     expect(steps[logs]).not.toHaveProperty('continue-on-error');
     expect(steps[logs]).not.toHaveProperty('env');
     expect(steps[logs]).not.toHaveProperty('uses');
