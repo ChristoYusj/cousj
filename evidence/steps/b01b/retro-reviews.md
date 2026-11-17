@@ -548,9 +548,10 @@ One earlier run of the same four tool suites, with other lanes running tests on 
 
 **Refuted candidates (the refutation pass):** none. The pass narrowed R2-1: under the full type-aware config, `(globalThis as any).console.log(token)`, `globalThis!.console…` and `console as Console` are already caught by `no-explicit-any`, the `no-unsafe-*` rules, `no-non-null-assertion` and `no-unnecessary-type-assertion`. The `satisfies` forms and the double cast were not, so the finding stands; the fix covers all of them in rule (5) itself.
 
-## Decisions-log row, proposed
+## Decisions-log row
 
-Not written to `docs/decisions-log.md` from this lane; Claude adds it after the realign pull request merges.
+Written to `docs/decisions-log.md` on Tue 17 Nov 2026, after the realign pull request (#99) merged, as two rows split
+before "Carried:" (one row this long would widen the log's text column, and Prettier would re-pad every row):
 
 ```text
 | Mon 16 Nov 2026 | B01b        | Decided by Claude (delegated), the retro reviews of #35, #37, #47, #80, #81, #90 and #92 (the audit of Fri 13 Nov 2026, problem 23 and its step table): 13 findings confirmed, all low, 2 refuted. Fixed test-first: rules (3) and (5) of 09 §2.6 widened (every @supabase/ package, template imports, console through a global object or an alias), and in round 1 of the lane's own review rules (4) and (5) again (template imports of the server-only code; console destructured from a global object, a global object taken into a name, a template key), and in round 2 rule (5) once more (TypeScript casts on console or a global object, default values, a global object reached through or destructured out of another one), the doctor's allow-lists taken from auth-gucs.ts, AppTextField's empty error, the disabled checked ToggleChip, the inventory enum shape; NoteField simplified. Carried: the expo-* trust exclusion to the deps/g-f pass (B22), the role RPCs' step-up setting to B41, legal_documents.created_by to B45 with a design fix to 02 §6.1.8 (for the student), the hook's single read to B47, the state.ts copies to B05b part 5 (with NO_CAP), the container-name copies and the labeler question (for the student) to B22. For the student to confirm. | `evidence/steps/b01b/retro-reviews.md` |
@@ -563,14 +564,14 @@ Not written to `docs/decisions-log.md` from this lane; Claude adds it after the 
 - [x] Pass 2 review, round 2 on the fixed diff: required, since the diff is security-critical (a `security-critical` path of `.github/labeler.yml`) and round 1 led to fixes in code that is not a test, a comment or a doc (`packages/config/eslint.js`, `tools/doctor.ts`, `AppTextField.tsx`); done Mon 16 Nov 2026 with `/security-review`: 3 findings confirmed, none refuted; all 3 fixed, the code ones test-first (red `d86e17f`, fix `ee9b4df`; "Round 2, independent review and /security-review" above). The last round (S0-163: at most two)
 - [x] Pass 2 `/security-review` with the independent cross-check: in round 2, its findings checked by the refutation pass (R2-1 to R2-3 above)
 - [ ] Pass 3 verify: `pnpm verify` after the rebase on `main`, by Claude, one lane at a time
-- [ ] Pass 4 document and evidence: this record, the carried lines and the proposed decisions-log row are written; `docs/AI-USAGE.md`, `CHANGELOG.md` and `docs/steps-status.yaml` are left to the realign merge, which edits the same files
+- [x] Pass 4 document and evidence: this record, the carried lines, the decisions-log row (above), `CHANGELOG.md` and `docs/AI-USAGE.md`, Tue 17 Nov 2026, after #99 merged; `docs/steps-status.yaml` is unchanged (no step changes status)
 - Review record: the retro reviews above are the review of the seven merged pull requests, not of this diff; this diff's own round 1, round 2 and `/security-review` are recorded above.
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
 
-- [ ] A1 Step issue carries the step card: to open (the student)
+- [x] A1 N/A: no issue; this lane is named by its record, as the realign lane (#99) was
 - [x] A2 Only files this step needs: the fixes of confirmed findings, their tests, the carried lines and this record; the `state.ts` move was taken out again (F81-4)
 - [x] A3 No new dependency
 - [x] A4 Design followed; the one design disagreement (F90-1) is told to the student with the proposed fix, not changed here
@@ -615,7 +616,7 @@ Not written to `docs/decisions-log.md` from this lane; Claude adds it after the 
 ### G. Docs
 
 - [x] G1 Docs per 09 §3.6: the carried lines in `BUILD-STEPS.md`; no generated doc changes
-- [ ] G2 `rcm.yaml`, `docs/steps.md`, `CHANGELOG.md`: left to the realign merge (it edits the same files); no rcm row changes
+- [x] G2 `CHANGELOG.md` updated; no `rcm.yaml` row and no `docs/steps.md` change (no step changes status)
 - [x] G3 No new visible string
 
 ### H. Evidence
