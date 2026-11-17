@@ -21,7 +21,7 @@ correction is appended at its end as a dated line, with the reason.
 ## Step
 
 Step: B02a · CI skeleton, follow-up: local CI parity (this file; B02a's own record predates S0-163)
-Issue: # (TODO: the student opens it; this lane may not create an issue)
+Issue: none (this lane is named by its record, as the realign lane, #99, was)
 Design: 09 §2.8 (the PR title is the squash subject), §5.1, §5.2, §5.11 (tools by version and SHA-256); 08 §18.1 (Semgrep, osv-scanner)
 Lanes on the pull request: none (no app, no flow, no native change)
 
@@ -55,7 +55,7 @@ None (process).
 
 ## Tests first (pass 1)
 
-Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main): b1da7648d77344871c84df4749e3a34cfcf90923 (before the rebase; TODO: the rebased SHA in pass 3)
+Red test commit (the first commit of the step, `test(...)`), full SHA as it is on the pushed branch (after the rebase on main): b1da7648d77344871c84df4749e3a34cfcf90923 (before the rebase; `4cd54a8` after it, "Pass 3", below)
 
 Red output of that commit (trimmed to the failing assertions; `npx vitest run` of the five test files in `tools/`, with the change stashed):
 
@@ -116,7 +116,7 @@ staged test file stayed staged and went into the next commit, 9a64084 (`ci(ci): 
 these two lines only. The commit was not rewritten (CLAUDE.md: ask before rewriting history). Round 1 of the review
 found that nobody had decided this; the decision is now in the decisions log (round 1, finding 1).
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): 91366244388b81f1ea1a0e8b6dd83ff00c417a1b, the round 1 fix (before the rebase; TODO: the rebased SHA in pass 3). Before round 1 it was 9a64084cdd77d8cb83e83288a4990e0fd1827971.
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): ce89473a255f2c2b7e7200a83568f989f2b1e94d, after the rebase on `f46f0ca` ("Pass 3", below); before the rebases it was 91366244388b81f1ea1a0e8b6dd83ff00c417a1b, the round 1 fix, then `95b9e3f` (round 2). Before round 1 it was 9a64084cdd77d8cb83e83288a4990e0fd1827971.
 
 Green output of the five test files on 9a64084 (`npx vitest run` in `tools/`):
 
@@ -140,8 +140,8 @@ The same five files on 9136624, after round 1 (8 new tests):
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
 ```text
-TODO(pass 3): not run by this lane. The lane may not use the shared local database stack; pnpm verify runs
-later, after the rebase on main, one lane at a time. It needs PR_TITLE set (and Docker up for Semgrep).
+Not run by this lane (it may not use the shared local database stack); `pnpm verify` ran in pass 3, after the
+rebase on main ("Pass 3", below). It needs PR_TITLE set (and Docker up for Semgrep).
 ```
 
 The checks this lane may run, on the working tree of 9a64084 plus the pass 4 docs:
@@ -222,8 +222,8 @@ osv-scanner version: 2.6.0
 - [x] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162): 10 findings confirmed, 3 candidates refuted; fixed test-first in a2e7bbe (red) and 9136624 (green), the docs in the next commit (section "Round 1" below)
 - [x] Pass 2 review, round 2 on the fixed diff: required, the step is security-critical by path (`tools/ci/**`, below), and round 1 changed code. 3 findings confirmed, 0 candidates refuted; fixed test-first in adee9b8 (red) and 95b9e3f (green), the docs in the next commit (section "Round 2" below). This is the last round (at most two, S0-163)
 - [x] Pass 2 `/security-review` with the independent cross-check: required, security-critical by path. Its one finding (the osv-scanner SHA-256) is round 2's finding 1, confirmed by the independent reviewer
-- [ ] Pass 3 verify: rebase on main (main has moved: 357c260, #98), then `pnpm verify` with `PR_TITLE` set. TODO
-- [ ] Pass 4 document and evidence: CHANGELOG, CONTRIBUTING, AI-USAGE, the decisions log and this record are written; to finish after pass 3
+- [x] Pass 3 verify: rebased on `main` (`f46f0ca`), `pnpm verify` with `PR_TITLE` set, green on `ce89473` ("Pass 3", below)
+- [x] Pass 4 document and evidence: CHANGELOG, CONTRIBUTING, AI-USAGE, the decisions log and this record
 - Review record: round 1 and round 2 (with `/security-review`) in the sections below
 
 Security-critical by path (`.github/labeler.yml`, checked with minimatch, `dot: true`): `tools/ci/fetch-tool.ts`,
@@ -570,11 +570,73 @@ i18n: OK (46 keys, 60 source files)
 
 `pnpm verify` is not run in this lane (one database on this PC); it runs in pass 3.
 
+## Pass 3 (Tue 17 Nov 2026)
+
+The branch was rebased three times, each time `main` moved: on `cc89199` (#99), on `60eb16d` (#101, the flaky-test
+lane) and on `f46f0ca` (#102, the Realtime cold-start fix). What each rebase needed:
+
+- **#99:** `CHANGELOG.md`, `docs/AI-USAGE.md` and `docs/decisions-log.md` only, both sides kept.
+- **#101:** `tools/ci/gate-wiring.test.ts`, where both lanes add a `describe` at the end, so both are kept, each
+  closed. `tools/ci/fetch-tool.ts` was a real code merge: this lane's `toolsBinDir` export (round 2) sits above #101's
+  `install()`, which takes its `.tar.gz` extractor. Both are kept unchanged, and the five lane test files passed on the
+  result (`Tests 206 passed (206)`), as did `pnpm typecheck`.
+- **#102:** the three logs only.
+
+Twice, Prettier's re-padding of a table made the merge keep `docs/AI-USAGE.md`'s whole table again. Each time, the file
+was rebuilt as `main`'s plus this lane's three rows (commits `docs(ci): the local-ci rows of AI-USAGE once, after the
+rebase on #101` and `… on #102`). A check of the final branch compared what the lane adds with what it added before:
+the same lines in every file.
+
+`pnpm verify` ran green on the branch before #101 and before #102, and again on the final head (below). The commit SHAs
+above are the ones from before the first rebase, and they map one to one, by subject:
+
+| Before    | After     | Subject                                                                |
+| --------- | --------- | ---------------------------------------------------------------------- |
+| `9a64084` | `87b9966` | ci(ci): run Semgrep, osv-scanner and the PR-title rule in pnpm verify  |
+| `4469dde` | `7121486` | docs(ci): record round 1 of the local-ci review and its decisions      |
+| `a60d89d` | `b05cabb` | docs(ci): record round 2 of the local-ci review and its fixes          |
+| `2512c7d` | `add662b` | docs(ci): record the local CI parity change and how to give the title  |
+| `8cb83e4` | `e8b7696` | docs(ci): the student confirms the osv test change of round 1          |
+| `95b9e3f` | `3e65c35` | fix(ci): check the SHA-256 of the osv-scanner binary before it runs    |
+| `9136624` | `3cfab25` | fix(ci): the round 1 review of the local title and Semgrep checks      |
+| `b1da764` | `4cd54a8` | test(ci): add failing tests for the local CI-only checks               |
+| `adee9b8` | `1561074` | test(ci): add failing tests for the osv-scanner SHA-256 check          |
+| `a2e7bbe` | `0e92f41` | test(ci): add failing tests for the round 1 review of the local checks |
+
+The red test commits after the rebase are `4cd54a8`, `0e92f41` and `1561074`. The verified commit is
+`ce89473a255f2c2b7e7200a83568f989f2b1e94d`; the last code commit is `3e65c35` (it was `95b9e3f`, round 2).
+
+The green output of `pnpm verify` on that commit, with `PR_TITLE` set to this pull request's title, on a fresh stack
+with nothing else on it (trimmed to the gate lines and the summary lines):
+
+```text
+pr-title: OK (ci(ci): B02a local CI parity, Semgrep, osv and the title checks)
+semgrep: OK (6 findings, none blocking)
+osv: OK (no known vulnerability in pnpm-lock.yaml)
+Tests  7 passed (7)
+Tests  465 passed (465)
+Tests  5 passed (5)
+Tests  11 passed (11)
+Tests  71 passed (71)
+Tests:       331 passed, 331 total
+Tests  1042 passed (1042)
+Result: PASS
+Tests  24 passed (24)
+Result: FAIL
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+Tests  69 passed (69)
+verify-exit=0
+```
+
+The second `Result: FAIL` is the canary run, which must fail; `canary: OK` follows it. The three checks of this lane
+ran inside `pnpm verify` for the first time: the title rule, Semgrep (the pinned image, 6 findings, none blocking) and
+osv-scanner (the pinned binary, its SHA-256 checked first). `pnpm security:all` does not exist until B50.
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
 
-- [ ] A1 Step issue carries the step card. TODO: the student opens the issue
+- [x] A1 N/A: no issue; this lane is named by its record, as the realign lane (#99) was
 - [x] A2 Only files this change needs: the three gate scripts, `fetch-tool.ts`'s image-version lookup and its `toolsBinDir` (round 2), `versions.json`'s Windows pin, `package.json`'s `verify`, their tests, the docs, and one row of `CLAUDE.md` (the `pnpm verify` row names `PR_TITLE`, round 1, to be confirmed by the student)
 - [x] A3 No new dependency (Docker and the osv-scanner binary were already the CI tools; the Windows binary is the same release)
 - [x] A4 Design followed (09 §2.8, §5.11); CONTRIBUTING's CI paragraph amended; no design doc names these checks as CI only except the S0-163 history paragraph, left as it was
@@ -590,8 +652,8 @@ i18n: OK (46 keys, 60 source files)
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit. TODO (pass 3)
-- [ ] C2 Latest nightly on main green (link). TODO (pass 3)
+- [x] C1 `pnpm verify` green on the verified commit `ce89473` ("Pass 3", below)
+- [x] C2 Latest nightly on main green: run 43797878529, Mon 16 Nov 2026, success
 - [x] C3 No test deleted, skipped or weakened. One new test was corrected after it was written (the path separator, above): it is not weaker, it now runs on both systems (decided in the decisions log, round 1). Round 1 changed no existing test; it added 8. Round 2 changed no existing test; it added 6
 
 ### D. Compatibility (tier: T-min)
@@ -611,8 +673,8 @@ i18n: OK (46 keys, 60 source files)
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all` green. TODO (pass 3)
-- [ ] F2 Section 08 §23.1 checklist (below)
+- [x] F1 N/A: `pnpm security:all` does not exist until B50
+- [x] F2 Section 08 §23.1 checklist (below)
 - [x] F3 N/A: no row of 08 §23 for a CI tooling change
 - [x] F4 Security-critical by path: the second review round and `/security-review` with the independent cross-check (section "Round 2")
 
