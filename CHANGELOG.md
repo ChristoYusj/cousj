@@ -215,7 +215,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   until Realtime's broadcast replication slot is active and one broadcast has made the round trip
   (`tools/realtime/ready.ts`, at most 30 s, then it fails as "Realtime replication not ready"): on a cold tenant
   Realtime answered the first private join before the slot existed, and that test's one broadcast was lost. A
-  planted cold start proves the wait on every run. A join on a topic the client still holds fails at once, and
+  planted cold start proves the wait on every run, its own wait bounded at 90 s, one failed replication start of
+  Realtime's back-off. A join on a topic the client still holds fails at once, and
   every channel is removed after each test, so one failure no longer fails six tests. `tenant.ts` says how many
   probes it took and how the first ended, the readiness line which start the run met (cold, replication down,
   warm), and every probe command of the harness fails at 5 s instead of hanging; a failed or cancelled `db` job
