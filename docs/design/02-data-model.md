@@ -1122,7 +1122,7 @@ create policy messages_select on public.messages for select to authenticated usi
 ### 6.6 Notifications
 
 #### 6.6.1 `notifications` (public, P1)
-**Purpose:** the in-app inbox, the source of truth for every trip event; push is best effort on top (APP-CONCEPT §2). *(Amended Mon 16 Nov 2026, issue #100, the student's decision: Realtime's `notification.created` is a hint that a cold tenant can lose, so the app refetches the inbox on the first `SUBSCRIBED` of its `user:` channel as well as after a reconnect, 05 §8.)*
+**Purpose:** the in-app inbox, the source of truth for every trip event; push is best effort on top (APP-CONCEPT §2). *(Amended Mon 16 Nov 2026, issue #100, the student's decision: Realtime's `notification.created` is a hint that a cold tenant can lose, so the app refetches the inbox on the first `SUBSCRIBED` of its `user:` channel as well as after a reconnect; a hint sent after that `SUBSCRIBED` and before Realtime's replication slot exists can still be lost, and its row shows at the next gap-fill, 05 §8.)*
 
 | Column | Type | Null | Default | Constraint / note |
 |---|---|---|---|---|

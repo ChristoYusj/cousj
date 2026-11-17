@@ -19,16 +19,16 @@ Lanes on the pull request: none (no screen, no native code)
 
 The CI `db` job's step "Integration suite, the Realtime topic harness" failed three times out of about ten with six failures: test 1 ("a member joins their own topic privately…") timed out waiting for its one broadcast, and five later tests timed out on "no answer to the join within 10 s".
 
-- The cause (the synthesis of Mon 16 Nov 2026, confirmed locally below): on a cold tenant, Realtime v2.147.1 answers the first private join before its replication connection has made its slot (`connect.ex`: `get_status` is `{:ok, conn}` while `replication_conn` is nil), and the slot is `TEMPORARY … NOEXPORT_SNAPSHOT` (`replication_connection.ex`), so it streams only rows written after it exists. Test 1's single `private.broadcast` was lost for good. A run is cold when `tenant.ts`'s first public probe is refused (a refused join starts nothing, `realtime_channel.ex`), which depends on Realtime's 30 s tenant cache.
+- The cause (the synthesis of Mon 16 Nov 2026, confirmed locally below): on a cold tenant, Realtime v2.147.1 answers the first private join before its replication connection has made its slot (`connect.ex`: `get_status` is `{:ok, conn}` while `replication_conn` is nil), and the slot is `TEMPORARY … NOEXPORT_SNAPSHOT` (`replication_connection.ex`), so it streams only rows written after it exists. Test 1's single `private.broadcast` was lost for good. In CI, where `tenant.ts` runs once, right after the db reset has restarted Realtime, a run is cold when that first public probe is refused (a refused join starts nothing, `realtime_channel.ex`), which depends on Realtime's 30 s tenant cache. Locally a refused first probe does not make a run cold: the tenant's connection can still be up from an earlier run, and Connect stops only after ten idle checks of 60 s (`connect.ex:31-32`; round 1, R1-1 and R1-6).
 - The cascade: test 1 threw before its `removeChannel`, and `RealtimeClient.channel()` hands the same, already joined channel to the next `join()` of that topic, whose `subscribe` never answers. One lost message failed six tests.
 
 Delivered (the student's decisions of Mon 16 Nov 2026, in the chat; decisions log):
 
 - A. `join()` refuses at once a topic the client still holds, naming the leftover channel; an `afterEach` removes every client's channels. One failure stays one failure.
-- B. `tools/realtime/ready.ts` and the harness's `realtimeReady()`, run in `beforeAll` before any test: a private join on Karim's own topic (it starts the tenant's database connection), a bounded wait (250 ms polls, at most 30 s) for an active `supabase_realtime_messages_replication_slot_*` slot, then one broadcast that must arrive in the harness's usual 10 s, with no retry. Past the bound it fails as "Realtime replication not ready after 30 s". A planted cold start in `describe('the harness itself')` proves the wait on every run.
+- B. `tools/realtime/ready.ts` and the harness's `realtimeReady()`, run in `beforeAll` before any test: a private join on Karim's own topic (it starts the tenant's database connection), a bounded wait (250 ms polls, at most 30 s) for an active `supabase_realtime_messages_replication_slot_*` slot, then one broadcast that must arrive in the harness's usual 10 s, with no retry. Past the bound it fails as "Realtime replication not ready after 30 s". Its line names the start the join met, read from `pg_stat_activity` just before it (a cold start, the replication connection down, or a warm start), and every probe command is killed at 5 s (round 1). A planted cold start in `describe('the harness itself')` proves the wait on every run.
 - C. A last `db` job step, `if: failure()`: `docker logs --timestamps supabase_realtime_cousj`, pinned by `gate-wiring.test.ts`.
-- D. `tenant.ts`'s last line says at which probe a public join was refused and how the first probe ended (accepted: a warm start; refused: no warm start; failed).
-- E. The design note: the app refetches the inbox on the first `SUBSCRIBED` too (05 D7 and §8; 02 §6.6.1), carried to B25 in `BUILD-STEPS.md`.
+- D. `tenant.ts`'s last line says at which probe a public join was refused and how the first probe ended (accepted: it started the tenant's database connection; refused: it started nothing; failed; the words of round 1).
+- E. The design note: the app's `user:` channel refetches the inbox on its first `SUBSCRIBED` too (05 D7 and §8; 02 §6.6.1), carried to B25 in `BUILD-STEPS.md`, with what that refetch does not cover (round 1, R1-3 and R1-5).
 
 No timeout was raised and no retry hides a failure: every existing assertion and timeout is unchanged; test 1 still sends once.
 
@@ -90,7 +90,7 @@ EXPLORE terminate-all: killed 2
 Error: CHANNEL_ERROR: Unauthorized: You do not have permissions to read from this Channel topic: user:786c8ee9-9668-4295-93ab-6c53206b57d7
 ```
 
-So the plant is the replication backend alone. Ending every Realtime backend (the pool too) makes joins fail as Unauthorized, not cold. Restarting the Realtime container and then running `node tools/realtime/tenant.ts`, the CI-like plant, was tried twice and dropped: each time `tenant.ts` failed with "Realtime still accepts a public join after 90 s (30 probes: failed, failed, failed, accepted, …)". The container seeds the tenant row again (private_only false) as it starts, and that seed can land after `tenant.ts` has read and set the row (a note for the reviewer below). Realtime makes a new slot only after its back-off (`connect.ex`: `backoff_min: :timer.seconds(5)`, `:rand_exp`), 5.3 to 11.9 s in the runs below. The planted test's 60 s budget covers the 30 s bound.
+So the plant is the replication backend alone. Ending every Realtime backend (the pool too) makes joins fail as Unauthorized, not cold. Restarting the Realtime container and then running `node tools/realtime/tenant.ts`, the CI-like plant, was tried twice and dropped: each time `tenant.ts` failed with "Realtime still accepts a public join after 90 s (30 probes: failed, failed, failed, accepted, …)". The container seeds the tenant row again (private_only false) as it starts, and that seed can land after `tenant.ts` has read and set the row (a note for the reviewer below). Realtime makes a new slot only after its back-off (`connect.ex`: `backoff_min: :timer.seconds(5)`, `:rand_exp`), 5.3 to 13.8 s in the 14 planted runs pasted in this record (corrected in round 1, R1-2: this line said 11.9 s). The planted test's 60 s budget covers the 30 s bound.
 
 ## Tests first (pass 1)
 
@@ -194,6 +194,7 @@ The same files were red at their own commits on Mon 16 Nov 2026 with the same me
 - `c28cb5323b9dc8b8f88a0f09e568579cc356f581` `ci(ci): print the Realtime log when the db job fails` (C)
 - `4446fee0f80746b07e4e75c2c5aac852ee764230` `fix(realtime): one failed harness test stays one failure` (A)
 - `261537a8def35794f6791a9e67ab2c0e387cb940` `fix(realtime): wait until Realtime streams before the first test` (B)
+- Round 1 (below): red `9f8e07b` `test(realtime): round 1, the probe bound, start line, lone tidy-up`; fix `a00d79d` `fix(realtime): bounded probes, and the start each run met`
 
 Changes to a test file after its red commit, recorded here: `261537a` replaces the stub `realtimeReady()` helper of `user-topic.int.test.ts` (the join, the bounded wait, the one round trip) and calls it from `beforeAll`, as the student approved on Mon 16 Nov 2026; no `it` body, assertion or timeout changed.
 
@@ -235,7 +236,7 @@ realtime ready: a slot active after 8803 ms (20 polls), the round trip done afte
       Tests  12 passed (12)
 ```
 
-All three runs took the cold path that failed in CI ("the first probe refused (no warm start)"), and test 1 passed each time.
+_(Corrected in round 1, R1-1.)_ These three runs were back to back on one stack, with no reset or restart between them, so the tenant was warm: each `beforeAll` found a slot at its first poll. Their "no warm start" was `tenant.ts`'s old label, which said only that the probe started nothing. They show the warm path and the planted window green, not CI's cold start; that one ran in round 1 (below). The first version of this line said they all took the cold path.
 
 ### The whole integration suite, 3 rounds of `pnpm db:reset` + `pnpm int:test` at the branch head (Tue 17 Nov 2026)
 
@@ -281,7 +282,7 @@ $ docker logs --timestamps supabase_realtime_cousj   (exit 0, 1886 lines; the pl
 2026-11-16T22:53:42.393391607Z 22:53:42.392 project=realtime-dev external_id=realtime-dev error_code=ReplicationConnectionDown [warning] ReplicationConnectionDown: Replication connection has been terminated, recovery window opened
 ```
 
-These three rounds all took the warm path, and the 3 of 3 above all took the cold one, so both paths are green; the planted test covers the cold path in every round. The container's log (all rounds) was searched for what the CI step would print: 0 e-mail addresses; no token, key or password value (the 12 lines that match `secret|password|jwt|token` are Realtime's own migration names, such as `EnsureJwtSecretIsText`); 6 `user:<uuid>` topics and `sub=<uuid>` fields of refused joins, which are the local ids of fictitious personas, with the issuer and `exp`.
+These three rounds started from `tenant.ts`'s accepted first probe, which starts the tenant's connection before the suite. With the 3 of 3 above, also warm, they show the warm path and the planted window green; the planted test runs that window in every round. _(Corrected in round 1, R1-1: this line said the 3 of 3 above took the cold path, "so both paths are green". CI's cold start ran green only in round 1, below.)_ The container's log (all rounds) was searched for what the CI step would print: 0 e-mail addresses; no token, key or password value (the 12 lines that match `secret|password|jwt|token` are Realtime's own migration names, such as `EnsureJwtSecretIsText`); 6 `user:<uuid>` topics and `sub=<uuid>` fields of refused joins, which are the local ids of fictitious personas, with the issuer and `exp`.
 
 ### Unit tests and static checks at the branch head (Tue 17 Nov 2026)
 
@@ -312,17 +313,17 @@ $ zizmor .github/workflows/pr-checks.yml
 No findings to report. Good job! (6 suppressed)
 ```
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4): `261537a8def35794f6791a9e67ab2c0e387cb940`, before the rebase. Pass 3 (the rebase on `main`, `pnpm verify`, `pnpm security:all`) has not run yet: its SHAs and output go here.
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4): `a00d79d9e4ea2cde122f0511a91e058bedd3ebf1` after round 1 (it was `261537a` before), not yet rebased. Pass 3 (the rebase on `main`, `pnpm verify`, `pnpm security:all`) has not run yet: its SHAs and output go here.
 
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162). Not run yet.
-- [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical paths, below). Not run yet.
+- [x] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162), each finding through a refutation pass; 8 confirmed (6 defects), 2 refuted; every finding proven, then fixed test first ("Pass 2, round 1", below)
+- [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical paths, below; and round 1 changed code that is not a test or a doc, `ready.ts` and `tenant.ts`). Not run yet.
 - [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical). Not run yet.
 - [ ] Pass 3 verify. Not run yet.
 - [x] Pass 4 document and evidence: the design note, the B25 carried line, the decisions-log rows, CHANGELOG, AI-USAGE, this record (the verify and review parts follow passes 2 and 3)
-- Review record: none yet.
+- Review record: round 1, below.
 
 ### Security-critical paths (`.github/labeler.yml`, minimatch with `dot: true`, against `git diff --name-only cc89199`)
 
@@ -351,6 +352,9 @@ evidence/steps/b12/rt-cold-start.md: -
 4. Decided by Claude (delegated): the ready state (an active slot, 250 ms polls, 30 s bound, one round trip, no retry) and where the logic lives (`ready.ts`, unit-tested; the psql call in the integration test).
 5. Decided by Claude (delegated): the plant (ending the replication backend alone; the restart and the end-everything plants dropped, above).
 6. Decided by Claude (delegated): the log step's form and `tenant.ts`'s line.
+7. Decided by Claude (delegated), round 1, Tue 17 Nov 2026: every probe command bounded at 5 s (`probe()`); the log step stays `if: failure()`.
+8. Decided by Claude (delegated), round 1, Tue 17 Nov 2026: the readiness line names the start; `tenant.ts`'s line says only what its first probe did. For the student to confirm: that changed the expected strings of `tenant.test.ts`'s two `tenantReport` tests after they were written (the label only, no assertion removed).
+9. Open, for the student with B25: whether the `user:` channel also refetches on Realtime's "Replication connection established" system message (its join opt-in), which would close the window the first-`SUBSCRIBED` refetch leaves (05 §8).
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -359,22 +363,22 @@ evidence/steps/b12/rt-cold-start.md: -
 - [ ] A1 Step issue carries the step card: N/A for the card (B12 is merged, #94); the flake is tracked in #100's comments, which the PR names with `Refs #100`
 - [x] A2 Only files this step needs: the harness, `ready.ts`, `tenant.ts`'s line, one workflow step and its pin, the docs
 - [x] A3 No new dependency
-- [x] A4 Design followed; the amendment (the first `SUBSCRIBED` gap-fills) is in 05 D7 and §8 and 02 §6.6.1, dated, with the decisions-log row
+- [x] A4 Design followed; the amendment (the `user:` channel's first `SUBSCRIBED` refetches the inbox) is in 05 D7 and §8 and 02 §6.6.1, dated, with the decisions-log row; round 1 narrowed 05 to the `user:` channel and stated the window that stays open
 
 ### B. Tests
 
-- [x] B1 Unit tests: `ready.test.ts` (6), `tenant.test.ts`'s `tenantReport` (2), `gate-wiring.test.ts`'s log step (2)
+- [x] B1 Unit tests: `ready.test.ts` (13: 6, then 7 in round 1), `tenant.test.ts`'s `tenantReport` (2), `gate-wiring.test.ts`'s log step (2)
 - [ ] B2 pgTAP: N/A, no table, policy, grant, RPC, trigger or job
-- [x] B3 Integration: the planted cold start and the leftover-channel guard in `user-topic.int.test.ts`
+- [x] B3 Integration: the planted cold start, the leftover-channel guard and the tidy-up (alone too, round 1) in `user-topic.int.test.ts`; CI's real cold start run 3 of 3 (round 1)
 - [ ] B4 Maestro: N/A, no user-visible flow
-- [x] B5 Negative tests: the readiness wait fails at its bound and at the probe's first error; psql output that is not a count is refused; a second join on a held topic is refused at once
+- [x] B5 Negative tests: the readiness wait fails at its bound and at the probe's first error; psql output that is not a count, or not two counts, is refused; a probe that hangs fails at its bound; a second join on a held topic is refused at once
 - [ ] B6 Golden data: N/A, none changed
 
 ### C. Regression
 
 - [ ] C1 `pnpm verify` on the verified commit: pass 3, not run yet
 - [ ] C2 Latest nightly on main green: to check before the merge
-- [x] C3 No test deleted, skipped or weakened; no timeout raised; test 1 still sends once
+- [x] C3 No test deleted, skipped or weakened; no timeout raised; test 1 still sends once. Round 1 changed two already-written tests: the tidy-up test of `user-topic.int.test.ts` (approved by the student) gained a standalone part, and `tenant.test.ts`'s two `tenantReport` tests expect the new label (decision 8, for the student to confirm)
 
 ### D. Compatibility (tier: T-min)
 
@@ -390,7 +394,7 @@ evidence/steps/b12/rt-cold-start.md: -
 - [ ] F1 `pnpm security:all`: pass 3, not run yet
 - [x] F2 08 §23.1 checklist (below)
 - [ ] F3 08 §23 row: N/A, B12's row was delivered by #94; this PR changes no control
-- [ ] F4 Security-critical: the second round and `/security-review` with the cross-check, not run yet
+- [ ] F4 Security-critical: round 1 done; the second round and `/security-review` with the cross-check, not run yet
 
 - [x] Tests written first; the failing run and the passing run are pasted
 - [ ] New table or column: N/A
@@ -410,11 +414,237 @@ evidence/steps/b12/rt-cold-start.md: -
 ### H. Evidence
 
 - [ ] H1 Demo clip: N/A, no UI
-- [x] H2 Every output above is pasted from a real run or a CI log
+- [x] H2 Every output above is pasted from a real run or a CI log; round 1 corrected three claims the outputs did not support (R1-1, R1-2)
+
+## Pass 2, round 1 (Tue 17 Nov 2026)
+
+`/code-review high` on the diff and an independent Claude reviewer's second review (S0-162), each finding then put
+through a refutation pass. Eight findings were confirmed (two pairs name the same defect, so six fixes) and two
+candidates were refuted. Every finding was proven before any code changed; the proofs, reds and greens are below.
+
+| #    | Finding (file:line at `5c95e65`)                                                                                                                                                                                                                     | Severity | Proof                                                                                                                     | Fix                                                                       |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| R1-1 | `rt-cold-start.md:238, 284`: "All three runs took the cold path that failed in CI" and "both paths are green" are not what the outputs show: those runs were warm (a slot at the first poll, no reset between them); CI's cold start never ran green | medium   | P6 and P1 below: a refused first probe on a tenant whose connection is up; the real cold start, run with the fix          | the record's claims corrected; the real cold start run 3 of 3 (below)     |
+| R1-6 | `tenant.ts:128`: the label "refused (no warm start)" does not mean the tenant is cold (the same defect as R1-1, in the code)                                                                                                                         | medium   | P6 below                                                                                                                  | `a00d79d`: the label says what the probe did; the harness says the start  |
+| R1-5 | `05-mobile-app.md:1467` (and 02 §6.6.1, D7, B25's carried line): the refetch on the first `SUBSCRIBED` does not make a loss "harmless": the window reaches past `SUBSCRIBED`                                                                         | medium   | the CI runs (test 1 joined, then lost its broadcast) and the plant (`SUBSCRIBED` with no slot), already in this record    | the design note and the carried line say what the refetch covers and not  |
+| R1-3 | `05-mobile-app.md:1467`, D7: the amendment widens the student's decision (the `user:` channel) to every topic                                                                                                                                        | low      | the diff: the decisions-log row, 02 and B25 say `user:`; 05 said "a channel" and "the other topics invalidate their keys" | 05 D7 and §8 narrowed to the `user:` channel                              |
+| R1-4 | `user-topic.int.test.ts:305` (and the plant): `execFileSync` with no timeout, so a hung probe blocks every timer of the wait and of Vitest                                                                                                           | low      | the unit red below: an unbounded probe of a 3 s child returned after 3070 ms instead of failing                           | `a00d79d`: `ready.ts`'s `probe()`, killed at 5 s                          |
+| R1-2 | `decisions-log.md:230`, `rt-cold-start.md:93, 418`: the plant's back-off range "5.3 to 11.9 s" contradicts the record's own 13781 ms                                                                                                                 | low      | `grep` of the record's own `realtime ready:` lines (below)                                                                | the range taken from every pasted run                                     |
+| R1-7 | `rt-cold-start.md:93` (the same defect as R1-2, found again)                                                                                                                                                                                         | low      | as R1-2                                                                                                                   | as R1-2                                                                   |
+| R1-8 | `user-topic.int.test.ts:616`: "no client holds a channel…" proves the tidy-up only in the file's order; alone it passes with no `afterEach`                                                                                                          | low      | P7 below: alone, with the `afterEach` removed, it passed                                                                  | `a00d79d`: the test also leaves a channel of its own and runs the tidy-up |
+
+Refuted (one line each):
+
+- "The tidy-up test checks the clean-up only through the test before it, and nothing checks that the channel was ever opened": refuted on its second half, since the guard test passes only when `join()` finds the held channel; its run-alone half is R1-8, which is fixed.
+- "The `Realtime logs` step runs only `if: failure()`, so a cancelled or timed-out job prints nothing": refuted as a scenario, since every wait of the suite is bounded and fails fast; the one unbounded path it relied on, a hung synchronous probe, is R1-4, which is fixed, so the step stays `if: failure()` (decisions log, Tue 17 Nov 2026).
+
+### The proofs, at the old head `5c95e65` (one locked run, Tue 17 Nov 2026 from 01:48 Beirut)
+
+Inside the stack lock (`scratchpad/rt-r1/run.sh`): `pnpm dev:up` in the worktree, then the proofs at `5c95e65`, the red at
+`9f8e07b` and the greens at `a00d79d`, then `pnpm dev:down`. Each run's lines are trimmed to the readiness, tenant and
+result lines; `==` lines are the script's own reads of `pg_stat_activity` and `pg_replication_slots` as
+supabase_admin (Realtime's `realtime_connect` and `realtime_replication_connection` backends, then the active slots).
+
+P6 (R1-1, R1-6): a run, then `tenant.ts` again. Its first probe is refused ("no warm start", the old label) while
+Realtime's pool, its replication connection and a slot are up:
+
+```text
+--- P6: back to back, a refused first probe on a warm tenant
+realtime-tenant: set private channels only and the limits of infra/realtime/tenant.json; a public join refused at probe 7 of 7, the first probe accepted (a warm start)
+realtime ready: a slot active after 280 ms (1 polls), the round trip done after 388 ms
+realtime ready: a slot active after 12667 ms (32 polls), the round trip done after 12711 ms
+      Tests  12 passed (12)
+== after int:test: realtime_connect,realtime_replication_connection 1
+realtime-tenant: the local tenant is set; a public join refused at probe 1 of 1, the first probe refused (no warm start)
+== after tenant.ts: realtime_connect,realtime_replication_connection 1
+```
+
+P7 (R1-8): the `afterEach` turned into an unused expression, then the tidy-up test alone. It passes, so alone it proved
+nothing:
+
+```text
+--- P7: the afterEach removed, the tidy-up test alone
+400:const removedForTheProof = (async () => {
+$ pnpm --filter @cousj/tools exec vitest run --config vitest.int.config.ts realtime/user-topic -t 'no client holds'
+realtime ready: a slot active after 165 ms (1 polls), the round trip done after 212 ms
+      Tests  1 passed | 11 skipped (12)
+```
+
+P1 (R1-1): CI's real cold start, at the old head. A db reset (Realtime restarts with no tenant connection), the tenant
+row set with psql so that no probe starts anything, 40 s so that Realtime's 30 s tenant cache holds it, then the suite.
+Nothing of Realtime's was connected when it started, `tenant.ts`'s probe was refused, and the `beforeAll` join was the
+first to start Connect:
+
+```text
+--- P1: the real cold start, at the old head
+== the tenant row, private_only: t
+== Realtime's tenant backends and active slots before int:test: (none) 0
+realtime-tenant: the local tenant is set; a public join refused at probe 1 of 1, the first probe refused (no warm start)
+realtime ready: a slot active after 158 ms (1 polls), the round trip done after 235 ms
+realtime ready: a slot active after 5975 ms (16 polls), the round trip done after 6012 ms
+     ✓ a member joins their own topic privately and receives what the database sends 359ms
+      Tests  12 passed (12)
+```
+
+So the old head was green on the real cold start too, but nothing in its output said so; the `beforeAll` slot was active
+at its first poll, 158 ms after the join's `SUBSCRIBED`. Locally the replication connection follows a cold join within
+a poll, so this path does not reproduce CI's loss by itself; CI's slower runner left the slot later (the three CI hits).
+
+R1-2 and R1-7, from the record's own lines before this round (`grep -n "slot active" rt-cold-start.md`): the planted
+runs printed 5296, 7026, 8803, 8232, 9378 and 13781 ms, so "5.3 to 11.9 s" was wrong (11.9 s appears in no output).
+
+R1-3 and R1-5, from the diff: the decisions-log row, 02 §6.6.1 and B25's carried line say the `user:` channel; 05 D7
+said "the first `SUBSCRIBED` of a channel" and §8 "the other topics invalidate their keys as `onResubscribed()` does".
+05 §8 said the refetch "makes such a loss harmless", but the CI hits are a loss after `SUBSCRIBED` (test 1 joined, then
+sent), and the plant ends the replication connection under joined channels with no event to the client.
+
+### Round 1, red (`9f8e07b`)
+
+The unit tests (`vitest run realtime/ready.test.ts realtime/tenant.test.ts` in `tools/`, Tue 17 Nov 2026), with the stubs
+of `ready.ts` (a probe with no bound, a start that is always warm, the old line) and the old label of `tenant.ts`. The
+unbounded probe of a child that lives 3 s returned after the 3 s instead of failing at 0.3 s (R1-4):
+
+```text
+     × names the probe that was refused and how the first probe ended 6ms
+     × says so when no probe was refused 1ms
+     × kills a command that hangs at its bound and fails, naming the bound 3070ms
+     × tells a cold tenant, a replication connection that is down and a warm tenant apart 3ms
+     × refuses anything that is not two counts 1ms
+     × names the start in the readiness line 1ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  realtime/ready.test.ts > probe > kills a command that hangs at its bound and fails, naming the bound
+AssertionError: expected [Function] to throw an error
+ FAIL  realtime/ready.test.ts > the start before the readiness join > tells a cold tenant, a replication connection that is down and a warm tenant apart
+AssertionError: expected 'warm' to be 'cold' // Object.is equality
+ FAIL  realtime/ready.test.ts > the start before the readiness join > refuses anything that is not two counts
+AssertionError: expected [Function] to throw an error
+ FAIL  realtime/ready.test.ts > the start before the readiness join > names the start in the readiness line
+AssertionError: expected 'realtime ready: a slot active after 5…' to be 'realtime ready: a cold start (no real…' // Object.is equality
+ FAIL  realtime/tenant.test.ts > tenantReport > names the probe that was refused and how the first probe ended
+AssertionError: expected 'realtime-tenant: set private channels…' to be 'realtime-tenant: set private channels…' // Object.is equality
+ FAIL  realtime/tenant.test.ts > tenantReport > says so when no probe was refused
+AssertionError: expected 'realtime-tenant: the local tenant is …' to be 'realtime-tenant: the local tenant is …' // Object.is equality
+ Test Files  2 failed (2)
+      Tests  6 failed | 18 passed (24)
+```
+
+The tidy-up test alone, with `removeEveryChannel()` a stub that removes nothing (R1-8), inside the same locked run:
+
+```text
+$ pnpm --filter @cousj/tools exec vitest run --config vitest.int.config.ts realtime/user-topic -t 'no client holds'
+realtime ready: a slot active after 157 ms (1 polls), the round trip done after 209 ms
+     × no client holds a channel when a test starts: the tidy-up after each test removed them 327ms
+AssertionError: expected [ 1, +0 ] to deeply equal [ +0, +0 ]
+      Tests  1 failed | 11 skipped (12)
+```
+
+### Round 1, green (`a00d79d`)
+
+The tidy-up test alone; then three rounds of CI's cold start (as P1) with the whole integration suite, each now saying
+"a cold start"; then two rounds of `db:reset` + `int:test` (dev:up's path, where `tenant.ts`'s accepted first probe warms
+the tenant); then one run back to back:
+
+```text
+a00d79d9e4ea2cde122f0511a91e058bedd3ebf1
+--- the tidy-up test alone
+$ pnpm --filter @cousj/tools exec vitest run --config vitest.int.config.ts realtime/user-topic -t 'no client holds'
+realtime-tenant: the local tenant is set; a public join refused at probe 1 of 1, the first probe refused (it started nothing)
+realtime ready: a warm start (realtime_replication_connection up before the join); a slot active after 154 ms (1 polls), the round trip done after 209 ms
+     ✓ no client holds a channel when a test starts: the tidy-up after each test removed them 321ms
+      Tests  1 passed | 11 skipped (12)
+--- cold round 1: cold start, then the whole integration suite
+== the tenant row, private_only: t
+== Realtime's tenant backends and active slots before int:test: (none) 0
+realtime-tenant: the local tenant is set; a public join refused at probe 1 of 1, the first probe refused (it started nothing)
+realtime ready: a cold start (no realtime_connect backend before the join); a slot active after 175 ms (1 polls), the round trip done after 278 ms
+realtime latency over 100 messages: p50 3.8 ms, p95 6.3 ms, max 18.5 ms; frames: 157, all text, largest 1776 bytes
+realtime ready: the replication connection down before the join (realtime_connect up, no realtime_replication_connection); a slot active after 11986 ms (29 polls), the round trip done after 12029 ms
+ ✓ realtime/user-topic.int.test.ts (12 tests) 40568ms
+ ✓ push/dispatch.int.test.ts (6 tests) 36855ms
+ ✓ push/push-token.int.test.ts (6 tests) 1869ms
+      Tests  24 passed (24)
+--- cold round 2: cold start, then the whole integration suite
+== the tenant row, private_only: t
+== Realtime's tenant backends and active slots before int:test: (none) 0
+realtime-tenant: the local tenant is set; a public join refused at probe 1 of 1, the first probe refused (it started nothing)
+realtime ready: a cold start (no realtime_connect backend before the join); a slot active after 158 ms (1 polls), the round trip done after 237 ms
+realtime latency over 100 messages: p50 4.5 ms, p95 5.4 ms, max 7.7 ms; frames: 157, all text, largest 1776 bytes
+realtime ready: the replication connection down before the join (realtime_connect up, no realtime_replication_connection); a slot active after 13761 ms (36 polls), the round trip done after 13809 ms
+ ✓ realtime/user-topic.int.test.ts (12 tests) 42130ms
+ ✓ push/dispatch.int.test.ts (6 tests) 35489ms
+ ✓ push/push-token.int.test.ts (6 tests) 917ms
+      Tests  24 passed (24)
+--- cold round 3: cold start, then the whole integration suite
+== the tenant row, private_only: t
+== Realtime's tenant backends and active slots before int:test: (none) 0
+realtime-tenant: the local tenant is set; a public join refused at probe 1 of 1, the first probe refused (it started nothing)
+realtime ready: a cold start (no realtime_connect backend before the join); a slot active after 164 ms (1 polls), the round trip done after 250 ms
+realtime latency over 100 messages: p50 4.5 ms, p95 7.9 ms, max 15.2 ms; frames: 157, all text, largest 1776 bytes
+realtime ready: the replication connection down before the join (realtime_connect up, no realtime_replication_connection); a slot active after 8245 ms (22 polls), the round trip done after 8285 ms
+ ✓ realtime/user-topic.int.test.ts (12 tests) 36606ms
+ ✓ push/dispatch.int.test.ts (6 tests) 33862ms
+ ✓ push/push-token.int.test.ts (6 tests) 909ms
+      Tests  24 passed (24)
+--- reset round 1: db:reset, auth-gucs, the whole integration suite (dev:up's path)
+realtime-tenant: set private channels only and the limits of infra/realtime/tenant.json; a public join refused at probe 6 of 6, the first probe accepted (it started the tenant's database connection)
+realtime ready: a warm start (realtime_replication_connection up before the join); a slot active after 136 ms (1 polls), the round trip done after 188 ms
+realtime ready: the replication connection down before the join (realtime_connect up, no realtime_replication_connection); a slot active after 11126 ms (29 polls), the round trip done after 11171 ms
+ ✓ realtime/user-topic.int.test.ts (12 tests) 39323ms
+ ✓ push/dispatch.int.test.ts (6 tests) 34145ms
+ ✓ push/push-token.int.test.ts (6 tests) 937ms
+      Tests  24 passed (24)
+--- reset round 2: db:reset, auth-gucs, the whole integration suite (dev:up's path)
+realtime-tenant: set private channels only and the limits of infra/realtime/tenant.json; a public join refused at probe 6 of 6, the first probe accepted (it started the tenant's database connection)
+realtime ready: a warm start (realtime_replication_connection up before the join); a slot active after 139 ms (1 polls), the round trip done after 197 ms
+realtime ready: the replication connection down before the join (realtime_connect up, no realtime_replication_connection); a slot active after 5855 ms (16 polls), the round trip done after 5894 ms
+ ✓ realtime/user-topic.int.test.ts (12 tests) 34010ms
+ ✓ push/dispatch.int.test.ts (6 tests) 34046ms
+ ✓ push/push-token.int.test.ts (6 tests) 966ms
+      Tests  24 passed (24)
+--- back to back, right after
+realtime-tenant: the local tenant is set; a public join refused at probe 1 of 1, the first probe refused (it started nothing)
+realtime ready: a warm start (realtime_replication_connection up before the join); a slot active after 163 ms (1 polls), the round trip done after 217 ms
+realtime ready: the replication connection down before the join (realtime_connect up, no realtime_replication_connection); a slot active after 7353 ms (20 polls), the round trip done after 7388 ms
+      Tests  12 passed (12)
+```
+
+CI's cold start is green 3 of 3 with the fix, and each run's line now names its start. As in P1, the `beforeAll` found the
+slot at its first poll on a local cold start (158 to 175 ms), so on this machine only the plant opens a long window
+(5.9 to 13.8 s here). Planted waits over every run pasted in this record: 5.3 to 13.8 s (14 runs).
+
+The unit suite and the static checks at `a00d79d` (in `C:/dev/cousj-wt-rt`, Tue 17 Nov 2026):
+
+```text
+$ cd tools && pnpm test
+ ✓ realtime/ready.test.ts (13 tests) 3150ms
+     ✓ kills a command that hangs at its bound and fails, naming the bound 584ms
+ ✓ ci/gate-wiring.test.ts (131 tests) 1912ms
+ ✓ realtime/tenant.test.ts (11 tests) 61ms
+ Test Files  54 passed (54)
+      Tests  1004 passed (1004)
+Statements   : 96.56% ( 2278/2359 )
+Branches     : 92.05% ( 1448/1573 )
+Functions    : 92.69% ( 444/479 )
+Lines        : 97% ( 2039/2102 )
+$ pnpm lint
+lint exit=0
+$ pnpm typecheck
+typecheck exit=0
+$ pnpm format:check
+format:check exit=0
+$ pnpm docs:check
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 400 TODO(docs) stubs)
+```
+
+Changes to a test file after it was written, in round 1: `user-topic.int.test.ts` (the student's yes of Mon 16 Nov 2026):
+the tidy-up test gained its standalone part; `activeSlots()`, `plantColdStart()` and `realtimeReady()` run their
+commands through `probe()`, and `realtimeReady()` reads the start before its join. `tenant.test.ts`: the two
+`tenantReport` tests expect the new label (decision 8, for the student to confirm). No assertion was removed and no
+timeout raised.
 
 ## Notes for the reviewer
 
 - In CI, the planted cold start now runs the formerly random cold path on every `db` job, and `tenant.ts`'s line says which path a run's start took.
-- The planted test depends on Realtime's back-off (5 s minimum, random exponential); its 30 s bound held with a margin in every run (5.3 to 11.9 s). If Realtime ever needs longer, the suite fails as "Realtime replication not ready after 30 s", which is a real failure, not a flake to retry.
+- The planted test depends on Realtime's back-off (5 s minimum, random exponential); its 30 s bound held in every run, 5.3 to 13.8 s in the 14 runs pasted here (a reviewer saw 14.6 s), so the margin is about half the bound. A retry that fails and backs off again could pass 30 s on a slow runner; that would fail loudly as "Realtime replication not ready after 30 s". If Realtime ever needs longer, the suite fails as "Realtime replication not ready after 30 s", which is a real failure, not a flake to retry.
 - A side finding, not fixed here: after `docker restart supabase_realtime_cousj`, `tenant.ts` can read and set the tenant row before Realtime's own seed rewrites it (private_only false), and then waits 90 s on accepted probes and fails. CI's `supabase db reset` path did not show it (every CI log has the `realtime-tenant:` line), but a re-read of the row while probes are accepted would close it. For the student to decide whether it gets a follow-up.
 - "Late" and "never" are not told apart for CI's cold start (the cascade hid it); the readiness wait handles both, and the new log step will show Realtime's side the next time a `db` job fails.

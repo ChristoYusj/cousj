@@ -217,5 +217,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   Realtime answered the first private join before the slot existed, and that test's one broadcast was lost. A
   planted cold start proves the wait on every run. A join on a topic the client still holds fails at once, and
   every channel is removed after each test, so one failure no longer fails six tests. `tenant.ts` says how many
-  probes it took and how the first ended; a failed `db` job prints the Realtime container's log. 05 §8, D7 and
-  02 §6.6.1 amended: the app also refetches the inbox on the first `SUBSCRIBED` (B25 builds it).
+  probes it took and how the first ended, the readiness line which start the run met (cold, replication down,
+  warm), and every probe command of the harness fails at 5 s instead of hanging; a failed `db` job prints the
+  Realtime container's log. 05 §8, D7 and
+  02 §6.6.1 amended: the app also refetches the inbox on the first `SUBSCRIBED` of its `user:` channel (B25
+  builds it).
