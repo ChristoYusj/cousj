@@ -321,10 +321,10 @@ Verified commit (the last commit that changes anything but this record and the o
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162), each finding through a refutation pass; 8 confirmed (6 defects), 2 refuted; every finding proven, then fixed test first ("Pass 2, round 1", below)
 - [x] Pass 2 review, round 2 on the fixed diff: required (security-critical paths, below; and round 1 changed code that is not a test or a doc, `ready.ts` and `tenant.ts`). 5 confirmed (two name the same defect), 3 refuted; R2-1 and R2-4 fixed test first, R2-2 and R2-3 (one defect) fixed in this record with their command proof, R2-5 settled by Claude (delegated, decision 12) and fixed test first ("Pass 2, round 2", below; first recorded as open for the student). The last round (S0-163)
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical). Not run yet.
+- [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical). Run on the whole branch diff at `72e4cf2`, after decision 12's change; no finding confirmed, none refuted, no code changed ("Pass 2, /security-review with the independent cross-check", below)
 - [ ] Pass 3 verify. Not run yet.
 - [x] Pass 4 document and evidence: the design note, the B25 carried line, the decisions-log rows, CHANGELOG, AI-USAGE, this record (the verify and review parts follow passes 2 and 3)
-- Review record: rounds 1 and 2, below.
+- Review record: rounds 1 and 2 and the `/security-review`, below.
 
 ### Security-critical paths (`.github/labeler.yml`, minimatch with `dot: true`, against `git diff --name-only cc89199`)
 
@@ -398,14 +398,14 @@ evidence/steps/b12/rt-cold-start.md: -
 - [ ] F1 `pnpm security:all`: pass 3, not run yet
 - [x] F2 08 §23.1 checklist (below)
 - [ ] F3 08 §23 row: N/A, B12's row was delivered by #94; this PR changes no control
-- [ ] F4 Security-critical: rounds 1 and 2 done; `/security-review` with the cross-check, not run yet
+- [x] F4 Security-critical: rounds 1 and 2 done; `/security-review` with the independent cross-check done on the whole branch diff at `72e4cf2` (Tue 17 Nov 2026): no confirmed finding, so no fix and no third round ("Pass 2, /security-review with the independent cross-check", below)
 
 - [x] Tests written first; the failing run and the passing run are pasted
 - [ ] New table or column: N/A
 - [ ] New function: N/A (no database function)
 - [x] No direct client write added; no `user_metadata`, e-mail or domain in any authorization decision
 - [x] No new permission, SDK or dependency
-- [x] No secret, real person, phone number, plate or coordinate in code, fixtures or logs: the new log lines print counts and times only. The `db` job's new step prints the local CLI stack's Realtime log on failure only; that stack uses the CLI's published local defaults and the fictitious personas. Pass 2's `/security-review` should check what that log can carry (for example claims of persona tokens)
+- [x] No secret, real person, phone number, plate or coordinate in code, fixtures or logs: the new log lines print counts and times only. The `db` job's new step prints the local CLI stack's Realtime log on failure only; that stack uses the CLI's published local defaults and the fictitious personas. Pass 2's `/security-review` should check what that log can carry (for example claims of persona tokens). _(Tue 17 Nov 2026: the `/security-review` on the whole branch diff raised no finding, on that step or elsewhere; below.)_
 - [x] Logs checked for personal data: `realtime ready:` and `realtime-tenant:` print counts and milliseconds only
 - [ ] Dossier section and 08 §2 matrix: N/A, no control changed
 
@@ -969,6 +969,24 @@ Changes to a test file after it was written, for R2-5: `user-topic.int.test.ts` 
 2026 covers this file): the planted test's `realtimeReady()` call passes `PLANTED_READY_DEADLINE_MS`, and its timeout
 is `PLANTED_TEST_TIMEOUT_MS` (150 s, from 60 s), both by decision 12. No assertion was removed; the `beforeAll` wait
 and every other timeout are unchanged.
+
+## Pass 2, /security-review with the independent cross-check (Tue 17 Nov 2026)
+
+Required: the step is security-critical (the paths above, `.github/**`, `tools/ci/**`, `tools/realtime/**`).
+`/security-review` ran after decision 12's change, on the whole branch diff at `72e4cf2`: the 17 commits
+`cc89199..72e4cf2`, the 14 files of the security-critical paths list above (the `db` job's failure-only Realtime log
+step of `pr-checks.yml` and its pin in `gate-wiring.test.ts`, `ready.ts` and its probes, `tenant.ts`'s line, the
+harness of `user-topic.int.test.ts`, the design notes, this record). Each candidate finding was to go through an
+independent Claude reviewer's cross-check (S0-146, S0-162), confirmed or refuted with its reason.
+
+| Result    | Findings                                         |
+| --------- | ------------------------------------------------ |
+| Confirmed | none                                             |
+| Refuted   | none (no candidate finding was raised to refute) |
+
+No confirmed finding, so nothing to prove, no fix, no code changed and no cross-check of a fix is needed.
+The question this record left for this review, what the failure-only `docker logs` step can print (F, the line on
+secrets and logs), was inside the reviewed scope and raised no finding.
 
 ## Notes for the reviewer
 
