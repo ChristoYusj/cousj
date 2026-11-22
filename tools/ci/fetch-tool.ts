@@ -142,8 +142,18 @@ export function imageRef(doc: unknown, name: string): string {
   return `${String(entry['image'])}@${String(entry['digest'])}`;
 }
 
+/** The pinned version of an image, which its `--version` must print (B02a local-ci). */
+export function imageVersion(doc: unknown, name: string): string {
+  const entry = imagesOf(doc)[name];
+  if (!isMapping(entry)) throw new Error(`versions.json pins no image ${name}`);
+  return String(entry['version']);
+}
+
 /** The pinned image reference from tools/ci/versions.json. */
 export const pinnedImage = (name: string): string => imageRef(loadVersions(), name);
+
+/** The pinned image version from tools/ci/versions.json. */
+export const pinnedImageVersion = (name: string): string => imageVersion(loadVersions(), name);
 
 export function selectAsset(doc: unknown, name: string, platform: string): Asset | undefined {
   const asset = binariesOf(doc)?.[name]?.assets?.[platform];
@@ -216,6 +226,12 @@ export function extractZip(archive: Uint8Array, member: string, dir: string): vo
 
 const platform = `${process.platform}-${process.arch}`;
 
+/** The folder fetch-tool installs into: RUNNER_TEMP's in GitHub Actions, else node_modules/.cache. */
+export const toolsBinDir = (runnerTemp: string | undefined): string =>
+  runnerTemp === undefined
+    ? join(repoRoot, 'node_modules', '.cache', 'tools', 'bin')
+    : join(runnerTemp, 'cousj-tools');
+
 /**
  * Downloads one pinned tool into binDir; a SHA-256 that differs from the pin is refused before any write.
  * `extractTar` unpacks a .tar.gz, extractTarGz by default (B01b, #100: the unit test gives a fake one).
@@ -261,11 +277,7 @@ async function main(): Promise<void> {
     for (const finding of findings) console.error(`  - ${finding}`);
     process.exit(1);
   }
-  const runnerTemp = process.env['RUNNER_TEMP'];
-  const binDir =
-    runnerTemp === undefined
-      ? join(repoRoot, 'node_modules', '.cache', 'tools', 'bin')
-      : join(runnerTemp, 'cousj-tools');
+  const binDir = toolsBinDir(process.env['RUNNER_TEMP']);
   // Every tool must have an asset for this platform before anything is created.
   const missing = names.filter((name) => selectAsset(doc, name, platform) === undefined);
   if (missing.length > 0) {

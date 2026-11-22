@@ -1,5 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { osvVerdict } from './osv.ts';
+import { sha256Hex, toolsBinDir } from './fetch-tool.ts';
+import { osvArgs, osvBinary, osvPinFindings, osvVerdict, osvVersionMatches } from './osv.ts';
 
 describe('osvVerdict (design 08 §18.1: known-vulnerable dependencies)', () => {
   it('passes a clean scan', () => {
@@ -16,5 +20,96 @@ describe('osvVerdict (design 08 §18.1: known-vulnerable dependencies)', () => {
     expect(osvVerdict(0, stderr)).toEqual([
       'osv-scanner reported an error, so the result cannot be trusted: Error during extraction: (extracting as vulnmatch/osvdev) max retries exceeded: request failed',
     ]);
+  });
+});
+
+// B02a local-ci: pnpm verify runs the same osv-scanner, with the same arguments, as the static job.
+describe('the local osv-scanner run (B02a local-ci)', () => {
+  it('uses fetch-tool’s local binary when it exists, else the one on the PATH', () => {
+    expect(osvBinary('win32', () => true)).toMatch(
+      /node_modules[\\/]\.cache[\\/]tools[\\/]bin[\\/]osv-scanner\.exe$/,
+    );
+    expect(osvBinary('linux', () => true)).toMatch(/bin[\\/]osv-scanner$/);
+    expect(osvBinary('linux', () => false)).toBe('osv-scanner');
+  });
+
+  it('accepts only the pinned version', () => {
+    const output = 'osv-scanner version: 2.6.0\nosv-scalibr version: 0.4.1\ncommit: abc\n';
+    expect(osvVersionMatches(output, '2.6.0')).toBe(true);
+    expect(osvVersionMatches('osv-scanner version: 2.6.01\n', '2.6.0')).toBe(false);
+    expect(osvVersionMatches('osv-scanner version: 2.5.0\n', '2.6.0')).toBe(false);
+    expect(osvVersionMatches('', '2.6.0')).toBe(false);
+  });
+
+  it('scans pnpm-lock.yaml alone, as CI does (the design-time tools never ship, B02b)', () => {
+    expect(osvArgs()).toEqual(['scan', 'source', '--lockfile=pnpm-lock.yaml']);
+  });
+
+  it('pins osv-scanner for the Linux runner and the Windows PC, from the same release', () => {
+    const osv = (
+      JSON.parse(
+        readFileSync(fileURLToPath(new URL('./versions.json', import.meta.url)), 'utf8'),
+      ) as {
+        binaries: Record<
+          string,
+          { version: string; assets: Record<string, { url: string; archive: string; bin: string }> }
+        >;
+      }
+    ).binaries['osv-scanner'];
+    expect(Object.keys(osv?.assets ?? {}).sort()).toEqual(['linux-x64', 'win32-x64']);
+    const windows = osv?.assets['win32-x64'];
+    expect(windows?.url).toBe(
+      `https://github.com/google/osv-scanner/releases/download/v${osv?.version ?? ''}/osv-scanner_windows_amd64.exe`,
+    );
+    expect(windows?.archive).toBe('none');
+    expect(windows?.bin).toBe('osv-scanner.exe');
+  });
+});
+
+// Round 2 review (B02a local-ci): osv.ts checks the SHA-256 of the file it runs against versions.json's pin, as
+// advisors.ts checks its cache, and looks in the folder fetch-tool wrote to (RUNNER_TEMP's in CI).
+describe('the osv-scanner binary’s SHA-256, round 2 review (B02a local-ci)', () => {
+  const pinned = new TextEncoder().encode('a stand-in for the pinned osv-scanner');
+  const asset = {
+    url: 'https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_windows_amd64.exe',
+    sha256: sha256Hex(pinned),
+    archive: 'none',
+    bin: 'osv-scanner.exe',
+  };
+  const local = join('repo', 'node_modules', '.cache', 'tools', 'bin', 'osv-scanner.exe');
+
+  it('passes the binary whose SHA-256 is the pin', () => {
+    expect(osvPinFindings(local, () => pinned, asset, 'win32-x64')).toEqual([]);
+  });
+
+  it('refuses a binary whose SHA-256 is not the pin, even one that answers the pinned version', () => {
+    const fake = new TextEncoder().encode('osv-scanner version: 2.6.0\n');
+    expect(osvPinFindings(local, () => fake, asset, 'win32-x64')).toEqual([
+      `${local} has the SHA-256 ${sha256Hex(fake)}, but tools/ci/versions.json pins ${asset.sha256} for win32-x64: refused (reinstall it: node tools/ci/fetch-tool.ts osv-scanner)`,
+    ]);
+  });
+
+  it('refuses when versions.json pins no osv-scanner for this platform', () => {
+    expect(osvPinFindings(local, () => pinned, undefined, 'darwin-arm64')).toEqual([
+      'tools/ci/versions.json pins no osv-scanner for darwin-arm64, so its SHA-256 cannot be checked',
+    ]);
+  });
+
+  it('does not read a binary found only on the PATH (CI always has fetch-tool’s file)', () => {
+    const read = (): Uint8Array => {
+      throw new Error('read');
+    };
+    expect(osvPinFindings('osv-scanner', read, asset, 'win32-x64')).toEqual([]);
+  });
+
+  it('in CI, looks in the RUNNER_TEMP folder fetch-tool wrote to, not node_modules', () => {
+    const runnerTemp = join('runner', 'temp');
+    expect(osvBinary('linux', () => true, runnerTemp)).toBe(
+      join(toolsBinDir(runnerTemp), 'osv-scanner'),
+    );
+    expect(osvBinary('linux', () => true, runnerTemp)).not.toMatch(/node_modules/);
+    expect(osvBinary('win32', () => true, undefined)).toBe(
+      join(toolsBinDir(undefined), 'osv-scanner.exe'),
+    );
   });
 });

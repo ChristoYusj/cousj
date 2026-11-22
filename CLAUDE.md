@@ -169,7 +169,7 @@ here and must never be copied in.
 | `pnpm mobile:dev`, `pnpm mobile:bundle`, `pnpm android:device`          | Expo dev server (APP_ENV=development, --localhost); the Android bundle check; install the development build on the connected phone |
 | `pnpm db:reset`, `pnpm demo:reset --target local`                       | reset the local database and demo data (`demo:reset` from B23)                                                                     |
 | `pnpm verify:fast`                                                      | lint, typecheck, unit tests, docs and env checks (before every push; the hook runs it)                                             |
-| `pnpm verify`                                                           | the whole required CI suite, locally (before the PR is opened; the step record names the commit it ran green on)                   |
+| `pnpm verify`                                                           | the whole required CI suite, locally (with `PR_TITLE`, before the PR is opened; the step record names the commit it ran green on)  |
 | `pnpm db:test`, `pnpm int:test`, `pnpm functions:test`                  | pgTAP; integration; Deno                                                                                                           |
 | `pnpm e2e:android -- --suite <name>`, `pnpm e2e:console`                | Maestro on the running emulator or phone; Playwright (`e2e:console` from a later B18 part)                                         |
 | `pnpm rls:gen`, `pnpm golden:gen`, `pnpm db:types`, `pnpm tokens:build` | regenerate after changing their sources (`golden:gen` from B15)                                                                    |

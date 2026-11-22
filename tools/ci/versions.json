@@ -51,6 +51,12 @@
           "sha256": "ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108",
           "archive": "none",
           "bin": "osv-scanner"
+        },
+        "win32-x64": {
+          "url": "https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_windows_amd64.exe",
+          "sha256": "e0ed7644118b717b028c249ee9d3515024e55e8510747ca08906eb96765354d6",
+          "archive": "none",
+          "bin": "osv-scanner.exe"
         }
       }
     },

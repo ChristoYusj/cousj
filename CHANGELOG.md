@@ -223,3 +223,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   prints the Realtime container's log. 05 §8, D7 and
   02 §6.6.1 amended: the app also refetches the inbox on the first `SUBSCRIBED` of its `user:` channel (B25
   builds it).
+- B02a (local CI parity): `pnpm verify` also runs the PR-title rule (`node tools/ci/pr-title.ts --local`,
+  with the title in `PR_TITLE`, counting " (#999)" until the PR number is known, and the commit-msg rules
+  on every commit of the branch as a warning only, since CI has no commit check), Semgrep (the pinned
+  image, through Docker) and osv-scanner (now pinned for Windows too), with CI's versions and arguments;
+  osv-scanner and Semgrep refuse any other version, and say which cause stopped them; osv-scanner also
+  refuses fetch-tool's binary unless its SHA-256 is the pin (review round 2).

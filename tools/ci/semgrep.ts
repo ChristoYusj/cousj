@@ -7,15 +7,16 @@
 // leaves a file unscanned). Inline `nosemgrep` comments are ignored (`--disable-nosem`, B01b review); a
 // false positive is excluded in `.semgrepignore`, which the labeler marks security-critical; the file
 // replaces Semgrep's default ignores, so it starts with `:include .gitignore` and those patterns
-// (CONTRIBUTING.md, checked in semgrep.test.ts). The repository is mounted read-only. CI runs it; it
-// needs Docker.
+// (CONTRIBUTING.md, checked in semgrep.test.ts). The repository is mounted read-only. The static job and
+// pnpm verify run it (B02a local-ci); it needs Docker, and it refuses an image that does not answer, with
+// no network, the version pinned beside its digest.
 // Usage: node tools/ci/semgrep.ts
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { repoRoot } from '../checks/lib/repo.ts';
-import { pinnedImage } from './fetch-tool.ts';
+import { pinnedImage, pinnedImageVersion } from './fetch-tool.ts';
 
 const PACKS = ['p/typescript', 'p/react', 'p/secrets', 'p/owasp-top-ten'];
 const BLOCKING = ['ERROR', 'HIGH', 'CRITICAL'];
@@ -64,23 +65,73 @@ export function semgrepArgs(): string[] {
   ];
 }
 
+const QUIET = ['--env=SEMGREP_SEND_METRICS=off', '--env=SEMGREP_ENABLE_VERSION_CHECK=0'];
+
+/** docker run's arguments: the repository read-only at /src, the report folder at /out, then the scan. */
+export function dockerRunArgs(root: string, out: string, image: string): string[] {
+  return [
+    'run',
+    '--rm',
+    `--volume=${root.replace(/[\\/]$/, '')}:/src:ro`,
+    `--volume=${out}:/out`,
+    ...QUIET,
+    image,
+    ...semgrepArgs(),
+  ];
+}
+
+/** The pinned image's version, asked with no network (Semgrep's version check would wait for one). */
+export const semgrepVersionArgs = (image: string): string[] => [
+  'run',
+  '--rm',
+  '--network=none',
+  ...QUIET,
+  image,
+  'semgrep',
+  '--version',
+];
+
+/** `semgrep --version` prints the version alone. */
+export const semgrepVersionMatches = (output: string, pinned: string): boolean =>
+  output.trim() === pinned;
+
+/**
+ * Why the version check failed, one message for each cause, or undefined when it passed: docker could not be
+ * started, docker could not run the image (Docker down, or the pull failed), or the image answered another
+ * version than the one versions.json writes beside its digest.
+ */
+export function versionProblem(
+  run: { error?: Error; status: number | null; stdout: string; stderr: string },
+  pinned: string,
+  image: string,
+): string | undefined {
+  if (run.error !== undefined) {
+    return `semgrep: docker was not found (${run.error.message}). Semgrep ${pinned} (${image}) runs through Docker: install or start Docker Desktop (pnpm dev:doctor checks Docker)`;
+  }
+  if (run.status !== 0) {
+    return `semgrep: docker could not run ${image} (exit ${String(run.status)}): Docker is not running, or the image could not be pulled (pnpm dev:doctor checks Docker)\n${`${run.stdout}${run.stderr}`.slice(-2000)}`;
+  }
+  if (!semgrepVersionMatches(run.stdout, pinned)) {
+    return `semgrep: the image answered "${run.stdout.trim()}", but tools/ci/versions.json pins Semgrep ${pinned} beside its digest: the version and the digest disagree (${image})`;
+  }
+  return undefined;
+}
+
 /* v8 ignore next -- @preserve */
 function main(): void {
-  const out = mkdtempSync(join(tmpdir(), 'semgrep-'));
-  const run = spawnSync(
-    'docker',
-    [
-      'run',
-      '--rm',
-      `--volume=${repoRoot.replace(/[\\/]$/, '')}:/src:ro`,
-      `--volume=${out}:/out`,
-      '--env=SEMGREP_SEND_METRICS=off',
-      '--env=SEMGREP_ENABLE_VERSION_CHECK=0',
-      pinnedImage('semgrep'),
-      ...semgrepArgs(),
-    ],
-    { encoding: 'utf8' },
+  const image = pinnedImage('semgrep');
+  const pinned = pinnedImageVersion('semgrep');
+  const problem = versionProblem(
+    spawnSync('docker', semgrepVersionArgs(image), { encoding: 'utf8' }),
+    pinned,
+    image,
   );
+  if (problem !== undefined) {
+    console.error(problem);
+    process.exit(1);
+  }
+  const out = mkdtempSync(join(tmpdir(), 'semgrep-'));
+  const run = spawnSync('docker', dockerRunArgs(repoRoot, out, image), { encoding: 'utf8' });
   if (run.error !== undefined || run.status !== 0) {
     console.error(`semgrep: the scan did not run (exit ${String(run.status)})`);
     console.error(run.error?.message ?? `${run.stdout}${run.stderr}`.slice(-4000));
