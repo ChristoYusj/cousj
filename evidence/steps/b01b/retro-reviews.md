@@ -557,13 +557,89 @@ before "Carried:" (one row this long would widen the log's text column, and Pret
 | Mon 16 Nov 2026 | B01b        | Decided by Claude (delegated), the retro reviews of #35, #37, #47, #80, #81, #90 and #92 (the audit of Fri 13 Nov 2026, problem 23 and its step table): 13 findings confirmed, all low, 2 refuted. Fixed test-first: rules (3) and (5) of 09 §2.6 widened (every @supabase/ package, template imports, console through a global object or an alias), and in round 1 of the lane's own review rules (4) and (5) again (template imports of the server-only code; console destructured from a global object, a global object taken into a name, a template key), and in round 2 rule (5) once more (TypeScript casts on console or a global object, default values, a global object reached through or destructured out of another one), the doctor's allow-lists taken from auth-gucs.ts, AppTextField's empty error, the disabled checked ToggleChip, the inventory enum shape; NoteField simplified. Carried: the expo-* trust exclusion to the deps/g-f pass (B22), the role RPCs' step-up setting to B41, legal_documents.created_by to B45 with a design fix to 02 §6.1.8 (for the student), the hook's single read to B47, the state.ts copies to B05b part 5 (with NO_CAP), the container-name copies and the labeler question (for the student) to B22. For the student to confirm. | `evidence/steps/b01b/retro-reviews.md` |
 ```
 
+## Pass 3 (Mon 23 Nov 2026)
+
+The branch was rebased four times, each time `main` moved: on `cc89199` (#99), `60eb16d` (#101), `f46f0ca` (#102)
+and `4b169c8` (#103). Three of those rebases needed something beyond the logs:
+
+- **#99:** two `docs/design/BUILD-STEPS.md` blocks. `main`'s lines were kept, this lane's new carried lines were
+  added after them, and this lane's older copy of the GPL line was dropped (main had its confirmed form). #99 also
+  moved the carried lines, so this record's BUILD-STEPS line numbers were remapped by their text (the dated line at
+  the end of this record).
+- **#101:** `tools/doctor.test.ts`'s imports. #101's `vi.mock` of `node:child_process` (with its Semgrep-safe
+  `import type`) and `run` are kept beside this lane's `ALLOW_LIST_QUERY`, `AUTH_ALLOW_LISTS`, `localAllowLists` and
+  the `auth-gucs.ts` names. The three touched test files passed on the result (`Tests 407 passed (407)`), and so did
+  `pnpm typecheck` and the lint.
+- **#102 and #103:** the three logs only.
+
+Each time, a check compared what the lane adds before and after the rebase, with rows compared whitespace-collapsed:
+the same lines in every one of the 17 files.
+
+Pass 4's decisions-log entry is written as two rows. A single row that long would have widened the log's text column,
+and Prettier would have re-padded all 221 rows.
+
+The commit SHAs earlier in this record are the ones from before the first rebase. They map one to one, by subject:
+
+| Before    | After     | Subject                                                                  |
+| --------- | --------- | ------------------------------------------------------------------------ |
+| `590e88f` | `212962d` | docs(docs): round 1 of the retro-review lane in its record               |
+| `f3aa6d7` | `1d4c453` | docs(docs): round 2 of the retro-review lane in its record               |
+| `f9f0d67` | `09b4d02` | docs(docs): the retro record names its round 2                           |
+| `620557d` | `6173cd8` | docs(docs): the retro-review record and its carried lines                |
+| `da3b008` | `ece572f` | fix(security): close the confirmed retro-review gaps                     |
+| `da6233d` | `af63b14` | fix(security): close the round 1 gaps of the retro-review lane           |
+| `ee9b4df` | `ba66f8e` | fix(security): close the round 2 gaps of the retro-review lane           |
+| `5cbec8e` | `6e05b48` | refactor(mobile): leave the shared state values to B05b part 5           |
+| `dfc01c6` | `d5b12b2` | refactor(mobile): take the shared state values from src/ui/state.ts      |
+| `be030a0` | `d6f7fcd` | test(security): round 1 findings of the retro-review lane                |
+| `d86e17f` | `dea9703` | test(security): round 2 findings of the retro-review lane                |
+| `919d270` | `d917adc` | test(security): the confirmed findings of the retro reviews              |
+| (new)     | `ba2484d` | docs(docs): the retro record's BUILD-STEPS lines after the rebase on #99 |
+| (new)     | `ff635bc` | docs(docs): pass 4 of the retro-review lane                              |
+
+After the rebase, the red test commits are `d917adc`, `d6f7fcd` and `dea9703`. The verified commit is
+`ff635bc0c278b682dd09f822a7089edfcfd0a077`; the last code commit is `ba66f8e`, round 2's fix.
+
+Green output of `pnpm verify` on that commit, with `PR_TITLE` set, on a fresh stack with nothing else on it (trimmed to
+the gate lines, the summary lines and the Realtime readiness lines):
+
+```text
+pr-title: OK (fix(security): B01b retro reviews of seven merged PRs)
+semgrep: OK (6 findings, none blocking)
+osv: OK (no known vulnerability in pnpm-lock.yaml)
+Tests  7 passed (7)
+Tests  465 passed (465)
+Tests  5 passed (5)
+Tests  11 passed (11)
+Tests  71 passed (71)
+Tests:       336 passed, 336 total
+Tests  1220 passed (1220)
+Result: PASS
+realtime ready: a warm start (realtime_replication_connection up before the join); a slot active after 194 ms (1 polls), the round trip done after 292 ms
+realtime ready: the replication connection down before the join (realtime_connect up, no realtime_replication_connection); a slot active after 14256 ms (35 polls), the round trip done after 14292 ms
+Tests  24 passed (24)
+Result: FAIL
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+Tests  69 passed (69)
+verify-exit=0
+```
+
+The second `Result: FAIL` is the canary run, which must fail; `canary: OK` follows it. Two earlier runs on
+`ff635bc` were not green, and neither failed on this lane's files:
+
+- Docker Desktop was not running, after a restart of the PC.
+- This worktree had no osv-scanner install. The local osv check (#103) needs `node tools/ci/fetch-tool.ts
+osv-scanner` once per worktree; it was installed, checksum verified.
+
+`pnpm security:all` does not exist until B50.
+
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1, on this diff: `/code-review high` and the independent Claude review, Mon 16 Nov 2026; 7 findings confirmed (from 9 reports), 4 refuted; all 7 fixed or carried, the code ones test-first (red `be030a0`, fix `da6233d`; "Round 1, /code-review high and the independent review" above)
 - [x] Pass 2 review, round 2 on the fixed diff: required, since the diff is security-critical (a `security-critical` path of `.github/labeler.yml`) and round 1 led to fixes in code that is not a test, a comment or a doc (`packages/config/eslint.js`, `tools/doctor.ts`, `AppTextField.tsx`); done Mon 16 Nov 2026 with `/security-review`: 3 findings confirmed, none refuted; all 3 fixed, the code ones test-first (red `d86e17f`, fix `ee9b4df`; "Round 2, independent review and /security-review" above). The last round (S0-163: at most two)
 - [x] Pass 2 `/security-review` with the independent cross-check: in round 2, its findings checked by the refutation pass (R2-1 to R2-3 above)
-- [ ] Pass 3 verify: `pnpm verify` after the rebase on `main`, by Claude, one lane at a time
+- [x] Pass 3 verify: rebased on `main` (`4b169c8`), `pnpm verify` with `PR_TITLE` set, green on `ff635bc` ("Pass 3", above)
 - [x] Pass 4 document and evidence: this record, the carried lines, the decisions-log row (above), `CHANGELOG.md` and `docs/AI-USAGE.md`, Tue 17 Nov 2026, after #99 merged; `docs/steps-status.yaml` is unchanged (no step changes status)
 - Review record: the retro reviews above are the review of the seven merged pull requests, not of this diff; this diff's own round 1, round 2 and `/security-review` are recorded above.
 
@@ -587,7 +663,7 @@ before "Carried:" (one row this long would widen the log's text column, and Pret
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit: to come (not run in this lane)
+- [x] C1 `pnpm verify` green on the verified commit `ff635bc` ("Pass 3", above)
 - [x] C2 N/A: no E2E lane needed (no flow changed)
 - [x] C3 No test deleted, skipped or weakened; the existing tests pass unchanged
 
@@ -608,7 +684,7 @@ before "Carried:" (one row this long would widen the log's text column, and Pret
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all`: to come with pass 3
+- [x] F1 N/A: `pnpm security:all` does not exist until B50
 - [x] F2 08 §23.1: tests first (red and green above); no table, function, client write, dependency, secret or real person; the lint now refuses more ways to log
 - [x] F3 N/A: no 08 §23 row of its own
 - [x] F4 Security-critical: the second round and `/security-review` with the cross-check, in "Round 2, independent review and /security-review" above
