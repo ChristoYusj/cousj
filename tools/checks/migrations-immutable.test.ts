@@ -11,6 +11,10 @@ const FIRST = 'supabase/migrations/20261018013000_b03a_baseline.sql';
 const SECOND = 'supabase/migrations/20261112090000_b09_identity_roles_hooks.sql';
 const NEW = 'supabase/migrations/20261201090000_b14_new_table.sql';
 
+// Each case starts 10 to 20 git processes. Alone a case takes 0.4 to 1.2 s on the Windows PC; with the 55 files of
+// `pnpm test` running together, the file took 41 s for 18 cases and one case passed Vitest's 5 s default.
+const GIT_CASE_MS = 30_000;
+
 let root = '';
 let env: NodeJS.ProcessEnv = {};
 const saved = {
@@ -75,173 +79,177 @@ afterEach(() => {
   rmSync(dirname(root), { recursive: true, force: true });
 });
 
-describe('checkMigrations: a merged migration never changes (02 §13.1 rule 2)', () => {
-  it('accepts a new migration added on the branch', () => {
-    const base = mergedMain();
-    write(NEW, 'create table public.x (id uuid primary key);\n');
-    commit('feat(db): a new migration');
-    const result = checkMigrations(root, base, 'HEAD');
-    expect(result.violations).toEqual([]);
-    expect(result.merged).toBe(2);
-    expect(result.mergeBase).toBe(base);
-  });
-
-  it('refuses a change to the content of a merged migration', () => {
-    const base = mergedMain();
-    write(FIRST, 'create schema if not exists private;\ncreate schema svc;\n');
-    commit('fix(db): edit the baseline');
-    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([`${FIRST}: modified`]);
-  });
-
-  it('refuses the deletion of a merged migration', () => {
-    const base = mergedMain();
-    git('rm', '--quiet', SECOND);
-    commit('fix(db): drop a migration');
-    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
-      `${SECOND}: deleted (a rename shows as this deletion and a new file)`,
-    ]);
-  });
-
-  it('refuses a rename, even when git would pair the two names up (-M is never used)', () => {
-    const base = mergedMain();
-    git('config', 'diff.renames', 'copies');
-    git('mv', SECOND, 'supabase/migrations/20261112090001_b09_identity_roles_hooks.sql');
-    commit('fix(db): rename a migration');
-    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
-      `${SECOND}: deleted (a rename shows as this deletion and a new file)`,
-    ]);
-  });
-
-  it('refuses a mode change alone (the content is the same)', () => {
-    const base = mergedMain();
-    git('update-index', '--chmod=+x', FIRST);
-    git('commit', '--quiet', '-m', 'chore(db): make it executable');
-    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
-      `${FIRST}: modified (mode 100644 -> 100755)`,
-    ]);
-  });
-
-  it('refuses a type change: the file replaced by a symbolic link', () => {
-    const base = mergedMain();
-    const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], {
-      cwd: root,
-      env,
-      input: '20261112090000_b09_identity_roles_hooks.sql',
-      encoding: 'utf8',
-    }).trim();
-    git('update-index', '--cacheinfo', `120000,${blob},${FIRST}`);
-    git('commit', '--quiet', '-m', 'chore(db): link it');
-    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
-      `${FIRST}: type changed (mode 100644 -> 120000)`,
-    ]);
-  });
-
-  it('accepts a file added on the branch and then edited on the branch: it is not merged yet', () => {
-    const base = mergedMain();
-    write(NEW, 'create table public.x (id uuid primary key);\n');
-    commit('feat(db): a new migration');
-    write(NEW, 'create table public.x (id uuid primary key, name text not null);\n');
-    commit('feat(db): the new migration, edited');
-    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([]);
-  });
-
-  it('accepts a repository with no migrations folder', () => {
-    write('README.md', '# A repository\n');
-    const base = commit('docs(docs): readme');
-    write('docs/notes.md', 'notes\n');
-    commit('docs(docs): notes');
-    expect(checkMigrations(root, base, 'HEAD')).toEqual({
-      mergeBase: base,
-      merged: 0,
-      violations: [],
+describe(
+  'checkMigrations: a merged migration never changes (02 §13.1 rule 2)',
+  { timeout: GIT_CASE_MS },
+  () => {
+    it('accepts a new migration added on the branch', () => {
+      const base = mergedMain();
+      write(NEW, 'create table public.x (id uuid primary key);\n');
+      commit('feat(db): a new migration');
+      const result = checkMigrations(root, base, 'HEAD');
+      expect(result.violations).toEqual([]);
+      expect(result.merged).toBe(2);
+      expect(result.mergeBase).toBe(base);
     });
-  });
 
-  it('checks every .sql file under the folder, at any depth and in any case, and nothing else', () => {
-    write('supabase/migrations/sub/20261001000000_b03a_nested.SQL', 'select 1;\n');
-    const base = mergedMain();
-    write('supabase/migrations/sub/20261001000000_b03a_nested.SQL', 'select 2;\n');
-    write('supabase/migrations/README.md', '# Migrations\n\nForward-only.\n');
-    write('supabase/seed.sql', 'select 3;\n');
-    commit('fix(db): nested edit');
-    const result = checkMigrations(root, base, 'HEAD');
-    expect(result.violations).toEqual([
-      'supabase/migrations/sub/20261001000000_b03a_nested.SQL: modified',
-    ]);
-    expect(result.merged).toBe(3);
-  });
+    it('refuses a change to the content of a merged migration', () => {
+      const base = mergedMain();
+      write(FIRST, 'create schema if not exists private;\ncreate schema svc;\n');
+      commit('fix(db): edit the baseline');
+      expect(checkMigrations(root, base, 'HEAD').violations).toEqual([`${FIRST}: modified`]);
+    });
 
-  it('compares from the merge base: a migration merged on main after the branch was cut is no deletion', () => {
-    mergedMain();
-    git('checkout', '--quiet', 'main');
-    write(NEW, 'create table public.x (id uuid primary key);\n');
-    const tip = commit('feat(db): merged later on main');
-    git('checkout', '--quiet', 'step');
-    write('docs/notes.md', 'notes\n');
-    commit('docs(docs): notes');
-    const result = checkMigrations(root, tip, 'HEAD');
-    expect(result.violations).toEqual([]);
-    expect(result.mergeBase).not.toBe(tip);
-  });
+    it('refuses the deletion of a merged migration', () => {
+      const base = mergedMain();
+      git('rm', '--quiet', SECOND);
+      commit('fix(db): drop a migration');
+      expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
+        `${SECOND}: deleted (a rename shows as this deletion and a new file)`,
+      ]);
+    });
 
-  it('with no head, also reads the working tree: a staged or unstaged edit counts', () => {
-    const base = mergedMain();
-    write(FIRST, 'create schema if not exists private;\n-- edited, not committed\n');
-    write(SECOND, 'create table private.identity_links (id uuid);\n');
-    git('add', SECOND);
-    expect(checkMigrations(root, base).violations).toEqual([
-      `${FIRST}: modified`,
-      `${SECOND}: modified`,
-    ]);
-    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([]);
-  });
+    it('refuses a rename, even when git would pair the two names up (-M is never used)', () => {
+      const base = mergedMain();
+      git('config', 'diff.renames', 'copies');
+      git('mv', SECOND, 'supabase/migrations/20261112090001_b09_identity_roles_hooks.sql');
+      commit('fix(db): rename a migration');
+      expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
+        `${SECOND}: deleted (a rename shows as this deletion and a new file)`,
+      ]);
+    });
 
-  it('with no head, a merged migration deleted from the disk only counts too', () => {
-    const base = mergedMain();
-    rmSync(join(root, FIRST));
-    expect(checkMigrations(root, base).violations).toEqual([
-      `${FIRST}: deleted (a rename shows as this deletion and a new file)`,
-    ]);
-  });
+    it('refuses a mode change alone (the content is the same)', () => {
+      const base = mergedMain();
+      git('update-index', '--chmod=+x', FIRST);
+      git('commit', '--quiet', '-m', 'chore(db): make it executable');
+      expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
+        `${FIRST}: modified (mode 100644 -> 100755)`,
+      ]);
+    });
 
-  it('with no head, a merged migration left unmerged by a conflict counts too', () => {
-    const base = mergedMain();
-    write(FIRST, 'create schema if not exists private; -- branch\n');
-    commit('fix(db): the branch edit');
-    git('checkout', '--quiet', 'main');
-    write(FIRST, 'create schema if not exists private; -- main\n');
-    commit('fix(db): the main edit');
-    git('checkout', '--quiet', 'step');
-    expect(() => git('merge', '--quiet', 'main')).toThrow();
-    expect(checkMigrations(root, base).violations).toEqual([`${FIRST}: modified`]);
-  });
+    it('refuses a type change: the file replaced by a symbolic link', () => {
+      const base = mergedMain();
+      const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], {
+        cwd: root,
+        env,
+        input: '20261112090000_b09_identity_roles_hooks.sql',
+        encoding: 'utf8',
+      }).trim();
+      git('update-index', '--cacheinfo', `120000,${blob},${FIRST}`);
+      git('commit', '--quiet', '-m', 'chore(db): link it');
+      expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
+        `${FIRST}: type changed (mode 100644 -> 120000)`,
+      ]);
+    });
 
-  it('reports every changed file, in path order', () => {
-    const base = mergedMain();
-    write(SECOND, 'edited\n');
-    git('rm', '--quiet', FIRST);
-    commit('fix(db): two edits');
-    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
-      `${FIRST}: deleted (a rename shows as this deletion and a new file)`,
-      `${SECOND}: modified`,
-    ]);
-  });
+    it('accepts a file added on the branch and then edited on the branch: it is not merged yet', () => {
+      const base = mergedMain();
+      write(NEW, 'create table public.x (id uuid primary key);\n');
+      commit('feat(db): a new migration');
+      write(NEW, 'create table public.x (id uuid primary key, name text not null);\n');
+      commit('feat(db): the new migration, edited');
+      expect(checkMigrations(root, base, 'HEAD').violations).toEqual([]);
+    });
 
-  it('throws, naming the base, when there is no merge base to compare with', () => {
-    mergedMain();
-    expect(() => checkMigrations(root, 'no-such-ref', 'HEAD')).toThrow(
-      /migrations-immutable: no merge base between no-such-ref and HEAD/,
-    );
-  });
+    it('accepts a repository with no migrations folder', () => {
+      write('README.md', '# A repository\n');
+      const base = commit('docs(docs): readme');
+      write('docs/notes.md', 'notes\n');
+      commit('docs(docs): notes');
+      expect(checkMigrations(root, base, 'HEAD')).toEqual({
+        mergeBase: base,
+        merged: 0,
+        violations: [],
+      });
+    });
 
-  it('takes a base or a head that starts with "-" as a revision, never as a git option', () => {
-    const base = mergedMain();
-    const out = join(dirname(root), 'written.txt');
-    expect(() => checkMigrations(root, `--output=${out}`)).toThrow(/no merge base/);
-    expect(() => checkMigrations(root, base, `--output=${out}`)).toThrow(/no merge base/);
-    expect(existsSync(out)).toBe(false);
-  });
-});
+    it('checks every .sql file under the folder, at any depth and in any case, and nothing else', () => {
+      write('supabase/migrations/sub/20261001000000_b03a_nested.SQL', 'select 1;\n');
+      const base = mergedMain();
+      write('supabase/migrations/sub/20261001000000_b03a_nested.SQL', 'select 2;\n');
+      write('supabase/migrations/README.md', '# Migrations\n\nForward-only.\n');
+      write('supabase/seed.sql', 'select 3;\n');
+      commit('fix(db): nested edit');
+      const result = checkMigrations(root, base, 'HEAD');
+      expect(result.violations).toEqual([
+        'supabase/migrations/sub/20261001000000_b03a_nested.SQL: modified',
+      ]);
+      expect(result.merged).toBe(3);
+    });
+
+    it('compares from the merge base: a migration merged on main after the branch was cut is no deletion', () => {
+      mergedMain();
+      git('checkout', '--quiet', 'main');
+      write(NEW, 'create table public.x (id uuid primary key);\n');
+      const tip = commit('feat(db): merged later on main');
+      git('checkout', '--quiet', 'step');
+      write('docs/notes.md', 'notes\n');
+      commit('docs(docs): notes');
+      const result = checkMigrations(root, tip, 'HEAD');
+      expect(result.violations).toEqual([]);
+      expect(result.mergeBase).not.toBe(tip);
+    });
+
+    it('with no head, also reads the working tree: a staged or unstaged edit counts', () => {
+      const base = mergedMain();
+      write(FIRST, 'create schema if not exists private;\n-- edited, not committed\n');
+      write(SECOND, 'create table private.identity_links (id uuid);\n');
+      git('add', SECOND);
+      expect(checkMigrations(root, base).violations).toEqual([
+        `${FIRST}: modified`,
+        `${SECOND}: modified`,
+      ]);
+      expect(checkMigrations(root, base, 'HEAD').violations).toEqual([]);
+    });
+
+    it('with no head, a merged migration deleted from the disk only counts too', () => {
+      const base = mergedMain();
+      rmSync(join(root, FIRST));
+      expect(checkMigrations(root, base).violations).toEqual([
+        `${FIRST}: deleted (a rename shows as this deletion and a new file)`,
+      ]);
+    });
+
+    it('with no head, a merged migration left unmerged by a conflict counts too', () => {
+      const base = mergedMain();
+      write(FIRST, 'create schema if not exists private; -- branch\n');
+      commit('fix(db): the branch edit');
+      git('checkout', '--quiet', 'main');
+      write(FIRST, 'create schema if not exists private; -- main\n');
+      commit('fix(db): the main edit');
+      git('checkout', '--quiet', 'step');
+      expect(() => git('merge', '--quiet', 'main')).toThrow();
+      expect(checkMigrations(root, base).violations).toEqual([`${FIRST}: modified`]);
+    });
+
+    it('reports every changed file, in path order', () => {
+      const base = mergedMain();
+      write(SECOND, 'edited\n');
+      git('rm', '--quiet', FIRST);
+      commit('fix(db): two edits');
+      expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
+        `${FIRST}: deleted (a rename shows as this deletion and a new file)`,
+        `${SECOND}: modified`,
+      ]);
+    });
+
+    it('throws, naming the base, when there is no merge base to compare with', () => {
+      mergedMain();
+      expect(() => checkMigrations(root, 'no-such-ref', 'HEAD')).toThrow(
+        /migrations-immutable: no merge base between no-such-ref and HEAD/,
+      );
+    });
+
+    it('takes a base or a head that starts with "-" as a revision, never as a git option', () => {
+      const base = mergedMain();
+      const out = join(dirname(root), 'written.txt');
+      expect(() => checkMigrations(root, `--output=${out}`)).toThrow(/no merge base/);
+      expect(() => checkMigrations(root, base, `--output=${out}`)).toThrow(/no merge base/);
+      expect(existsSync(out)).toBe(false);
+    });
+  },
+);
 
 describe('report', () => {
   it('names each file and the rule when it refuses', () => {

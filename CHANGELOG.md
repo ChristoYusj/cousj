@@ -175,6 +175,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   card per trip, its state in a footer, one composed name); `IconTile` gains the 44 dp row size. With the
   student's decisions (Thu 12 Nov 2026): tokens v1.12 (`size.iconTileRow`, `size.countBadge`), the card
   badge's words ("3 requests"), the status word in `sectionTitle`'s style, titles and places on two lines.
+- B02a (audit of Mon 23 Nov 2026, M8): `tools/checks/migrations-immutable.ts`, the check design 09 §5.2
+  names in `static`. It refuses any change to a `.sql` file under `supabase/migrations` that exists at the
+  merge base (its content, mode or type, a deletion or a rename), since `supabase db push` would skip an
+  edited merged migration on staging; a file added on the branch may still change. `static` runs it on the
+  PR's base and head after no-skipped-tests; `pnpm verify` runs it with no argument (the merge base with
+  `origin/main`, and the working tree, staged or not).
 
 ### Changed
 
