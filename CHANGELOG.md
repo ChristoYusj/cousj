@@ -179,8 +179,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   names in `static`. It refuses any change to a `.sql` file under `supabase/migrations` that exists at the
   merge base (its content, mode or type, a deletion or a rename), since `supabase db push` would skip an
   edited merged migration on staging; a file added on the branch may still change. `static` runs it on the
-  PR's base and head after no-skipped-tests; `pnpm verify` runs it with no argument (the merge base with
-  `origin/main`, and the working tree, staged or not).
+  base branch as fetched (never the event's `base.sha`, which can be older) and the PR's head, after
+  no-skipped-tests; `pnpm verify` runs it with no argument (the merge base with `origin/main`, and the index
+  and the working tree).
 
 ### Changed
 

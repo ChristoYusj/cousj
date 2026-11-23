@@ -35,10 +35,10 @@ file added on the branch may still change on the branch.
 
 - It compares the merge base of the base and the head (`git merge-base`) with the head, with
   `git diff --raw -z --no-renames --no-color --no-ext-diff --end-of-options`. Default: the merge base with
-  `origin/main` and `HEAD`; with no head argument it reads the working tree, staged or not.
-- `static` runs it right after no-skipped-tests with the PR's base and head SHAs (through `env`, as gitleaks);
-  the checkout already has the full history. `pnpm verify` runs it with no argument, after no-skipped-tests and
-  before gitleaks. `verify:fast` is unchanged.
+  `origin/main` and `HEAD`; with no head argument it reads the index (`--cached`) and the working tree (round 1).
+- `static` runs it right after no-skipped-tests with the base branch as the full-history checkout fetched it
+  (`origin/$BASE_REF`) and the PR's head SHA, both through `env` (round 1: not the event's `base.sha`).
+  `pnpm verify` runs it with no argument, after no-skipped-tests and before gitleaks. `verify:fast` is unchanged.
 - CONTRIBUTING's migration line names the check.
 
 Left out: an out-of-order rule (a new migration timestamped before the newest merged one). 01 §5.4.5, 02 §13.1 and
@@ -157,7 +157,7 @@ the pass 4 docs (CHANGELOG, CONTRIBUTING, AI-USAGE, the decisions log): its firs
 hook (a 76-character header) while the docs were already staged, and the retry committed both. It was not rewritten
 (CLAUDE.md: ask before rewriting history); the squash merge folds it.
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): not yet; pass 3 (`pnpm verify`) is not run in this lane (the PC's memory is held by another job). The candidate is fcf5acc01ea7372fdfcfbf9125a00bce14353f9a.
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): not yet; pass 3 (`pnpm verify`) is not run in this lane (the PC's memory is held by another job). The candidate was fcf5acc01ea7372fdfcfbf9125a00bce14353f9a; after round 1 it is 995e60bf0bed30d4210cda108b176eb7b74a3aaa.
 
 Green output of the check's tests on fcf5acc, inside the full tools suite (`corepack pnpm test` in `tools/`, from
 Git Bash so the pinned gitleaks is on the PATH):
@@ -272,12 +272,214 @@ The lane is security-critical: two review rounds and `/security-review` with the
 ## Pass log
 
 - [x] Pass 1 build: tests red → green (above)
-- [ ] Pass 2 review, round 1: Claude `/code-review high` on the diff and an independent Claude reviewer's second review (S0-162): not done in this lane
-- [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical: `tools/checks/**`, `.github/**`): not done in this lane
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical): not done in this lane
+- [x] Pass 2 review, round 1: `/code-review high` on the diff and an independent Claude reviewer who tried to refute each candidate (S0-162): 6 findings confirmed (2 important, 4 nits), 3 candidates refuted; all 6 fixed (below)
+- [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical: `tools/checks/**`, `.github/**`; and round 1 changed code that is not a test or a doc): not done yet
+- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical): not done yet
 - [ ] Pass 3 verify: not done in this lane (`pnpm verify` needs the local stack; another job holds the PC's memory)
-- [x] Pass 4 document and evidence: this record, CHANGELOG, CONTRIBUTING, docs/AI-USAGE.md, three decisions-log rows (the verified SHA and the green `pnpm verify` are filled in at pass 3)
-- Review record (one round, or two; never more): none yet
+- [x] Pass 4 document and evidence: this record, CHANGELOG, CONTRIBUTING, docs/AI-USAGE.md, three decisions-log rows (two reworded in round 1; the verified SHA and the green `pnpm verify` are filled in at pass 3)
+- Review record (one round, or two; never more): round 1 below; round 2 to come
+
+## Round 1, /code-review high and the independent review (Mon 23 Nov 2026)
+
+`/code-review high` on the diff (e10f150..5801c0e), then an independent Claude reviewer who tried to refute each
+candidate. 6 findings were confirmed (the reviewer's proof is summarised with each; the runs marked "here" were made
+again in this round), 3 candidates were refuted. Every run below was made in a temporary repository or a scratch
+clone, or changed nothing in the worktree.
+
+Red test commit of round 1: 20a4cc556e0d9efe5057818088438098aa492208 (`test(ci): failing cases for the
+migrations-immutable round 1 review`). Red output, `npx vitest run checks/migrations-immutable.test.ts
+ci/gate-wiring.test.ts` in `tools/` (the failing lines; the decoy's diff shortened to the lines that differ):
+
+```text
+ ❯ ci/gate-wiring.test.ts (145 tests | 2 failed) 229ms
+     × static: a step that can fail, with the base branch as fetched and the PR head SHA through env 9ms
+     × static: never takes the base from the event's base.sha 3ms
+ ❯ checks/migrations-immutable.test.ts (22 tests | 2 failed) 11226ms
+     × with no head, an edit staged and then undone on the disk counts too 420ms
+     × works in its own repository even when GIT_DIR and the like point at another one 648ms
+ FAIL  checks/migrations-immutable.test.ts > checkMigrations: a merged migration never changes (02 §13.1 rule 2) > with no head, an edit staged and then undone on the disk counts too
+AssertionError: expected [] to deeply equal [ Array(1) ]
+ FAIL  checks/migrations-immutable.test.ts > checkMigrations: a merged migration never changes (02 §13.1 rule 2) > works in its own repository even when GIT_DIR and the like point at another one
+AssertionError: expected { …(3) } to deeply equal { …(3) }
++ 	autocrlf = false
+-   "head": "c3b609fd2f17a2fa9d80a47ae9f02477697926a1
++   "head": "70f7ad5e3a34d390466f4c20d360207447522ba5
+ FAIL  ci/gate-wiring.test.ts > the migrations-immutable check in static and pnpm verify (design 09 §5.2, §6.2) > static: a step that can fail, with the base branch as fetched and the PR head SHA through env
+AssertionError: expected 'node tools/checks/migrations-immutabl…' to be 'node tools/checks/migrations-immutabl…' // Object.is equality
+ FAIL  ci/gate-wiring.test.ts > the migrations-immutable check in static and pnpm verify (design 09 §5.2, §6.2) > static: never takes the base from the event's base.sha
+AssertionError: expected '{"name":"Merged migrations unchanged …' not to contain 'pull_request.base.sha'
+ Test Files  2 failed (2)
+      Tests  4 failed | 163 passed (167)
+```
+
+The decoy failure is the finding itself, inside a temporary decoy: with `GIT_DIR` and the like pointing at it, the
+test's `git config core.autocrlf false` wrote into the decoy's config and its commits moved the decoy's `main`.
+
+Fix commit: 0ad956ee0c89af52b219bdec799a3c3a0cb24675 (`fix(ci): migrations-immutable round 1, CI base, index, git
+env`). Then 995e60bf0bed30d4210cda108b176eb7b74a3aaa (`test(ci): the decoy case without a dead assignment,
+comments`): lint's `no-useless-assignment` refused the decoy case's `try`/`finally`, which afterEach makes needless;
+no assertion changed. The docs are in the next commit, with this section.
+
+### Findings
+
+1. **The tests' git inherits GIT_DIR and the like** (important, `tools/checks/migrations-immutable.test.ts`, the
+   setup). Proof (the reviewer's scratch clone): with `GIT_DIR=<clone>/.git`, one case committed a tree that deletes
+   1285 files onto the clone's checked-out branch, rewrote its index and set `core.autocrlf=false` in its config.
+   githooks(5) says a hook exports `GIT_DIR` and the like, and `.githooks/pre-push` runs `pnpm verify:fast`, which
+   runs this file; every lane is a linked worktree. Red: the decoy case above. Fix: the setup (`openRepo`) deletes
+   every `GIT_*` variable of the process before git runs, for the tests' git and for the check's; afterEach puts the
+   process's own back. Test: "works in its own repository even when GIT_DIR and the like point at another one"
+   (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_COMMON_DIR` at a decoy; its `main`,
+   config and index are unchanged, and the case's own repository gets the commits).
+2. **The CI base can be older than a migration the head holds** (important, `.github/workflows/pr-checks.yml`).
+   Proof: the check counts as merged what `git merge-base BASE HEAD` holds, and CI passed
+   `github.event.pull_request.base.sha`, a payload snapshot (GitHub community discussion 59677). Reproduced here in
+   a scratch clone (below): with an older base, an edited merged migration passes. Fix: `static` passes
+   `origin/$BASE_REF` (`BASE_REF: ${{ github.base_ref }}`), the base branch as the checkout fetched it at job start.
+   The static job's own log shows the checkout fetches every branch (`gh run view 45080154334 --log`, read only):
+   `git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* ...`.
+   Tests: the gate-wiring cases "static: a step that can fail, with the base branch as fetched and the PR head SHA
+   through env" and "static: never takes the base from the event's base.sha" (red above), and the unit case "counts
+   as merged what the base holds: an older base lets an edit of a later merged migration through", which pins why.
+   gitleaks keeps `base.sha`: an older base only makes it scan more commits.
+3. **"Staged or not" was not true: an edit staged and then undone on the disk passed** (nit,
+   `tools/checks/migrations-immutable.ts`). Proof (the reviewer's scratch clone): `git status` gave `MM`,
+   `git diff --cached --stat` one insertion, and the check said ok. Fix: with no head the check also reads
+   `git diff --cached <merge base>`, so the index (what a commit records) counts as well as the working tree; for a
+   path in both, the working tree's line is kept. Test: "with no head, an edit staged and then undone on the disk
+   counts too" (red above). The reviewer's assume-unchanged and skip-worktree variants are no gap: `git add` then
+   stages nothing, so no commit carries the edit.
+4. **The dash-led test did not prove `--end-of-options`** (nit, the test file; the review raised it twice, findings
+   2 and 5 of the list). Proof: `git merge-base --output=<f> HEAD` exits 129 by itself, so the case passes with the
+   guard removed (the reviewer's mutation run: 18 passed). Fix: a case with `--independent`, an option merge-base
+   accepts and that would make HEAD the merge base, as base and as head, over a committed edit. Mutation run here
+   (both `--end-of-options` taken out, `grep -c` gives 0, then restored with `git checkout --`):
+
+   ```text
+   end-of-options left: 0
+        ✓ takes a base or a head that starts with "-" as a revision, never as a git option 399ms
+        × takes "--independent" as a revision too, as base or as head 848ms
+   AssertionError: expected [Function] to throw an error
+         Tests  1 failed | 1 passed | 20 skipped (22)
+   ```
+
+   **Not testable:** the `git diff` call's own `--end-of-options`. `git merge-base` reads the same base and head
+   first and refuses a dash-led one, so no value reaches the diff call; its guard stays as defence in depth. The
+   decisions-log row now says so.
+
+5. **The conflict case did not isolate the conflict** (nit, the test file). Proof (the reviewer's mutation run): with
+   the `git merge` line taken out, the case still passed, since the branch had committed its own edit. Fix: the
+   case now commits nothing to the file on the branch (an add/add conflict on a migration merged on `main`, with
+   `main` as the base) and asserts first that the commits alone carry no change and that `git status` shows `AA`.
+   Mutation run here (the conflicted merge and the status line taken out, then restored):
+
+   ```text
+        × with no head, a merged migration left unmerged by a conflict counts too 1130ms
+   AssertionError: expected [] to deeply equal [ Array(1) ]
+         Tests  1 failed | 21 skipped (22)
+   ```
+
+6. **The record's reviewer note called `base.sha` the tip of `main` when the event fired** (part of finding 2, the
+   docs). Fix: the note below, the scope bullets, the CHANGELOG entry and the decisions-log row now say the base is
+   the fetched base branch and why.
+
+### Refuted candidates
+
+- A stale `base.sha` as a likely event (plausible, unverified): refuted as a scenario by about 50 recent pr-checks
+  logs, where every run after a push had a fresh `base.sha`; the wiring is changed anyway under finding 2, which
+  does not depend on how often it happens.
+- A new file reusing a merged 14-digit version passes the check: true, but not silent: the Supabase CLI 2.122.0
+  loads both files and the `db` job's reset fails on the duplicate version, so it cannot pass the merge gate.
+- A lane test changed after it was written without stopping (the 30 s bound in fcf5acc): no assertion changed, the
+  record disclosed it, and the student has delegated such technical decisions to Claude since Thu 12 Nov 2026.
+
+### Tests of this lane changed in round 1
+
+None of these existed on `main`; no test of `main` changed. In `tools/ci/gate-wiring.test.ts`, the lane's case
+"static: a step that can fail, with the PR base and head SHAs through env" pinned the wiring finding 2 shows to be
+wrong; its run and `env` assertions now expect `origin/$BASE_REF` and `BASE_REF`, and its title says so. In
+`tools/checks/migrations-immutable.test.ts`, the conflict case's body is rebuilt (finding 5), the setup moved into
+`openRepo` (finding 1), and the decoy case lost its `try`/`finally` in 995e60b (lint).
+
+### Real runs after the fix (995e60b)
+
+The two changed test files (`npx vitest run checks/migrations-immutable.test.ts ci/gate-wiring.test.ts` on 0ad956e,
+before the lint cleanup):
+
+```text
+ ✓ ci/gate-wiring.test.ts (145 tests) 114ms
+ ✓ checks/migrations-immutable.test.ts (22 tests) 9831ms
+ Test Files  2 passed (2)
+      Tests  167 passed (167)
+```
+
+The full tools suite on 995e60b (`corepack pnpm test` in `tools/`, from Git Bash):
+
+```text
+ ✓ ci/gate-wiring.test.ts (145 tests) 1994ms
+ ✓ checks/migrations-immutable.test.ts (22 tests) 35546ms
+ Test Files  55 passed (55)
+      Tests  1252 passed (1252)
+Statements   : 96.71% ( 2382/2463 )
+Branches     : 92.64% ( 1524/1645 )
+Functions    : 93% ( 479/515 )
+Lines        : 97.17% ( 2131/2193 )
+```
+
+The check alone (`--coverage.include=checks/migrations-immutable.ts`): statements 100 %, branches 92 %, functions
+100 %, lines 100 %; the uncovered branches (lines 61 and 62) are the `?? ''` defaults of array reads.
+
+The other local checks on 995e60b, then on the docs commit:
+
+```text
+$ eslint . --max-warnings 0
+lint=0
+$ prettier --check .
+All matched files use Prettier code style!
+$ tsc -b && tsc -p apps/mobile/tsconfig.json --noEmit && tsc -p apps/console/tsconfig.json --noEmit
+typecheck=0
+$ node tools/docs/check.ts
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 400 TODO(docs) stubs)
+actionlint .github/workflows/pr-checks.yml   -> exit 0
+zizmor --offline .github/workflows/pr-checks.yml -> No findings to report. Good job! (6 suppressed)   (zizmor 1.32.0)
+```
+
+### Planted-failure proof of round 1 (a scratch clone of 0ad956e)
+
+A `git clone` of the branch at 0ad956e into the session's scratch folder; its `origin/main` is 15523dd, which holds
+b13a's migration. Nothing of it is pushed or kept.
+
+```text
+b2aa3e3 fix(db): planted edit of a merged migration
+0ad956e fix(ci): migrations-immutable round 1, CI base, index, git env
+--- CI's new form (origin/main, HEAD):
+migrations-immutable: refused. A merged migration file never changes (design 02 §13.1 rule 2, 09 §6.2):
+`supabase db push` would skip the edit on staging; a fix is a new migration
+(supabase/migrations/<YYYYMMDDHHMMSS>_<step>_<slug>.sql). Changed since the merge base 15523dd2cdc8:
+  - supabase/migrations/20261113120000_b13a_push_outbox.sql: modified
+exit=1
+--- an older base (3464b15~1, before b13a was merged; the stale base.sha case):
+migrations-immutable: ok, the 8 merged migration files are unchanged since the merge base 789d34f0873f
+exit=0
+--- an edit staged, then undone on the disk:
+MM supabase/migrations/20261113120000_b13a_push_outbox.sql
+ supabase/migrations/20261113120000_b13a_push_outbox.sql | 1 +
+ 1 file changed, 1 insertion(+)
+--- no argument (pnpm verify's form):
+migrations-immutable: refused. A merged migration file never changes (design 02 §13.1 rule 2, 09 §6.2):
+`supabase db push` would skip the edit on staging; a fix is a new migration
+(supabase/migrations/<YYYYMMDDHHMMSS>_<step>_<slug>.sql). Changed since the merge base 15523dd2cdc8:
+  - supabase/migrations/20261113120000_b13a_push_outbox.sql: modified
+exit=1
+--- after git reset --hard:
+migrations-immutable: ok, the 9 merged migration files are unchanged since the merge base 15523dd2cdc8
+exit=0
+```
+
+The second run is the reason for finding 2: an older base makes b13a's migration an addition, so its edit passes.
+The "staged" run reset the planted commit first (`git reset --hard HEAD~1`).
+
+The security-critical paths are the same files as before round 1 (the table above): no new path.
 
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
@@ -290,18 +492,18 @@ The lane is security-critical: two review rounds and `/security-review` with the
 
 ### B. Tests
 
-- [x] B1 Unit tests (Vitest): 18 cases on real temporary repositories, and 9 gate-wiring cases
+- [x] B1 Unit tests (Vitest): 22 cases on real temporary repositories (4 added in round 1), and 10 gate-wiring cases (1 added in round 1)
 - [x] B2 pgTAP: N/A, no table, policy, grant, RPC, trigger or job
 - [x] B3 Integration test: N/A, no RPC path
 - [x] B4 Maestro flow: N/A, no user-visible flow
-- [x] B5 Negative tests: modify, delete, rename, mode, type, nested and upper-case `.sql`, the working tree, an unresolved conflict, no merge base, a dash-led argument
+- [x] B5 Negative tests: modify, delete, rename, mode, type, nested and upper-case `.sql`, the working tree, the index (staged then undone), an unresolved conflict (isolated in round 1), an older base, no merge base, a dash-led argument (`--output`, and `--independent`, which merge-base accepts), a decoy `GIT_DIR`
 - [x] B6 Golden data: N/A, none changed
 
 ### C. Regression
 
 - [ ] C1 `pnpm verify` green on the verified commit: pass 3, not run in this lane
 - [x] C2 Latest nightly on main: N/A for this lane's evidence; no E2E lane is needed (no app change)
-- [x] C3 No test deleted, skipped or weakened (new cases only; see "Tests added or changed after red")
+- [x] C3 No test deleted, skipped or weakened (new cases; the lane's own changed cases are listed under "Tests added or changed after red" and "Tests of this lane changed in round 1"; no test of `main` changed)
 
 ### D. Compatibility (tier: T-min / T-std / T-full)
 
@@ -323,7 +525,7 @@ The lane is security-critical: two review rounds and `/security-review` with the
 - [ ] F1 `pnpm security:all`: pass 3, not run in this lane
 - [x] F2 Section 08 §23.1 checklist (below)
 - [x] F3 This step's row of section 08 §23: N/A, no 08 §23 row names this check; it enforces 02 §13.1 rule 2 and 09 §6.2
-- [ ] F4 Security-critical: the second review round and `/security-review` with the cross-check: not done in this lane
+- [ ] F4 Security-critical: round 1 done (above); the second review round and `/security-review` with the cross-check: not done yet
 
 <!-- 08 §23.1, copied: -->
 
@@ -353,14 +555,17 @@ N/A: no app change.
 
 ## Notes for the reviewer
 
-- The base in CI is `github.event.pull_request.base.sha`, the tip of `main` when the event fired, not the branch
-  point; the check takes the merge base itself, so a migration merged on `main` after the branch was cut never
-  shows as a deletion (a test pins it). A plain `git diff BASE HEAD` would have turned every such PR red.
+- The base in CI is the base branch as the full-history checkout fetched it at job start (`origin/$BASE_REF`),
+  not the event's `base.sha`, a payload snapshot that can be older than a migration the head already holds (round
+  1, finding 2). The check takes the merge base itself, so a migration merged on `main` after the branch was cut
+  never shows as a deletion (a test pins it). A plain `git diff BASE HEAD` would have turned every such PR red.
 - Only `.sql` files are covered (any depth, any case). A `.sql.bak` or a move out of the folder is a deletion of the
   merged name and is refused; a README edit is not. A copy of a merged migration is a new file and passes: the `db`
   job's reset replays it.
 - The check trusts git's view: with `core.autocrlf` a checked-out file's CRLF is no change (the planted proof's
   "before" run). It is no barrier against a PR that edits the check itself; that is what the `security-critical`
   label on `tools/checks/**` is for.
-- Left for the next passes: rounds 1 and 2 of the review, `/security-review` with the cross-check, the rebase on
-  `main`, `pnpm verify` and `pnpm security:all`, then the verified SHA and the green output above.
+- The tests clear every `GIT_*` variable before git runs (round 1, finding 1): a hook exports `GIT_DIR`, and
+  `pnpm test` runs in the pre-push hook of a linked worktree.
+- Left for the next passes: round 2 of the review, `/security-review` with the cross-check, the rebase on `main`,
+  `pnpm verify` and `pnpm security:all`, then the verified SHA and the green output above.
