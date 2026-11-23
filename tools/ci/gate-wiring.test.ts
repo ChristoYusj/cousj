@@ -1101,3 +1101,81 @@ describe('pnpm verify runs the checks that were CI only (B02a local-ci)', () => 
     expect(steps).toContain('node tools/ci/osv.ts');
   });
 });
+
+// The audit of Mon 23 Nov 2026 (M8, INFRA-7): design 09 §5.2 names tools/checks/migrations-immutable.ts in static,
+// after no-skipped-tests and before the licence check, and 09 §6.2 says a merged migration file never changes.
+describe('the migrations-immutable check in static and pnpm verify (design 09 §5.2, §6.2)', () => {
+  const whole =
+    (
+      parse(repoFile('.github/workflows/pr-checks.yml')) as {
+        jobs: Record<string, { steps: Record<string, unknown>[] }>;
+      }
+    ).jobs['static']?.steps ?? [];
+  const runs = whole.map((step) => (typeof step['run'] === 'string' ? step['run'] : ''));
+  const at = (command: string): number => runs.findIndex((run) => run.includes(command));
+  const verify =
+    (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> }).scripts[
+      'verify'
+    ]?.split(' && ') ?? [];
+
+  it.each([
+    ['after', 'node tools/checks/no-skipped-tests.ts'],
+    ['before', 'node tools/checks/licences.ts'],
+    ['before', 'node tools/checks/gitleaks-branch.ts'],
+  ])('static: runs it %s %s', (side, command) => {
+    const check = at('node tools/checks/migrations-immutable.ts');
+    expect(check).toBeGreaterThanOrEqual(0);
+    expect(at(command)).toBeGreaterThanOrEqual(0);
+    if (side === 'after') expect(check).toBeGreaterThan(at(command));
+    else expect(check).toBeLessThan(at(command));
+  });
+
+  it('static: a step that can fail, with the PR base and head SHAs through env', () => {
+    const steps = whole.filter((_step, index) =>
+      (runs[index] ?? '').includes('migrations-immutable'),
+    );
+    expect(steps).toHaveLength(1);
+    expect(steps[0]?.['run']).toBe(
+      'node tools/checks/migrations-immutable.ts "$BASE_SHA" "$HEAD_SHA"',
+    );
+    expect(steps[0]?.['env']).toEqual({
+      BASE_SHA: '${{ github.event.pull_request.base.sha }}',
+      HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+    });
+    expect(steps[0]).not.toHaveProperty('if');
+    expect(steps[0]).not.toHaveProperty('continue-on-error');
+  });
+
+  it('static: checks out the full history, which the merge base needs', () => {
+    const checkout = whole.find(
+      (step) => typeof step['uses'] === 'string' && step['uses'].startsWith('actions/checkout@'),
+    );
+    expect((checkout?.['with'] as Record<string, unknown> | undefined)?.['fetch-depth']).toBe(0);
+  });
+
+  // With no argument: the merge base with origin/main, and the working tree, staged or not.
+  it.each([
+    ['after', 'node tools/checks/no-skipped-tests.ts'],
+    ['before', 'node tools/checks/gitleaks-branch.ts'],
+  ])('pnpm verify: runs it with no argument, %s %s', (side, command) => {
+    const check = verify.indexOf('node tools/checks/migrations-immutable.ts');
+    expect(check).toBeGreaterThanOrEqual(0);
+    expect(verify.indexOf(command)).toBeGreaterThanOrEqual(0);
+    if (side === 'after') expect(check).toBeGreaterThan(verify.indexOf(command));
+    else expect(check).toBeLessThan(verify.indexOf(command));
+  });
+
+  it.each(['tools/checks/migrations-immutable.ts', 'tools/checks/migrations-immutable.test.ts'])(
+    'labels %s security-critical (.github/labeler.yml)',
+    (path) => {
+      const labeler = parse(repoFile('.github/labeler.yml')) as Record<
+        string,
+        { 'changed-files': { 'any-glob-to-any-file': string[] }[] }[]
+      >;
+      const globs = (labeler['security-critical'] ?? []).flatMap((rule) =>
+        rule['changed-files'].flatMap((entry) => entry['any-glob-to-any-file']),
+      );
+      expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
+    },
+  );
+});
