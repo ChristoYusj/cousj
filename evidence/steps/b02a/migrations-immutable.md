@@ -157,7 +157,7 @@ the pass 4 docs (CHANGELOG, CONTRIBUTING, AI-USAGE, the decisions log): its firs
 hook (a 76-character header) while the docs were already staged, and the retry committed both. It was not rewritten
 (CLAUDE.md: ask before rewriting history); the squash merge folds it.
 
-Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): not yet; pass 3 (`pnpm verify`) is not run in this lane (the PC's memory is held by another job). The candidate was fcf5acc01ea7372fdfcfbf9125a00bce14353f9a; after round 1 it is 995e60bf0bed30d4210cda108b176eb7b74a3aaa.
+Verified commit (the last commit that changes anything but this record and the other docs of pass 4), full SHA as it is on the pushed branch (after the rebase on main): e5395738c596813918ae7c6a0a1b7bb9a32cca85. The branch was cut from `main` at `e10f150` and `main` has not moved since, so no rebase was needed and every SHA in this record is the pushed one. `pnpm verify` ran green on `9c12f2797eb06fe06eeb8ffaa923de3ac8348b8e`, whose only changes after `e539573` are this record, CHANGELOG, docs/AI-USAGE.md and docs/decisions-log.md (`git diff --stat e539573..9c12f27`: those 4 files). The red test commit of the lane is 2beea62f9074b5976c31b83bfe781aeb47c5bc48; the rounds' red commits are 20a4cc5 (round 1) and ead0cea (round 2).
 
 Green output of the check's tests on fcf5acc, inside the full tools suite (`corepack pnpm test` in `tools/`, from
 Git Bash so the pinned gitleaks is on the PATH):
@@ -208,9 +208,61 @@ exit=1
 
 Green output of `pnpm verify` on the verified commit (summary line of every suite):
 
+Run by the orchestrating session on Mon 23 Nov 2026 (`PR_TITLE` set, `pnpm_config_workspace_concurrency=1`, the
+local stack started, reset and stopped around it, nothing else running on it). A first run stopped at
+`pr-title`: the squash subject was 74 characters (limit 72), so the title was shortened and the whole run
+repeated. Summary lines of the second run, in order, with ANSI colours removed:
+
 ```text
-not run in this lane: pass 3 runs it (CLAUDE.md step 7), after the rebase on main
+9c12f2797eb06fe06eeb8ffaa923de3ac8348b8e
+All matched files use Prettier code style!
+pr-title: OK (ci(ci): B02a migrations-immutable, merged migrations never change)
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 400 TODO(docs) stubs)
+env:check: OK (5 example files, 128 names, no values)
+profile-guard: OK (5 example files)
+tokens: OK (dist/ is what tokens.json builds)
+i18n: OK (46 keys, 60 source files)
+cleartext-guard: OK (staging and production: no cleartext HTTP, 08 §16.2 permissions only)
+native-guard: OK (staging and production native files and merged release manifests; ios skipped: Expo generates it on macOS and Linux only)
+no-skipped-tests: OK (160 test files)
+migrations-immutable: ok, the 9 merged migration files are unchanged since the merge base e10f150dd475
+INF no leaks found
+semgrep: OK (6 findings, none blocking)
+osv: OK (no known vulnerability in pnpm-lock.yaml)
+licences: OK (868 packages, 574 shipped in the app or the console)
+sql-conventions: OK (9 migrations)
+stack-parity: OK (supabase/postgres:17.11.0.006 in the CLI and images.lock)
+rpc-coverage: OK
+ Test Files  2 passed (2)        Tests  7 passed (7)
+ Test Files  2 passed (2)        Tests  465 passed (465)
+ Test Files  1 passed (1)        Tests  5 passed (5)
+ Test Files  1 passed (1)        Tests  11 passed (11)
+ Test Files  6 passed (6)        Tests  71 passed (71)
+Test Suites: 35 passed, 35 total
+Tests:       336 passed, 336 total
+ ✓ checks/migrations-immutable.test.ts (23 tests) 44087ms
+ Test Files  55 passed (55)      Tests  1255 passed (1255)
+check-dist: OK (12 files, no inline script, no forbidden string)
+rls:gen --check: OK (32 generated files up to date)
+All tests successful.
+Files=48, Tests=3061,  7 wallclock secs
+Result: PASS
+config-check: OK (10 migration and seed files; the local database: 23 schemas, ...)
+matrix-coverage: OK (20 tables, 9 column restrictions, 9 public/svc functions, 1 topic prefixes)
+inventory-check: OK (163 columns, each with its docs/data-inventory.yaml entry)
+db:types: OK (packages/api-client/src/database.types.ts matches the database)
+ok | 38 passed | 0 failed (2s)
+ Test Files  3 passed (3)        Tests  24 passed (24)
+erd: OK (docs/generated/erd.md matches the database)
+canary: OK (the run failed on supabase/tests/rls/private.canary.test.sql alone; private.canary dropped)
+No schema errors found
+db:advisors: OK (splinter fccca4b, 29 lints, none blocking)
+ Test Files  3 passed (3)        Tests  69 passed (69)
+verify-exit=0
 ```
+
+(The paired `Test Files` and `Tests` lines are each package's two summary lines, joined here to save space. The
+canary's own `Result: FAIL` is its planted failure, which `canary: OK` asserts.)
 
 ### Planted-failure proof (a local run in a scratch clone, S0-163)
 
@@ -275,7 +327,7 @@ The lane is security-critical: two review rounds and `/security-review` with the
 - [x] Pass 2 review, round 1: `/code-review high` on the diff and an independent Claude reviewer who tried to refute each candidate (S0-162): 6 findings confirmed (2 important, 4 nits), 3 candidates refuted; all 6 fixed (below)
 - [x] Pass 2 review, round 2 on the fixed diff: required (security-critical: `tools/checks/**`, `.github/**`; and round 1 changed code that is not a test or a doc): 3 findings confirmed (one mechanism, the shadowed base, found twice as a nit and a low; one docs nit), 1 candidate refuted; all fixed (below). The last round (S0-163)
 - [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical). It ran in round 2 as its own reviewer, beside the independent reviewer, on the fixed diff `e10f150...4830b6c`. It raised 2 findings: the short base name `origin/$BASE_REF` and the `origin/main` default can be shadowed by a tag or a local branch of that name (low; reproduced in a throwaway repo, where `origin/main` gave no violation and `refs/remotes/origin/main` gave `b.sql: modified`), and the decisions-log row on a copied migration (nit). An independent Claude subagent tried to refute each one and confirmed both. Both are fixed test-first in round 2 (round 2 findings 1 and 2 are one mechanism, found by both reviewers; finding 3 is the docs nit). This line was filled in by the orchestrating session, Mon 23 Nov 2026
-- [ ] Pass 3 verify: not done in this lane (`pnpm verify` needs the local stack; another job holds the PC's memory)
+- [x] Pass 3 verify: no rebase needed (`main` is still `e10f150`); `pnpm verify` green on `9c12f27` (output above); verified commit `e539573`; `pnpm security:all` N/A (it does not exist until B50); the step's row of 08 §23: N/A (F3)
 - [x] Pass 4 document and evidence: this record, CHANGELOG, CONTRIBUTING, docs/AI-USAGE.md, four decisions-log rows (two reworded in round 1 and again in round 2, plus the round 2 row; the verified SHA and the green `pnpm verify` are filled in at pass 3)
 - Review record (one round, or two; never more): round 1 and round 2 below
 
@@ -703,7 +755,7 @@ lists the same ten paths): no new path.
 
 ### C. Regression
 
-- [ ] C1 `pnpm verify` green on the verified commit: pass 3, not run in this lane
+- [x] C1 `pnpm verify` green on the verified commit: green on `9c12f27`, whose code is `e539573`'s (pass 3, output above)
 - [x] C2 Latest nightly on main: N/A for this lane's evidence; no E2E lane is needed (no app change)
 - [x] C3 No test deleted, skipped or weakened (new cases; the lane's own changed cases are listed under "Tests added or changed after red", "Tests of this lane changed in round 1" and "... in round 2"; no test of `main` changed)
 
@@ -724,7 +776,7 @@ lists the same ten paths): no new path.
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all`: pass 3, not run in this lane
+- [x] F1 N/A: `pnpm security:all` does not exist until B50
 - [x] F2 Section 08 §23.1 checklist (below)
 - [x] F3 This step's row of section 08 §23: N/A, no 08 §23 row names this check; it enforces 02 §13.1 rule 2 and 09 §6.2
 - [x] F4 Security-critical: round 1 and round 2 done and fixed (above); `/security-review` with the cross-check: done in round 2, its 2 findings confirmed by the refutation pass and fixed (pass log above)
@@ -771,5 +823,5 @@ N/A: no app change.
   label on `tools/checks/**` is for.
 - The tests clear every `GIT_*` variable before git runs (round 1, finding 1): a hook exports `GIT_DIR`, and
   `pnpm test` runs in the pre-push hook of a linked worktree.
-- Left for the next passes: the rebase on `main`, `pnpm verify` and `pnpm security:all`, then the verified SHA
-  and the green output above.
+- Passes 1 to 4 are done locally. The PR's `static` job is the first real run of the new CI step (its wiring is
+  pinned by the gate-wiring cases and checked by actionlint and zizmor, but no GitHub run has executed it yet).
