@@ -334,17 +334,13 @@ describe(
         GIT_OBJECT_DIRECTORY: join(dotGit, 'objects'),
         GIT_COMMON_DIR: dotGit,
       };
+      // afterEach puts this process's own GIT_* variables back, whatever happens here.
       Object.assign(process.env, pointers);
-      let violations: string[] = [];
-      try {
-        openRepo();
-        const base = mergedMain();
-        write(FIRST, 'create schema if not exists private;\ncreate schema svc;\n');
-        commit('fix(db): edit the baseline');
-        violations = checkMigrations(root, base, 'HEAD').violations;
-      } finally {
-        for (const name of Object.keys(pointers)) Reflect.deleteProperty(process.env, name);
-      }
+      openRepo();
+      const base = mergedMain();
+      write(FIRST, 'create schema if not exists private;\ncreate schema svc;\n');
+      commit('fix(db): edit the baseline');
+      const { violations } = checkMigrations(root, base, 'HEAD');
       expect(state()).toEqual(before);
       expect(existsSync(join(dotGit, 'refs', 'heads', 'step'))).toBe(false);
       expect(existsSync(join(root, '.git'))).toBe(true);

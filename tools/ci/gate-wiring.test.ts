@@ -1161,7 +1161,7 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
     expect((checkout?.['with'] as Record<string, unknown> | undefined)?.['fetch-depth']).toBe(0);
   });
 
-  // With no argument: the merge base with origin/main, and the working tree, staged or not.
+  // With no argument: the merge base with origin/main, and the index and the working tree.
   it.each([
     ['after', 'node tools/checks/no-skipped-tests.ts'],
     ['before', 'node tools/checks/gitleaks-branch.ts'],
