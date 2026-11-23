@@ -274,7 +274,7 @@ The lane is security-critical: two review rounds and `/security-review` with the
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1: `/code-review high` on the diff and an independent Claude reviewer who tried to refute each candidate (S0-162): 6 findings confirmed (2 important, 4 nits), 3 candidates refuted; all 6 fixed (below)
 - [x] Pass 2 review, round 2 on the fixed diff: required (security-critical: `tools/checks/**`, `.github/**`; and round 1 changed code that is not a test or a doc): 3 findings confirmed (one mechanism, the shadowed base, found twice as a nit and a low; one docs nit), 1 candidate refuted; all fixed (below). The last round (S0-163)
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical); its run belongs to the workflow that ran round 2's reviews and is not recorded by this fix pass
+- [x] Pass 2 `/security-review` with the independent cross-check: required (security-critical). It ran in round 2 as its own reviewer, beside the independent reviewer, on the fixed diff `e10f150...4830b6c`. It raised 2 findings: the short base name `origin/$BASE_REF` and the `origin/main` default can be shadowed by a tag or a local branch of that name (low; reproduced in a throwaway repo, where `origin/main` gave no violation and `refs/remotes/origin/main` gave `b.sql: modified`), and the decisions-log row on a copied migration (nit). An independent Claude subagent tried to refute each one and confirmed both. Both are fixed test-first in round 2 (round 2 findings 1 and 2 are one mechanism, found by both reviewers; finding 3 is the docs nit). This line was filled in by the orchestrating session, Mon 23 Nov 2026
 - [ ] Pass 3 verify: not done in this lane (`pnpm verify` needs the local stack; another job holds the PC's memory)
 - [x] Pass 4 document and evidence: this record, CHANGELOG, CONTRIBUTING, docs/AI-USAGE.md, four decisions-log rows (two reworded in round 1 and again in round 2, plus the round 2 row; the verified SHA and the green `pnpm verify` are filled in at pass 3)
 - Review record (one round, or two; never more): round 1 and round 2 below
@@ -727,7 +727,7 @@ lists the same ten paths): no new path.
 - [ ] F1 `pnpm security:all`: pass 3, not run in this lane
 - [x] F2 Section 08 §23.1 checklist (below)
 - [x] F3 This step's row of section 08 §23: N/A, no 08 §23 row names this check; it enforces 02 §13.1 rule 2 and 09 §6.2
-- [ ] F4 Security-critical: round 1 and round 2 done and fixed (above); `/security-review` with the cross-check: not recorded by this fix pass
+- [x] F4 Security-critical: round 1 and round 2 done and fixed (above); `/security-review` with the cross-check: done in round 2, its 2 findings confirmed by the refutation pass and fixed (pass log above)
 
 <!-- 08 §23.1, copied: -->
 
@@ -771,5 +771,5 @@ N/A: no app change.
   label on `tools/checks/**` is for.
 - The tests clear every `GIT_*` variable before git runs (round 1, finding 1): a hook exports `GIT_DIR`, and
   `pnpm test` runs in the pre-push hook of a linked worktree.
-- Left for the next passes: the record of `/security-review` with the cross-check, the rebase on `main`,
-  `pnpm verify` and `pnpm security:all`, then the verified SHA and the green output above.
+- Left for the next passes: the rebase on `main`, `pnpm verify` and `pnpm security:all`, then the verified SHA
+  and the green output above.
