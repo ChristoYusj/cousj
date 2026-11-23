@@ -1130,20 +1130,28 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
     else expect(check).toBeLessThan(at(command));
   });
 
-  it('static: a step that can fail, with the PR base and head SHAs through env', () => {
+  // Round 1 review: the base is the base branch as the full-history checkout fetched it (refs/remotes/origin/*), not
+  // the event's base.sha, a snapshot that can predate a migration the head already holds.
+  it('static: a step that can fail, with the base branch as fetched and the PR head SHA through env', () => {
     const steps = whole.filter((_step, index) =>
       (runs[index] ?? '').includes('migrations-immutable'),
     );
     expect(steps).toHaveLength(1);
     expect(steps[0]?.['run']).toBe(
-      'node tools/checks/migrations-immutable.ts "$BASE_SHA" "$HEAD_SHA"',
+      'node tools/checks/migrations-immutable.ts "origin/$BASE_REF" "$HEAD_SHA"',
     );
     expect(steps[0]?.['env']).toEqual({
-      BASE_SHA: '${{ github.event.pull_request.base.sha }}',
+      BASE_REF: '${{ github.base_ref }}',
       HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
     });
     expect(steps[0]).not.toHaveProperty('if');
     expect(steps[0]).not.toHaveProperty('continue-on-error');
+  });
+
+  it("static: never takes the base from the event's base.sha", () => {
+    const step = whole.find((_step, index) => (runs[index] ?? '').includes('migrations-immutable'));
+    expect(step).toBeDefined();
+    expect(JSON.stringify(step)).not.toContain('pull_request.base.sha');
   });
 
   it('static: checks out the full history, which the merge base needs', () => {

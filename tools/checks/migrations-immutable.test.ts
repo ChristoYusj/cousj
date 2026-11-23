@@ -1,7 +1,7 @@
 // A merged migration file never changes (design 02 §13.1 rule 2; 09 §6.2; the audit of Mon 23 Nov 2026, M8).
 // Every case runs the check on a real temporary repository: a `main` with the merged migrations, then a branch.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -17,10 +17,15 @@ const GIT_CASE_MS = 30_000;
 
 let root = '';
 let env: NodeJS.ProcessEnv = {};
-const saved = {
-  GIT_CONFIG_GLOBAL: process.env['GIT_CONFIG_GLOBAL'],
-  GIT_CONFIG_NOSYSTEM: process.env['GIT_CONFIG_NOSYSTEM'],
-};
+/** Every temporary directory a case made, removed after it. */
+let dirs: string[] = [];
+const isGitVariable = (name: string): boolean => /^GIT_/i.test(name);
+/** This process's own GIT_* variables (a hook exports GIT_DIR and the like), put back after each case. */
+const saved = Object.fromEntries(
+  Object.keys(process.env)
+    .filter(isGitVariable)
+    .map((name) => [name, process.env[name]]),
+);
 
 /** git in the temporary repository, isolated from this PC's global and system configuration (hooks, signing). */
 const git = (...args: string[]): string =>
@@ -47,9 +52,11 @@ function mergedMain(): string {
   return base;
 }
 
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'cousj-migrations-'));
-  const empty = join(root, '.gitconfig-empty');
+/** A new empty repository in a new temporary directory; `root` and `env` point at it. */
+function openRepo(): void {
+  const dir = mkdtempSync(join(tmpdir(), 'cousj-migrations-'));
+  dirs.push(dir);
+  const empty = join(dir, '.gitconfig-empty');
   writeFileSync(empty, '');
   env = {
     ...process.env,
@@ -60,7 +67,7 @@ beforeEach(() => {
     GIT_COMMITTER_NAME: 'Maya Test',
     GIT_COMMITTER_EMAIL: 'maya@example.test',
   };
-  root = join(root, 'repo');
+  root = join(dir, 'repo');
   mkdirSync(root);
   git('init', '--quiet', '--initial-branch=main');
   git('config', 'core.autocrlf', 'false');
@@ -69,14 +76,19 @@ beforeEach(() => {
     GIT_CONFIG_GLOBAL: empty,
     GIT_CONFIG_NOSYSTEM: '1',
   });
+}
+
+beforeEach(() => {
+  dirs = [];
+  openRepo();
 });
 
 afterEach(() => {
-  for (const [name, value] of Object.entries(saved)) {
-    if (value === undefined) Reflect.deleteProperty(process.env, name);
-    else process.env[name] = value;
+  for (const name of Object.keys(process.env).filter(isGitVariable)) {
+    Reflect.deleteProperty(process.env, name);
   }
-  rmSync(dirname(root), { recursive: true, force: true });
+  Object.assign(process.env, saved);
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
 describe(
@@ -211,16 +223,45 @@ describe(
       ]);
     });
 
+    // Round 1 review: the branch commits nothing to the file, so only the conflict in the working tree can change it.
     it('with no head, a merged migration left unmerged by a conflict counts too', () => {
-      const base = mergedMain();
-      write(FIRST, 'create schema if not exists private; -- branch\n');
-      commit('fix(db): the branch edit');
+      mergedMain();
+      git('checkout', '--quiet', '-b', 'side');
+      write(NEW, 'create table public.x (id uuid primary key); -- side\n');
+      commit('feat(db): the side version');
       git('checkout', '--quiet', 'main');
-      write(FIRST, 'create schema if not exists private; -- main\n');
-      commit('fix(db): the main edit');
+      write(NEW, 'create table public.x (id uuid primary key); -- main\n');
+      commit('feat(db): merged on main');
       git('checkout', '--quiet', 'step');
-      expect(() => git('merge', '--quiet', 'main')).toThrow();
+      git('merge', '--quiet', '--ff-only', 'main');
+      expect(checkMigrations(root, 'main', 'HEAD').violations).toEqual([]);
+      expect(() => git('merge', '--quiet', 'side')).toThrow();
+      expect(git('status', '--porcelain', '--', NEW)).toBe(`AA ${NEW}`);
+      expect(checkMigrations(root, 'main').violations).toEqual([`${NEW}: modified`]);
+    });
+
+    // Round 1 review: `git diff <commit>` reads the working tree only, and a commit records the index.
+    it('with no head, an edit staged and then undone on the disk counts too', () => {
+      const base = mergedMain();
+      write(FIRST, 'create schema if not exists private;\n-- staged\n');
+      git('add', FIRST);
+      write(FIRST, 'create schema if not exists private;\n');
+      expect(git('status', '--porcelain', '--', FIRST)).toBe(`MM ${FIRST}`);
       expect(checkMigrations(root, base).violations).toEqual([`${FIRST}: modified`]);
+    });
+
+    // Round 1 review: the base decides what counts as merged, which is why CI passes the base branch as fetched.
+    it('counts as merged what the base holds: an older base lets an edit of a later merged migration through', () => {
+      const cut = mergedMain();
+      git('checkout', '--quiet', 'main');
+      write(NEW, 'create table public.x (id uuid primary key);\n');
+      commit('feat(db): merged on main after the branch was cut');
+      git('checkout', '--quiet', 'step');
+      git('merge', '--quiet', '--ff-only', 'main');
+      write(NEW, 'create table public.x (id uuid primary key, name text);\n');
+      commit('fix(db): edit the migration main merged');
+      expect(checkMigrations(root, 'main', 'HEAD').violations).toEqual([`${NEW}: modified`]);
+      expect(checkMigrations(root, cut, 'HEAD').violations).toEqual([]);
     });
 
     it('reports every changed file, in path order', () => {
@@ -247,6 +288,62 @@ describe(
       expect(() => checkMigrations(root, `--output=${out}`)).toThrow(/no merge base/);
       expect(() => checkMigrations(root, base, `--output=${out}`)).toThrow(/no merge base/);
       expect(existsSync(out)).toBe(false);
+    });
+
+    // Round 1 review: git merge-base rejects --output by itself; --independent is an option it accepts, and as one
+    // it would print HEAD, so the check would compare HEAD with HEAD and hide the edit.
+    it('takes "--independent" as a revision too, as base or as head', () => {
+      const base = mergedMain();
+      write(FIRST, 'create schema if not exists private;\ncreate schema svc;\n');
+      commit('fix(db): edit the baseline');
+      expect(checkMigrations(root, base, 'HEAD').violations).toEqual([`${FIRST}: modified`]);
+      expect(() => checkMigrations(root, '--independent')).toThrow(
+        /no merge base between --independent and HEAD/,
+      );
+      expect(() => checkMigrations(root, base, '--independent')).toThrow(
+        /no merge base between [0-9a-f]+ and --independent/,
+      );
+    });
+
+    // Round 1 review: a hook exports GIT_DIR, GIT_INDEX_FILE and the like, and `pnpm test` runs in the pre-push hook.
+    it('works in its own repository even when GIT_DIR and the like point at another one', () => {
+      const decoy = mkdtempSync(join(tmpdir(), 'cousj-decoy-'));
+      dirs.push(decoy);
+      const decoyGit = (...args: string[]): string =>
+        execFileSync('git', args, { cwd: decoy, env, encoding: 'utf8' }).trim();
+      decoyGit('init', '--quiet', '--initial-branch=main');
+      writeFileSync(join(decoy, 'kept.txt'), 'kept\n');
+      decoyGit('add', '--all');
+      decoyGit('commit', '--quiet', '-m', 'docs(docs): the decoy');
+      const dotGit = join(decoy, '.git');
+      const state = (): Record<string, string> => ({
+        head: readFileSync(join(dotGit, 'refs', 'heads', 'main'), 'utf8'),
+        config: readFileSync(join(dotGit, 'config'), 'utf8'),
+        index: readFileSync(join(dotGit, 'index')).toString('base64'),
+      });
+      const before = state();
+      const pointers = {
+        GIT_DIR: dotGit,
+        GIT_WORK_TREE: decoy,
+        GIT_INDEX_FILE: join(dotGit, 'index'),
+        GIT_OBJECT_DIRECTORY: join(dotGit, 'objects'),
+        GIT_COMMON_DIR: dotGit,
+      };
+      Object.assign(process.env, pointers);
+      let violations: string[] = [];
+      try {
+        openRepo();
+        const base = mergedMain();
+        write(FIRST, 'create schema if not exists private;\ncreate schema svc;\n');
+        commit('fix(db): edit the baseline');
+        violations = checkMigrations(root, base, 'HEAD').violations;
+      } finally {
+        for (const name of Object.keys(pointers)) Reflect.deleteProperty(process.env, name);
+      }
+      expect(state()).toEqual(before);
+      expect(existsSync(join(dotGit, 'refs', 'heads', 'step'))).toBe(false);
+      expect(existsSync(join(root, '.git'))).toBe(true);
+      expect(violations).toEqual([`${FIRST}: modified`]);
     });
   },
 );
