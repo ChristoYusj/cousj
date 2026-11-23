@@ -1009,3 +1009,242 @@ describe('rule (4): no server-only code in the apps (design 09 §2.6; B13b)', ()
     ).toEqual([]);
   });
 });
+
+// The retro review of #35 (B01b, Mon 16 Nov 2026): rule (3) refused only @supabase/supabase-js, so the
+// client packages it is built from, and a template-literal import(), passed in both apps; rule (5) was
+// no-console alone, which sees only a direct `console.x`, so `globalThis.console.log` and an alias of
+// console passed. In the app (its UI rails too) and the console alike.
+describe('rules (3) and (5), the retro review of #35 (B01b)', () => {
+  const files = [
+    'apps/mobile/src/app/fixture.tsx',
+    'apps/mobile/src/ui/fixture.tsx',
+    'apps/console/src/fixture.tsx',
+  ];
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files, ...tseslint.configs.disableTypeChecked },
+  });
+  const RULES = new Set(['no-restricted-syntax', 'no-restricted-imports', 'no-console']);
+
+  async function findings(code: string, filePath: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each(
+    files.flatMap((file) =>
+      [
+        "import { PostgrestClient } from '@supabase/postgrest-js';",
+        "import { AuthClient } from '@supabase/auth-js';",
+        "import { RealtimeClient } from '@supabase/realtime-js';",
+        "import { StorageClient } from '@supabase/storage-js';",
+        "export { PostgrestClient } from '@supabase/postgrest-js';",
+        "const m = import('@supabase/postgrest-js');",
+        'const m = import(`@supabase/supabase-js`);',
+        'const m = import(`@supabase/${name}`);',
+        "const m = require('@supabase/realtime-js');",
+        'const m = require(`@supabase/supabase-js`);',
+      ].map((code) => [file, code] as const),
+    ),
+  )('%s: refuses %s (only @cousj/api-client talks to Supabase)', async (file, code) => {
+    const found = await findings(`const name = 'x';\n${code}`, file);
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    expect(found.join('\n')).toMatch(/@cousj\/api-client/);
+  });
+
+  it.each(
+    files.flatMap((file) =>
+      [
+        "globalThis.console.log('x');",
+        "window.console.log('x');",
+        "self.console.warn('x');",
+        "globalThis['console'].log('x');",
+        "const { log } = console;\nlog('x');",
+        "const out = console;\nout.log('x');",
+        "const { log } = globalThis.console;\nlog('x');",
+      ].map((code) => [file, code] as const),
+    ),
+  )('%s: refuses console output through %s', async (file, code) => {
+    const found = await findings(code, file);
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    expect(found.join('\n')).toMatch(/console/i);
+  });
+
+  it.each(files)(
+    '%s: accepts api-client, a console spy in a test and other uses of the word',
+    async (file) => {
+      expect(
+        await findings(
+          [
+            "import { tk } from '@cousj/i18n';",
+            "const client = import('@cousj/api-client');",
+            "const spy = jest.spyOn(console, 'warn');",
+            'const settings = { console: true };',
+            'const kind = settings.console;',
+          ].join('\n'),
+          file,
+        ),
+      ).toEqual([]);
+    },
+  );
+});
+
+// Round 1 of this lane's own review (B01b, Mon 16 Nov 2026): rule (5) still let console through when it
+// was destructured out of a global object, when the global object itself was taken into a name, or when
+// the key was a template literal; rule (4) let a template-literal import() or require() of the server-only
+// code through, as rule (3) did before the retro review of #35. In the app (its UI rails too), its config
+// file for rule (4), and the console alike.
+describe('rules (4) and (5), round 1 of the retro lane (B01b)', () => {
+  const consoleFiles = [
+    'apps/mobile/src/app/fixture.tsx',
+    'apps/mobile/src/ui/fixture.tsx',
+    'apps/console/src/fixture.tsx',
+  ];
+  const serverOnlyFiles = [...consoleFiles, 'apps/mobile/app.config.fixture.ts'];
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files: serverOnlyFiles, ...tseslint.configs.disableTypeChecked },
+  });
+  const RULES = new Set(['no-restricted-syntax', 'no-restricted-imports', 'no-console']);
+
+  async function findings(code: string, filePath: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each(
+    consoleFiles.flatMap((file) =>
+      [
+        "const { console } = globalThis;\nconsole.log('x');",
+        "const { console: out } = globalThis;\nout.log('x');",
+        "const { 'console': out } = window;\nout.log('x');",
+        "let out;\n({ console: out } = self);\nout.log('x');",
+        "const g = globalThis;\ng.console.log('x');",
+        "let g;\ng = window;\ng.console.log('x');",
+        "const g = globalThis as { console: Console };\ng.console.log('x');",
+        "globalThis[`console`].log('x');",
+      ].map((code) => [file, code] as const),
+    ),
+  )('%s: refuses console output through %s', async (file, code) => {
+    const found = await findings(code, file);
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    expect(found.join('\n')).toMatch(/console/i);
+  });
+
+  it.each(consoleFiles)('%s: accepts other reads of a global object', async (file) => {
+    expect(
+      await findings(
+        [
+          'const { fetch } = globalThis;',
+          'const original = globalThis.fetch;',
+          'installWebCrypto(globalThis);',
+          'const f = globalThis[`fetch`];',
+          'const settings = { console: true };',
+          'const { console: flag } = settings;',
+        ].join('\n'),
+        file,
+      ),
+    ).toEqual([]);
+  });
+
+  it.each(
+    serverOnlyFiles.flatMap((file) =>
+      [
+        'const push = import(`@cousj/push`);',
+        'const push = import(`@cousj/push/${name}`);',
+        'const push = require(`@cousj/push`);',
+        'const dispatch = import(`../../../../supabase/functions/notify-dispatch/dispatch.ts`);',
+        'const provider = require(`${name}/packages/push/src/provider.ts`);',
+      ].map((code) => [file, code] as const),
+    ),
+  )('%s: refuses %s (no server-only code in an app)', async (file, code) => {
+    const found = await findings(`const name = 'x';\n${code}`, file);
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    expect(found.join('\n')).toMatch(/server-only/);
+  });
+});
+
+// Round 2 of this lane's own review (B01b, Mon 16 Nov 2026): rule (5) followed `as`, `satisfies` and `!`
+// only in the round 1 selectors, and one level of them only, so a cast on a global object or on console
+// itself still let console through (`satisfies` and `as unknown as` pass the type-aware rules too). A
+// default parameter, a global object reached through another one and a global object destructured out of
+// another one passed as well. In the app (its UI rails too) and the console alike.
+describe('rule (5), round 2 of the retro lane (B01b)', () => {
+  const files = [
+    'apps/mobile/src/app/fixture.tsx',
+    'apps/mobile/src/ui/fixture.tsx',
+    'apps/console/src/fixture.tsx',
+  ];
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files, ...tseslint.configs.disableTypeChecked },
+  });
+  const RULES = new Set(['no-restricted-syntax', 'no-restricted-imports', 'no-console']);
+
+  async function findings(code: string, filePath: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => RULES.has(message.ruleId ?? ''))
+      .map((message) => message.message);
+  }
+
+  it.each(
+    files.flatMap((file) =>
+      [
+        "(globalThis satisfies object).console.log('x');",
+        "(globalThis as any).console.log('x');",
+        "globalThis!.console.log('x');",
+        "(window as Window).console.log('x');",
+        "(globalThis as any)['console'].log('x');",
+        "(globalThis as any)[`console`].log('x');",
+        "const { log } = (globalThis satisfies object).console;\nlog('x');",
+        "(globalThis as unknown as { console: Console }).console.log('x');",
+        "const c = console as Console;\nc.log('x');",
+        "const c = console satisfies Console;\nc.log('x');",
+        "const { log } = console satisfies Console;\nlog('x');",
+        "(console satisfies Console).log('x');",
+        "const g = globalThis as unknown as { console: Console };\ng.console.log('x');",
+        "const { console: c } = globalThis as unknown as { console: Console };\nc.log('x');",
+        "function f(g = globalThis) {\n  g.console.log('x');\n}\nf();",
+        "function f(c = console) {\n  c.log('x');\n}\nf();",
+        "function f({ console: c } = globalThis) {\n  c.log('x');\n}\nf();",
+        "globalThis.window.console.log('x');",
+        "window.self.console.log('x');",
+        "const w = globalThis.window;\nw.console.log('x');",
+        "const { window: w } = globalThis;\nw.console.log('x');",
+        "const { console: c } = globalThis.window;\nc.log('x');",
+      ].map((code) => [file, code] as const),
+    ),
+  )('%s: refuses console output through %s', async (file, code) => {
+    const found = await findings(code, file);
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    expect(found.join('\n')).toMatch(/console|globalThis/);
+  });
+
+  it.each(files)('%s: accepts other casts and defaults of a global object', async (file) => {
+    expect(
+      await findings(
+        [
+          'const { fetch } = globalThis as typeof globalThis;',
+          'const original = (globalThis as { fetch: typeof fetch }).fetch;',
+          '(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;',
+          'function f(read = globalThis.fetch, flag = settings.console) {\n  return [read, flag];\n}',
+          'const settings = { console: true, window: 1 };',
+          'const { window: frame } = settings;',
+          'installWebCrypto(globalThis as typeof globalThis);',
+        ].join('\n'),
+        file,
+      ),
+    ).toEqual([]);
+  });
+});

@@ -3,7 +3,15 @@ import type * as ChildProcess from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
 import { toolVersion } from './ci/fetch-tool.ts';
 import { read } from './checks/lib/repo.ts';
-import { authAllowListCheck, checks, run } from './doctor.ts';
+import {
+  ALLOW_LIST_QUERY,
+  AUTH_ALLOW_LISTS,
+  authAllowListCheck,
+  checks,
+  localAllowLists,
+  run,
+} from './doctor.ts';
+import { AUTH_GUC_NAMES, localAuthGucs, settingsQuery } from './keycloak/auth-gucs.ts';
 
 // B01b review round 1: execSync is the real one, wrapped so that one test can answer for it (below).
 vi.mock('node:child_process', async (importOriginal) => {
@@ -127,4 +135,44 @@ describe('the doctor: the local sign-in allow-lists (B09 review R1-3)', () => {
     const check = authAllowListCheck();
     if (check !== undefined) expect(check.name).toBe('local sign-in allow-lists');
   }, 60_000);
+});
+
+// The retro review of #80 (B01b, Mon 16 Nov 2026): the doctor kept its own copy of the three names and of
+// the query, so a fourth allow-list added to tools/keycloak/auth-gucs.ts alone was never checked. Both now
+// come from auth-gucs.ts.
+describe('the doctor: one list of the allow-lists (retro review of #80, B01b)', () => {
+  it('checks exactly the settings auth-gucs.ts sets, from the same list', () => {
+    expect(AUTH_ALLOW_LISTS).toBe(AUTH_GUC_NAMES);
+    expect(Object.keys(localAuthGucs())).toEqual([...AUTH_GUC_NAMES]);
+  });
+
+  it('reads them with the query auth-gucs.ts builds', () => {
+    expect(ALLOW_LIST_QUERY).toBe(settingsQuery(AUTH_GUC_NAMES, "'|'"));
+  });
+});
+
+// Round 1 of the retro lane (B01b, Mon 16 Nov 2026): the two tests above compare only the exported
+// constants, so an inline query written again in the function that runs psql passed them. This test reads
+// the command line the doctor really runs.
+describe('the doctor: the query it sends (round 1 of the retro lane, B01b)', () => {
+  it('runs psql in the local database container with the query auth-gucs.ts builds', () => {
+    const calls: { file: string; args: readonly string[] }[] = [];
+    const answer = localAllowLists((file, args) => {
+      calls.push({ file, args });
+      return ' keycloak|1111|usj.test \n';
+    });
+    expect(answer).toBe('keycloak|1111|usj.test');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.file).toBe('docker');
+    expect(calls[0]?.args.at(-2)).toBe('-c');
+    expect(calls[0]?.args.at(-1)).toBe(settingsQuery(AUTH_GUC_NAMES, "'|'"));
+  });
+
+  it('gives undefined when the database does not answer', () => {
+    expect(
+      localAllowLists(() => {
+        throw new Error('no container');
+      }),
+    ).toBeUndefined();
+  });
 });

@@ -147,6 +147,20 @@ describe('inventoryFindings (T-INV-01)', () => {
     ]);
   });
 
+  // The retro review of #92 (B01b, Mon 16 Nov 2026): String(['R']) is 'R', so a one-element list (or a
+  // nested one) passed the enum check as if it were the single value.
+  it.each([
+    ['sensitivity', ['R'], 'R, M, P, L, S, F, X'],
+    ['sensitivity', [['R']], 'R, M, P, L, S, F, X'],
+    ['source', ['member'], 'member, idp, system, derived, admin'],
+    ['legal_basis', ['consent'], 'membership, consent, legal'],
+  ])('refuses a list as %s (%j): a single value only', (field, value, values) => {
+    const listed = { version: 1, entries: [entry('id', { [field]: value }), entry('first_name')] };
+    expect(inventoryFindings(catalog, listed)).toEqual([
+      `entry 1 (public.profiles.id): ${field} must be one of ${values}`,
+    ]);
+  });
+
   it('reads every column of every table in the schemas we own, without extension tables', () => {
     expect(INVENTORY_CATALOG_SQL).toContain("('public', 'private', 'svc', 'wallet')");
     expect(INVENTORY_CATALOG_SQL).toContain("c.relkind in ('r', 'p')");

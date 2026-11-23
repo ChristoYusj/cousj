@@ -53,9 +53,12 @@ function shapeFindings(row: Record<string, unknown>, label: string): string[] {
   if (!isText(row['column'])) findings.push(`${label}: column must be a non-empty string`);
   for (const field of TEXT_FIELDS)
     if (!isText(row[field])) findings.push(`${label}: ${field} must be a non-empty string`);
-  for (const [field, values] of ENUMS)
-    if (!values.includes(String(row[field])))
+  // A string only: String(['R']) is 'R', so a one-element list passed (the retro review of #92, B01b).
+  for (const [field, values] of ENUMS) {
+    const value = row[field];
+    if (typeof value !== 'string' || !values.includes(value))
       findings.push(`${label}: ${field} must be one of ${values.join(', ')}`);
+  }
   const visible = row['visible_to'];
   if (!Array.isArray(visible) || visible.length === 0 || !visible.every(isText))
     findings.push(`${label}: visible_to must be a non-empty list of strings`);

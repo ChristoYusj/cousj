@@ -1,7 +1,7 @@
 // ToggleChip (05 §4.6; 07 §5.7): a chip that is on or off, with checkbox semantics: read as a checkbox,
 // checked or not. Its label wraps and is never cut; its target is 48 dp.
 import { tokens } from '@cousj/design-tokens';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { fireEvent, screen, within } from '@testing-library/react-native';
 import { useState } from 'react';
 import { renderWithI18n } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
@@ -57,6 +57,23 @@ describe('ToggleChip (05 §4.6)', () => {
     expect(chip()).toBeDisabled();
     await fireEvent.press(chip());
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  // The retro review of #81 (B01b, Mon 16 Nov 2026): a checked chip that is disabled kept the selected
+  // tint and the active check while its label greyed, so it looked half active. 07 §3.8: disabled content
+  // 38 %, disabled container 12 %.
+  it('greys a checked chip that is disabled: the check and the label at 38 %, the fill at 12 %', async () => {
+    await renderWithI18n(<ToggleChip label={LABEL} checked disabled onChange={jest.fn()} />);
+    expect(chip()).toBeChecked();
+    expect(screen.getByTestId('toggle-chip')).toHaveStyle({
+      backgroundColor: sys.surfaceDisabled,
+      borderColor: sys.surfaceDisabled,
+    });
+    expect(screen.getByText(LABEL)).toHaveStyle({ color: sys.onSurfaceDisabled });
+    const box = check();
+    if (box === null) throw new Error('no check drawn');
+    const glyph = within(box).getByText(/./u, { includeHiddenElements: true });
+    expect(glyph).toHaveStyle({ color: sys.onSurfaceDisabled });
   });
 
   it('wraps a long label and never cuts it', async () => {

@@ -34,6 +34,13 @@ export function ToggleChip({
       ? theme.colors.onSecondaryContainer
       : theme.colors.onSurfaceVariant;
   const edge = checked ? theme.colors.secondaryContainer : theme.colors.outline;
+  // Disabled, a checked chip is greyed whole, 07 §3.8: the check at 38 % like the label, the fill at 12 %
+  // (the retro review of #81, B01b).
+  const fill = checked
+    ? disabled
+      ? theme.colors.surfaceDisabled
+      : theme.colors.secondaryContainer
+    : theme.colors.surface;
   return (
     <TouchableRipple
       borderless
@@ -61,12 +68,16 @@ export function ToggleChip({
           borderRadius: theme.radius.full,
           borderWidth: 1,
           borderColor: disabled ? theme.colors.surfaceDisabled : edge,
-          backgroundColor: checked ? theme.colors.secondaryContainer : theme.colors.surface,
+          backgroundColor: fill,
         }}
       >
         {checked ? (
           <View testID={`${testID}-check`}>
-            <AppIcon name="accept" size="sm" color="onSecondaryContainer" />
+            <AppIcon
+              name="accept"
+              size="sm"
+              color={disabled ? 'onSurfaceDisabled' : 'onSecondaryContainer'}
+            />
           </View>
         ) : null}
         <AppText role="chip" style={{ color: ink, flexShrink: 1, textAlign: 'auto' }}>

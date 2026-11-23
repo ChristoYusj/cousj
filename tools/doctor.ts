@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { read } from './checks/lib/repo.ts';
 import { toolVersion } from './ci/fetch-tool.ts';
-import { DB_CONTAINER } from './keycloak/auth-gucs.ts';
+import { AUTH_GUC_NAMES, DB_CONTAINER, settingsQuery } from './keycloak/auth-gucs.ts';
 
 interface Check {
   name: string;
@@ -104,22 +104,39 @@ export function checks(runner: Runner = run): Check[] {
 }
 
 // The database-level settings both auth hooks read (08 §5.5; B09). `pnpm db:reset` drops them, and
-// tools/keycloak/auth-gucs.ts (run by `pnpm dev:up`) sets them again (B09 review R1-3).
-export const AUTH_ALLOW_LISTS = [
-  'app.auth_allowed_providers',
-  'app.auth_allowed_tids',
-  'app.auth_allowed_email_domains',
-] as const;
+// tools/keycloak/auth-gucs.ts (run by `pnpm dev:up`) sets them again (B09 review R1-3). The list and the
+// query are auth-gucs.ts's own, so a setting added there is checked here too (the retro review of #80, B01b).
+export const AUTH_ALLOW_LISTS = AUTH_GUC_NAMES;
+export const ALLOW_LIST_QUERY = settingsQuery(AUTH_ALLOW_LISTS, "'|'");
 
-/** The three settings as a new connection to the local database sees them, '|'-separated; undefined when it does not answer. */
-function localAllowLists(): string | undefined {
-  const query = `select ${AUTH_ALLOW_LISTS.map((name) => `coalesce(current_setting('${name}', true), '')`).join(" || '|' || ")};`;
+/** Runs a program with an argument array (no shell) and returns its output. */
+type Exec = (file: string, args: readonly string[]) => string;
+
+const execOutput: Exec = (file, args) =>
+  execFileSync(file, [...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+    timeout: 30_000,
+  });
+
+/**
+ * The settings as a new connection to the local database sees them, '|'-separated; undefined when it does
+ * not answer. `exec` is there for the test that reads the command line (round 1 of the retro lane, B01b).
+ */
+export function localAllowLists(exec: Exec = execOutput): string | undefined {
   try {
-    return execFileSync(
-      'docker',
-      ['exec', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-XAtq', '-c', query],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000 },
-    ).trim();
+    return exec('docker', [
+      'exec',
+      DB_CONTAINER,
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      'postgres',
+      '-XAtq',
+      '-c',
+      ALLOW_LIST_QUERY,
+    ]).trim();
   } catch {
     return undefined;
   }

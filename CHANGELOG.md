@@ -229,3 +229,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   image, through Docker) and osv-scanner (now pinned for Windows too), with CI's versions and arguments;
   osv-scanner and Semgrep refuse any other version, and say which cause stopped them; osv-scanner also
   refuses fetch-tool's binary unless its SHA-256 is the pin (review round 2).
+- B01b (retro reviews of #35, #37, #47, #80, #81, #90 and #92): the lint rails of 09 §2.6 now refuse every
+  `@supabase/` package and template imports of the server-only code, and console output reached through a
+  global object, an alias, a cast or a default value; the doctor takes its allow-lists from `auth-gucs.ts`;
+  `AppTextField` treats a blank error as none; a disabled checked `ToggleChip` reads as disabled; the
+  inventory check refuses a one-element enum list. The leftovers have owners in BUILD-STEPS.

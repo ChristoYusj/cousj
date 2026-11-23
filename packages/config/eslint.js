@@ -68,6 +68,50 @@ const RAW_TEXT =
 const LOGICAL =
   'Use the logical *Start / *End style keys and textAlign "auto", so a later right-to-left version is configuration (design 09 §2.6).';
 const SUPABASE = 'Only @cousj/api-client talks to Supabase (design 09 §2.6).';
+// Rule (3) covers every @supabase/ package, not only supabase-js: its client packages (postgrest-js,
+// auth-js, realtime-js, storage-js) sit in the root node_modules (nodeLinker: hoisted) and would build a
+// client outside api-client too (the retro review of #35, B01b). The slash is written \x2f, since a
+// selector's /regex/ ends at the first slash.
+const SUPABASE_SOURCE = '^@supabase(?:\\x2f|$)';
+const CONSOLE_OUT =
+  'No console output, also through globalThis, window, self or an alias of console: never log tokens, e-mails, message bodies or coordinates (design 09 §2.6 rule (5)).';
+// The global objects console is reached through, besides its own name.
+const GLOBAL_NAME = '/^(?:globalThis|window|self|global)$/';
+// Round 2 of the retro lane (B01b): a TypeScript wrapper keeps the value it wraps (`as`, `satisfies`, `!`,
+// `<T>x`; each has the wrapped value in .expression), so rule (5) looks through up to TS_DEPTH of them in a
+// row, and through a global object reached through up to GLOBAL_DEPTH others (`globalThis.window.self`).
+// Limit: a longer run of wrappers, or a longer chain of global objects, is not followed.
+const TS_DEPTH = 3;
+const GLOBAL_DEPTH = 2;
+/** The attribute paths of the value at `path`, bare or under up to TS_DEPTH TypeScript wrappers. */
+const unwrapped = (path) =>
+  Array.from({ length: TS_DEPTH + 1 }, (_, depth) => path + '.expression'.repeat(depth));
+/** A test that the node at `path` is console, bare or wrapped (`minDepth` 1: wrapped only). */
+const consoleAt = (path, minDepth = 0) =>
+  `:matches(${unwrapped(path)
+    .slice(minDepth)
+    .map((at) => `[${at}.name='console']`)
+    .join(', ')})`;
+/** The alternatives for a global object at `path`: a global name, or a global object's global key. */
+const globalAlternatives = (path, depth) =>
+  unwrapped(path).flatMap((at) => [
+    `[${at}.name=${GLOBAL_NAME}]`,
+    ...(depth === 0
+      ? []
+      : globalAlternatives(`${at}.object`, depth - 1).map(
+          (inner) =>
+            `[${at}.type='MemberExpression']${inner}:matches([${at}.property.name=${GLOBAL_NAME}], [${at}.property.value=${GLOBAL_NAME}])`,
+        )),
+  ]);
+/** A test that the node at `path` is a global object: bare, wrapped, or reached through another one. */
+const globalAt = (path) => `:matches(${globalAlternatives(path, GLOBAL_DEPTH).join(', ')})`;
+const GLOBAL_OBJECT = globalAt('object');
+const GLOBAL_ALIAS =
+  'Do not take globalThis, window, self or global into a name: the console rule cannot follow it (design 09 §2.6 rule (5)).';
+// A key named console, as a name or a string.
+const CONSOLE_KEY = "Property:matches([key.name='console'], [key.value='console'])";
+// A key named after a global object (round 2 of the retro lane, B01b).
+const GLOBAL_KEY = `Property:matches([key.name=${GLOBAL_NAME}], [key.value=${GLOBAL_NAME}])`;
 const SERVER_ONLY =
   'No server-only code in an app: the Edge Functions and @cousj/push run on the server only (design 09 §2.6 rule (4)).';
 // Rule (4) (B13b): the server-only code, by package name or by path. The path patterns are gitignore-style,
@@ -95,14 +139,17 @@ const ASSERTED =
 /**
  * The app's rules of design 09 §2.6 (B04a): (1) no physical direction style keys, (2) no literal text
  * in JSX, in place of `react/jsx-no-literals` (eslint-plugin-react 7.37.5 accepts ESLint up to ^9.7, not
- * 10), (3) `@supabase/supabase-js` only inside `@cousj/api-client`, (4) no server-only code (the Edge
- * Functions and `@cousj/push`, B13b), (5) no `console`. (6) is the console's.
+ * 10), (3) `@supabase/supabase-js`, and every other `@supabase/` package, only inside `@cousj/api-client`,
+ * (4) no server-only code (the Edge Functions and `@cousj/push`, B13b), (5) no `console`, also through a
+ * global object or an alias (the retro review of #35, B01b). (6) is the console's.
  */
 /** The app's import restrictions (B04a), the console's too (B18); the UI rails below add theirs. */
 const APP_IMPORTS = {
-  paths: [{ name: '@supabase/supabase-js', message: SUPABASE }],
+  // @supabase/supabase-js and its subpaths are @supabase/* names too, so the package needs no path entry
+  // of its own, which would report each of its imports twice (the retro review of #35, B01b).
+  paths: [],
   patterns: [
-    { group: ['@supabase/supabase-js/*'], message: SUPABASE },
+    { group: ['@supabase/*'], message: SUPABASE },
     { group: SERVER_ONLY_PATHS, message: SERVER_ONLY },
   ],
 };
@@ -146,14 +193,89 @@ const sharedSyntax = (visibleProps) => [
     selector: `${TEXT_ALIGN} > TemplateLiteral > TemplateElement[value.cooked=/${SIDE}/]`,
     message: LOGICAL,
   },
-  { selector: "ImportExpression[source.value='@supabase/supabase-js']", message: SUPABASE },
+  { selector: `ImportExpression[source.value=/${SUPABASE_SOURCE}/]`, message: SUPABASE },
+  // A template literal, with or without expressions, whose text starts with @supabase/ (retro review of #35).
+  {
+    selector: `ImportExpression > TemplateLiteral.source > TemplateElement:first-child[value.cooked=/${SUPABASE_SOURCE}/]`,
+    message: SUPABASE,
+  },
+  {
+    selector: `CallExpression[callee.name='require'] > TemplateLiteral.arguments:first-child > TemplateElement:first-child[value.cooked=/${SUPABASE_SOURCE}/]`,
+    message: SUPABASE,
+  },
+  // Rule (5) beyond no-console, which sees only a direct console.x: console through a global object, and
+  // console taken whole into a name or destructured (retro review of #35). A console spy in a test, which
+  // passes console as an argument, stays allowed.
+  {
+    selector: `MemberExpression${GLOBAL_OBJECT}:matches([property.name='console'][computed=false], [property.value='console'])`,
+    message: CONSOLE_OUT,
+  },
+  // console taken into a name, also under TypeScript wrappers and as a default value (round 2, B01b).
+  { selector: `VariableDeclarator${consoleAt('init')}`, message: CONSOLE_OUT },
+  { selector: `AssignmentExpression${consoleAt('right')}`, message: CONSOLE_OUT },
+  { selector: `AssignmentPattern${consoleAt('right')}`, message: CONSOLE_OUT },
+  // A member of a wrapped console (`(console satisfies Console).log`); no-console sees only a bare one.
+  { selector: `MemberExpression${consoleAt('object', 1)}`, message: CONSOLE_OUT },
+  // Round 1 of the retro lane (B01b): console destructured out of a global object, the global object taken
+  // into a name, and a template key. Round 2: as a default value too, and a global object destructured out
+  // of another one; every global object here may be wrapped or reached through another one (globalAt). A
+  // global object passed as an argument stays allowed, like a console spy.
+  {
+    selector: `VariableDeclarator${globalAt('init')} > ObjectPattern.id > ${CONSOLE_KEY}`,
+    message: CONSOLE_OUT,
+  },
+  {
+    selector: `AssignmentExpression${globalAt('right')} > ObjectPattern.left > ${CONSOLE_KEY}`,
+    message: CONSOLE_OUT,
+  },
+  {
+    selector: `AssignmentPattern${globalAt('right')} > ObjectPattern.left > ${CONSOLE_KEY}`,
+    message: CONSOLE_OUT,
+  },
+  {
+    selector: `VariableDeclarator[id.type='Identifier']${globalAt('init')}`,
+    message: GLOBAL_ALIAS,
+  },
+  {
+    selector: `AssignmentExpression[left.type='Identifier']${globalAt('right')}`,
+    message: GLOBAL_ALIAS,
+  },
+  {
+    selector: `AssignmentPattern[left.type='Identifier']${globalAt('right')}`,
+    message: GLOBAL_ALIAS,
+  },
+  {
+    selector: `VariableDeclarator${globalAt('init')} > ObjectPattern.id > ${GLOBAL_KEY}`,
+    message: GLOBAL_ALIAS,
+  },
+  {
+    selector: `AssignmentExpression${globalAt('right')} > ObjectPattern.left > ${GLOBAL_KEY}`,
+    message: GLOBAL_ALIAS,
+  },
+  {
+    selector: `AssignmentPattern${globalAt('right')} > ObjectPattern.left > ${GLOBAL_KEY}`,
+    message: GLOBAL_ALIAS,
+  },
+  {
+    selector: `MemberExpression${GLOBAL_OBJECT}[computed=true] > TemplateLiteral.property > TemplateElement:first-child[tail=true][value.cooked='console']`,
+    message: CONSOLE_OUT,
+  },
   { selector: `ImportExpression[source.value=/${SERVER_ONLY_SOURCE}/]`, message: SERVER_ONLY },
   {
     selector: `CallExpression[callee.name='require'][arguments.0.value=/${SERVER_ONLY_SOURCE}/]`,
     message: SERVER_ONLY,
   },
+  // A template literal too, the path in any of its parts (round 1 of the retro lane, B01b).
   {
-    selector: "CallExpression[callee.name='require'][arguments.0.value='@supabase/supabase-js']",
+    selector: `ImportExpression > TemplateLiteral.source > TemplateElement[value.cooked=/${SERVER_ONLY_SOURCE}/]`,
+    message: SERVER_ONLY,
+  },
+  {
+    selector: `CallExpression[callee.name='require'] > TemplateLiteral.arguments:first-child > TemplateElement[value.cooked=/${SERVER_ONLY_SOURCE}/]`,
+    message: SERVER_ONLY,
+  },
+  {
+    selector: `CallExpression[callee.name='require'][arguments.0.value=/${SUPABASE_SOURCE}/]`,
     message: SUPABASE,
   },
   // tools/checks/i18n.ts reads t() calls, so the translator keeps its name (review round 1).

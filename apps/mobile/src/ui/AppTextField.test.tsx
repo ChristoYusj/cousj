@@ -104,6 +104,36 @@ describe('AppTextField (07 §5.2)', () => {
       expect(screen.getByText(ERROR)).toHaveProp('accessibilityLiveRegion', 'polite');
       expect(announce.mock.calls).toEqual([]);
     });
+
+    // The retro review of #81 (B01b, Mon 16 Nov 2026): `error=""` turned the field red with no message,
+    // hid the helper and announced an empty string on iOS.
+    it('treats an empty error as none: the helper stays, nothing red, nothing announced', async () => {
+      jest.replaceProperty(Platform, 'OS', 'ios');
+      await renderWithI18n(<Field helper={HELPER} error="" />);
+      expect(screen.getByText(HELPER)).toBeOnTheScreen();
+      expect(input()).toHaveProp('accessibilityHint', HELPER);
+      expect(
+        screen.queryByTestId('app-text-field-error-icon', { includeHiddenElements: true }),
+      ).toBeNull();
+      expect(outline()).toHaveStyle({ borderWidth: 1, borderColor: sys.outline });
+      expect(announce.mock.calls).toEqual([]);
+    });
+
+    // Round 1 of the retro lane (B01b): an error of only white space is no error either.
+    it.each([' ', '\n', ' \t '])(
+      'treats an error of only white space (%j) as none, like an empty one',
+      async (blank) => {
+        jest.replaceProperty(Platform, 'OS', 'ios');
+        await renderWithI18n(<Field helper={HELPER} error={blank} />);
+        expect(screen.getByText(HELPER)).toBeOnTheScreen();
+        expect(input()).toHaveProp('accessibilityHint', HELPER);
+        expect(
+          screen.queryByTestId('app-text-field-error-icon', { includeHiddenElements: true }),
+        ).toBeNull();
+        expect(outline()).toHaveStyle({ borderWidth: 1, borderColor: sys.outline });
+        expect(announce.mock.calls).toEqual([]);
+      },
+    );
   });
 
   it('counts the characters under the end edge when it has a limit', async () => {

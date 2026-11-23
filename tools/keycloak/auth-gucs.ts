@@ -13,10 +13,14 @@ import { FAKE_TENANT, loadPersonas } from './realm.ts';
 export const DB_CONTAINER = 'supabase_db_cousj';
 export const AUTH_CONTAINER = 'supabase_auth_cousj';
 
-export type AuthGucs = Record<
-  'app.auth_allowed_providers' | 'app.auth_allowed_tids' | 'app.auth_allowed_email_domains',
-  string
->;
+/** The three settings, in their order; the doctor checks this same list (the retro review of #80, B01b). */
+export const AUTH_GUC_NAMES = [
+  'app.auth_allowed_providers',
+  'app.auth_allowed_tids',
+  'app.auth_allowed_email_domains',
+] as const;
+
+export type AuthGucs = Record<(typeof AUTH_GUC_NAMES)[number], string>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
@@ -61,11 +65,16 @@ export function gucStatements(gucs: AuthGucs): string[] {
   );
 }
 
+/** The query that reads the named settings as a new connection sees them, joined by `separator` (SQL). */
+export function settingsQuery(names: readonly string[], separator: string): string {
+  return `select ${names
+    .map((name) => `coalesce(current_setting('${name}', true), '')`)
+    .join(` || ${separator} || `)};`;
+}
+
 /** The query that reads the values a new connection sees, one per line, in the order of AuthGucs. */
 export function readQuery(gucs: AuthGucs): string {
-  return `select ${Object.keys(gucs)
-    .map((name) => `coalesce(current_setting('${name}', true), '')`)
-    .join(" || E'\\n' || ")};`;
+  return settingsQuery(Object.keys(gucs), "E'\\n'");
 }
 
 /** Whether the database already holds exactly these values. */
