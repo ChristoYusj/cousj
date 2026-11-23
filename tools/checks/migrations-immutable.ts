@@ -5,13 +5,17 @@
 // (a rename is a deletion here, since renames are never paired: `--no-renames`). A file added on the branch may
 // still change on the branch. Other files of the folder (its README) never reach a database and are not checked.
 // Usage: node tools/checks/migrations-immutable.ts [base] [head]
-//   (default: the merge base with origin/main and HEAD; with no head, the working tree and the index, so an edit
-//   counts staged or not, and staged then undone on the disk too). CI passes the base branch as fetched, never the
-//   event's base.sha: an older base counts a migration merged after it as an addition.
+//   (default: the merge base with refs/remotes/origin/main and HEAD; with no head, the working tree and the index,
+//   so an edit counts staged or not, and staged then undone on the disk too). CI passes the base branch as fetched,
+//   never the event's base.sha: an older base counts a migration merged after it as an addition. The base is named
+//   by its full refname: git reads a short "origin/main" as a tag or a local branch of that name first.
 import { execFileSync } from 'node:child_process';
 import { repoRoot } from './lib/repo.ts';
 
 export const MIGRATIONS = 'supabase/migrations';
+
+/** The base with no argument: the fetched main by its full refname, which no tag or local branch can shadow. */
+export const DEFAULT_BASE = 'refs/remotes/origin/main';
 
 export interface Result {
   /** The commit compared with: the merge base of the base and the head. */
@@ -108,7 +112,7 @@ export function report(result: Result): string {
 function main(): void {
   const [base, head] = process.argv.slice(2);
   try {
-    const result = checkMigrations(repoRoot, base ?? 'origin/main', head);
+    const result = checkMigrations(repoRoot, base ?? DEFAULT_BASE, head);
     if (result.violations.length > 0) {
       console.error(report(result));
       process.exit(1);

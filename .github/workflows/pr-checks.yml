@@ -112,12 +112,13 @@ jobs:
 
       # A merged migration file never changes: supabase db push would skip the edit (design 02 §13.1, 09 §6.2).
       # The base is the base branch as the checkout fetched it, not the event's base.sha: that snapshot can be
-      # older than a migration the head already holds, which would then count as an addition (round 1 review).
+      # older than a migration the head already holds, which would then count as an addition (round 1 review). It is
+      # named by its full refname: git reads a short "origin/main" as a tag or a branch of that name first (round 2).
       - name: Merged migrations unchanged (design 09 §5.2, §6.2)
         env:
           BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node tools/checks/migrations-immutable.ts "origin/$BASE_REF" "$HEAD_SHA"
+        run: node tools/checks/migrations-immutable.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"
 
       - name: CI tools by version, SHA-256 checked (design 09 §5.11)
         run: node tools/ci/fetch-tool.ts gitleaks actionlint zizmor osv-scanner
