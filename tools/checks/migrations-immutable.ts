@@ -1,0 +1,110 @@
+// A merged migration file never changes (design 02 §13.1 rule 2; 09 §6.2; the audit of Mon 23 Nov 2026, M8).
+// `supabase db push` applies a migration once, by its version, so an edit to one already merged would be skipped
+// on staging silently: a fix is a new migration. This check refuses any change to a `.sql` file under
+// supabase/migrations that exists at the merge base: its content, its mode or its type, a deletion or a rename
+// (a rename is a deletion here, since renames are never paired: `--no-renames`). A file added on the branch may
+// still change on the branch. Other files of the folder (its README) never reach a database and are not checked.
+// Usage: node tools/checks/migrations-immutable.ts [base] [head]
+//   (default: the merge base with origin/main and HEAD; with no head, the working tree, staged or not)
+import { execFileSync } from 'node:child_process';
+import { repoRoot } from './lib/repo.ts';
+
+export const MIGRATIONS = 'supabase/migrations';
+
+export interface Result {
+  /** The commit compared with: the merge base of the base and the head. */
+  mergeBase: string;
+  /** The migration files at the merge base. */
+  merged: number;
+  /** One line for each merged migration that changed, in path order. */
+  violations: string[];
+}
+
+const isMigration = (path: string): boolean =>
+  path.startsWith(`${MIGRATIONS}/`) && path.toLowerCase().endsWith('.sql');
+
+const git = (root: string, args: string[]): string =>
+  execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+
+/** What happened to one merged file, from a `git diff --raw` entry (`:old new oldSha newSha status`). */
+function whatChanged(meta: string): string {
+  const [oldMode = '', newMode = '', , , status = ''] = meta.replace(/^:/, '').split(' ');
+  const modes = `mode ${oldMode} -> ${newMode}`;
+  if (status === 'D') return 'deleted (a rename shows as this deletion and a new file)';
+  if (status === 'T') return `type changed (${modes})`;
+  // M, and anything else but an addition (an unresolved conflict in the working tree shows as M too).
+  return oldMode === newMode ? 'modified' : `modified (${modes})`;
+}
+
+/**
+ * The merged migrations that changed between the merge base of `base` and `head` (or HEAD) and `head`, or the
+ * working tree when `head` is omitted. Plain `git diff` flags only: `--no-renames` overrides `diff.renames`, and
+ * `-z` keeps every path unquoted.
+ */
+export function checkMigrations(root: string, base: string, head?: string): Result {
+  const tip = head ?? 'HEAD';
+  let mergeBase: string;
+  try {
+    // --end-of-options: a base or head that starts with "-" is a revision, never an option.
+    mergeBase = git(root, ['merge-base', '--end-of-options', base, tip]).trim();
+  } catch {
+    throw new Error(
+      `migrations-immutable: no merge base between ${base} and ${tip} (fetch the base, or pass it: [base] [head])`,
+    );
+  }
+  const merged = git(root, ['ls-tree', '-r', '-z', '--name-only', mergeBase, '--', MIGRATIONS])
+    .split('\0')
+    .filter(isMigration).length;
+  const raw = git(root, [
+    'diff',
+    '--raw',
+    '-z',
+    '--no-renames',
+    '--no-color',
+    '--no-ext-diff',
+    '--end-of-options',
+    mergeBase,
+    ...(head === undefined ? [] : [head]),
+    '--',
+    MIGRATIONS,
+  ]).split('\0');
+  const violations: string[] = [];
+  for (let index = 0; index + 1 < raw.length; index += 2) {
+    const meta = raw[index] ?? '';
+    const path = raw[index + 1] ?? '';
+    if (isMigration(path) && !meta.endsWith(' A')) violations.push(`${path}: ${whatChanged(meta)}`);
+  }
+  return { mergeBase, merged, violations: violations.sort() };
+}
+
+export function report(result: Result): string {
+  const since = result.mergeBase.slice(0, 12);
+  if (result.violations.length === 0) {
+    return `migrations-immutable: ok, the ${String(result.merged)} merged migration files are unchanged since the merge base ${since}`;
+  }
+  return [
+    'migrations-immutable: refused. A merged migration file never changes (design 02 §13.1 rule 2, 09 §6.2):',
+    '`supabase db push` would skip the edit on staging; a fix is a new migration',
+    `(${MIGRATIONS}/<YYYYMMDDHHMMSS>_<step>_<slug>.sql). Changed since the merge base ${since}:`,
+    ...result.violations.map((line) => `  - ${line}`),
+  ].join('\n');
+}
+
+/* v8 ignore next -- @preserve */
+function main(): void {
+  const [base, head] = process.argv.slice(2);
+  try {
+    const result = checkMigrations(repoRoot, base ?? 'origin/main', head);
+    if (result.violations.length > 0) {
+      console.error(report(result));
+      process.exit(1);
+    }
+    console.log(report(result));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
+
+/* v8 ignore next -- @preserve */
+if (import.meta.main) main();

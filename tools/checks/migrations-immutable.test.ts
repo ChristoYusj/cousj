@@ -1,7 +1,7 @@
 // A merged migration file never changes (design 02 §13.1 rule 2; 09 §6.2; the audit of Mon 23 Nov 2026, M8).
 // Every case runs the check on a real temporary repository: a `main` with the merged migrations, then a branch.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -204,6 +204,18 @@ describe('checkMigrations: a merged migration never changes (02 §13.1 rule 2)',
     ]);
   });
 
+  it('with no head, a merged migration left unmerged by a conflict counts too', () => {
+    const base = mergedMain();
+    write(FIRST, 'create schema if not exists private; -- branch\n');
+    commit('fix(db): the branch edit');
+    git('checkout', '--quiet', 'main');
+    write(FIRST, 'create schema if not exists private; -- main\n');
+    commit('fix(db): the main edit');
+    git('checkout', '--quiet', 'step');
+    expect(() => git('merge', '--quiet', 'main')).toThrow();
+    expect(checkMigrations(root, base).violations).toEqual([`${FIRST}: modified`]);
+  });
+
   it('reports every changed file, in path order', () => {
     const base = mergedMain();
     write(SECOND, 'edited\n');
@@ -220,6 +232,14 @@ describe('checkMigrations: a merged migration never changes (02 §13.1 rule 2)',
     expect(() => checkMigrations(root, 'no-such-ref', 'HEAD')).toThrow(
       /migrations-immutable: no merge base between no-such-ref and HEAD/,
     );
+  });
+
+  it('takes a base or a head that starts with "-" as a revision, never as a git option', () => {
+    const base = mergedMain();
+    const out = join(dirname(root), 'written.txt');
+    expect(() => checkMigrations(root, `--output=${out}`)).toThrow(/no merge base/);
+    expect(() => checkMigrations(root, base, `--output=${out}`)).toThrow(/no merge base/);
+    expect(existsSync(out)).toBe(false);
   });
 });
 
