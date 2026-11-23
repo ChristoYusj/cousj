@@ -1138,7 +1138,7 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
     );
     expect(steps).toHaveLength(1);
     expect(steps[0]?.['run']).toBe(
-      'node tools/checks/migrations-immutable.ts "origin/$BASE_REF" "$HEAD_SHA"',
+      'node tools/checks/migrations-immutable.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"',
     );
     expect(steps[0]?.['env']).toEqual({
       BASE_REF: '${{ github.base_ref }}',
@@ -1146,6 +1146,22 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
     });
     expect(steps[0]).not.toHaveProperty('if');
     expect(steps[0]).not.toHaveProperty('continue-on-error');
+  });
+
+  // Round 2 review: git reads a short name as refs/tags/<name>, then refs/heads/<name>, before refs/remotes/<name>,
+  // so a tag or a branch named origin/<base> (the full-history checkout fetches every tag) would shadow the base.
+  it('static: names the base by its full refname, which no tag or branch can shadow', () => {
+    const step = whole.find((_step, index) => (runs[index] ?? '').includes('migrations-immutable'));
+    const run = typeof step?.['run'] === 'string' ? step['run'] : '';
+    expect(run).toContain(' "refs/remotes/origin/$BASE_REF" ');
+    expect(run).not.toMatch(/ "origin\//);
+  });
+
+  it('pnpm verify: with no argument, the base is the full refname refs/remotes/origin/main', () => {
+    const tool = repoFile('tools/checks/migrations-immutable.ts');
+    expect(tool).toContain("export const DEFAULT_BASE = 'refs/remotes/origin/main';");
+    expect(tool).toContain('checkMigrations(repoRoot, base ?? DEFAULT_BASE, head)');
+    expect(tool).not.toContain("'origin/main'");
   });
 
   it("static: never takes the base from the event's base.sha", () => {

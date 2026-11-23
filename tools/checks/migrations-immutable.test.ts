@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { checkMigrations, report } from './migrations-immutable.ts';
+import { checkMigrations, DEFAULT_BASE, report } from './migrations-immutable.ts';
 
 const FIRST = 'supabase/migrations/20261018013000_b03a_baseline.sql';
 const SECOND = 'supabase/migrations/20261112090000_b09_identity_roles_hooks.sql';
@@ -267,6 +267,34 @@ describe(
       commit('fix(db): edit the migration main merged');
       expect(checkMigrations(root, 'main', 'HEAD').violations).toEqual([`${NEW}: modified`]);
       expect(checkMigrations(root, cut, 'HEAD').violations).toEqual([]);
+    });
+
+    // Round 2 review: git reads a short name as refs/tags/<name>, then refs/heads/<name>, before refs/remotes/<name>.
+    it('takes the default base by its full refname: a tag or a branch named origin/main cannot shadow it', () => {
+      const cut = mergedMain();
+      git('checkout', '--quiet', 'main');
+      write(NEW, 'create table public.x (id uuid primary key);\n');
+      git(
+        'update-ref',
+        'refs/remotes/origin/main',
+        commit('feat(db): merged on main after the cut'),
+      );
+      git('checkout', '--quiet', 'step');
+      git('merge', '--quiet', '--ff-only', 'main');
+      write(NEW, 'create table public.x (id uuid primary key, name text);\n');
+      commit('fix(db): edit the migration main merged');
+      const refused = [`${NEW}: modified`];
+      expect(DEFAULT_BASE).toBe('refs/remotes/origin/main');
+      expect(checkMigrations(root, DEFAULT_BASE, 'HEAD').violations).toEqual(refused);
+      git('tag', 'origin/main', cut);
+      expect(git('rev-parse', '--quiet', 'origin/main')).toBe(cut);
+      expect(checkMigrations(root, 'origin/main', 'HEAD').violations).toEqual([]);
+      expect(checkMigrations(root, DEFAULT_BASE, 'HEAD').violations).toEqual(refused);
+      git('tag', '--delete', 'origin/main');
+      git('branch', 'origin/main', cut);
+      expect(checkMigrations(root, 'origin/main', 'HEAD').violations).toEqual([]);
+      expect(checkMigrations(root, DEFAULT_BASE, 'HEAD').violations).toEqual(refused);
+      expect(checkMigrations(root, DEFAULT_BASE).violations).toEqual(refused);
     });
 
     it('reports every changed file, in path order', () => {
