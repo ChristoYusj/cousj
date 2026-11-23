@@ -58,6 +58,11 @@ function openRepo(): void {
   dirs.push(dir);
   const empty = join(dir, '.gitconfig-empty');
   writeFileSync(empty, '');
+  // No GIT_* variable of this process reaches git, here or in the check: GIT_DIR, GIT_INDEX_FILE and the like
+  // (which a hook exports) would point every command at another repository.
+  for (const name of Object.keys(process.env).filter(isGitVariable)) {
+    Reflect.deleteProperty(process.env, name);
+  }
   env = {
     ...process.env,
     GIT_CONFIG_GLOBAL: empty,

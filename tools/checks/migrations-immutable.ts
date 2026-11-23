@@ -5,7 +5,9 @@
 // (a rename is a deletion here, since renames are never paired: `--no-renames`). A file added on the branch may
 // still change on the branch. Other files of the folder (its README) never reach a database and are not checked.
 // Usage: node tools/checks/migrations-immutable.ts [base] [head]
-//   (default: the merge base with origin/main and HEAD; with no head, the working tree, staged or not)
+//   (default: the merge base with origin/main and HEAD; with no head, the working tree and the index, so an edit
+//   counts staged or not, and staged then undone on the disk too). CI passes the base branch as fetched, never the
+//   event's base.sha: an older base counts a migration merged after it as an addition.
 import { execFileSync } from 'node:child_process';
 import { repoRoot } from './lib/repo.ts';
 
@@ -32,14 +34,40 @@ function whatChanged(meta: string): string {
   const modes = `mode ${oldMode} -> ${newMode}`;
   if (status === 'D') return 'deleted (a rename shows as this deletion and a new file)';
   if (status === 'T') return `type changed (${modes})`;
-  // M, and anything else but an addition (an unresolved conflict in the working tree shows as M too).
+  // M, and anything else but an addition (an unresolved conflict shows as M in the working tree, U in the index).
   return oldMode === newMode ? 'modified' : `modified (${modes})`;
 }
 
 /**
- * The merged migrations that changed between the merge base of `base` and `head` (or HEAD) and `head`, or the
- * working tree when `head` is omitted. Plain `git diff` flags only: `--no-renames` overrides `diff.renames`, and
- * `-z` keeps every path unquoted.
+ * What happened to each merged migration in one `git diff --raw`, by path. Plain `git diff` flags only:
+ * `--no-renames` overrides `diff.renames`, and `-z` keeps every path unquoted.
+ */
+function changes(root: string, options: string[], revisions: string[]): Map<string, string> {
+  const raw = git(root, [
+    'diff',
+    '--raw',
+    '-z',
+    '--no-renames',
+    '--no-color',
+    '--no-ext-diff',
+    ...options,
+    '--end-of-options',
+    ...revisions,
+    '--',
+    MIGRATIONS,
+  ]).split('\0');
+  const found = new Map<string, string>();
+  for (let index = 0; index + 1 < raw.length; index += 2) {
+    const meta = raw[index] ?? '';
+    const path = raw[index + 1] ?? '';
+    if (isMigration(path) && !meta.endsWith(' A')) found.set(path, whatChanged(meta));
+  }
+  return found;
+}
+
+/**
+ * The merged migrations that changed between the merge base of `base` and `head` (or HEAD) and `head`, or, when
+ * `head` is omitted, the index (what a commit records) and the working tree; for a path in both, the working tree's.
  */
 export function checkMigrations(root: string, base: string, head?: string): Result {
   const tip = head ?? 'HEAD';
@@ -55,25 +83,11 @@ export function checkMigrations(root: string, base: string, head?: string): Resu
   const merged = git(root, ['ls-tree', '-r', '-z', '--name-only', mergeBase, '--', MIGRATIONS])
     .split('\0')
     .filter(isMigration).length;
-  const raw = git(root, [
-    'diff',
-    '--raw',
-    '-z',
-    '--no-renames',
-    '--no-color',
-    '--no-ext-diff',
-    '--end-of-options',
-    mergeBase,
-    ...(head === undefined ? [] : [head]),
-    '--',
-    MIGRATIONS,
-  ]).split('\0');
-  const violations: string[] = [];
-  for (let index = 0; index + 1 < raw.length; index += 2) {
-    const meta = raw[index] ?? '';
-    const path = raw[index + 1] ?? '';
-    if (isMigration(path) && !meta.endsWith(' A')) violations.push(`${path}: ${whatChanged(meta)}`);
-  }
+  const found =
+    head === undefined
+      ? new Map([...changes(root, ['--cached'], [mergeBase]), ...changes(root, [], [mergeBase])])
+      : changes(root, [], [mergeBase, head]);
+  const violations = [...found].map(([path, what]) => `${path}: ${what}`);
   return { mergeBase, merged, violations: violations.sort() };
 }
 

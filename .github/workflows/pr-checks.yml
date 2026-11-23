@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # gitleaks and migrations-immutable read the PR's commit range
+          fetch-depth: 0 # gitleaks reads the PR's commit range; migrations-immutable, the fetched base branch
           persist-credentials: false
 
       - uses: $/.github/actions/setup-pnpm
@@ -111,11 +111,13 @@ jobs:
         run: node tools/checks/no-skipped-tests.ts
 
       # A merged migration file never changes: supabase db push would skip the edit (design 02 §13.1, 09 §6.2).
+      # The base is the base branch as the checkout fetched it, not the event's base.sha: that snapshot can be
+      # older than a migration the head already holds, which would then count as an addition (round 1 review).
       - name: Merged migrations unchanged (design 09 §5.2, §6.2)
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node tools/checks/migrations-immutable.ts "$BASE_SHA" "$HEAD_SHA"
+        run: node tools/checks/migrations-immutable.ts "origin/$BASE_REF" "$HEAD_SHA"
 
       - name: CI tools by version, SHA-256 checked (design 09 §5.11)
         run: node tools/ci/fetch-tool.ts gitleaks actionlint zizmor osv-scanner
