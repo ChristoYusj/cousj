@@ -1,0 +1,253 @@
+// A merged migration file never changes (design 02 §13.1 rule 2; 09 §6.2; the audit of Mon 23 Nov 2026, M8).
+// Every case runs the check on a real temporary repository: a `main` with the merged migrations, then a branch.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { checkMigrations, report } from './migrations-immutable.ts';
+
+const FIRST = 'supabase/migrations/20261018013000_b03a_baseline.sql';
+const SECOND = 'supabase/migrations/20261112090000_b09_identity_roles_hooks.sql';
+const NEW = 'supabase/migrations/20261201090000_b14_new_table.sql';
+
+let root = '';
+let env: NodeJS.ProcessEnv = {};
+const saved = {
+  GIT_CONFIG_GLOBAL: process.env['GIT_CONFIG_GLOBAL'],
+  GIT_CONFIG_NOSYSTEM: process.env['GIT_CONFIG_NOSYSTEM'],
+};
+
+/** git in the temporary repository, isolated from this PC's global and system configuration (hooks, signing). */
+const git = (...args: string[]): string =>
+  execFileSync('git', args, { cwd: root, env, encoding: 'utf8' }).trim();
+
+function write(path: string, text: string): void {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text);
+}
+
+function commit(message: string): string {
+  git('add', '--all');
+  git('commit', '--quiet', '--allow-empty', '-m', message);
+  return git('rev-parse', 'HEAD');
+}
+
+/** `main` with two merged migrations and a README in the folder, then the branch `step` cut from it. */
+function mergedMain(): string {
+  write(FIRST, 'create schema if not exists private;\n');
+  write(SECOND, 'create table private.identity_links (id uuid primary key);\n');
+  write('supabase/migrations/README.md', '# Migrations\n');
+  const base = commit('feat(db): the merged migrations');
+  git('checkout', '--quiet', '-b', 'step');
+  return base;
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'cousj-migrations-'));
+  const empty = join(root, '.gitconfig-empty');
+  writeFileSync(empty, '');
+  env = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: empty,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'Maya Test',
+    GIT_AUTHOR_EMAIL: 'maya@example.test',
+    GIT_COMMITTER_NAME: 'Maya Test',
+    GIT_COMMITTER_EMAIL: 'maya@example.test',
+  };
+  root = join(root, 'repo');
+  mkdirSync(root);
+  git('init', '--quiet', '--initial-branch=main');
+  git('config', 'core.autocrlf', 'false');
+  // The check runs git itself, with the process's environment: give it the same isolated configuration.
+  Object.assign(process.env, {
+    GIT_CONFIG_GLOBAL: empty,
+    GIT_CONFIG_NOSYSTEM: '1',
+  });
+});
+
+afterEach(() => {
+  for (const [name, value] of Object.entries(saved)) {
+    if (value === undefined) Reflect.deleteProperty(process.env, name);
+    else process.env[name] = value;
+  }
+  rmSync(dirname(root), { recursive: true, force: true });
+});
+
+describe('checkMigrations: a merged migration never changes (02 §13.1 rule 2)', () => {
+  it('accepts a new migration added on the branch', () => {
+    const base = mergedMain();
+    write(NEW, 'create table public.x (id uuid primary key);\n');
+    commit('feat(db): a new migration');
+    const result = checkMigrations(root, base, 'HEAD');
+    expect(result.violations).toEqual([]);
+    expect(result.merged).toBe(2);
+    expect(result.mergeBase).toBe(base);
+  });
+
+  it('refuses a change to the content of a merged migration', () => {
+    const base = mergedMain();
+    write(FIRST, 'create schema if not exists private;\ncreate schema svc;\n');
+    commit('fix(db): edit the baseline');
+    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([`${FIRST}: modified`]);
+  });
+
+  it('refuses the deletion of a merged migration', () => {
+    const base = mergedMain();
+    git('rm', '--quiet', SECOND);
+    commit('fix(db): drop a migration');
+    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
+      `${SECOND}: deleted (a rename shows as this deletion and a new file)`,
+    ]);
+  });
+
+  it('refuses a rename, even when git would pair the two names up (-M is never used)', () => {
+    const base = mergedMain();
+    git('config', 'diff.renames', 'copies');
+    git('mv', SECOND, 'supabase/migrations/20261112090001_b09_identity_roles_hooks.sql');
+    commit('fix(db): rename a migration');
+    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
+      `${SECOND}: deleted (a rename shows as this deletion and a new file)`,
+    ]);
+  });
+
+  it('refuses a mode change alone (the content is the same)', () => {
+    const base = mergedMain();
+    git('update-index', '--chmod=+x', FIRST);
+    git('commit', '--quiet', '-m', 'chore(db): make it executable');
+    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
+      `${FIRST}: modified (mode 100644 -> 100755)`,
+    ]);
+  });
+
+  it('refuses a type change: the file replaced by a symbolic link', () => {
+    const base = mergedMain();
+    const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], {
+      cwd: root,
+      env,
+      input: '20261112090000_b09_identity_roles_hooks.sql',
+      encoding: 'utf8',
+    }).trim();
+    git('update-index', '--cacheinfo', `120000,${blob},${FIRST}`);
+    git('commit', '--quiet', '-m', 'chore(db): link it');
+    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
+      `${FIRST}: type changed (mode 100644 -> 120000)`,
+    ]);
+  });
+
+  it('accepts a file added on the branch and then edited on the branch: it is not merged yet', () => {
+    const base = mergedMain();
+    write(NEW, 'create table public.x (id uuid primary key);\n');
+    commit('feat(db): a new migration');
+    write(NEW, 'create table public.x (id uuid primary key, name text not null);\n');
+    commit('feat(db): the new migration, edited');
+    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([]);
+  });
+
+  it('accepts a repository with no migrations folder', () => {
+    write('README.md', '# A repository\n');
+    const base = commit('docs(docs): readme');
+    write('docs/notes.md', 'notes\n');
+    commit('docs(docs): notes');
+    expect(checkMigrations(root, base, 'HEAD')).toEqual({
+      mergeBase: base,
+      merged: 0,
+      violations: [],
+    });
+  });
+
+  it('checks every .sql file under the folder, at any depth and in any case, and nothing else', () => {
+    write('supabase/migrations/sub/20261001000000_b03a_nested.SQL', 'select 1;\n');
+    const base = mergedMain();
+    write('supabase/migrations/sub/20261001000000_b03a_nested.SQL', 'select 2;\n');
+    write('supabase/migrations/README.md', '# Migrations\n\nForward-only.\n');
+    write('supabase/seed.sql', 'select 3;\n');
+    commit('fix(db): nested edit');
+    const result = checkMigrations(root, base, 'HEAD');
+    expect(result.violations).toEqual([
+      'supabase/migrations/sub/20261001000000_b03a_nested.SQL: modified',
+    ]);
+    expect(result.merged).toBe(3);
+  });
+
+  it('compares from the merge base: a migration merged on main after the branch was cut is no deletion', () => {
+    mergedMain();
+    git('checkout', '--quiet', 'main');
+    write(NEW, 'create table public.x (id uuid primary key);\n');
+    const tip = commit('feat(db): merged later on main');
+    git('checkout', '--quiet', 'step');
+    write('docs/notes.md', 'notes\n');
+    commit('docs(docs): notes');
+    const result = checkMigrations(root, tip, 'HEAD');
+    expect(result.violations).toEqual([]);
+    expect(result.mergeBase).not.toBe(tip);
+  });
+
+  it('with no head, also reads the working tree: a staged or unstaged edit counts', () => {
+    const base = mergedMain();
+    write(FIRST, 'create schema if not exists private;\n-- edited, not committed\n');
+    write(SECOND, 'create table private.identity_links (id uuid);\n');
+    git('add', SECOND);
+    expect(checkMigrations(root, base).violations).toEqual([
+      `${FIRST}: modified`,
+      `${SECOND}: modified`,
+    ]);
+    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([]);
+  });
+
+  it('with no head, a merged migration deleted from the disk only counts too', () => {
+    const base = mergedMain();
+    rmSync(join(root, FIRST));
+    expect(checkMigrations(root, base).violations).toEqual([
+      `${FIRST}: deleted (a rename shows as this deletion and a new file)`,
+    ]);
+  });
+
+  it('reports every changed file, in path order', () => {
+    const base = mergedMain();
+    write(SECOND, 'edited\n');
+    git('rm', '--quiet', FIRST);
+    commit('fix(db): two edits');
+    expect(checkMigrations(root, base, 'HEAD').violations).toEqual([
+      `${FIRST}: deleted (a rename shows as this deletion and a new file)`,
+      `${SECOND}: modified`,
+    ]);
+  });
+
+  it('throws, naming the base, when there is no merge base to compare with', () => {
+    mergedMain();
+    expect(() => checkMigrations(root, 'no-such-ref', 'HEAD')).toThrow(
+      /migrations-immutable: no merge base between no-such-ref and HEAD/,
+    );
+  });
+});
+
+describe('report', () => {
+  it('names each file and the rule when it refuses', () => {
+    const text = report({
+      mergeBase: '0123456789abcdef0123456789abcdef01234567',
+      merged: 2,
+      violations: [
+        `${FIRST}: modified`,
+        `${SECOND}: deleted (a rename shows as this deletion and a new file)`,
+      ],
+    });
+    expect(text).toContain('migrations-immutable: refused.');
+    expect(text).toContain(
+      'A merged migration file never changes (design 02 §13.1 rule 2, 09 §6.2)',
+    );
+    expect(text).toContain('a fix is a new migration');
+    expect(text).toContain(`  - ${FIRST}: modified`);
+    expect(text).toContain(`  - ${SECOND}: deleted`);
+    expect(text).toContain('0123456789ab');
+  });
+
+  it('says how many merged migrations it checked when it accepts', () => {
+    expect(
+      report({ mergeBase: '0123456789abcdef0123456789abcdef01234567', merged: 2, violations: [] }),
+    ).toBe(
+      'migrations-immutable: ok, the 2 merged migration files are unchanged since the merge base 0123456789ab',
+    );
+  });
+});
