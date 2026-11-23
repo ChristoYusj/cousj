@@ -6,7 +6,8 @@
 # floor to `unit` (`pnpm test` runs with --coverage); B03a made `db` the real database job; B04a added the
 # i18n check to `static`; B04b added cleartext-guard to `static`, and the app's Jest tests and Android bundle
 # to `unit`; B07 added the `idp` job (the Keycloak realm and its claim test); B08a added the Supabase stack to it;
-# B18 added the console's build to `unit`.
+# B18 added the console's build to `unit`; the audit of Mon 23 Nov 2026 (M8) added migrations-immutable to
+# `static`.
 name: pr-checks
 
 on:
@@ -33,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # gitleaks scans the PR's commit range
+          fetch-depth: 0 # gitleaks and migrations-immutable read the PR's commit range
           persist-credentials: false
 
       - uses: $/.github/actions/setup-pnpm
@@ -108,6 +109,13 @@ jobs:
 
       - name: No skipped tests (DoD C3)
         run: node tools/checks/no-skipped-tests.ts
+
+      # A merged migration file never changes: supabase db push would skip the edit (design 02 §13.1, 09 §6.2).
+      - name: Merged migrations unchanged (design 09 §5.2, §6.2)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node tools/checks/migrations-immutable.ts "$BASE_SHA" "$HEAD_SHA"
 
       - name: CI tools by version, SHA-256 checked (design 09 §5.11)
         run: node tools/ci/fetch-tool.ts gitleaks actionlint zizmor osv-scanner
