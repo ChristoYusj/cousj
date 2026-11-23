@@ -273,11 +273,11 @@ The lane is security-critical: two review rounds and `/security-review` with the
 
 - [x] Pass 1 build: tests red → green (above)
 - [x] Pass 2 review, round 1: `/code-review high` on the diff and an independent Claude reviewer who tried to refute each candidate (S0-162): 6 findings confirmed (2 important, 4 nits), 3 candidates refuted; all 6 fixed (below)
-- [ ] Pass 2 review, round 2 on the fixed diff: required (security-critical: `tools/checks/**`, `.github/**`; and round 1 changed code that is not a test or a doc): not done yet
-- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical): not done yet
+- [x] Pass 2 review, round 2 on the fixed diff: required (security-critical: `tools/checks/**`, `.github/**`; and round 1 changed code that is not a test or a doc): 3 findings confirmed (one mechanism, the shadowed base, found twice as a nit and a low; one docs nit), 1 candidate refuted; all fixed (below). The last round (S0-163)
+- [ ] Pass 2 `/security-review` with the independent cross-check: required (security-critical); its run belongs to the workflow that ran round 2's reviews and is not recorded by this fix pass
 - [ ] Pass 3 verify: not done in this lane (`pnpm verify` needs the local stack; another job holds the PC's memory)
-- [x] Pass 4 document and evidence: this record, CHANGELOG, CONTRIBUTING, docs/AI-USAGE.md, three decisions-log rows (two reworded in round 1; the verified SHA and the green `pnpm verify` are filled in at pass 3)
-- Review record (one round, or two; never more): round 1 below; round 2 to come
+- [x] Pass 4 document and evidence: this record, CHANGELOG, CONTRIBUTING, docs/AI-USAGE.md, four decisions-log rows (two reworded in round 1 and again in round 2, plus the round 2 row; the verified SHA and the green `pnpm verify` are filled in at pass 3)
+- Review record (one round, or two; never more): round 1 and round 2 below
 
 ## Round 1, /code-review high and the independent review (Mon 23 Nov 2026)
 
@@ -481,6 +481,208 @@ The "staged" run reset the planted commit first (`git reset --hard HEAD~1`).
 
 The security-critical paths are the same files as before round 1 (the table above): no new path.
 
+## Round 2, the review of the fixed diff (Mon 23 Nov 2026)
+
+The review of the fixed diff (e10f150..4830b6c) by the workflow's review jobs, each candidate then put to an
+independent refutation pass. This fix pass took the confirmed findings and the refuted candidate as handed over;
+their proofs are summarised with each, and the runs marked "here" were made again in this pass. It is the last round
+(at most two, S0-163). Every run below was made in a temporary repository or a scratch clone, or changed nothing in
+the worktree.
+
+### Findings
+
+1. **A tag or a branch named `origin/main` shadows the base** (found twice: a nit and a low,
+   `.github/workflows/pr-checks.yml` line 120 and the default of `tools/checks/migrations-immutable.ts`). The base
+   was the short name `origin/$BASE_REF` in `static` and `origin/main` with no argument. gitrevisions(7) looks a
+   short name up as `refs/<name>`, `refs/tags/<name>`, `refs/heads/<name>`, and only then `refs/remotes/<name>`;
+   git only warns that it is ambiguous. A full-history checkout (`fetch-depth: 0`) also fetches tags, so a pushed
+   tag `origin/main` on an old commit (it needs `contents: write`), or a mistaken local branch of that name, gives an
+   older merge base: the round 1 bypass again, through a ref name. The reviewers' proofs: a scratch clone with
+   `git branch origin/main 3464b15~1` (the default and `origin/main HEAD` said ok, exit 0;
+   `refs/remotes/origin/main HEAD` refused), and a throwaway repository where a tag `origin/main` on the first
+   commit hid an edit with the short name and not with the full one. Proof here: a scratch clone of the branch at
+   ead0cea (the red tests only; the check as round 1 left it), its `refs/remotes/origin/main` 15523dd, with a planted
+   commit that appends a line to b13a's merged migration; the shadow is `git branch origin/main 3464b15~1`, made
+   between the first and the second run:
+
+   ```text
+   583a1ca fix(db): planted edit of a merged migration
+   --- no argument, before the shadow:
+   migrations-immutable: refused. A merged migration file never changes (design 02 §13.1 rule 2, 09 §6.2):
+   `supabase db push` would skip the edit on staging; a fix is a new migration
+   (supabase/migrations/<YYYYMMDDHHMMSS>_<step>_<slug>.sql). Changed since the merge base 15523dd2cdc8:
+     - supabase/migrations/20261113120000_b13a_push_outbox.sql: modified
+   exit=1
+   --- git rev-parse origin/main:
+   warning: refname 'origin/main' is ambiguous.
+   789d34f
+   --- no argument (pnpm verify's form):
+   warning: refname 'origin/main' is ambiguous.
+   migrations-immutable: ok, the 8 merged migration files are unchanged since the merge base 789d34f0873f
+   exit=0
+   --- CI's round 1 form (origin/main, HEAD):
+   warning: refname 'origin/main' is ambiguous.
+   migrations-immutable: ok, the 8 merged migration files are unchanged since the merge base 789d34f0873f
+   exit=0
+   --- the full refname (refs/remotes/origin/main, HEAD):
+   migrations-immutable: refused. A merged migration file never changes (design 02 §13.1 rule 2, 09 §6.2):
+   `supabase db push` would skip the edit on staging; a fix is a new migration
+   (supabase/migrations/<YYYYMMDDHHMMSS>_<step>_<slug>.sql). Changed since the merge base 15523dd2cdc8:
+     - supabase/migrations/20261113120000_b13a_push_outbox.sql: modified
+   exit=1
+   ```
+
+   The tag variant runs in the unit test below, in a temporary repository. Fix: `static` passes
+   `"refs/remotes/origin/$BASE_REF"`, and the default base is `DEFAULT_BASE = 'refs/remotes/origin/main'`. Tests:
+   the unit case "takes the default base by its full refname: a tag or a branch named origin/main cannot shadow it"
+   (a tag, then a local branch, `origin/main` on the commit before a migration merged on main; the short name lets
+   the edit through, `DEFAULT_BASE` refuses it, with a head and with none), and the gate-wiring cases "static: names
+   the base by its full refname, which no tag or branch can shadow" and "pnpm verify: with no argument, the base is
+   the full refname refs/remotes/origin/main". The tool's `main()` is not run by the tests (its `repoRoot` is this
+   repository), so that case reads its source for `base ?? DEFAULT_BASE` and no `'origin/main'`.
+   `tools/checks/gitleaks-branch.ts` keeps its own `origin/main` default: it is not this lane's file, and there an
+   older base only makes gitleaks scan more commits.
+
+2. **The copy row's reason was wrong** (nit, `docs/decisions-log.md` line 247). The row said a copy of a merged
+   migration passes "(a replayed statement fails the `db` job's reset)". Not in general: a migration of revokes only
+   replays with no error. Proof here:
+
+   ```text
+   $ grep -n "a replayed statement fails" docs/decisions-log.md | cut -c1-60
+   247:| Mon 23 Nov 2026 | B02a        | Decided by Claude (del
+   $ grep -vE '^\s*(--.*)?$' supabase/migrations/20261112100000_b10_revoke_service_role_admin.sql
+   revoke execute on function public.get_public_config() from service_role;
+   revoke execute on function public.admin_grant_role(uuid, public.staff_role, text) from service_role;
+   revoke execute on function public.admin_revoke_role(uuid, public.staff_role, text) from service_role;
+   alter default privileges for role postgres in schema public, private revoke execute on functions from service_role;
+   ```
+
+   A REVOKE of a privilege already gone, by the owner, does nothing and raises no error in PostgreSQL, and so does
+   `ALTER DEFAULT PRIVILEGES ... REVOKE`; not run here (no database in this lane). This record's note ("the `db`
+   job's reset replays it") claims no failure; it now adds that the replay need not fail. Fix: the row says a copy
+   is a new migration, reviewed as any other, whose replay need not fail the reset, and a new round 2 row records
+   the change. Not a way around the rule: a copy changes no merged file.
+
+### Refuted candidate
+
+- Tests of this lane changed after they were written without stopping to ask (CLAUDE.md "Stop and ask when"):
+  refuted on its main claim. The student delegated purely technical choices of this kind to Claude on Thu 12 Nov
+  2026 (decide, record in the decisions log, tell the student), and every such change is listed in this record.
+  Round 2 changes one more such assertion (below), recorded in the decisions log's round 2 row.
+
+### Tests of this lane changed in round 2
+
+None of these existed on `main`; no test of `main` changed. In `tools/ci/gate-wiring.test.ts`, the lane's round 1
+case "static: a step that can fail, with the base branch as fetched and the PR head SHA through env" pinned the short
+name finding 1 shows to be shadowable; its run assertion now expects `"refs/remotes/origin/$BASE_REF"` (its `env`
+assertion is unchanged). Two gate-wiring cases and one unit case are added; the unit file's import adds
+`DEFAULT_BASE`.
+
+### Red, fix and green
+
+Red test commit of round 2: ead0cea95d65649301b9ca4c447fd565c688c8f3 (`test(ci): failing cases for the
+migrations-immutable round 2 review`). Red output, `npx vitest run checks/migrations-immutable.test.ts
+ci/gate-wiring.test.ts` in `tools/` (the failing lines):
+
+```text
+ ❯ ci/gate-wiring.test.ts (147 tests | 3 failed) 227ms
+     × static: a step that can fail, with the base branch as fetched and the PR head SHA through env 9ms
+     × static: names the base by its full refname, which no tag or branch can shadow 3ms
+     × pnpm verify: with no argument, the base is the full refname refs/remotes/origin/main 8ms
+ ❯ checks/migrations-immutable.test.ts (23 tests | 1 failed) 11750ms
+     × takes the default base by its full refname: a tag or a branch named origin/main cannot shadow it 691ms
+ FAIL  ci/gate-wiring.test.ts > the migrations-immutable check in static and pnpm verify (design 09 §5.2, §6.2) > static: a step that can fail, with the base branch as fetched and the PR head SHA through env
+AssertionError: expected 'node tools/checks/migrations-immutabl…' to be 'node tools/checks/migrations-immutabl…' // Object.is equality
+ FAIL  ci/gate-wiring.test.ts > the migrations-immutable check in static and pnpm verify (design 09 §5.2, §6.2) > static: names the base by its full refname, which no tag or branch can shadow
+AssertionError: expected 'node tools/checks/migrations-immutabl…' to contain ' "refs/remotes/origin/$BASE_REF" '
+ FAIL  ci/gate-wiring.test.ts > the migrations-immutable check in static and pnpm verify (design 09 §5.2, §6.2) > pnpm verify: with no argument, the base is the full refname refs/remotes/origin/main
+AssertionError: expected '// A merged migration file never chan…' to contain 'export const DEFAULT_BASE = \'refs/re…'
+ FAIL  checks/migrations-immutable.test.ts > checkMigrations: a merged migration never changes (02 §13.1 rule 2) > takes the default base by its full refname: a tag or a branch named origin/main cannot shadow it
+AssertionError: expected undefined to be 'refs/remotes/origin/main' // Object.is equality
+ Test Files  2 failed (2)
+      Tests  4 failed | 166 passed (170)
+```
+
+Each fails for the reason the finding gives: the short name in `static`, and no full-refname default to use.
+
+Fix commit: e5395738c596813918ae7c6a0a1b7bb9a32cca85 (`fix(ci): migrations-immutable round 2, the base by its full
+refname`). The docs fix (finding 2) and this section are in the next commit.
+
+The two test files on e539573:
+
+```text
+ ✓ ci/gate-wiring.test.ts (147 tests) 119ms
+ ✓ checks/migrations-immutable.test.ts (23 tests) 10710ms
+     ✓ takes the default base by its full refname: a tag or a branch named origin/main cannot shadow it 1364ms
+ Test Files  2 passed (2)
+      Tests  170 passed (170)
+```
+
+The full tools suite (`corepack pnpm test` in `tools/`, from Git Bash; e539573 with the docs edits in the working
+tree):
+
+```text
+ ✓ ci/gate-wiring.test.ts (147 tests) 2573ms
+ ✓ checks/migrations-immutable.test.ts (23 tests) 35802ms
+ Test Files  55 passed (55)
+      Tests  1255 passed (1255)
+Statements   : 96.71% ( 2383/2464 )
+Branches     : 92.64% ( 1524/1645 )
+Functions    : 93% ( 479/515 )
+Lines        : 97.17% ( 2132/2194 )
+```
+
+The other local checks, on the same tree, then again on the docs commit:
+
+```text
+$ corepack pnpm lint
+lint=0
+$ corepack pnpm typecheck
+typecheck=0
+$ corepack pnpm format:check
+All matched files use Prettier code style!
+$ corepack pnpm docs:check
+docs:check: OK (rcm 115 rows, 32 features, generated docs up to date; 400 TODO(docs) stubs)
+```
+
+actionlint and zizmor were not run again: neither is in this worktree's tool cache, and fetching them is a download
+this pass did not make. The workflow change is one quoted argument of a `run` line; `static` runs both on the PR.
+
+### Planted-failure proof of round 2 (a scratch clone of e539573)
+
+A fresh `git clone` of the branch at e539573 into the session's scratch folder; its `refs/remotes/origin/main` is
+15523dd, which holds b13a's migration. The same shadowing branch as in finding 1's proof. Nothing of it is pushed or
+kept.
+
+```text
+e539573 fix(ci): migrations-immutable round 2, the base by its full refname
+origin/main (remote-tracking): 15523dd
+c682c81 fix(db): planted edit of a merged migration
+--- git branch origin/main 3464b15~1; git rev-parse origin/main:
+warning: refname 'origin/main' is ambiguous.
+789d34f
+--- no argument (pnpm verify's form):
+migrations-immutable: refused. A merged migration file never changes (design 02 §13.1 rule 2, 09 §6.2):
+`supabase db push` would skip the edit on staging; a fix is a new migration
+(supabase/migrations/<YYYYMMDDHHMMSS>_<step>_<slug>.sql). Changed since the merge base 15523dd2cdc8:
+  - supabase/migrations/20261113120000_b13a_push_outbox.sql: modified
+exit=1
+--- CI's round 2 form (refs/remotes/origin/main, HEAD):
+migrations-immutable: refused. A merged migration file never changes (design 02 §13.1 rule 2, 09 §6.2):
+`supabase db push` would skip the edit on staging; a fix is a new migration
+(supabase/migrations/<YYYYMMDDHHMMSS>_<step>_<slug>.sql). Changed since the merge base 15523dd2cdc8:
+  - supabase/migrations/20261113120000_b13a_push_outbox.sql: modified
+exit=1
+--- after git branch -D origin/main and git reset --hard HEAD~1:
+migrations-immutable: ok, the 9 merged migration files are unchanged since the merge base 15523dd2cdc8
+exit=0
+```
+
+With the shadow that let the edit through before the fix, both forms now refuse it.
+
+The security-critical paths are the same files as before (the table above; `git diff --name-only e10f150...HEAD`
+lists the same ten paths): no new path.
+
 ## Definition of Done (docs/design/09 §3.2; N/A needs a reason)
 
 ### A. Scope
@@ -488,22 +690,22 @@ The security-critical paths are the same files as before round 1 (the table abov
 - [x] A1 Step issue carries the step card: N/A, no issue; the lane is named by this record (as #103) and by plan item C9 of the audit of Mon 23 Nov 2026
 - [x] A2 Only files this step needs; no drive-by refactor (9 files plus this record; the CONTRIBUTING line is the migration rule this check enforces)
 - [x] A3 No new dependency (node:child_process and git, which every check already uses)
-- [x] A4 Design followed: the place 09 §5.2 names; the decisions taken where the design is silent are in the decisions log (Mon 23 Nov 2026, three rows)
+- [x] A4 Design followed: the place 09 §5.2 names; the decisions taken where the design is silent are in the decisions log (Mon 23 Nov 2026, four rows)
 
 ### B. Tests
 
-- [x] B1 Unit tests (Vitest): 22 cases on real temporary repositories (4 added in round 1), and 10 gate-wiring cases (1 added in round 1)
+- [x] B1 Unit tests (Vitest): 23 cases on real temporary repositories (4 added in round 1, 1 in round 2), and 12 gate-wiring cases (1 added in round 1, 2 in round 2)
 - [x] B2 pgTAP: N/A, no table, policy, grant, RPC, trigger or job
 - [x] B3 Integration test: N/A, no RPC path
 - [x] B4 Maestro flow: N/A, no user-visible flow
-- [x] B5 Negative tests: modify, delete, rename, mode, type, nested and upper-case `.sql`, the working tree, the index (staged then undone), an unresolved conflict (isolated in round 1), an older base, no merge base, a dash-led argument (`--output`, and `--independent`, which merge-base accepts), a decoy `GIT_DIR`
+- [x] B5 Negative tests: modify, delete, rename, mode, type, nested and upper-case `.sql`, the working tree, the index (staged then undone), an unresolved conflict (isolated in round 1), an older base, no merge base, a dash-led argument (`--output`, and `--independent`, which merge-base accepts), a decoy `GIT_DIR`, a tag and a branch named `origin/main` that shadow the short name (round 2)
 - [x] B6 Golden data: N/A, none changed
 
 ### C. Regression
 
 - [ ] C1 `pnpm verify` green on the verified commit: pass 3, not run in this lane
 - [x] C2 Latest nightly on main: N/A for this lane's evidence; no E2E lane is needed (no app change)
-- [x] C3 No test deleted, skipped or weakened (new cases; the lane's own changed cases are listed under "Tests added or changed after red" and "Tests of this lane changed in round 1"; no test of `main` changed)
+- [x] C3 No test deleted, skipped or weakened (new cases; the lane's own changed cases are listed under "Tests added or changed after red", "Tests of this lane changed in round 1" and "... in round 2"; no test of `main` changed)
 
 ### D. Compatibility (tier: T-min / T-std / T-full)
 
@@ -525,7 +727,7 @@ The security-critical paths are the same files as before round 1 (the table abov
 - [ ] F1 `pnpm security:all`: pass 3, not run in this lane
 - [x] F2 Section 08 §23.1 checklist (below)
 - [x] F3 This step's row of section 08 §23: N/A, no 08 §23 row names this check; it enforces 02 §13.1 rule 2 and 09 §6.2
-- [ ] F4 Security-critical: round 1 done (above); the second review round and `/security-review` with the cross-check: not done yet
+- [ ] F4 Security-critical: round 1 and round 2 done and fixed (above); `/security-review` with the cross-check: not recorded by this fix pass
 
 <!-- 08 §23.1, copied: -->
 
@@ -555,17 +757,19 @@ N/A: no app change.
 
 ## Notes for the reviewer
 
-- The base in CI is the base branch as the full-history checkout fetched it at job start (`origin/$BASE_REF`),
-  not the event's `base.sha`, a payload snapshot that can be older than a migration the head already holds (round
-  1, finding 2). The check takes the merge base itself, so a migration merged on `main` after the branch was cut
+- The base in CI is the base branch as the full-history checkout fetched it at job start
+  (`refs/remotes/origin/$BASE_REF`), not the event's `base.sha`, a payload snapshot that can be older than a
+  migration the head already holds (round 1, finding 2). It is named by its full refname, as is the default
+  `refs/remotes/origin/main`: a tag or a local branch named `origin/main` would win over the short name (round 2). The check takes the merge base itself, so a migration merged on `main` after the branch was cut
   never shows as a deletion (a test pins it). A plain `git diff BASE HEAD` would have turned every such PR red.
 - Only `.sql` files are covered (any depth, any case). A `.sql.bak` or a move out of the folder is a deletion of the
   merged name and is refused; a README edit is not. A copy of a merged migration is a new file and passes: the `db`
-  job's reset replays it.
+  job's reset replays it, which need not fail (a migration of revokes only replays cleanly); it is reviewed as any
+  new migration (round 2).
 - The check trusts git's view: with `core.autocrlf` a checked-out file's CRLF is no change (the planted proof's
   "before" run). It is no barrier against a PR that edits the check itself; that is what the `security-critical`
   label on `tools/checks/**` is for.
 - The tests clear every `GIT_*` variable before git runs (round 1, finding 1): a hook exports `GIT_DIR`, and
   `pnpm test` runs in the pre-push hook of a linked worktree.
-- Left for the next passes: round 2 of the review, `/security-review` with the cross-check, the rebase on `main`,
+- Left for the next passes: the record of `/security-review` with the cross-check, the rebase on `main`,
   `pnpm verify` and `pnpm security:all`, then the verified SHA and the green output above.
