@@ -907,3 +907,6 @@ tools=0
 - `@expo/cli` 57.0.33's own range is `glob ^14.0.3`, so it never asks for an affected glob.
 - The test change after `561e3ae` only moves the lockfile read out of the helper, so the file is read and
   parsed once. No assertion changed. The red run above is of `561e3ae` as written.
+- Thu 26 Nov 2026, added after the merge: the deepmerge renewal proposed above was not applied. GitHub withdrew
+  GHSA-gcqx-w48m-w2h4 on Mon 16 Nov 2026, and the student chose removal (Q13); see
+  `evidence/deps/deepmerge-withdrawn.md`.

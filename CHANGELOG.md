@@ -208,6 +208,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   minimatch 11.0.5 for every minimatch 10) fix GHSA-mrhx-c7xc-m3w5 (zod 3), GHSA-3g3m-2fjr-6pw4 (glob 13)
   and GHSA-g3hv-75wg-m249 (minimatch 10), so their exceptions are gone; a check keeps them fixed. The
   deepmerge exception (no fixed version) stays until the student renews it.
+- Security pass deepmerge-withdrawn: GitHub withdrew GHSA-gcqx-w48m-w2h4 (deepmerge) on Mon 16 Nov 2026, so
+  its exception leaves `osv-scanner.toml` and `audit.ignore` instead of being renewed, and both lists are
+  empty. A check refuses an exception for a withdrawn advisory, and `osv-scanner.toml` may hold nothing but
+  comments and `[[IgnoredVulns]]` entries, so an inline `IgnoredVulns` or `PackageOverrides` key cannot hide
+  an advisory (review round 1).
 - B01b (realign after the audit of Fri 13 Nov 2026): the step order is flexible and work runs in
   parallel where the pieces do not interfere (S0-166, Mon 16 Nov 2026); pass 4 sets a merged step to
   `done`, and the seven merged steps left `in-progress` are `done`; the student's yes to Claude's
