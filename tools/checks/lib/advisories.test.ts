@@ -93,6 +93,43 @@ ignoreUntil = 2099-01-01
     ).toHaveLength(1);
   });
 
+  // The check of the round-2 fix: JavaScript's `^` and `$` (with /m) also end a line at U+2028 and U+2029,
+  // which TOML keeps as plain text in a comment or a string, so a decoy key after one was read by
+  // osvExceptions and seen by nothing else. Both readers now cut lines at \n only, and the file may hold no
+  // control character (TOML allows only the tab) and no U+2028 or U+2029 (a BOM at the start is allowed).
+  it('refuses a line separator (U+2028, U+2029) or a lone CR, which could hide a decoy key', () => {
+    const entry = (lines: string): string => `[[IgnoredVulns]]\n${lines}\n`;
+    const real =
+      'id = "GHSA-aaaa-bbbb-cccc"\nreason = "Development only, never in the app bundle."';
+    const plants = [
+      entry(`${real}\n# note\u2028ignoreUntil = 2026-11-01`),
+      entry(
+        `id = "GHSA-aaaa-bbbb-cccc"\nreason = "Development only.\u2028ignoreUntil = 2026-11-01\u2028"\nignoreUntil = 2099-01-01`,
+      ),
+      entry(`${real}\n# note\u2029ignoreUntil = 2026-11-01`),
+      entry(`# x\u2028id = "GHSA-2222-3333-4444"\n${real}\nignoreUntil = 2026-12-03`),
+      `[[IgnoredVulns]] # x\u2028ignoreUntil = 2026-11-01\n${real}\n`,
+      `[[PackageOverrides]] # x\u2028[[IgnoredVulns]]\nid = "GHSA-aaaa-bbbb-cccc"\n`,
+      entry(`${real}\n# a lone CR\rignoreUntil = 2026-11-01`),
+    ];
+    for (const plant of plants) expect(osvConfigProblems(plant)).not.toEqual([]);
+  });
+
+  it('reads no decoy key after a line separator: the readers cut lines the same way', () => {
+    const toml = `[[IgnoredVulns]]\n# x\u2028id = "GHSA-2222-3333-4444"\nid = "GHSA-aaaa-bbbb-cccc"\nreason = "R."\n# y\u2028ignoreUntil = 2026-11-01\nignoreUntil = 2026-12-03\n`;
+    expect(osvExceptions(toml)).toEqual([
+      { id: 'GHSA-aaaa-bbbb-cccc', ignoreUntil: '2026-12-03', reason: 'R.' },
+    ]);
+  });
+
+  it('accepts a valid file with CRLF line ends or a BOM', () => {
+    const valid =
+      '[[IgnoredVulns]]\nid = "GHSA-aaaa-bbbb-cccc"\nignoreUntil = 2026-12-03\nreason = "A reason."\n';
+    expect(osvConfigProblems(valid.replace(/\n/g, '\r\n'))).toEqual([]);
+    expect(osvConfigProblems(`\uFEFF${valid}`)).toEqual([]);
+    expect(osvExceptions(`\uFEFF${valid.replace(/\n/g, '\r\n')}`)).toEqual(osvExceptions(valid));
+  });
+
   it('reads osv-scanner.toml when no text is given', () => {
     expect(osvConfigProblems()).toEqual(osvConfigProblems(read('osv-scanner.toml')));
   });
