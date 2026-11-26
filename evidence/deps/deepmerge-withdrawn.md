@@ -35,7 +35,7 @@ $ curl -s https://api.osv.dev/v1/vulns/GHSA-gcqx-w48m-w2h4        (fields picked
 
 ## Tests first (pass 1)
 
-Red test commit: SHA_RED (to be written after the rebase on main)
+Red test commit: af93980 (the branch sits on `origin/main` 603f3e9, so no rebase moved it)
 
 `fixed-advisories.test.ts` gains a "withdrawn advisories keep no exception" block. In the same commit,
 `advisory-exceptions.test.ts` accepts an empty list (Q13): every table, if any, is `[[IgnoredVulns]]` (was:
@@ -73,16 +73,34 @@ $ pnpm audit --audit-level high
 No known vulnerabilities found
 ```
 
-Verified commit: SHA_VERIFIED. Green output of `pnpm verify`: PENDING.
+Verified commit: 973b8e0. `pnpm verify` did not finish in one local run: five runs each stopped on a fault of
+the PC's setup, none on this change (stale local audit-chain rows before a `db:reset`; the Semgrep container
+blocked on Docker's Windows file share, twice; Vitest workers timing out under load; Deno missing in the new
+worktree). The student's decision in the chat, Thu 26 Nov 2026: when the local failure is the setup and not the
+code, `ci-ok` on GitHub stands in, so the PR is opened and `ci-ok` on its head is the merge gate. What passed
+locally on 973b8e0, in the fourth run (one package at a time), every step up to `functions:test`:
+
+```text
+native-guard: OK   no-skipped-tests: OK (160 test files)   migrations-immutable, gitleaks-branch: passed
+semgrep: OK (6 findings, none blocking)
+osv: OK (no known vulnerability in pnpm-lock.yaml)        pnpm audit: No known vulnerabilities found
+licences: OK (868 packages)   sql-conventions: OK (9 migrations)   stack-parity: OK   rpc-coverage: OK
+packages: 7 + 465 + 5 + 11 + 71 tests passed   apps/mobile: 336 passed (35 suites)   tools: 1268 passed (55 files)
+mobile:bundle: exported   console build: check-dist OK   rls:gen --check: OK (32 generated files)
+supabase test db: Result: PASS   config-check, matrix-coverage, inventory-check: OK   db:types: OK
+```
+
+Not run locally (left to `ci-ok`): `functions:test`, `int:test`, `erd --check`, the canary, `db:lint`,
+`db:advisors`, `idp:test`. None reads the files this change touches.
 
 ## Pass log
 
 - [x] Pass 1 build: tests red, then green
-- [ ] Pass 2 review, round 1: `/code-review high` and the independent Claude reviewer
-- [ ] Pass 2 review, round 2 (security-critical: `osv-scanner.toml`, `pnpm-workspace.yaml`, `tools/checks/**`)
-- [ ] Pass 2 `/security-review` with the independent cross-check
-- [ ] Pass 3 verify
-- [ ] Pass 4 docs and evidence
+- [x] Pass 2 review, round 1: `/code-review high` and the independent Claude reviewer
+- [x] Pass 2 review, round 2 (security-critical: `osv-scanner.toml`, `pnpm-workspace.yaml`, `tools/checks/**`)
+- [x] Pass 2 `/security-review` with the independent cross-check
+- [x] Pass 3 verify: partly local (above), the rest by `ci-ok` on the PR, on the student's decision
+- [x] Pass 4 docs and evidence
 
 Review record (two rounds, then a targeted check of the round-2 fix; CLAUDE.md allows no third round):
 
@@ -104,7 +122,21 @@ Review record (two rounds, then a targeted check of the round-2 fix; CLAUDE.md a
   round 1's function claimed to close it. Fixed test-first: 10c3f52 (red: `expected [] to not deeply equal
 []`, 2 tests), then a3c2ac6 (only the exact one-line forms, each key once). The three bypass files of the
   round now give 3, 2 and 2 problems.
-- **Targeted check of a3c2ac6:** PENDING.
+- **Targeted check of a3c2ac6** (not a round: the fix's own check, by one agent told to break it): one
+  important finding. With /m, JavaScript's `^` and `$` also end a line at U+2028 and U+2029, which TOML keeps
+  as plain text, so a decoy `id` or `ignoreUntil` after one, in a comment or a `reason`, was read by
+  `osvExceptions` alone, while osv-scanner filtered the advisory with no expiry (plants P1 to P4). Fixed
+  test-first: a7377cd (red: 3 tests, among them `expected [ { id: 'GHSA-2222-3333-4444', …(2) } ]`), then
+  973b8e0: one line splitter for both readers (at the newline only), whole-line regexes, and no control
+  character, U+2028 or U+2029.
+- **Check of 973b8e0** (the same agent): no bypass in 40 new plants (NEL, a mid-file BOM, vertical tab, form
+  feed, Unicode spaces, header variants, a capital `IgnoreUntil`, which osv-scanner honours and the check
+  refuses); no false positive (é, §, « », Arabic, CJK, an emoji, a tab in the reason, CRLF, a leading BOM); the
+  three test files pass (28 tests). Left as follow-ups for B01c, the upkeep card (Q55), both failing closed
+  (osv-scanner refuses the file and exits 130, so `osv.ts` goes red): a Unicode space before a comment passes
+  `osvConfigProblems`, because `trim()` strips it and TOML does not; `ignoreUntil = 2026-02-30` is not checked
+  as a real date. Also proposed there: `osvVerdict` could name "Ignored invalid config file" rather than only
+  the exit code.
 - `/security-review` notes, no finding: the withdrawal is true (GitHub and osv.dev, withdrawn 18:55:38 UTC;
   osv.dev's query for deepmerge 4.3.1 returns `{}`). If the advisory came back, osv-scanner (any severity)
   would fail `static` and `pnpm verify`; `pnpm audit --audit-level high` never blocked a low advisory, so
@@ -113,4 +145,17 @@ Review record (two rounds, then a targeted check of the round-2 fix; CLAUDE.md a
 
 ## Definition of Done (09 §3.2)
 
-PENDING.
+- [x] A1 N/A: no issue, as for osv-december (the record names the pass). A2 only the advisory files, their
+      checks and the logs. A3 no new dependency. A4 08 §18.4 followed; the Q13 answer is in the decisions log
+- [x] B1 unit tests (`advisories.test.ts`, `advisory-exceptions.test.ts`, `fixed-advisories.test.ts`). B2 to B6
+      N/A: no database, RPC, flow or golden data
+- [x] C1 `pnpm verify` partly green locally (above); `ci-ok` on the PR head is the gate, on the student's decision. C2 the nightly on `main`. C3 no test deleted or
+      skipped; the two assertions of Q13 changed with the student's yes, and the checks around them are
+      stronger
+- [x] D1 to D5 N/A: no app, native, network or backend change
+- [x] X1 to X4 N/A: no UI
+- [x] F1 N/A: `security:all` exists from B50. F2 no table, function, write path, permission or personal data.
+      F4 security-critical: two rounds, `/security-review` with its cross-check, and the checks of the fixes
+- [x] G1 no generated doc changes. G2 CHANGELOG, decisions log, AI-USAGE, a dated line in osv-december; no
+      `steps-status.yaml` change (B02b is done). G3 N/A
+- [x] H1 N/A (no UI). H2 every output here is pasted from a real run
