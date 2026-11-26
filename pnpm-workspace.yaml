@@ -64,5 +64,4 @@ patchedDependencies:
 # dependencies declare), accepted until the date in osv-scanner.toml, which holds the reasons
 # and blocks again on that date (08 §18.4; B04b). Keep both lists the same.
 audit:
-  ignore:
-    - GHSA-gcqx-w48m-w2h4 # deepmerge, Jest's config only
+  ignore: [] # none since Thu 26 Nov 2026 (deepmerge's advisory was withdrawn)
