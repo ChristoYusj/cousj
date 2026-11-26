@@ -58,6 +58,41 @@ describe('osvConfigProblems', () => {
     expect(osvConfigProblems(`${TOML}package = "deepmerge"\n`)).toHaveLength(1);
   });
 
+  // Round 2 (the reviewer and /security-review, both cross-checked): a multi-line reason can hold decoy
+  // `ignoreUntil` and `reason` lines, which osvExceptions reads, while osv-scanner reads the real keys (or
+  // none: no expiry at all). So each line of an entry must be the exact one-line form osvExceptions reads.
+  it('refuses a multi-line string, whose lines hide the real expiry from the other checks', () => {
+    const basic = `[[IgnoredVulns]]
+id = "GHSA-aaaa-bbbb-cccc"
+reason = """Development only, never in the app's bundle.
+reason = "a decoy reason, long enough for the check"
+ignoreUntil = 2026-11-01
+id = ok"""
+`;
+    const literal = `[[IgnoredVulns]]
+id = "GHSA-aaaa-bbbb-cccc"
+reason = '''
+ignoreUntil = 2026-12-03
+'''
+ignoreUntil = 2099-01-01
+`;
+    expect(osvConfigProblems(basic)).not.toEqual([]);
+    expect(osvConfigProblems(literal)).not.toEqual([]);
+  });
+
+  it('refuses a key in any form but the one osvExceptions reads, and a key given twice', () => {
+    const entry = (line: string): string =>
+      `[[IgnoredVulns]]\nid = "GHSA-aaaa-bbbb-cccc"\nreason = "A reason."\n${line}\n`;
+    expect(osvConfigProblems(entry('ignoreUntil = 2026-12-03'))).toEqual([]);
+    expect(osvConfigProblems(entry('  ignoreUntil = 2026-12-03'))).toHaveLength(1);
+    expect(osvConfigProblems(entry('ignoreUntil = 2026-12-03 # a comment'))).toHaveLength(1);
+    expect(osvConfigProblems(entry('ignoreUntil = "2026-12-03"'))).toHaveLength(1);
+    expect(osvConfigProblems(entry('reason = "a second reason"'))).toHaveLength(1);
+    expect(
+      osvConfigProblems(entry('ignoreUntil = 2026-12-03\nignoreUntil = 2099-01-01')),
+    ).toHaveLength(1);
+  });
+
   it('reads osv-scanner.toml when no text is given', () => {
     expect(osvConfigProblems()).toEqual(osvConfigProblems(read('osv-scanner.toml')));
   });
