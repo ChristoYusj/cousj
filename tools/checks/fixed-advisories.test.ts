@@ -74,3 +74,19 @@ describe('the fixed advisories stay fixed (08 §18.4)', () => {
     });
   }
 });
+
+// Advisories that GitHub withdrew: nothing is left to fix, so an exception for one only waits for its
+// expiry and then blocks every pull request (evidence/deps/deepmerge-withdrawn.md).
+const WITHDRAWN = [
+  // deepmerge >= 4.2.0, <= 4.3.1; withdrawn on Mon 16 Nov 2026 (withdrawn_at 18:55 UTC, GitHub and osv.dev)
+  'GHSA-gcqx-w48m-w2h4',
+];
+
+describe('withdrawn advisories keep no exception (08 §18.4)', () => {
+  for (const id of WITHDRAWN) {
+    it(`${id}: no exception is kept for it`, () => {
+      expect(osvIds).not.toContain(id);
+      expect(auditIds).not.toContain(id);
+    });
+  }
+});
