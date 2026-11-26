@@ -3,7 +3,7 @@
 // pnpm has no expiry. Nobody may hide an advisory in one list only, or push its review far away.
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { auditIgnore, osvExceptions } from './lib/advisories.ts';
+import { auditIgnore, osvConfigProblems, osvExceptions } from './lib/advisories.ts';
 import { read } from './lib/repo.ts';
 
 const osv = osvExceptions();
@@ -19,6 +19,12 @@ describe('the advisory exceptions (08 §18.4)', () => {
     ).toEqual([]);
     // The reader sees every table, so an empty list is really empty, not a parse that found nothing.
     expect(osv).toHaveLength(tables.length);
+  });
+
+  // Round 1 of deepmerge-withdrawn: an inline key (IgnoredVulns = [...], PackageOverrides = [...]) would hide
+  // an advisory from every check above, so nothing may sit outside an [[IgnoredVulns]] entry.
+  it('has no key outside its [[IgnoredVulns]] entries', () => {
+    expect(osvConfigProblems()).toEqual([]);
   });
 
   it('osv-scanner and pnpm audit ignore the same advisories', () => {
