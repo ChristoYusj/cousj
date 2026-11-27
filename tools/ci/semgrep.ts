@@ -9,14 +9,30 @@
 // replaces Semgrep's default ignores, so it starts with `:include .gitignore` and those patterns
 // (CONTRIBUTING.md, checked in semgrep.test.ts). The repository is mounted read-only. The static job and
 // pnpm verify run it (B02a local-ci); it needs Docker, and it refuses an image that does not answer, with
-// no network, the version pinned beside its digest.
+// no network, the version pinned beside its digest. Both docker runs have a time limit (audit of 26 Nov
+// 2026, T2): at the limit the docker process tree and the named scan container are ended, and the script
+// fails with one line that says so. A run stopped for time never passes.
 // Usage: node tools/ci/semgrep.ts
 import { spawnSync } from 'node:child_process';
+import { bounded, limitMessage, TIME_LIMIT_EXIT } from '../checks/lib/bounded.ts';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { repoRoot } from '../checks/lib/repo.ts';
 import { pinnedImage, pinnedImageVersion } from './fetch-tool.ts';
+
+// The time limits. Measured normal time: the whole CI step (the image pull, the version check and the scan)
+// took 49 s in the static job of pr-checks run 46043893260 (Fri 27 Nov 2026); no local time is recorded,
+// since the two local runs of 26 Nov hung. The static job also runs this script and ends itself at 15
+// minutes (timeout-minutes), so the limits must never fire on a healthy run there.
+/** The version check: the whole step takes 49 s in CI, image pull included; the limit is 6 times that. */
+export const VERSION_LIMIT_MS = 5 * 60_000;
+/** The scan: under 49 s in CI, so 18 times that; no shorter than the static job, whose own limit comes first. */
+export const SCAN_LIMIT_MS = 15 * 60_000;
+
+/** The scan container's name: ending docker.exe does not stop a container, `docker kill <name>` does. */
+export const containerName = (pid: number): string => `cousj-semgrep-${String(pid)}`;
+export const dockerKillArgs = (name: string): string[] => ['kill', name];
 
 const PACKS = ['p/typescript', 'p/react', 'p/secrets', 'p/owasp-top-ten'];
 const BLOCKING = ['ERROR', 'HIGH', 'CRITICAL'];
@@ -68,10 +84,11 @@ export function semgrepArgs(): string[] {
 const QUIET = ['--env=SEMGREP_SEND_METRICS=off', '--env=SEMGREP_ENABLE_VERSION_CHECK=0'];
 
 /** docker run's arguments: the repository read-only at /src, the report folder at /out, then the scan. */
-export function dockerRunArgs(root: string, out: string, image: string): string[] {
+export function dockerRunArgs(root: string, out: string, image: string, name?: string): string[] {
   return [
     'run',
     '--rm',
+    ...(name === undefined ? [] : [`--name=${name}`]),
     `--volume=${root.replace(/[\\/]$/, '')}:/src:ro`,
     `--volume=${out}:/out`,
     ...QUIET,
@@ -118,20 +135,34 @@ export function versionProblem(
 }
 
 /* v8 ignore next -- @preserve */
-function main(): void {
+async function main(): Promise<void> {
   const image = pinnedImage('semgrep');
   const pinned = pinnedImageVersion('semgrep');
-  const problem = versionProblem(
-    spawnSync('docker', semgrepVersionArgs(image), { encoding: 'utf8' }),
-    pinned,
-    image,
-  );
+  const version = await bounded('docker', semgrepVersionArgs(image), {
+    label: 'semgrep: the version check (docker run)',
+    limitMs: VERSION_LIMIT_MS,
+  });
+  if (version.timedOut) {
+    console.error(limitMessage('semgrep: the version check (docker run)', VERSION_LIMIT_MS));
+    process.exit(TIME_LIMIT_EXIT);
+  }
+  const problem = versionProblem(version, pinned, image);
   if (problem !== undefined) {
     console.error(problem);
     process.exit(1);
   }
   const out = mkdtempSync(join(tmpdir(), 'semgrep-'));
-  const run = spawnSync('docker', dockerRunArgs(repoRoot, out, image), { encoding: 'utf8' });
+  const name = containerName(process.pid);
+  const run = await bounded('docker', dockerRunArgs(repoRoot, out, image, name), {
+    label: 'semgrep: the scan (docker run)',
+    limitMs: SCAN_LIMIT_MS,
+    onLimit: () =>
+      void spawnSync('docker', dockerKillArgs(name), { stdio: 'ignore', timeout: 30_000 }),
+  });
+  if (run.timedOut) {
+    console.error(limitMessage('semgrep: the scan (docker run)', SCAN_LIMIT_MS));
+    process.exit(TIME_LIMIT_EXIT);
+  }
   if (run.error !== undefined || run.status !== 0) {
     console.error(`semgrep: the scan did not run (exit ${String(run.status)})`);
     console.error(run.error?.message ?? `${run.stdout}${run.stderr}`.slice(-4000));
@@ -154,4 +185,4 @@ function main(): void {
 }
 
 /* v8 ignore next -- @preserve */
-if (import.meta.main) main();
+if (import.meta.main) await main();

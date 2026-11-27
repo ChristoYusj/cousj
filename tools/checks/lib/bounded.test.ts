@@ -5,7 +5,6 @@ import {
   KILL_GRACE_MS,
   limitMessage,
   TIME_LIMIT_EXIT,
-  type BoundedChild,
   type BoundedDeps,
 } from './bounded.ts';
 
@@ -33,7 +32,7 @@ function harness(platform: string, overrides: Partial<BoundedDeps> = {}) {
     platform,
     spawn: (file, args, options) => {
       spawned.push({ file, args, detached: options.detached });
-      return child as unknown as BoundedChild;
+      return child;
     },
     exec: (file, args) => void execs.push({ file, args }),
     killGroup: (pid) => void groups.push(pid),
@@ -47,15 +46,19 @@ function harness(platform: string, overrides: Partial<BoundedDeps> = {}) {
     },
     ...overrides,
   };
-  /** Moves the clock on and runs every timer that is due, in order. */
+  /** Moves the clock on and runs every timer that comes due on the way, each at its own time. */
   const advance = (ms: number): void => {
-    now += ms;
+    const target = now + ms;
     for (;;) {
-      const due = timers.find((timer) => !timer.cleared && timer.at <= now);
-      if (due === undefined) return;
+      const due = timers
+        .filter((timer) => !timer.cleared && timer.at <= target)
+        .sort((first, second) => first.at - second.at)[0];
+      if (due === undefined) break;
+      now = Math.max(now, due.at);
       due.cleared = true;
       due.run();
     }
+    now = target;
   };
   const pending = (): number => timers.filter((timer) => !timer.cleared).length;
   return { child, spawned, execs, groups, deps, advance, pending };
@@ -133,7 +136,7 @@ describe('bounded: a command that passes its limit', () => {
   it('runs the extra clean-up of the caller at the limit, and only then', async () => {
     const h = harness('win32');
     let cleaned = 0;
-    const run = bounded('docker', [], { ...options, onLimit: () => void cleaned++ }, h.deps);
+    const run = bounded('docker', [], { ...options, onLimit: () => (cleaned += 1) }, h.deps);
     h.advance(LIMIT - 1);
     expect(cleaned).toBe(0);
     h.advance(1);
