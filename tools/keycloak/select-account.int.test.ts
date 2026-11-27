@@ -107,7 +107,11 @@ async function visit(jar: Jar, url: string | URL, form?: URLSearchParams): Promi
 }
 
 /** GoTrue's /authorize, as signInWithOAuth builds it for the app; returns the redirect to Keycloak. */
-async function authorize(challenge: string, prompt?: string): Promise<URL> {
+async function authorize(
+  challenge: string,
+  prompt?: string,
+  more: Record<string, string> = {},
+): Promise<URL> {
   const query = new URLSearchParams({
     provider: 'keycloak',
     redirect_to: REDIRECT,
@@ -116,6 +120,7 @@ async function authorize(challenge: string, prompt?: string): Promise<URL> {
     code_challenge_method: 's256',
   });
   if (prompt !== undefined) query.set('prompt', prompt);
+  for (const [name, value] of Object.entries(more)) query.set(name, value);
   const response = await fetch(`${AUTH}/authorize?${query}`, { redirect: 'manual' });
   expect(response.status, await response.clone().text()).toBe(302);
   return new URL(response.headers.get('location') ?? '');
@@ -271,4 +276,116 @@ describe('the provider session left by an app-only sign-out, live (05 §6.1 step
     );
     expect(oid).toBe(second.oid);
   });
+});
+
+// The experiments of Fri 27 Nov 2026, after the case above went red on Keycloak 26.8.1 (it ignores
+// prompt=select_account). Each case records what Keycloak 26.8 was SEEN to do on the local stack with a
+// browser that still holds the first persona's session; none describes the app's behaviour. They are the
+// facts for the decision on what protects the next person on a phone.
+describe('Keycloak 26.8 with a kept session, as observed (B08b experiments)', () => {
+  /** True when the page lets the person type who signs in. */
+  const asksWho = (html: string): boolean => /<input\b[^>]*\bname="username"/.test(html);
+  /** True for the page that asks the same person's password again: the name is shown, not asked. */
+  const reAsksTheSame = (html: string): boolean =>
+    loginForm(html) !== undefined && !asksWho(html) && html.includes('kc-attempted-username');
+
+  /** The first persona signed in, then one more authorise request in the same browser. */
+  async function secondRequest(
+    prompt: string | undefined,
+    more: Record<string, string> = {},
+    wait = 0,
+  ): Promise<{ jar: Jar; verifier: string; page: Response; html: string }> {
+    const jar: Jar = new Map();
+    expect(await signIn(jar, first)).toBe(first.oid);
+    const { verifier, challenge } = pkce();
+    const keycloak = await authorize(challenge, prompt, more);
+    for (const [name, value] of Object.entries(more))
+      expect(keycloak.searchParams.get(name), `GoTrue forwards ${name}`).toBe(value);
+    if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+    const page = await visit(jar, keycloak);
+    return { jar, verifier, page, html: await page.text() };
+  }
+
+  it('(a), (c) prompt=login asks the first persona again, by name: a second persona cannot be typed, and its name is ignored', async () => {
+    const { jar, verifier, page, html } = await secondRequest('login');
+    expect(page.status, shape(page.status, html)).toBe(200);
+    expect(shape(page.status, html)).toContain('Please re-authenticate to continue');
+    expect(reAsksTheSame(html)).toBe(true);
+
+    // (c) The second persona's name is posted all the same. Keycloak ignores it and checks the password
+    // against the first persona. Every persona has the one dev password, so here the first persona is
+    // signed in again; with real passwords the second person would be refused, never signed in.
+    const login = await submit(jar, loginForm(html) ?? '', second.username);
+    expect(login.status, shape(login.status, await login.clone().text())).toBe(302);
+    expect(await signedInOid(login.headers.get('location') ?? '', verifier)).toBe(first.oid);
+  });
+
+  it("(a) prompt=login: the page's restart control comes back to the same question, for the same persona", async () => {
+    const { jar, html } = await secondRequest('login');
+    const restart = /["']([^"']*login-actions\/restart[^"']*)["']/
+      .exec(html)?.[1]
+      ?.replaceAll('&amp;', '&');
+    if (restart === undefined) throw new Error('no restart control on the re-authentication page');
+    const restarted = await visit(jar, new URL(restart, ISSUER));
+    expect(restarted.status).toBe(302);
+    const again = await visit(jar, restarted.headers.get('location') ?? '');
+    expect(reAsksTheSame(await again.text())).toBe(true);
+  });
+
+  it('(b) max_age=0 is forwarded and, once the session is a second old, does what prompt=login does', async () => {
+    // Asked in the same second as the sign-in, Keycloak reused the session with no question (seen once).
+    const { page, html } = await secondRequest(undefined, { max_age: '0' }, 2500);
+    expect(page.status, shape(page.status, html)).toBe(200);
+    expect(reAsksTheSame(html)).toBe(true);
+  });
+
+  it.each([
+    ['with no parameter', '', 200],
+    ['with client_id', '?client_id=cousj-supabase', 200],
+    [
+      'with client_id and post_logout_redirect_uri',
+      `?client_id=cousj-supabase&post_logout_redirect_uri=${encodeURIComponent('http://127.0.0.1:5173/login')}`,
+      302,
+    ],
+  ])(
+    "(d) Keycloak's logout page %s, without an ID token: it asks to confirm; once confirmed, the next sign-in asks who, and a second persona gets its own session",
+    async (_label, query, afterConfirm) => {
+      const jar: Jar = new Map();
+      expect(await signIn(jar, first)).toBe(first.oid);
+
+      // The browser opens the end-session endpoint. Without id_token_hint Keycloak does not end the
+      // session: it shows "Do you want to log out?" with one button.
+      const logout = await visit(jar, `${ISSUER}/protocol/openid-connect/logout${query}`);
+      const html = await logout.text();
+      expect(logout.status).toBe(200);
+      expect(shape(logout.status, html)).toContain('Do you want to log out?');
+      expect(jar.has('KEYCLOAK_IDENTITY')).toBe(true);
+      const confirm = /<form[^>]*action="([^"]*logout-confirm[^"]*)"/
+        .exec(html)?.[1]
+        ?.replaceAll('&amp;', '&');
+      const sessionCode = /name="session_code"[^>]*value="([^"]+)"/.exec(html)?.[1];
+      if (confirm === undefined || sessionCode === undefined)
+        throw new Error(`no confirmation form (${shape(logout.status, html)})`);
+
+      // The person taps the button: the session ends, and Keycloak says so, or goes to the registered
+      // post-logout address when one was given.
+      const done = await visit(
+        jar,
+        new URL(confirm, ISSUER),
+        new URLSearchParams({ session_code: sessionCode, confirmLogout: 'Logout' }),
+      );
+      expect(done.status, shape(done.status, await done.clone().text())).toBe(afterConfirm);
+      expect(jar.has('KEYCLOAK_IDENTITY')).toBe(false);
+
+      // A plain authorise request, with no prompt at all, now shows the sign-in form.
+      const { verifier, challenge } = pkce();
+      const page = await visit(jar, await authorize(challenge));
+      const form = await page.text();
+      expect(page.status, shape(page.status, form)).toBe(200);
+      expect(asksWho(form), shape(page.status, form)).toBe(true);
+      const login = await submit(jar, loginForm(form) ?? '', second.username);
+      expect(login.status, shape(login.status, await login.clone().text())).toBe(302);
+      expect(await signedInOid(login.headers.get('location') ?? '', verifier)).toBe(second.oid);
+    },
+  );
 });
