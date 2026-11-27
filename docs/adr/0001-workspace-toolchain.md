@@ -128,10 +128,10 @@ B07 adds the Keycloak realm `usj-dev` (01 §8.2) and its claim test. The claims 
 validator; Ajv is the standard one, and it brings three small dependencies of its own (`fast-uri`,
 `json-schema-traverse`, `require-from-string`; `fast-deep-equal` was already in the lockfile).
 
-| Tool or image                        | Version (pinned)                                                                                                       | Used for                                                                  | Licence                                          | Cost |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------ | ---- |
-| `ajv` (a dev dependency of `tools/`) | 8.20.0, exact (published April 2026)                                                                                   | validating the identity claims against `claims.schema.json` (B07)         | MIT (`fast-uri` BSD-3-Clause; the other two MIT) | $0   |
-| `quay.io/keycloak/keycloak` (image)  | 26.8.1, by digest in `images.lock`: the newest patch at least 7 days old (the design named 26.7.4; decisions log, B07) | the fictitious identity provider, locally and in the CI `idp` job (01 §3) | Apache-2.0 (01 §3.1)                             | $0   |
+| Tool or image                        | Version (pinned)                                                                                                       | Used for                                                                                                       | Licence                                          | Cost |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ---- |
+| `ajv` (a dev dependency of `tools/`) | 8.20.0, exact (published April 2026)                                                                                   | validating the identity claims against `claims.schema.json` (B07)                                              | MIT (`fast-uri` BSD-3-Clause; the other two MIT) | $0   |
+| `quay.io/keycloak/keycloak` (image)  | 26.8.1, by digest in `images.lock`: the newest patch at least 7 days old (the design named 26.7.4; decisions log, B07) | the fictitious identity provider, locally and in CI (the `idp` job; from Fri 27 Nov 2026 the `db` job) (01 §3) | Apache-2.0 (01 §3.1)                             | $0   |
 
 ## Amended Tue 10 Nov 2026 (S0-163)
 
