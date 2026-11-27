@@ -2,16 +2,19 @@
 // a warning, a trip's state, offline and a failed refresh. Radius 8, the kind's container colour, a 2 dp
 // bottom line in the darker tone, a 16 dp icon and text in the chip role (12/16 semibold) in the "on" colour,
 // padded 8 × 12; the error kind takes the secondary size, semibold (sectionTitle's style, read as text) and
-// a 20 dp icon (S0-71). A second line sits under the first at the same size in the regular weight. A live
-// region, polite, and assertive for an error. With onPress the strip is itself the button: at least 48 dp,
-// its action word ("Review", "Try again") and a chevron at its end, read as one name with its action, no
-// button inside; with no action word it ends in the chevron alone (Home's attention strip, S0-87).
-// `line={false}` drops the bottom line: the red refused box of the sign-in page (S0-74) and Home's strips
-// (S0-87, S0-88). The text is never cut: it wraps and the strip grows. Press feedback is Paper's ripple
-// (07 §3.8).
+// a 20 dp icon (S0-71). A second line sits under the first at the same size in the regular weight. It is
+// said when it shows and when its words change (05 §14, WCAG 4.1.3): a live region on Android, polite, and
+// assertive for an error; one announcement on iOS, queued, and at once for an error (as AppTextField says
+// a field's error). `announce={false}` leaves the iOS announcement to the caller. With onPress the strip
+// is itself the button: at least 48 dp, its action word ("Review", "Try again") and a chevron at its end,
+// read as one name with its action, no button inside; with no action word it ends in the chevron alone
+// (Home's attention strip, S0-87). `line={false}` drops the bottom line: the red refused box of the
+// sign-in page (S0-74) and Home's strips (S0-87, S0-88). The text is never cut: it wraps and the strip
+// grows. Press feedback is Paper's ripple (07 §3.8).
 import type { AppIconName } from '@cousj/design-tokens/icons';
 import { tk } from '@cousj/i18n';
-import { View, type ViewStyle } from 'react-native';
+import { useEffect } from 'react';
+import { AccessibilityInfo, Platform, View, type ViewStyle } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../theme/theme';
@@ -61,6 +64,8 @@ interface StripBase {
   icon?: AppIconName;
   /** False drops the 2 dp bottom line (S0-74's refused box; Home's strips, S0-87 and S0-88). */
   line?: boolean;
+  /** False leaves the iOS announcement to the caller (OfflineBanner says it once for an offline episode). */
+  announce?: boolean;
   testID?: string;
 }
 
@@ -74,6 +79,7 @@ export function StatusStrip({
   detail,
   icon,
   line = true,
+  announce = true,
   onPress,
   action,
   testID = 'status-strip',
@@ -88,6 +94,13 @@ export function StatusStrip({
   const acts = onPress !== undefined;
   const word = acts && action !== undefined ? t(ACTION[action]) : undefined;
   const live = error ? 'assertive' : 'polite';
+  // What the screen reader says: the name of a strip that acts, the words of a plain one.
+  const name = [text, detail, word].filter((part) => part !== undefined).join(', ');
+  useEffect(() => {
+    if (announce && Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibilityWithOptions(name, { queue: !error });
+    }
+  }, [announce, name, error]);
   const box: ViewStyle = {
     backgroundColor: theme.colors[look.fill],
     borderRadius: theme.radius.sm,
@@ -146,7 +159,7 @@ export function StatusStrip({
       onPress={onPress}
       rippleColor={withAlpha(ink, RIPPLE)}
       accessibilityRole="button"
-      accessibilityLabel={[text, detail, word].filter((part) => part !== undefined).join(', ')}
+      accessibilityLabel={name}
       accessibilityLiveRegion={live}
       testID={testID}
       style={{

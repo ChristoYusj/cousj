@@ -47,5 +47,6 @@
   "settings.about.title": "About",
   "settings.about.unknown": "Not available",
   "settings.about.version": "Version",
-  "state.offline.banner": "You're offline. Showing what was last loaded (updated {{time}})."
+  "states.offline.banner": "You're offline. Showing what was last loaded (updated {{time}}).",
+  "states.offline.short": "You're offline."
 }
