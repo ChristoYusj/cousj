@@ -2,7 +2,7 @@
   "name": "@cousj/api-client",
   "version": "0.0.0",
   "private": true,
-  "description": "The one package that talks to Supabase: the supabase-js client and its types for the app and the console (design 09 §2.6). B11c adds the generated database types (pnpm db:types); B12 pins the Realtime protocol version and hands every refreshed token to the socket; the typed RPC wrappers join it with their steps.",
+  "description": "The one package that talks to Supabase: the supabase-js client and its types for the app and the console (design 09 §2.6). B11c adds the generated database types (pnpm db:types); B12 pins the Realtime protocol version and hands every refreshed token to the socket; the typed RPC wrappers join it with their steps, from B08b's getPublicConfig on, each answer parsed with @cousj/schemas.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@cousj/schemas": "workspace:*",
     "@supabase/supabase-js": "^2.118.0"
   },
   "devDependencies": {

@@ -1,0 +1,21 @@
+{
+  "name": "@cousj/schemas",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The shared zod schemas and parsers for what the server sends back (design 09 §1, §2.6): the public config, an RPC's error body and the sign-in callback URL. Runtime-agnostic: no Node, React Native or Supabase import, so the app, the console and the Edge Functions can all load it. @cousj/api-client parses every answer with it.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cousj/config": "workspace:*",
+    "vitest": "^5.0.5"
+  }
+}

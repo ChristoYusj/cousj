@@ -207,6 +207,14 @@ All notable changes to CoUSJ are recorded here. The format follows
   the `skeleton` colour, hidden from the screen reader; "Loading Trips" (`common.loading.a11y`) is said
   once, a polite live region on Android and one announcement on iOS. Static for now: the pulse comes with
   the first animated piece.
+- B08b (part 1a, the shared schemas): `@cousj/schemas`, the zod package of design 09 that parses what the
+  server sends back, with a floor of 90 % of lines and branches: the public config (moved from the app's
+  boot), an RPC's error body to `{ code, params, hint }` (a code outside the catalogue is `unknown` and
+  carries nothing of the body) and the sign-in callback URL to `code`, `refused`, `error` or `invalid`
+  (a URL that carries a token is refused; the code is in no other answer). `@cousj/api-client` gains
+  `getPublicConfig(client, signal)`, the first typed RPC wrapper; the app's boot keeps its 10 s limit and
+  calls it. The app's Supabase client is typed with the generated `Database`, so an RPC that does not
+  exist fails typecheck. `packages/schemas/**` is labelled security-critical.
 - B02a, the free-memory check (the audit of Thu 26 Nov 2026, T1): `pnpm mem -- --for <job>`
   (`tools/checks/memory-check.ts`) reads free memory and the five biggest holders by program name, and
   answers `ok`, `tight` or `short` for `stack`, `verify-fast`, `verify` or `emulator`. It is advice with an

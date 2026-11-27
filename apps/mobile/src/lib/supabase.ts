@@ -1,6 +1,7 @@
 // The app's one Supabase client (05 §2, §7.1; 08 §5.4, §5.7): PKCE, the session in LargeSecureStore, no
-// session read from a URL, and the token refresh running only while the app is in front.
-import { createClient, type SupportedStorage } from '@cousj/api-client';
+// session read from a URL, and the token refresh running only while the app is in front. The client is typed
+// with the generated Database (B08b), so a table or an RPC that does not exist fails typecheck.
+import { createClient, type Database, type SupportedStorage } from '@cousj/api-client';
 import Constants from 'expo-constants';
 import { CryptoDigestAlgorithm, digest, getRandomValues } from 'expo-crypto';
 import { AppState } from 'react-native';
@@ -80,7 +81,7 @@ export function createSupabase(
   options: { storage?: SupportedStorage; fetch?: typeof fetch } = {},
 ) {
   const base = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
-  return createClient(env.supabaseUrl, env.supabasePublishableKey, {
+  return createClient<Database>(env.supabaseUrl, env.supabasePublishableKey, {
     auth: authOptions(options.storage ?? new LargeSecureStore()),
     global: { fetch: withoutProviderTokens(base) },
   });

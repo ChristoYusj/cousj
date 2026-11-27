@@ -88,6 +88,8 @@ const PINNED: [path: string, name: string, body: string][] = [
   // B13b: the db job and verify run `pnpm functions:test`; `pnpm test` reaches the push package's tests.
   ['package.json', 'functions:test', 'node tools/ci/functions-test.ts'],
   ['packages/push/package.json', 'test', 'vitest run'],
+  // B08b: `pnpm test` reaches the schemas package's tests, with its coverage floor (09 §4.12).
+  ['packages/schemas/package.json', 'test', 'vitest run --coverage'],
   ['apps/console/package.json', 'test', 'vitest run --coverage'],
   [
     'apps/console/package.json',
@@ -1257,4 +1259,37 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
       expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
     },
   );
+});
+
+// B08b: @cousj/schemas parses what the server sends back (the public config, an RPC's error, the sign-in
+// callback URL), so a change to it is security-critical, and its 90 % floor runs on every `pnpm test`.
+describe('the B08b schemas package', () => {
+  it.each([
+    'packages/schemas/index.ts',
+    'packages/schemas/package.json',
+    'packages/schemas/src/auth-callback.ts',
+    'packages/schemas/src/rpc-error.ts',
+    'packages/schemas/src/public-config.test.ts',
+  ])('labels %s security-critical (.github/labeler.yml)', (path) => {
+    const labeler = parse(repoFile('.github/labeler.yml')) as Record<
+      string,
+      { 'changed-files': { 'any-glob-to-any-file': string[] }[] }[]
+    >;
+    const globs = (labeler['security-critical'] ?? []).flatMap((rule) =>
+      rule['changed-files'].flatMap((entry) => entry['any-glob-to-any-file']),
+    );
+    expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
+  });
+
+  it('enforces 90 % of lines and branches in packages/schemas on every pnpm test (design 09 §4.12)', () => {
+    const scripts = (
+      JSON.parse(repoFile('packages/schemas/package.json')) as {
+        scripts: Record<string, string>;
+      }
+    ).scripts;
+    expect(scripts['test']).toBe('vitest run --coverage');
+    const vitest = repoFile('packages/schemas/vitest.config.ts');
+    expect(vitest).toContain("provider: 'v8'");
+    expect(vitest).toContain('thresholds: { lines: 90, branches: 90 }');
+  });
 });
