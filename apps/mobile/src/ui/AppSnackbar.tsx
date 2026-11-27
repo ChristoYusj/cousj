@@ -1,22 +1,28 @@
 // AppSnackbar (07 §5.10, §11.3; 05 §4.6 `Toast`; S0-67): Paper's Snackbar, which draws the inverse colours,
-// the 48 dp bar and its own fade. It confirms a reversible action ("Request sent") and can offer one action
+// the 48 dp bar and the fade. It confirms a reversible action ("Request sent") and can offer one action
 // ("Undo"). The message is AppText in the secondary role and wraps. The action is our own text button, 48 dp
-// and never cut, in place of Paper's Button (40 dp, one line; src/ui/OVERRIDES.md); a press calls it and
-// dismisses. It stays 4 s, or 10 s with an action or while a screen reader is on: the time is ours, because
-// Paper fixes its own before the screen reader has answered. It is announced politely: Paper's live region
-// on Android, an announcement on iOS, which has none. The screen places it (8 dp above its ActionBar).
-import { useEffect, useRef, useState } from 'react';
+// and never cut, at most half the bar, with a focus ring, in place of Paper's Button (40 dp, one line;
+// src/ui/OVERRIDES.md); a press calls it and dismisses. It stays 4 s, or 10 s with an action or while a
+// screen reader is on: the time is ours, because Paper fixes its own before the screen reader has answered.
+// A new showing starts the count and is announced politely, once: Paper's live region on Android, an
+// announcement on iOS, which has none. A text that changes while it shows does neither. It sits 8 dp from the
+// bottom of the view the screen puts it in; the bottom inset is the screen's (8 dp above its ActionBar).
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 import { Snackbar, TouchableRipple } from 'react-native-paper';
 import { useAppTheme } from '../theme/theme';
 import { AppText } from './AppText';
 import { withAlpha } from './colour';
-import { RIPPLE } from './state';
+import { RIPPLE, hiddenFromAccessibility } from './state';
 
 /** How long a snackbar stays (07 §5.10; 05 §4.6 `Toast`). */
 const SHORT_MS = 4_000;
 /** With an action, or while a screen reader is on (07 §5.10; 05 §4.6 `Toast`). */
 const LONG_MS = 10_000;
+/** Snackbars cast the shadow of level 3 (07 §3.6), as Paper's Surface draws that level. */
+const LEVEL = 3;
+/** Paper's Snackbar fades in over 200 ms × theme.animation.scale, and out over half of that (Snackbar.tsx). */
+const PAPER_FADE_IN_MS = 200;
 
 export interface SnackbarAction {
   label: string;
@@ -42,15 +48,80 @@ function useScreenReader(): boolean {
       heard = true;
       setEnabled(next);
     });
-    void AccessibilityInfo.isScreenReaderEnabled().then((next) => {
-      if (live && !heard) setEnabled(next);
-    });
+    void AccessibilityInfo.isScreenReaderEnabled().then(
+      (next) => {
+        if (live && !heard) setEnabled(next);
+      },
+      () => undefined, // no answer: the short time stays
+    );
     return () => {
       live = false;
       subscription.remove();
     };
   }, []);
   return enabled;
+}
+
+/** The action: a text button in inversePrimary, as AppButton builds its own, with its focus ring. */
+function ActionButton({
+  label,
+  onPress,
+  testID,
+}: {
+  label: string;
+  onPress: () => void;
+  testID: string;
+}) {
+  const theme = useAppTheme();
+  const [focused, setFocused] = useState(false);
+  const ink = theme.colors.inversePrimary;
+  return (
+    // At most half the bar, so a long label wraps and the message keeps its place.
+    <View testID={`${testID}-box`} style={{ maxWidth: '50%', flexShrink: 1 }}>
+      <TouchableRipple
+        borderless
+        onPress={onPress}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        rippleColor={withAlpha(ink, RIPPLE)}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={{
+          minHeight: theme.size.buttonMd,
+          minWidth: theme.size.touchMin,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderRadius: theme.radius.full,
+          paddingVertical: theme.space['2'],
+          paddingHorizontal: theme.space['3'],
+        }}
+        testID={testID}
+      >
+        <AppText role="buttonText" style={{ color: ink, flexShrink: 1, textAlign: 'auto' }}>
+          {label}
+        </AppText>
+      </TouchableRipple>
+      {focused ? (
+        // On the action's own edge, not outside it as AppButton's ring: all of it stays on the inverse
+        // surface, where inversePrimary shows (primary would not).
+        <View
+          testID={`${testID}-focus`}
+          pointerEvents="none"
+          {...hiddenFromAccessibility}
+          style={{
+            position: 'absolute',
+            top: theme.space['0'],
+            bottom: theme.space['0'],
+            start: theme.space['0'],
+            end: theme.space['0'],
+            borderWidth: theme.size.focusRing,
+            borderColor: ink,
+            borderRadius: theme.radius.full,
+          }}
+        />
+      ) : null}
+    </View>
+  );
 }
 
 export function AppSnackbar({
@@ -64,30 +135,40 @@ export function AppSnackbar({
   const screenReader = useScreenReader();
   const duration = action !== undefined || screenReader ? LONG_MS : SHORT_MS;
 
-  // The newest onDismiss, so a screen that renders again does not start the time over.
-  const dismiss = useRef(onDismiss);
+  // The newest onDismiss and text: a screen that renders again, or changes the text while the snackbar
+  // shows, neither starts the time over nor is announced again.
+  const latest = useRef({ onDismiss, message });
   useEffect(() => {
-    dismiss.current = onDismiss;
-  }, [onDismiss]);
+    latest.current = { onDismiss, message };
+  }, [onDismiss, message]);
   useEffect(() => {
     if (!visible) return undefined;
-    const timer = setTimeout(() => dismiss.current(), duration);
+    const timer = setTimeout(() => latest.current.onDismiss(), duration);
     return () => clearTimeout(timer);
   }, [visible, duration]);
-
   useEffect(() => {
     if (visible && Platform.OS === 'ios') {
-      AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true });
+      AccessibilityInfo.announceForAccessibilityWithOptions(latest.current.message, {
+        queue: true,
+      });
     }
-  }, [visible, message]);
+  }, [visible]);
 
-  const ink = theme.colors.inversePrimary;
+  // 07 §3.7: the snackbar comes in over motion.duration.long2. Paper has no duration prop: its scale is
+  // multiplied, so reduced motion (scale 0) still stops the fade.
+  const scale = (theme.motion.duration.long2 / PAPER_FADE_IN_MS) * theme.animation.scale;
+  const fade = useMemo(() => ({ animation: { scale } }), [scale]);
+
   return (
     <Snackbar
       visible={visible}
       onDismiss={onDismiss}
       // Paper's own timer is off: ours, above, counts the time.
       duration={Number.POSITIVE_INFINITY}
+      elevation={LEVEL}
+      theme={fade}
+      // Paper adds the bottom safe-area inset under the bar: the screen owns it.
+      wrapperStyle={{ paddingBottom: theme.space['0'] }}
       contentStyle={{ marginHorizontal: theme.space['0'], marginVertical: theme.space['0'] }}
       testID={testID}
     >
@@ -113,31 +194,14 @@ export function AppSnackbar({
           {message}
         </AppText>
         {action === undefined ? null : (
-          <TouchableRipple
-            borderless
+          <ActionButton
+            label={action.label}
             onPress={() => {
               action.onPress();
               onDismiss();
             }}
-            rippleColor={withAlpha(ink, RIPPLE)}
-            accessibilityRole="button"
-            accessibilityLabel={action.label}
-            style={{
-              minHeight: theme.size.buttonMd,
-              minWidth: theme.size.touchMin,
-              flexShrink: 1,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: theme.radius.full,
-              paddingVertical: theme.space['2'],
-              paddingHorizontal: theme.space['3'],
-            }}
             testID={`${testID}-action`}
-          >
-            <AppText role="buttonText" style={{ color: ink, flexShrink: 1, textAlign: 'auto' }}>
-              {action.label}
-            </AppText>
-          </TouchableRipple>
+          />
         )}
       </View>
     </Snackbar>
