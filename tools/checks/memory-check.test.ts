@@ -79,6 +79,15 @@ function linux(text: string): Probe {
 }
 
 /** A Windows machine with `freeMb` free and the sample's holders. */
+/** A Windows machine with `freeMb` free whose Docker VM holds `vmMb`. */
+const windowsVm = (freeMb: number, vmMb: number): Probe =>
+  windows(
+    WINDOWS_SAMPLE.replace('os|1048576|', `os|${String(freeMb * 1024)}|`).replace(
+      'p|vmmemWSL|1|4080218931',
+      `p|vmmemWSL|1|${String(vmMb * 1_048_576)}`,
+    ),
+  );
+
 const windowsWith = (freeMb: number): Probe =>
   windows(WINDOWS_SAMPLE.replace('os|1048576|', `os|${String(freeMb * 1024)}|`));
 
@@ -293,6 +302,44 @@ describe('the memory the Docker VM holds', () => {
     expect(judge('stack', reading(GB, vm(4096, 'qemu-system-x86_64'))).level).toBe('short');
   });
 
+  // Review round 2: the line prints the need and the credit apart ("about 4 GB", "0.3 GB held"), so the
+  // verdict is judged on those two figures: 4.0 - 0.3 = 3.7 GB, not on 3840 MB rounded to 3.8.
+  it('is judged on the need and the credit as they are printed', () => {
+    expect(judge('stack', reading(3789, vm(256))).level).toBe('tight');
+    expect(judge('stack', reading(3737, vm(256))).level).toBe('short');
+    expect(judge('stack', reading(4813, vm(256))).level).toBe('ok');
+    expect(judge('stack', reading(4761, vm(256))).level).toBe('tight');
+    expect(memoryCheck(['--for', 'stack'], {}, windowsVm(3789, 256)).lines[0]).toBe(
+      "memory-check: tight for stack. 3.7 GB of 15.7 GB is free; it needs about 4 GB (0.3 GB held by the Docker VM is counted as the stack's, if the stack is already up), which leaves under 1 GB of room. Going on.",
+    );
+  });
+
+  // Review round 2: when short comes from the 1 GB rule alone, the figures say the need is met, so the line
+  // names the rule.
+  it('names the 1 GB rule when it alone makes the verdict short', () => {
+    const rule = '; under 1 GB free is short whatever the VM holds.';
+    const partly = memoryCheck(['--for', 'stack'], {}, windowsVm(972, 3891));
+    expect(partly.exit).toBe(1);
+    expect(partly.lines[0]).toBe(
+      `memory-check: short for stack. 0.9 GB of 15.7 GB is free; it needs about 4 GB (3.8 GB held by the Docker VM is counted as the stack's, if the stack is already up)${rule} It will probably hang or time out, so nothing was started.`,
+    );
+    const whole = memoryCheck(['--for', 'stack'], {}, windowsVm(972, 8192));
+    expect(whole.exit).toBe(1);
+    expect(whole.lines[0]).toBe(
+      `memory-check: short for stack. 0.9 GB of 15.7 GB is free; it needs about 4 GB (4.0 GB held by the Docker VM is counted as the stack's, if the stack is already up)${rule} It will probably hang or time out, so nothing was started.`,
+    );
+    const forced = memoryCheck(['--for', 'stack', '--force'], {}, windowsVm(972, 8192));
+    expect(forced.exit).toBe(0);
+    expect(forced.lines[0]).toContain(`${rule} It will probably hang or time out. Going on anyway`);
+    // Short on the figures themselves: the rule is not named.
+    expect(memoryCheck(['--for', 'stack'], {}, windowsVm(0, 3891)).lines[0]).not.toContain(
+      'whatever the VM holds',
+    );
+    expect(memoryCheck(['--for', 'emulator'], {}, windowsVm(972, 8192)).lines[0]).not.toContain(
+      'whatever the VM holds',
+    );
+  });
+
   it('prints the credit as an assumption, on a tight line and on a short one', () => {
     const credit =
       "it needs about 4 GB (3.8 GB held by the Docker VM is counted as the stack's, if the stack is already up)";
@@ -320,7 +367,7 @@ describe('--run: the check starts the job itself', () => {
     argv: string[],
     env: Record<string, string | undefined>,
     probe: Probe,
-    code = 0,
+    result: { status: number | null; error?: unknown } = { status: 0 },
   ): { exit: number; events: string[] } => {
     const events: string[] = [];
     const exit = checkAndRun(
@@ -329,7 +376,7 @@ describe('--run: the check starts the job itself', () => {
       probe,
       (commandLine) => {
         events.push(`start: ${commandLine}`);
-        return code;
+        return result;
       },
       (line) => {
         events.push(line);
@@ -385,7 +432,30 @@ describe('--run: the check starts the job itself', () => {
   });
 
   it("gives the job's own exit code back", () => {
-    expect(start(['--for', 'stack', '--run'], {}, free(9), 7).exit).toBe(7);
+    expect(start(['--for', 'stack', '--run'], {}, free(9), { status: 7 }).exit).toBe(7);
+    expect(start(['--for', 'stack', '--run'], {}, free(9), { status: null }).exit).toBe(1);
+  });
+
+  // Review round 2: a start that fails was silent and gave 1, the same code as `short`. It says so in one
+  // fixed line with the error's code alone: the message can carry a path.
+  it('says that the job could not be started, with the error code only, and exits 1', () => {
+    const failed = Object.assign(new Error('spawnSync C:\\Users\\student\\cmd.exe ENOENT'), {
+      code: 'ENOENT',
+    });
+    const { exit, events } = start(['--for', 'stack', '--run'], {}, free(9), {
+      status: null,
+      error: failed,
+    });
+    expect(exit).toBe(1);
+    expect(events.at(-1)).toBe('memory-check: pnpm dev:up could not be started (ENOENT).');
+    expect(events.join('\n')).not.toMatch(/[\\/]|student/);
+    for (const error of [new Error('no code'), { code: 'C:\\Users\\student' }, 'a string']) {
+      const other = start(['--for', 'stack', '--run'], {}, free(9), { status: 1, error });
+      expect(other.exit).toBe(1);
+      expect(other.events.at(-1)).toBe(
+        'memory-check: pnpm dev:up could not be started (unknown error).',
+      );
+    }
   });
 
   it('ignores a bare -- anywhere', () => {
@@ -477,8 +547,16 @@ describe('what the check prints', () => {
     const result = memoryCheck([], {}, windowsWith(3 * GB));
     expect(result.exit).toBe(0);
     expect(result.lines[0]).toBe(
-      'memory-check: 3.0 GB of 15.7 GB is free. stack: ok, verify-fast: ok, verify: tight, emulator: short.',
+      'memory-check: 3.0 GB of 15.7 GB is free. stack: ok if the stack is already up, else short; verify-fast: ok; verify: tight if the stack is already up, else short; emulator: short.',
     );
+    // Review round 2: 1.0 GB free with a 4 GB VM is "ok" only on the assumption, and the line says so.
+    expect(memoryCheck([], {}, windowsVm(1024, 4096)).lines[0]).toBe(
+      'memory-check: 1.0 GB of 15.7 GB is free. stack: ok if the stack is already up, else short; verify-fast: short; verify: short; emulator: short.',
+    );
+    // No VM, no assumption to state.
+    expect(memoryCheck([], {}, linux(MEMINFO_SAMPLE)).lines).toEqual([
+      'memory-check: 9.0 GB of 15.5 GB is free. stack: ok; verify-fast: ok; verify: ok; emulator: ok.',
+    ]);
     expect(result.lines[1]).toMatch(/^ {2}Top holders: /);
     expect(memoryCheck([], {}, windowsWith(0)).exit).toBe(0);
   });
