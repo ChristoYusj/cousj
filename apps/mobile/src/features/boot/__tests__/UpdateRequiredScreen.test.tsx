@@ -1,12 +1,13 @@
-// M10 "Update required / maintenance" (05 §5 M10, S0-82): both states keep the splash: a white screen,
-// USJ's full logo in the middle, the sentence under it, then Update or Try again at full width. Emergency
-// (X5) is an extra behind its flag and is not drawn here. A pure screen: the actions are props.
+// M10 "Update required / maintenance" (05 §5 M10, S0-82; the S4-Blocked boards): both states keep the
+// splash: a white screen, USJ's full logo in the middle, the sentence under it, then Update or Try again,
+// a 48 dp button at full width, 32 dp from each side. Emergency (X5) is an extra behind its flag and is not
+// drawn here. A pure screen: the actions are props. Test IDs are 05 §4.8's `update.<element>`.
 import { tokens } from '@cousj/design-tokens';
 import { fireEvent, isHiddenFromAccessibility, screen } from '@testing-library/react-native';
 import { StyleSheet, type ViewStyle } from 'react-native';
 import { glyphOf } from '../../../test/glyph';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
-import { expectTouchTarget } from '../../../test/touch-target';
+import { expectTouchTarget, touchTarget } from '../../../test/touch-target';
 import { UpdateRequiredScreen } from '../screens/UpdateRequiredScreen';
 
 const { sys } = tokens.color;
@@ -19,18 +20,30 @@ const button = (name: string) => screen.getByRole('button', { name });
 /** The words on screen, without the icon font's glyphs (private-use characters). */
 const words = () => visibleTexts().filter((text) => !/^\p{Co}+$/u.test(text));
 
+/** The button as the boards draw it: filled navy, 48 dp high, across the page's width. */
+function expectBoardButton(name: string) {
+  expect(button(name).parent).toHaveStyle({ backgroundColor: sys.primary });
+  expect(touchTarget(button(name)).height).toBe(tokens.size.buttonMd);
+  expectTouchTarget(button(name));
+  // The screen's own wrapper stretches the button: AppButton's md size does not.
+  expect(screen.getByTestId('update.actionBox')).toHaveStyle({ alignSelf: 'stretch' });
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+}
+
 describe('UpdateRequiredScreen: M10 keeps the splash (S0-82)', () => {
   it('is a white screen with the USJ logo, 160 wide, not read by the screen reader', async () => {
     await renderWithI18n(<UpdateRequiredScreen kind="update" onUpdate={jest.fn()} />);
-    const page = screen.getByTestId('update-required');
+    const page = screen.getByTestId('update.page');
     expect(page).toHaveStyle({ flex: 1, backgroundColor: sys.surface });
-    // It scrolls when a large text does not fit, and stays centred when it does.
+    // It scrolls when a large text does not fit, and stays centred when it does; 32 dp at the sides.
     expect(page.type).toBe('RCTScrollView');
     expect(StyleSheet.flatten(page.props.contentContainerStyle as ViewStyle)).toMatchObject({
       flexGrow: 1,
       justifyContent: 'center',
+      paddingHorizontal: tokens.space['7'],
     });
-    const logo = screen.getByTestId('update-required-logo', { includeHiddenElements: true });
+    expect(tokens.space['7']).toBe(32);
+    const logo = screen.getByTestId('update.logo', { includeHiddenElements: true });
     expect(logo).toHaveStyle({ width: 160, aspectRatio: 1024 / 408 });
     expect(logo.props.resizeMode).toBe('contain');
     expect(isHiddenFromAccessibility(logo)).toBe(true);
@@ -46,25 +59,21 @@ describe('UpdateRequiredScreen: M10 keeps the splash (S0-82)', () => {
       color: sys.onSurface,
       textAlign: 'center',
     });
-    expect(button(UPDATE).parent).toHaveStyle({ backgroundColor: sys.primary });
-    expect(screen.getByTestId('update-required-action-box')).toHaveStyle({ alignSelf: 'stretch' });
-    expect(screen.getByTestId('update-required-action-icon')).toHaveTextContent(download);
-    expectTouchTarget(button(UPDATE));
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expectBoardButton(UPDATE);
+    expect(screen.getByTestId('update.action-icon')).toHaveTextContent(download);
     await fireEvent.press(button(UPDATE));
     expect(onUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it('maintenance: the sentence with its time, then a filled Try again, which calls onRetry', async () => {
+  it('maintenance: the sentence with its time, then Try again with the refresh icon, which calls onRetry', async () => {
     const onRetry = jest.fn();
+    const refresh = await glyphOf('refresh');
     await renderWithI18n(
       <UpdateRequiredScreen kind="maintenance" until="06:00" onRetry={onRetry} />,
     );
     expect(words()).toEqual([MAINTENANCE_LINE, RETRY]);
-    expect(button(RETRY).parent).toHaveStyle({ backgroundColor: sys.primary });
-    expect(screen.getByTestId('update-required-action-box')).toHaveStyle({ alignSelf: 'stretch' });
-    expectTouchTarget(button(RETRY));
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expectBoardButton(RETRY);
+    expect(screen.getByTestId('update.action-icon')).toHaveTextContent(refresh);
     await fireEvent.press(button(RETRY));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
