@@ -2,9 +2,12 @@
 // below comes from an injected reader, so no process starts and no file of the machine is read. The numbers
 // and the program names are fictitious.
 import { describe, expect, it } from 'vitest';
+import { read } from './lib/repo.ts';
 import {
   JOBS,
   POWERSHELL_ARGS,
+  RUNS,
+  checkAndRun,
   type Probe,
   type Reading,
   judge,
@@ -16,6 +19,8 @@ import {
 } from './memory-check.ts';
 
 const GB = 1024;
+const USAGE_LINE =
+  'memory-check: usage: pnpm mem -- [--for <stack|verify-fast|verify|emulator>] [--force] (--run: stack only)';
 
 // What the PowerShell line prints: the system line (free and total, in KB), then one line per program name
 // (the name, how many processes, their working sets summed, in bytes).
@@ -183,57 +188,85 @@ describe('the needs', () => {
   });
 });
 
+// Review round 1: the verdict is judged on the figures that are printed, rounded to 0.1 GB, so a line never
+// shows "4.0 GB is free; it needs about 4 GB" and calls that short. 52 MB under a whole GB prints as x.9.
 describe.each(Object.entries(JOBS))('the verdict for %s', (name, { gb }) => {
   const job = name as keyof typeof JOBS;
   const need = gb * GB;
+  const at = (freeMb: number): { lines: string[]; exit: number } =>
+    memoryCheck(
+      ['--for', job],
+      {},
+      linux(`MemTotal: 16777216 kB\nMemAvailable: ${String(freeMb * 1024)} kB\n`),
+    );
 
-  it('is short one MB under the need', () => {
-    expect(judge(job, reading(need - 1)).level).toBe('short');
+  it('is short when the printed free figure is under the need', () => {
+    expect(judge(job, reading(need - 52)).level).toBe('short');
     expect(judge(job, reading(0)).level).toBe('short');
   });
 
-  it('is tight from the need up to one MB under the need plus 1 GB', () => {
+  it('is tight from the need, as printed, up to under the need plus 1 GB', () => {
+    expect(judge(job, reading(need - 51)).level).toBe('tight');
+    expect(judge(job, reading(need - 1)).level).toBe('tight');
     expect(judge(job, reading(need)).level).toBe('tight');
-    expect(judge(job, reading(need + GB - 1)).level).toBe('tight');
+    expect(judge(job, reading(need + GB - 52)).level).toBe('tight');
   });
 
-  it('is ok from the need plus 1 GB', () => {
+  it('is ok from the need plus 1 GB, as printed', () => {
+    expect(judge(job, reading(need + GB - 51)).level).toBe('ok');
     expect(judge(job, reading(need + GB)).level).toBe('ok');
     expect(judge(job, reading(16 * GB)).level).toBe('ok');
   });
 
   it('exits 0 when ok or tight, and 1 when short', () => {
-    const run = (freeMb: number): number =>
-      memoryCheck(
-        ['--for', job],
-        {},
-        linux(`MemTotal: 16777216 kB\nMemAvailable: ${String(freeMb * 1024)} kB\n`),
-      ).exit;
-    expect(run(need + GB)).toBe(0);
-    expect(run(need)).toBe(0);
-    expect(run(need - 1)).toBe(1);
+    expect(at(need + GB).exit).toBe(0);
+    expect(at(need).exit).toBe(0);
+    expect(at(need - 1).exit).toBe(0);
+    expect(at(need - 52).exit).toBe(1);
+  });
+
+  it('never prints equal figures on a short line', () => {
+    expect(at(need - 1).lines[0]).toBe(
+      `memory-check: tight for ${job}. ${String(gb)}.0 GB of 16.0 GB is free; it needs about ${String(gb)} GB, which leaves under 1 GB of room. Going on.`,
+    );
+    expect(at(need - 52).lines[0]).toContain(
+      `short for ${job}. ${String(gb - 1)}.9 GB of 16.0 GB is free; it needs about ${String(gb)} GB.`,
+    );
   });
 });
 
-// The local stack and the database part of `pnpm verify` live in Docker's VM (vmmem, vmmemWSL). What that VM
-// already holds is not needed a second time, so a stack that is already up is not called short.
-describe('the memory the Docker VM already holds', () => {
+// The local stack and the stack part of `pnpm verify` live in Docker's VM (vmmem, vmmemWSL). What that VM
+// holds is counted as the stack's, so a stack that is already up is not called short. It is an assumption
+// (review round 1): the VM may hold another WSL distribution's memory. So with that credit, under 1 GB free
+// is short whatever the VM holds, and the line says "if the stack is already up".
+describe('the memory the Docker VM holds', () => {
   const vm = (mb: number, name = 'vmmemWSL'): Reading['holders'] => [{ name, mb, count: 1 }];
 
   it('counts toward the stack, up to the whole need', () => {
-    expect(judge('stack', reading(204, vm(3891)))).toEqual({
-      level: 'short',
+    expect(judge('stack', reading(1177, vm(3891)))).toEqual({
+      level: 'tight',
       needMb: 205,
       heldMb: 3891,
     });
-    expect(judge('stack', reading(205, vm(3891))).level).toBe('tight');
-    expect(judge('stack', reading(1229, vm(3891))).level).toBe('ok');
+    expect(judge('stack', reading(1178, vm(3891))).level).toBe('ok');
     expect(judge('stack', reading(1024, vm(8192)))).toEqual({
       level: 'ok',
       needMb: 0,
       heldMb: 4096,
     });
-    expect(judge('stack', reading(4095, vm(0))).level).toBe('short');
+    expect(judge('stack', reading(4044, vm(0))).level).toBe('short');
+  });
+
+  it('is short under 1 GB free, whatever the VM holds', () => {
+    expect(judge('stack', reading(0, vm(8192)))).toEqual({
+      level: 'short',
+      needMb: 0,
+      heldMb: 4096,
+    });
+    expect(judge('stack', reading(972, vm(8192))).level).toBe('short');
+    expect(judge('stack', reading(972, vm(3891))).level).toBe('short');
+    expect(judge('stack', reading(973, vm(3891))).level).toBe('tight');
+    expect(judge('verify', reading(972, vm(8192))).level).toBe('short');
   });
 
   it('counts toward the part of pnpm verify that runs in it, and no further', () => {
@@ -242,7 +275,7 @@ describe('the memory the Docker VM already holds', () => {
       needMb: 2 * GB,
       heldMb: 4 * GB,
     });
-    expect(judge('verify', reading(2 * GB - 1, vm(8192))).level).toBe('short');
+    expect(judge('verify', reading(2 * GB - 52, vm(8192))).level).toBe('short');
   });
 
   it('counts for neither the quick check nor the emulator', () => {
@@ -258,6 +291,134 @@ describe('the memory the Docker VM already holds', () => {
     expect(judge('stack', reading(GB, vm(4096, 'Vmmem'))).level).toBe('ok');
     expect(judge('stack', reading(GB, vm(4096, 'vmmemwsl'))).level).toBe('ok');
     expect(judge('stack', reading(GB, vm(4096, 'qemu-system-x86_64'))).level).toBe('short');
+  });
+
+  it('prints the credit as an assumption, on a tight line and on a short one', () => {
+    const credit =
+      "it needs about 4 GB (3.8 GB held by the Docker VM is counted as the stack's, if the stack is already up)";
+    const tight = memoryCheck(['--for', 'stack'], {}, windowsWith(1 * GB));
+    expect(tight.exit).toBe(0);
+    expect(tight.lines[0]).toBe(
+      `memory-check: tight for stack. 1.0 GB of 15.7 GB is free; ${credit}, which leaves under 1 GB of room. Going on.`,
+    );
+    const short = memoryCheck(['--for', 'stack'], {}, windowsWith(0));
+    expect(short.exit).toBe(1);
+    expect(short.lines[0]).toBe(
+      `memory-check: short for stack. 0.0 GB of 15.7 GB is free; ${credit}. It will probably hang or time out, so nothing was started.`,
+    );
+    expect(tight.lines.concat(short.lines).join(' ')).not.toContain('already holds');
+  });
+});
+
+// Review round 1: `pnpm dev:up:checked --force` never reached the check, since pnpm puts extra arguments at
+// the end of the script line and the line ended with `&& pnpm dev:up`. With --run the check itself starts
+// the job's one fixed command, so the override it prints is true for the way it was started.
+describe('--run: the check starts the job itself', () => {
+  const free = (gbFree: number): Probe =>
+    linux(`MemTotal: 16777216 kB\nMemAvailable: ${String(gbFree * GB * 1024)} kB\n`);
+  const start = (
+    argv: string[],
+    env: Record<string, string | undefined>,
+    probe: Probe,
+    code = 0,
+  ): { exit: number; events: string[] } => {
+    const events: string[] = [];
+    const exit = checkAndRun(
+      argv,
+      env,
+      probe,
+      (commandLine) => {
+        events.push(`start: ${commandLine}`);
+        return code;
+      },
+      (line) => {
+        events.push(line);
+      },
+    );
+    return { exit, events };
+  };
+  const started = (events: string[]): string[] =>
+    events.filter((event) => event.startsWith('start: '));
+
+  it('has one fixed command, for the stack alone', () => {
+    expect(RUNS).toEqual({ stack: 'pnpm dev:up' });
+    expect(
+      (JSON.parse(read('package.json')) as { scripts: Record<string, string> }).scripts[
+        'dev:up:checked'
+      ],
+    ).toBe('node tools/checks/memory-check.ts --for stack --run');
+  });
+
+  it('starts nothing and exits 1 when memory is short, and its advice is true', () => {
+    const { exit, events } = start(['--for', 'stack', '--run'], {}, free(1));
+    expect(exit).toBe(1);
+    expect(started(events)).toEqual([]);
+    expect(events.at(-1)).toContain('To go on anyway: --force, or COUSJ_MEMORY_CHECK=off.');
+  });
+
+  it('starts it when short with --force, as pnpm dev:up:checked --force gives it', () => {
+    const { exit, events } = start(['--for', 'stack', '--run', '--force'], {}, free(1));
+    expect(exit).toBe(0);
+    expect(started(events)).toEqual(['start: pnpm dev:up']);
+    // The verdict is printed before the job starts.
+    expect(events[0]).toContain('short for stack');
+    expect(events[0]).toContain('Going on anyway (--force)');
+    expect(events.at(-1)).toBe('start: pnpm dev:up');
+  });
+
+  it('starts it when short with COUSJ_MEMORY_CHECK=off', () => {
+    const { exit, events } = start(
+      ['--for', 'stack', '--run'],
+      { COUSJ_MEMORY_CHECK: 'off' },
+      free(1),
+    );
+    expect(exit).toBe(0);
+    expect(started(events)).toEqual(['start: pnpm dev:up']);
+  });
+
+  it('starts it when ok or tight, and when the meter fails', () => {
+    for (const probe of [free(9), free(4), { ...free(9), platform: 'darwin' }]) {
+      expect(started(start(['--for', 'stack', '--run'], {}, probe).events)).toEqual([
+        'start: pnpm dev:up',
+      ]);
+    }
+  });
+
+  it("gives the job's own exit code back", () => {
+    expect(start(['--for', 'stack', '--run'], {}, free(9), 7).exit).toBe(7);
+  });
+
+  it('ignores a bare -- anywhere', () => {
+    for (const argv of [
+      ['--', '--for', 'stack', '--run', '--force'],
+      ['--for', 'stack', '--run', '--', '--force'],
+      ['--for', 'stack', '--', '--run', '--force', '--'],
+    ]) {
+      const { exit, events } = start(argv, {}, free(1));
+      expect(exit).toBe(0);
+      expect(started(events)).toEqual(['start: pnpm dev:up']);
+    }
+  });
+
+  it('starts nothing without --run', () => {
+    expect(started(start(['--for', 'stack'], {}, free(9)).events)).toEqual([]);
+    expect(started(start([], {}, free(9)).events)).toEqual([]);
+  });
+
+  it('can start nothing but the fixed command: any other word is a usage error', () => {
+    for (const argv of [
+      ['--for', 'stack', '--run', 'pnpm db:reset'],
+      ['--for', 'stack', '--run=pnpm db:reset'],
+      ['--for', 'stack', '--run', '--then', 'pnpm db:reset'],
+      ['--for', 'emulator', '--run'],
+      ['--for', 'verify', '--run', '--force'],
+      ['--run'],
+      ['--run', '--force'],
+    ]) {
+      const { exit, events } = start(argv, { COUSJ_MEMORY_CHECK: 'off' }, free(9));
+      expect(exit).toBe(2);
+      expect(events).toEqual([USAGE_LINE]);
+    }
   });
 });
 
@@ -287,14 +448,6 @@ describe('what the check prints', () => {
       'memory-check: short for emulator. 1.0 GB of 15.7 GB is free; it needs about 4 GB. It will probably hang or time out, so nothing was started.',
       '  Holding the memory: qemu-system-x86_64 4.0 GB (1), vmmemWSL 3.8 GB (1), chrome 3.0 GB (24), node 2.0 GB (14), Code 1.5 GB (9). Closing some of these would free it. To go on anyway: --force, or COUSJ_MEMORY_CHECK=off.',
     ]);
-  });
-
-  it('says what the Docker VM already holds of the need', () => {
-    const result = memoryCheck(['--for', 'stack'], {}, windowsWith(1 * GB));
-    expect(result.exit).toBe(0);
-    expect(result.lines[0]).toBe(
-      'memory-check: tight for stack. 1.0 GB of 15.7 GB is free; it needs about 4 GB (the Docker VM already holds 3.8 GB of it), which leaves under 1 GB of room. Going on.',
-    );
   });
 
   it('never suggests ending a program', () => {
@@ -356,9 +509,7 @@ describe('what the check prints', () => {
     ]) {
       const result = memoryCheck(argv, {}, none);
       expect(result.exit).toBe(2);
-      expect(result.lines).toEqual([
-        'memory-check: usage: pnpm mem -- [--for <stack|verify-fast|verify|emulator>] [--force]',
-      ]);
+      expect(result.lines).toEqual([USAGE_LINE]);
     }
   });
 });
