@@ -2,7 +2,8 @@
 // M23, the `searchResult` variant, drawn in the results' outlined box (1 dp outlineVariant, radius 16).
 // To a campus the first line is two columns: "Pickup" over the range (tripTime) and "Arrives by" over the
 // driver's promise, both navy, the labels on one line and the times on one baseline; the columns wrap when
-// they no longer fit side by side, and both are start-aligned, so each label stays over its value. From a
+// they no longer fit side by side (read from their layout, no size threshold): the promise ends on the end
+// edge while it shares the line and is start-aligned, under its own label, once wrapped. From a
 // campus it is "Leaves CST 17:30". No arrow, no driver start time, no detour, no car, no weekly days, no
 // role and no "≈", and no ride status line (a search result is not booked: it comes with the `upcoming`
 // variant). Then a 1 dp line, inset by the card padding, and the driver row: the avatar,
@@ -11,7 +12,8 @@
 // times and the campus, which it does not show; the driver row reads the name, Verified and the seats.
 // It takes the read model's instants and formats them itself (lib/time.ts): no server call here.
 import { tokens } from '@cousj/design-tokens';
-import { View } from 'react-native';
+import { useState } from 'react';
+import { View, type LayoutChangeEvent } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
 import { useTranslation } from 'react-i18next';
 import { formatTime, formatTimeRange, pickupRange } from '../lib/time';
@@ -62,6 +64,11 @@ export function TripCard(props: TripCardProps) {
   const { t } = useTranslation();
   const ripple = withAlpha(theme.colors.onSurface, RIPPLE);
   const pad = tokens.layout.cardPadding;
+  // Where each column of the first line sits in it: a different y means the arrival column has wrapped.
+  const [pickupY, setPickupY] = useState<number>();
+  const [arrivalY, setArrivalY] = useState<number>();
+  const wrapped = pickupY !== undefined && arrivalY !== undefined && pickupY !== arrivalY;
+  const yOf = (event: LayoutChangeEvent) => event.nativeEvent.layout.y;
   const caption = { color: theme.colors.onSurfaceVariant };
   // The times are navy, the range as the promise (the M23 board).
   const navy = { color: theme.colors.primary };
@@ -127,7 +134,13 @@ export function TripCard(props: TripCardProps) {
                 rowGap: theme.space['2'],
               }}
             >
-              <View testID={`${testID}-pickup`} style={{ flexShrink: 1, alignItems: 'flex-start' }}>
+              <View
+                testID={`${testID}-pickup`}
+                onLayout={(event) => {
+                  setPickupY(yOf(event));
+                }}
+                style={{ flexShrink: 1, alignItems: 'flex-start' }}
+              >
                 <AppText role="caption" style={caption}>
                   {t('trip.pickupLabel')}
                 </AppText>
@@ -135,8 +148,15 @@ export function TripCard(props: TripCardProps) {
                   {formatTimeRange(to.range.from, to.range.to)}
                 </AppText>
               </View>
-              {/* Start-aligned, so the label sits over its own value once the columns stack (S0-65). */}
-              <View testID={`${testID}-arrival`} style={{ alignItems: 'flex-start' }}>
+              {/* On the shared line the pair ends on the card's end edge (S0-64); once wrapped it is
+                  start-aligned, the label over its own value (S0-65). */}
+              <View
+                testID={`${testID}-arrival`}
+                onLayout={(event) => {
+                  setArrivalY(yOf(event));
+                }}
+                style={{ alignItems: wrapped ? 'flex-start' : 'flex-end' }}
+              >
                 <AppText role="caption" style={caption}>
                   {t('trip.arrivesBy')}
                 </AppText>
