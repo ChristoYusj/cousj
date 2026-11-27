@@ -195,6 +195,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   while a screen reader is on, announced once at each showing) and `AppProgress` (the small navy spinner:
   decorative beside a text, a named busy progress bar alone), each tested by role and name. No i18n key:
   the words are the caller's.
+- B05b, the loading skeleton (part 5c-2): `Skeleton`, the placeholder of a first load: after 300 ms, and
+  never for a faster answer, rows shaped like a `TripRow` (a white card, the 44 dp tile and three bars) in
+  the `skeleton` colour, hidden from the screen reader; "Loading Trips" (`common.loading.a11y`) is said
+  once, a polite live region on Android and one announcement on iOS. Static for now: the pulse comes with
+  the first animated piece.
 
 ### Changed
 
