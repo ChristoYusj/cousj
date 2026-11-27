@@ -5,6 +5,7 @@ import { tokens } from '@cousj/design-tokens';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { useState } from 'react';
+import type { TestInstance } from 'test-renderer';
 import { renderWithI18n } from '../test/render';
 import { expectTouchTarget, touchTarget } from '../test/touch-target';
 import { AttestationItem } from './AttestationItem';
@@ -17,6 +18,8 @@ function Item({ label = STATEMENT }: { label?: string }) {
 }
 
 const item = (name = STATEMENT) => screen.getByRole('checkbox', { name });
+/** The row Paper draws inside the checkbox: the box that holds the label and the tick box. */
+const rowOf = (control: TestInstance) => control.children[0] as TestInstance;
 /** A Material Design Icons glyph as the icon font draws it. */
 const glyph = (name: string) =>
   String.fromCodePoint((MaterialCommunityIcons.glyphMap as Record<string, number>)[name] ?? 0);
@@ -72,5 +75,47 @@ describe('AttestationItem (07 §5.2)', () => {
     expect(item()).toBeDisabled();
     await fireEvent.press(item());
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('AttestationItem, dense (05 M06 and M08; S0-78, S0-79)', () => {
+  const DENSE = tokens.space['7'] + tokens.space['1']; // the 36 dp row: there is no size token for it
+
+  it('is a row of 36 dp with no padding above and below, so two rows sit close together', async () => {
+    await renderWithI18n(
+      <AttestationItem label={STATEMENT} checked={false} onChange={jest.fn()} dense />,
+    );
+    expect(DENSE).toBe(36);
+    expect(rowOf(item())).toHaveStyle({
+      minHeight: DENSE,
+      paddingVertical: 0,
+    });
+  });
+
+  it('keeps a 48 dp touch area through its hit slop', async () => {
+    await renderWithI18n(
+      <AttestationItem label={STATEMENT} checked={false} onChange={jest.fn()} dense />,
+    );
+    const slop = (tokens.size.touchMin - DENSE) / 2;
+    expect(item()).toHaveProp('hitSlop', { top: slop, bottom: slop });
+    expectTouchTarget(item());
+    expect(touchTarget(item()).height).toBe(tokens.size.touchMin);
+  });
+
+  it('still checks on a press', async () => {
+    const onChange = jest.fn();
+    await renderWithI18n(
+      <AttestationItem label={STATEMENT} checked={false} onChange={onChange} dense />,
+    );
+    await fireEvent.press(item());
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it('without dense keeps the 56 dp row and no hit slop', async () => {
+    await renderWithI18n(<Item />);
+    expect(rowOf(item())).toHaveStyle({
+      minHeight: tokens.layout.listRowOneLine,
+    });
+    expect(item().props.hitSlop).toBeUndefined();
   });
 });
