@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import type * as Fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +21,13 @@ import {
   toolsBinDir,
   toolVersion,
 } from './fetch-tool.ts';
+
+// Check of review round 2 (B02a setup-tools): rmSync is the real one, wrapped so that one test can make a
+// clean-up fail (a Windows file lock), as doctor.test.ts wraps execSync.
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof Fs>();
+  return { ...actual, rmSync: vi.fn(actual.rmSync) };
+});
 
 const real: unknown = JSON.parse(
   readFileSync(fileURLToPath(new URL('./versions.json', import.meta.url)), 'utf8'),
@@ -595,6 +603,69 @@ describe('sharedToolDir, a relative COUSJ_TOOLS_DIR (B02a setup-tools, review ro
       }
       expect(message).toBe('COUSJ_TOOLS_DIR must be an absolute path');
     }
+  });
+
+  // Check of round 2: on Windows a rooted path with no drive ("/tools") passes isAbsolute but still depends on
+  // the current drive. It is resolved once, when it is read, so the hash and the run see one full path. The
+  // test runs on the real platform: node's win32 resolve needs a Windows current folder to give a drive.
+  it('pins a rooted override with no drive to one full path, drive included on Windows', () => {
+    const dir = sharedToolDir('deno', '2.1.4', { COUSJ_TOOLS_DIR: '/tools' }, 'home');
+    expect(dir).toBe(join(resolve('/tools'), 'deno', '2.1.4'));
+    expect(dir).toMatch(process.platform === 'win32' ? /^[A-Za-z]:\\tools\\/ : /^\/tools\//);
+  });
+});
+
+// Check of round 2: a clean-up that fails (a locked file on Windows) never replaces the real result.
+describe('a failed clean-up of a temporary folder (B02a setup-tools, check of round 2)', () => {
+  const locked = (): void => {
+    vi.mocked(rmSync).mockImplementationOnce(() => {
+      throw new Error('EBUSY: resource busy or locked');
+    });
+  };
+  const untar = (work: string, member: string): void => {
+    writeFileSync(join(work, member), 'binary');
+  };
+  const local = join('tools', 'deno', '2.1.4', 'deno.exe');
+  const tar = Buffer.from('a stand-in for the archive');
+  const asset: Asset = {
+    url: 'https://github.com/denoland/deno/releases/download/v2.1.4/deno.tar.gz',
+    sha256: sha256Hex(tar),
+    archive: 'tar.gz',
+    bin: 'deno.exe',
+  };
+  const read = (path: string): Uint8Array => (path === local ? Buffer.from('binary') : tar);
+  const extractTar = (_bytes: Uint8Array, member: string, dir: string): void => {
+    writeFileSync(join(dir, member), 'binary');
+  };
+
+  afterEach(() => {
+    vi.mocked(rmSync).mockClear();
+  });
+
+  it('extractTarGz still extracts, and still throws tar’s own error', () => {
+    const out = mkdtempSync(join(tmpdir(), 'untar-'));
+    locked();
+    extractTarGz(tar, 'tool', out, untar);
+    expect(readFileSync(join(out, 'tool'), 'utf8')).toBe('binary');
+    locked();
+    expect(() => {
+      extractTarGz(tar, 'tool', out, () => {
+        throw new Error('tar failed');
+      });
+    }).toThrow('tar failed');
+    expect(vi.mocked(rmSync)).toHaveBeenCalledTimes(2);
+  });
+
+  it('pinFindings still gives its verdict, and still throws the extraction’s own error', () => {
+    locked();
+    expect(pinFindings('deno', local, read, asset, 'win32-x64', extractTar)).toEqual([]);
+    locked();
+    expect(() =>
+      pinFindings('deno', local, read, asset, 'win32-x64', () => {
+        throw new Error('tar failed');
+      }),
+    ).toThrow('tar failed');
+    expect(vi.mocked(rmSync)).toHaveBeenCalledTimes(2);
   });
 });
 
