@@ -183,6 +183,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   no-skipped-tests; `pnpm verify` runs it with no argument (the merge base with `refs/remotes/origin/main`, and
   the index and the working tree). The base is named by its full refname, so no tag or branch named
   `origin/main` can shadow it.
+- B05b (part 5b, the snackbar and the spinner): `AppSnackbar` (Paper's snackbar in the inverse colours, a
+  message that wraps, our own 48 dp action, 4 s on screen, or 10 s with an action or while a screen reader
+  is on, announced politely) and `AppProgress` (the small navy spinner: decorative beside a text, a named
+  busy progress bar alone), each tested by role and name. No i18n key: the words are the caller's.
 
 ### Changed
 
