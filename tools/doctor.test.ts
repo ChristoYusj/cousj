@@ -9,6 +9,7 @@ import {
   authAllowListCheck,
   checks,
   localAllowLists,
+  memoryLine,
   run,
 } from './doctor.ts';
 import { AUTH_GUC_NAMES, localAuthGucs, settingsQuery } from './keycloak/auth-gucs.ts';
@@ -174,5 +175,34 @@ describe('the doctor: the query it sends (round 1 of the retro lane, B01b)', () 
         throw new Error('no container');
       }),
     ).toBeUndefined();
+  });
+});
+
+// B02a (the audit of Thu 26 Nov 2026, T1): the doctor prints the free-memory reading of
+// tools/checks/memory-check.ts as one more line. It is information: it is not one of the checks, so it can
+// never fail the doctor. The numbers are fictitious.
+describe('the doctor: the free-memory line (B02a)', () => {
+  it('prints the reading as information', () => {
+    const line = memoryLine(() => ({
+      freeMb: 2048,
+      totalMb: 16077,
+      holders: [
+        { name: 'chrome', mb: 3072, count: 24 },
+        { name: 'node', mb: 2048, count: 14 },
+      ],
+    }));
+    expect(line).toBe(
+      'info  free memory              2.0 GB of 15.7 GB is free; top holders: chrome 3.0 GB (24), node 2.0 GB (14)',
+    );
+  });
+
+  it('says so, and still fails nothing, when the reading fails', () => {
+    expect(memoryLine(() => undefined)).toBe(
+      'info  free memory              not read (the meter failed)',
+    );
+  });
+
+  it('is not one of the checks, so it never changes the exit code', () => {
+    expect(checks(() => undefined).map((check) => check.name)).not.toContain('free memory');
   });
 });

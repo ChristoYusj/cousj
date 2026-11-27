@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { read } from './checks/lib/repo.ts';
+import { type Reading, readMemory, summary } from './checks/memory-check.ts';
 import { toolVersion } from './ci/fetch-tool.ts';
 import { AUTH_GUC_NAMES, DB_CONTAINER, settingsQuery } from './keycloak/auth-gucs.ts';
 
@@ -160,6 +161,14 @@ export function authAllowListCheck(
   };
 }
 
+/**
+ * Free memory and what holds it, as one more line (B02a; the audit of Thu 26 Nov 2026, T1). It is
+ * information, not one of the checks: it never fails the doctor, even when the reading fails.
+ */
+export function memoryLine(readNow: () => Reading | undefined = readMemory): string {
+  return `info  ${'free memory'.padEnd(24)} ${summary(readNow())}`;
+}
+
 /* v8 ignore next -- @preserve */
 if (import.meta.main) {
   const results = checks();
@@ -168,5 +177,6 @@ if (import.meta.main) {
   for (const check of results) {
     console.log(`${check.ok ? 'ok  ' : 'FAIL'}  ${check.name.padEnd(24)} ${check.detail}`);
   }
+  console.log(memoryLine());
   if (results.some((check) => !check.ok)) process.exit(1);
 }
