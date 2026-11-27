@@ -206,7 +206,7 @@ The app lives in the monorepo at `apps/mobile/` (repo layout from PLAN §4.4: `a
 apps/mobile/
 ├─ app.config.ts              one config for all profiles, driven by APP_ENV (§18)
 ├─ eas.json                   build profiles (§18)
-├─ index.ts                   entry: imports src/tasks/liveLocationTask (Core, defines the task at global scope),
+├─ index.ts                   entry: imports src/tasks/live-location-task (Core, defines the task at global scope),
 │                             then `import 'expo-router/entry'`
 ├─ metro.config.js            monorepo watchFolders for packages/*
 ├─ app/                       ROUTES ONLY: each file re-exports a screen from src/features (≤ 10 lines, no logic)
@@ -224,8 +224,8 @@ apps/mobile/
 │  ├─ lib/
 │  │   ├─ env.ts              zod-validated EXPO_PUBLIC_* config; crashes the dev build on a bad value
 │  │   ├─ supabase.ts         the single client (§7.1)
-│  │   ├─ largeSecureStore.ts
-│  │   ├─ queryClient.ts      defaults, onlineManager/focusManager wiring, error hooks
+│  │   ├─ large-secure-store.ts
+│  │   ├─ query-client.ts     defaults, onlineManager/focusManager wiring, error hooks
 │  │   ├─ realtime.ts         useTopic() hook: private channels, status, gap-fill callbacks (§8)
 │  │   ├─ errors.ts           AppError + server-code → i18n-key catalogue (§4.4)
 │  │   ├─ idempotency.ts      useIntentKey(): one UUID per user intent, reused on retry
@@ -233,12 +233,12 @@ apps/mobile/
 │  │   ├─ geo.ts              rounding (5 dp), bbox, polyline decode   links.ts   deep-link parse/validate (§12)
 │  │   ├─ push.ts             channels, permission, token registration (§11)
 │  │   ├─ permissions.ts      location/notification/camera helpers (§10)
-│  │   ├─ navApps.ts          Google Maps / Waze URL builders (§5 M37)
+│  │   ├─ nav-apps.ts         Google Maps / Waze URL builders (§5 M37)
 │  │   ├─ prefs.ts            typed AsyncStorage wrapper, allow-listed keys only (§7.6)
 │  │   ├─ logger.ts           no-PII logger; stripped to warn/error in release
-│  │   └─ markdownLite.ts     renders legal documents (headings, paragraphs, bullets, bold, https links) without a WebView
+│  │   └─ markdown-lite.ts    renders legal documents (headings, paragraphs, bullets, bold, https links) without a WebView
 │  ├─ i18n/                   index.ts, locales/en.json (namespaced by feature)
-│  ├─ tasks/                  liveLocationTask.ts (Core since S0-58)
+│  ├─ tasks/                  live-location-task.ts (Core since S0-58)
 │  └─ test/                   render helpers, fictitious fixtures, API mocks at the features/*/api.ts boundary
 └─ assets/                    icon, adaptive icon, splash, FGS notification icon (live task, Core); no UI font files (the one brand font
                               comes from @expo-google-fonts/inter, §1.3; a charte typeface USJ licenses for apps would sit here, Q6);
@@ -252,6 +252,8 @@ packages/
 ```
 
 *Amended Sun 18 Oct 2026 (S0-157, B04b):* the route files live in `apps/mobile/src/app`, not `apps/mobile/app`, as 09 §1 (`src/{app,features,ui,lib}`) and Expo's SDK 57 template have it; the rule above stands (a route file only re-exports a screen). No test file sits under `src/app`, where Expo Router would take it for a page.
+
+*Amended Fri 27 Nov 2026 (audit of Thu 26 Nov 2026, K8):* five module names of the tree above were written in camelCase (`largeSecureStore.ts`, `queryClient.ts`, `navApps.ts`, `markdownLite.ts`, `liveLocationTask.ts`). They now follow 09 §2.4 (other modules `kebab-case.ts`), as the code already does (`src/lib/large-secure-store.ts`): in the tree and in the two other places that give a path (`lib/nav-apps.ts`, `lib/query-client.ts`).
 
 **Module rules (lint-enforced where possible).**
 - Route files contain no logic; screens live in `src/features/*/screens`.
@@ -994,7 +996,7 @@ Format per screen: **Route** · i18n namespace · test-ID prefix; **Purpose**; *
 - **Route** `app/(app)/trip/[tripId]/navigate.tsx` · ns `tripday.navigate` · `navigate`
 - **Purpose** Hand the stops to Waze or Google Maps for voice navigation; we build no turn-by-turn (APP-CONCEPT §2 Map).
 - **Shows** **Google Maps: all remaining stops**, **Waze: next stop only** and, on Android only, **Other app: next stop** (the standard `geo:` intent, so any installed map app can take it, open-source ones included; 04 §4.4; added Wed 7 Oct 2026, ADD-TECH) ("Waze links take one destination; tap Navigate again after each stop."), a "Remember my choice" checkbox (per-device preference), a one-line disclosure "The stop locations are sent to the app you choose." and, while sharing, "Your passengers keep seeing your position while you navigate." (S0-58)
-- **URL builders (`lib/navApps.ts`)**
+- **URL builders (`lib/nav-apps.ts`)**
   - Google Maps: `https://www.google.com/maps/dir/?api=1&destination=<the trip's campus point or final drop-off lat,lng>&waypoints=<p1>|<p2>|…&travelmode=driving&dir_action=navigate` (origin omitted = current position). Only stops not yet done or absent, in route order. Google allows **up to 3 waypoints in a mobile browser and 9 otherwise**, no key needed [V] https://developers.google.com/maps/documentation/urls/get-started ; with 4 pickups, if the Google Maps app is absent the sheet warns "Your browser can show 3 stops; install Google Maps for all stops."
   - Waze: `https://waze.com/ul?ll=<lat>,<lng>&navigate=yes` to the next remaining stop [V] https://developers.google.com/waze/deeplinks ; Waze deep links document a single destination (no waypoint parameter found) [V-2nd, same page and search 2026-09-27].
   - Other app (Android only; added Wed 7 Oct 2026, ADD-TECH): `geo:0,0?q=<lat>,<lng>(Next%20stop)` to the next remaining stop, opened with `Linking.openURL`; Android shows its app chooser [V] https://developer.android.com/guide/components/intents-common ; the label is fixed text, never a name; if no app takes it, 04 §4.4.2's fallbacks apply (the toast and **Copy stops**).
@@ -1377,7 +1379,7 @@ AppState.addEventListener('change', s =>
 - `Database` types come from `packages/api-client` (generated from the migrations in CI; a type drift fails the build).
 - The driver's live-location task (Core since S0-58) creates its **own** client at module scope (the task runs outside React) and refreshes its session itself, calling `supabase.realtime.setAuth(token)` after each refresh (research 09 §1.4).
 
-### 7.2 Query client defaults (`lib/queryClient.ts`)
+### 7.2 Query client defaults (`lib/query-client.ts`)
 
 | Setting | Value | Why |
 |---|---|---|
