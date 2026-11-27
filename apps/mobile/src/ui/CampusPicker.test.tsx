@@ -1,0 +1,203 @@
+// CampusPicker (07 §5.2; 05 M22's campus step, S0-90): a local search over the campus rows it is given, a
+// "Recent" group of at most three, "All campuses" by `sort`, the whole list one radio group, and the "No
+// campus matches" line. The rows are fictitious, so nothing here can come from a hard-coded campus.
+import { tokens } from '@cousj/design-tokens';
+import { fireEvent, screen, within } from '@testing-library/react-native';
+import { useState } from 'react';
+import { renderWithI18n, visibleTexts } from '../test/render';
+import { expectTouchTarget, touchTarget } from '../test/touch-target';
+import { CampusPicker, type CampusOption } from './CampusPicker';
+
+const campus = (
+  sort: number,
+  code: string,
+  short_name: string,
+  name: string,
+  address: string,
+  aliases: string[] = [],
+): CampusOption => ({ id: `id-${code}`, code, short_name, name, aliases, address, sort });
+
+// Given out of `sort` order, as a query might return them.
+const ROWS: CampusOption[] = [
+  campus(3, 'CXC', 'CXC Cedar Ridge', 'Forestry Campus', 'Cedar Ridge, Upper Road'),
+  campus(1, 'CXA', 'CXA North Hill', 'Health Sciences Campus', 'North Hill, Rue des Pins'),
+  campus(4, 'CXD', 'CXD Old Port', 'Maritime Campus', 'Old Port, Quay 4', ['Harbour']),
+  campus(2, 'CXB', 'CXB Vallée', 'Campus des Lettres Élysée', 'Vallée, Rue du Pont', ['CSX']),
+];
+const NAMES = {
+  CXA: 'CXA North Hill, North Hill, Rue des Pins',
+  CXB: 'CXB Vallée, Vallée, Rue du Pont',
+  CXC: 'CXC Cedar Ridge, Cedar Ridge, Upper Road',
+  CXD: 'CXD Old Port, Old Port, Quay 4',
+};
+
+function Picker({ recentIds, start = null }: { recentIds?: string[]; start?: string | null }) {
+  const [selectedId, setSelectedId] = useState(start);
+  return (
+    <CampusPicker
+      campuses={ROWS}
+      recentIds={recentIds}
+      selectedId={selectedId}
+      onSelect={setSelectedId}
+    />
+  );
+}
+
+const radios = () => screen.getAllByRole('radio').map((row) => row.props.accessibilityLabel);
+const search = () => screen.getByRole('search', { name: 'Search a campus' });
+
+describe('CampusPicker: the list (07 §5.2, 05 M22)', () => {
+  it('lists every campus it is given under "All campuses", ordered by sort', async () => {
+    await renderWithI18n(<Picker />);
+    expect(screen.getByRole('header', { name: 'All campuses' })).toBeOnTheScreen();
+    expect(radios()).toEqual([NAMES.CXA, NAMES.CXB, NAMES.CXC, NAMES.CXD]);
+  });
+
+  it('shows the short name over the address line on each row', async () => {
+    await renderWithI18n(<Picker />);
+    const texts = visibleTexts();
+    expect(texts.indexOf('North Hill, Rue des Pins')).toBe(texts.indexOf('CXA North Hill') + 1);
+  });
+
+  it('has no "Recent" group when the member has no recent campus', async () => {
+    await renderWithI18n(<Picker />);
+    expect(screen.queryByRole('header', { name: 'Recent' })).toBeNull();
+    expect(radios()).toHaveLength(4);
+  });
+
+  it('puts at most three recent campuses first, most recent first, each named "…, recent"', async () => {
+    await renderWithI18n(<Picker recentIds={['id-CXD', 'id-CXB', 'id-CXA', 'id-CXC']} />);
+    expect(screen.getByRole('header', { name: 'Recent' })).toBeOnTheScreen();
+    expect(radios()).toEqual([
+      `${NAMES.CXD}, recent`,
+      `${NAMES.CXB}, recent`,
+      `${NAMES.CXA}, recent`,
+      NAMES.CXA,
+      NAMES.CXB,
+      NAMES.CXC,
+      NAMES.CXD,
+    ]);
+  });
+
+  it('does not show a recent campus that is no longer among the rows (closed since)', async () => {
+    await renderWithI18n(<Picker recentIds={['id-GONE', 'id-CXC']} />);
+    expect(radios().slice(0, 2)).toEqual([`${NAMES.CXC}, recent`, NAMES.CXA]);
+  });
+
+  it('has no "Recent" group when every recent campus has closed', async () => {
+    await renderWithI18n(<Picker recentIds={['id-GONE']} />);
+    expect(screen.queryByRole('header', { name: 'Recent' })).toBeNull();
+    expect(radios()).toHaveLength(4);
+  });
+});
+
+describe('CampusPicker: one radio group (05 M22 A11y)', () => {
+  it('holds both sections in one radio group', async () => {
+    await renderWithI18n(<Picker recentIds={['id-CXB']} />);
+    const group = screen.getByTestId('campus-picker-list');
+    expect(group).toHaveProp('accessibilityRole', 'radiogroup');
+    expect(within(group).getAllByRole('radio')).toHaveLength(5);
+    expect(within(group).getAllByRole('header')).toHaveLength(2);
+  });
+
+  it('checks only the chosen campus, in both sections', async () => {
+    await renderWithI18n(<Picker recentIds={['id-CXB']} start="id-CXB" />);
+    expect(screen.getByRole('radio', { name: `${NAMES.CXB}, recent` })).toBeChecked();
+    expect(screen.getByRole('radio', { name: NAMES.CXB })).toBeChecked();
+    expect(screen.getByRole('radio', { name: NAMES.CXA })).not.toBeChecked();
+  });
+
+  it('gives the pressed campus id to onSelect', async () => {
+    const onSelect = jest.fn();
+    await renderWithI18n(<CampusPicker campuses={ROWS} onSelect={onSelect} />);
+    await fireEvent.press(screen.getByRole('radio', { name: NAMES.CXC }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith('id-CXC');
+  });
+
+  it('makes each row at least 56 dp high (layout.listRowOneLine), so its target passes 48', async () => {
+    await renderWithI18n(<Picker recentIds={['id-CXB']} />);
+    for (const row of screen.getAllByRole('radio')) {
+      expectTouchTarget(row);
+      expect(touchTarget(row).height).toBeGreaterThanOrEqual(tokens.layout.listRowOneLine);
+    }
+  });
+
+  it('lets the OS text size grow the row texts, the short name on two lines at most (07 §3.3)', async () => {
+    await renderWithI18n(<Picker />);
+    expect(screen.getByText('CXA North Hill', { includeHiddenElements: true })).toHaveProp(
+      'numberOfLines',
+      2,
+    );
+    expect(
+      screen.getByText('North Hill, Rue des Pins', { includeHiddenElements: true }).props
+        .numberOfLines,
+    ).toBeUndefined();
+  });
+});
+
+describe('CampusPicker: the local search (07 §5.2)', () => {
+  const find = async (query: string) => {
+    await renderWithI18n(<Picker recentIds={['id-CXB', 'id-CXD']} />);
+    await fireEvent.changeText(search(), query);
+    return radios();
+  };
+
+  it('is a search field named "Search a campus", at least 48 dp high, with nothing else to press', async () => {
+    await renderWithI18n(<Picker />);
+    expect(search()).toHaveProp('placeholder', 'Search a campus');
+    expectTouchTarget(search());
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('matches the code', async () => {
+    expect(await find('CXC')).toEqual([NAMES.CXC]);
+  });
+
+  it('matches the short name', async () => {
+    expect(await find('Old Port')).toEqual([NAMES.CXD]);
+  });
+
+  it('matches the full name', async () => {
+    expect(await find('Forestry')).toEqual([NAMES.CXC]);
+  });
+
+  it('matches an alias', async () => {
+    expect(await find('CSX')).toEqual([NAMES.CXB]);
+    await fireEvent.changeText(search(), 'Harbour');
+    expect(radios()).toEqual([NAMES.CXD]);
+  });
+
+  it('ignores case, accents and the spaces around the words', async () => {
+    expect(await find('  vallee ')).toEqual([NAMES.CXB]);
+    await fireEvent.changeText(search(), 'ELYSEE');
+    expect(radios()).toEqual([NAMES.CXB]);
+  });
+
+  it('shows the matches once, by sort, with no "Recent" group while searching', async () => {
+    expect(await find('campus')).toEqual([NAMES.CXA, NAMES.CXB, NAMES.CXC, NAMES.CXD]);
+    expect(screen.queryByRole('header', { name: 'Recent' })).toBeNull();
+    expect(screen.getByRole('header', { name: 'All campuses' })).toBeOnTheScreen();
+  });
+
+  it('does not search the address', async () => {
+    expect(await find('Quay')).toEqual([]);
+  });
+
+  it('says "No campus matches \'xyz\'." when nothing matches, with no row and no heading', async () => {
+    await renderWithI18n(<Picker recentIds={['id-CXB']} />);
+    await fireEvent.changeText(search(), 'xyz');
+    expect(screen.getByText("No campus matches 'xyz'.")).toBeOnTheScreen();
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.queryAllByRole('header')).toHaveLength(0);
+  });
+
+  it('brings the whole list back, "Recent" first, when the search is emptied', async () => {
+    await renderWithI18n(<Picker recentIds={['id-CXB']} />);
+    await fireEvent.changeText(search(), 'xyz');
+    await fireEvent.changeText(search(), '');
+    expect(screen.queryByText(/No campus matches/u)).toBeNull();
+    expect(radios()).toHaveLength(5);
+    expect(radios()[0]).toBe(`${NAMES.CXB}, recent`);
+  });
+});
