@@ -1,6 +1,7 @@
 import en from '@cousj/i18n/en.json';
 import { RPC_ERROR_CODES, parseRpcError } from '@cousj/schemas';
-import { CLIENT_ERROR_CODES, errorText } from './errors';
+import { CLIENT_ERROR_CODES, ERROR_PARAMS, errorText } from './errors';
+import { createI18n } from './i18n';
 
 const catalogue: Record<string, string> = en;
 const REF = 'K7M2QX';
@@ -46,33 +47,61 @@ describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', 
 });
 
 describe('errorText: the parameters', () => {
-  it("passes the detail's texts and numbers on, as the server sent them", () => {
+  // i18next reads its own options from the object given to t(): a detail must never reach it as it came.
+  const hostile = { ns: 'x', defaultValue: 'y', lng: 'cimode', table: 't' };
+
+  it('passes nothing of the detail to a sentence with no placeholder', () => {
+    expect(errorText({ code: 'invalid_input', params: hostile }, REF)).toEqual({
+      key: 'errors.invalid_input',
+      params: {},
+    });
     const parsed = parseRpcError({
       code: 'PT429',
       message: 'rate_limited',
       details: '{"limit": 10, "retry_after_s": 42}',
       hint: 'errors.rate_limited',
     });
-    expect(errorText(parsed, REF)).toEqual({
-      key: 'errors.rate_limited',
-      params: { limit: 10, retry_after_s: 42 },
-    });
+    expect(errorText(parsed, REF)).toEqual({ key: 'errors.rate_limited', params: {} });
   });
 
-  it('drops a detail value that is neither a text nor a number', () => {
-    expect(
-      errorText(
-        { code: 'invalid_input', params: { field: 'token', nested: { a: 1 }, on: true } },
+  it.each([...RPC_ERROR_CODES, ...CLIENT_ERROR_CODES, 'unknown'] as const)(
+    'gives %s only the placeholders its sentence names, whatever the detail holds',
+    (code) => {
+      const { key, params } = errorText(
+        { code, params: { ...hostile, supportId: '1234567890', ref: 'theirs' } },
         REF,
-      ).params,
-    ).toEqual({ field: 'token' });
+      );
+      expect(Object.keys(params).sort()).toEqual([...ERROR_PARAMS[key]].sort());
+    },
+  );
+
+  it('renders the catalogue sentence, never a text of the detail', async () => {
+    const i18n = await createI18n(catalogue);
+    for (const code of RPC_ERROR_CODES) {
+      const { key, params } = errorText({ code, params: hostile }, REF);
+      expect(i18n.t(key, params)).toBe(catalogue[key]);
+    }
+  });
+
+  it('names, for every errors.* sentence, exactly the placeholders en.json has in it', () => {
+    const inCatalogue = Object.fromEntries(
+      Object.entries(catalogue)
+        .filter(([key]) => key.startsWith('errors.'))
+        .map(([key, sentence]) => [
+          key,
+          [...sentence.matchAll(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g)].map((match) => match[1]).sort(),
+        ]),
+    );
+    const named = Object.fromEntries(
+      Object.entries(ERROR_PARAMS).map(([key, names]) => [key, [...names].sort()]),
+    );
+    expect(named).toEqual(inCatalogue);
   });
 
   it("keeps the code's own key for a reason or a rule that has no sentence of its own", () => {
-    expect(errorText({ code: 'account_inactive', params: { reason: 'deleting' } }, REF)).toEqual({
-      key: 'errors.account_inactive',
-      params: { reason: 'deleting' },
-    });
+    expect(errorText({ code: 'account_inactive', params: { reason: 'deleting' } }, REF).key).toBe(
+      'errors.account_inactive',
+    );
     expect(
       errorText({ code: 'invalid_input', params: { field: 'token', rule: 'format' } }, REF).key,
     ).toBe('errors.invalid_input');

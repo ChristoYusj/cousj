@@ -388,6 +388,48 @@ $$;`,
     ).toEqual(['planted/1_new.sql: 1 hints but 0 raises read with one: a raise was not read']);
   });
 
+  it('reads no raise of a lower level, however it is spaced', () => {
+    for (const statement of [
+      `raise  notice 'two spaces: %', v_id;`,
+      `raise
+    warning 'on the next line';`,
+      `raise	log 'after a tab';`,
+      `RAISE   DEBUG 'in capitals';`,
+      `raise info 'one space';`,
+    ]) {
+      expect(findRaises({ path: 'planted/3.sql', text: statement })).toEqual([]);
+      expect(checkErrorCatalogue(plant(statement), keys, codes)).toEqual([]);
+    }
+  });
+
+  it('reads no raise in a block comment, and keeps the line numbers after one', () => {
+    expect(
+      findRaises({
+        path: 'planted/4.sql',
+        text: `/* raise exception using message = 'in_a_block';
+   raise exception using message = 'on_its_second_line', hint = 'errors.on_its_second_line'; */
+  perform 1; /* raise using message = 'inline'; */
+  raise exception using errcode = 'PT404', message = 'not_found', hint = 'errors.not_found';`,
+      }),
+    ).toEqual([{ at: 'planted/4.sql:4', message: 'not_found', hint: 'errors.not_found' }]);
+    expect(
+      checkErrorCatalogue(
+        plant(
+          `/* raise exception using message = 'queue_missing', hint = 'errors.queue_missing'; */`,
+        ),
+        keys,
+        codes,
+      ),
+    ).toEqual([]);
+  });
+
+  it('passes over a bare raise, which raises the caught error again', () => {
+    const statement = `exception when others then
+    raise;`;
+    expect(findRaises({ path: 'planted/5.sql', text: statement })).toEqual([]);
+    expect(checkErrorCatalogue(plant(statement), keys, codes)).toEqual([]);
+  });
+
   it('reads no raise in a comment, and no raise log', () => {
     expect(
       findRaises({
