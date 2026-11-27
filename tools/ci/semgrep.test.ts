@@ -5,13 +5,14 @@ import { repoRoot } from '../checks/lib/repo.ts';
 import {
   blocking,
   containerName,
-  dockerKillArgs,
+  dockerRemoveArgs,
   dockerRunArgs,
   SCAN_LIMIT_MS,
   semgrepArgs,
   semgrepVersionArgs,
   semgrepVersionMatches,
   VERSION_LIMIT_MS,
+  versionContainerName,
   versionProblem,
 } from './semgrep.ts';
 
@@ -166,20 +167,43 @@ describe('the Semgrep version check, round 1 review (B02a local-ci)', () => {
 // B02a time limits (audit of 26 Nov 2026, T2): a hang ends in minutes, and a run stopped for time fails.
 describe('the time limits of the Semgrep run (B02a time limits)', () => {
   const image = `docker.io/semgrep/semgrep@sha256:${'a'.repeat(64)}`;
+  const without = (args: string[], name: string): string[] =>
+    args.filter((arg) => arg !== `--name=${name}`);
 
-  it('names the scan container, so the limit can stop the container and not only docker', () => {
+  it('names the scan container, so the limit can remove the container and not only end docker', () => {
     const args = dockerRunArgs('/repo', '/tmp/x', image, 'cousj-semgrep-77');
     expect(args.slice(0, 3)).toEqual(['run', '--rm', '--name=cousj-semgrep-77']);
-    expect(args.slice(args.indexOf(image) + 1)).toEqual(semgrepArgs());
+    expect(without(args, 'cousj-semgrep-77')).toEqual(dockerRunArgs('/repo', '/tmp/x', image));
     expect(dockerRunArgs('/repo', '/tmp/x', image).join(' ')).not.toContain('--name');
     expect(containerName(77)).toBe('cousj-semgrep-77');
-    expect(dockerKillArgs('cousj-semgrep-77')).toEqual(['kill', 'cousj-semgrep-77']);
   });
 
-  // The static job of pr-checks.yml runs this script too and ends itself at 15 minutes: a limit below
-  // that would add a new way to fail there.
-  it('sets limits that the static job, 15 minutes long, reaches first', () => {
-    expect(VERSION_LIMIT_MS).toBe(5 * 60_000);
-    expect(SCAN_LIMIT_MS).toBe(15 * 60_000);
+  // Review round 1: without a name, only docker.exe ended at the limit and the container ran on.
+  it('names the version-check container too, and changes no other argument', () => {
+    const args = semgrepVersionArgs(image, 'cousj-semgrep-version-77');
+    expect(args.slice(0, 3)).toEqual(['run', '--rm', '--name=cousj-semgrep-version-77']);
+    expect(without(args, 'cousj-semgrep-version-77')).toEqual(semgrepVersionArgs(image));
+    expect(semgrepVersionArgs(image).join(' ')).not.toContain('--name');
+    expect(versionContainerName(77)).toBe('cousj-semgrep-version-77');
+    expect(versionContainerName(77)).not.toBe(containerName(77));
+  });
+
+  // Review round 1: `docker kill` refuses a container that was created but never started, and --rm never
+  // removes that one, so its name would stay taken. `docker rm -f` ends and removes it in both states.
+  it('removes a container by force at the limit, with fixed arguments', () => {
+    expect(dockerRemoveArgs('cousj-semgrep-77')).toEqual(['rm', '-f', 'cousj-semgrep-77']);
+  });
+
+  // The static job of pr-checks.yml runs this script too, cold image pull included, and ends itself at its
+  // own timeout-minutes: a limit below that would add a new way to fail there (review round 1).
+  it('sets no limit below the timeout of the static job, so in CI only the job limit can fire', () => {
+    const workflow = readFileSync(join(repoRoot, '.github/workflows/pr-checks.yml'), 'utf8');
+    const job = /^ {2}static:\r?\n(?: {4}.*\r?\n|\r?\n)*? {4}timeout-minutes: (\d+)\r?$/m.exec(
+      workflow,
+    );
+    const jobMs = Number(job?.[1]) * 60_000;
+    expect(jobMs).toBeGreaterThan(0);
+    expect(VERSION_LIMIT_MS).toBeGreaterThanOrEqual(jobMs);
+    expect(SCAN_LIMIT_MS).toBeGreaterThanOrEqual(jobMs);
   });
 });
