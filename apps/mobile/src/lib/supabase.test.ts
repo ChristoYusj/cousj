@@ -6,6 +6,7 @@ import type * as NodeCryptoModule from 'node:crypto';
 import type * as SignInModule from '../features/auth/sign-in';
 import type * as LargeSecureStoreModule from './large-secure-store';
 import { CryptoDigestAlgorithm, digest, getRandomValues } from 'expo-crypto';
+import { readPublicConfig } from '../features/boot/public-config';
 import { LargeSecureStore } from './large-secure-store';
 import {
   authOptions,
@@ -118,6 +119,21 @@ describe('createSupabase', () => {
     } finally {
       globalThis.fetch = original;
     }
+  });
+});
+
+describe('the typed client (createClient<Database>; audit L16, B08b)', () => {
+  it('knows the generated Database, so an RPC that does not exist is a type error (checked by tsc)', () => {
+    const client = createSupabase(env);
+    const calls = [
+      () => client.rpc('get_public_config'),
+      // @ts-expect-error -- no such RPC in the generated Database: a renamed or removed RPC fails typecheck
+      () => client.rpc('no_such_rpc'),
+    ];
+    // The boot's reader takes the app's own client as it is.
+    const reader: Parameters<typeof readPublicConfig>[0] = client;
+    expect(calls).toHaveLength(2);
+    expect(reader).toBe(client);
   });
 });
 

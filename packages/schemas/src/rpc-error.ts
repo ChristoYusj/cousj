@@ -1,0 +1,69 @@
+// An RPC's error (03 §1.3). A function raises with `errcode = 'PTxxx', message = '<code>', detail = '<json>',
+// hint = 'errors.<code>'`, and PostgREST answers with the body `{ code, message, details, hint }`: `code` is
+// the SQLSTATE, `message` the stable machine code, `details` the detail's JSON object as text (or null),
+// `hint` the i18n key. supabase-js hands the same four fields over on its error object.
+//
+// Only a code of the catalogue is read. Anything else (an internal fault, which has no hint; PostgreSQL's or
+// PostgREST's own error; something that is no error body) becomes `unknown` and carries nothing of what the
+// server sent, since such a message or detail can hold a row's values.
+import { z } from 'zod';
+
+/**
+ * The catalogue: the codes the migrations raise with a hint today (`hint = 'errors.<code>'` under
+ * supabase/migrations). A migration that raises a new code adds it here, with its `errors.<code>` string.
+ */
+export const RPC_ERROR_CODES = [
+  'account_inactive',
+  'already_has_role',
+  'driver_attestation_required',
+  'forbidden',
+  'idempotency_key_reused',
+  'invalid_input',
+  'invalid_state',
+  'last_admin',
+  'not_found',
+  'rate_limited',
+  'reason_required',
+  'reauth_required',
+  'self_action_forbidden',
+  'target_not_active',
+] as const;
+
+export type RpcErrorCode = (typeof RPC_ERROR_CODES)[number];
+
+/** A parsed error: the code, the detail's values (the string's parameters) and the server's i18n key. */
+export interface RpcError {
+  code: RpcErrorCode | 'unknown';
+  params: Record<string, unknown>;
+  hint: `errors.${RpcErrorCode}` | null;
+}
+
+const body = z.object({
+  message: z.enum(RPC_ERROR_CODES),
+  details: z.string().nullish(),
+  hint: z.string().nullish(),
+});
+
+const detail = z.record(z.string(), z.unknown());
+
+/** The detail's values when it is a JSON object, as every raise of ours writes it; nothing otherwise. */
+function paramsOf(details: string | null | undefined): Record<string, unknown> {
+  if (details === null || details === undefined) return {};
+  let value: unknown;
+  try {
+    value = JSON.parse(details);
+  } catch {
+    return {};
+  }
+  const parsed = detail.safeParse(value);
+  return parsed.success ? parsed.data : {};
+}
+
+/** Never throws. The hint is kept only when it is the code's own key, `errors.<code>`. */
+export function parseRpcError(error: unknown): RpcError {
+  const parsed = body.safeParse(error);
+  if (!parsed.success) return { code: 'unknown', params: {}, hint: null };
+  const { message: code, details, hint } = parsed.data;
+  const own = `errors.${code}` as const;
+  return { code, params: paramsOf(details), hint: hint === own ? own : null };
+}
