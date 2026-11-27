@@ -112,7 +112,7 @@ describe('parseAuthCallback', () => {
     }
     // Not a string at all: a deep link can hand the screen anything.
     for (const value of [undefined, null, 7, {}, [`${BASE}?code=${CODE}`]]) {
-      expect(parseAuthCallback(value as unknown as string)).toStrictEqual({ kind: 'invalid' });
+      expect(parseAuthCallback(value)).toStrictEqual({ kind: 'invalid' });
     }
   });
 });
