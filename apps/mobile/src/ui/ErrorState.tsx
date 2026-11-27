@@ -5,8 +5,8 @@
 // help" shows only when the caller passes onHelp: no dead link while there is no help screen. The state
 // fills the height it is given, so "Get help" sits at its end. With data loaded earlier (`loaded`), the
 // data stays and this is the acting error StatusStrip above it: "Couldn't refresh." with "Try again" at its
-// end, the whole strip the button, no "Get help"; while the retry runs a press on it does nothing. The
-// strip says itself (a live region on Android, one announcement on iOS), so nothing is announced here.
+// end, the whole strip the button, no "Get help"; while the retry runs the strip is busy and disabled.
+// The strip says itself (a live region on Android, one announcement on iOS), so nothing is announced here.
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../theme/theme';
@@ -36,7 +36,7 @@ export type ErrorStateProps = ErrorBase &
         loaded: true;
         text?: undefined;
         onHelp?: undefined;
-        /** True while the retry runs: a press does nothing (the strip has no busy look). */
+        /** True while the retry runs: the strip is busy and disabled, and looks the same. */
         retrying?: boolean;
       }
   );
@@ -51,10 +51,8 @@ export function ErrorState(props: ErrorStateProps) {
         kind="error"
         text={t('states.refreshFailed')}
         action="retry"
-        onPress={() => {
-          // A press while the retry runs would start it again.
-          if (!retrying) onRetry();
-        }}
+        onPress={onRetry}
+        busy={retrying}
         testID={testID}
       />
     );

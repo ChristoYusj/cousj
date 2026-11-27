@@ -11,7 +11,8 @@
 // size; with no action word it ends in a 20 dp chevron alone (Home's attention strip, S0-87, as the
 // S5-Attention board draws it). `line={false}` drops the bottom line: the red refused box of the sign-in
 // page (S0-74) and Home's strips (S0-87, S0-88). The text is never cut: it wraps and the strip grows.
-// Press feedback is Paper's ripple (07 §3.8).
+// Press feedback is Paper's ripple (07 §3.8). While its action runs (`busy`) a strip that acts is busy and
+// disabled, as AppButton is while loading (07 §5.1), with the same look and the same name.
 import type { AppIconName } from '@cousj/design-tokens/icons';
 import { tk } from '@cousj/i18n';
 import { useEffect } from 'react';
@@ -70,9 +71,17 @@ interface StripBase {
   testID?: string;
 }
 
-/** A strip that acts is the button; a plain strip is text and takes no action word. */
+/** A strip that acts is the button; a plain strip is text and takes no action word and no busy state. */
 export type StatusStripProps = StripBase &
-  ({ onPress: () => void; action?: StripAction } | { onPress?: undefined; action?: undefined });
+  (
+    | {
+        onPress: () => void;
+        action?: StripAction;
+        /** True while the action runs: the strip is busy and disabled, and looks the same. */
+        busy?: boolean;
+      }
+    | { onPress?: undefined; action?: undefined; busy?: undefined }
+  );
 
 export function StatusStrip({
   kind,
@@ -83,6 +92,7 @@ export function StatusStrip({
   announce = true,
   onPress,
   action,
+  busy = false,
   testID = 'status-strip',
 }: StatusStripProps) {
   const theme = useAppTheme();
@@ -163,9 +173,11 @@ export function StatusStrip({
     <TouchableRipple
       borderless
       onPress={onPress}
+      disabled={busy}
       rippleColor={withAlpha(ink, RIPPLE)}
       accessibilityRole="button"
       accessibilityLabel={name}
+      accessibilityState={{ disabled: busy, busy }}
       accessibilityLiveRegion={live}
       testID={testID}
       style={{
