@@ -1662,6 +1662,9 @@ APP-CONCEPT's quality rule: a step is done only when it is at full quality, the 
 | **P5** Polish and deliverables | Full self-pentest (§25); self-host hardening (proxy limits, encrypted backups, a restore drill, image digests, Trivy); the complete dossier and reviewer kit; the SEC clip (`security/demo-attacks.sh` showing refusals on our own staging); `security:all` green on the release commit | Pentest report, retest log, dossier |
 
 ### 23.1 PR security checklist (in `.github/PULL_REQUEST_TEMPLATE.md`)
+
+**Amended Fri 27 Nov 2026 (the student's decision; decisions log):** no new step record is written. Every pull request still meets the controls of its step's row above that it ships, and says so in one line of its description. A critical change also goes through this checklist, and its description says how each line that applies is met (`CLAUDE.md`, step 6).
+
 - [ ] Tests written first; the failing run and the passing run are pasted.
 - [ ] New table or column → RLS on, matrix rows, `data-inventory.yaml` row (purpose, basis, visibility, retention).
 - [ ] New function → `security definer` template, `revoke … from public, anon`, `rpc-matrix.yaml` row, rate limit if user-triggered, idempotency key if repeatable.

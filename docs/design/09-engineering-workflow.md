@@ -1261,6 +1261,8 @@ Android `versionCode` and iOS `buildNumber` = `git rev-list --count HEAD` on `ma
 
 ## 8. The repository `CLAUDE.md` (full proposed content)
 
+**Amended Fri 27 Nov 2026 (the student's decision; decisions log):** the live `CLAUDE.md` now carries the step loop the student approved on Fri 27 Nov 2026 (the order of work, the free-memory check, the three sizes of change, `pnpm verify:fast` locally with `ci-ok` as the proof, the pull request's description in place of the step record, and the merge rule). The copy below is the loop of Tue 10 Nov 2026 and is kept as history. Where this section, or another section of this document that describes that earlier loop, differs from the live `CLAUDE.md`, the live file is the rule. This document is brought in line after the feature freeze (Thu 31 Dec 2026).
+
 Written in B01. It is short on purpose: it points to the design for detail and states what Claude must never get wrong.
 
 **Amended Tue 10 Nov 2026 (S0-163):** the copy below is rewritten to the lean step loop, because it is an instruction, not history: the step loop (items 4 and 6 to 10), the "Never fake a result" rule (it now names the step record), the `pnpm verify` row, "Commits and pull requests" and the 600-line item of the stop list. Item 6 also takes S0-162's independent Claude reviewer. No hard rule is removed or weakened. The live `CLAUDE.md` is rewritten to the same rule in the same change.

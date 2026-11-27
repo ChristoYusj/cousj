@@ -221,6 +221,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   and extractor, so their tests no longer start real tools; the whole-repository i18n check and the ESLint
   cold load have their own limits; the app's Jest runs on half the cores (the student's choice), and the
   pre-push hook runs one workspace package's tests at a time, so a busy PC no longer runs short of memory.
+- B01b: the step loop the student approved on Fri 27 Nov 2026. The PC runs `pnpm verify:fast` and `ci-ok` is the
+  proof; the files a change touches decide its review; the evidence is the pull request's description, with no
+  new step record; Claude merges when green and asks first only for the sensitive list. The feature freeze is
+  Thu 31 Dec 2026.
 
 ### Fixed
 
