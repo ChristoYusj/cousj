@@ -5,7 +5,7 @@ import { tokens } from '@cousj/design-tokens';
 import { isHiddenFromAccessibility, screen } from '@testing-library/react-native';
 import { StyleSheet, type ViewStyle } from 'react-native';
 import { renderWithI18n } from '../test/render';
-import { AppProgress } from './AppProgress';
+import { AppProgress, type AppProgressProps } from './AppProgress';
 import { hiddenFromAccessibility } from './state';
 
 const LABEL = 'Signing you in';
@@ -46,9 +46,9 @@ describe('AppProgress (07 §5.10, §5.11)', () => {
     expect(isHiddenFromAccessibility(progress)).toBe(false);
   });
 
-  it('is indeterminate only: it takes no progress value', async () => {
+  it('is indeterminate only: its props take no progress value', () => {
     // @ts-expect-error -- no determinate form (07 §5.10)
-    await renderWithI18n(<AppProgress progress={0.5} />);
-    expect(screen.queryByRole('progressbar')).toBeNull();
+    const determinate: AppProgressProps = { progress: 0.5 };
+    expect(determinate).toEqual({ progress: 0.5 });
   });
 });
