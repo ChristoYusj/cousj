@@ -24,6 +24,11 @@ const TOKEN_NAMES: ReadonlySet<string> = new Set([
 // not break sign-in, while a space, a slash, a control character or an oversized value does not pass.
 const CODE = /^[A-Za-z0-9._~-]{1,512}$/;
 
+// A real callback URL is printable ASCII: anything else is percent-encoded. A URL parser strips a raw TAB, LF
+// or CR, so `access<TAB>_token` would be `access_token` to it and another name here (review round 1); such
+// a URL is refused whole.
+const NOT_PRINTABLE_ASCII = /[^!-~]/;
+
 function decode(text: string): string | null {
   try {
     return decodeURIComponent(text.replace(/\+/g, ' '));
@@ -52,7 +57,7 @@ function named(from: Pair[], name: string): (string | null)[] {
 
 /** Never throws; `url` is whatever the browser or a deep link handed over. */
 export function parseAuthCallback(url: unknown): AuthCallback {
-  if (typeof url !== 'string') return { kind: 'invalid' };
+  if (typeof url !== 'string' || NOT_PRINTABLE_ASCII.test(url)) return { kind: 'invalid' };
   const hashAt = url.indexOf('#');
   const head = hashAt === -1 ? url : url.slice(0, hashAt);
   const queryAt = head.indexOf('?');
