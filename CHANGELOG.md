@@ -216,11 +216,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   calls it. The app's Supabase client is typed with the generated `Database`, so an RPC that does not
   exist fails typecheck. `packages/schemas/**` is labelled security-critical.
 - B08b (part 1b, the error texts): `lib/errors.ts` turns a parsed RPC error or one of the app's own codes
-  into its `errors.*` key and parameters (a code with no sentence reads as `errors.unknown` with a short
-  reference), with the fourteen `errors.*` strings the app can show today; `error-catalogue.test.ts` keeps
-  the migrations' hints, `RPC_ERROR_CODES` and `en.json` in step and names the four internal faults; the
-  root layout reads the build's values before anything renders, and a wrong build profile is named as
-  `APP_ENV`.
+  into its `errors.*` key and parameters (a code the build has never seen reads as `errors.unknown` with its
+  caller's reference); every code of the server's catalogue has its `errors.<code>` string, eleven of them
+  drafted until the student answers; `error-catalogue.test.ts` keeps the migrations' hints,
+  `RPC_ERROR_CODES` and `en.json` in step and names the four internal faults; a wrong build profile is
+  named as `APP_ENV`.
 
 ### Changed
 

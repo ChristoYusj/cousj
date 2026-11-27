@@ -37,6 +37,7 @@ describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', 
       ...RPC_ERROR_CODES.map((code) => errorText({ code, params: {} }, REF).key),
       ...CLIENT_ERROR_CODES.map((code) => errorText({ code }, REF).key),
       errorText({ code: 'edge_blocked', params: { supportId: '1234567890' } }, REF).key,
+      errorText({ code: 'unknown', params: {} }, REF).key,
     ]);
     const keys = Object.keys(catalogue).filter((key) => key.startsWith('errors.'));
     expect(keys.length).toBeGreaterThan(0);

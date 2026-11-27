@@ -1,8 +1,8 @@
 // Error codes → messages (05 §4.4; 03 §1.3 owns the server codes): a server code, as @cousj/schemas'
 // parseRpcError answers it, or one of the app's own codes becomes the i18n key `errors.<code>[.<case>]` and
-// the parameters of its sentence. A code with no sentence in the app (the console's codes, a code no RPC of
-// the app raises yet, a code this build has never seen) reads as `errors.unknown` with a short reference and
-// nothing of what the server sent. Each key is marked with tk(), so the i18n check sees it used.
+// the parameters of its sentence. Every code of the server's catalogue has its own key. A code this build
+// has never seen reads as `errors.unknown` with its caller's reference and nothing of what the server sent.
+// Each key is marked with tk(), so the i18n check sees it used.
 import { tk } from '@cousj/i18n';
 import type { RpcError, RpcErrorCode } from '@cousj/schemas';
 
@@ -26,21 +26,29 @@ export interface AppError {
 
 const UNKNOWN = tk('errors.unknown');
 
-/** A code's sentence. A server code that is not here has none in the app yet. */
+/** Every code's sentence: a new code of RPC_ERROR_CODES fails typecheck here until it has its key. */
 const KEYS = {
   account_inactive: tk('errors.account_inactive'),
+  already_has_role: tk('errors.already_has_role'),
   driver_attestation_required: tk('errors.driver_attestation_required'),
   forbidden: tk('errors.forbidden'),
+  idempotency_key_reused: tk('errors.idempotency_key_reused'),
   invalid_input: tk('errors.invalid_input'),
+  invalid_state: tk('errors.invalid_state'),
+  last_admin: tk('errors.last_admin'),
   not_found: tk('errors.not_found'),
   rate_limited: tk('errors.rate_limited'),
+  reason_required: tk('errors.reason_required'),
+  reauth_required: tk('errors.reauth_required'),
+  self_action_forbidden: tk('errors.self_action_forbidden'),
+  target_not_active: tk('errors.target_not_active'),
   not_eligible: tk('errors.not_eligible'),
   'auth.cancelled': tk('errors.auth.cancelled'),
   'auth.session_expired': tk('errors.auth.session_expired'),
   network: tk('errors.network'),
   timeout: tk('errors.timeout'),
   edge_blocked: tk('errors.edge_blocked'),
-} as const satisfies Partial<Record<RpcErrorCode | ClientErrorCode, string>>;
+} as const satisfies Record<RpcErrorCode | ClientErrorCode, string>;
 
 /**
  * Where one code covers several cases, a case has its own sentence, `errors.<code>.<case>`: for a server
@@ -59,17 +67,6 @@ export interface ErrorText {
   params: Record<string, string | number>;
 }
 
-// No 0, 1, I or O: the reference is read aloud or typed to the help desk (05 §4.4 `unknown`).
-const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-/** A short reference for one error: it says nothing of the error and identifies nobody. */
-export function newErrorRef(): string {
-  return Array.from(
-    { length: 6 },
-    () => REF_ALPHABET[Math.floor(Math.random() * REF_ALPHABET.length)],
-  ).join('');
-}
-
 // The support ID comes from a page that is not ours (a network filter's block page): digits, letters and
 // dashes only, or it is not shown.
 const SUPPORT_ID = /^[A-Za-z0-9-]{1,64}$/;
@@ -84,10 +81,10 @@ function values(params: Record<string, unknown>): Record<string, string | number
 }
 
 /**
- * The key and the parameters of an error's sentence. `ref` is the reference `errors.unknown` shows; the
- * caller gives its own when it also reports the error, so both carry the same one.
+ * The key and the parameters of an error's sentence. `ref` is the reference `errors.unknown` shows: its
+ * caller's own (a request id, once the fetch wrapper carries one), the same one it reports the error with.
  */
-export function errorText(error: AppError, ref: string = newErrorRef()): ErrorText {
+export function errorText(error: AppError, ref: string): ErrorText {
   const params = error.params ?? {};
   if (error.code === 'edge_blocked') {
     const supportId = params['supportId'];

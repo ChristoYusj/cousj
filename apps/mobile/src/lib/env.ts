@@ -1,8 +1,8 @@
 // The public build-time values (design 05 §18.2, 01 §6.2): EXPO_PUBLIC_* only. Expo inlines them into the
 // app in plain text, so none is ever a secret, and no URL may carry credentials. Validated with zod by
-// getEnv(), which the root layout calls at boot, before anything renders (05 §2, M01; B08b), so a bad value
-// stops the app then. The build profile is checked with them and named as APP_ENV, the variable
-// app.config.ts takes it from. The error names the variable and never prints its value.
+// getEnv(), which the first code that reads the values (lib/supabase.ts, with its step) calls at boot, so a
+// bad value stops the app then (05 §2). The build profile is checked with them and named as APP_ENV, the
+// variable app.config.ts takes it from (B08b). The error names the variable and never prints its value.
 import { z } from 'zod';
 
 export type AppEnv = 'development' | 'e2e' | 'staging' | 'production';
