@@ -210,7 +210,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B02a, time limits (audit of 26 Nov 2026, T2): `bounded()` (`tools/checks/lib/bounded.ts`) runs a command
   with a time limit and, at the limit, ends its whole process tree (`taskkill /t /f` on Windows, the process
   group elsewhere); the script then fails with one line that names the command and the limit. The two
-  docker runs of the Semgrep gate use it first: 5 minutes for the version check, 15 for the scan.
+  docker runs of the Semgrep gate use it first, 15 minutes each, never below the static job's own limit;
+  their containers are named and removed by force at the limit.
 
 ### Changed
 
