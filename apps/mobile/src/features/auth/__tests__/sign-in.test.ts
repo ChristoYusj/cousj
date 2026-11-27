@@ -87,6 +87,16 @@ describe('authorizeUrl (05 §6.1 step 3)', () => {
     // The PKCE verifier is kept in LargeSecureStore, encrypted, for the exchange (M03's accept line).
     expect(fakes.blobs.map.size).toBeGreaterThan(0);
   });
+
+  it('asks which account signs in, on every attempt and for each provider: prompt=select_account (B08b; 08 §5.4 step 2)', async () => {
+    // Sign out ends the session in the app only (08 §5.7), so the provider's own session may still be in
+    // the phone's browser: no attempt may reuse it silently, the first no more than the next.
+    const { supabase } = client();
+    for (const provider of ['keycloak', 'keycloak', 'azure'] as const) {
+      const url = new URL(await authorizeUrl(supabase.auth, provider, REDIRECT));
+      expect(url.searchParams.getAll('prompt')).toEqual(['select_account']);
+    }
+  });
 });
 
 describe('exchangeCode (05 §6.1 step 5)', () => {
