@@ -1,6 +1,7 @@
 // The shared state values (07 §3.8, §3.3; B05b part 5a): the ripple, the disabled opacity, React Native's
 // "no cap" and the props that hide a node from the screen reader live in state.ts, and the rail below keeps
-// every other file of src/ui from writing its own copy.
+// every other file of src/ui, sub-folders included, from writing its own copy of the ripple, the no-cap
+// constant or the hidden props.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DISABLED, NO_CAP, RIPPLE, hiddenFromAccessibility, hiddenIf } from './state';
@@ -50,7 +51,7 @@ describe('the rail: state.ts is the only file of src/ui that writes these values
   ];
 
   /** Every source file of src/ui but state.ts; the tests are not sources. */
-  const sources = readdirSync(__dirname)
+  const sources = readdirSync(__dirname, { recursive: true, encoding: 'utf8' })
     .filter((name) => /\.tsx?$/u.test(name) && !/\.test\.tsx?$/u.test(name) && name !== 'state.ts')
     .sort();
 
