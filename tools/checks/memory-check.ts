@@ -160,7 +160,8 @@ export function judge(job: Job, reading: Reading): Verdict {
   const heldMb = Math.min(vmMb, inDockerGb * 1024);
   const needMb = needGb * 1024 - heldMb;
   const free = tenths(reading.freeMb);
-  const need = tenths(needMb);
+  // The line prints the need and the credit apart, so the verdict is judged on those two figures.
+  const need = needGb * 10 - tenths(heldMb);
   // The VM may hold something else than the stack (another WSL distribution), so the credit never makes
   // under 1 GB free anything but short.
   const level =
@@ -246,10 +247,17 @@ export function memoryCheck(
   if (job === undefined) {
     const each = Object.keys(JOBS)
       .filter(isJob)
-      .map((name) => `${name}: ${judge(name, reading).level}`);
+      .map((name) => {
+        // The credit is an assumption: when it changes a verdict, the line gives both.
+        const { level } = judge(name, reading);
+        const without = judge(name, { ...reading, holders: [] }).level;
+        return level === without
+          ? `${name}: ${level}`
+          : `${name}: ${level} if the stack is already up, else ${without}`;
+      });
     return {
       lines: [
-        `memory-check: ${numbers(reading)}. ${each.join(', ')}.`,
+        `memory-check: ${numbers(reading)}. ${each.join('; ')}.`,
         ...(holders === '' ? [] : [`  Top holders: ${holders}.`]),
       ],
       exit: 0,
@@ -261,7 +269,12 @@ export function memoryCheck(
     heldMb === 0
       ? ''
       : ` (${gb(heldMb)} held by the Docker VM is counted as the stack's, if the stack is already up)`;
-  const head = `memory-check: ${level} for ${job}. ${numbers(reading)}; it needs about ${String(JOBS[job].gb)} GB${held}`;
+  // Short by the 1 GB rule alone: the figures say the need is met, so the line names the rule.
+  const byRule =
+    level === 'short' && tenths(reading.freeMb) >= JOBS[job].gb * 10 - tenths(heldMb)
+      ? '; under 1 GB free is short whatever the VM holds'
+      : '';
+  const head = `memory-check: ${level} for ${job}. ${numbers(reading)}; it needs about ${String(JOBS[job].gb)} GB${held}${byRule}`;
   if (level !== 'short') {
     const tail = level === 'tight' ? ', which leaves under 1 GB of room. Going on.' : '.';
     return {
@@ -299,19 +312,30 @@ export function memoryCheck(
 
 /**
  * The check, then the job's fixed command when --run asks for it and the check goes on (ok, tight, an
- * override, or a meter that failed). `start` runs a command line and gives its exit code.
+ * override, or a meter that failed). `start` runs a command line and gives spawnSync's result.
  */
 export function checkAndRun(
   argv: readonly string[],
   env: Record<string, string | undefined>,
   probe: Probe,
-  start: (commandLine: string) => number,
+  start: (commandLine: string) => { status: number | null; error?: unknown },
   print: (line: string, exit: number) => void,
 ): number {
   const { lines, exit } = memoryCheck(argv, env, probe);
   for (const line of lines) print(line, exit);
   const command = parse(argv)?.run;
-  return exit === 0 && command !== undefined ? start(command) : exit;
+  if (exit !== 0 || command === undefined) return exit;
+  const result = start(command);
+  const { error } = result;
+  if (error !== undefined) {
+    // The error's code alone: its message can carry a path.
+    const code: unknown =
+      typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+    const reason = typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? code : 'unknown error';
+    print(`memory-check: ${command} could not be started (${reason}).`, 1);
+    return 1;
+  }
+  return result.status ?? 1;
 }
 
 /* v8 ignore next -- @preserve */
@@ -321,7 +345,7 @@ function main(): void {
     process.env,
     systemProbe,
     // A line of RUNS only; through the shell, since pnpm is a .cmd file on Windows.
-    (commandLine) => spawnSync(commandLine, { shell: true, stdio: 'inherit' }).status ?? 1,
+    (commandLine) => spawnSync(commandLine, { shell: true, stdio: 'inherit' }),
     (line, exit) => {
       if (exit === 0) console.log(line);
       else console.error(line);
