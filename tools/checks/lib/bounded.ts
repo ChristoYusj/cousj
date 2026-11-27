@@ -10,7 +10,7 @@ export interface BoundedOptions {
   label: string;
   limitMs: number;
   cwd?: string;
-  /** Extra clean-up at the limit, e.g. `docker kill <name>`: ending docker.exe does not stop a container. */
+  /** Extra clean-up at the limit, e.g. `docker rm -f <name>`: ending docker.exe does not stop a container. */
   onLimit?: () => void;
 }
 
