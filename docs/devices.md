@@ -51,6 +51,6 @@ tcp:8081`, open `cousj-dev://expo-development-client/?url=http%3A%2F%2Flocalhost
   01 §5.2.4). On the phone, open the `localhost` link above after `adb reverse`.
 - On the phone, Maestro 2.11.0 does not finish the `launch` flow: XOS stops Maestro's helper app
   mid-run ("Device server died during 'deviceInfo' … DEADLINE_EXCEEDED", twice on Tue 10 Nov 2026), once
-  while it waited for the first screen and once at the tap on "Continue". The phone's settings are not ours
-  to change, so Maestro runs on the emulators, and the phone's clip is recorded with the same steps sent
+  while it waited for the first screen and once at the tap on "Continue". Claude does not change the phone's
+  settings, so Maestro runs on the emulators, and the phone's clip is recorded with the same steps sent
   over `adb` (clear the app's data, launch, the `localhost` link, "Continue", back, the About stub).

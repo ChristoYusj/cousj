@@ -253,7 +253,7 @@ packages/
 
 *Amended Sun 18 Oct 2026 (S0-157, B04b):* the route files live in `apps/mobile/src/app`, not `apps/mobile/app`, as 09 §1 (`src/{app,features,ui,lib}`) and Expo's SDK 57 template have it; the rule above stands (a route file only re-exports a screen). No test file sits under `src/app`, where Expo Router would take it for a page.
 
-*Amended Fri 27 Nov 2026 (audit of Thu 26 Nov 2026, K8):* five module names of the tree above were written in camelCase (`largeSecureStore.ts`, `queryClient.ts`, `navApps.ts`, `markdownLite.ts`, `liveLocationTask.ts`). They now follow 09 §2.4 (other modules `kebab-case.ts`), as the code already does (`src/lib/large-secure-store.ts`): in the tree and in the two other places that give a path (`lib/nav-apps.ts`, `lib/query-client.ts`).
+*Amended Fri 27 Nov 2026 (audit of Thu 26 Nov 2026, K8):* five module names of the tree above were written in camelCase (`largeSecureStore.ts`, `queryClient.ts`, `navApps.ts`, `markdownLite.ts`, `liveLocationTask.ts`). They now follow 09 §2.4 (other modules `kebab-case.ts`), as the code already does (`src/lib/large-secure-store.ts`): in the tree and in the two other places that give a path (`lib/nav-apps.ts`, `lib/query-client.ts`). The two mentions with no path (`markdownLite` in the legal pages, `navApps` in the list of `lib/*`) stay as written.
 
 **Module rules (lint-enforced where possible).**
 - Route files contain no logic; screens live in `src/features/*/screens`.

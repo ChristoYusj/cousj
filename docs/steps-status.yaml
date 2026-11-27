@@ -138,7 +138,7 @@ steps:
     notes: 'UD-READY signed Wed 11 Nov 2026; five parts (issue #73): 1 the theme, text roles, icons and lint rails (#78); 3 the action and input primitives (#81); 4 the display and list primitives (#85); open: 5 the strips, messages and states, then 2 the gallery (after B06)'
   B06:
     status: blocked
-    notes: "built on the local branch step/b06-ios-lane (9 commits, the last of Wed 11 Nov 2026; issue #74), never pushed; parked: it waits for the student's Codemagic account, then a rebase on main and a fresh review"
+    notes: "built on the local branch step/b06-ios-lane (9 commits, the last of Wed 11 Nov 2026; issue #74), never pushed; parked by Claude: it needs the Codemagic account of the student's step 7, then a rebase on main and a fresh review"
   B07:
     status: done
     pr: 53

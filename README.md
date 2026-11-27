@@ -9,20 +9,20 @@ passengers request a seat. It looks like a taxi app but works as a carpool: no d
 
 ## Repository layout
 
-| Folder         | What it holds                                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `apps/mobile`  | The Expo (React Native) app, from step B04                                                                                |
-| `apps/console` | The admin console (React + Vite), from step B18                                                                           |
-| `packages/`    | Shared code: configs, design tokens, i18n, the API client, push, test fixtures (schemas from B08b)                        |
-| `supabase/`    | Database migrations, tests (pgTAP), Edge Functions and seed data                                                          |
-| `infra/`       | Docker Compose for the local sidecars, Keycloak, the Realtime settings; Caddy, OSRM and the host scripts from B15 and B16 |
-| `tools/`       | Node TypeScript scripts: the doctor, the checks and the generators                                                        |
-| `security/`    | Security rules, matrices and scanner configs                                                                              |
-| `docs/`        | The documentation and the design, from step B01b                                                                          |
-| `design/`      | The design sources: the canvases, the brand files and the design tools                                                    |
-| `e2e/`         | The Maestro flows                                                                                                         |
-| `evidence/`    | The step records and the evidence index                                                                                   |
-| `patches/`     | pnpm patches of dependencies                                                                                              |
+| Folder         | What it holds                                                                                                                                               |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/mobile`  | The Expo (React Native) app, from step B04                                                                                                                  |
+| `apps/console` | The admin console (React + Vite), from step B18                                                                                                             |
+| `packages/`    | Shared code: configs, design tokens, i18n, the API client, push, test fixtures (schemas from B08b)                                                          |
+| `supabase/`    | Database migrations, tests (pgTAP), Edge Functions and seed data                                                                                            |
+| `infra/`       | Docker Compose for the local sidecars, Keycloak, the Realtime settings; the admin bootstrap script; Caddy, OSRM and the other host scripts from B15 and B16 |
+| `tools/`       | Node TypeScript scripts: the doctor, the checks and the generators                                                                                          |
+| `security/`    | Security rules, matrices and scanner configs                                                                                                                |
+| `docs/`        | The documentation and the design, from step B01b                                                                                                            |
+| `design/`      | The design sources: the canvases, the brand files and the design tools                                                                                      |
+| `e2e/`         | The Maestro flows                                                                                                                                           |
+| `evidence/`    | The step records and the evidence index                                                                                                                     |
+| `patches/`     | pnpm patches of dependencies                                                                                                                                |
 
 ## Getting started (Windows 11)
 

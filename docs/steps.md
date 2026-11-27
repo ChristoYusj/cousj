@@ -28,7 +28,7 @@ when their trigger fires.
 | B05 | UI foundations: tokens, theme and primitives | 1 | in-progress | | | split into B05a and B05b (09 §1.3) |
 | B05a | Token package | 1 | done | #71 | | |
 | B05b | Theme, primitives and gallery | 1 | in-progress | | | UD-READY signed Wed 11 Nov 2026; five parts (issue #73): 1 the theme, text roles, icons and lint rails (#78); 3 the action and input primitives (#81); 4 the display and list primitives (#85); open: 5 the strips, messages and states, then 2 the gallery (after B06) |
-| B06 | iOS simulator build lane | 1 | blocked | | | built on the local branch step/b06-ios-lane (9 commits, the last of Wed 11 Nov 2026; issue #74), never pushed; parked: it waits for the student's Codemagic account, then a rebase on main and a fresh review |
+| B06 | iOS simulator build lane | 1 | blocked | | | built on the local branch step/b06-ios-lane (9 commits, the last of Wed 11 Nov 2026; issue #74), never pushed; parked by Claude: it needs the Codemagic account of the student's step 7, then a rebase on main and a fresh review |
 | B07 | Keycloak realm `usj-dev` | 1 | done | #53 | | |
 | B08 | Sign-in on Android | 1 | in-progress | | | split into B08a and B08b (09 §1.3) |
 | B08a | Sign-in plumbing | 1 | done | #76 | | |
