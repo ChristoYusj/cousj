@@ -4,10 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { repoRoot } from '../checks/lib/repo.ts';
 import {
   blocking,
+  containerName,
+  dockerKillArgs,
   dockerRunArgs,
+  SCAN_LIMIT_MS,
   semgrepArgs,
   semgrepVersionArgs,
   semgrepVersionMatches,
+  VERSION_LIMIT_MS,
   versionProblem,
 } from './semgrep.ts';
 
@@ -156,5 +160,26 @@ describe('the Semgrep version check, round 1 review (B02a local-ci)', () => {
       `semgrep: the image answered "1.179.0", but tools/ci/versions.json pins Semgrep 1.178.0 beside its digest: the version and the digest disagree (${image})`,
     );
     expect(problem).not.toContain('Docker Desktop');
+  });
+});
+
+// B02a time limits (audit of 26 Nov 2026, T2): a hang ends in minutes, and a run stopped for time fails.
+describe('the time limits of the Semgrep run (B02a time limits)', () => {
+  const image = `docker.io/semgrep/semgrep@sha256:${'a'.repeat(64)}`;
+
+  it('names the scan container, so the limit can stop the container and not only docker', () => {
+    const args = dockerRunArgs('/repo', '/tmp/x', image, 'cousj-semgrep-77');
+    expect(args.slice(0, 3)).toEqual(['run', '--rm', '--name=cousj-semgrep-77']);
+    expect(args.slice(args.indexOf(image) + 1)).toEqual(semgrepArgs());
+    expect(dockerRunArgs('/repo', '/tmp/x', image).join(' ')).not.toContain('--name');
+    expect(containerName(77)).toBe('cousj-semgrep-77');
+    expect(dockerKillArgs('cousj-semgrep-77')).toEqual(['kill', 'cousj-semgrep-77']);
+  });
+
+  // The static job of pr-checks.yml runs this script too and ends itself at 15 minutes: a limit below
+  // that would add a new way to fail there.
+  it('sets limits that the static job, 15 minutes long, reaches first', () => {
+    expect(VERSION_LIMIT_MS).toBe(5 * 60_000);
+    expect(SCAN_LIMIT_MS).toBe(15 * 60_000);
   });
 });
