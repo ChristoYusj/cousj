@@ -13,7 +13,7 @@ The brief asks for _une présentation et une démonstration de la solution_ (a p
 | `rehearsal-log.md`   | The rehearsals (at least two full ones, B112)                                                                                                                                                                                                                       |
 | `jury-access-kit.md` | The fictitious persona sheet with demo-only credentials, the APK link and install steps, the console URL, the labelled iOS simulator videos                                                                                                                         |
 
-TODO(docs): `demo-script.md` is drafted in B00 and finished alongside B01–B04, with UD-READY signed before B05b (index S0-145; "B05" there reads "B05b" since S0-164, Tue 10 Nov 2026); it is not in the repository yet. It is the acceptance spec for the demo and ranks fifth among the sources of truth (`CLAUDE.md`).
+TODO(docs): `demo-script.md` is drafted in B00 and finished alongside B01–B04, with UD-READY signed before B05b (index S0-145; "B05" there reads "B05b" since S0-164, Tue 10 Nov 2026); its v0 draft is in the repository: [`demo-script.md`](demo-script.md). It is the acceptance spec for the demo and ranks fifth among the sources of truth (`CLAUDE.md`).
 
 TODO(docs): the presentation format, if USJ answers e-mail item 7 (AT-7); the default is a 10-minute pitch, a 5-minute live demo and Q&A.
 
