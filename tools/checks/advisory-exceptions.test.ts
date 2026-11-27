@@ -3,20 +3,31 @@
 // pnpm has no expiry. Nobody may hide an advisory in one list only, or push its review far away.
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { auditIgnore, osvExceptions } from './lib/advisories.ts';
+import { auditIgnore, osvConfigProblems, osvExceptions } from './lib/advisories.ts';
 import { read } from './lib/repo.ts';
 
 const osv = osvExceptions();
 const pnpmIgnore = auditIgnore();
 
 describe('the advisory exceptions (08 §18.4)', () => {
-  it('holds only [[IgnoredVulns]] tables: a package-wide ignore would have no expiry (review round 1)', () => {
+  // The list may be empty (the deepmerge advisory was withdrawn on Mon 16 Nov 2026,
+  // evidence/deps/deepmerge-withdrawn.md), so the rule is: every table there is, if any, is [[IgnoredVulns]].
+  it('holds only [[IgnoredVulns]] tables, if any: a package-wide ignore would have no expiry (review round 1)', () => {
     const tables = read('osv-scanner.toml').match(/^\s*\[\[?[^\]]+\]\]?/gm) ?? [];
-    expect(new Set(tables.map((table) => table.trim()))).toEqual(new Set(['[[IgnoredVulns]]']));
+    expect(
+      tables.map((table) => table.trim()).filter((table) => table !== '[[IgnoredVulns]]'),
+    ).toEqual([]);
+    // The reader sees every table, so an empty list is really empty, not a parse that found nothing.
+    expect(osv).toHaveLength(tables.length);
+  });
+
+  // Round 1 of deepmerge-withdrawn: an inline key (IgnoredVulns = [...], PackageOverrides = [...]) would hide
+  // an advisory from every check above, so nothing may sit outside an [[IgnoredVulns]] entry.
+  it('has no key outside its [[IgnoredVulns]] entries', () => {
+    expect(osvConfigProblems()).toEqual([]);
   });
 
   it('osv-scanner and pnpm audit ignore the same advisories', () => {
-    expect(osv.length).toBeGreaterThan(0);
     expect([...pnpmIgnore].sort()).toEqual(osv.map((entry) => entry.id).sort());
   });
 

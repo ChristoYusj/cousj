@@ -4,8 +4,6 @@
 # the same ids (tools/checks/advisory-exceptions.test.ts keeps the two in step); pnpm has no expiry, so
 # this file holds the dates. GitHub's Dependabot alerts for these stay open on purpose, as a reminder.
 # What can be fixed now is fixed instead: see overrides and patchedDependencies in pnpm-workspace.yaml.
-
-[[IgnoredVulns]]
-id = "GHSA-gcqx-w48m-w2h4"
-ignoreUntil = 2026-12-03
-reason = "deepmerge 4.3.1, low (prototype poisoning from a malicious source object), no fixed version. Only Jest's config loader uses it (Expo's config dropped it in 57.0.11), to merge our own configuration objects, on the development machine and in CI; never in the app's bundle, never untrusted input."
+#
+# No entry since Thu 26 Nov 2026: GitHub withdrew the last one, deepmerge's GHSA-gcqx-w48m-w2h4, on Mon 16 Nov
+# 2026 (evidence/deps/deepmerge-withdrawn.md). A new entry goes below, as an IgnoredVulns array table.
