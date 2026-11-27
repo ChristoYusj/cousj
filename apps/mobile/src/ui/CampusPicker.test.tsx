@@ -3,6 +3,7 @@
 // campus matches" line. The rows are fictitious, so nothing here can come from a hard-coded campus.
 import { tokens } from '@cousj/design-tokens';
 import { fireEvent, screen, within } from '@testing-library/react-native';
+import { StyleSheet, type ViewStyle } from 'react-native';
 import { useState } from 'react';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget, touchTarget } from '../test/touch-target';
@@ -90,6 +91,21 @@ describe('CampusPicker: the list (07 §5.2, 05 M22)', () => {
     expect(screen.queryByRole('header', { name: 'Recent' })).toBeNull();
     expect(radios()).toHaveLength(4);
   });
+
+  it('shows the search field alone when it is given no campus: no line, no heading, no row', async () => {
+    await renderWithI18n(<CampusPicker campuses={[]} onSelect={jest.fn()} />);
+    expect(search()).toBeOnTheScreen();
+    expect(screen.queryByText(/No campus matches/u)).toBeNull();
+    expect(screen.queryAllByRole('header')).toHaveLength(0);
+    expect(radios()).toHaveLength(0);
+    expect(screen.queryByTestId('campus-picker-list')).toBeNull();
+  });
+
+  it('says the line for a search over no campus at all', async () => {
+    await renderWithI18n(<CampusPicker campuses={[]} onSelect={jest.fn()} />);
+    await fireEvent.changeText(search(), 'xyz');
+    expect(screen.getByText("No campus matches 'xyz'.")).toBeOnTheScreen();
+  });
 });
 
 describe('CampusPicker: one radio group (05 M22 A11y)', () => {
@@ -122,6 +138,40 @@ describe('CampusPicker: one radio group (05 M22 A11y)', () => {
       expectTouchTarget(row);
       expect(touchTarget(row).height).toBeGreaterThanOrEqual(tokens.layout.listRowOneLine);
     }
+  });
+
+  it('is a 56 dp row at the default size: the two lines centred, no vertical padding (S0-90)', async () => {
+    await renderWithI18n(<Picker />);
+    const row = screen.getByRole('radio', { name: NAMES.CXA });
+    expect(row).toHaveStyle({
+      minHeight: tokens.layout.listRowOneLine,
+      justifyContent: 'center',
+    });
+    for (const node of [row, ...row.queryAll(() => true)]) {
+      const style: ViewStyle =
+        StyleSheet.flatten(node.props['style'] as ViewStyle | undefined) ?? {};
+      expect([style.padding, style.paddingVertical, style.paddingTop, style.paddingBottom]).toEqual(
+        [undefined, undefined, undefined, undefined],
+      );
+    }
+  });
+
+  it('names each row for Maestro as 05 §4.8 does: <testID>.<code>, the recent copy apart', async () => {
+    await renderWithI18n(
+      <CampusPicker
+        campuses={ROWS}
+        recentIds={['id-CXB']}
+        onSelect={jest.fn()}
+        testID="find.campus"
+      />,
+    );
+    expect(screen.getByTestId('find.campus.CXB')).toHaveProp('accessibilityLabel', NAMES.CXB);
+    expect(screen.getByTestId('find.campus.recent.CXB')).toHaveProp(
+      'accessibilityLabel',
+      `${NAMES.CXB}, recent`,
+    );
+    const ids = screen.getAllByRole('radio').map((row) => row.props['testID'] as string);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('lets the OS text size grow the row texts, the short name on two lines at most (07 §3.3)', async () => {
