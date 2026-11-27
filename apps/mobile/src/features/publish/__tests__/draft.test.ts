@@ -40,8 +40,8 @@ describe('validateDraftTimes: the promise rule (05 M18, 03 §4.2 step 6)', () =>
     expect(validateDraftTimes(to(DEP_0730, plus(DEP_0730, 22), 22 * 60), NOW, RULES)).toEqual([]);
   });
 
-  it('rounds a drive of 21 min 30 s up to the minute: 22 min, 07:52', () => {
-    const [issue] = validateDraftTimes(to(DEP_0730, plus(DEP_0730, 21), 1290), NOW, RULES);
+  it('rounds a drive of 21 min 10 s up to the minute: 22 min, 07:52', () => {
+    const [issue] = validateDraftTimes(to(DEP_0730, plus(DEP_0730, 21), 1270), NOW, RULES);
     expect(issue).toMatchObject({ code: 'promise_impossible', minutes: 22 });
     expect(issue).toHaveProperty('earliest', plus(DEP_0730, 22));
   });
@@ -58,6 +58,14 @@ describe('validateDraftTimes: the promise rule (05 M18, 03 §4.2 step 6)', () =>
 
   it('asks no promise of a trip from the campus', () => {
     expect(validateDraftTimes(from(DEP_0730), NOW, RULES)).toEqual([]);
+  });
+
+  it('ignores an arrival left on a draft that now leaves the campus', () => {
+    const left: TripDraftTimes = {
+      ...to(DEP_0730, plus(DEP_0730, -5), 1320),
+      direction: 'from_campus',
+    };
+    expect(validateDraftTimes(left, NOW, RULES)).toEqual([]);
   });
 });
 
@@ -116,6 +124,13 @@ describe('validateDraftTimes: the 05:00–22:59 Asia/Beirut window (03 DL-6)', (
     ]);
   });
 
+  it('refuses an arrival after midnight: 22:30 with "by 00:10", inside the span', () => {
+    const departure = at('2026-12-01T20:30:00Z');
+    expect(validateDraftTimes(to(departure, plus(departure, 100), 600), NOW, RULES)).toEqual([
+      windowIssue('latestArrival'),
+    ]);
+  });
+
   it('reads the window from the settings', () => {
     const rules = { ...RULES, localTimeWindow: { start: '08:00', end: '20:00' } };
     expect(validateDraftTimes(from(DEP_0730), NOW, rules)).toEqual([windowIssue('departure')]);
@@ -123,7 +138,7 @@ describe('validateDraftTimes: the 05:00–22:59 Asia/Beirut window (03 DL-6)', (
 });
 
 describe('validateDraftTimes: the minimum lead (trip.publish_min_lead, 03 DL-16)', () => {
-  const now = at('2026-12-01T05:00:30Z'); // 07:00:30 in Beirut
+  const now = at('2026-12-01T05:00:10Z'); // 07:00:10 in Beirut
 
   it('refuses a departure 29 min from now: horizon_exceeded, min_lead, with the earliest minute', () => {
     expect(validateDraftTimes(from(plus(at('2026-12-01T05:00:00Z'), 29)), now, RULES)).toEqual([
