@@ -8,9 +8,11 @@ import { icons, type AppIconName } from '@cousj/design-tokens/icons';
 import { pseudoLocalize } from '@cousj/i18n';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, isHiddenFromAccessibility, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { useState } from 'react';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
+import { AppButton } from './AppButton';
 import { StatusStrip, type StripKind } from './StatusStrip';
 
 const { ext, sys } = tokens.color;
@@ -201,7 +203,6 @@ describe('StatusStrip that acts: the strip is the button (07 §5.9)', () => {
     );
     const name = `${MOVED}, ${KEEP}, Review`;
     const button = screen.getByRole('button', { name });
-    expect(name).toMatch(/Departure moved.*Keep your seat.*Review/);
     expect(screen.getAllByRole('button')).toHaveLength(1);
     expect(words()).toEqual([MOVED, KEEP, 'Review']);
     expectTouchTarget(button);
@@ -209,7 +210,7 @@ describe('StatusStrip that acts: the strip is the button (07 §5.9)', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it('is the strip itself: the kind’s colour, line and radius on the button, padded 12 and 8', async () => {
+  it('is the strip itself: the kind’s colour, line and radius on the button, padded 12 and 8, and 4 above and below', async () => {
     await renderWithI18n(
       <StatusStrip kind="info" text={MOVED} action="review" onPress={jest.fn()} />,
     );
@@ -221,6 +222,7 @@ describe('StatusStrip that acts: the strip is the button (07 §5.9)', () => {
       minHeight: tokens.size.touchMin,
       paddingStart: tokens.space['3'],
       paddingEnd: tokens.space['2'],
+      paddingVertical: tokens.space['1'],
     });
   });
 
@@ -248,7 +250,6 @@ describe('StatusStrip that acts: the strip is the button (07 §5.9)', () => {
       );
       const name = `${FAILED}, Try again`;
       const button = screen.getByRole('button', { name });
-      expect(name).toMatch(/Couldn't refresh\..*Try again/);
       expect(button).toHaveProp('accessibilityLiveRegion', 'assertive');
       expectTouchTarget(button);
       const { fontSize, lineHeight } = tokens.font.role.sectionTitle[os];
@@ -292,5 +293,85 @@ describe('StatusStrip that acts: the strip is the button (07 §5.9)', () => {
     );
     expect(screen.queryByRole('button')).toBeNull();
     expect(words()).toEqual([MOVED]);
+  });
+});
+
+describe('StatusStrip said when it shows (05 §14, WCAG 4.1.3: a live region on Android, an announcement on iOS)', () => {
+  const AGAIN = 'Draw again';
+  const CHANGE = 'Change the words';
+
+  /** A strip on a screen that draws again, with the same words or with new ones. */
+  function Screen() {
+    const [text, setText] = useState(MOVED);
+    const [, setDrawn] = useState(0);
+    return (
+      <>
+        <StatusStrip kind="info" text={text} />
+        <AppButton label={AGAIN} onPress={() => setDrawn((drawn) => drawn + 1)} />
+        <AppButton label={CHANGE} onPress={() => setText(WAITING)} />
+      </>
+    );
+  }
+
+  let announce: jest.SpyInstance;
+  beforeEach(() => {
+    // React Native's Jest preset already mocks it: clear the calls of the test before.
+    announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+    announce.mockClear();
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('on iOS a plain strip is announced politely when it shows, with its second line', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await renderWithI18n(<StatusStrip kind="info" text={MOVED} detail={KEEP} />);
+    expect(announce.mock.calls).toEqual([[`${MOVED}, ${KEEP}`, { queue: true }]]);
+  });
+
+  it('on iOS an error strip is announced at once, not queued (errors assertive, 05 §4.6)', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await renderWithI18n(<StatusStrip kind="error" text={FAILED} />);
+    expect(announce.mock.calls).toEqual([[FAILED, { queue: false }]]);
+  });
+
+  it('on iOS a strip that acts is announced by its name, its action word included', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await renderWithI18n(
+      <StatusStrip kind="error" text={FAILED} action="retry" onPress={jest.fn()} />,
+    );
+    expect(announce.mock.calls).toEqual([[`${FAILED}, Try again`, { queue: false }]]);
+  });
+
+  it.each([
+    ['info', MOVED, 'polite'],
+    ['error', FAILED, 'assertive'],
+  ] as const)(
+    'on Android the %s strip is left to its live region, not announced twice',
+    async (kind, text, live) => {
+      jest.replaceProperty(Platform, 'OS', 'android');
+      await renderWithI18n(<StatusStrip kind={kind} text={text} testID={ID} />);
+      expect(screen.getByTestId(ID)).toHaveProp('accessibilityLiveRegion', live);
+      expect(announce.mock.calls).toEqual([]);
+    },
+  );
+
+  it('on iOS is announced once per text: not when the screen draws again, again when its words change', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await renderWithI18n(<Screen />);
+    expect(announce.mock.calls).toEqual([[MOVED, { queue: true }]]);
+    await fireEvent.press(screen.getByRole('button', { name: AGAIN }));
+    expect(announce.mock.calls).toEqual([[MOVED, { queue: true }]]);
+    await fireEvent.press(screen.getByRole('button', { name: CHANGE }));
+    expect(screen.getByText(WAITING)).toBeOnTheScreen();
+    expect(announce.mock.calls).toEqual([
+      [MOVED, { queue: true }],
+      [WAITING, { queue: true }],
+    ]);
+  });
+
+  it('announce={false}: on iOS the caller says it (OfflineBanner), and it stays a live region', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await renderWithI18n(<StatusStrip kind="neutral" text={MOVED} announce={false} testID={ID} />);
+    expect(screen.getByTestId(ID)).toHaveProp('accessibilityLiveRegion', 'polite');
+    expect(announce.mock.calls).toEqual([]);
   });
 });

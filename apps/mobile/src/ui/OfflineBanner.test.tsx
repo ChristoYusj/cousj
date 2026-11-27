@@ -102,3 +102,85 @@ describe('OfflineBanner (05 §4.1 S-OFF; 07 §5.9)', () => {
     expect(screen.getByText(pseudo).props.numberOfLines).toBeUndefined();
   });
 });
+
+describe('OfflineBanner: said once for an offline episode, whatever is mounted (05 §4.1 S-OFF)', () => {
+  const OPEN = 'Open a screen';
+  const CLOSE = 'Close it';
+
+  /** A tab that stays mounted, and a screen over it that closes and opens again. */
+  function Stack() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <OfflineBanner updated="07:12" testID="tab" />
+        {open ? <OfflineBanner updated="07:12" testID="pushed" /> : null}
+        <AppButton label={open ? CLOSE : OPEN} onPress={() => setOpen(!open)} />
+      </>
+    );
+  }
+
+  let announce: jest.SpyInstance;
+  beforeEach(() => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+    announce.mockClear();
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('three banners mounted together queue one sentence on iOS', async () => {
+    await renderWithI18n(
+      <>
+        <OfflineBanner updated="07:12" testID="home" />
+        <OfflineBanner updated="07:12" testID="trips" />
+        <OfflineBanner updated="07:12" testID="trip" />
+      </>,
+    );
+    expect(screen.getAllByText(AT_0712)).toHaveLength(3);
+    expect(announce.mock.calls).toEqual([[AT_0712, { queue: true }]]);
+  });
+
+  it('a banner mounted while another still shows says nothing', async () => {
+    await renderWithI18n(<Stack />);
+    await fireEvent.press(screen.getByRole('button', { name: CLOSE }));
+    expect(screen.queryByTestId('pushed')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: OPEN }));
+    expect(screen.getByTestId('pushed')).toBeOnTheScreen();
+    expect(announce.mock.calls).toEqual([[AT_0712, { queue: true }]]);
+  });
+
+  it('says it again for the next episode: every banner gone, then one shows', async () => {
+    const first = await renderWithI18n(<OfflineBanner updated="07:12" />);
+    await first.unmount();
+    await renderWithI18n(<OfflineBanner updated="07:15" />);
+    expect(announce.mock.calls).toEqual([
+      [AT_0712, { queue: true }],
+      [AT_0715, { queue: true }],
+    ]);
+  });
+});
+
+describe('OfflineBanner with no time (M02, the S4-SignIn board; `states.offline.short`)', () => {
+  const SHORT = "You're offline.";
+  let announce: jest.SpyInstance;
+  beforeEach(() => {
+    announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+    announce.mockClear();
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('shows "You’re offline." alone when nothing was loaded, still the neutral strip, no Retry', async () => {
+    await renderWithI18n(<OfflineBanner />);
+    expect(screen.getByText(SHORT)).toHaveStyle({ color: sys.onSurface });
+    expect(screen.getByTestId(ID)).toHaveStyle({
+      backgroundColor: sys.surfaceVariant,
+      borderBottomWidth: 2,
+    });
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('announces that sentence once on iOS', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await renderWithI18n(<OfflineBanner />);
+    expect(announce.mock.calls).toEqual([[SHORT, { queue: true }]]);
+  });
+});
