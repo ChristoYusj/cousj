@@ -16,6 +16,7 @@ import { Badge } from 'react-native-paper';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../theme/theme';
 import { textStyle } from './AppText';
+import { hiddenIf } from './state';
 
 /** The largest count shown; above it the badge reads "9+" (07 §5.7). */
 export const COUNT_MAX = 9;
@@ -61,10 +62,8 @@ export function CountBadge(props: CountBadgeProps) {
     <Badge
       size={size}
       testID={testID}
-      accessible={!hidden}
       accessibilityLabel={name}
-      accessibilityElementsHidden={hidden}
-      importantForAccessibility={hidden ? 'no-hide-descendants' : 'yes'}
+      {...hiddenIf(hidden)}
       numberOfLines={0}
       dynamicTypeRamp={ios ? tokens.font.role.chip.ios.dynamicTypeRamp : undefined}
       style={{
