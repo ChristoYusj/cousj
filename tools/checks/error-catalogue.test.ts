@@ -1,13 +1,16 @@
-// The error catalogue against the migrations (design 03 §1.3, 05 §4.4; audit L13; B08b). Every `raise
-// exception` of supabase/migrations is read as text. A raise carries `message = '<code>'` and, when the code
-// is one a caller may be shown, `hint = 'errors.<code>'`. The check fails when
+// The error catalogue against the migrations (design 03 §1.3, 05 §4.4; audit L13; B08b). Every raise of
+// supabase/migrations that is an error is read as text: `raise exception …`, and the forms without a level,
+// `raise using …` and `raise sqlstate '…' using …`, which raise an exception too. A raise carries
+// `message = '<code>'` and, when the code is one a caller may be shown, `hint = 'errors.<code>'`. The check
+// fails when
 // - a hint is not 'errors.' + the message;
 // - a raise without a hint is not an internal fault named below (a new hint-less code fails until it is named);
 // - a code raised with a hint is missing from RPC_ERROR_CODES of @cousj/schemas, or a code of that list is no
 //   longer raised;
-// - a code raised with a hint has no `errors.<code>` string in packages/i18n/en.json, unless it is named below
-//   with the reason it needs none in the app today; and a named code that got a string, or is no longer
-//   raised, fails too, so the lists cannot go stale.
+// - a code raised with a hint has no `errors.<code>` string in packages/i18n/en.json (CLAUDE.md: every code
+//   has an English string);
+// - a migration holds a `hint = '…'` that no raise read here carries, so a raise this file cannot read is
+//   never passed over in silence.
 // It proves itself on planted migration texts (strings in this file, never files).
 import { RPC_ERROR_CODES } from '@cousj/schemas';
 import { describe, expect, it } from 'vitest';
@@ -28,30 +31,6 @@ const INTERNAL_FAULTS = [
   'settings_registry_unreadable',
 ];
 
-/**
- * Codes with a hint whose string is not in the app's catalogue, each with its reason.
- * Console only: raised by admin_grant_role, admin_revoke_role and private.require_reason once the caller is
- * known to be an admin. The console's own catalogue brings their strings (B19).
- */
-const CONSOLE_ONLY = [
-  'already_has_role',
-  'last_admin',
-  'reason_required',
-  'self_action_forbidden',
-  'target_not_active',
-];
-
-/**
- * No RPC a member's app calls can raise these today, and the design gives no general sentence for them. The
- * step whose RPC first raises one to a member adds its string and takes the name off this list.
- * - idempotency_key_reused: private.idem_begin, which no RPC calls yet.
- * - invalid_state: private.check_transition, the audit chain, idem_begin, the settings registry and
- *   admin_revoke_role; 05 §4.4 words it per screen ("This trip has already started.").
- * - reauth_required: private.assert_recent_sso, called by the admin RPCs only; in the app it opens the
- *   step-up sign-in and shows no sentence (05 §4.4, §6.13).
- */
-const NO_MEMBER_RPC_YET = ['idempotency_key_reused', 'invalid_state', 'reauth_required'];
-
 interface Migration {
   path: string;
   text: string;
@@ -63,14 +42,24 @@ interface Raise {
   hint: string | undefined;
 }
 
-/** Every `raise exception` statement, up to its semicolon, with SQL line comments removed. */
-function findRaises(migration: Migration): Raise[] {
-  const sql = migration.text
+/** A migration's lines with the SQL line comments removed. */
+function withoutComments(text: string): string {
+  return text
     .split('\n')
     .map((line) => line.replace(/--.*$/, ''))
     .join('\n');
+}
+
+/**
+ * Every raise that is an error, up to its semicolon: any `raise` that is not of a lower level. With no level,
+ * PL/pgSQL raises an exception.
+ */
+function findRaises(migration: Migration): Raise[] {
+  const sql = withoutComments(migration.text);
   const raises: Raise[] = [];
-  for (const match of sql.matchAll(/\braise\s+exception\b[^;]*;/gi)) {
+  for (const match of sql.matchAll(
+    /\braise\s+(?!log\b|notice\b|warning\b|info\b|debug\b)[^;]*;/gi,
+  )) {
     const line = sql.slice(0, match.index).split('\n').length;
     raises.push({
       at: `${migration.path}:${String(line)}`,
@@ -81,12 +70,26 @@ function findRaises(migration: Migration): Raise[] {
   return raises;
 }
 
+/** The `hint = '…'` a migration holds outside its comments. */
+function countHints(migration: Migration): number {
+  return [...withoutComments(migration.text).matchAll(/\bhint\s*=\s*'/gi)].length;
+}
+
 function checkErrorCatalogue(
   migrations: Migration[],
   catalogueKeys: readonly string[],
   codes: readonly string[] = RPC_ERROR_CODES,
 ): string[] {
   const problems: string[] = [];
+  for (const migration of migrations) {
+    const read = findRaises(migration).filter((raise) => raise.hint !== undefined).length;
+    const held = countHints(migration);
+    if (read !== held) {
+      problems.push(
+        `${migration.path}: ${String(held)} hints but ${String(read)} raises read with one: a raise was not read`,
+      );
+    }
+  }
   const hinted = new Set<string>();
   const hintless = new Set<string>();
   for (const raise of migrations.flatMap(findRaises)) {
@@ -130,20 +133,10 @@ function checkErrorCatalogue(
     if (!hintless.has(fault)) problems.push(`the internal fault "${fault}" is no longer raised`);
   }
 
-  const withoutString = [...CONSOLE_ONLY, ...NO_MEMBER_RPC_YET];
   for (const code of hinted) {
-    const hasString = catalogueKeys.includes(`errors.${code}`);
-    const named = withoutString.includes(code);
-    if (!hasString && !named) {
+    if (!catalogueKeys.includes(`errors.${code}`)) {
       problems.push(`"${code}" has no "errors.${code}" string in packages/i18n/en.json`);
     }
-    if (hasString && named) {
-      problems.push(`"${code}" has a string now: take it off the list of codes without one`);
-    }
-  }
-  for (const code of withoutString) {
-    if (!hinted.has(code))
-      problems.push(`"${code}" is named as a code without a string but is not raised`);
   }
   return problems;
 }
@@ -159,17 +152,14 @@ function repoKeys(): string[] {
 }
 
 describe('the error catalogue and the migrations (03 §1.3; audit L13)', () => {
-  it('reads every raise of the migrations: as many hints as the files hold', () => {
+  it('reads the raises of the migrations', () => {
     const migrations = repoMigrations();
     const raises = migrations.flatMap(findRaises);
-    // Counted another way: every `hint = '…'` outside a comment belongs to one raise that was read.
-    const hints = migrations
-      .flatMap((migration) => migration.text.split('\n'))
-      .map((line) => line.replace(/--.*$/, ''))
-      .filter((line) => /\bhint\s*=\s*'/.test(line)).length;
-    expect(hints).toBeGreaterThanOrEqual(65);
-    expect(raises.filter((raise) => raise.hint !== undefined)).toHaveLength(hints);
+    expect(raises.filter((raise) => raise.hint !== undefined).length).toBeGreaterThanOrEqual(65);
     expect(raises.filter((raise) => raise.hint === undefined).length).toBeGreaterThanOrEqual(8);
+    expect(migrations.reduce((sum, migration) => sum + countHints(migration), 0)).toBe(
+      raises.filter((raise) => raise.hint !== undefined).length,
+    );
   });
 
   it('holds on the repository: hints, internal faults, RPC_ERROR_CODES and the strings', () => {
@@ -186,7 +176,7 @@ describe('the error catalogue and the migrations (03 §1.3; audit L13)', () => {
 });
 
 describe('the check on planted migration texts', () => {
-  // A small world of its own: three codes with a hint, each with a string, and the internal faults.
+  // A small world of its own: two codes with a hint, each with a string, and the internal faults.
   const base: Migration = {
     path: 'planted/0_base.sql',
     text: `
@@ -198,14 +188,6 @@ begin
     detail = json_build_object('field', 'x', 'rule', 'required')::text,
     hint = 'errors.invalid_input';
   raise exception using errcode = 'PT404', message = 'not_found', hint = 'errors.not_found';
-  raise exception using errcode = 'PT409', message = 'last_admin', hint = 'errors.last_admin';
-  raise exception using errcode = 'PT409', message = 'already_has_role', hint = 'errors.already_has_role';
-  raise exception using errcode = 'PT400', message = 'reason_required', hint = 'errors.reason_required';
-  raise exception using errcode = 'PT403', message = 'self_action_forbidden', hint = 'errors.self_action_forbidden';
-  raise exception using errcode = 'PT409', message = 'target_not_active', hint = 'errors.target_not_active';
-  raise exception using errcode = 'PT422', message = 'idempotency_key_reused', hint = 'errors.idempotency_key_reused';
-  raise exception using errcode = 'PT409', message = 'invalid_state', hint = 'errors.invalid_state';
-  raise exception using errcode = 'PT401', message = 'reauth_required', hint = 'errors.reauth_required';
   raise exception using errcode = 'PT500', message = 'ban_hash_key_missing';
   raise exception using errcode = 'XX000', message = 'lock_key_null';
   raise exception using errcode = 'XX000', message = 'setting_missing', detail = '{}';
@@ -214,7 +196,7 @@ begin
 end;
 $$;`,
   };
-  const codes = ['invalid_input', 'not_found', ...CONSOLE_ONLY, ...NO_MEMBER_RPC_YET];
+  const codes = ['invalid_input', 'not_found'];
   const keys = ['errors.invalid_input', 'errors.not_found', 'errors.unknown'];
   const plant = (statement: string): Migration[] => [
     base,
@@ -326,27 +308,84 @@ $$;`,
     }
   });
 
-  it('fails when a list in this file goes stale', () => {
-    expect(checkErrorCatalogue([base], [...keys, 'errors.last_admin'], codes)).toEqual([
-      '"last_admin" has a string now: take it off the list of codes without one',
-    ]);
-    const without = (code: string): Migration => ({
+  it('fails when a named internal fault is no longer raised', () => {
+    const without: Migration = {
       path: base.path,
       text: base.text
         .split('\n')
-        .filter((line) => !line.includes(`'${code}'`))
+        .filter((line) => !line.includes("'lock_key_null'"))
         .join('\n'),
-    });
-    expect(
-      checkErrorCatalogue(
-        [without('reauth_required')],
-        keys,
-        codes.filter((code) => code !== 'reauth_required'),
-      ),
-    ).toEqual(['"reauth_required" is named as a code without a string but is not raised']);
-    expect(checkErrorCatalogue([without('lock_key_null')], keys, codes)).toEqual([
+    };
+    expect(checkErrorCatalogue([without], keys, codes)).toEqual([
       'the internal fault "lock_key_null" is no longer raised',
     ]);
+  });
+
+  it('reads a raise with no level, which raises an exception too', () => {
+    // With a hint: held to the same rules as `raise exception`.
+    expect(
+      checkErrorCatalogue(
+        plant(`raise using errcode = 'PT404', message = 'not_found', hint = 'errors.not_found';`),
+        keys,
+        codes,
+      ),
+    ).toEqual([]);
+    expect(
+      checkErrorCatalogue(
+        plant(`raise using errcode = 'PT409', message = 'trip_full', hint = 'errors.trip_full';`),
+        keys,
+        [...codes, 'trip_full'],
+      ),
+    ).toEqual(['"trip_full" has no "errors.trip_full" string in packages/i18n/en.json']);
+    expect(
+      checkErrorCatalogue(
+        plant(`raise sqlstate 'PT404' using message = 'not_found', hint = 'errors.invalid_input';`),
+        keys,
+        codes,
+      ),
+    ).toEqual([
+      "planted/1_new.sql:2: the hint 'errors.invalid_input' must be 'errors.not_found', its message's key",
+    ]);
+    // Without a hint: a new code fails until it is a named internal fault.
+    expect(
+      checkErrorCatalogue(
+        plant(`raise using errcode = 'XX000', message = 'queue_missing';`),
+        keys,
+        codes,
+      ),
+    ).toEqual([
+      'planted/1_new.sql:2: "queue_missing" is raised without a hint and is not a named internal fault',
+    ]);
+    expect(
+      checkErrorCatalogue(
+        plant(`raise sqlstate 'XX000' using message = 'queue_missing';`),
+        keys,
+        codes,
+      ),
+    ).toEqual([
+      'planted/1_new.sql:2: "queue_missing" is raised without a hint and is not a named internal fault',
+    ]);
+  });
+
+  it('fails when a migration holds a hint that no raise read here carries', () => {
+    // A semicolon inside the detail ends the statement early for this reader, so the hint is not read.
+    expect(
+      checkErrorCatalogue(
+        plant(
+          `raise exception using errcode = 'PT404', message = 'trip_full', detail = 'a; b', hint = 'errors.trip_full';`,
+        ),
+        keys,
+        codes,
+      ),
+    ).toContain('planted/1_new.sql: 1 hints but 0 raises read with one: a raise was not read');
+    // A hint on a lower level is not an error's: it is counted, and no raise read carries it.
+    expect(
+      checkErrorCatalogue(
+        plant(`raise warning using message = 'not_found', hint = 'errors.not_found';`),
+        keys,
+        codes,
+      ),
+    ).toEqual(['planted/1_new.sql: 1 hints but 0 raises read with one: a raise was not read']);
   });
 
   it('reads no raise in a comment, and no raise log', () => {
@@ -355,9 +394,10 @@ $$;`,
         path: 'planted/2.sql',
         text: `-- raise exception using message = 'in_a_comment';
   raise log 'not an exception';
+  raise notice 'nor this: %', v_id;
   perform 1; -- then: raise exception using message = 'also_in_a_comment';
   RAISE EXCEPTION USING ERRCODE = 'PT404', MESSAGE = 'not_found', HINT = 'errors.not_found';`,
       }),
-    ).toEqual([{ at: 'planted/2.sql:4', message: 'not_found', hint: 'errors.not_found' }]);
+    ).toEqual([{ at: 'planted/2.sql:5', message: 'not_found', hint: 'errors.not_found' }]);
   });
 });

@@ -1,51 +1,13 @@
 import en from '@cousj/i18n/en.json';
-import { RPC_ERROR_CODES, parseRpcError, type RpcErrorCode } from '@cousj/schemas';
-import { CLIENT_ERROR_CODES, errorText, newErrorRef } from './errors';
+import { RPC_ERROR_CODES, parseRpcError } from '@cousj/schemas';
+import { CLIENT_ERROR_CODES, errorText } from './errors';
 
 const catalogue: Record<string, string> = en;
 const REF = 'K7M2QX';
 
-/** The server codes with a sentence of their own today, and that sentence's key (05 §4.4). */
-const SERVER_KEYS: Partial<Record<RpcErrorCode, string>> = {
-  account_inactive: 'errors.account_inactive',
-  driver_attestation_required: 'errors.driver_attestation_required',
-  forbidden: 'errors.forbidden',
-  invalid_input: 'errors.invalid_input',
-  not_found: 'errors.not_found',
-  rate_limited: 'errors.rate_limited',
-};
-
-/**
- * The server codes with no sentence in the app yet: the console's own codes (its catalogue comes with the
- * console) and the codes no RPC of the app can raise today. They read as `errors.unknown`.
- */
-const NO_SENTENCE_YET: RpcErrorCode[] = [
-  'already_has_role',
-  'idempotency_key_reused',
-  'invalid_state',
-  'last_admin',
-  'reason_required',
-  'reauth_required',
-  'self_action_forbidden',
-  'target_not_active',
-];
-
 describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', () => {
-  it.each(Object.entries(SERVER_KEYS))('maps the server code %s to %s', (code, key) => {
-    expect(errorText({ code: code as RpcErrorCode, params: {} }, REF).key).toBe(key);
-  });
-
-  it.each(NO_SENTENCE_YET)('shows %s, which has no sentence yet, as errors.unknown', (code) => {
-    expect(errorText({ code, params: {} }, REF)).toEqual({
-      key: 'errors.unknown',
-      params: { ref: REF },
-    });
-  });
-
-  it('knows every code of the server catalogue, with a sentence or without', () => {
-    expect([...Object.keys(SERVER_KEYS), ...NO_SENTENCE_YET].sort()).toEqual(
-      [...RPC_ERROR_CODES].sort(),
-    );
+  it.each(RPC_ERROR_CODES)('gives the server code %s its own key', (code) => {
+    expect(errorText({ code, params: {} }, REF)).toEqual({ key: `errors.${code}`, params: {} });
   });
 
   it.each([
@@ -141,11 +103,13 @@ describe('errorText: unknown', () => {
     expect(errorText({ code: 'toString', params: {} } as never, REF).key).toBe('errors.unknown');
   });
 
-  it('makes a short reference when the caller has none', () => {
-    const { params } = errorText({ code: 'unknown', params: {} });
-    expect(params['ref']).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
-    expect(newErrorRef()).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
-    expect(new Set(Array.from({ length: 20 }, () => newErrorRef())).size).toBeGreaterThan(1);
+  it('shows the reference its caller gives, and only that', () => {
+    expect(errorText({ code: 'unknown', params: {} }, 'req-7f3a')).toEqual({
+      key: 'errors.unknown',
+      params: { ref: 'req-7f3a' },
+    });
+    // The reference is required: there is no default to fall back on.
+    expect(errorText).toHaveLength(2);
   });
 
   it('has a sentence that shows the reference', () => {
@@ -205,6 +169,27 @@ describe('the sentences of the design (05 §4.4, S0-73, S0-76; docs/design/copy/
     ['errors.rate_limited', 'Too many actions in a short time. Try again in a minute.'],
     ['errors.not_found', "This trip isn't available."],
   ])('%s reads as designed', (key, sentence) => {
+    expect(catalogue[key]).toBe(sentence);
+  });
+});
+
+describe('the sentences drafted for the codes the design does not word (B08b; until the student answers)', () => {
+  it.each([
+    ['errors.account_inactive', "Your account can't do this right now."],
+    ['errors.forbidden', "You don't have permission to do this."],
+    ['errors.invalid_input', "Something here isn't valid. Check it and try again."],
+    ['errors.invalid_state', "This can't be done any more. Refresh and try again."],
+    [
+      'errors.idempotency_key_reused',
+      'This was already sent with different details. Please start again.',
+    ],
+    ['errors.reauth_required', 'For your safety, sign in again to do this.'],
+    ['errors.already_has_role', 'This member already has this role.'],
+    ['errors.last_admin', 'CoUSJ must keep at least one admin.'],
+    ['errors.reason_required', 'Write a reason of 10 to 500 characters.'],
+    ['errors.self_action_forbidden', "You can't do this to your own account."],
+    ['errors.target_not_active', 'Roles can only be given to active members.'],
+  ])('%s has its drafted sentence', (key, sentence) => {
     expect(catalogue[key]).toBe(sentence);
   });
 });
