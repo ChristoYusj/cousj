@@ -22,7 +22,12 @@ export function failedFiles(output: string): string[] {
   return files;
 }
 
-export function canaryFindings(exitCode: number, output: string): string[] {
+export function canaryFindings(exitCode: number, output: string, error?: Error): string[] {
+  // Node could not run the command to its end (its output passed maxBuffer, for one): the text is cut, so
+  // it is not judged (B02a; the audit of Thu 26 Nov 2026, T11).
+  if (error !== undefined) {
+    return [`pnpm db:test did not run to its end (${error.message}), so its output proves nothing`];
+  }
   if (exitCode === 0) {
     return [
       'the pgTAP run passed with the wrong policy on private.canary: the harness does not catch it',
@@ -55,7 +60,11 @@ function main(): number {
   let findings: string[];
   try {
     // One command string through the shell: pnpm is a .cmd file on Windows.
-    const run = spawnSync('pnpm db:test', { encoding: 'utf8', shell: true });
+    const run = spawnSync('pnpm db:test', {
+      encoding: 'utf8',
+      shell: true,
+      maxBuffer: 64 * 1024 * 1024,
+    });
     const output = `${run.stdout}${run.stderr}`;
     console.log(
       output
@@ -63,8 +72,8 @@ function main(): number {
         .filter((line) => /canary|Failed|Result:|Files=/.test(line) && !line.includes('NOTICE'))
         .join('\n'),
     );
-    findings = canaryFindings(run.status ?? 1, output);
-    if (run.status !== 0) findings.push(...canaryReadFindings(output));
+    findings = canaryFindings(run.status ?? 1, output, run.error);
+    if (run.status !== 0 && run.error === undefined) findings.push(...canaryReadFindings(output));
   } finally {
     psql('drop table if exists private.canary;');
   }

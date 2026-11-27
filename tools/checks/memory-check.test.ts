@@ -330,6 +330,16 @@ describe('what the check prints', () => {
     expect(memoryCheck([], {}, windowsWith(0)).exit).toBe(0);
   });
 
+  // Found by the first real run: `pnpm mem -- --for verify` hands the `--` on to the script.
+  it('reads past the -- that pnpm hands on', () => {
+    const plain = memoryCheck(['--for', 'emulator'], {}, windowsWith(1 * GB));
+    expect(memoryCheck(['--', '--for', 'emulator'], {}, windowsWith(1 * GB))).toEqual(plain);
+    expect(memoryCheck(['--', '--for', 'emulator', '--force'], {}, windowsWith(1 * GB)).exit).toBe(
+      0,
+    );
+    expect(memoryCheck(['--'], {}, windowsWith(1 * GB)).exit).toBe(0);
+  });
+
   it('refuses an unknown or a missing job name as a usage error, without reading anything', () => {
     const none: Probe = {
       platform: 'win32',
