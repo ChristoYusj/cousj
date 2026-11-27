@@ -4,6 +4,8 @@ export { ActionBar, type ActionBarProps, type BarAction } from './ActionBar';
 export { AppButton, type AppButtonProps, type ButtonSize, type ButtonVariant } from './AppButton';
 export { AppIcon, type AppIconProps, type IconColour } from './AppIcon';
 export { AppIconButton, type AppIconButtonProps } from './AppIconButton';
+export { AppProgress, type AppProgressProps } from './AppProgress';
+export { AppSnackbar, type AppSnackbarProps, type SnackbarAction } from './AppSnackbar';
 export { AppText, type AppTextProps, type TextRole } from './AppText';
 export { AppTextField, type AppTextFieldProps } from './AppTextField';
 export { AttestationItem, type AttestationItemProps } from './AttestationItem';

@@ -190,6 +190,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   strips), and `OfflineBanner`, the neutral strip with 05's S-OFF sentence, or "You're offline." alone
   where nothing was loaded, said once for an offline episode. Tokens v1.13 (`size.iconStrip` 16,
   `size.iconStripLarge` 20), read by `AppIcon`'s sizes `strip` and `stripLarge`.
+- B05b (part 5b, the snackbar and the spinner): `AppSnackbar` (Paper's snackbar in the inverse colours, a
+  message that wraps, our own 48 dp action with a focus ring, 4 s on screen, or 10 s with an action or
+  while a screen reader is on, announced once at each showing) and `AppProgress` (the small navy spinner:
+  decorative beside a text, a named busy progress bar alone), each tested by role and name. No i18n key:
+  the words are the caller's.
 
 ### Changed
 
