@@ -204,10 +204,20 @@ describe('ErrorState over data loaded earlier: the acting error strip (S0-71)', 
     expectTouchTarget(strip);
   });
 
-  it('once the retry has ended, a press calls onRetry again', async () => {
+  it('while retrying, the strip is busy and disabled, under the same name (07 §5.1)', async () => {
+    await renderWithI18n(<ErrorState loaded retrying onRetry={jest.fn()} />);
+    const strip = screen.getByRole('button', { name: STRIP });
+    expect(strip).toBeBusy();
+    expect(strip).toBeDisabled();
+  });
+
+  it('once the retry has ended, it is enabled, not busy, and a press calls onRetry again', async () => {
     const onRetry = jest.fn();
     await renderWithI18n(<ErrorState loaded retrying={false} onRetry={onRetry} />);
-    await fireEvent.press(screen.getByRole('button', { name: STRIP }));
+    const strip = screen.getByRole('button', { name: STRIP });
+    expect(strip).toBeEnabled();
+    expect(strip).not.toBeBusy();
+    await fireEvent.press(strip);
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 

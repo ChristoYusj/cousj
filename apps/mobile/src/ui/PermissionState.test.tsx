@@ -135,7 +135,8 @@ describe('PermissionState (05 §4.1 S-PERM, §10.1)', () => {
     // @ts-expect-error -- the one kind is location
     const kind: PermissionKind = 'notifications';
     expect(kind).toBe('notifications');
-    expect(Object.keys(en).filter((key) => key.startsWith('notifications.'))).toEqual([]);
+    // The one key only: the design keeps the notifications.* names for the inbox (copy-notes).
+    expect(en).not.toHaveProperty(['notifications.off']);
   });
 
   it('stays pure: the caller opens the settings, the component does not', async () => {
