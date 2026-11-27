@@ -34,6 +34,9 @@ passengers request a seat. It looks like a taxi app but works as a carpool: no d
 The quick check is `pnpm verify:fast`; the full local check is `pnpm verify` (it needs Docker). Every command and
 when to use it: `CONTRIBUTING.md`.
 
+`pnpm mem` shows the PC's free memory and whether a heavy job fits (`pnpm mem -- --for verify`);
+`pnpm dev:up:checked` asks it before it starts the stack.
+
 ## Licence
 
 Apache License 2.0. See `LICENSE` and `NOTICE`.

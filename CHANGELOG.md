@@ -207,6 +207,13 @@ All notable changes to CoUSJ are recorded here. The format follows
   the `skeleton` colour, hidden from the screen reader; "Loading Trips" (`common.loading.a11y`) is said
   once, a polite live region on Android and one announcement on iOS. Static for now: the pulse comes with
   the first animated piece.
+- B02a, the free-memory check (the audit of Thu 26 Nov 2026, T1): `pnpm mem -- --for <job>`
+  (`tools/checks/memory-check.ts`) reads free memory and the five biggest holders by program name, and
+  answers `ok`, `tight` or `short` for `stack`, `verify-fast`, `verify` or `emulator`. It is advice with an
+  override: `short` exits 1, `--force` or `COUSJ_MEMORY_CHECK=off` goes on with a warning, and a reading
+  that fails never blocks. `pnpm dev:up:checked` runs it before `pnpm dev:up`, and `pnpm dev:doctor` prints
+  the reading as one more line; no hook, no CI job and neither `verify` script runs it. The canary no
+  longer judges an output that Node cut short (T11).
 
 ### Changed
 
