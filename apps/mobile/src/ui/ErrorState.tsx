@@ -5,8 +5,8 @@
 // help" shows only when the caller passes onHelp: no dead link while there is no help screen. The state
 // fills the height it is given, so "Get help" sits at its end. With data loaded earlier (`loaded`), the
 // data stays and this is the acting error StatusStrip above it: "Couldn't refresh." with "Try again" at its
-// end, the whole strip the button, no "Get help". The strip says itself (a live region on Android, one
-// announcement on iOS), so nothing is announced here.
+// end, the whole strip the button, no "Get help"; while the retry runs a press on it does nothing. The
+// strip says itself (a live region on Android, one announcement on iOS), so nothing is announced here.
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../theme/theme';
@@ -32,25 +32,34 @@ export type ErrorStateProps = ErrorBase &
         /** True while the retry runs: "Try again" is busy and disabled. */
         retrying?: boolean;
       }
-    | { loaded: true; text?: undefined; onHelp?: undefined; retrying?: undefined }
+    | {
+        loaded: true;
+        text?: undefined;
+        onHelp?: undefined;
+        /** True while the retry runs: a press does nothing (the strip has no busy look). */
+        retrying?: boolean;
+      }
   );
 
 export function ErrorState(props: ErrorStateProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
-  const { onRetry, testID = 'error-state' } = props;
+  const { onRetry, retrying = false, testID = 'error-state' } = props;
   if (props.loaded === true) {
     return (
       <StatusStrip
         kind="error"
         text={t('states.refreshFailed')}
         action="retry"
-        onPress={onRetry}
+        onPress={() => {
+          // A press while the retry runs would start it again.
+          if (!retrying) onRetry();
+        }}
         testID={testID}
       />
     );
   }
-  const { text, onHelp, retrying = false } = props;
+  const { text, onHelp } = props;
   return (
     <View
       testID={testID}
@@ -63,11 +72,17 @@ export function ErrorState(props: ErrorStateProps) {
           label={t('common.tryAgain')}
           onPress={onRetry}
           loading={retrying}
+          testID={`${testID}-retry`}
         />
       </StateForm>
       {onHelp === undefined ? null : (
-        <View testID={`${testID}-help`} style={{ alignItems: 'center' }}>
-          <AppButton variant="text" label={t('common.getHelp')} onPress={onHelp} />
+        <View testID={`${testID}-foot`} style={{ alignItems: 'center' }}>
+          <AppButton
+            variant="text"
+            label={t('common.getHelp')}
+            onPress={onHelp}
+            testID={`${testID}-help`}
+          />
         </View>
       )}
     </View>

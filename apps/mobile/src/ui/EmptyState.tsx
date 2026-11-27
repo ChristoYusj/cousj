@@ -30,7 +30,10 @@ interface StateFormProps {
   children?: ReactNode;
 }
 
-/** The form 07 §5.11's states share: the icon tile, the one line, then the actions. */
+/**
+ * The form 07 §5.11's states share: the icon tile, the one line, then the actions. Not for screens: it is
+ * the shared form of EmptyState, ErrorState and PermissionState only, and stays out of the barrel.
+ */
 export function StateForm({ icon, text, testID, children }: StateFormProps) {
   const theme = useAppTheme();
   return (
@@ -82,9 +85,14 @@ export function EmptyState({
             gap: theme.space['3'],
           }}
         >
-          <AppButton label={primary.label} onPress={primary.onPress} />
+          <AppButton label={primary.label} onPress={primary.onPress} testID={`${testID}-primary`} />
           {secondary === undefined ? null : (
-            <AppButton variant="tertiary" label={secondary.label} onPress={secondary.onPress} />
+            <AppButton
+              variant="tertiary"
+              label={secondary.label}
+              onPress={secondary.onPress}
+              testID={`${testID}-secondary`}
+            />
           )}
         </View>
       )}
