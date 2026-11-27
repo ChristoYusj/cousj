@@ -242,6 +242,27 @@ describe('pr-checks.yml ci-ok', () => {
   });
 });
 
+// C3 (Fri 27 Nov 2026): `labeled` left the list. No job of pr-checks.yml reads a label, so a label event only ran
+// the whole suite again on an unchanged head. A job that reads a label (design 09 §5.1: `e2e-smoke`) brings the
+// event back with it, and this list changes in that step.
+describe('pr-checks.yml triggers', () => {
+  const on = (
+    parse(repoFile('.github/workflows/pr-checks.yml')) as {
+      on: { pull_request?: { types?: string[] } };
+    }
+  ).on;
+
+  it('runs on these pull request events exactly: no label event', () => {
+    expect(on.pull_request?.types).toEqual([
+      'opened',
+      'synchronize',
+      'reopened',
+      'ready_for_review',
+      'edited',
+    ]);
+  });
+});
+
 describe('the security-critical label covers the merge gate', () => {
   const config = parse(repoFile('.github/labeler.yml')) as Record<
     string,
@@ -622,11 +643,13 @@ describe('the B03a db job, its static checks and the local stack', () => {
   });
 });
 
-describe('pr-checks.yml idp (B07, B08a)', () => {
+// C3 (Fri 27 Nov 2026): the idp job is folded into db, which already starts the stack and Keycloak.
+describe('pr-checks.yml idp tests in db (B07, B08a; C3)', () => {
   const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as {
     jobs: Record<string, { steps: { run?: string }[] }>;
   };
-  const runs = (workflow.jobs['idp']?.steps ?? []).map((step) => step.run ?? '');
+  const steps = workflow.jobs['db']?.steps ?? [];
+  const runs = steps.map((step) => step.run ?? '');
 
   it("starts the Supabase CLI stack, then Keycloak, before the sign-in tests: GoTrue's keycloak provider needs both", () => {
     const supabase = runs.findIndex((run) => run.includes('supabase start'));
@@ -635,6 +658,18 @@ describe('pr-checks.yml idp (B07, B08a)', () => {
     expect(supabase).toBeGreaterThan(-1);
     expect(keycloak).toBeGreaterThan(supabase);
     expect(tests).toBeGreaterThan(keycloak);
+    // The command alone is not enough: the step must be able to fail the job.
+    expect(steps[tests]?.run).toBe('pnpm idp:test');
+    expect(steps[tests]).not.toHaveProperty('if');
+    expect(steps[tests]).not.toHaveProperty('continue-on-error');
+  });
+
+  // One stack per run: a second job that starts Supabase is the fold undone (about 140 s a job, measured).
+  it('db is the only job that starts the Supabase stack', () => {
+    const starters = Object.entries(workflow.jobs)
+      .filter(([, job]) => job.steps.some((step) => (step.run ?? '').includes('supabase start')))
+      .map(([name]) => name);
+    expect(starters).toEqual(['db']);
   });
 });
 
@@ -769,16 +804,23 @@ describe('the B10 persona matrix harness in CI (design 09 §4.3, §5.2; 08 §7.5
     ).toHaveLength(2);
   });
 
-  it('canary: the stack, the migrations, then the canary script; ci-ok needs it', () => {
-    const at = order('canary', [
+  // C3: the canary runs in db, on the database the other suites used, as pnpm verify runs it.
+  it('canary: the stack, the migrations, pgTAP, then the canary script, in db; ci-ok needs it', () => {
+    const at = order('db', [
       'pnpm exec supabase start -x vector,logflare,studio',
       'pnpm db:reset',
+      'pnpm db:test',
       'node tools/security/canary.ts',
+      'pnpm idp:test',
     ]);
     expect(at.every((index) => index >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(workflow.jobs['ci-ok']?.needs).toContain('canary');
-    expect(workflow.jobs['canary']?.['timeout-minutes']).toBeLessThanOrEqual(25);
+    const step = workflow.jobs['db']?.steps[at[3] ?? -1];
+    expect(step?.run).toBe('node tools/security/canary.ts');
+    expect(step).not.toHaveProperty('if');
+    expect(step).not.toHaveProperty('continue-on-error');
+    expect(workflow.jobs['ci-ok']?.needs).toContain('db');
+    expect(workflow.jobs['db']?.['timeout-minutes']).toBeLessThanOrEqual(25);
   });
 
   it('static: the RPC coverage check and the static config check, with no database', () => {
@@ -804,8 +846,8 @@ describe('the B10 persona matrix harness in CI (design 09 §4.3, §5.2; 08 §7.5
     );
   });
 
-  // Pass 2, F6: ci-ok needs the canary job, so pnpm verify (the whole required suite, locally) runs it too.
-  it('pnpm verify runs the canary after the main pgTAP run, as the canary job does', () => {
+  // Pass 2, F6: ci-ok needs db, which runs the canary, so pnpm verify (the whole required suite, locally) runs it too.
+  it('pnpm verify runs the canary after the main pgTAP run, as the db job does', () => {
     const steps = scripts['verify']?.split(' && ') ?? [];
     expect(steps).toContain('node tools/security/canary.ts');
     expect(steps.indexOf('node tools/security/canary.ts')).toBeGreaterThan(
@@ -956,9 +998,8 @@ describe("the db job prints Realtime's log when it fails (issue #100)", () => {
     jobs: Record<string, { steps: Record<string, unknown>[] }>;
   };
   const steps = workflow.jobs['db']?.steps ?? [];
-  const logs = steps.findIndex(
-    (step) => typeof step['run'] === 'string' && step['run'].includes('docker logs'),
-  );
+  // By name (C3): the Keycloak and GoTrue log step, folded in from the idp job, also runs `docker logs`.
+  const logs = steps.findIndex((step) => step['name'] === 'Realtime logs');
   const projectId = configSections().get('')?.get('project_id');
 
   it("names the CLI's Realtime container, supabase_realtime_<project_id>", () => {
@@ -975,6 +1016,20 @@ describe("the db job prints Realtime's log when it fails (issue #100)", () => {
     expect(steps[logs]).not.toHaveProperty('continue-on-error');
     expect(steps[logs]).not.toHaveProperty('env');
     expect(steps[logs]).not.toHaveProperty('uses');
+  });
+
+  // C3: the idp job's log step moved into db with its tests, under the same rules as the Realtime one.
+  it('prints the Keycloak and GoTrue logs the same way, after the sign-in tests and before the Realtime log', () => {
+    const idpLogs = steps.findIndex((step) => step['name'] === 'Keycloak and GoTrue logs');
+    expect(idpLogs).toBeGreaterThan(steps.findIndex((step) => step['run'] === 'pnpm idp:test'));
+    expect(idpLogs).toBeLessThan(logs);
+    expect(steps[idpLogs]?.['run']).toBe(
+      'docker compose -f infra/compose/docker-compose.dev.yml logs keycloak\ndocker logs supabase_auth_cousj\n',
+    );
+    expect(steps[idpLogs]?.['if']).toBe('failure() || cancelled()');
+    expect(steps[idpLogs]).not.toHaveProperty('continue-on-error');
+    expect(steps[idpLogs]).not.toHaveProperty('env');
+    expect(steps[idpLogs]).not.toHaveProperty('uses');
   });
 });
 

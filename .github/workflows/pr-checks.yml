@@ -7,14 +7,16 @@
 # i18n check to `static`; B04b added cleartext-guard to `static`, and the app's Jest tests and Android bundle
 # to `unit`; B07 added the `idp` job (the Keycloak realm and its claim test); B08a added the Supabase stack to it;
 # B18 added the console's build to `unit`; the audit of Mon 23 Nov 2026 (M8) added migrations-immutable to
-# `static`.
+# `static`; C3 (Fri 27 Nov 2026) folded the `idp` and `canary` jobs into `db`, so one job starts the stack.
 name: pr-checks
 
 on:
   pull_request:
     branches: [main]
     # edited: a changed title re-runs the PR-title check, so a stale green cannot outlive it.
-    types: [opened, synchronize, reopened, ready_for_review, labeled, edited]
+    # No `labeled` (C3): no job here reads a label, so a label event only ran the whole suite again on the same
+    # head. A job that reads one brings the event back with it (tools/ci/gate-wiring.test.ts pins this list).
+    types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
   contents: read
@@ -190,6 +192,8 @@ jobs:
   # splinter. B10 added the config check, the generated persona matrix and its coverage check; B11c the data
   # inventory check, the types drift and the ERD check; B13b the pinned Deno, the Edge Functions' Deno tests and
   # the push rail end to end (the integration suite serves the functions itself, with a generated test secret).
+  # C3 (Fri 27 Nov 2026) the canary and the identity provider tests, each folded in from its own job: the stack
+  # starts once a run, and no other job may start it (tools/ci/gate-wiring.test.ts).
   db:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -249,66 +253,32 @@ jobs:
       - name: splinter (design 09 §4.14)
         run: pnpm db:advisors
 
+      # The canary (design 08 §7.5, 09 §4.3; B10), folded in from its own job (C3): a test-only migration gives
+      # private.canary a wrong policy, and the step passes only when the pgTAP run then fails on the canary's file
+      # alone. canary.ts drops the table afterwards. pnpm verify runs it on the same database, after the main run.
+      - name: The pgTAP run must fail on the wrong policy (the canary)
+        run: node tools/security/canary.ts
+
+      # The identity provider tests (design 01 §8.2; B07, B08a, B09), folded in from the idp job (C3). Keycloak is
+      # already up for the integration suite. pnpm verify runs them last, on the same stack.
+      - name: Claim and sign-in tests (pnpm idp:test)
+        run: pnpm idp:test
+
+      - name: Keycloak and GoTrue logs
+        if: failure() || cancelled()
+        run: |
+          docker compose -f infra/compose/docker-compose.dev.yml logs keycloak
+          docker logs supabase_auth_cousj
+
       # Issue #100: the stack runs without vector and logflare, so a failed job kept no Realtime log to read.
       # cancelled() too: a job that reaches timeout-minutes is cancelled, not failed (round 2 of the review).
       - name: Realtime logs
         if: failure() || cancelled()
         run: docker logs --timestamps supabase_realtime_cousj
 
-  # The identity provider job (design 01 §8.2; B07): Keycloak with the realm `usj-dev`, then the claim test that
-  # signs every persona in through `cousj-supabase`. B08a added the Supabase CLI stack before it, so the same
-  # run signs a persona in through GoTrue's `keycloak` provider with PKCE and checks the sign-up refusals.
-  idp:
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: $/.github/actions/setup-pnpm
-
-      - name: Supabase local stack, GoTrue with the keycloak provider (design 01 §5.2.2)
-        run: pnpm exec supabase start -x vector,logflare,studio
-
-      - name: Keycloak, realm usj-dev (infra/compose/docker-compose.dev.yml)
-        run: docker compose -f infra/compose/docker-compose.dev.yml up -d --wait keycloak
-
-      - name: Claim and sign-in tests (pnpm idp:test)
-        run: pnpm idp:test
-
-      - name: Keycloak and GoTrue logs
-        if: failure()
-        run: |
-          docker compose -f infra/compose/docker-compose.dev.yml logs keycloak
-          docker logs supabase_auth_cousj
-
-  # The canary (design 08 §7.5, 09 §4.3; B10): a test-only migration gives private.canary a wrong policy, and
-  # the job passes only when the pgTAP run then fails, on the canary's generated file alone.
-  canary:
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: $/.github/actions/setup-pnpm
-
-      - name: Supabase local stack (design 01 §5.2.2)
-        run: pnpm exec supabase start -x vector,logflare,studio
-
-      - name: Migrations from scratch
-        run: pnpm db:reset
-
-      - name: The pgTAP run must fail on the wrong policy
-        run: node tools/security/canary.ts
-
   ci-ok:
     if: always()
-    needs: [static, unit, db, idp, canary]
+    needs: [static, unit, db]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

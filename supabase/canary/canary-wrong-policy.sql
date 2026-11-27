@@ -1,5 +1,5 @@
 -- The canary (design 08 §7.5; B10): a TEST-ONLY migration, applied by tools/security/canary.ts to the local
--- database (and in CI's canary job), never by `supabase db reset` or a deploy: it is outside
+-- database (and in CI's db job), never by `supabase db reset` or a deploy: it is outside
 -- supabase/migrations. It gives private.canary a deliberately wrong policy and the grant that makes it
 -- visible, so the generated supabase/tests/rls/private.canary.test.sql must fail, as the matrix says no one
 -- reads it. canary.ts drops the table after the run. Fictitious data only.

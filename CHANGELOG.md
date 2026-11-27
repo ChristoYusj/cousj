@@ -225,6 +225,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   proof; the files a change touches decide its review; the evidence is the pull request's description, with no
   new step record; Claude merges when green and asks first only for the sensitive list. The feature freeze is
   Thu 31 Dec 2026.
+- B02a (CI cost, plan C3): `pr-checks` starts the Supabase stack once a run, not three times: the canary and
+  `pnpm idp:test` run at the end of `db`, the `idp` and `canary` jobs are gone, and `ci-ok` needs `static`,
+  `unit` and `db`; a label event no longer starts a run (`labeled` left the trigger types: no job reads a label).
 
 ### Fixed
 

@@ -4,7 +4,7 @@
 // answer, and leave no account; an eligible persona signs in and its token carries app_status and app_priv
 // from the database; the ID-token grant, which skips the Before User Created hook, is refused by the Custom
 // Access Token hook (B08a review R2-3); bootstrap-admin.sh refuses an e-mail and an unknown tid + oid, and
-// makes a signed-in persona admin, which its next token shows. Needs `pnpm dev:up` (or the CI `idp` job);
+// makes a signed-in persona admin, which its next token shows. Needs `pnpm dev:up` (or the CI `db` job);
 // the allow-lists are set by tools/keycloak/auth-gucs.ts before the suite (vitest.idp.setup.ts).
 // Fictitious personas only; the output carries statuses and claim names, never a token or an e-mail.
 // Usage: pnpm idp:test

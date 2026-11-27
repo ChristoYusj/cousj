@@ -1,7 +1,7 @@
 // B07 claim test (01 §8.2; 08 §5.2): signs every persona in to the running realm `usj-dev` through the
 // real client `cousj-supabase` (the browser's authorisation-code flow, no PKCE, as GoTrue does), then
 // checks the five flat claims in Keycloak's userinfo response, which GoTrue copies into
-// identity_data.custom_claims, and in the ID token. Needs `pnpm dev:up` (or the CI `idp` job).
+// identity_data.custom_claims, and in the ID token. Needs `pnpm dev:up` (or the CI `db` job).
 // Usage: pnpm idp:test
 import { execFileSync } from 'node:child_process';
 import { Ajv } from 'ajv';
