@@ -1,8 +1,9 @@
 // The early renderRouter test of research 13 (BUILD-STEPS B04): expo-router's SDK 57 helper renders
 // the real route files.
 import { type Theme, useTheme } from 'expo-router';
-import { renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import About from '../app/(app)/settings/about';
+import NotFound from '../app/+not-found';
 import RootLayout from '../app/_layout';
 import Index from '../app/index';
 import { cousjTheme, useAppTheme, type AppTheme } from '../theme/theme';
@@ -22,6 +23,23 @@ describe('the routes (05 §3.2)', () => {
     await Promise.resolve(rendered);
     expect(await screen.findByRole('header', { name: 'About' })).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/settings/about');
+  });
+});
+
+describe('the not-found route (05 §3.2, M68; B24)', () => {
+  it('shows M68 for a path no route file has, and "Go to Home" goes to the index', async () => {
+    function Home() {
+      return null;
+    }
+    const rendered = renderRouter(
+      { _layout: RootLayout, index: Home, '+not-found': NotFound },
+      { initialUrl: '/no-such-page' },
+    );
+    await Promise.resolve(rendered);
+    const home = await screen.findByRole('button', { name: 'Go to Home' });
+    expect(rendered.getPathname()).toBe('/no-such-page');
+    await fireEvent.press(home);
+    await waitFor(() => expect(rendered.getPathname()).toBe('/'));
   });
 });
 
