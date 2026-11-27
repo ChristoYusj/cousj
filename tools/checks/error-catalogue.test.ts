@@ -9,8 +9,8 @@
 //   with the reason it needs none in the app today; and a named code that got a string, or is no longer
 //   raised, fails too, so the lists cannot go stale.
 // It proves itself on planted migration texts (strings in this file, never files).
+import { RPC_ERROR_CODES } from '@cousj/schemas';
 import { describe, expect, it } from 'vitest';
-import { RPC_ERROR_CODES } from '../../packages/schemas/src/rpc-error.ts';
 import { read, walk } from './lib/repo.ts';
 
 /**

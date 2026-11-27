@@ -10,6 +10,8 @@ import { cousjTheme, useAppTheme, type AppTheme } from '../theme/theme';
 jest.mock('../lib/buildInfo', () => ({
   getBuildInfo: () => ({ version: '1.0.0', build: '7', commit: 'abc1234', environment: 'test' }),
 }));
+// The root layout reads the build's values first (B08b; boot-env.test.tsx): a test run has none.
+jest.mock('../lib/env', () => ({ getEnv: () => ({}) }));
 
 describe('the routes (05 §3.2)', () => {
   it('open on the About stub until the boot flow exists', async () => {

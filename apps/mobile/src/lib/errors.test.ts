@@ -173,11 +173,11 @@ describe('errorText: edge_blocked, an answer a network filter blocked (05 §4.4,
   });
 
   it.each([
-    ['', 'empty'],
-    ['<b>1234</b>', 'markup from the block page'],
-    ['1'.repeat(65), 'too long'],
-    [1234, 'not a text'],
-  ])('refuses the support ID %p (%s): the page is not ours', (supportId) => {
+    { supportId: '', why: 'empty' },
+    { supportId: '<b>1234</b>', why: 'markup from the block page' },
+    { supportId: '1'.repeat(65), why: 'too long' },
+    { supportId: 1234, why: 'not a text' },
+  ])('refuses the support ID $supportId ($why): the page is not ours', ({ supportId }) => {
     expect(errorText({ code: 'edge_blocked', params: { supportId } }, REF)).toEqual({
       key: 'errors.edge_blocked.no_id',
       params: {},
