@@ -280,10 +280,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
   result on M23, from typed props: to a campus "Pickup" over the range and "Arrives by" over the
-  driver's promise, from a campus "Leaves CST 17:30", the ride status line (not started, running late,
-  not shared, ended), and the driver row as a second button: the full name, the Verified check only
-  when earned, the seats chip before the chevron. No server call yet; the live and stale status dots,
-  the disabled state and the promise-risk chip come with a later part.
+  driver's promise, from a campus "Leaves CST 17:30", the times in navy, and the driver row as a second
+  button: the full name, the Verified check only when earned, the seats chip before the chevron. No
+  server call yet; the ride status line comes with the `upcoming` variant (a search result has none),
+  the disabled state and the promise-risk chip with a later part.
 
 ### Changed
 

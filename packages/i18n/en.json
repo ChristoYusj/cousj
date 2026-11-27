@@ -105,16 +105,10 @@
   "trip.card.driver.verified.a11y_one": "{{name}}, Verified, {{count}} seat left",
   "trip.card.driver.verified.a11y_other": "{{name}}, Verified, {{count}} seats left",
   "trip.card.to.a11y": "{{pickup}}, {{arrival}} at {{campus}}",
-  "trip.card.withStatus.a11y": "{{line}}. {{status}}.",
   "trip.leavesCampus": "Leaves {{campusCode}} {{time}}",
   "trip.leavesCampus.a11y": "Leaves {{campus}} at {{time}}",
   "trip.open.a11yHint": "Opens trip details",
   "trip.pickupLabel": "Pickup",
   "trip.pickupRange.a11y": "Pickup between {{from}} and {{to}}",
-  "trip.seatsLeftShort": "{{count}} left",
-  "tripday.live.endedTimeLimit": "Sharing ended (time limit)",
-  "tripday.live.notShared": "Live location not shared for this trip",
-  "tripday.status.late": "Running late · at {{campus}} about {{time}}",
-  "tripday.status.late.a11y": "Running late, at {{campus}} about {{time}}",
-  "tripday.status.notStarted": "Ride hasn't started yet"
+  "trip.seatsLeftShort": "{{count}} left"
 }

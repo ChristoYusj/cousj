@@ -1,23 +1,22 @@
 // TripCard (07 §5.5, 05 §4.6; S0-58, S0-63, S0-64, S0-65, S0-94; B30): the passenger's search result on
 // M23, the `searchResult` variant, drawn in the results' outlined box (1 dp outlineVariant, radius 16).
 // To a campus the first line is two columns: "Pickup" over the range (tripTime) and "Arrives by" over the
-// driver's promise (navy), the labels on one line and the times on one baseline; the columns wrap when
-// they no longer fit side by side, so at the large text sizes each label stays with its value. From a
+// driver's promise, both navy, the labels on one line and the times on one baseline; the columns wrap when
+// they no longer fit side by side, and both are start-aligned, so each label stays over its value. From a
 // campus it is "Leaves CST 17:30". No arrow, no driver start time, no detour, no car, no weekly days, no
-// role and no "≈". Then the ride status line when there is one, a 1 dp line and the driver row: the avatar,
+// role and no "≈", and no ride status line (a search result is not booked: it comes with the `upcoming`
+// variant). Then a 1 dp line, inset by the card padding, and the driver row: the avatar,
 // the full name on two lines at most with the Verified check kept with its last word (nothing when it is
 // not earned), the seats chip in a fixed place 12 dp before the chevron. Two buttons: the card reads the
 // times and the campus, which it does not show; the driver row reads the name, Verified and the seats.
 // It takes the read model's instants and formats them itself (lib/time.ts): no server call here.
 import { tokens } from '@cousj/design-tokens';
-import type { AppIconName } from '@cousj/design-tokens/icons';
-import { tk } from '@cousj/i18n';
 import { View } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
 import { useTranslation } from 'react-i18next';
 import { formatTime, formatTimeRange, pickupRange } from '../lib/time';
 import { useAppTheme } from '../theme/theme';
-import { AppIcon, type IconColour } from './AppIcon';
+import { AppIcon } from './AppIcon';
 import { AppText } from './AppText';
 import { Avatar } from './Avatar';
 import { withAlpha } from './colour';
@@ -30,35 +29,12 @@ const NBSP = String.fromCharCode(0xa0);
 const STRUT = String.fromCharCode(0x200b);
 const LINE = 1; // the box's outline and the line above the driver row, 1 dp (S0-94; 07 §5.5)
 
-/** The ride status line of a booked passenger (07 §5.5's table); the two lines with a dot come later. */
-export type TripCardStatus =
-  | { kind: 'notStarted' | 'notShared' | 'ended' }
-  /** To a campus only: the live estimate of the arrival has passed the promise. */
-  | { kind: 'late'; estimatedArrivalAt: Date };
-
-const STATUS: Record<TripCardStatus['kind'], { icon: AppIconName; ink: IconColour; key: string }> =
-  {
-    notStarted: {
-      icon: 'status.pending',
-      ink: 'onSurfaceVariant',
-      key: tk('tripday.status.notStarted'),
-    },
-    late: { icon: 'promise.risk', ink: 'warning', key: tk('tripday.status.late') },
-    notShared: { icon: 'status.info', ink: 'onSurfaceVariant', key: tk('tripday.live.notShared') },
-    ended: {
-      icon: 'status.info',
-      ink: 'onSurfaceVariant',
-      key: tk('tripday.live.endedTimeLimit'),
-    },
-  };
-
 interface TripCardBase {
   /** The trip's campus, from the campuses table: `short_name` is read, `code` is shown. */
   campus: { shortName: string; code: string };
   /** The driver's full name and the read model's `verified`. */
   driver: { name: string; verified: boolean };
   seatsLeft: number;
-  status?: TripCardStatus;
   /** Opens the trip (M26). */
   onPress: () => void;
   /** Opens the person card (M35). */
@@ -81,12 +57,14 @@ export type TripCardProps = TripCardBase &
   );
 
 export function TripCard(props: TripCardProps) {
-  const { campus, driver, seatsLeft, status, onPress, onDriverPress, testID = 'trip-card' } = props;
+  const { campus, driver, seatsLeft, onPress, onDriverPress, testID = 'trip-card' } = props;
   const theme = useAppTheme();
   const { t } = useTranslation();
   const ripple = withAlpha(theme.colors.onSurface, RIPPLE);
   const pad = tokens.layout.cardPadding;
   const caption = { color: theme.colors.onSurfaceVariant };
+  // The times are navy, the range as the promise (the M23 board).
+  const navy = { color: theme.colors.primary };
 
   // To a campus: the range and the promise; from a campus: the departure.
   const to =
@@ -109,17 +87,7 @@ export function TripCard(props: TripCardProps) {
           campus: campus.shortName,
         });
 
-  const look = status === undefined ? undefined : STATUS[status.kind];
-  const late =
-    status?.kind === 'late'
-      ? { campus: campus.code, time: formatTime(status.estimatedArrivalAt) }
-      : undefined;
-  const statusText = look === undefined ? undefined : t(look.key, late);
-  const statusSpoken = late === undefined ? statusText : t('tripday.status.late.a11y', late);
-  const cardName =
-    statusSpoken === undefined
-      ? t('trip.card.a11y', { line })
-      : t('trip.card.withStatus.a11y', { line, status: statusSpoken });
+  const cardName = t('trip.card.a11y', { line });
   const driverName = driver.verified
     ? t('trip.card.driver.verified.a11y', { name: driver.name, count: seatsLeft })
     : t('trip.card.driver.a11y', { name: driver.name, count: seatsLeft });
@@ -143,13 +111,14 @@ export function TripCard(props: TripCardProps) {
         accessibilityHint={t('trip.open.a11yHint')}
         style={{ minHeight: theme.size.touchMin, minWidth: theme.size.touchMin, padding: pad }}
       >
-        <View style={{ gap: theme.space['2'] }}>
+        <View>
           {to === undefined ? (
-            <AppText role="tripTime" style={{ color: theme.colors.onSurface }}>
+            <AppText role="tripTime" style={navy}>
               {t('trip.leavesCampus', { campusCode: campus.code, time: leaves })}
             </AppText>
           ) : (
             <View
+              testID={`${testID}-first-line`}
               style={{
                 flexDirection: 'row',
                 flexWrap: 'wrap',
@@ -158,15 +127,16 @@ export function TripCard(props: TripCardProps) {
                 rowGap: theme.space['2'],
               }}
             >
-              <View style={{ flexShrink: 1 }}>
+              <View testID={`${testID}-pickup`} style={{ flexShrink: 1, alignItems: 'flex-start' }}>
                 <AppText role="caption" style={caption}>
                   {t('trip.pickupLabel')}
                 </AppText>
-                <AppText role="tripTime" style={{ color: theme.colors.onSurface }}>
+                <AppText role="tripTime" style={navy}>
                   {formatTimeRange(to.range.from, to.range.to)}
                 </AppText>
               </View>
-              <View style={{ alignItems: 'flex-end' }}>
+              {/* Start-aligned, so the label sits over its own value once the columns stack (S0-65). */}
+              <View testID={`${testID}-arrival`} style={{ alignItems: 'flex-start' }}>
                 <AppText role="caption" style={caption}>
                   {t('trip.arrivesBy')}
                 </AppText>
@@ -178,7 +148,7 @@ export function TripCard(props: TripCardProps) {
                   <AppText
                     role="sectionTitle"
                     accessibilityRole="text"
-                    style={{ color: theme.colors.primary, fontVariant: ['tabular-nums'] }}
+                    style={[navy, { fontVariant: ['tabular-nums'] }]}
                   >
                     {to.arrival}
                   </AppText>
@@ -186,20 +156,16 @@ export function TripCard(props: TripCardProps) {
               </View>
             </View>
           )}
-          {look === undefined ? null : (
-            <View
-              testID={`${testID}-status`}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['1'] }}
-            >
-              <AppIcon name={look.icon} size="sm" color={look.ink} />
-              <AppText role="secondary" style={{ color: theme.colors[look.ink], flexShrink: 1 }}>
-                {statusText}
-              </AppText>
-            </View>
-          )}
         </View>
       </TouchableRipple>
-      <View style={{ height: LINE, backgroundColor: theme.colors.outlineVariant }} />
+      <View
+        testID={`${testID}-divider`}
+        style={{
+          height: LINE,
+          marginHorizontal: pad,
+          backgroundColor: theme.colors.outlineVariant,
+        }}
+      />
       <TouchableRipple
         onPress={onDriverPress}
         rippleColor={ripple}
