@@ -1,0 +1,194 @@
+// Skeleton (07 §5.11 "Loading", S0-70; 05 §4.1 S-LOAD, §4.6): after 300 ms, and never for a faster answer,
+// placeholder rows shaped like a TripRow (the 44 dp tile and three bars) in the skeleton colour, hidden from
+// the screen reader; "Loading <screen title>" is said once, politely: a live region on Android, one queued
+// announcement on iOS (05 §14, 4.1.3). Unmounted before its 300 ms it draws and says nothing. Static in
+// this part: the pulse comes with the first animated piece.
+import { tokens } from '@cousj/design-tokens';
+import { pseudoLocalize } from '@cousj/i18n';
+import { act, fireEvent, isHiddenFromAccessibility, screen } from '@testing-library/react-native';
+import { useState } from 'react';
+import { AccessibilityInfo, Platform } from 'react-native';
+import { renderWithI18n, visibleTexts } from '../test/render';
+import { AppButton } from './AppButton';
+import { Skeleton } from './Skeleton';
+
+const ID = 'skeleton';
+const LOADING = 'Loading Trips';
+const SENTENCE = 'Loading {{screen}}';
+const AGAIN = 'Draw again';
+const LOADED = 'Loaded';
+const hidden = { includeHiddenElements: true } as const;
+const tiles = () => screen.queryAllByTestId(`${ID}-tile`, hidden);
+const bars = () => screen.queryAllByTestId(`${ID}-bar`, hidden);
+
+/** Lets `ms` of the fake clock pass, with the renders it causes. */
+const pass = async (ms: number) => {
+  await act(async () => {
+    jest.advanceTimersByTime(ms);
+    await Promise.resolve();
+  });
+};
+
+/** A screen that draws again with the same skeleton. */
+function Screen() {
+  const [draws, setDraws] = useState(0);
+  return (
+    <>
+      <Skeleton screen="Trips" rows={3} />
+      <AppButton label={AGAIN} onPress={() => setDraws(draws + 1)} />
+    </>
+  );
+}
+
+/** A screen whose answer comes: the skeleton leaves. */
+function Answered() {
+  const [loading, setLoading] = useState(true);
+  return (
+    <>
+      {loading ? <Skeleton screen="Trips" rows={3} /> : null}
+      <AppButton label={LOADED} onPress={() => setLoading(false)} />
+    </>
+  );
+}
+
+describe('Skeleton (07 §5.11 "Loading"; 05 §4.1 S-LOAD)', () => {
+  let announce: jest.SpyInstance;
+  let announcePlain: jest.SpyInstance;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    // React Native's Jest preset already mocks them: clear the calls of the test before.
+    announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+    announce.mockClear();
+    announcePlain = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    announcePlain.mockClear();
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it('draws nothing before 300 ms, so a fast answer never flashes', async () => {
+    await renderWithI18n(<Skeleton screen="Trips" rows={3} />);
+    expect(screen.queryByTestId(ID)).toBeNull();
+    expect(tiles()).toEqual([]);
+    expect(bars()).toEqual([]);
+    await pass(299);
+    expect(screen.queryByTestId(ID)).toBeNull();
+    expect(tiles()).toEqual([]);
+    expect(bars()).toEqual([]);
+    expect(screen.queryByLabelText(LOADING)).toBeNull();
+  });
+
+  it('draws its rows at 300 ms: each the tile and three bars, and no word', async () => {
+    await renderWithI18n(<Skeleton screen="Trips" rows={3} />);
+    await pass(300);
+    expect(screen.getByTestId(ID)).toBeOnTheScreen();
+    expect(tiles()).toHaveLength(3);
+    expect(bars()).toHaveLength(9);
+    expect(visibleTexts()).toEqual([]);
+  });
+
+  it('takes the number of rows from its prop', async () => {
+    const one = await renderWithI18n(<Skeleton screen="Trips" rows={1} />);
+    await pass(300);
+    expect(tiles()).toHaveLength(1);
+    expect(bars()).toHaveLength(3);
+    await one.unmount();
+    await renderWithI18n(<Skeleton screen="Trips" rows={5} />);
+    await pass(300);
+    expect(tiles()).toHaveLength(5);
+    expect(bars()).toHaveLength(15);
+  });
+
+  it('draws every shape in the skeleton colour, hidden from the screen reader', async () => {
+    await renderWithI18n(<Skeleton screen="Trips" rows={3} />);
+    await pass(300);
+    const shapes = [...tiles(), ...bars()];
+    expect(shapes).toHaveLength(12);
+    for (const shape of shapes) {
+      expect(shape).toHaveStyle({ backgroundColor: tokens.color.ext.skeleton });
+      expect(isHiddenFromAccessibility(shape)).toBe(true);
+    }
+  });
+
+  it('shapes a row like a TripRow: the 44 dp row tile at its radius, then three bars', async () => {
+    await renderWithI18n(<Skeleton screen="Trips" rows={1} />);
+    await pass(300);
+    expect(tiles()[0]).toHaveStyle({
+      width: tokens.size.iconTileRow,
+      height: tokens.size.iconTileRow,
+      borderRadius: tokens.radius.tile,
+    });
+    // The S3-States board's bars (S0-70): the place, the time, the person.
+    expect(bars()[0]).toHaveStyle({ width: 150, height: 14 });
+    expect(bars()[1]).toHaveStyle({ width: 200, height: 12 });
+    expect(bars()[2]).toHaveStyle({ width: 80, height: 12 });
+  });
+
+  it('Android: a polite live region named "Loading Trips" once it shows, with no announcement call', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await renderWithI18n(<Skeleton screen="Trips" rows={3} />);
+    await pass(300);
+    expect(screen.getAllByLabelText(LOADING)).toHaveLength(1);
+    expect(screen.getByLabelText(LOADING)).toHaveProp('accessibilityLiveRegion', 'polite');
+    expect(screen.getByLabelText(LOADING)).toBe(screen.getByTestId(ID));
+    expect(announce.mock.calls).toEqual([]);
+    expect(announcePlain.mock.calls).toEqual([]);
+  });
+
+  it('iOS: "Loading Trips" is announced once, queued, when it shows, not before and not on a new draw', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await renderWithI18n(<Screen />);
+    await pass(299);
+    expect(announce.mock.calls).toEqual([]);
+    await pass(1);
+    expect(tiles()).toHaveLength(3);
+    expect(announce.mock.calls).toEqual([[LOADING, { queue: true }]]);
+    await fireEvent.press(screen.getByRole('button', { name: AGAIN }));
+    await pass(1000);
+    expect(tiles()).toHaveLength(3);
+    expect(announce.mock.calls).toEqual([[LOADING, { queue: true }]]);
+    expect(announcePlain.mock.calls).toEqual([]);
+  });
+
+  it.each(['ios', 'android'] as const)(
+    '%s: gone before its 300 ms, it draws nothing and says nothing',
+    async (os) => {
+      jest.replaceProperty(Platform, 'OS', os);
+      await renderWithI18n(<Answered />);
+      await pass(299);
+      await fireEvent.press(screen.getByRole('button', { name: LOADED }));
+      await pass(1000);
+      expect(screen.queryByTestId(ID)).toBeNull();
+      expect(tiles()).toEqual([]);
+      expect(bars()).toEqual([]);
+      expect(screen.queryByLabelText(LOADING)).toBeNull();
+      expect(announce.mock.calls).toEqual([]);
+      expect(announcePlain.mock.calls).toEqual([]);
+    },
+  );
+
+  it('says nothing more when it leaves after it showed', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await renderWithI18n(<Answered />);
+    await pass(300);
+    expect(tiles()).toHaveLength(3);
+    expect(announce.mock.calls).toEqual([[LOADING, { queue: true }]]);
+    await fireEvent.press(screen.getByRole('button', { name: LOADED }));
+    await pass(1000);
+    expect(screen.queryByTestId(ID)).toBeNull();
+    expect(tiles()).toEqual([]);
+    expect(announce.mock.calls).toEqual([[LOADING, { queue: true }]]);
+    expect(announcePlain.mock.calls).toEqual([]);
+  });
+
+  it('takes its sentence from the catalogue: the pseudo-locale names the screen whole', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await renderWithI18n(<Skeleton screen="Trips" rows={3} />, { pseudo: true });
+    await pass(300);
+    const pseudo = pseudoLocalize(SENTENCE).replace('{{screen}}', 'Trips');
+    expect(pseudo).not.toBe(LOADING);
+    expect(screen.getByLabelText(pseudo)).toBe(screen.getByTestId(ID));
+    expect(announce.mock.calls).toEqual([[pseudo, { queue: true }]]);
+  });
+});
