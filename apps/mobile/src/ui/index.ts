@@ -15,9 +15,16 @@ export { COUNT_MAX, CountBadge, type CountBadgeProps } from './CountBadge';
 export { IconTile, type IconTileProps } from './IconTile';
 export { ListRow, type ListRowProps } from './ListRow';
 export { NOTE_MAX, NoteField, type NoteFieldProps } from './NoteField';
+export { OfflineBanner, type OfflineBannerProps } from './OfflineBanner';
 export { RouteCard, type RouteCardProps, type TripDirection } from './RouteCard';
 export { SEATS_MAX, SEATS_MIN, SeatStepper, type SeatStepperProps } from './SeatStepper';
 export { StatusChip, type StatusChipProps, type StatusInk, type StatusVisual } from './StatusChip';
+export {
+  StatusStrip,
+  type StatusStripProps,
+  type StripAction,
+  type StripKind,
+} from './StatusStrip';
 export { ToggleChip, type ToggleChipProps } from './ToggleChip';
 export { TripRow, type TripRowProps } from './TripRow';
 export { VerifiedBadge, type VerifiedBadgeProps } from './VerifiedBadge';
