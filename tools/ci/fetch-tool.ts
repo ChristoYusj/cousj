@@ -12,10 +12,11 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { read, repoRoot } from '../checks/lib/repo.ts';
 
@@ -177,20 +178,44 @@ export function toolVersion(name: string): string {
  * Extracts one member of a .tar.gz into `dir`. tar runs inside a temporary folder on relative names only:
  * Git for Windows' GNU tar reads `C:\…` as a remote host, and a member name never leaves the folder.
  */
-export function extractTarGz(archive: Uint8Array, member: string, dir: string): void {
+export function extractTarGz(
+  archive: Uint8Array,
+  member: string,
+  dir: string,
+  untar: (work: string, member: string) => void = tarIn,
+): void {
   const work = mkdtempSync(join(tmpdir(), 'extract-'));
-  writeFileSync(join(work, 'asset.tar.gz'), archive);
-  execFileSync('tar', ['-xzf', 'asset.tar.gz', '--', member], { cwd: work });
-  copyFileSync(join(work, member), join(dir, member));
+  try {
+    writeFileSync(join(work, 'asset.tar.gz'), archive);
+    untar(work, member);
+    copyFileSync(join(work, member), join(dir, member));
+  } finally {
+    // Review round 2 (B02a setup-tools): the temporary folder never stays, whatever happens.
+    rmSync(work, { recursive: true, force: true });
+  }
 }
+
+/** The tar run of extractTarGz: a fixed command, the member after `--`. */
+function tarIn(work: string, member: string): void {
+  execFileSync('tar', ['-xzf', 'asset.tar.gz', '--', member], { cwd: work });
+}
+
+/** Writes a file; a binary is given its mode in the same step (review round 2, B02a setup-tools). */
+type Write = (path: string, bytes: Uint8Array, options?: { mode: number }) => void;
 
 /**
  * Extracts one member of a .zip into `dir` (B13b: Deno ships zips, and Git for Windows has no unzip). Node's
  * zlib reads it: the central directory gives the member's offset, a stored (0) or deflated (8) member is
  * supported, and its size and CRC-32 must match. The name is matched exactly, so nothing leaves the folder.
  */
-export function extractZip(archive: Uint8Array, member: string, dir: string): void {
-  writeFileSync(join(dir, member), zipMember(archive, member));
+export function extractZip(
+  archive: Uint8Array,
+  member: string,
+  dir: string,
+  write: Write = writeFileSync,
+): void {
+  // Executable from the first byte: an install killed after this write leaves no file that cannot run.
+  write(join(dir, member), zipMember(archive, member), { mode: 0o755 });
 }
 
 /** The bytes of one member of a .zip, checked as extractZip says. */
@@ -240,7 +265,9 @@ export const toolsBinDir = (runnerTemp: string | undefined): string =>
 /**
  * A PC's folder for one pinned tool (B02a setup-tools; audit of 26 Nov 2026, T5): one per user, shared by
  * every build folder, with the version in the path so that two pins never fight. COUSJ_TOOLS_DIR moves it.
- * CI never uses it: there fetch-tool writes to toolsBinDir(RUNNER_TEMP).
+ * CI never uses it: there fetch-tool writes to toolsBinDir(RUNNER_TEMP). A relative COUSJ_TOOLS_DIR is
+ * refused (review round 2): the gates start the tool from the repository root, so the file that was hashed
+ * and the file that runs could differ. The message names the variable, never its value.
  */
 export function sharedToolDir(
   name: string,
@@ -249,9 +276,11 @@ export function sharedToolDir(
   home: string = homedir(),
 ): string {
   const override = env['COUSJ_TOOLS_DIR'];
-  const base =
-    override === undefined || override === '' ? join(home, '.cache', 'cousj-tools') : override;
-  return join(base, name, version);
+  if (override === undefined || override === '') {
+    return join(home, '.cache', 'cousj-tools', name, version);
+  }
+  if (!isAbsolute(override)) throw new Error('COUSJ_TOOLS_DIR must be an absolute path');
+  return join(override, name, version);
 }
 
 /** Where install() keeps the verified archive of a binary that came in one (T12). */
@@ -308,8 +337,12 @@ export function pinFindings(
     member = zipMember(archive, asset.bin);
   } else {
     const work = mkdtempSync(join(tmpdir(), 'pin-'));
-    extractTar(archive, asset.bin, work);
-    member = readFileSync(join(work, asset.bin));
+    try {
+      extractTar(archive, asset.bin, work);
+      member = readFileSync(join(work, asset.bin));
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
   }
   return Buffer.compare(member, readBinary(binary)) === 0
     ? []
@@ -321,6 +354,7 @@ export function pinFindings(
  * `extractTar` unpacks a .tar.gz, extractTarGz by default (B01b, #100: the unit test gives a fake one).
  * `keepArchive` (a PC, never CI) also writes the verified archive beside the binary, for pinFindings: the
  * archive first and the binary last, so an install that stops half-way leaves no binary without its archive.
+ * `write` writes the files, writeFileSync by default (the unit test reads the order and the modes).
  */
 export async function install(
   doc: unknown,
@@ -328,6 +362,7 @@ export async function install(
   binDir: string,
   extractTar: typeof extractTarGz = extractTarGz,
   keepArchive = false,
+  write: Write = writeFileSync,
 ): Promise<string> {
   const asset = selectAsset(doc, name, platform);
   if (asset === undefined) throw new Error(`versions.json pins no ${name} for ${platform}`);
@@ -339,13 +374,13 @@ export async function install(
     throw new Error(`${name}: SHA-256 mismatch (expected ${asset.sha256}, got ${actual}); refused`);
   }
   const target = join(binDir, asset.bin);
-  if (keepArchive && asset.archive !== 'none') writeFileSync(archiveCopy(target), bytes);
+  if (keepArchive && asset.archive !== 'none') write(archiveCopy(target), bytes);
   if (asset.archive === 'tar.gz') {
     extractTar(bytes, asset.bin, binDir);
   } else if (asset.archive === 'zip') {
-    extractZip(bytes, asset.bin, binDir);
+    extractZip(bytes, asset.bin, binDir, write);
   } else {
-    writeFileSync(target, bytes);
+    write(target, bytes, { mode: 0o755 });
   }
   chmodSync(target, 0o755);
   return target;
