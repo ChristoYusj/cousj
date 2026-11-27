@@ -198,9 +198,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B05b, the states (part 5c-1): `EmptyState` (the icon tile, one line, then one filled action and at most
   one outlined; none for the Inbox), `ErrorState` in two forms (with nothing loaded, the `EmptyState` form
   with an outlined "Try again" and, only when the caller has a help to open, "Get help" at the bottom;
-  over data loaded earlier, the acting error strip "Couldn't refresh.") and `PermissionState` for a denied
-  location or notifications permission ("Open settings" and "Close", both required; the notifications
-  sentence is a default until the student answers).
+  over data loaded earlier, the acting error strip "Couldn't refresh."; neither starts a running retry
+  again) and `PermissionState` for a denied location permission ("Open settings" and "Close", both
+  required). Each button has its own test id under the state's.
 
 ### Changed
 
