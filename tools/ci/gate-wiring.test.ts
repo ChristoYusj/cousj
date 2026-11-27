@@ -847,7 +847,7 @@ describe('the B10 persona matrix harness in CI (design 09 §4.3, §5.2; 08 §7.5
   });
 
   // Pass 2, F6: ci-ok needs db, which runs the canary, so pnpm verify (the whole required suite, locally) runs it too.
-  it('pnpm verify runs the canary after the main pgTAP run, as the canary job does', () => {
+  it('pnpm verify runs the canary after the main pgTAP run, as the db job does', () => {
     const steps = scripts['verify']?.split(' && ') ?? [];
     expect(steps).toContain('node tools/security/canary.ts');
     expect(steps.indexOf('node tools/security/canary.ts')).toBeGreaterThan(

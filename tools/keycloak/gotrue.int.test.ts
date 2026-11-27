@@ -2,7 +2,7 @@
 // the local GoTrue and its built-in `keycloak` provider, against the running realm `usj-dev`. A persona
 // signs in on Keycloak's login page, GoTrue sends the app's redirect a one-time code, and the code with the
 // PKCE verifier yields a session; no authorise request asks for offline_access; sign-up and anonymous
-// sign-in are refused (PT-AUTH-01/02). Needs `pnpm dev:up` (or the CI `idp` job). Usage: pnpm idp:test
+// sign-in are refused (PT-AUTH-01/02). Needs `pnpm dev:up` (or the CI `db` job). Usage: pnpm idp:test
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';

@@ -37,4 +37,4 @@ and in staging (design 01 §8.2; 08 §5.1). Every account in it is fictitious.
   does) and checks the claims against `packages/test-fixtures/claims.schema.json`. Since B08a it also signs a
   persona in through GoTrue's built-in `keycloak` provider (`supabase/config.toml`) with PKCE, as the app
   does, and checks that no authorise request asks for `offline_access` and that e-mail and anonymous sign-up
-  are refused (`tools/keycloak/gotrue.int.test.ts`). CI runs both in the `idp` job, with the Supabase stack.
+  are refused (`tools/keycloak/gotrue.int.test.ts`). CI runs both in the `db` job, with the Supabase stack.
