@@ -18,6 +18,7 @@ export { NOTE_MAX, NoteField, type NoteFieldProps } from './NoteField';
 export { OfflineBanner, type OfflineBannerProps } from './OfflineBanner';
 export { RouteCard, type RouteCardProps, type TripDirection } from './RouteCard';
 export { SEATS_MAX, SEATS_MIN, SeatStepper, type SeatStepperProps } from './SeatStepper';
+export { Skeleton, type SkeletonProps } from './Skeleton';
 export { StatusChip, type StatusChipProps, type StatusInk, type StatusVisual } from './StatusChip';
 export {
   StatusStrip,

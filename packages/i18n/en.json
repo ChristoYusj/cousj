@@ -4,6 +4,7 @@
   "common.count.requests_other": "{{count}} requests",
   "common.field.counter": "{{count}} / {{max}}",
   "common.field.counter.a11y": "{{count}} of {{max}} characters",
+  "common.loading.a11y": "Loading {{screen}}",
   "common.review": "Review",
   "common.seats.decrease.a11y": "One seat fewer",
   "common.seats.increase.a11y": "One seat more",
