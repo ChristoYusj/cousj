@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { crc32, deflateRawSync, gzipSync } from 'node:zlib';
@@ -130,6 +130,30 @@ describe('extractTarGz (B02a review: the tar call must not break on Windows path
     extractTarGz(tarGzOf('tool', 'binary'), 'tool', out);
     expect(readFileSync(join(out, 'tool'), 'utf8')).toBe('binary');
   }, 60_000);
+});
+
+// Review round 2 (B02a setup-tools): extractTarGz's temporary folder is removed in every case. The tar step
+// is given here, so no process starts.
+describe('extractTarGz, its temporary folder (B02a setup-tools, review round 2)', () => {
+  it('removes it after the member is copied, and when tar fails', () => {
+    const out = mkdtempSync(join(tmpdir(), 'untar-'));
+    const used: string[] = [];
+    const untar = (work: string, member: string): void => {
+      used.push(work);
+      expect(existsSync(join(work, 'asset.tar.gz'))).toBe(true);
+      writeFileSync(join(work, member), 'binary');
+    };
+    extractTarGz(Buffer.from('archive'), 'tool', out, untar);
+    expect(readFileSync(join(out, 'tool'), 'utf8')).toBe('binary');
+    expect(() => {
+      extractTarGz(Buffer.from('archive'), 'tool', out, (work) => {
+        used.push(work);
+        throw new Error('tar failed');
+      });
+    }).toThrow('tar failed');
+    expect(used).toHaveLength(2);
+    expect(used.map((work) => existsSync(work))).toEqual([false, false]);
+  });
 });
 
 describe('checkVersions, stricter (Claude review tools-7, B02a)', () => {
@@ -548,13 +572,29 @@ describe('sharedToolDir (B02a setup-tools, T5)', () => {
   });
 
   it('follows COUSJ_TOOLS_DIR when it is set, and ignores an empty one', () => {
-    const env = { COUSJ_TOOLS_DIR: join('d', 'tools') };
+    const env = { COUSJ_TOOLS_DIR: resolve('d', 'tools') };
     expect(sharedToolDir('osv-scanner', '2.6.0', env, 'home')).toBe(
-      join('d', 'tools', 'osv-scanner', '2.6.0'),
+      resolve('d', 'tools', 'osv-scanner', '2.6.0'),
     );
     expect(sharedToolDir('osv-scanner', '2.6.0', { COUSJ_TOOLS_DIR: '' }, 'home')).toBe(
       join('home', '.cache', 'cousj-tools', 'osv-scanner', '2.6.0'),
     );
+  });
+});
+
+// Review round 2: the gates start the tool from the repository root, so a relative folder would let the pin
+// check read one file and the run start another. A relative override is refused; its value is not printed.
+describe('sharedToolDir, a relative COUSJ_TOOLS_DIR (B02a setup-tools, review round 2)', () => {
+  it('refuses an override that is not an absolute path, naming the variable and not its value', () => {
+    for (const relative of [join('my', 'tools'), '.', join('..', 'elsewhere')]) {
+      let message = '';
+      try {
+        sharedToolDir('deno', '2.1.4', { COUSJ_TOOLS_DIR: relative }, 'home');
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toBe('COUSJ_TOOLS_DIR must be an absolute path');
+    }
   });
 });
 
@@ -640,6 +680,29 @@ describe('pinFindings (B02a setup-tools, T12: a local pinned binary is checked b
     expect(
       pinFindings('deno', local, swapped, asset('tar.gz', tar), 'win32-x64', extractTar),
     ).toEqual([`${local} is not the deno.exe of its pinned archive: ${hint}`]);
+  });
+
+  // Review round 2: the check of a .tar.gz tool unpacks into a temporary folder, removed in every case.
+  it('removes the temporary folder of a .tar.gz check, on success and when the extraction throws', () => {
+    const tar = tarGzOf('deno.exe', 'binary');
+    const read = files({ [local]: Buffer.from('binary'), [archiveCopy(local)]: tar });
+    const used: string[] = [];
+    const extractTar = (_bytes: Uint8Array, member: string, dir: string): void => {
+      used.push(dir);
+      writeFileSync(join(dir, member), 'binary');
+    };
+    expect(pinFindings('deno', local, read, asset('tar.gz', tar), 'win32-x64', extractTar)).toEqual(
+      [],
+    );
+    const failing = (_bytes: Uint8Array, member: string, dir: string): void => {
+      extractTar(_bytes, member, dir);
+      throw new Error('tar failed');
+    };
+    expect(() =>
+      pinFindings('deno', local, read, asset('tar.gz', tar), 'win32-x64', failing),
+    ).toThrow('tar failed');
+    expect(used).toHaveLength(2);
+    expect(used.map((dir) => existsSync(dir))).toEqual([false, false]);
   });
 
   // Review round 1: fetch-tool's own command installs into the build folder only, so it cannot repair the
@@ -752,6 +815,27 @@ describe('install, keeping the verified archive (B02a setup-tools, T12)', () => 
     expect(seen).toEqual([true, false]);
     expect(existsSync(join(out, 'deno'))).toBe(false);
     expect(readFileSync(join(out, 'deno.archive'))).toEqual(Buffer.from(tar));
+  });
+
+  // Review round 2: a binary is written with its mode in one step, so an install killed right after the write
+  // never leaves a file that is called present and cannot run. The archive still comes first.
+  it('writes a zip’s binary and a plain binary already executable (mode 0o755), the archive first', async () => {
+    const out = mkdtempSync(join(tmpdir(), 'install-'));
+    const written: [path: string, mode: number | undefined][] = [];
+    const write = (path: string, bytes: Uint8Array, options?: { mode: number }): void => {
+      written.push([path, options?.mode]);
+      writeFileSync(path, bytes, options);
+    };
+    serve(zip);
+    await install(pinned('zip', zip), 'deno', out, undefined, true, write);
+    serve(binary);
+    await install(pinned('none', binary), 'deno', out, undefined, true, write);
+    expect(written).toEqual([
+      [join(out, 'deno.archive'), undefined],
+      [join(out, 'deno'), 0o755],
+      [join(out, 'deno'), 0o755],
+    ]);
+    expect(readFileSync(join(out, 'deno'))).toEqual(binary);
   });
 
   it('does the same for a zip whose extraction fails', async () => {

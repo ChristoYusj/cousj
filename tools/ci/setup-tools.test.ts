@@ -1,13 +1,13 @@
 // pnpm setup:tools (B02a setup-tools; audit of 26 Nov 2026, T5 and T6): every pinned tool this platform has
 // an asset for, installed once per user through fetch-tool's install() and checked against its pin. No test
 // here downloads or starts anything: the files, the folder maker and the installer are given.
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadVersions, sha256Hex, sharedToolDir } from './fetch-tool.ts';
 import { type Deps, formatLine, setupTools, toolChecks } from './setup-tools.ts';
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
-const env = { COUSJ_TOOLS_DIR: join('shared', 'tools') };
+const env = { COUSJ_TOOLS_DIR: resolve('shared', 'tools') };
 const tool = (name: string, platforms: string[], body = name): Record<string, unknown> => ({
   version: '1.2.3',
   licence: 'MIT',
@@ -106,6 +106,17 @@ describe('setupTools (B02a setup-tools, T5)', () => {
     expect(alpha?.detail).toContain('refused (reinstall it: pnpm setup:tools)');
   });
 
+  // Review round 2: a relative COUSJ_TOOLS_DIR is refused before anything is installed.
+  it('installs nothing when COUSJ_TOOLS_DIR is not an absolute path', async () => {
+    const pc = machine({});
+    const relative = { COUSJ_TOOLS_DIR: join('my', 'tools') };
+    await expect(setupTools(doc, 'win32-x64', relative, pc.deps)).rejects.toThrow(
+      'COUSJ_TOOLS_DIR must be an absolute path',
+    );
+    expect(pc.installed).toEqual([]);
+    expect(pc.made).toEqual([]);
+  });
+
   it('installs nothing when versions.json is malformed', async () => {
     const pc = machine({});
     const bad = {
@@ -156,7 +167,7 @@ describe('toolChecks, the doctor’s lines for the shared tool folder (B02a setu
   // folder is one that does not exist, and the file functions are given.
   it('lists the tools the real versions.json pins for this platform, reading no real folder', () => {
     const asked: string[] = [];
-    const nowhere = { COUSJ_TOOLS_DIR: join('no', 'such', 'folder') };
+    const nowhere = { COUSJ_TOOLS_DIR: resolve('no', 'such', 'folder') };
     const checks = toolChecks(
       loadVersions(),
       'win32-x64',
@@ -176,7 +187,7 @@ describe('toolChecks, the doctor’s lines for the shared tool folder (B02a setu
     expect(checks.every((check) => !check.ok && check.detail.includes('pnpm setup:tools'))).toBe(
       true,
     );
-    expect(asked.every((path) => path.startsWith(join('no', 'such', 'folder')))).toBe(true);
+    expect(asked.every((path) => path.startsWith(resolve('no', 'such', 'folder')))).toBe(true);
     expect(asked).toHaveLength(2);
   });
 });
