@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { sha256Hex, toolsBinDir } from './fetch-tool.ts';
+import { type Asset, sha256Hex, toolsBinDir } from './fetch-tool.ts';
 import { osvArgs, osvBinary, osvPinFindings, osvVerdict, osvVersionMatches } from './osv.ts';
 
 describe('osvVerdict (design 08 §18.1: known-vulnerable dependencies)', () => {
@@ -135,5 +135,24 @@ describe('the shared tool folder (B02a setup-tools, T5)', () => {
     };
     expect(osvBinary('linux', exists, runnerTemp, shared)).toBe('osv-scanner');
     expect(asked).toEqual([join(toolsBinDir(runnerTemp), 'osv-scanner')]);
+  });
+
+  // Review round 1: the refusal names the command that can repair the file where it is.
+  it('names pnpm setup:tools when the refused osv-scanner is the shared one', () => {
+    const pin: Asset = {
+      url: 'https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_windows_amd64.exe',
+      sha256: 'a'.repeat(64),
+      archive: 'none',
+      bin: 'osv-scanner.exe',
+    };
+    const read = (): Uint8Array => new TextEncoder().encode('tampered');
+    const inShared = join(shared, 'osv-scanner.exe');
+    expect(osvPinFindings(inShared, read, pin, 'win32-x64', shared)[0]).toMatch(
+      /refused \(reinstall it: pnpm setup:tools\)$/,
+    );
+    const inFolder = join(toolsBinDir(undefined), 'osv-scanner.exe');
+    expect(osvPinFindings(inFolder, read, pin, 'win32-x64', shared)[0]).toMatch(
+      /refused \(reinstall it: node tools\/ci\/fetch-tool\.ts osv-scanner\)$/,
+    );
   });
 });

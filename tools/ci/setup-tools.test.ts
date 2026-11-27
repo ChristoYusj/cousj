@@ -3,7 +3,7 @@
 // here downloads or starts anything: the files, the folder maker and the installer are given.
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sha256Hex, sharedToolDir } from './fetch-tool.ts';
+import { loadVersions, sha256Hex, sharedToolDir } from './fetch-tool.ts';
 import { type Deps, formatLine, setupTools, toolChecks } from './setup-tools.ts';
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -103,6 +103,7 @@ describe('setupTools (B02a setup-tools, T5)', () => {
     const [alpha] = await setupTools(doc, 'win32-x64', env, pc.deps);
     expect(alpha?.state).toBe('failed');
     expect(alpha?.detail).toContain(`${pathOf('alpha')} has the SHA-256`);
+    expect(alpha?.detail).toContain('refused (reinstall it: pnpm setup:tools)');
   });
 
   it('installs nothing when versions.json is malformed', async () => {
@@ -147,15 +148,35 @@ describe('toolChecks, the doctor’s lines for the shared tool folder (B02a setu
       tampered.deps.readBinary,
     );
     expect(alpha?.ok).toBe(false);
-    expect(alpha?.detail).toContain('refused');
+    expect(alpha?.detail).toContain('refused (reinstall it: pnpm setup:tools)');
     expect(beta?.ok).toBe(true);
   });
 
-  it('reads the real versions.json and the real folder by default, without installing', () => {
-    const checks = toolChecks();
-    expect(checks.map((check) => check.name)).toEqual(
-      expect.arrayContaining([expect.stringMatching(/^deno \d+\.\d+\.\d+ \(shared\)$/)]),
+  // Review round 1: no test reads the developer's real shared folder. Only versions.json is the real one; the
+  // folder is one that does not exist, and the file functions are given.
+  it('lists the tools the real versions.json pins for this platform, reading no real folder', () => {
+    const asked: string[] = [];
+    const nowhere = { COUSJ_TOOLS_DIR: join('no', 'such', 'folder') };
+    const checks = toolChecks(
+      loadVersions(),
+      'win32-x64',
+      nowhere,
+      (path) => {
+        asked.push(path);
+        return false;
+      },
+      () => {
+        throw new Error('no test reads a real tool');
+      },
     );
-    for (const check of checks) expect(check.detail).not.toBe('');
+    expect(checks.map((check) => check.name)).toEqual([
+      expect.stringMatching(/^osv-scanner \d+\.\d+\.\d+ \(shared\)$/),
+      expect.stringMatching(/^deno \d+\.\d+\.\d+ \(shared\)$/),
+    ]);
+    expect(checks.every((check) => !check.ok && check.detail.includes('pnpm setup:tools'))).toBe(
+      true,
+    );
+    expect(asked.every((path) => path.startsWith(join('no', 'such', 'folder')))).toBe(true);
+    expect(asked).toHaveLength(2);
   });
 });
