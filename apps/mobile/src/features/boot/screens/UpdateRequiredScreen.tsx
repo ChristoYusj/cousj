@@ -1,6 +1,7 @@
 // M10 "Update required / maintenance" (05 §5 M10, S0-82): both states keep the splash: a white screen,
 // USJ's full logo in the middle (160 wide, decorative: the sentence carries the meaning), the sentence
-// under it in ink, then its filled button at full width: Update (the download icon) or Try again.
+// under it in ink, then its filled 48 dp button across the page, 32 dp from each side, as the S4-Blocked
+// boards draw it: Update (the download icon) or Try again (the refresh icon). It scrolls at a large text.
 // Emergency (X5) joins at the bottom with its extra. A pure screen: the actions are the caller's.
 import { Image, ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -34,13 +35,13 @@ export function UpdateRequiredScreen(props: UpdateRequiredScreenProps) {
   return (
     // A scroll view, so a large text that does not fit scrolls; when it fits, the content is centred.
     <ScrollView
-      testID="update-required"
+      testID="update.page"
       style={{ flex: 1, backgroundColor: theme.colors.surface }}
       contentContainerStyle={{
         flexGrow: 1,
         paddingTop: top,
         paddingBottom: bottom,
-        paddingHorizontal: theme.space['4'],
+        paddingHorizontal: theme.space['7'], // 32 dp, as the S4-Blocked boards draw the button's sides
         alignItems: 'center',
         justifyContent: 'center',
         gap: theme.space['6'],
@@ -53,29 +54,29 @@ export function UpdateRequiredScreen(props: UpdateRequiredScreenProps) {
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         style={{ width: LOGO_WIDTH, aspectRatio: LOGO_RATIO }}
-        testID="update-required-logo"
+        testID="update.logo"
       />
       <AppText role="body" style={{ color: theme.colors.onSurface, textAlign: 'center' }}>
         {props.kind === 'update'
           ? t('update.required.message')
           : t('update.maintenance.message', { time: props.until })}
       </AppText>
-      <View style={{ alignSelf: 'stretch' }}>
+      {/* The boards' button is 48 dp (md); this wrapper gives it the page's width. */}
+      <View testID="update.actionBox" style={{ alignSelf: 'stretch' }}>
         {props.kind === 'update' ? (
           <AppButton
-            size="lg"
             icon="export"
             label={t('update.required.action')}
             onPress={props.onUpdate}
-            testID="update-required-action"
+            testID="update.action"
           />
         ) : (
           <AppButton
-            size="lg"
+            icon="refresh"
             label={t('common.tryAgain')}
             onPress={props.onRetry}
             loading={props.retrying ?? false}
-            testID="update-required-action"
+            testID="update.action"
           />
         )}
       </View>

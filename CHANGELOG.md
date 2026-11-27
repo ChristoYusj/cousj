@@ -266,7 +266,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   trips; a malformed id makes any type invalid, and a type outside the table opens the inbox. No screen
   uses them yet. 05 §6.10, §11, §12.1 and 03 §3.20 amended.
 - B24, the update and not-found pages (screens, part 2): `UpdateRequiredScreen` (M10: the USJ logo, the
-  sentence, Update or Try again; it scrolls at a large text size) and `NotFoundScreen` (M68: one sentence
+  sentence, Update or Try again as a 48 dp button with its icon; it scrolls at a large text size; test IDs
+  `update.<element>`) and `NotFoundScreen` (M68: one sentence
   and "Go to Home") with its `+not-found` route. Pure screens fed by props: no server call and no
   navigation guard yet. Not drawn yet: Emergency on M10 (X5).
 
