@@ -57,6 +57,15 @@ describe('canaryFindings', () => {
       'the run failed, but not on supabase/tests/rls/private.canary.test.sql',
     ]);
   });
+
+  // B02a (the audit of Thu 26 Nov 2026, T11): Node stops the child when its output passes maxBuffer and
+  // sets `error`, with no exit status. The cut text is then not judged: the reason is the error.
+  it('reports the error, not the cut output, when Node could not run pnpm db:test to its end', () => {
+    const cut = summary(['/dev/cousj/supabase/tests/rls/public.profiles.test.sql']);
+    expect(canaryFindings(1, cut, new Error('spawnSync cmd.exe ENOBUFS'))).toEqual([
+      'pnpm db:test did not run to its end (spawnSync cmd.exe ENOBUFS), so its output proves nothing',
+    ]);
+  });
 });
 
 describe('canaryReadFindings (review F2)', () => {

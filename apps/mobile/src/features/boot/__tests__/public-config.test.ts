@@ -1,12 +1,8 @@
 // get_public_config() read at boot (05 §6.1, M01; 01 §6.1 C4; B03b's public rows): the provider the sign-in
 // button opens (`auth.provider`), the minimum versions and the maintenance switch, parsed before use; a
 // failure or a 10 s silence is one answer, null, which the boot machine turns into M01's states.
-import {
-  BOOT_TIMEOUT_MS,
-  parsePublicConfig,
-  readPublicConfig,
-  type RpcClient,
-} from '../public-config';
+// The parse cases moved, unchanged, to packages/schemas/src/public-config.test.ts with the parser (B08b).
+import { BOOT_TIMEOUT_MS, readPublicConfig, type RpcClient } from '../public-config';
 
 const rows = {
   'auth.provider': 'keycloak',
@@ -28,26 +24,6 @@ function rpcClient(answer: () => Promise<{ data: unknown; error: unknown }>) {
   };
   return { client, calls };
 }
-
-describe('parsePublicConfig', () => {
-  it('reads the provider, the minimum versions and the maintenance switch', () => {
-    expect(parsePublicConfig(rows)).toEqual({
-      provider: 'keycloak',
-      minVersion: { android: '0.0.0', ios: '0.0.0' },
-      maintenance: false,
-    });
-    expect(parsePublicConfig({ ...rows, 'auth.provider': 'azure' })?.provider).toBe('azure');
-  });
-
-  it('refuses a provider outside keycloak and azure, or a missing row', () => {
-    expect(parsePublicConfig({ ...rows, 'auth.provider': 'google' })).toBeNull();
-    expect(parsePublicConfig({ ...rows, 'app.maintenance': 'no' })).toBeNull();
-    const partial: Record<string, unknown> = { ...rows };
-    delete partial['app.min_version'];
-    expect(parsePublicConfig(partial)).toBeNull();
-    expect(parsePublicConfig(null)).toBeNull();
-  });
-});
 
 describe('readPublicConfig', () => {
   it('calls get_public_config() with a 10 s abort signal and parses the answer', async () => {

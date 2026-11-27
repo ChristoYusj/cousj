@@ -9,6 +9,8 @@
 # integration suite's setup (a db job gate) and @cousj/api-client, the one package that talks to Supabase.
 # B13a's review added tools/push, the push rail's integration tests beside tools/realtime's. B13b added
 # packages/push, the push provider and the fake Expo Push server; the Edge Functions are under supabase/**.
+# B08b added @cousj/schemas, the parser of what the server sends back: the public config, an RPC's error and
+# the sign-in callback URL.
 security-critical:
   - changed-files:
       - any-glob-to-any-file:
@@ -49,3 +51,4 @@ security-critical:
           - 'packages/push/**'
           - 'tools/vitest.*.setup.ts'
           - 'packages/api-client/**'
+          - 'packages/schemas/**'

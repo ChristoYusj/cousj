@@ -1,5 +1,5 @@
 {
-  "//": "Design 05 §2, 09 §2.5: Expo's base with 09 §2.5's strict flags but noPropertyAccessFromIndexSignature, since Expo inlines only the process.env.EXPO_PUBLIC_X form; `pnpm typecheck` runs it with --noEmit. Typed routes are off, so expo start keeps this file as it is (review round 1).",
+  "//": "Design 05 §2, 09 §2.5: Expo's base with 09 §2.5's strict flags but noPropertyAccessFromIndexSignature, since Expo inlines only the process.env.EXPO_PUBLIC_X form; `pnpm typecheck` runs it with --noEmit. Typed routes are off, so expo start keeps this file as it is (review round 1). allowImportingTsExtensions (B08b): the shared packages are Node-style TypeScript whose relative imports end in .ts, and the app type-checks their source.",
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
@@ -8,6 +8,7 @@
     "noImplicitReturns": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true
