@@ -16,7 +16,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { read, repoRoot } from '../checks/lib/repo.ts';
 
@@ -191,7 +191,19 @@ export function extractTarGz(
     copyFileSync(join(work, member), join(dir, member));
   } finally {
     // Review round 2 (B02a setup-tools): the temporary folder never stays, whatever happens.
-    rmSync(work, { recursive: true, force: true });
+    removeQuietly(work);
+  }
+}
+
+/**
+ * Removes a temporary folder. A clean-up that fails (a file still locked on Windows) is ignored: it must
+ * never replace the result, or the error, of the work it follows (check of review round 2).
+ */
+function removeQuietly(dir: string): void {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    // The operating system clears its temporary folder; nothing here depends on it.
   }
 }
 
@@ -267,7 +279,9 @@ export const toolsBinDir = (runnerTemp: string | undefined): string =>
  * every build folder, with the version in the path so that two pins never fight. COUSJ_TOOLS_DIR moves it.
  * CI never uses it: there fetch-tool writes to toolsBinDir(RUNNER_TEMP). A relative COUSJ_TOOLS_DIR is
  * refused (review round 2): the gates start the tool from the repository root, so the file that was hashed
- * and the file that runs could differ. The message names the variable, never its value.
+ * and the file that runs could differ. The message names the variable, never its value. The override is
+ * resolved once, here: on Windows a rooted path with no drive passes isAbsolute but follows the current
+ * drive, so every later use (the hash, the run) gets one full path, drive included.
  */
 export function sharedToolDir(
   name: string,
@@ -280,7 +294,7 @@ export function sharedToolDir(
     return join(home, '.cache', 'cousj-tools', name, version);
   }
   if (!isAbsolute(override)) throw new Error('COUSJ_TOOLS_DIR must be an absolute path');
-  return join(override, name, version);
+  return join(resolve(override), name, version);
 }
 
 /** Where install() keeps the verified archive of a binary that came in one (T12). */
@@ -341,7 +355,7 @@ export function pinFindings(
       extractTar(archive, asset.bin, work);
       member = readFileSync(join(work, asset.bin));
     } finally {
-      rmSync(work, { recursive: true, force: true });
+      removeQuietly(work);
     }
   }
   return Buffer.compare(member, readBinary(binary)) === 0
