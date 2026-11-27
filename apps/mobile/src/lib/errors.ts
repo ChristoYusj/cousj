@@ -1,8 +1,9 @@
 // Error codes → messages (05 §4.4; 03 §1.3 owns the server codes): a server code, as @cousj/schemas'
 // parseRpcError answers it, or one of the app's own codes becomes the i18n key `errors.<code>[.<case>]` and
-// the parameters of its sentence. Every code of the server's catalogue has its own key. A code this build
-// has never seen reads as `errors.unknown` with its caller's reference and nothing of what the server sent.
-// Each key is marked with tk(), so the i18n check sees it used.
+// the parameters of its sentence, which are only the placeholders that sentence names. Every code of the
+// server's catalogue has its own key. A code this build has never seen reads as `errors.unknown` with its
+// caller's reference and nothing of what the server sent. Each key is marked with tk(), so the i18n check
+// sees it used.
 import { tk } from '@cousj/i18n';
 import type { RpcError, RpcErrorCode } from '@cousj/schemas';
 
@@ -71,10 +72,28 @@ export interface ErrorText {
 // dashes only, or it is not shown.
 const SUPPORT_ID = /^[A-Za-z0-9-]{1,64}$/;
 
-/** The detail's texts and numbers; nothing else is ever put in a sentence. */
-function values(params: Record<string, unknown>): Record<string, string | number> {
+const NONE: readonly string[] = [];
+
+/**
+ * The placeholders each sentence names, the only values it is ever given: i18next reads its own options
+ * (`ns`, `lng`, `defaultValue` …) from the same object, so a detail never reaches it as the server sent it.
+ * errors.test.ts holds this list to the `{{name}}` placeholders of en.json.
+ */
+export const ERROR_PARAMS: Record<ErrorKey, readonly string[]> = {
+  ...(Object.fromEntries(Object.values(KEYS).map((key) => [key, NONE])) as Record<
+    (typeof KEYS)[keyof typeof KEYS],
+    readonly string[]
+  >),
+  [KEYS.edge_blocked]: ['supportId'],
+  [EDGE_BLOCKED_NO_ID]: NONE,
+  [UNKNOWN]: ['ref'],
+};
+
+/** The texts and numbers a sentence's placeholders name; nothing else of a detail is passed on. */
+function values(key: ErrorKey, params: Record<string, unknown>): Record<string, string | number> {
   const kept: Record<string, string | number> = {};
-  for (const [name, value] of Object.entries(params)) {
+  for (const name of ERROR_PARAMS[key]) {
+    const value = Object.hasOwn(params, name) ? params[name] : undefined;
     if (typeof value === 'string' || typeof value === 'number') kept[name] = value;
   }
   return kept;
@@ -94,5 +113,7 @@ export function errorText(error: AppError, ref: string): ErrorText {
   }
   // Only a code's own entry counts: "toString" is no code.
   const key = Object.hasOwn(KEYS, error.code) ? KEYS[error.code as keyof typeof KEYS] : undefined;
-  return key === undefined ? { key: UNKNOWN, params: { ref } } : { key, params: values(params) };
+  return key === undefined
+    ? { key: UNKNOWN, params: { ref } }
+    : { key, params: values(key, params) };
 }

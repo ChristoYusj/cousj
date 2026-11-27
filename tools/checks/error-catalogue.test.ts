@@ -1,16 +1,19 @@
-// The error catalogue against the migrations (design 03 §1.3, 05 §4.4; audit L13; B08b). Every raise of
-// supabase/migrations that is an error is read as text: `raise exception …`, and the forms without a level,
-// `raise using …` and `raise sqlstate '…' using …`, which raise an exception too. A raise carries
-// `message = '<code>'` and, when the code is one a caller may be shown, `hint = 'errors.<code>'`. The check
-// fails when
+// The error catalogue against the migrations (design 03 §1.3, 05 §4.4; audit L13; B08b). It reads the text
+// of every file of supabase/migrations, comments removed, and in it every raise that is an error:
+// `raise exception …`, and the forms without a level, `raise using …` and `raise sqlstate '…' using …`,
+// which raise an exception too (a bare `raise;` raises the caught error again and is passed over). A raise
+// carries `message = '<code>'` and, when the code is one a caller may be shown, `hint = 'errors.<code>'`.
+// The check fails when
 // - a hint is not 'errors.' + the message;
 // - a raise without a hint is not an internal fault named below (a new hint-less code fails until it is named);
-// - a code raised with a hint is missing from RPC_ERROR_CODES of @cousj/schemas, or a code of that list is no
-//   longer raised;
+// - a code raised with a hint is missing from RPC_ERROR_CODES of @cousj/schemas;
+// - a code of RPC_ERROR_CODES, or a named internal fault, appears in no migration's text with that role;
 // - a code raised with a hint has no `errors.<code>` string in packages/i18n/en.json (CLAUDE.md: every code
 //   has an English string);
 // - a migration holds a `hint = '…'` that no raise read here carries, so a raise this file cannot read is
 //   never passed over in silence.
+// It proves what the migrations' text holds, no more: merged migrations are never edited, so a raise that a
+// later `create or replace` drops from the database stays in the text, and this check still counts it.
 // It proves itself on planted migration texts (strings in this file, never files).
 import { RPC_ERROR_CODES } from '@cousj/schemas';
 import { describe, expect, it } from 'vitest';
@@ -42,23 +45,28 @@ interface Raise {
   hint: string | undefined;
 }
 
-/** A migration's lines with the SQL line comments removed. */
+/**
+ * A migration's text without its comments: a block comment keeps only its line breaks, so the lines after
+ * it keep their numbers, and a line comment ends its line.
+ */
 function withoutComments(text: string): string {
   return text
+    .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, ''))
     .split('\n')
     .map((line) => line.replace(/--.*$/, ''))
     .join('\n');
 }
 
 /**
- * Every raise that is an error, up to its semicolon: any `raise` that is not of a lower level. With no level,
- * PL/pgSQL raises an exception.
+ * Every raise that is an error, up to its semicolon: any `raise` that is not of a lower level, however
+ * the level is spaced. With no level, PL/pgSQL raises an exception; a bare `raise;` raises the caught error
+ * again and carries no code of its own.
  */
 function findRaises(migration: Migration): Raise[] {
   const sql = withoutComments(migration.text);
   const raises: Raise[] = [];
   for (const match of sql.matchAll(
-    /\braise\s+(?!log\b|notice\b|warning\b|info\b|debug\b)[^;]*;/gi,
+    /\braise\b(?!\s+(?:log|notice|warning|info|debug)\b)(?!\s*;)[^;]*;/gi,
   )) {
     const line = sql.slice(0, match.index).split('\n').length;
     raises.push({
@@ -127,10 +135,11 @@ function checkErrorCatalogue(
   }
   for (const code of codes) {
     if (!hinted.has(code))
-      problems.push(`RPC_ERROR_CODES has "${code}", which no migration raises`);
+      problems.push(`RPC_ERROR_CODES has "${code}", which no migration's text raises`);
   }
   for (const fault of INTERNAL_FAULTS) {
-    if (!hintless.has(fault)) problems.push(`the internal fault "${fault}" is no longer raised`);
+    if (!hintless.has(fault))
+      problems.push(`the internal fault "${fault}" is raised in no migration's text`);
   }
 
   for (const code of hinted) {
@@ -231,9 +240,9 @@ $$;`,
     ).toEqual(['"trip_full" is raised with a hint but is not in RPC_ERROR_CODES (@cousj/schemas)']);
   });
 
-  it('fails on a code of RPC_ERROR_CODES that no migration raises', () => {
+  it("fails on a code of RPC_ERROR_CODES that no migration's text raises", () => {
     expect(checkErrorCatalogue([base], keys, [...codes, 'trip_full'])).toEqual([
-      'RPC_ERROR_CODES has "trip_full", which no migration raises',
+      'RPC_ERROR_CODES has "trip_full", which no migration\'s text raises',
     ]);
   });
 
@@ -308,7 +317,7 @@ $$;`,
     }
   });
 
-  it('fails when a named internal fault is no longer raised', () => {
+  it("fails when a named internal fault is in no migration's text", () => {
     const without: Migration = {
       path: base.path,
       text: base.text
@@ -317,7 +326,7 @@ $$;`,
         .join('\n'),
     };
     expect(checkErrorCatalogue([without], keys, codes)).toEqual([
-      'the internal fault "lock_key_null" is no longer raised',
+      'the internal fault "lock_key_null" is raised in no migration\'s text',
     ]);
   });
 
