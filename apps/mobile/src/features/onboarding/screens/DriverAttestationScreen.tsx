@@ -43,7 +43,7 @@ export function DriverAttestationScreen({
   const { top, bottom } = useSafeAreaInsets();
   const [licence, setLicence] = useState(false);
   const [insured, setInsured] = useState(false);
-  const gutter = theme.space['4'];
+  const gutter = theme.space['6']; // 24 dp, as the M08 boards draw the page's margins
   return (
     <View
       testID="driver-attestation"
@@ -96,9 +96,11 @@ export function DriverAttestationScreen({
           <Fact icon="locate" text={t('profile.driver.position')} testID="driver-fact-position" />
         </View>
       </ScrollView>
-      <View style={{ paddingHorizontal: gutter, paddingTop: theme.space['3'] }}>
+      <View
+        testID="driver-confirm-wrap"
+        style={{ alignSelf: 'stretch', paddingHorizontal: gutter, paddingTop: theme.space['3'] }}
+      >
         <AppButton
-          size="lg"
           label={t('profile.driver.confirm')}
           onPress={onConfirm}
           disabled={!(licence && insured)}

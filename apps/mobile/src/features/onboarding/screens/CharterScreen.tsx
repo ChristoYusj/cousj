@@ -41,7 +41,7 @@ export function CharterScreen({
   const { top, bottom } = useSafeAreaInsets();
   const [accepted, setAccepted] = useState(false);
   const [adult, setAdult] = useState(false);
-  const gutter = theme.space['4'];
+  const gutter = theme.space['6']; // 24 dp, as the M06 boards draw the page's margins
   const termsTitle = t('onboarding.charter.terms.title');
   return (
     <ScrollView
@@ -63,7 +63,9 @@ export function CharterScreen({
       <View
         testID="charter-terms-box"
         style={{
-          flex: 1,
+          // The boards' proportions: three parts of the free height for the box, one for the blank
+          // space under the tick boxes (M06 Android: 330 dp and 118 dp).
+          flex: 3,
           // Two two-line rows: the least the box keeps when a large text leaves it no room.
           minHeight: 2 * tokens.layout.listRowTwoLine,
           marginHorizontal: gutter,
@@ -78,14 +80,19 @@ export function CharterScreen({
           accessibilityLabel={termsTitle}
           persistentScrollbar
           nestedScrollEnabled
-          contentContainerStyle={{ padding: gutter, gap: theme.space['4'] }}
+          contentContainerStyle={{ padding: theme.space['4'], gap: theme.space['3'] }}
         >
-          <AppText role="sectionTitle" style={{ color: theme.colors.onSurface }}>
+          {/* The larger title in ink (cardTitle); each document's title smaller and navy (sectionTitle). */}
+          <AppText
+            role="cardTitle"
+            accessibilityRole="header"
+            style={{ color: theme.colors.onSurface }}
+          >
             {termsTitle}
           </AppText>
           {documents.map((document) => (
             <View key={document.title} style={{ gap: theme.space['2'] }}>
-              <AppText role="sectionTitle" style={{ color: theme.colors.onSurface }}>
+              <AppText role="sectionTitle" style={{ color: theme.colors.primary }}>
                 {document.title}
               </AppText>
               {document.paragraphs.map((paragraph) => (
@@ -98,7 +105,7 @@ export function CharterScreen({
         </ScrollView>
       </View>
       {/* The padding holds the rows' hitSlop: Android gives a view no touch outside its parent. */}
-      <View style={{ paddingVertical: theme.space['2'] }}>
+      <View testID="charter-ticks" style={{ paddingVertical: theme.space['2'] }}>
         <AttestationItem
           dense
           label={t('onboarding.charter.acceptTerms')}
@@ -116,10 +123,14 @@ export function CharterScreen({
           testID="charter-adult"
         />
       </View>
-      <View style={{ paddingHorizontal: gutter, gap: theme.space['2'], alignItems: 'center' }}>
-        <View style={{ alignSelf: 'stretch' }}>
+      {/* The blank space the boards leave between the tick boxes and Continue; none when the page scrolls. */}
+      <View testID="charter-spacer" style={{ flex: 1 }} />
+      <View
+        testID="charter-actions"
+        style={{ paddingHorizontal: gutter, gap: theme.space['2'], alignItems: 'center' }}
+      >
+        <View testID="charter-continue-wrap" style={{ alignSelf: 'stretch' }}>
           <AppButton
-            size="lg"
             label={t('common.continue')}
             onPress={onContinue}
             disabled={!(accepted && adult)}
