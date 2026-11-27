@@ -31,6 +31,7 @@ describe('the doctor (design 01 §5.2.1, 09 §2.3)', () => {
   const answers: Record<string, string> = {
     'pnpm --version': pnpmPin,
     'git rev-parse --show-toplevel': 'C:/dev/cousj',
+    'git rev-parse --path-format=absolute --git-common-dir': 'C:/dev/cousj/.git',
     'git config --get core.hooksPath': '.githooks',
     'gitleaks version': toolVersion('gitleaks'),
     'docker version --format "{{.Server.Version}}"': '29.0.1',
@@ -71,6 +72,23 @@ describe('the doctor (design 01 §5.2.1, 09 §2.3)', () => {
         .map((check) => check.ok);
     expect(ok((line) => answers[line])).toEqual([true, true, true, true, true, true, true]);
     expect(ok(() => undefined)).toEqual([true, false, false, false, false, false, false]);
+  });
+
+  // B02a setup-tools (audit of 26 Nov 2026, T6): a build folder is a git worktree of C:/dev/cousj (S0-166), so
+  // the doctor accepts a folder whose common git directory is C:/dev/cousj/.git, and no other clone.
+  it('accepts a build folder (a git worktree of C:/dev/cousj), and refuses another clone', () => {
+    const repo = (top: string, common: string): { ok: boolean; detail: string } | undefined =>
+      checks((line) =>
+        line === 'git rev-parse --show-toplevel'
+          ? top
+          : line === 'git rev-parse --path-format=absolute --git-common-dir'
+            ? common
+            : answers[line],
+      ).find((check) => check.name === 'repo at C:/dev/cousj');
+    expect(repo('C:/dev/cousj-wt-d', 'C:/dev/cousj/.git')).toEqual(
+      expect.objectContaining({ ok: true, detail: 'C:/dev/cousj-wt-d' }),
+    );
+    expect(repo('C:/other/cousj', 'C:/other/cousj/.git')?.ok).toBe(false);
   });
 
   // B01b review round 1: `pnpm dev:doctor` calls checks() with no runner, so its commands must go through

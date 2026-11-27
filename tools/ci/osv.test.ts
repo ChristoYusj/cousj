@@ -113,3 +113,27 @@ describe('the osv-scanner binary’s SHA-256, round 2 review (B02a local-ci)', (
     );
   });
 });
+
+// B02a setup-tools (T5): on a PC the per-user shared folder is looked in first, then this build folder's
+// node_modules, then the PATH. CI is unchanged: only RUNNER_TEMP's folder, then the PATH.
+describe('the shared tool folder (B02a setup-tools, T5)', () => {
+  const shared = join('home', '.cache', 'cousj-tools', 'osv-scanner', '2.6.0');
+
+  it('uses the shared install first, then this folder’s, then the PATH', () => {
+    expect(osvBinary('win32', () => true, undefined, shared)).toBe(join(shared, 'osv-scanner.exe'));
+    const folder = join(toolsBinDir(undefined), 'osv-scanner.exe');
+    expect(osvBinary('win32', (path) => path === folder, undefined, shared)).toBe(folder);
+    expect(osvBinary('win32', () => false, undefined, shared)).toBe('osv-scanner');
+  });
+
+  it('never looks in the shared folder in CI', () => {
+    const runnerTemp = join('runner', 'temp');
+    const asked: string[] = [];
+    const exists = (path: string): boolean => {
+      asked.push(path);
+      return path.startsWith(shared);
+    };
+    expect(osvBinary('linux', exists, runnerTemp, shared)).toBe('osv-scanner');
+    expect(asked).toEqual([join(toolsBinDir(runnerTemp), 'osv-scanner')]);
+  });
+});

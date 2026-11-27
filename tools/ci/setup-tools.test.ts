@@ -1,0 +1,161 @@
+// pnpm setup:tools (B02a setup-tools; audit of 26 Nov 2026, T5 and T6): every pinned tool this platform has
+// an asset for, installed once per user through fetch-tool's install() and checked against its pin. No test
+// here downloads or starts anything: the files, the folder maker and the installer are given.
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { sha256Hex, sharedToolDir } from './fetch-tool.ts';
+import { type Deps, formatLine, setupTools, toolChecks } from './setup-tools.ts';
+
+const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
+const env = { COUSJ_TOOLS_DIR: join('shared', 'tools') };
+const tool = (name: string, platforms: string[], body = name): Record<string, unknown> => ({
+  version: '1.2.3',
+  licence: 'MIT',
+  source: `https://github.com/owner/${name}`,
+  assets: Object.fromEntries(
+    platforms.map((platform) => [
+      platform,
+      {
+        url: `https://github.com/owner/${name}/releases/download/v1.2.3/${name}`,
+        sha256: sha256Hex(bytes(body)),
+        archive: 'none',
+        bin: name,
+      },
+    ]),
+  ),
+});
+const doc = {
+  version: 1,
+  binaries: {
+    alpha: tool('alpha', ['win32-x64', 'linux-x64']),
+    beta: tool('beta', ['win32-x64']),
+    gamma: tool('gamma', ['linux-x64']),
+  },
+};
+const pathOf = (name: string): string => join(sharedToolDir(name, '1.2.3', env), name);
+
+/** A machine whose files are `files`; `download` is what the installer writes for a tool, or its error. */
+function machine(
+  files: Record<string, string>,
+  download: (name: string) => string = (name) => name,
+): { deps: Deps; installed: [name: string, dir: string][]; made: string[] } {
+  const disk = new Map(Object.entries(files).map(([path, text]) => [path, bytes(text)]));
+  const installed: [string, string][] = [];
+  const made: string[] = [];
+  const deps: Deps = {
+    exists: (path) => disk.has(path),
+    readBinary: (path) => disk.get(path) ?? bytes(''),
+    mkdir: (dir) => {
+      made.push(dir);
+    },
+    install: (versions, name, dir) => {
+      expect(versions).toBe(doc);
+      installed.push([name, dir]);
+      const target = join(dir, name);
+      disk.set(target, bytes(download(name)));
+      return Promise.resolve(target);
+    },
+  };
+  return { deps, installed, made };
+}
+
+describe('setupTools (B02a setup-tools, T5)', () => {
+  it('installs what the shared folder lacks, keeps what is there, and says so one line per tool', async () => {
+    const pc = machine({ [pathOf('alpha')]: 'alpha' });
+    expect(await setupTools(doc, 'win32-x64', env, pc.deps)).toEqual([
+      { name: 'alpha 1.2.3', state: 'present', detail: pathOf('alpha') },
+      { name: 'beta 1.2.3', state: 'installed', detail: pathOf('beta') },
+      {
+        name: 'gamma 1.2.3',
+        state: 'skipped',
+        detail: 'tools/ci/versions.json pins no gamma for win32-x64',
+      },
+    ]);
+    expect(pc.installed).toEqual([['beta', sharedToolDir('beta', '1.2.3', env)]]);
+    expect(pc.made).toEqual([sharedToolDir('beta', '1.2.3', env)]);
+  });
+
+  it('installs again a tool whose SHA-256 is no longer the pin', async () => {
+    const pc = machine({ [pathOf('alpha')]: 'tampered', [pathOf('beta')]: 'beta' });
+    const lines = await setupTools(doc, 'win32-x64', env, pc.deps);
+    expect(lines.map((line) => line.state)).toEqual(['installed', 'present', 'skipped']);
+    expect(pc.installed).toEqual([['alpha', sharedToolDir('alpha', '1.2.3', env)]]);
+  });
+
+  it('reports a failed install with its reason, and goes on to the next tool', async () => {
+    const pc = machine({}, (name) => {
+      if (name === 'alpha') throw new Error('alpha: SHA-256 mismatch (expected a, got b); refused');
+      return name;
+    });
+    expect(await setupTools(doc, 'win32-x64', env, pc.deps)).toEqual([
+      {
+        name: 'alpha 1.2.3',
+        state: 'failed',
+        detail: 'alpha: SHA-256 mismatch (expected a, got b); refused',
+      },
+      { name: 'beta 1.2.3', state: 'installed', detail: pathOf('beta') },
+      expect.objectContaining({ state: 'skipped' }),
+    ]);
+  });
+
+  it('never calls a tool installed when the file it got is not the pin', async () => {
+    const pc = machine({}, () => 'something else');
+    const [alpha] = await setupTools(doc, 'win32-x64', env, pc.deps);
+    expect(alpha?.state).toBe('failed');
+    expect(alpha?.detail).toContain(`${pathOf('alpha')} has the SHA-256`);
+  });
+
+  it('installs nothing when versions.json is malformed', async () => {
+    const pc = machine({});
+    const bad = {
+      version: 1,
+      binaries: { alpha: { ...tool('alpha', ['win32-x64']), licence: '' } },
+    };
+    expect(await setupTools(bad, 'win32-x64', env, pc.deps)).toEqual([
+      { name: 'tools/ci/versions.json', state: 'failed', detail: 'alpha: licence is missing' },
+    ]);
+    expect(pc.installed).toEqual([]);
+  });
+
+  it('prints one line per tool', () => {
+    expect(formatLine({ name: 'alpha 1.2.3', state: 'present', detail: 'here' })).toBe(
+      'setup:tools: present    alpha 1.2.3  here',
+    );
+    expect(formatLine({ name: 'alpha 1.2.3', state: 'failed', detail: 'why' })).toBe(
+      'setup:tools: FAILED     alpha 1.2.3  why',
+    );
+  });
+});
+
+describe('toolChecks, the doctor’s lines for the shared tool folder (B02a setup-tools, T6)', () => {
+  it('passes a tool that is there with the pinned SHA-256, and names the fix for the others', () => {
+    const pc = machine({ [pathOf('alpha')]: 'alpha' });
+    expect(toolChecks(doc, 'win32-x64', env, pc.deps.exists, pc.deps.readBinary)).toEqual([
+      { name: 'alpha 1.2.3 (shared)', ok: true, detail: pathOf('alpha') },
+      {
+        name: 'beta 1.2.3 (shared)',
+        ok: false,
+        detail: `not in ${sharedToolDir('beta', '1.2.3', env)} (run pnpm setup:tools)`,
+      },
+    ]);
+    const tampered = machine({ [pathOf('alpha')]: 'tampered', [pathOf('beta')]: 'beta' });
+    const [alpha, beta] = toolChecks(
+      doc,
+      'win32-x64',
+      env,
+      tampered.deps.exists,
+      tampered.deps.readBinary,
+    );
+    expect(alpha?.ok).toBe(false);
+    expect(alpha?.detail).toContain('refused');
+    expect(beta?.ok).toBe(true);
+  });
+
+  it('reads the real versions.json and the real folder by default, without installing', () => {
+    const checks = toolChecks();
+    expect(checks.map((check) => check.name)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^deno \d+\.\d+\.\d+ \(shared\)$/)]),
+    );
+    for (const check of checks) expect(check.detail).not.toBe('');
+  });
+});

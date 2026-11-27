@@ -5,14 +5,18 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { crc32, deflateRawSync, gzipSync } from 'node:zlib';
 import {
+  type Asset,
   checkVersions,
   extractTarGz,
   extractZip,
   imageRef,
   imageVersion,
+  archiveCopy,
   install,
+  pinFindings,
   selectAsset,
   sha256Hex,
+  sharedToolDir,
   toolsBinDir,
   toolVersion,
 } from './fetch-tool.ts';
@@ -527,5 +531,173 @@ describe('toolsBinDir (B02a local-ci, round 2)', () => {
   it('is node_modules/.cache/tools/bin on the PC, and RUNNER_TEMP/cousj-tools in CI', () => {
     expect(toolsBinDir(undefined)).toMatch(/node_modules[\\/]\.cache[\\/]tools[\\/]bin$/);
     expect(toolsBinDir(join('runner', 'temp'))).toBe(join('runner', 'temp', 'cousj-tools'));
+  });
+});
+
+// B02a setup-tools (audit of 26 Nov 2026, T5): on a PC the pinned tools live once per user, with the tool's
+// version in the path, so every build folder (git worktree) shares them and two pins never fight.
+describe('sharedToolDir (B02a setup-tools, T5)', () => {
+  it('is <home>/.cache/cousj-tools/<name>/<version>, the same from every build folder', () => {
+    expect(sharedToolDir('deno', '2.1.4', {}, join('home', 'me'))).toBe(
+      join('home', 'me', '.cache', 'cousj-tools', 'deno', '2.1.4'),
+    );
+    expect(sharedToolDir('deno', '2.1.4', {})).toMatch(
+      /\.cache[\\/]cousj-tools[\\/]deno[\\/]2\.1\.4$/,
+    );
+    expect(sharedToolDir('deno', '2.1.4', {})).not.toMatch(/node_modules/);
+  });
+
+  it('follows COUSJ_TOOLS_DIR when it is set, and ignores an empty one', () => {
+    const env = { COUSJ_TOOLS_DIR: join('d', 'tools') };
+    expect(sharedToolDir('osv-scanner', '2.6.0', env, 'home')).toBe(
+      join('d', 'tools', 'osv-scanner', '2.6.0'),
+    );
+    expect(sharedToolDir('osv-scanner', '2.6.0', { COUSJ_TOOLS_DIR: '' }, 'home')).toBe(
+      join('home', '.cache', 'cousj-tools', 'osv-scanner', '2.6.0'),
+    );
+  });
+});
+
+// T12: versions.json pins the SHA-256 of the downloaded asset. For a plain binary that is the file itself; for
+// an archive (Deno's zip) the verified archive is kept beside the binary, and the binary must be its member.
+describe('pinFindings (B02a setup-tools, T12: a local pinned binary is checked before it runs)', () => {
+  const binary = Buffer.from('#!deno binary '.repeat(50));
+  const zip = zipOf([{ name: 'deno.exe', data: binary, deflate: true }]);
+  const local = join('tools', 'deno', '2.1.4', 'deno.exe');
+  const hint = 'refused (reinstall it: node tools/ci/fetch-tool.ts deno)';
+  const asset = (archive: string, bytes: Uint8Array): Asset => ({
+    url: 'https://github.com/denoland/deno/releases/download/v2.1.4/deno.zip',
+    sha256: sha256Hex(bytes),
+    archive,
+    bin: 'deno.exe',
+  });
+  const files =
+    (map: Record<string, Uint8Array>) =>
+    (path: string): Uint8Array => {
+      const bytes = map[path];
+      if (bytes === undefined) throw new Error(`ENOENT ${path}`);
+      return bytes;
+    };
+
+  it('names the archive kept beside a binary', () => {
+    expect(archiveCopy(local)).toBe(`${local}.archive`);
+  });
+
+  it('does not read a binary found only on the PATH, and refuses a platform with no pin', () => {
+    expect(pinFindings('deno', 'deno', files({}), asset('zip', zip), 'win32-x64')).toEqual([]);
+    expect(pinFindings('deno', local, files({}), undefined, 'darwin-arm64')).toEqual([
+      'tools/ci/versions.json pins no deno for darwin-arm64, so its SHA-256 cannot be checked',
+    ]);
+  });
+
+  it('checks a plain binary against the pin itself', () => {
+    const read = files({ [local]: binary });
+    expect(pinFindings('deno', local, read, asset('none', binary), 'win32-x64')).toEqual([]);
+    const pin = asset('none', Buffer.from('another file'));
+    expect(pinFindings('deno', local, read, pin, 'win32-x64')).toEqual([
+      `${local} has the SHA-256 ${sha256Hex(binary)}, but tools/ci/versions.json pins ${pin.sha256} for win32-x64: ${hint}`,
+    ]);
+  });
+
+  it('passes a zip’s binary when the kept archive is the pin and the binary is its member', () => {
+    const read = files({ [local]: binary, [archiveCopy(local)]: zip });
+    expect(pinFindings('deno', local, read, asset('zip', zip), 'win32-x64')).toEqual([]);
+  });
+
+  it('refuses a zip’s binary with no archive beside it, even one that answers the pinned version', () => {
+    expect(
+      pinFindings('deno', local, files({ [local]: binary }), asset('zip', zip), 'win32-x64'),
+    ).toEqual([
+      `${local} has no verified archive beside it (${archiveCopy(local)}), so its SHA-256 cannot be checked: ${hint}`,
+    ]);
+  });
+
+  it('refuses an archive whose SHA-256 is not the pin', () => {
+    const other = zipOf([{ name: 'deno.exe', data: Buffer.from('swapped'), deflate: true }]);
+    const read = files({ [local]: Buffer.from('swapped'), [archiveCopy(local)]: other });
+    expect(pinFindings('deno', local, read, asset('zip', zip), 'win32-x64')).toEqual([
+      `${archiveCopy(local)} has the SHA-256 ${sha256Hex(other)}, but tools/ci/versions.json pins ${sha256Hex(zip)} for win32-x64: ${hint}`,
+    ]);
+  });
+
+  it('refuses a binary that is not the member of its pinned archive', () => {
+    const read = files({ [local]: Buffer.from('swapped'), [archiveCopy(local)]: zip });
+    expect(pinFindings('deno', local, read, asset('zip', zip), 'win32-x64')).toEqual([
+      `${local} is not the deno.exe of its pinned archive: ${hint}`,
+    ]);
+  });
+
+  it('checks a .tar.gz the same way, through the extractor it is given', () => {
+    const tar = tarGzOf('deno.exe', 'binary');
+    const read = files({ [local]: Buffer.from('binary'), [archiveCopy(local)]: tar });
+    const extractTar = (_bytes: Uint8Array, member: string, dir: string): void => {
+      writeFileSync(join(dir, member), 'binary');
+    };
+    expect(pinFindings('deno', local, read, asset('tar.gz', tar), 'win32-x64', extractTar)).toEqual(
+      [],
+    );
+    const swapped = files({ [local]: Buffer.from('other'), [archiveCopy(local)]: tar });
+    expect(
+      pinFindings('deno', local, swapped, asset('tar.gz', tar), 'win32-x64', extractTar),
+    ).toEqual([`${local} is not the deno.exe of its pinned archive: ${hint}`]);
+  });
+});
+
+describe('install, keeping the verified archive (B02a setup-tools, T12)', () => {
+  const binary = Buffer.from('#!deno binary '.repeat(50));
+  const zip = zipOf([{ name: 'deno', data: binary, deflate: true }]);
+  const platform = `${process.platform}-${process.arch}`;
+  const pinned = (archive: string, bytes: Uint8Array): unknown => ({
+    version: 1,
+    binaries: {
+      deno: {
+        version: '2.1.4',
+        assets: {
+          [platform]: {
+            url: 'https://github.com/denoland/deno/releases/download/v2.1.4/deno.zip',
+            sha256: sha256Hex(bytes),
+            archive,
+            bin: 'deno',
+          },
+        },
+      },
+    },
+  });
+  const serve = (bytes: Uint8Array): void => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(new Uint8Array(bytes))));
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the archive beside the binary when asked, so pinFindings can check the install', async () => {
+    serve(zip);
+    const out = mkdtempSync(join(tmpdir(), 'install-'));
+    const versions = pinned('zip', zip);
+    const target = await install(versions, 'deno', out, undefined, true);
+    expect(readFileSync(archiveCopy(target))).toEqual(zip);
+    expect(
+      pinFindings('deno', target, readFileSync, selectAsset(versions, 'deno', platform), platform),
+    ).toEqual([]);
+  });
+
+  it('keeps none by default (CI), nor for a plain binary', async () => {
+    serve(zip);
+    const out = mkdtempSync(join(tmpdir(), 'install-'));
+    expect(existsSync(archiveCopy(await install(pinned('zip', zip), 'deno', out)))).toBe(false);
+    serve(binary);
+    const plain = await install(pinned('none', binary), 'deno', out, undefined, true);
+    expect(existsSync(archiveCopy(plain))).toBe(false);
+  });
+
+  it('writes no archive when the SHA-256 differs', async () => {
+    serve(zip);
+    const out = mkdtempSync(join(tmpdir(), 'install-'));
+    await expect(
+      install(pinned('zip', Buffer.from('x')), 'deno', out, undefined, true),
+    ).rejects.toThrow('deno: SHA-256 mismatch');
+    expect(existsSync(join(out, 'deno.archive'))).toBe(false);
+    expect(existsSync(join(out, 'deno'))).toBe(false);
   });
 });
