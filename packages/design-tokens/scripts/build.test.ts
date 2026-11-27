@@ -444,7 +444,7 @@ describe('dist/tokens.ts: the typed tokens the app reads (07 §3.1, §11.1)', ()
         iconMd: 24,
         iconLg: 32,
         iconStrip: 16,
-        iconStripError: 20,
+        iconStripLarge: 20,
         iconTile: 48,
         iconTileRow: 44,
         countBadge: { android: 16, ios: 18 },

@@ -115,7 +115,7 @@ describe('StatusStrip: the five kinds (07 §5.9)', () => {
         os === 'ios' ? { fontSize: 15, lineHeight: 20 } : { fontSize: 14, lineHeight: 20 },
       );
       expect(screen.getByText(FAILED)).toHaveStyle({ fontSize, lineHeight, fontWeight });
-      expect(tokens.size.iconStripError).toBe(20);
+      expect(tokens.size.iconStripLarge).toBe(20);
       expect(icon('status.error')).toHaveStyle({ fontSize: 20 });
       expect(screen.queryByRole('header')).toBeNull();
     },
@@ -266,12 +266,15 @@ describe('StatusStrip that acts: the strip is the button (07 §5.9)', () => {
     },
   );
 
-  it('with no action word it is named by its text and keeps the chevron (S0-87)', async () => {
+  it('with no action word it is named by its text and ends in a 20 dp chevron alone (S0-87)', async () => {
     const onPress = jest.fn();
     await renderWithI18n(<StatusStrip kind="info" text={WAITING} onPress={onPress} />);
     const button = screen.getByRole('button', { name: WAITING });
     expect(words()).toEqual([WAITING]);
-    expect(icon('chevron.next')).toBeTruthy();
+    // The S5-Attention board: a 16 dp icon, and the lone chevron at 20 (size.iconStripLarge).
+    expect(icon('edit')).toHaveStyle({ fontSize: 16 });
+    expect(icon('chevron.next')).toHaveStyle({ color: ext.onInfoContainer, fontSize: 20 });
+    expect(isHiddenFromAccessibility(icon('chevron.next'))).toBe(true);
     await fireEvent.press(button);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
