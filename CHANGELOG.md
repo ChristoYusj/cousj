@@ -207,6 +207,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   the `skeleton` colour, hidden from the screen reader; "Loading Trips" (`common.loading.a11y`) is said
   once, a polite live region on Android and one announcement on iOS. Static for now: the pulse comes with
   the first animated piece.
+- B02a, time limits (audit of 26 Nov 2026, T2): `bounded()` (`tools/checks/lib/bounded.ts`) runs a command
+  with a time limit and, at the limit, ends its whole process tree (`taskkill /t /f` on Windows, the process
+  group elsewhere); the script then fails with one line that names the command and the limit. The two
+  docker runs of the Semgrep gate use it first: 5 minutes for the version check, 15 for the scan.
 
 ### Changed
 
