@@ -91,16 +91,28 @@ describe('TripCard, to a campus (07 §5.5, S0-65)', () => {
     });
   });
 
-  it('stacks start-aligned: each label sits over its own value in both columns (S0-65)', async () => {
+  it('ends the promise on the end edge on the shared line, and starts it once the columns wrap', async () => {
     await renderWithI18n(toCampus());
+    const at = (y: number) => ({ nativeEvent: { layout: { x: 0, y, width: 120, height: 44 } } });
+    const arrival = () => screen.getByTestId('trip-card-arrival');
     expect(screen.getByTestId('trip-card-first-line')).toHaveStyle({ flexWrap: 'wrap' });
     expect(screen.getByTestId('trip-card-pickup')).toHaveStyle({ alignItems: 'flex-start' });
-    expect(screen.getByTestId('trip-card-arrival')).toHaveStyle({ alignItems: 'flex-start' });
+    // Before any layout event, and on one line: end-aligned (S0-64, S0-65; the M23 board).
+    expect(arrival()).toHaveStyle({ alignItems: 'flex-end' });
+    await fireEvent(screen.getByTestId('trip-card-pickup'), 'layout', at(0));
+    await fireEvent(arrival(), 'layout', at(0));
+    expect(arrival()).toHaveStyle({ alignItems: 'flex-end' });
+    // Wrapped under the pickup column: each label over its own value, start-aligned (S0-65).
+    await fireEvent(arrival(), 'layout', at(52));
+    expect(arrival()).toHaveStyle({ alignItems: 'flex-start' });
+    await fireEvent(arrival(), 'layout', at(0));
+    expect(arrival()).toHaveStyle({ alignItems: 'flex-end' });
   });
 
-  it('shows no ride status line: a search result is not booked (05 M23, S0-58)', async () => {
-    await renderWithI18n(toCampus());
+  it('shows no ride status line, even handed one: a search result is not booked (05 M23)', async () => {
+    await renderWithI18n(toCampus({ ...({ status: { kind: 'notStarted' } } as object) }));
     expect(screen.queryByTestId('trip-card-status')).toBeNull();
+    expect(screen.queryByText(/started|late|shared|ended/i)).toBeNull();
     expect(screen.getByRole('button', { name: CARD })).toBeOnTheScreen();
   });
 
