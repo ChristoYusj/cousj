@@ -195,6 +195,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   while a screen reader is on, announced once at each showing) and `AppProgress` (the small navy spinner:
   decorative beside a text, a named busy progress bar alone), each tested by role and name. No i18n key:
   the words are the caller's.
+- B05b, the states (part 5c-1): `EmptyState` (the icon tile, one line, then one filled action and at most
+  one outlined; none for the Inbox), `ErrorState` in two forms (with nothing loaded, the `EmptyState` form
+  with an outlined "Try again" and, only when the caller has a help to open, "Get help" at the bottom;
+  over data loaded earlier, the acting error strip "Couldn't refresh.") and `PermissionState` for a denied
+  location or notifications permission ("Open settings" and "Close", both required; the notifications
+  sentence is a default until the student answers).
 
 ### Changed
 
