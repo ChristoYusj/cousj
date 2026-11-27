@@ -1,10 +1,12 @@
-// PermissionState (05 §4.1 S-PERM, §10.1, §10.2; 07 §5.11 "App-level"): a denied OS permission in the
-// EmptyState form: the tile, the kind's line, "Open settings" (filled) and the way out "Close" (outlined).
-// Never a dead end: both callbacks are required. src/ui stays pure: the caller opens the settings.
-// Queried by role and name; the 48 dp target checked on the styles.
+// PermissionState (05 §4.1 S-PERM, §10.1; 07 §5.11 "App-level"): a denied OS permission in the EmptyState
+// form: the tile, the kind's line, "Open settings" (filled) and the way out "Close" (outlined). Never a
+// dead end: both callbacks are required. One kind, location: denied notifications are M64's and Home's
+// (05 §10.2). src/ui stays pure: the caller opens the settings. Queried by role and name; the 48 dp
+// target checked on the styles.
 import { tokens } from '@cousj/design-tokens';
 import { icons, type AppIconName } from '@cousj/design-tokens/icons';
 import { pseudoLocalize } from '@cousj/i18n';
+import en from '@cousj/i18n/en.json';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, isHiddenFromAccessibility, screen } from '@testing-library/react-native';
 import { Linking } from 'react-native';
@@ -16,8 +18,6 @@ const { ext, sys } = tokens.color;
 const ID = 'permission-state';
 // 05 §10.1's S-PERM line.
 const LOCATION = 'Location is off for CoUSJ. You can still tap the map or pick a common spot.';
-// No sentence in 05 §10.2: the default applied until the student answers.
-const NOTIFICATIONS = 'Notifications are off for CoUSJ. Trip updates still appear in your inbox.';
 const OPEN = 'Open settings';
 const CLOSE = 'Close';
 
@@ -32,12 +32,9 @@ const words = () => visibleTexts().filter((text) => !/^\p{Co}+$/u.test(text));
 /** The Surface that paints a button: the parent of its pressable. */
 const fill = (name: string) => screen.getByRole('button', { name }).parent;
 
-const KINDS: [PermissionKind, string, AppIconName][] = [
-  ['location', LOCATION, 'locate'],
-  ['notifications', NOTIFICATIONS, 'inbox'],
-];
+const KINDS: [PermissionKind, string, AppIconName][] = [['location', LOCATION, 'locate']];
 
-describe('PermissionState (05 §4.1 S-PERM, §10.1, §10.2)', () => {
+describe('PermissionState (05 §4.1 S-PERM, §10.1)', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it.each(KINDS)(
@@ -122,6 +119,23 @@ describe('PermissionState (05 §4.1 S-PERM, §10.1, §10.2)', () => {
     expect(
       screen.getAllByRole('button').map((button) => button.props.accessibilityLabel as string),
     ).toEqual([OPEN, CLOSE]);
+  });
+
+  it('gives each button its own test id, under the state’s (as the ActionBar does)', async () => {
+    await renderWithI18n(
+      <PermissionState kind="location" onOpenSettings={jest.fn()} onClose={jest.fn()} />,
+    );
+    expect(screen.getAllByTestId(`${ID}-primary`)).toHaveLength(1);
+    expect(screen.getAllByTestId(`${ID}-secondary`)).toHaveLength(1);
+    expect(screen.getByTestId(`${ID}-primary`)).toBe(screen.getByRole('button', { name: OPEN }));
+    expect(screen.getByTestId(`${ID}-secondary`)).toBe(screen.getByRole('button', { name: CLOSE }));
+  });
+
+  it('has no notifications kind and no sentence for one: they are M64’s and Home’s (05 §10.2)', () => {
+    // @ts-expect-error -- the one kind is location
+    const kind: PermissionKind = 'notifications';
+    expect(kind).toBe('notifications');
+    expect(Object.keys(en).filter((key) => key.startsWith('notifications.'))).toEqual([]);
   });
 
   it('stays pure: the caller opens the settings, the component does not', async () => {

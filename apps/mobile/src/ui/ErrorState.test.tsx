@@ -103,7 +103,7 @@ describe('ErrorState with nothing loaded: the EmptyState form (S0-70, E1)', () =
       justifyContent: 'space-between',
       gap: tokens.space['4'],
     });
-    expect(screen.getByTestId(`${ID}-help`)).toHaveStyle({ alignItems: 'center' });
+    expect(screen.getByTestId(`${ID}-foot`)).toHaveStyle({ alignItems: 'center' });
   });
 
   it('with no onHelp draws no "Get help": no dead link while there is no help screen', async () => {
@@ -112,6 +112,7 @@ describe('ErrorState with nothing loaded: the EmptyState form (S0-70, E1)', () =
     expect(screen.queryByRole('button', { name: HELP })).toBeNull();
     expect(screen.queryByText(HELP)).toBeNull();
     expect(screen.queryByTestId(`${ID}-help`)).toBeNull();
+    expect(screen.queryByTestId(`${ID}-foot`)).toBeNull();
     expect(names()).toEqual([RETRY]);
     expect(words()).toEqual([NOT_LOADED, RETRY]);
     await fireEvent.press(screen.getByRole('button', { name: RETRY }));
@@ -131,6 +132,14 @@ describe('ErrorState with nothing loaded: the EmptyState form (S0-70, E1)', () =
     await fireEvent.press(retry);
     expect(onRetry).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: HELP })).toBeEnabled();
+  });
+
+  it('gives each button its own test id, under the state’s (as the ActionBar does)', async () => {
+    await renderWithI18n(<ErrorState text={NOT_LOADED} onRetry={jest.fn()} onHelp={jest.fn()} />);
+    expect(screen.getAllByTestId(`${ID}-retry`)).toHaveLength(1);
+    expect(screen.getAllByTestId(`${ID}-help`)).toHaveLength(1);
+    expect(screen.getByTestId(`${ID}-retry`)).toBe(screen.getByRole('button', { name: RETRY }));
+    expect(screen.getByTestId(`${ID}-help`)).toBe(screen.getByRole('button', { name: HELP }));
   });
 
   it('shows its two actions in the pseudo-locale in full', async () => {
@@ -181,6 +190,25 @@ describe('ErrorState over data loaded earlier: the acting error strip (S0-71)', 
     });
     expect(icon('status.error')).toHaveStyle({ fontSize: tokens.size.iconStripLarge });
     expect(icon('chevron.next')).toHaveStyle({ fontSize: tokens.size.iconStripLarge });
+  });
+
+  it('while retrying, a press does nothing: the running retry is not started again', async () => {
+    const onRetry = jest.fn();
+    await renderWithI18n(<ErrorState loaded retrying onRetry={onRetry} />);
+    const strip = screen.getByRole('button', { name: STRIP });
+    await fireEvent.press(strip);
+    await fireEvent.press(strip);
+    expect(onRetry).not.toHaveBeenCalled();
+    // The strip has no busy look: it keeps its words and its size.
+    expect(words()).toEqual([FAILED, RETRY]);
+    expectTouchTarget(strip);
+  });
+
+  it('once the retry has ended, a press calls onRetry again', async () => {
+    const onRetry = jest.fn();
+    await renderWithI18n(<ErrorState loaded retrying={false} onRetry={onRetry} />);
+    await fireEvent.press(screen.getByRole('button', { name: STRIP }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
   it('has no tile, no line of its own and no "Get help"', async () => {

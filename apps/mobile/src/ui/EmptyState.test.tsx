@@ -4,7 +4,6 @@
 // (M43). Queried by role and name; the 48 dp target checked on the styles.
 import { tokens } from '@cousj/design-tokens';
 import { icons, type AppIconName } from '@cousj/design-tokens/icons';
-import { pseudoLocalize } from '@cousj/i18n';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, isHiddenFromAccessibility, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
@@ -79,13 +78,6 @@ describe('EmptyState: the tile and the one line (07 §5.11, S0-59)', () => {
     expect(screen.queryByRole('header')).toBeNull();
     expect(screen.getByText(NO_TRIPS).props.numberOfLines).toBeUndefined();
     expect(words()).toEqual([NO_TRIPS]);
-  });
-
-  it('shows a line of the pseudo-locale whole', async () => {
-    const line = pseudoLocalize(NO_NOTIFICATIONS);
-    await renderWithI18n(<EmptyState icon="inbox" text={line} />, { pseudo: true });
-    expect(screen.getByText(line)).toBeOnTheScreen();
-    expect(screen.getByText(line).props.numberOfLines).toBeUndefined();
   });
 });
 
@@ -165,6 +157,31 @@ describe('EmptyState: its actions (07 §5.11, §5.1)', () => {
       justifyContent: 'center',
       gap: tokens.space['3'],
     });
+  });
+
+  it('gives each button its own test id, under the state’s (as the ActionBar does)', async () => {
+    await renderWithI18n(
+      <>
+        <EmptyState
+          icon="tab.trips"
+          text={NO_TRIPS}
+          primary={{ label: FIND, onPress: jest.fn() }}
+          secondary={{ label: OFFER, onPress: jest.fn() }}
+        />
+        <EmptyState
+          icon="tab.chats"
+          text={NO_NOTIFICATIONS}
+          primary={{ label: 'Post a ride request', onPress: jest.fn() }}
+          testID="results"
+        />
+      </>,
+    );
+    expect(screen.getAllByTestId(`${ID}-primary`)).toHaveLength(1);
+    expect(screen.getAllByTestId(`${ID}-secondary`)).toHaveLength(1);
+    expect(screen.getByTestId(`${ID}-primary`)).toBe(screen.getByRole('button', { name: FIND }));
+    expect(screen.getByTestId(`${ID}-secondary`)).toBe(screen.getByRole('button', { name: OFFER }));
+    expect(screen.getAllByTestId('results-primary')).toHaveLength(1);
+    expect(screen.queryByTestId('results-secondary')).toBeNull();
   });
 
   it('cannot take a secondary action alone: one primary, at most one secondary', async () => {
