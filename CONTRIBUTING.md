@@ -10,6 +10,8 @@ Follow the Installation guide, [`docs/ig/`](docs/ig/README.md) (design 09 §9.2;
 
 ## 2. How a change is made
 
+**Amended Fri 27 Nov 2026 (the student's decision; decisions log):** the loop in force is the one in `CLAUDE.md`. It differs from the points below, mainly: the full `pnpm verify` is no longer required before a pull request (`pnpm verify:fast` locally, `ci-ok` on GitHub); the review follows the size of the change; the evidence is the pull request's description, with no new step record; the docs chapters of design 09 §3.6 are written after the feature freeze, while the step status, `pnpm docs:gen` and the `CHANGELOG.md` line stay with each pull request; and the checklist of design 08 §23.1 is for critical changes. Where a point below differs from `CLAUDE.md`, `CLAUDE.md` is the rule. This section is rewritten after the freeze.
+
 Every change follows the same loop (design 09 §3.1, §10.1).
 
 1. **One step, one pull request.** Take a step from `docs/steps.md`. The order is flexible, based on the project and the scope decided, and work runs in parallel lanes when they do not interfere with each other (different files, one lane at a time on the shared local database; design 09 §1.1, S0-166). Its card is in `docs/design/BUILD-STEPS.md`. Aim for under about 600 changed lines (excluding generated files, lockfiles, fixtures and generated pgTAP); a step that will clearly exceed that raises the question of a split before it starts. The figure is a guide, not a rule that forces a split: a step is split only along a natural seam where each part is useful and green on its own (design 09 §1.3; index S0-163).

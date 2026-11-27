@@ -1,24 +1,26 @@
 <!--
-Short on purpose (S0-163; design 09 §2.10). Open the pull request only once passes 1 to 4 are done locally,
-and not as a draft. The evidence is in the step record on this branch, so nothing is pasted or ticked here,
-and this body is not edited after the pull request is opened. A lane's run link goes in a comment.
+Short on purpose (the student's decision of Fri 27 Nov 2026; CLAUDE.md, step 8). Open the pull request once the
+review and the local checks are done, and not as a draft. At most 40 lines for a normal change, at most 150 for a
+critical one. Every output here is pasted from a real run.
 -->
 
 ## Step
 
-<!-- Step ID and title from docs/steps.md, e.g. B33 Requests and invites. One step per PR. -->
+<!-- Step ID and title from docs/steps.md, e.g. B33 Requests and invites. A fix, a dependency pass or a CI change has no issue: delete the Closes line. -->
 
 Step:
 Closes #
 
-## Step record
+## Red, then green
 
-<!-- The record committed on this branch, made from evidence/steps/TEMPLATE.md. It holds the red and the green output, the pass log, the review record and the Definition of Done. A pull request that is not the step's own names its own record: evidence/steps/<step id, lower case>/<short-slug>.md, or evidence/deps/<gate, lower case>.md for the grouped dependency pass (design 09 §2.4). -->
+<!-- The red output of the tests written first (failing for the right reason). The green proof is ci-ok on the head commit; the step's own suites that ran on the local stack are named in one line. For a UI step: what was seen on the phone or the emulator. -->
 
-Record: `evidence/steps/<step id, lower case>/record.md`
+## Review
+
+<!-- The size (small, normal or critical) and the paths that decide it. Each finding with its proof and what was done about it. For a critical change: both rounds, /security-review with the independent cross-check, and the lines of design 08 §23 and §23.1 that apply. For a normal change that ships a control of its step's row of design 08 §23: one line on how it is met. What comes after the PR is opened is a comment: an edit of this description starts pr-checks again. -->
 
 ## Labels
 
-<!-- One line per label on this PR, with its reason: `security-critical` (the .github/labeler.yml paths this PR touches, or why it was set by hand), `e2e`, `ios-lane` (a PR with either is merged only once the lane is green), `docs:n/a` (why no doc changes). Write "none" if there is none. After the PR is opened, the labeler's result is checked against the step record before any merge (design 09 §2.9). -->
+<!-- One line per label on this PR, with its reason: `security-critical` (the labeler adds it from the .github/labeler.yml paths; it is added by hand only when the change is critical by its card, its subject, a rule file or a check), `e2e`, `ios-lane` (a PR with either is merged only once the lane is green), `docs:n/a` (why no doc changes). Write "none" if there is none. After the `label` job, the labels are read again before any merge. -->
 
 Labels:
