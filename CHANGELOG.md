@@ -215,6 +215,14 @@ All notable changes to CoUSJ are recorded here. The format follows
   `getPublicConfig(client, signal)`, the first typed RPC wrapper; the app's boot keeps its 10 s limit and
   calls it. The app's Supabase client is typed with the generated `Database`, so an RPC that does not
   exist fails typecheck. `packages/schemas/**` is labelled security-critical.
+- B02a, the free-memory check (the audit of Thu 26 Nov 2026, T1): `pnpm mem -- --for <job>`
+  (`tools/checks/memory-check.ts`) reads free memory and the five biggest holders by program name, and
+  answers `ok`, `tight` or `short` for `stack`, `verify-fast`, `verify` or `emulator`. It is advice with an
+  override: `short` exits 1, `--force` or `COUSJ_MEMORY_CHECK=off` goes on with a warning, and a reading
+  that fails never blocks. `pnpm dev:up:checked` runs it and then starts `pnpm dev:up` itself, so
+  `pnpm dev:up:checked --force` overrides a `short` verdict; `pnpm dev:doctor` prints the reading as one
+  more line; no hook, no CI job and neither `verify` script runs it. The canary no longer judges an output
+  that Node cut short (T11).
 - B08b (part 1b, the error texts): `lib/errors.ts` turns a parsed RPC error or one of the app's own codes
   into its `errors.*` key and parameters (a code the build has never seen reads as `errors.unknown` with its
   caller's reference); every code of the server's catalogue has its `errors.<code>` string, eleven of them
