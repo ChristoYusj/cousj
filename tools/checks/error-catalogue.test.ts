@@ -46,15 +46,16 @@ interface Raise {
 }
 
 /**
- * A migration's text without its comments: a block comment keeps only its line breaks, so the lines after
- * it keep their numbers, and a line comment ends its line.
+ * A migration's text without its comments. The line comments go first, so a slash and a star inside one
+ * (a glob, as in "-- … tests/rpc/*.test.sql") open no block; then a block comment keeps only its line
+ * breaks, so the lines after it keep their numbers.
  */
 function withoutComments(text: string): string {
   return text
-    .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, ''))
     .split('\n')
     .map((line) => line.replace(/--.*$/, ''))
-    .join('\n');
+    .join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, ''));
 }
 
 /**
