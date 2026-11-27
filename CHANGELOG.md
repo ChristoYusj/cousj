@@ -189,7 +189,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   and ending in a chevron; `line={false}` drops the 2 dp bottom line for the refused box and Home's
   strips), and `OfflineBanner`, the neutral strip with 05's S-OFF sentence, or "You're offline." alone
   where nothing was loaded, said once for an offline episode. Tokens v1.13 (`size.iconStrip` 16,
-  `size.iconStripError` 20), read by `AppIcon`'s sizes `strip` and `stripError`.
+  `size.iconStripLarge` 20), read by `AppIcon`'s sizes `strip` and `stripLarge`.
 
 ### Changed
 
