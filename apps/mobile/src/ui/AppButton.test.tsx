@@ -7,6 +7,7 @@ import { Platform } from 'react-native';
 import { renderWithI18n } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
 import { AppButton, type ButtonVariant } from './AppButton';
+import { hiddenFromAccessibility } from './state';
 
 const LABEL = 'Publish trip';
 const LONG = 'Sign in with your USJ account and come back to the trip you were looking at';
@@ -171,6 +172,15 @@ describe('AppButton: states (07 §5.1)', () => {
     });
     await fireEvent(screen.getByRole('button', { name: LABEL }), 'blur');
     expect(ring()).toBeNull();
+  });
+
+  it('hides the focus ring from the screen reader on the iPhone too (B05b part 5a)', async () => {
+    await renderWithI18n(<AppButton label={LABEL} onPress={jest.fn()} />);
+    await fireEvent(screen.getByRole('button', { name: LABEL }), 'focus');
+    // The three props of state.ts: Android reads importantForAccessibility, iOS accessibilityElementsHidden.
+    expect(
+      screen.getByTestId('app-button-focus', { includeHiddenElements: true }).props,
+    ).toMatchObject(hiddenFromAccessibility);
   });
 
   it('passes the hint to the screen reader', async () => {

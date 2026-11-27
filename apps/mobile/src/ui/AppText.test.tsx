@@ -82,6 +82,29 @@ describe('AppText (07 §3.3; iOS under jest-expo)', () => {
     await renderWithI18n(<AppText role="body">{WORDS}</AppText>);
     expect(screen.getByText(WORDS).props.allowFontScaling).not.toBe(false);
   });
+
+  it('lets no caller turn OS font scaling off, even forced through a cast (§3.3; B05b part 5a)', async () => {
+    const forced = { allowFontScaling: false } as object;
+    await renderWithI18n(
+      <AppText role="body" {...forced}>
+        {WORDS}
+      </AppText>,
+    );
+    expect(screen.getByText(WORDS).props.allowFontScaling).toBe(true);
+  });
+
+  it('takes no allowFontScaling prop: the typecheck refuses it (§3.3; B05b part 5a)', async () => {
+    await renderWithI18n(
+      <AppText
+        role="body"
+        // @ts-expect-error -- allowFontScaling is not a prop of AppText: OS font scaling is always on
+        allowFontScaling={false}
+      >
+        {WORDS}
+      </AppText>,
+    );
+    expect(screen.getByText(WORDS).props.allowFontScaling).toBe(true);
+  });
 });
 
 describe('AppText on Android', () => {

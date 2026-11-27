@@ -6,6 +6,7 @@ import { icons, type AppIconName } from '@cousj/design-tokens/icons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { I18nManager } from 'react-native';
 import { useAppTheme, type AppTheme } from '../theme/theme';
+import { hiddenIf } from './state';
 
 /** A theme colour that is one colour (not the elevation tones). */
 export type IconColour = {
@@ -44,11 +45,9 @@ export function AppIcon({
       color={theme.colors[color]}
       style={spec.mirrorInRtl && I18nManager.isRTL ? { transform: [{ scaleX: -1 }] } : undefined}
       testID={testID}
-      accessible={!decorative}
       accessibilityRole={decorative ? undefined : 'image'}
       accessibilityLabel={accessibilityLabel}
-      accessibilityElementsHidden={decorative}
-      importantForAccessibility={decorative ? 'no-hide-descendants' : 'yes'}
+      {...hiddenIf(decorative)}
     />
   );
 }

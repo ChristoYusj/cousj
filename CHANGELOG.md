@@ -254,3 +254,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   global object, an alias, a cast or a default value; the doctor takes its allow-lists from `auth-gucs.ts`;
   `AppTextField` treats a blank error as none; a disabled checked `ToggleChip` reads as disabled; the
   inventory check refuses a one-element enum list. The leftovers have owners in BUILD-STEPS.
+- B05b (part 5a, the shared state helpers): `src/ui/state.ts` is the one place for the ripple's opacity, the
+  props that hide a node from the screen reader (with `hiddenIf` for a node hidden behind a flag) and
+  `NO_CAP`, and a test refuses a copy in any other file of `src/ui`; `AppButton`'s focus ring is now hidden
+  from the screen reader on iOS too; `AppText` takes no `allowFontScaling`, so no caller can turn OS font
+  scaling off; `withAlpha` has its tests.

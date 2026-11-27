@@ -13,9 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../theme/theme';
 import { AppIcon } from './AppIcon';
 import { AppText } from './AppText';
-
-/** React Native's "no cap" for maxFontSizeMultiplier. */
-const NO_CAP = 0;
+import { NO_CAP } from './state';
 
 export interface AppTextFieldProps {
   label: string;

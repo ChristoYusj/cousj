@@ -9,6 +9,7 @@ import { useAppTheme } from '../theme/theme';
 import { AppIcon } from './AppIcon';
 import { AppText } from './AppText';
 import { withAlpha } from './colour';
+import { RIPPLE } from './state';
 
 export interface ToggleChipProps {
   label: string;
@@ -46,7 +47,7 @@ export function ToggleChip({
       borderless
       onPress={() => onChange(!checked)}
       disabled={disabled}
-      rippleColor={withAlpha(theme.colors.onSurfaceVariant, 0.12)}
+      rippleColor={withAlpha(theme.colors.onSurfaceVariant, RIPPLE)}
       accessibilityRole="checkbox"
       accessibilityLabel={label}
       accessibilityState={{ checked, disabled }}

@@ -7,9 +7,7 @@
 import { tokens } from '@cousj/design-tokens';
 import { Checkbox } from 'react-native-paper';
 import { useAppTheme } from '../theme/theme';
-
-/** React Native's "no cap" for maxFontSizeMultiplier. */
-const NO_CAP = 0;
+import { NO_CAP } from './state';
 
 export interface AttestationItemProps {
   label: string;
