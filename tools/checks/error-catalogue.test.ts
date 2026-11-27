@@ -432,6 +432,37 @@ $$;`,
     ).toEqual([]);
   });
 
+  it('opens no block comment from inside a line comment', () => {
+    // As the migrations write it: "-- ... supabase/tests/rpc/*.test.sql".
+    const text = `-- see tests/*.sql
+raise exception using message = 'real';
+-- a/b */`;
+    expect(findRaises({ path: 'planted/6.sql', text })).toEqual([
+      { at: 'planted/6.sql:2', message: 'real', hint: undefined },
+    ]);
+    expect(
+      checkErrorCatalogue(
+        plant(`-- see tests/*.sql
+  raise exception using errcode = 'PT409', message = 'trip_full', hint = 'errors.trip_full';
+  -- a/b */`),
+        keys,
+        codes,
+      ),
+    ).toEqual([
+      '"trip_full" is raised with a hint but is not in RPC_ERROR_CODES (@cousj/schemas)',
+      '"trip_full" has no "errors.trip_full" string in packages/i18n/en.json',
+    ]);
+    // A real block comment still hides its raise, after a line comment that names a glob too.
+    expect(
+      findRaises({
+        path: 'planted/7.sql',
+        text: `-- see tests/*.sql
+/* raise exception using message = 'in_a_block'; */
+raise exception using message = 'real';`,
+      }),
+    ).toEqual([{ at: 'planted/7.sql:3', message: 'real', hint: undefined }]);
+  });
+
   it('passes over a bare raise, which raises the caught error again', () => {
     const statement = `exception when others then
     raise;`;

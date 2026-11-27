@@ -171,6 +171,7 @@ describe('errorText: edge_blocked, an answer a network filter blocked (05 §4.4,
     { supportId: '<b>1234</b>', why: 'markup from the block page' },
     { supportId: '1'.repeat(65), why: 'too long' },
     { supportId: 1234, why: 'not a text' },
+    { supportId: { id: '1234' }, why: 'an object' },
   ])('refuses the support ID $supportId ($why): the page is not ours', ({ supportId }) => {
     expect(errorText({ code: 'edge_blocked', params: { supportId } }, REF)).toEqual({
       key: 'errors.edge_blocked.no_id',
