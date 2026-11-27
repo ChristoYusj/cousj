@@ -92,6 +92,24 @@ describe('AttestationItem, dense (05 M06 and M08; S0-78, S0-79)', () => {
     });
   });
 
+  it('draws the box first, then the label, as the M06 and M08 boards do', async () => {
+    await renderWithI18n(
+      <AttestationItem label={STATEMENT} checked={false} onChange={jest.fn()} dense />,
+    );
+    const row = rowOf(item());
+    const label = screen.getByTestId('attestation-item-text', { includeHiddenElements: true });
+    expect(row.children).toHaveLength(2);
+    expect(row.children[1]).toBe(label);
+    // Paper aligns a leading box's label to the right; ours follows the reading direction.
+    expect(label).toHaveStyle({ textAlign: 'auto', marginStart: tokens.space['1'] });
+  });
+
+  it('without dense keeps the box at the end of the row', async () => {
+    await renderWithI18n(<Item />);
+    const label = screen.getByTestId('attestation-item-text', { includeHiddenElements: true });
+    expect(rowOf(item()).children[0]).toBe(label);
+  });
+
   it('keeps a 48 dp touch area through its hit slop', async () => {
     await renderWithI18n(
       <AttestationItem label={STATEMENT} checked={false} onChange={jest.fn()} dense />,

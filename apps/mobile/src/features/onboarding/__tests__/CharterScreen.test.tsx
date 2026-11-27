@@ -50,10 +50,14 @@ describe('CharterScreen: M06, the first-run page (S0-78)', () => {
       borderWidth: 1,
       borderColor: sys.outline,
       borderRadius: tokens.radius.md,
-      flex: 1,
+      // The boards' proportions: the box takes three parts of the free height, the blank space under
+      // the tick boxes one (M06, Android: 330 dp and 118 dp).
+      flex: 3,
       // At a large text size the box keeps a height and the page scrolls instead.
       minHeight: 2 * tokens.layout.listRowTwoLine,
+      marginHorizontal: tokens.space['6'],
     });
+    expect(screen.getByTestId('charter-spacer')).toHaveStyle({ flex: 1 });
     expect(screen.getByRole('header', { name: 'Test charter' })).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Test privacy notice' })).toBeOnTheScreen();
     expect(visibleTexts().filter((text) => text.startsWith('Test'))).toEqual([
@@ -74,10 +78,37 @@ describe('CharterScreen: M06, the first-run page (S0-78)', () => {
     expect(terms).toHaveProp('persistentScrollbar', true);
     expect(terms).toHaveProp('nestedScrollEnabled', true);
     expect(terms).toHaveProp('accessibilityLabel', TERMS_TITLE);
-    expect(screen.getByRole('header', { name: TERMS_TITLE })).toHaveStyle({
-      fontWeight: tokens.font.role.sectionTitle.ios.fontWeight,
-    });
     expect(within(terms).getByRole('header', { name: TERMS_TITLE })).toBeOnTheScreen();
+  });
+
+  it('draws "Terms and conditions" larger and in ink, each document title smaller and navy', async () => {
+    await show();
+    const { cardTitle, sectionTitle } = tokens.font.role;
+    expect(screen.getByRole('header', { name: TERMS_TITLE })).toHaveStyle({
+      fontSize: cardTitle.ios.fontSize,
+      fontWeight: cardTitle.ios.fontWeight,
+      color: sys.onSurface,
+    });
+    for (const name of ['Test charter', 'Test privacy notice']) {
+      expect(screen.getByRole('header', { name })).toHaveStyle({
+        fontSize: sectionTitle.ios.fontSize,
+        fontWeight: sectionTitle.ios.fontWeight,
+        color: sys.primary,
+      });
+    }
+    expect(cardTitle.ios.fontSize).toBeGreaterThan(sectionTitle.ios.fontSize);
+  });
+
+  it('the tick boxes sit under the box, then blank space, then Continue at 48 dp and full width', async () => {
+    await show();
+    const page = screen.getByTestId('charter');
+    const order = ['charter-terms-box', 'charter-ticks', 'charter-spacer', 'charter-actions'];
+    const found = within(page)
+      .getAllByTestId(/^charter-(terms-box|ticks|spacer|actions)$/)
+      .map((node) => node.props.testID as string);
+    expect(found).toEqual(order);
+    expect(touchTarget(button(CONTINUE)).height).toBe(tokens.size.buttonMd);
+    expect(screen.getByTestId('charter-continue-wrap')).toHaveStyle({ alignSelf: 'stretch' });
   });
 
   it('the page scrolls when a large text does not fit, and fills the screen when it does', async () => {

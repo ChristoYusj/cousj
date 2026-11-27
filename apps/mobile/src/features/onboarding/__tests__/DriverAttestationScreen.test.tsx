@@ -111,6 +111,12 @@ describe('DriverAttestationScreen: M08 (S0-79, S0-81)', () => {
     await fireEvent.press(box(LICENCE));
     expect(confirm()).toBeEnabled();
     expectTouchTarget(confirm());
+    // The M08 board: a 48 dp button at full width, 24 dp from each side.
+    expect(touchTarget(confirm()).height).toBe(tokens.size.buttonMd);
+    expect(screen.getByTestId('driver-confirm-wrap')).toHaveStyle({
+      alignSelf: 'stretch',
+      paddingHorizontal: tokens.space['6'],
+    });
     await fireEvent.press(confirm());
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
