@@ -23,15 +23,23 @@ describe('formatTime (05 §4.3: always Asia/Beirut, 24-hour, leading zero)', () 
   });
 
   it('does not depend on the device zone', () => {
-    const before = process.env['TZ'] as string | undefined;
-    try {
-      for (const zone of ['UTC', 'America/New_York', 'Asia/Tokyo']) {
-        process.env['TZ'] = zone;
-        expect(formatTime(at('2026-10-05T04:39:00Z'))).toBe('07:39');
+    // Jest gives the tests a copy of process.env, so TZ cannot move the zone here: the device zone is
+    // played by an Intl.DateTimeFormat that falls back to it, as the real one does. time.ts builds its
+    // formatter at import, so it is loaded afresh under each zone.
+    const Real = Intl.DateTimeFormat;
+    for (const zone of ['UTC', 'America/New_York', 'Asia/Tokyo']) {
+      const device = jest
+        .spyOn(Intl, 'DateTimeFormat')
+        .mockImplementation((locale, options) => new Real(locale, { timeZone: zone, ...options }));
+      try {
+        jest.isolateModules(() => {
+          const fresh = jest.requireActual<typeof import('./time')>('./time');
+          expect(fresh.formatTime(at('2026-10-05T04:39:00Z'))).toBe('07:39');
+        });
+        expect(device).toHaveBeenCalledTimes(1);
+      } finally {
+        device.mockRestore();
       }
-    } finally {
-      if (before === undefined) delete process.env['TZ'];
-      else process.env['TZ'] = before;
     }
   });
 });

@@ -9,7 +9,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
-import { TripCard, type TripCardProps, type TripCardStatus } from './TripCard';
+import { TripCard, type TripCardProps } from './TripCard';
 
 const { sys, ext } = tokens.color;
 const glyph = (name: AppIconName) =>
@@ -21,11 +21,10 @@ const RANGE = '07:39\u2009\u2060\u2013\u2009\u206007:43';
 const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Sfeir';
 const CST = { shortName: 'CST Mar Roukoz', code: 'CST' };
 const at = (iso: string) => new Date(iso);
-const CARD = 'Pickup between 07:39 and 07:43, arrives by 07:55 at CST Mar Roukoz';
+const CARD = 'Pickup between 07:39 and 07:43, arrives by 07:55 at CST Mar Roukoz.';
 
 type Overrides = Partial<Pick<TripCardProps, 'onPress' | 'onDriverPress' | 'seatsLeft'>> & {
   driver?: TripCardProps['driver'];
-  status?: TripCardStatus;
 };
 const toCampus = (over: Overrides = {}) => (
   <TripCard
@@ -77,9 +76,13 @@ describe('TripCard, to a campus (07 §5.5, S0-65)', () => {
     expect(screen.queryByText(/→|CST/)).toBeNull();
   });
 
-  it('draws the range in tripTime, the labels in caption grey and the promise in navy', async () => {
+  it('draws the range in tripTime and navy, the labels in caption grey, the promise in navy', async () => {
     await renderWithI18n(toCampus());
-    expect(screen.getByText(RANGE)).toHaveStyle({ fontSize: 22, lineHeight: 28 });
+    expect(screen.getByText(RANGE)).toHaveStyle({
+      fontSize: 22,
+      lineHeight: 28,
+      color: sys.primary,
+    });
     expect(screen.getByText('Pickup')).toHaveStyle({ fontSize: 12, color: sys.onSurfaceVariant });
     expect(screen.getByText('Arrives by')).toHaveStyle({ color: sys.onSurfaceVariant });
     expect(screen.getByText('07:55')).toHaveStyle({
@@ -88,12 +91,25 @@ describe('TripCard, to a campus (07 §5.5, S0-65)', () => {
     });
   });
 
+  it('stacks start-aligned: each label sits over its own value in both columns (S0-65)', async () => {
+    await renderWithI18n(toCampus());
+    expect(screen.getByTestId('trip-card-first-line')).toHaveStyle({ flexWrap: 'wrap' });
+    expect(screen.getByTestId('trip-card-pickup')).toHaveStyle({ alignItems: 'flex-start' });
+    expect(screen.getByTestId('trip-card-arrival')).toHaveStyle({ alignItems: 'flex-start' });
+  });
+
+  it('shows no ride status line: a search result is not booked (05 M23, S0-58)', async () => {
+    await renderWithI18n(toCampus());
+    expect(screen.queryByTestId('trip-card-status')).toBeNull();
+    expect(screen.getByRole('button', { name: CARD })).toBeOnTheScreen();
+  });
+
   it('is two buttons: the card reads the range, "arrives by 07:55" and the campus', async () => {
     const onPress = jest.fn();
     const onDriverPress = jest.fn();
     await renderWithI18n(toCampus({ onPress, onDriverPress }));
     expect(screen.getAllByRole('button')).toHaveLength(2);
-    const card = screen.getByRole('button', { name: `${CARD}.` });
+    const card = screen.getByRole('button', { name: CARD });
     expect(card.props.accessibilityLabel).toContain('between 07:39 and 07:43');
     expect(card.props.accessibilityLabel).toContain('arrives by 07:55');
     expect(card).toHaveProp('accessibilityHint', 'Opens trip details');
@@ -110,6 +126,15 @@ describe('TripCard, to a campus (07 §5.5, S0-65)', () => {
       borderColor: sys.outlineVariant,
       backgroundColor: sys.surface,
       borderRadius: tokens.radius.md,
+    });
+  });
+
+  it('insets the line above the driver row by the card padding on both sides', async () => {
+    await renderWithI18n(toCampus());
+    expect(screen.getByTestId('trip-card-divider')).toHaveStyle({
+      height: 1,
+      backgroundColor: sys.outlineVariant,
+      marginHorizontal: tokens.layout.cardPadding,
     });
   });
 });
@@ -179,7 +204,11 @@ describe('TripCard, from a campus (05 M23, 07 §5.5)', () => {
   it('shows "Leaves CST 17:30" in place of the two rows, and reads the campus in full', async () => {
     const onPress = jest.fn();
     await renderWithI18n(fromCampus({ onPress }));
-    expect(screen.getByText('Leaves CST 17:30')).toHaveStyle({ fontSize: 22, lineHeight: 28 });
+    expect(screen.getByText('Leaves CST 17:30')).toHaveStyle({
+      fontSize: 22,
+      lineHeight: 28,
+      color: sys.primary,
+    });
     expect(screen.queryByText('Pickup')).toBeNull();
     expect(screen.queryByText('Arrives by')).toBeNull();
     const card = screen.getByRole('button', { name: 'Leaves CST Mar Roukoz at 17:30.' });
@@ -189,52 +218,5 @@ describe('TripCard, from a campus (05 M23, 07 §5.5)', () => {
     expect(
       screen.getByRole('button', { name: 'Karim Haddad, Verified, 2 seats left' }),
     ).toBeOnTheScreen();
-  });
-});
-
-describe('TripCard, the ride status line (07 §5.5, S0-58)', () => {
-  it('shows none while the trip is planned', async () => {
-    await renderWithI18n(toCampus());
-    expect(screen.queryByTestId('trip-card-status')).toBeNull();
-  });
-
-  it('not started: the sand timer and the line, read after the times', async () => {
-    await renderWithI18n(toCampus({ status: { kind: 'notStarted' } }));
-    expect(screen.getByText("Ride hasn't started yet")).toHaveStyle({
-      color: sys.onSurfaceVariant,
-    });
-    expect(screen.getByText(glyph('status.pending'), { includeHiddenElements: true })).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: `${CARD}. Ride hasn't started yet.` }),
-    ).toBeOnTheScreen();
-  });
-
-  it('running late: the amber line with the campus code and the estimate, with no "≈"', async () => {
-    await renderWithI18n(
-      toCampus({ status: { kind: 'late', estimatedArrivalAt: at('2026-10-05T05:01:00Z') } }),
-    );
-    expect(screen.getByText('Running late · at CST about 08:01')).toHaveStyle({
-      color: ext.warning,
-    });
-    expect(screen.getByText(glyph('promise.risk'), { includeHiddenElements: true })).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: `${CARD}. Running late, at CST about 08:01.` }),
-    ).toBeOnTheScreen();
-  });
-
-  it('not shared: the info mark and the line, read after the time', async () => {
-    await renderWithI18n(fromCampus({ status: { kind: 'notShared' } }));
-    expect(screen.getByText('Live location not shared for this trip')).toBeOnTheScreen();
-    expect(screen.getByText(glyph('status.info'), { includeHiddenElements: true })).toBeTruthy();
-    expect(
-      screen.getByRole('button', {
-        name: 'Leaves CST Mar Roukoz at 17:30. Live location not shared for this trip.',
-      }),
-    ).toBeOnTheScreen();
-  });
-
-  it('ended by the time limit: the line', async () => {
-    await renderWithI18n(fromCampus({ status: { kind: 'ended' } }));
-    expect(screen.getByText('Sharing ended (time limit)')).toBeOnTheScreen();
   });
 });
