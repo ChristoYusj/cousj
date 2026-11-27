@@ -1,6 +1,6 @@
 # ADR 0008: the sign-in plumbing's dependencies (B08a)
 
-- **Status:** accepted, Wed 11 Nov 2026 (Claude, under the student's standing instruction; to be confirmed by the student)
+- **Status:** accepted, Wed 11 Nov 2026 (Claude, under the student's standing instruction). The B08 split it belongs to was confirmed by the student that day, and on Mon 16 Nov 2026 the student accepted all of Claude's delegated technical decisions so far ("Yes, accept all"; decisions log)
 - **Step:** B08a (sign-in plumbing)
 - **Design:** 05 §1.3, §2, §6.1, §7.1, §7.6; 08 §5.4, §5.7, §16.2; 09 §2.6; ADR 0005, ADR 0006
 
