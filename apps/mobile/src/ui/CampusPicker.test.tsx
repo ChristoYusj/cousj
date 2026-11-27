@@ -43,7 +43,8 @@ function Picker({ recentIds, start = null }: { recentIds?: string[]; start?: str
   );
 }
 
-const radios = () => screen.getAllByRole('radio').map((row) => row.props.accessibilityLabel);
+const radios = () =>
+  screen.queryAllByRole('radio').map((row) => row.props['accessibilityLabel'] as string);
 const search = () => screen.getByRole('search', { name: 'Search a campus' });
 
 describe('CampusPicker: the list (07 §5.2, 05 M22)', () => {
