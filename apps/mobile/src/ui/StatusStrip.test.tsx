@@ -299,6 +299,89 @@ describe('StatusStrip that acts: the strip is the button (07 §5.9)', () => {
   });
 });
 
+describe('StatusStrip that acts, while its action runs (07 §5.1: a button disables itself until the call settles)', () => {
+  const START = 'Start';
+  const STRIP = `${FAILED}, Try again`;
+
+  /** An acting strip whose action starts running at a press on "Start". */
+  function Screen({ onPress }: { onPress: () => void }) {
+    const [busy, setBusy] = useState(false);
+    return (
+      <>
+        <StatusStrip kind="error" text={FAILED} action="retry" onPress={onPress} busy={busy} />
+        <AppButton label={START} onPress={() => setBusy(true)} />
+      </>
+    );
+  }
+
+  let announce: jest.SpyInstance;
+  beforeEach(() => {
+    announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+    announce.mockClear();
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('is enabled and not busy unless told', async () => {
+    await renderWithI18n(
+      <StatusStrip kind="error" text={FAILED} action="retry" onPress={jest.fn()} />,
+    );
+    const button = screen.getByRole('button', { name: STRIP });
+    expect(button).toBeEnabled();
+    expect(button).not.toBeBusy();
+  });
+
+  it('busy: it is busy and disabled, and a press does not call onPress', async () => {
+    const onPress = jest.fn();
+    await renderWithI18n(
+      <StatusStrip kind="error" text={FAILED} action="retry" onPress={onPress} busy />,
+    );
+    const button = screen.getByRole('button', { name: STRIP });
+    expect(button).toBeBusy();
+    expect(button).toBeDisabled();
+    await fireEvent.press(button);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('busy: it keeps its look, its words and its 48 dp', async () => {
+    await renderWithI18n(
+      <StatusStrip kind="error" text={FAILED} action="retry" onPress={jest.fn()} busy />,
+    );
+    const button = screen.getByRole('button', { name: STRIP });
+    expect(button).toHaveStyle({
+      backgroundColor: sys.errorContainer,
+      borderBottomWidth: 2,
+      borderBottomColor: sys.error,
+    });
+    expect(screen.getByText(FAILED)).toHaveStyle({ color: sys.onErrorContainer });
+    expect(screen.getByText('Try again')).toHaveStyle({ color: sys.onErrorContainer });
+    expect(words()).toEqual([FAILED, 'Try again']);
+    expectTouchTarget(button);
+  });
+
+  it('on iOS turning busy keeps its name, so it is not announced again', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const onPress = jest.fn();
+    await renderWithI18n(<Screen onPress={onPress} />);
+    expect(announce.mock.calls).toEqual([[STRIP, { queue: false }]]);
+    await fireEvent.press(screen.getByRole('button', { name: START }));
+    const button = screen.getByRole('button', { name: STRIP });
+    expect(button).toBeBusy();
+    expect(button).toBeDisabled();
+    expect(announce.mock.calls).toEqual([[STRIP, { queue: false }]]);
+    await fireEvent.press(button);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('a plain strip takes no busy: it is text, with no state', async () => {
+    await renderWithI18n(
+      // @ts-expect-error -- only a strip that acts can be busy (07 §5.9)
+      <StatusStrip kind="info" text={MOVED} busy testID={ID} />,
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByTestId(ID).props.accessibilityState).toBeUndefined();
+  });
+});
+
 describe('StatusStrip said when it shows (05 §14, WCAG 4.1.3: a live region on Android, an announcement on iOS)', () => {
   const AGAIN = 'Draw again';
   const CHANGE = 'Change the words';
