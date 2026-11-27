@@ -19,7 +19,7 @@ const SIZE = {
   md: 'iconMd',
   lg: 'iconLg',
   strip: 'iconStrip',
-  stripError: 'iconStripError',
+  stripLarge: 'iconStripLarge',
 } as const;
 
 export interface AppIconProps {
