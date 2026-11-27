@@ -4,10 +4,12 @@
   "common.count.requests_other": "{{count}} requests",
   "common.field.counter": "{{count}} / {{max}}",
   "common.field.counter.a11y": "{{count}} of {{max}} characters",
+  "common.review": "Review",
   "common.seats.decrease.a11y": "One seat fewer",
   "common.seats.increase.a11y": "One seat more",
   "common.seats.value_one": "{{count}} seat",
   "common.seats.value_other": "{{count}} seats",
+  "common.tryAgain": "Try again",
   "common.verified": "Verified",
   "console.notFound.title": "Page not found",
   "console.shell.env.local": "LOCAL",
@@ -44,5 +46,6 @@
   "settings.about.environment": "Environment",
   "settings.about.title": "About",
   "settings.about.unknown": "Not available",
-  "settings.about.version": "Version"
+  "settings.about.version": "Version",
+  "state.offline.banner": "You're offline. Showing what was last loaded (updated {{time}})."
 }

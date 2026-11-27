@@ -1,7 +1,8 @@
 // AppIcon: an icon by its semantic name (07 §4), drawn with Material Design Icons through @expo/vector-icons,
-// the set Paper's icon props use. Sizes 18, 24 (the default) and 32; onSurfaceVariant unless a theme colour is
-// named; mirrored in a right-to-left layout where 07 §4 says so. Beside a text label it is hidden from the
-// screen reader; alone, it is an image with the label it is given.
+// the set Paper's icon props use. Sizes 18, 24 (the default) and 32, and the StatusStrip's 16 and 20 (07 §5.9,
+// tokens v1.13); onSurfaceVariant unless a theme colour is named; mirrored in a right-to-left layout where
+// 07 §4 says so. Beside a text label it is hidden from the screen reader; alone, it is an image with the
+// label it is given.
 import { icons, type AppIconName } from '@cousj/design-tokens/icons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { I18nManager } from 'react-native';
@@ -13,7 +14,13 @@ export type IconColour = {
   [K in keyof AppTheme['colors']]: AppTheme['colors'][K] extends string ? K : never;
 }[keyof AppTheme['colors']];
 
-const SIZE = { sm: 'iconSm', md: 'iconMd', lg: 'iconLg' } as const;
+const SIZE = {
+  sm: 'iconSm',
+  md: 'iconMd',
+  lg: 'iconLg',
+  strip: 'iconStrip',
+  stripError: 'iconStripError',
+} as const;
 
 export interface AppIconProps {
   name: AppIconName;

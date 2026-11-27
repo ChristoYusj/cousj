@@ -538,6 +538,8 @@ export const tokens = {
     "iconSm": 18,
     "iconMd": 24,
     "iconLg": 32,
+    "iconStrip": 16,
+    "iconStripError": 20,
     "iconTile": 48,
     "iconTileRow": 44,
     "buttonMd": 48,
