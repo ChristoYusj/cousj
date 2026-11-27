@@ -4,9 +4,11 @@
 // and never cut, at most half the bar, with a focus ring, in place of Paper's Button (40 dp, one line;
 // src/ui/OVERRIDES.md); a press calls it and dismisses. It stays 4 s, or 10 s with an action or while a
 // screen reader is on: the time is ours, because Paper fixes its own before the screen reader has answered.
-// A new showing starts the count and is announced politely, once: Paper's live region on Android, an
-// announcement on iOS, which has none. A text that changes while it shows does neither. It sits 8 dp from the
-// bottom of the view the screen puts it in; the bottom inset is the screen's (8 dp above its ActionBar).
+// A new showing mounts Paper's Snackbar afresh, starts the count and is announced, once: the snackbar
+// announces itself on both platforms and switches Paper's live region off, since a live region reads every
+// change of its text (07 §5.11's countdown). A text that changes while it shows does neither. It sits 8 dp
+// from the bottom of the view the screen puts it in; the bottom inset is the screen's (8 dp above its
+// ActionBar).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 import { Snackbar, TouchableRipple } from 'react-native-paper';
@@ -19,8 +21,12 @@ import { RIPPLE, hiddenFromAccessibility } from './state';
 const SHORT_MS = 4_000;
 /** With an action, or while a screen reader is on (07 §5.10; 05 §4.6 `Toast`). */
 const LONG_MS = 10_000;
-/** Snackbars cast the shadow of level 3 (07 §3.6), as Paper's Surface draws that level. */
-const LEVEL = 3;
+/**
+ * Snackbars are at 07 §3.6's level 3: 6 dp on Android (the tokens' elevation.3). Paper's Surface draws its
+ * levels at 0, 3, 6, 9, 12 and 15 dp there, so its level 2 is the 6 dp; on iOS its level 3 is the nearer
+ * shadow to the token's (src/ui/OVERRIDES.md).
+ */
+const PAPER_LEVEL = { android: 2, ios: 3 } as const;
 /** Paper's Snackbar fades in over 200 ms × theme.animation.scale, and out over half of that (Snackbar.tsx). */
 const PAPER_FADE_IN_MS = 200;
 
@@ -147,12 +153,22 @@ export function AppSnackbar({
     return () => clearTimeout(timer);
   }, [visible, duration]);
   useEffect(() => {
-    if (visible && Platform.OS === 'ios') {
+    if (!visible) return;
+    if (Platform.OS === 'ios') {
       AccessibilityInfo.announceForAccessibilityWithOptions(latest.current.message, {
         queue: true,
       });
+    } else {
+      AccessibilityInfo.announceForAccessibility(latest.current.message);
     }
   }, [visible]);
+
+  // A new showing mounts Paper's Snackbar afresh: brought back while it still fades out, Paper's own
+  // would end that fade hidden and draw nothing (Snackbar.tsx, handleOnVisible).
+  const [showing, setShowing] = useState({ visible, count: 0 });
+  if (showing.visible !== visible) {
+    setShowing({ visible, count: visible ? showing.count + 1 : showing.count });
+  }
 
   // 07 §3.7: the snackbar comes in over motion.duration.long2. Paper has no duration prop: its scale is
   // multiplied, so reduced motion (scale 0) still stops the fade.
@@ -161,12 +177,15 @@ export function AppSnackbar({
 
   return (
     <Snackbar
+      key={showing.count}
       visible={visible}
       onDismiss={onDismiss}
       // Paper's own timer is off: ours, above, counts the time.
       duration={Number.POSITIVE_INFINITY}
-      elevation={LEVEL}
+      elevation={PAPER_LEVEL[Platform.OS === 'android' ? 'android' : 'ios']}
       theme={fade}
+      // Paper's polite live region is off: the snackbar announces itself, above.
+      accessibilityLiveRegion="none"
       // Paper adds the bottom safe-area inset under the bar: the screen owns it.
       wrapperStyle={{ paddingBottom: theme.space['0'] }}
       contentStyle={{ marginHorizontal: theme.space['0'], marginVertical: theme.space['0'] }}
