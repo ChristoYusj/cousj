@@ -202,6 +202,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   the retry runs) and `PermissionState` for a denied location permission ("Open settings" and "Close",
   both required). Each button has its own test id under the state's. A `StatusStrip` that acts takes
   `busy`: disabled and read as busy while its action runs, with the same look and name.
+- B05b, the loading skeleton (part 5c-2): `Skeleton`, the placeholder of a first load: after 300 ms, and
+  never for a faster answer, rows shaped like a `TripRow` (a white card, the 44 dp tile and three bars) in
+  the `skeleton` colour, hidden from the screen reader; "Loading Trips" (`common.loading.a11y`) is said
+  once, a polite live region on Android and one announcement on iOS. Static for now: the pulse comes with
+  the first animated piece.
 
 ### Changed
 

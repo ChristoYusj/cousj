@@ -7,6 +7,7 @@
   "common.field.counter.a11y": "{{count}} of {{max}} characters",
   "common.getHelp": "Get help",
   "common.openSettings": "Open settings",
+  "common.loading.a11y": "Loading {{screen}}",
   "common.review": "Review",
   "common.seats.decrease.a11y": "One seat fewer",
   "common.seats.increase.a11y": "One seat more",

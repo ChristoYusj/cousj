@@ -1,0 +1,106 @@
+// Skeleton (07 §5.11 "Loading", S0-70; 05 §4.1 S-LOAD, §4.6): the placeholder of a first load with nothing
+// cached. It shows only after 300 ms, so a fast answer never flashes: until then, and when it is unmounted
+// before, it draws nothing and says nothing. Then it draws rows shaped like the row they stand for, a
+// TripRow: a white card, the 44 dp row tile and three bars (the place, the time, the person) in the
+// `skeleton` colour, all hidden from the screen reader. "Loading <screen title>" is said once per sentence,
+// politely (05 §14, 4.1.3; as StatusStrip): the placeholder is a polite live region on Android and one
+// queued announcement on iOS, said again only when the screen title changes. It is static in this part,
+// which is also 07's reduced-motion form; the pulse to `skeletonHighlight` comes with the first animated
+// piece.
+import { tokens } from '@cousj/design-tokens';
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, Platform, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useAppTheme } from '../theme/theme';
+import { Card } from './Card';
+import { hiddenFromAccessibility } from './state';
+
+/** 07 §5.11, 05 §4.1 S-LOAD: "shown after 300 ms (no flash for fast responses)". */
+const SHOW_AFTER_MS = 300;
+
+/**
+ * 07 §5.11 "Loading" (S0-70): a row's three bars as the S3-States board draws them, in dp: the place, the
+ * time and the person. No token holds a bar's size.
+ */
+const BARS = [
+  { width: 150, height: 14 },
+  { width: 200, height: 12 },
+  { width: 80, height: 12 },
+] as const;
+
+/** TripRow's row: 07 §5.5's "at least 72 dp" (layout.listRowTwoLine), less the card's padding. */
+const ROW_MIN = tokens.layout.listRowTwoLine - 2 * tokens.layout.cardPadding;
+
+export interface SkeletonProps {
+  /** The screen's title, already translated ("Trips"): it is said as "Loading Trips". */
+  screen: string;
+  /** How many placeholder rows to draw. */
+  rows: number;
+  testID?: string;
+}
+
+export function Skeleton({ screen, rows, testID = 'skeleton' }: SkeletonProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const [shown, setShown] = useState(false);
+  const label = t('common.loading.a11y', { screen });
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), SHOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (shown && Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibilityWithOptions(label, { queue: true });
+    }
+  }, [shown, label]);
+
+  if (!shown) return null;
+  const shape = { backgroundColor: theme.colors.skeleton };
+  return (
+    <View testID={testID} accessible accessibilityLabel={label} accessibilityLiveRegion="polite">
+      {/* 8 between the cards, as between the trips of one day (07 §5.5, S0-71). */}
+      <View style={{ gap: theme.space['2'] }} {...hiddenFromAccessibility}>
+        {Array.from({ length: rows }, (_, row) => (
+          <Card key={row} testID={`${testID}-row`}>
+            <View
+              style={{
+                minHeight: ROW_MIN,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: theme.space['3'],
+              }}
+            >
+              <View
+                testID={`${testID}-tile`}
+                style={{
+                  ...shape,
+                  width: theme.size.iconTileRow,
+                  height: theme.size.iconTileRow,
+                  borderRadius: theme.radius.tile,
+                }}
+              />
+              <View style={{ flex: 1, gap: theme.space['2'] }}>
+                {BARS.map((bar) => (
+                  <View
+                    key={bar.width}
+                    testID={`${testID}-bar`}
+                    style={{
+                      ...shape,
+                      width: bar.width,
+                      height: bar.height,
+                      // A bar never leaves a narrow row.
+                      maxWidth: '100%',
+                      borderRadius: theme.radius.full,
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
+          </Card>
+        ))}
+      </View>
+    </View>
+  );
+}
