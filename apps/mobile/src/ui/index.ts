@@ -30,5 +30,6 @@ export {
   type StripKind,
 } from './StatusStrip';
 export { ToggleChip, type ToggleChipProps } from './ToggleChip';
+export { TripCard, type TripCardProps, type TripCardStatus } from './TripCard';
 export { TripRow, type TripRowProps } from './TripRow';
 export { VerifiedBadge, type VerifiedBadgeProps } from './VerifiedBadge';

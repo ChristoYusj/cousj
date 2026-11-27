@@ -276,6 +276,14 @@ All notable changes to CoUSJ are recorded here. The format follows
   two facts, Confirm), laid out as their boards draw them. `AttestationItem` gains `dense`: the box first,
   a 36 dp row, a 48 dp touch area. Pure screens fed by props: no server call and no navigation guard yet.
   Not drawn yet: the terms box's bottom fade, the brand font and the boards' two glyphs for M08's facts.
+- B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
+  ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
+  and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
+  result on M23, from typed props: to a campus "Pickup" over the range and "Arrives by" over the
+  driver's promise, from a campus "Leaves CST 17:30", the ride status line (not started, running late,
+  not shared, ended), and the driver row as a second button: the full name, the Verified check only
+  when earned, the seats chip before the chevron. No server call yet; the live and stale status dots,
+  the disabled state and the promise-risk chip come with a later part.
 
 ### Changed
 

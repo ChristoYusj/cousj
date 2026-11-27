@@ -23,7 +23,7 @@ describe('formatTime (05 §4.3: always Asia/Beirut, 24-hour, leading zero)', () 
   });
 
   it('does not depend on the device zone', () => {
-    const before = process.env['TZ'];
+    const before = process.env['TZ'] as string | undefined;
     try {
       for (const zone of ['UTC', 'America/New_York', 'Asia/Tokyo']) {
         process.env['TZ'] = zone;
