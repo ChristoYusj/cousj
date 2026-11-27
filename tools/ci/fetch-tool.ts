@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { read, repoRoot } from '../checks/lib/repo.ts';
 
@@ -261,7 +261,9 @@ export const archiveCopy = (binary: string): string => `${binary}.archive`;
  * A local install runs only if it is still the pin (T12; osv.ts's check of round 2, for every tool). The pin
  * is the SHA-256 of the downloaded asset: a plain binary is hashed itself; a binary that came in an archive
  * needs that archive beside it (archiveCopy), with the pinned SHA-256, and must be the archive's member. A
- * binary found only on the PATH (its bare name) is not read: CI runs fetch-tool's own download.
+ * binary found only on the PATH (its bare name) is not read: CI runs fetch-tool's own download. `shared` is
+ * the tool's sharedToolDir: a refused binary there is repaired by `pnpm setup:tools`, one of the build folder
+ * by fetch-tool's own command, which writes nowhere else (review round 1).
  */
 export function pinFindings(
   name: string,
@@ -270,6 +272,7 @@ export function pinFindings(
   asset: Asset | undefined,
   platform: string,
   extractTar: typeof extractTarGz = extractTarGz,
+  shared?: string,
 ): string[] {
   if (binary === name) return [];
   if (asset === undefined) {
@@ -277,7 +280,11 @@ export function pinFindings(
       `tools/ci/versions.json pins no ${name} for ${platform}, so its SHA-256 cannot be checked`,
     ];
   }
-  const refused = `refused (reinstall it: node tools/ci/fetch-tool.ts ${name})`;
+  const repair =
+    shared !== undefined && dirname(binary) === shared
+      ? 'pnpm setup:tools'
+      : `node tools/ci/fetch-tool.ts ${name}`;
+  const refused = `refused (reinstall it: ${repair})`;
   const mismatch = (path: string, actual: string): string[] =>
     actual === asset.sha256
       ? []
@@ -312,7 +319,8 @@ export function pinFindings(
 /**
  * Downloads one pinned tool into binDir; a SHA-256 that differs from the pin is refused before any write.
  * `extractTar` unpacks a .tar.gz, extractTarGz by default (B01b, #100: the unit test gives a fake one).
- * `keepArchive` (a PC, never CI) also writes the verified archive beside the binary, for pinFindings.
+ * `keepArchive` (a PC, never CI) also writes the verified archive beside the binary, for pinFindings: the
+ * archive first and the binary last, so an install that stops half-way leaves no binary without its archive.
  */
 export async function install(
   doc: unknown,
@@ -331,6 +339,7 @@ export async function install(
     throw new Error(`${name}: SHA-256 mismatch (expected ${asset.sha256}, got ${actual}); refused`);
   }
   const target = join(binDir, asset.bin);
+  if (keepArchive && asset.archive !== 'none') writeFileSync(archiveCopy(target), bytes);
   if (asset.archive === 'tar.gz') {
     extractTar(bytes, asset.bin, binDir);
   } else if (asset.archive === 'zip') {
@@ -339,7 +348,6 @@ export async function install(
     writeFileSync(target, bytes);
   }
   chmodSync(target, 0o755);
-  if (keepArchive && asset.archive !== 'none') writeFileSync(archiveCopy(target), bytes);
   return target;
 }
 

@@ -60,7 +60,7 @@ function problems(
 ): string[] {
   const binary = join(tool.dir, tool.asset.bin);
   if (!exists(binary)) return [`not in ${tool.dir} (run pnpm setup:tools)`];
-  return pinFindings(tool.name, binary, readBinary, tool.asset, platform);
+  return pinFindings(tool.name, binary, readBinary, tool.asset, platform, undefined, tool.dir);
 }
 
 /** Installs what the shared folder lacks; one line per tool. A failed tool does not stop the others. */

@@ -60,7 +60,7 @@ function main(): void {
   const deno = denoBinary(process.platform, existsSync, shared);
   const platform = `${process.platform}-${process.arch}`;
   const asset = selectAsset(loadVersions(), 'deno', platform);
-  const pin = pinFindings('deno', deno, readFileSync, asset, platform);
+  const pin = pinFindings('deno', deno, readFileSync, asset, platform, undefined, shared);
   if (pin.length > 0) {
     console.error(`functions:test: ${pin.join('; ')}`);
     process.exit(1);

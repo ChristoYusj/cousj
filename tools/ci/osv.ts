@@ -57,8 +57,9 @@ export function osvPinFindings(
   readBinary: (path: string) => Uint8Array,
   asset: Asset | undefined,
   platform: string,
+  shared?: string,
 ): string[] {
-  return pinFindings('osv-scanner', binary, readBinary, asset, platform);
+  return pinFindings('osv-scanner', binary, readBinary, asset, platform, undefined, shared);
 }
 
 /** `osv-scanner --version` names the pinned version on a line of its own. */
@@ -69,15 +70,11 @@ export function osvVersionMatches(output: string, pinned: string): boolean {
 /* v8 ignore next -- @preserve */
 function main(): void {
   const pinned = toolVersion('osv-scanner');
-  const osv = osvBinary(
-    process.platform,
-    existsSync,
-    process.env['RUNNER_TEMP'],
-    sharedToolDir('osv-scanner', pinned, process.env),
-  );
+  const shared = sharedToolDir('osv-scanner', pinned, process.env);
+  const osv = osvBinary(process.platform, existsSync, process.env['RUNNER_TEMP'], shared);
   const platform = `${process.platform}-${process.arch}`;
   const asset = selectAsset(JSON.parse(read('tools/ci/versions.json')), 'osv-scanner', platform);
-  const pin = osvPinFindings(osv, readFileSync, asset, platform);
+  const pin = osvPinFindings(osv, readFileSync, asset, platform, shared);
   if (pin.length > 0) {
     console.error(`osv: ${pin.join('; ')}`);
     process.exit(1);
