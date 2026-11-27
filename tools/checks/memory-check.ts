@@ -3,10 +3,12 @@
 // out with 0.5 GB free, and each failure took 15 to 40 minutes to show.
 // It is advice with an override, not a gate on one number (the student, Fri 27 Nov 2026): `short` exits 1,
 // and --force or COUSJ_MEMORY_CHECK=off turns that into a warning. A meter that cannot read exits 0.
-// It starts nothing and closes nothing. A person runs it (pnpm mem, pnpm dev:up:checked, pnpm dev:doctor);
-// no hook, no CI job and neither `pnpm verify` nor `pnpm verify:fast` does.
+// It closes nothing. A person runs it (pnpm mem, pnpm dev:up:checked, pnpm dev:doctor); no hook, no CI job
+// and neither `pnpm verify` nor `pnpm verify:fast` does. With --run it then starts the job's one fixed
+// command (RUNS), so `pnpm dev:up:checked --force` reaches the check: pnpm puts extra arguments at the end
+// of the script line (review round 1).
 // Usage: pnpm mem -- [--for <stack|verify-fast|verify|emulator>] [--force]
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 /**
@@ -24,8 +26,11 @@ export const JOBS = {
 } as const;
 export type Job = keyof typeof JOBS;
 
-/** Under this much left after the need, the verdict is `tight`. */
-const ROOM_MB = 1024;
+/** The one command --run may start for a job: a fixed line, never built from an argument. */
+export const RUNS: Partial<Record<Job, string>> = { stack: 'pnpm dev:up' };
+
+/** Under this much left after the need (1 GB, in tenths of a GB), the verdict is `tight`. */
+const ROOM = 10;
 const TOP = 5;
 /** Docker's VM, as Windows names it (the older and the newer WSL). */
 const DOCKER_VM = new Set(['vmmem', 'vmmemwsl']);
@@ -138,25 +143,32 @@ export function readMemory(probe: Probe = systemProbe): Reading | undefined {
 
 export interface Verdict {
   level: 'ok' | 'tight' | 'short';
-  /** What the job still needs, once what Docker's VM already holds is taken off. */
+  /** What the job still needs, once what Docker's VM holds is counted as the stack's. */
   needMb: number;
-  /** The part of the need that Docker's VM already holds (a stack that is up, for example). */
+  /** The part of the need counted as held by Docker's VM: an assumption, true if the stack is already up. */
   heldMb: number;
 }
 
+/** Tenths of a GB: the figure that is printed, and the one the verdict is judged on (review round 1). */
+const tenths = (mb: number): number => Math.round((mb / 1024) * 10);
+
 export function judge(job: Job, reading: Reading): Verdict {
-  const { gb, inDockerGb } = JOBS[job];
+  const { gb: needGb, inDockerGb } = JOBS[job];
   const vmMb = reading.holders
     .filter((holder) => DOCKER_VM.has(holder.name.toLowerCase()))
     .reduce((sum, holder) => sum + holder.mb, 0);
   const heldMb = Math.min(vmMb, inDockerGb * 1024);
-  const needMb = gb * 1024 - heldMb;
+  const needMb = needGb * 1024 - heldMb;
+  const free = tenths(reading.freeMb);
+  const need = tenths(needMb);
+  // The VM may hold something else than the stack (another WSL distribution), so the credit never makes
+  // under 1 GB free anything but short.
   const level =
-    reading.freeMb < needMb ? 'short' : reading.freeMb < needMb + ROOM_MB ? 'tight' : 'ok';
+    free < need || (heldMb > 0 && free < ROOM) ? 'short' : free < need + ROOM ? 'tight' : 'ok';
   return { level, needMb, heldMb };
 }
 
-const gb = (mb: number): string => `${(mb / 1024).toFixed(1)} GB`;
+const gb = (mb: number): string => `${(tenths(mb) / 10).toFixed(1)} GB`;
 
 const top = (reading: Reading): string =>
   reading.holders
@@ -176,24 +188,40 @@ export function summary(reading: Reading | undefined): string {
 }
 
 const USAGE =
-  'memory-check: usage: pnpm mem -- [--for <stack|verify-fast|verify|emulator>] [--force]';
+  'memory-check: usage: pnpm mem -- [--for <stack|verify-fast|verify|emulator>] [--force] (--run: stack only)';
 const OVERRIDE = 'To go on anyway: --force, or COUSJ_MEMORY_CHECK=off.';
 
 const isJob = (name: string | undefined): name is Job =>
   name !== undefined && Object.hasOwn(JOBS, name);
 
-/** The job named by --for (undefined when none is), or 'usage' when the arguments cannot be read. */
-function jobOf(argv: readonly string[]): Job | undefined | 'usage' {
+interface Args {
+  job: Job | undefined;
+  force: boolean;
+  /** The fixed command to start after the verdict (--run), if any. */
+  run: string | undefined;
+}
+
+/** The arguments, or undefined when they cannot be read: every word is a known flag or a job's name. */
+function parse(argv: readonly string[]): Args | undefined {
   let job: Job | undefined;
+  let force = false;
+  let run = false;
   for (let index = 0; index < argv.length; index += 1) {
+    const word = argv[index];
     // `pnpm mem -- --for verify` hands the `--` on.
-    if (argv[index] === '--force' || argv[index] === '--') continue;
-    const name = argv[index + 1];
-    if (argv[index] !== '--for' || !isJob(name)) return 'usage';
-    job = name;
-    index += 1;
+    if (word === '--') continue;
+    if (word === '--force') force = true;
+    else if (word === '--run') run = true;
+    else {
+      const name = argv[index + 1];
+      if (word !== '--for' || !isJob(name)) return undefined;
+      job = name;
+      index += 1;
+    }
   }
-  return job;
+  const command = job === undefined ? undefined : RUNS[job];
+  if (run && command === undefined) return undefined;
+  return { job, force, run: run ? command : undefined };
 }
 
 /** The whole check: the lines to print and the exit code (0 goes on, 1 is `short`, 2 is a usage error). */
@@ -202,8 +230,9 @@ export function memoryCheck(
   env: Record<string, string | undefined>,
   probe: Probe = systemProbe,
 ): { lines: string[]; exit: number } {
-  const job = jobOf(argv);
-  if (job === 'usage') return { lines: [USAGE], exit: 2 };
+  const args = parse(argv);
+  if (args === undefined) return { lines: [USAGE], exit: 2 };
+  const { job } = args;
   const reading = readMemory(probe);
   if (reading === undefined) {
     return {
@@ -228,7 +257,10 @@ export function memoryCheck(
   }
 
   const { level, heldMb } = judge(job, reading);
-  const held = heldMb === 0 ? '' : ` (the Docker VM already holds ${gb(heldMb)} of it)`;
+  const held =
+    heldMb === 0
+      ? ''
+      : ` (${gb(heldMb)} held by the Docker VM is counted as the stack's, if the stack is already up)`;
   const head = `memory-check: ${level} for ${job}. ${numbers(reading)}; it needs about ${String(JOBS[job].gb)} GB${held}`;
   if (level !== 'short') {
     const tail = level === 'tight' ? ', which leaves under 1 GB of room. Going on.' : '.';
@@ -238,7 +270,7 @@ export function memoryCheck(
     };
   }
   // The person's own override; no script and no hook sets it.
-  const forced = argv.includes('--force')
+  const forced = args.force
     ? '--force'
     : env['COUSJ_MEMORY_CHECK'] === 'off'
       ? 'COUSJ_MEMORY_CHECK is off'
@@ -265,14 +297,36 @@ export function memoryCheck(
   };
 }
 
+/**
+ * The check, then the job's fixed command when --run asks for it and the check goes on (ok, tight, an
+ * override, or a meter that failed). `start` runs a command line and gives its exit code.
+ */
+export function checkAndRun(
+  argv: readonly string[],
+  env: Record<string, string | undefined>,
+  probe: Probe,
+  start: (commandLine: string) => number,
+  print: (line: string, exit: number) => void,
+): number {
+  const { lines, exit } = memoryCheck(argv, env, probe);
+  for (const line of lines) print(line, exit);
+  const command = parse(argv)?.run;
+  return exit === 0 && command !== undefined ? start(command) : exit;
+}
+
 /* v8 ignore next -- @preserve */
 function main(): void {
-  const { lines, exit } = memoryCheck(process.argv.slice(2), process.env);
-  for (const line of lines) {
-    if (exit === 0) console.log(line);
-    else console.error(line);
-  }
-  process.exitCode = exit;
+  process.exitCode = checkAndRun(
+    process.argv.slice(2),
+    process.env,
+    systemProbe,
+    // A line of RUNS only; through the shell, since pnpm is a .cmd file on Windows.
+    (commandLine) => spawnSync(commandLine, { shell: true, stdio: 'inherit' }).status ?? 1,
+    (line, exit) => {
+      if (exit === 0) console.log(line);
+      else console.error(line);
+    },
+  );
 }
 
 /* v8 ignore next -- @preserve */
