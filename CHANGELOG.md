@@ -255,6 +255,13 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B28 (part 1, the trip tables): `trips` and `trip_stops` with their CHECKs, the driver's overlap exclusion,
   the status edges of 02 §9 and the trip link helpers (the driver alone until B31 and B33); read through RLS
   only, a stop's owner never granted; no client write.
+- B25 (the links, pure TypeScript): `parseLink` (`apps/mobile/src/lib/links.ts`) reads a deep link of design
+  05 §12 into a route of the route table, `unknown` or `invalid`: only the build's own scheme and the
+  listed paths, a lower-case UUID v4 for an id, the listed parameter and nothing more, at most 500
+  printable ASCII characters; a link that carries a token is refused, the sign-in callback is named and
+  never read, and a refusal carries nothing of the link. `notificationRoute` gives the screen a tap on each
+  of the 58 member notification types opens (05 §11); a type outside the table opens the inbox. No screen
+  uses them yet.
 
 ### Changed
 

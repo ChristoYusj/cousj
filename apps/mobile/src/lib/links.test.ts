@@ -75,6 +75,8 @@ describe('parseLink: the sign-in callback is named, never read', () => {
     ['a provider refresh token', 'auth/callback#provider_refresh_token=fictitious'],
     ['a token whose name is percent-encoded', 'auth/callback?access%5Ftoken=fictitious'],
     ['a parameter name that cannot be decoded', 'auth/callback?%E0%A4%A=1'],
+    ['a raw TAB inside a token name, which a URL parser strips', 'auth/callback?access\t_token=1'],
+    ['a raw LF inside a token name', 'auth/callback#refresh_\ntoken=1'],
   ])('refuses %s', (_title, rest) => {
     expect(parseLink(dev(rest), DEV)).toStrictEqual(INVALID);
   });
@@ -133,6 +135,7 @@ describe('parseLink: hostile input is invalid', () => {
     ['a box and a fragment', dev('requests?box=sent#history')],
     ['results with no saved search', dev('find/results')],
     ['a saved search that is no id', dev('find/results?saved=1')],
+    ['a saved search in capitals', dev(`find/results?saved=${ID.replace('2', 'A')}`)],
     ['a saved search twice', dev(`find/results?saved=${ID}&saved=${ID}`)],
     ['a link over 500 characters', dev(`auth/callback?code=${'a'.repeat(500)}`)],
     ['a very long link', dev(`trip/${ID}/${'day/'.repeat(100_000)}`)],
