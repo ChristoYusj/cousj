@@ -207,6 +207,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   the `skeleton` colour, hidden from the screen reader; "Loading Trips" (`common.loading.a11y`) is said
   once, a polite live region on Android and one announcement on iOS. Static for now: the pulse comes with
   the first animated piece.
+- B02a: `pnpm setup:tools` makes a build folder ready: the tools pinned in `tools/ci/versions.json` for
+  this platform are installed once per user (`~/.cache/cousj-tools/<tool>/<version>`, or
+  `COUSJ_TOOLS_DIR`), each from its pinned URL and refused unless its SHA-256 is the pin, and every build
+  folder (git worktree) shares them. The osv-scanner and Deno gates look there first; a local Deno is now
+  checked against its pinned archive before it runs. `pnpm dev:doctor` accepts a git worktree of
+  `C:/dev/cousj` and lists the shared tools.
 - B08b (part 1a, the shared schemas): `@cousj/schemas`, the zod package of design 09 that parses what the
   server sends back, with a floor of 90 % of lines and branches: the public config (moved from the app's
   boot), an RPC's error body to `{ code, params, hint }` (a code outside the catalogue is `unknown` and

@@ -28,7 +28,8 @@ passengers request a seat. It looks like a taxi app but works as a carpool: no d
 
 1. Node 24 LTS and Git for Windows. Enable pnpm through Corepack (`corepack enable pnpm`).
 2. `pnpm install`. This also points Git at the hooks in `.githooks/`.
-3. `pnpm dev:doctor` checks the tools.
+3. `pnpm setup:tools` installs the pinned command-line tools (osv-scanner, Deno) once per user, for every
+   build folder; `pnpm dev:doctor` checks the tools.
 4. For the backend: Docker in WSL2, then `pnpm dev:up` (the local Supabase stack and Keycloak) and `pnpm db:test`.
 
 The quick check is `pnpm verify:fast`; the full local check is `pnpm verify` (it needs Docker). Every command and
