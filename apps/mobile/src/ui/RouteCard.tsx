@@ -15,6 +15,7 @@ import { AppIcon } from './AppIcon';
 import { AppIconButton } from './AppIconButton';
 import { AppText } from './AppText';
 import { withAlpha } from './colour';
+import { RIPPLE, hiddenFromAccessibility } from './state';
 
 /** 02's `trip_direction`. */
 export type TripDirection = 'to_campus' | 'from_campus';
@@ -48,15 +49,10 @@ export function RouteCard({
   const { t } = useTranslation();
   const toCampus = direction === 'to_campus';
   const mark = theme.size.iconMd; // 24 dp, the campus square and the point's halo
-  const hidden = {
-    accessible: false,
-    accessibilityElementsHidden: true,
-    importantForAccessibility: 'no-hide-descendants',
-  } as const;
 
   const pointMark = (
     <View
-      {...hidden}
+      {...hiddenFromAccessibility}
       style={{
         width: mark,
         height: mark,
@@ -78,7 +74,7 @@ export function RouteCard({
   );
   const campusMark = (
     <View
-      {...hidden}
+      {...hiddenFromAccessibility}
       style={{
         width: mark,
         height: mark,
@@ -95,7 +91,7 @@ export function RouteCard({
   const dots = (
     <View
       testID={`${testID}-dots`}
-      {...hidden}
+      {...hiddenFromAccessibility}
       style={{
         flex: 1,
         borderStyle: 'dotted',
@@ -115,7 +111,7 @@ export function RouteCard({
   ) => (
     <TouchableRipple
       onPress={onPress}
-      rippleColor={withAlpha(theme.colors.onSurface, 0.12)}
+      rippleColor={withAlpha(theme.colors.onSurface, RIPPLE)}
       accessibilityRole="button"
       accessibilityLabel={name}
       style={{ minHeight: theme.space['10'], minWidth: theme.size.touchMin }}
@@ -204,7 +200,7 @@ export function RouteCard({
       <View style={{ flex: 1 }}>
         {toCampus ? pointRow(true) : campusRow(true)}
         <View
-          {...hidden}
+          {...hiddenFromAccessibility}
           style={{
             height: 1,
             marginStart: mark + theme.space['3'],

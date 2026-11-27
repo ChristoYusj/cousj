@@ -3,6 +3,7 @@
 // so the screen reader skips it. The photo of X1 (Avatar.Image, the initials as its fallback) comes with X1.
 import { Avatar as PaperAvatar } from 'react-native-paper';
 import { useAppTheme } from '../theme/theme';
+import { hiddenFromAccessibility } from './state';
 
 const SIZE = { sm: 'avatarSm', md: 'avatarMd', lg: 'avatarLg' } as const;
 
@@ -36,9 +37,7 @@ export function Avatar({ name, size = 'md', testID = 'avatar' }: AvatarProps) {
       color={theme.colors.onPrimaryContainer}
       style={{ backgroundColor: theme.colors.primaryContainer }}
       testID={testID}
-      accessible={false}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+      {...hiddenFromAccessibility}
     />
   );
 }

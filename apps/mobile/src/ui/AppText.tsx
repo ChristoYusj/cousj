@@ -25,7 +25,12 @@ export function textStyle(role: TextRole, os: 'ios' | 'android'): TextStyle {
 }
 
 // `role` is the text role here (07 §3.3), so Text's ARIA `role` prop is left out; accessibilityRole stays.
-export type AppTextProps = Omit<ComponentProps<typeof Text>, 'variant' | 'style' | 'role'> & {
+// `allowFontScaling` is left out too: no caller turns OS font scaling off (07 §3.3). A cap stays possible
+// (maxFontSizeMultiplier, for the capped places §3.3 lists).
+export type AppTextProps = Omit<
+  ComponentProps<typeof Text>,
+  'variant' | 'style' | 'role' | 'allowFontScaling'
+> & {
   role: TextRole;
   style?: StyleProp<Omit<TextStyle, Typography>>;
 };
@@ -37,6 +42,8 @@ export function AppText({ role, style, ...props }: AppTextProps) {
       accessibilityRole={HEADERS.has(role) ? 'header' : undefined}
       dynamicTypeRamp={ios ? tokens.font.role[role].ios.dynamicTypeRamp : undefined}
       {...props}
+      // After the caller's props, so a value forced past the type cannot turn OS font scaling off.
+      allowFontScaling
       // The role's typography comes last, so no caller's style can change the size.
       style={[style, textStyle(role, ios ? 'ios' : 'android')]}
     />
