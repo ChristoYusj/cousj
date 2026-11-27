@@ -1,6 +1,6 @@
 // AppSnackbar (07 §5.10, §11.3; 05 §4.6 `Toast`; S0-67): Paper's Snackbar in the inverse colours. The
 // message is AppText and wraps; the action is our own 48 dp text button in place of Paper's Button; it stays
-// 4 s, or 10 s with an action or while a screen reader is on; it is announced politely. Queried by role and
+// 4 s, or 10 s with an action or while a screen reader is on; it announces itself, once. Queried by role and
 // name; the 48 dp target is checked on the styles; the times run on fake timers.
 import { tokens } from '@cousj/design-tokens';
 import { act, fireEvent, screen } from '@testing-library/react-native';
@@ -67,6 +67,23 @@ function wrapper(): TestInstance {
   while (node !== null && styleOf(node).position !== 'absolute') node = node.parent;
   if (node === null) throw new Error('no wrapper pinned to the bottom');
   return node;
+}
+
+/** Makes Paper's fades take their time on the fake clock, as they do on a phone. */
+function timedFades(): void {
+  jest.spyOn(Animated, 'timing').mockImplementation((value, config) => {
+    const fade = {
+      start: (done?: Animated.EndCallback) => {
+        setTimeout(() => {
+          (value as Animated.Value).setValue(config.toValue as number);
+          done?.({ finished: true });
+        }, config.duration);
+      },
+      stop: () => undefined,
+      reset: () => undefined,
+    };
+    return fade;
+  });
 }
 
 beforeEach(() => {
@@ -153,8 +170,14 @@ describe('AppSnackbar: where it sits and its shadow (07 §5.10, §3.6)', () => {
     expect(wrapper()).toHaveStyle({ bottom: 0, paddingBottom: 0 });
   });
 
-  it("casts the shadow of level 3, as Paper's Surface draws that level on Android", async () => {
+  it("casts 6 dp on Android, the design's level 3 (Paper's level 2 there)", async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
+    await renderWithI18n(<AppSnackbar visible message={MESSAGE} onDismiss={jest.fn()} />);
+    expect(screen.getByTestId(ID)).toHaveStyle({ elevation: 6 });
+  });
+
+  it("casts the shadow of Paper's level 3 on iOS, the nearer one to the token's", async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
     await renderWithI18n(
       <>
         <Surface elevation={3} testID={LEVEL_3}>
@@ -163,9 +186,9 @@ describe('AppSnackbar: where it sits and its shadow (07 §5.10, §3.6)', () => {
         <AppSnackbar visible message={MESSAGE} onDismiss={jest.fn()} />
       </>,
     );
-    const level3 = styleOf(screen.getByTestId(LEVEL_3)).elevation;
-    expect(level3).toBeGreaterThan(0);
-    expect(screen.getByTestId(ID)).toHaveStyle({ elevation: level3 });
+    const { shadowRadius, shadowOffset, shadowOpacity } = styleOf(screen.getByTestId(LEVEL_3));
+    expect(shadowRadius).toBeGreaterThan(0);
+    expect(screen.getByTestId(ID)).toHaveStyle({ shadowRadius, shadowOffset, shadowOpacity });
   });
 });
 
@@ -392,6 +415,22 @@ describe('AppSnackbar: how long it stays (07 §5.10; 05 §4.6)', () => {
     expect(screen.queryByText(MESSAGE)).toBeNull();
   });
 
+  it('shows again, and counts again, when it comes back while it still fades out', async () => {
+    timedFades();
+    const dismissed = jest.fn();
+    await renderWithI18n(<Host dismissed={dismissed} />);
+    await pass(1_000);
+    await fireEvent.press(screen.getByRole('button', { name: HIDE }));
+    await pass(100);
+    await fireEvent.press(screen.getByRole('button', { name: SHOW }));
+    await pass(1_000);
+    expect(screen.getByText(MESSAGE)).toBeOnTheScreen();
+    await pass(2_999);
+    expect(dismissed).not.toHaveBeenCalled();
+    await pass(1);
+    expect(dismissed).toHaveBeenCalledTimes(1);
+  });
+
   it('starts the count again at a new showing', async () => {
     const dismissed = jest.fn();
     await renderWithI18n(<Host dismissed={dismissed} />);
@@ -429,26 +468,51 @@ describe('AppSnackbar: how long it stays (07 §5.10; 05 §4.6)', () => {
   });
 });
 
-describe('AppSnackbar: announced politely (07 §5.10; 05 §4.6, §14 4.1.3)', () => {
-  let announce: jest.SpyInstance;
+describe('AppSnackbar: announced politely, once per showing (07 §5.10; 05 §4.6, §14 4.1.3)', () => {
+  let queued: jest.SpyInstance;
+  let said: jest.SpyInstance;
   beforeEach(() => {
-    // React Native's Jest preset already mocks it: clear the calls of the test before.
-    announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
-    announce.mockClear();
+    // React Native's Jest preset already mocks them: clear the calls of the test before.
+    queued = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+    queued.mockClear();
+    said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    said.mockClear();
   });
 
-  it('is a polite live region on Android, not announced twice', async () => {
+  it.each(['android', 'ios'] as const)(
+    "switches Paper's live region off on %s: a text that changes would be read each time",
+    async (os) => {
+      jest.replaceProperty(Platform, 'OS', os);
+      await renderWithI18n(<AppSnackbar visible message={MESSAGE} onDismiss={jest.fn()} />);
+      expect(screen.getByTestId(ID)).toHaveProp('accessibilityLiveRegion', 'none');
+    },
+  );
+
+  it('announces itself on Android when it shows, once', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
-    await renderWithI18n(<AppSnackbar visible message={MESSAGE} onDismiss={jest.fn()} />);
-    expect(screen.getByTestId(ID)).toHaveProp('accessibilityLiveRegion', 'polite');
-    expect(announce.mock.calls).toEqual([]);
+    await renderWithI18n(<Host dismissed={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('button', { name: RENDER }));
+    expect(said.mock.calls).toEqual([[MESSAGE]]);
+    expect(queued.mock.calls).toEqual([]);
+  });
+
+  it('announces a new showing on Android, never a text that changes while it shows', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await renderWithI18n(<Host dismissed={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('button', { name: CHANGE }));
+    expect(screen.getByText(CANCELLED)).toBeOnTheScreen();
+    expect(said.mock.calls).toEqual([[MESSAGE]]);
+    await fireEvent.press(screen.getByRole('button', { name: HIDE }));
+    await fireEvent.press(screen.getByRole('button', { name: SHOW }));
+    expect(said.mock.calls).toEqual([[MESSAGE], [CANCELLED]]);
   });
 
   it('is announced politely on iOS when it shows, once', async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
     await renderWithI18n(<Host dismissed={jest.fn()} />);
     await fireEvent.press(screen.getByRole('button', { name: RENDER }));
-    expect(announce.mock.calls).toEqual([[MESSAGE, { queue: true }]]);
+    expect(queued.mock.calls).toEqual([[MESSAGE, { queue: true }]]);
+    expect(said.mock.calls).toEqual([]);
   });
 
   it('announces a new showing on iOS, never a text that changes while it shows', async () => {
@@ -456,18 +520,22 @@ describe('AppSnackbar: announced politely (07 §5.10; 05 §4.6, §14 4.1.3)', ()
     await renderWithI18n(<Host dismissed={jest.fn()} />);
     await fireEvent.press(screen.getByRole('button', { name: CHANGE }));
     expect(screen.getByText(CANCELLED)).toBeOnTheScreen();
-    expect(announce.mock.calls).toEqual([[MESSAGE, { queue: true }]]);
+    expect(queued.mock.calls).toEqual([[MESSAGE, { queue: true }]]);
     await fireEvent.press(screen.getByRole('button', { name: HIDE }));
     await fireEvent.press(screen.getByRole('button', { name: SHOW }));
-    expect(announce.mock.calls).toEqual([
+    expect(queued.mock.calls).toEqual([
       [MESSAGE, { queue: true }],
       [CANCELLED, { queue: true }],
     ]);
   });
 
-  it('announces nothing on iOS while it is not visible', async () => {
-    jest.replaceProperty(Platform, 'OS', 'ios');
-    await renderWithI18n(<AppSnackbar visible={false} message={MESSAGE} onDismiss={jest.fn()} />);
-    expect(announce.mock.calls).toEqual([]);
-  });
+  it.each(['android', 'ios'] as const)(
+    'announces nothing on %s while it is not visible',
+    async (os) => {
+      jest.replaceProperty(Platform, 'OS', os);
+      await renderWithI18n(<AppSnackbar visible={false} message={MESSAGE} onDismiss={jest.fn()} />);
+      expect(said.mock.calls).toEqual([]);
+      expect(queued.mock.calls).toEqual([]);
+    },
+  );
 });
