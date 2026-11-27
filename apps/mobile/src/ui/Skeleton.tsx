@@ -2,10 +2,11 @@
 // cached. It shows only after 300 ms, so a fast answer never flashes: until then, and when it is unmounted
 // before, it draws nothing and says nothing. Then it draws rows shaped like the row they stand for, a
 // TripRow: a white card, the 44 dp row tile and three bars (the place, the time, the person) in the
-// `skeleton` colour, all hidden from the screen reader. "Loading <screen title>" is said once, politely
-// (05 §14, 4.1.3; as StatusStrip): the placeholder is a polite live region on Android and one queued
-// announcement on iOS. It is static in this part, which is also 07's reduced-motion form; the pulse to
-// `skeletonHighlight` comes with the first animated piece.
+// `skeleton` colour, all hidden from the screen reader. "Loading <screen title>" is said once per sentence,
+// politely (05 §14, 4.1.3; as StatusStrip): the placeholder is a polite live region on Android and one
+// queued announcement on iOS, said again only when the screen title changes. It is static in this part,
+// which is also 07's reduced-motion form; the pulse to `skeletonHighlight` comes with the first animated
+// piece.
 import { tokens } from '@cousj/design-tokens';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';

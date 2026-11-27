@@ -1,8 +1,9 @@
 // Skeleton (07 §5.11 "Loading", S0-70; 05 §4.1 S-LOAD, §4.6): after 300 ms, and never for a faster answer,
 // placeholder rows shaped like a TripRow (the 44 dp tile and three bars) in the skeleton colour, hidden from
-// the screen reader; "Loading <screen title>" is said once, politely: a live region on Android, one queued
-// announcement on iOS (05 §14, 4.1.3). Unmounted before its 300 ms it draws and says nothing. Static in
-// this part: the pulse comes with the first animated piece.
+// the screen reader; "Loading <screen title>" is said once per sentence, politely: a live region on Android,
+// one queued announcement on iOS (05 §14, 4.1.3), and again only for a new screen title. Unmounted before
+// its 300 ms it draws and says nothing, and its timer goes with it. Static in this part: the pulse comes
+// with the first animated piece.
 import { tokens } from '@cousj/design-tokens';
 import { pseudoLocalize } from '@cousj/i18n';
 import { act, fireEvent, isHiddenFromAccessibility, screen } from '@testing-library/react-native';
@@ -17,6 +18,8 @@ const LOADING = 'Loading Trips';
 const SENTENCE = 'Loading {{screen}}';
 const AGAIN = 'Draw again';
 const LOADED = 'Loaded';
+const MORE = 'More rows';
+const RENAME = 'Another screen';
 const hidden = { includeHiddenElements: true } as const;
 const tiles = () => screen.queryAllByTestId(`${ID}-tile`, hidden);
 const bars = () => screen.queryAllByTestId(`${ID}-bar`, hidden);
@@ -27,6 +30,12 @@ const pass = async (ms: number) => {
     jest.advanceTimersByTime(ms);
     await Promise.resolve();
   });
+};
+
+/** The timers still waiting once those due now have run (a render and an act each leave some of their own). */
+const waiting = () => {
+  jest.advanceTimersByTime(0);
+  return jest.getTimerCount();
 };
 
 /** A screen that draws again with the same skeleton. */
@@ -47,6 +56,19 @@ function Answered() {
     <>
       {loading ? <Skeleton screen="Trips" rows={3} /> : null}
       <AppButton label={LOADED} onPress={() => setLoading(false)} />
+    </>
+  );
+}
+
+/** A screen that draws its skeleton with more rows, then under another title. */
+function Changing() {
+  const [title, setTitle] = useState('Trips');
+  const [rows, setRows] = useState(3);
+  return (
+    <>
+      <Skeleton screen={title} rows={rows} />
+      <AppButton label={MORE} onPress={() => setRows(5)} />
+      <AppButton label={RENAME} onPress={() => setTitle('Requests')} />
     </>
   );
 }
@@ -167,6 +189,37 @@ describe('Skeleton (07 §5.11 "Loading"; 05 §4.1 S-LOAD)', () => {
       expect(announcePlain.mock.calls).toEqual([]);
     },
   );
+
+  it('takes its timer with it when it leaves before its 300 ms', async () => {
+    const view = await renderWithI18n(<Skeleton screen="Trips" rows={3} />);
+    await pass(299);
+    const before = waiting();
+    expect(before).toBe(1);
+    await view.unmount();
+    expect(waiting()).toBe(before - 1);
+  });
+
+  it('iOS: once per sentence: more rows say nothing, a new screen title is announced once more', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await renderWithI18n(<Changing />);
+    await pass(300);
+    expect(announce.mock.calls).toEqual([[LOADING, { queue: true }]]);
+    await fireEvent.press(screen.getByRole('button', { name: MORE }));
+    await pass(1000);
+    expect(tiles()).toHaveLength(5);
+    expect(announce.mock.calls).toEqual([[LOADING, { queue: true }]]);
+    await fireEvent.press(screen.getByRole('button', { name: RENAME }));
+    await pass(1000);
+    expect(screen.getByLabelText('Loading Requests')).toBe(screen.getByTestId(ID));
+    expect(announce.mock.calls).toEqual([
+      [LOADING, { queue: true }],
+      ['Loading Requests', { queue: true }],
+    ]);
+    await fireEvent.press(screen.getByRole('button', { name: RENAME }));
+    await pass(1000);
+    expect(announce.mock.calls).toHaveLength(2);
+    expect(announcePlain.mock.calls).toEqual([]);
+  });
 
   it('says nothing more when it leaves after it showed', async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
