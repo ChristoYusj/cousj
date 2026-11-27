@@ -27,28 +27,36 @@ when their trigger fires.
 | B04d | Devices | 1 | done | #59 | | |
 | B05 | UI foundations: tokens, theme and primitives | 1 | in-progress | | | split into B05a and B05b (09 §1.3) |
 | B05a | Token package | 1 | done | #71 | | |
-| B05b | Theme, primitives and gallery | 1 | in-progress | | | UD-READY signed Wed 11 Nov 2026; five PRs (#73): 1 the theme, text roles, icons and lint rails; 3 the action and input primitives; 4 the display and list primitives |
-| B06 | iOS simulator build lane | 1 | planned | | | |
+| B05b | Theme, primitives and gallery | 1 | in-progress | | | UD-READY signed Wed 11 Nov 2026; five parts (issue #73): 1 the theme, text roles, icons and lint rails (#78); 3 the action and input primitives (#81); 4 the display and list primitives (#85); open: 5 the strips, messages and states, then 2 the gallery (after B06) |
+| B06 | iOS simulator build lane | 1 | blocked | | | built on the local branch step/b06-ios-lane (9 commits, the last of Wed 11 Nov 2026; issue #74), never pushed; parked by Claude: it needs the Codemagic account of the student's step 7, then a rebase on main and a fresh review |
 | B07 | Keycloak realm `usj-dev` | 1 | done | #53 | | |
 | B08 | Sign-in on Android | 1 | in-progress | | | split into B08a and B08b (09 §1.3) |
 | B08a | Sign-in plumbing | 1 | done | #76 | | |
-| B08b | Sign-in screens | 1 | planned | | | depends on B05b (S0-165) |
-| B09 | Auth hooks, identity links and roles | 1 | done | | | hook rule B8 and T-HOOK-BUC-08 wait for private.banned_subjects (B40); Maestro auth-02 waits for B08b |
-| B10 | Persona matrix harness | 1 | done | | | the persona matrix harness: rls:gen, matrix coverage, config-check and the canary proof; merged |
+| B08b | Sign-in screens | 1 | planned | | | depends on B05b part 5, not on the gallery (S0-165; the student, Questions tab Q28, Thu 26 Nov 2026) |
+| B09 | Auth hooks, identity links and roles | 1 | done | #80 | | hook rule B8 and T-HOOK-BUC-08 wait for private.banned_subjects (B40); Maestro auth-02 waits for B08b |
+| B10 | Persona matrix harness | 1 | done | #86 | | the persona matrix harness: rls:gen, matrix coverage, config-check and the canary proof |
 | B11 | Identity, consent, places and settings schema | 1 | done | | | split into B11a and B11b and B11c (09 §1.3) |
-| B11a | Member, block and place tables | 1 | done | | | merged (split of issue #87); the places and legal_documents reference rows are left to the steps that write them |
-| B11b | Private tables, helpers and settings rows | 1 | done | | | merged (split of issue #87) |
-| B11c | Inventory check, ERD, types and boot runner | 1 | done | | | merged (split of issue #87); the boot runner moves to B24 with get_my_account_state |
-| B12 | Realtime plumbing | 1 | done | | | merged; pnpm int:test: PT-RT-01 user part, public and anonymous joins refused, a token refresh, latency p50 3.5 ms and p95 5.4 ms locally |
+| B11a | Member, block and place tables | 1 | done | #90 | | split of issue #87; the places and legal_documents reference rows are left to the steps that write them |
+| B11b | Private tables, helpers and settings rows | 1 | done | #91 | | split of issue #87 |
+| B11c | Inventory check, ERD and types | 1 | done | #92 | | split of issue #87; the boot runner moves to B24 with get_my_account_state |
+| B12 | Realtime plumbing | 1 | done | #94 | | merged; pnpm int:test: PT-RT-01 user part, public and anonymous joins refused, a token refresh, latency p50 3.5 ms and p95 5.4 ms locally |
 | B13 | Push plumbing and the in-app inbox | 1 | in-progress | | | split into B13a and B13b and B13c (09 §1.3) |
-| B13a | Inbox, outbox and push-token schema | 1 | done | | | merged (issue #95); B13 split in three at this seam |
-| B13b | Push dispatch functions and the fake Expo server | 1 | done | | | notify-dispatch and push-receipts with the signed internal header, packages/push (ExpoPushProvider, https only outside local hosts; FakePushProvider; the fake Expo Push server), svc exposed to PostgREST, pnpm functions:test (Deno 2.1.4 pinned by SHA-256) in the db job and verify, lint rule (4); Done-when (1) 38 Deno tests, (2) 50 retried sends with 0 duplicates end to end, (4) p95 about 1 s against the fake server; two review rounds, /security-review and a cross-check of the round 2 fixes, 16 findings fixed; pnpm verify green after the rebase on B13a; B13c (the credentials and the phone) remains (issue #95) |
+| B13a | Inbox, outbox and push-token schema | 1 | done | #96 | | merged (issue #95); B13 split in three at this seam |
+| B13b | Push dispatch functions and the fake Expo server | 1 | done | #97 | | notify-dispatch and push-receipts with the signed internal header, packages/push (ExpoPushProvider, https only outside local hosts; FakePushProvider; the fake Expo Push server), svc exposed to PostgREST, pnpm functions:test (Deno 2.1.4 pinned by SHA-256) in the db job and verify, lint rule (4); Done-when (1) 38 Deno tests, (2) 50 retried sends with 0 duplicates end to end, (4) p95 about 1 s against the fake server; two review rounds, /security-review and a cross-check of the round 2 fixes, 16 findings fixed; pnpm verify green after the rebase on B13a; B13c (the credentials and the phone) remains (issue #95) |
 | B13c | Push credentials and the phone check | 1 | planned | | | needs the student's Firebase project cousj-nonprod and the EAS push credentials: the real provider wiring, Done-when (3) the clip and the lock-screen screenshot, and (4) p95 on the phone |
-| B14 | Map foundation | 1 | planned | | | |
+| B14 | Map foundation | 1 | planned | | | split into B14a and B14b (09 §1.3) |
+| B14a | Map tiles and style pipeline | 1 | planned | | | |
+| B14b | Map in the app | 1 | planned | | | |
 | B15 | Routing and the ETA baseline | 1 | planned | | | |
-| B16 | Staging host and stack | 1 | planned | | | |
+| B16 | Staging host and stack | 1 | planned | | | split into B16a and B16b and B16c (09 §1.3) |
+| B16a | Host scripts and production compose | 1 | planned | | | |
+| B16b | Deploy workflow, preflight and the approval gate | 1 | planned | | | |
+| B16c | First approved deploy and the phone sign-in | 1 | planned | | | |
 | B17 | Staging operations: errors, watchdog, backups | 1 | planned | | | |
-| B18 | Console scaffold and hosting | 1 | in-progress | | | started out of order in its own lane (S0-166, Wed 11 Nov 2026); part 1 is the console scaffold, the hosting half waits for B16 |
+| B18 | Console scaffold and hosting | 1 | in-progress | | | split into B18a and B18b and B18c (09 §1.3) |
+| B18a | Console scaffold | 1 | done | #77 | | merged as "B18 part 1"; started out of order in its own lane (S0-166, Wed 11 Nov 2026); its record stays evidence/steps/b18/scaffold.md |
+| B18b | Local console setup | 1 | planned | | | local only: Playwright, axe, the Caddy CSP, get_public_config(), shadcn/ui and the shared components of 06 §8.2; needs nothing from B16 or B17 |
+| B18c | Console hosting | 1 | planned | | | hosting; waits for B16c |
 | B19 | Console sign-in and MFA | 1 | planned | | | |
 | B20 | Console audit log | 1 | planned | | | |
 | B21 | End-to-end lanes | 1 | planned | | | |
@@ -96,10 +104,10 @@ when their trigger fires.
 | B59 | Console for X1 | 4 (X1) | planned | | | |
 | B60 | X1 mini-gate (G-X1) | 4 (X1) | planned | | G-X1 | |
 | B61 | X2 design pass | 4 (X2) | planned | | | |
-| B62 | Live sessions and sharing (moved) | 4 (X2) | planned | | | |
-| B63 | Live ETAs (moved) | 4 (X2) | planned | | | |
+| B62 | Live sessions and sharing (moved) | 4 (X2) | planned | | | moved to B38a (S0-58); nothing is built under this id |
+| B63 | Live ETAs (moved) | 4 (X2) | planned | | | moved to B38b (S0-58); nothing is built under this id |
 | B64 | Traffic-provider adapter | 4 (X2) | planned | | | |
-| B65 | Arrival detection and late-arrival marks (moved) | 4 (X2) | planned | | | |
+| B65 | Arrival detection and late-arrival marks (moved) | 4 (X2) | planned | | | moved to B38c (S0-58); nothing is built under this id |
 | B66 | Console for X2 | 4 (X2) | planned | | | |
 | B67 | X2 mini-gate (G-X2) | 4 (X2) | planned | | G-X2 | |
 | B68 | X3 design pass | 4 (X3) | planned | | | |
@@ -150,8 +158,8 @@ when their trigger fires.
 | B113 | Handover plan and recorded walkthrough | 5 | planned | | | |
 | B114 | Submission (G-SUBMIT) | 5 | planned | | G-SUBMIT | |
 | AT-1 | Real Microsoft sign-in | AT | planned | | | fired Wed 7 Oct 2026 (ADD-AUTH): Branch B, our own Entra test directory; inserted after B48, before B55 |
-| AT-2 | iPhone via TestFlight | AT | planned | | | |
-| AT-3 | Brand swap | AT | planned | | | fired Sat 17 Oct 2026 (S0-147): no charte or logo package; the swap is done in B04 and B18 from our SVG redraw |
+| AT-2 | iPhone via TestFlight | AT | planned | | | not fired: USJ gave no answer about an Apple developer team by Fri 30 Oct 2026 (the student, Questions tab Q7, Thu 26 Nov 2026), so the default applies and iOS evidence stays simulator-only; e-mail 2, which asks again, is drafted for the student to send before Fri 18 Dec 2026 |
+| AT-3 | Brand swap | AT | in-progress | | | fired Sat 17 Oct 2026 (S0-147): no charte or logo package; the swap is from our SVG redraw: the app half is done (B04c, #47), the console half comes with B18 |
 | AT-4 | French required | AT | planned | | | |
 | AT-5 | STI stack requirement | AT | planned | | | |
 | AT-6 | AI assistance refused | AT | planned | | | |

@@ -2,15 +2,15 @@
 
 The devices CoUSJ is built and tested on (design 09 §4.9, §9.5 `docs/devices.md`; B04d).
 
-## The borrowed phone
+## The phone
 
-|           |                                                                                                         |
-| --------- | ------------------------------------------------------------------------------------------------------- |
-| Model     | Infinix X6887 (XOS)                                                                                     |
-| Android   | 16 (API 36), the target SDK                                                                             |
-| Lent by   | a member of the student's family; it is plugged in for sessions only, and its own data is never touched |
-| Until     | the student says; TODO(docs): the return date                                                           |
-| Installed | `CoUSJ Dev` (`app.cousj.dev`), kept between sessions                                                    |
+|           |                                                                                                 |
+| --------- | ----------------------------------------------------------------------------------------------- |
+| Model     | Infinix X6887 (XOS)                                                                             |
+| Android   | 16 (API 36), the target SDK                                                                     |
+| Owner     | the student: it is their own phone, plugged in for sessions only; its own data is never touched |
+| Until     | no return date (the student's answer, recorded Fri 27 Nov 2026: decisions log)                  |
+| Installed | `CoUSJ Dev` (`app.cousj.dev`), kept between sessions                                            |
 
 What this phone needs on each new install:
 
@@ -49,8 +49,8 @@ tcp:8081`, open `cousj-dev://expo-development-client/?url=http%3A%2F%2Flocalhost
 - `pnpm android:device` opens the app at the PC's Wi-Fi address, which the development build refuses
   ("CLEARTEXT communication … not permitted": only sslip.io, localhost, 127.0.0.1 and 10.0.2.2 may use HTTP,
   01 §5.2.4). On the phone, open the `localhost` link above after `adb reverse`.
-- On the borrowed phone, Maestro 2.11.0 does not finish the `launch` flow: XOS stops Maestro's helper app
+- On the phone, Maestro 2.11.0 does not finish the `launch` flow: XOS stops Maestro's helper app
   mid-run ("Device server died during 'deviceInfo' … DEADLINE_EXCEEDED", twice on Tue 10 Nov 2026), once
-  while it waited for the first screen and once at the tap on "Continue". The phone's settings are not ours
-  to change, so Maestro runs on the emulators, and the phone's clip is recorded with the same steps sent
+  while it waited for the first screen and once at the tap on "Continue". Claude does not change the phone's
+  settings, so Maestro runs on the emulators, and the phone's clip is recorded with the same steps sent
   over `adb` (clear the app's data, launch, the `localhost` link, "Continue", back, the About stub).

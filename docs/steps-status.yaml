@@ -52,7 +52,7 @@ split:
     - id: B11b
       title: 'Private tables, helpers and settings rows'
     - id: B11c
-      title: 'Inventory check, ERD, types and boot runner'
+      title: 'Inventory check, ERD and types'
   B13:
     - id: B13a
       title: 'Inbox, outbox and push-token schema'
@@ -60,6 +60,25 @@ split:
       title: 'Push dispatch functions and the fake Expo server'
     - id: B13c
       title: 'Push credentials and the phone check'
+  B14:
+    - id: B14a
+      title: 'Map tiles and style pipeline'
+    - id: B14b
+      title: 'Map in the app'
+  B16:
+    - id: B16a
+      title: 'Host scripts and production compose'
+    - id: B16b
+      title: 'Deploy workflow, preflight and the approval gate'
+    - id: B16c
+      title: 'First approved deploy and the phone sign-in'
+  B18:
+    - id: B18a
+      title: 'Console scaffold'
+    - id: B18b
+      title: 'Local console setup'
+    - id: B18c
+      title: 'Console hosting'
 
 steps:
   B00:
@@ -116,7 +135,10 @@ steps:
     pr: 71
   B05b:
     status: in-progress
-    notes: 'UD-READY signed Wed 11 Nov 2026; five PRs (#73): 1 the theme, text roles, icons and lint rails; 3 the action and input primitives; 4 the display and list primitives'
+    notes: 'UD-READY signed Wed 11 Nov 2026; five parts (issue #73): 1 the theme, text roles, icons and lint rails (#78); 3 the action and input primitives (#81); 4 the display and list primitives (#85); open: 5 the strips, messages and states, then 2 the gallery (after B06)'
+  B06:
+    status: blocked
+    notes: "built on the local branch step/b06-ios-lane (9 commits, the last of Wed 11 Nov 2026; issue #74), never pushed; parked by Claude: it needs the Codemagic account of the student's step 7, then a rebase on main and a fresh review"
   B07:
     status: done
     pr: 53
@@ -126,43 +148,67 @@ steps:
     status: done
     pr: 76
   B08b:
-    notes: 'depends on B05b (S0-165)'
+    notes: 'depends on B05b part 5, not on the gallery (S0-165; the student, Questions tab Q28, Thu 26 Nov 2026)'
   B09:
     status: done
+    pr: 80
     notes: 'hook rule B8 and T-HOOK-BUC-08 wait for private.banned_subjects (B40); Maestro auth-02 waits for B08b'
   B10:
     status: done
-    notes: 'the persona matrix harness: rls:gen, matrix coverage, config-check and the canary proof; merged'
+    pr: 86
+    notes: 'the persona matrix harness: rls:gen, matrix coverage, config-check and the canary proof'
   B11:
     status: done
   B11a:
     status: done
-    notes: 'merged (split of issue #87); the places and legal_documents reference rows are left to the steps that write them'
+    pr: 90
+    notes: 'split of issue #87; the places and legal_documents reference rows are left to the steps that write them'
   B11b:
     status: done
-    notes: 'merged (split of issue #87)'
+    pr: 91
+    notes: 'split of issue #87'
   B11c:
     status: done
-    notes: 'merged (split of issue #87); the boot runner moves to B24 with get_my_account_state'
+    pr: 92
+    notes: 'split of issue #87; the boot runner moves to B24 with get_my_account_state'
   B12:
     status: done
+    pr: 94
     notes: 'merged; pnpm int:test: PT-RT-01 user part, public and anonymous joins refused, a token refresh, latency p50 3.5 ms and p95 5.4 ms locally'
   B13:
     status: in-progress
   B13a:
     status: done
+    pr: 96
     notes: 'merged (issue #95); B13 split in three at this seam'
   B13b:
     status: done
+    pr: 97
     notes: 'notify-dispatch and push-receipts with the signed internal header, packages/push (ExpoPushProvider, https only outside local hosts; FakePushProvider; the fake Expo Push server), svc exposed to PostgREST, pnpm functions:test (Deno 2.1.4 pinned by SHA-256) in the db job and verify, lint rule (4); Done-when (1) 38 Deno tests, (2) 50 retried sends with 0 duplicates end to end, (4) p95 about 1 s against the fake server; two review rounds, /security-review and a cross-check of the round 2 fixes, 16 findings fixed; pnpm verify green after the rebase on B13a; B13c (the credentials and the phone) remains (issue #95)'
   B13c:
     notes: "needs the student's Firebase project cousj-nonprod and the EAS push credentials: the real provider wiring, Done-when (3) the clip and the lock-screen screenshot, and (4) p95 on the phone"
   B18:
     status: in-progress
-    notes: 'started out of order in its own lane (S0-166, Wed 11 Nov 2026); part 1 is the console scaffold, the hosting half waits for B16'
+  B18a:
+    status: done
+    pr: 77
+    notes: 'merged as "B18 part 1"; started out of order in its own lane (S0-166, Wed 11 Nov 2026); its record stays evidence/steps/b18/scaffold.md'
+  B18b:
+    notes: 'local only: Playwright, axe, the Caddy CSP, get_public_config(), shadcn/ui and the shared components of 06 §8.2; needs nothing from B16 or B17'
+  B18c:
+    notes: 'hosting; waits for B16c'
   B24:
     notes: 'carries T-SEC-4 (03 §8.1) from B11a: each client RPC on the B11a tables (confirm_age_18, record_consent, attest_driver ...) called by a non-participant returns not_found, through its rpc-matrix.yaml others code; carries the boot runner from B11c (05 §6.1: get_my_account_state, the 10 s timeout, the offline account_state_cache), since B24 builds get_my_account_state'
+  B62:
+    notes: 'moved to B38a (S0-58); nothing is built under this id'
+  B63:
+    notes: 'moved to B38b (S0-58); nothing is built under this id'
+  B65:
+    notes: 'moved to B38c (S0-58); nothing is built under this id'
   AT-1:
     notes: 'fired Wed 7 Oct 2026 (ADD-AUTH): Branch B, our own Entra test directory; inserted after B48, before B55'
+  AT-2:
+    notes: 'not fired: USJ gave no answer about an Apple developer team by Fri 30 Oct 2026 (the student, Questions tab Q7, Thu 26 Nov 2026), so the default applies and iOS evidence stays simulator-only; e-mail 2, which asks again, is drafted for the student to send before Fri 18 Dec 2026'
   AT-3:
-    notes: 'fired Sat 17 Oct 2026 (S0-147): no charte or logo package; the swap is done in B04 and B18 from our SVG redraw'
+    status: in-progress
+    notes: 'fired Sat 17 Oct 2026 (S0-147): no charte or logo package; the swap is from our SVG redraw: the app half is done (B04c, #47), the console half comes with B18'

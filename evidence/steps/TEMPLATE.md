@@ -89,7 +89,7 @@ Green output of `pnpm verify` on the verified commit (summary line of every suit
 
 ### D. Compatibility (tier: T-min / T-std / T-full)
 
-- [ ] D1 Borrowed Android phone: changed screens checked (model + Android version)
+- [ ] D1 The student's Android phone: changed screens checked (model + Android version)
 - [ ] D2 Emulator: changed Maestro flows green (output)
 - [ ] D3 T-std when required: small screen, font 2.0, landscape (outputs); the iOS simulator lane runs on the pull request (the `ios-lane` label, named in the PR body): the pull request is then merged only once the lane is green, and the lane's run link goes in a PR comment
 - [ ] D4 Offline / poor network behaviour of changed flows
@@ -104,7 +104,7 @@ Green output of `pnpm verify` on the verified commit (summary line of every suit
 
 ### F. Security and privacy
 
-- [ ] F1 `pnpm security:all` green (summary pasted)
+- [ ] F1 `pnpm security:all` green (summary pasted) (from B50; before it, N/A: the scanners of `pnpm verify` stand in)
 - [ ] F2 Section 08 §23.1 checklist (below) ticked
 - [ ] F3 This step's row of section 08 §23 delivered (controls + proof)
 - [ ] F4 Security-critical (design 09 §3.4; checked against the label on the PR before any merge, 09 §2.9): the second review round, and `/security-review` with the independent reviewer's cross-check of each finding, recorded above

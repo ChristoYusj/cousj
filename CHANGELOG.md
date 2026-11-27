@@ -217,7 +217,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   parallel where the pieces do not interfere (S0-166, Mon 16 Nov 2026); pass 4 sets a merged step to
   `done`, and the seven merged steps left `in-progress` are `done`; the student's yes to Claude's
   delegated technical choices is recorded; the follow-ups with no owner have a step card.
-- B01b (flaky tests, #100): the doctor's checks and fetch-tool's .tar.gz install take their command runner
+- B01b (flaky tests, issue #100, #101): the doctor's checks and fetch-tool's .tar.gz install take their command runner
   and extractor, so their tests no longer start real tools; the whole-repository i18n check and the ESLint
   cold load have their own limits; the app's Jest runs on half the cores (the student's choice), and the
   pre-push hook runs one workspace package's tests at a time, so a busy PC no longer runs short of memory.
@@ -228,6 +228,17 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B02a (CI cost, plan C3): `pr-checks` starts the Supabase stack once a run, not three times: the canary and
   `pnpm idp:test` run at the end of `db`, the `idp` and `canary` jobs are gone, and `ci-ok` needs `static`,
   `unit` and `db`; a label event no longer starts a run (`labeled` left the trigger types: no job reads a label).
+- Dependabot stays inside Expo SDK 57's pinned set (#44), and Expo's packages move only with
+  `expo install --fix` (#48). Routine version bumps merged before S0-163: the Actions group (#12), prettier
+  3.9.10 (#14), busybox 1.38.0 (#25), supabase 2.120.0 (#26) and two npm minor and patch groups (#50, #57).
+- B01b: the gitleaks rules test's setup gets its own time limit under load (#67). B00: UD-READY items 2, 4
+  and 9 (#51): tokens v1.11 with `color.ext.chatBubbleTheirs`, and the long-text, 200 % text and 320 dp states
+  checked on the built screens instead of 560 new frames (S0-161).
+- B01b (docs clean-up after the audit of Thu 26 Nov 2026): `docs/steps.md` shows the B14, B16 and B18 splits,
+  B06 as blocked and the pull request of every merged step; the step cards carry the flexible order (S0-166)
+  and each card's real need; the decisions log records the student's confirmations of Thu 26 Nov 2026; the
+  README, the device page and the demo script are brought up to date (the phone is the student's own); this
+  file gains the lines of fourteen merged pull requests that had none.
 
 ### Fixed
 
@@ -259,3 +270,13 @@ All notable changes to CoUSJ are recorded here. The format follows
   `NO_CAP`, and a test refuses a copy in any other file of `src/ui`; `AppButton`'s focus ring is now hidden
   from the screen reader on iOS too; `AppText` takes no `allowFontScaling`, so no caller can turn OS font
   scaling off; `withAlpha` has its tests.
+
+### Security
+
+- map-lab moves to maplibre-gl 6.4.1 (#43), which fixes GHSA-jrc7-96c5-q579 (critical, in the design tool
+  only), and to puppeteer-core 25.16 with zod 4 (#68).
+- The advisories disclosed in late October 2026 (#60): decode-uri-component 0.5.1, node-forge 1.4.1 and
+  fast-uri 3.1.9 fixed; the braces and sprintf-js exceptions dropped as unused; zod 3, glob 13, minimatch and
+  deepmerge accepted until 3 Dec 2026 with their reasons in `osv-scanner.toml`. This ends B04b's three
+  exceptions of 2026-11-17. Three of those four were fixed later (the osv-december pass under "Changed").
+- node-forge 1.4.3 (#70): four advisories against 1.4.1.
