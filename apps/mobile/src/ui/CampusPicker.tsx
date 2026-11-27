@@ -3,11 +3,16 @@
 // first, from get_my_recent_campuses()) and "All campuses" (every row it is given, by `sort`). The search
 // is local, over `short_name`, `name`, `code` and `aliases`, whatever the case or the accents; while it
 // holds text the matches show once, under "All campuses", or the line "No campus matches 'xyz'.". The
-// whole list is one radio group with a heading per section (05 M22 A11y); each row is a radio of at least
-// 56 dp named by its short name and its address line, a recent one ending in "recent". The rows are props
-// (the active `campuses` rows): no campus is written here, and there is no free-text destination. The
-// screen owns the scrolling. Not drawn yet (no icon name and no 36 dp size in the tokens): the rows'
-// leading marks of the S6-WhereTo board.
+// whole list is one radio group with a heading per section (05 M22 A11y); each row is a radio, 56 dp at the
+// default text size (S0-90: its two lines centred, no vertical padding), named by its short name and its
+// address line, a recent one ending in "recent". For Maestro a row's test id is `<testID>.<code>`
+// (05 §4.8: `find.campus.CSM`), the recent copy `<testID>.recent.<code>`. The rows are props (the active
+// `campuses` rows): no campus is written here, and there is no free-text destination. With no row and no
+// search it shows the field alone. The screen owns the scrolling.
+// Waiting for the student, so not built: (1) the rows' leading marks of the S6-WhereTo board: the tokens
+// have the `campus` icon but no `history` icon name for a recent row and no 36 dp mark size; (2) 05 M22's
+// "full list one tap away" from the empty search: a clear button needs an accessible name and the copy
+// draft has none (emptying the field brings the list back).
 import type { Database } from '@cousj/api-client';
 import { tokens } from '@cousj/design-tokens';
 import { useState } from 'react';
@@ -106,7 +111,7 @@ export function CampusPicker({
           : `${campus.short_name}, ${campus.address}`
       }
       accessibilityState={{ checked: campus.id === selectedId }}
-      testID={`${testID}-${group}-${campus.code}`}
+      testID={group === 'recent' ? `${testID}.recent.${campus.code}` : `${testID}.${campus.code}`}
       style={{
         minHeight: tokens.layout.listRowOneLine,
         minWidth: theme.size.touchMin,
@@ -118,7 +123,6 @@ export function CampusPicker({
         style={{
           flex: 1,
           justifyContent: 'center',
-          paddingVertical: theme.space['2'],
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: theme.colors.outlineVariant,
         }}
@@ -159,7 +163,14 @@ export function CampusPicker({
           testID={`${testID}-search`}
         />
       </View>
-      {all.length === 0 ? (
+      {all.length > 0 ? (
+        <View accessibilityRole="radiogroup" testID={`${testID}-list`}>
+          {recent.length === 0 ? null : heading(t('find.campus.recent'))}
+          {recent.map((campus) => row(campus, 'recent'))}
+          {heading(t('find.campus.all'))}
+          {all.map((campus) => row(campus, 'all'))}
+        </View>
+      ) : searching ? (
         <AppText
           role="body"
           accessibilityLiveRegion="polite"
@@ -167,14 +178,7 @@ export function CampusPicker({
         >
           {t('find.campus.empty', { query: query.trim() })}
         </AppText>
-      ) : (
-        <View accessibilityRole="radiogroup" testID={`${testID}-list`}>
-          {recent.length === 0 ? null : heading(t('find.campus.recent'))}
-          {recent.map((campus) => row(campus, 'recent'))}
-          {heading(t('find.campus.all'))}
-          {all.map((campus) => row(campus, 'all'))}
-        </View>
-      )}
+      ) : null}
     </View>
   );
 }
