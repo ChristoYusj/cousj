@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { read } from './checks/lib/repo.ts';
 import { type Reading, readMemory, summary } from './checks/memory-check.ts';
 import { toolVersion } from './ci/fetch-tool.ts';
+import { toolChecks } from './ci/setup-tools.ts';
 import { AUTH_GUC_NAMES, DB_CONTAINER, settingsQuery } from './keycloak/auth-gucs.ts';
 
 interface Check {
@@ -50,6 +51,8 @@ export function checks(runner: Runner = run): Check[] {
   const pnpm = runner('pnpm --version');
   const wantPnpm = packageManagerVersion();
   const top = runner('git rev-parse --show-toplevel');
+  // A build folder is a git worktree of C:/dev/cousj (S0-166; audit of 26 Nov 2026, T6).
+  const common = runner('git rev-parse --path-format=absolute --git-common-dir');
   const hooksPath = runner('git config --get core.hooksPath');
   const gitleaks = runner('gitleaks version');
   const wslconfig = join(homedir(), '.wslconfig');
@@ -69,7 +72,7 @@ export function checks(runner: Runner = run): Check[] {
     },
     {
       name: 'repo at C:/dev/cousj',
-      ok: top === 'C:/dev/cousj',
+      ok: top === 'C:/dev/cousj' || common === 'C:/dev/cousj/.git',
       detail: top ?? 'not a git repository',
     },
     {
@@ -174,6 +177,7 @@ if (import.meta.main) {
   const results = checks();
   const allowLists = authAllowListCheck();
   if (allowLists !== undefined) results.push(allowLists);
+  results.push(...toolChecks());
   for (const check of results) {
     console.log(`${check.ok ? 'ok  ' : 'FAIL'}  ${check.name.padEnd(24)} ${check.detail}`);
   }

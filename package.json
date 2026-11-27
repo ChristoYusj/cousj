@@ -33,6 +33,7 @@
     "profile-guard": "node tools/checks/profile-guard.ts",
     "dev:doctor": "node tools/doctor.ts",
     "mem": "node tools/checks/memory-check.ts",
+    "setup:tools": "node tools/ci/setup-tools.ts",
     "docs:gen": "node tools/docs/gen.ts",
     "docs:check": "node tools/docs/check.ts",
     "docs:pdf": "node tools/docs/pdf.ts",

@@ -11,9 +11,10 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { read, repoRoot } from '../checks/lib/repo.ts';
@@ -163,7 +164,7 @@ export function selectAsset(doc: unknown, name: string, platform: string): Asset
 export const sha256Hex = (bytes: Uint8Array): string =>
   createHash('sha256').update(bytes).digest('hex');
 
-const loadVersions = (): unknown => JSON.parse(read('tools/ci/versions.json'));
+export const loadVersions = (): unknown => JSON.parse(read('tools/ci/versions.json'));
 
 /** The pinned version of a tool, so the doctor and CI read one source. */
 export function toolVersion(name: string): string {
@@ -189,6 +190,11 @@ export function extractTarGz(archive: Uint8Array, member: string, dir: string): 
  * supported, and its size and CRC-32 must match. The name is matched exactly, so nothing leaves the folder.
  */
 export function extractZip(archive: Uint8Array, member: string, dir: string): void {
+  writeFileSync(join(dir, member), zipMember(archive, member));
+}
+
+/** The bytes of one member of a .zip, checked as extractZip says. */
+function zipMember(archive: Uint8Array, member: string): Buffer {
   const zip = Buffer.from(archive.buffer, archive.byteOffset, archive.byteLength);
   let end = -1;
   for (let at = zip.length - 22; at >= Math.max(0, zip.length - 22 - 0xffff); at -= 1) {
@@ -218,8 +224,7 @@ export function extractZip(archive: Uint8Array, member: string, dir: string): vo
     const bytes = method === 0 ? raw : inflateRawSync(raw);
     if (bytes.length !== size || crc32(bytes) !== crc)
       throw new Error(`zip: ${member} fails its CRC`);
-    writeFileSync(join(dir, member), bytes);
-    return;
+    return bytes;
   }
   throw new Error(`zip: no member ${member}`);
 }
@@ -233,14 +238,88 @@ export const toolsBinDir = (runnerTemp: string | undefined): string =>
     : join(runnerTemp, 'cousj-tools');
 
 /**
+ * A PC's folder for one pinned tool (B02a setup-tools; audit of 26 Nov 2026, T5): one per user, shared by
+ * every build folder, with the version in the path so that two pins never fight. COUSJ_TOOLS_DIR moves it.
+ * CI never uses it: there fetch-tool writes to toolsBinDir(RUNNER_TEMP).
+ */
+export function sharedToolDir(
+  name: string,
+  version: string,
+  env: Record<string, string | undefined>,
+  home: string = homedir(),
+): string {
+  const override = env['COUSJ_TOOLS_DIR'];
+  const base =
+    override === undefined || override === '' ? join(home, '.cache', 'cousj-tools') : override;
+  return join(base, name, version);
+}
+
+/** Where install() keeps the verified archive of a binary that came in one (T12). */
+export const archiveCopy = (binary: string): string => `${binary}.archive`;
+
+/**
+ * A local install runs only if it is still the pin (T12; osv.ts's check of round 2, for every tool). The pin
+ * is the SHA-256 of the downloaded asset: a plain binary is hashed itself; a binary that came in an archive
+ * needs that archive beside it (archiveCopy), with the pinned SHA-256, and must be the archive's member. A
+ * binary found only on the PATH (its bare name) is not read: CI runs fetch-tool's own download.
+ */
+export function pinFindings(
+  name: string,
+  binary: string,
+  readBinary: (path: string) => Uint8Array,
+  asset: Asset | undefined,
+  platform: string,
+  extractTar: typeof extractTarGz = extractTarGz,
+): string[] {
+  if (binary === name) return [];
+  if (asset === undefined) {
+    return [
+      `tools/ci/versions.json pins no ${name} for ${platform}, so its SHA-256 cannot be checked`,
+    ];
+  }
+  const refused = `refused (reinstall it: node tools/ci/fetch-tool.ts ${name})`;
+  const mismatch = (path: string, actual: string): string[] =>
+    actual === asset.sha256
+      ? []
+      : [
+          `${path} has the SHA-256 ${actual}, but tools/ci/versions.json pins ${asset.sha256} for ${platform}: ${refused}`,
+        ];
+  if (asset.archive === 'none') return mismatch(binary, sha256Hex(readBinary(binary)));
+  const kept = archiveCopy(binary);
+  let archive: Uint8Array;
+  try {
+    archive = readBinary(kept);
+  } catch {
+    return [
+      `${binary} has no verified archive beside it (${kept}), so its SHA-256 cannot be checked: ${refused}`,
+    ];
+  }
+  const findings = mismatch(kept, sha256Hex(archive));
+  if (findings.length > 0) return findings;
+  let member: Uint8Array;
+  if (asset.archive === 'zip') {
+    member = zipMember(archive, asset.bin);
+  } else {
+    const work = mkdtempSync(join(tmpdir(), 'pin-'));
+    extractTar(archive, asset.bin, work);
+    member = readFileSync(join(work, asset.bin));
+  }
+  return Buffer.compare(member, readBinary(binary)) === 0
+    ? []
+    : [`${binary} is not the ${asset.bin} of its pinned archive: ${refused}`];
+}
+
+/**
  * Downloads one pinned tool into binDir; a SHA-256 that differs from the pin is refused before any write.
  * `extractTar` unpacks a .tar.gz, extractTarGz by default (B01b, #100: the unit test gives a fake one).
+ * `keepArchive` (a PC, never CI) also writes the verified archive beside the binary, for pinFindings.
  */
 export async function install(
   doc: unknown,
   name: string,
   binDir: string,
   extractTar: typeof extractTarGz = extractTarGz,
+  keepArchive = false,
 ): Promise<string> {
   const asset = selectAsset(doc, name, platform);
   if (asset === undefined) throw new Error(`versions.json pins no ${name} for ${platform}`);
@@ -260,6 +339,7 @@ export async function install(
     writeFileSync(target, bytes);
   }
   chmodSync(target, 0o755);
+  if (keepArchive && asset.archive !== 'none') writeFileSync(archiveCopy(target), bytes);
   return target;
 }
 
@@ -277,7 +357,8 @@ async function main(): Promise<void> {
     for (const finding of findings) console.error(`  - ${finding}`);
     process.exit(1);
   }
-  const binDir = toolsBinDir(process.env['RUNNER_TEMP']);
+  const runnerTemp = process.env['RUNNER_TEMP'];
+  const binDir = toolsBinDir(runnerTemp);
   // Every tool must have an asset for this platform before anything is created.
   const missing = names.filter((name) => selectAsset(doc, name, platform) === undefined);
   if (missing.length > 0) {
@@ -286,7 +367,8 @@ async function main(): Promise<void> {
   }
   mkdirSync(binDir, { recursive: true });
   for (const name of names) {
-    const path = await install(doc, name, binDir);
+    // On a PC the archive is kept, so the gates can check the install later (T12); CI is as before.
+    const path = await install(doc, name, binDir, extractTarGz, runnerTemp === undefined);
     console.log(`fetch-tool: ${name} ${toolVersion(name)} verified and installed at ${path}`);
   }
   const githubPath = process.env['GITHUB_PATH'];
