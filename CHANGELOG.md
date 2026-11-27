@@ -334,6 +334,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   `formatWeekday` (B25).
   The chips are one radio group (B28's `DateChips`), the chosen one selected; a first load shows the
   chips, "Upcoming" and the Skeleton rows, read "Loading Trips".
+- B30 and B28, two pure pieces ahead of their screens: `CampusPicker` (07 §5.2; M22's campus step), a local
+  search over the campus rows it is given (short name, name, code and aliases, whatever the case or the
+  accents), "Recent" (three at most) and "All campuses" by `sort` as one radio group of 56 dp rows, and
+  the line "No campus matches 'xyz'."; and `features/publish/draft.ts`, the draft's time rules (05 M18:
+  the minimum lead, the 05:00–22:59 Asia/Beirut window, the 3 h span, the promise), which take the clock
+  and the settings as arguments and answer with error codes. Not drawn yet: the rows' leading marks.
 - B25 (part 2 of the inbox, the screen M43; a pure screen, no server call): Today, then Earlier, in
   Beirut days; each row's words rendered on the phone from its type's key and its ctx, for the four
   types the copy draft words (a seat request, the hour-before reminder, a driver's change, an accepted

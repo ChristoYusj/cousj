@@ -1,0 +1,180 @@
+// CampusPicker (07 §5.2; 05 M22's campus step, S0-90; also M16's campus row): the "Where to?" list. An
+// outlined search field ("Search a campus", the magnifier), then "Recent" (at most three, the most recent
+// first, from get_my_recent_campuses()) and "All campuses" (every row it is given, by `sort`). The search
+// is local, over `short_name`, `name`, `code` and `aliases`, whatever the case or the accents; while it
+// holds text the matches show once, under "All campuses", or the line "No campus matches 'xyz'.". The
+// whole list is one radio group with a heading per section (05 M22 A11y); each row is a radio of at least
+// 56 dp named by its short name and its address line, a recent one ending in "recent". The rows are props
+// (the active `campuses` rows): no campus is written here, and there is no free-text destination. The
+// screen owns the scrolling. Not drawn yet (no icon name and no 36 dp size in the tokens): the rows'
+// leading marks of the S6-WhereTo board.
+import type { Database } from '@cousj/api-client';
+import { tokens } from '@cousj/design-tokens';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { TextInput, TouchableRipple } from 'react-native-paper';
+import { useTranslation } from 'react-i18next';
+import { useAppTheme } from '../theme/theme';
+import { AppIcon } from './AppIcon';
+import { AppText } from './AppText';
+import { withAlpha } from './colour';
+import { NO_CAP, RIPPLE, hiddenFromAccessibility } from './state';
+
+type CampusRow = Database['public']['Tables']['campuses']['Row'];
+
+/** What the picker reads of a `campuses` row. */
+export type CampusOption = Pick<
+  CampusRow,
+  'id' | 'code' | 'short_name' | 'name' | 'aliases' | 'address' | 'sort'
+>;
+
+/** The most rows of the "Recent" group (05 M22). */
+export const RECENT_CAMPUSES_MAX = 3;
+
+export interface CampusPickerProps {
+  /** The active campuses, in any order. */
+  campuses: readonly CampusOption[];
+  /** The member's recent campus ids, the most recent first. */
+  recentIds?: readonly string[];
+  selectedId?: string | null;
+  onSelect: (campusId: string) => void;
+  testID?: string;
+}
+
+/** Lower case, without accents or outer spaces: "Élysée " and "elysee" are the same search. */
+function fold(text: string): string {
+  return text.normalize('NFD').replace(/[̀-ͯ]/gu, '').toLowerCase().trim();
+}
+
+/** The campuses a search finds, by `sort`; every one of them for an empty search. */
+export function searchCampuses<Row extends CampusOption>(
+  campuses: readonly Row[],
+  query: string,
+): Row[] {
+  const wanted = fold(query);
+  return campuses
+    .filter((campus) =>
+      [campus.short_name, campus.name, campus.code, ...campus.aliases].some((text) =>
+        fold(text).includes(wanted),
+      ),
+    )
+    .sort((a, b) => a.sort - b.sort);
+}
+
+export function CampusPicker({
+  campuses,
+  recentIds = [],
+  selectedId = null,
+  onSelect,
+  testID = 'campus-picker',
+}: CampusPickerProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const [query, setQuery] = useState('');
+  const searching = fold(query) !== '';
+  const all = searchCampuses(campuses, query);
+  const recent = searching
+    ? []
+    : recentIds
+        .map((id) => campuses.find((campus) => campus.id === id))
+        .filter((campus) => campus !== undefined)
+        .slice(0, RECENT_CAMPUSES_MAX);
+  const searchLabel = t('find.campus.search.placeholder');
+
+  const heading = (text: string) => (
+    <AppText
+      role="sectionTitle"
+      style={{
+        color: theme.colors.onSurfaceVariant,
+        paddingHorizontal: theme.space['4'],
+        paddingTop: theme.space['4'],
+        paddingBottom: theme.space['1'],
+      }}
+    >
+      {text}
+    </AppText>
+  );
+  const row = (campus: CampusOption, group: 'recent' | 'all') => (
+    <TouchableRipple
+      key={`${group}-${campus.id}`}
+      onPress={() => onSelect(campus.id)}
+      rippleColor={withAlpha(theme.colors.onSurface, RIPPLE)}
+      accessibilityRole="radio"
+      accessibilityLabel={
+        group === 'recent'
+          ? t('find.campus.row.recent.a11y', { campus: campus.short_name, area: campus.address })
+          : `${campus.short_name}, ${campus.address}`
+      }
+      accessibilityState={{ checked: campus.id === selectedId }}
+      testID={`${testID}-${group}-${campus.code}`}
+      style={{
+        minHeight: tokens.layout.listRowOneLine,
+        minWidth: theme.size.touchMin,
+        justifyContent: 'center',
+        paddingHorizontal: theme.space['4'],
+      }}
+    >
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          paddingVertical: theme.space['2'],
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: theme.colors.outlineVariant,
+        }}
+      >
+        <AppText role="body" numberOfLines={2} style={{ color: theme.colors.onSurface }}>
+          {campus.short_name}
+        </AppText>
+        <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
+          {campus.address}
+        </AppText>
+      </View>
+    </TouchableRipple>
+  );
+
+  return (
+    <View testID={testID}>
+      <View style={{ paddingHorizontal: theme.space['4'], paddingTop: theme.space['2'] }}>
+        <TextInput
+          mode="outlined"
+          value={query}
+          onChangeText={setQuery}
+          placeholder={searchLabel}
+          accessibilityLabel={searchLabel}
+          accessibilityRole="search"
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          maxFontSizeMultiplier={NO_CAP}
+          left={
+            <TextInput.Icon
+              icon={() => <AppIcon name="action.find" />}
+              {...hiddenFromAccessibility}
+            />
+          }
+          outlineStyle={{ borderRadius: theme.radius.md }}
+          style={{ backgroundColor: theme.colors.surface }}
+          contentStyle={{ minHeight: theme.size.touchMin }}
+          testID={`${testID}-search`}
+        />
+      </View>
+      {all.length === 0 ? (
+        <AppText
+          role="body"
+          accessibilityLiveRegion="polite"
+          style={{ color: theme.colors.onSurface, padding: theme.space['4'] }}
+        >
+          {t('find.campus.empty', { query: query.trim() })}
+        </AppText>
+      ) : (
+        <View accessibilityRole="radiogroup" testID={`${testID}-list`}>
+          {recent.length === 0 ? null : heading(t('find.campus.recent'))}
+          {recent.map((campus) => row(campus, 'recent'))}
+          {heading(t('find.campus.all'))}
+          {all.map((campus) => row(campus, 'all'))}
+        </View>
+      )}
+    </View>
+  );
+}
