@@ -183,6 +183,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   no-skipped-tests; `pnpm verify` runs it with no argument (the merge base with `refs/remotes/origin/main`, and
   the index and the working tree). The base is named by its full refname, so no tag or branch named
   `origin/main` can shadow it.
+- B05b, the strips (part 5b-1): `StatusStrip`, the one strip style (the kinds `test`, `warning`, `info`,
+  `neutral` and `error`; a polite live region, assertive for an error; a strip that acts is itself the
+  48 dp button, read with its action word, "Review" or "Try again", and ending in a chevron; `line={false}`
+  drops the 2 dp bottom line for the refused box and Home's strips), and `OfflineBanner`, the neutral strip
+  with 05's S-OFF sentence, said once. Tokens v1.13 (`size.iconStrip` 16, `size.iconStripError` 20), read
+  by `AppIcon`'s sizes `strip` and `stripError`.
 
 ### Changed
 
