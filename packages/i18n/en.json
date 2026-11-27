@@ -1,9 +1,12 @@
 {
+  "common.close": "Close",
   "common.count.overflow": "{{max}}+",
   "common.count.requests_one": "{{count}} request",
   "common.count.requests_other": "{{count}} requests",
   "common.field.counter": "{{count}} / {{max}}",
   "common.field.counter.a11y": "{{count}} of {{max}} characters",
+  "common.getHelp": "Get help",
+  "common.openSettings": "Open settings",
   "common.review": "Review",
   "common.seats.decrease.a11y": "One seat fewer",
   "common.seats.increase.a11y": "One seat more",
@@ -18,6 +21,7 @@
   "console.shell.navigation": "Console sections",
   "console.shell.productName": "CoUSJ Console",
   "person.verifiedExplainer": "Has completed a trip on CoUSJ",
+  "pin.location.off": "Location is off for CoUSJ. You can still tap the map or pick a common spot.",
   "push.account": "Account notice",
   "push.action_needed": "Action needed on a trip",
   "push.invite": "A driver invited you to a ride",
@@ -48,5 +52,6 @@
   "settings.about.unknown": "Not available",
   "settings.about.version": "Version",
   "states.offline.banner": "You're offline. Showing what was last loaded (updated {{time}}).",
-  "states.offline.short": "You're offline."
+  "states.offline.short": "You're offline.",
+  "states.refreshFailed": "Couldn't refresh."
 }
