@@ -47,6 +47,9 @@ describe('AppTabs on Android: the Material navigation bar (07 §5.12)', () => {
     }
     expect(screen.getByRole('tab', { name: 'Home', selected: true })).toBeOnTheScreen();
     expect(screen.getByTestId('home-page')).toBeOnTheScreen();
+    // 05 §4.8's IDs, for Maestro.
+    expect(screen.getByTestId('tabs.home')).toBe(screen.getByRole('tab', { name: 'Home' }));
+    expect(screen.getByTestId('tabs.profile')).toBe(screen.getByRole('tab', { name: 'Profile' }));
   });
 
   it('reads a count with its tab, once, and shows "9+" above 9', async () => {
@@ -64,6 +67,9 @@ describe('AppTabs on Android: the Material navigation bar (07 §5.12)', () => {
   it('draws the red badge, the tonal bar and labels capped at 1.5×', async () => {
     await renderTabs({ trips: 3, requests: 0, chats: 0 });
     const trips = screen.getByRole('tab', { name: 'Trips, 3 to review' });
+    expect(
+      within(trips).getAllByTestId('tabs.trips.badge', { includeHiddenElements: true }).length,
+    ).toBe(2);
     expect(within(trips).getAllByText('3', { includeHiddenElements: true })[0]).toHaveStyle({
       backgroundColor: sys.error,
       color: sys.onError,
