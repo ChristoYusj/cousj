@@ -5,7 +5,7 @@
 // icon and the label in red, no fill and no chevron, as the S11-Profile board draws it. No role
 // (S0-19, S0-37) and no "New" tag (S0-35). "Your rides" holds only extras (My cars X1, Ratings X4, Wallet
 // X6, Your impact X3), all off, so the group is not drawn yet. The large title "Profile" is the tab's top
-// bar, which the route draws; the route reads `get_my_profile` and passes the data in.
+// bar, which ProfileTab sets; ProfileTab reads `get_my_profile` and passes the data in.
 import { tokens } from '@cousj/design-tokens';
 import type { AppIconName } from '@cousj/design-tokens/icons';
 import { ScrollView, View } from 'react-native';
