@@ -242,6 +242,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   signed-in member, never to anon; `get_my_account_state` gives the caller its own account state for the
   boot runner (status, onboarding, the 18+ attestation, the texts awaiting acceptance, the driver attestation,
   its staff roles and preferences), also while suspended or banned.
+- B25, the inbox's database part: `list_notifications` (the caller's own inbox, newest first, in keyset
+  pages of 1 to 50 with `p_before` or `p_after`), `mark_notifications_read` (null = all; at most 100 ids)
+  and `get_unread_counts` (the bell's count). A suspended or banned member may still call them, a member
+  being deleted may not; a cursor that is not one of the caller's rows is `not_found`. Push registration
+  stays B13a's `register_push_token`.
 
 ### Changed
 

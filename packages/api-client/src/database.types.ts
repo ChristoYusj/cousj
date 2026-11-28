@@ -597,6 +597,12 @@ export type Database = {
         Args: { p_action: string; p_purpose: string; p_text_version: string };
         Returns: Json;
       };
+      get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_notifications: {
+        Args: { p_after?: string; p_before?: string; p_limit?: number };
+        Returns: Json;
+      };
+      mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
       register_push_token: {
         Args: {
           p_app_version: string;
