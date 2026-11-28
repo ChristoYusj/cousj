@@ -1147,7 +1147,7 @@ PT-RATE-01 (61 searches in 10 min → the 61st is 429 with `retry_after_s`), PT-
 ### 15.2 Field rules
 | Field | Rule |
 |---|---|
-| Coordinates (pins, stops) | `latitude` 33.0–34.8, `longitude` 35.0–36.7 (Lebanon bounding box) and within `trip.pin_distance_km` of the trip's (or the search's) campus; stored as `geography(Point, 4326)`; the server rounds to 6 decimals |
+| Coordinates (pins, stops) | `latitude` 33.0–34.8, `longitude` 35.0–36.7 (Lebanon bounding box) and within `trip.pin_distance_km` of the trip's (or the search's) campus; stored as `geography(Point, 4326)`; the server rounds to 6 decimals *(Amended Sat 28 Nov 2026 (B28 part 2a, review round 2; decisions log): 5 decimals, about 1 m, as 02 §1.2 and 04 §1.1 have it, the coarser value; `publish_trip` rounds so)* |
 | Times | ISO 8601 with offset; a published departure within `[now + trip.publish_min_lead (30 min), now + trip.publish_horizon]`, an edited one ≥ `now + trip.min_lead` (15 min) (03 DL-16); local time within 05:00–22:59 Asia/Beirut [03 DL-6]; latest arrival after departure and within `trip.max_promise_span` |
 | Seats | integer 1–4 |
 | Free text | request/invite note ≤ 200; message ≤ 1,000; report ≤ 1,000; contest note ≤ 500; driver cancel reason ≤ 140 [03 §1.6] |
