@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(55);
+select plan(72);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -126,6 +126,8 @@ select is(pg_temp.store(pg_temp.iq('{"trip_id": "a2800000-0000-4000-8000-0000000
 select is(pg_temp.store(pg_temp.iq('{"trip_id": "T1"}')), 'PT400 invalid_input trip_id/uuid', 'named by its uuid');
 select is(pg_temp.store(pg_temp.iq(p_drop => array['route_version'])), 'PT400 invalid_input route_version/required',
   'at a route version');
+select is(pg_temp.store(pg_temp.iq('{"route_version": "2"}')), 'PT400 invalid_input route_version/non_negative_integer',
+  'the route version is a number (round 1)');
 select is(pg_temp.store(pg_temp.iq('{"route_version": 1}')), 'PT400 invalid_input route_version/stale',
   'the trip''s current one (a stale quote is never stored)');
 select is(pg_temp.store(pg_temp.iq(p_drop => array['subject_request_id'])), 'PT400 invalid_input subject_request_id/required',
@@ -184,6 +186,24 @@ select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_tem
   'PT400 invalid_input stops/leg', 'a leg is whole, non-negative');
 select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{2,stop_id}', '"B1"')))),
   'PT400 invalid_input stops/stop_id', 'a stop id is a uuid');
+select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{2,stop_id}', to_jsonb(upper(pg_temp.sid('pickup')::text)))))),
+  'PT400 invalid_input stops/stop_id', 'in its lower-case form, as the check compares it (round 1)');
+select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', (pg_temp.iq() -> 'stops') #- '{2,leg_duration_s}'))),
+  'PT400 invalid_input stops/leg', 'every stop after the start carries both legs (02 §6.4.2 as built; round 1)');
+select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{0,leg_distance_m}', '100')))), 'PT400 invalid_input stops/leg', 'and the start none');
+select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{1,seq}', '2')))), 'PT400 invalid_input stops/origin_then_destination', 'the seqs run 0, 1, 2 … (round 1)');
+select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{1,label}', '""')))), 'PT400 invalid_input stops/label', 'each stop has a label (round 1)');
+select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{1,eta_at}', '"2030-01-07T05:30:00"')))), 'PT400 invalid_input stops/eta_at',
+  'an ETA has its offset (round 1)');
+select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{3,promised_at}', to_jsonb(pg_temp.iso(now())))))), 'PT400 invalid_input stops/promised_at',
+  'a promise is a pickup''s, never the campus''s (round 1)');
+select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{1,point}', '[35.6176, 33.97082]')))), 'PT400 invalid_input stops/new_stop_point',
+  'the new stop is at the request''s point, within 1 m: about 2 m away is refused (round 1)');
+select is((select row(r.latest_quote_id, r.detour_s)::text from public.ride_requests as r where r.id = 'a3100000-0000-4000-8000-0000000000a2'),
+  '(,)', 'and the request''s columns are left as they were');
+select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_build_array((pg_temp.iq() #> '{stops,0}') - 'stop_id',
+    pg_temp.iq() #> '{stops,2}' || '{"seq": 1}', pg_temp.iq() #> '{stops,3}' || '{"seq": 2}')))),
+  'PT400 invalid_input stops/passenger_kind', 'the new stop is never an end: a new origin is refused (round 1)');
 select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{1,promised_at}',
     to_jsonb(pg_temp.iso(now())))))), 'PT400 invalid_input stops/promised_at',
   'a new stop has no promise yet (it is set when the request is accepted, 03 §3.7)');
@@ -198,6 +218,12 @@ select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('shifts', jsonb_build_arr
     pg_temp.sid('pickup'), 'shift_s', 60, 'traffic', 1))))), 'PT400 invalid_input shifts/shape', 'as {stop_id, shift_s} only');
 select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('shifts', jsonb_build_array(jsonb_build_object('stop_id',
     pg_temp.sid('pickup'), 'shift_s', -90))))), 'ok', 'a stop may be reached earlier (a negative shift)');
+select is(pg_temp.store(pg_temp.iq2('{"shifts": {}}')), 'PT400 invalid_input shifts/shape', 'the shifts are a list (round 1)');
+select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('shifts', jsonb_build_array(jsonb_build_object('stop_id',
+    pg_temp.sid('pickup'), 'shift_s', 90000))))), 'PT400 invalid_input shifts/shape', 'of shifts within a day (round 1)');
+select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('shifts', jsonb_build_array(jsonb_build_object('stop_id',
+    upper(pg_temp.sid('pickup')::text), 'shift_s', 60))))), 'PT400 invalid_input shifts/stop_id',
+  'a shift''s stop id is lower case too (round 1)');
 
 -- The publish path is as B15 made it.
 select is(pg_temp.store(pg_temp.iq2('{"mode": "refine"}')), 'PT400 invalid_input mode/publish_or_insert',
@@ -255,7 +281,12 @@ select is(pg_temp.check(pg_temp.owner_quote(jsonb_set(pg_temp.iq() -> 'stops', '
   'a new stop about 2 m from the request''s point');
 select is(pg_temp.check(pg_temp.owner_quote(jsonb_set(pg_temp.iq() -> 'stops', '{1,point}', '[35.617605, 33.9708]')),
     'a3100000-0000-4000-8000-0000000000a2'), 'ok', 'about 0.5 m from it is the same pickup');
-select is(pg_temp.check(pg_temp.owner_quote(pg_temp.iq() #- '{stops,1,point}'), 'a3100000-0000-4000-8000-0000000000a2'),
+select is(pg_temp.check(pg_temp.owner_quote(jsonb_set(pg_temp.iq() -> 'stops', '{1,point}', '[35.6176, 33.97081]')),
+    'a3100000-0000-4000-8000-0000000000a2'), 'PT400 invalid_input p_route_quote_id/quote_mismatch',
+  'about 1.1 m from it is not (round 1)');
+select is(pg_temp.check(pg_temp.owner_quote(jsonb_set(pg_temp.iq() -> 'stops', '{2,stop_id}', to_jsonb(upper(pg_temp.sid('pickup')::text)))),
+    'a3100000-0000-4000-8000-0000000000a2'), 'ok', 'a stop id compares as a uuid, whatever its case (round 1)');
+select is(pg_temp.check(pg_temp.owner_quote((pg_temp.iq() -> 'stops') #- '{1,point}'), 'a3100000-0000-4000-8000-0000000000a2'),
   'PT400 invalid_input p_route_quote_id/quote_mismatch', 'a new stop with no point');
 update public.ride_requests set pickup_point = 'SRID=4326;POINT EMPTY' where id = 'a3100000-0000-4000-8000-0000000000a2';
 select is(pg_temp.check((select id from q2), 'a3100000-0000-4000-8000-0000000000a2'),
@@ -270,6 +301,8 @@ update public.ride_requests set pickup_point = 'SRID=4326;POINT(35.6176 33.9708)
 update public.trips set route_version = 3 where id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.check((select id from q2), 'a3100000-0000-4000-8000-0000000000a2'), 'PT409 route_changed',
   'a quote of route version 2 on a trip now at 3: route_changed (a second use of an applied quote, 04 §3.3.3)');
+select is(pg_temp.check(pg_temp.owner_quote((pg_temp.iq() -> 'stops') - 2), 'a3100000-0000-4000-8000-0000000000a2'),
+  'PT409 route_changed', 'and route_changed, not quote_mismatch, when its stops are wrong too (round 1)');
 select ok(current_setting('cousj_test.detail') !~ '35\.|33\.', 'no refusal echoes a coordinate (08 §20.7)');
 update public.trips set route_version = 2 where id = 'a2800000-0000-4000-8000-000000000001';
 

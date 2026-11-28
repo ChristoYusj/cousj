@@ -488,7 +488,7 @@ rpcs:
       a_negative_distance_or_duration: invalid_input
       publish_with_a_trip_route_version_or_shifts: invalid_input
       publish_stops_not_origin_then_destination: invalid_input
-      # B33 part 2a (03 §4.3, 04 §3.3.3; drafted by Claude): the insert mode, proven by 26-insert-quote.test.sql.
+      # B33 part 2a (03 §4.3, 04 §3.3.3; drafted by Claude): the insert mode, proven by 27-insert-quote.test.sql.
       insert_without_a_trip_its_current_version_or_a_pending_request_on_it: invalid_input
       insert_stops_not_the_live_ones_in_order_plus_one_new_passenger_stop: invalid_input
       a_shift_not_of_an_existing_stop: invalid_input
