@@ -14,6 +14,7 @@ import { RequestDetailScreen, type RequestDetail, type RequestDetailScreenProps 
 const { sys } = tokens.color;
 const THIN = String.fromCharCode(0x2009);
 const JOINER = String.fromCharCode(0x2060);
+const NBSP = String.fromCharCode(0xa0);
 const hidden = { includeHiddenElements: true } as const;
 /** A control of the caller, outside the screen. */
 const ANSWERED = 'The answer came';
@@ -65,7 +66,7 @@ describe('M29: a request on my trip (05 M29, S0-108)', () => {
     ).toBeOnTheScreen();
     expect(words()).toEqual([
       'MK',
-      'Maya Khoury',
+      `Maya Khoury${NBSP}`, // the no-break space that keeps the check with the name
       'asks for a seat',
       'Mon 12 Oct · to CST',
       'Jal el Dib, by the bus stop',

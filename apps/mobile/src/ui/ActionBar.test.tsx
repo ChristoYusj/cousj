@@ -117,10 +117,9 @@ describe('ActionBar (07 §5.1)', () => {
         primary={{ label: 'Accept', onPress: jest.fn(), icon: 'accept' }}
       />,
     );
-    expect(screen.getAllByRole('button').map((each) => each.props.accessibilityLabel)).toEqual([
-      'Decline',
-      'Accept',
-    ]);
+    expect(
+      screen.getAllByRole('button').map((each) => each.props.accessibilityLabel as string),
+    ).toEqual(['Decline', 'Accept']);
     expect(screen.getByTestId('action-bar-row')).toHaveStyle({ flexDirection: 'row' });
     const startFlex =
       StyleSheet.flatten(screen.getByTestId('action-bar-start-slot').props.style as ViewStyle)
