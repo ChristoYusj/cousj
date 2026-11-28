@@ -846,6 +846,20 @@ export type Database = {
         Returns: Json;
       };
       confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
+      create_ride_request: {
+        Args: {
+          p_client_request_id?: string;
+          p_expected_price_minor?: number;
+          p_note?: string;
+          p_passenger_request_id?: string;
+          p_pickup_label: string;
+          p_pickup_lat: number;
+          p_pickup_lng: number;
+          p_scope?: string;
+          p_trip_id: string;
+        };
+        Returns: Json;
+      };
       get_legal_document: { Args: { p_kind: string }; Returns: Json };
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
@@ -912,6 +926,10 @@ export type Database = {
       };
       update_my_profile: {
         Args: { p_faculty_code: string; p_home_campus_id: string };
+        Returns: Json;
+      };
+      withdraw_ride_request: {
+        Args: { p_client_request_id?: string; p_request_id: string };
         Returns: Json;
       };
     };
