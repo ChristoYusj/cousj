@@ -5,22 +5,58 @@
 // top (filled, or destructive) and the way out under it (outlined `tertiary`). The scrim, back and a swipe
 // down keep: they call onCancel, never the action. While the action runs (`busy`) the action shows its
 // spinner, the way out is disabled and nothing closes the sheet. For the screen reader (a11y-annotations
-// P9): the content is modal on iOS and focus moves to the title when the sheet opens; hiding the screen
-// behind it on Android is the screen's part, which knows when its sheet is open.
+// P9): the library's sheet, handle and scrim are not read (its defaults make each an English "adjustable"
+// or "button" element); the sheet is drawn in a full-screen layer, a sibling of the screen, marked modal
+// for iOS; focus moves to the title once the sheet is open. Hiding the screen behind it from TalkBack is
+// the screen's part, which knows when its sheet is open.
 import type { AppIconName } from '@cousj/design-tokens/icons';
 import { tokens } from '@cousj/design-tokens';
 import {
   BottomSheetBackdrop,
+  BottomSheetHandle,
   BottomSheetModal,
   BottomSheetView,
   type BottomSheetBackdropProps,
+  type BottomSheetHandleProps,
 } from '@gorhom/bottom-sheet';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, BackHandler, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '../theme/theme';
 import { AppButton } from './AppButton';
 import { AppText } from './AppText';
+import { hiddenFromAccessibility } from './state';
+
+/** No words: an empty label replaces the library's English "Bottom Sheet" (an absent one keeps it). */
+const NO_LABEL = '';
+
+/** The layer the modal sheet is drawn in: the whole screen, a sibling of the screen's own views. */
+function ModalLayer({ children }: { children?: ReactNode }) {
+  return (
+    <View
+      testID="confirm-sheet-layer"
+      accessibilityViewIsModal
+      pointerEvents="box-none"
+      style={StyleSheet.absoluteFill}
+    >
+      {children}
+    </View>
+  );
+}
+
+/** The grabber, drawn only: a confirmation has one height, so there is nothing to adjust. */
+function Handle(props: BottomSheetHandleProps) {
+  const theme = useAppTheme();
+  return (
+    <View testID="confirm-sheet-handle" {...hiddenFromAccessibility}>
+      <BottomSheetHandle
+        {...props}
+        accessible={false}
+        indicatorStyle={{ backgroundColor: theme.colors.onSurfaceVariant }}
+      />
+    </View>
+  );
+}
 
 export interface SheetAction {
   label: string;
@@ -74,11 +110,10 @@ export function ConfirmSheet({
     if (!mounted) return;
     if (visible) {
       sheet.current?.present();
-      focusTitle();
     } else {
       sheet.current?.dismiss();
     }
-  }, [mounted, visible, focusTitle]);
+  }, [mounted, visible]);
 
   useEffect(() => {
     if (!visible) return undefined;
@@ -98,14 +133,18 @@ export function ConfirmSheet({
 
   const backdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
-      <BottomSheetBackdrop
-        {...props}
-        appearsOnIndex={0}
-        disappearsOnIndex={-1}
-        opacity={1}
-        pressBehavior={busy ? 'none' : 'close'}
-        style={[props.style, { backgroundColor: theme.colors.backdrop }]}
-      />
+      // The scrim is never read (P9): the library labels it "Bottom sheet backdrop", a button.
+      <View {...hiddenFromAccessibility} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+        <BottomSheetBackdrop
+          {...props}
+          accessible={false}
+          appearsOnIndex={0}
+          disappearsOnIndex={-1}
+          opacity={1}
+          pressBehavior={busy ? 'none' : 'close'}
+          style={[props.style, { backgroundColor: theme.colors.backdrop }]}
+        />
+      </View>
     ),
     [busy, theme.colors.backdrop],
   );
@@ -120,18 +159,22 @@ export function ConfirmSheet({
         if (index >= 0) focusTitle();
       }}
       enablePanDownToClose={!busy}
+      // Not one "Bottom Sheet, adjustable" element (the library's default): its content is read instead.
+      accessible={false}
+      accessibilityRole="none"
+      accessibilityLabel={NO_LABEL}
+      containerComponent={ModalLayer}
+      handleComponent={Handle}
       backdropComponent={backdrop}
       backgroundStyle={{
         backgroundColor: theme.colors.surface,
         borderTopStartRadius: theme.radius.xl,
         borderTopEndRadius: theme.radius.xl,
       }}
-      handleIndicatorStyle={{ backgroundColor: theme.colors.onSurfaceVariant }}
     >
       <BottomSheetView>
         <View
           testID={testID}
-          accessibilityViewIsModal
           style={{
             paddingHorizontal: tokens.layout.gutter,
             paddingTop: theme.space['2'],
