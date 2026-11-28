@@ -61,7 +61,7 @@ select is((select count(*)::int from private.notification_outbox as o
   where o.recipient_id = pg_temp.uid('U-REQ') and o.dedupe_key = 'request.expired:a3100000-0000-4000-8000-000000000001'), 1,
   'and pushed to the passenger');
 select is((select count(*)::int from public.notifications as n where n.user_id = pg_temp.uid('U-DRV') and n.type = 'request.expired'), 0,
-  'the driver gets no notice: its To answer box drops the row (D9)');
+  'the driver gets no notice: its To answer box drops the row (03 RQ-5, as amended)');
 select is(pg_temp.status((select later from rows_)), 'pending', 'a request expiring later is untouched');
 select is(pg_temp.status((select withdrawn from rows_)) || ' ' || pg_temp.status((select declined from rows_)), 'withdrawn declined',
   'closed requests are untouched, though their expiry passed');
