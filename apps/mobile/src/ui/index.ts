@@ -44,6 +44,7 @@ export {
   type StripKind,
 } from './StatusStrip';
 export { NO_COUNTS, type TabCounts, type TabIcon } from './tab-spec';
+export { TimeField, type TimeFieldProps } from './TimeField';
 export { ToggleChip, type ToggleChipProps } from './ToggleChip';
 export { TripCard, type TripCardProps } from './TripCard';
 export { TripRow, type TripRowProps } from './TripRow';

@@ -393,6 +393,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   answer with error codes. Waiting for the student, so not built: the rows' leading marks (the tokens have
   no `history` icon name and no 36 dp mark size). 07 §5.2 and 04 §4.5 now say that "All campuses" lists
   every campus, and 05 M18 that the promise is `≥` the departure plus the drive.
+- B28 (part 1, the publish form and its fields): the publish form state (`features/publish/form.ts`: a
+  new campus or direction clears the times; M16's Next only when the step is complete and draft.ts finds
+  no fault), the Beirut days (`when.ts`: today and the next 7 days, the instant of a Beirut date and
+  time across the clock changes), `DateChips` (one radio
+  group of chips) and `TimeField` (a read-only field that opens the phone's own time picker, 24 hours, in
+  Asia/Beirut). New dependency: `@react-native-community/datetimepicker` 9.1.0 (native; ADR 0012).
 - B25 (part 2 of the inbox, the screen M43; a pure screen, no server call): Today, then Earlier, in
   Beirut days; each row's words rendered on the phone from its type's key and its ctx, for the four
   types the copy draft words (a seat request, the hour-before reminder, a driver's change, an accepted
