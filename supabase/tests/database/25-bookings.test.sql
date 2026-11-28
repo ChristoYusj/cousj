@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(71);
+select plan(72);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -84,9 +84,10 @@ select columns_are('public', 'bookings', array['id', 'trip_id', 'passenger_id', 
 select col_type_is('public', 'bookings', 'status', 'booking_status', 'status is a booking_status');
 select col_default_is('public', 'bookings', 'status', 'confirmed', 'a booking starts confirmed');
 select col_type_is('public', 'bookings', 'currency', 'character(3)', 'currency is char(3)');
-select is((select row(b.payment_mode, b.currency, b.rules_snapshot, b.confirmed_at is not null)::text
-    from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000001'), '(none,USD,{},t)',
-  'the defaults: no payment, USD, an empty rules snapshot, confirmed now');
+select is((select row(b.payment_mode, b.currency, b.rules_snapshot)::text
+    from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000001'), '(none,USD,{})',
+  'B1 takes the defaults: no payment, USD, an empty rules snapshot');
+select col_default_is('public', 'bookings', 'confirmed_at', 'now()', 'confirmed_at defaults to now() (the fixture sets its own)');
 select is((select relrowsecurity from pg_catalog.pg_class where oid = 'public.bookings'::regclass), true, 'RLS is on');
 select policies_are('public', 'bookings', array['bookings_select'], 'one policy, bookings_select');
 select is((select count(*)::int from pg_catalog.pg_policies where schemaname = 'public' and tablename = 'bookings'
@@ -100,9 +101,13 @@ select is(has_table_privilege('anon', 'public.bookings', 'select'), false, 'anon
 
 -- The CHECKs (02 §6.4.5).
 select is(pg_temp.state(pg_temp.bk()), 'ok', 'a confirmed booking is accepted');
-select is(pg_temp.state(pg_temp.bk('{"passenger_id": "null"}')), '23514', 'a live booking keeps its passenger');
-select is(pg_temp.state(pg_temp.bk('{"passenger_id": "null", "status": "''completed''"}')), 'ok',
-  'a completed one may lose it (account deletion, retention)');
+select is((select array_agg(pg_temp.state(pg_temp.bk(jsonb_build_object('passenger_id', 'null', 'status', quote_literal(s),
+      'status_before_dispute', case when s = 'disputed' then '''completed''' else 'null' end,
+      'cancelled_at', case when s like 'cancelled%' then 'now()' else 'null' end))) order by s)
+    from unnest(enum_range(null::public.booking_status)::text[]) as s),
+  (select array_agg(case when s in ('confirmed', 'boarded', 'disputed') then '23514' else 'ok' end order by s)
+    from unnest(enum_range(null::public.booking_status)::text[]) as s),
+  'the passenger may be null only once the seat is over: completed, a no-show either way or cancelled (02 §6.4.5)');
 select is(pg_temp.state(pg_temp.bk('{"status": "''disputed''"}')), '23514', 'a dispute keeps the state it came from');
 select is(pg_temp.state(pg_temp.bk('{"status": "''disputed''", "status_before_dispute": "''completed''"}')), 'ok',
   'with it, accepted');
@@ -145,13 +150,46 @@ select is(pg_temp.state2(
   '23505', 'one booking per ride request');
 select is(pg_temp.state('delete from public.trips where id = ''a2800000-0000-4000-8000-000000000001'''), '23503',
   'a trip with bookings cannot be deleted (restrict; the 12-month pseudonymisation keeps it)');
-select has_index('public', 'bookings', 'bookings_live_key', 'the live-seat key');
-select has_index('public', 'bookings', 'bookings_passenger_idx', '(passenger_id, status, window_start_at)');
-select has_index('public', 'bookings', 'bookings_driver_idx', '(driver_id, status, window_start_at)');
-select has_index('public', 'bookings', 'bookings_trip_status_idx', '(trip_id, status)');
-select has_index('public', 'bookings', 'bookings_trip_passenger_idx', '(trip_id, passenger_id)');
-select has_index('public', 'bookings', 'bookings_passenger_trip_idx', '(passenger_id, trip_id)');
-select has_index('public', 'bookings', 'bookings_clock_idx', '(status, window_start_at) for the live ones');
+select is((select jsonb_object_agg(indexname, regexp_replace(indexdef, '^.* USING btree ', '')) from pg_catalog.pg_indexes
+    where schemaname = 'public' and tablename = 'bookings' and indexname <> 'bookings_pkey' and indexname not like '%no_overlap'
+      and indexname <> 'bookings_ride_request_key'),
+  jsonb_build_object(
+    'bookings_live_key', '(trip_id, passenger_id) WHERE (status = ANY (ARRAY[''confirmed''::booking_status, ''boarded''::booking_status]))',
+    'bookings_passenger_idx', '(passenger_id, status, window_start_at)',
+    'bookings_driver_idx', '(driver_id, status, window_start_at)',
+    'bookings_trip_status_idx', '(trip_id, status)',
+    'bookings_trip_passenger_idx', '(trip_id, passenger_id)',
+    'bookings_passenger_trip_idx', '(passenger_id, trip_id)',
+    'bookings_clock_idx', '(status, window_start_at) WHERE (status = ANY (ARRAY[''confirmed''::booking_status, ''boarded''::booking_status]))'),
+  'the live-seat key and the six indexes of 02 §6.4.5, with their columns and the live predicate');
+select is((select indexdef ~ '^CREATE UNIQUE' from pg_catalog.pg_indexes where indexname = 'bookings_live_key'), true,
+  'the live-seat key is unique');
+-- Round 1: a boarded seat is live too, for the key and the exclusion; a completed or a no-show one for neither.
+delete from public.bookings where passenger_id = pg_temp.uid('U-PIN');
+insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at, edit_seq_seen)
+select t.id, pg_temp.uid('U-PIN'), t.driver_id, 'boarded', 'Zouk Mosbeh roundabout', t.departure_at, t.window_end_at, 1
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002';
+select is(pg_temp.state(pg_temp.bk('{"window_start_at": "now() + interval ''20 days''", "window_end_at": "now() + interval ''20 days 1 hour''"}')),
+  '23505', 'beside a boarded seat, a second live seat on the same trip is refused');
+select is(pg_temp.state(pg_temp.bk(jsonb_build_object('trip_id', '''a2800000-0000-4000-8000-000000000001''',
+    'window_start_at', '(select departure_at + interval ''10 minutes'' from public.trips where id = ''a2800000-0000-4000-8000-000000000002'')',
+    'window_end_at', '(select window_end_at + interval ''10 minutes'' from public.trips where id = ''a2800000-0000-4000-8000-000000000002'')'))),
+  '23P01', 'and one on another trip whose window meets it');
+select is(array[pg_temp.state(pg_temp.bk('{"status": "''completed''"}')), pg_temp.state(pg_temp.bk('{"status": "''no_show''"}')),
+    pg_temp.state(pg_temp.bk(jsonb_build_object('trip_id', '''a2800000-0000-4000-8000-000000000001''', 'status', '''completed''',
+      'window_start_at', '(select departure_at from public.trips where id = ''a2800000-0000-4000-8000-000000000002'')')))],
+  array['ok', 'ok', 'ok'], 'a completed or no-show seat beside it is neither (outside both predicates)');
+delete from public.bookings where passenger_id = pg_temp.uid('U-PIN');
+-- Round 1: the foreign keys' actions (02 §6.4.5, §6.4.3, §6.3.4): restrict for the trip, set null for the people,
+-- the request and the stop, cascade for a stop's booking.
+select is((select jsonb_object_agg(c.conrelid::regclass::text || '.' || a.attname, c.confdeltype::text)
+    from pg_catalog.pg_constraint as c
+    join pg_catalog.pg_attribute as a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+    where c.contype = 'f' and ((c.conrelid = 'public.bookings'::regclass)
+      or (c.conrelid in ('public.ride_requests'::regclass, 'public.trip_stops'::regclass) and a.attname = 'booking_id'))),
+  '{"bookings.trip_id": "r", "bookings.passenger_id": "n", "bookings.driver_id": "n", "bookings.ride_request_id": "n",
+    "bookings.pickup_stop_id": "n", "ride_requests.booking_id": "n", "trip_stops.booking_id": "c"}'::jsonb,
+  'restrict to the trip, set null for the people, the request and the stop, cascade for a stop''s booking');
 
 -- 2. The related columns and CHECKs (02 §6.3.4, §6.4.2, §6.4.3).
 select col_type_is('public', 'trip_stops', 'booking_id', 'uuid', 'trip_stops.booking_id');
@@ -165,6 +203,8 @@ select s.id, 'a2800000-0000-4000-8000-000000000002', pg_temp.uid('U-UNR'), pg_te
   'Zouk Mosbeh roundabout', now(), now() + interval '1 hour', 1, now() from spare as s;
 select is(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
   || '(''a2800000-0000-4000-8000-000000000002'', 2, ''pickup'', ''Zouk'')'), '23514', 'a pickup without its booking is refused');
+select is(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
+  || '(''a2800000-0000-4000-8000-000000000002'', 2, ''dropoff'', ''Zouk'')'), '23514', 'so is a drop-off without one');
 select is(pg_temp.state(format('insert into public.trip_stops (trip_id, seq, kind, label, booking_id) values '
   || '(''a2800000-0000-4000-8000-000000000002'', 2, ''dropoff'', ''Zouk'', %L)', (select id from spare))), 'ok',
   'a drop-off with its booking is accepted');
@@ -190,12 +230,18 @@ select is(pg_temp.state(format('update public.ride_requests set status = ''accep
   || 'where id = ''a3100000-0000-4000-8000-000000000001''', (select id from spare))), 'ok', 'with it, accepted');
 select is(pg_temp.state('update public.ride_requests set booking_id = ''a3300000-0000-4000-8000-000000000001'' '
   || 'where id = ''a3100000-0000-4000-8000-000000000001'''), 'ok', 'a pending one may name one too (the accept writes both)');
+select is(pg_temp.state2(format('update public.ride_requests set booking_id = %L where id = ''a3100000-0000-4000-8000-000000000001''',
+    (select id from spare)),
+  format('insert into public.ride_requests (kind, trip_id, passenger_id, driver_id, pickup_label, expires_at, booking_id) '
+    || 'select ''request'', t.id, %L, t.driver_id, ''Zouk'', t.departure_at - interval ''15 minutes'', %L from public.trips as t '
+    || 'where t.id = ''a2800000-0000-4000-8000-000000000002''', pg_temp.uid('U-PAST'), (select id from spare))),
+  '23505', 'two requests never name one booking (ride_requests_booking_key)');
 select col_type_is('private', 'route_quotes', 'subject_request_id', 'uuid', 'route_quotes.subject_request_id (no FK, 02 §6.4.2)');
 select is((select count(*)::int from pg_catalog.pg_constraint where conrelid = 'private.route_quotes'::regclass and contype = 'f'
     and conkey = array[(select attnum from pg_catalog.pg_attribute where attrelid = 'private.route_quotes'::regclass
       and attname = 'subject_request_id')]), 0, 'quotes are purged daily, so no FK');
 
--- 3. T-TRANS (02 §9): every bookings edge allowed, the others refused. Each case is a fresh booking of U-PIN on
+-- 3. T-TRANS (02 §9): every bookings edge allowed, and a sample of the others refused. Each case is a fresh booking of U-PIN on
 -- T2 in its from state, moved as the owner.
 create function pg_temp.move(p_from text, p_to text) returns text
 language sql as $$
