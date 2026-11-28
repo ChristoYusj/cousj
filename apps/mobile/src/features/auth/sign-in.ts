@@ -1,7 +1,8 @@
 // The SSO calls of 05 §6.1 (steps 3–6 and Sign-out; 08 §5.2, §5.4, §5.7): the authorise URL, opened in the
 // system browser's auth session (never a WebView), the callback read with @cousj/schemas, the code
-// exchanged once, and Sign out in the app only (Q85 A). Every failure is an errors.* code (lib/errors.ts):
-// nothing of the URL, the code, a token or the server's words goes into a result.
+// exchanged once, and Sign out: always in the app, and on the test login server also Keycloak's logout page
+// (the student's rule of Sat 28 Nov 2026). Every failure is an errors.* code (lib/errors.ts): nothing of the
+// URL, the code, a token or the server's words goes into a result.
 import type { Session, SupabaseClient, SupportedStorage } from '@cousj/api-client';
 import { parseAuthCallback } from '@cousj/schemas';
 import type { AppEnv } from '../../lib/env';
@@ -11,9 +12,10 @@ import type { AppError } from '../../lib/errors';
 export const SIGN_IN_SCOPES = 'openid profile email';
 
 /**
- * Sent on every authorise request (05 §6.1 step 3; 08 §5.4 step 2). Sign out ends the session in the app
- * only (08 §5.7), so the provider may still hold its own session in the phone's browser: the provider must
- * ask who signs in, never reuse that session silently (tools/keycloak/select-account.int.test.ts).
+ * Sent on every authorise request (05 §6.1 step 3; 08 §5.4 step 2). With Microsoft Entra, Sign out ends the
+ * session in the app only (08 §5.7), so Entra may still hold its own session in the phone's browser: its
+ * account picker asks who signs in. Keycloak ignores the prompt; the test realm always asks and Sign out
+ * opens its logout page there (tools/keycloak/select-account.int.test.ts).
  */
 export const SIGN_IN_PROMPT = 'select_account';
 
@@ -84,9 +86,16 @@ export interface SignInDeps {
 
 const failed = (code: AppError['code']): SignInResult => ({ kind: 'failed', error: { code } });
 
-/** A failed Auth call: `network` when the request never reached the server, `unknown` for anything else. */
+/**
+ * A failed Auth call: `network` only when the request never reached a server (auth-js's retryable error
+ * with status 0, the fetch threw); a 5xx is retryable for auth-js too (lib/fetch.ts) but is an IdP or Auth
+ * error, so `unknown`: S-ERR with Try again (05 M02).
+ */
 function authFailure(error: unknown): SignInResult {
-  const offline = error instanceof Error && error.name === 'AuthRetryableFetchError';
+  const offline =
+    error instanceof Error &&
+    error.name === 'AuthRetryableFetchError' &&
+    (error as Error & { status?: unknown }).status === 0;
   return failed(offline ? 'network' : 'unknown');
 }
 
