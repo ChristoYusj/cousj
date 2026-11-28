@@ -290,6 +290,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   and each card's real need; the decisions log records the student's confirmations of Thu 26 Nov 2026; the
   README, the device page and the demo script are brought up to date (the phone is the student's own); this
   file gains the lines of fourteen merged pull requests that had none.
+- B08b (every sign-in asks which account): Sign out ends the session in the app only (the student's answer of
+  Thu 26 Nov 2026), so the provider's own session may stay in the phone's browser; the authorise URL now
+  carries `prompt=select_account` on every attempt, and `tools/keycloak/select-account.int.test.ts` checks
+  on the running Keycloak that a kept session is not reused silently and that a second persona gets its own
+  session (08 §5.4 step 2 and §5.7, dated lines).
 
 ### Fixed
 
