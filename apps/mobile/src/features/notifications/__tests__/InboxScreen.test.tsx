@@ -3,8 +3,10 @@
 // ctx; the time at the row's end; new rows named "Unread"; the empty state with no action; a tap hands
 // notificationRoute's answer to the caller; the caller is told once when the inbox has been seen, so it
 // marks everything read (S0-121: no "Mark all as read").
+import { tokens } from '@cousj/design-tokens';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { useState } from 'react';
+import { StyleSheet, type ViewStyle } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { InboxScreen, type InboxNotification, type InboxScreenProps } from '../screens/InboxScreen';
 
@@ -256,7 +258,11 @@ describe('InboxScreen (05 M43)', () => {
           state={state}
           now={NOW}
           campusCodes={campusCodes}
-          onSeen={onSeen}
+          // A new function on every render, as a route's inline arrow is (the review of B25): only the
+          // screen's own guard keeps the call to one.
+          onSeen={() => {
+            onSeen();
+          }}
           onOpen={() => undefined}
         />
       );
@@ -268,11 +274,36 @@ describe('InboxScreen (05 M43)', () => {
         setState(state);
         await Promise.resolve();
       });
-    await again({ kind: 'error', text: 'Something went wrong.', onRetry: () => undefined });
+    const failed = {
+      kind: 'error',
+      text: 'Something went wrong.',
+      onRetry: () => undefined,
+    } as const;
+    await again(failed);
     expect(onSeen).not.toHaveBeenCalled();
     await again(ready([]));
     await again(ready([row('request.created', { member_name: 'Maya Khoury' }, NOW)]));
+    // A refresh that fails, then succeeds: the inbox was already seen on this visit.
+    await again(failed);
+    await again(ready([row('request.created', { member_name: 'Lea Azar' }, NOW)]));
     expect(onSeen).toHaveBeenCalledTimes(1);
+  });
+
+  // The review of B25: the disc of each kind, teal only for good news (S0-121).
+  it('draws the teal disc for an accepted invite only, the neutral one for the others', async () => {
+    const plain = row('request.created', { member_name: 'Maya Khoury' }, NOW);
+    const good = row('invite.accepted', { member_name: 'Rami Fares' }, NOW);
+    const other = row('staff.something_new', {}, NOW);
+    await show(ready([plain, good, other]));
+    const fill = (id: string) =>
+      StyleSheet.flatten(
+        screen.getByTestId(`notification-${id}-disc`, { includeHiddenElements: true }).props[
+          'style'
+        ] as ViewStyle,
+      ).backgroundColor;
+    expect(fill(good.id)).toBe(tokens.color.ext.tealWash);
+    expect(fill(plain.id)).toBe(tokens.color.sys.elevation.level3);
+    expect(fill(other.id)).toBe(tokens.color.sys.elevation.level3);
   });
 
   it('shows the error with Try again, which runs the load again', async () => {
