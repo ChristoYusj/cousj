@@ -52,7 +52,7 @@ begin
   -- (08 §15.2); the scope; what later steps bring (weekly with B29, a pin with B32, a price with X3; D6).
   if p_pickup_lat is null or p_pickup_lng is null or not (p_pickup_lat between -90 and 90)
     or not (p_pickup_lng between -180 and 180) then
-    perform private.invalid_input('pickup', 'lat_lng');
+    perform private.invalid_input('pin', 'lat_lng');
   end if;
   v_lat := round(p_pickup_lat::numeric, 5)::double precision;
   v_lng := round(p_pickup_lng::numeric, 5)::double precision;
@@ -65,7 +65,8 @@ begin
     perform private.invalid_input('pickup_label', 'max_length');
   end if;
   v_note := private.clean_text(p_note, true);
-  if char_length(v_note) > (private.setting('request.note_max_chars') #>> '{}')::integer then
+  -- The setting has no maximum; the column's CHECK holds 200 whatever it says (round 1).
+  if char_length(v_note) > least((private.setting('request.note_max_chars') #>> '{}')::integer, 200) then
     perform private.invalid_input('note', 'max_length');
   end if;
   if p_scope is null or p_scope not in ('occurrence', 'weekly') then
@@ -85,8 +86,8 @@ begin
   select * into v_trip from public.trips as t where t.id = p_trip_id for update;
   v_found := found;
   if v_found and v_trip.driver_id = v_uid then
-    raise exception using errcode = 'PT403', message = 'forbidden',
-      detail = json_build_object('field', 'trip_id', 'rule', 'own_trip')::text, hint = 'errors.forbidden';
+    -- 05 §4.4: "You can't request a seat on your own trip" (invalid_input, own_trip; round 1).
+    perform private.invalid_input('trip_id', 'own_trip');
   end if;
   perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', v_uid));
 
@@ -117,13 +118,13 @@ begin
   select * into v_campus from public.campuses as c where c.id = v_trip.campus_id;
   if not (v_lng between 35.10 and 36.63 and v_lat between 33.05 and 34.70) then
     raise exception using errcode = 'PT400', message = 'pin_out_of_area',
-      detail = json_build_object('field', 'pickup', 'rule', 'outside_lebanon')::text, hint = 'errors.pin_out_of_area';
+      detail = json_build_object('field', 'pin', 'rule', 'outside_lebanon')::text, hint = 'errors.pin_out_of_area';
   end if;
   v_area := private.setting('trip.pin_distance_km');
   v_km := extensions.st_distance(v_pin, v_campus.location) / 1000;
   if v_km is null or v_km < (v_area ->> 'min')::double precision or v_km > (v_area ->> 'max')::double precision then
     raise exception using errcode = 'PT400', message = 'pin_out_of_area',
-      detail = json_build_object('field', 'pickup',
+      detail = json_build_object('field', 'pin',
         'rule', case when v_km > (v_area ->> 'max')::double precision then 'too_far' else 'too_close' end)::text,
       hint = 'errors.pin_out_of_area';
   end if;
@@ -164,13 +165,19 @@ begin
       status, expires_at)
     values ('request', v_trip.id, v_uid, v_trip.driver_id, 'occurrence', v_pin, v_label, v_note, 'pending', v_expires)
     returning id into v_id;
-  exception when unique_violation then
-    -- 02 §6.4.3: the pending key, if a concurrent call got there first.
-    raise exception using errcode = 'PT409', message = 'duplicate_request',
-      detail = json_build_object('trip_id', v_trip.id)::text, hint = 'errors.duplicate_request';
+  exception
+    when unique_violation then
+      -- 02 §6.4.3: the pending key, if a concurrent call got there first.
+      raise exception using errcode = 'PT409', message = 'duplicate_request',
+        detail = json_build_object('trip_id', v_trip.id)::text, hint = 'errors.duplicate_request';
+    when check_violation then
+      -- A table CHECK the steps above did not foresee: its message would hold the row (the pickup, the note), so
+      -- only the field and the rule go out, as in publish_trip (round 1).
+      perform private.invalid_input('request', 'check');
   end;
   perform private.emit('request.created', v_trip.driver_id,
-    jsonb_build_object('request_id', v_id, 'trip_id', v_trip.id, 'campus', v_campus.short_name,
+    -- 03 §3.20: campus_id in ctx, the app renders the short name (T-CAMP-9; round 1).
+    jsonb_build_object('request_id', v_id, 'trip_id', v_trip.id, 'campus_id', v_trip.campus_id,
       'direction', v_trip.direction),
     'request.created:' || v_id::text);
   return private.idem_finish(v_uid, p_client_request_id, jsonb_build_object('request_id', v_id,
@@ -192,6 +199,7 @@ declare
   v_uid constant uuid := (select auth.uid());
   v_response jsonb;
   v public.ride_requests;
+  v_trip public.trips;
 begin
   perform private.assert_active_member(v_uid);
   v_response := private.idem_begin(v_uid, 'withdraw_ride_request', p_client_request_id,
@@ -206,7 +214,7 @@ begin
       detail = json_build_object('field', 'request_id')::text, hint = 'errors.not_found';
   end if;
   -- 03 §1.8: the trip, then the caller, then the request.
-  perform 1 from public.trips as t where t.id = v.trip_id for update;
+  select * into v_trip from public.trips as t where t.id = v.trip_id for update;
   perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', v_uid));
   select * into v from public.ride_requests as r where r.id = p_request_id for update;
   if v.status <> 'pending' then
@@ -216,7 +224,8 @@ begin
   update public.ride_requests as r set status = 'withdrawn', decided_at = now() where r.id = v.id;
   if v.driver_id is not null then
     perform private.emit('request.withdrawn', v.driver_id,
-      jsonb_build_object('request_id', v.id, 'trip_id', v.trip_id), 'request.withdrawn:' || v.id::text);
+      jsonb_build_object('request_id', v.id, 'trip_id', v.trip_id, 'campus_id', v_trip.campus_id,
+        'direction', v_trip.direction), 'request.withdrawn:' || v.id::text);
   end if;
   return private.idem_finish(v_uid, p_client_request_id,
     jsonb_build_object('request_id', v.id, 'status', 'withdrawn'));
