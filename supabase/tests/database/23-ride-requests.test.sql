@@ -1,7 +1,7 @@
 -- B31 part 1a, the ride requests table and the links it makes (design 02 §4, §5.3, §6.3.4, §6.4.3, §9, §12.1,
 -- §12.2; 03 §3.4; 08 §6.3, §6.4, DM-5, DM-7): public.ride_requests with its CHECKs, keys and status edges; the
--- requester's link to the trip (private.rls_trip_requester, the block excluded), the trip's two ends for a
--- requester only, and branch (1) of the ride context, which opens the two members' profiles and cards. Who
+-- requester's link to the trip (private.rls_trip_requester, the block excluded), no stop row read directly (the
+-- ends come through get_trip in part 1c; round 2), and branch (1) of the ride context, which opens the two members' profiles and cards. Who
 -- reads which row is the generated matrix (supabase/tests/rls/); this file proves the rules and how the links
 -- end. Fictitious people and public corners only; everything rolls back.
 begin;
@@ -133,17 +133,17 @@ select is(pg_temp.read_as('U-UNR', 'select private.rls_trip_requester(''a2800000
   'U-UNR is not');
 select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trips where id = ''a2800000-0000-4000-8000-000000000001'''), '1',
   'U-REQ reads T1');
-select is(pg_temp.read_as('U-REQ', 'select string_agg(kind::text, '','' order by seq) from public.trip_stops '
-  || 'where trip_id = ''a2800000-0000-4000-8000-000000000001'''), 'origin,destination',
-  'and T1''s two ends, never the planted pickup (D1)');
+select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trip_stops '
+  || 'where trip_id = ''a2800000-0000-4000-8000-000000000001'''), '0',
+  'but no stop row of T1, not even its ends: a stop''s leg and seq would place a pickup (round 2, fail closed; get_trip, 1c)');
 -- A live pickup too (round 1): T1's campus end moves to seq 2 and a pending pickup takes seq 1, as the owner.
 update public.trip_stops set seq = 2 where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
 insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, status)
 values ('a2800000-0000-4000-8000-000000000001', 1, 'pickup', pg_temp.uid('U-ACC'), 'SRID=4326;POINT(35.6176 33.9708)',
   'Jounieh highway exit', 'pending');
-select is(pg_temp.read_as('U-REQ', 'select string_agg(kind::text, '','' order by seq) from public.trip_stops '
-  || 'where trip_id = ''a2800000-0000-4000-8000-000000000001'''), 'origin,destination',
-  'a pending pickup on T1 is never the requester''s either: the branch is the two ends, not a status (round 1)');
+select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trip_stops '
+  || 'where trip_id = ''a2800000-0000-4000-8000-000000000001'''), '0',
+  'nor a live pickup (round 1), nor the ends beside it (round 2)');
 select is(pg_temp.read_as('U-DRV', 'select count(*)::text from public.trip_stops where trip_id = ''a2800000-0000-4000-8000-000000000001'' '
   || 'and kind = ''pickup'' and status = ''pending'''), '1', 'while the driver reads it');
 select is(pg_temp.read_as('U-REQ', 'select count(owner_id)::text from public.trip_stops'), '42501', 'never a stop''s owner');
