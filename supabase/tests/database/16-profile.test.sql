@@ -168,9 +168,9 @@ select is(pg_temp.edit('U-UNR', 'FXT', pg_temp.campus('FXTC')) -> 'detail',
 select is((select faculty_code from public.profiles where id = pg_temp.uid('U-UNR')), 'FXCLOSED',
   'a refused edit changes nothing');
 -- A save with nothing changed writes no new row version (its ctid stays).
-create temp table b26_before on commit drop as select ctid from public.profiles where id = pg_temp.uid('U-UNR');
+create temp table b26_before on commit drop as select ctid as before_ctid from public.profiles where id = pg_temp.uid('U-UNR');
 select is(pg_temp.edit('U-UNR', 'FXCLOSED', null) -> 'faculty' ->> 'code', 'FXCLOSED', 'the same values again');
-select is((select p.ctid from public.profiles as p where p.id = pg_temp.uid('U-UNR')), (select b.ctid from b26_before as b),
+select is((select p.ctid from public.profiles as p where p.id = pg_temp.uid('U-UNR')), (select b.before_ctid from b26_before as b),
   'leave the row untouched (natural idempotency)');
 
 -- update_my_preferences (05 M64; 02 §6.1.2; 08 §9.1)

@@ -440,6 +440,7 @@ export type Database = {
           is_demo: boolean;
           last_name: string;
           updated_at: string;
+          verified_at: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -452,6 +453,7 @@ export type Database = {
           is_demo?: boolean;
           last_name: string;
           updated_at?: string;
+          verified_at?: string | null;
         };
         Update: {
           badge?: Database['public']['Enums']['member_badge'] | null;
@@ -463,6 +465,7 @@ export type Database = {
           is_demo?: boolean;
           last_name?: string;
           updated_at?: string;
+          verified_at?: string | null;
         };
         Relationships: [
           {
@@ -592,6 +595,8 @@ export type Database = {
       confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
       get_legal_document: { Args: { p_kind: string }; Returns: Json };
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_person_card: { Args: { p_user_id: string }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
       get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
       list_notifications: {
@@ -599,6 +604,7 @@ export type Database = {
         Returns: Json;
       };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
+      list_faculties: { Args: Record<PropertyKey, never>; Returns: Json };
       record_consent: {
         Args: { p_action: string; p_purpose: string; p_text_version: string };
         Returns: Json;
@@ -612,6 +618,14 @@ export type Database = {
         Returns: Json;
       };
       unregister_push_token: { Args: { p_token: string }; Returns: Json };
+      update_my_preferences: {
+        Args: { p_accept_invites: boolean; p_locale: string };
+        Returns: Json;
+      };
+      update_my_profile: {
+        Args: { p_faculty_code: string; p_home_campus_id: string };
+        Returns: Json;
+      };
     };
     Enums: {
       account_status: 'active' | 'suspended' | 'banned' | 'deleting';

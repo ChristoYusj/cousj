@@ -247,6 +247,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   and `get_unread_counts` (the bell's count). A suspended or banned member may still call them, a member
   being deleted may not; a cursor that is not one of the caller's rows is `not_found`. Push registration
   stays B13a's `register_push_token`.
+- B26 (the database part): `profiles.verified_at`, the Verified milestone, granted to no member, and its
+  owner-only reader `private.is_verified`; `get_my_profile` (the caller's name, own e-mail, `verified`,
+  faculty and home campus), `list_faculties`, `update_my_profile` (sets or clears the faculty and home
+  campus), `update_my_preferences` (language, "Drivers may invite me") and `get_person_card` (the name,
+  `verified`, the optional faculty; `not_found` outside the caller's ride context). No phone column anywhere.
 
 ### Changed
 
