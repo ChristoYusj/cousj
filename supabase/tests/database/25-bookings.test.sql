@@ -35,7 +35,7 @@ $$;
 -- Runs two statements in one subtransaction that is always rolled back: 'ok', or the SQLSTATE of the first
 -- that raises.
 create function pg_temp.state2(p_a text, p_b text) returns text
-language plpgsql as $
+language plpgsql as $$
 declare
   v_state text;
 begin
@@ -48,7 +48,7 @@ begin
   end;
   return case when v_state = 'P0U01' then 'ok' else v_state end;
 end;
-$;
+$$;
 
 -- An insert into bookings as the owner: U-PIN's confirmed seat on T2, its window T2's, with the named columns
 -- replaced by the given SQL expressions.
@@ -137,10 +137,12 @@ select is(pg_temp.state(pg_temp.bk(jsonb_build_object('trip_id', '''a2800000-000
     'status', '''cancelled_by_passenger''', 'cancelled_at', 'now()',
     'window_start_at', '(select departure_at from public.trips where id = ''a2800000-0000-4000-8000-000000000002'')'))),
   'ok', 'a cancelled booking never takes part in the exclusion');
-select is(pg_temp.state2(pg_temp.bk(jsonb_build_object('passenger_id', quote_literal(pg_temp.uid('U-UNR')),
-    'ride_request_id', '''a3100000-0000-4000-8000-000000000001'''))),
+select is(pg_temp.state2(
+    pg_temp.bk(jsonb_build_object('passenger_id', quote_literal(pg_temp.uid('U-UNR')),
+      'ride_request_id', '''a3100000-0000-4000-8000-000000000001''')),
     pg_temp.bk(jsonb_build_object('passenger_id', quote_literal(pg_temp.uid('U-PAST')),
-    'ride_request_id', '''a3100000-0000-4000-8000-000000000001'''))), '23505', 'one booking per ride request');
+      'ride_request_id', '''a3100000-0000-4000-8000-000000000001'''))),
+  '23505', 'one booking per ride request');
 select is(pg_temp.state('delete from public.trips where id = ''a2800000-0000-4000-8000-000000000001'''), '23503',
   'a trip with bookings cannot be deleted (restrict; the 12-month pseudonymisation keeps it)');
 select has_index('public', 'bookings', 'bookings_live_key', 'the live-seat key');
@@ -174,8 +176,8 @@ select is(pg_temp.state(format('insert into public.trip_stops (trip_id, seq, kin
   || '(''a2800000-0000-4000-8000-000000000002'', 3, ''pickup'', ''Zouk'', %L)', (select id from spare), (select id from spare))),
   '23505', 'one stop per booking');
 select is(pg_temp.state2('delete from public.bookings where id = ''a3300000-0000-4000-8000-000000000001''',
-  'select case when exists (select 1 from public.trip_stops where booking_id = ''a3300000-0000-4000-8000-000000000001'') '
-  || 'then 1 / 0 end'), 'ok', 'a booking''s stop goes with it (cascade)');
+  'do $d$ begin if exists (select 1 from public.trip_stops where booking_id = ''a3300000-0000-4000-8000-000000000001'') '
+  || 'then raise exception using errcode = ''P0002''; end if; end $d$'), 'ok', 'a booking''s stop goes with it (cascade)');
 select columns_are('public', 'ride_requests', array['id', 'kind', 'trip_id', 'passenger_id', 'driver_id', 'scope',
   'pickup_point', 'pickup_label', 'note', 'status', 'closed_reason', 'expires_at', 'decided_at', 'created_at', 'updated_at',
   'booking_id', 'latest_quote_id', 'detour_m', 'detour_s', 'pickup_eta_at', 'campus_eta_at', 'breaks_promise'],
@@ -196,7 +198,7 @@ select is((select count(*)::int from pg_catalog.pg_constraint where conrelid = '
 -- 3. T-TRANS (02 §9): every bookings edge allowed, the others refused. Each case is a fresh booking of U-PIN on
 -- T2 in its from state, moved as the owner.
 create function pg_temp.move(p_from text, p_to text) returns text
-language sql as $
+language sql as $$
   select pg_temp.state2(pg_temp.bk(jsonb_build_object('status', quote_literal(p_from),
       'status_before_dispute', case when p_from = 'disputed' then '''completed''' else 'null' end,
       'cancelled_at', case when p_from like 'cancelled%' then 'now()' else 'null' end)),
@@ -229,8 +231,9 @@ select is(array[pg_temp.move('cancelled_by_passenger', 'confirmed'), pg_temp.mov
     pg_temp.move('cancelled_by_system', 'completed')], array['PT409', 'PT409', 'PT409'], 'a cancellation is terminal');
 select is(pg_temp.state2('update public.bookings set updated_at = now() - interval ''1 day'' '
   || 'where id = ''a3300000-0000-4000-8000-000000000001''',
-  'select case when (select updated_at < now() - interval ''1 hour'' from public.bookings '
-  || 'where id = ''a3300000-0000-4000-8000-000000000001'') then 1 / 0 end'), 'ok', 'updated_at is touched on every update');
+  'do $d$ begin if (select updated_at < now() - interval ''1 hour'' from public.bookings '
+  || 'where id = ''a3300000-0000-4000-8000-000000000001'') then raise exception using errcode = ''P0002''; end if; end $d$'), 'ok',
+  'updated_at is touched on every update');
 
 -- 4. The fixtures (02 §12.1): B1, U-ACC's confirmed seat on T1 with its live pickup at seq 1 and the campus at
 -- seq 2; U-CXL's booking cancelled 1 h ago with its removed pickup; T1 with one seat booked at route version 2;

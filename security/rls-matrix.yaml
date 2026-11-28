@@ -244,6 +244,7 @@ tables:
       t2_stops: [U-DRV]
     columns:
       owner_id: { select: [] } # names come only from get_trip (02 §6.3.4, 08 V-4): ◐ for every reader
+      booking_id: { select: [] } # B33 part 1a: never granted to members (02 §6.3.4 Grants): ◐ for every reader
       created_at: { select: [] } # outside the column grant of 02 §6.3.4
       updated_at: { select: [] }
   # B15 slice (02 §6.4.2; 03 §3.7, §4.3): drafted by Claude from 02 §6.4.2 "RLS: enabled, no policy. Grants:
