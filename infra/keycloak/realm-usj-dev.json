@@ -11,6 +11,45 @@
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "bruteForceProtected": true,
+  "authenticationFlows": [
+    {
+      "id": "0b08b000-0000-4000-8000-00000000a5c0",
+      "alias": "cousj always ask",
+      "description": "The name and password every time, never the session cookie (Q85 A)",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "id": "0b08b000-0000-4000-8000-00000000c11e",
+      "alias": "clients",
+      "description": "The client's secret, as GoTrue sends it to the token endpoint",
+      "providerId": "client-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "client-secret",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [],
+  "browserFlow": "cousj always ask",
+  "clientAuthenticationFlow": "clients",
   "roles": {
     "realm": [
       {
@@ -48,6 +87,9 @@
       "webOrigins": [],
       "attributes": {
         "post.logout.redirect.uris": "${CONSOLE_LOGIN_URL}"
+      },
+      "authenticationFlowBindingOverrides": {
+        "browser": "0b08b000-0000-4000-8000-00000000a5c0"
       },
       "fullScopeAllowed": true,
       "defaultClientScopes": [
