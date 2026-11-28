@@ -28,6 +28,8 @@ export function welcomeStateFor(error: AppError, ref: string): WelcomeState {
   if (error.code === 'auth.cancelled') return { kind: 'ready', notice: 'cancelled' };
   if (error.code === 'auth.session_expired') return { kind: 'ready', notice: 'sessionExpired' };
   if (error.code === 'not_eligible') return { kind: 'refused' };
+  // 05 M02: `network` → S-OFF, the offline strip with the button greyed (review round 1).
+  if (error.code === 'network' || error.code === 'timeout') return { kind: 'offline' };
   return { kind: 'error', message: errorText(error, ref) };
 }
 

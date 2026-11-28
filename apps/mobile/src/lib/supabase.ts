@@ -76,13 +76,22 @@ export function withoutProviderTokens(base: typeof fetch): typeof fetch {
   };
 }
 
+/**
+ * The key of the stored session, named here so Sign out can remove it itself when supabase-js could not
+ * (08 §5.7; features/auth/sign-in.ts). supabase-js keeps the PKCE verifier and the user beside it.
+ */
+export const SESSION_STORAGE_KEY = 'sb-cousj-auth-token';
+
 export function createSupabase(
   env: Pick<Env, 'supabaseUrl' | 'supabasePublishableKey'>,
   options: { storage?: SupportedStorage; fetch?: typeof fetch } = {},
 ) {
   const base = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   return createClient<Database>(env.supabaseUrl, env.supabasePublishableKey, {
-    auth: authOptions(options.storage ?? new LargeSecureStore()),
+    auth: {
+      ...authOptions(options.storage ?? new LargeSecureStore()),
+      storageKey: SESSION_STORAGE_KEY,
+    },
     global: { fetch: withoutProviderTokens(base) },
   });
 }

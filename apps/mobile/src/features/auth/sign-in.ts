@@ -2,8 +2,9 @@
 // system browser's auth session (never a WebView), the callback read with @cousj/schemas, the code
 // exchanged once, and Sign out in the app only (Q85 A). Every failure is an errors.* code (lib/errors.ts):
 // nothing of the URL, the code, a token or the server's words goes into a result.
-import type { Session, SupabaseClient } from '@cousj/api-client';
+import type { Session, SupabaseClient, SupportedStorage } from '@cousj/api-client';
 import { parseAuthCallback } from '@cousj/schemas';
+import type { AppEnv } from '../../lib/env';
 import type { AppError } from '../../lib/errors';
 
 /** The scopes the app asks for: no offline_access, no Microsoft Graph permission (08 §5.2). */
@@ -145,17 +146,96 @@ export interface SignOutClient {
   removeAllChannels(): Promise<unknown>;
 }
 
+/** The realm's client that GoTrue signs in through (01 §8.2); Keycloak's logout page needs it. */
+export const KEYCLOAK_CLIENT_ID = 'cousj-supabase';
+
+/** The app's way back from Keycloak's logout page, under the build's scheme (the realm allows it). */
+export const SIGN_OUT_REDIRECT_PATH = 'auth/signed-out';
+
+/** What decides whether Sign out also opens the test server's logout page. */
+export interface EndSessionBuild {
+  /** `auth.provider` from get_public_config(); null when it is not known. */
+  provider: Provider | null;
+  appEnv: AppEnv;
+  /** EXPO_PUBLIC_IDP_END_SESSION_URL: Keycloak's end-session endpoint, set only on the test server. */
+  endSessionUrl: string | undefined;
+}
+
 /**
- * Sign out (05 §6.1; 08 §5.7, the student's answer Q85 A): the session ends in the app only. GoTrue ends
- * this session's refresh token; supabase-js removes the stored session even when GoTrue cannot be reached;
- * the provider's own session stays in the phone's browser, so this does not protect a phone shared with
- * someone else. The push token, the query cache and the user's preferences join with their steps.
+ * Keycloak's logout page for this build, or null (the student's rule of Sat 28 Nov 2026, "B on test server
+ * only"): only with Keycloak, only outside the production build, only when the build names the endpoint.
+ * No id_token_hint (the app holds no ID token), so Keycloak asks for one confirm tap; client_id and
+ * post_logout_redirect_uri bring the browser back to the app. Microsoft Entra keeps the app-only sign-out.
  */
-export async function signOut(client: SignOutClient): Promise<void> {
+export function endSessionFor(build: EndSessionBuild, redirectTo: string): string | null {
+  if (build.provider !== 'keycloak' || build.appEnv === 'production') return null;
+  if (build.endSessionUrl === undefined) return null;
+  const url = new URL(build.endSessionUrl);
+  url.searchParams.set('client_id', KEYCLOAK_CLIENT_ID);
+  url.searchParams.set('post_logout_redirect_uri', redirectTo);
+  return url.toString();
+}
+
+export interface SignOutDeps {
+  client: SignOutClient;
+  /** The client's session store (LargeSecureStore) and its key (lib/supabase.ts SESSION_STORAGE_KEY). */
+  store: Pick<SupportedStorage, 'getItem' | 'removeItem'>;
+  storageKey: string;
+  /** Keycloak's logout page (endSessionFor) in the system browser's auth session; null with Entra. */
+  endSession: { browser: AuthBrowser; url: string; redirectTo: string } | null;
+}
+
+// What supabase-js 2.118 stores under the session's key: the session, the user, and the PKCE verifiers of
+// its sign-in flows with their index (auth-js lib/helpers.ts). Removed here when supabase-js could not.
+const FLOW_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+async function removeStoredSession(
+  store: Pick<SupportedStorage, 'getItem' | 'removeItem'>,
+  key: string,
+): Promise<void> {
+  const index = `${key}-flows-code-verifier`;
+  let flows: unknown;
   try {
-    await client.removeAllChannels();
+    flows = JSON.parse((await store.getItem(index)) ?? '[]');
+  } catch {
+    flows = [];
+  }
+  const ids = Array.isArray(flows)
+    ? flows.filter((id): id is string => typeof id === 'string' && FLOW_ID.test(id))
+    : [];
+  const keys = [key, `${key}-user`, `${key}-code-verifier`];
+  for (const id of ids) keys.push(`${key}-flow-${id}-code-verifier`);
+  for (const name of [...keys, index]) await store.removeItem(name);
+}
+
+/**
+ * Sign out (05 §6.1; 08 §5.7). The session always ends in the app: GoTrue ends this session's refresh
+ * token when it can be reached, and supabase-js removes the stored session; when supabase-js answers an
+ * error (an expired access token whose refresh cannot reach GoTrue returns before anything is removed,
+ * auth-js 2.118), the session's key and ciphertext are removed here. Then, on the test server only, the
+ * app opens Keycloak's logout page, so the next persona gets a clean sign-in form; a cancelled or failed
+ * page changes nothing, the app is already signed out. With Microsoft Entra the provider's session stays in
+ * the phone's browser, so Sign out does not protect a phone shared with someone else. The push token, the
+ * query cache and the user's preferences join with their steps.
+ */
+export async function signOut(deps: SignOutDeps): Promise<void> {
+  try {
+    await deps.client.removeAllChannels();
   } catch {
     // A closed socket must not keep the member signed in.
   }
-  await client.auth.signOut({ scope: 'local' });
+  let ended: boolean;
+  try {
+    ended = (await deps.client.auth.signOut({ scope: 'local' })).error === null;
+  } catch {
+    ended = false;
+  }
+  if (!ended) await removeStoredSession(deps.store, deps.storageKey);
+  if (deps.endSession === null) return;
+  const { browser, url, redirectTo } = deps.endSession;
+  try {
+    await browser.openAuthSessionAsync(url, redirectTo, { preferEphemeralSession: false });
+  } catch {
+    // The app is signed out already; the logout page only clears the test server's own session.
+  }
 }
