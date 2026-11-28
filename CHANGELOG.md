@@ -360,6 +360,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   chosen, then on the same page the passenger's `RouteCard`, the day chips, "Arrive at {{campus}} by"
   or "Leave {{campus}} at", and Search, off until the campus, the point and the time are set; the
   passenger's empty point row is named by its caption.
+- B30 (part 3, the results), fed by props (no server call, no map yet): M23's list, the count heading,
+  each result a `TripCard` in the server's order, the card opening the trip and the driver row the
+  person card, the empty line naming the window and the campus, the error state, and Post my request
+  in the bar; `EmptyState` gains a spoken form for its line.
 - B25 (part 2 of the inbox, the screen M43; a pure screen, no server call): Today, then Earlier, in
   Beirut days; each row's words rendered on the phone from its type's key and its ctx, for the four
   types the copy draft words (a seat request, the hour-before reminder, a driver's change, an accepted
