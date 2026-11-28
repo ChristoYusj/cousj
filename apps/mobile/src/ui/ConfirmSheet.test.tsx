@@ -113,7 +113,8 @@ function mockHandle(props: LibraryA11y & Record<string, unknown>) {
     accessibilityRole: props.accessibilityRole ?? 'adjustable',
     accessibilityLabel: props.accessibilityLabel ?? 'Bottom sheet handle',
     accessibilityHint:
-      props['accessibilityHint'] ?? 'Drag up or down to extend or minimize the bottom sheet',
+      (props['accessibilityHint'] as string | undefined) ??
+      'Drag up or down to extend or minimize the bottom sheet',
   });
 }
 function mockBackdrop(props: Record<string, unknown>) {
