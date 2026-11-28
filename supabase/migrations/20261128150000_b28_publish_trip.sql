@@ -21,6 +21,31 @@ as $$
 $$;
 revoke all on function private.has_consent(uuid, public.consent_purpose, text) from public, anon, authenticated, service_role;
 
+-- 08 §15.2: the text normalisation of every free text: Unicode NFC; no C0 or C1 control character (a line
+-- break kept only when p_multiline); no bidirectional override or isolate (U+202A–U+202E, U+2066–U+2069), so a
+-- note cannot display reversed or spoofed text; at most 3 consecutive line breaks; trimmed of spaces and line
+-- breaks. An empty result is null. Lengths are checked by the caller on the result (B28 round 1).
+create function private.clean_text(p_text text, p_multiline boolean default false) returns text
+language sql immutable set search_path = ''
+as $$
+  select nullif(btrim(regexp_replace(
+    regexp_replace(normalize(replace(p_text, E'\r\n', E'\n'), nfc),
+      case when p_multiline then '[\x01-\x09\x0B-\x1F\x7F-\x9F\u202A-\u202E\u2066-\u2069]'
+        else '[\x01-\x1F\x7F-\x9F\u202A-\u202E\u2066-\u2069]' end, '', 'g'),
+    E'\n{4,}', E'\n\n\n', 'g'), E' \n'), '')
+$$;
+revoke all on function private.clean_text(text, boolean) from public, anon, authenticated, service_role;
+
+-- 03 §4.2 step 6, 08 §15.2: the latest departure a publish takes: now + trip.publish_horizon days of 24 h each,
+-- a fixed duration whatever the session's zone (B28 round 1: + N days on a timestamptz follows the session's
+-- zone and is 167 h across Beirut's spring change).
+create function private.publish_horizon_end(p_now timestamptz) returns timestamptz
+language sql stable security definer set search_path = ''
+as $$
+  select p_now + make_interval(hours => 24 * (private.setting('trip.publish_horizon') #>> '{}')::integer)
+$$;
+revoke all on function private.publish_horizon_end(timestamptz) from public, anon, authenticated, service_role;
+
 -- 08 §13.4, 03 §1.7: the trail accepts trip.publish {campus_id, direction} (suggested; waits for the student,
 -- doc item 15). The whole catalogue, forward-only, as b24a did.
 create or replace function private.audit_catalogue() returns jsonb
@@ -72,7 +97,11 @@ declare
   v_label text;
   v_notes text;
   v_lead integer;
-  v_days integer;
+  v_latest timestamptz;
+  v_span_s integer;
+  v_drive_s integer;
+  v_lat double precision;
+  v_lng double precision;
   v_start time;
   v_end time;
   v_local timestamp;
@@ -111,13 +140,16 @@ begin
     or not (p_pin_lng between -180 and 180) then
     perform private.invalid_input('pin', 'lat_lng');
   end if;
-  v_pin := extensions.st_setsrid(extensions.st_makepoint(p_pin_lng, p_pin_lat), 4326)::extensions.geography;
+  -- 02 §1.2, 04 §1.1: rounded to 5 decimals (about 1 m) before the point is built.
+  v_lat := round(p_pin_lat::numeric, 5)::double precision;
+  v_lng := round(p_pin_lng::numeric, 5)::double precision;
+  v_pin := extensions.st_setsrid(extensions.st_makepoint(v_lng, v_lat), 4326)::extensions.geography;
 
   -- 3. The caller's unexpired publish quote for this pin, campus and direction (B15).
   v_quote := private.check_publish_quote(v_uid, p_route_quote_id, v_campus.id, v_direction, v_pin, v_now);
 
   -- 4. Inside Lebanon's box (04 E11) and trip.pin_distance_km from the campus's point.
-  if not (p_pin_lng between 35.10 and 36.63 and p_pin_lat between 33.05 and 34.70) then
+  if not (v_lng between 35.10 and 36.63 and v_lat between 33.05 and 34.70) then
     raise exception using errcode = 'PT400', message = 'pin_out_of_area',
       detail = json_build_object('field', 'pin', 'rule', 'outside_lebanon')::text, hint = 'errors.pin_out_of_area';
   end if;
@@ -130,15 +162,15 @@ begin
       hint = 'errors.pin_out_of_area';
   end if;
 
-  -- 5. Seats 1–4 (X1's car limit comes with X1); the label (≤ 80) and the note (≤ 300), trimmed and stripped.
+  -- 5. Seats 1–4 (X1's car limit comes with X1); the label (≤ 80) and the note (≤ 300), normalised (08 §15.2).
   if p_seats is null or p_seats not between 1 and 4 then
     perform private.invalid_input('seats', 'seats_1_to_4');
   end if;
-  v_label := nullif(btrim(regexp_replace(p_pin_label, '[\x01-\x1F\x7F-\x9F]', '', 'g')), '');
+  v_label := private.clean_text(p_pin_label);
   if char_length(v_label) > 80 then
     perform private.invalid_input('pin_label', 'max_length');
   end if;
-  v_notes := nullif(btrim(regexp_replace(p_notes, '[\x01-\x09\x0B-\x1F\x7F-\x9F]', '', 'g')), '');
+  v_notes := private.clean_text(p_notes, true);
   if char_length(v_notes) > 300 then
     perform private.invalid_input('notes', 'max_length');
   end if;
@@ -148,17 +180,17 @@ begin
     perform private.invalid_input('departure_at', 'required');
   end if;
   v_lead := (private.setting('trip.publish_min_lead') #>> '{}')::integer;
-  v_days := (private.setting('trip.publish_horizon') #>> '{}')::integer;
+  v_latest := private.publish_horizon_end(v_now);
   if p_departure_at < v_now + make_interval(mins => v_lead) then
     raise exception using errcode = 'PT400', message = 'horizon_exceeded',
       detail = json_build_object('field', 'departure_at', 'rule', 'min_lead', 'minutes', v_lead,
         'earliest', v_now + make_interval(mins => v_lead))::text,
       hint = 'errors.horizon_exceeded';
   end if;
-  if p_departure_at > v_now + make_interval(days => v_days) then
+  if p_departure_at > v_latest then
     raise exception using errcode = 'PT400', message = 'horizon_exceeded',
-      detail = json_build_object('field', 'departure_at', 'rule', 'horizon', 'days', v_days,
-        'latest', v_now + make_interval(days => v_days))::text,
+      detail = json_build_object('field', 'departure_at', 'rule', 'horizon',
+        'days', (private.setting('trip.publish_horizon') #>> '{}')::integer, 'latest', v_latest)::text,
       hint = 'errors.horizon_exceeded';
   end if;
   v_start := (private.setting('trip.local_time_window') ->> 'start')::time;
@@ -171,14 +203,17 @@ begin
     if p_latest_arrival_at is null then
       perform private.invalid_input('latest_arrival_at', 'required');
     end if;
-    if p_latest_arrival_at < p_departure_at + make_interval(secs => v_quote.duration_s) then
+    -- The table's bounds hold whatever the quote or the setting says (B28 round 1): the promise is at least a
+    -- minute after departure and at most 3 h, so no raw check_violation ever reaches the client.
+    v_drive_s := greatest(v_quote.duration_s, 60);
+    if p_latest_arrival_at < p_departure_at + make_interval(secs => v_drive_s) then
       raise exception using errcode = 'PT400', message = 'promise_impossible',
-        detail = json_build_object('field', 'latest_arrival_at', 'minutes', ceil(v_quote.duration_s / 60.0)::integer,
-          'earliest', p_departure_at + make_interval(secs => v_quote.duration_s))::text,
+        detail = json_build_object('field', 'latest_arrival_at', 'minutes', ceil(v_drive_s / 60.0)::integer,
+          'earliest', p_departure_at + make_interval(secs => v_drive_s))::text,
         hint = 'errors.promise_impossible';
     end if;
-    if p_latest_arrival_at > p_departure_at
-      + make_interval(hours => (private.setting('trip.max_promise_span') #>> '{}')::integer) then
+    v_span_s := least((private.setting('trip.max_promise_span') #>> '{}')::integer * 3600, 10800);
+    if p_latest_arrival_at > p_departure_at + make_interval(secs => v_span_s) then
       perform private.invalid_input('latest_arrival_at', 'max_promise_span');
     end if;
     v_latest_local := p_latest_arrival_at at time zone 'Asia/Beirut';
@@ -261,6 +296,10 @@ begin
     raise exception using errcode = 'PT409', message = 'booking_conflict',
       detail = json_build_object('trip_id', v_conflict.id, 'departure_at', v_conflict.departure_at)::text,
       hint = 'errors.booking_conflict';
+  when check_violation then
+    -- B28 round 1: a table CHECK the steps above did not foresee; its message would hold the row (the pin's
+    -- EWKB), so only the field and the rule go out.
+    perform private.invalid_input('trip', 'check');
   end;
   insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, planned_eta_at, leg_distance_m, leg_duration_s)
   select v_trip_id, s.seq, s.kind::public.stop_kind, s.owner_id, s.point, s.label, s.eta, s.leg_m, s.leg_s
