@@ -17,11 +17,14 @@ import {
 
 const { sys } = tokens.color;
 const THIN = String.fromCharCode(0x2009); // the thin space around a range's dash (05 §4.3)
+const JOINER = String.fromCharCode(0x2060); // the word joiner after it: no break at the dash (07 §8.4)
 // The icon set is src/ui's alone (the UI rails), so an icon is found by its test id.
 const hidden = { includeHiddenElements: true } as const;
 
 const toCst = (departureAt: string) =>
-  ({ departureAt, campusCode: 'CST', direction: 'to_campus' }) as const;
+  ({ departureAt, campusCode: 'CST', campus: 'CST Mar Roukoz', direction: 'to_campus' }) as const;
+const fromCst = (departureAt: string) =>
+  ({ ...toCst(departureAt), direction: 'from_campus' }) as const;
 const MAYA: ToAnswerItem = {
   kind: 'request',
   id: 'req-1',
@@ -65,7 +68,7 @@ const GEORGES: SentItem = {
 const KARIM: HistoryItem = {
   id: 'h-1',
   otherMember: { name: 'Karim Haddad', verified: true },
-  outcome: 'accepted',
+  outcome: 'acceptedByThem',
   at: '2026-10-09T05:00:00Z',
 };
 
@@ -74,13 +77,38 @@ describe('ToAnswerCard (S0-107, S0-109)', () => {
     const onOpen = jest.fn();
     await renderWithI18n(<ToAnswerCard item={MAYA} onOpen={onOpen} />);
     const card = screen.getByRole('button', {
-      name: 'Maya Khoury, Verified, Asks for a seat · Mon 12 Oct, to CST, Adds 3 min · at CST 07:55',
+      name: 'Maya Khoury, Verified, Asks for a seat · Mon 12 Oct, to CST, Adds 3 min · at CST about 07:55',
     });
     expect(screen.getAllByRole('button')).toHaveLength(1);
     expectTouchTarget(card);
     await fireEvent.press(card);
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('to-answer-req-1-chevron', hidden)).toBeTruthy();
+    expect(screen.queryByRole('image', { name: 'Verified' })).toBeNull();
+  });
+
+  it('from a campus: no effect line and no late line, which are to-campus only', async () => {
+    await renderWithI18n(
+      <ToAnswerCard item={{ ...ELIE, trip: fromCst('2026-10-12T14:30:00Z') }} onOpen={jest.fn()} />,
+    );
+    expect(
+      screen.getByRole('button', { name: 'Elie Nassar, Asks for a seat · Mon 12 Oct, from CST' }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/Adds|after your/)).toBeNull();
+    expect(screen.queryByTestId('to-answer-req-2-late-icon', hidden)).toBeNull();
+  });
+
+  it('an invite from a campus: "Leaves CST 17:30", read with the campus name, no pickup range', async () => {
+    await renderWithI18n(
+      <ToAnswerCard item={{ ...RITA, trip: fromCst('2026-10-13T14:30:00Z') }} onOpen={jest.fn()} />,
+    );
+    expect(screen.getByText('Leaves CST 17:30')).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', {
+        name: 'Rita Saad, Invites you · Tue 13 Oct, from CST, Leaves CST Mar Roukoz at 17:30',
+      }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/Pickup/)).toBeNull();
   });
 
   it('days and times are Beirut time; the full name, with the check only when verified', async () => {
@@ -112,11 +140,11 @@ describe('ToAnswerCard (S0-107, S0-109)', () => {
     ).toBeOnTheScreen();
   });
 
-  it('an invite: what it is, the pickup range with thin spaces, read as "between"', async () => {
+  it('an invite: the pickup range with thin spaces and joiners, read as "between"', async () => {
     const onOpen = jest.fn();
     await renderWithI18n(<ToAnswerCard item={RITA} onOpen={onOpen} />);
     expect(
-      screen.getByText(`Pickup 07:44${THIN}–${THIN}07:48 · arrives by 08:05`),
+      screen.getByText(`Pickup 07:44${THIN}${JOINER}–${THIN}${JOINER}07:48 · arrives by 08:05`),
     ).toBeOnTheScreen();
     await fireEvent.press(
       screen.getByRole('button', {
@@ -150,6 +178,7 @@ describe('SentCard and HistoryCard (S0-99, S0-107, S0-109)', () => {
     );
     expect(screen.getByText('Your request · Wed 14 Oct, to CST')).toBeOnTheScreen();
     expect(screen.getByText('Pending')).toBeOnTheScreen();
+    expect(screen.getByRole('image', { name: 'Verified' })).toBeOnTheScreen();
     expect(screen.getByText('Withdraw')).toHaveStyle({ color: sys.error });
     await fireEvent.press(screen.getByRole('button', { name: 'Withdraw' }));
     expect(onAction).toHaveBeenCalledTimes(1);
@@ -165,7 +194,7 @@ describe('SentCard and HistoryCard (S0-99, S0-107, S0-109)', () => {
     expect(onAction).not.toHaveBeenCalled();
   });
 
-  it('History: one line each, the outcome with its Beirut day; nothing to press', async () => {
+  it('History: one line each, "Accepted your request" only when they accepted mine', async () => {
     await renderWithI18n(
       <>
         <HistoryCard item={KARIM} />
@@ -182,6 +211,8 @@ describe('SentCard and HistoryCard (S0-99, S0-107, S0-109)', () => {
     ).toBeOnTheScreen();
     expect(screen.getByText('Expired')).toBeOnTheScreen();
     expect(screen.queryAllByRole('button')).toEqual([]);
+    // Karim's three cards carry the check, read "Verified"; Jad's does not.
+    expect(screen.getAllByRole('image', { name: 'Verified' })).toHaveLength(3);
   });
 });
 
