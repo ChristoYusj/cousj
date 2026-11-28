@@ -71,3 +71,13 @@ export interface HistoryItem {
   outcome: 'acceptedByThem' | 'expired' | 'withdrawnAuto';
   at: string;
 }
+
+export type RequestsState =
+  | { status: 'loading' }
+  | { status: 'error'; retrying?: boolean }
+  | {
+      status: 'ready';
+      toAnswer: readonly ToAnswerItem[];
+      sent: readonly SentItem[];
+      history: readonly HistoryItem[];
+    };

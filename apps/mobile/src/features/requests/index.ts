@@ -2,5 +2,12 @@
 export { HistoryCard } from './components/HistoryCard';
 export { SentCard } from './components/SentCard';
 export { ToAnswerCard } from './components/ToAnswerCard';
-export type { HistoryItem, OtherMember, SentItem, ToAnswerItem, TripRef } from './types';
-export { RequestsScreen } from './screens/RequestsScreen';
+export { RequestsScreen, type RequestsScreenProps } from './screens/RequestsScreen';
+export type {
+  HistoryItem,
+  OtherMember,
+  RequestsState,
+  SentItem,
+  ToAnswerItem,
+  TripRef,
+} from './types';
