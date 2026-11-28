@@ -1,0 +1,46 @@
+# ADR 0013: the bottom sheet library, `@gorhom/bottom-sheet` 5.2 (B33)
+
+- **Status:** accepted, Sat 28 Nov 2026 (the student approved, the same day, adding the Core libraries of
+  05 §1.3, each step only what it uses, with an ADR row, a licence line and a $0 cost; Claude chose the version)
+- **Step:** B33 (requests and invites), its screen part: the `ConfirmSheet` that M29's "Accept anyway?" uses
+- **Design:** 07 §5.10 (`ConfirmSheet`, S0-67: "`@gorhom/bottom-sheet`'s `BottomSheetModal` with a
+  backdrop"); 05 §1.3 (`@gorhom/bottom-sheet` **5.2.x**, MIT), §4.9; ADR 0005, ADR 0010
+
+## Context
+
+S0-67 made every confirmation with a consequence a sheet from the bottom over a scrim (D2), not a centred
+dialog, and 07 §5.10 names the library that draws it. 05 §1.3 lists the same library for the map screens'
+three-height sheet (`AppBottomSheet`, MOB-05), which comes later. M29's "Accept anyway?" (S0-108) is the
+first confirmation built, so the library arrives with it.
+
+## Decision
+
+| Package (in the app, `dependencies`) | Version (locked)                               | Used for                                                      | Licence | Cost |
+| ------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------- | ------- | ---- |
+| `@gorhom/bottom-sheet`               | 5.2.14 (`~5.2.14`)                             | `BottomSheetModal`, its backdrop and provider: `ConfirmSheet` | MIT     | $0   |
+| `@gorhom/portal`                     | 1.0.14 (its dependency)                        | where the modal sheet is drawn, above the screen              | MIT     | $0   |
+| `invariant`                          | 2.2.4 (its dependency)                         | the library's own assertions                                  | MIT     | $0   |
+| `nanoid`                             | 3.3.20 (the portal's; in the lockfile already) | the portal's keys                                             | MIT     | $0   |
+
+1. **5.2.14, the newest 5.2 patch** (9 May 2026), so it passes the 7-day `minimumReleaseAge`; `~` keeps it in
+   05 §1.3's 5.2.x. Its peers are met by what the app already has: Reanimated (the library asks for
+   3.16 or any 4.x; 4.5.1 is installed, with `react-native-worklets` 0.10.1) and Gesture Handler (2.16.1
+   or later; 2.32.0 is installed).
+2. **Nothing native is added.** The library is JavaScript over Reanimated and Gesture Handler, both already in
+   the development build, so the test app needs no new build for it. The root layout now wraps the app in
+   Gesture Handler's root view and the sheet's provider (`SheetHost` in `src/ui`), which is JavaScript too.
+3. **`runOnJS` inside the library.** 5.2.14 still calls Reanimated's `runOnJS`, which Reanimated 4.5 keeps as a
+   re-export of the worklets' function. `CLAUDE.md`'s rule (`scheduleOnRN`, never `runOnJS`) holds for our
+   code; the library's calls are its own and work on Reanimated 4.
+4. **Only `src/ui` imports it.** `ConfirmSheet` and `SheetHost` wrap it, so a screen never names the library
+   (07 §11.4's rule for Paper, followed by hand: the lint rail of `packages/config/eslint.js` does not list it
+   yet, since adding it would change a check).
+5. **Tests** use the library's own mock (`@gorhom/bottom-sheet/mock`), which draws the sheet's content at once
+   and has no animation or gesture.
+
+## Consequences
+
+- No permission, tracker or paid service. The licence check passes with the four MIT packages.
+- The map screens' `AppBottomSheet` (MOB-05) can use the same library without another ADR row.
+- Dependabot opens no routine update for it; the grouped dependency pass of each milestone takes a newer 5.2
+  patch, re-running the `ConfirmSheet` tests.
