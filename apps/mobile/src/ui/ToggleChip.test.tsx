@@ -91,12 +91,15 @@ describe('ToggleChip (05 §4.6)', () => {
 
 // One choice of a group (B28's DateChips, B36's M12 filter): read as a radio, and the chosen one says
 // "selected" as well as checked (the a11y annotations of M12: each chip a radio with `selected`).
+const ALL = 'All';
+const DRIVING = 'Driving';
+
 describe('ToggleChip as a radio', () => {
   it('is a radio, selected and checked when chosen, neither when not', async () => {
     await renderWithI18n(
       <>
-        <ToggleChip kind="radio" label="All" checked onChange={jest.fn()} />
-        <ToggleChip kind="radio" label="Driving" checked={false} onChange={jest.fn()} />
+        <ToggleChip kind="radio" label={ALL} checked onChange={jest.fn()} />
+        <ToggleChip kind="radio" label={DRIVING} checked={false} onChange={jest.fn()} />
       </>,
     );
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);

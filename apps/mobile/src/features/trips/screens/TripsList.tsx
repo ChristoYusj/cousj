@@ -3,7 +3,8 @@
 // one TripRow per trip that opens it (M26), loading more as you scroll. A weekly trip or seat is its next
 // day's row with "Every Monday". The rows come as the read model gives them, in its order, and the chips ask
 // the caller for their filter (`list_my_trips`' role). It takes typed props and calls no server; the large
-// title and the empty screen are the tab shell's (B25).
+// title and the empty screen are the tab shell's (B25). A first load draws the chips, "Upcoming" and the
+// Skeleton rows (the M12 loading boards).
 import { tk } from '@cousj/i18n';
 import { tokens } from '@cousj/design-tokens';
 import type { TFunction } from 'i18next';
@@ -11,7 +12,7 @@ import { SectionList, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { calendarDaysBetween, formatTime, formatWeekday, pickupRange } from '../../../lib/time';
 import { useAppTheme } from '../../../theme/theme';
-import { AppText, ToggleChip, TripRow, type StatusVisual } from '../../../ui';
+import { AppText, DateChips, Skeleton, TripRow, type StatusVisual } from '../../../ui';
 import { tripDay } from '../../trip';
 
 export type TripsFilter = 'all' | 'driving' | 'riding';
@@ -51,6 +52,8 @@ export interface TripsListProps {
   onOpenTrip: (id: string) => void;
   /** Asks for the next page. */
   onEndReached?: () => void;
+  /** A first load with nothing cached: the chips, "Upcoming" and the Skeleton (05 §4.1 S-LOAD). */
+  loading?: boolean;
 }
 
 const FILTERS: { filter: TripsFilter; key: string }[] = [
@@ -68,6 +71,8 @@ const STATUS: Record<TripsStatus, Omit<StatusVisual, 'label'> & { key: string }>
 };
 
 const INITIAL = 24;
+/** The M12 loading boards draw four placeholder rows. */
+const SKELETON_ROWS = 4;
 
 interface DaySection {
   /** "Upcoming" or "Past" on the first day of its part. */
@@ -115,11 +120,12 @@ export function TripsList({
   now,
   onOpenTrip,
   onEndReached,
+  loading = false,
 }: TripsListProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
-  const coming = byDay(upcoming, t('trips.section.upcoming'));
-  const sections = [...coming, ...byDay(past, t('trips.section.past'))];
+  const coming = loading ? [] : byDay(upcoming, t('trips.section.upcoming'));
+  const sections = loading ? [] : [...coming, ...byDay(past, t('trips.section.past'))];
   const pastFrom = coming.length;
 
   return (
@@ -135,18 +141,26 @@ export function TripsList({
         paddingBottom: theme.space['4'],
       }}
       ListHeaderComponent={
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space['2'] }}>
-          {FILTERS.map((chip) => (
-            <ToggleChip
-              key={chip.filter}
-              label={t(chip.key)}
-              checked={filter === chip.filter}
-              onChange={() => {
-                if (filter !== chip.filter) onFilterChange(chip.filter);
-              }}
-              testID={`trips.filter.${chip.filter}`}
-            />
-          ))}
+        <View>
+          {/* One radio group, each chip a radio, selected when chosen (B28's DateChips). */}
+          <DateChips
+            options={FILTERS.map((chip) => ({ value: chip.filter, label: t(chip.key) }))}
+            value={filter}
+            onChange={(value) => {
+              const chosen = FILTERS.find((chip) => chip.filter === value);
+              if (chosen !== undefined && chosen.filter !== filter) onFilterChange(chosen.filter);
+            }}
+            testID="trips.filter"
+          />
+          {loading ? (
+            // The M12 loading boards: "Upcoming" over the placeholder rows.
+            <View style={{ paddingTop: theme.space['4'], gap: theme.space['3'] }}>
+              <AppText role="cardTitle" accessibilityRole="header">
+                {t('trips.section.upcoming')}
+              </AppText>
+              <Skeleton screen={t('trips.title')} rows={SKELETON_ROWS} testID="trips.skeleton" />
+            </View>
+          ) : null}
         </View>
       }
       renderSectionHeader={({ section }) => (

@@ -164,5 +164,6 @@
   "trips.status.cancelledByDriver": "Cancelled by driver",
   "trips.status.completed": "Completed",
   "trips.status.confirmed": "Confirmed",
-  "trips.status.open": "Open"
+  "trips.status.open": "Open",
+  "trips.title": "Trips"
 }
