@@ -22,7 +22,13 @@ import { ConfirmSheet, type ConfirmSheetProps } from './ConfirmSheet';
 // What the real modal receives and draws, unlike the library's mock (which draws its children only): the
 // props are recorded, present and dismiss are spies, and the content is drawn as BottomSheet draws it, in
 // the container it was given, after the backdrop and the handle it was given.
-const mockSheet = { props: {} as MockModalProps, present: jest.fn(), dismiss: jest.fn() };
+const mockSheet = {
+  record: jest.fn<undefined, [MockModalProps]>(),
+  present: jest.fn(),
+  dismiss: jest.fn(),
+};
+/** The props the sheet was last drawn with. */
+const sheetProps = (): MockModalProps => mockSheet.record.mock.lastCall?.[0] ?? {};
 type Part = ComponentType<Record<string, unknown>>;
 interface MockModalProps {
   children?: ReactNode;
@@ -33,9 +39,11 @@ interface MockModalProps {
   onDismiss?: () => void;
   enablePanDownToClose?: boolean;
   accessible?: boolean;
+  accessibilityRole?: string;
+  accessibilityLabel?: string;
 }
-function mockBottomSheetModal({ ref, ...props }: MockModalProps & { ref?: Ref<unknown> }) {
-  mockSheet.props = props;
+function MockBottomSheetModal({ ref, ...props }: MockModalProps & { ref?: Ref<unknown> }) {
+  mockSheet.record(props);
   useImperativeHandle(ref, () => ({ present: mockSheet.present, dismiss: mockSheet.dismiss }));
   const parts = { style: {}, animatedIndex: { value: 0 }, animatedPosition: { value: 0 } };
   return createElement(
@@ -53,10 +61,13 @@ function mockBottomSheetModal({ ref, ...props }: MockModalProps & { ref?: Ref<un
 function mockPart(props: Record<string, unknown>) {
   return createElement(View, props);
 }
+function mockBackdrop(props: Record<string, unknown>) {
+  return createElement(View, { ...props, testID: 'confirm-sheet-backdrop' });
+}
 jest.mock('@gorhom/bottom-sheet', () => ({
   ...jest.requireActual<Record<string, unknown>>('@gorhom/bottom-sheet/mock'),
-  BottomSheetModal: mockBottomSheetModal,
-  BottomSheetBackdrop: mockPart,
+  BottomSheetModal: MockBottomSheetModal,
+  BottomSheetBackdrop: mockBackdrop,
   BottomSheetHandle: mockPart,
 }));
 
@@ -66,6 +77,8 @@ const BODY =
   "With Nour Saliba's stop you'd reach CST Mar Roukoz at about 07:58, 3 min after your promise (07:55). The late-arrival rules still apply.";
 const CONFIRM = 'Accept anyway';
 const CANCEL = 'Cancel';
+/** A control of the screen behind the sheet. */
+const DONE = 'Done';
 
 function props(overrides: Partial<ConfirmSheetProps> = {}): ConfirmSheetProps {
   return {
@@ -85,6 +98,7 @@ const fill = (name: string) => button(name).parent;
 
 describe('ConfirmSheet (07 §5.10, S0-67)', () => {
   beforeEach(() => {
+    mockSheet.record.mockClear();
     mockSheet.present.mockClear();
     mockSheet.dismiss.mockClear();
   });
@@ -140,7 +154,7 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
     const p = props();
     await renderWithI18n(<ConfirmSheet {...p} />);
     await fireEvent.press(button(CANCEL));
-    await act(() => mockSheet.props.onDismiss?.());
+    await act(() => sheetProps().onDismiss?.());
     let handled: boolean | null | undefined;
     await act(() => {
       handled = back?.({} as Parameters<BackListener>[0]);
@@ -148,7 +162,7 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
     expect(handled).toBe(true);
     expect(p.onCancel).toHaveBeenCalledTimes(3);
     expect(p.confirm.onPress).not.toHaveBeenCalled();
-    expect(mockSheet.props.enablePanDownToClose).toBe(true);
+    expect(sheetProps().enablePanDownToClose).toBe(true);
     expect(screen.getByTestId('confirm-sheet-backdrop', hidden)).toHaveProp(
       'pressBehavior',
       'close',
@@ -166,7 +180,7 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
     expect(button(CONFIRM)).toBeBusy();
     expect(button(CONFIRM)).toBeDisabled();
     expect(button(CANCEL)).toBeDisabled();
-    expect(mockSheet.props.enablePanDownToClose).toBe(false);
+    expect(sheetProps().enablePanDownToClose).toBe(false);
     expect(screen.getByTestId('confirm-sheet-backdrop', hidden)).toHaveProp(
       'pressBehavior',
       'none',
@@ -187,7 +201,7 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
         <>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Done"
+            accessibilityLabel={DONE}
             onPress={() => setOpen(false)}
           />
           <ConfirmSheet {...props({ visible: open, onCancel })} />
@@ -196,9 +210,10 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
     }
     await renderWithI18n(<Host />);
     expect(mockSheet.present).toHaveBeenCalledTimes(1);
-    await fireEvent.press(button('Done'));
+    // Behind the modal layer, so hidden from the reader while the sheet is open.
+    await fireEvent.press(screen.getByRole('button', { name: DONE, ...hidden }));
     expect(mockSheet.dismiss).toHaveBeenCalledTimes(1);
-    await act(() => mockSheet.props.onDismiss?.());
+    await act(() => sheetProps().onDismiss?.());
     expect(onCancel).not.toHaveBeenCalled();
     expect(screen.queryByRole('header', { name: TITLE })).toBeNull();
   });
@@ -208,12 +223,18 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
     await renderWithI18n(<ConfirmSheet {...props()} />);
     // The library draws the content while the sheet opens: the title is focused once it is open.
     expect(focus).not.toHaveBeenCalled();
-    await act(() => mockSheet.props.onChange?.(0));
+    await act(() => sheetProps().onChange?.(0));
     expect(focus).toHaveBeenCalledWith(expect.anything(), 'focus');
   });
 
   it('is modal over the screen: its layer hides what is behind it on iOS', async () => {
-    await renderWithI18n(<ConfirmSheet {...props()} />);
+    await renderWithI18n(
+      <>
+        <View testID="the-screen" />
+        <ConfirmSheet {...props()} />
+      </>,
+    );
+    expect(isHiddenFromAccessibility(screen.getByTestId('the-screen', hidden))).toBe(true);
     const layer = screen.getByTestId('confirm-sheet-layer');
     expect(layer).toHaveProp('accessibilityViewIsModal', true);
     expect(layer).toHaveStyle({ position: 'absolute', top: 0, bottom: 0 });
@@ -222,7 +243,11 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
 
   it("reads only its own content: not the library's sheet, handle or scrim (P9)", async () => {
     await renderWithI18n(<ConfirmSheet {...props()} />);
-    expect(mockSheet.props.accessible).toBe(false);
+    expect(sheetProps()).toMatchObject({
+      accessible: false,
+      accessibilityRole: 'none',
+      accessibilityLabel: '',
+    });
     expect(screen.getByTestId('mock-sheet-content')).toHaveProp('accessible', false);
     const scrim = screen.getByTestId('confirm-sheet-backdrop', hidden);
     expect(scrim).toHaveProp('accessible', false);
