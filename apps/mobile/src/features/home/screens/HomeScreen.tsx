@@ -5,7 +5,5 @@ import { useAppTheme } from '../../../theme/theme';
 
 export function HomeScreen() {
   const theme = useAppTheme();
-  return (
-    <View testID="home-screen" style={{ flex: 1, backgroundColor: theme.colors.background }} />
-  );
+  return <View testID="home" style={{ flex: 1, backgroundColor: theme.colors.background }} />;
 }

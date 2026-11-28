@@ -7,7 +7,8 @@ export function TripsScreen() {
   return (
     <TabShell
       title={t('trips.title')}
-      testID="trips-screen"
+      screen="trips"
+      page="background"
       empty={{ icon: 'tab.trips', text: t('trips.empty') }}
     />
   );
