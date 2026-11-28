@@ -4,7 +4,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(20);
+select plan(22);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -76,10 +76,18 @@ select is((select count(*)::int from private.job_runs as j where j.job = 'trip-t
 select is((select row(j.rows, j.error, j.finished_at is not null)::text from private.job_runs as j where j.job = 'trip-tick'
   order by j.id desc offset 1 limit 1), '(1,,t)', 'the second tick''s row: one request, no error, finished');
 
--- 7. A tick later expires the later request with its own p_now.
-select is(private.job_trip_tick(now() + interval '2 hours'), 1, 'a tick two hours on expires the later request');
+-- 7. A tick later expires the later request with its own p_now, and one whose expiry is that very instant (round 1:
+-- the job takes expires_at <= p_now). The push waits for no one: not_before is the tick's p_now, never the clock.
+insert into public.push_tokens (user_id, token, platform, app_version)
+values (pg_temp.uid('U-UNR'), 'ExponentPushToken[b31-u-unr]', 'android', '1.0.0');
+create temp table edge as select pg_temp.rq('U-INV', 'pending', now() + interval '2 hours') as id;
+select is(private.job_trip_tick(now() + interval '2 hours'), 2, 'a tick two hours on expires the later request and the one due at that instant');
 select is((select r.decided_at from public.ride_requests as r where r.id = (select later from rows_)), now() + interval '2 hours',
   'decided at that p_now');
+select is(pg_temp.status((select id from edge)), 'expired', 'expires_at = p_now is due (round 1)');
+select is((select o.not_before from private.notification_outbox as o
+  where o.dedupe_key = 'request.expired:' || (select later from rows_)::text), now() + interval '2 hours',
+  'the passenger''s push is due at the tick''s p_now, not the clock''s (round 1)');
 
 -- 8. A failing sub-step is recorded and does not abort the tick (03 §6: each sub-step in its own block).
 create or replace function private.job_expire_requests(p_now timestamptz) returns integer
