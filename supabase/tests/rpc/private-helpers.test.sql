@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(167);
+select plan(170);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -155,6 +155,9 @@ select ok(not has_function_privilege('service_role', 'private.legal_version(lega
 select ok(not has_function_privilege('anon', 'private.attestation_version(attestation_kind)', 'execute'), 'anon may not execute private.attestation_version(attestation_kind)');
 select ok(not has_function_privilege('authenticated', 'private.attestation_version(attestation_kind)', 'execute'), 'authenticated may not execute private.attestation_version(attestation_kind)');
 select ok(not has_function_privilege('service_role', 'private.attestation_version(attestation_kind)', 'execute'), 'service_role may not execute private.attestation_version(attestation_kind)');
+select ok(not has_function_privilege('anon', 'private.consent_version(consent_purpose)', 'execute'), 'anon may not execute private.consent_version(consent_purpose)');
+select ok(not has_function_privilege('authenticated', 'private.consent_version(consent_purpose)', 'execute'), 'authenticated may not execute private.consent_version(consent_purpose)');
+select ok(not has_function_privilege('service_role', 'private.consent_version(consent_purpose)', 'execute'), 'service_role may not execute private.consent_version(consent_purpose)');
 select ok(not has_function_privilege('anon', 'private.complete_onboarding(uuid)', 'execute'), 'anon may not execute private.complete_onboarding(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.complete_onboarding(uuid)', 'execute'), 'authenticated may not execute private.complete_onboarding(uuid)');
 select ok(not has_function_privilege('service_role', 'private.complete_onboarding(uuid)', 'execute'), 'service_role may not execute private.complete_onboarding(uuid)');

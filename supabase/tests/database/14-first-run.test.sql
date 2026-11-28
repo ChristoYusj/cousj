@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(74);
+select plan(93);
 set local search_path = "$user", public, extensions;
 
 -- A persona's account id.
@@ -177,15 +177,34 @@ select is(pg_temp.run_as('U-NEW2', $$select public.confirm_age_18(true)$$),
   '{"age_confirmed": true, "onboarded": true}'::jsonb, 'the 18+ confirmation last completes the first run');
 select is(pg_temp.active('U-NEW2'), 'ok', 'U-NEW2 is an active member');
 
--- Q84 (a): a suspended or banned member may still confirm 18+ and accept the texts; it does not lift the
--- sanction. An onboarded member's stamp is never moved.
-update public.attestations set withdrawn_at = now() where user_id = pg_temp.uid('U-SUS') and kind = 'age_18_plus';
+-- Q84 (a): a suspended or banned member may still confirm 18+ and accept the texts, and the write really
+-- happens (their fixture rows are closed first, so neither call is the no-op); it does not lift the sanction.
+-- An onboarded member's stamp is never moved.
+update public.attestations set withdrawn_at = now() - interval '1 minute'
+where user_id in (pg_temp.uid('U-SUS'), pg_temp.uid('U-BAN')) and kind = 'age_18_plus';
+-- (Every row of this transaction has created_at = now(), so the id orders them, as the RPCs read them.)
+insert into public.consents (user_id, purpose, action, text_version)
+select p.user_id, 'charter', 'withdraw', 'charter@v1' from tests.personas as p where p.code in ('U-SUS', 'U-BAN');
 select is(pg_temp.run_as('U-SUS', $$select public.confirm_age_18(true)$$),
   '{"age_confirmed": true, "onboarded": true}'::jsonb, 'U-SUS may confirm 18+ again (Q84 a)');
-select is(pg_temp.active('U-SUS'), 'suspended', 'and stays suspended');
+select is(pg_temp.run_as('U-BAN', $$select public.confirm_age_18(true) -> 'age_confirmed'$$),
+  'true'::jsonb, 'U-BAN may confirm 18+ again (Q84 a)');
+select is((select count(*) from public.attestations as a where a.kind = 'age_18_plus' and a.withdrawn_at is null
+    and a.attested_at = now() and a.user_id in (pg_temp.uid('U-SUS'), pg_temp.uid('U-BAN'))), 2::bigint,
+  'each has a new live 18+ row, written now');
+select is(pg_temp.run_as('U-SUS', $$select public.accept_legal_document('charter', 'charter@v1') -> 'onboarded'$$),
+  'true'::jsonb, 'U-SUS may accept the charter (Q84 a)');
 select is(pg_temp.run_as('U-BAN', $$select public.accept_legal_document('charter', 'charter@v1') -> 'onboarded'$$),
   'true'::jsonb, 'U-BAN may accept the charter (Q84 a)');
-select is(pg_temp.active('U-BAN'), 'banned', 'and stays banned');
+select is((select string_agg(p.code || ':' || c.action::text, ',' order by p.code, c.id) from public.consents as c
+    join tests.personas as p on p.user_id = c.user_id
+    where c.purpose = 'charter' and p.code in ('U-SUS', 'U-BAN')),
+  'U-BAN:grant,U-BAN:withdraw,U-BAN:grant,U-SUS:grant,U-SUS:withdraw,U-SUS:grant',
+  'each acceptance appends a new charter grant');
+select is(pg_temp.audits('U-SUS', 'consent.grant')::text || '/' || pg_temp.audits('U-BAN', 'consent.grant')::text,
+  '1/1', 'with its consent.grant audit row');
+select is(pg_temp.active('U-SUS'), 'suspended', 'U-SUS stays suspended');
+select is(pg_temp.active('U-BAN'), 'banned', 'and U-BAN stays banned');
 select is((select pp.onboarded_at < now() from public.profile_private as pp where pp.user_id = pg_temp.uid('U-SUS')),
   true, 'complete_onboarding keeps an earlier onboarded_at');
 
@@ -264,21 +283,75 @@ select is(pg_temp.run_as('U-ACC', $$select public.record_consent('notifications'
   pg_temp.invalid('action', 'one_of'), 'the action is grant or withdraw');
 select is(pg_temp.run_as('U-ACC', $$select public.record_consent('notifications', 'notifications v1', 'grant')$$),
   pg_temp.invalid('text_version', 'format'), 'the version is <key>@v<n> (08 §20.8)');
+-- 08 §20.8: each text has a version and a new version re-asks, so a grant names the purpose's current
+-- version (private.consent_version): a constant for location_pin and notifications, the newest published
+-- legal_documents row for live_location (live_location_notice) and wallet_terms. Fixture text here: the
+-- live-location notice, live_location@v2 (02 §6.1.8).
+insert into public.legal_documents (kind, version, title, body_md, published_at) values
+  ('live_location_notice', 'live_location@v2', 'Live location', 'The fixture notice.', now() - interval '1 day');
+select is(pg_temp.run_as('U-ACC', $$select public.record_consent('notifications', 'charter@v1', 'grant')$$),
+  pg_temp.invalid('text_version', 'stale_version'), 'a version of another text is refused');
+select is(pg_temp.run_as('U-ACC', $$select public.record_consent('live_location', 'live_location@v99', 'grant')$$),
+  pg_temp.invalid('text_version', 'stale_version'), 'a future version is refused');
+select is(pg_temp.run_as('U-ACC', $$select public.record_consent('wallet_terms', 'wallet_terms@v1', 'grant')$$),
+  pg_temp.invalid('text_version', 'stale_version'), 'no wallet terms are published: every grant is refused');
+select is(pg_temp.consents('U-ACC', 'notifications') + pg_temp.consents('U-ACC', 'live_location')
+    + pg_temp.consents('U-ACC', 'wallet_terms'), 0::bigint, 'refused grants record nothing');
 select is(pg_temp.run_as('U-ACC', $$select public.record_consent('live_location', 'live_location@v2', 'grant')$$),
   '{"purpose": "live_location", "action": "grant", "recorded": true}'::jsonb, 'U-ACC grants live_location');
+select is(pg_temp.run_as('U-INV', $$select public.record_consent('live_location', 'live_location@v2', 'grant') -> 'recorded'$$),
+  'true'::jsonb, 'and so does U-INV');
 select is(pg_temp.run_as('U-ACC', $$select public.record_consent('live_location', 'live_location@v2', 'grant') -> 'recorded'$$),
   'false'::jsonb, 'granting the same version again records nothing');
-select is(pg_temp.run_as('U-ACC', $$select public.record_consent('live_location', 'live_location@v2', 'withdraw') -> 'recorded'$$),
-  'true'::jsonb, 'the withdrawal is recorded');
-select is(pg_temp.run_as('U-ACC', $$select public.record_consent('live_location', 'live_location@v2', 'withdraw') -> 'recorded'$$),
+-- A new version: the old one is stale, and the new grant is a new row (the no-op is version-sensitive).
+insert into public.legal_documents (kind, version, title, body_md, published_at) values
+  ('live_location_notice', 'live_location@v3', 'Live location', 'The fixture notice, v3.', now() - interval '1 minute');
+select is(pg_temp.run_as('U-ACC', $$select public.record_consent('live_location', 'live_location@v2', 'grant')$$),
+  pg_temp.invalid('text_version', 'stale_version'), 'once v3 is published, v2 is stale');
+select is(pg_temp.run_as('U-ACC', $$select public.record_consent('live_location', 'live_location@v3', 'grant') -> 'recorded'$$),
+  'true'::jsonb, 're-granting at the new version records a new row');
+select is(pg_temp.audits('U-ACC', 'consent.grant'), 2::bigint, 'and a second consent.grant audit row');
+-- A withdrawal closes the latest grant and records that grant's version, whatever version it names, so a
+-- consent given under an older text can always be withdrawn (Law 81 Art. 94(7)).
+select is(pg_temp.run_as('U-INV', $$select public.record_consent('live_location', 'live_location@v3', 'withdraw') -> 'recorded'$$),
+  'true'::jsonb, 'U-INV withdraws the v2 grant after v3 is published');
+select is((select c.text_version from public.consents as c where c.user_id = pg_temp.uid('U-INV')
+    and c.purpose = 'live_location' and c.action = 'withdraw'), 'live_location@v2', 'the withdrawal records v2');
+select is(pg_temp.run_as('U-ACC', $$select public.record_consent('live_location', 'live_location@v3', 'withdraw') -> 'recorded'$$),
+  'true'::jsonb, 'U-ACC withdraws');
+select is(pg_temp.run_as('U-ACC', $$select public.record_consent('live_location', 'live_location@v3', 'withdraw') -> 'recorded'$$),
   'false'::jsonb, 'withdrawing again records nothing');
-select is((select string_agg(c.action::text, ',' order by c.id) from public.consents as c
+select is((select string_agg(c.action::text || ' ' || c.text_version, ',' order by c.id) from public.consents as c
     where c.user_id = pg_temp.uid('U-ACC') and c.purpose = 'live_location'),
-  'grant,withdraw', 'the history is two rows: the grant and the withdrawal (append-only, DM-12)');
+  'grant live_location@v2,grant live_location@v3,withdraw live_location@v3',
+  'the history: two grants and the withdrawal (append-only, DM-12)');
 select is(pg_temp.audits('U-ACC', 'consent.grant')::text || '/' || pg_temp.audits('U-ACC', 'consent.withdraw')::text,
-  '1/1', 'one consent.grant and one consent.withdraw audit row');
+  '2/1', 'two consent.grant and one consent.withdraw audit rows');
 select is(pg_temp.run_as('U-BAN', $$select public.record_consent('location_pin', 'location_pin@v1', 'withdraw') -> 'recorded'$$),
   'false'::jsonb, 'withdrawing a consent never given records nothing');
+
+-- 08 §14.2 (added Sat 28 Nov 2026, B24): limits.consents_per_day, 20 calls a Beirut day; the 21st is refused.
+select is((select (s.value #>> '{}')::int from public.app_settings as s where s.key = 'limits.consents_per_day'),
+  20, 'limits.consents_per_day is 20 (08 §14.2)');
+create function pg_temp.consent_calls(p_code text, p_n int) returns text
+language plpgsql as $$
+declare
+  v jsonb;
+begin
+  for i in 1..p_n loop
+    v := pg_temp.run_as(p_code, format('select public.record_consent(%L, %L, %L)', 'notifications',
+      'notifications@v1', case when i % 2 = 1 then 'grant' else 'withdraw' end));
+    if v ? 'state' then
+      return i || ': ' || (v ->> 'message');
+    end if;
+  end loop;
+  return 'ok';
+end;
+$$;
+select is(pg_temp.consent_calls('U-REQ', 20), 'ok', 'U-REQ makes 20 consent calls in a day');
+select is(pg_temp.run_as('U-REQ', $$select public.record_consent('notifications', 'notifications@v1', 'grant')$$) ->> 'message',
+  'rate_limited', 'the 21st is rate_limited');
+select is(pg_temp.consents('U-REQ', 'notifications'), 20::bigint, 'and records nothing');
 
 select * from finish();
 rollback;
