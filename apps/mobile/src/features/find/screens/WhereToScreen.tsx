@@ -22,7 +22,7 @@ import {
   TimeField,
   type CampusOption,
 } from '../../../ui';
-import { beirutInstant, publishDays } from '../../publish/when';
+import { beirutInstant, publishDays } from '../../publish';
 import { canSearch, type FindForm, type FindFormAction } from '../form';
 
 /** 05 M22: the date is today or one of the 7 days after it. */

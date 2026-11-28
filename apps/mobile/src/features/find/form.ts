@@ -1,9 +1,9 @@
 // The "Where to?" form's state (05 M22, S0-68, S0-90; B30): the passenger's choices so far, held in memory by
 // the find screens. A new campus keeps the point (05 M22 Accept), the day and the time; a new direction
 // clears the time, since "Arrive at {{campus}} by" becomes "Leave {{campus}} at". Search runs once the
-// campus, the point, the day and the time are set. The days and instants are Beirut's (publish/when.ts).
+// campus, the point, the day and the time are set. The days and instants are Beirut's (the publish feature's helpers).
 import type { TripDirection } from '../../ui';
-import { beirutDate, beirutInstant, type LocalDate } from '../publish/when';
+import { beirutDate, beirutInstant, type LocalDate } from '../publish';
 
 /** 05 M22 and 07 §5.2: before 12:00 in Beirut a search goes to the campus, from noon it leaves it. */
 const NOON = '12:00';
