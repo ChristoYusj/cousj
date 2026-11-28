@@ -1,0 +1,112 @@
+// M35, the person card (05 M35; 07 §12.2; S0-34..S0-38, S0-58): the full name, "✓ Verified" and its one line
+// only when earned, "Signed in with a USJ account" as plain text for every member, the faculty only when the
+// member added it, this trip's weekly days for a series, Report and Block. Fictitious personas (02 §12.1).
+import { fireEvent, screen } from '@testing-library/react-native';
+import { renderWithI18n, spokenTexts } from '../../../test/render';
+import { expectTouchTarget } from '../../../test/touch-target';
+import { PersonCardScreen, type PersonCardScreenProps } from '../index';
+
+const KARIM: PersonCardScreenProps = {
+  fullName: 'Karim Haddad',
+  verified: true,
+  faculty: 'ESIB · Faculty of Engineering',
+  weeklyDays: 'Monday',
+  onReport: jest.fn(),
+  onBlock: jest.fn(),
+};
+// The new member of the fixtures: no completed trip, so no mark (02 §12.1, U-REQ).
+const JAD: PersonCardScreenProps = { ...KARIM, fullName: 'Jad Tannous', verified: false };
+
+describe('PersonCardScreen (M35)', () => {
+  it('names the member in full as the sheet header', async () => {
+    await renderWithI18n(<PersonCardScreen {...KARIM} />);
+    expect(screen.getByRole('header', { name: 'Karim Haddad' })).toBeOnTheScreen();
+  });
+
+  it('verified: "Verified" and "Has completed a trip on CoUSJ"', async () => {
+    await renderWithI18n(<PersonCardScreen {...KARIM} />);
+    expect(screen.getByText('Verified')).toBeOnTheScreen();
+    expect(screen.getByText('Has completed a trip on CoUSJ')).toBeOnTheScreen();
+  });
+
+  it('not verified: nothing in the mark\'s place, no "New" tag, no role or e-mail', async () => {
+    await renderWithI18n(<PersonCardScreen {...JAD} />);
+    expect(spokenTexts()).toEqual([
+      'Jad Tannous',
+      'Signed in with a USJ account',
+      'ESIB · Faculty of Engineering',
+      'Drives this trip every Monday',
+      'Report',
+      'Block',
+    ]);
+  });
+
+  it.each([
+    ['verified', KARIM],
+    ['not verified', JAD],
+  ])('"Signed in with a USJ account" is plain text, never a button (%s)', async (_, person) => {
+    await renderWithI18n(<PersonCardScreen {...person} />);
+    expect(screen.getByText('Signed in with a USJ account')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /USJ account/u })).toBeNull();
+  });
+
+  it('shows the faculty only when the member added it', async () => {
+    await renderWithI18n(<PersonCardScreen {...KARIM} faculty={null} />);
+    expect(screen.queryByText('ESIB · Faculty of Engineering')).toBeNull();
+    expect(screen.getByText('Signed in with a USJ account')).toBeOnTheScreen();
+  });
+
+  it("shows this trip's weekly day for a series and nothing for a one-off trip", async () => {
+    await renderWithI18n(<PersonCardScreen {...KARIM} />);
+    expect(screen.getByText('Drives this trip every Monday')).toBeOnTheScreen();
+    screen.unmount();
+    await renderWithI18n(<PersonCardScreen {...KARIM} weeklyDays={null} />);
+    expect(screen.queryByText(/Drives this trip/u)).toBeNull();
+  });
+
+  it('Report and Block are 48 dp buttons that call their own action', async () => {
+    const onReport = jest.fn();
+    const onBlock = jest.fn();
+    await renderWithI18n(<PersonCardScreen {...KARIM} onReport={onReport} onBlock={onBlock} />);
+    const report = screen.getByRole('button', { name: 'Report' });
+    const block = screen.getByRole('button', { name: 'Block' });
+    expectTouchTarget(report);
+    expectTouchTarget(block);
+    await fireEvent.press(report);
+    expect(onReport).toHaveBeenCalledTimes(1);
+    expect(onBlock).not.toHaveBeenCalled();
+    await fireEvent.press(block);
+    expect(onBlock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a prospect's card (no onBlock) keeps Report and has no Block", async () => {
+    await renderWithI18n(<PersonCardScreen {...KARIM} onBlock={undefined} />);
+    expect(screen.getByRole('button', { name: 'Report' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Block' })).toBeNull();
+  });
+
+  it('reads in the annotated order (a11y annotations, M35)', async () => {
+    await renderWithI18n(<PersonCardScreen {...KARIM} />);
+    expect(spokenTexts()).toEqual([
+      'Karim Haddad',
+      'Verified',
+      'Has completed a trip on CoUSJ',
+      'Signed in with a USJ account',
+      'ESIB · Faculty of Engineering',
+      'Drives this trip every Monday',
+      'Report',
+      'Block',
+    ]);
+  });
+
+  it('shows no hard-coded text under the pseudo-locale (05 §13.2)', async () => {
+    await renderWithI18n(<PersonCardScreen {...KARIM} />, { pseudo: true });
+    const data = new Set(['Karim Haddad', 'ESIB · Faculty of Engineering']);
+    const texts = spokenTexts();
+    expect(texts.length).toBeGreaterThanOrEqual(8);
+    for (const text of texts) {
+      // The weekday is data inside the sentence; the sentence around it must be pseudo text.
+      expect(data.has(text) || /^\[[^A-Za-z]*\]$/u.test(text.replace('Monday', ''))).toBe(true);
+    }
+  });
+});

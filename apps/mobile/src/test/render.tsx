@@ -45,3 +45,10 @@ export function visibleTexts(): string[] {
   visit(screen.toJSON());
   return texts;
 }
+
+/** The strings a screen reader can reach, in screen order: no icon glyph or avatar initials (B26). */
+export function spokenTexts(): string[] {
+  return screen
+    .queryAllByText(/[\s\S]/u)
+    .map((node) => node.children.filter((child) => typeof child === 'string').join(''));
+}
