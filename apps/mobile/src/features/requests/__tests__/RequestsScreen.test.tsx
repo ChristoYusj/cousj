@@ -3,6 +3,7 @@
 // themselves are tested in RequestCards.test.tsx; here, what the screen adds. Fictitious personas only.
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
+import { cousjTheme } from '../../../theme/theme';
 import { RequestsScreen, type RequestsScreenProps } from '..';
 
 const hidden = { includeHiddenElements: true } as const;
@@ -83,7 +84,7 @@ describe('RequestsScreen: loading, error and empty (05 M13 States, §4.1)', () =
     expect(
       screen.getByText('No requests. Requests you send and invites you receive appear here.'),
     ).toBeOnTheScreen();
-    expect(screen.getByTestId('empty-state-tile', hidden)).toBeTruthy();
+    expect(screen.getByTestId('requests.empty-tile', hidden)).toBeTruthy();
     expect(screen.queryAllByRole('header')).toEqual([]);
     await fireEvent.press(screen.getByRole('button', { name: 'Find a ride' }));
     expect(p.onFindRide).toHaveBeenCalledTimes(1);
@@ -97,6 +98,31 @@ describe('RequestsScreen: loading, error and empty (05 M13 States, §4.1)', () =
     expect(screen.getAllByRole('button', { name: 'Find a ride' })).toHaveLength(1);
     await fireEvent.press(screen.getByRole('button', { name: 'Find a ride' }));
     expect(p.onFindRide).toHaveBeenCalledTimes(1);
+  });
+
+  // Until a route to M22 exists (B30), the tab gives no Find a ride: no button is drawn, as the B25 shells
+  // drew none (05 M13 and 07 §5.11 as amended Sat 28 Nov 2026: a dead link is not allowed).
+  it('draws no Find a ride, on the empty screen or under an empty Sent, when there is none to give', async () => {
+    const { onFindRide: _none, ...rest } = props(EMPTY);
+    await renderWithI18n(<RequestsScreen {...rest} />);
+    expect(
+      screen.getByText('No requests. Requests you send and invites you receive appear here.'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Find a ride' })).toBeNull();
+    await renderWithI18n(<RequestsScreen {...rest} state={{ ...EMPTY, history: READY.history }} />);
+    expect(screen.getByText("You haven't sent any requests.")).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Find a ride' })).toBeNull();
+  });
+
+  // 05 §4.8's test IDs: the page is `requests` on the board's grey page, the empty state `requests.empty`.
+  it.each([
+    ['empty', EMPTY],
+    ['with rows', READY],
+  ] as const)('is the grey `requests` page (%s)', async (_, state) => {
+    await renderWithI18n(<RequestsScreen {...props(state)} />);
+    expect(screen.getByTestId('requests')).toHaveStyle({
+      backgroundColor: cousjTheme.colors.background,
+    });
   });
 
   it('shows no History title while History is empty', async () => {
