@@ -48,6 +48,30 @@ describe('MessageThread (05 M42)', () => {
     days.forEach((day) => expect(screen.getByRole('header', { name: day })).toBeOnTheScreen());
   });
 
+  // The review of B35: the labels' order alone passes a thread split by UTC days.
+  it('puts each message under its Beirut day: 00:30 on the 12th is Today, not Yesterday', async () => {
+    await renderWithI18n(<MessageThread messages={THREAD} otherName={OTHER} now={NOW} />);
+    const texts = visibleTexts();
+    const bodies = [
+      'Is the seat still free?',
+      "Hi Karim, I'll be at the bus stop.",
+      'Perfect, see you tomorrow!',
+      'On my way',
+      "I'm at the pickup point",
+    ];
+    const between = (from: string, to: string) =>
+      texts.slice(texts.indexOf(from) + 1, texts.indexOf(to)).filter((t) => bodies.includes(t));
+    expect(between('Mon 5 Oct', 'Yesterday')).toEqual(['Is the seat still free?']);
+    expect(between('Yesterday', 'Today')).toEqual([
+      "Hi Karim, I'll be at the bus stop.",
+      'Perfect, see you tomorrow!',
+    ]);
+    expect(texts.slice(texts.indexOf('Today') + 1).filter((t) => bodies.includes(t))).toEqual([
+      'On my way',
+      "I'm at the pickup point",
+    ]);
+  });
+
   it("reads theirs with the other member's full name and mine as yours, with Beirut times", async () => {
     await renderWithI18n(<MessageThread messages={THREAD} otherName={OTHER} now={NOW} />);
     expect(
