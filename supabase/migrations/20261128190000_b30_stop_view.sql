@@ -5,138 +5,83 @@
 -- whether it is cut inside each area is the student's (doc item 19). The departure pin stays exact (08 V-9 as
 -- built). No table or column is added.
 
--- 08 V-9 (S0-92, S0-95): a trip's live pickups and drop-offs (a removed stop is left out), in seq order, as
--- `exact` {kind, point}; `snapped` {kind, point, locality}: the nearest active place within 1 km, else the grid
--- point of 0.0045° latitude by 0.0054° longitude (about 500 m each way), so repeated searches cannot be averaged
--- towards the real point; or `area` {kind, centre, radius_m, count, locality}: stops closer than 200 m are one
--- area (they would overlap even at the 100 m floor), its base the centroid of its points and its spread the
--- farthest of them; the radius is 250 m, or half the gap to the nearest other area's base, never below 100 m, and
--- at least the spread plus 50 m; the centre is the base moved (0.2 + 0.4 u1) × (radius − spread) at the azimuth
--- 2π u2, u1 and u2 read from md5 of the area's smallest stop id, so every point stays inside its circle, never at
--- its centre, and the circle is the same on every call. The locality is that of the nearest active place within
--- 5 km of the centre, else null. Never an owner, a booking, a label, a time, a seq or an id (02 DM-6, 08 V-4).
+-- 08 V-9 (S0-92, S0-95; B30 1b round 1, the council's Option A, decisions log): a trip's live pickups and drop-offs
+-- (a removed stop is left out). `exact` {kind, point, locality}; `snapped` {kind, point, locality}: the nearest
+-- active place within 1 km, else the grid point of 0.0045° latitude by 0.0054° longitude (about 500 m each way);
+-- `area` {kind, centre, radius_m, count, locality}: the grid cell i = floor(lat / 0.00225), j = floor(lng /
+-- 0.0027) (about 250 m) a stop falls in, one area per cell and kind with the count of its stops; the centre is the
+-- cell's centre moved 20 + 40 u1 metres at the azimuth 2π u2, u1 and u2 read from md5 of 'i:j', and the radius
+-- is always 250 m, which holds the whole cell (half its diagonal is under 180 m). So an area depends on its cell
+-- only: the same point gives the same circle on every trip and for every rider, and no other stop ever moves it.
+-- The locality is that of the nearest active place within 5 km of the returned point or centre, else null; the
+-- snapped place's own. Never an owner, a booking, a label, a time, a seq or an id (02 DM-6, 08 V-4).
 create function private.stop_view(p_trip_id uuid, p_mode text) returns jsonb
 language plpgsql stable set search_path = ''
 as $$
-declare
-  v_ids uuid[];
-  v_pts extensions.geography[];
-  v_kinds text[];
-  v_n integer;
-  v_cl integer[];
-  v_old integer;
-  v_new integer;
-  v_seen integer[] := '{}';
-  v_bases extensions.geography[] := '{}';
-  v_spread double precision[] := '{}';
-  v_count integer[] := '{}';
-  v_kind text[] := '{}';
-  v_seed text[] := '{}';
-  v_base extensions.geography;
-  v_s double precision;
-  v_cnt integer;
-  v_min_id text;
-  v_gap double precision;
-  v_r double precision;
-  v_u1 double precision;
-  v_u2 double precision;
-  v_centre extensions.geography;
-  v_locality text;
-  v_place public.places;
-  v_out jsonb := '[]';
 begin
   if p_mode is null or p_mode not in ('exact', 'snapped', 'area') then
     perform private.invalid_input('mode', 'one_of');
   end if;
-  select coalesce(array_agg(s.id order by s.seq, s.id), '{}'), coalesce(array_agg(s.point order by s.seq, s.id), '{}'),
-    coalesce(array_agg(s.kind::text order by s.seq, s.id), '{}')
-  into v_ids, v_pts, v_kinds
-  from public.trip_stops as s
-  where s.trip_id = p_trip_id and s.kind in ('pickup', 'dropoff') and s.status <> 'removed' and s.point is not null;
-  v_n := cardinality(v_ids);
-
-  if p_mode = 'exact' then
-    for i in 1 .. v_n loop
-      v_out := v_out || jsonb_build_array(jsonb_build_object('kind', v_kinds[i], 'point', jsonb_build_object(
-        'lat', extensions.st_y(v_pts[i]::extensions.geometry), 'lng', extensions.st_x(v_pts[i]::extensions.geometry))));
-    end loop;
-    return v_out;
+  if p_mode = 'area' then
+    return coalesce((
+      with st as (
+        select ts.kind::text as kind, ts.seq,
+          floor(extensions.st_y(ts.point::extensions.geometry)::numeric / 0.00225)::bigint as ci,
+          floor(extensions.st_x(ts.point::extensions.geometry)::numeric / 0.0027)::bigint as cj
+        from public.trip_stops as ts
+        where ts.trip_id = p_trip_id and ts.kind in ('pickup', 'dropoff') and ts.status <> 'removed'
+          and ts.point is not null),
+      cells as (
+        select st.kind, st.ci, st.cj, count(*)::integer as n, min(st.seq) as first_seq,
+          md5(format('%s:%s', st.ci, st.cj)) as h
+        from st group by st.kind, st.ci, st.cj),
+      areas as (
+        select cells.kind, cells.n, cells.first_seq, extensions.st_project(
+            extensions.st_setsrid(extensions.st_makepoint(((cells.cj + 0.5) * 0.0027)::double precision,
+              ((cells.ci + 0.5) * 0.00225)::double precision), 4326)::extensions.geography,
+            (20 + 40 * (('x' || lpad(substr(cells.h, 1, 8), 16, '0'))::bit(64)::bigint / 4294967296.0))::double precision,
+            (2 * pi() * (('x' || lpad(substr(cells.h, 9, 8), 16, '0'))::bit(64)::bigint / 4294967296.0)::double precision)
+          ) as centre
+        from cells)
+      select jsonb_agg(jsonb_build_object('kind', areas.kind,
+          'centre', jsonb_build_object('lat', round(extensions.st_y(areas.centre::extensions.geometry)::numeric, 5),
+            'lng', round(extensions.st_x(areas.centre::extensions.geometry)::numeric, 5)),
+          'radius_m', 250, 'count', areas.n,
+          'locality', (select pl.locality from public.places as pl
+            where pl.active and extensions.st_dwithin(pl.location, areas.centre, 5000)
+            order by extensions.st_distance(pl.location, areas.centre), pl.id limit 1))
+        order by areas.first_seq, areas.kind)
+      from areas), '[]');
   end if;
-
-  if p_mode = 'snapped' then
-    for i in 1 .. v_n loop
-      select * into v_place from public.places as p
-      where p.active and extensions.st_dwithin(p.location, v_pts[i], 1000)
-      order by extensions.st_distance(p.location, v_pts[i]), p.id
-      limit 1;
-      if found then
-        v_out := v_out || jsonb_build_array(jsonb_build_object('kind', v_kinds[i], 'point', jsonb_build_object(
-          'lat', round(extensions.st_y(v_place.location::extensions.geometry)::numeric, 5),
-          'lng', round(extensions.st_x(v_place.location::extensions.geometry)::numeric, 5)), 'locality', v_place.locality));
-      else
-        v_out := v_out || jsonb_build_array(jsonb_build_object('kind', v_kinds[i], 'point', jsonb_build_object(
-          'lat', round(round(extensions.st_y(v_pts[i]::extensions.geometry)::numeric / 0.0045) * 0.0045, 5),
-          'lng', round(round(extensions.st_x(v_pts[i]::extensions.geometry)::numeric / 0.0054) * 0.0054, 5)),
-          'locality', null::text));
-      end if;
-    end loop;
-    return v_out;
-  end if;
-
-  -- `area`: the stops closer than 200 m to one another, chained, are one area.
-  v_cl := array(select g from generate_series(1, v_n) as g);
-  for i in 1 .. v_n loop
-    for j in i + 1 .. v_n loop
-      if v_cl[i] <> v_cl[j] and extensions.st_distance(v_pts[i], v_pts[j]) < 200 then
-        v_old := v_cl[j];
-        v_new := v_cl[i];
-        for k in 1 .. v_n loop
-          if v_cl[k] = v_old then
-            v_cl[k] := v_new;
-          end if;
-        end loop;
-      end if;
-    end loop;
-  end loop;
-  for i in 1 .. v_n loop
-    if not (v_cl[i] = any (v_seen)) then
-      v_seen := v_seen || v_cl[i];
-      select extensions.st_centroid(extensions.st_collect(v_pts[m.n]::extensions.geometry))::extensions.geography,
-        min(v_ids[m.n]::text), count(*)::integer
-      into v_base, v_min_id, v_cnt
-      from generate_series(1, v_n) as m (n) where v_cl[m.n] = v_cl[i];
-      select max(extensions.st_distance(v_base, v_pts[m.n])) into v_s
-      from generate_series(1, v_n) as m (n) where v_cl[m.n] = v_cl[i];
-      v_bases := v_bases || v_base;
-      v_spread := v_spread || coalesce(v_s, 0);
-      v_count := v_count || v_cnt;
-      v_kind := v_kind || v_kinds[i];
-      v_seed := v_seed || v_min_id;
-    end if;
-  end loop;
-  for c in 1 .. coalesce(cardinality(v_bases), 0) loop
-    v_gap := null;
-    for d in 1 .. cardinality(v_bases) loop
-      if d <> c then
-        v_gap := least(coalesce(v_gap, 'infinity'::double precision), extensions.st_distance(v_bases[c], v_bases[d]));
-      end if;
-    end loop;
-    v_r := case when v_gap is null then 250 else least(250, greatest(100, v_gap / 2)) end;
-    v_r := greatest(v_r, v_spread[c] + 50);
-    v_u1 := ('x' || lpad(substr(md5(v_seed[c]), 1, 8), 16, '0'))::bit(64)::bigint / 4294967296.0;
-    v_u2 := ('x' || lpad(substr(md5(v_seed[c]), 9, 8), 16, '0'))::bit(64)::bigint / 4294967296.0;
-    v_centre := extensions.st_project(v_bases[c], (0.2 + 0.4 * v_u1) * (v_r - v_spread[c]), 2 * pi() * v_u2);
-    v_locality := null;
-    select p.locality into v_locality from public.places as p
-    where p.active and extensions.st_dwithin(p.location, v_centre, 5000)
-    order by extensions.st_distance(p.location, v_centre), p.id
-    limit 1;
-    v_out := v_out || jsonb_build_array(jsonb_build_object('kind', v_kind[c],
-      'centre', jsonb_build_object('lat', round(extensions.st_y(v_centre::extensions.geometry)::numeric, 5),
-        'lng', round(extensions.st_x(v_centre::extensions.geometry)::numeric, 5)),
-      'radius_m', round(v_r)::integer, 'count', v_count[c], 'locality', v_locality));
-  end loop;
-  return v_out;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('kind', v.kind, 'point', jsonb_build_object('lat', v.lat, 'lng', v.lng),
+        'locality', coalesce(v.place_locality, (select pl.locality from public.places as pl
+          where pl.active and extensions.st_dwithin(pl.location,
+            extensions.st_setsrid(extensions.st_makepoint(v.lng::double precision, v.lat::double precision), 4326)::extensions.geography, 5000)
+          order by extensions.st_distance(pl.location,
+            extensions.st_setsrid(extensions.st_makepoint(v.lng::double precision, v.lat::double precision), 4326)::extensions.geography), pl.id
+          limit 1)))
+      order by v.seq)
+    from (
+      select ts.kind::text as kind, ts.seq, snap.locality as place_locality,
+        case
+          when p_mode = 'exact' then extensions.st_y(ts.point::extensions.geometry)::numeric
+          when snap.location is not null then round(extensions.st_y(snap.location::extensions.geometry)::numeric, 5)
+          else round(round(extensions.st_y(ts.point::extensions.geometry)::numeric / 0.0045) * 0.0045, 5)
+        end as lat,
+        case
+          when p_mode = 'exact' then extensions.st_x(ts.point::extensions.geometry)::numeric
+          when snap.location is not null then round(extensions.st_x(snap.location::extensions.geometry)::numeric, 5)
+          else round(round(extensions.st_x(ts.point::extensions.geometry)::numeric / 0.0054) * 0.0054, 5)
+        end as lng
+      from public.trip_stops as ts
+      left join lateral (
+        select pl.location, pl.locality from public.places as pl
+        where p_mode = 'snapped' and pl.active and extensions.st_dwithin(pl.location, ts.point, 1000)
+        order by extensions.st_distance(pl.location, ts.point), pl.id
+        limit 1) as snap on true
+      where ts.trip_id = p_trip_id and ts.kind in ('pickup', 'dropoff') and ts.status <> 'removed'
+        and ts.point is not null) as v), '[]');
 end;
 $$;
 revoke all on function private.stop_view(uuid, text) from public, anon, authenticated, service_role;
