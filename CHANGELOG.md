@@ -337,6 +337,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   error form with Try again, the one empty state with Find a ride when all three are empty, and an empty
   To answer or Sent with its own line. The "Couldn't refresh." strip over rows loaded earlier comes with
   the data layer.
+- B33 part 3 (the confirmation sheet, 07 §5.10): `ConfirmSheet` in `src/ui`, a modal sheet from the
+  bottom over the scrim with the title as a header, the body, the action over the outlined way out
+  (filled or destructive, 56 dp); Cancel, the scrim, back and a swipe down keep, and nothing closes it
+  while the action is busy; focus moves to the title. `@gorhom/bottom-sheet` 5.2.14, JavaScript only
+  (ADR 0013), with `SheetHost` in the root layout.
 
 ### Changed
 
