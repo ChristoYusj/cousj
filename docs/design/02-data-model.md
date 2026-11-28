@@ -566,7 +566,7 @@ create policy profile_private_select on public.profile_private for select to aut
 | `source` | text | no | `'app'` | `in ('app','console','system')` |
 | `created_at` | timestamptz | no | now() | |
 
-- **Keys/indexes:** `(user_id, purpose, created_at desc)`; the current state is the latest row per purpose (`private.has_consent(uid, purpose, min_version)`).
+- **Keys/indexes:** `(user_id, purpose, created_at desc)`; the current state is the latest row per purpose (`private.has_consent(uid, purpose, min_version)`; *Amended Sat 28 Nov 2026 (B28 part 2a; decisions log): built as `has_consent(uid, purpose, p_version)`, the exact version; a null version is never consented*).
 - **RLS:** SELECT own rows. No DML (`record_consent`, `accept_legal_document`).
 - **Grants:** `select` on all columns.
 - **Retention:** account lifetime + 12 months: at deletion a `withdraw` row is written for each purpose still granted; the weekly job deletes the rows of deleted members 12 months later.

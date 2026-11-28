@@ -286,6 +286,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   FK to `trips`), `svc.store_route_quote` for publish quotes (the service only; a shape check that refuses
   any traffic value or price) and `private.check_publish_quote` (the caller's own quote, same pin, campus and
   direction, else `quote_expired` once expired). The `trip-quote` Edge Function and OSRM are still to come.
+- B28 (part 2a, publishing a trip): `publish_trip` for a one-off trip to or from one campus, with 03 §4.2's
+  checks (the campus, the caller's quote, the pin's area, seats and texts, the lead, horizon, local window and
+  promise, the driver's own overlap, 10 a day, the current live-location consent), idempotent; the trip and its
+  two stops come from the quote; `trip.publish` in the audit trail. A placeholder live-location notice on the
+  local stack only.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
