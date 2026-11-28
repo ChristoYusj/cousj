@@ -72,8 +72,8 @@ select is(pg_temp.doc('U-SUS', 'privacy_notice') ->> 'version', 'privacy@v1',
 select is(pg_temp.doc('U-BAN', 'privacy_notice') ->> 'version', 'privacy@v1', 'so does a banned member (Q84 a)');
 select is(pg_temp.doc('U-NEW', 'licences') ->> 'message', 'not_found',
   'a kind with only a draft and a text published later: not_found (rule no_published_version)');
-select is(pg_temp.doc('U-NEW', 'live_location_notice') ->> 'message', 'not_found',
-  'a kind never published: not_found');
+select is(pg_temp.doc('U-NEW', 'wallet_terms') ->> 'message', 'not_found',
+  'a kind never published: not_found (the fixtures publish live_location@v2 since B28 part 2a)');
 select is(pg_temp.doc('U-NEW', 'terms'),
   '{"state": "PT400", "message": "invalid_input", "detail": {"field": "kind", "rule": "one_of"}, "hint": "errors.invalid_input"}'::jsonb,
   'an unknown kind: invalid_input (kind, one_of)');
