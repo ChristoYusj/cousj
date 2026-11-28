@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(58);
+select plan(68);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -128,9 +128,10 @@ select is((select rq.expires_at from rq), least((select t.departure_at from publ
   - interval '15 minutes', now() + interval '12 hours'), 'expires_at = least(departure − 15 min, now + 12 h) (03 DL-11)');
 select is((select row(m.r #>> '{ok,request_id}' = rq.id::text, (m.r #>> '{ok,expires_at}')::timestamptz = rq.expires_at,
     m.r #> '{ok,price_seen_minor}')::text from made as m, rq), '(t,t,null)', 'the response: the id, the expiry, no price (X3)');
-select is((select row(n.type, n.ctx ->> 'request_id' = rq.id::text, n.ctx ->> 'campus', n.ctx ->> 'direction')::text
+select is((select row(n.type, n.ctx ->> 'request_id' = rq.id::text,
+    n.ctx ->> 'campus_id' = (select c.id::text from public.campuses as c where c.code = 'CSM'), n.ctx ->> 'direction', n.ctx ? 'campus')::text
     from public.notifications as n, rq where n.user_id = pg_temp.uid('U-DRV') and n.type = 'request.created' and n.dedupe_key like 'request.created:%'),
-  '(request.created,t,"CSM Medical Sciences",to_campus)', 'request.created in the driver''s inbox, naming the campus and direction');
+  '(request.created,t,t,to_campus,f)', 'request.created in the driver''s inbox with the campus id and direction (03 §3.20; round 1)');
 select is((select count(*)::int from private.notification_outbox as o, rq where o.recipient_id = pg_temp.uid('U-DRV')
   and o.dedupe_key = 'request.created:' || rq.id::text), 1, 'and pushed to the driver (03 §3.20)');
 select is((select count(*)::int from public.notifications as n where n.user_id = pg_temp.uid('U-UNR')), 0, 'nothing to the actor');
@@ -153,6 +154,14 @@ select is(pg_temp.try('U-PIN', jsonb_build_object('p_pickup_label', quote_litera
 select is(pg_temp.try('U-PIN', jsonb_build_object('p_note', quote_literal(repeat('n', 201)))), 'invalid_input max_length',
   'a note over 200 characters');
 select is(pg_temp.try('U-PIN', jsonb_build_object('p_note', quote_literal(repeat('n', 200)))), 'ok', 'a 200-character note');
+select pg_temp.set('request.note_max_chars', '300');
+select is(pg_temp.try('U-PIN', jsonb_build_object('p_note', quote_literal(repeat('n', 250)))), 'invalid_input max_length',
+  'a staff limit above 200 is clamped to the column''s 200: no raw check_violation (round 1)');
+select pg_temp.set('request.note_max_chars', '200');
+create temp table lbl as select pg_temp.call('U-PIN', pg_temp.req('{"p_pickup_label": "E''  Jounieh\\u202E high\\nway exit ''"}'), true) as r;
+select is((select r.pickup_label from public.ride_requests as r where r.id = (select (l.r #>> '{ok,request_id}')::uuid from lbl as l)),
+  'Jounieh highway exit', 'the label is one line: the line break and the bidi override stripped, trimmed (08 §15.2; round 1)');
+select is(pg_temp.out(pg_temp.withdraw('U-PIN', (select (l.r #>> '{ok,request_id}')::uuid from lbl as l))), 'ok', 'withdrawn again');
 select is(pg_temp.try('U-PIN', '{"p_scope": "''weekly''"}'), 'invalid_input not_available', 'weekly waits for B29 (D6)');
 select is(pg_temp.try('U-PIN', '{"p_scope": "''sometimes''"}'), 'invalid_input one_of', 'an unknown scope');
 select is(pg_temp.try('U-PIN', '{"p_passenger_request_id": "gen_random_uuid()"}'), 'invalid_input not_available',
@@ -162,13 +171,18 @@ select is(pg_temp.try('U-PIN', '{"p_expected_price_minor": "500"}'), 'invalid_in
 -- 5. The trip (03 §4.5 steps 1-2; T-RQ-4; D16).
 select is(pg_temp.try('U-PIN', '{"p_trip_id": "gen_random_uuid()"}'), 'not_found', 'an unknown trip');
 select is(pg_temp.try('U-PIN', '{"p_trip_id": "null"}'), 'not_found', 'no trip');
-select is(pg_temp.try('U-DRV'), 'forbidden', 'the driver cannot ask for a seat on its own trip');
+select is(pg_temp.try('U-DRV'), 'invalid_input own_trip', 'the driver cannot ask for a seat on its own trip (05 §4.4; round 1)');
 select is(pg_temp.try('U-BLK'), 'not_found', 'a member the driver blocked: not_found, the block never revealed (T-RQ-4)');
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-PAST'), pg_temp.uid('U-DRV'));
 select is(pg_temp.try('U-PAST'), 'not_found', 'nor a member who blocked the driver');
 delete from public.blocks where blocker_id = pg_temp.uid('U-PAST');
 create temp table cx as select pg_temp.trip('U-PIN', now() + interval '3 days', 'cancelled') as id;
 select is(pg_temp.try('U-UNR', jsonb_build_object('p_trip_id', quote_literal((select id from cx)))), 'not_found', 'a cancelled trip');
+create temp table gone as select pg_temp.trip('U-INV', now() + interval '4 days', 'lapsed') as lapsed,
+  pg_temp.trip('U-CXL', now() + interval '4 days', 'boarding') as boarding;
+select is(pg_temp.try('U-UNR', jsonb_build_object('p_trip_id', quote_literal((select lapsed from gone)))), 'not_found', 'a lapsed trip (round 1)');
+select is(pg_temp.try('U-UNR', jsonb_build_object('p_trip_id', quote_literal((select boarding from gone)))), 'not_found',
+  'a boarding trip: only a scheduled one takes requests');
 update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '1 day'
 where user_id = pg_temp.uid('U-DRV');
 select is(pg_temp.try('U-PIN'), 'not_found', 'a trip whose driver is not an active member');
@@ -183,11 +197,14 @@ select is((select row(r ->> 'state', (r #>> '{detail,closed_at}')::timestamptz
     = (select t.departure_at from public.trips as t where t.id = (select d14 from soon)) - interval '15 minutes')::text from late),
   '(PT409,t)', 'a 409 with the closing time');
 select is(pg_temp.try('U-UNR', jsonb_build_object('p_trip_id', quote_literal((select d16 from soon)))), 'ok', 'in 16 min it passes');
+create temp table at15 as select pg_temp.trip('U-INV', now() + interval '15 minutes') as id;
+select is(pg_temp.try('U-UNR', jsonb_build_object('p_trip_id', quote_literal((select id from at15)))), 'too_late',
+  'exactly 15 min ahead the request closes: the expiry must be after now (round 1)');
 
 -- 7. A seat, the pin, the pair (03 §4.5 steps 4, 6, 7).
 update public.trips set seats_booked = 3 where id = 'a2800000-0000-4000-8000-000000000002';
 select is(pg_temp.try('U-PIN'), 'trip_full', 'a full trip');
-select is(pg_temp.try('U-DRV'), 'forbidden', 'the first failure wins: the driver is told forbidden, not trip_full');
+select is(pg_temp.try('U-DRV'), 'invalid_input own_trip', 'the first failure wins: the driver is told own_trip, not trip_full');
 update public.trips set seats_booked = 0 where id = 'a2800000-0000-4000-8000-000000000002';
 create temp table area as select
   pg_temp.call('U-PIN', pg_temp.req('{"p_pickup_lat": "34.05", "p_pickup_lng": "36.95"}')) as outside,
@@ -201,6 +218,8 @@ select is((select array[(select array_agg(k order by k) from jsonb_object_keys(o
     (select array_agg(k order by k) from jsonb_object_keys(near -> 'detail') as k),
     (select array_agg(k order by k) from jsonb_object_keys(far -> 'detail') as k)]::text from area),
   '{{field,rule},{field,rule},{field,rule}}', 'no area refusal carries a coordinate');
+select is((select concat_ws(',', outside #>> '{detail,field}', near #>> '{detail,field}', far #>> '{detail,field}') from area), 'pin,pin,pin',
+  'each names the field pin, as publish_trip and 03 §1.3 do (round 1)');
 select is(pg_temp.try('U-REQ', '{"p_trip_id": "''a2800000-0000-4000-8000-000000000001''"}'), 'duplicate_request',
   'U-REQ, whose RQ1 on T1 is pending, cannot ask again');
 update public.ride_requests set status = 'accepted' where id = 'a3100000-0000-4000-8000-000000000001';
@@ -213,6 +232,9 @@ create temp table own as select pg_temp.trip('U-ACC',
 create temp table clash as select pg_temp.call('U-ACC', pg_temp.req('{}')) as r;
 select is((select pg_temp.out(r) from clash), 'booking_conflict', 'U-ACC drives a trip that meets T2: booking_conflict');
 select is((select r #>> '{detail,trip_id}' from clash), (select id::text from own), 'naming its own trip');
+create temp table own_cx as select pg_temp.trip('U-PIN',
+  (select t.departure_at + interval '20 minutes' from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002'), 'cancelled') as id;
+select is(pg_temp.try('U-PIN'), 'ok', 'a cancelled trip of the caller at the same time does not clash (round 1)');
 
 -- 9. The caps (03 §4.5 step 9; T-RQ-3; D8): the pending cap with its own detail, then the day's limit.
 select pg_temp.set('request.max_pending_per_passenger', '1');
@@ -225,8 +247,11 @@ select pg_temp.set('request.max_created_per_day', '2');
 create temp table day1 as select pg_temp.call('U-CXL', pg_temp.req(), true) as r;
 select is((select pg_temp.out(r) from day1), 'ok', 'U-CXL''s first request of the day');
 select is(pg_temp.out(pg_temp.withdraw('U-CXL', (select (r #>> '{ok,request_id}')::uuid from day1))), 'ok', 'withdrawn');
+select pg_temp.set('request.max_pending_per_passenger', '1');
 create temp table day2 as select pg_temp.call('U-CXL', pg_temp.req(), true) as r;
-select is((select pg_temp.out(r) from day2), 'ok', 'a second request on the same trip after the withdrawal');
+select pg_temp.set('request.max_pending_per_passenger', '5');
+select is((select pg_temp.out(r) from day2), 'ok',
+  'a second request on the same trip after the withdrawal, with a pending cap of 1: a withdrawn row is not pending (round 1)');
 select is(pg_temp.out(pg_temp.withdraw('U-CXL', (select (r #>> '{ok,request_id}')::uuid from day2))), 'ok', 'withdrawn again');
 create temp table day3 as select pg_temp.call('U-CXL', pg_temp.req()) as r;
 select is((select row(pg_temp.out(r), r #>> '{detail,limit}')::text from day3), '(rate_limited,2)',
@@ -240,7 +265,8 @@ select is(pg_temp.out(pg_temp.withdraw('U-UNR', 'a3100000-0000-4000-8000-0000000
 select is(pg_temp.out(pg_temp.withdraw('U-REQ', gen_random_uuid(), false)), 'not_found', 'an unknown request');
 select is(pg_temp.out(pg_temp.withdraw('U-REQ', 'a3100000-0000-4000-8000-000000000001', false)), 'invalid_state',
   'an accepted request cannot be withdrawn');
-create temp table w as select pg_temp.withdraw('U-UNR', (select id from rq)) as r;
+create temp table w as select pg_temp.call('U-UNR', format('select public.withdraw_ride_request(%L, %L)', (select id from rq),
+  'c3100000-0000-4000-8000-000000000009'), true) as r;
 select is((select row(r #>> '{ok,request_id}' = (select id::text from rq), r #>> '{ok,status}')::text from w), '(t,withdrawn)',
   'U-UNR withdraws its request');
 select is((select row(r.status, r.decided_at is not null)::text from public.ride_requests as r where r.id = (select id from rq)),
@@ -248,7 +274,13 @@ select is((select row(r.status, r.decided_at is not null)::text from public.ride
 select is((select row(r ->> 'message', r #>> '{detail,state}')::text
     from (select pg_temp.withdraw('U-UNR', (select id from rq), false) as r) as x), '(invalid_state,withdrawn)', 'twice: invalid_state');
 select is((select count(*)::int from public.notifications as n where n.user_id = pg_temp.uid('U-DRV') and n.type = 'request.withdrawn'
-  and n.ctx ->> 'request_id' = (select id::text from rq)), 1, 'request.withdrawn in the driver''s inbox');
+  and n.ctx ->> 'request_id' = (select id::text from rq)
+  and n.ctx ->> 'campus_id' = (select c.id::text from public.campuses as c where c.code = 'CSM') and n.ctx ->> 'direction' = 'to_campus'), 1,
+  'request.withdrawn in the driver''s inbox, with the campus id and direction (round 1)');
+select is(pg_temp.call('U-UNR', format('select public.withdraw_ride_request(%L, %L)', (select id from rq),
+  'c3100000-0000-4000-8000-000000000009'), true), (select r from w), 'a replay of the withdrawal returns the stored response (round 1)');
+select is(pg_temp.out(pg_temp.call('U-UNR', format('select public.withdraw_ride_request(%L, %L)', gen_random_uuid(),
+  'c3100000-0000-4000-8000-000000000009'))), 'idempotency_key_reused', 'the same key on another request is refused');
 select is((select count(*)::int from private.notification_outbox as o where o.dedupe_key like 'request.withdrawn:%'), 0,
   'with no push (03 §3.20: in-app only)');
 select is((select pg_temp.out(r) from (select pg_temp.call('U-UNR', pg_temp.req('{}')) as r) as x), 'ok',
