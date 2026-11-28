@@ -278,3 +278,37 @@ describe('RouteCard for the driver (05 M16, S0-100)', () => {
     expect(handlers.onPressCampus).toHaveBeenCalledTimes(1);
   });
 });
+
+// The passenger's card on M22 (05 M22, S0-68; B30) before M17 has set the point: the copy draft has no
+// prompt for it (waiting), so the row shows its caption alone and is named by it, as M16's empty campus row.
+describe('RouteCard for the passenger with no point yet (05 M22)', () => {
+  beforeEach(() => {
+    handlers.onPressPlace.mockClear();
+    handlers.onPressCampus.mockClear();
+  });
+
+  function EmptyPoint() {
+    const [direction, setDirection] = useState<TripDirection>('to_campus');
+    return (
+      <RouteCard
+        direction={direction}
+        campus={CAMPUS}
+        place={null}
+        onChangeDirection={setDirection}
+        {...handlers}
+      />
+    );
+  }
+
+  it('names the empty point row by its caption, in either direction, and opens the point', async () => {
+    await renderWithI18n(<EmptyPoint />);
+    expect(words()).toEqual(['From · pickup point', 'To · campus', CAMPUS]);
+    expect(names()[0]).toBe('From · pickup point');
+    await fireEvent.press(screen.getByRole('button', { name: 'From · pickup point' }));
+    expect(handlers.onPressPlace).toHaveBeenCalledTimes(1);
+    await fireEvent.press(
+      screen.getByRole('button', { name: `Swap the direction: from ${CAMPUS}` }),
+    );
+    expect(names()[1]).toBe('To · drop-off point');
+  });
+});
