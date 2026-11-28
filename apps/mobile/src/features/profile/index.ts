@@ -7,3 +7,4 @@ export {
   type ProfileDestination,
   type ProfileScreenProps,
 } from './screens/ProfileScreen';
+export { ProfileTab } from './screens/ProfileTab';

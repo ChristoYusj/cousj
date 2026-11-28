@@ -1,7 +1,8 @@
-# launch (05 §19.2 common setup; B04d): the development build opens on a clean state and shows the About
-# stub, where the app opens until the boot flow exists (B08). Run with pnpm e2e:android -- --suite launch on
-# the API 34 emulator (09 §4, T-min), with the dev server up (pnpm mobile:dev) and `adb reverse tcp:8081
-# tcp:8081`; the API 36 result is recorded in an ADR.
+# launch (05 §19.2 common setup; B04d): the development build opens on a clean state on the Home tab
+# (B25, Sat 28 Nov 2026; it opened on the About stub before), then a deep link opens the About stub
+# (`cousj-dev://settings/about`, 01 §7.3, 05 §3.2), which shows the environment. Run with
+# pnpm e2e:android -- --suite launch on the API 34 emulator (09 §4, T-min), with the dev server up
+# (pnpm mobile:dev) and `adb reverse tcp:8081 tcp:8081`; the API 36 result is recorded in an ADR.
 appId: app.cousj.dev
 tags:
   - launch
@@ -16,9 +17,11 @@ tags:
     timeout: 60000
 - openLink: 'cousj-dev://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081'
 # The first bundle can take over a minute; then Expo's first-run developer-menu notice appears over a
-# development build's first screen.
+# development build's first screen. Wait only on what the app draws: the launcher's own tab bar shows
+# "Home" too (expo-dev-launcher 57.0.22, BottomTabBar.kt), but neither it nor the developer menu shows
+# "Trips".
 - extendedWaitUntil:
-    visible: 'Continue|About'
+    visible: 'Continue|Trips'
     timeout: 120000
 - runFlow:
     when:
@@ -26,6 +29,12 @@ tags:
     commands:
       - tapOn: 'Continue'
       - back
+# The Home screen by its test ID (05 §4.8), which only the app sets.
+- extendedWaitUntil:
+    visible:
+      id: 'home'
+    timeout: 30000
+- openLink: 'cousj-dev://settings/about'
 - extendedWaitUntil:
     visible: 'About'
     timeout: 30000
