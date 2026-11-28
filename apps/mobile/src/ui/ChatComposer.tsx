@@ -11,6 +11,22 @@ import { AppTextField } from './AppTextField';
 export const CHAT_MAX = 1000;
 const COUNTER_FROM = 800;
 
+/**
+ * The draft cut at CHAT_MAX UTF-16 units, as the field and the phone's own limit count, by whole
+ * characters (code points): a character that does not fit is left out whole, and a lone half of a pair,
+ * which a cut by units leaves behind, is dropped (review of B35).
+ */
+function cutDraft(text: string): string {
+  let kept = '';
+  for (const character of text) {
+    const lone = character.length === 1 && character >= '\uD800' && character <= '\uDFFF';
+    if (lone) continue;
+    if (kept.length + character.length > CHAT_MAX) break;
+    kept += character;
+  }
+  return kept;
+}
+
 export interface ChatComposerProps {
   value: string;
   onChangeText: (text: string) => void;
@@ -47,7 +63,7 @@ export function ChatComposer({
           multiline
           // The counter (and the field's own limit) shows from 800; below it the draft is cut here.
           maxLength={value.length >= COUNTER_FROM ? CHAT_MAX : undefined}
-          onChangeText={(text) => onChangeText(text.slice(0, CHAT_MAX))}
+          onChangeText={(text) => onChangeText(cutDraft(text))}
           testID={`${testID}-field`}
         />
       </View>
