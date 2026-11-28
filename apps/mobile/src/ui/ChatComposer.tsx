@@ -14,8 +14,9 @@ const COUNTER_FROM = 800;
 /**
  * The draft cut at CHAT_MAX UTF-16 units, as the field and the phone's own limit count, by whole code
  * points: one that does not fit is left out whole, and a lone half of a pair, which a cut by units leaves
- * behind, is dropped (review of B35). A flag, ZWJ or keycap sequence can still be cut at the limit: the
- * field's own cut from 800, and the phone's, come before this one, so the sequence's end is not seen here.
+ * behind, is dropped (review of B35). From 800 units on, the field's own cut and the phone's come first;
+ * below 800 this cut, by code point, is the only one. Either way no code point is split, but a flag, ZWJ
+ * or keycap sequence can be cut at the limit. Nothing after a code point that does not fit is kept.
  */
 function cutDraft(text: string): string {
   let kept = '';

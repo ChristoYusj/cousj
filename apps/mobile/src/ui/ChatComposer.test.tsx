@@ -78,6 +78,12 @@ describe('ChatComposer (07 §5.8)', () => {
     expect(field().props.value).toBe('a'.repeat(999));
   });
 
+  it('keeps nothing after a character that does not fit', async () => {
+    await renderWithI18n(<Composer />);
+    await fireEvent.changeText(field(), `${'a'.repeat(999)}\u{1F697}b`);
+    expect(field().props.value).toBe('a'.repeat(999));
+  });
+
   it('draws the send button round and navy (S0-120)', async () => {
     await renderWithI18n(<Composer initial="On my way" />);
     expect(screen.getByTestId('chat-composer-send-container')).toHaveStyle({
