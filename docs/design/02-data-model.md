@@ -111,7 +111,7 @@ Column grants apply to every `authenticated` user, staff included; staff-only fi
 | 17 | `trip_series` | public | Core | driver; standing passengers | – | ended + 30 days |
 | 18 | `trip_series_exceptions` *(new)* | public | Core | driver; standing passengers | – | 12 months |
 | 19 | `trips` | public | Core | driver; participants; pending requesters and invitees; passengers cancelled < 24 h ago | – | pins 30 days; ids 12 months |
-| 20 | `trip_stops` | public | Core | driver; participants; pending requesters and invitees (no owner columns) | – | points 30 days |
+| 20 | `trip_stops` | public | Core | driver; participants; pending requesters and invitees (no owner columns) *(Amended Sat 28 Nov 2026 (B31 part 1a, review round 2; decisions log): no row for requesters and invitees; the ends through `get_trip`, §6.3.4)* | – | points 30 days |
 | 21 | `trip_changes` *(new)* | public | Core | driver; participants | yes | with the trip |
 | 22 | `passenger_requests` | public | Core | owner; drivers who invited from it | – | 7 days after the time needed |
 | 23 | `route_quotes` *(new)* | private | Core | none | – | 1 day |
@@ -2109,6 +2109,8 @@ Section 08 §7 owns the harness (`security/rls-matrix.yaml` → `security/rls-ge
 | reference tables, `app_settings` (`member` row) | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `app_settings` (`staff` row), pending `fuel_prices` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | every `private.*` and `wallet.*` table | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+
+*Amended Sat 28 Nov 2026 (B31 part 1a, review round 2; decisions log):* the `trip_stops` (T1) row's REQ and INV cells read ❌: a requester or invitee reads no stop row (§6.3.4), and the matrix cell `t1_ends` is U-DRV's alone until B33 adds ACC.
 
 Notes: `trip_stops` ◐ = `owner_id` and `booking_id` denied; `vehicles` ◐ = `plate` denied; `reports` ◐ = evidence and staff columns denied; `moderation_actions` ◐ = `reason` and `moderator_id` denied. U-SUS keeps its own rows (T0 arrival row as a past passenger) but loses every social branch. MOD and ADM see only their own rows directly (DM-9); their reads are tested in the RPC matrix.
 

@@ -2125,7 +2125,7 @@ entries:
     purpose: the stop id (02 §6.3.4)
     sensitivity: M
     source: system
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2136,7 +2136,7 @@ entries:
     purpose: the trip the stop belongs to
     sensitivity: M
     source: system
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2147,7 +2147,7 @@ entries:
     purpose: 'the stop order, 0 to 5'
     sensitivity: M
     source: derived
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2158,7 +2158,7 @@ entries:
     purpose: 'origin, pickup, drop-off or destination'
     sensitivity: M
     source: system
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2184,7 +2184,7 @@ entries:
       [
         self (the driver),
         the car (B33),
-        requesters without owners (B31),
+        'get_trip: the two ends to a requester, without legs or order (B31 part 1c)',
         search_trips without owners,
       ]
     legal_basis: membership
@@ -2201,7 +2201,7 @@ entries:
       [
         self (the driver),
         the car (B33),
-        requesters without owners (B31),
+        'get_trip: the two ends to a requester, without legs or order (B31 part 1c)',
         search_trips without owners,
       ]
     legal_basis: membership
@@ -2214,7 +2214,7 @@ entries:
     purpose: the ETA on the current route
     sensitivity: M
     source: derived
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2225,7 +2225,7 @@ entries:
     purpose: "a pickup's promised time, never moved earlier (03 DL-2)"
     sensitivity: M
     source: derived
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2236,7 +2236,7 @@ entries:
     purpose: the distance from the previous stop
     sensitivity: M
     source: derived
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2247,7 +2247,7 @@ entries:
     purpose: the duration from the previous stop
     sensitivity: M
     source: derived
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2258,7 +2258,7 @@ entries:
     purpose: 'pending, done or removed (kept for the timeline)'
     sensitivity: M
     source: system
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
