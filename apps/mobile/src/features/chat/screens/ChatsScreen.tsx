@@ -7,7 +7,8 @@ export function ChatsScreen() {
   return (
     <TabShell
       title={t('chats.title')}
-      testID="chats-screen"
+      screen="chats"
+      page="surface"
       empty={{ icon: 'tab.chats', text: t('chats.empty') }}
     />
   );

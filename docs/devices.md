@@ -54,3 +54,7 @@ tcp:8081`, open `cousj-dev://expo-development-client/?url=http%3A%2F%2Flocalhost
   while it waited for the first screen and once at the tap on "Continue". Claude does not change the phone's
   settings, so Maestro runs on the emulators, and the phone's clip is recorded with the same steps sent
   over `adb` (clear the app's data, launch, the `localhost` link, "Continue", back, the About stub).
+- _Sat 28 Nov 2026 (B25):_ the app now opens on the Home tab, so the `launch` flow waits for "Home", then
+  opens `cousj-dev://settings/about` for the About stub; the steps sent over `adb` add that link
+  (`adb shell am start -a android.intent.action.VIEW -d cousj-dev://settings/about`) after "back". Not yet
+  run on a device.
