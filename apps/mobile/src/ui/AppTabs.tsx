@@ -18,6 +18,7 @@ import {
   tabAccessibilityLabel,
   tabCount,
   tabSpec,
+  tabTestID,
   type AppTabsProps,
   type TabSpec,
 } from './tab-spec';
@@ -35,7 +36,7 @@ function TabIcon({ tab, focused, count }: { tab: TabSpec; focused: boolean; coun
         color={focused ? 'onSecondaryContainer' : 'onSurfaceVariant'}
       />
       <View style={{ position: 'absolute', top: -theme.space['1'], start: theme.space['3'] }}>
-        <CountBadge count={count} testID={`tab-${tab.name}-badge`} />
+        <CountBadge count={count} testID={`${tabTestID(tab)}.badge`} />
       </View>
     </View>
   );
@@ -61,7 +62,7 @@ export function AppTabs({ counts }: AppTabsProps) {
             const tab = tabSpec(route.name);
             return tabAccessibilityLabel(tab, tabCount(tab.name, counts), t);
           }}
-          getTestID={({ route }) => `tab-${route.name}`}
+          getTestID={({ route }) => tabTestID(tabSpec(route.name))}
           renderIcon={({ route, focused }) => {
             const tab = tabSpec(route.name);
             return <TabIcon tab={tab} focused={focused} count={tabCount(tab.name, counts)} />;
