@@ -110,8 +110,8 @@ select is((select v -> 'co_riders' from t1), '[]'::jsonb, 'no co-rider yet (B33)
 select ok((select not (v ?| array['badge', 'email', 'faculty', 'conversation_id', 'live_session_id']) from t1),
   'no badge, e-mail or faculty, and no conversation or live session yet (B35, B38a)');
 update public.trips set route_line = null where id = 'a2800000-0000-4000-8000-000000000001';
-select is((pg_temp.trip('U-DRV', '''a2800000-0000-4000-8000-000000000001''') #>> '{ok,route}'), null,
-  'a trip with no route line has no polyline (the fixtures give T1 one since B30)');
+select is((pg_temp.trip('U-DRV', '''a2800000-0000-4000-8000-000000000001''') -> 'ok' -> 'route'), 'null'::jsonb,
+  'a trip with no route line has no polyline (the fixtures give T1 one since B30), and the read succeeds');
 update public.trips set route_line = st_makeline(st_setsrid(st_makepoint(35.6267, 33.9817), 4326),
   (select c.location::geometry from public.campuses as c where c.code = 'CST'))::geography
 where id = 'a2800000-0000-4000-8000-000000000001';
