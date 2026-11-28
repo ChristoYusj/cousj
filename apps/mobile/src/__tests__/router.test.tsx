@@ -17,7 +17,6 @@ import TripsLayout from '../app/(app)/(tabs)/trips/_layout';
 import About from '../app/(app)/settings/about';
 import RootLayout from '../app/_layout';
 import SignedOut from '../app/auth/signed-out';
-import Index from '../app/index';
 import { nativeHeader } from '../test/native-header';
 import { cousjTheme, useAppTheme, type AppTheme } from '../theme/theme';
 
@@ -151,14 +150,10 @@ describe("the way back from the test server's logout page (B08b, review round 2)
 describe('the root layout at boot (M01; getEnv at boot, B08b)', () => {
   it("shows M01's problem state, not the routes, when the build's values are bad, and never a value", async () => {
     mockBuildEnv = { ok: false };
-    await Promise.resolve(
-      renderRouter(
-        { _layout: RootLayout, index: Index, '(app)/settings/about': About },
-        { initialUrl: '/' },
-      ),
-    );
+    await Promise.resolve(renderRouter(ROUTES, { initialUrl: '/' }));
     expect(await screen.findByText("We can't reach CoUSJ right now.")).toBeOnTheScreen();
-    expect(screen.queryByRole('header', { name: 'About' })).toBeNull();
+    expect(screen.queryByTestId('home')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
     expect(JSON.stringify(screen.toJSON())).not.toMatch(/EXPO_PUBLIC|sb_publishable|https?:/);
   });

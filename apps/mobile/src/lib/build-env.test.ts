@@ -3,6 +3,9 @@
 import { readBuildEnv } from './build-env';
 import { parseEnv, type AppEnv } from './env';
 
+// The real reader: src/test/jest-setup.ts mocks it for the tests that render the root layout.
+jest.unmock('./build-env');
+
 const GOOD = {
   EXPO_PUBLIC_SUPABASE_URL: 'http://api.127.0.0.1.sslip.io:54321',
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_0000000000000000',
