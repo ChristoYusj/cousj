@@ -293,6 +293,32 @@ rpcs:
     deny:
       anon: '42501'
     others: '42501'
+  # B15 slice (03 §1.1, §3.7, §4.3; 02 §6.4.2): drafted by Claude from 03 §4.3's service-RPC table ("trip-quote |
+  # Validates the shape and inserts the immutable quote"). The rules rows are proven by the hand-written
+  # supabase/tests/database/18-route-quotes.test.sql. The call is a valid publish quote of U-DRV, to CST.
+  svc.store_route_quote:
+    call: >-
+      svc.store_route_quote(jsonb_build_object('requested_by', :U-DRV) || '{"mode": "publish",
+      "inputs_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "stops": [{"seq": 0, "kind": "origin", "point": [35.6267, 33.9817], "label": "Kaslik",
+      "eta_at": "2030-01-07T05:30:00Z"}, {"seq": 1, "kind": "destination", "point": [35.5, 33.88],
+      "label": "CST", "eta_at": "2030-01-07T05:52:00Z"}], "route_line": {"type": "LineString",
+      "coordinates": [[35.6267, 33.9817], [35.5, 33.88]]}, "distance_m": 20300, "duration_s": 1320,
+      "detour_m": 0, "detour_s": 0, "provider": "osrm", "base_distance_m": 20300, "base_duration_s": 1320}')
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501' # every member: no usage on schema svc (03 §1.1)
+    rules:
+      not_a_json_object: invalid_input
+      an_unknown_key: invalid_input # a traffic value or a price is never stored (04 PV-3; X3 adds its own)
+      a_mode_other_than_publish: invalid_input # this slice; insert, invite, edit and recompute come later
+      a_missing_or_mistyped_field: invalid_input
+      a_negative_distance_or_duration: invalid_input
+      publish_with_a_trip_route_version_or_shifts: invalid_input
+      publish_stops_not_origin_then_destination: invalid_input
+      a_stop_point_not_a_lng_lat_pair: invalid_input
+      route_line_not_a_geojson_linestring_of_2_to_10000_points: invalid_input
 private:
   # Internal helpers (02 §5.1): the owner only, for SECURITY DEFINER RPCs, hooks and jobs.
   owner_only:
@@ -368,6 +394,10 @@ private:
     # B28 part 1, 02 §9 (drafted by Claude from 02 §5.1's internal-helper family): the status trigger of trips
     # and trip_stops, which calls private.check_transition.
     - private.status_transition()
+    # B15 slice, 03 §1.3, §3.7, §4.2 step 3 (drafted by Claude from 02 §5.1's internal-helper family): the
+    # invalid_input raise and the publish quote check that publish_trip runs inside its own call.
+    - private.invalid_input(text, text)
+    - private.check_publish_quote(uuid, uuid, uuid, trip_direction, extensions.geography, timestamp with time zone)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
