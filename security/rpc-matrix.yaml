@@ -81,6 +81,60 @@ rpcs:
     others: '42501'
     rules:
       token_too_long_or_missing: invalid_input
+  # B24 part a (03 §1.2, §4.1, §8.1 T-SEC-4; 02 §6.1.5, §6.1.7; 08 §5.10): the first-run writes. The student's
+  # answers of Sat 28 Nov 2026 (Q84) decide the cells: a suspended or banned member may still confirm the age and
+  # accept the charter (a); faculty and campus never block (c). The rest follows 03 §4.1's auth column. Every
+  # member acts on their own rows, so no persona is a non-participant: `others` is T-SEC-4's not_found. The
+  # rules rows are proven by supabase/tests/database/14-first-run.test.sql. The reads (get_legal_document,
+  # get_my_account_state) are part b.
+  confirm_age_18: # 03 §4.1: signed in; the version recorded is the current 18+ text (08 §20.8)
+    call: 'public.confirm_age_18(true)'
+    allow: [members] # U-NEW, U-SUS and U-BAN included (Q84 a)
+    deny:
+      anon: '42501'
+      svc: '42501' # 03 §1.1: service_role calls svc.* only
+    others: not_found
+    rules:
+      is_adult_not_true: invalid_input
+      account_deleting: account_inactive
+  accept_legal_document: # 03 §4.1: signed in; charter or privacy notice, at the current published version
+    call: "public.accept_legal_document('charter', 'charter@v1')"
+    allow: [members] # Q84 a
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found
+    rules:
+      kind_not_charter_or_privacy_notice: invalid_input
+      version_not_the_current_one: invalid_input
+      account_deleting: account_inactive
+    audit: consent.grant
+  attest_driver: # 03 §4.1: active member; both statements, the current text version
+    call: "public.attest_driver(true, true, 'driver_licence_insurance@v1')"
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM] # every active member
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # onboarding_incomplete (B24 done-when: assert_active_member before onboarding)
+      U-SUS: account_inactive # suspended
+      U-BAN: account_inactive # banned
+      svc: '42501'
+    others: not_found
+    rules:
+      licence_or_insurance_not_true: invalid_input
+      version_not_the_current_one: invalid_input
+  record_consent: # 03 §4.1: not deleted; the four optional purposes (charter and privacy go through accept)
+    call: "public.record_consent('notifications', 'notifications@v1', 'grant')"
+    allow: [members]
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found
+    rules:
+      purpose_not_one_of_the_four: invalid_input
+      action_not_grant_or_withdraw: invalid_input
+      text_version_not_key_at_v_n: invalid_input
+      account_deleting: account_inactive
+    audit: consent.grant or consent.withdraw
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
@@ -177,6 +231,11 @@ private:
     - private.outbox_wake()
     - private.job_outbox_sweep(timestamp with time zone)
     - private.job_push_receipts(timestamp with time zone)
+    # B24, 03 §4.1, 02 §5.2 (drafted by Claude from 02 §5.1's internal-helper family): the current text
+    # versions and the onboarding stamp the first-run RPCs share.
+    - private.legal_version(legal_document_kind)
+    - private.attestation_version(attestation_kind)
+    - private.complete_onboarding(uuid)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
