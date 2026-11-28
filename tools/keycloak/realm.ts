@@ -266,7 +266,13 @@ export function buildRealm(file: PersonaFile): Realm {
         frontchannelLogout: false,
         redirectUris: ['${GOTRUE_CALLBACK_URL}'],
         webOrigins: [],
-        attributes: { 'post.logout.redirect.uris': '${CONSOLE_LOGIN_URL}' },
+        // The console's login page, and the app's way back from Keycloak's logout page (B08b, the student's
+        // rule of Sat 28 Nov 2026) in the schemes that sign in here: cousj-dev (development and e2e) and
+        // cousj-staging (01 §7.3). Never production's cousj, which signs in with Entra.
+        attributes: {
+          'post.logout.redirect.uris':
+            '${CONSOLE_LOGIN_URL}##cousj-dev://auth/signed-out##cousj-staging://auth/signed-out',
+        },
         authenticationFlowBindingOverrides: { browser: ALWAYS_ASK_FLOW.id },
         fullScopeAllowed: true,
         defaultClientScopes: ['basic', 'profile', 'email'],

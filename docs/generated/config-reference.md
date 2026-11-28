@@ -23,6 +23,7 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `EXPO_PUBLIC_SUPABASE_URL` | — |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | — |
 | `EXPO_PUBLIC_GLITCHTIP_DSN` | — |
+| `EXPO_PUBLIC_IDP_END_SESSION_URL` | Keycloak's end-session endpoint (<issuer>/protocol/openid-connect/logout), on the test server only: Sign out then also opens its logout page. Leave it empty in the production build (Entra). |
 
 ## `infra/compose/.env.example`
 
