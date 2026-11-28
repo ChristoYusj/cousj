@@ -124,7 +124,7 @@ Every card has: **Phase** and **depends on** (the step whose output it needs; th
 
 | Object | First version | Branches added later |
 |---|---|---|
-| `private.in_ride_context` / `rls_in_ride_context` | B09: "self" only | B31 pending requests and invites · B33 bookings (same trip) · B35 conversations |
+| `private.in_ride_context` / `rls_in_ride_context` | B09: "self" only | B31 pending requests and invites *(built Sat 28 Nov 2026, B31 part 1a: branch (1), requests; invites with B32)* · B33 bookings (same trip) · B35 conversations |
 | `search_trips` | B30: E1–E8, E11 | B31 E9 (no pending link) · B33 E10 (no overlapping booking) |
 | `get_my_recent_campuses` (02 §7.1) *(added Sat 28 Nov 2026, B30 part 1a)* | B30: the caller's own trips as driver | B29 its `trip_series` · B31 its `ride_requests` (a request's campus is its trip's) · B32 its `passenger_requests` · B37 its `series_bookings` through their series |
 | `private.user_has_overlap` | B29: the driver's own trips | B33 the member's bookings |
@@ -498,6 +498,7 @@ Each core step extends the seed with the rows its feature needs, adds its Maestr
 - **Amended Sat 10 Oct 2026 (S0-67; 05 M26; 07 §5.9):** M26 shows no banner: while the trip has a state, the sheet's first rows are the trip's date and campus and an `info` `StatusStrip`; a driver's change reads "Departure moved: 07:15 → 07:25" over "Keep your seat or cancel for free", and the whole strip opens M32; the peek grows by 92 while a state shows.
 - **Amended Tue 13 Oct 2026 (S0-95; 05 M26, M27; 07 `StopArea`):** M26 draws prospects' other stops as `StopArea` (to scale, badge-only when smaller than the badge); M27 is a `BottomSheetModal` over M26 (pickup, note, "Request a seat"; no expiry line, S0-109, S0-160), not a route; after sending, the pending strip and Withdraw request.
 - **Amended Thu 15 Oct 2026 (S0-110; 05 M26):** the requested state's strip reads "Request pending" (no `expires_at`).
+- *As built Sat 28 Nov 2026 (B31 part 1a; decisions log):* the database part is split in four: 1a `ride_requests` (the Core columns of this part; `passenger_request_id` and `invite_quote_id` come with B32, `booking_id`, `latest_quote_id` and the quote's detour, ETAs and `breaks_promise` with B33, `price_seen_minor` with X3), `private.rls_trip_requester` (the driver not blocked either way, DM-7), `rls_trip_linked` as participant or requester, the `trip_stops` policy's requester branch for the trip's two ends only, and branch (1) of `private.in_ride_context`; 1b `create_ride_request`, `withdraw_ride_request` and E9 (after B30); 1c `get_trip`'s requester relation, `get_ride_request`, `list_ride_requests`; 1d the expiry job and `trip-tick`. IV1 and U-INV's cells move to B32 (an invite needs its passenger pin).
 
 #### B32 · Passenger pins and invites
 - **Phase** 2 · **Depends on** B31 · **Refs** 04 §2.6–§2.7, C-2; 03 §3.3, §4.4–§4.5; 05 M24, M25, M28; 08 §9.1–§9.2 · security-critical

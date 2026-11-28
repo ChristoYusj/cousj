@@ -2550,3 +2550,173 @@ entries:
     retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
     on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
     tag: Core
+  # B31 part 1a (02 §6.4.3, §10.1; 08 §20.4): the pre-acceptance exchange, L (the pickup) + M; the two members only.
+  # The driver reads the exact pickup, label and note before accepting: suggested, waits for the student (doc item 20).
+  - table: public.ride_requests
+    column: id
+    purpose: the request id (02 §6.4.3)
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: kind
+    purpose: 'a request from the passenger, or an invite from the driver (from B32)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: trip_id
+    purpose: the trip the seat is asked on
+    sensitivity: M
+    source: member
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: passenger_id
+    purpose: the member who asks for the seat
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.ride_requests
+    column: driver_id
+    purpose: a copy of the trip's driver (the ride context's index)
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.ride_requests
+    column: scope
+    purpose: this occurrence or every week (weekly from B29)
+    sensitivity: M
+    source: member
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: pickup_point
+    purpose: the passenger's exact pickup point
+    sensitivity: L
+    source: member
+    visible_to:
+      [self (the passenger), "the trip's driver (exact, before accepting; suggested, doc item 20)"]
+    legal_basis: membership
+    retention: 'nulled 30 days after the trip ends (02 §6.4.3, §10.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): nulled 30 days after the trip ends'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: pickup_label
+    purpose: 'the place or locality of the pickup, never an address'
+    sensitivity: M
+    source: member
+    visible_to:
+      [self (the passenger), "the trip's driver (exact, before accepting; suggested, doc item 20)"]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: note
+    purpose: "the passenger's optional note to the driver (200 characters, plain text)"
+    sensitivity: M
+    source: member
+    visible_to:
+      [self (the passenger), "the trip's driver (exact, before accepting; suggested, doc item 20)"]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: status
+    purpose: 'pending, accepted, declined, withdrawn, expired or cancelled (03 §3.4)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: closed_reason
+    purpose: 'why a closed request closed, a code (e.g. expiry, trip_cancelled)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: expires_at
+    purpose: 'least(departure − 15 min, created + 12 h) (03 DL-11)'
+    sensitivity: M
+    source: derived
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: decided_at
+    purpose: when the request closed
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: created_at
+    purpose: when the request was made
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: updated_at
+    purpose: when the row last changed
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
