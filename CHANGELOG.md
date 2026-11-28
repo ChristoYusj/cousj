@@ -298,6 +298,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   three campuses the caller chose. New settings: `match.detour_bucket_s`, `match.max_results`,
   `limits.search_per_10min`, `limits.search_per_day`, `visibility.stops_before_acceptance` and
   `visibility.departure_pin_before_acceptance`.
+- B30 (part 1b, the stops a searcher sees): `search_trips` now returns each pickup or drop-off between the
+  two ends as `visibility.stops_before_acceptance` says: an area by default (a circle of 100 to 250 m whose
+  centre is moved from the real point the same way every time, close stops merged with a count, the nearest
+  public place's locality), the nearest public place within 1 km or a 500 m grid point (`snapped`), or the point
+  (`exact`); never the passenger's name, label or times.
 
 ### Changed
 
