@@ -38,7 +38,10 @@ export interface AppTextFieldProps {
   onBlur?: () => void;
   /** Shows the value without a keyboard (TimeField). */
   readOnly?: boolean;
-  /** A glyph at the end edge, hidden from the screen reader. */
+  /**
+   * A glyph at the end edge, hidden from the screen reader. While in error the red error mark takes its
+   * place and the message under the field has no mark of its own (the S7-Time boards, B28).
+   */
   endIcon?: AppIconName;
   testID?: string;
 }
@@ -122,7 +125,16 @@ export function AppTextField({
         editable={!readOnly}
         right={
           endIcon === undefined ? undefined : (
-            <TextInput.Icon icon={() => <AppIcon name={endIcon} />} {...hiddenFromAccessibility} />
+            <TextInput.Icon
+              icon={() =>
+                error === undefined ? (
+                  <AppIcon name={endIcon} testID={`${testID}-end-icon`} />
+                ) : (
+                  <AppIcon name="status.error" color="error" testID={`${testID}-end-icon`} />
+                )
+              }
+              {...hiddenFromAccessibility}
+            />
           )
         }
         error={error !== undefined}
@@ -138,7 +150,17 @@ export function AppTextField({
       />
       {hint === undefined && maxLength === undefined ? null : (
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.space['1'] }}>
-          {error !== undefined ? (
+          {error !== undefined && endIcon !== undefined ? (
+            <HelperText
+              type="error"
+              visible
+              accessibilityLiveRegion="polite"
+              maxFontSizeMultiplier={NO_CAP}
+              style={{ flexShrink: 1 }}
+            >
+              {error}
+            </HelperText>
+          ) : error !== undefined ? (
             <View
               testID={`${testID}-error-icon`}
               style={{ flexDirection: 'row', flexShrink: 1, alignItems: 'center' }}

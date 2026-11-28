@@ -35,3 +35,8 @@ licence line and a cost row for each new dependency.
 - No permission, tracker or network call; the picker reads only the value it is given.
 - The picker is set with `timeZoneName="Asia/Beirut"`, so the time shown and the instant returned are Beirut
   times whatever the phone's zone (03 DL-6; business time is Asia/Beirut).
+- 24 hours on both phones (07 §5.2): in 9.1.0 `is24Hour` is read by Android (and Windows) only, and the iOS
+  wheels follow the `locale` prop, so `TimeField` passes `locale="en-GB"` on iOS; without it an iPhone set
+  to 12 hours shows AM and PM. A test checks the prop on each platform; the wheels themselves are proven
+  only on an iPhone (the `ios-lane`), not yet.
+- 07 §5.2 (which read 9.2.1 on npm) and 05 §1.3 carry a dated note pointing here (Sat 28 Nov 2026).
