@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(43);
+select plan(49);
 set local search_path = "$user", public, extensions;
 
 -- A persona's account id.
@@ -105,7 +105,7 @@ select is(pg_temp.state('U-DRV') - 'onboarded_at' - 'status_changed_at',
   '{"status": "active", "suspended_until": null, "onboarded": true, "age_confirmed": true,
     "documents_awaiting": [{"kind": "charter", "version": "charter@v2"}], "driver_attested": true, "roles": [],
     "locale": "en", "accept_invites": true, "deletion_requested_at": null}'::jsonb,
-  'U-DRV: onboarded and a driver; charter@v2, published after its acceptance, is awaiting');
+  'U-DRV: onboarded and a driver; charter@v2, a version it never accepted, is awaiting');
 select is((pg_temp.state('U-DRV') ->> 'onboarded_at')::timestamptz,
   (select pp.onboarded_at from public.profile_private as pp where pp.user_id = pg_temp.uid('U-DRV')),
   'onboarded_at is the caller''s own stamp');
@@ -119,6 +119,9 @@ select is(pg_temp.state('U-BAN') -> 'suspended_until', 'null'::jsonb, 'a ban has
 select is(pg_temp.state('ADM') -> 'roles', '["admin"]'::jsonb, 'ADM reads its own role');
 select is(pg_temp.state('MOD') -> 'roles', '["moderator"]'::jsonb, 'MOD reads its own role');
 select is(pg_temp.state('U-UNR') -> 'roles', '[]'::jsonb, 'a member never reads another member''s role');
+update public.profile_private set locale = 'fr', accept_invites = false where user_id = pg_temp.uid('U-REQ');
+select is(pg_temp.state('U-REQ') -> 'locale', '"fr"'::jsonb, 'locale is the caller''s own preference');
+select is(pg_temp.state('U-REQ') -> 'accept_invites', 'false'::jsonb, 'so is accept_invites');
 
 -- An ended suspension reads active, the same answer as assert_active_member (03 §1.2).
 update public.profile_private set suspended_until = now() - interval '1 minute'
@@ -153,6 +156,11 @@ select is(pg_temp.state('U-ACC') -> 'documents_awaiting',
 update public.attestations set withdrawn_at = now()
 where user_id = pg_temp.uid('U-ACC') and kind = 'age_18_plus';
 select is(pg_temp.state('U-ACC') -> 'age_confirmed', 'false'::jsonb, 'a withdrawn 18+ attestation is not confirmed');
+update public.attestations set withdrawn_at = now()
+where user_id = pg_temp.uid('U-DRV') and kind = 'age_18_plus';
+select is(pg_temp.state('U-DRV') -> 'age_confirmed', 'false'::jsonb,
+  'U-DRV withdrew its 18+ attestation: not confirmed, though its driver attestation is live');
+select is(pg_temp.state('U-DRV') -> 'driver_attested', 'true'::jsonb, 'and that driver attestation still holds');
 update public.attestations set valid_until = now() - interval '1 minute'
 where user_id = pg_temp.uid('U-DRV') and kind = 'driver_licence_insurance';
 select is(pg_temp.state('U-DRV') -> 'driver_attested', 'false'::jsonb, 'an expired driver attestation is not attested');
@@ -167,6 +175,15 @@ select is(pg_temp.state('U-PIN') -> 'documents_awaiting',
   '[{"kind": "charter", "version": "charter@v2"}, {"kind": "privacy_notice", "version": null}]'::jsonb,
   'a kind with no published version is awaiting with version null');
 select is(pg_temp.doc('U-PIN', 'privacy_notice') ->> 'message', 'not_found', 'and get_legal_document finds none');
+
+-- The newest is the latest published_at, never the largest version text (charter@v10 sorts before charter@v9).
+insert into public.legal_documents (kind, version, title, body_md, published_at) values
+  ('charter', 'charter@v9', 'Community charter', 'The ninth fixture charter.', now() - interval '12 hours'),
+  ('charter', 'charter@v10', 'Community charter', 'The tenth fixture charter.', now() - interval '6 hours');
+select is(pg_temp.doc('U-PIN', 'charter') ->> 'version', 'charter@v10',
+  'charter@v10, published after charter@v9, is the current charter');
+select is(pg_temp.state('U-PIN') -> 'documents_awaiting' -> 0, '{"kind": "charter", "version": "charter@v10"}'::jsonb,
+  'and it is the version awaiting');
 
 -- Deleting (rule account_deleting): both reads refuse, as assert_not_deleted does (03 §1.2).
 update public.profile_private set account_status = 'deleting' where user_id = pg_temp.uid('U-PAST');
