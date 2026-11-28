@@ -4,21 +4,60 @@
 // a swipe down keep (they never confirm); focus moves into the sheet; while the action runs it is busy and
 // nothing closes the sheet. The library's sheet is replaced by its own mock, which records its props here.
 import { tokens } from '@cousj/design-tokens';
-import { act, fireEvent, screen } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
-import { AccessibilityInfo, BackHandler } from 'react-native';
+import { act, fireEvent, isHiddenFromAccessibility, screen } from '@testing-library/react-native';
+import {
+  createElement,
+  Fragment,
+  useImperativeHandle,
+  useState,
+  type ComponentType,
+  type ReactNode,
+  type Ref,
+} from 'react';
+import { AccessibilityInfo, BackHandler, Pressable, View } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
 import { ConfirmSheet, type ConfirmSheetProps } from './ConfirmSheet';
 
-const mockSheet: { props?: Record<string, unknown> } = {};
+// What the real modal receives and draws, unlike the library's mock (which draws its children only): the
+// props are recorded, present and dismiss are spies, and the content is drawn as BottomSheet draws it, in
+// the container it was given, after the backdrop and the handle it was given.
+const mockSheet = { props: {} as MockModalProps, present: jest.fn(), dismiss: jest.fn() };
+type Part = ComponentType<Record<string, unknown>>;
+interface MockModalProps {
+  children?: ReactNode;
+  containerComponent?: ComponentType<{ children?: ReactNode }>;
+  backdropComponent?: Part;
+  handleComponent?: Part;
+  onChange?: (index: number) => void;
+  onDismiss?: () => void;
+  enablePanDownToClose?: boolean;
+  accessible?: boolean;
+}
+function mockBottomSheetModal({ ref, ...props }: MockModalProps & { ref?: Ref<unknown> }) {
+  mockSheet.props = props;
+  useImperativeHandle(ref, () => ({ present: mockSheet.present, dismiss: mockSheet.dismiss }));
+  const parts = { style: {}, animatedIndex: { value: 0 }, animatedPosition: { value: 0 } };
+  return createElement(
+    props.containerComponent ?? Fragment,
+    null,
+    props.backdropComponent === undefined ? null : createElement(props.backdropComponent, parts),
+    props.handleComponent === undefined ? null : createElement(props.handleComponent, parts),
+    createElement(
+      View,
+      { testID: 'mock-sheet-content', accessible: props.accessible },
+      props.children,
+    ),
+  );
+}
+function mockPart(props: Record<string, unknown>) {
+  return createElement(View, props);
+}
 jest.mock('@gorhom/bottom-sheet', () => ({
   ...jest.requireActual<Record<string, unknown>>('@gorhom/bottom-sheet/mock'),
-  // The library's mock draws the content at once; this one also records the props it was given.
-  BottomSheetModal: (props: Record<string, unknown> & { children?: ReactNode }) => {
-    mockSheet.props = props;
-    return props.children;
-  },
+  BottomSheetModal: mockBottomSheetModal,
+  BottomSheetBackdrop: mockPart,
+  BottomSheetHandle: mockPart,
 }));
 
 const { sys } = tokens.color;
@@ -39,11 +78,16 @@ function props(overrides: Partial<ConfirmSheetProps> = {}): ConfirmSheetProps {
     ...overrides,
   };
 }
+const hidden = { includeHiddenElements: true } as const;
 type BackListener = Parameters<typeof BackHandler.addEventListener>[1];
 const button = (name: string) => screen.getByRole('button', { name });
 const fill = (name: string) => button(name).parent;
 
 describe('ConfirmSheet (07 §5.10, S0-67)', () => {
+  beforeEach(() => {
+    mockSheet.present.mockClear();
+    mockSheet.dismiss.mockClear();
+  });
   afterEach(() => jest.restoreAllMocks());
 
   it('shows nothing until it is opened', async () => {
@@ -96,7 +140,7 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
     const p = props();
     await renderWithI18n(<ConfirmSheet {...p} />);
     await fireEvent.press(button(CANCEL));
-    await act(() => (mockSheet.props?.['onDismiss'] as () => void)());
+    await act(() => mockSheet.props.onDismiss?.());
     let handled: boolean | null | undefined;
     await act(() => {
       handled = back?.({} as Parameters<BackListener>[0]);
@@ -104,7 +148,11 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
     expect(handled).toBe(true);
     expect(p.onCancel).toHaveBeenCalledTimes(3);
     expect(p.confirm.onPress).not.toHaveBeenCalled();
-    expect(mockSheet.props?.['enablePanDownToClose']).toBe(true);
+    expect(mockSheet.props.enablePanDownToClose).toBe(true);
+    expect(screen.getByTestId('confirm-sheet-backdrop', hidden)).toHaveProp(
+      'pressBehavior',
+      'close',
+    );
   });
 
   it('while the action runs: busy, the way out disabled, and nothing closes the sheet', async () => {
@@ -118,7 +166,11 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
     expect(button(CONFIRM)).toBeBusy();
     expect(button(CONFIRM)).toBeDisabled();
     expect(button(CANCEL)).toBeDisabled();
-    expect(mockSheet.props?.['enablePanDownToClose']).toBe(false);
+    expect(mockSheet.props.enablePanDownToClose).toBe(false);
+    expect(screen.getByTestId('confirm-sheet-backdrop', hidden)).toHaveProp(
+      'pressBehavior',
+      'none',
+    );
     let handled: boolean | null | undefined;
     await act(() => {
       handled = back?.({} as Parameters<BackListener>[0]);
@@ -127,10 +179,57 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
     expect(p.onCancel).not.toHaveBeenCalled();
   });
 
-  it('is modal for the screen reader and moves focus to its title when it opens', async () => {
+  it('opens with present and closes with dismiss; a close it asked for is not a cancel', async () => {
+    const onCancel = jest.fn();
+    function Host() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Done"
+            onPress={() => setOpen(false)}
+          />
+          <ConfirmSheet {...props({ visible: open, onCancel })} />
+        </>
+      );
+    }
+    await renderWithI18n(<Host />);
+    expect(mockSheet.present).toHaveBeenCalledTimes(1);
+    await fireEvent.press(button('Done'));
+    expect(mockSheet.dismiss).toHaveBeenCalledTimes(1);
+    await act(() => mockSheet.props.onDismiss?.());
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.queryByRole('header', { name: TITLE })).toBeNull();
+  });
+
+  it('moves focus to its title once the sheet is open', async () => {
     const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent');
-    await renderWithI18n(<ConfirmSheet {...props()} testID="sheet" />);
-    expect(screen.getByTestId('sheet')).toHaveProp('accessibilityViewIsModal', true);
+    await renderWithI18n(<ConfirmSheet {...props()} />);
+    // The library draws the content while the sheet opens: the title is focused once it is open.
+    expect(focus).not.toHaveBeenCalled();
+    await act(() => mockSheet.props.onChange?.(0));
     expect(focus).toHaveBeenCalledWith(expect.anything(), 'focus');
+  });
+
+  it('is modal over the screen: its layer hides what is behind it on iOS', async () => {
+    await renderWithI18n(<ConfirmSheet {...props()} />);
+    const layer = screen.getByTestId('confirm-sheet-layer');
+    expect(layer).toHaveProp('accessibilityViewIsModal', true);
+    expect(layer).toHaveStyle({ position: 'absolute', top: 0, bottom: 0 });
+    expect(layer).toContainElement(screen.getByRole('header', { name: TITLE }));
+  });
+
+  it("reads only its own content: not the library's sheet, handle or scrim (P9)", async () => {
+    await renderWithI18n(<ConfirmSheet {...props()} />);
+    expect(mockSheet.props.accessible).toBe(false);
+    expect(screen.getByTestId('mock-sheet-content')).toHaveProp('accessible', false);
+    const scrim = screen.getByTestId('confirm-sheet-backdrop', hidden);
+    expect(scrim).toHaveProp('accessible', false);
+    expect(isHiddenFromAccessibility(scrim)).toBe(true);
+    expect(isHiddenFromAccessibility(screen.getByTestId('confirm-sheet-handle', hidden))).toBe(
+      true,
+    );
+    expect(screen.queryByRole('adjustable')).toBeNull();
   });
 });
