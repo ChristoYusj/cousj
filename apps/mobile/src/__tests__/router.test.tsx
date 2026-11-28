@@ -100,13 +100,6 @@ describe('the routes (05 §3.2)', () => {
   // its native header's (a host component, read by its props); the page is the board's colour.
   it.each([
     ['/trips', 'trips', 'Trips', 'No trips in the next 7 days.', sys.background],
-    [
-      '/requests',
-      'requests',
-      'Requests',
-      'No requests. Requests you send and invites you receive appear here.',
-      sys.background,
-    ],
     ['/chats', 'chats', 'Chats', 'No chats yet. A chat opens when a ride is booked.', sys.surface],
   ])(
     'show %s with its title, its empty line and its page colour',
@@ -122,6 +115,27 @@ describe('the routes (05 §3.2)', () => {
       expect(rendered.getPathname()).toBe(path);
     },
   );
+
+  // M13 itself (B33), not a shell: until B33's database part reads `list_ride_requests`, the tab shows the
+  // screen's empty state as the S8-Requests board draws it, the one line with Find a ride, which opens the
+  // Home tab, where "Where to?" is (M11; M22 comes with B30).
+  it('show /requests as M13 with its title, its empty state and Find a ride', async () => {
+    const rendered = renderRouter(ROUTES, { initialUrl: '/requests' });
+    await Promise.resolve(rendered);
+    const empty = await screen.findByTestId('empty-state');
+    expect(
+      within(empty).getByText(
+        'No requests. Requests you send and invites you receive appear here.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('To answer')).toBeNull();
+    expect(nativeHeader('Requests')).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Requests', selected: true })).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/requests');
+    await fireEvent.press(screen.getByRole('button', { name: 'Find a ride' }));
+    expect(await screen.findByTestId('home')).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/');
+  });
 
   it('open the Profile shell, white, with its title and no empty line', async () => {
     await Promise.resolve(renderRouter(ROUTES, { initialUrl: '/profile' }));
