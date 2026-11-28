@@ -1,15 +1,16 @@
-// M13 Requests & invites, the shell (05 §3.3, B25): the large title and 07 §5.11's empty line.
-import { useTranslation } from 'react-i18next';
-import { TabShell } from '../../shell';
+// Not built yet (B33, the failing tests first).
+import type { RequestsState } from '../types';
 
-export function RequestsScreen() {
-  const { t } = useTranslation();
-  return (
-    <TabShell
-      title={t('requests.title')}
-      screen="requests"
-      page="background"
-      empty={{ icon: 'tab.requests', text: t('requests.empty') }}
-    />
-  );
+export interface RequestsScreenProps {
+  state: RequestsState;
+  onOpen: (id: string) => void;
+  onWithdraw: (id: string) => void;
+  onRemoveRideRequest: (id: string) => void;
+  onFindRide: () => void;
+  onRetry: () => void;
+  busyId?: string;
+}
+
+export function RequestsScreen(_props: RequestsScreenProps) {
+  return null;
 }
