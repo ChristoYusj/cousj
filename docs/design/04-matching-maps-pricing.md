@@ -108,7 +108,7 @@ Section 03 §4.4 specifies `search_trips`; this is the complete filter list it m
 | # | Rule | SQL |
 |---|---|---|
 | E1 | Published, requestable | `t.status = 'scheduled' and t.departure_at > now() + setting 'request.expiry_before_departure'` (15 min, DL-11; student answer, 28 Sep 2026: was 60 min) |
-| E2 | Same campus and direction, the campus open | `t.campus_id = p_campus_id and t.direction = p_direction`, and `campuses.active` for `p_campus_id` (else `invalid_input`, `field: campus_id`): closing a campus is configuration (S0-30), so a closed campus returns nothing. A trip to another campus is never a candidate, even when its route passes the pin (CSM, CSH and CIS lie within about 300 m on Rue de Damas) |
+| E2 | Same campus and direction, the campus open | `t.campus_id = p_campus_id and t.direction = p_direction`, and `campuses.active` for `p_campus_id` (else ~~`invalid_input`~~ `not_found`, `field: campus_id`; *amended Sat 28 Nov 2026, B30 part 1a: 03 §4.4 and §1.3 own the code, as publish_trip, 03 DL-18*): closing a campus is configuration (S0-30), so a closed campus returns nothing. A trip to another campus is never a candidate, even when its route passes the pin (CSM, CSH and CIS lie within about 300 m on Rue de Damas) |
 | E3 | Time fit | `abs(extract(epoch from Δt)) <= 60 * setting 'match.time_window_min'` (30) |
 | E4 | Inside the horizon | `needed_at` within `[now, now + setting 'trip.publish_horizon']` (7 days), else `horizon_exceeded` |
 | E5 | A free seat | `t.seats_booked < t.seats_total` |
@@ -160,16 +160,18 @@ Response:
 { "mode": "refined",
   "results": [ {
     "trip_id": "…", "route_version": 3,
-    "driver": { "full_name": "…", "verified": true },
+    "driver": { "first_name": "…", "last_name": "…", "verified": true },
     "departure_at": "…", "latest_arrival_at": "…", "time_delta_s": -600,
     "detour_s": 214, "detour_m": 1830, "detour_min_display": 6,
     "insert_after_seq": 1, "stop_eta_at": "…", "campus_eta_at": "…", "breaks_promise": false,
     "seats_left": 2,
     "price": { "seen_minor": 165, "currency": "USD", "lbp_display": 147000, "drops_if_others_join": true },
     "reliability": { "late_cancellations": 0, "no_shows": 0, "late_arrivals": 1 },
-    "route_line": { "type": "LineString", "coordinates": [[35.6195, 33.9790], [35.6012, 33.9540]] },
-    "stops": [ { "seq": 0, "kind": "origin", "lat": 33.9790, "lng": 35.6195, "label": "Jounieh – Kaslik" } ] } ] }
+    "route": "<encoded polyline, precision 5>",
+    "stops": [ { "seq": 0, "kind": "origin", "label": "Jounieh – Kaslik", "point": { "lat": 33.9790, "lng": 35.6195 } },
+                { "kind": "pickup", "centre": { "lat": 33.9561, "lng": 35.6044 }, "radius_m": 250, "count": 1 } ] } ] }
 ```
+- *Amended Sat 28 Nov 2026 (B30 part 1a; decisions log): one name set.* The `search_trips` row (03 §4.4, as built) carries `route` (the encoded polyline, precision 5, as `get_trip`; never GeoJSON), `driver {first_name, last_name, verified}` (the app joins the two names; no driver id), `est_detour_s`, `time_delta_s`, `route_fraction` and `est_pickup_eta_at`; the stops are the two ends exact and each pickup or drop-off as an area (08 V-9, S0-95; part 1b). `search-trips` adds `detour_s`, `detour_m`, `stop_eta_at` and the other refine fields above; 05 M26's `prospect_preview.extra_detour_s` is this `detour_s`, and its `pickup_eta_at` this `stop_eta_at`. A row `refine` did not reach keeps `est_pickup_eta_at` (`departure_at + route_fraction × route_duration_s`, to the campus) as its pickup estimate, and `search-trips` returns the time window it searched (`match.time_window_min`).
 - `price` appears only with `features.pricing` (X3); `reliability` with X4; the car with X1.
 - **The passenger's card** (07 §5.5 TripCard; amended Thu 8 Oct 2026, S0-58): a to-campus card leads with the pickup range of §5.6.1, computed from `stop_eta_at` (no `promised_at` exists before acceptance), and "by HH:MM" from `latest_arrival_at` (amended Sat 10 Oct 2026, S0-64: the card shows that time under a small "Arrives by" label instead of "by HH:MM", 07 §5.5; the field is unchanged); it shows **no detour** and no car. The list stays ranked by the detour (§2.4), the driver's screens keep it (§2.6, §2.7), and the trip page M26 keeps the car, so `detour_s`, `detour_min_display` and the car stay in the response.
 - `mode = "estimates_only"` when OSRM or `refine` failed (§2.9).
@@ -222,7 +224,7 @@ Indexes (section 02 creates them; listed so the plan can be checked): `trips usi
 ### 2.10 Acceptance checks (matching)
 - **pgTAP on `search_trips`** (fixture: 12 synthetic trips around the Jounieh highway and the Metn with hand-built route lines): each of E1–E11 has a positive and a negative case (a trip departing in 14 min is absent, one in 16 min present; the ±30 min boundaries at 1,800 s and 1,801 s; a full trip absent; a blocked driver absent in both block directions; a suspended driver absent; the caller's own trip absent; a duplicate request absent).
 - **Deno unit tests for `refine`** with a fake OSRM (a fixed matrix): the §2.3 winner rule and its ties, the hard cap, `null` cells, bucket ranking (detours of 130 s and 230 s share bucket 2 and are ordered by `|Δt|`; a 110 s detour, bucket 1, ranks above both whatever its `|Δt|`), deterministic order, both batch forms.
-- **Campus cases (pgTAP, added for the campus update of 2 Oct 2026):** the fixture adds trips to CSM and CLS. A CST search never returns the CSM trip, even with a pin on its route; a search for a campus with `active = false` raises `invalid_input`; a pin 0.5 km from CSM is `pin_out_of_area` for CSM but valid for CST; a pin in Saida is valid for CLS; the 1–100 km check is always measured from the chosen campus's own point, never from CST.
+- **Campus cases (pgTAP, added for the campus update of 2 Oct 2026):** the fixture adds trips to CSM and CLS. A CST search never returns the CSM trip, even with a pin on its route; a search for a campus with `active = false` raises ~~`invalid_input`~~ `not_found` (*amended Sat 28 Nov 2026, B30 part 1a: 03 §4.4*); a pin 0.5 km from CSM is `pin_out_of_area` for CSM but valid for CST; a pin in Saida is valid for CLS; the 1–100 km check is always measured from the chosen campus's own point, never from CST.
 - **Integration against the real OSRM** (the CI service container of §3.9): a pin at the Kaslik highway exit ranks a Jounieh → CST trip above a Baabda → CST trip; a pin in Saida finds a Saida → CLS trip; detours within ± 20 % of a manual `route` call through the same points.
 - **Maestro** `search-and-request.yaml`: persona Maya drops a pin, sees ranked cards with detour and time fit, requests the first one.
 - **Privacy:** no search output contains `owner_id`, `booking_id` or a passenger name (pgTAP on the JSON keys); the driver's Verified mark appears only as the boolean `verified`, with no date, reason or event key (03 T-VER-10; identity rules, 2 Oct 2026).

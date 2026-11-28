@@ -126,6 +126,7 @@ Every card has: **Phase** and **depends on** (the step whose output it needs; th
 |---|---|---|
 | `private.in_ride_context` / `rls_in_ride_context` | B09: "self" only | B31 pending requests and invites · B33 bookings (same trip) · B35 conversations |
 | `search_trips` | B30: E1–E8, E11 | B31 E9 (no pending link) · B33 E10 (no overlapping booking) |
+| `get_my_recent_campuses` (02 §7.1) *(added Sat 28 Nov 2026, B30 part 1a)* | B30: the caller's own trips as driver | B29 its `trip_series` · B31 its `ride_requests` (a request's campus is its trip's) · B32 its `passenger_requests` · B37 its `series_bookings` through their series |
 | `private.user_has_overlap` | B29: the driver's own trips | B33 the member's bookings |
 | `private.job_materialise_series` | B29: no renewal call | B37 `private.renew_series_bookings` |
 | `private.route_quotes.trip_id` | B15: plain uuid | B28 the FK to `trips` and `svc.get_trip_for_quote` *(as built Sat 28 Nov 2026: B15's slice was built after B28's tables, so the FK came with the table; `svc.get_trip_for_quote` stays B28 part 2's; decisions log)* |
