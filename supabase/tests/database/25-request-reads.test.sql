@@ -110,7 +110,7 @@ where user_id = pg_temp.uid('U-REQ');
 select is((pg_temp.trip('U-REQ') ->> 'message'), 'account_inactive', 'a suspended requester: account_inactive (doc item 20 (d))');
 update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-REQ');
 
--- 2. get_ride_request (05 M13): its two members only.
+-- 2. get_ride_request (05 M29): its two members only.
 create temp table gr as select pg_temp.call('U-REQ', 'select public.get_ride_request(''a3100000-0000-4000-8000-000000000001'')') -> 'ok' as v;
 select is((select pg_temp.keys(v) from gr),
   'closed_reason,created_at,decided_at,expires_at,id,kind,note,other_member,pickup,scope,status,trip',
