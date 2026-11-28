@@ -126,7 +126,7 @@ select 'a1300000-0000-4000-8000-000000000001', p.user_id, 'request.created', 'pu
 
 -- B28 (02 §12.1): U-DRV drives T1, to CST tomorrow at 07:30 Beirut time with 3 seats, and T2, to CSM in two
 -- days at 07:30, each with its two stops: the driver's start (a public corner, the Kaslik fixture place, never a
--- home) and the campus's reference point. Nobody has requested or booked either yet (B31, B33 add the links).
+-- home) and the campus's reference point. B31 adds U-REQ's request RQ1 below; B33 the bookings.
 -- B30 part 1a: each route is the straight line from the corner to the campus's point, 20.3 km and 22 min as
 -- Q0's, so search_trips has a corridor to match (04 E6, E7).
 insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label,
@@ -150,6 +150,22 @@ from public.trips as t where t.id::text like 'a2800000-%'
 union all
 select t.id, 1, 'destination', null, c.location, c.short_name, t.planned_arrival_at
 from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id::text like 'a2800000-%';
+
+-- B31 part 1a (02 §12.1): RQ1, U-REQ's pending request on T1 from a public corner (Jounieh's highway exit, never
+-- a home), expiring at least(departure − 15 min, now + 12 h) (03 DL-11). And a planted pickup on T1, removed
+-- (so T1's live stops stay its two ends), that a requester never reads: 02 §6.3.4's requester branch covers the
+-- trip's two ends only (D1 of the B31 plan; decisions log).
+insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, scope, pickup_point, pickup_label,
+  status, expires_at)
+select 'a3100000-0000-4000-8000-000000000001', 'request', t.id, p.user_id, t.driver_id, 'occurrence',
+  'SRID=4326;POINT(35.6176 33.9708)', 'Jounieh highway exit', 'pending',
+  least(t.departure_at - interval '15 minutes', now() + interval '12 hours')
+from public.trips as t join tests.personas as p on p.code = 'U-REQ'
+where t.id = 'a2800000-0000-4000-8000-000000000001';
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, planned_eta_at, status)
+select 'a2800000-0000-4000-8000-000000000001', 1, 'pickup', p.user_id, 'SRID=4326;POINT(35.6176 33.9708)',
+  'Jounieh highway exit', null, 'removed'
+from tests.personas as p where p.code = 'U-ACC';
 
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it.
