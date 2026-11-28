@@ -22,6 +22,7 @@ export const RPC_ERROR_CODES = [
   'invalid_state',
   'last_admin',
   'not_found',
+  'quote_expired',
   'rate_limited',
   'reason_required',
   'reauth_required',
