@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(209);
+select plan(215);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -176,6 +176,12 @@ select ok(not has_function_privilege('service_role', 'private.check_publish_quot
 select ok(not has_function_privilege('anon', 'private.has_consent(uuid, consent_purpose, text)', 'execute'), 'anon may not execute private.has_consent(uuid, consent_purpose, text)');
 select ok(not has_function_privilege('authenticated', 'private.has_consent(uuid, consent_purpose, text)', 'execute'), 'authenticated may not execute private.has_consent(uuid, consent_purpose, text)');
 select ok(not has_function_privilege('service_role', 'private.has_consent(uuid, consent_purpose, text)', 'execute'), 'service_role may not execute private.has_consent(uuid, consent_purpose, text)');
+select ok(not has_function_privilege('anon', 'private.person(uuid, uuid)', 'execute'), 'anon may not execute private.person(uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.person(uuid, uuid)', 'execute'), 'authenticated may not execute private.person(uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.person(uuid, uuid)', 'execute'), 'service_role may not execute private.person(uuid, uuid)');
+select ok(not has_function_privilege('anon', 'private.request_trip(uuid)', 'execute'), 'anon may not execute private.request_trip(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.request_trip(uuid)', 'execute'), 'authenticated may not execute private.request_trip(uuid)');
+select ok(not has_function_privilege('service_role', 'private.request_trip(uuid)', 'execute'), 'service_role may not execute private.request_trip(uuid)');
 select ok(not has_function_privilege('anon', 'private.clean_text(text, boolean)', 'execute'), 'anon may not execute private.clean_text(text, boolean)');
 select ok(not has_function_privilege('authenticated', 'private.clean_text(text, boolean)', 'execute'), 'authenticated may not execute private.clean_text(text, boolean)');
 select ok(not has_function_privilege('service_role', 'private.clean_text(text, boolean)', 'execute'), 'service_role may not execute private.clean_text(text, boolean)');
