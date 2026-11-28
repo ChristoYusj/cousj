@@ -1,7 +1,11 @@
 // TimeField (07 §5.2: a read-only AppTextField and the phone's own time picker; 05 M16): a button named by its
 // label that shows the time, opens the native picker set to Asia/Beirut in 24 hours, and answers with the
 // picked time as "HH:MM" in Beirut; an error is shown under it and read as its hint.
+import { tokens } from '@cousj/design-tokens';
+import { icons } from '@cousj/design-tokens/icons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, screen } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { renderWithI18n } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
 import { TimeField } from './TimeField';
@@ -12,8 +16,17 @@ const ARRIVE = 'At CXA North Hill by';
 const field = () => screen.getByRole('button', { name: LEAVE });
 const picker = () => screen.queryByTestId('time-field-picker');
 const openPicker = () => screen.getByTestId('time-field-picker');
+/** The character MaterialCommunityIcons draws for an icon of the semantic map. */
+const glyph = (name: keyof typeof icons) =>
+  String.fromCodePoint(
+    (MaterialCommunityIcons.glyphMap as Record<string, number>)[icons[name].mdi ?? ''] ?? 0,
+  );
+const endIcon = () =>
+  screen.getByTestId('time-field-face-end-icon', { includeHiddenElements: true });
 
 describe('TimeField (07 §5.2)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   it('is a 48 dp button named by its label, showing the time', async () => {
     await renderWithI18n(
       <TimeField label={LEAVE} value="07:30" pickerStart={START} onChange={jest.fn()} />,
@@ -24,16 +37,36 @@ describe('TimeField (07 §5.2)', () => {
     expectTouchTarget(field());
   });
 
-  it('opens the picker only when pressed, in time mode, 24 hours, in Beirut, at the start given', async () => {
+  it('opens the picker only when pressed, in time mode, in Beirut, at the start given', async () => {
     await renderWithI18n(
       <TimeField label={LEAVE} value={null} pickerStart={START} onChange={jest.fn()} />,
     );
     expect(picker()).toBeNull();
     await fireEvent.press(field());
     expect(picker()).toHaveProp('mode', 'time');
-    expect(picker()).toHaveProp('is24Hour', true);
     expect(picker()).toHaveProp('timeZoneName', 'Asia/Beirut');
     expect(picker()).toHaveProp('date', START.getTime());
+  });
+
+  // 07 §5.2: 24-hour HH:mm. In datetimepicker 9.1.0 `is24Hour` is read on Android only; the iOS wheels
+  // follow `locale`, so a phone set to 12 hours would show AM and PM without en-GB (ADR 0012).
+  it('asks the iPhone wheels for 24 hours through the en-GB locale', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await renderWithI18n(
+      <TimeField label={LEAVE} value={null} pickerStart={START} onChange={jest.fn()} />,
+    );
+    await fireEvent.press(field());
+    expect(picker()).toHaveProp('locale', 'en-GB');
+  });
+
+  it('asks the Android dialog for 24 hours through is24Hour, with no locale', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await renderWithI18n(
+      <TimeField label={LEAVE} value={null} pickerStart={START} onChange={jest.fn()} />,
+    );
+    await fireEvent.press(field());
+    expect(picker()).toHaveProp('is24Hour', true);
+    expect(picker()).toHaveProp('locale', undefined);
   });
 
   it('answers with the picked time as HH:MM in Beirut', async () => {
@@ -60,5 +93,31 @@ describe('TimeField (07 §5.2)', () => {
     );
     expect(screen.getByText(error)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: ARRIVE })).toHaveProp('accessibilityHint', error);
+  });
+
+  // The S7-Time error frames: the red error mark sits inside the field, at its end, in place of the clock,
+  // and the message under it has no second mark.
+  it('draws the clock at its end while in no error', async () => {
+    await renderWithI18n(
+      <TimeField label={ARRIVE} value="07:40" pickerStart={START} onChange={jest.fn()} />,
+    );
+    expect(endIcon()).toHaveTextContent(glyph('time'));
+  });
+
+  it('draws the red error mark in place of the clock while in error, once', async () => {
+    await renderWithI18n(
+      <TimeField
+        label={ARRIVE}
+        value="07:40"
+        pickerStart={START}
+        error="With 22 min of driving: 07:52 or later"
+        onChange={jest.fn()}
+      />,
+    );
+    expect(endIcon()).toHaveTextContent(glyph('status.error'));
+    expect(endIcon()).toHaveStyle({ color: tokens.color.sys.error });
+    expect(
+      screen.queryByTestId('time-field-face-error-icon', { includeHiddenElements: true }),
+    ).toBeNull();
   });
 });
