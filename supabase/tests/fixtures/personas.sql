@@ -153,8 +153,8 @@ from public.trips as t join public.campuses as c on c.id = t.campus_id where t.i
 
 -- B31 part 1a (02 §12.1): RQ1, U-REQ's pending request on T1 from a public corner (Jounieh's highway exit, never
 -- a home), expiring at least(departure − 15 min, now + 12 h) (03 DL-11). And a planted pickup on T1, removed
--- (so T1's live stops stay its two ends), that a requester never reads: 02 §6.3.4's requester branch covers the
--- trip's two ends only (D1 of the B31 plan; decisions log).
+-- (so T1's live stops stay its two ends), that a requester never reads: a requester reads no stop row directly,
+-- the ends reach it through get_trip (B31 part 1a, round 2; decisions log).
 insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, scope, pickup_point, pickup_label,
   status, expires_at)
 select 'a3100000-0000-4000-8000-000000000001', 'request', t.id, p.user_id, t.driver_id, 'occurrence',
