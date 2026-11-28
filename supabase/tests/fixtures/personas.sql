@@ -206,8 +206,8 @@ select 'a1500000-0000-4000-8000-000000000001', 'publish', p.user_id, repeat('a',
 from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
 
 -- B33 part 1a (02 §6.4.2): Q1, U-DRV's insert quote for RQ1 on T1 at route version 2, 10 minutes valid: the
--- start, B1's pickup, RQ1's pickup and the campus (part 2a's svc.store_route_quote checks the shape). Written as the
--- owner, as the store would write it.
+-- start, RQ1's pickup (the Jounieh highway exit, before B1's on the way), B1's pickup at its live ETA (+11 min, so
+-- no shift) and the campus. Written as the owner, as the store would write it.
 insert into private.route_quotes (id, trip_id, route_version, mode, subject_request_id, requested_by, inputs_hash, stops,
   route_line, distance_m, duration_s, detour_m, detour_s, campus_eta_at, provider, base_distance_m, base_duration_s, expires_at)
 select 'a1500000-0000-4000-8000-000000000002', t.id, 2, 'insert', 'a3100000-0000-4000-8000-000000000001', t.driver_id,
@@ -217,7 +217,7 @@ select 'a1500000-0000-4000-8000-000000000002', t.id, 2, 'insert', 'a3100000-0000
     jsonb_build_object('seq', 1, 'kind', 'pickup', 'point', '[35.6176, 33.9708]'::jsonb, 'label', 'Jounieh highway exit',
       'eta_at', t.departure_at + interval '4 minutes'),
     jsonb_build_object('seq', 2, 'kind', 'pickup', 'point', '[35.6106, 33.9532]'::jsonb, 'label', 'Zouk Mosbeh roundabout',
-      'eta_at', t.departure_at + interval '12 minutes'),
+      'eta_at', t.departure_at + interval '11 minutes'),
     jsonb_build_object('seq', 3, 'kind', 'destination',
       'point', jsonb_build_array(extensions.st_x(c.location::extensions.geometry), extensions.st_y(c.location::extensions.geometry)),
       'label', c.short_name, 'eta_at', t.departure_at + interval '24 minutes')),

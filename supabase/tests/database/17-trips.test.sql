@@ -240,9 +240,11 @@ select matches(pg_temp.state(format('insert into public.trip_stops (trip_id, seq
   || '(''a2800000-0000-4000-8000-000000000001'', -1, ''pickup'', ''Jounieh'', %L)', pg_temp.bk())), '^23514 .*trip_stops_seq_chk',
   'a negative stop seq is refused');
 select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
-  || '(''a2800000-0000-4000-8000-000000000001'', 2, ''origin'', ''Again'')'), '^23505 ', 'a trip has one origin');
+  || '(''a2800000-0000-4000-8000-000000000001'', 3, ''origin'', ''Again'')'), '^23505 .*trip_stops_ends_key',
+  'a trip has one origin (at a free seq since B33 moved T1''s campus to seq 2)');
 select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
-  || '(''a2800000-0000-4000-8000-000000000001'', 3, ''destination'', ''Again'')'), '^23505 ', 'a trip has one destination');
+  || '(''a2800000-0000-4000-8000-000000000001'', 4, ''destination'', ''Again'')'), '^23505 .*trip_stops_ends_key',
+  'a trip has one destination');
 select matches(pg_temp.state(format('insert into public.trip_stops (trip_id, seq, kind, label, booking_id) values '
   || '(''a2800000-0000-4000-8000-000000000001'', 1, ''pickup'', ''Jounieh'', %L)', pg_temp.bk())), '^23505 ',
   'two pending stops cannot share a seq (B1''s pickup holds seq 1 since B33)');
