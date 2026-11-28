@@ -230,11 +230,13 @@ begin
   select c.location into v_campus from public.campuses as c where c.id = p_campus_id;
   v_home := v.stops -> (case when p_direction = 'to_campus' then 0 else -1 end) -> 'point';
   v_end := v.stops -> (case when p_direction = 'to_campus' then -1 else 0 end) -> 'point';
+  -- Fails closed (B15 round 2): st_distance of an empty geography is null, so a null distance is no match.
   if v_campus is null or p_pin is null or p_direction is null
-    or extensions.st_distance(p_pin, extensions.st_setsrid(extensions.st_makepoint((v_home ->> 0)::float8,
-      (v_home ->> 1)::float8), 4326)::extensions.geography) > 1
-    or extensions.st_distance(v_campus, extensions.st_setsrid(extensions.st_makepoint((v_end ->> 0)::float8,
-      (v_end ->> 1)::float8), 4326)::extensions.geography) > 1 then
+    or extensions.st_isempty(p_pin::extensions.geometry) or extensions.st_isempty(v_campus::extensions.geometry)
+    or coalesce(extensions.st_distance(p_pin, extensions.st_setsrid(extensions.st_makepoint((v_home ->> 0)::float8,
+      (v_home ->> 1)::float8), 4326)::extensions.geography), 'Infinity') > 1
+    or coalesce(extensions.st_distance(v_campus, extensions.st_setsrid(extensions.st_makepoint((v_end ->> 0)::float8,
+      (v_end ->> 1)::float8), 4326)::extensions.geography), 'Infinity') > 1 then
     perform private.invalid_input('p_route_quote_id', 'quote_mismatch');
   end if;
   if p_now is null or p_now >= v.expires_at then
