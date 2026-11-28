@@ -194,7 +194,7 @@ select is(pg_temp.store(pg_temp.quote('{"campus_eta_at": "2030-01-07"}')), 'PT40
   'campus_eta_at refuses a date alone too');
 select is(pg_temp.store(pg_temp.quote() #- '{stops,0,eta_at}'), 'PT400 invalid_input stops/eta_at',
   'each stop needs its ETA');
-select is(pg_temp.store(jsonb_set(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('g', 64),
+select is(pg_temp.store(jsonb_set(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('7', 64),
   'campus_eta_at', '2030-01-07T07:52:00.5+02:00')), '{stops,0,eta_at}', '"2030-01-07 05:30:00+00"')), 'ok',
   'an instant with fractional seconds or a space and its offset passes');
 select is(pg_temp.store(jsonb_set(pg_temp.quote(), '{stops,0,label}', '""')), 'PT400 invalid_input stops/label',
@@ -226,13 +226,13 @@ select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where 
   pg_temp.pin(0.000008)), 'ok', 'a pin 0.9 m away matches');
 select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('b', 64)), 'CST', 'to_campus',
   pg_temp.pin(0.0000135)), 'PT400 invalid_input p_route_quote_id/quote_mismatch', 'a pin 1.5 m away does not (≤ 1 m)');
-select is(pg_temp.store(jsonb_set(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('h', 64))), '{stops,1,point}',
+select is(pg_temp.store(jsonb_set(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('8', 64))), '{stops,1,point}',
   pg_temp.shifted(pg_temp.campus_point('CST'), 0.0000135))), 'ok', 'a quote whose campus end is 1.5 m off CST''s point');
-select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('h', 64)), 'CST', 'to_campus',
+select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('8', 64)), 'CST', 'to_campus',
   pg_temp.pin()), 'PT400 invalid_input p_route_quote_id/quote_mismatch', 'is not a quote for CST');
-select is(pg_temp.store(jsonb_set(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('i', 64))), '{stops,1,point}',
+select is(pg_temp.store(jsonb_set(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('9', 64))), '{stops,1,point}',
   pg_temp.shifted(pg_temp.campus_point('CST'), 0.000008))), 'ok', 'one whose campus end is 0.9 m off');
-select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('i', 64)), 'CST', 'to_campus',
+select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('9', 64)), 'CST', 'to_campus',
   pg_temp.pin()), 'ok', 'is');
 -- A from_campus quote: [campus, driver pin] (04 §3.3.1).
 select is(pg_temp.store(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('c', 64),
