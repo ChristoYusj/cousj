@@ -38,6 +38,9 @@ first confirmation built, so the library arrives with it.
 5. **Tests** use the library's own mock (`@gorhom/bottom-sheet/mock`), which draws the sheet's content at once
    and has no animation or gesture. `apps/mobile/__mocks__/@gorhom/bottom-sheet.js` hands it to every test,
    since any screen test that imports the `ui` barrel loads the library, which does not run under Jest.
+   `ConfirmSheet`'s own test replaces the modal, the backdrop and the handle with a mock that draws the
+   container, the backdrop and the handle it is given, with the library's accessibility defaults; screen
+   tests keep the library's mock, which draws only the content.
 
 ## Consequences
 
