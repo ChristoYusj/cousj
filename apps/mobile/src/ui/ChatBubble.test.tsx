@@ -1,0 +1,105 @@
+// ChatBubble (07 §5.8, S0-120): mine at the end in the navy tint with a 4 dp end-bottom corner, theirs at the
+// start in the received grey; one focusable element read "Karim Haddad, 07:21: I'm at the pickup", the time
+// under it; my message's state (sending, sent, failed with Retry, 05 M42). Plain text only.
+import { tokens } from '@cousj/design-tokens';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { renderWithI18n, visibleTexts } from '../test/render';
+import { expectTouchTarget } from '../test/touch-target';
+import { ChatBubble } from './ChatBubble';
+
+const { sys, ext } = tokens.color;
+const THEIRS = 'Karim Haddad, 18:31: Perfect, see you tomorrow!';
+
+describe('ChatBubble (07 §5.8)', () => {
+  it('draws theirs at the start in the received grey, read as one element with the name and the time', async () => {
+    await renderWithI18n(
+      <ChatBubble
+        text="Perfect, see you tomorrow!"
+        author="Karim Haddad"
+        time="18:31"
+        mine={false}
+      />,
+    );
+    const bubble = screen.getByRole('text', { name: THEIRS });
+    expect(bubble).toHaveStyle({
+      backgroundColor: ext.chatBubbleTheirs,
+      borderRadius: tokens.radius.lg,
+      maxWidth: '80%',
+    });
+    expect(bubble).not.toHaveStyle({ borderBottomEndRadius: tokens.radius.xs });
+    expect(screen.getByText('Perfect, see you tomorrow!')).toHaveStyle({ color: sys.onSurface });
+    expect(screen.getByTestId('chat-bubble')).toHaveStyle({ alignItems: 'flex-start' });
+    expect(visibleTexts()).toContain('18:31');
+  });
+
+  it('draws mine at the end in the navy tint with the 4 dp end-bottom corner, and says it was sent', async () => {
+    await renderWithI18n(
+      <ChatBubble text="I'm at the pickup" author="You" time="07:38" mine state="sent" />,
+    );
+    const bubble = screen.getByRole('text', { name: "You, 07:38: I'm at the pickup, Sent" });
+    expect(bubble).toHaveStyle({
+      backgroundColor: sys.primaryContainer,
+      borderBottomEndRadius: tokens.radius.xs,
+    });
+    expect(screen.getByText("I'm at the pickup")).toHaveStyle({ color: sys.onPrimaryContainer });
+    expect(screen.getByTestId('chat-bubble')).toHaveStyle({ alignItems: 'flex-end' });
+    expect(screen.getByTestId('chat-bubble-sent', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('says a message is still being sent, with the clock', async () => {
+    await renderWithI18n(
+      <ChatBubble text="On my way" author="You" time="07:31" mine state="sending" />,
+    );
+    expect(screen.getByRole('text', { name: 'You, 07:31: On my way, Sending' })).toBeOnTheScreen();
+    expect(screen.getByTestId('chat-bubble-sending', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('offers Retry on a failed message, a 48 dp button of its own', async () => {
+    const onRetry = jest.fn();
+    await renderWithI18n(
+      <ChatBubble
+        text="On my way"
+        author="You"
+        time="07:31"
+        mine
+        state="failed"
+        onRetry={onRetry}
+      />,
+    );
+    expect(screen.getByRole('text', { name: 'You, 07:31: On my way, Not sent' })).toBeOnTheScreen();
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    expectTouchTarget(retry);
+    await fireEvent.press(retry);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks a quick reply with its icon', async () => {
+    await renderWithI18n(
+      <ChatBubble text="5 min late" author="Karim Haddad" time="07:20" mine={false} quickReply />,
+    );
+    expect(
+      screen.getByTestId('chat-bubble-quick-reply', { includeHiddenElements: true }),
+    ).toBeTruthy();
+  });
+
+  it('shows markup as the text it is (PT-XSS)', async () => {
+    const payload = '<script>alert(1)</script><b>hi</b>';
+    await renderWithI18n(
+      <ChatBubble text={payload} author="Maya Khoury" time="09:00" mine={false} />,
+    );
+    expect(screen.getByText(payload)).toBeOnTheScreen();
+  });
+
+  it('writes the message in the body role and the time in the caption role', async () => {
+    await renderWithI18n(
+      <ChatBubble text="On my way" author="Karim Haddad" time="07:31" mine={false} />,
+    );
+    expect(screen.getByText('On my way')).toHaveStyle({
+      fontSize: tokens.font.role.body.ios.fontSize,
+    });
+    expect(screen.getByText('07:31', { includeHiddenElements: true })).toHaveStyle({
+      fontSize: tokens.font.role.caption.ios.fontSize,
+      color: sys.onSurfaceVariant,
+    });
+  });
+});
