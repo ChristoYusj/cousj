@@ -336,8 +336,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   `features/publish/draft.ts`, the draft's time rules (05 M18: the minimum lead, the 05:00–22:59
   Asia/Beirut window, the 3 h span, the promise), which take the clock and the settings as arguments and
   answer with error codes. Waiting for the student, so not built: the rows' leading marks (the tokens have
-  no `history` icon name and no 36 dp mark size). 07 §5.2 and 04 §4.5 now say that "All campuses" lists every campus, and 05 M18
-  that the promise is `≥` the departure plus the drive.
+  no `history` icon name and no 36 dp mark size). 07 §5.2 and 04 §4.5 now say that "All campuses" lists
+  every campus, and 05 M18 that the promise is `≥` the departure plus the drive.
 - B23 (part a1, the demo seed's people): `node tools/seed/seed.ts` prints the demo seed's SQL for the local
   database, dated from the reset: the 40 fictitious members of `packages/test-fixtures/personas.json`
   (accounts, Keycloak identities, states, staff roles, 18+ and driver attestations, charter and privacy
