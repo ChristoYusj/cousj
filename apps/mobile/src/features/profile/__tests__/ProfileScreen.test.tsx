@@ -1,10 +1,8 @@
 // M15, the Profile tab's content (05 M15 as amended by S0-124; the S11-Profile board; a11y annotations M15):
 // the centred header (avatar, the full name with the check only when earned, the faculty, Edit profile), the
 // Privacy and safety and App rows, and Sign out alone at the end. No role anywhere (S0-19, S0-37).
-import { icons } from '@cousj/design-tokens/icons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, screen } from '@testing-library/react-native';
-import { renderWithI18n, spokenTexts } from '../../../test/render';
+import { glyphOf, renderWithI18n, spokenTexts, visibleTexts } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { ProfileScreen, type ProfileDestination, type ProfileScreenProps } from '../index';
 
@@ -16,10 +14,6 @@ const MAYA: ProfileScreenProps = {
   onSignOut: jest.fn(),
 };
 const JAD: ProfileScreenProps = { ...MAYA, fullName: 'Jad Tannous', verified: false };
-
-const CHECK = String.fromCodePoint(
-  (MaterialCommunityIcons.glyphMap as Record<string, number>)[icons.verified.mdi] ?? 0,
-);
 
 const ROWS: [string, ProfileDestination][] = [
   ['Edit profile', 'editProfile'],
@@ -33,22 +27,27 @@ const ROWS: [string, ProfileDestination][] = [
 
 describe('ProfileScreen (M15)', () => {
   it('verified: the name is read with "Verified" and the check is drawn after it', async () => {
+    const check = await glyphOf('verified');
     await renderWithI18n(<ProfileScreen {...MAYA} />);
     expect(screen.getByLabelText('Maya Khoury, Verified')).toBeOnTheScreen();
-    expect(screen.getByText(CHECK, { includeHiddenElements: true })).toBeTruthy();
+    const drawn = visibleTexts();
+    expect(drawn.indexOf(check)).toBe(drawn.indexOf('Maya Khoury') + 1);
+    // Read once, in the name: the check itself is hidden from the screen reader.
+    expect(screen.queryByText(check)).toBeNull();
   });
 
   it('not verified: the name alone, no check and no "New" tag', async () => {
+    const check = await glyphOf('verified');
     await renderWithI18n(<ProfileScreen {...JAD} />);
     expect(screen.getByLabelText('Jad Tannous')).toBeOnTheScreen();
-    expect(screen.queryByText(CHECK, { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByText(check, { includeHiddenElements: true })).toBeNull();
     expect(screen.queryByText(/New/u)).toBeNull();
   });
 
   it('shows the faculty under the name only when the member added it', async () => {
     await renderWithI18n(<ProfileScreen {...MAYA} />);
     expect(screen.getByText('ESIB · Faculty of Engineering')).toBeOnTheScreen();
-    screen.unmount();
+    await screen.unmount();
     await renderWithI18n(<ProfileScreen {...MAYA} faculty={null} />);
     expect(screen.queryByText('ESIB · Faculty of Engineering')).toBeNull();
   });

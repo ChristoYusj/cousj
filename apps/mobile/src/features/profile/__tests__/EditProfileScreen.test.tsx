@@ -1,10 +1,8 @@
 // M44, Edit profile (05 M44 as amended by S0-124 and S0-124b; the S11-Profile board; a11y annotations M44):
 // "From your USJ account", the full name and the USJ e-mail, read-only with a lock; "Your rides · only you
 // see these", the Home row. No role field and no Verified line (S0-19, S0-35).
-import { icons } from '@cousj/design-tokens/icons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, screen } from '@testing-library/react-native';
-import { renderWithI18n, spokenTexts } from '../../../test/render';
+import { glyphOf, renderWithI18n, spokenTexts } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { EditProfileScreen, type EditProfileScreenProps } from '../index';
 
@@ -14,10 +12,6 @@ const MAYA: EditProfileScreenProps = {
   homeLabel: 'Jal el Dib, near Sagesse school',
   onEditHome: jest.fn(),
 };
-
-const LOCK = String.fromCodePoint(
-  (MaterialCommunityIcons.glyphMap as Record<string, number>)[icons.held.mdi] ?? 0,
-);
 
 describe('EditProfileScreen (M44)', () => {
   it('"From your USJ account": the full name and the USJ e-mail under their labels', async () => {
@@ -37,9 +31,10 @@ describe('EditProfileScreen (M44)', () => {
   });
 
   it('draws a lock beside each read-only value, hidden from the screen reader', async () => {
+    const lock = await glyphOf('held');
     await renderWithI18n(<EditProfileScreen {...MAYA} />);
-    expect(screen.getAllByText(LOCK, { includeHiddenElements: true })).toHaveLength(2);
-    expect(screen.queryByText(LOCK)).toBeNull();
+    expect(screen.getAllByText(lock, { includeHiddenElements: true })).toHaveLength(2);
+    expect(screen.queryByText(lock)).toBeNull();
   });
 
   it('the Home row is a 48 dp button named with the place, and opens the pin', async () => {
