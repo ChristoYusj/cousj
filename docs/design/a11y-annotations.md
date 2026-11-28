@@ -193,6 +193,9 @@ Each screen: headings (in order), focus order, the controls that need more than 
 
 ### M29 · Request / invite detail (S8-Accept)
 - Headings: "Maya Khoury asks for a seat" / "Karim Haddad invites you" (sheet header) [P].
+  *Proposed Sat 28 Nov 2026 (B33, as built):* a verified persona's header reads the Verified form, one
+  sentence per variant (§0; 07 §9.2): "Maya Khoury, Verified, asks for a seat" (as the M13 card,
+  :106) and "Karim Haddad, Verified, invites you"; the plain sentences stay for a member without the mark.
 - Focus order: P6 → handle → header → day/campus → place → detour and arrival line → the note (`text`, quoted) → Decline → Accept.
 - Late line: part of the reading order, "3 minutes after your promise, 07:55" [V]. Accept anyway: P9 with Cancel; "Accepted" announced polite after success.
 - Map: the request pin and detour preview hidden (the place line is the equivalent).
