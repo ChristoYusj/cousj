@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(86);
+select plan(101);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.bookings'::regclass), 'RLS is enabled on public.bookings');
 select tests.check_select('anon', 'public.bookings', 'true', false, 'anon reads no row of public.bookings');
@@ -42,6 +42,21 @@ select tests.check_select('U-NEW', 'public.bookings', 'id = ''a3300000-0000-4000
 select tests.check_select('U-BAN', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000002''', false, 'U-BAN reads nothing of bx of public.bookings');
 select tests.check_select('MOD', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000002''', false, 'MOD reads nothing of bx of public.bookings');
 select tests.check_select('ADM', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000002''', false, 'ADM reads nothing of bx of public.bookings');
+select tests.selector_has_rows('public.bookings', array['id = ''a3300000-0000-4000-8000-000000000003'''], 'bblk of public.bookings matches a fixture row for at least one persona (F3)');
+select tests.check_select('U-DRV', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'U-DRV reads nothing of bblk of public.bookings');
+select tests.check_select('U-ACC', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'U-ACC reads nothing of bblk of public.bookings');
+select tests.check_select('U-REQ', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'U-REQ reads nothing of bblk of public.bookings');
+select tests.check_select('U-INV', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'U-INV reads nothing of bblk of public.bookings');
+select tests.check_select('U-PIN', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'U-PIN reads nothing of bblk of public.bookings');
+select tests.check_select('U-UNR', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'U-UNR reads nothing of bblk of public.bookings');
+select tests.check_select('U-BLK', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'U-BLK reads nothing of bblk of public.bookings');
+select tests.check_select('U-SUS', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'U-SUS reads nothing of bblk of public.bookings');
+select tests.check_select('U-PAST', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'U-PAST reads nothing of bblk of public.bookings');
+select tests.check_select('U-CXL', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'U-CXL reads nothing of bblk of public.bookings');
+select tests.check_select('U-NEW', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'U-NEW reads nothing of bblk of public.bookings');
+select tests.check_select('U-BAN', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'U-BAN reads nothing of bblk of public.bookings');
+select tests.check_select('MOD', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'MOD reads nothing of bblk of public.bookings');
+select tests.check_select('ADM', 'public.bookings', 'id = ''a3300000-0000-4000-8000-000000000003''', false, 'ADM reads nothing of bblk of public.bookings');
 select ok(tests.no_write_privilege('public.bookings'), 'anon, authenticated and service_role hold no write privilege on public.bookings, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'public.bookings')), '^42501:', 'anon may not insert on public.bookings');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'public.bookings')), '^42501:', 'U-DRV may not insert on public.bookings');
