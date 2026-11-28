@@ -2,7 +2,14 @@
 // Auth client and a fake system browser: what each answer of the browser and of GoTrue becomes, which
 // errors.* code the member sees, that the code is exchanged once, and that Sign out ends the session in the
 // app only (Q85 A). No result carries the code, a token or the server's words.
-import { completeCallback, signIn, signOut, type AuthBrowser, type SignInDeps } from '../sign-in';
+import {
+  completeCallback,
+  signIn,
+  signOut,
+  type AuthBrowser,
+  type SignInDeps,
+  type SignOutClient,
+} from '../sign-in';
 
 const REDIRECT = 'cousj-dev://auth/callback';
 const AUTHORIZE = 'http://api.127.0.0.1.sslip.io:54321/auth/v1/authorize?provider=keycloak';
@@ -55,7 +62,7 @@ function fakes(
     redirectTo: REDIRECT,
     ephemeral: false,
   } as unknown as SignInDeps;
-  return { auth, browser, deps, calls };
+  return { auth: auth as typeof auth & SignInDeps['auth'], browser, deps, calls };
 }
 
 describe('signIn (05 §6.1 steps 3–5; M02)', () => {
@@ -65,7 +72,10 @@ describe('signIn (05 §6.1 steps 3–5; M02)', () => {
     expect(auth.signInWithOAuth).toHaveBeenCalledWith(
       expect.objectContaining({
         provider: 'keycloak',
-        options: expect.objectContaining({ redirectTo: REDIRECT, skipBrowserRedirect: true }),
+        options: expect.objectContaining({
+          redirectTo: REDIRECT,
+          skipBrowserRedirect: true,
+        }) as unknown,
       }),
     );
     expect(browser.openAuthSessionAsync).toHaveBeenCalledWith(AUTHORIZE, REDIRECT, {
@@ -181,7 +191,7 @@ describe('signOut (05 §6.1 Sign-out; 08 §5.7, Q85 A: in the app only)', () => 
         }),
       },
     };
-    await signOut(client);
+    await signOut(client as unknown as SignOutClient);
     expect(order).toEqual(['channels', 'signOut local']);
   });
 
@@ -190,7 +200,7 @@ describe('signOut (05 §6.1 Sign-out; 08 §5.7, Q85 A: in the app only)', () => 
       removeAllChannels: jest.fn(() => Promise.reject(new Error('socket closed'))),
       auth: { signOut: jest.fn(() => Promise.resolve({ error: null })) },
     };
-    await expect(signOut(client)).resolves.toBeUndefined();
+    await expect(signOut(client as unknown as SignOutClient)).resolves.toBeUndefined();
     expect(client.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
   });
 });

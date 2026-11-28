@@ -234,6 +234,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   drafted until the student answers; `error-catalogue.test.ts` keeps the migrations' hints,
   `RPC_ERROR_CODES` and `en.json` in step and names the four internal faults; a wrong build profile is
   named as `APP_ENV`.
+- B08b (part 2a, the sign-in screens): `expo-web-browser` 57.0.3 (the student's answer Q77, ADR 0008);
+  the sign-in flow in the system browser's auth session (cancelled, refused, network and unknown as
+  `errors.*` codes, one exchange per code) and Sign out in the app only (Q85 A); M02's sign-in page and
+  M03's "Signing you in…" as pure screens; the build's values read at boot, a bad one showing M01's
+  problem state.
 
 ### Changed
 

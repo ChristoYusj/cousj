@@ -2,7 +2,6 @@
 // screen (S0-73), as pure screens: each state draws what the boards draw, by role and name; the sign-in
 // button is the one way in; every word is the catalogue's; USJ membership is plain text, never a badge.
 import { fireEvent, screen } from '@testing-library/react-native';
-import { TextInput } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { SigningInScreen } from '../screens/SigningInScreen';
@@ -18,6 +17,9 @@ async function draw(state: WelcomeState) {
 
 const button = () => screen.getByRole('button', { name: BUTTON });
 
+/** The words on screen: the icons' glyphs (private-use characters of the icon font) are left out. */
+const words = (): string[] => visibleTexts().filter((text) => !/^[-󰀀-󿿽]+$/u.test(text));
+
 describe('WelcomeScreen (M02)', () => {
   it('ready: the logo, the headline, the button that opens the browser and the members line, in that order', async () => {
     const onSignIn = await draw({ kind: 'ready' });
@@ -30,12 +32,12 @@ describe('WelcomeScreen (M02)', () => {
     expect(button()).toBeEnabled();
     expect(button().props.accessibilityHint).toBe('Opens your browser');
     expectTouchTarget(button());
-    expect(visibleTexts()).toEqual([
+    expect(words()).toEqual([
       'Carpool with the USJ community',
       BUTTON,
       'Only USJ members can see and offer rides.',
     ]);
-    fireEvent.press(button());
+    await fireEvent.press(button());
     expect(onSignIn).toHaveBeenCalledTimes(1);
   });
 
@@ -43,7 +45,7 @@ describe('WelcomeScreen (M02)', () => {
     const onSignIn = await draw({ kind: 'busy' });
     expect(button()).toBeBusy();
     expect(button()).toBeDisabled();
-    fireEvent.press(button());
+    await fireEvent.press(button());
     expect(onSignIn).not.toHaveBeenCalled();
   });
 
@@ -54,7 +56,7 @@ describe('WelcomeScreen (M02)', () => {
     '%s: a grey line takes the members line’s place, with no error box',
     async (notice, line) => {
       await draw({ kind: 'ready', notice });
-      expect(visibleTexts()).toEqual(['Carpool with the USJ community', BUTTON, line]);
+      expect(words()).toEqual(['Carpool with the USJ community', BUTTON, line]);
       expect(screen.queryByRole('alert')).toBeNull();
       expect(button()).toBeEnabled();
     },
@@ -62,27 +64,27 @@ describe('WelcomeScreen (M02)', () => {
 
   it('refused: the red box between the headline and the button says only the one generic line', async () => {
     const onSignIn = await draw({ kind: 'refused' });
-    expect(visibleTexts()).toEqual([
+    expect(words()).toEqual([
       'Carpool with the USJ community',
       "This account can't use CoUSJ.",
       BUTTON,
       'Only USJ members can see and offer rides.',
     ]);
     expect(screen.getByTestId('welcome.message')).toHaveStyle({ borderBottomWidth: 0 });
-    fireEvent.press(button());
+    await fireEvent.press(button());
     expect(onSignIn).toHaveBeenCalledTimes(1);
   });
 
   it('offline: the neutral strip, the button greyed, and the reason under it', async () => {
     const onSignIn = await draw({ kind: 'offline' });
-    expect(visibleTexts()).toEqual([
+    expect(words()).toEqual([
       'Carpool with the USJ community',
       "You're offline.",
       BUTTON,
       'Sign-in needs an internet connection.',
     ]);
     expect(button()).toBeDisabled();
-    fireEvent.press(button());
+    await fireEvent.press(button());
     expect(onSignIn).not.toHaveBeenCalled();
   });
 
@@ -93,7 +95,7 @@ describe('WelcomeScreen (M02)', () => {
     });
     expect(screen.getByText('No connection. Check your network and try again.')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: BUTTON })).toBeNull();
-    fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(onSignIn).toHaveBeenCalledTimes(1);
   });
 
@@ -101,9 +103,9 @@ describe('WelcomeScreen (M02)', () => {
     for (const state of [{ kind: 'ready' }, { kind: 'refused' }, { kind: 'offline' }] as const) {
       await draw(state);
       expect(screen.queryByRole('text', { name: /verified/i })).toBeNull();
-      expect(screen.UNSAFE_queryAllByType(TextInput)).toHaveLength(0);
-      expect(visibleTexts().join(' ')).not.toMatch(/student/i);
-      screen.unmount();
+      expect(JSON.stringify(screen.toJSON())).not.toContain('"type":"TextInput"');
+      expect(words().join(' ')).not.toMatch(/student/i);
+      await screen.unmount();
     }
   });
 });
@@ -123,11 +125,12 @@ describe('welcomeStateFor (what a failed sign-in shows on M02)', () => {
 describe('SigningInScreen (M03, S0-73)', () => {
   it("shows USJ's logo, the small spinner and the one line, with no button", async () => {
     await renderWithI18n(<SigningInScreen />);
+    // On the splash the logo is decorative (S0-82, as M10 draws it): the line carries the meaning.
     expect(
-      screen.getByRole('image', { name: 'Université Saint-Joseph de Beyrouth' }),
+      screen.getByTestId('auth.signingIn.logo', { includeHiddenElements: true }),
     ).toBeOnTheScreen();
-    expect(visibleTexts()).toEqual(['Signing you in…']);
-    expect(screen.getByTestId('app-progress')).toBeOnTheScreen();
+    expect(words()).toEqual(['Signing you in…']);
+    expect(screen.getByTestId('app-progress', { includeHiddenElements: true })).toBeOnTheScreen();
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
