@@ -302,9 +302,9 @@ rpcs:
     audit: trip.publish # suggested, waits for the student (doc item 15)
   # B28 part 2b (02 §7.1, DM-5, DM-9; 03 §4.3; 05 M26; 08 V-4): the trip page's read and trip-quote's snapshot.
   # The rules rows are proven by supabase/tests/database/20-trip-read.test.sql.
-  get_trip: # 02 §7.1: the members linked to the trip (rls_trip_linked), the driver alone until B31 and B33
+  get_trip: # 02 §7.1: the members linked to the trip (rls_trip_linked): the driver, and from B31 a pending requester
     call: "public.get_trip('a2800000-0000-4000-8000-000000000001')"
-    allow: [U-DRV]
+    allow: [U-DRV, U-REQ] # U-REQ through RQ1, the requester's view (B31 part 1c); B33 adds the car, B32 the invitee
     deny:
       anon: '42501'
       U-NEW: account_inactive # 03 §1.2: get_trip is not in §1.2's list of reads open while suspended or banned
@@ -314,6 +314,7 @@ rpcs:
     others: not_found # unlinked, blocked or unknown alike (a block is never revealed); no staff bypass (DM-9)
     rules:
       unknown_or_null_trip: not_found
+      a_block_between_the_requester_and_the_driver: not_found # B31 part 1c
   # B30 part 1a (02 §7.1, §12.1; 03 §1.2, §4.4; 04 §2.2; 08 V-1, V-2, V-5, V-6, §14.2): the search and the "Where
   # to?" recent campuses. The call is a search to CST tomorrow by 08:00 from a pin near the Kaslik corner. The
   # rules rows and the persona-specific results (U-BLK never gets T1, the CST and CSM rows of 02 §12.1) are proven
@@ -400,6 +401,37 @@ rpcs:
     rules:
       not_pending: invalid_state
       unknown_request: not_found
+  # B31 part 1c (02 §7.1; 05 M13 and the requests boxes): the request reads, proven by
+  # supabase/tests/database/25-request-reads.test.sql. An inactive member gets account_inactive (suggested; waits for
+  # the student, doc item 20 (d)); the history shows the other member's name for 7 days (doc item 20 (c), waiting).
+  get_ride_request: # the request's two members only
+    call: "public.get_ride_request('a3100000-0000-4000-8000-000000000001')"
+    allow: [U-DRV, U-REQ]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # no staff bypass (DM-9)
+    rules:
+      unknown_or_null_request: not_found
+      a_block_between_the_two: other_member null # the row stays the caller's own (DM-7)
+  list_ride_requests: # the caller's own rows, in one of three boxes
+    call: "public.list_ride_requests('to_answer')"
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found
+    rules:
+      a_box_outside_to_answer_sent_history: invalid_input
+      a_pending_request_past_its_expiry: in no box
+      history_older_than_7_x_24_h: left out
+      more_than_50_rows: the 50 newest
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
