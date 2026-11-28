@@ -118,14 +118,26 @@ begin
   if p_local_time < v_start or date_trunc('minute', p_local_time::interval)::time > v_end then
     perform private.invalid_input('local_time', 'local_time_window');
   end if;
-  -- 7. The needed instant: the Beirut wall clock, never the session's zone (03 §1.5).
+  -- 7. E4 on the day first (round 2), so a date outside the timestamp range is never built into an instant: a
+  -- day before yesterday is past, a day after the horizon's own Beirut day plus one past the horizon.
+  v_latest := private.publish_horizon_end(v_now);
+  if p_local_date < (v_now at time zone 'Asia/Beirut')::date - 1 then
+    raise exception using errcode = 'PT400', message = 'horizon_exceeded',
+      detail = json_build_object('field', 'local_date', 'rule', 'past')::text, hint = 'errors.horizon_exceeded';
+  end if;
+  if p_local_date > (v_latest at time zone 'Asia/Beirut')::date + 1 then
+    raise exception using errcode = 'PT400', message = 'horizon_exceeded',
+      detail = json_build_object('field', 'local_date', 'rule', 'horizon',
+        'days', (private.setting('trip.publish_horizon') #>> '{}')::integer, 'latest', v_latest)::text,
+      hint = 'errors.horizon_exceeded';
+  end if;
+  -- The needed instant: the Beirut wall clock, never the session's zone (03 §1.5).
   v_needed := (p_local_date + p_local_time) at time zone 'Asia/Beirut';
-  -- 8. E4: inside [now, the publish horizon].
+  -- 8. E4 on the instant: inside [now, the publish horizon].
   if v_needed < v_now then
     raise exception using errcode = 'PT400', message = 'horizon_exceeded',
       detail = json_build_object('field', 'local_date', 'rule', 'past')::text, hint = 'errors.horizon_exceeded';
   end if;
-  v_latest := private.publish_horizon_end(v_now);
   if v_needed > v_latest then
     raise exception using errcode = 'PT400', message = 'horizon_exceeded',
       detail = json_build_object('field', 'local_date', 'rule', 'horizon',
