@@ -19,9 +19,18 @@ export const CLIENT_ERROR_CODES = [
 
 export type ClientErrorCode = (typeof CLIENT_ERROR_CODES)[number];
 
-/** What errorText reads: a parsed RPC error, or a client code with its values. */
+/**
+ * Codes of 03 §1.3 that the publish form checks itself before the call (05 M16, S0-101) and shows under
+ * their field with the server's sentence. No migration raises them yet, so they are not in RPC_ERROR_CODES,
+ * which its check holds to the migrations; the database part that raises one moves it there (B28).
+ */
+export const FORM_CHECK_CODES = ['horizon_exceeded', 'promise_impossible'] as const;
+
+export type FormCheckCode = (typeof FORM_CHECK_CODES)[number];
+
+/** What errorText reads: a parsed RPC error, or a client code or a form check with its values. */
 export interface AppError {
-  code: RpcError['code'] | ClientErrorCode;
+  code: RpcError['code'] | ClientErrorCode | FormCheckCode;
   params?: Record<string, unknown>;
 }
 
@@ -58,18 +67,25 @@ const KEYS = {
   network: tk('errors.network'),
   timeout: tk('errors.timeout'),
   edge_blocked: tk('errors.edge_blocked'),
-} as const satisfies Record<RpcErrorCode | ClientErrorCode, string>;
+  horizon_exceeded: tk('errors.horizon_exceeded'),
+  promise_impossible: tk('errors.promise_impossible'),
+} as const satisfies Record<RpcErrorCode | ClientErrorCode | FormCheckCode, string>;
 
 /**
  * Where one code covers several cases, a case has its own sentence, `errors.<code>.<case>`: for a server
  * code the case is the detail's `reason` or `rule` (03 §1.3), and each such sentence comes with the screen
- * that words it (05 §4.4); until then every case of a code reads as the code's sentence. The one case today
- * is the app's own: a blocked answer that gave no support ID.
+ * that words it (05 §4.4); until then every case of a code reads as the code's sentence. The cases today: the
+ * app's own, a blocked answer that gave no support ID, and M16's `horizon_exceeded` with `rule = 'min_lead'`
+ * (S0-101).
  */
 const EDGE_BLOCKED_NO_ID = tk('errors.edge_blocked.no_id');
+const HORIZON_MIN_LEAD = tk('errors.horizon_exceeded.min_lead');
 
 export type ErrorKey =
-  typeof UNKNOWN | typeof EDGE_BLOCKED_NO_ID | (typeof KEYS)[keyof typeof KEYS];
+  | typeof UNKNOWN
+  | typeof EDGE_BLOCKED_NO_ID
+  | typeof HORIZON_MIN_LEAD
+  | (typeof KEYS)[keyof typeof KEYS];
 
 export interface ErrorText {
   key: ErrorKey;
@@ -95,6 +111,8 @@ export const ERROR_PARAMS: Record<ErrorKey, readonly string[]> = {
   >),
   [KEYS.edge_blocked]: ['supportId'],
   [EDGE_BLOCKED_NO_ID]: NONE,
+  [KEYS.promise_impossible]: ['minutes', 'earliest'],
+  [HORIZON_MIN_LEAD]: ['minutes', 'earliest'],
   [UNKNOWN]: ['ref'],
 };
 
@@ -119,6 +137,9 @@ export function errorText(error: AppError, ref: string): ErrorText {
     return typeof supportId === 'string' && SUPPORT_ID.test(supportId)
       ? { key: KEYS.edge_blocked, params: { supportId } }
       : { key: EDGE_BLOCKED_NO_ID, params: {} };
+  }
+  if (error.code === 'horizon_exceeded' && params['rule'] === 'min_lead') {
+    return { key: HORIZON_MIN_LEAD, params: values(HORIZON_MIN_LEAD, params) };
   }
   // Only a code's own entry counts: "toString" is no code.
   const key = Object.hasOwn(KEYS, error.code) ? KEYS[error.code as keyof typeof KEYS] : undefined;

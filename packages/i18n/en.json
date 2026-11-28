@@ -129,6 +129,7 @@
   "onboarding.charter.terms.title": "Terms and conditions",
   "onboarding.charter.title": "Before you start",
   "person.open.a11yHint": "Opens the person card",
+  "errors.horizon_exceeded": "Trips can be published up to 7 days ahead.",
   "errors.horizon_exceeded.min_lead": "Leave at least {{minutes}} min from now: {{earliest}} or later",
   "errors.promise_impossible": "With {{minutes}} min of driving: {{earliest}} or later",
   "find.campus.all": "All campuses",
