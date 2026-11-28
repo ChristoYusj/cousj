@@ -234,6 +234,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   drafted until the student answers; `error-catalogue.test.ts` keeps the migrations' hints,
   `RPC_ERROR_CODES` and `en.json` in step and names the four internal faults; a wrong build profile is
   named as `APP_ENV`.
+- B24 (part a, the first-run writes): `confirm_age_18`, `accept_legal_document`, `attest_driver` and
+  `record_consent` (03 §4.1), with `private.complete_onboarding` stamping `onboarded_at` once the 18+
+  attestation and the current charter and privacy notice exist (no faculty, campus or role); each text's
+  current version is checked; consents are audited; `limits.consents_per_day` (20, 08 §14.2).
 
 ### Changed
 

@@ -29,6 +29,26 @@ as $$
   end
 $$;
 
+-- 08 §20.8: the current version of each optional consent's text (a new version re-asks). A purpose with its
+-- own legal_documents kind reads the newest published row (live_location_notice, 02 §6.1.8: live_location@v2;
+-- wallet_terms, X6), so it is null, and every grant fails closed, until that text is published; the two short
+-- texts of 08 §20.8 are constants here, replaced by a forward migration when their wording changes.
+create function private.consent_version(p_purpose public.consent_purpose) returns text
+language sql stable security definer set search_path = ''
+as $$
+  select case p_purpose
+    when 'location_pin' then 'location_pin@v1'
+    when 'notifications' then 'notifications@v1'
+    when 'live_location' then private.legal_version('live_location_notice')
+    when 'wallet_terms' then private.legal_version('wallet_terms')
+  end
+$$;
+
+-- 08 §14.2 (added Sat 28 Nov 2026, B24 review round 1): record_consent's daily limit, a new limits.* key.
+insert into public.app_settings (key, value, value_schema, visibility, editable, setting_group, phase, description_key)
+values ('limits.consents_per_day', '20', '{"type":"integer","minimum":1}', 'staff', true, 'limits', 'Core',
+  'settings.limits.consents_per_day.help');
+
 -- 03 §4.1, 02 §5.2: stamps onboarded_at once the member has a live 18+ attestation and, for the charter and
 -- the privacy notice, a latest consent that grants the current version. An earlier stamp is kept (a
 -- re-acceptance publish clears it, 02 §5.2). Returns whether the member is onboarded afterwards.
@@ -190,9 +210,12 @@ comment on function public.attest_driver(boolean, boolean, text) is
   'B24, 03 §4.1: records the caller''s licence-and-insurance statement for 12 months; no document is stored.';
 
 -- 03 §4.1: grants or withdraws one of the optional consents (02 consent_purpose without the charter and the
--- privacy notice, which go through accept_legal_document). Not deleted. A <key>@v<n> version (08 §20.8). A
--- withdrawal is a new row (append-only, DM-12); a grant of the version already granted, or a withdrawal of a
--- consent not granted, records nothing. Each recorded change is audited (08 §13.4).
+-- privacy notice, which go through accept_legal_document). Not deleted. A <key>@v<n> version (08 §20.8); a
+-- grant names the purpose's current version (private.consent_version), so a new version re-asks. A withdrawal
+-- is a new row (append-only, DM-12) that records the version of the grant it closes, whatever version it
+-- names, so a consent given under an older text can always be withdrawn. A grant of the version already
+-- granted, or a withdrawal of a consent not granted, records nothing. 20 calls a Beirut day (08 §14.2,
+-- limits.consents_per_day), counted after the input checks. Each recorded change is audited (08 §13.4).
 create function public.record_consent(p_purpose text, p_text_version text, p_action text) returns jsonb
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -214,6 +237,13 @@ begin
     raise exception using errcode = 'PT400', message = 'invalid_input',
       detail = json_build_object('field', 'text_version', 'rule', 'format')::text, hint = 'errors.invalid_input';
   end if;
+  if p_action = 'grant'
+    and p_text_version is distinct from private.consent_version(p_purpose::public.consent_purpose) then
+    raise exception using errcode = 'PT400', message = 'invalid_input',
+      detail = json_build_object('field', 'text_version', 'rule', 'stale_version')::text, hint = 'errors.invalid_input';
+  end if;
+  perform private.rl_hit('record_consent', v_uid::text,
+    (private.setting('limits.consents_per_day') #>> '{}')::integer, interval '1 day');
   perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', v_uid));
   select * into v_last from public.consents as c
   where c.user_id = v_uid and c.purpose::text = p_purpose
@@ -223,7 +253,8 @@ begin
     return jsonb_build_object('purpose', p_purpose, 'action', p_action, 'recorded', false);
   end if;
   insert into public.consents (user_id, purpose, action, text_version, source)
-  values (v_uid, p_purpose::public.consent_purpose, p_action::public.consent_action, p_text_version, 'app')
+  values (v_uid, p_purpose::public.consent_purpose, p_action::public.consent_action,
+    case when p_action = 'withdraw' then v_last.text_version else p_text_version end, 'app')
   returning id into v_id;
   perform private.audit(v_uid, 'consent.' || p_action, 'consent', v_id::text,
     jsonb_build_object('purpose', p_purpose), null);
@@ -237,4 +268,5 @@ comment on function public.record_consent(text, text, text) is
 
 revoke all on function private.legal_version(public.legal_document_kind) from public, anon, authenticated, service_role;
 revoke all on function private.attestation_version(public.attestation_kind) from public, anon, authenticated, service_role;
+revoke all on function private.consent_version(public.consent_purpose) from public, anon, authenticated, service_role;
 revoke all on function private.complete_onboarding(uuid) from public, anon, authenticated, service_role;
