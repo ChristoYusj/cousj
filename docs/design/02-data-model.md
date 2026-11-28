@@ -1069,6 +1069,7 @@ create policy bookings_select on public.bookings for select to authenticated usi
 - **Retention:** after 12 months `passenger_id` and `driver_id` are set null; distances and amounts stay (Impact USJ; money follows §10.3).
 - **Inventory:** the seat agreement, penalties, settlement · **M** · the two members · membership (+ legal for amounts from X6).
 - *As built Sat 28 Nov 2026 (B33 part 1a; decisions log):* this part's Core columns only (`series_booking_id` comes with B37; the cancellation reasons, `cancel_lead_s` and `late_cancel` with B36; the trip-day columns with B38; `late_by_s` with B38c; the X3 columns with X3), `booking_status` without `awaiting_funds` until X6-DB, so the keys and the exclusion read `status in ('confirmed', 'boarded')`. Two CHECKs are added: `pickup_label` follows the stop's `is_clean_text(…, 120)`, and `window_end_at > window_start_at` (the exclusion's range, as `trips_window_chk`).
+- *As built Sat 28 Nov 2026 (B33 part 1a, review round 2; DM-7; waits for the student, doc item 21 (j)):* `bookings_select` also excludes a block, either way, as B31 made `ride_requests_select`: each branch needs the other member null or outside `private.rls_block_set()`, so after a block neither member reads their shared bookings, past ones included. Whether a passenger keeps reading their own past booking after blocking is the student's; built B31-consistent meanwhile.
 
 ### 6.5 Chat
 

@@ -60,9 +60,14 @@ create index bookings_trip_passenger_idx on public.bookings (trip_id, passenger_
 create index bookings_passenger_trip_idx on public.bookings (passenger_id, trip_id);
 create index bookings_clock_idx on public.bookings (status, window_start_at) where status in ('confirmed', 'boarded');
 alter table public.bookings enable row level security;
--- 02 §6.4.5: the passenger and the driver; co-passengers see each other's names through get_trip only.
+-- 02 §6.4.5: the passenger and the driver; co-passengers see each other's names through get_trip only. Round 2
+-- (DM-7: every social branch excludes rls_block_set()): unless a block separates the two, either way, as B31 made
+-- ride_requests_select. Suggested; waits for the student (doc item 21 (j)).
 create policy bookings_select on public.bookings for select to authenticated using (
-  passenger_id = (select auth.uid()) or driver_id = (select auth.uid()));
+  (passenger_id = (select auth.uid())
+    and (driver_id is null or not (driver_id = any ((select private.rls_block_set())::uuid[]))))
+  or (driver_id = (select auth.uid())
+    and (passenger_id is null or not (passenger_id = any ((select private.rls_block_set())::uuid[])))));
 grant select on public.bookings to authenticated;
 
 -- 02 §9: the edges of B28 and B31 and the bookings' (03 §3.5), without X6's awaiting_funds.
