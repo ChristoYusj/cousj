@@ -1,7 +1,14 @@
 // lib/time.ts (05 §4.3, 07 §8.4; B30): the clock texts of the app. Every time is written in Asia/Beirut
 // whatever zone the device is in, a range with a thin space on each side of the en dash and kept on one
 // line, and the pickup range is the later of the ETA and the promised pickup, ± 2 min.
-import { calendarDaysBetween, formatDate, formatTime, formatTimeRange, pickupRange } from './time';
+import {
+  calendarDaysBetween,
+  formatDate,
+  formatTime,
+  formatTimeRange,
+  formatWeekday,
+  pickupRange,
+} from './time';
 
 const THIN = '\u2009';
 const JOINER = '\u2060';
@@ -156,5 +163,18 @@ describe('formatDate and calendarDaysBetween do not depend on the device zone', 
         device.mockRestore();
       }
     }
+  });
+});
+
+// B25, the inbox (M43): "Sun" in a row's time column and "Monday" in "Karim Haddad changed Monday's trip".
+describe('formatWeekday (the Beirut weekday, short or long)', () => {
+  it('names the Beirut day, not the UTC one', () => {
+    expect(formatWeekday(JUST_AFTER_MIDNIGHT, 'short')).toBe('Mon');
+    expect(formatWeekday(LATE_EVENING, 'short')).toBe('Sun');
+    expect(formatWeekday(JUST_AFTER_MIDNIGHT, 'long')).toBe('Monday');
+  });
+
+  it('names a winter night by its own day (UTC+2)', () => {
+    expect(formatWeekday(at('2026-12-01T21:30:00Z'), 'long')).toBe('Tuesday');
   });
 });
