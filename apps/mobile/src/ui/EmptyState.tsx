@@ -5,7 +5,8 @@
 // apart, wrapping when they do not fit. No action for the Inbox (M43) and for an empty segment inside a
 // screen that has content. 16 dp between the tile, the line and the actions, as the board draws them. The
 // same component full screen or inside a sheet over a map: the caller places it and passes its line,
-// already translated. StateForm is the tile and the line alone, which ErrorState fills with its own action.
+// already translated, and the line's spoken form when the copy has one (M23's "between 07:30 and 08:30").
+// StateForm is the tile and the line alone, which ErrorState fills with its own action.
 import type { AppIconName } from '@cousj/design-tokens/icons';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
@@ -25,6 +26,8 @@ export interface StateAction {
 interface StateFormProps {
   icon: AppIconName;
   text: string;
+  /** The line as a screen reader says it, when it differs from its words. */
+  textA11y?: string;
   testID: string;
   /** The actions, under the line. */
   children?: ReactNode;
@@ -34,13 +37,14 @@ interface StateFormProps {
  * The form 07 §5.11's states share: the icon tile, the one line, then the actions. Not for screens: it is
  * the shared form of EmptyState, ErrorState and PermissionState only, and stays out of the barrel.
  */
-export function StateForm({ icon, text, testID, children }: StateFormProps) {
+export function StateForm({ icon, text, textA11y, testID, children }: StateFormProps) {
   const theme = useAppTheme();
   return (
     <View testID={testID} style={{ alignItems: 'center', gap: theme.space['4'] }}>
       <IconTile name={icon} testID={`${testID}-tile`} />
       <AppText
         role="body"
+        accessibilityLabel={textA11y}
         style={{ color: theme.colors.onSurface, textAlign: 'center', maxWidth: LINE_MAX }}
       >
         {text}
@@ -55,6 +59,8 @@ interface EmptyBase {
   icon: AppIconName;
   /** The one line, one or two sentences, already translated. */
   text: string;
+  /** The line as a screen reader says it, when the copy has a spoken form. */
+  textA11y?: string;
   testID?: string;
 }
 
@@ -68,13 +74,14 @@ export type EmptyStateProps = EmptyBase &
 export function EmptyState({
   icon,
   text,
+  textA11y,
   primary,
   secondary,
   testID = 'empty-state',
 }: EmptyStateProps) {
   const theme = useAppTheme();
   return (
-    <StateForm icon={icon} text={text} testID={testID}>
+    <StateForm icon={icon} text={text} textA11y={textA11y} testID={testID}>
       {primary === undefined ? null : (
         <View
           testID={`${testID}-actions`}
