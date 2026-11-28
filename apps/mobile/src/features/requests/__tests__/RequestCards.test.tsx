@@ -1,0 +1,208 @@
+// The Requests tab's cards (05 M13 as amended by S0-99, S0-107, S0-109; the S8-Requests boards): a To
+// answer card is one button that opens M29; the Sent cards end in Withdraw or Remove my request in red
+// text; a History card is one line; a late risk is a red line with the clock. Fed by typed props,
+// fictitious personas only. Queried by role and name; 48 dp checked on the styles.
+import { tokens } from '@cousj/design-tokens';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { renderWithI18n, visibleTexts } from '../../../test/render';
+import { expectTouchTarget } from '../../../test/touch-target';
+import {
+  HistoryCard,
+  SentCard,
+  ToAnswerCard,
+  type HistoryItem,
+  type SentItem,
+  type ToAnswerItem,
+} from '..';
+
+const { sys } = tokens.color;
+const THIN = String.fromCharCode(0x2009); // the thin space around a range's dash (05 §4.3)
+// The icon set is src/ui's alone (the UI rails), so an icon is found by its test id.
+const hidden = { includeHiddenElements: true } as const;
+
+const toCst = (departureAt: string) =>
+  ({ departureAt, campusCode: 'CST', direction: 'to_campus' }) as const;
+const MAYA: ToAnswerItem = {
+  kind: 'request',
+  id: 'req-1',
+  otherMember: { name: 'Maya Khoury', verified: true },
+  trip: toCst('2026-10-12T04:20:00Z'),
+  extraMinutes: 3,
+  campusEtaAt: '2026-10-12T04:55:00Z',
+};
+const ELIE: ToAnswerItem = {
+  kind: 'request',
+  id: 'req-2',
+  otherMember: { name: 'Elie Nassar', verified: false },
+  trip: toCst('2026-10-12T04:20:00Z'),
+  extraMinutes: 6,
+  campusEtaAt: '2026-10-12T04:58:00Z',
+  lateRisk: { minutes: 3, promiseAt: '2026-10-12T04:55:00Z' },
+};
+const RITA: ToAnswerItem = {
+  kind: 'invite',
+  id: 'inv-1',
+  otherMember: { name: 'Rita Saad', verified: false },
+  trip: toCst('2026-10-13T04:30:00Z'),
+  pickupFrom: '2026-10-13T04:44:00Z',
+  pickupTo: '2026-10-13T04:48:00Z',
+  arrivesBy: '2026-10-13T05:05:00Z',
+};
+const PIN: SentItem = {
+  kind: 'rideRequest',
+  id: 'pin-1',
+  area: 'Jal el Dib',
+  campus: 'CST Mar Roukoz',
+  direction: 'to_campus',
+  at: '2026-10-12T04:55:00Z',
+};
+const GEORGES: SentItem = {
+  kind: 'request',
+  id: 'req-9',
+  otherMember: { name: 'Georges Abi Nader', verified: true },
+  trip: toCst('2026-10-14T04:30:00Z'),
+};
+const KARIM: HistoryItem = {
+  id: 'h-1',
+  otherMember: { name: 'Karim Haddad', verified: true },
+  outcome: 'accepted',
+  at: '2026-10-09T05:00:00Z',
+};
+
+describe('ToAnswerCard (S0-107, S0-109)', () => {
+  it('a request is one 48 dp button with every visible text in its name; it opens M29', async () => {
+    const onOpen = jest.fn();
+    await renderWithI18n(<ToAnswerCard item={MAYA} onOpen={onOpen} />);
+    const card = screen.getByRole('button', {
+      name: 'Maya Khoury, Verified, Asks for a seat · Mon 12 Oct, to CST, Adds 3 min · at CST 07:55',
+    });
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expectTouchTarget(card);
+    await fireEvent.press(card);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('to-answer-req-1-chevron', hidden)).toBeTruthy();
+  });
+
+  it('days and times are Beirut time; the full name, with the check only when verified', async () => {
+    await renderWithI18n(
+      <>
+        <ToAnswerCard item={MAYA} onOpen={jest.fn()} />
+        <ToAnswerCard item={ELIE} onOpen={jest.fn()} />
+      </>,
+    );
+    expect(screen.getAllByText('Asks for a seat · Mon 12 Oct, to CST')).toHaveLength(2);
+    expect(screen.getByText('Adds 3 min · at CST 07:55')).toBeOnTheScreen();
+    // The check is the one icon glyph (a private-use character) after the name.
+    expect(screen.getByText(/^Maya Khoury/)).toHaveTextContent(/^Maya Khoury\s\p{Co}$/u);
+    expect(screen.getByText('Elie Nassar')).toHaveTextContent('Elie Nassar', { exact: true });
+    expect(screen.queryAllByText(/\bNew\b|student|teacher|PSG/i)).toEqual([]);
+  });
+
+  it('a late risk: "about" in the effect and the red clock line, in the name too', async () => {
+    await renderWithI18n(<ToAnswerCard item={ELIE} onOpen={jest.fn()} />);
+    expect(screen.getByText('Adds 6 min · at CST about 07:58')).toBeOnTheScreen();
+    expect(screen.getByText('3 min after your 07:55')).toHaveStyle({ color: sys.error });
+    expect(screen.getByTestId('to-answer-req-2-late-icon', hidden)).toHaveStyle({
+      color: sys.error,
+    });
+    expect(
+      screen.getByRole('button', {
+        name: 'Elie Nassar, Asks for a seat · Mon 12 Oct, to CST, Adds 6 min · at CST about 07:58, 3 min after your 07:55',
+      }),
+    ).toBeOnTheScreen();
+  });
+
+  it('an invite: what it is, the pickup range with thin spaces, read as "between"', async () => {
+    const onOpen = jest.fn();
+    await renderWithI18n(<ToAnswerCard item={RITA} onOpen={onOpen} />);
+    expect(
+      screen.getByText(`Pickup 07:44${THIN}–${THIN}07:48 · arrives by 08:05`),
+    ).toBeOnTheScreen();
+    await fireEvent.press(
+      screen.getByRole('button', {
+        name: 'Rita Saad, Invites you · Tue 13 Oct, to CST, Pickup between 07:44 and 07:48, arrives by 08:05',
+      }),
+    );
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SentCard and HistoryCard (S0-99, S0-107, S0-109)', () => {
+  it('your ride request: the day, the trip, "Waiting for invites", Remove my request in red', async () => {
+    const onAction = jest.fn();
+    await renderWithI18n(<SentCard item={PIN} onAction={onAction} busy={false} />);
+    expect(screen.getByText('Your ride request · Mon 12 Oct')).toBeOnTheScreen();
+    expect(screen.getByText('Jal el Dib to CST Mar Roukoz, arrive by 07:55')).toBeOnTheScreen();
+    expect(screen.getByText('Waiting for invites')).toBeOnTheScreen();
+    const remove = screen.getByRole('button', { name: 'Remove my request' });
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expectTouchTarget(remove);
+    expect(screen.getByText('Remove my request')).toHaveStyle({ color: sys.error });
+    await fireEvent.press(remove);
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('a sent request: the driver, "Your request", Pending, Withdraw in red', async () => {
+    const onAction = jest.fn();
+    await renderWithI18n(<SentCard item={GEORGES} onAction={onAction} busy={false} />);
+    expect(screen.getByText(/^Georges Abi Nader/)).toHaveTextContent(
+      /^Georges Abi Nader\s\p{Co}$/u,
+    );
+    expect(screen.getByText('Your request · Wed 14 Oct, to CST')).toBeOnTheScreen();
+    expect(screen.getByText('Pending')).toBeOnTheScreen();
+    expect(screen.getByText('Withdraw')).toHaveStyle({ color: sys.error });
+    await fireEvent.press(screen.getByRole('button', { name: 'Withdraw' }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('while its call runs, the action is busy, disabled and ignores a press', async () => {
+    const onAction = jest.fn();
+    await renderWithI18n(<SentCard item={GEORGES} onAction={onAction} busy />);
+    const withdraw = screen.getByRole('button', { name: 'Withdraw' });
+    expect(withdraw).toBeBusy();
+    expect(withdraw).toBeDisabled();
+    await fireEvent.press(withdraw);
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it('History: one line each, the outcome with its Beirut day; nothing to press', async () => {
+    await renderWithI18n(
+      <>
+        <HistoryCard item={KARIM} />
+        <HistoryCard
+          item={{ ...KARIM, id: 'h-2', otherMember: { name: 'Jad Tannous', verified: false } }}
+        />
+        <HistoryCard item={{ ...KARIM, id: 'h-3', outcome: 'withdrawnAuto' }} />
+        <HistoryCard item={{ ...KARIM, id: 'h-4', outcome: 'expired' }} />
+      </>,
+    );
+    expect(screen.getAllByText('Accepted your request · Fri 9 Oct')).toHaveLength(2);
+    expect(
+      screen.getByText('Withdrawn automatically: another request was accepted'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('Expired')).toBeOnTheScreen();
+    expect(screen.queryAllByRole('button')).toEqual([]);
+  });
+});
+
+describe('the cards: every visible string is a key (05 §13.2 pseudo-locale)', () => {
+  it('shows no text outside the catalogue but the names it is given and their initials', async () => {
+    await renderWithI18n(
+      <>
+        <ToAnswerCard item={ELIE} onOpen={jest.fn()} />
+        <ToAnswerCard item={RITA} onOpen={jest.fn()} />
+        <SentCard item={PIN} onAction={jest.fn()} busy={false} />
+        <SentCard item={GEORGES} onAction={jest.fn()} busy={false} />
+        <HistoryCard item={KARIM} />
+      </>,
+      { pseudo: true },
+    );
+    const words = visibleTexts().filter((text) => !/^\p{Co}*$/u.test(text));
+    expect(words.length).toBeGreaterThan(10);
+    const given = /^(Elie Nassar|Rita Saad|Georges Abi Nader|Karim Haddad)\s?$/;
+    const initials = /^(EN|RS|GN|KH)$/; // the avatars' (07 §5.13)
+    expect(
+      words.filter((text) => !text.startsWith('[') && !given.test(text) && !initials.test(text)),
+    ).toEqual([]);
+  });
+});
