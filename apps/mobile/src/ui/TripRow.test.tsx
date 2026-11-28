@@ -135,6 +135,35 @@ describe('TripRow (07 §5.5)', () => {
     expect(screen.getByText(place).props.numberOfLines).toBe(2);
   });
 
+  // S0-106: a weekly trip or seat is its next day's row with one more muted line, the repeat icon and
+  // "Every Monday" (the M12 weekly-repeat-line board); a one-off trip has no such line.
+  it('a weekly trip adds the muted repeat line under the person, read before the state', async () => {
+    await renderWithI18n(
+      <TripRow
+        side="driving"
+        place="From CST Mar Roukoz"
+        time="Leaves 17:30"
+        passengers="2 passengers, 1 seat left"
+        repeat="Every Monday"
+        status={OPEN}
+        onPress={jest.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole('button', {
+        name: 'From CST Mar Roukoz, Leaves 17:30, 2 passengers, 1 seat left, Every Monday, Open',
+      }),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('Every Monday')).toHaveStyle({ color: sys.onSurfaceVariant });
+    expect(screen.getByText(glyph('repeat'), { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('a one-off trip has no repeat line and no repeat icon', async () => {
+    await renderWithI18n(riding('Karim Haddad', true));
+    expect(screen.queryByText(/^Every /)).toBeNull();
+    expect(screen.queryByText(glyph('repeat'), { includeHiddenElements: true })).toBeNull();
+  });
+
   it('keeps a 40-character name in full in the name, on two lines at most on screen', async () => {
     await renderWithI18n(riding(LONG, true));
     expect(

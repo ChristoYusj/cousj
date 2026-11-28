@@ -204,3 +204,11 @@ describe('formatSpokenDate (a11y annotations: "Monday 12 October", in Beirut; B3
     }
   });
 });
+
+describe('formatWeekday (M12\'s "Every Monday", S0-106: the weekday in full, in Beirut; B36)', () => {
+  it('writes the Beirut weekday, also just after midnight there (Sunday in UTC)', () => {
+    expect(formatWeekday(MORNING)).toBe('Monday');
+    expect(formatWeekday(JUST_AFTER_MIDNIGHT)).toBe('Monday');
+    expect(formatWeekday(at('2026-12-01T21:30:00Z'))).toBe('Tuesday'); // 23:30, UTC+2
+  });
+});
