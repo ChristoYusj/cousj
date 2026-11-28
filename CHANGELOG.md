@@ -240,6 +240,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   name and e-mail read-only, no role anywhere; Sign out is a prop. `ListRow` gains two forms the boards
   draw: `overline` (a label over the value) and `destructive` (red, no chevron). The test helpers gain
   `spokenTexts`. The Profile tab keeps B25's shell until M15's Sign out can be confirmed (07 ConfirmSheet).
+- B26 (the person card): `PersonCardScreen` (M35) in `features/profile`, a pure screen fed by props: the
+  full name, "Verified" and its line as one focus stop only when `verified` is true and nothing in their
+  place otherwise, "Signed in with a USJ account" as plain text for every member, the faculty only when
+  the member added it, this trip's weekly day for a series, no role; Report and Block side by side,
+  Report alone for a prospect.
 - B08b (part 1b, the error texts): `lib/errors.ts` turns a parsed RPC error or one of the app's own codes
   into its `errors.*` key and parameters (a code the build has never seen reads as `errors.unknown` with its
   caller's reference); every code of the server's catalogue has its `errors.<code>` string, eleven of them
