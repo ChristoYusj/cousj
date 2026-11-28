@@ -22,12 +22,17 @@ class FetchFailure extends Error {
 function fakes(
   options: {
     error?: Error;
+    rejects?: Error;
     browser?: { type: string } | Error;
     channels?: Error;
   } = {},
 ) {
   const order: string[] = [];
-  const stored = new Map([[KEY, 'sealed session']]);
+  const stored = new Map([
+    [KEY, 'sealed session'],
+    [`${KEY}-flows-code-verifier`, '["abc"]'],
+    [`${KEY}-flow-abc-code-verifier`, 'sealed verifier'],
+  ]);
   const browser = {
     openAuthSessionAsync: jest.fn((url: string, redirect: string) => {
       order.push(`browser ${url} -> ${redirect}`);
@@ -47,7 +52,8 @@ function fakes(
       signOut: jest.fn((scope?: { scope?: string }) => {
         order.push(`signOut ${scope?.scope ?? 'global'}`);
         // supabase-js removes the stored session itself when it can (08 §5.7).
-        if (options.error === undefined) stored.delete(KEY);
+        if (options.rejects !== undefined) return Promise.reject(options.rejects);
+        if (options.error === undefined) stored.clear();
         return Promise.resolve({ error: options.error ?? null });
       }),
     },
@@ -86,6 +92,14 @@ describe('signOut, Microsoft Entra (production): in the app only', () => {
     expect(stored.size).toBe(0);
   });
 
+  it('removes the flow index and each verifier it lists, so nothing is left (review round 2)', async () => {
+    const { stored, store, deps } = fakes({ error: new FetchFailure('fetch failed') });
+    await signOut(deps(null));
+    expect(store.removeItem).toHaveBeenCalledWith(`${KEY}-flows-code-verifier`);
+    expect(store.removeItem).toHaveBeenCalledWith(`${KEY}-flow-abc-code-verifier`);
+    expect([...stored.keys()]).toEqual([]);
+  });
+
   it('still ends the session when closing the channels fails', async () => {
     const { stored, client, deps } = fakes({ channels: new Error('socket closed') });
     await signOut(deps(null));
@@ -118,6 +132,13 @@ describe('signOut, the test login server (Keycloak): the app, then Keycloak’s 
     expect(stored.size).toBe(0);
   });
 
+  it('a signOut that throws: the stored session is removed and the logout page still opens (review round 2)', async () => {
+    const { order, stored, deps } = fakes({ rejects: new Error('lock timed out') });
+    await expect(signOut(deps(LOGOUT))).resolves.toBeUndefined();
+    expect([...stored.keys()]).toEqual([]);
+    expect(order.at(-1)).toBe(`browser ${LOGOUT} -> ${SIGNED_OUT}`);
+  });
+
   it('opens the logout page even when GoTrue could not be reached, after removing the session itself', async () => {
     const { order, stored, deps } = fakes({ error: new FetchFailure('fetch failed') });
     await signOut(deps(LOGOUT));
@@ -127,6 +148,7 @@ describe('signOut, the test login server (Keycloak): the app, then Keycloak’s 
       `remove ${KEY}`,
       `remove ${KEY}-user`,
       `remove ${KEY}-code-verifier`,
+      `remove ${KEY}-flow-abc-code-verifier`,
       `remove ${KEY}-flows-code-verifier`,
       `browser ${LOGOUT} -> ${SIGNED_OUT}`,
     ]);

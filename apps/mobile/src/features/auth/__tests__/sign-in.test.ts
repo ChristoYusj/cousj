@@ -5,7 +5,7 @@
 import { LargeSecureStore } from '../../../lib/large-secure-store';
 import { SESSION_STORAGE_KEY, createSupabase } from '../../../lib/supabase';
 import { secureStoreFakes } from '../../../test/secure-store-fakes';
-import { SIGN_IN_SCOPES, authorizeUrl, exchangeCode, signOut } from '../sign-in';
+import { SIGN_IN_SCOPES, authorizeUrl, completeCallback, exchangeCode, signOut } from '../sign-in';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -176,6 +176,16 @@ describe('exchangeCode (05 §6.1 step 5)', () => {
     await authorizeUrl(supabase.auth, 'keycloak', REDIRECT);
     await expect(exchangeCode(supabase.auth, 'fictitious-auth-code')).rejects.toThrow();
     expect((await supabase.auth.getSession()).data.session).toBeNull();
+  });
+});
+
+describe('a GoTrue 5xx at the exchange on the real client (review round 2)', () => {
+  it('is unknown (S-ERR with Try again), never network: auth-js calls a 503 retryable too', async () => {
+    const { supabase } = client({ status: 503, body: { msg: 'unavailable' } });
+    await authorizeUrl(supabase.auth, 'keycloak', REDIRECT);
+    await expect(
+      completeCallback(supabase.auth, `${REDIRECT}?code=6f0c1d2e-0000-4000-8000-00000000c0de`),
+    ).resolves.toEqual({ kind: 'failed', error: { code: 'unknown' } });
   });
 });
 

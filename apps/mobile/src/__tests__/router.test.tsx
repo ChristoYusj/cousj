@@ -10,7 +10,7 @@ import {
   waitFor,
   within,
 } from 'expo-router/testing-library';
-import { Platform } from 'react-native';
+import { Platform, Text } from 'react-native';
 import TabsLayout from '../app/(app)/(tabs)/_layout';
 import Chats from '../app/(app)/(tabs)/chats';
 import ChatsLayout from '../app/(app)/(tabs)/chats/_layout';
@@ -26,6 +26,8 @@ import NotFound from '../app/+not-found';
 import RootLayout from '../app/_layout';
 import { fakeBootClient, online, present } from '../features/boot/__tests__/boot-fakes';
 import { nativeHeader } from '../test/native-header';
+import SignedOut from '../app/auth/signed-out';
+import Index from '../app/index';
 import { cousjTheme, useAppTheme, type AppTheme } from '../theme/theme';
 
 // The not-found route loads the boot barrel, whose gate reaches AsyncStorage (the account_state_cache and the
@@ -167,6 +169,21 @@ describe('the root layout (07 §11.1; B05b)', () => {
     await waitFor(() => expect(seen.paper).toBeDefined());
     expect(seen.paper?.colors).toEqual(cousjTheme.colors);
     expect(seen.navigation?.colors.background).toBe(cousjTheme.colors.background);
+  });
+});
+
+describe("the way back from the test server's logout page (B08b, review round 2)", () => {
+  it('/auth/signed-out lands on the sign-in page (M02), never the not-found page', async () => {
+    function Welcome() {
+      return <Text accessibilityRole="header">M02</Text>;
+    }
+    const rendered = renderRouter(
+      { _layout: RootLayout, 'auth/signed-out': SignedOut, '(auth)/welcome': Welcome },
+      { initialUrl: '/auth/signed-out' },
+    );
+    await Promise.resolve(rendered);
+    expect(await screen.findByRole('header', { name: 'M02' })).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/welcome');
   });
 });
 
