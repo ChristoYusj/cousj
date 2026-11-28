@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(72);
+select plan(73);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -193,6 +193,8 @@ select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', (pg_temp.iq() ->
 select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{0,leg_distance_m}', '100')))), 'PT400 invalid_input stops/leg', 'and the start none');
 select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{1,seq}', '2')))), 'PT400 invalid_input stops/origin_then_destination', 'the seqs run 0, 1, 2 … (round 1)');
 select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{1,label}', '""')))), 'PT400 invalid_input stops/label', 'each stop has a label (round 1)');
+select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{1,label}', to_jsonb('Zouk' || chr(1)))))),
+  'PT400 invalid_input stops/label', 'a clean one: no control character (08 §15.2; round 1)');
 select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{1,eta_at}', '"2030-01-07T05:30:00"')))), 'PT400 invalid_input stops/eta_at',
   'an ETA has its offset (round 1)');
 select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{3,promised_at}', to_jsonb(pg_temp.iso(now())))))), 'PT400 invalid_input stops/promised_at',
