@@ -2,7 +2,7 @@
 // after a sign-in, or `?error=…&error_description=…` after a refusal (GoTrue repeats an error in the
 // fragment). The app reads only `code` or `error`:
 // - a URL that carries a token, in the query or the fragment (the implicit style), is refused with the
-//   generic error, even beside a code;
+//   generic error, even beside a code or behind a leading '?';
 // - `access_denied` or `not_eligible` (B09's hooks) is a refused account; no reason goes further;
 // - the code is read from the query only, once, and must look like a code.
 // The answer holds the code only when it is `kind: 'code'`. Nothing here throws or logs, so the code, a token
@@ -39,9 +39,13 @@ function decode(text: string): string | null {
 
 type Pair = [name: string | null, value: string];
 
-/** The `name=value` pairs of a query or a fragment: the name decoded (null when it cannot be), the value raw. */
+/**
+ * The `name=value` pairs of a query or a fragment: the name decoded (null when it cannot be), the value raw.
+ * One leading '?' is dropped first, as `URLSearchParams` (and supabase-js's URL reader) drops it, so
+ * `#?access_token=…` is read as the token it is; a name that still starts with '?' is refused by the caller.
+ */
 function pairs(part: string): Pair[] {
-  return part
+  return (part.startsWith('?') ? part.slice(1) : part)
     .split('&')
     .filter((pair) => pair !== '')
     .map((pair): Pair => {
@@ -61,10 +65,15 @@ export function parseAuthCallback(url: unknown): AuthCallback {
   const hashAt = url.indexOf('#');
   const head = hashAt === -1 ? url : url.slice(0, hashAt);
   const queryAt = head.indexOf('?');
-  const query = pairs(queryAt === -1 ? '' : head.slice(queryAt + 1));
+  const rawQuery = queryAt === -1 ? '' : head.slice(queryAt + 1);
+  const query = pairs(rawQuery);
   const everywhere = [...query, ...pairs(hashAt === -1 ? '' : url.slice(hashAt + 1))];
 
-  if (everywhere.some(([name]) => name !== null && TOKEN_NAMES.has(name))) return { kind: 'error' };
+  if (
+    everywhere.some(([name]) => name !== null && (name.startsWith('?') || TOKEN_NAMES.has(name)))
+  ) {
+    return { kind: 'error' };
+  }
 
   const errors = named(everywhere, 'error');
   if (
@@ -75,7 +84,8 @@ export function parseAuthCallback(url: unknown): AuthCallback {
   }
   if (errors.length > 0) return { kind: 'error' };
 
-  const codes = named(query, 'code');
+  // A query that starts with '?' is not a plain callback: its code is not read.
+  const codes = rawQuery.startsWith('?') ? [] : named(query, 'code');
   const code = codes.length === 1 ? codes[0] : undefined;
   return typeof code === 'string' && CODE.test(code) ? { kind: 'code', code } : { kind: 'invalid' };
 }
