@@ -67,6 +67,17 @@ describe('ChatComposer (07 §5.8)', () => {
     expect(field().props.value).toBe(`${'a'.repeat(998)}${emoji}`);
   });
 
+  // Round 2 of the review: below 800 the field has no limit of its own, so a paste into a short draft is
+  // cut by the composer alone.
+  it('cuts a long paste into a short draft at 1,000, by whole characters', async () => {
+    await renderWithI18n(<Composer />);
+    await fireEvent.changeText(field(), 'a'.repeat(1200));
+    expect(field().props.value).toBe('a'.repeat(1000));
+    await fireEvent.changeText(field(), '');
+    await fireEvent.changeText(field(), `${'a'.repeat(999)}\u{1F697}`);
+    expect(field().props.value).toBe('a'.repeat(999));
+  });
+
   it('draws the send button round and navy (S0-120)', async () => {
     await renderWithI18n(<Composer initial="On my way" />);
     expect(screen.getByTestId('chat-composer-send-container')).toHaveStyle({
