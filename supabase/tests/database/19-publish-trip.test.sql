@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(94);
+select plan(114);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -31,7 +31,8 @@ $$;
 -- and valid 10 minutes from then. Written as the owner.
 create function pg_temp.quote(p_code text, p_campus text, p_direction text default 'to_campus',
   p_lng float8 default 35.6267, p_lat float8 default 33.9817, p_duration int default 1320,
-  p_age interval default '0') returns uuid
+  p_age interval default '0', p_provider text default 'osrm', p_estimated boolean default false,
+  p_label text default 'Kaslik') returns uuid
 language plpgsql as $$
 declare
   v uuid;
@@ -43,15 +44,15 @@ begin
       'label', c.short_name),
     st_makeline(st_setsrid(st_makepoint(p_lng, p_lat), 4326), c.location::geometry)::geography
   into v_campus, v_line from public.campuses as c where c.code = p_campus;
-  v_home := jsonb_build_object('point', jsonb_build_array(p_lng, p_lat), 'label', 'Kaslik');
+  v_home := jsonb_build_object('point', jsonb_build_array(p_lng, p_lat), 'label', p_label);
   insert into private.route_quotes (mode, requested_by, inputs_hash, stops, route_line, distance_m, duration_s,
-    detour_m, detour_s, provider, base_distance_m, base_duration_s, created_at, expires_at)
+    detour_m, detour_s, provider, estimated, base_distance_m, base_duration_s, created_at, expires_at)
   values ('publish', pg_temp.uid(p_code), repeat('c', 64), jsonb_build_array(
       (case when p_direction = 'to_campus' then v_home else v_campus end)
         || jsonb_build_object('seq', 0, 'kind', 'origin', 'eta_at', now() + interval '1 day'),
       (case when p_direction = 'to_campus' then v_campus else v_home end)
         || jsonb_build_object('seq', 1, 'kind', 'destination', 'eta_at', now() + interval '1 day' + make_interval(secs => p_duration))),
-    v_line, 20300, p_duration, 0, 0, 'osrm', 20300, p_duration, now() - p_age, now() - p_age + interval '10 minutes')
+    v_line, 20300, p_duration, 0, 0, p_provider, p_estimated, 20300, p_duration, now() - p_age, now() - p_age + interval '10 minutes')
   returning id into v;
   return v;
 end;
@@ -168,6 +169,15 @@ select is((select row(t.route_version, t.route_status, t.route_distance_m, t.rou
   '(1,ready,20300,1320,20300,1320,t)', 'the route from the quote, at route_version 1');
 select ok((select st_distance(t.home_pin, st_setsrid(st_makepoint(35.6267, 33.9817), 4326)::geography) < 0.01 from t),
   'the departure pin is the sent pin');
+create temp table rounded as select pg_temp.call('U-DRV', pg_temp.pub(jsonb_build_object('p_pin_lat', '33.981712',
+  'p_pin_lng', '35.626712', 'p_departure_at', 'pg_temp.at(3, ''12:00'')', 'p_latest_arrival_at', 'pg_temp.at(3, ''12:45'')',
+  'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CST', p_lng => 35.626712, p_lat => 33.981712,
+    p_provider => 'fallback', p_estimated => true)))), true) as r;
+select is((select row(st_y(tr.home_pin::geometry), st_x(tr.home_pin::geometry), tr.route_status)::text
+    from public.trips as tr where tr.id = (select (r #>> '{ok,trip_ids,0}')::uuid from rounded)),
+  '(33.98171,35.62671,estimated)', 'the pin is stored to 5 decimals (02 §1.2), and an estimated quote''s route is estimated (round 1)');
+select is((select st_y(s.point::geometry)::text from public.trip_stops as s
+  where s.trip_id = (select (r #>> '{ok,trip_ids,0}')::uuid from rounded) and s.seq = 0), '33.98171', 'so is the driver''s stop');
 select is((select string_agg(row(s.seq, s.kind, s.owner_id = pg_temp.uid('U-DRV'), s.label, s.status)::text, ' '
     order by s.seq) from public.trip_stops as s where s.trip_id = (select id from t)),
   '(0,origin,t,Kaslik,pending) (1,destination,,"CST Mar Roukoz",pending)',
@@ -180,7 +190,7 @@ select ok((select bool_and(case s.seq
   'the stops'' ETAs, the leg on the campus stop, at the campus''s reference point');
 select is((select row(a.actor_id = pg_temp.uid('U-DRV'), a.entity, a.entity_id = (select id::text from t),
     a.diff = jsonb_build_object('campus_id', pg_temp.cid('CST'), 'direction', 'to_campus'))::text
-    from private.audit_log as a where a.action = 'trip.publish'), '(t,trip,t,t)',
+    from private.audit_log as a where a.action = 'trip.publish' and a.entity_id = (select id::text from t)), '(t,trip,t,t)',
   'one trip.publish audit row: the campus and the direction, no coordinate (suggested; doc item 15)');
 
 -- 3. Idempotency (03 §1.4).
@@ -228,8 +238,10 @@ create temp table area as select
 select is((select pg_temp.out(outside) from area), 'pin_out_of_area outside_lebanon', 'a pin outside Lebanon''s box');
 select is((select pg_temp.out(near) from area), 'pin_out_of_area too_close', 'a pin under 1 km from the campus');
 select is((select pg_temp.out(far) from area), 'pin_out_of_area too_far', 'a pin over 100 km from the campus');
-select ok((select (outside::text || near::text || far::text) !~ '3[3-4]\.[0-9]{2}|3[5-6]\.[0-9]{2}' from area),
-  'no area refusal echoes a coordinate');
+select is((select array[(select array_agg(k order by k) from jsonb_object_keys(outside -> 'detail') as k),
+    (select array_agg(k order by k) from jsonb_object_keys(near -> 'detail') as k),
+    (select array_agg(k order by k) from jsonb_object_keys(far -> 'detail') as k)]::text from area),
+  '{{field,rule},{field,rule},{field,rule}}', 'each area refusal''s detail is {field, rule} only: no coordinate (round 1)');
 select is((select outside ->> 'state' || ' ' || (outside ->> 'hint') from area), 'PT400 errors.pin_out_of_area',
   'pin_out_of_area is a 400 with its key');
 
@@ -244,12 +256,17 @@ select is(pg_temp.try(jsonb_build_object('p_notes', quote_literal(repeat('n', 30
   'a 301-character note is refused');
 select is(pg_temp.try(jsonb_build_object('p_pin_label', quote_literal(repeat('l', 81)))), 'invalid_input max_length',
   'an 81-character label is refused');
-select is((select pg_temp.call('U-DRV', pg_temp.pub(jsonb_build_object('p_pin_label', 'E''  Jounieh\u0007 highway  ''',
+select is((select pg_temp.call('U-DRV', pg_temp.pub(jsonb_build_object('p_pin_label', 'E''  Jounieh\u0007 \u202Ehigh\nway  ''',
+    'p_notes', 'E''\n Cafe\u0301 \u2066at\u2069 the gate\u202E\n\n\n\n\nSee you\n\n''',
     'p_departure_at', 'pg_temp.at(5, ''07:30'')', 'p_latest_arrival_at', 'pg_temp.at(5, ''08:15'')')), true)
     #>> '{ok,trip_ids,0}')::uuid is not null, true, 'a label with spaces and a control character is accepted');
 select is((select tr.home_label from public.trips as tr where tr.driver_id = pg_temp.uid('U-DRV')
   and tr.occurrence_date = (now() at time zone 'Asia/Beirut')::date + 5 and tr.direction = 'to_campus'), 'Jounieh highway',
-  'it is stored trimmed, the control character stripped (03 §4)');
+  'the label is stored trimmed, the control character, the bidi override and the line break stripped (08 §15.2)');
+select is((select tr.notes from public.trips as tr where tr.driver_id = pg_temp.uid('U-DRV')
+  and tr.occurrence_date = (now() at time zone 'Asia/Beirut')::date + 5 and tr.direction = 'to_campus'),
+  E'Caf\u00e9 at the gate\n\n\nSee you',
+  'the note: NFC, no bidi override or isolate, at most 3 line breaks, trimmed of spaces and line breaks (08 §15.2)');
 
 -- 9. The horizon (03 §4.2 step 6; RU-HOR, DL-16). The window is widened for these, so the clock of the run
 -- never matters, and the trips leave the campus (no promise to fit before 22:59).
@@ -264,12 +281,21 @@ create temp table lead as select pg_temp.call('U-DRV', pg_temp.pub(pg_temp.from_
 select is((select pg_temp.out(r) from lead), 'horizon_exceeded min_lead', 'now + 29 min is refused (min_lead)');
 select is((select row(r #>> '{detail,minutes}', (r #>> '{detail,earliest}')::timestamptz = now() + interval '30 minutes')::text
   from lead), '(30,t)', 'with the minutes and the earliest departure for the copy (05 M18)');
+select is(pg_temp.try(pg_temp.from_at('now() + interval ''30 minutes''')), 'ok', 'now + 30 min, the lead itself, is accepted');
 select is(pg_temp.try(pg_temp.from_at('now() + interval ''31 minutes''')), 'ok', 'now + 31 min is accepted');
 select is(pg_temp.try(pg_temp.from_at('now() + interval ''7 days''')), 'ok', 'now + 7 days is accepted');
 select is(pg_temp.try(pg_temp.from_at('now() + interval ''7 days 1 minute''')), 'horizon_exceeded horizon',
   'now + 7 days + 1 min is refused');
 select is(pg_temp.try(pg_temp.from_at('now() + interval ''3 minutes''')), 'horizon_exceeded min_lead',
   'now + 3 min is refused in the standard profile');
+-- 7 days is 168 hours, whatever the session's zone (round 1): across Beirut's 28 Mar 2027 change, 7 local days
+-- would be 167 h.
+set local timezone = 'Asia/Beirut';
+select is(private.publish_horizon_end('2027-03-25 12:00+02'), '2027-03-25 12:00+02'::timestamptz + interval '168 hours',
+  'the horizon is 168 h after now, across a DST change, in a Beirut session');
+select isnt(private.publish_horizon_end('2027-03-25 12:00+02'), '2027-03-25 12:00+02'::timestamptz + interval '7 days',
+  'not 7 local days (167 h there)');
+set local timezone = 'UTC';
 select pg_temp.set('profile', '"demo"');
 select pg_temp.set('trip.publish_min_lead', '2');
 select is(pg_temp.try(pg_temp.from_at('now() + interval ''3 minutes''')), 'ok',
@@ -299,6 +325,22 @@ select is((select row(r #>> '{detail,minutes}', (r #>> '{detail,earliest}')::tim
 select is(pg_temp.try(jsonb_build_object('p_campus_id', 'pg_temp.cid(''CLN'')',
   'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CLN', p_duration => 3600)))), 'promise_impossible',
   'the same pin and times are promise_impossible for a farther campus (T-CAMP-7)');
+select is(pg_temp.try('{"p_latest_arrival_at": "pg_temp.at(3, ''10:30'')"}'), 'ok', 'a promise exactly 3 h after departure is accepted');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(3, ''22:30'')", "p_latest_arrival_at": "pg_temp.at(3, ''22:59'')"}'), 'ok',
+  'a promise at 22:59 is accepted');
+select pg_temp.set('trip.max_promise_span', '5');
+select is(pg_temp.try('{"p_latest_arrival_at": "pg_temp.at(3, ''11:00'')"}'), 'invalid_input max_promise_span',
+  'a staff span above 3 h is clamped to the table''s 3 h: no raw check_violation (round 1)');
+select pg_temp.set('trip.max_promise_span', '3');
+select is(pg_temp.try(jsonb_build_object('p_latest_arrival_at', 'pg_temp.at(3, ''07:30'') + interval ''30 seconds''',
+  'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CST', p_duration => 30)))), 'promise_impossible',
+  'a quote under 60 s still needs a promise a minute after departure (the table''s floor; round 1)');
+select is(pg_temp.try(jsonb_build_object('p_latest_arrival_at', 'pg_temp.at(3, ''07:31'')',
+  'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CST', p_duration => 30)))), 'ok', 'and takes one');
+create temp table chk as select pg_temp.call('U-DRV', pg_temp.pub(jsonb_build_object(
+  'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CST', p_label => repeat('k', 121)))))) as r;
+select is((select row(r ->> 'state', r ->> 'message', r #>> '{detail,field}', r #>> '{detail,rule}')::text from chk),
+  '(PT400,invalid_input,trip,check)', 'a table CHECK fault is invalid_input, never the raw row (round 1)');
 select is(pg_temp.try('{"p_latest_arrival_at": "pg_temp.at(3, ''10:31'')"}'), 'invalid_input max_promise_span',
   'a promise over 3 h after departure is refused');
 select is(pg_temp.try('{"p_latest_arrival_at": "null"}'), 'invalid_input required', 'a to-campus trip needs a promise');
@@ -310,6 +352,13 @@ create temp table from_trip as select pg_temp.call('U-DRV', pg_temp.pub(pg_temp.
 select is((select string_agg(row(s.seq, s.kind, s.owner_id = pg_temp.uid('U-DRV'), s.label)::text, ' ' order by s.seq)
   from public.trip_stops as s where s.trip_id = (select (r #>> '{ok,trip_ids,0}')::uuid from from_trip)),
   '(0,origin,,"CST Mar Roukoz") (1,destination,t,Kaslik)', 'from the campus: CST first, the driver''s pin last');
+select ok((select bool_and(case s.seq
+      when 0 then st_distance(s.point, (select c.location from public.campuses as c where c.code = 'CST')) < 0.01
+        and s.planned_eta_at = pg_temp.at(5, '17:00') and s.leg_distance_m is null
+      else st_distance(s.point, st_setsrid(st_makepoint(35.6267, 33.9817), 4326)::geography) < 0.01
+        and s.planned_eta_at = pg_temp.at(5, '17:22') and s.leg_distance_m = 20300 and s.leg_duration_s = 1320 end)
+    from public.trip_stops as s where s.trip_id = (select (r #>> '{ok,trip_ids,0}')::uuid from from_trip)),
+  'its points (the campus, then the pin), ETAs and the leg on the driver''s stop (round 1)');
 select is((select row(tr.latest_arrival_at, tr.planned_arrival_at = pg_temp.at(5, '17:22'),
     tr.window_end_at = pg_temp.at(5, '17:52'))::text from public.trips as tr
   where tr.id = (select (r #>> '{ok,trip_ids,0}')::uuid from from_trip)), '(,t,t)',
@@ -321,12 +370,18 @@ create temp table clash as select pg_temp.call('U-DRV',
 select is((select pg_temp.out(r) from clash), 'booking_conflict', 'a trip whose window [departure − 30, arrival + 30] meets T1''s');
 select is((select row(r ->> 'state', r #>> '{detail,trip_id}', (r #>> '{detail,departure_at}')::timestamptz = pg_temp.at(1, '07:30'))::text
   from clash), '(PT409,a2800000-0000-4000-8000-000000000001,t)', 'a 409 naming the trip it meets and its departure');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''08:55'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'), 'ok',
+  'a trip exactly 30 min after T1''s window is accepted: the windows touch, they do not overlap (round 1)');
 select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''08:56'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'), 'ok',
   'a trip 31 min after T1''s window is accepted');
 select is(pg_temp.try('{"p_departure_at": "pg_temp.at(2, ''07:40'')", "p_latest_arrival_at": "pg_temp.at(2, ''08:20'')"}'),
   'booking_conflict', 'T2 at CSM blocks a CST trip at the same time (one driver, every campus)');
-select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''06:00'')", "p_latest_arrival_at": "pg_temp.at(1, ''07:05'')"}'),
-  'booking_conflict', 'a promise window that meets T1 only through the exclusion (23P01) is booking_conflict too');
+create temp table excl as select pg_temp.call('U-DRV',
+  pg_temp.pub('{"p_departure_at": "pg_temp.at(1, ''06:00'')", "p_latest_arrival_at": "pg_temp.at(1, ''07:05'')"}')) as r;
+select is((select pg_temp.out(r) from excl), 'booking_conflict',
+  'a promise window that meets T1 only through the exclusion (23P01) is booking_conflict too');
+select is((select row(r ->> 'state', r #>> '{detail,trip_id}', (r #>> '{detail,departure_at}')::timestamptz = pg_temp.at(1, '07:30'))::text
+  from excl), '(PT409,a2800000-0000-4000-8000-000000000001,t)', 'naming T1 and its departure as well (round 1)');
 update public.trips set status = 'cancelled' where id = 'a2800000-0000-4000-8000-000000000002';
 select is(pg_temp.try('{"p_departure_at": "pg_temp.at(2, ''07:40'')", "p_latest_arrival_at": "pg_temp.at(2, ''08:20'')"}'),
   'ok', 'a cancelled trip holds no window');
@@ -364,17 +419,33 @@ select is((select row(private.has_consent(pg_temp.uid('U-DRV'), 'live_location',
     private.has_consent(pg_temp.uid('U-UNR'), 'live_location', 'live_location@v2'))::text),
   '(t,f,f,f)', 'has_consent: the latest row grants that exact version; a null version is never consented');
 
--- 15. The daily limit (03 §4.2 step 9; limits.trips_per_day), checked after every refusal, so a refused call
--- does not count.
+-- 15. The daily limit (03 §4.2 step 9; limits.trips_per_day): one counter a Beirut day for every campus; a
+-- refusal after the hit (step 10) and a replay leave it as it was (round 1).
+create function pg_temp.hits() returns text
+language sql stable as $$
+  select coalesce(string_agg(row(c.hits, c.window_start = ((now() at time zone 'Asia/Beirut')::date)::timestamp
+    at time zone 'Asia/Beirut')::text, ' '), 'none')
+  from private.rate_limit_counters as c where c.subject = pg_temp.uid('U-DRV')::text and c.action like 'publish_trip@%'
+$$;
 delete from private.rate_limit_counters where subject = pg_temp.uid('U-DRV')::text;
 select pg_temp.set('limits.trips_per_day', '2');
-select is(pg_temp.try('{"p_seats": "0"}'), 'invalid_input seats_1_to_4', 'a refused publish');
 select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub(('{"p_departure_at": "pg_temp.at(6, ''07:30'')", '
-  || '"p_latest_arrival_at": "pg_temp.at(6, ''08:15'')"}')::jsonb), true)), 'ok', 'the first publish of the day');
+  || '"p_latest_arrival_at": "pg_temp.at(6, ''08:15'')", "p_client_request_id": "''c2800000-0000-4000-8000-000000000006''"}')::jsonb), true)),
+  'ok', 'the first publish of the day');
+select is(pg_temp.hits(), '(1,t)', 'one hit, in the window that starts at Beirut midnight');
+select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub('{"p_price_mode": "''free''"}'), true)), 'invalid_input not_available',
+  'a call refused after the hit (step 10)');
+select is(pg_temp.hits(), '(1,t)', 'leaves the counter as it was');
+select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub(('{"p_departure_at": "pg_temp.at(6, ''07:30'')", '
+  || '"p_latest_arrival_at": "pg_temp.at(6, ''08:15'')", "p_client_request_id": "''c2800000-0000-4000-8000-000000000006''"}')::jsonb), true)),
+  'ok', 'a replay of the first');
+select is(pg_temp.hits(), '(1,t)', 'is not counted');
 select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub(('{"p_departure_at": "pg_temp.at(6, ''12:30'')", '
-  || '"p_latest_arrival_at": "pg_temp.at(6, ''13:15'')"}')::jsonb), true)), 'ok', 'the second, the refused call not counted');
-select is(pg_temp.try('{"p_departure_at": "pg_temp.at(6, ''17:30'')", "p_latest_arrival_at": "pg_temp.at(6, ''18:15'')"}'),
-  'rate_limited', 'the third in the Beirut day is rate_limited');
+  || '"p_latest_arrival_at": "pg_temp.at(6, ''13:15'')"}')::jsonb), true)), 'ok', 'the second publish of the day');
+select is(pg_temp.hits(), '(2,t)', 'two hits');
+select is(pg_temp.try(jsonb_build_object('p_campus_id', 'pg_temp.cid(''CSM'')', 'p_departure_at', 'pg_temp.at(6, ''17:30'')',
+  'p_latest_arrival_at', 'pg_temp.at(6, ''18:15'')', 'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CSM')))),
+  'rate_limited', 'the third in the Beirut day is rate_limited, at another campus too (every campus together)');
 
 select * from finish();
 rollback;
