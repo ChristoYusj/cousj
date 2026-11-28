@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(114);
+select plan(116);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -198,6 +198,10 @@ select is(pg_temp.call('U-DRV', pg_temp.pub((select o from happy)), true),
   (select r from published), 'a replay with the same key returns the same response');
 select is((select count(*)::int from public.trips as tr where tr.driver_id = pg_temp.uid('U-DRV')
   and tr.occurrence_date = (now() at time zone 'Asia/Beirut')::date + 4), 1, 'and creates no second trip');
+set local timezone = 'Asia/Beirut';
+select is(pg_temp.call('U-DRV', pg_temp.pub((select o from happy)), true), (select r from published),
+  'a replay from a session in another zone returns the same response: the instants are hashed zone-free (round 2)');
+set local timezone = 'UTC';
 select is(pg_temp.try((select o from happy) || '{"p_seats": "2"}'),
   'idempotency_key_reused', 'the same key with other arguments is refused');
 
@@ -256,17 +260,21 @@ select is(pg_temp.try(jsonb_build_object('p_notes', quote_literal(repeat('n', 30
   'a 301-character note is refused');
 select is(pg_temp.try(jsonb_build_object('p_pin_label', quote_literal(repeat('l', 81)))), 'invalid_input max_length',
   'an 81-character label is refused');
-select is((select pg_temp.call('U-DRV', pg_temp.pub(jsonb_build_object('p_pin_label', 'E''  Jounieh\u0007 \u202Ehigh\nway  ''',
-    'p_notes', 'E''\n Cafe\u0301 \u2066at\u2069 the gate\u202E\n\n\n\n\nSee you\n\n''',
+select is((select pg_temp.call('U-DRV', pg_temp.pub(jsonb_build_object('p_pin_label', 'E''  Jounieh\u0007 \u202Ehigh\nway caf e\u202A\u0301  ''',
+    'p_notes', 'E''\n Cafe\u202A\u0301 \u2066at\u2069 the gate\u202E\n\n\n\n\nSee you\n\n''',
     'p_departure_at', 'pg_temp.at(5, ''07:30'')', 'p_latest_arrival_at', 'pg_temp.at(5, ''08:15'')')), true)
     #>> '{ok,trip_ids,0}')::uuid is not null, true, 'a label with spaces and a control character is accepted');
 select is((select tr.home_label from public.trips as tr where tr.driver_id = pg_temp.uid('U-DRV')
-  and tr.occurrence_date = (now() at time zone 'Asia/Beirut')::date + 5 and tr.direction = 'to_campus'), 'Jounieh highway',
+  and tr.occurrence_date = (now() at time zone 'Asia/Beirut')::date + 5 and tr.direction = 'to_campus'), E'Jounieh highway caf \u00e9',
   'the label is stored trimmed, the control character, the bidi override and the line break stripped (08 §15.2)');
 select is((select tr.notes from public.trips as tr where tr.driver_id = pg_temp.uid('U-DRV')
   and tr.occurrence_date = (now() at time zone 'Asia/Beirut')::date + 5 and tr.direction = 'to_campus'),
   E'Caf\u00e9 at the gate\n\n\nSee you',
   'the note: NFC, no bidi override or isolate, at most 3 line breaks, trimmed of spaces and line breaks (08 §15.2)');
+select ok((select tr.notes is nfc normalized and tr.home_label is nfc normalized from public.trips as tr
+  where tr.driver_id = pg_temp.uid('U-DRV') and tr.occurrence_date = (now() at time zone 'Asia/Beirut')::date + 5
+    and tr.direction = 'to_campus'),
+  'a stripped character between a letter and its accent leaves NFC text: the strip runs before NFC (round 2)');
 
 -- 9. The horizon (03 §4.2 step 6; RU-HOR, DL-16). The window is widened for these, so the clock of the run
 -- never matters, and the trips leave the campus (no promise to fit before 22:59).
