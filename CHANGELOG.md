@@ -593,7 +593,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B33 part 2 (the Requests screen, M13): `RequestsScreen`, a pure screen fed by typed rows: To answer,
   Sent and History in one list, each card's action routed with its id; skeleton rows on a first load, the
   error form with Try again, the one empty state with Find a ride when all three are empty, and an empty
-  To answer or Sent with its own line.
+  To answer or Sent with its own line. The "Couldn't refresh." strip over rows loaded earlier comes with
+  the data layer.
 
 ### Changed
 

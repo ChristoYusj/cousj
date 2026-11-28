@@ -7,7 +7,7 @@ import { RequestsScreen, type RequestsScreenProps } from '..';
 
 const hidden = { includeHiddenElements: true } as const;
 const toCst = (departureAt: string) =>
-  ({ departureAt, campusCode: 'CST', direction: 'to_campus' }) as const;
+  ({ departureAt, campusCode: 'CST', campus: 'CST Mar Roukoz', direction: 'to_campus' }) as const;
 const READY = {
   status: 'ready',
   toAnswer: [
@@ -40,7 +40,7 @@ const READY = {
     {
       id: 'h-1',
       otherMember: { name: 'Karim Haddad', verified: true },
-      outcome: 'accepted',
+      outcome: 'acceptedByThem',
       at: '2026-10-09T05:00:00Z',
     },
   ],
