@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(70);
+select plan(78);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -131,6 +131,20 @@ select is(pg_temp.state(pg_temp.trip_sql(jsonb_build_object(
   'occurrence_date', '(now() at time zone ''Asia/Beirut'')::date + 12', 'departure_at', 'pg_temp.at(12, ''10:00'')',
   'latest_arrival_at', 'pg_temp.at(12, ''13:00'')', 'window_end_at', 'pg_temp.at(12, ''13:30'')'))), 'ok',
   'a promise exactly 3 h after departure is accepted');
+select is(pg_temp.state(pg_temp.trip_sql(jsonb_build_object(
+  'occurrence_date', '(now() at time zone ''Asia/Beirut'')::date + 14', 'departure_at', 'pg_temp.at(14, ''10:00'')',
+  'latest_arrival_at', 'pg_temp.at(14, ''10:01'')', 'window_end_at', 'pg_temp.at(14, ''10:31'')'))), 'ok',
+  'a promise exactly 60 s after departure is accepted');
+-- A bare insert keeps every default (02 §6.3.3): route_version 0 until a writer applies a route, no payment.
+insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
+  window_end_at, seats_total)
+values ('a2800000-0000-4000-8000-0000000000f1', (now() at time zone 'Asia/Beirut')::date + 15, pg_temp.uid('U-UNR'),
+  (select id from public.campuses where code = 'CST'), 'from_campus', 'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik',
+  pg_temp.at(15, '10:00'), pg_temp.at(15, '12:30'), 2);
+select is((select t.route_version from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000f1'), 0,
+  'route_version defaults to 0 (02 §6.3.3)');
+select is((select t.payment_mode::text from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000f1'),
+  'none', 'payment_mode defaults to none (02 §6.3.3: none until X6)');
 select matches(pg_temp.state(pg_temp.trip_sql(jsonb_build_object('latest_arrival_at', 'pg_temp.at(10, ''13:00'') + interval ''1 second''',
   'window_end_at', 'pg_temp.at(10, ''14:00'')'))), '^23514 ', 'a promise more than 3 h after departure is refused');
 select matches(pg_temp.state(pg_temp.trip_sql('{"home_label": "''''"}')), '^23514 ', 'an empty home label is refused');
@@ -179,6 +193,17 @@ select is(pg_temp.state(pg_temp.trip_sql(jsonb_build_object('driver_id', quote_l
   'occurrence_date', '(now() at time zone ''Asia/Beirut'')::date + 2', 'departure_at', 'pg_temp.at(2, ''07:40'')',
   'latest_arrival_at', 'pg_temp.at(2, ''08:10'')', 'window_end_at', 'pg_temp.at(2, ''08:40'')'))), 'ok',
   'a lapsed trip no longer holds its window');
+-- The exclusion holds a boarding and an in_progress trip's window too (02 §6.3.3).
+update public.trips set status = 'boarding' where id = 'a2800000-0000-4000-8000-000000000001';
+select matches(pg_temp.state(pg_temp.trip_sql(jsonb_build_object('driver_id', quote_literal(pg_temp.uid('U-DRV')),
+  'occurrence_date', '(now() at time zone ''Asia/Beirut'')::date + 1', 'departure_at', 'pg_temp.at(1, ''07:35'')',
+  'latest_arrival_at', 'pg_temp.at(1, ''07:40'')', 'window_end_at', 'pg_temp.at(1, ''07:50'')'))), '^23P01 ',
+  'a trip of U-DRV overlapping a boarding trip is refused');
+update public.trips set status = 'in_progress' where id = 'a2800000-0000-4000-8000-000000000001';
+select matches(pg_temp.state(pg_temp.trip_sql(jsonb_build_object('driver_id', quote_literal(pg_temp.uid('U-DRV')),
+  'occurrence_date', '(now() at time zone ''Asia/Beirut'')::date + 1', 'departure_at', 'pg_temp.at(1, ''07:35'')',
+  'latest_arrival_at', 'pg_temp.at(1, ''07:40'')', 'window_end_at', 'pg_temp.at(1, ''07:50'')'))), '^23P01 ',
+  'a trip of U-DRV overlapping an in_progress trip is refused');
 
 -- The status transitions of 02 §9 (03 §3.1): every listed edge, then a sample of the others (T-TRANS-*).
 select is(pg_temp.move('scheduled', 20, 'boarding'), 'ok', 'scheduled → boarding');
@@ -202,7 +227,11 @@ select is(pg_temp.move('arrived', 35, 'in_progress'), 'PT409 invalid_state', 'ar
 select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
   || '(''a2800000-0000-4000-8000-000000000001'', 6, ''pickup'', ''Jounieh'')'), '^23514 ', 'a stop seq above 5 is refused');
 select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
+  || '(''a2800000-0000-4000-8000-000000000001'', -1, ''pickup'', ''Jounieh'')'), '^23514 ', 'a negative stop seq is refused');
+select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
   || '(''a2800000-0000-4000-8000-000000000001'', 2, ''origin'', ''Again'')'), '^23505 ', 'a trip has one origin');
+select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
+  || '(''a2800000-0000-4000-8000-000000000001'', 3, ''destination'', ''Again'')'), '^23505 ', 'a trip has one destination');
 select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
   || '(''a2800000-0000-4000-8000-000000000001'', 1, ''pickup'', ''Jounieh'')'), '^23505 ',
   'two pending stops cannot share a seq');
@@ -227,6 +256,9 @@ select is(pg_temp.state('update public.trip_stops set status = ''pending'' where
 -- The trip link helpers answer only about their caller (02 §5.1, §5.3; the driver alone until B31 and B33).
 select is(pg_temp.bool_as('U-DRV', 'select private.rls_trip_driver(''a2800000-0000-4000-8000-000000000001'')'), true,
   'rls_trip_driver: U-DRV drives T1');
+select ok(pg_temp.bool_as('U-DRV', 'select count(s.point) + count(s.label) + count(s.planned_eta_at) = 6 '
+  || 'from public.trip_stops as s where s.trip_id = ''a2800000-0000-4000-8000-000000000001'''),
+  'U-DRV selects point, label and planned_eta_at of T1''s two stops (the column grant, 02 §6.3.4)');
 select is(pg_temp.bool_as('U-ACC', 'select private.rls_trip_driver(''a2800000-0000-4000-8000-000000000001'')'), false,
   'rls_trip_driver: U-ACC does not');
 select is(pg_temp.bool_as('U-DRV', 'select private.rls_trip_participant(''a2800000-0000-4000-8000-000000000002'')'), true,
