@@ -164,14 +164,7 @@ select is(private.stop_view('c3100000-0000-4000-8000-000000000001', 'snapped'), 
 select is(private.stop_view('c3100000-0000-4000-8000-000000000001', 'exact') -> 0,
   jsonb_build_object('kind', 'pickup', 'point', jsonb_build_object('lat', 33.92353, 'lng', 35.59512)), 'exact: A''s own point');
 
--- 8. A removed stop is left out; a drop-off is an area like a pickup.
-update public.trip_stops set status = 'removed' where trip_id = 'c3100000-0000-4000-8000-000000000001' and seq = 1;
-select is(jsonb_array_length(private.stop_view('c3100000-0000-4000-8000-000000000001', 'area')), 3, 'a removed stop is left out');
-select is((select jsonb_agg(e -> 'radius_m') from jsonb_array_elements(private.stop_view('c3100000-0000-4000-8000-000000000001', 'area')) as e),
-  '[250, 150, 150]'::jsonb, 'and leaves no gap behind: B is alone again');
-update public.trip_stops set status = 'pending' where trip_id = 'c3100000-0000-4000-8000-000000000001' and seq = 1;
-
--- 9. Through search_trips (03 §4.4): U-ACC's search returns X's pickups between its two ends, in the mode the
+-- 8. Through search_trips (03 §4.4): U-ACC's search returns X's pickups between its two ends, in the mode the
 -- setting names.
 create function pg_temp.stops(p_mode text) returns jsonb
 language plpgsql as $$
@@ -197,6 +190,12 @@ select is((select jsonb_path_query_array(pg_temp.stops('snapped'), '$[1 to 4]'))
   'snapped when the setting says so');
 select is((select jsonb_path_query_array(pg_temp.stops('exact'), '$[1 to 4]')),
   private.stop_view('c3100000-0000-4000-8000-000000000001', 'exact'), 'exact when it says so');
+
+-- 9. A removed stop is left out (removed is final, so this comes last).
+update public.trip_stops set status = 'removed' where trip_id = 'c3100000-0000-4000-8000-000000000001' and seq = 1;
+select is(jsonb_array_length(private.stop_view('c3100000-0000-4000-8000-000000000001', 'area')), 3, 'a removed stop is left out');
+select is((select jsonb_agg(e -> 'radius_m') from jsonb_array_elements(private.stop_view('c3100000-0000-4000-8000-000000000001', 'area')) as e),
+  '[250, 150, 150]'::jsonb, 'and leaves no gap behind: B is alone again');
 
 select * from finish();
 rollback;
