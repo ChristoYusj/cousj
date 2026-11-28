@@ -156,21 +156,20 @@ select is((select jsonb_array_length(pg_temp.call('svc', 'select svc.get_trip_fo
 -- snapshot, the others invalid_state (round 1).
 create function pg_temp.snapshot_in(p_status text) returns text
 language plpgsql as $$
+declare
+  r jsonb;
 begin
   update public.trips set status = p_status::public.trip_status where id = 'a2800000-0000-4000-8000-000000000002';
-  return coalesce(pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000002'')') #>> '{ok,status}',
-    pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000002'')') #>> '{detail,state}');
+  r := pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000002'')');
+  -- A snapshot is 'ok' and its status; a refusal its code and the state its detail names (round 2: a refusal's
+  -- detail also carries the state, so the two are never folded into one value).
+  return case when r ? 'ok' then 'ok ' || (r #>> '{ok,status}') else concat_ws(' ', r ->> 'message', r #>> '{detail,state}') end;
 end;
 $$;
-select is(concat_ws(' ', pg_temp.snapshot_in('boarding'), pg_temp.snapshot_in('in_progress')), 'boarding in_progress',
-  'boarding and in_progress give a snapshot');
-select is((select row(r ->> 'message', r #>> '{detail,state}')::text
-    from (select pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000002'')') as r) as x),
-  '(,)', 'with no error');
-select is(pg_temp.snapshot_in('arrived') || ' ' || (pg_temp.call('svc',
-  'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000002'')') ->> 'message'), 'arrived invalid_state', 'arrived: invalid_state');
-select is(pg_temp.snapshot_in('completed') || ' ' || (pg_temp.call('svc',
-  'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000002'')') ->> 'message'), 'completed invalid_state', 'completed: invalid_state');
+select is(pg_temp.snapshot_in('boarding'), 'ok boarding', 'boarding gives a snapshot');
+select is(pg_temp.snapshot_in('in_progress'), 'ok in_progress', 'in_progress gives a snapshot');
+select is(pg_temp.snapshot_in('arrived'), 'invalid_state arrived', 'arrived: invalid_state');
+select is(pg_temp.snapshot_in('completed'), 'invalid_state completed', 'completed: invalid_state');
 update public.trips set status = 'lapsed' where id = 'a2800000-0000-4000-8000-000000000001';
 select is((select row(r ->> 'message', r #>> '{detail,state}')::text
     from (select pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000001'')') as r) as x),
