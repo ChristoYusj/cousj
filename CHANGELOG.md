@@ -399,6 +399,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   time across the clock changes), `DateChips` (one radio
   group of chips) and `TimeField` (a read-only field that opens the phone's own time picker, 24 hours, in
   Asia/Beirut). New dependency: `@react-native-community/datetimepicker` 9.1.0 (native; ADR 0012).
+- B28 (part 2, the first publish screens), fed by props (no server call, no map yet): M16, route and
+  time (the driver's `RouteCard` with the car mark and 05's empty prompts, the day chips, the time fields
+  of the direction, the usual drive, draft.ts's faults in 05's copy under their field, Next off until the
+  step is complete and clean; with no campus yet it opens on the `CampusPicker`), and M19, the Seats row
+  (3 by default) and Next, each under the step's top bar ("1 of 3", "2 of 3").
 - B25 (part 2 of the inbox, the screen M43; a pure screen, no server call): Today, then Earlier, in
   Beirut days; each row's words rendered on the phone from its type's key and its ctx, for the four
   types the copy draft words (a seat request, the hour-before reminder, a driver's change, an accepted
