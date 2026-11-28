@@ -213,24 +213,31 @@ select 'a1500000-0000-4000-8000-000000000001', 'publish', p.user_id, repeat('a',
 from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
 
 -- B33 part 1a (02 §6.4.2): Q1, U-DRV's insert quote for RQ1 on T1 at route version 2, 10 minutes valid: the
--- start, RQ1's pickup (the Jounieh highway exit, before B1's on the way), B1's pickup at its live ETA (+11 min, so
--- no shift) and the campus. Written as the owner, as the store would write it.
+-- start, RQ1's new pickup (the Jounieh highway exit, before B1's on the way), B1's pickup at its live ETA and
+-- promise (+11 min, so no shift) and the campus, the existing stops with their ids and every leg, as part 2a's
+-- svc.store_route_quote takes it. Written as the owner, as the store would write it.
 insert into private.route_quotes (id, trip_id, route_version, mode, subject_request_id, requested_by, inputs_hash, stops,
   route_line, distance_m, duration_s, detour_m, detour_s, campus_eta_at, provider, base_distance_m, base_duration_s, expires_at)
 select 'a1500000-0000-4000-8000-000000000002', t.id, 2, 'insert', 'a3100000-0000-4000-8000-000000000001', t.driver_id,
   repeat('1', 64),
   jsonb_build_array(
-    jsonb_build_object('seq', 0, 'kind', 'origin', 'point', '[35.6267, 33.9817]'::jsonb, 'label', 'Kaslik', 'eta_at', t.departure_at),
+    jsonb_build_object('seq', 0, 'kind', 'origin', 'stop_id', o.id, 'point', '[35.6267, 33.9817]'::jsonb, 'label', 'Kaslik',
+      'eta_at', t.departure_at),
     jsonb_build_object('seq', 1, 'kind', 'pickup', 'point', '[35.6176, 33.9708]'::jsonb, 'label', 'Jounieh highway exit',
-      'eta_at', t.departure_at + interval '4 minutes'),
-    jsonb_build_object('seq', 2, 'kind', 'pickup', 'point', '[35.6106, 33.9532]'::jsonb, 'label', 'Zouk Mosbeh roundabout',
-      'eta_at', t.departure_at + interval '11 minutes'),
-    jsonb_build_object('seq', 3, 'kind', 'destination',
+      'eta_at', t.departure_at + interval '4 minutes', 'leg_distance_m', 1500, 'leg_duration_s', 240),
+    jsonb_build_object('seq', 2, 'kind', 'pickup', 'stop_id', b.id, 'point', '[35.6106, 33.9532]'::jsonb,
+      'label', 'Zouk Mosbeh roundabout', 'eta_at', t.departure_at + interval '11 minutes',
+      'promised_at', t.departure_at + interval '11 minutes', 'leg_distance_m', 2100, 'leg_duration_s', 660),
+    jsonb_build_object('seq', 3, 'kind', 'destination', 'stop_id', d.id,
       'point', jsonb_build_array(extensions.st_x(c.location::extensions.geometry), extensions.st_y(c.location::extensions.geometry)),
-      'label', c.short_name, 'eta_at', t.departure_at + interval '24 minutes')),
+      'label', c.short_name, 'eta_at', t.departure_at + interval '24 minutes', 'leg_distance_m', 17300, 'leg_duration_s', 540)),
   extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
   20900, 1440, 600, 120, t.departure_at + interval '24 minutes', 'osrm', 20300, 1320, now() + interval '10 minutes'
-from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id = 'a2800000-0000-4000-8000-000000000001';
+from public.trips as t join public.campuses as c on c.id = t.campus_id
+join public.trip_stops as o on o.trip_id = t.id and o.kind = 'origin'
+join public.trip_stops as b on b.trip_id = t.id and b.kind = 'pickup' and b.status = 'pending'
+join public.trip_stops as d on d.trip_id = t.id and d.kind = 'destination'
+where t.id = 'a2800000-0000-4000-8000-000000000001';
 
 -- B28 part 2a (03 §4.2 step 11; the student, Sat 28 Nov 2026): publishing needs the current live-location
 -- consent, so the fixtures publish a live_location@v2 notice, a PLACEHOLDER text (the real one is the

@@ -141,9 +141,9 @@ select is(pg_temp.store(pg_temp.quote('{"traffic_duration_s": 900}')), 'PT400 in
   'a traffic value is never stored (04 PV-3)');
 select is(pg_temp.store(pg_temp.quote('{"price_seen_minor": 250}')), 'PT400 invalid_input price_seen_minor/unknown_key',
   'no price before X3');
-select is(pg_temp.store(pg_temp.quote('{"mode": "insert"}')), 'PT400 invalid_input mode/publish_only',
-  'this slice stores publish quotes only');
-select is(pg_temp.store(pg_temp.quote('{"mode": "refine"}')), 'PT400 invalid_input mode/publish_only',
+select is(pg_temp.store(pg_temp.quote('{"mode": "insert"}')), 'PT400 invalid_input trip_id/required',
+  'a publish-shaped quote in mode insert has no trip (B33 part 2a stores insert quotes; 26-insert-quote proves them)');
+select is(pg_temp.store(pg_temp.quote('{"mode": "refine"}')), 'PT400 invalid_input mode/publish_or_insert',
   'a refine result is never stored');
 select is(pg_temp.store(pg_temp.quote(p_drop => array['inputs_hash'])), 'PT400 invalid_input inputs_hash/sha256_hex',
   'the inputs hash is required');
