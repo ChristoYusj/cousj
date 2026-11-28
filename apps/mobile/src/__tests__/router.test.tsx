@@ -109,6 +109,11 @@ describe('the routes (05 §3.2)', () => {
     await Promise.resolve(rendered);
     expect(await screen.findByLabelText('Loading Profile')).toBeOnTheScreen();
     expect(screen.getByTestId('profile.loading')).toHaveStyle({ backgroundColor: sys.surface });
+    // Shaped like M15 (05 §4.1 S-LOAD): its header's round avatar and its rows, not a trip list's tiles.
+    const hidden = { includeHiddenElements: true } as const;
+    expect(screen.getByTestId('profile.skeleton-avatar', hidden)).toBeTruthy();
+    expect(screen.getAllByTestId('profile.skeleton-row', hidden).length).toBeGreaterThan(0);
+    expect(screen.queryAllByTestId('profile.skeleton-tile', hidden)).toEqual([]);
     expect(screen.queryByTestId('profile')).toBeNull();
     expect(nativeHeader('Profile')).toBeDefined();
     expect(screen.getByRole('tab', { name: 'Profile', selected: true })).toBeOnTheScreen();
