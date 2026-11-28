@@ -108,6 +108,7 @@
   "find.campus.empty": "No campus matches '{{query}}'.",
   "find.campus.recent": "Recent",
   "find.campus.row.recent.a11y": "{{campus}}, {{area}}, recent",
+  "find.campus.search.clear": "Clear search",
   "find.campus.search.placeholder": "Search a campus",
   "person.row.verified.a11y": "{{name}}, Verified",
   "person.verifiedExplainer": "Has completed a trip on CoUSJ",

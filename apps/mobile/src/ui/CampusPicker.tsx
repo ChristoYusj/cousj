@@ -8,11 +8,12 @@
 // address line, a recent one ending in "recent". For Maestro a row's test id is `<testID>.<code>`
 // (05 §4.8: `find.campus.CSM`), the recent copy `<testID>.recent.<code>`. The rows are props (the active
 // `campuses` rows): no campus is written here, and there is no free-text destination. With no row and no
-// search it shows the field alone. The screen owns the scrolling.
-// Waiting for the student, so not built: (1) the rows' leading marks of the S6-WhereTo board: the tokens
-// have the `campus` icon but no `history` icon name for a recent row and no 36 dp mark size; (2) 05 M22's
-// "full list one tap away" from the empty search: a clear button needs an accessible name and the copy
-// draft has none (emptying the field brings the list back).
+// search it shows the field alone. The screen owns the scrolling. While the field holds text, its end slot
+// has "Clear search" (the `decline` close glyph, a 48 dp button), which empties it: 05 M22's "full list one
+// tap away" from "No campus matches" (decided by Claude, Sat 28 Nov 2026). Paper's `right` slot is the end:
+// React Native swaps left and right in a right-to-left layout.
+// Waiting for the student, so not built: the rows' leading marks of the S6-WhereTo board: the tokens have
+// the `campus` icon but no `history` icon name for a recent row and no 36 dp mark size.
 import type { Database } from '@cousj/api-client';
 import { tokens } from '@cousj/design-tokens';
 import { useState } from 'react';
@@ -85,6 +86,7 @@ export function CampusPicker({
         .filter((campus) => campus !== undefined)
         .slice(0, RECENT_CAMPUSES_MAX);
   const searchLabel = t('find.campus.search.placeholder');
+  const clearSize = theme.size.touchMin;
 
   const heading = (text: string) => (
     <AppText
@@ -156,6 +158,19 @@ export function CampusPicker({
               icon={() => <AppIcon name="action.find" />}
               {...hiddenFromAccessibility}
             />
+          }
+          right={
+            query === '' ? undefined : (
+              <TextInput.Icon
+                icon={() => <AppIcon name="decline" />}
+                onPress={() => setQuery('')}
+                accessibilityLabel={t('find.campus.search.clear')}
+                // The pressable itself is 48 × 48, as AppIconButton's is (Paper's is 40).
+                style={{ width: clearSize, height: clearSize, margin: 0 }}
+                contentStyle={{ width: clearSize, height: clearSize }}
+                testID={`${testID}-clear`}
+              />
+            )
           }
           outlineStyle={{ borderRadius: theme.radius.md }}
           style={{ backgroundColor: theme.colors.surface }}
