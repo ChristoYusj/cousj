@@ -41,8 +41,9 @@ type Pair = [name: string | null, value: string];
 
 /**
  * The `name=value` pairs of a query or a fragment: the name decoded (null when it cannot be), the value raw.
- * One leading '?' is dropped first, as `URLSearchParams` (and supabase-js's URL reader) drops it, so
- * `#?access_token=…` is read as the token it is; a name that still starts with '?' is refused by the caller.
+ * One leading '?' is dropped first: supabase-js reads the fragment with `new URLSearchParams(hash.substring(1))`,
+ * which drops it, so `#?access_token=…` is the token it looks like. The query gets the same strip as a stricter
+ * rule, and a name that still starts with '?' is refused by the caller.
  */
 function pairs(part: string): Pair[] {
   return (part.startsWith('?') ? part.slice(1) : part)
