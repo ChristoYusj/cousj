@@ -1,6 +1,6 @@
 import en from '@cousj/i18n/en.json';
 import { RPC_ERROR_CODES, parseRpcError } from '@cousj/schemas';
-import { CLIENT_ERROR_CODES, ERROR_PARAMS, errorText } from './errors';
+import { CLIENT_ERROR_CODES, ERROR_PARAMS, FORM_CHECK_CODES, errorText } from './errors';
 import { createI18n } from './i18n';
 
 const catalogue: Record<string, string> = en;
@@ -21,10 +21,29 @@ describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', 
     expect(errorText({ code }, REF)).toEqual({ key, params: {} });
   });
 
+  // 03 §1.3's codes the publish form checks itself before the call (05 M16, S0-101): the server's sentence,
+  // with the values the form computed. No migration raises them yet (B28's database part will).
+  it('maps the form checks promise_impossible and horizon_exceeded (min_lead) with their values', () => {
+    const values = { minutes: 22, earliest: '07:52' };
+    expect(errorText({ code: 'promise_impossible', params: values }, REF)).toEqual({
+      key: 'errors.promise_impossible',
+      params: values,
+    });
+    expect(
+      errorText({ code: 'horizon_exceeded', params: { rule: 'min_lead', ...values } }, REF),
+    ).toEqual({ key: 'errors.horizon_exceeded.min_lead', params: values });
+    expect(errorText({ code: 'horizon_exceeded', params: values }, REF)).toEqual({
+      key: 'errors.horizon_exceeded',
+      params: {},
+    });
+  });
+
   it('maps every code and every case to a key of en.json', () => {
     const errors = [
       ...RPC_ERROR_CODES.map((code) => ({ code, params: {} })),
       ...CLIENT_ERROR_CODES.map((code) => ({ code })),
+      ...FORM_CHECK_CODES.map((code) => ({ code, params: {} })),
+      { code: 'horizon_exceeded' as const, params: { rule: 'min_lead' } },
       { code: 'edge_blocked' as const, params: { supportId: '1234567890' } },
       { code: 'unknown' as const, params: {} },
     ];
@@ -37,6 +56,8 @@ describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', 
     const reached = new Set<string>([
       ...RPC_ERROR_CODES.map((code) => errorText({ code, params: {} }, REF).key),
       ...CLIENT_ERROR_CODES.map((code) => errorText({ code }, REF).key),
+      ...FORM_CHECK_CODES.map((code) => errorText({ code, params: {} }, REF).key),
+      errorText({ code: 'horizon_exceeded', params: { rule: 'min_lead' } }, REF).key,
       errorText({ code: 'edge_blocked', params: { supportId: '1234567890' } }, REF).key,
       errorText({ code: 'unknown', params: {} }, REF).key,
     ]);
@@ -64,11 +85,20 @@ describe('errorText: the parameters', () => {
     expect(errorText(parsed, REF)).toEqual({ key: 'errors.rate_limited', params: {} });
   });
 
-  it.each([...RPC_ERROR_CODES, ...CLIENT_ERROR_CODES, 'unknown'] as const)(
+  it.each([...RPC_ERROR_CODES, ...CLIENT_ERROR_CODES, ...FORM_CHECK_CODES, 'unknown'] as const)(
     'gives %s only the placeholders its sentence names, whatever the detail holds',
     (code) => {
       const { key, params } = errorText(
-        { code, params: { ...hostile, supportId: '1234567890', ref: 'theirs' } },
+        {
+          code,
+          params: {
+            ...hostile,
+            supportId: '1234567890',
+            ref: 'theirs',
+            minutes: 22,
+            earliest: 'x',
+          },
+        },
         REF,
       );
       expect(Object.keys(params).sort()).toEqual([...ERROR_PARAMS[key]].sort());
