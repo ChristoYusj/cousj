@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(58);
+select plan(59);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -82,30 +82,33 @@ create temp table t1 as select (pg_temp.trip('U-DRV', '''a2800000-0000-4000-8000
 select is((select v ->> 'relation' from t1), 'driver', 'U-DRV is the driver of T1');
 select is((select row(v ->> 'id', v ->> 'status', v ->> 'direction', v #>> '{campus,short_name}', v ->> 'seats_total',
     v ->> 'seats_left', v ->> 'edit_seq', v ->> 'route_version', v ->> 'route_status', v ->> 'is_full')::text from t1),
-  '(a2800000-0000-4000-8000-000000000001,scheduled,to_campus,"CST Mar Roukoz",3,3,1,1,ready,false)',
-  'the trip''s state, campus, seats and versions');
+  '(a2800000-0000-4000-8000-000000000001,scheduled,to_campus,"CST Mar Roukoz",3,2,1,2,ready,false)',
+  'the trip''s state, campus, seats and versions (B33: B1 holds a seat, at route version 2)');
 select is((select (v ->> 'departure_at')::timestamptz = t.departure_at and (v ->> 'latest_arrival_at')::timestamptz = t.latest_arrival_at
     and (v ->> 'planned_arrival_at')::timestamptz = t.planned_arrival_at
   from t1, public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001'), true, 'its three times');
 select is((select v -> 'driver' from t1),
   jsonb_build_object('id', pg_temp.uid('U-DRV'), 'first_name', 'Karim', 'last_name', 'Haddad', 'verified', false),
   'the driver: the full name and the verified boolean only (02 §7.1, S0-34, S0-35)');
-select is((select jsonb_array_length(v -> 'stops') from t1), 2, 'two stops');
+select is((select jsonb_array_length(v -> 'stops') from t1), 3, 'three live stops: the start, B1''s pickup, the campus (B33)');
 select ok((select bool_and((e ->> 'eta_at')::timestamptz = s.planned_eta_at) from t1, jsonb_array_elements(v -> 'stops') as e
-    join public.trip_stops as s on s.trip_id = 'a2800000-0000-4000-8000-000000000001' and s.seq = (e ->> 'seq')::int),
+    join public.trip_stops as s on s.trip_id = 'a2800000-0000-4000-8000-000000000001' and s.seq = (e ->> 'seq')::int
+      and s.status <> 'removed'),
   'each stop''s eta_at is its planned ETA (round 1)');
 select is((select v #>> '{campus,id}' from t1), (select c.id::text from public.campuses as c where c.code = 'CST'), 'the campus id');
 update public.profiles set verified_at = now() - interval '3 days' where id = pg_temp.uid('U-DRV');
-update public.trips set seats_booked = 1, notes = 'Leaving from the corner' where id = 'a2800000-0000-4000-8000-000000000001';
+update public.trips set seats_booked = 2, notes = 'Leaving from the corner' where id = 'a2800000-0000-4000-8000-000000000001';
 select is((select row(r #>> '{ok,driver,verified}', r #>> '{ok,seats_left}', r #>> '{ok,notes}')::text
     from (select pg_temp.trip('U-DRV', '''a2800000-0000-4000-8000-000000000001''') as r) as x),
-  '(true,2,"Leaving from the corner")', 'the verified mark once earned, seats left = total − booked, the note (round 1)');
-update public.trips set seats_booked = 0, notes = null where id = 'a2800000-0000-4000-8000-000000000001';
+  '(true,1,"Leaving from the corner")', 'the verified mark once earned, seats left = total − booked, the note (round 1)');
+update public.trips set seats_booked = 1, notes = null where id = 'a2800000-0000-4000-8000-000000000001';
 update public.profiles set verified_at = null where id = pg_temp.uid('U-DRV');
 select is((select (v #> '{stops,0}') - 'eta_at'::text from t1),
   '{"seq": 0, "kind": "origin", "label": "Kaslik", "point": {"lat": 33.9817, "lng": 35.6267}, "status": "pending", "promised_at": null}'::jsonb,
   'the driver''s start, at its exact point');
-select is((select v #>> '{stops,1,label}' from t1), 'CST Mar Roukoz', 'then the campus');
+select is((select row(v #>> '{stops,1,kind}', v #>> '{stops,1,label}', v #>> '{stops,1,seq}')::text from t1),
+  '(pickup,"Zouk Mosbeh roundabout",1)', 'then B1''s pickup (B33)');
+select is((select v #>> '{stops,2,label}' from t1), 'CST Mar Roukoz', 'then the campus');
 select is((select v -> 'co_riders' from t1), '[]'::jsonb, 'no co-rider yet (B33)');
 select ok((select not (v ?| array['badge', 'email', 'faculty', 'conversation_id', 'live_session_id']) from t1),
   'no badge, e-mail or faculty, and no conversation or live session yet (B35, B38a)');
@@ -141,14 +144,14 @@ select is((pg_temp.trip('U-NEW', '''a2800000-0000-4000-8000-000000000001''') ->>
 create temp table snap as select (pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000001'')') -> 'ok') as v;
 select is((select row(v ->> 'trip_id', v ->> 'direction', v ->> 'status', v ->> 'route_version', v ->> 'seats_total',
     v ->> 'seats_booked', v ->> 'campus_id' = (select c.id::text from public.campuses as c where c.code = 'CST'))::text from snap),
-  '(a2800000-0000-4000-8000-000000000001,to_campus,scheduled,1,3,0,t)', 'the trip''s numbers');
+  '(a2800000-0000-4000-8000-000000000001,to_campus,scheduled,2,3,1,t)', 'the trip''s numbers (B33: B1, route version 2)');
 select is((select v -> 'campus_point' from snap),
   (select jsonb_build_array(st_x(c.location::geometry), st_y(c.location::geometry)) from public.campuses as c where c.code = 'CST'),
   'the campus point as [lng, lat]');
 select is((select v #> '{stops,0,point}' from snap), '[35.6267, 33.9817]'::jsonb, 'the stops'' points as [lng, lat]');
-select is((select jsonb_array_length(v -> 'stops') from snap), 2, 'both live stops');
-select ok((select (v #>> '{stops,0,id}')::uuid is not null and v #>> '{stops,1,kind}' = 'destination' from snap),
-  'each stop with its id and kind');
+select is((select jsonb_array_length(v -> 'stops') from snap), 3, 'its three live stops (B33: B1''s pickup)');
+select ok((select (v #>> '{stops,0,id}')::uuid is not null and v #>> '{stops,1,kind}' = 'pickup'
+    and v #>> '{stops,2,kind}' = 'destination' from snap), 'each stop with its id and kind');
 select is((select (pg_temp.call('svc', 'select svc.get_trip_for_quote(gen_random_uuid())') ->> 'message')), 'not_found',
   'an unknown trip: not_found');
 select is((select (pg_temp.call('svc', 'select svc.get_trip_for_quote(null)') ->> 'message')), 'not_found', 'a null trip: not_found');

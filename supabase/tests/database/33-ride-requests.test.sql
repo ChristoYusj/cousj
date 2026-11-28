@@ -136,11 +136,7 @@ select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trips wher
 select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trip_stops '
   || 'where trip_id = ''a2800000-0000-4000-8000-000000000001'''), '0',
   'but no stop row of T1, not even its ends: a stop''s leg and seq would place a pickup (round 2, fail closed; get_trip, 1c)');
--- A live pickup too (round 1): T1's campus end moves to seq 2 and a pending pickup takes seq 1, as the owner.
-update public.trip_stops set seq = 2 where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
-insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, status)
-values ('a2800000-0000-4000-8000-000000000001', 1, 'pickup', pg_temp.uid('U-ACC'), 'SRID=4326;POINT(35.6176 33.9708)',
-  'Jounieh highway exit', 'pending');
+-- A live pickup too (round 1): since B33 the fixtures give T1 one, B1's at seq 1 (the campus end at seq 2).
 select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trip_stops '
   || 'where trip_id = ''a2800000-0000-4000-8000-000000000001'''), '0',
   'nor a live pickup (round 1), nor the ends beside it (round 2)');
