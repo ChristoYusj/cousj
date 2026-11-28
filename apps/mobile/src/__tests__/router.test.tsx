@@ -2,7 +2,14 @@
 // the real route files.
 import { type Theme, useTheme } from 'expo-router';
 import { tokens } from '@cousj/design-tokens';
-import { cleanup, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  renderRouter,
+  screen,
+  waitFor,
+  within,
+} from 'expo-router/testing-library';
 import { Platform } from 'react-native';
 import TabsLayout from '../app/(app)/(tabs)/_layout';
 import Chats from '../app/(app)/(tabs)/chats';
@@ -40,7 +47,7 @@ const mockBoot = () => fakeBootClient(present, online());
 // The routes are rendered as Android, where the tab bar is found by role and name: jest-expo resolves
 // AppTabs.ios.tsx (NativeTabs, no roles in Jest; its host props are AppTabs.ios.test.tsx's), so the
 // Android file stands in for it here (ADR 0011).
-jest.mock('../ui/AppTabs', () => jest.requireActual('../ui/AppTabs.tsx'));
+jest.mock('../ui/AppTabs', () => jest.requireActual<Record<string, unknown>>('../ui/AppTabs.tsx'));
 
 const { sys } = tokens.color;
 
@@ -106,7 +113,8 @@ describe('the routes (05 §3.2)', () => {
     async (path, id, title, line, page) => {
       const rendered = renderRouter(ROUTES, { initialUrl: path });
       await Promise.resolve(rendered);
-      expect(await screen.findByTestId(`${id}.empty`)).toHaveTextContent(line);
+      // The tile's glyph is text too, so the line is found inside the state.
+      expect(within(await screen.findByTestId(`${id}.empty`)).getByText(line)).toBeOnTheScreen();
       expect(screen.queryByRole('button', { name: 'Find a ride' })).toBeNull();
       expect(screen.getByTestId(id)).toHaveStyle({ backgroundColor: page });
       expect(nativeHeader(title)).toBeDefined();

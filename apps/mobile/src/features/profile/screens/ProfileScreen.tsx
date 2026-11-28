@@ -4,5 +4,5 @@ import { TabShell } from '../../shell';
 
 export function ProfileScreen() {
   const { t } = useTranslation();
-  return <TabShell title={t('profile.title')} testID="profile-screen" />;
+  return <TabShell title={t('profile.title')} screen="profile" page="surface" />;
 }

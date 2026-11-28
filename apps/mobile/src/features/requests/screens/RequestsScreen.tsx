@@ -7,7 +7,8 @@ export function RequestsScreen() {
   return (
     <TabShell
       title={t('requests.title')}
-      testID="requests-screen"
+      screen="requests"
+      page="background"
       empty={{ icon: 'tab.requests', text: t('requests.empty') }}
     />
   );
