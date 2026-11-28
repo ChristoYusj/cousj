@@ -328,6 +328,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   name or mark. `get_my_recent_campuses` also counts the campuses of the member's own requests.
 - B31 (part 1d, the request expiry): the minute job `trip-tick` expires the pending requests past their expiry and
   tells the passenger (a push); one `job_runs` row a tick, a failing sub-step recorded without stopping the others.
+- B33 (part 1a, the bookings table): `bookings`, one seat on one trip, read by its passenger and driver only, and
+  by neither while a block separates them, with one live seat per member and trip and no two live bookings of one
+  member at once; its status edges; a pickup or drop-off names its booking; an accepted request names its booking.
+  The fixtures gain U-ACC's booking on T1, U-CXL's cancelled one and U-BLK's cancelled one on T2. Accepting a
+  request comes in later parts.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
