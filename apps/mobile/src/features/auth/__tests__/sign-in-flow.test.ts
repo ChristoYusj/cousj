@@ -1,15 +1,8 @@
 // The sign-in and sign-out flow (05 §6.1 steps 3–6 and Sign-out, M02, M03; 08 §5.4, §5.7) with a fake
 // Auth client and a fake system browser: what each answer of the browser and of GoTrue becomes, which
-// errors.* code the member sees, that the code is exchanged once, and that Sign out ends the session in the
-// app only (Q85 A). No result carries the code, a token or the server's words.
-import {
-  completeCallback,
-  signIn,
-  signOut,
-  type AuthBrowser,
-  type SignInDeps,
-  type SignOutClient,
-} from '../sign-in';
+// errors.* code the member sees, and that the code is exchanged once (Sign out: sign-out.test.ts). No result
+// carries the code, a token or the server's words.
+import { completeCallback, signIn, type AuthBrowser, type SignInDeps } from '../sign-in';
 
 const REDIRECT = 'cousj-dev://auth/callback';
 const AUTHORIZE = 'http://api.127.0.0.1.sslip.io:54321/auth/v1/authorize?provider=keycloak';
@@ -173,34 +166,5 @@ describe('completeCallback (M03: the same URL may reach the callback route on An
       kind: 'signedIn',
     });
     expect(auth.exchangeCodeForSession).not.toHaveBeenCalled();
-  });
-});
-
-describe('signOut (05 §6.1 Sign-out; 08 §5.7, Q85 A: in the app only)', () => {
-  it("closes the channels, then ends the session in the app only: scope local, never the provider's logout", async () => {
-    const order: string[] = [];
-    const client = {
-      removeAllChannels: jest.fn(() => {
-        order.push('channels');
-        return Promise.resolve([]);
-      }),
-      auth: {
-        signOut: jest.fn((options: { scope: string }) => {
-          order.push(`signOut ${options.scope}`);
-          return Promise.resolve({ error: null });
-        }),
-      },
-    };
-    await signOut(client as unknown as SignOutClient);
-    expect(order).toEqual(['channels', 'signOut local']);
-  });
-
-  it('still ends the session when closing the channels fails', async () => {
-    const client = {
-      removeAllChannels: jest.fn(() => Promise.reject(new Error('socket closed'))),
-      auth: { signOut: jest.fn(() => Promise.resolve({ error: null })) },
-    };
-    await expect(signOut(client as unknown as SignOutClient)).resolves.toBeUndefined();
-    expect(client.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
   });
 });

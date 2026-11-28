@@ -224,8 +224,12 @@ describe('infra/keycloak/realm-usj-dev.json (01 §8.2; 08 §5.1 hardening)', () 
       defaultClientScopes: ['basic', 'profile', 'email'],
       optionalClientScopes: [],
     });
+    // The console's login page, and (B08b, the student's rule of Sat 28 Nov 2026) the app's way back from
+    // Keycloak's logout page in the two schemes that sign in on the test server (01 §7.3: development and
+    // e2e use cousj-dev, staging cousj-staging); never production's cousj, which signs in with Entra.
     expect(client?.attributes).toEqual({
-      'post.logout.redirect.uris': '${CONSOLE_LOGIN_URL}',
+      'post.logout.redirect.uris':
+        '${CONSOLE_LOGIN_URL}##cousj-dev://auth/signed-out##cousj-staging://auth/signed-out',
     });
   });
 

@@ -4,6 +4,7 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
+import { cousjTheme } from '../../../theme/theme';
 import { SigningInScreen } from '../screens/SigningInScreen';
 import { WelcomeScreen, welcomeStateFor, type WelcomeState } from '../screens/WelcomeScreen';
 
@@ -70,7 +71,11 @@ describe('WelcomeScreen (M02)', () => {
       BUTTON,
       'Only USJ members can see and offer rides.',
     ]);
-    expect(screen.getByTestId('welcome.message')).toHaveStyle({ borderBottomWidth: 0 });
+    // The error strip (S0-74): the error container's red, without its bottom line.
+    expect(screen.getByTestId('welcome.message')).toHaveStyle({
+      backgroundColor: cousjTheme.colors.errorContainer,
+      borderBottomWidth: 0,
+    });
     await fireEvent.press(button());
     expect(onSignIn).toHaveBeenCalledTimes(1);
   });
@@ -83,6 +88,10 @@ describe('WelcomeScreen (M02)', () => {
       BUTTON,
       'Sign-in needs an internet connection.',
     ]);
+    // The neutral strip (S0-70), not the error one.
+    expect(screen.getByTestId('welcome.message')).toHaveStyle({
+      backgroundColor: cousjTheme.colors.surfaceVariant,
+    });
     expect(button()).toBeDisabled();
     await fireEvent.press(button());
     expect(onSignIn).not.toHaveBeenCalled();
@@ -91,9 +100,11 @@ describe('WelcomeScreen (M02)', () => {
   it('error: the error state with its mapped message, and Try again starts the sign-in again', async () => {
     const onSignIn = await draw({
       kind: 'error',
-      message: { key: 'errors.network', params: {} },
+      message: { key: 'errors.unknown', params: { ref: 'R-1' } },
     });
-    expect(screen.getByText('No connection. Check your network and try again.')).toBeOnTheScreen();
+    expect(
+      screen.getByText('Something went wrong. Try again, or contact help with code R-1.'),
+    ).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: BUTTON })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(onSignIn).toHaveBeenCalledTimes(1);
@@ -115,7 +126,9 @@ describe('welcomeStateFor (what a failed sign-in shows on M02)', () => {
     ['auth.cancelled', { kind: 'ready', notice: 'cancelled' }],
     ['auth.session_expired', { kind: 'ready', notice: 'sessionExpired' }],
     ['not_eligible', { kind: 'refused' }],
-    ['network', { kind: 'error', message: { key: 'errors.network', params: {} } }],
+    // 05 M02: `network` → S-OFF, the offline strip with the button greyed (review round 1).
+    ['network', { kind: 'offline' }],
+    ['timeout', { kind: 'offline' }],
     ['unknown', { kind: 'error', message: { key: 'errors.unknown', params: { ref: 'R-1' } } }],
   ] as const)('%s', (code, state) => {
     expect(welcomeStateFor({ code }, 'R-1')).toEqual(state);
