@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(46);
+select plan(57);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -136,6 +136,16 @@ select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trips wher
 select is(pg_temp.read_as('U-REQ', 'select string_agg(kind::text, '','' order by seq) from public.trip_stops '
   || 'where trip_id = ''a2800000-0000-4000-8000-000000000001'''), 'origin,destination',
   'and T1''s two ends, never the planted pickup (D1)');
+-- A live pickup too (round 1): T1's campus end moves to seq 2 and a pending pickup takes seq 1, as the owner.
+update public.trip_stops set seq = 2 where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, status)
+values ('a2800000-0000-4000-8000-000000000001', 1, 'pickup', pg_temp.uid('U-ACC'), 'SRID=4326;POINT(35.6176 33.9708)',
+  'Jounieh highway exit', 'pending');
+select is(pg_temp.read_as('U-REQ', 'select string_agg(kind::text, '','' order by seq) from public.trip_stops '
+  || 'where trip_id = ''a2800000-0000-4000-8000-000000000001'''), 'origin,destination',
+  'a pending pickup on T1 is never the requester''s either: the branch is the two ends, not a status (round 1)');
+select is(pg_temp.read_as('U-DRV', 'select count(*)::text from public.trip_stops where trip_id = ''a2800000-0000-4000-8000-000000000001'' '
+  || 'and kind = ''pickup'' and status = ''pending'''), '1', 'while the driver reads it');
 select is(pg_temp.read_as('U-REQ', 'select count(owner_id)::text from public.trip_stops'), '42501', 'never a stop''s owner');
 select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trips where id = ''a2800000-0000-4000-8000-000000000002'''), '0',
   'nor T2, which it has not requested');
@@ -143,8 +153,10 @@ select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trips wher
 -- 4. Branch (1) of the ride context (02 §5.3): the pending request links the two members both ways.
 select ok(private.in_ride_context(pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'))
   and private.in_ride_context(pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ')), 'U-REQ and U-DRV are in each other''s ride context');
-select ok(not private.in_ride_context(pg_temp.uid('U-UNR'), pg_temp.uid('U-DRV')) and not private.in_ride_context(null, pg_temp.uid('U-DRV')),
-  'U-UNR is not, nor a null viewer');
+select ok(not private.in_ride_context(pg_temp.uid('U-PAST'), pg_temp.uid('U-DRV')) and not private.in_ride_context(null, pg_temp.uid('U-DRV')),
+  'U-PAST, with no pending request, is not, nor a null viewer');
+select ok(private.in_ride_context(pg_temp.uid('U-UNR'), pg_temp.uid('U-DRV')) and private.in_ride_context(pg_temp.uid('U-DRV'), pg_temp.uid('U-UNR')),
+  'U-UNR''s pending request on T2 (section 1) links it and U-DRV both ways (round 1)');
 select is(pg_temp.read_as('U-REQ', format('select first_name from public.profiles where id = %L', pg_temp.uid('U-DRV'))), 'Karim',
   'U-REQ reads U-DRV''s profile');
 select is(pg_temp.read_as('U-DRV', format('select first_name from public.profiles where id = %L', pg_temp.uid('U-REQ'))), 'Jad',
@@ -152,12 +164,20 @@ select is(pg_temp.read_as('U-DRV', format('select first_name from public.profile
 select is(pg_temp.read_as('U-DRV', format('select public.get_person_card(%L) ->> ''verified''', pg_temp.uid('U-REQ'))), 'false',
   'U-DRV gets U-REQ''s card, verified false (02 §12.3)');
 select is(pg_temp.read_as('U-UNR', format('select public.get_person_card(%L)::text', pg_temp.uid('U-REQ'))), 'PT404',
-  'U-UNR gets not_found');
+  'U-UNR gets not_found on U-REQ: two requesters of the same driver are not linked');
 update public.profile_private set account_status = 'banned' where user_id = pg_temp.uid('U-REQ');
 select ok(not private.in_ride_context(pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ')), 'a banned subject is outside every context');
+select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trips where id = ''a2800000-0000-4000-8000-000000000001''')
+  || ' ' || pg_temp.read_as('U-REQ', 'select count(*)::text from public.trip_stops where trip_id = ''a2800000-0000-4000-8000-000000000001'''), '0 0',
+  'a banned requester reads neither T1 nor its stops while RQ1 is pending (DM-8; round 1)');
+update public.profile_private set account_status = 'deleting' where user_id = pg_temp.uid('U-REQ');
+select ok(not private.in_ride_context(pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ')), 'a deleting subject is outside every context (round 1)');
 update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '1 day'
 where user_id = pg_temp.uid('U-REQ');
 select ok(not private.in_ride_context(pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV')), 'a suspended viewer has none');
+select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trips where id = ''a2800000-0000-4000-8000-000000000001''')
+  || ' ' || pg_temp.read_as('U-REQ', 'select count(*)::text from public.trip_stops where trip_id = ''a2800000-0000-4000-8000-000000000001'''), '0 0',
+  'nor does a suspended requester read T1 or its stops (DM-8; round 1)');
 update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-REQ');
 
 -- 5. A block ends the links at once (DM-7), both ways; the request row itself stays the members' own.
@@ -169,6 +189,13 @@ select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trip_stops
 select ok(not private.in_ride_context(pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ')), 'nor is there a ride context');
 select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.ride_requests'), '1', 'it still reads its own request');
 delete from public.blocks where blocker_id = pg_temp.uid('U-REQ');
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ'));
+select is(pg_temp.read_as('U-REQ', 'select private.rls_trip_requester(''a2800000-0000-4000-8000-000000000001'')::text'), 'false',
+  'once the driver blocks U-REQ, it is no requester of T1 either (round 1)');
+select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trip_stops where trip_id = ''a2800000-0000-4000-8000-000000000001'''), '0',
+  'and reads none of its stops');
+select ok(not private.in_ride_context(pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV')), 'nor is there a ride context this way');
+delete from public.blocks where blocker_id = pg_temp.uid('U-DRV') and blocked_id = pg_temp.uid('U-REQ');
 
 -- 6. A closed request ends the links (03 §3.4: only a pending request links).
 update public.ride_requests set status = 'withdrawn', decided_at = now() where id = 'a3100000-0000-4000-8000-000000000001';
@@ -178,6 +205,11 @@ select is(pg_temp.read_as('U-REQ', format('select count(*)::text from public.pro
   'nor U-DRV''s profile');
 select is(pg_temp.read_as('U-DRV', 'select count(*)::text from public.ride_requests where id = ''a3100000-0000-4000-8000-000000000001'''), '1',
   'the driver still reads the closed request (02 §6.4.3: the two members)');
+select is(pg_temp.state(pg_temp.rq_sql(jsonb_build_object('trip_id', quote_literal('a2800000-0000-4000-8000-000000000001'),
+  'passenger_id', quote_literal(pg_temp.uid('U-REQ'))))), 'ok',
+  'after the withdrawal U-REQ may request T1 again: the key holds pending rows only (round 1)');
+select matches(pg_temp.state(pg_temp.rq_sql(jsonb_build_object('trip_id', quote_literal('a2800000-0000-4000-8000-000000000001'),
+  'passenger_id', quote_literal(pg_temp.uid('U-REQ'))))), '^23505 ', 'but not twice while pending');
 
 select * from finish();
 rollback;
