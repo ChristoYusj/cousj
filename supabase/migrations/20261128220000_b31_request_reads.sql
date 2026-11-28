@@ -142,9 +142,9 @@ as $$
 $$;
 revoke all on function private.request_trip(uuid) from public, anon, authenticated, service_role;
 
--- 05 M29: a request, to its passenger or its driver (anyone else not_found). Across a block, no name and no trip
--- card (DM-7); a closed request older than the history's 168 h shows no name (round 1). The quote preview comes with
--- B33.
+-- 05 M29: a request, to its passenger or its driver; anyone else, and either member across a block, not_found, as
+-- get_trip (02 §7.1: never reveal a block; DM-7; round 2). A closed request older than the history's 168 h shows no
+-- name (round 1). The quote preview comes with B33.
 create function public.get_ride_request(p_request_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -154,7 +154,8 @@ declare
 begin
   perform private.assert_active_member(v_uid);
   select * into v from public.ride_requests as r where r.id = p_request_id;
-  if not found or (v.passenger_id is distinct from v_uid and v.driver_id is distinct from v_uid) then
+  if not found or (v.passenger_id is distinct from v_uid and v.driver_id is distinct from v_uid)
+    or private.is_blocked_between(v_uid, case when v.passenger_id = v_uid then v.driver_id else v.passenger_id end) then
     raise exception using errcode = 'PT404', message = 'not_found',
       detail = json_build_object('field', 'request_id')::text, hint = 'errors.not_found';
   end if;
@@ -168,9 +169,7 @@ begin
         'lng', extensions.st_x(v.pickup_point::extensions.geometry)) end),
     'other_member', case when v.status = 'pending' or v.decided_at > now() - interval '168 hours'
       then private.person(v_uid, case when v.passenger_id = v_uid then v.driver_id else v.passenger_id end) end,
-    'trip', case when not private.is_blocked_between(v_uid,
-        case when v.passenger_id = v_uid then v.driver_id else v.passenger_id end)
-      then private.request_trip(v.trip_id) end);
+    'trip', private.request_trip(v.trip_id));
 end;
 $$;
 revoke all on function public.get_ride_request(uuid) from public, anon, service_role;

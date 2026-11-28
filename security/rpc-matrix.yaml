@@ -416,7 +416,7 @@ rpcs:
     others: not_found # no staff bypass (DM-9)
     rules:
       unknown_or_null_request: not_found
-      a_block_between_the_two: other_member null # the row stays the caller's own (DM-7)
+      a_block_between_the_two: not_found # either way, to both members, as get_trip (02 §7.1; round 2)
   list_ride_requests: # the caller's own rows, in one of three boxes
     call: "public.list_ride_requests('to_answer')"
     allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
