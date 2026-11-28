@@ -286,9 +286,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   two stops come from the quote; `trip.publish` in the audit trail. A placeholder live-location notice on the
   local stack only.
 - B28 (part 2b, reading a trip): `get_trip` gives the driver the trip page (times, seats, the encoded route, every
-  live stop at its exact point, the driver's name and mark) and anyone else `not_found`;
+  live stop at its exact point, the driver's name and mark), any other active member `not_found` and an
+  inactive caller `account_inactive` (suggested, waiting for the student);
   `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
-  database's status-only broadcast.
+  database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
 
 ### Changed
 
