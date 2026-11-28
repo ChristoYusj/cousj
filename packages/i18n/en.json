@@ -1,4 +1,6 @@
 {
+  "chats.empty": "No chats yet. A chat opens when a ride is booked.",
+  "chats.title": "Chats",
   "common.close": "Close",
   "common.count.overflow": "{{max}}+",
   "common.count.requests_one": "{{count}} request",
@@ -26,6 +28,7 @@
   "legal.charter.title": "Community charter",
   "person.verifiedExplainer": "Has completed a trip on CoUSJ",
   "pin.location.off": "Location is off for CoUSJ. You can still tap the map or pick a common spot.",
+  "profile.title": "Profile",
   "profile.edit": "Edit profile",
   "profile.edit.field.email": "USJ e-mail",
   "profile.edit.field.fullName": "Full name",
@@ -49,6 +52,8 @@
   "push.staff": "CoUSJ staff: an item needs review",
   "push.trip_update": "Your trip has an update",
   "push.wallet": "Wallet update",
+  "requests.empty": "No requests. Requests you send and invites you receive appear here.",
+  "requests.title": "Requests",
   "route.from.campus": "From · campus",
   "route.from.campus.a11y": "From {{campus}}. Change the campus",
   "route.from.pickup": "From · pickup point",
@@ -69,5 +74,15 @@
   "settings.about.version": "Version",
   "states.offline.banner": "You're offline. Showing what was last loaded (updated {{time}}).",
   "states.offline.short": "You're offline.",
-  "states.refreshFailed": "Couldn't refresh."
+  "states.refreshFailed": "Couldn't refresh.",
+  "tabs.chats": "Chats",
+  "tabs.chats.badge.a11y": "Chats, {{count}} unread",
+  "tabs.home": "Home",
+  "tabs.profile": "Profile",
+  "tabs.requests": "Requests",
+  "tabs.requests.badge.a11y": "Requests, {{count}} to answer",
+  "tabs.trips": "Trips",
+  "tabs.trips.badge.a11y": "Trips, {{count}} to review",
+  "trips.empty": "No trips in the next 7 days.",
+  "trips.title": "Trips"
 }

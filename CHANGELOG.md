@@ -234,6 +234,15 @@ All notable changes to CoUSJ are recorded here. The format follows
   name and e-mail read-only, no role anywhere; Sign out is a prop. `ListRow` gains two forms the boards
   draw: `overline` (a label over the value) and `destructive` (red, no chevron). The test helpers gain
   `spokenTexts` and `glyphOf`.
+- B25, the tab bar (ADR 0011): `AppTabs` in `src/ui`, expo-router's `NativeTabs` on iOS (iOS 26's
+  glass bar, `error`-red badges in the normal and the selected state) and `expo-router/js-tabs` with
+  Paper's `BottomNavigation.Bar` on Android (the red `CountBadge` in the icon, labels capped at 1.5×),
+  both from one `TabSpec` table: the five tabs, their 07 §4 glyphs, nothing at 0, "9+" above 9, and
+  the tab read once with its count ("Requests, 2 to answer").
+- B25, the tab shells: the routes `(app)/(tabs)` with Home (M11, blank until B30) and Trips, Requests,
+  Chats and Profile (M12 to M15), each in its own native stack for iOS's large title; Trips, Requests
+  and Chats show 07 §5.11's lines (Chats: 05 M14, S0-119), high under the title on each board's page
+  colour. The app now opens on the Home tab, not the About stub; the `launch` flow follows.
 
 ### Changed
 

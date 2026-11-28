@@ -6,6 +6,7 @@ export { AppIcon, type AppIconProps, type IconColour } from './AppIcon';
 export { AppIconButton, type AppIconButtonProps } from './AppIconButton';
 export { AppProgress, type AppProgressProps } from './AppProgress';
 export { AppSnackbar, type AppSnackbarProps, type SnackbarAction } from './AppSnackbar';
+export { AppTabs } from './AppTabs';
 export { AppText, type AppTextProps, type TextRole } from './AppText';
 export { AppTextField, type AppTextFieldProps } from './AppTextField';
 export { AttestationItem, type AttestationItemProps } from './AttestationItem';
@@ -29,6 +30,7 @@ export {
   type StripAction,
   type StripKind,
 } from './StatusStrip';
+export { NO_COUNTS, type TabCounts, type TabIcon } from './tab-spec';
 export { ToggleChip, type ToggleChipProps } from './ToggleChip';
 export { TripRow, type TripRowProps } from './TripRow';
 export { VerifiedBadge, type VerifiedBadgeProps } from './VerifiedBadge';
