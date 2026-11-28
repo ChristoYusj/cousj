@@ -5,7 +5,9 @@
 // the end edge flips the direction: the rows trade places, the point becomes the drop-off point, and the new
 // order is said politely. Each row's name says its end and its action. The campus comes from the campuses
 // table (its short_name), never from code; an empty point and the driver's own mark (S0-100) are drawn with
-// M16. Press feedback is Paper's ripple (07 §3.8).
+// M16. Press feedback is Paper's ripple (07 §3.8). For the driver (M16, S0-100; B28) the point is "your start"
+// or "where you're heading", its mark the navy circle with the car glyph, the size of the campus square, and
+// an empty point shows 05 M16's prompt ("Where do you start?" / "Where are you heading?").
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
@@ -24,8 +26,10 @@ export interface RouteCardProps {
   direction: TripDirection;
   /** The campus's short_name, from the campuses table. */
   campus: string;
-  /** The member's point: the pickup point to the campus, the drop-off point from it. */
-  place: string;
+  /** The member's point: the pickup point to the campus, the drop-off point from it; null until set. */
+  place: string | null;
+  /** The driver's card of M16: the start or the destination, the car mark and the empty prompts. */
+  forDriver?: boolean;
   onChangeDirection: (next: TripDirection) => void;
   /** Opens the pin picker (M17). */
   onPressPlace: () => void;
@@ -43,6 +47,7 @@ export function RouteCard({
   onChangeDirection,
   onPressPlace,
   onPressCampus,
+  forDriver = false,
   testID = 'route-card',
 }: RouteCardProps) {
   const theme = useAppTheme();
@@ -70,6 +75,22 @@ export function RouteCard({
           backgroundColor: theme.colors.success,
         }}
       />
+    </View>
+  );
+  const driverMark = (
+    <View
+      testID={`${testID}-driver-mark`}
+      {...hiddenFromAccessibility}
+      style={{
+        width: mark,
+        height: mark,
+        borderRadius: theme.radius.full,
+        backgroundColor: theme.colors.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <AppIcon name="pin.driver" size="sm" color="onPrimary" />
     </View>
   );
   const campusMark = (
@@ -106,6 +127,7 @@ export function RouteCard({
     markView: ReactNode,
     caption: string,
     value: string,
+    empty: boolean,
     name: string,
     onPress: () => void,
   ) => (
@@ -126,7 +148,11 @@ export function RouteCard({
           <AppText role="caption" style={{ color: theme.colors.onSurfaceVariant }}>
             {caption}
           </AppText>
-          <AppText role="body" numberOfLines={2} style={{ color: theme.colors.onSurface }}>
+          <AppText
+            role="body"
+            numberOfLines={2}
+            style={{ color: empty ? theme.colors.onSurfaceVariant : theme.colors.onSurface }}
+          >
             {value}
           </AppText>
         </View>
@@ -134,24 +160,43 @@ export function RouteCard({
     </TouchableRipple>
   );
 
+  // The point's caption, its prompt while empty (the driver's only) and its row name.
+  const point = forDriver
+    ? toCampus
+      ? {
+          caption: t('route.from.start'),
+          prompt: t('route.from.start.placeholder'),
+          name:
+            place === null
+              ? t('route.from.start.empty.a11y')
+              : t('route.from.start.a11y', { place }),
+        }
+      : {
+          caption: t('route.to.destination'),
+          prompt: t('route.to.destination.placeholder'),
+          name:
+            place === null
+              ? t('route.to.destination.empty.a11y')
+              : t('route.to.destination.a11y', { place }),
+        }
+    : toCampus
+      ? {
+          caption: t('route.from.pickup'),
+          prompt: '',
+          name: t('route.from.pickup.a11y', { place }),
+        }
+      : { caption: t('route.to.dropoff'), prompt: '', name: t('route.to.dropoff.a11y', { place }) };
+  const shownPlace = place ?? point.prompt;
   const pointRow = (first: boolean) =>
-    toCampus
-      ? row(
-          first,
-          pointMark,
-          t('route.from.pickup'),
-          place,
-          t('route.from.pickup.a11y', { place }),
-          onPressPlace,
-        )
-      : row(
-          first,
-          pointMark,
-          t('route.to.dropoff'),
-          place,
-          t('route.to.dropoff.a11y', { place }),
-          onPressPlace,
-        );
+    row(
+      first,
+      forDriver ? driverMark : pointMark,
+      point.caption,
+      shownPlace,
+      place === null,
+      point.name,
+      onPressPlace,
+    );
   const campusRow = (first: boolean) =>
     toCampus
       ? row(
@@ -159,6 +204,7 @@ export function RouteCard({
           campusMark,
           t('route.to.campus'),
           campus,
+          false,
           t('route.to.campus.a11y', { campus }),
           onPressCampus,
         )
@@ -167,6 +213,7 @@ export function RouteCard({
           campusMark,
           t('route.from.campus'),
           campus,
+          false,
           t('route.from.campus.a11y', { campus }),
           onPressCampus,
         );
@@ -175,8 +222,8 @@ export function RouteCard({
     const next: TripDirection = toCampus ? 'from_campus' : 'to_campus';
     AccessibilityInfo.announceForAccessibilityWithOptions(
       next === 'from_campus'
-        ? t('route.swapped.fromCampus.a11y', { campus, place })
-        : t('route.swapped.toCampus.a11y', { campus, place }),
+        ? t('route.swapped.fromCampus.a11y', { campus, place: shownPlace })
+        : t('route.swapped.toCampus.a11y', { campus, place: shownPlace }),
       { queue: true },
     );
     onChangeDirection(next);
