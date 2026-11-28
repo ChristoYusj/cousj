@@ -3,7 +3,7 @@
 // exchange returns a session without the IdP's provider tokens, which are in no storage, no memory and no
 // log line afterwards (T-AUTH-UNIT-02).
 import { LargeSecureStore } from '../../../lib/large-secure-store';
-import { createSupabase } from '../../../lib/supabase';
+import { SESSION_STORAGE_KEY, createSupabase } from '../../../lib/supabase';
 import { secureStoreFakes } from '../../../test/secure-store-fakes';
 import { SIGN_IN_SCOPES, authorizeUrl, exchangeCode, signOut } from '../sign-in';
 
@@ -187,14 +187,19 @@ describe('signOut on the real client (05 §6.1 Sign-out; 08 §5.7, Q85 A)', () =
     "asks GoTrue to end this session only, and the app's session is gone (%s)",
     async (_label, status) => {
       const answer = { status: 200, body: tokenResponse as object };
-      const { supabase, requests, fakes } = client(answer);
+      const { supabase, requests, fakes, storage } = client(answer);
       await authorizeUrl(supabase.auth, 'keycloak', REDIRECT);
       await exchangeCode(supabase.auth, 'fictitious-auth-code');
       expect((await supabase.auth.getSession()).data.session).not.toBeNull();
       answer.status = status;
       answer.body = status === 200 ? {} : { msg: 'unavailable' };
 
-      await signOut(supabase);
+      await signOut({
+        client: supabase,
+        store: storage,
+        storageKey: SESSION_STORAGE_KEY,
+        endSession: null,
+      });
 
       const logout = requests.filter((r) => r.url.includes('/auth/v1/logout'));
       expect(logout.map((r) => new URL(r.url).searchParams.get('scope'))).toEqual(['local']);
@@ -202,4 +207,27 @@ describe('signOut on the real client (05 §6.1 Sign-out; 08 §5.7, Q85 A)', () =
       expect(fakes.blobs.map.size).toBe(0);
     },
   );
+
+  it('leaves nothing stored when the access token has expired and GoTrue cannot be reached (review round 1)', async () => {
+    // supabase-js must refresh an expired token before it signs out; with GoTrue unreachable the refresh
+    // fails retryably and supabase-js returns its error before it removes the stored session.
+    const expired = { ...tokenResponse, expires_in: 1, expires_at: now - 60 };
+    const answer = { status: 200, body: expired as object };
+    const { supabase, storage, fakes } = client(answer);
+    await authorizeUrl(supabase.auth, 'keycloak', REDIRECT);
+    await exchangeCode(supabase.auth, 'fictitious-auth-code');
+    expect(fakes.blobs.map.has(SESSION_STORAGE_KEY)).toBe(true);
+    answer.status = 503;
+    answer.body = { msg: 'unavailable' };
+
+    await signOut({
+      client: supabase,
+      store: storage,
+      storageKey: SESSION_STORAGE_KEY,
+      endSession: null,
+    });
+
+    expect(fakes.blobs.map.size).toBe(0);
+    expect(fakes.keys.map.size).toBe(0);
+  });
 });
