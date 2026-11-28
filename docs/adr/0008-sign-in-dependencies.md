@@ -54,3 +54,19 @@ supabase-js brings its own `@supabase/auth-js`, `functions-js`, `postgrest-js`, 
 - `@supabase/supabase-js` stays on the 2.x line (05 §1.3: v3 is `next` only).
 - The polyfill must stay until Hermes or Expo provides Web Crypto; a test refuses any digest but SHA-256.
 - A later step that needs biometric unlock reopens the blocked permissions with an ADR.
+
+## Amended Sat 28 Nov 2026 (B08b; the student's answer Q77)
+
+The student approved the sign-in browser package on Sat 28 Nov 2026 (Questions tab Q77): sign-in uses the
+small package the design already names, with its record. It came through
+`node tools/expo.ts development install expo-web-browser@57.0.3`, the version 05 §1.3 names, inside Expo
+57's own set (`~57.0.3`). It is native code, so the phone needs one new install of the development build.
+
+| Package            | Version (locked) | Where | Used for                                                                                                  | Licence | Cost |
+| ------------------ | ---------------- | ----- | --------------------------------------------------------------------------------------------------------- | ------- | ---- |
+| `expo-web-browser` | 57.0.3           | app   | `openAuthSessionAsync`: sign-in in Custom Tabs or `ASWebAuthenticationSession`, never a WebView (08 §5.4) | MIT     | $0   |
+
+- It brings no other package. Its Android manifest adds a Custom Tabs `<queries>` entry and a non-exported
+  proxy activity, and no permission. It ships no iOS privacy manifest.
+- Its config plugin is listed in `app.config.ts`, as 05 §18.2 lists it; with no props it changes nothing.
+- Dependabot already ignores its version updates (`expo-*` in `.github/dependabot.yml`).
