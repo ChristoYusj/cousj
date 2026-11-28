@@ -127,12 +127,17 @@ select 'a1300000-0000-4000-8000-000000000001', p.user_id, 'request.created', 'pu
 -- B28 (02 §12.1): U-DRV drives T1, to CST tomorrow at 07:30 Beirut time with 3 seats, and T2, to CSM in two
 -- days at 07:30, each with its two stops: the driver's start (a public corner, the Kaslik fixture place, never a
 -- home) and the campus's reference point. Nobody has requested or booked either yet (B31, B33 add the links).
+-- B30 part 1a: each route is the straight line from the corner to the campus's point, 20.3 km and 22 min as
+-- Q0's, so search_trips has a corridor to match (04 E6, E7).
 insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label,
-  departure_at, latest_arrival_at, planned_arrival_at, window_end_at, seats_total, route_version)
+  departure_at, latest_arrival_at, planned_arrival_at, window_end_at, seats_total, route_line, route_distance_m,
+  route_duration_s, route_version)
 select t.id, d.day, p.user_id, c.id, 'to_campus', 'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik',
   (d.day + time '07:30') at time zone 'Asia/Beirut', (d.day + t.by) at time zone 'Asia/Beirut',
   (d.day + time '07:52') at time zone 'Asia/Beirut', (d.day + t.by + interval '30 minutes') at time zone 'Asia/Beirut',
-  t.seats, 1
+  t.seats,
+  extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
+  20300, 1320, 1
 from (values ('a2800000-0000-4000-8000-000000000001'::uuid, 'CST', 1, time '07:55', 3::smallint),
              ('a2800000-0000-4000-8000-000000000002'::uuid, 'CSM', 2, time '08:00', 3::smallint))
   as t (id, campus, days, by, seats)
