@@ -5,22 +5,21 @@
 // nothing closes the sheet. The library's sheet is replaced by its own mock, which records its props here.
 import { tokens } from '@cousj/design-tokens';
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
 import { AccessibilityInfo, BackHandler } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
 import { ConfirmSheet, type ConfirmSheetProps } from './ConfirmSheet';
 
 const mockSheet: { props?: Record<string, unknown> } = {};
-jest.mock('@gorhom/bottom-sheet', () => {
-  const library = jest.requireActual('@gorhom/bottom-sheet/mock');
-  class BottomSheetModal extends library.BottomSheetModal {
-    render() {
-      mockSheet.props = this.props;
-      return super.render();
-    }
-  }
-  return { ...library, BottomSheetModal };
-});
+jest.mock('@gorhom/bottom-sheet', () => ({
+  ...jest.requireActual<Record<string, unknown>>('@gorhom/bottom-sheet/mock'),
+  // The library's mock draws the content at once; this one also records the props it was given.
+  BottomSheetModal: (props: Record<string, unknown> & { children?: ReactNode }) => {
+    mockSheet.props = props;
+    return props.children;
+  },
+}));
 
 const { sys } = tokens.color;
 const TITLE = 'Accept anyway?';
@@ -40,6 +39,7 @@ function props(overrides: Partial<ConfirmSheetProps> = {}): ConfirmSheetProps {
     ...overrides,
   };
 }
+type BackListener = Parameters<typeof BackHandler.addEventListener>[1];
 const button = (name: string) => screen.getByRole('button', { name });
 const fill = (name: string) => button(name).parent;
 
@@ -61,10 +61,13 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
 
   it('draws the action as the 56 dp filled button and the way out as the outlined one', async () => {
     await renderWithI18n(<ConfirmSheet {...props()} />);
-    expect(fill(CONFIRM)).toHaveStyle({ backgroundColor: sys.primary, alignSelf: 'stretch' });
+    expect(fill(CONFIRM)).toHaveStyle({ backgroundColor: sys.primary });
+    expect(screen.getByTestId('confirm-sheet-confirm-box')).toHaveStyle({ alignSelf: 'stretch' });
     expect(fill(CANCEL)).toHaveStyle({ borderWidth: 1, borderColor: sys.outline });
-    expectTouchTarget(button(CONFIRM), tokens.size.buttonLg);
-    expectTouchTarget(button(CANCEL), tokens.size.buttonLg);
+    for (const name of [CONFIRM, CANCEL]) {
+      expectTouchTarget(button(name));
+      expect(button(name)).toHaveStyle({ minHeight: tokens.size.buttonLg });
+    }
   });
 
   it('draws a destructive action in the error colours', async () => {
@@ -79,24 +82,24 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
   it('confirms only from the action button', async () => {
     const p = props();
     await renderWithI18n(<ConfirmSheet {...p} />);
-    fireEvent.press(button(CONFIRM));
+    await fireEvent.press(button(CONFIRM));
     expect(p.confirm.onPress).toHaveBeenCalledTimes(1);
     expect(p.onCancel).not.toHaveBeenCalled();
   });
 
   it('keeps on Cancel, on the scrim or a swipe down, and on back (never confirms)', async () => {
-    let back: (() => boolean | null | undefined) | undefined;
+    let back: BackListener | undefined;
     jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
       back = handler;
       return { remove: jest.fn() };
     });
     const p = props();
     await renderWithI18n(<ConfirmSheet {...p} />);
-    fireEvent.press(button(CANCEL));
-    act(() => (mockSheet.props?.['onDismiss'] as () => void)());
+    await fireEvent.press(button(CANCEL));
+    await act(() => (mockSheet.props?.['onDismiss'] as () => void)());
     let handled: boolean | null | undefined;
-    act(() => {
-      handled = back?.();
+    await act(() => {
+      handled = back?.({} as Parameters<BackListener>[0]);
     });
     expect(handled).toBe(true);
     expect(p.onCancel).toHaveBeenCalledTimes(3);
@@ -105,19 +108,20 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
   });
 
   it('while the action runs: busy, the way out disabled, and nothing closes the sheet', async () => {
-    let back: (() => boolean | null | undefined) | undefined;
+    let back: BackListener | undefined;
     jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
       back = handler;
       return { remove: jest.fn() };
     });
     const p = props({ confirm: { label: CONFIRM, onPress: jest.fn(), busy: true } });
     await renderWithI18n(<ConfirmSheet {...p} />);
-    expect(button(CONFIRM)).toHaveAccessibilityState({ busy: true, disabled: true });
+    expect(button(CONFIRM)).toBeBusy();
+    expect(button(CONFIRM)).toBeDisabled();
     expect(button(CANCEL)).toBeDisabled();
     expect(mockSheet.props?.['enablePanDownToClose']).toBe(false);
     let handled: boolean | null | undefined;
-    act(() => {
-      handled = back?.();
+    await act(() => {
+      handled = back?.({} as Parameters<BackListener>[0]);
     });
     expect(handled).toBe(true);
     expect(p.onCancel).not.toHaveBeenCalled();

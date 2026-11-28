@@ -36,7 +36,8 @@ first confirmation built, so the library arrives with it.
    (07 §11.4's rule for Paper, followed by hand: the lint rail of `packages/config/eslint.js` does not list it
    yet, since adding it would change a check).
 5. **Tests** use the library's own mock (`@gorhom/bottom-sheet/mock`), which draws the sheet's content at once
-   and has no animation or gesture.
+   and has no animation or gesture. `apps/mobile/__mocks__/@gorhom/bottom-sheet.js` hands it to every test,
+   since any screen test that imports the `ui` barrel loads the library, which does not run under Jest.
 
 ## Consequences
 
