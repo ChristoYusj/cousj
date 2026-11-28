@@ -3,18 +3,12 @@
 // the label colour (S0-62: "titles are in Apple's label colour, not navy"), as the iOS publish boards draw
 // it; the step count at the end on both.
 import { tokens } from '@cousj/design-tokens';
-import { icons } from '@cousj/design-tokens/icons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { renderWithI18n } from '../../../test/render';
 import { PublishTopBar } from '../components/PublishTopBar';
 
 const { sys } = tokens.color;
-const glyph = (name: keyof typeof icons) =>
-  String.fromCodePoint(
-    (MaterialCommunityIcons.glyphMap as Record<string, number>)[icons[name].mdi ?? ''] ?? 0,
-  );
 const title = () => screen.getByRole('header', { name: 'Offer a ride' });
 
 describe('PublishTopBar', () => {
@@ -28,10 +22,11 @@ describe('PublishTopBar', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
-  it('on Android: the back arrow and the navy title at the start', async () => {
+  it('on Android: a plain back button and the navy title at the start', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     await renderWithI18n(<PublishTopBar step={1} onBack={jest.fn()} />);
-    expect(screen.getByRole('button', { name: 'Back' })).toHaveTextContent(glyph('back'));
+    // Material's bar: the arrow alone, with no round edge (the screens may not read the icon set: lint).
+    expect(screen.getByTestId('publish-back-container')).not.toHaveStyle({ borderWidth: 1 });
     expect(title()).toHaveStyle({ color: sys.primary });
     expect(title()).not.toHaveStyle({ textAlign: 'center' });
   });

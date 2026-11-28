@@ -3,7 +3,9 @@
 // fields of the direction ("Leave at" and "At {{campus}} by", or "Leave {{campus}} at"), the usual drive
 // once the route has one, and Next, off until the step is complete and no field is in error. draft.ts's
 // faults show under their field in 05's copy (S0-101). The campus row opens the CampusPicker on this page;
-// with no campus yet the page starts there. Fed by props: the form and its dispatch, the active campuses,
+// with no campus yet the card shows that row empty and the time fields, whose labels name the campus, wait
+// for it. The usual drive sits under the promise: to a campus only, and not while a time is in error (the
+// S7-Time error frames). Fed by props: the form and its dispatch, the active campuses,
 // the clock (`now`) and the settings; the point comes from M17 (B27) and the drive time from `trip-quote`.
 // Not built here: the "Every week" switch (B29), the drive line's car-clock glyph and Next's arrow (no icon
 // token), and copy for the window and span faults (none in en.draft.json): Next stays off for them.
@@ -92,13 +94,10 @@ export function PublishRouteScreen({
   const [choosingCampus, setChoosingCampus] = useState(false);
   const campus = campuses.find((row) => row.id === form.campusId);
 
-  if (campus === undefined || choosingCampus) {
+  if (choosingCampus) {
     return (
       <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
-        <PublishTopBar
-          step={1}
-          onBack={campus === undefined ? onBack : () => setChoosingCampus(false)}
-        />
+        <PublishTopBar step={1} onBack={() => setChoosingCampus(false)} />
         <ScrollView>
           <CampusPicker
             campuses={campuses}
@@ -138,7 +137,7 @@ export function PublishRouteScreen({
         <RouteCard
           forDriver
           direction={form.direction}
-          campus={campus.short_name}
+          campus={campus?.short_name ?? null}
           place={form.place}
           onChangeDirection={(direction) => dispatch({ type: 'direction', direction })}
           onPressPlace={onPressPlace}
@@ -151,29 +150,33 @@ export function PublishRouteScreen({
           onChange={(day) => dispatch({ type: 'day', day })}
           testID="publish-day"
         />
-        <TimeField
-          label={
-            toCampus
-              ? t('publish.time.leaveAt.label')
-              : t('trip.time.leaveCampusAt.label', { campus: campus.short_name })
-          }
-          value={form.leaveAt}
-          pickerStart={at(form.leaveAt)}
-          onChange={(time) => dispatch({ type: 'leaveAt', time })}
-          error={fieldError(issues, 'departure', t)}
-          testID="publish-leave-at"
-        />
-        {toCampus ? (
-          <TimeField
-            label={t('publish.time.latestArrival.label', { campus: campus.short_name })}
-            value={form.arriveBy}
-            pickerStart={at(form.arriveBy ?? form.leaveAt)}
-            onChange={(time) => dispatch({ type: 'arriveBy', time })}
-            error={fieldError(issues, 'latestArrival', t)}
-            testID="publish-arrive-by"
-          />
-        ) : null}
-        {usualDurationS === undefined ? null : (
+        {campus === undefined ? null : (
+          <>
+            <TimeField
+              label={
+                toCampus
+                  ? t('publish.time.leaveAt.label')
+                  : t('trip.time.leaveCampusAt.label', { campus: campus.short_name })
+              }
+              value={form.leaveAt}
+              pickerStart={at(form.leaveAt)}
+              onChange={(time) => dispatch({ type: 'leaveAt', time })}
+              error={fieldError(issues, 'departure', t)}
+              testID="publish-leave-at"
+            />
+            {toCampus ? (
+              <TimeField
+                label={t('publish.time.latestArrival.label', { campus: campus.short_name })}
+                value={form.arriveBy}
+                pickerStart={at(form.arriveBy ?? form.leaveAt)}
+                onChange={(time) => dispatch({ type: 'arriveBy', time })}
+                error={fieldError(issues, 'latestArrival', t)}
+                testID="publish-arrive-by"
+              />
+            ) : null}
+          </>
+        )}
+        {usualDurationS === undefined || !toCampus || issues.length > 0 ? null : (
           <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
             {t('publish.time.usualDrive', { minutes: Math.ceil(usualDurationS / 60) })}
           </AppText>
