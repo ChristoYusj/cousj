@@ -1,8 +1,9 @@
 // M35, the person card (05 M35; 07 §12.2; S0-34..S0-38, S0-58): the full name, "✓ Verified" and its one line
 // only when earned, "Signed in with a USJ account" as plain text for every member, the faculty only when the
 // member added it, this trip's weekly days for a series, Report and Block. Fictitious personas (02 §12.1).
-import { fireEvent, screen } from '@testing-library/react-native';
-import { renderWithI18n, spokenTexts } from '../../../test/render';
+import { fireEvent, screen, within } from '@testing-library/react-native';
+import { glyphOf, renderWithI18n, spokenTexts } from '../../../test/render';
+import { cousjTheme } from '../../../theme/theme';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { PersonCardScreen, type PersonCardScreenProps } from '../index';
 
@@ -27,6 +28,14 @@ describe('PersonCardScreen (M35)', () => {
     await renderWithI18n(<PersonCardScreen {...KARIM} />);
     expect(screen.getByText('Verified')).toBeOnTheScreen();
     expect(screen.getByText('Has completed a trip on CoUSJ')).toBeOnTheScreen();
+  });
+
+  it('the mark and its line are one focus stop: "Verified. Has completed a trip on CoUSJ"', async () => {
+    await renderWithI18n(<PersonCardScreen {...KARIM} />);
+    const mark = screen.getByLabelText('Verified. Has completed a trip on CoUSJ');
+    expect(mark.props.accessible).toBe(true);
+    expect(within(mark).getByText('Verified')).toBeOnTheScreen();
+    expect(within(mark).getByText('Has completed a trip on CoUSJ')).toBeOnTheScreen();
   });
 
   it('not verified: nothing in the mark\'s place, no "New" tag, no role or e-mail', async () => {
@@ -77,6 +86,26 @@ describe('PersonCardScreen (M35)', () => {
     expect(onBlock).not.toHaveBeenCalled();
     await fireEvent.press(block);
     expect(onBlock).toHaveBeenCalledTimes(1);
+  });
+
+  // The S1-People board (S0-39, redrawn S0-60): two equal tonal pills side by side, each with its icon.
+  it('Report and Block are two equal tonal buttons side by side, each with its icon', async () => {
+    const [flag, cancel] = [await glyphOf('report'), await glyphOf('block')];
+    await renderWithI18n(<PersonCardScreen {...KARIM} />);
+    const row = screen.getByTestId('person-actions');
+    expect(row).toHaveStyle({ flexDirection: 'row' });
+    const hidden = { includeHiddenElements: true };
+    for (const [name, icon] of [
+      ['Report', flag],
+      ['Block', cancel],
+    ] as const) {
+      const button = within(row).getByRole('button', { name });
+      expect(button.parent).toHaveStyle({ backgroundColor: cousjTheme.colors.secondaryContainer });
+      expect(within(button).getByText(icon, hidden)).toBeTruthy();
+    }
+    for (const id of ['person-report-box', 'person-block-box']) {
+      expect(screen.getByTestId(id).parent).toHaveStyle({ flex: 1 });
+    }
   });
 
   it("a prospect's card (no onBlock) keeps Report and has no Block", async () => {
