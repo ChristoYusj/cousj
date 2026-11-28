@@ -1,0 +1,83 @@
+// TimeField (07 §5.2: a read-only AppTextField and `@react-native-community/datetimepicker`, ADR 0012; 05
+// M16): a button named by its label, its value the time ("07:30"), drawn as the outlined field with the clock
+// at its end. A press opens the phone's own picker (UI-1: Android's Material dialog, iOS wheels under the
+// field until pressed again), 24 hours, set to Asia/Beirut so that the time shown and the instant returned
+// are Beirut times whatever the phone's zone. It answers with the picked time as "HH:MM". An error shows
+// under the field (AppTextField) and is read as the button's hint. S0-101: no standing helper text, so the
+// 05:00 – 22:59 window of 07 §5.2 is not shown.
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { useState } from 'react';
+import { Platform, View } from 'react-native';
+import { TouchableRipple } from 'react-native-paper';
+import { formatTime } from '../lib/time';
+import { useAppTheme } from '../theme/theme';
+import { AppTextField } from './AppTextField';
+import { withAlpha } from './colour';
+import { RIPPLE } from './state';
+
+export interface TimeFieldProps {
+  label: string;
+  /** "HH:MM", Beirut; null until chosen. */
+  value: string | null;
+  /** The instant the picker opens at. */
+  pickerStart: Date;
+  onChange: (time: string) => void;
+  error?: string;
+  testID?: string;
+}
+
+const ignore = () => undefined;
+
+export function TimeField({
+  label,
+  value,
+  pickerStart,
+  onChange,
+  error,
+  testID = 'time-field',
+}: TimeFieldProps) {
+  const theme = useAppTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      <TouchableRipple
+        onPress={() => setOpen((shown) => !shown)}
+        rippleColor={withAlpha(theme.colors.onSurface, RIPPLE)}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityValue={value === null ? undefined : { text: value }}
+        accessibilityHint={error}
+        style={{ minHeight: theme.size.touchMin, minWidth: theme.size.touchMin }}
+        testID={testID}
+      >
+        <View pointerEvents="none">
+          <AppTextField
+            label={label}
+            value={value ?? ''}
+            onChangeText={ignore}
+            readOnly
+            endIcon="time"
+            error={error}
+            testID={`${testID}-face`}
+          />
+        </View>
+      </TouchableRipple>
+      {open ? (
+        <DateTimePicker
+          mode="time"
+          is24Hour
+          timeZoneName="Asia/Beirut"
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          value={pickerStart}
+          onValueChange={(_event, picked) => {
+            // Android's dialog closes itself on a choice; the iOS wheels stay until the field is pressed.
+            if (Platform.OS !== 'ios') setOpen(false);
+            onChange(formatTime(picked));
+          }}
+          onDismiss={() => setOpen(false)}
+          testID={`${testID}-picker`}
+        />
+      ) : null}
+    </View>
+  );
+}

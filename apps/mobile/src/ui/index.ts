@@ -42,6 +42,7 @@ export {
   type StripAction,
   type StripKind,
 } from './StatusStrip';
+export { TimeField, type TimeFieldProps } from './TimeField';
 export { ToggleChip, type ToggleChipProps } from './ToggleChip';
 export { TripCard, type TripCardProps } from './TripCard';
 export { TripRow, type TripRowProps } from './TripRow';
