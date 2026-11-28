@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(118);
+select plan(121);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -409,6 +409,11 @@ select is(pg_temp.try(pg_temp.q('CST', 8, '08:00')), 'horizon_exceeded local_dat
 select is(pg_temp.try(pg_temp.q('CST', 6, '08:00')), 'ok', 'six days ahead is inside it');
 select is((select (r -> 'detail') - 'latest'::text from pg_temp.call('U-ACC', pg_temp.q('CST', 8, '08:00')) as r),
   '{"field": "local_date", "rule": "horizon", "days": 7}'::jsonb, 'with the horizon''s days');
+-- Round 2: a date past the timestamp range is refused as past the horizon, never a raw 22008; one before it as past.
+select is(pg_temp.try(format('select public.search_trips(''to_campus'', %L::uuid, 33.92353, 35.59512, date ''300000-01-01'', time ''08:00'')',
+  pg_temp.cid('CST'))), 'horizon_exceeded local_date horizon', 'the year 300000 is past the horizon');
+select is(pg_temp.try(format('select public.search_trips(''to_campus'', %L::uuid, 33.92353, 35.59512, date ''4713-01-01 BC'', time ''08:00'')',
+  pg_temp.cid('CST'))), 'horizon_exceeded local_date past', 'the first day the calendar holds is in the past');
 
 -- 13. The V-1 cap (04 §2.2, 08 V-1): 1 to 20 rows, 20 by default, never more.
 select is(pg_temp.try(pg_temp.q('CST', 1, '08:00', p_limit => 0)), 'invalid_input limit 1_to_20', 'a limit of 0');
@@ -456,6 +461,8 @@ select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 6, '14:00'))),
   'RU-MATCH: the detour estimate, then |Δt|, then the departure, then the id');
 select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 6, '14:00', p_limit => 3))),
   array[pg_temp.tid(204), pg_temp.tid(205), pg_temp.tid(203)], 'a limit of 3 keeps the three best (round 1)');
+select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 6, '14:00', p_limit => 2))),
+  array[pg_temp.tid(204), pg_temp.tid(205)], 'a limit of 2: |Δt| decides, not the signed Δt or the departure (round 2)');
 select is(pg_temp.s(pg_temp.q('CST', 6, '14:00')), pg_temp.s(pg_temp.q('CST', 6, '14:00')), 'the same search twice gives the same rows');
 select is((select count(distinct r.x -> 'est_detour_s')::int from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 6, '14:00'))) as r (x)
   where r.x ->> 'trip_id' <> pg_temp.tid(201)), 1, 'the four routes 200 m off share one estimate');
