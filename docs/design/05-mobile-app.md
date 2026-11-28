@@ -182,7 +182,7 @@
 | `expo-location` | 57.0.20 | just-in-time position; the driver's live task (S0-58) | Core |
 | `expo-task-manager` | SDK 57 | the driver's live-location task (Core since S0-58) | Core |
 | `expo-notifications`, `expo-device` | 57.0.21, … | push token, channels, badge, responses | Core |
-| `@react-native-community/datetimepicker` | SDK 57 set | date and time pickers | Core |
+| `@react-native-community/datetimepicker` | SDK 57 set | date and time pickers *(Sat 28 Nov 2026, B28: 9.1.0, Expo SDK 57's pin, ADR 0012; 07 §5.2's 9.2.1 was npm's latest on 27 Sep 2026)* | Core |
 | `react-hook-form` + `@hookform/resolvers` + `zod` | …, …, 4.6.x | forms with the shared zod schemas | Core |
 | `date-fns` 4 + `@date-fns/tz` | 4.x | Asia/Beirut display arithmetic | Core |
 | `i18next` + `react-i18next` + `expo-localization` | 26.4.x, 17.0.x, SDK 57 | i18n | Core |
