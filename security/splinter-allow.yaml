@@ -67,3 +67,9 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_get_trip_p_trip_id uuid
     reason: by design (02 §7.1, DM-5; 08 V-4), the trip page goes through this SECURITY DEFINER read only for a member linked to the trip (private.rls_trip_linked; the driver until B31 and B33), else not_found alike for an unknown, unlinked or blocked trip; exact points and names only for the car, proved by 20-trip-read and the generated matrix (B28)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_search_trips_p_direction text, p_campus_id uuid, p_pin_lat double precision, p_pin_lng double precision, p_local_date date, p_local_time time without time zone, p_limit integer
+    reason: by design (02 §7.1, DM-6; 03 §4.4; 08 V-1, V-2, V-5, V-6, V-9), a stranger's trips are found only through this SECURITY DEFINER read since trips are readable only by linked members; an active caller, at most 20 rows, 60 per 10 minutes and 400 a day, no driver id and only the trip's two ends, proved by 21-search-trips and the generated matrix (B30)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_my_recent_campuses_
+    reason: by design (02 §7.1), the "Where to?" recent campuses are derived from the caller's own rows only (its trips as driver until B29, B31, B32 and B37), an active caller, at most 3 active campus ids with a date, proved by 22-recent-campuses and the generated matrix (B30)
