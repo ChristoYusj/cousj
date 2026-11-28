@@ -45,9 +45,15 @@ describe('NotificationRow (05 M43, S0-121)', () => {
     expect(styleOf(`${ID}-dot`)).toMatchObject({ backgroundColor: sys.primary });
   });
 
-  it('has no dot once read', async () => {
+  // The review of B25: the dot keeps its place once read (every time ends on one edge), so the test
+  // reads its fill, not only whether a testID is there.
+  it('keeps the place of the dot with no fill once read', async () => {
     await renderWithI18n(<NotificationRow {...base} />);
-    expect(screen.queryByTestId(`${ID}-dot`, hidden)).toBeNull();
+    expect(styleOf(`${ID}-dot`)).toMatchObject({
+      width: tokens.space['2'],
+      height: tokens.space['2'],
+    });
+    expect(styleOf(`${ID}-dot`).backgroundColor).toBeUndefined();
   });
 
   it('writes the title of a new row in the cardTitle weight, of a read one in the body weight', async () => {
