@@ -1,5 +1,6 @@
 // TEMPORARY. Replaced by `src/lib/time.ts` (B30, local branch step/b30-trip-card): right after that merges,
-// the cards call it and this file is deleted (decisions log, B33). Until then: the Requests cards' day and
+// beirutTime becomes its formatTime, beirutDay moves into it as a new export, the invite's pickup range
+// takes its formatTimeRange, and this file is deleted (decisions log, B33). Until then: the Requests cards' day and
 // time, always in Beirut whatever the device zone (05 §4.3: Intl.DateTimeFormat 'en-GB', Asia/Beirut).
 const ZONE = 'Asia/Beirut';
 const DAY = new Intl.DateTimeFormat('en-GB', {

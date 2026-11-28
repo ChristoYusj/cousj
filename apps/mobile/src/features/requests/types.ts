@@ -15,6 +15,8 @@ export interface TripRef {
   departureAt: string;
   /** The campus code from the campuses table ("CST"). */
   campusCode: string;
+  /** The campus's short name ("CST Mar Roukoz"), for the spoken line. */
+  campus: string;
   direction: TripDirection;
 }
 
@@ -61,6 +63,11 @@ export type SentItem =
 export interface HistoryItem {
   id: string;
   otherMember: OtherMember;
-  outcome: 'accepted' | 'expired' | 'withdrawnAuto';
+  /**
+   * `acceptedByThem`: the other member accepted my request (the one accepted line the copy has words
+   * for); `withdrawnAuto`: my request, withdrawn when another was accepted. What I accepted myself (an
+   * invite, a request on my trip) waits for its sentence (decisions log, B33).
+   */
+  outcome: 'acceptedByThem' | 'expired' | 'withdrawnAuto';
   at: string;
 }

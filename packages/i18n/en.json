@@ -77,7 +77,7 @@
   "onboarding.charter.terms.title": "Terms and conditions",
   "onboarding.charter.title": "Before you start",
   "person.open.a11yHint": "Opens the person card",
-  "invite.pickupLine": "Pickup {{from}} – {{to}} · arrives by {{time}}",
+  "invite.pickupLine": "Pickup {{from}} ⁠– ⁠{{to}} · arrives by {{time}}",
   "invite.pickupLine.a11y": "Pickup between {{from}} and {{to}}, arrives by {{time}}",
   "person.verifiedExplainer": "Has completed a trip on CoUSJ",
   "pin.location.off": "Location is off for CoUSJ. You can still tap the map or pick a common spot.",

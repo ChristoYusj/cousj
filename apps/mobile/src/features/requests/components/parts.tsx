@@ -9,7 +9,14 @@ import type { OtherMember } from '../types';
 
 const NBSP = String.fromCharCode(0xa0);
 
-export function MemberName({ member }: { member: OtherMember }) {
+/** `decorative` only where the row around the name is read as one and says "Verified" itself. */
+export function MemberName({
+  member,
+  decorative = false,
+}: {
+  member: OtherMember;
+  decorative?: boolean;
+}) {
   const theme = useAppTheme();
   return (
     <AppText role="cardTitle" style={{ color: theme.colors.onSurface }}>
@@ -17,7 +24,7 @@ export function MemberName({ member }: { member: OtherMember }) {
       {member.verified ? (
         <>
           {NBSP}
-          <VerifiedBadge verified variant="inline" decorative />
+          <VerifiedBadge verified variant="inline" decorative={decorative} />
         </>
       ) : null}
     </AppText>
