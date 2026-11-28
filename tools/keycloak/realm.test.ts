@@ -229,6 +229,36 @@ describe('infra/keycloak/realm-usj-dev.json (01 §8.2; 08 §5.1 hardening)', () 
     });
   });
 
+  it('always asks for the name and password on cousj-supabase: a browser-flow override with no cookie step (Q85 A)', () => {
+    interface Flow {
+      id: string;
+      alias: string;
+      providerId: string;
+      topLevel: boolean;
+      builtIn: boolean;
+      authenticationExecutions: { authenticator: string; requirement: string }[];
+    }
+    const flows = realm['authenticationFlows'] as Flow[];
+    const overrides = client?.['authenticationFlowBindingOverrides'] as Record<string, string>;
+    expect(Object.keys(overrides)).toEqual(['browser']);
+    const ask = flows.find((flow) => flow.id === overrides['browser']);
+    expect(ask).toMatchObject({ providerId: 'basic-flow', topLevel: true, builtIn: false });
+    expect(ask?.authenticationExecutions.map((e) => [e.authenticator, e.requirement])).toEqual([
+      ['auth-username-password-form', 'REQUIRED'],
+    ]);
+    // No flow reuses Keycloak's session cookie, so a kept browser session never signs anyone in silently.
+    expect(JSON.stringify(flows)).not.toContain('auth-cookie');
+    // A realm that brings flows gets no default ones from Keycloak: it binds its own browser flow and the
+    // client-secret check GoTrue's token request needs.
+    const clients = flows.find((flow) => flow.alias === realm['clientAuthenticationFlow']);
+    expect(clients).toMatchObject({ providerId: 'client-flow', topLevel: true });
+    expect(clients?.authenticationExecutions.map((e) => e.authenticator)).toEqual([
+      'client-secret',
+    ]);
+    expect(realm['browserFlow']).toBe(ask?.alias);
+    expect(realm['authenticatorConfig']).toEqual([]);
+  });
+
   it('carries the five flat mappers, each added to userinfo and the ID token (01 §8.2 table)', () => {
     const rows = (client?.protocolMappers ?? []).map((m) => [
       m.name,
