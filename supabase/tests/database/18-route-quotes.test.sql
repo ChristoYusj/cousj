@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(87);
+select plan(88);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -142,7 +142,9 @@ select is(pg_temp.store(pg_temp.quote('{"traffic_duration_s": 900}')), 'PT400 in
 select is(pg_temp.store(pg_temp.quote('{"price_seen_minor": 250}')), 'PT400 invalid_input price_seen_minor/unknown_key',
   'no price before X3');
 select is(pg_temp.store(pg_temp.quote('{"mode": "insert"}')), 'PT400 invalid_input trip_id/required',
-  'a publish-shaped quote in mode insert has no trip (B33 part 2a stores insert quotes; 26-insert-quote proves them)');
+  'a publish-shaped quote in mode insert has no trip (B33 part 2a stores insert quotes; 27-insert-quote proves them)');
+select is(pg_temp.store(pg_temp.quote('{"mode": "invite"}')), 'PT400 invalid_input mode/publish_or_insert',
+  'an invite quote, which the table allows, is not stored before B32 (2a round 1)');
 select is(pg_temp.store(pg_temp.quote('{"mode": "refine"}')), 'PT400 invalid_input mode/publish_or_insert',
   'a refine result is never stored');
 select is(pg_temp.store(pg_temp.quote(p_drop => array['inputs_hash'])), 'PT400 invalid_input inputs_hash/sha256_hex',
