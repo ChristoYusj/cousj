@@ -11,6 +11,8 @@ module.exports = {
   // The first render of a suite loads React Native's preset and the coverage instrumentation: over 5 s on
   // CI's 2-core runner (B04b, run 39108689798). A wait, not a weaker assertion.
   testTimeout: 30_000,
+  // A good build's values for the root layout's boot check (B08b): src/test/jest-setup.ts.
+  setupFiles: ['<rootDir>/src/test/jest-setup.ts'],
   collectCoverageFrom: ['src/{lib,ui,theme}/**/*.{ts,tsx}', '!src/**/*.test.{ts,tsx}'],
   coverageReporters: ['text-summary'],
   coverageDirectory: '../../coverage/mobile',
