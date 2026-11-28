@@ -116,6 +116,9 @@ export function PublishRouteScreen({
 
   const issues = routeStepIssues(form, now, rules, usualDurationS);
   const toCampus = form.direction === 'to_campus';
+  // A field shows a fault only when it has copy; the drive line hides only beside a visible one.
+  const departureError = fieldError(issues, 'departure', t);
+  const arrivalError = fieldError(issues, 'latestArrival', t);
   const days = publishDays(now, PUBLISH_HORIZON_DAYS).map((day, index) => ({
     value: day,
     label:
@@ -161,7 +164,7 @@ export function PublishRouteScreen({
               value={form.leaveAt}
               pickerStart={at(form.leaveAt)}
               onChange={(time) => dispatch({ type: 'leaveAt', time })}
-              error={fieldError(issues, 'departure', t)}
+              error={departureError}
               testID="publish-leave-at"
             />
             {toCampus ? (
@@ -170,13 +173,16 @@ export function PublishRouteScreen({
                 value={form.arriveBy}
                 pickerStart={at(form.arriveBy ?? form.leaveAt)}
                 onChange={(time) => dispatch({ type: 'arriveBy', time })}
-                error={fieldError(issues, 'latestArrival', t)}
+                error={arrivalError}
                 testID="publish-arrive-by"
               />
             ) : null}
           </>
         )}
-        {usualDurationS === undefined || !toCampus || issues.length > 0 ? null : (
+        {usualDurationS === undefined ||
+        !toCampus ||
+        departureError !== undefined ||
+        arrivalError !== undefined ? null : (
           <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
             {t('publish.time.usualDrive', { minutes: Math.ceil(usualDurationS / 60) })}
           </AppText>
