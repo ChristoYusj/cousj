@@ -40,8 +40,13 @@ create index ride_requests_expiry_idx on public.ride_requests (expires_at) where
 create index ride_requests_pair_idx on public.ride_requests (driver_id, passenger_id) where status = 'pending';
 create index ride_requests_pair_mirror_idx on public.ride_requests (passenger_id, driver_id) where status = 'pending';
 alter table public.ride_requests enable row level security;
+-- A block either way hides the row from both members (DM-7; 03 §3.17; 08 V-5): the driver must not keep the
+-- blocker's exact pickup, label and note (B31 1c round 2).
 create policy ride_requests_select on public.ride_requests for select to authenticated using (
-  passenger_id = (select auth.uid()) or driver_id = (select auth.uid()));
+  (passenger_id = (select auth.uid())
+    and (driver_id is null or not (driver_id = any ((select private.rls_block_set())::uuid[]))))
+  or (driver_id = (select auth.uid())
+    and (passenger_id is null or not (passenger_id = any ((select private.rls_block_set())::uuid[])))));
 grant select on public.ride_requests to authenticated;
 
 -- 02 §9: the edges of B28 and the ride request's (03 §3.4): pending → every closed state, none back.
