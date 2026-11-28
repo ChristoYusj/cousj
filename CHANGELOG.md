@@ -231,8 +231,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B26 (part 1, the profile screens): `ProfileScreen` (M15), `EditProfileScreen` (M44) and
   `PersonCardScreen` (M35) in `features/profile`, pure screens fed by props: the full name, the Verified
   mark only when `verified` is true and nothing in its place otherwise, "Signed in with a USJ account" as
-  plain text, the faculty only when the member added it, no role anywhere; Sign out is a prop. The test
-  helpers gain `spokenTexts` and `glyphOf`.
+  plain text, the faculty only when the member added it, no role anywhere; Sign out is a prop. `ListRow`
+  gains two forms the boards draw: `overline` (a label over the value) and `destructive` (red, no
+  chevron). The test helpers gain `spokenTexts` and `glyphOf`.
 
 ### Changed
 

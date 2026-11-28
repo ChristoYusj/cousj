@@ -4,7 +4,9 @@
 // skips (an icon tile, an avatar), a title that wraps to two lines and then ends in an ellipsis (07 §3.3:
 // names and place labels; the full value stays in the name), and a chevron at the end. Press feedback is
 // Paper's ripple (07 §3.8); disabled draws the whole content, the leading node and the chevron with it, at
-// 38 % (07 §3.8), as Card does.
+// 38 % (07 §3.8), as Card does. Two forms the S11-Profile board draws (B26): `overline`, a field shown as a
+// row (M44's Home), the label small and muted over the title and read first; `destructive`, an action that
+// opens nothing (M15's Sign out), the title in the error colour and no chevron.
 import { tokens } from '@cousj/design-tokens';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
@@ -18,8 +20,12 @@ import { DISABLED, RIPPLE, hiddenFromAccessibility } from './state';
 export interface ListRowProps {
   title: string;
   supporting?: string;
+  /** A small muted label over the title, read before it (a field shown as a row). */
+  overline?: string;
   /** Decorative beside the title: an IconTile in its row size, or an Avatar. */
   leading?: ReactNode;
+  /** The title in the error colour and no chevron; the caller colours its leading icon to match. */
+  destructive?: boolean;
   onPress: () => void;
   accessibilityHint?: string;
   disabled?: boolean;
@@ -29,26 +35,28 @@ export interface ListRowProps {
 export function ListRow({
   title,
   supporting,
+  overline,
   leading,
+  destructive = false,
   onPress,
   accessibilityHint,
   disabled = false,
   testID = 'list-row',
 }: ListRowProps) {
   const theme = useAppTheme();
+  const lines = [overline, title, supporting].filter((line) => line !== undefined);
   return (
     <TouchableRipple
       onPress={onPress}
       disabled={disabled}
       rippleColor={withAlpha(theme.colors.onSurface, RIPPLE)}
       accessibilityRole="button"
-      accessibilityLabel={supporting === undefined ? title : `${title}, ${supporting}`}
+      accessibilityLabel={lines.join(', ')}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
       testID={testID}
       style={{
-        minHeight:
-          supporting === undefined ? tokens.layout.listRowOneLine : tokens.layout.listRowTwoLine,
+        minHeight: lines.length === 1 ? tokens.layout.listRowOneLine : tokens.layout.listRowTwoLine,
         minWidth: theme.size.touchMin,
         justifyContent: 'center',
         paddingVertical: theme.space['2'],
@@ -67,7 +75,16 @@ export function ListRow({
       >
         {leading === undefined ? null : <View {...hiddenFromAccessibility}>{leading}</View>}
         <View style={{ flex: 1 }}>
-          <AppText role="body" numberOfLines={2} style={{ color: theme.colors.onSurface }}>
+          {overline === undefined ? null : (
+            <AppText role="caption" style={{ color: theme.colors.onSurfaceVariant }}>
+              {overline}
+            </AppText>
+          )}
+          <AppText
+            role="body"
+            numberOfLines={2}
+            style={{ color: destructive ? theme.colors.error : theme.colors.onSurface }}
+          >
             {title}
           </AppText>
           {supporting === undefined ? null : (
@@ -76,7 +93,7 @@ export function ListRow({
             </AppText>
           )}
         </View>
-        <AppIcon name="chevron.next" />
+        {destructive ? null : <AppIcon name="chevron.next" />}
       </View>
     </TouchableRipple>
   );
