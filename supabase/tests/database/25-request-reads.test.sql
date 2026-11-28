@@ -79,8 +79,8 @@ update public.trip_stops set seq = 2 where trip_id = 'a2800000-0000-4000-8000-00
 insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, status)
 values ('a2800000-0000-4000-8000-000000000001', 1, 'pickup', pg_temp.uid('U-ACC'), 'SRID=4326;POINT(35.6001 33.9502)', 'Zouk corner', 'pending');
 create temp table rv2 as select pg_temp.trip('U-REQ') -> 'ok' as v;
-select is((select string_agg(e ->> 'kind', ',' order by o) || ' ' || jsonb_array_length(v -> 'ends')
-    from rv2, jsonb_array_elements(v -> 'ends') with ordinality as x (e, o)), 'origin,destination 2',
+select is((select (select string_agg(e ->> 'kind', ',' order by o) from jsonb_array_elements(v -> 'ends') with ordinality as x (e, o))
+    || ' ' || jsonb_array_length(v -> 'ends') from rv2), 'origin,destination 2',
   'with a live pickup on T1, the ends are still the two ends (round 1)');
 select ok((select v::text !~ '35\.6001|33\.9502|Zouk' from rv2), 'and the pickup''s point and label are nowhere in the view');
 select is((select string_agg(pg_temp.keys(e), ' / ') from rv2, jsonb_array_elements(v -> 'ends') as e), 'kind,label,point / kind,label,point',
@@ -127,12 +127,18 @@ select is((pg_temp.call('U-UNR', 'select public.get_ride_request(''a3100000-0000
   'a stranger: not_found');
 select is((pg_temp.call('U-REQ', 'select public.get_ride_request(gen_random_uuid())') ->> 'message'), 'not_found', 'an unknown request');
 select is((pg_temp.call('U-REQ', 'select public.get_ride_request(null)') ->> 'message'), 'not_found', 'no request');
+-- Across a block, either way, the request is not_found to both members, as get_trip (02 §7.1: never reveal a
+-- block; DM-7; round 2).
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ'));
-select is((pg_temp.call('U-REQ', 'select public.get_ride_request(''a3100000-0000-4000-8000-000000000001'')') #> '{ok,other_member}'),
-  'null'::jsonb, 'across a block the row stays the member''s own, but no name of the other (DM-7)');
-select is((pg_temp.call('U-REQ', 'select public.get_ride_request(''a3100000-0000-4000-8000-000000000001'')') #> '{ok,trip}'),
-  'null'::jsonb, 'nor the blocker''s trip card (round 1)');
+select is((pg_temp.call('U-REQ', 'select public.get_ride_request(''a3100000-0000-4000-8000-000000000001'')') ->> 'message')
+  || ' ' || (pg_temp.call('U-DRV', 'select public.get_ride_request(''a3100000-0000-4000-8000-000000000001'')') ->> 'message'), 'not_found not_found',
+  'U-DRV blocks U-REQ: the request is not_found to the passenger and to the driver (round 2)');
 delete from public.blocks where blocker_id = pg_temp.uid('U-DRV');
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'));
+select is((pg_temp.call('U-REQ', 'select public.get_ride_request(''a3100000-0000-4000-8000-000000000001'')') ->> 'message')
+  || ' ' || (pg_temp.call('U-DRV', 'select public.get_ride_request(''a3100000-0000-4000-8000-000000000001'')') ->> 'message'), 'not_found not_found',
+  'U-REQ blocks U-DRV: the same both ways');
+delete from public.blocks where blocker_id = pg_temp.uid('U-REQ');
 
 -- 3. list_ride_requests (05 requests boxes): to_answer, sent, history; 50 a box at most.
 select is((select jsonb_array_length(pg_temp.box('U-DRV', 'to_answer') -> 'ok')), 1, 'U-DRV has one request to answer');
@@ -187,11 +193,12 @@ select 'request', 'a2800000-0000-4000-8000-000000000002', pg_temp.uid('U-PIN'), 
 select is((select jsonb_array_length(pg_temp.box('U-PIN', 'history') -> 'ok')), 50, 'a box holds 50 rows at most');
 select is((select (e ->> 'decided_at')::timestamptz from jsonb_array_elements(pg_temp.box('U-PIN', 'history') -> 'ok') with ordinality as x (e, o)
   where o = 1), now() - interval '1 second', 'newest first');
-update public.profile_private set account_status = 'deleting' where user_id = pg_temp.uid('U-UNR');
-select is((select count(*)::int from jsonb_array_elements(pg_temp.box('U-DRV', 'history') -> 'ok') as e
-  where e #>> '{other_member,first_name}' = 'Elie'), 0, 'a deleting member''s name leaves the history (round 1)');
-update public.profile_private set account_status = 'active' where user_id = pg_temp.uid('U-UNR');
 delete from public.ride_requests where passenger_id = pg_temp.uid('U-PIN');
+update public.profile_private set account_status = 'deleting' where user_id = pg_temp.uid('U-UNR');
+select is((select string_agg((e -> 'other_member')::text, ',') from jsonb_array_elements(pg_temp.box('U-DRV', 'history') -> 'ok') as e)
+  || ' ' || (select jsonb_array_length(pg_temp.box('U-DRV', 'history') -> 'ok')), 'null,null 2',
+  'a deleting member''s two rows stay in the driver''s history with no name (round 2: the rows are there, the names gone)');
+update public.profile_private set account_status = 'active' where user_id = pg_temp.uid('U-UNR');
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-UNR'), pg_temp.uid('U-DRV'));
 select is((select jsonb_array_length(pg_temp.box('U-UNR', 'history') -> 'ok')), 0, 'across a block, no row of the other member (DM-7)');
 select is((select jsonb_array_length(pg_temp.box('U-DRV', 'history') -> 'ok')), 0,
