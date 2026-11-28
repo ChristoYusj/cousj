@@ -15,6 +15,7 @@ import {
   tabAccessibilityLabel,
   tabCount,
   tabGlyphs,
+  tabTestID,
   type AppTabsProps,
 } from './tab-spec';
 
@@ -36,7 +37,7 @@ export function AppTabs({ counts }: AppTabsProps) {
           <NativeTabs.Trigger
             key={tab.name}
             name={tab.name}
-            testID={`tab-${tab.name}`}
+            testID={tabTestID(tab)}
             accessibilityLabel={tabAccessibilityLabel(tab, count, t)}
           >
             <NativeTabs.Trigger.Label>{t(tab.label)}</NativeTabs.Trigger.Label>

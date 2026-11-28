@@ -65,6 +65,11 @@ export function tabSpec(name: string): TabSpec {
   return tab;
 }
 
+/** The tab's test ID in 05 §4.8's `<screen>.<element>` form: its name, not its route file (`tabs.home`). */
+export function tabTestID(tab: TabSpec): string {
+  return `tabs.${tab.name === 'index' ? 'home' : tab.name}`;
+}
+
 /** The tab's count, 0 for a tab with no badge and never below 0. */
 export function tabCount(name: TabName, counts: TabCounts): number {
   return name === 'trips' || name === 'requests' || name === 'chats'
