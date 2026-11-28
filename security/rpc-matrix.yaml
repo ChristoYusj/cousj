@@ -401,7 +401,7 @@ rpcs:
     rules:
       not_pending: invalid_state
       unknown_request: not_found
-  # B31 part 1c (02 §7.1; 05 M13 and the requests boxes): the request reads, proven by
+  # B31 part 1c (02 §7.1; 05 M29, M13's requests boxes): the request reads, proven by
   # supabase/tests/database/25-request-reads.test.sql. An inactive member gets account_inactive (suggested; waits for
   # the student, doc item 20 (d)); the history shows the other member's name for 7 days (doc item 20 (c), waiting).
   get_ride_request: # the request's two members only

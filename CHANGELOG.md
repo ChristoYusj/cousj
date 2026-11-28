@@ -316,7 +316,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B31 (part 1c, the request reads): `get_trip` gives a pending requester the trip with its two ends (no stop's legs,
   order or ETAs), its own request and the estimated pickup, and the driver the count of pending requests;
   `get_ride_request` gives a request to its two members; `list_ride_requests` the boxes to answer, sent and the
-  last 7 days' history, 50 rows a box, no row across a block.
+  last 7 days' history, 50 rows a box, no row across a block; a suspended, banned or deleting member shows no
+  name or mark.
 
 ### Changed
 
