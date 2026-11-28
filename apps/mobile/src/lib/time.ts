@@ -76,6 +76,11 @@ export function formatSpokenDate(at: Date): string {
   return `${part('weekday')} ${part('day')} ${part('month')}`;
 }
 
+/** The Beirut weekday in full, "Monday": M12's "Every Monday" (S0-106; B36). */
+export function formatWeekday(at: Date): string {
+  return formatSpokenDate(at).split(' ')[0] ?? '';
+}
+
 /** The Beirut calendar day of an instant, as whole days since 1 Jan 1970. */
 function beirutDay(at: Date): number {
   dayFormat ??= new Intl.DateTimeFormat('en-GB', {

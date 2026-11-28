@@ -86,7 +86,9 @@ describe('TripsList (05 M12)', () => {
 
   it('is one list: "Upcoming" by day (Today, then the date), then "Past", as headers', async () => {
     await renderWithI18n(list());
-    for (const name of ['Upcoming', 'Today', 'Mon 12 Oct', 'Tue 13 Oct', 'Past', 'Fri 9 Oct']) {
+    // A day header is named as it is read (the next test).
+    const headers = ['Upcoming', 'Today', 'Monday 12 October', 'Tuesday 13 October', 'Past'];
+    for (const name of [...headers, 'Friday 9 October']) {
       expect(screen.getByRole('header', { name })).toBeOnTheScreen();
     }
     const texts = visibleTexts();
@@ -98,20 +100,18 @@ describe('TripsList (05 M12)', () => {
 
   it('puts the trips of one Beirut day under one day header', async () => {
     await renderWithI18n(list());
-    expect(screen.getAllByRole('header', { name: 'Mon 12 Oct' })).toHaveLength(1);
+    expect(screen.getAllByRole('header', { name: 'Monday 12 October' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: /^(To|From) CST Mar Roukoz/ })).toHaveLength(5);
   });
 
   it('reads the day header in full ("Monday 12 October")', async () => {
     await renderWithI18n(list());
-    expect(screen.getByRole('header', { name: 'Mon 12 Oct' })).toHaveProp(
-      'accessibilityLabel',
-      'Monday 12 October',
-    );
+    expect(screen.getByText('Mon 12 Oct')).toHaveProp('accessibilityLabel', 'Monday 12 October');
+    expect(screen.getByText('Mon 12 Oct')).toHaveProp('accessibilityRole', 'header');
   });
 
   it("riding to a campus: the pickup range, the driver's full name with Verified, Confirmed", async () => {
-    await renderWithI18n(list());
+    await renderWithI18n(list({ upcoming: [mondayRide], past: [] }));
     expect(
       screen.getByRole('button', {
         name: 'To CST Mar Roukoz, Pickup between 07:39 and 07:43, Karim Haddad, Verified, Confirmed',
@@ -167,10 +167,13 @@ describe('TripsList (05 M12)', () => {
     expect(onOpenTrip).toHaveBeenCalledWith('trip-mon-ride');
   });
 
-  it('with no past trips shows no "Past" header, and no "Upcoming" one with no upcoming trips', async () => {
+  it('with no past trips shows no "Past" header', async () => {
     await renderWithI18n(list({ past: [] }));
+    expect(screen.getByRole('header', { name: 'Upcoming' })).toBeOnTheScreen();
     expect(screen.queryByRole('header', { name: 'Past' })).toBeNull();
-    screen.unmount();
+  });
+
+  it('with no upcoming trips shows no "Upcoming" header, and "Past" first', async () => {
     await renderWithI18n(list({ upcoming: [] }));
     expect(screen.queryByRole('header', { name: 'Upcoming' })).toBeNull();
     expect(screen.getByRole('header', { name: 'Past' })).toBeOnTheScreen();

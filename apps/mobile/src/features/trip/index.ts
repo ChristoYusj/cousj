@@ -9,3 +9,4 @@ export {
   type TripDetailSheetProps,
   type TripDetailViewer,
 } from './screens/TripDetailSheet';
+export { tripDay } from './trip-day';

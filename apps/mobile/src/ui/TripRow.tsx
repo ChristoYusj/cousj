@@ -2,7 +2,8 @@
 // white card at radius 16. A row of at least 72 dp: the 44 dp icon tile of the member's side (the seat when
 // they ride, the car when they drive), where the trip goes (cardTitle), then two secondary lines 4 apart:
 // the time over the other person (their full name, S0-34, with the Verified check kept with its last word
-// when earned) or over the passengers; a chevron at the end. Under a 1 dp line, the state, centred
+// when earned) or over the passengers, and a weekly trip's muted "Every Monday" with the repeat icon (S0-106,
+// B36); a chevron at the end. Under a 1 dp line, the state, centred
 // (StatusChip). The whole card is one button whose name reads the row as one ("To CST Mar Roukoz, pickup
 // 07:39 to 07:43, Karim Haddad, Verified, Confirmed"). It takes preformatted strings: M12 (B36) formats the
 // times and the counts and maps the status enums.
@@ -29,6 +30,8 @@ interface TripRowBase {
   time: string;
   /** The time line as read, when it differs ("pickup 07:39 to 07:43"). */
   timeSpoken?: string;
+  /** A weekly trip or seat's muted line with the repeat icon, "Every Monday" (05 M12, S0-106). */
+  repeat?: string;
   status: StatusVisual;
   onPress: () => void;
   testID?: string;
@@ -51,7 +54,7 @@ export type TripRowProps = TripRowBase &
   );
 
 export function TripRow(props: TripRowProps) {
-  const { place, time, timeSpoken, status, onPress, testID = 'trip-row' } = props;
+  const { place, time, timeSpoken, repeat, status, onPress, testID = 'trip-row' } = props;
   const theme = useAppTheme();
   const { t } = useTranslation();
   const riding = props.side === 'riding';
@@ -61,6 +64,7 @@ export function TripRow(props: TripRowProps) {
     timeSpoken ?? time,
     props.side === 'riding' ? props.person : props.passengers,
     verified ? t('common.verified') : undefined,
+    repeat,
     status.label,
   ]
     .filter((part) => part !== undefined)
@@ -101,6 +105,14 @@ export function TripRow(props: TripRowProps) {
             <AppText role="secondary" style={secondary}>
               {props.passengers}
             </AppText>
+          )}
+          {repeat === undefined ? null : (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['1'] }}>
+              <AppIcon name="repeat" size="sm" color="onSurfaceVariant" />
+              <AppText role="secondary" style={[secondary, { flexShrink: 1 }]}>
+                {repeat}
+              </AppText>
+            </View>
           )}
         </View>
         <AppIcon name="chevron.next" />

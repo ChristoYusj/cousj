@@ -308,6 +308,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   name with the day and the campus, your pickup with its range and the minutes it adds, the optional
   note sent trimmed, no expiry line, and "Request a seat" with its busy and error states. No server
   call, no map and no sheet around them yet; the stop list and the other roles come with later parts.
+- B36 (screen part 1, the Trips list; typed props, no server call): M12's content as one list, the
+  chips All · Driving · Riding, "Upcoming" by Beirut day ("Today", then "Mon 12 Oct", read in full),
+  then "Past", one `TripRow` per trip that opens it: riding to a campus "Pickup 07:39 – 07:43" over the
+  driver's full name and Verified, driving "Leaves 17:30" over "2 passengers, 1 seat left", a completed
+  past drive "Left 17:30", and the states Confirmed, Open, Cancelled by driver and Completed. `TripRow`
+  gains the weekly line, "Every Monday" with the repeat icon (S0-106), and `lib/time.ts` the weekday.
 
 ### Changed
 
