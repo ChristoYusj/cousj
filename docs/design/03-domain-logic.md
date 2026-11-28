@@ -98,7 +98,7 @@ grant execute on function public.accept_ride_request(uuid, uuid, boolean, uuid) 
 | `private.feature(name)` | `app_settings['features.<name>']` is true | — (boolean) |
 | `private.wallet_on()` | `feature('wallet')` and `app_settings['wallet.enabled']` are both true (the step has shipped and the kill switch is on) | — (boolean) |
 
-Suspended or banned members may still call: the privacy-centre reads, `get_deletion_blockers`, `export-my-data`, `delete-my-account`, `mark_notifications_read`, `start_withdrawal`, `open_contest` on their own past bookings, and the trip-day calls needed to finish a trip already in progress (`report_arrival`, `confirm_arrival`).
+Suspended or banned members may still call: the privacy-centre reads, `get_deletion_blockers`, `export-my-data`, `delete-my-account`, `mark_notifications_read`, `start_withdrawal`, `open_contest` on their own past bookings, and the trip-day calls needed to finish a trip already in progress (`report_arrival`, `confirm_arrival`). *Amended Sat 28 Nov 2026 (B25):* also `list_notifications` and `get_unread_counts`, the inbox's reads beside `mark_notifications_read`, so a suspended or banned member reads the notice that says why (05 M43; the `public.notifications` row of `security/rls-matrix.yaml` reads own rows in any account state); like it, they refuse only a member being deleted (`assert_not_deleted`).
 
 ### 1.3 Error model
 - Raise with `using errcode = 'PTxxx', message = '<code>', detail = '<json>', hint = 'errors.<code>'`. PostgREST turns `PTxyz` into HTTP status `xyz` [V] and returns `code`, `message`, `details` and `hint` in the body [V]. The `message` is a stable machine code; the app maps `hint` to an English i18n string.
