@@ -284,6 +284,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   button: the full name, the Verified check only when earned, the seats chip before the chevron. No
   server call yet; the ride status line comes with the `upcoming` variant (a search result has none),
   the disabled state and the promise-risk chip with a later part.
+- B35 (part 1a, the chat's building blocks; pure components, no server call): `lib/time.ts` gains the
+  Beirut date line ("Mon 5 Oct") and the gap in Beirut calendar days; `ChatBubble` (mine at the end in
+  the navy tint, theirs at the start in the received grey, plain text, the time under it, sending, sent
+  or failed with Retry, read "Karim Haddad, 07:21: I'm at the pickup"), `QuickReplies` (a row of 48 dp
+  chips that each send a code) and `ChatComposer` (1,000 characters, the counter from 800, the round navy
+  send button, disabled while empty or sending); `AppIconButton` gains `filled`.
 
 ### Changed
 
