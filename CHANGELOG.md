@@ -234,12 +234,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   group elsewhere); the script then fails with one line that names the command and the limit. The two
   docker runs of the Semgrep gate use it first, 15 minutes each, never below the static job's own limit;
   their containers are named and removed by force at the limit.
-- B26 (part 1, the profile screens): `ProfileScreen` (M15), `EditProfileScreen` (M44) and
-  `PersonCardScreen` (M35) in `features/profile`, pure screens fed by props: the full name, the Verified
-  mark only when `verified` is true and nothing in its place otherwise, "Signed in with a USJ account" as
-  plain text, the faculty only when the member added it, no role anywhere; Sign out is a prop. `ListRow`
-  gains two forms the boards draw: `overline` (a label over the value) and `destructive` (red, no
-  chevron). The test helpers gain `spokenTexts` and `glyphOf`.
+- B26 (part 1, the profile screens): `ProfileScreen` (M15) and `EditProfileScreen` (M44) in
+  `features/profile`, pure screens fed by props: the full name with the Verified check only when
+  `verified` is true and nothing in its place otherwise, the faculty only when the member added it, the
+  name and e-mail read-only, no role anywhere; Sign out is a prop. `ListRow` gains two forms the boards
+  draw: `overline` (a label over the value) and `destructive` (red, no chevron). The test helpers gain
+  `spokenTexts` and `glyphOf`.
 - B08b (part 1b, the error texts): `lib/errors.ts` turns a parsed RPC error or one of the app's own codes
   into its `errors.*` key and parameters (a code the build has never seen reads as `errors.unknown` with its
   caller's reference); every code of the server's catalogue has its `errors.<code>` string, eleven of them
