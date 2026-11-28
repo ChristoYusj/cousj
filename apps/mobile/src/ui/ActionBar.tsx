@@ -7,6 +7,7 @@
 // runs down over the bottom inset (the gesture area or the home indicator): 12 + the 56 dp button + 12 + the
 // inset. The map form, pinned under AppBottomSheet, is B27's.
 import { tokens } from '@cousj/design-tokens';
+import type { AppIconName } from '@cousj/design-tokens/icons';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '../theme/theme';
@@ -20,9 +21,15 @@ export interface BarAction {
   accessibilityHint?: string;
 }
 
+/** The main action: an icon beside its label, and the outlined look where a board draws it (M26). */
+export interface PrimaryBarAction extends BarAction {
+  icon?: AppIconName;
+  variant?: 'primary' | 'tertiary';
+}
+
 export interface ActionBarProps {
   /** The one main action, drawn as the primary lg button. */
-  primary: BarAction;
+  primary: PrimaryBarAction;
   /** At most one low-emphasis action, drawn as a soft md pill (the secondary button) under the primary. */
   text?: BarAction;
   testID?: string;

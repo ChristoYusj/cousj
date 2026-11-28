@@ -84,7 +84,7 @@ describe('TripDetailSheet, a prospect (05 M26: Request a seat)', () => {
   it('says "Today" and "Tomorrow" by the Beirut calendar (05 §4.3)', async () => {
     await renderWithI18n(sheet({ now: at('2026-10-11T21:01:00Z') }));
     expect(screen.getByRole('header', { name: 'Today · To CST Mar Roukoz' })).toBeOnTheScreen();
-    screen.unmount();
+    await screen.unmount();
     await renderWithI18n(sheet({ now: at('2026-10-11T20:59:00Z') }));
     expect(screen.getByRole('header', { name: 'Tomorrow · To CST Mar Roukoz' })).toBeOnTheScreen();
   });

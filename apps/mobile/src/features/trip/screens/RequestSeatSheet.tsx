@@ -1,0 +1,127 @@
+// M27, "Request a seat": the sheet over the trip (05 M27; S0-95, S0-109, S0-160; 03 create_ride_request; B31).
+// The title, the driver's full name with the day and the campus in grey, your pickup (its label, the range
+// and the minutes it adds for the driver; from a campus your drop-off, whose detail line is not drawn), the
+// optional note (200 characters, trimmed when sent), no expiry line, then "Request a seat". While it is
+// sent the button is busy, so a second tap sends nothing; a failed send shows the caller's message above
+// it. It takes typed props and calls no server; the modal sheet around it comes with the screen.
+import { tokens } from '@cousj/design-tokens';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { formatTime, pickupRange } from '../../../lib/time';
+import { useAppTheme } from '../../../theme/theme';
+import { AppButton, AppText, NoteField, StatusStrip } from '../../../ui';
+import { tripDay } from '../trip-day';
+
+export type RequestStop =
+  | {
+      direction: 'to_campus';
+      /** The pin's place label. */
+      label: string;
+      /** The quoted pickup ETA (`prospect_preview.pickup_eta_at`). */
+      pickupEtaAt: Date;
+      /** The pickup stop's `promised_at`; a prospect has none yet. */
+      promisedPickupAt?: Date;
+      /** The quote's added drive for the driver (`extra_detour_s`). */
+      extraDetourS: number;
+    }
+  | { direction: 'from_campus'; label: string };
+
+export interface RequestSeatSheetProps {
+  /** The driver's full name (05 §4.3). */
+  driverName: string;
+  departureAt: Date;
+  campus: { shortName: string };
+  stop: RequestStop;
+  /** The caller's clock, for "Today" and "Tomorrow". */
+  now: Date;
+  /** Sends the request; the note comes trimmed, empty when none was written. */
+  onSubmit: (request: { note: string }) => void;
+  submitting?: boolean;
+  /** The message of a failed send, already translated. */
+  error?: string;
+}
+
+/** The pickup range's two times and the driver's added minutes, rounded to the nearest minute. */
+function pickupTimes(stop: Extract<RequestStop, { direction: 'to_campus' }>) {
+  const range = pickupRange(stop.pickupEtaAt, stop.promisedPickupAt);
+  return {
+    from: formatTime(range.from),
+    to: formatTime(range.to),
+    minutes: Math.round(stop.extraDetourS / 60),
+  };
+}
+
+export function RequestSeatSheet({
+  driverName,
+  departureAt,
+  campus,
+  stop,
+  now,
+  onSubmit,
+  submitting = false,
+  error,
+}: RequestSeatSheetProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const [note, setNote] = useState('');
+  const grey = { color: theme.colors.onSurfaceVariant };
+  const line = { date: tripDay(t, departureAt, now), campus: campus.shortName, name: driverName };
+  const times = stop.direction === 'to_campus' ? pickupTimes(stop) : undefined;
+  return (
+    <View
+      testID="trip.request"
+      style={{
+        backgroundColor: theme.colors.surface,
+        paddingHorizontal: tokens.layout.gutter,
+        paddingVertical: theme.space['4'],
+        gap: theme.space['4'],
+      }}
+    >
+      <View>
+        <AppText role="screenTitle" accessibilityRole="header">
+          {t('trip.request.title')}
+        </AppText>
+        <AppText role="secondary" style={grey}>
+          {stop.direction === 'to_campus'
+            ? t('trip.request.subtitle.to', line)
+            : t('trip.request.subtitle.from', line)}
+        </AppText>
+      </View>
+      <View>
+        <AppText role="caption" style={grey}>
+          {stop.direction === 'to_campus'
+            ? t('trip.request.pickup.label')
+            : t('trip.request.dropoff.label')}
+        </AppText>
+        <AppText role="body">{stop.label}</AppText>
+        {times === undefined ? null : (
+          <AppText
+            role="secondary"
+            style={grey}
+            accessibilityLabel={t('trip.request.pickup.detail.a11y', times)}
+          >
+            {t('trip.request.pickup.detail', times)}
+          </AppText>
+        )}
+      </View>
+      <NoteField
+        label={t('trip.request.note.label')}
+        value={note}
+        onChangeText={setNote}
+        testID="trip.request.note"
+      />
+      {error === undefined ? null : <StatusStrip kind="error" text={error} />}
+      <AppButton
+        size="lg"
+        icon="seats"
+        label={t('trip.request.submit')}
+        loading={submitting}
+        onPress={() => {
+          onSubmit({ note: note.trim() });
+        }}
+        testID="trip.request.submit"
+      />
+    </View>
+  );
+}
