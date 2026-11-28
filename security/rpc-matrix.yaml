@@ -467,6 +467,8 @@ private:
     # and the publish horizon.
     - private.clean_text(text, boolean)
     - private.publish_horizon_end(timestamp with time zone)
+    # B28 part 2b, 02 §5.4: the topic's uuid, read by private.rls_trip_topic.
+    - private.topic_uuid(text)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
@@ -476,9 +478,9 @@ private:
     - private.rls_trip_driver(uuid)
     - private.rls_trip_participant(uuid)
     - private.rls_trip_linked(uuid)
-    # B28 part 2b, 02 §5.4, §7.2 (drafted by Claude from 02 §5.1's RLS-helper family): the topic's uuid, which
-    # realtime_select runs as the joining member.
-    - private.topic_uuid(text)
+    # B28 part 2b, 02 §5.1, §7.2 (drafted by Claude from 02 §5.1's RLS-helper family): the trip: branch of
+    # realtime_select, which runs as the joining member (topic_uuid itself is the owner's).
+    - private.rls_trip_topic(text)
   # The auth hooks (08 §5.5): GoTrue's role only.
   supabase_auth_admin:
     - private.hook_before_user_created(jsonb)
