@@ -4,7 +4,15 @@
 import en from '@cousj/i18n/en.json';
 import type { TFunction } from 'i18next';
 import { createI18n } from '../lib/i18n';
-import { NO_COUNTS, TABS, badgeText, tabAccessibilityLabel, tabCount, tabGlyphs } from './tab-spec';
+import {
+  NO_COUNTS,
+  TABS,
+  badgeText,
+  tabAccessibilityLabel,
+  tabCount,
+  tabGlyphs,
+  tabTestID,
+} from './tab-spec';
 
 let t: TFunction;
 
@@ -43,6 +51,18 @@ describe('TABS: the five tabs of 05 §3.3, in order', () => {
       { outline: 'inbox-outline', filled: 'inbox' },
       { outline: 'message-text-outline', filled: 'message-text' },
       { outline: 'account-circle-outline', filled: 'account-circle' },
+    ]);
+  });
+});
+
+describe('tabTestID: the <screen>.<element> form of 05 §4.8', () => {
+  it('names each tab by its name, not its route file', () => {
+    expect(TABS.map((each) => tabTestID(each))).toEqual([
+      'tabs.home',
+      'tabs.trips',
+      'tabs.requests',
+      'tabs.chats',
+      'tabs.profile',
     ]);
   });
 });

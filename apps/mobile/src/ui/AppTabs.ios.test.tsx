@@ -16,6 +16,7 @@ interface HostNode {
 
 interface TabHost {
   title: unknown;
+  testID: unknown;
   badgeValue: unknown;
   accessibilityLabel: unknown;
   badgeColour: { normal: unknown; selected: unknown };
@@ -36,6 +37,7 @@ function nativeTabs(): TabHost[] {
       ).stacked;
       found.push({
         title: node.props.title,
+        testID: node.props.tabBarItemTestID,
         badgeValue: node.props.badgeValue,
         accessibilityLabel: node.props.tabBarItemAccessibilityLabel,
         badgeColour: {
@@ -85,6 +87,16 @@ describe('AppTabs on iOS: the native glass tab bar (07 §5.12)', () => {
       '2',
       '9+',
       undefined,
+    ]);
+  });
+
+  it('gives each tab the test ID of 05 §4.8', () => {
+    expect(nativeTabs().map((tab) => tab.testID)).toEqual([
+      'tabs.home',
+      'tabs.trips',
+      'tabs.requests',
+      'tabs.chats',
+      'tabs.profile',
     ]);
   });
 
