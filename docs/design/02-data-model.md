@@ -1068,6 +1068,7 @@ create policy bookings_select on public.bookings for select to authenticated usi
 - **Grants:** `select` on all columns.
 - **Retention:** after 12 months `passenger_id` and `driver_id` are set null; distances and amounts stay (Impact USJ; money follows §10.3).
 - **Inventory:** the seat agreement, penalties, settlement · **M** · the two members · membership (+ legal for amounts from X6).
+- *As built Sat 28 Nov 2026 (B33 part 1a; decisions log):* this part's Core columns only (`series_booking_id` comes with B37; the cancellation reasons, `cancel_lead_s` and `late_cancel` with B36; the trip-day columns with B38; `late_by_s` with B38c; the X3 columns with X3), `booking_status` without `awaiting_funds` until X6-DB, so the keys and the exclusion read `status in ('confirmed', 'boarded')`. Two CHECKs are added: `pickup_label` follows the stop's `is_clean_text(…, 120)`, and `window_end_at > window_start_at` (the exclusion's range, as `trips_window_chk`).
 
 ### 6.5 Chat
 
