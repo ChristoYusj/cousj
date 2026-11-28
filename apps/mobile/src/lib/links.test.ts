@@ -14,12 +14,7 @@ describe('parseLink: the grammar of 05 §12.1', () => {
     ['auth/callback', { pathname: '/auth/callback' }],
     [`trip/${ID}`, { pathname: '/trip/[tripId]', params: { tripId: ID } }],
     [`trip/${ID}/day`, { pathname: '/trip/[tripId]/day', params: { tripId: ID } }],
-    [`trip/${ID}/changes`, { pathname: '/trip/[tripId]/changes', params: { tripId: ID } }],
-    [`trip/${ID}/wrap-up`, { pathname: '/trip/[tripId]/wrap-up', params: { tripId: ID } }],
     [`request/${ID}`, { pathname: '/request/[requestId]', params: { requestId: ID } }],
-    [`ride-request/${ID}`, { pathname: '/ride-request/[id]', params: { id: ID } }],
-    [`series/${ID}`, { pathname: '/series/[id]', params: { id: ID } }],
-    [`series-booking/${ID}`, { pathname: '/series-booking/[id]', params: { id: ID } }],
     [`chat/${ID}`, { pathname: '/chat/[conversationId]', params: { conversationId: ID } }],
     ['notifications', { pathname: '/notifications' }],
     ['requests?box=to_answer', { pathname: '/requests', params: { box: 'to_answer' } }],
@@ -77,6 +72,13 @@ describe('parseLink: the sign-in callback is named, never read', () => {
     ['a parameter name that cannot be decoded', 'auth/callback?%E0%A4%A=1'],
     ['a raw TAB inside a token name, which a URL parser strips', 'auth/callback?access\t_token=1'],
     ['a raw LF inside a token name', 'auth/callback#refresh_\ntoken=1'],
+    ['a token in a fragment that starts with "?"', 'auth/callback#?access_token=fictitious'],
+    [
+      'a token in a fragment that starts with "?", after a code',
+      'auth/callback?code=fictitious-code-1#?access_token=fictitious',
+    ],
+    ['a token in a query that starts with "?"', 'auth/callback??refresh_token=fictitious'],
+    ['a name that still starts with "?"', 'auth/callback#??access_token=fictitious'],
   ])('refuses %s', (_title, rest) => {
     expect(parseLink(dev(rest), DEV)).toStrictEqual(INVALID);
   });
@@ -163,7 +165,27 @@ describe('parseLink: a well-formed link outside the grammar is unknown', () => {
     ['a trip with no id', 'trip'],
     ['the cars page, which 05 §12.1 does not list', 'profile/vehicles'],
     ['nothing after the scheme', ''],
+    // 05 §3.2's dated amendments: these screens are sheets with no route (S0-111, S0-116), or retired.
+    ['the changes sheet, a sheet over M26 with no route (S0-111)', `trip/${ID}/changes`],
+    ['the wrap-up sheet, a sheet over the trip with no route (S0-116)', `trip/${ID}/wrap-up`],
+    ['the retired ride request page (S0-99)', `ride-request/${ID}`],
+    ['the retired repeating trip page (S0-111)', `series/${ID}`],
+    ['the retired weekly seat page (S0-111)', `series-booking/${ID}`],
   ])('%s', (_title, rest) => {
     expect(parseLink(dev(rest), DEV)).toStrictEqual(UNKNOWN);
+  });
+
+  it('the route type has none of the five paths 05 §3.2 retired', () => {
+    // @ts-expect-error: no such route (S0-111)
+    const changes: LinkRoute = { pathname: '/trip/[tripId]/changes', params: { tripId: ID } };
+    // @ts-expect-error: no such route (S0-116)
+    const wrapUp: LinkRoute = { pathname: '/trip/[tripId]/wrap-up', params: { tripId: ID } };
+    // @ts-expect-error: no such route (S0-99)
+    const rideRequest: LinkRoute = { pathname: '/ride-request/[id]', params: { id: ID } };
+    // @ts-expect-error: no such route (S0-111)
+    const series: LinkRoute = { pathname: '/series/[id]', params: { id: ID } };
+    // @ts-expect-error: no such route (S0-111)
+    const seat: LinkRoute = { pathname: '/series-booking/[id]', params: { id: ID } };
+    expect([changes, wrapUp, rideRequest, series, seat]).toHaveLength(5);
   });
 });
