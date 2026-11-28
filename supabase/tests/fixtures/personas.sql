@@ -186,6 +186,13 @@ from (values ('a3300000-0000-4000-8000-000000000001', 'SRID=4326;POINT(35.6106 3
              ('a3300000-0000-4000-8000-000000000002', 'SRID=4326;POINT(35.6176 33.9708)', 'removed')) as v (id, point, status)
 join public.bookings as b on b.id = v.id::uuid
 cross join lateral (select t.departure_at + interval '11 minutes' as eta from public.trips as t where t.id = b.trip_id) as e (eta);
+-- B33 part 1a round 2 (DM-7): U-BLK's seat on T2, booked before U-DRV blocked U-BLK and cancelled by the driver
+-- 2 h ago; across the block neither member reads it (02 §6.4.5 as built).
+insert into public.bookings (id, trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+  confirmed_at, edit_seq_seen, cancelled_at)
+select 'a3300000-0000-4000-8000-000000000003', t.id, p.user_id, t.driver_id, 'cancelled_by_driver', 'Jounieh highway exit',
+  t.departure_at, t.window_end_at, now() - interval '2 days', t.edit_seq, now() - interval '2 hours'
+from public.trips as t join tests.personas as p on p.code = 'U-BLK' where t.id = 'a2800000-0000-4000-8000-000000000002';
 update public.bookings as b set pickup_stop_id = s.id
 from public.trip_stops as s where s.booking_id = b.id and b.id::text like 'a3300000-%';
 update public.trips set seats_booked = 1, route_version = 2 where id = 'a2800000-0000-4000-8000-000000000001';

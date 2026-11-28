@@ -74,15 +74,13 @@ select is((select row(v #>> '{my_request,id}', v #>> '{my_request,status}', v #>
   from rv, public.ride_requests as r where r.id = 'a3100000-0000-4000-8000-000000000001'),
   '(a3100000-0000-4000-8000-000000000001,pending,"Jounieh highway exit",33.9708,t)', 'the caller''s own request, its pickup exact');
 select is((select v ->> 'est_pickup_eta_at' from rv), null, 'no route line on T1 in the fixtures: no estimated pickup');
--- A live pickup of another rider on T1 (round 1): never an end, nor a point of the requester's view.
-update public.trip_stops set seq = 2 where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
-insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, status)
-values ('a2800000-0000-4000-8000-000000000001', 1, 'pickup', pg_temp.uid('U-ACC'), 'SRID=4326;POINT(35.6001 33.9502)', 'Zouk corner', 'pending');
+-- A live pickup of another rider on T1 (round 1): never an end, nor a point of the requester's view. Since B33 the
+-- fixtures have one, B1's at seq 1 (the Zouk Mosbeh roundabout), the campus at seq 2.
 create temp table rv2 as select pg_temp.trip('U-REQ') -> 'ok' as v;
 select is((select (select string_agg(e ->> 'kind', ',' order by o) from jsonb_array_elements(v -> 'ends') with ordinality as x (e, o))
     || ' ' || jsonb_array_length(v -> 'ends') from rv2), 'origin,destination 2',
   'with a live pickup on T1, the ends are still the two ends (round 1)');
-select ok((select v::text !~ '35\.6001|33\.9502|Zouk' from rv2), 'and the pickup''s point and label are nowhere in the view');
+select ok((select v::text !~ '35\.6106|33\.9532|Zouk' from rv2), 'and the pickup''s point and label are nowhere in the view');
 select is((select string_agg(pg_temp.keys(e), ' / ') from rv2, jsonb_array_elements(v -> 'ends') as e), 'kind,label,point / kind,label,point',
   'each end still kind, label and point only');
 update public.trips set route_line = st_makeline(st_setsrid(st_makepoint(35.6267, 33.9817), 4326),
