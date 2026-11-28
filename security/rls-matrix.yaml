@@ -240,6 +240,16 @@ tables:
       owner_id: { select: [] } # names come only from get_trip (02 §6.3.4, 08 V-4): ◐ for every reader
       created_at: { select: [] } # outside the column grant of 02 §6.3.4
       updated_at: { select: [] }
+  # B15 slice (02 §6.4.2; 03 §3.7, §4.3): drafted by Claude from 02 §6.4.2 "RLS: enabled, no policy. Grants:
+  # none" and its inventory line "server only". Its route line and stop points are L class (08 §20.7).
+  private.route_quotes: # 02 §6.4.2: system only; trip-quote writes through svc.store_route_quote
+    rls: required
+    policies: none
+    grants: none # committing RPCs read it inside their own call (private.check_publish_quote)
+    rows:
+      any_row: 'true'
+    select:
+      any_row: []
 # Realtime topics (B12; 02 §7.2, 08 §6.8): one SELECT branch per prefix in the policy realtime_select on
 # realtime.messages, and the INSERT branches of realtime_insert (live: only, B38a). `select` names who receives
 # and `insert` who may send from a client; security/matrix-coverage.ts fails when a prefix of the policies is
