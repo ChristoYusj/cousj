@@ -38,8 +38,8 @@ comment on function public.get_legal_document(text) is
 
 -- 02 §7.1; 05 §6.1, §7.6, M09; 08 §5.4 step 5: the caller's own account state. `status` is the one
 -- assert_active_member acts on (a suspension that has ended reads active), with `suspended_until` while it
--- runs; `onboarded` is the onboarded_at stamp (02 §5.2); `age_confirmed` a live 18+ attestation;
--- `documents_awaiting` the charter and the privacy notice whose current version the caller's latest consent
+-- runs; `onboarded` is the onboarded_at stamp (02 §5.2); `age_confirmed` a live 18+ attestation of any
+-- wording (v1 never re-asks it, 08 §5.10); `documents_awaiting` the charter and the privacy notice whose current version the caller's latest consent
 -- does not grant (version null when none is published, so the first run fails closed); `driver_attested` a
 -- live, unexpired driver attestation of the current wording (05 M08 asks again otherwise); `roles` the caller's
 -- own staff roles; then the caller's preferences and deletion request from profile_private. Never badge_source
