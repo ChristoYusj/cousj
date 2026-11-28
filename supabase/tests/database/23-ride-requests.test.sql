@@ -91,7 +91,7 @@ select is(pg_temp.state(pg_temp.rq_sql(jsonb_build_object('passenger_id', quote_
 select matches(pg_temp.state(pg_temp.rq_sql(jsonb_build_object('passenger_id', quote_literal(pg_temp.uid('U-PAST')),
   'pickup_label', quote_literal(repeat('l', 121))))), '^23514 ', 'a pickup label over 120 characters is refused');
 select matches(pg_temp.state(pg_temp.rq_sql(jsonb_build_object('passenger_id', quote_literal(pg_temp.uid('U-PAST')),
-  'pickup_label', '''''')))), '^23514 ', 'an empty pickup label is refused');
+  'pickup_label', ''''''))), '^23514 ', 'an empty pickup label is refused');
 select matches(pg_temp.state(pg_temp.rq_sql('{"trip_id": "''a2800000-0000-4000-8000-000000000001''", "passenger_id": "''5b000000-0000-4000-8000-000000000003''"}')),
   '^23505 ', 'one pending link per passenger and trip (duplicate_request''s key)');
 select matches(pg_temp.state(pg_temp.rq_sql('{"trip_id": "gen_random_uuid()"}')), '^23503 ', 'a request names a trip that exists');
