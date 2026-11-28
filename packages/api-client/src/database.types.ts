@@ -772,6 +772,7 @@ export type Database = {
       get_legal_document: { Args: { p_kind: string }; Returns: Json };
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_my_recent_campuses: { Args: Record<PropertyKey, never>; Returns: Json };
       get_person_card: { Args: { p_user_id: string }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
       get_trip: { Args: { p_trip_id: string }; Returns: Json };
@@ -812,6 +813,18 @@ export type Database = {
           p_app_version: string;
           p_platform: Database['public']['Enums']['device_platform'];
           p_token: string;
+        };
+        Returns: Json;
+      };
+      search_trips: {
+        Args: {
+          p_campus_id: string;
+          p_direction: string;
+          p_limit?: number;
+          p_local_date: string;
+          p_local_time: string;
+          p_pin_lat: number;
+          p_pin_lng: number;
         };
         Returns: Json;
       };
