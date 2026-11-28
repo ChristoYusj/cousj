@@ -1,9 +1,10 @@
 // AppTabs on iOS (ADR 0011; 05 §3.3, 07 §5.7 and §5.12, S0-62): expo-router's NativeTabs, the only way to
 // draw iOS 26's floating Liquid Glass tab bar in SDK 57 (its entry point is `unstable-`, ADR 0011). The
 // active tab is tinted navy (primary); the MDI glyphs of 07 §4 are drawn as images, outline and filled.
-// Apple's own badge red (#FF383C) fails with white, so every badge is `error` red, in the selected state
-// too (each badge's selectedBackgroundColor), or a selected tab would fall back to Apple's red; the badge's
-// size and font are the system's. The tab is read once, with its count. Same table as Android: TabSpec.
+// Apple's own badge red (#FF383C) fails with white, so the bar's badgeBackgroundColor is `error`; in
+// expo-router 57.0.30 it reaches the normal, focused and selected states alike, so a selected tab keeps it
+// with no per-badge colour (the test reads both states). The badge's size and font are the
+// system's. The tab is read once, with its count. Same table as Android: TabSpec.
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { useTranslation } from 'react-i18next';
@@ -56,9 +57,7 @@ export function AppTabs({ counts }: AppTabsProps) {
               }}
             />
             {badge === undefined ? null : (
-              <NativeTabs.Trigger.Badge selectedBackgroundColor={red}>
-                {badge}
-              </NativeTabs.Trigger.Badge>
+              <NativeTabs.Trigger.Badge>{badge}</NativeTabs.Trigger.Badge>
             )}
           </NativeTabs.Trigger>
         );
