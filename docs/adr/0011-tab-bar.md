@@ -22,10 +22,10 @@ react-native-screens 4.26.2, already installed, draws the native tabs; Paper and
 
 1. **`AppTabs.ios.tsx`:** `NativeTabs`, the active tab tinted `primary`; the MDI glyphs of 07 §4 through
    `NativeTabs.Trigger.VectorIcon` (`family={MaterialCommunityIcons}`, the outline glyph as `default`, the
-   filled one as `selected`); `badgeBackgroundColor` `error` on the bar **and** `selectedBackgroundColor`
-   `error` on each `NativeTabs.Trigger.Badge`, since the selected state's colour is set per badge (the bar's
-   props have no selected twin) and a selected tab would otherwise fall back to Apple's `#FF383C`; each
-   trigger's `accessibilityLabel`, which reaches the item's `tabBarItemAccessibilityLabel`. No
+   filled one as `selected`); `badgeBackgroundColor` `error` on the bar, which in expo-router 57.0.30
+   reaches the normal, focused and selected states alike (so a selected tab never shows Apple's `#FF383C`;
+   the test reads both states and goes red without the prop), with no per-badge `selectedBackgroundColor`;
+   each trigger's `accessibilityLabel`, which reaches the item's `tabBarItemAccessibilityLabel`. No
    `unstable_nativeProps`.
 2. **`AppTabs.tsx`** (Android, and any platform without its own file): `Tabs` from `expo-router/js-tabs`
    with Paper's `BottomNavigation.Bar` as its `tabBar`. Paper's `getBadge` is left out (its number badge is
