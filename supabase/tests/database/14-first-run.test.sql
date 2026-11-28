@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(93);
+select plan(98);
 set local search_path = "$user", public, extensions;
 
 -- A persona's account id.
@@ -330,17 +330,20 @@ select is(pg_temp.audits('U-ACC', 'consent.grant')::text || '/' || pg_temp.audit
 select is(pg_temp.run_as('U-BAN', $$select public.record_consent('location_pin', 'location_pin@v1', 'withdraw') -> 'recorded'$$),
   'false'::jsonb, 'withdrawing a consent never given records nothing');
 
--- 08 §14.2 (added Sat 28 Nov 2026, B24): limits.consents_per_day, 20 calls a Beirut day; the 21st is refused.
+-- 08 §14.2 (added Sat 28 Nov 2026, B24; round 2): limits.consents_per_day, 20 grants a Beirut day. Every grant
+-- call that passes the input checks counts, a no-op repeat included; a refused call does not; a withdrawal is
+-- never limited (each recorded one needs an earlier recorded grant), so withdrawing stays as easy as giving.
 select is((select (s.value #>> '{}')::int from public.app_settings as s where s.key = 'limits.consents_per_day'),
   20, 'limits.consents_per_day is 20 (08 §14.2)');
-create function pg_temp.consent_calls(p_code text, p_n int) returns text
+-- p_n calls of record_consent as one persona: 'ok', or the first call that raised and its message.
+create function pg_temp.consent_calls(p_code text, p_n int, p_purpose text, p_version text, p_action text)
+returns text
 language plpgsql as $$
 declare
   v jsonb;
 begin
   for i in 1..p_n loop
-    v := pg_temp.run_as(p_code, format('select public.record_consent(%L, %L, %L)', 'notifications',
-      'notifications@v1', case when i % 2 = 1 then 'grant' else 'withdraw' end));
+    v := pg_temp.run_as(p_code, format('select public.record_consent(%L, %L, %L)', p_purpose, p_version, p_action));
     if v ? 'state' then
       return i || ': ' || (v ->> 'message');
     end if;
@@ -348,10 +351,33 @@ begin
   return 'ok';
 end;
 $$;
-select is(pg_temp.consent_calls('U-REQ', 20), 'ok', 'U-REQ makes 20 consent calls in a day');
-select is(pg_temp.run_as('U-REQ', $$select public.record_consent('notifications', 'notifications@v1', 'grant')$$) ->> 'message',
-  'rate_limited', 'the 21st is rate_limited');
-select is(pg_temp.consents('U-REQ', 'notifications'), 20::bigint, 'and records nothing');
+create function pg_temp.refused_calls(p_code text, p_n int) returns int
+language plpgsql as $$
+declare
+  v_refused int := 0;
+begin
+  for i in 1..p_n loop
+    if pg_temp.run_as(p_code, $q$select public.record_consent('live_location', 'live_location@v99', 'grant')$q$)
+        ->> 'message' = 'invalid_input' then
+      v_refused := v_refused + 1;
+    end if;
+  end loop;
+  return v_refused;
+end;
+$$;
+select is(pg_temp.refused_calls('U-PIN', 25), 25, 'U-PIN makes 25 refused grants');
+select is(pg_temp.run_as('U-PIN', $$select public.record_consent('notifications', 'notifications@v1', 'grant') -> 'recorded'$$),
+  'true'::jsonb, 'refused calls do not count: a valid grant is still recorded after them');
+select is(pg_temp.consent_calls('U-REQ', 20, 'notifications', 'notifications@v1', 'grant'), 'ok',
+  'U-REQ grants once and repeats the grant 19 times (no-ops)');
+select is(pg_temp.consents('U-REQ', 'notifications'), 1::bigint, 'the repeats record nothing');
+select is(pg_temp.run_as('U-REQ', $$select public.record_consent('location_pin', 'location_pin@v1', 'grant')$$) ->> 'message',
+  'rate_limited', 'the no-op repeats count: the 21st grant call is rate_limited');
+select is(pg_temp.consents('U-REQ', 'location_pin'), 0::bigint, 'and records nothing');
+select is(pg_temp.run_as('U-REQ', $$select public.record_consent('notifications', 'notifications@v1', 'withdraw') -> 'recorded'$$),
+  'true'::jsonb, 'after the limit, the withdrawal of a live grant is still recorded');
+select is((select c.action::text from public.consents as c where c.user_id = pg_temp.uid('U-REQ')
+    and c.purpose = 'notifications' order by c.id desc limit 1), 'withdraw', 'and the consent is withdrawn now');
 
 select * from finish();
 rollback;
