@@ -360,6 +360,46 @@ rpcs:
     rules:
       unknown_or_null_trip: not_found
       arrived_completed_cancelled_or_lapsed: invalid_state
+  # B31 part 1b (03 §1.2, §3.4, §4.5; 02 §6.4.3; 08 §7): asking for a seat and taking it back. The rules rows are
+  # proven by supabase/tests/database/24-request-rpcs.test.sql.
+  create_ride_request: # 03 §4.5: an active member, not the trip's driver; the call asks for a seat on T2 (U-DRV to CSM)
+    call: "public.create_ride_request('a2800000-0000-4000-8000-000000000002', 33.9708, 35.6176, 'Jounieh highway exit')"
+    # MOD and ADM ask like any member (suggested; waits for the student, doc item 20 (d)); a request opens the trips
+    # row to its requester (doc item 20 (b), 19 (f): waits for the student)
+    allow: [U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      U-DRV: forbidden # its own trip (03 §4.5 Auth; D16)
+      U-BLK: not_found # the driver blocked it: the trip is invisible, the block never revealed (T-RQ-4)
+      svc: '42501'
+    others: not_found
+    rules:
+      unknown_cancelled_or_lapsed_trip_or_an_inactive_driver: not_found
+      under_15_min_before_departure: too_late # T-RQ-1
+      no_free_seat: trip_full
+      pin_outside_lebanon_or_not_1_to_100_km: pin_out_of_area
+      pending_or_accepted_for_the_pair: duplicate_request # 23505 on the pending key maps to it too
+      a_trip_the_caller_drives_meets_it: booking_conflict # bookings join with B33 (D7)
+      the_6th_pending_or_the_21st_of_a_beirut_day: rate_limited # T-RQ-3; the pending cap names its setting (D8)
+      weekly_a_pin_or_a_price: invalid_input # not_available until B29, B32, X3
+      label_empty_or_over_80_note_over_200: invalid_input
+      same_key_other_arguments: idempotency_key_reused
+  withdraw_ride_request: # 03 RQ-4: the creator of a pending request
+    call: "public.withdraw_ride_request('a3100000-0000-4000-8000-000000000001')"
+    allow: [U-REQ]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # the driver included: an invite's creator, the driver, comes with B32
+    rules:
+      not_pending: invalid_state
+      unknown_request: not_found
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
