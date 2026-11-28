@@ -2720,7 +2720,7 @@ entries:
     retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
     on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
     tag: Core
-  # B33 part 1a (02 §6.4.5, §6.4.3, §6.3.4, §6.4.2; 08 §20.4): the seat agreement, M (the pickup label L); the two
+  # B33 part 1a (02 §6.4.5, §6.4.3, §6.3.4, §6.4.2; 08 §20.4): the seat agreement, M (02 §6.4.5 classes the table M, the label too); the two
   # members only. Co-passengers never read each other's bookings (names come through get_trip).
   - table: public.bookings
     column: id
@@ -2730,8 +2730,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: trip_id
@@ -2741,8 +2741,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: passenger_id
@@ -2752,7 +2752,7 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
     on_account_deletion: set_null
     tag: Core
   - table: public.bookings
@@ -2763,7 +2763,7 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
     on_account_deletion: set_null
     tag: Core
   - table: public.bookings
@@ -2774,8 +2774,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: status
@@ -2785,8 +2785,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: status_before_dispute
@@ -2796,8 +2796,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: pickup_stop_id
@@ -2807,19 +2807,19 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: pickup_label
     purpose: "the place or locality of the pickup, kept for history after the stop's point is nulled"
-    sensitivity: L
+    sensitivity: M
     source: member
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: pickup_offset_s
@@ -2829,8 +2829,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: window_start_at
@@ -2840,8 +2840,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: window_end_at
@@ -2851,8 +2851,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: confirmed_at
@@ -2862,8 +2862,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: edit_seq_seen
@@ -2873,8 +2873,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: free_cancel_until
@@ -2884,8 +2884,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: cancelled_at
@@ -2895,8 +2895,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: leg_duration_s
@@ -2906,8 +2906,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: payment_mode
@@ -2917,8 +2917,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: currency
@@ -2928,8 +2928,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: rules_snapshot
@@ -2939,8 +2939,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: created_at
@@ -2950,8 +2950,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.bookings
     column: updated_at
@@ -2961,8 +2961,8 @@ entries:
     visible_to: [self (the passenger), the trip's driver]
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
-    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
-    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
   - table: public.ride_requests
     column: booking_id
