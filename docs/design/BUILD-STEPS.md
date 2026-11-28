@@ -451,6 +451,7 @@ Each core step extends the seed with the rows its feature needs, adds its Maestr
 - **Amended Tue 13 Oct 2026 (S0-101; 05 M16, M18):** no standing hints under the time fields; `promise_impossible` and `horizon_exceeded` (`min_lead`) are field errors with the copy of 05's error table (S0-101), and Next stays off while a field is in error.
 - **Amended Tue 13 Oct 2026 (S0-102; 05 M19, M20):** M19 is step 2 of 3 with the Seats row (`SeatStepper`, 1–4, default 3) and Next; the car, price and instant-booking rows arrive with B57, B71 and B90; M20 is step 3 of 3 (settled with section 7 D).
 - **Amended Tue 13 Oct 2026 (S0-103; 05 M20, M21):** M21 is the Published page: the 72 dp pale-teal disc with the teal check, "Your trip is published", the trip line, Find passengers now (→ M28), Add the return trip (after a to-campus publish; M16 prefilled from the campus, the same day and weekly choice, the time empty) and Done (→ M26); the first publish shows S0-78's notifications sheet over it while notifications are off and never asked.
+- *Carried Sat 28 Nov 2026 from B25 (decisions log):* the Trips tab's empty state (M12) gets its **Offer a ride** action, which opens M16; the B25 shell shows the line without it.
 
 #### B29 · Repeating trips
 - **Phase** 2 · **Depends on** B28 · **Refs** 03 §3.2, §6, DL-6, DL-8; 02 §6.3.1–§6.3.2; 05 M18, M33 · security-critical
@@ -480,6 +481,7 @@ Each core step extends the seed with the rows its feature needs, adds its Maestr
 - **Amended Mon 12 Oct 2026 (S0-94; 05 M23):** the results list renders `TripCard` rows in outlined boxes with no `RouteSketch` and no ranking header; the map draws the selected route in navy and the others in grey; with no result the map shows only the pickup and the campus.
 - **Amended Tue 13 Oct 2026 (S0-95; 08 V-9):** seed `visibility.stops_before_acceptance = 'area'`; `search_trips` and the prospect view of `get_trip` return per stop `{ centre, radius_m, count }` (centre shifted deterministically from the real point, radius 250 m shrinking to half the gap between close stops, floor 100 m, overlapping stops merged); pgTAP: a prospect never receives a real stop coordinate, the same query twice returns the same circles, and no circle is centred on its stop.
 - **Amended Thu 15 Oct 2026 (S0-109; 05 M11):** How CoUSJ works' second step reads "Ask for a seat, or invite a passenger whose request matches your trip. Unanswered requests and invites expire on their own before departure."
+- *Carried Sat 28 Nov 2026 from B25 (decisions log):* the empty states of Trips, Requests and Chats (M12–M14) get their **Find a ride** action, which opens M22; the B25 shells show the lines without it.
 
 #### B31 · Trip detail and the request sheet
 - **Phase** 2 · **Depends on** B30 · **Refs** 03 §3.4, §4.5; 02 §6.4.3 (Core-DB-2); 04 C-3 (quote display); 05 M26, M27, M35, MOB-08 · security-critical
