@@ -258,10 +258,13 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B25 (the links, pure TypeScript): `parseLink` (`apps/mobile/src/lib/links.ts`) reads a deep link of design
   05 §12 into a route of the route table, `unknown` or `invalid`: only the build's own scheme and the
   listed paths, a lower-case UUID v4 for an id, the listed parameter and nothing more, at most 500
-  printable ASCII characters; a link that carries a token is refused, the sign-in callback is named and
-  never read, and a refusal carries nothing of the link. `notificationRoute` gives the screen a tap on each
-  of the 58 member notification types opens (05 §11); a type outside the table opens the inbox. No screen
-  uses them yet.
+  printable ASCII characters; a link that carries a token is refused (also after a leading `?`), the
+  sign-in callback is named and never read, and a refusal carries nothing of the link. The five paths
+  05 §3.2 retired (changes, wrap-up, ride request, repeating trip, weekly seat) are `unknown`.
+  `notificationRoute` gives the screen a tap on each of the 58 member notification types opens (05 §11):
+  the changes and wrap-up types open the trip with a `sheet` marker, the series types the trip or My
+  trips; a malformed id makes any type invalid, and a type outside the table opens the inbox. No screen
+  uses them yet. 05 §6.10, §11, §12.1 and 03 §3.20 amended.
 
 ### Changed
 

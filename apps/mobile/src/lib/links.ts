@@ -1,11 +1,15 @@
 // The deep-link parser (design 05 §12): `<scheme>://<path>` in, a route of 05 §3.2 or a refusal out. A link
 // only navigates, and it is untrusted input (a push's `data.url`, an inbox row's `deep_link`, any app on the
 // phone), so:
-// - only the build's own scheme (01 §7.3), written as we write it, and only the paths of 05 §12.1;
+// - only the build's own scheme (01 §7.3), written as we write it, and only the paths of 05 §12.1 that
+//   05 §3.2's dated amendments keep (the changes and wrap-up sheets have no route, S0-111 and S0-116; the
+//   ride request, repeating trip and weekly seat pages are retired, S0-99 and S0-111): those are unknown;
 // - printable ASCII only, at most 500 characters (02's `notifications.deep_link`); a path holds only
 //   `a-z`, `0-9`, `-` and `/`, so credentials, a host, a port, a dot or an encoded character is refused;
 // - an id is a lower-case UUID v4; a parameter is one the path lists, once, with a listed value;
-// - a URL that carries a token, in the query or the fragment, is refused whole.
+// - a URL that carries a token, in the query or the fragment, is refused whole; a query or a fragment
+//   that starts with '?' is read as a URL parser reads it, with that '?' dropped, and a name that still
+//   starts with '?' is refused too.
 // The sign-in callback is only named here: its `code` or `error` is read by `parseAuthCallback`
 // (@cousj/schemas), never copied into the answer. Nothing here throws or logs, and a refusal carries
 // nothing of the link.
@@ -22,12 +26,7 @@ export type LinkRoute =
   | { pathname: '/auth/callback' }
   | { pathname: '/trip/[tripId]'; params: { tripId: string } }
   | { pathname: '/trip/[tripId]/day'; params: { tripId: string } }
-  | { pathname: '/trip/[tripId]/changes'; params: { tripId: string } }
-  | { pathname: '/trip/[tripId]/wrap-up'; params: { tripId: string } }
   | { pathname: '/request/[requestId]'; params: { requestId: string } }
-  | { pathname: '/ride-request/[id]'; params: { id: string } }
-  | { pathname: '/series/[id]'; params: { id: string } }
-  | { pathname: '/series-booking/[id]'; params: { id: string } }
   | { pathname: '/chat/[conversationId]'; params: { conversationId: string } }
   | { pathname: '/notifications' }
   | { pathname: '/requests'; params: { box: RequestsBox } }
@@ -43,9 +42,17 @@ export type LinkRoute =
   | { pathname: '/restricted' }
   | { pathname: '/find/results'; params: { saved: string } };
 
+/**
+ * A sheet with no route of its own, presented over the route's screen (05 §3.2): M32 the driver's changes
+ * (S0-111), M40 the arrival and wrap-up (S0-116). Only a notification sets it; a link never does.
+ */
+export type LinkSheet = 'changes' | 'wrapUp';
+
 /** Where a link or a notification leads. `unknown` and `invalid` carry nothing of the input. */
 export type LinkResult =
-  { kind: 'route'; route: LinkRoute } | { kind: 'unknown' } | { kind: 'invalid' };
+  | { kind: 'route'; route: LinkRoute; sheet?: LinkSheet }
+  | { kind: 'unknown' }
+  | { kind: 'invalid' };
 
 const INVALID: LinkResult = { kind: 'invalid' };
 const UNKNOWN: LinkResult = { kind: 'unknown' };
@@ -72,13 +79,19 @@ export function isLinkId(value: unknown): value is string {
   return typeof value === 'string' && LOWER_CASE.test(value) && uuid.safeParse(value).success;
 }
 
-/** True when a query or a fragment names a token, or holds a name that cannot be decoded. */
+/**
+ * True when a query or a fragment names a token, or holds a name that cannot be decoded or that starts with
+ * '?'. One leading '?' is dropped first, as `URLSearchParams` drops it, so `#?access_token=…` is read as
+ * the token it is.
+ */
 function carriesToken(part: string | null): boolean {
   if (part === null) return false;
-  return part.split('&').some((pair) => {
+  const pairs = part.startsWith('?') ? part.slice(1) : part;
+  return pairs.split('&').some((pair) => {
     const at = pair.indexOf('=');
     try {
-      return TOKEN_NAMES.has(decodeURIComponent(at === -1 ? pair : pair.slice(0, at)));
+      const name = decodeURIComponent(at === -1 ? pair : pair.slice(0, at));
+      return name.startsWith('?') || TOKEN_NAMES.has(name);
     } catch {
       return true;
     }
@@ -98,7 +111,7 @@ interface Rule {
   to: (id: string, value: string) => LinkRoute | null;
 }
 
-// 05 §12.1, row by row.
+// 05 §12.1, row by row, less the five paths 05 §3.2 retired (above).
 const RULES: readonly Rule[] = [
   { path: ['auth', 'callback'], unread: true, to: () => ({ pathname: '/auth/callback' }) },
   { path: ['trip', ID], to: (tripId) => ({ pathname: '/trip/[tripId]', params: { tripId } }) },
@@ -107,22 +120,8 @@ const RULES: readonly Rule[] = [
     to: (tripId) => ({ pathname: '/trip/[tripId]/day', params: { tripId } }),
   },
   {
-    path: ['trip', ID, 'changes'],
-    to: (tripId) => ({ pathname: '/trip/[tripId]/changes', params: { tripId } }),
-  },
-  {
-    path: ['trip', ID, 'wrap-up'],
-    to: (tripId) => ({ pathname: '/trip/[tripId]/wrap-up', params: { tripId } }),
-  },
-  {
     path: ['request', ID],
     to: (requestId) => ({ pathname: '/request/[requestId]', params: { requestId } }),
-  },
-  { path: ['ride-request', ID], to: (id) => ({ pathname: '/ride-request/[id]', params: { id } }) },
-  { path: ['series', ID], to: (id) => ({ pathname: '/series/[id]', params: { id } }) },
-  {
-    path: ['series-booking', ID],
-    to: (id) => ({ pathname: '/series-booking/[id]', params: { id } }),
   },
   {
     path: ['chat', ID],
