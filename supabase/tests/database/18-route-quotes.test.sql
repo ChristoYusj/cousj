@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(62);
+select plan(79);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -30,6 +30,12 @@ $$;
 create function pg_temp.pin(p_dlat float8 default 0) returns geography
 language sql immutable as $$
   select st_setsrid(st_makepoint(35.6267, 33.9817 + p_dlat), 4326)::geography
+$$;
+
+-- A [lng, lat] pair moved north by p_dlat degrees.
+create function pg_temp.shifted(p_point jsonb, p_dlat numeric) returns jsonb
+language sql immutable as $$
+  select jsonb_build_array(p_point -> 0, (p_point ->> 1)::numeric + p_dlat)
 $$;
 
 -- A valid publish quote of U-DRV from the Kaslik corner to CST, with p_over merged in and p_drop removed.
@@ -180,15 +186,34 @@ select is(pg_temp.store(jsonb_set(pg_temp.quote(), '{stops,1,point}', '"CST"')),
   'a stop point is not text');
 select is(pg_temp.store(jsonb_set(pg_temp.quote(), '{stops,0,eta_at}', '"tomorrow"')), 'PT400 invalid_input stops/eta_at',
   'each stop has a timestamp ETA');
+select is(pg_temp.store(jsonb_set(pg_temp.quote(), '{stops,0,eta_at}', '"2030-01-07"')), 'PT400 invalid_input stops/eta_at',
+  'a date alone is no instant (it would be read in the session time zone, 03 §1.5)');
+select is(pg_temp.store(jsonb_set(pg_temp.quote(), '{stops,0,eta_at}', '"2030-01-07T05:30:00"')),
+  'PT400 invalid_input stops/eta_at', 'nor a time without its offset');
+select is(pg_temp.store(pg_temp.quote('{"campus_eta_at": "2030-01-07"}')), 'PT400 invalid_input campus_eta_at/timestamp',
+  'campus_eta_at refuses a date alone too');
+select is(pg_temp.store(pg_temp.quote() #- '{stops,0,eta_at}'), 'PT400 invalid_input stops/eta_at',
+  'each stop needs its ETA');
+select is(pg_temp.store(jsonb_set(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('g', 64),
+  'campus_eta_at', '2030-01-07T07:52:00.5+02:00')), '{stops,0,eta_at}', '"2030-01-07 05:30:00+00"')), 'ok',
+  'an instant with fractional seconds or a space and its offset passes');
 select is(pg_temp.store(jsonb_set(pg_temp.quote(), '{stops,0,label}', '""')), 'PT400 invalid_input stops/label',
-  'each stop has a clean label of at most 120 characters');
+  'each stop has a clean label');
+select is(pg_temp.store(jsonb_set(pg_temp.quote(), '{stops,0,label}', to_jsonb(repeat('K', 121)))),
+  'PT400 invalid_input stops/label', 'of at most 120 characters');
+select is(pg_temp.store(jsonb_set(pg_temp.quote(), '{stops,0,traffic_eta_at}', '"2030-01-07T05:31:00Z"')),
+  'PT400 invalid_input stops/origin_then_destination', 'a stop holds only seq, kind, point, label, eta_at, promised_at');
+select is(pg_temp.store(jsonb_set(jsonb_set(pg_temp.quote(), '{stops,0,seq}', '1'), '{stops,1,seq}', '0')),
+  'PT400 invalid_input stops/origin_then_destination', 'the seqs are 0 then 1, whatever the kinds say');
+select is(pg_temp.store(jsonb_set(pg_temp.quote(), '{stops,0,promised_at}', '"2030-01-07T05:30:00Z"')),
+  'PT400 invalid_input stops/origin_then_destination', 'a publish quote promises no pickup time (pickups only)');
 select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "Point", "coordinates": [35.6, 33.9]}}')),
   'PT400 invalid_input route_line/linestring', 'the route line is a LineString');
 select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "coordinates": [[35.6, 33.9]]}}')),
   'PT400 invalid_input route_line/linestring', 'the route line has at least two points');
 select is(pg_temp.store(pg_temp.quote('{"route_line": "LINESTRING(35.6 33.9, 35.5 33.8)"}')),
   'PT400 invalid_input route_line/linestring', 'the route line is GeoJSON');
-select is((select count(*)::int from private.route_quotes), 3, 'a refused quote stores nothing (the fixture Q0 and two)');
+select is((select count(*)::int from private.route_quotes), 4, 'a refused quote stores nothing (the fixture Q0 and three)');
 
 -- 4. private.check_publish_quote (03 §4.2 step 3): the caller's own publish quote, the same pin (≤ 1 m), campus
 -- and direction, not expired.
@@ -198,7 +223,31 @@ select is((select (private.check_publish_quote(pg_temp.uid('U-DRV'), q.id, pg_te
   pg_temp.pin(0.000004))).duration_s from private.route_quotes as q where q.inputs_hash = repeat('b', 64)), 1320,
   'it returns the quote (its free-flow duration for the promise check) for a pin 0.4 m away');
 select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('b', 64)), 'CST', 'to_campus',
-  pg_temp.pin(0.00005)), 'PT400 invalid_input p_route_quote_id/quote_mismatch', 'a pin 5.6 m away does not match');
+  pg_temp.pin(0.000008)), 'ok', 'a pin 0.9 m away matches');
+select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('b', 64)), 'CST', 'to_campus',
+  pg_temp.pin(0.0000135)), 'PT400 invalid_input p_route_quote_id/quote_mismatch', 'a pin 1.5 m away does not (≤ 1 m)');
+select is(pg_temp.store(jsonb_set(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('h', 64))), '{stops,1,point}',
+  pg_temp.shifted(pg_temp.campus_point('CST'), 0.0000135))), 'ok', 'a quote whose campus end is 1.5 m off CST''s point');
+select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('h', 64)), 'CST', 'to_campus',
+  pg_temp.pin()), 'PT400 invalid_input p_route_quote_id/quote_mismatch', 'is not a quote for CST');
+select is(pg_temp.store(jsonb_set(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('i', 64))), '{stops,1,point}',
+  pg_temp.shifted(pg_temp.campus_point('CST'), 0.000008))), 'ok', 'one whose campus end is 0.9 m off');
+select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('i', 64)), 'CST', 'to_campus',
+  pg_temp.pin()), 'ok', 'is');
+-- A from_campus quote: [campus, driver pin] (04 §3.3.1).
+select is(pg_temp.store(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('c', 64),
+  'stops', jsonb_build_array(
+    jsonb_build_object('seq', 0, 'kind', 'origin', 'point', pg_temp.campus_point('CST'), 'label', 'CST',
+      'eta_at', '2030-01-07T14:00:00Z'),
+    jsonb_build_object('seq', 1, 'kind', 'destination', 'point', jsonb_build_array(35.6267, 33.9817), 'label', 'Kaslik',
+      'eta_at', '2030-01-07T14:22:00Z')),
+  'route_line', jsonb_build_object('type', 'LineString',
+    'coordinates', jsonb_build_array(pg_temp.campus_point('CST'), jsonb_build_array(35.6267, 33.9817)))))),
+  'ok', 'the service stores a from-campus publish quote');
+select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('c', 64)), 'CST',
+  'from_campus', pg_temp.pin()), 'ok', 'it passes from CST to the same pin');
+select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('c', 64)), 'CST',
+  'to_campus', pg_temp.pin()), 'PT400 invalid_input p_route_quote_id/quote_mismatch', 'and not to CST');
 select is(pg_temp.use_quote('U-DRV', 'a1500000-0000-4000-8000-000000000001', 'CSM', 'to_campus', pg_temp.pin()),
   'PT400 invalid_input p_route_quote_id/quote_mismatch', 'a quote computed for another campus never passes');
 select is(pg_temp.use_quote('U-DRV', 'a1500000-0000-4000-8000-000000000001', 'CST', 'from_campus', pg_temp.pin()),
