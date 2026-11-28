@@ -231,4 +231,14 @@ describe('PublishRouteScreen (M16)', () => {
     expect(screen.getByText('With 22 min of driving: 07:52 or later')).toBeOnTheScreen();
     expect(screen.queryByText(/^Usually/)).toBeNull();
   });
+
+  // A fault with no copy yet (the 3 h span, the window) turns no field red, so nothing on screen would say
+  // why the line went: the line stays (Next stays off).
+  it('keeps the usual drive for a fault that shows no field error: by 10:45 after 07:30', async () => {
+    await renderWithI18n(
+      <Screen initial={toCampus({ day: '2026-10-13', leaveAt: '07:30', arriveBy: '10:45' })} />,
+    );
+    expect(screen.getByText('Usually 22 min at this hour')).toBeOnTheScreen();
+    expect(next()).toBeDisabled();
+  });
 });
