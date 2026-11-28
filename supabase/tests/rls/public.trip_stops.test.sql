@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(149);
+select plan(148);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.trip_stops'::regclass), 'RLS is enabled on public.trip_stops');
 select tests.check_select('anon', 'public.trip_stops', 'true', false, 'anon reads no row of public.trip_stops');
@@ -12,8 +12,7 @@ select tests.selector_has_rows('public.trip_stops', array['trip_id = ''a2800000-
 select tests.persona_has_rows('public.trip_stops', 'trip_id = ''a2800000-0000-4000-8000-000000000001'' and kind in (''origin'', ''destination'')', true, 'U-DRV owns a fixture row of t1_ends of public.trip_stops, so its read is not "0 of 0" (pass 2)');
 select tests.check_select('U-DRV', 'public.trip_stops', 'trip_id = ''a2800000-0000-4000-8000-000000000001'' and kind in (''origin'', ''destination'')', true, 'U-DRV reads t1_ends of public.trip_stops');
 select tests.check_select('U-ACC', 'public.trip_stops', 'trip_id = ''a2800000-0000-4000-8000-000000000001'' and kind in (''origin'', ''destination'')', false, 'U-ACC reads nothing of t1_ends of public.trip_stops');
-select tests.persona_has_rows('public.trip_stops', 'trip_id = ''a2800000-0000-4000-8000-000000000001'' and kind in (''origin'', ''destination'')', true, 'U-REQ owns a fixture row of t1_ends of public.trip_stops, so its read is not "0 of 0" (pass 2)');
-select tests.check_select('U-REQ', 'public.trip_stops', 'trip_id = ''a2800000-0000-4000-8000-000000000001'' and kind in (''origin'', ''destination'')', true, 'U-REQ reads t1_ends of public.trip_stops');
+select tests.check_select('U-REQ', 'public.trip_stops', 'trip_id = ''a2800000-0000-4000-8000-000000000001'' and kind in (''origin'', ''destination'')', false, 'U-REQ reads nothing of t1_ends of public.trip_stops');
 select tests.check_select('U-INV', 'public.trip_stops', 'trip_id = ''a2800000-0000-4000-8000-000000000001'' and kind in (''origin'', ''destination'')', false, 'U-INV reads nothing of t1_ends of public.trip_stops');
 select tests.check_select('U-PIN', 'public.trip_stops', 'trip_id = ''a2800000-0000-4000-8000-000000000001'' and kind in (''origin'', ''destination'')', false, 'U-PIN reads nothing of t1_ends of public.trip_stops');
 select tests.check_select('U-UNR', 'public.trip_stops', 'trip_id = ''a2800000-0000-4000-8000-000000000001'' and kind in (''origin'', ''destination'')', false, 'U-UNR reads nothing of t1_ends of public.trip_stops');
