@@ -130,6 +130,7 @@ features:
       - request.expiry_before_departure
       - trip.pin_distance_km
       - visibility.stops_before_acceptance
+      - visibility.departure_pin_before_acceptance # 08 V-9, S0-100 (B30)
       - limits.search_per_10min
       - limits.search_per_day
       - limits.search_flag_per_day
