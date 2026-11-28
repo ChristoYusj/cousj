@@ -572,6 +572,9 @@ private:
     # B28 part 2a, 02 §6.1.7 (drafted by Claude from 02 §5.1's internal-helper family): the consent read
     # publish_trip runs (03 §4.2 step 11).
     - private.has_consent(uuid, consent_purpose, text)
+    # B31 part 1c (02 §7.1 person fields; drafted by Claude): the person and the trip card the request reads share.
+    - private.person(uuid, uuid)
+    - private.request_trip(uuid)
     # B28 part 2a, review round 1 (08 §15.2, 03 §4.2 step 6; drafted by Claude): the free-text normalisation
     # and the publish horizon.
     - private.clean_text(text, boolean)
