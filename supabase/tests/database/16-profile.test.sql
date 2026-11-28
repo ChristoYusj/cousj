@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(63);
+select plan(67);
 set local search_path = "$user", public, extensions;
 
 -- A persona's account id.
@@ -218,6 +218,63 @@ select is(pg_temp.run_as('U-ACC', 'select public.get_person_card(null)') ->> 'me
   'no id: not_found');
 select is(pg_temp.card('U-SUS', pg_temp.uid('U-SUS')) ->> 'message', 'account_inactive',
   'a suspended member reads no card, not even its own (03 §1.2)');
+
+-- 02 §12 T-EQ for the card, every persona pair: an active caller gets exactly the subject's card when
+-- private.in_ride_context(caller, subject) holds and exactly not_found otherwise; an inactive caller gets
+-- account_inactive. Returns the pairs that break it.
+create function pg_temp.card_mismatches() returns text[]
+language plpgsql as $$
+declare
+  c record;
+  s record;
+  v jsonb;
+  v_ok boolean;
+  v_out text[] := '{}';
+begin
+  for c in select p.code, p.user_id from tests.personas as p where p.user_id is not null order by p.code loop
+    for s in select p.code, p.user_id from tests.personas as p where p.user_id is not null order by p.code loop
+      v := pg_temp.card(c.code, s.user_id);
+      if not private.is_active_member(c.user_id) then
+        v_ok := v ->> 'message' = 'account_inactive';
+      elsif private.in_ride_context(c.user_id, s.user_id) then
+        v_ok := v = (
+          select jsonb_build_object('id', p.id, 'first_name', p.first_name, 'last_name', p.last_name,
+            'verified', p.verified_at is not null,
+            'faculty', (select jsonb_build_object('code', f.code, 'name', f.name)
+                        from public.faculties as f where f.code = p.faculty_code),
+            'is_demo', p.is_demo)
+          from public.profiles as p where p.id = s.user_id);
+      else
+        v_ok := v = '{"state": "PT404", "message": "not_found", "detail": null, "hint": "errors.not_found"}'::jsonb;
+      end if;
+      if not coalesce(v_ok, false) then
+        v_out := v_out || (c.code || ' -> ' || s.code);
+      end if;
+    end loop;
+  end loop;
+  return v_out;
+end;
+$$;
+select is(pg_temp.card_mismatches(), '{}'::text[],
+  'every persona pair: the card exactly when the ride context holds, else not_found (T-EQ, "self" branch)');
+
+-- A ride context between two different members, simulated inside this rolled-back transaction until B31,
+-- B33 and B35 add the real branches: U-ACC may see U-DRV, not the reverse. The card must be the SUBJECT's.
+create or replace function private.in_ride_context(p_viewer uuid, p_subject uuid) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(p_subject = p_viewer, false)
+      or (p_viewer = '5b000000-0000-4000-8000-000000000002' and p_subject = '5b000000-0000-4000-8000-000000000001')
+$$;
+update public.profiles set verified_at = now() - interval '2 days', faculty_code = 'FXA' where id = pg_temp.uid('U-DRV');
+select is(pg_temp.card('U-ACC', pg_temp.uid('U-DRV')),
+  jsonb_build_object('id', pg_temp.uid('U-DRV'), 'first_name', 'Karim', 'last_name', 'Haddad', 'verified', true,
+    'faculty', '{"code": "FXA", "name": "School of Fixture Arts"}'::jsonb, 'is_demo', false),
+  'in a ride context with another member: that member''s name, mark and faculty, never the caller''s');
+select is(pg_temp.card('U-DRV', pg_temp.uid('U-ACC')) ->> 'message', 'not_found',
+  'the context is the helper''s, one way here: U-DRV still reads nothing of U-ACC');
+select is(pg_temp.card_mismatches(), '{}'::text[],
+  'every persona pair again, with the simulated context: the card exactly when the helper allows it');
 
 -- Deleting (rule account_deleting): every B26 RPC refuses, as assert_not_deleted and assert_active_member do.
 update public.profile_private set account_status = 'deleting' where user_id = pg_temp.uid('U-PAST');
