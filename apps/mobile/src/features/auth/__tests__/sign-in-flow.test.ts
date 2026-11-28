@@ -8,8 +8,15 @@ const REDIRECT = 'cousj-dev://auth/callback';
 const AUTHORIZE = 'http://api.127.0.0.1.sslip.io:54321/auth/v1/authorize?provider=keycloak';
 const CODE = '6f0c1d2e-0000-4000-8000-00000000c0de';
 
+/** auth-js's retryable error: status 0 when the fetch threw, the HTTP status for a 5xx (lib/fetch.ts). */
 class FetchFailure extends Error {
   override name = 'AuthRetryableFetchError';
+  constructor(
+    message: string,
+    readonly status = 0,
+  ) {
+    super(message);
+  }
 }
 
 function fakes(
@@ -130,6 +137,14 @@ describe('signIn (05 §6.1 steps 3–5; M02)', () => {
       kind: 'failed',
       error: { code: 'network' },
     });
+    // A GoTrue 500 or a gateway 502 is retryable for auth-js too, but it is no lost connection: S-ERR.
+    for (const status of [500, 502, 503, 504, 520, 530]) {
+      const down = fakes({ exchange: new FetchFailure('Bad Gateway', status) });
+      await expect(signIn(down.deps)).resolves.toEqual({
+        kind: 'failed',
+        error: { code: 'unknown' },
+      });
+    }
     const refused = fakes({ exchange: new Error(`invalid flow state ${CODE}`) });
     const result = await signIn(refused.deps);
     expect(result).toEqual({ kind: 'failed', error: { code: 'unknown' } });
