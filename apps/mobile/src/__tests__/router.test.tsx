@@ -1,7 +1,9 @@
 // The early renderRouter test of research 13 (BUILD-STEPS B04): expo-router's SDK 57 helper renders
 // the real route files.
 import { type Theme, useTheme } from 'expo-router';
-import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { tokens } from '@cousj/design-tokens';
+import { cleanup, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { Platform } from 'react-native';
 import TabsLayout from '../app/(app)/(tabs)/_layout';
 import Chats from '../app/(app)/(tabs)/chats';
 import ChatsLayout from '../app/(app)/(tabs)/chats/_layout';
@@ -16,6 +18,7 @@ import About from '../app/(app)/settings/about';
 import NotFound from '../app/+not-found';
 import RootLayout from '../app/_layout';
 import { fakeBootClient, online, present } from '../features/boot/__tests__/boot-fakes';
+import { nativeHeader } from '../test/native-header';
 import { cousjTheme, useAppTheme, type AppTheme } from '../theme/theme';
 
 // The not-found route loads the boot barrel, whose gate reaches AsyncStorage (the account_state_cache and the
@@ -34,6 +37,13 @@ jest.mock('../lib/supabase', () => ({
 }));
 const mockBoot = () => fakeBootClient(present, online());
 
+// The routes are rendered as Android, where the tab bar is found by role and name: jest-expo resolves
+// AppTabs.ios.tsx (NativeTabs, no roles in Jest; its host props are AppTabs.ios.test.tsx's), so the
+// Android file stands in for it here (ADR 0011).
+jest.mock('../ui/AppTabs', () => jest.requireActual('../ui/AppTabs.tsx'));
+
+const { sys } = tokens.color;
+
 /** The real route files of 05 §3.2 built so far (B25: the tabs, each titled tab in its own stack). */
 const ROUTES = {
   _layout: RootLayout,
@@ -51,13 +61,25 @@ const ROUTES = {
 };
 
 describe('the routes (05 §3.2)', () => {
-  it('open on the Home tab until the boot flow exists (B25; was the About stub)', async () => {
+  beforeEach(() => jest.replaceProperty(Platform, 'OS', 'android'));
+  // Unmount while still Android: Paper removes its Android keyboard listeners by the platform it reads then.
+  afterEach(async () => {
+    await cleanup();
+    jest.restoreAllMocks();
+  });
+
+  it('open on the Home tab, under the five tabs, until the boot flow exists (B25; was the About stub)', async () => {
     // Research 13's trap: in SDK 57, renderRouter returns React Native Testing Library 14's render
     // promise with expo-router's helpers (getPathname) attached to it, so keep it and await it.
     const rendered = renderRouter(ROUTES, { initialUrl: '/' });
     await Promise.resolve(rendered);
-    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
+    expect(await screen.findByTestId('home')).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/');
+    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    for (const name of ['Trips', 'Requests', 'Chats', 'Profile']) {
+      expect(screen.getByRole('tab', { name, selected: false })).toBeOnTheScreen();
+    }
+    expect(screen.getByRole('tab', { name: 'Home', selected: true })).toBeOnTheScreen();
   });
 
   it('still reach the About stub', async () => {
@@ -67,22 +89,37 @@ describe('the routes (05 §3.2)', () => {
     expect(rendered.getPathname()).toBe('/settings/about');
   });
 
-  // 07 §5.11's lines; their actions open screens of later steps (M22, M16), so the shells show none yet.
+  // 07 §5.11's lines (Chats: 05 M14, S0-119), with no action until M22 and M16 exist; each tab's title is
+  // its native header's (a host component, read by its props); the page is the board's colour.
   it.each([
-    ['/trips', 'No trips in the next 7 days.'],
-    ['/requests', 'No requests. Requests you send and invites you receive appear here.'],
-    ['/chats', 'No chats yet. A chat opens when a ride is booked.'],
-  ])('show the empty line of %s', async (path, line) => {
-    const rendered = renderRouter(ROUTES, { initialUrl: path });
-    await Promise.resolve(rendered);
-    expect(await screen.findByText(line)).toBeOnTheScreen();
-    expect(rendered.getPathname()).toBe(path);
-  });
+    ['/trips', 'trips', 'Trips', 'No trips in the next 7 days.', sys.background],
+    [
+      '/requests',
+      'requests',
+      'Requests',
+      'No requests. Requests you send and invites you receive appear here.',
+      sys.background,
+    ],
+    ['/chats', 'chats', 'Chats', 'No chats yet. A chat opens when a ride is booked.', sys.surface],
+  ])(
+    'show %s with its title, its empty line and its page colour',
+    async (path, id, title, line, page) => {
+      const rendered = renderRouter(ROUTES, { initialUrl: path });
+      await Promise.resolve(rendered);
+      expect(await screen.findByTestId(`${id}.empty`)).toHaveTextContent(line);
+      expect(screen.queryByRole('button', { name: 'Find a ride' })).toBeNull();
+      expect(screen.getByTestId(id)).toHaveStyle({ backgroundColor: page });
+      expect(nativeHeader(title)).toBeDefined();
+      expect(screen.getByRole('tab', { name: title, selected: true })).toBeOnTheScreen();
+      expect(rendered.getPathname()).toBe(path);
+    },
+  );
 
-  it('open the Profile shell', async () => {
-    const rendered = renderRouter(ROUTES, { initialUrl: '/profile' });
-    await Promise.resolve(rendered);
-    expect(await screen.findByTestId('profile-screen')).toBeOnTheScreen();
+  it('open the Profile shell, white, with its title and no empty line', async () => {
+    await Promise.resolve(renderRouter(ROUTES, { initialUrl: '/profile' }));
+    expect(await screen.findByTestId('profile')).toHaveStyle({ backgroundColor: sys.surface });
+    expect(screen.queryByTestId('profile.empty')).toBeNull();
+    expect(nativeHeader('Profile')).toBeDefined();
   });
 });
 
