@@ -300,6 +300,29 @@ rpcs:
       repeat_car_price_or_instant_booking: invalid_input # not_available until B29, X1, X3, X7
       no_current_live_location_consent: live_consent_required # the student, Sat 28 Nov 2026 (S0-58)
     audit: trip.publish # suggested, waits for the student (doc item 15)
+  # B28 part 2b (02 §7.1, DM-5, DM-9; 03 §4.3; 05 M26; 08 V-4): the trip page's read and trip-quote's snapshot.
+  # The rules rows are proven by supabase/tests/database/20-trip-read.test.sql.
+  get_trip: # 02 §7.1: the members linked to the trip (rls_trip_linked), the driver alone until B31 and B33
+    call: "public.get_trip('a2800000-0000-4000-8000-000000000001')"
+    allow: [U-DRV]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # 03 §1.2: get_trip is not in §1.2's list of reads open while suspended or banned
+      U-SUS: account_inactive # suggested; waits for the student (doc item 15)
+      U-BAN: account_inactive # suggested; waits for the student (doc item 15)
+      svc: '42501'
+    others: not_found # unlinked, blocked or unknown alike (a block is never revealed); no staff bypass (DM-9)
+    rules:
+      unknown_or_null_trip: not_found
+  svc.get_trip_for_quote: # 03 §4.3: trip-quote only, with the service key; no caller until its edit, insert and invite modes
+    call: "svc.get_trip_for_quote('a2800000-0000-4000-8000-000000000001')"
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501'
+    rules:
+      unknown_or_null_trip: not_found
+      arrived_completed_cancelled_or_lapsed: invalid_state
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
@@ -453,6 +476,9 @@ private:
     - private.rls_trip_driver(uuid)
     - private.rls_trip_participant(uuid)
     - private.rls_trip_linked(uuid)
+    # B28 part 2b, 02 §5.4, §7.2 (drafted by Claude from 02 §5.1's RLS-helper family): the topic's uuid, which
+    # realtime_select runs as the joining member.
+    - private.topic_uuid(text)
   # The auth hooks (08 §5.5): GoTrue's role only.
   supabase_auth_admin:
     - private.hook_before_user_created(jsonb)
