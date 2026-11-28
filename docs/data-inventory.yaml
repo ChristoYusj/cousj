@@ -2720,3 +2720,346 @@ entries:
     retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
     on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
     tag: Core
+  # B33 part 1a (02 §6.4.5, §6.4.3, §6.3.4, §6.4.2; 08 §20.4): the seat agreement, M (the pickup label L); the two
+  # members only. Co-passengers never read each other's bookings (names come through get_trip).
+  - table: public.bookings
+    column: id
+    purpose: 'the booking id (02 §6.4.5)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: trip_id
+    purpose: 'the trip the seat is on'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: passenger_id
+    purpose: 'the member who holds the seat'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.bookings
+    column: driver_id
+    purpose: "a copy of the trip's driver"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.bookings
+    column: ride_request_id
+    purpose: 'the request the seat came from (null for a weekly renewal, B37)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: status
+    purpose: "the booking's state (03 §3.5)"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: status_before_dispute
+    purpose: 'the state a dispute came from'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: pickup_stop_id
+    purpose: "the passenger's stop, whose promised_at is the pickup time"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: pickup_label
+    purpose: "the place or locality of the pickup, kept for history after the stop's point is nulled"
+    sensitivity: L
+    source: member
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: pickup_offset_s
+    purpose: 'seconds from the departure to the pickup'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: window_start_at
+    purpose: "the trip's departure at confirmation (the overlap exclusion's snapshot)"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: window_end_at
+    purpose: "the trip's window end at confirmation (the overlap exclusion's snapshot)"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: confirmed_at
+    purpose: 'when the seat was confirmed'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: edit_seq_seen
+    purpose: "the trip's edit_seq at confirmation or at the last acknowledged change"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: free_cancel_until
+    purpose: 'until when a cancellation is never late (03 DL-3)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: cancelled_at
+    purpose: 'when the booking was cancelled'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: leg_duration_s
+    purpose: 'the on-board duration from the quote (arrival plausibility)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: payment_mode
+    purpose: 'none until X6'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: currency
+    purpose: 'USD'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: rules_snapshot
+    purpose: 'the cancellation, no-show, late-arrival and release settings in force at confirmation (03 §1.6)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: created_at
+    purpose: 'when the row was made'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.bookings
+    column: updated_at
+    purpose: 'when the row last changed'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its bookings sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept, with the passenger and driver ids set null (02 §6.4.5)'
+    tag: Core
+  - table: public.ride_requests
+    column: booking_id
+    purpose: 'the booking an accepted request made'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: latest_quote_id
+    purpose: "the request's latest insert quote (no FK: quotes are purged daily)"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: detour_m
+    purpose: "the latest quote's extra distance, shown to the driver"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: detour_s
+    purpose: "the latest quote's extra time, shown to the driver"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: pickup_eta_at
+    purpose: "the latest quote's pickup time"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: campus_eta_at
+    purpose: "the latest quote's arrival at the campus"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: breaks_promise
+    purpose: "whether the latest quote arrives after the trip's promise"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.trip_stops
+    column: booking_id
+    purpose: 'the booking a pickup or drop-off belongs to'
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 'with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18)'
+    tag: Core
+  - table: private.route_quotes
+    column: subject_request_id
+    purpose: 'the ride request an insert quote prices'
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 'deleted 1 day after it was made (02 §6.4.2)'
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
