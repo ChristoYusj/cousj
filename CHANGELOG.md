@@ -303,6 +303,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   centre moved from the cell's centre the same way every time, the stops of one cell counted together, the
   nearest public place's locality), the nearest public place within 1 km or a 500 m grid point (`snapped`), or the point
   (`exact`); never the passenger's name, label or times.
+- B31 (part 1a, the seat request's table): `ride_requests`, read by its passenger and driver only; a pending
+  request links the requester to the trip (its two ends only) and the two members to each other's profile and
+  card, never across a block, a ban or a suspension. No RPC writes it yet (part 1b).
 
 ### Changed
 
