@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(47);
+select plan(58);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -91,6 +91,17 @@ select is((select v -> 'driver' from t1),
   jsonb_build_object('id', pg_temp.uid('U-DRV'), 'first_name', 'Karim', 'last_name', 'Haddad', 'verified', false),
   'the driver: the full name and the verified boolean only (02 §7.1, S0-34, S0-35)');
 select is((select jsonb_array_length(v -> 'stops') from t1), 2, 'two stops');
+select ok((select bool_and((e ->> 'eta_at')::timestamptz = s.planned_eta_at) from t1, jsonb_array_elements(v -> 'stops') as e
+    join public.trip_stops as s on s.trip_id = 'a2800000-0000-4000-8000-000000000001' and s.seq = (e ->> 'seq')::int),
+  'each stop''s eta_at is its planned ETA (round 1)');
+select is((select v #>> '{campus,id}' from t1), (select c.id::text from public.campuses as c where c.code = 'CST'), 'the campus id');
+update public.profiles set verified_at = now() - interval '3 days' where id = pg_temp.uid('U-DRV');
+update public.trips set seats_booked = 1, notes = 'Leaving from the corner' where id = 'a2800000-0000-4000-8000-000000000001';
+select is((select row(r #>> '{ok,driver,verified}', r #>> '{ok,seats_left}', r #>> '{ok,notes}')::text
+    from (select pg_temp.trip('U-DRV', '''a2800000-0000-4000-8000-000000000001''') as r) as x),
+  '(true,2,"Leaving from the corner")', 'the verified mark once earned, seats left = total − booked, the note (round 1)');
+update public.trips set seats_booked = 0, notes = null where id = 'a2800000-0000-4000-8000-000000000001';
+update public.profiles set verified_at = null where id = pg_temp.uid('U-DRV');
 select is((select (v #> '{stops,0}') - 'eta_at'::text from t1),
   '{"seq": 0, "kind": "origin", "label": "Kaslik", "point": {"lat": 33.9817, "lng": 35.6267}, "status": "pending", "promised_at": null}'::jsonb,
   'the driver''s start, at its exact point');
@@ -139,9 +150,38 @@ select ok((select (v #>> '{stops,0,id}')::uuid is not null and v #>> '{stops,1,k
 select is((select (pg_temp.call('svc', 'select svc.get_trip_for_quote(gen_random_uuid())') ->> 'message')), 'not_found',
   'an unknown trip: not_found');
 select is((select (pg_temp.call('svc', 'select svc.get_trip_for_quote(null)') ->> 'message')), 'not_found', 'a null trip: not_found');
-update public.trips set status = 'cancelled' where id = 'a2800000-0000-4000-8000-000000000002';
+select is((select jsonb_array_length(pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000002'')')
+  #> '{ok,stops}')), 1, 'T2''s removed stop is left out of the snapshot (round 1)');
+-- Each state of 02 §9 on T2, as the owner moves it (the trigger lets each edge through): the live ones give a
+-- snapshot, the others invalid_state (round 1).
+create function pg_temp.snapshot_in(p_status text) returns text
+language plpgsql as $$
+begin
+  update public.trips set status = p_status::public.trip_status where id = 'a2800000-0000-4000-8000-000000000002';
+  return coalesce(pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000002'')') #>> '{ok,status}',
+    pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000002'')') #>> '{detail,state}');
+end;
+$$;
+select is(concat_ws(' ', pg_temp.snapshot_in('boarding'), pg_temp.snapshot_in('in_progress')), 'boarding in_progress',
+  'boarding and in_progress give a snapshot');
 select is((select row(r ->> 'message', r #>> '{detail,state}')::text
     from (select pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000002'')') as r) as x),
+  '(,)', 'with no error');
+select is(pg_temp.snapshot_in('arrived') || ' ' || (pg_temp.call('svc',
+  'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000002'')') ->> 'message'), 'arrived invalid_state', 'arrived: invalid_state');
+select is(pg_temp.snapshot_in('completed') || ' ' || (pg_temp.call('svc',
+  'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000002'')') ->> 'message'), 'completed invalid_state', 'completed: invalid_state');
+update public.trips set status = 'lapsed' where id = 'a2800000-0000-4000-8000-000000000001';
+select is((select row(r ->> 'message', r #>> '{detail,state}')::text
+    from (select pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000001'')') as r) as x),
+  '(invalid_state,lapsed)', 'lapsed: invalid_state');
+insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
+  latest_arrival_at, window_end_at, seats_total, status)
+select 'a2800000-0000-4000-8000-0000000000c1', t.occurrence_date, t.driver_id, t.campus_id, t.direction, t.home_pin,
+  t.home_label, t.departure_at, t.latest_arrival_at, t.window_end_at, t.seats_total, 'cancelled'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002';
+select is((select row(r ->> 'message', r #>> '{detail,state}')::text
+    from (select pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-0000000000c1'')') as r) as x),
   '(invalid_state,cancelled)', 'a cancelled trip: invalid_state, nothing to quote');
 
 -- 4. private.topic_uuid (02 §5.4): the uuid of a well-formed topic, else null; it never raises.
@@ -160,6 +200,9 @@ select is(pg_temp.reads('MOD', 'trip:a2800000-0000-4000-8000-000000000001'), '0'
 select is(pg_temp.reads('U-DRV', 'trip:not-a-uuid'), '0', 'a malformed trip: topic reads nothing and does not error');
 select is(pg_temp.reads('U-DRV', 'trip:' || pg_temp.uid('U-DRV')), '0', 'the driver''s own id is no trip');
 select is(pg_temp.reads('U-DRV', 'user:' || pg_temp.uid('U-DRV')), '1', 'the user: branch still holds');
+select is(pg_temp.reads('U-DRV', 'conversation:a2800000-0000-4000-8000-000000000001'), '0',
+  'T1''s id under another prefix is refused to its driver: the branch checks trip: (round 1)');
+select is(pg_temp.reads('U-DRV', 'user:a2800000-0000-4000-8000-000000000001'), '0', 'under user: too');
 
 -- 6. private.broadcast's trip.updated (02 §7.2; BUILD-STEPS B28): ids and counters only, on its own prefix.
 select is(pg_temp.send('trip:a2800000-0000-4000-8000-000000000001', 'trip.updated',
