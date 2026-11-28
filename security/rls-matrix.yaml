@@ -259,3 +259,6 @@ topics:
   'user:': # B12: user:<uid>, notification.created and account.changed (02 §7.2)
     select: [self] # the member whose uid is the topic's, in any account state; no staff branch (04 PV-5)
     insert: [] # nobody: the database sends through private.broadcast (08 §6.8)
+  'trip:': # B28 part 2b: trip:<trip_id>, trip.updated {trip_id, edit_seq, route_version} (02 §7.2)
+    select: [driver] # the trip's participants (rls_trip_participant); the driver alone until B33 adds the car. Suggested; waits for the student (doc item 15)
+    insert: [] # nobody: the database sends through private.broadcast (08 §6.8)
