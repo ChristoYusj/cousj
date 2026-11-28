@@ -951,6 +951,7 @@ create policy passenger_requests_select on public.passenger_requests for select 
 | `expires_at` | timestamptz | no | — | `created_at + route.quote_ttl` (10 min) |
 
 - **Indexes:** `(trip_id, created_at desc)`; `(requested_by, inputs_hash)`. **RLS:** enabled, no policy. **Grants:** none. **Retention:** deleted after 1 day. **Inventory:** matching computation · **L** · server only · membership.
+- *As built Sat 28 Nov 2026 (B33 part 2a; decisions log):* an `insert` quote's `stops` carry, beside the keys above, each existing stop's `stop_id` and every stop's `leg_distance_m` and `leg_duration_s` (applying the quote writes the legs, section 03 §3.7, 04 §3.3.3); the new stop has no `stop_id` and no `promised_at` (set at acceptance). `subject_request_id` names the pending request it prices, and storing the quote writes that request's `latest_quote_id`, detour, ETAs and `breaks_promise` (§6.4.3).
 
 #### 6.4.3 `ride_requests` (public, Core)
 **Purpose:** a passenger → trip **request** or a driver → passenger **invite** (`kind`), with an optional note (200 characters) and an expiry (APP-CONCEPT §2 "Matching"; section 03 §3.4).
