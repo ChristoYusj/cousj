@@ -3,7 +3,9 @@
 // (PKCE), and join Realtime with the app's own client (@cousj/api-client). The database sends through
 // private.broadcast. Proven here: a member receives their own user: topic and nobody else does; a public
 // join and an anonymous join are refused; the channel survives a token refresh; the frames are text, as the
-// pinned protocol version says; the latency p50/p95. Needs `pnpm dev:up`. Usage: pnpm int:test
+// pinned protocol version says; the latency p50/p95. B28: the driver joins a trip: topic of their own trip and
+// receives trip.updated; another member is refused and receives none of it (PT-RT-01, the trip part). Needs
+// `pnpm dev:up`. Usage: pnpm int:test
 // Every message this file sends is deleted from realtime.messages at the end; fictitious personas only.
 import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -265,13 +267,26 @@ class Sender {
     return { id, at: performance.now() };
   }
 
+  /** Sends trip.updated on a trip: topic (B28); the trip id is a UUID made here. Returns when it was sent. */
+  sendTrip(tripId: string, editSeq: number): { at: number } {
+    const failure = this.failure();
+    if (failure !== undefined) throw new Error(failure);
+    const topic = `trip:${tripId}`;
+    this.topics.add(topic);
+    this.psql.stdin.write(
+      `select private.broadcast('${topic}', 'trip.updated', '{"trip_id": "${tripId}", "edit_seq": ${String(editSeq)}, "route_version": 1}');\n`,
+    );
+    return { at: performance.now() };
+  }
+
   /**
    * Deletes every message this run sent, then ends the session. When psql has already stopped, the deletes run
    * in a psql of their own, so nothing is left behind, and the first error is still reported.
    */
   async close(): Promise<void> {
     senders.delete(this);
-    // Each topic is `user:` and a UUID made here (or a literal of this file), so nothing is quoted from outside.
+    // Each topic is `user:` or `trip:` and a UUID made here (or a literal of this file), so nothing is quoted from
+    // outside.
     const deletes = [...this.topics]
       .map((topic) => `delete from realtime.messages where topic = '${topic}';\n`)
       .join('');
@@ -644,4 +659,61 @@ describe('the harness itself', () => {
       );
     });
   }, 20_000);
+});
+
+/**
+ * B28: a scheduled trip of Karim's to CST in five days, written as the owner (no fixture exists on the live
+ * stack); removed with its messages at the end. The id is a UUID made here, so nothing is quoted from outside.
+ */
+function plantTrip(tripId: string, driverId: string): void {
+  execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+    input: `insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label,
+      departure_at, latest_arrival_at, window_end_at, seats_total)
+    select '${tripId}', d.day, '${driverId}', c.id, 'to_campus', 'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik',
+      (d.day + time '06:00') at time zone 'Asia/Beirut', (d.day + time '06:40') at time zone 'Asia/Beirut',
+      (d.day + time '07:10') at time zone 'Asia/Beirut', 3
+    from public.campuses as c, (select (now() at time zone 'Asia/Beirut')::date + 5 as day) as d where c.code = 'CST';\n`,
+    stdio: ['pipe', 'ignore', 'pipe'],
+  });
+}
+function removeTrip(tripId: string): void {
+  execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+    input: `delete from public.trips where id = '${tripId}';\n`,
+    stdio: ['pipe', 'ignore', 'pipe'],
+  });
+}
+
+describe('the trip: topic, live (B28; 02 §7.2; 08 §6.8, PT-RT-01 trip part)', () => {
+  it("the driver receives trip.updated on their trip's topic; another member is refused and receives none", async () => {
+    const tripId = randomUUID();
+    plantTrip(tripId, karimId);
+    onTestFinished(() => {
+      removeTrip(tripId);
+    });
+    await expect(join(maya, `trip:${tripId}`)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
+    const driver = await join(karim, `trip:${tripId}`);
+    const other = await join(maya, `user:${mayaId}`);
+    sender.sendTrip(tripId, 2);
+    await until(() => driver.received.length === 1, 'the trip broadcast');
+    expect(driver.received[0]?.event).toBe('trip.updated');
+    // Realtime adds the message id to the payload it delivers.
+    expect(driver.received[0]?.payload).toMatchObject({
+      trip_id: tripId,
+      edit_seq: 2,
+      route_version: 1,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(other.received).toHaveLength(0);
+    expect(
+      frames.filter(
+        (frame) =>
+          frame.client === 'maya' &&
+          frame.direction === 'in' &&
+          frame.text?.includes(tripId) === true &&
+          frame.event === 'broadcast',
+      ),
+    ).toHaveLength(0);
+    await karim.removeChannel(driver.channel);
+    await maya.removeChannel(other.channel);
+  });
 });
