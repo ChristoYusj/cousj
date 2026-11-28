@@ -820,7 +820,7 @@ Switching it back on affects new acceptances only.
 
 **Bulk operations** (DL-17): the functions listed there pass one `operation_id` to `private.emit`, which writes every inbox row but inserts the outbox row with `dedupe_key = '<operation>:<operation_id>:<recipient>'`, so each recipient gets one push per operation (the inbox lists each affected occurrence). Test T-OUT-5: a Mon–Fri series edit with `p_apply_to_materialised` gives a standing passenger 5 inbox rows and 1 push.
 
-**Lock-screen text is always generic** (APP-CONCEPT §2). The push carries no name, place, amount or message text; `data` holds only `{type, trip_id | booking_id | conversation_id}` for the deep link. The in-app inbox shows the details.
+**Lock-screen text is always generic** (APP-CONCEPT §2). The push carries no name, place, amount or message text; `data` holds only `{type, trip_id | booking_id | conversation_id}` for the deep link. The in-app inbox shows the details. *Amended Sat 28 Nov 2026 (B25): the push `data` that `notify-dispatch` sends (B13b) is `{type, id, url?}`: `id` is the notification's id, `url` the row's `deep_link` when it has one, with the build's scheme (02's CHECK); it holds no other id. The app reads the trip, booking or conversation id from the inbox row's `ctx` by that `id`, and the screen from the type and those ids (05 §11).*
 
 **Amended (S0-122, Fri 16 Oct 2026):** the lock-screen push says **what happened and the trip's time, never a name, a place, an amount or message text** (L2): a short title and one line, for example "Request accepted" / "Your Mon 07:30 trip is booked", "Pickup in 15 minutes" / "Be at your pickup by 07:39", "New message" / "From your driver, Mon 07:30 trip"; the server renders the generic key with the parameters `{title_kind, day, time, role}` only, so the privacy rule (APP-CONCEPT §2) holds; the inbox row keeps the full text. The texts below become the fallback when a parameter is missing; the title per event is `notifications.push.<event>.title` (i18n).
 
@@ -878,6 +878,8 @@ Switching it back on affects new acceptances only.
 | `wallet.hold_created` (X6, at acceptance) | the passenger | I | — | — |
 | `saved_search.match` (X7) | the passenger | P | `push.trip_update` | normal |
 | Staff events: section 06 §12 owns them (`staff.report_new`, `staff.report_escalated`, `staff.contest_new`, `staff.admin_granted`, X3 `staff.fuel_price_pending`, X6 `staff.release_blocked`, `staff.wallet_invariants_red`) | staff, never the involved ones | P (digest, at most one per 10 min per type) | `push.staff` | normal |
+
+*Amended Sat 28 Nov 2026 (B25): the staff list above lacks `staff.fuel_price_failed`, which 06 §9.12 (S0-139) sends to every admin when a fetched fuel price fails the hard checks; it is an X3 staff event like `staff.fuel_price_pending`, with the same recipient rule, push digest and key. 06 §12's own table does not list it yet either. Like every `staff.*` type, the app opens the inbox for it (05 §11).*
 
 Quiet hours (22:00–07:00 Beirut) delay only `low` events. Trip events are time-critical and always go out.
 
