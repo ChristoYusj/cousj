@@ -54,9 +54,10 @@ select lives_ok('delete from private.probe_log where id = 2', 'the retention job
 select throws_ok('update private.probe_log set id = 5 where id = 1', 'PT403', 'forbidden', 'the retention job may still not update');
 select set_config('cousj.retention_job', '', true);
 
--- 02 §9: the transition guard, with no table's edges yet
+-- 02 §9: the transition guard (B28 lists the first edges, trips' and trip_stops'; 17-trips checks each one, so
+-- the refused edge here is one 02 §9 never lists: completed is terminal)
 select lives_ok($$select private.check_transition('trips', 'scheduled', 'scheduled')$$, 'check_transition: an unchanged status passes');
-select throws_ok($$select private.check_transition('trips', 'scheduled', 'boarding')$$, 'PT409', 'invalid_state', 'check_transition: an edge no migration listed is refused');
+select throws_ok($$select private.check_transition('trips', 'completed', 'scheduled')$$, 'PT409', 'invalid_state', 'check_transition: an edge no migration listed is refused');
 
 -- 02 §4: the P1 enums
 select enum_has_labels('public', 'account_status', array['active', 'suspended', 'banned', 'deleting'], 'account_status');

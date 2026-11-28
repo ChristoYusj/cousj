@@ -140,7 +140,7 @@ cross join lateral (select (now() at time zone 'Asia/Beirut')::date + t.days as 
 join public.campuses as c on c.code = t.campus
 join tests.personas as p on p.code = 'U-DRV';
 insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, planned_eta_at)
-select t.id, 0, 'origin', t.driver_id, t.home_pin, t.home_label, t.departure_at
+select t.id, 0, 'origin'::public.stop_kind, t.driver_id, t.home_pin, t.home_label, t.departure_at
 from public.trips as t where t.id::text like 'a2800000-%'
 union all
 select t.id, 1, 'destination', null, c.location, c.short_name, t.planned_arrival_at

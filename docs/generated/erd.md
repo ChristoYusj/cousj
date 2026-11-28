@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-20 tables in the schemas `public`, `private`, `svc` and `wallet`, 18 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+22 tables in the schemas `public`, `private`, `svc` and `wallet`, 22 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -205,6 +205,51 @@ erDiagram
     timestamptz created_at
     timestamptz last_seen_at
   }
+  public_trip_stops {
+    uuid id PK
+    uuid trip_id FK
+    int2 seq
+    stop_kind kind
+    uuid owner_id FK "nullable"
+    geography point "nullable"
+    text label
+    timestamptz planned_eta_at "nullable"
+    timestamptz promised_at "nullable"
+    int4 leg_distance_m "nullable"
+    int4 leg_duration_s "nullable"
+    stop_status status
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  public_trips {
+    uuid id PK
+    date occurrence_date
+    uuid driver_id FK "nullable"
+    uuid campus_id FK
+    trip_direction direction
+    geography home_pin "nullable"
+    text home_label
+    timestamptz departure_at
+    timestamptz latest_arrival_at "nullable"
+    timestamptz planned_arrival_at "nullable"
+    timestamptz window_end_at
+    int2 seats_total
+    int2 seats_booked
+    bool is_full
+    trip_status status
+    geography route_line "nullable"
+    int4 route_distance_m "nullable"
+    int4 route_duration_s "nullable"
+    int4 base_distance_m "nullable"
+    int4 base_duration_s "nullable"
+    int4 route_version
+    route_status route_status
+    text osrm_dataset_version "nullable"
+    int4 edit_seq
+    text notes "nullable"
+    timestamptz created_at
+    timestamptz updated_at
+  }
   public_user_roles {
     uuid user_id PK, FK
     staff_role role PK
@@ -228,6 +273,10 @@ erDiagram
   public_campuses |o--o{ public_profiles : "profiles_home_campus_id_fkey"
   auth_users ||--o| public_profiles : "profiles_id_fkey"
   public_profiles ||--o{ public_push_tokens : "push_tokens_user_id_fkey"
+  public_profiles |o--o{ public_trip_stops : "trip_stops_owner_id_fkey"
+  public_trips ||--o{ public_trip_stops : "trip_stops_trip_id_fkey"
+  public_campuses ||--o{ public_trips : "trips_campus_id_fkey"
+  public_profiles |o--o{ public_trips : "trips_driver_id_fkey"
   public_profiles |o--o{ public_user_roles : "user_roles_granted_by_fkey"
   public_profiles ||--o{ public_user_roles : "user_roles_user_id_fkey"
 ```
