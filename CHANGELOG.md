@@ -288,6 +288,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   two facts, Confirm), laid out as their boards draw them. `AttestationItem` gains `dense`: the box first,
   a 36 dp row, a 48 dp touch area. Pure screens fed by props: no server call and no navigation guard yet.
   Not drawn yet: the terms box's bottom fade, the brand font and the boards' two glyphs for M08's facts.
+- B15 (slice, the route quotes publish_trip needs): `private.route_quotes` (immutable, no client access, its
+  FK to `trips`), `svc.store_route_quote` for publish quotes (the service only; a shape check that refuses
+  any traffic value or price) and `private.check_publish_quote` (the caller's own quote, same pin, campus and
+  direction, else `quote_expired` once expired). The `trip-quote` Edge Function and OSRM are still to come.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search

@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(57);
+select plan(62);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -86,6 +86,16 @@ create function pg_temp.use_quote(p_caller text, p_quote uuid, p_campus text, p_
 language sql as $$
   select pg_temp.run(format('select private.check_publish_quote(%L, %L, %L, %L, %L, %L)', pg_temp.uid(p_caller),
     p_quote, pg_temp.campus_id(p_campus), p_direction, p_pin, p_now))
+$$;
+
+-- An owner insert copying Q0 with the given mode, trip, route version and provider: 'ok' or the SQLSTATE.
+create function pg_temp.raw(p_mode text, p_trip uuid, p_version int, p_provider text) returns text
+language sql as $$
+  select split_part(pg_temp.run(format($f$insert into private.route_quotes (trip_id, route_version, mode, requested_by,
+    inputs_hash, stops, route_line, distance_m, duration_s, detour_m, detour_s, provider, expires_at)
+    select %L, %L, %L, q.requested_by, repeat('f', 64), q.stops, q.route_line, 1, 1, 0, 0, %L, q.expires_at
+    from private.route_quotes as q where q.id = 'a1500000-0000-4000-8000-000000000001'$f$,
+    p_trip, p_version, p_mode, p_provider)), ' ', 1)
 $$;
 
 -- 1. The table: 02 §6.4.2's foreign key and indexes; immutable once written.
@@ -217,8 +227,15 @@ select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where 
   pg_temp.pin()), 'PT400 invalid_input p_route_quote_id/quote_unknown', 'publish_trip uses publish quotes only');
 select is(pg_temp.run($$update private.route_quotes set trip_id = 'a2800000-0000-4000-8000-000000000001'
   where id = 'a1500000-0000-4000-8000-000000000001'$$), 'PT403 forbidden', 'a publish quote never gains a trip');
-select is(pg_temp.run($$delete from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$$) || ' '
-  || (select count(*) from private.route_quotes where inputs_hash = repeat('e', 64)), 'ok 0', 'deleting the trip deletes its quotes');
+select is(pg_temp.raw('publish', 'a2800000-0000-4000-8000-000000000001', 1, 'osrm'), '23514',
+  'the table refuses a publish quote with a trip');
+select is(pg_temp.raw('edit', null, null, 'osrm'), '23514', 'and an edit quote without one');
+select is(pg_temp.raw('refine', null, null, 'osrm'), '23514', 'a refine result is never a row (02 mode list)');
+select is(pg_temp.raw('publish', null, null, 'mapbox'), '23514', 'nor a traffic provider''s');
+select is(pg_temp.run($$delete from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$$), 'ok',
+  'the trip T1 is deleted');
+select is((select count(*)::int from private.route_quotes where inputs_hash = repeat('e', 64)), 0,
+  'and its quotes with it');
 
 select * from finish();
 rollback;
