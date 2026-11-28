@@ -56,6 +56,17 @@ describe('ChatComposer (07 §5.8)', () => {
     expect(field().props.value).toHaveLength(1000);
   });
 
+  // The review of B35: a cut at 1,000 UTF-16 units split an emoji into a lone half. The field counts
+  // UTF-16 units, as the phone's own limit does, so a character that does not fit is left out whole.
+  it('never splits a character at the limit', async () => {
+    const emoji = '\u{1F697}';
+    await renderWithI18n(<Composer initial={'a'.repeat(900)} />);
+    await fireEvent.changeText(field(), `${'a'.repeat(999)}${emoji}`);
+    expect(field().props.value).toBe('a'.repeat(999));
+    await fireEvent.changeText(field(), `${'a'.repeat(998)}${emoji}`);
+    expect(field().props.value).toBe(`${'a'.repeat(998)}${emoji}`);
+  });
+
   it('draws the send button round and navy (S0-120)', async () => {
     await renderWithI18n(<Composer initial="On my way" />);
     expect(screen.getByTestId('chat-composer-send-container')).toHaveStyle({

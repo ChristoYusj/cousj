@@ -46,6 +46,18 @@ describe('ChatBubble (07 §5.8)', () => {
     expect(screen.getByTestId('chat-bubble-sent', { includeHiddenElements: true })).toBeTruthy();
   });
 
+  // The review of B35: the bubble's name already says the time and the state, so the row under it is
+  // hidden from the screen reader and the message is read once.
+  it('hides the time and the state under the bubble from the screen reader', async () => {
+    await renderWithI18n(
+      <ChatBubble text="I'm at the pickup" author="You" time="07:38" mine state="sent" />,
+    );
+    expect(screen.queryByText('07:38')).toBeNull();
+    expect(screen.queryByTestId('chat-bubble-sent')).toBeNull();
+    expect(screen.getByText('07:38', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByTestId('chat-bubble-sent', { includeHiddenElements: true })).toBeTruthy();
+  });
+
   it('says a message is still being sent, with the clock', async () => {
     await renderWithI18n(
       <ChatBubble text="On my way" author="You" time="07:31" mine state="sending" />,
