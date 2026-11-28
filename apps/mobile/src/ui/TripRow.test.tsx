@@ -6,7 +6,7 @@ import { tokens } from '@cousj/design-tokens';
 import { icons, type AppIconName } from '@cousj/design-tokens/icons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, screen } from '@testing-library/react-native';
-import { renderWithI18n } from '../test/render';
+import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget, touchTarget } from '../test/touch-target';
 import { TripRow } from './TripRow';
 
@@ -156,6 +156,13 @@ describe('TripRow (07 §5.5)', () => {
     ).toBeOnTheScreen();
     expect(screen.getByText('Every Monday')).toHaveStyle({ color: sys.onSurfaceVariant });
     expect(screen.getByText(glyph('repeat'), { includeHiddenElements: true })).toBeTruthy();
+    // On screen: the passengers' line, then "Every Monday", then the state in the footer.
+    const texts = visibleTexts();
+    const order = ['2 passengers, 1 seat left', 'Every Monday', 'Open'].map((text) =>
+      texts.indexOf(text),
+    );
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
   it('a one-off trip has no repeat line and no repeat icon', async () => {

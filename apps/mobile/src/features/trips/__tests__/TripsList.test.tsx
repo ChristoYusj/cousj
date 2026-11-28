@@ -3,7 +3,7 @@
 // The empty screen is the tab shell's (B25), not this list's. Fictitious personas; every instant is given in
 // UTC and read in Beirut time.
 import { tokens } from '@cousj/design-tokens';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { TripsList, type TripsItem, type TripsListProps } from '../screens/TripsList';
 
@@ -68,20 +68,53 @@ const list = (over: Partial<TripsListProps> = {}) => (
 );
 
 describe('TripsList (05 M12)', () => {
-  it('opens with the chips All · Driving · Riding, the current one checked', async () => {
+  // a11y annotations, M12: a radio group, each chip a radio with `selected` (one choice). The group's name
+  // "Show" has no key in the copy draft yet (decisions log, B36).
+  it('opens with the chips All · Driving · Riding as one radio group, the current one selected', async () => {
     await renderWithI18n(list({ filter: 'riding' }));
-    expect(screen.getByRole('checkbox', { name: 'All' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Driving' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Riding' })).toBeChecked();
+    expect(screen.getByTestId('trips.filter-group')).toHaveProp('accessibilityRole', 'radiogroup');
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(screen.getByRole('radio', { name: 'All' })).not.toBeSelected();
+    expect(screen.getByRole('radio', { name: 'Driving' })).not.toBeSelected();
+    expect(screen.getByRole('radio', { name: 'Riding' })).toBeSelected();
   });
 
-  it('a chip asks for its filter; the checked one asks for nothing', async () => {
+  it('a chip asks for its filter; the selected one asks for nothing', async () => {
     const onFilterChange = jest.fn();
     await renderWithI18n(list({ onFilterChange }));
-    await fireEvent.press(screen.getByRole('checkbox', { name: 'All' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'All' }));
     expect(onFilterChange).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole('checkbox', { name: 'Driving' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Driving' }));
     expect(onFilterChange).toHaveBeenCalledWith('driving');
+  });
+
+  // 05 §4.3: the day is the Beirut calendar day, whatever the UTC date.
+  it('puts a trip at 00:30 on Monday in Beirut (Sunday in UTC) under "Monday 12 October"', async () => {
+    const pastMidnight: TripsItem = {
+      ...mondayDrive,
+      id: 'trip-0030',
+      departsAt: at('2026-10-11T21:30:00Z'),
+      weekly: false,
+    };
+    await renderWithI18n(list({ upcoming: [pastMidnight, mondayRide], past: [] }));
+    expect(screen.getAllByRole('header', { name: /^(Sunday|Monday)/ })).toHaveLength(1);
+    expect(screen.getByRole('header', { name: 'Monday 12 October' })).toBeOnTheScreen();
+    expect(screen.getByText('Leaves 00:30')).toBeOnTheScreen();
+  });
+
+  it('puts a trip at 23:50 on Sunday in Beirut under "Tomorrow", apart from Monday', async () => {
+    const sundayLate: TripsItem = {
+      ...mondayDrive,
+      id: 'trip-2350',
+      departsAt: at('2026-10-11T20:50:00Z'), // Sun 11 Oct, 23:50 in Beirut
+      weekly: false,
+    };
+    await renderWithI18n(list({ upcoming: [sundayLate, mondayRide], past: [] }));
+    const texts = visibleTexts();
+    expect(texts.indexOf('Tomorrow')).toBeLessThan(texts.indexOf('Leaves 23:50'));
+    expect(texts.indexOf('Leaves 23:50')).toBeLessThan(texts.indexOf('Mon 12 Oct'));
+    expect(screen.getByRole('header', { name: 'Monday 12 October' })).toBeOnTheScreen();
   });
 
   it('is one list: "Upcoming" by day (Today, then the date), then "Past", as headers', async () => {
@@ -184,5 +217,41 @@ describe('TripsList (05 M12)', () => {
     expect(screen.queryAllByText(/Student|Teacher|PSG/, { includeHiddenElements: true })).toEqual(
       [],
     );
+  });
+});
+
+// The M12 loading boards: the chips and "Upcoming" over placeholder rows, said "Loading Trips" (05 §4.1
+// S-LOAD; 07 §5.11), the Skeleton after its 300 ms.
+describe('TripsList loading (05 M12, S-LOAD)', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('draws the chips, "Upcoming" and the placeholder rows, read "Loading Trips", and no trip', async () => {
+    await renderWithI18n(list({ loading: true }));
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+      await Promise.resolve();
+    });
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getByRole('header', { name: 'Upcoming' })).toBeOnTheScreen();
+    expect(screen.getByLabelText('Loading Trips')).toBeOnTheScreen();
+    expect(
+      screen.getAllByTestId('trips.skeleton-row', { includeHiddenElements: true }).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /CST Mar Roukoz/ })).toBeNull();
+    expect(screen.queryByRole('header', { name: 'Past' })).toBeNull();
+  });
+
+  it('draws no placeholder when it is not loading', async () => {
+    await renderWithI18n(list());
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+      await Promise.resolve();
+    });
+    expect(screen.queryByLabelText('Loading Trips')).toBeNull();
   });
 });
