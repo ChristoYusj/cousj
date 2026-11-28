@@ -3,28 +3,29 @@
 // `primaryContainer` pill with the clock, as the board draws "Waiting for invites" and "Pending"), and a
 // Sent card's foot: a 1 dp line, then the action in red text, centred (S0-99, S0-107).
 import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../../../theme/theme';
 import { AppButton, AppIcon, AppText, VerifiedBadge } from '../../../ui';
 import type { OtherMember } from '../types';
 
 const NBSP = String.fromCharCode(0xa0);
 
-/** `decorative` only where the row around the name is read as one and says "Verified" itself. */
-export function MemberName({
-  member,
-  decorative = false,
-}: {
-  member: OtherMember;
-  decorative?: boolean;
-}) {
+/**
+ * The name, read with "Verified" after it when earned, as the cards' names are joined. On a phone a Text
+ * nested in another is a span of it, so the check inside the name cannot be read on its own: the name's
+ * label says the word, and the check is always decorative.
+ */
+export function MemberName({ member }: { member: OtherMember }) {
   const theme = useAppTheme();
+  const { t } = useTranslation();
+  const label = member.verified ? `${member.name}, ${t('common.verified')}` : member.name;
   return (
-    <AppText role="cardTitle" style={{ color: theme.colors.onSurface }}>
+    <AppText role="cardTitle" accessibilityLabel={label} style={{ color: theme.colors.onSurface }}>
       {member.name}
       {member.verified ? (
         <>
           {NBSP}
-          <VerifiedBadge verified variant="inline" decorative={decorative} />
+          <VerifiedBadge verified variant="inline" decorative />
         </>
       ) : null}
     </AppText>

@@ -86,8 +86,7 @@ export function ToAnswerCard({ item, onOpen }: { item: ToAnswerItem; onOpen: () 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['3'] }}>
         <Avatar name={otherMember.name} />
         <View style={{ flex: 1, gap: theme.space['1'] }}>
-          {/* The card's name says "Verified", so the check is not read again. */}
-          <MemberName member={otherMember} decorative />
+          <MemberName member={otherMember} />
           <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
             {asked}
           </AppText>
