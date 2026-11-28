@@ -72,6 +72,24 @@ describe('parseAuthCallback', () => {
     }
   });
 
+  it('refuses a token behind a leading "?" of the query or the fragment, as URLSearchParams reads it', () => {
+    // URLSearchParams (and supabase-js's URL reader) drops one leading '?', so `#?access_token=…` is a token.
+    const error = { kind: 'error' };
+    for (const url of [
+      `${BASE}?code=${CODE}#?access_token=fictitious-access`,
+      `${BASE}#?access_token=fictitious-access`,
+      `${BASE}??refresh_token=fictitious-refresh`,
+      `${BASE}?code=${CODE}#?id_token=fictitious-id&state=abc`,
+      // A name that still starts with '?' after the one is dropped is refused too.
+      `${BASE}?code=${CODE}#??access_token=fictitious-access`,
+      `${BASE}?code=${CODE}&%3Faccess_token=fictitious-access`,
+    ]) {
+      expect(parseAuthCallback(url)).toStrictEqual(error);
+    }
+    // The code is still read only from a plain query: a leading '?' does not make a code readable.
+    expect(parseAuthCallback(`${BASE}??code=${CODE}`)).toStrictEqual({ kind: 'invalid' });
+  });
+
   it('answers invalid when the code is missing or malformed', () => {
     const invalid = { kind: 'invalid' };
     for (const url of [

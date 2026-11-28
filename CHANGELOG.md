@@ -321,6 +321,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   `NO_CAP`, and a test refuses a copy in any other file of `src/ui`; `AppButton`'s focus ring is now hidden
   from the screen reader on iOS too; `AppText` takes no `allowFontScaling`, so no caller can turn OS font
   scaling off; `withAlpha` has its tests.
+- B08b (the sign-in callback parser, 08 §5.4): a token behind a leading '?' of the query or the fragment
+  (`#?access_token=…`, as supabase-js reads a fragment; `??refresh_token=…` by the stricter rule) is refused; one
+  leading '?' is dropped before the names are read, a name that still starts with '?' is refused, and a
+  query that starts with '?' gives no code.
 
 ### Security
 
