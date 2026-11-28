@@ -111,7 +111,11 @@ describe('TripsList (05 M12)', () => {
       weekly: false,
     };
     await renderWithI18n(list({ upcoming: [sundayLate, mondayRide], past: [] }));
+    expect(screen.getByRole('header', { name: 'Tomorrow' })).toBeOnTheScreen();
     const texts = visibleTexts();
+    expect(['Tomorrow', 'Leaves 23:50', 'Mon 12 Oct'].every((text) => texts.includes(text))).toBe(
+      true,
+    );
     expect(texts.indexOf('Tomorrow')).toBeLessThan(texts.indexOf('Leaves 23:50'));
     expect(texts.indexOf('Leaves 23:50')).toBeLessThan(texts.indexOf('Mon 12 Oct'));
     expect(screen.getByRole('header', { name: 'Monday 12 October' })).toBeOnTheScreen();
@@ -239,9 +243,10 @@ describe('TripsList loading (05 M12, S-LOAD)', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(screen.getByRole('header', { name: 'Upcoming' })).toBeOnTheScreen();
     expect(screen.getByLabelText('Loading Trips')).toBeOnTheScreen();
+    // The M12 loading boards draw four placeholder rows.
     expect(
-      screen.getAllByTestId('trips.skeleton-row', { includeHiddenElements: true }).length,
-    ).toBeGreaterThan(0);
+      screen.getAllByTestId('trips.skeleton-row', { includeHiddenElements: true }),
+    ).toHaveLength(4);
     expect(screen.queryByRole('button', { name: /CST Mar Roukoz/ })).toBeNull();
     expect(screen.queryByRole('header', { name: 'Past' })).toBeNull();
   });

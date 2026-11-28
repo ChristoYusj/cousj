@@ -313,7 +313,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   then "Past", one `TripRow` per trip that opens it: riding to a campus "Pickup 07:39 – 07:43" over the
   driver's full name and Verified, driving "Leaves 17:30" over "2 passengers, 1 seat left", a completed
   past drive "Left 17:30", and the states Confirmed, Open, Cancelled by driver and Completed. `TripRow`
-  gains the weekly line, "Every Monday" with the repeat icon (S0-106), and `lib/time.ts` the weekday.
+  gains the weekly line, "Every Monday" with the repeat icon (S0-106), its weekday from the inbox's
+  `formatWeekday` (B25).
   The chips are one radio group (B28's `DateChips`), the chosen one selected; a first load shows the
   chips, "Upcoming" and the Skeleton rows, read "Loading Trips".
 

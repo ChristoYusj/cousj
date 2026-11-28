@@ -1,9 +1,10 @@
-// ToggleChip (05 §4.6; 07 §5.7): a chip that is on or off, read as a checkbox (checked or not). Our own
+// ToggleChip (05 §4.6; 07 §5.7): a chip that is on or off, read as a checkbox (checked or not), or as a radio
+// that reports checked and selected when chosen (below). Our own
 // composite on Paper's TouchableRipple, because Paper's Chip is read as a button with "selected" and cuts its
 // label to one line (src/ui/OVERRIDES.md). It is drawn as Material 3's filter chip in Paper's colours: off,
 // a 1 dp outline; on, the secondaryContainer tint with an 18 dp check. The pill is 32 dp high at least and
 // grows with its label, which wraps; the hitSlop makes the target 48 dp. As a radio (DateChips, B28) it is one
-// choice of a group, read as a radio, checked or not.
+// choice of a group, read as a radio that reports checked and selected when chosen, neither when not (B36).
 import { View } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
 import { useAppTheme } from '../theme/theme';

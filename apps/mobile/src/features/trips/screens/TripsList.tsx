@@ -196,7 +196,7 @@ export function TripsList({
           ...timeLine(t, item, isPast),
           repeat:
             item.weekly === true
-              ? t('trips.row.repeat', { day: formatWeekday(item.departsAt) })
+              ? t('trips.row.repeat', { day: formatWeekday(item.departsAt, 'long') })
               : undefined,
           status: { ink: status.ink, icon: status.icon, label: t(status.key) },
           onPress: () => {
