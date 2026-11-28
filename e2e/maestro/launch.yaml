@@ -17,9 +17,11 @@ tags:
     timeout: 60000
 - openLink: 'cousj-dev://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081'
 # The first bundle can take over a minute; then Expo's first-run developer-menu notice appears over a
-# development build's first screen.
+# development build's first screen. Wait only on what the app draws: the launcher's own tab bar shows
+# "Home" too (expo-dev-launcher 57.0.22, BottomTabBar.kt), but neither it nor the developer menu shows
+# "Trips".
 - extendedWaitUntil:
-    visible: 'Continue|Home'
+    visible: 'Continue|Trips'
     timeout: 120000
 - runFlow:
     when:
@@ -27,8 +29,10 @@ tags:
     commands:
       - tapOn: 'Continue'
       - back
+# The Home screen by its test ID (05 §4.8), which only the app sets.
 - extendedWaitUntil:
-    visible: 'Home'
+    visible:
+      id: 'home'
     timeout: 30000
 - openLink: 'cousj-dev://settings/about'
 - extendedWaitUntil:
