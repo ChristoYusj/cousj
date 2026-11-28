@@ -182,6 +182,48 @@ function user(persona: Persona): User {
   };
 }
 
+// Q85 A (the student, Sat 28 Nov 2026): Sign out ends the session in the app only, so the phone's browser
+// keeps Keycloak's session, and Keycloak 26.8 ignores prompt=select_account (select-account.int.test.ts).
+// The test realm therefore always asks for the name and password: cousj-supabase's browser flow is the
+// username and password form alone, with no cookie step. A realm that brings flows gets no default ones
+// from Keycloak, so it also brings the client-secret check that GoTrue's token request needs, and binds
+// both. The ids are this file's; Keycloak maps the client's override to the flow it imports.
+const ALWAYS_ASK_FLOW = {
+  id: '0b08b000-0000-4000-8000-00000000a5c0',
+  alias: 'cousj always ask',
+  description: 'The name and password every time, never the session cookie (Q85 A)',
+  providerId: 'basic-flow',
+  topLevel: true,
+  builtIn: false,
+  authenticationExecutions: [
+    {
+      authenticator: 'auth-username-password-form',
+      authenticatorFlow: false,
+      requirement: 'REQUIRED',
+      priority: 10,
+      userSetupAllowed: false,
+    },
+  ],
+};
+
+const CLIENT_SECRET_FLOW = {
+  id: '0b08b000-0000-4000-8000-00000000c11e',
+  alias: 'clients',
+  description: "The client's secret, as GoTrue sends it to the token endpoint",
+  providerId: 'client-flow',
+  topLevel: true,
+  builtIn: false,
+  authenticationExecutions: [
+    {
+      authenticator: 'client-secret',
+      authenticatorFlow: false,
+      requirement: 'ALTERNATIVE',
+      priority: 10,
+      userSetupAllowed: false,
+    },
+  ],
+};
+
 export function buildRealm(file: PersonaFile): Realm {
   return {
     realm: 'usj-dev',
@@ -196,6 +238,10 @@ export function buildRealm(file: PersonaFile): Realm {
     loginWithEmailAllowed: true,
     duplicateEmailsAllowed: false,
     bruteForceProtected: true,
+    authenticationFlows: [ALWAYS_ASK_FLOW, CLIENT_SECRET_FLOW],
+    authenticatorConfig: [],
+    browserFlow: ALWAYS_ASK_FLOW.alias,
+    clientAuthenticationFlow: CLIENT_SECRET_FLOW.alias,
     roles: {
       realm: [
         { name: 'student', description: 'Student (02 profiles.badge; never shown to members)' },
@@ -221,6 +267,7 @@ export function buildRealm(file: PersonaFile): Realm {
         redirectUris: ['${GOTRUE_CALLBACK_URL}'],
         webOrigins: [],
         attributes: { 'post.logout.redirect.uris': '${CONSOLE_LOGIN_URL}' },
+        authenticationFlowBindingOverrides: { browser: ALWAYS_ASK_FLOW.id },
         fullScopeAllowed: true,
         defaultClientScopes: ['basic', 'profile', 'email'],
         optionalClientScopes: [],

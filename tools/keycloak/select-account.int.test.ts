@@ -1,12 +1,11 @@
-// B08b, proved before any sign-in screen is built (05 §6.1 step 3; 08 §5.4 step 2, §5.7): Sign out ends the
-// session in the app only, so the identity provider's own session stays in the phone's browser. If the next
-// sign-in reused it silently, a second person on the same phone would be signed in as the first. The app
-// therefore sends `prompt=select_account` on every authorise request. This test keeps one browser's cookies
-// across two sign-ins through the local GoTrue and its built-in `keycloak` provider, against the running
-// realm `usj-dev`: with the prompt, Keycloak must ask who signs in, and a second persona then gets its own
-// session; without it (the control), the first persona is signed in again with no question, which is the
-// risk the prompt answers. Needs `pnpm dev:up` (or the CI `db` job). Fictitious personas only; the output
-// carries statuses and page shapes, never a token, a code or an e-mail. Usage: pnpm idp:test
+// B08b (05 §6.1 step 3; 08 §5.4 step 2, §5.7): Sign out ends the session in the app only, so the identity
+// provider's own session stays in the phone's browser. If the next sign-in reused it silently, a second
+// person on the same phone would be signed in as the first. The app sends `prompt=select_account` on every
+// authorise request (Entra's account picker), and the test realm always asks for the name and password
+// (Q85 A). This test keeps one browser's cookies across sign-ins through the local GoTrue and its built-in
+// `keycloak` provider, against the running realm `usj-dev`. Needs `pnpm dev:up` (or the CI `db` job).
+// Fictitious personas only; the output carries statuses and page shapes, never a token, a code or an
+// e-mail. Usage: pnpm idp:test
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
@@ -221,122 +220,66 @@ describe('the provider session left by an app-only sign-out, live (05 §6.1 step
     const asked = await authorize(pkce().challenge, PROMPT);
     expect(`${asked.origin}${asked.pathname}`).toBe(`${ISSUER}/protocol/openid-connect/auth`);
     expect(asked.searchParams.getAll('prompt')).toEqual(['select_account']);
-    // GoTrue adds no prompt of its own: the control below differs from the app by this one parameter.
+    // GoTrue adds no prompt of its own.
     expect((await authorize(pkce().challenge)).searchParams.has('prompt')).toBe(false);
-  });
-
-  it('the control: without the prompt, the same browser signs the first persona in again, with no question', async () => {
-    const jar: Jar = new Map();
-    expect(await signIn(jar, first)).toBe(first.oid);
-
-    const { verifier, challenge } = pkce();
-    const again = await visit(jar, await authorize(challenge));
-    // Keycloak's session cookie alone signs the persona in: a redirect to GoTrue's callback, no page.
-    expect(
-      redirects(again),
-      `the control proves nothing: Keycloak asked even without the prompt (${shape(again.status, await again.clone().text())})`,
-    ).toBe(true);
-    expect(await signedInOid(again.headers.get('location') ?? '', verifier)).toBe(first.oid);
-  });
-
-  it('with prompt=select_account, the same browser is asked who signs in, and a second persona gets its own session', async () => {
-    const jar: Jar = new Map();
-    expect(await signIn(jar, first)).toBe(first.oid);
-
-    // The app signs out in the app only: no request reaches Keycloak, whose cookies stay in the jar.
-    const { verifier, challenge } = pkce();
-    const asked = await visit(jar, await authorize(challenge, PROMPT));
-    const html = await asked.text();
-    expect(
-      redirects(asked),
-      `Keycloak reused its session with no question, to ${where(asked.headers.get('location') ?? '')}: prompt=select_account does not protect the next person on this phone`,
-    ).toBe(false);
-    expect(asked.status, shape(asked.status, html)).toBe(200);
-
-    // The page asks who signs in: Keycloak's sign-in form, with a free username field (a form that only
-    // asks the first persona's password again would not let a second person in).
-    const action = loginForm(html);
-    if (action === undefined)
-      throw new Error(
-        `Keycloak asked with a page that is not its sign-in form (${shape(asked.status, html)}): if it is an account chooser, this test must learn its markup before B08b goes on`,
-      );
-    expect(
-      /<input\b[^>]*\bname="username"/.test(html),
-      `the sign-in form has no username field (${shape(asked.status, html)})`,
-    ).toBe(true);
-
-    const login = await submit(jar, action, second.username);
-    expect(
-      login.status,
-      `${second.username}: sign-in after the question (${shape(login.status, await login.clone().text())})`,
-    ).toBe(302);
-    const oid = await signedInOid(login.headers.get('location') ?? '', verifier);
-    expect(oid === first.oid, 'the first persona was signed in again, under the second one').toBe(
-      false,
-    );
-    expect(oid).toBe(second.oid);
   });
 });
 
-// The experiments of Fri 27 Nov 2026, after the case above went red on Keycloak 26.8.1 (it ignores
-// prompt=select_account). Each case records what Keycloak 26.8 was SEEN to do on the local stack with a
-// browser that still holds the first persona's session; none describes the app's behaviour. They are the
-// facts for the decision on what protects the next person on a phone.
-describe('Keycloak 26.8 with a kept session, as observed (B08b experiments)', () => {
-  /** True when the page lets the person type who signs in. */
-  const asksWho = (html: string): boolean => /<input\b[^>]*\bname="username"/.test(html);
-  /** True for the page that asks the same person's password again: the name is shown, not asked. */
-  const reAsksTheSame = (html: string): boolean =>
-    loginForm(html) !== undefined && !asksWho(html) && html.includes('kc-attempted-username');
+/** True when the page lets the person type who signs in. */
+const asksWho = (html: string): boolean => /<input\b[^>]*\bname="username"/.test(html);
 
-  /** The first persona signed in, then one more authorise request in the same browser. */
-  async function secondRequest(
-    prompt: string | undefined,
-    more: Record<string, string> = {},
-    wait = 0,
-  ): Promise<{ jar: Jar; verifier: string; page: Response; html: string }> {
+// Q85 A (the student, Sat 28 Nov 2026): Sign out stays in the app only, and the test login server always
+// asks for the name and password, through cousj-supabase's browser-flow override (tools/keycloak/realm.ts;
+// realm.test.ts holds its shape). Recorded on the local stack on Sat 28 Nov 2026 with the override in place.
+// Before it, Keycloak 26.8.1 signed the first persona in again with no question, ignored
+// prompt=select_account and, for prompt=login or max_age=0, asked the first persona's password again by
+// name (commit e6a412c and the decisions log keep those observations; the override makes them
+// unreproducible, since GoTrue signs in through this one client).
+describe("the test realm's always-ask browser flow, live (Q85 A; 08 §5.7)", () => {
+  it.each([
+    ['with no prompt', undefined, {}],
+    ["with the app's prompt", PROMPT, {}],
+    ['with prompt=login', 'login', {}],
+    ['with max_age=0', undefined, { max_age: '0' }],
+  ])(
+    'after an app-only sign-out, the next sign-in %s shows the sign-in form with a free name field',
+    async (_label, prompt, more: Record<string, string>) => {
+      const jar: Jar = new Map();
+      expect(await signIn(jar, first)).toBe(first.oid);
+      expect(jar.has('KEYCLOAK_IDENTITY'), "the first sign-in left Keycloak's session").toBe(true);
+
+      const page = await visit(jar, await authorize(pkce().challenge, prompt, more));
+      const html = await page.text();
+      expect(redirects(page), `no question asked (${shape(page.status, html)})`).toBe(false);
+      expect(page.status, shape(page.status, html)).toBe(200);
+      expect(loginForm(html), shape(page.status, html)).toBeDefined();
+      expect(asksWho(html), shape(page.status, html)).toBe(true);
+      expect(html.includes('kc-attempted-username'), 'the form re-asks the first persona').toBe(
+        false,
+      );
+    },
+  );
+
+  it('the first persona answering the form again is signed in again, as themselves', async () => {
     const jar: Jar = new Map();
     expect(await signIn(jar, first)).toBe(first.oid);
-    const { verifier, challenge } = pkce();
-    const keycloak = await authorize(challenge, prompt, more);
-    for (const [name, value] of Object.entries(more))
-      expect(keycloak.searchParams.get(name), `GoTrue forwards ${name}`).toBe(value);
-    if (wait > 0) await new Promise((done) => setTimeout(done, wait));
-    const page = await visit(jar, keycloak);
-    return { jar, verifier, page, html: await page.text() };
-  }
-
-  it('(a), (c) prompt=login asks the first persona again, by name: a second persona cannot be typed, and its name is ignored', async () => {
-    const { jar, verifier, page, html } = await secondRequest('login');
-    expect(page.status, shape(page.status, html)).toBe(200);
-    expect(shape(page.status, html)).toContain('Please re-authenticate to continue');
-    expect(reAsksTheSame(html)).toBe(true);
-
-    // (c) The second persona's name is posted all the same. Keycloak ignores it and checks the password
-    // against the first persona. Every persona has the one dev password, so here the first persona is
-    // signed in again; with real passwords the second person would be refused, never signed in.
-    const login = await submit(jar, loginForm(html) ?? '', second.username);
-    expect(login.status, shape(login.status, await login.clone().text())).toBe(302);
-    expect(await signedInOid(login.headers.get('location') ?? '', verifier)).toBe(first.oid);
+    expect(await signIn(jar, first)).toBe(first.oid);
   });
 
-  it("(a) prompt=login: the page's restart control comes back to the same question, for the same persona", async () => {
-    const { jar, html } = await secondRequest('login');
-    const restart = /["']([^"']*login-actions\/restart[^"']*)["']/
-      .exec(html)?.[1]
-      ?.replaceAll('&amp;', '&');
-    if (restart === undefined) throw new Error('no restart control on the re-authentication page');
-    const restarted = await visit(jar, new URL(restart, ISSUER));
-    expect(restarted.status).toBe(302);
-    const again = await visit(jar, restarted.headers.get('location') ?? '');
-    expect(reAsksTheSame(await again.text())).toBe(true);
-  });
-
-  it('(b) max_age=0 is forwarded and, once the session is a second old, does what prompt=login does', async () => {
-    // Asked in the same second as the sign-in, Keycloak reused the session with no question (seen once).
-    const { page, html } = await secondRequest(undefined, { max_age: '0' }, 2500);
-    expect(page.status, shape(page.status, html)).toBe(200);
-    expect(reAsksTheSame(html)).toBe(true);
+  it("a second persona who answers the form gets Keycloak's different-user refusal, never the first persona's session", async () => {
+    // Observed on Sat 28 Nov 2026: the browser still holds the first persona's Keycloak session, and
+    // Keycloak refuses a different user in it. Safe (no one is signed in as someone else), but the second
+    // person cannot sign in on that phone until the first one's Keycloak session ends.
+    const jar: Jar = new Map();
+    expect(await signIn(jar, first)).toBe(first.oid);
+    const page = await visit(jar, await authorize(pkce().challenge, PROMPT));
+    const login = await submit(jar, loginForm(await page.text()) ?? '', second.username);
+    const html = await login.text();
+    expect(login.status, shape(login.status, html)).toBe(400);
+    expect(login.headers.get('location')).toBeNull();
+    expect(shape(login.status, html)).toContain(
+      'You are already authenticated as different user &#39;rita.hamdan&#39; in this session. Please sign out first.',
+    );
   });
 
   it.each([
@@ -348,7 +291,7 @@ describe('Keycloak 26.8 with a kept session, as observed (B08b experiments)', ()
       302,
     ],
   ])(
-    "(d) Keycloak's logout page %s, without an ID token: it asks to confirm; once confirmed, the next sign-in asks who, and a second persona gets its own session",
+    "Keycloak's logout page %s, without an ID token, asks to confirm; once confirmed, a second persona gets its own session",
     async (_label, query, afterConfirm) => {
       const jar: Jar = new Map();
       expect(await signIn(jar, first)).toBe(first.oid);
@@ -377,9 +320,9 @@ describe('Keycloak 26.8 with a kept session, as observed (B08b experiments)', ()
       expect(done.status, shape(done.status, await done.clone().text())).toBe(afterConfirm);
       expect(jar.has('KEYCLOAK_IDENTITY')).toBe(false);
 
-      // A plain authorise request, with no prompt at all, now shows the sign-in form.
+      // The next sign-in asks, and the second persona is let in as themselves.
       const { verifier, challenge } = pkce();
-      const page = await visit(jar, await authorize(challenge));
+      const page = await visit(jar, await authorize(challenge, PROMPT));
       const form = await page.text();
       expect(page.status, shape(page.status, form)).toBe(200);
       expect(asksWho(form), shape(page.status, form)).toBe(true);
