@@ -59,7 +59,7 @@ describe('PersonCardScreen (M35)', () => {
   it("shows this trip's weekly day for a series and nothing for a one-off trip", async () => {
     await renderWithI18n(<PersonCardScreen {...KARIM} />);
     expect(screen.getByText('Drives this trip every Monday')).toBeOnTheScreen();
-    screen.unmount();
+    await screen.unmount();
     await renderWithI18n(<PersonCardScreen {...KARIM} weeklyDays={null} />);
     expect(screen.queryByText(/Drives this trip/u)).toBeNull();
   });
