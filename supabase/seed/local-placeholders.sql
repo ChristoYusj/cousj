@@ -6,5 +6,6 @@
 insert into public.legal_documents (kind, version, title, body_md, published_at)
 values ('live_location_notice', 'live_location@v2', 'PLACEHOLDER live-location notice',
   'PLACEHOLDER: not the real text. The local stack''s stand-in for the live-location notice, so trips can be published.',
-  now())
+  -- 30 days back, as the fixtures date it, so any later version a test publishes is the newer (B28 round 1).
+  now() - interval '30 days')
 on conflict (kind, version) do nothing;
