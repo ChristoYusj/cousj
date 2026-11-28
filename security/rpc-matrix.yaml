@@ -203,8 +203,8 @@ rpcs:
   # M35, M44, M64; 08 §6.3, §6.4): drafted by Claude from those rows. The own reads pass a suspended or banned
   # member (03 T-VER-6: U-SUS still reads its own profile; assert_not_deleted, 03 §1.2), the profile and
   # preference edits need an active member (02 §13: "active member for profile edits"; 03 §1.2), and the person
-  # card follows private.in_ride_context, which still has only its "self" branch (BUILD-STEPS §0; B31, B33, B35
-  # widen it): another member's card is not_found to everyone, which is "an unrelated member reads nothing".
+  # card follows private.in_ride_context, which has the "self" branch and, from B31, branch (1), a pending request
+  # (BUILD-STEPS §0; B33 and B35 widen it further): an unlinked member's card is not_found.
   # The rules rows are proven by supabase/tests/database/32-profile.test.sql.
   get_my_profile: # 05 M15, M44; 02 §5.5, §7.1: the caller's own card, its own e-mail (S0-124) and `verified`
     call: 'public.get_my_profile()'

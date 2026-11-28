@@ -84,7 +84,8 @@ create trigger ride_requests_touch before update on public.ride_requests
   for each row execute function private.touch_updated_at();
 
 -- 02 §5.3: a pending request or invite of the caller on the trip, whose driver is not in the caller's block set
--- (DM-7: every social branch excludes a block; D2 of the B31 plan). Once accepted, the booking governs (B33).
+-- (DM-7: every social branch excludes a block; D2 of the B31 plan), the caller an active member (DM-8: a non-own
+-- branch needs it; round 1). Once accepted, the booking governs (B33).
 create function private.rls_trip_requester(p_trip uuid) returns boolean
 language sql stable security definer set search_path = ''
 as $$
@@ -92,6 +93,7 @@ as $$
     select 1 from public.ride_requests as r
     where r.trip_id = p_trip and r.passenger_id = (select auth.uid()) and r.status = 'pending'
       and r.driver_id is not null and not (r.driver_id = any ((select private.rls_block_set())::uuid[])))
+    and private.is_active_member((select auth.uid()))
 $$;
 revoke all on function private.rls_trip_requester(uuid) from public, anon, service_role;
 grant execute on function private.rls_trip_requester(uuid) to authenticated;
