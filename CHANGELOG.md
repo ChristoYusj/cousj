@@ -342,8 +342,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   `features/publish/draft.ts`, the draft's time rules (05 M18: the minimum lead, the 05:00–22:59
   Asia/Beirut window, the 3 h span, the promise), which take the clock and the settings as arguments and
   answer with error codes. Waiting for the student, so not built: the rows' leading marks (the tokens have
-  no `history` icon name and no 36 dp mark size). 07 §5.2 and 04 §4.5 now say that "All campuses" lists every campus, and 05 M18
-  that the promise is `≥` the departure plus the drive.
+  no `history` icon name and no 36 dp mark size). 07 §5.2 and 04 §4.5 now say that "All campuses" lists
+  every campus, and 05 M18 that the promise is `≥` the departure plus the drive.
 - B25 (part 2 of the inbox, the screen M43; a pure screen, no server call): Today, then Earlier, in
   Beirut days; each row's words rendered on the phone from its type's key and its ctx, for the four
   types the copy draft words (a seat request, the hour-before reminder, a driver's change, an accepted

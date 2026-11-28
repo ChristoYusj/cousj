@@ -269,7 +269,10 @@ describe('CampusPicker: Clear search, the full list one tap away (05 M22 States)
     await renderWithI18n(<Picker />);
     await fireEvent.changeText(search(), 'Old');
     expect(screen.getAllByRole('button')).toHaveLength(1);
-    expectTouchTarget(screen.getByRole('button', { name: 'Clear search' }));
+    const button = screen.getByRole('button', { name: 'Clear search' });
+    expectTouchTarget(button);
+    // Its own box, not Paper's 40 dp and hit slop (Jest runs as iOS).
+    expect(button).toHaveStyle({ width: tokens.size.touchMin, height: tokens.size.touchMin });
   });
 
   it('empties the field when pressed, and the whole list returns, "Recent" first', async () => {

@@ -164,7 +164,7 @@ export function CampusPicker({
               <TextInput.Icon
                 icon={() => <AppIcon name="decline" />}
                 onPress={() => setQuery('')}
-                accessibilityLabel={t('find.campus.search.clear')}
+                accessibilityLabel={t('find.campus.search.clear.a11y')}
                 // The pressable itself is 48 × 48, as AppIconButton's is (Paper's is 40).
                 style={{ width: clearSize, height: clearSize, margin: 0 }}
                 contentStyle={{ width: clearSize, height: clearSize }}
