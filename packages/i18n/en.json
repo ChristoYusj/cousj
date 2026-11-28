@@ -19,6 +19,7 @@
   "chats.title": "Chats",
   "common.close": "Close",
   "common.continue": "Continue",
+  "common.cancel": "Cancel",
   "common.count.overflow": "{{max}}+",
   "common.count.requests_one": "{{count}} request",
   "common.count.requests_other": "{{count}} requests",
@@ -91,6 +92,16 @@
   "profile.driver.title": "Before you drive",
   "profile.title": "Profile",
   "promise.lateBy": "{{minutes}} min after your {{time}}",
+  "request.acceptLate.body": "With {{name}}'s stop you'd reach {{campus}} at about {{time}}, {{minutes}} min after your promise ({{promise}}). The late-arrival rules still apply.",
+  "request.acceptLate.confirm": "Accept anyway",
+  "request.acceptLate.title": "Accept anyway?",
+  "request.actions.accept": "Accept",
+  "request.actions.decline": "Decline",
+  "request.detail.asksForSeat": "asks for a seat",
+  "request.detail.effect": "Adds {{minutes}} min · at {{campusCode}} {{time}}, your promise {{promise}}",
+  "request.detail.invitesYou": "invites you",
+  "request.detail.lateRisk": "{{minutes}} min after your promise ({{time}})",
+  "request.detail.note": "\"{{note}}\"",
   "push.account": "Account notice",
   "push.action_needed": "Action needed on a trip",
   "push.invite": "A driver invited you to a ride",
@@ -207,5 +218,7 @@
   "tabs.requests.badge.a11y": "Requests, {{count}} to answer",
   "tabs.trips": "Trips",
   "tabs.trips.badge.a11y": "Trips, {{count}} to review",
-  "trips.empty": "No trips in the next 7 days."
+  "trips.empty": "No trips in the next 7 days.",
+  "trip.line.short.from": "{{date}} · from {{campusCode}}",
+  "trip.line.short.to": "{{date}} · to {{campusCode}}"
 }

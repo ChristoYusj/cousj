@@ -72,6 +72,38 @@ export interface HistoryItem {
   at: string;
 }
 
+/**
+ * M29, one request or invite to answer (05 M29 `get_ride_request`), already mapped by the caller: a request
+ * on my trip (I drive) shows the requester's stop and what it changes; an invite to me (I ride) shows the
+ * pickup. The effect and the late risk are to-campus lines (03: breaks_promise is to_campus only).
+ */
+export type RequestDetail =
+  | {
+      kind: 'request';
+      id: string;
+      otherMember: OtherMember;
+      trip: TripRef;
+      /** The requester's exact point, as the driver sees it ("Jal el Dib, by the bus stop"). */
+      stopLabel: string;
+      extraMinutes: number;
+      /** The new arrival at the campus with the stop. */
+      campusEtaAt: string;
+      promiseAt: string;
+      /** Set when the stop breaks the promise (`breaks_promise`): by how many minutes. */
+      lateMinutes?: number;
+      note?: string;
+    }
+  | {
+      kind: 'invite';
+      id: string;
+      otherMember: OtherMember;
+      trip: TripRef;
+      pickupFrom: string;
+      pickupTo: string;
+      arrivesBy: string;
+      note?: string;
+    };
+
 export type RequestsState =
   | { status: 'loading' }
   | { status: 'error'; retrying?: boolean }

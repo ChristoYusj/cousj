@@ -40,7 +40,8 @@ first confirmation built, so the library arrives with it.
    since any screen test that imports the `ui` barrel loads the library, which does not run under Jest.
    `ConfirmSheet`'s own test replaces the modal, the backdrop and the handle with a mock that draws the
    container, the backdrop and the handle it is given, with the library's accessibility defaults; screen
-   tests keep the library's mock, which draws only the content.
+   tests keep the library's mock, which draws only the content; its modal's dismiss also reports the close
+   (`onDismiss`), as the real sheet does at the end of its closing animation.
 
 ## Consequences
 

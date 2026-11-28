@@ -342,6 +342,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   (filled or destructive, 56 dp); Cancel, the scrim, back and a swipe down keep, and nothing closes it
   while the action is busy; focus moves to the title. `@gorhom/bottom-sheet` 5.2.14, JavaScript only
   (ADR 0013), with `SheetHost` in the root layout.
+- B33 part 4 (answering a request or an invite, M29): `RequestDetailScreen`, fed by typed props: who
+  asks and what as one header with the check when earned, the day and campus, the stop and what it
+  changes or the pickup range, a late risk as a red line with the clock, the note as a quote; Decline
+  beside Accept in the bar (`ActionBar` gains an outlined action at its start); a late risk asks "Accept
+  anyway?" in the `ConfirmSheet` first. The map, the price and the stale and closed states come later.
 
 ### Changed
 
