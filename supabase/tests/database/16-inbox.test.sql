@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(51);
+select plan(59);
 set local search_path = "$user", public, extensions;
 
 -- What a statement raises, as {state, message, detail (parsed), hint}; {"state": "none"} when it raises nothing.
@@ -152,6 +152,12 @@ select is(pg_temp.page(pg_temp.run_as('U-REQ',
 select is(pg_temp.page(pg_temp.run_as('U-REQ',
     $$select public.list_notifications(p_before => 'a2500000-0000-4000-8000-0000000000a2', p_limit => 2)$$)),
   '{"ids": ["a1"], "has_more": false}', 'and the last one');
+-- Round 1 (finding 2): has_more is true only when a row is left over, never on a page that is exactly full.
+select is(pg_temp.page(pg_temp.run_as('U-REQ', $$select public.list_notifications(p_limit => 5)$$)),
+  '{"ids": ["a5", "a4", "a3", "a2", "a1"], "has_more": false}', 'a page that holds every row exactly has no more');
+select is(pg_temp.page(pg_temp.run_as('U-REQ',
+    $$select public.list_notifications(p_before => 'a2500000-0000-4000-8000-0000000000a3', p_limit => 2)$$)),
+  '{"ids": ["a2", "a1"], "has_more": false}', 'nor does an exactly full last page');
 select is(pg_temp.page(pg_temp.run_as('U-REQ',
     $$select public.list_notifications(p_after => 'a2500000-0000-4000-8000-0000000000a2')$$)),
   '{"ids": ["a5", "a4", "a3"], "has_more": false}', 'p_after: the rows newer than the newest cached one (05 §8)');
@@ -179,9 +185,13 @@ select is(pg_temp.error_of($$select tests.authenticate_as('U-REQ');
 select is(pg_temp.error_of($$select tests.authenticate_as('U-REQ');
     select public.list_notifications(p_before => '0f000000-0000-4000-8000-000000000000')$$),
   pg_temp.not_found(), 'the same answer as for a row that does not exist (03 §1.3: never reveal)');
-select is((select array_agg(pg_temp.page(pg_temp.run_as(c, $$select public.list_notifications()$$)) ->> 'ids' order by c)
-    from unnest(array['U-BAN', 'U-NEW', 'U-SUS']) as c),
-  array['[]', '[]', '["c1"]'], 'banned, not yet onboarded and suspended members read their inbox (03 §1.2: not deleted)');
+-- Round 1 (finding 3): on the raw result, since a refusal ({state, message}) would also read as an empty page.
+select is(pg_temp.run_as('U-BAN', $$select public.list_notifications()$$), '{"notifications": [], "has_more": false}',
+  'a banned member reads its inbox (03 §1.2: not deleted), not a refusal');
+select is(pg_temp.run_as('U-NEW', $$select public.list_notifications()$$), '{"notifications": [], "has_more": false}',
+  'so does a member not yet onboarded');
+select is(pg_temp.page(pg_temp.run_as('U-SUS', $$select public.list_notifications()$$)),
+  '{"ids": ["c1"], "has_more": false}', 'and a suspended one, who reads why (moderation.suspended)');
 select is((select count(*) from public.notifications as n where n.user_id = pg_temp.uid('U-REQ') and n.read_at is null),
   4::bigint, 'listing marks nothing read');
 
@@ -234,6 +244,27 @@ select is(pg_temp.run_as('U-SUS', $$select public.mark_notifications_read(null)$
   'a suspended member may mark its rows (03 §1.2)');
 select is(pg_temp.run_as('U-BAN', $$select public.mark_notifications_read(null)$$), '{"marked": 0}',
   'and a banned one may call it');
+
+-- ---------------------------------------------------------------------------------------------------------
+-- Round 1 (finding 1): rows of one transaction share created_at (one now() for every private.emit), so the
+-- keyset breaks the tie on id, descending. d1, d2 and d3 are one insert, older than U-REQ's other rows.
+insert into public.notifications (id, user_id, type, ctx, dedupe_key, created_at) values
+  ('a2500000-0000-4000-8000-0000000000d1', pg_temp.uid('U-REQ'), 'trip.edited', '{}', 'b25:d1', now() - interval '2 hours'),
+  ('a2500000-0000-4000-8000-0000000000d2', pg_temp.uid('U-REQ'), 'trip.edited', '{}', 'b25:d2', now() - interval '2 hours'),
+  ('a2500000-0000-4000-8000-0000000000d3', pg_temp.uid('U-REQ'), 'trip.edited', '{}', 'b25:d3', now() - interval '2 hours');
+select is(pg_temp.page(pg_temp.run_as('U-REQ',
+    $$select public.list_notifications(p_before => 'a2500000-0000-4000-8000-0000000000a1', p_limit => 1)$$)),
+  '{"ids": ["d3"], "has_more": true}', 'one row a page: after a1 comes d3, the highest id of the tied three');
+select is(pg_temp.page(pg_temp.run_as('U-REQ',
+    $$select public.list_notifications(p_before => 'a2500000-0000-4000-8000-0000000000d3', p_limit => 1)$$)),
+  '{"ids": ["d2"], "has_more": true}', 'then d2, at the same created_at');
+select is(pg_temp.page(pg_temp.run_as('U-REQ',
+    $$select public.list_notifications(p_before => 'a2500000-0000-4000-8000-0000000000d2', p_limit => 1)$$)),
+  '{"ids": ["d1"], "has_more": false}', 'then d1, the last');
+select is(pg_temp.page(pg_temp.run_as('U-REQ',
+    $$select public.list_notifications(p_after => 'a2500000-0000-4000-8000-0000000000d1')$$)),
+  '{"ids": ["a5", "a4", "a3", "a2", "a1", "d3", "d2"], "has_more": false}',
+  'p_after on the oldest of the tied rows returns every other row, its two twins included');
 
 -- ---------------------------------------------------------------------------------------------------------
 -- A member being deleted calls none of the three (03 §1.2: assert_not_deleted).
