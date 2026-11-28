@@ -11,7 +11,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(39);
+select plan(40);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -117,7 +117,8 @@ select is(private.stop_view('c3000000-0000-4000-8000-0000000000ff', 'area'), '[]
 select throws_ok($$select private.stop_view('c3100000-0000-4000-8000-000000000001', 'hidden')$$, 'PT400', 'invalid_input',
   'an unknown mode is refused');
 
--- 2. `area`: the shape; the radius is always 250 m; each real point inside, never at the centre.
+-- 2. `area`: the shape; the radius is always 250 m; each real point inside. The centre depends on the cell only, so
+-- it may by chance fall on someone's pin; that reveals nothing (round 2), and here none does.
 select is((select array_agg(k order by k) from jsonb_object_keys((select v -> 0 from x)) as k),
   array['centre', 'count', 'kind', 'locality', 'radius_m'], 'an area is its kind, centre, radius, count and locality only');
 select is((select array_agg(distinct (e ->> 'radius_m')::int) from jsonb_array_elements((select v from x) || (select v from y)) as e),
@@ -129,7 +130,7 @@ select is((select bool_and(st_distance(pg_temp.c(e), pg_temp.g(m.code)) <= 245)
     where a.n = m.n), true, 'each real point is within 245 m of its centre');
 select is((select count(*)::int from jsonb_array_elements((select v from x) || (select v from y)) as e, p
     where st_x(pg_temp.c(e)::geometry) = st_x(p.g::geometry) and st_y(pg_temp.c(e)::geometry) = st_y(p.g::geometry)), 0,
-  'no returned centre is a real point');
+  'here no returned centre falls on a fixture pin (a chance meeting would reveal nothing: the centre is the cell''s)');
 select is(pg_temp.sv(1), (select v from x), 'the same trip twice gives the same circles');
 
 -- 3. The cell decides (round 1, flaws 1 and 2): the circle depends on the cell only.
@@ -150,8 +151,9 @@ insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
 values ('c3100000-0000-4000-8000-000000000003', 1, 'pickup', pg_temp.uid('U-ACC'), pg_temp.g('A'), 'Another typed label');
 select is(pg_temp.sv(3) -> 0, (select v -> 0 from x), 'deleted and written again, by another rider, the same area');
 
--- The flaw-1 regression: another stop at 0, 50, 150, 300 or 600 m east of A never moves A's area; one in A's
--- cell only raises its count.
+-- The flaw-1 regression: another stop at 0, 50, 150, 170, 300 or 600 m east of A never moves A's area; one in A's
+-- cell only raises its count. A's cell ends about 155 m east of A, so 170 m is the next cell, under 200 m away:
+-- nothing merges across cells (round 2).
 create function pg_temp.neighbour(p_m float8) returns text
 language plpgsql as $$
 declare
@@ -166,14 +168,14 @@ begin
   return coalesce(v_after ->> 'count', 'moved');
 end;
 $$;
-select is(array[pg_temp.neighbour(0), pg_temp.neighbour(50), pg_temp.neighbour(150), pg_temp.neighbour(300), pg_temp.neighbour(600)],
-  array['2', '2', '2', '1', '1'],
-  'a stop added at 0, 50 or 150 m (A''s cell) only counts; at 300 or 600 m (other cells) changes nothing');
+select is(array[pg_temp.neighbour(0), pg_temp.neighbour(50), pg_temp.neighbour(150), pg_temp.neighbour(170), pg_temp.neighbour(300),
+    pg_temp.neighbour(600)], array['2', '2', '2', '1', '1', '1'],
+  'a stop added at 0, 50 or 150 m (A''s cell) only counts; at 170 m (the next cell, under 200 m), 300 or 600 m changes nothing');
 select is(pg_temp.sv(3) -> 0, (select v -> 0 from x), 'and once it is gone, A''s area is as before');
 
--- 4. Containment (round 1): 8 × 8 points across one cell, its corners and edges included, at latitudes 33.0,
--- 33.9 and 34.7: each within 245 m of the rounded centre, the centre 20–60 m from the cell's centre (± 1 m for
--- the two roundings to 5 decimals).
+-- 4. Containment (round 1): 8 × 8 points across one cell, all four corners and edges included (the last row and
+-- column 0.00001° inside, round 2), at latitudes 33.0, 33.9 and 34.7: each in that cell and within 245 m of the
+-- rounded centre, the centre 20–60 m from the cell's centre (± 1 m for the two roundings to 5 decimals).
 create function pg_temp.sweep() returns text
 language plpgsql as $$
 declare
@@ -182,6 +184,7 @@ declare
   v_far int := 0;
   v_shift int := 0;
   v_n int := 0;
+  v_out int := 0;
   v_lat0 numeric;
   v_lng0 numeric;
 begin
@@ -190,7 +193,11 @@ begin
     v_lat0 := floor(v_lat0 / 0.00225) * 0.00225;
     for a in 0 .. 7 loop
       for b in 0 .. 7 loop
-        v_pt := pg_temp.ll(round(v_lat0 + 0.00225 * least(a / 7.0, 0.99999), 5), round(v_lng0 + 0.0027 * least(b / 7.0, 0.99999), 5));
+        v_pt := pg_temp.ll(least(round(v_lat0 + 0.00225 * a / 7.0, 5), v_lat0 + 0.00224),
+          least(round(v_lng0 + 0.0027 * b / 7.0, 5), v_lng0 + 0.00269));
+        if st_distance(pg_temp.cell_centre(v_pt), pg_temp.ll(v_lat0 + 0.001125, v_lng0 + 0.00135)) > 0.01 then
+          v_out := v_out + 1;
+        end if;
         v := pg_temp.w_at(v_pt);
         v_n := v_n + 1;
         if st_distance(pg_temp.c(v), v_pt) > 245 then v_far := v_far + 1; end if;
@@ -198,16 +205,25 @@ begin
       end loop;
     end loop;
   end loop;
-  return v_n || ' points, ' || v_far || ' outside 245 m, ' || v_shift || ' shifts outside 20-60 m';
+  return v_n || ' points, ' || v_out || ' outside the cell, ' || v_far || ' outside 245 m, ' || v_shift || ' shifts outside 20-60 m';
 end;
 $$;
-select is(pg_temp.sweep(), '192 points, 0 outside 245 m, 0 shifts outside 20-60 m',
+select is(pg_temp.sweep(), '192 points, 0 outside the cell, 0 outside 245 m, 0 shifts outside 20-60 m',
   'every point of a cell is inside its circle, and every centre is 20-60 m off the cell''s centre');
 select cmp_ok((select st_distance(pg_temp.c(pg_temp.w_at(pg_temp.ll(round((lat0 + 0.001125), 5), round(lng0 + 0.00135, 5)))),
     pg_temp.ll(round((lat0 + 0.001125), 5), round(lng0 + 0.00135, 5))) from cell), '>=', 18.5::float8,
   'a point at the cell''s centre is at least 20 m from the circle''s centre (less up to 1.5 m of rounding)');
-select is((select count(distinct pg_temp.w_at(pg_temp.ll(lat0 + 0.00225 * k + 0.001, lng0 + 0.001)) -> 'centre')::int
-    from cell, generate_series(0, 9) as k), 10, 'ten cells in a row, ten different centres');
+-- Round 2: A's cell (15077, 13183) pinned from md5('15077:13183') with the hex split the design names, and the
+-- shift (the centre against the cell's centre) not the same in ten cells.
+select is((select v #> '{0,centre}' from x), (select jsonb_build_object('lat', round(st_y(c::geometry)::numeric, 5),
+    'lng', round(st_x(c::geometry)::numeric, 5))
+  from (select st_project(pg_temp.ll(15077.5 * 0.00225, 13183.5 * 0.0027),
+      (20 + 40 * (('x' || lpad(substr(md5('15077:13183'), 1, 8), 16, '0'))::bit(64)::bigint / 4294967296.0))::float8,
+      (2 * pi() * (('x' || lpad(substr(md5('15077:13183'), 9, 8), 16, '0'))::bit(64)::bigint / 4294967296.0))::float8) as c) as z),
+  'A''s centre: cell (15077, 13183) moved by md5(''15077:13183''), rounded to 5 decimals');
+select cmp_ok((select count(distinct round(degrees(st_azimuth(pg_temp.cell_centre(q), pg_temp.c(pg_temp.w_at(q))))))::int
+    from cell, generate_series(0, 9) as k, lateral (select pg_temp.ll(lat0 + 0.00225 * k + 0.001, lng0 + 0.001) as q) as z), '>', 1,
+  'ten cells in a row are shifted in more than one direction');
 
 -- 5. Kinds and counts: a pickup and a drop-off in one cell are two areas; a drop-off is an area like a pickup.
 insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
