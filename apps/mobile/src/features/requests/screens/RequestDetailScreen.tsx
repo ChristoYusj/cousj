@@ -83,12 +83,18 @@ export function RequestDetailScreen({
   // One t() per key, so the i18n check sees each key used.
   const asked =
     detail.kind === 'request' ? t('request.detail.asksForSeat') : t('request.detail.invitesYou');
-  // The header is read as one whole sentence with the name interpolated (05 §13.2); a "Verified" form of
-  // it waits for the student, so the check is seen and not read here (decisions log, B33).
+  // The header is one whole sentence per variant, the name interpolated (05 §13.2; a11y-annotations §0):
+  // "Verified" is read right after the name when earned (07 §9.2). The `_verified` keys are i18next's
+  // context form, each called by its full name so the i18n check sees it used.
+  const name = { name: otherMember.name };
   const heading =
     detail.kind === 'request'
-      ? t('request.detail.title', { name: otherMember.name })
-      : t('request.detail.titleInvite', { name: otherMember.name });
+      ? otherMember.verified
+        ? t('request.detail.title_verified', name)
+        : t('request.detail.title', name)
+      : otherMember.verified
+        ? t('request.detail.title.invite.a11y_verified', name)
+        : t('request.detail.title.invite.a11y', name);
   const lateMinutes = detail.kind === 'request' && toCampus ? detail.lateMinutes : undefined;
 
   const lines: { icon: AppIconName; text: string; label?: string; late?: boolean }[] = [];
