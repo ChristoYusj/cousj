@@ -350,6 +350,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   usual drive to a campus, draft.ts's faults in 05's copy under their field, Next off until the step is
   complete and clean), and M19, the Seats row (3 by default) and Next, each under the step's top bar ("1
   of 3", "2 of 3"; Android's small bar, the iPhone's round back button and centred title).
+- B30 (part 2, "Where to?"), fed by props (no server call yet): M22, the `CampusPicker` until a campus is
+  chosen, then on the same page the passenger's `RouteCard`, the day chips, "Arrive at {{campus}} by"
+  or "Leave {{campus}} at", and Search, off until the campus, the point and the time are set; the
+  passenger's empty point row is named by its caption.
 - B23 (part a1, the demo seed's people): `node tools/seed/seed.ts` prints the demo seed's SQL for the local
   database, dated from the reset: the 40 fictitious members of `packages/test-fixtures/personas.json`
   (accounts, Keycloak identities, states, staff roles, 18+ and driver attestations, charter and privacy

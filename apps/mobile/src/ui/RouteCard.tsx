@@ -11,6 +11,8 @@
 // empty point says the new direction alone ("From CST Mar Roukoz"). With no campus yet (M16) the campus row
 // stays, empty, opening the campus list and named by its caption: 05's prompt "Which campus?" has no key yet,
 // and with no campus there is no swap button (both wait for the student, decisions log, Sat 28 Nov 2026).
+// The passenger's empty point (M22, B30) has no prompt in the copy draft either: its row shows its caption
+// alone and is named by it, as the empty campus row is (waiting for the student, the same log).
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
@@ -189,9 +191,13 @@ export function RouteCard({
       ? {
           caption: t('route.from.pickup'),
           prompt: '',
-          name: t('route.from.pickup.a11y', { place }),
+          name: place === null ? t('route.from.pickup') : t('route.from.pickup.a11y', { place }),
         }
-      : { caption: t('route.to.dropoff'), prompt: '', name: t('route.to.dropoff.a11y', { place }) };
+      : {
+          caption: t('route.to.dropoff'),
+          prompt: '',
+          name: place === null ? t('route.to.dropoff') : t('route.to.dropoff.a11y', { place }),
+        };
   const pointRow = (first: boolean) =>
     row(
       first,
