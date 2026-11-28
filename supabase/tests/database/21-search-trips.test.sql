@@ -1,14 +1,14 @@
 -- B30 part 1a, search_trips (design 03 §1.5, §4.4; 04 §2.2, §2.4, §2.10, E1-E8 and E11; 02 §7.1, §12.1; 08 V-1,
 -- V-2, V-5, V-6, §14.2; 09 RU-MATCH, RU-CAMP, T-CAMP-1, T-ONB-1, T-VER-10): the checks in the plan's order, the
 -- filters E1-E8 and E11 (E9 joins with B31, E10 with B33), the cheap ranking, the V-1 cap of 20, the two rate
--- limits, Beirut time with no session dependence, and the result row: no driver id, the origin and the
--- destination only (the pickups and drop-offs join as areas in part 1b, private.stop_view). Who may call it is
+-- limits, Beirut time with no session dependence, and the result row: no driver id, the two ends exact and
+-- the pickups and drop-offs through private.stop_view (part 1b, 23-stop-view). Who may call it is
 -- the generated matrix (supabase/tests/rpc/search_trips.test.sql); this file proves the rules. Fictitious
 -- people and public corners only; everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(121);
+select plan(122);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -217,22 +217,28 @@ select is((select position(pg_temp.uid('U-DRV')::text in v::text) = 0 and not (v
 select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) @> array['a2800000-0000-4000-8000-000000000002'], false,
   'a CST search never returns T2, the CSM trip (T-CAMP-1)');
 
--- 4. Only the two ends until part 1b (08 V-9, S0-95): a pickup on T1, written as the owner, is never returned.
+-- 4. The stops (08 V-9, S0-95): a pickup on T1, written as the owner, comes back between the two ends as an area
+-- (part 1b; 23-stop-view proves the modes), never its owner, label or point.
 insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
 values ('a2800000-0000-4000-8000-000000000001', 2, 'pickup', pg_temp.uid('U-REQ'), 'SRID=4326;POINT(35.6012 33.9540)',
   'Fixture pickup corner');
 create temp table r2 as
   select r.x as v from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) as r (x)
   where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001';
-select is((select string_agg(s ->> 'kind', ',' order by (s ->> 'seq')::int) from r2, jsonb_array_elements(r2.v -> 'stops') as s),
-  'origin,destination', 'a pickup is not among the stops (its area comes with part 1b)');
+select is((select string_agg(s.x ->> 'kind', ',' order by s.ord) from r2, jsonb_array_elements(r2.v -> 'stops') with ordinality as s (x, ord)),
+  'origin,pickup,destination', 'the pickup is between the two ends (part 1b)');
+select is((select array_agg(k order by k) from r2, jsonb_array_elements(r2.v -> 'stops') as s, jsonb_object_keys(s) as k
+    where s ->> 'kind' = 'pickup'), array['centre', 'count', 'kind', 'locality', 'radius_m'],
+  'as an area, under the default visibility.stops_before_acceptance = area');
 select is((select position('Fixture pickup corner' in v::text) = 0 and position(pg_temp.uid('U-REQ')::text in v::text) = 0
-    and position('35.6012' in v::text) = 0 from r2), true, 'nor its label, its owner or its coordinate');
+    and not exists (select 1 from jsonb_array_elements(v -> 'stops') as s
+      where (s #>> '{centre,lng}')::float8 = 35.6012 and (s #>> '{centre,lat}')::float8 = 33.9540) from r2), true,
+  'never its label, its owner or its point');
 -- A removed end is left out (round 1): T1's campus stop marked removed, then put back.
 update public.trip_stops set status = 'removed' where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
-select is((select string_agg(s ->> 'kind', ',' order by (s ->> 'seq')::int)
-  from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) as r (x), jsonb_array_elements(r.x -> 'stops') as s
-  where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001'), 'origin', 'a removed stop is never returned');
+select is((select string_agg(s.x ->> 'kind', ',' order by s.ord)
+  from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) as r (x), jsonb_array_elements(r.x -> 'stops') with ordinality as s (x, ord)
+  where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001'), 'origin,pickup', 'a removed stop is never returned');
 delete from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
 insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, planned_eta_at)
 select t.id, 1, 'destination', null, c.location, c.short_name, t.planned_arrival_at
