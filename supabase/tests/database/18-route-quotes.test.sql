@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(79);
+select plan(87);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -234,6 +234,26 @@ select is(pg_temp.store(jsonb_set(pg_temp.quote(jsonb_build_object('inputs_hash'
   pg_temp.shifted(pg_temp.campus_point('CST'), 0.000008))), 'ok', 'one whose campus end is 0.9 m off');
 select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('9', 64)), 'CST', 'to_campus',
   pg_temp.pin()), 'ok', 'is');
+-- The 1 m edge at both ends (B15 round 2): one degree of latitude is about 110,920 m here, so 0.0000089° is
+-- 0.987 m and 0.0000095° is 1.054 m (st_distance on the spheroid; a tolerance up to 1.05 m would fail).
+select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('b', 64)), 'CST', 'to_campus',
+  pg_temp.pin(0.0000089)), 'ok', 'a pin 0.987 m away matches');
+select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('b', 64)), 'CST', 'to_campus',
+  pg_temp.pin(0.0000095)), 'PT400 invalid_input p_route_quote_id/quote_mismatch', 'a pin 1.054 m away does not');
+select is(pg_temp.store(jsonb_set(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('5', 64))), '{stops,1,point}',
+  pg_temp.shifted(pg_temp.campus_point('CST'), 0.0000089))), 'ok', 'a quote whose campus end is 0.987 m off CST''s point');
+select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('5', 64)), 'CST', 'to_campus',
+  pg_temp.pin()), 'ok', 'is a quote for CST');
+select is(pg_temp.store(jsonb_set(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('6', 64))), '{stops,1,point}',
+  pg_temp.shifted(pg_temp.campus_point('CST'), 0.0000095))), 'ok', 'one whose campus end is 1.054 m off');
+select is(pg_temp.use_quote('U-DRV', (select id from private.route_quotes where inputs_hash = repeat('6', 64)), 'CST', 'to_campus',
+  pg_temp.pin()), 'PT400 invalid_input p_route_quote_id/quote_mismatch', 'is not');
+-- An empty point fails closed (B15 round 2: st_distance of an empty geography is null).
+select is(pg_temp.use_quote('U-DRV', 'a1500000-0000-4000-8000-000000000001', 'CST', 'to_campus',
+  'SRID=4326;POINT EMPTY'::geography), 'PT400 invalid_input p_route_quote_id/quote_mismatch', 'an empty pin is no match');
+update public.campuses set location = 'SRID=4326;POINT EMPTY' where code = 'FXTC';
+select is(pg_temp.use_quote('U-DRV', 'a1500000-0000-4000-8000-000000000001', 'FXTC', 'to_campus', pg_temp.pin()),
+  'PT400 invalid_input p_route_quote_id/quote_mismatch', 'a campus with an empty point is no match');
 -- A from_campus quote: [campus, driver pin] (04 §3.3.1).
 select is(pg_temp.store(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('c', 64),
   'stops', jsonb_build_array(
