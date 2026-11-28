@@ -194,7 +194,7 @@ describe('CampusPicker: the local search (07 §5.2)', () => {
     return radios();
   };
 
-  it('is a search field named "Search a campus", at least 48 dp high, with nothing else to press', async () => {
+  it('is a search field named "Search a campus", at least 48 dp high, with nothing to press while empty', async () => {
     await renderWithI18n(<Picker />);
     expect(search()).toHaveProp('placeholder', 'Search a campus');
     expectTouchTarget(search());
@@ -250,5 +250,44 @@ describe('CampusPicker: the local search (07 §5.2)', () => {
     expect(screen.queryByText(/No campus matches/u)).toBeNull();
     expect(radios()).toHaveLength(5);
     expect(radios()[0]).toBe(`${NAMES.CXB}, recent`);
+  });
+});
+
+describe('CampusPicker: Clear search, the full list one tap away (05 M22 States)', () => {
+  const clear = () => screen.queryByRole('button', { name: 'Clear search' });
+
+  it('shows the button only while the search holds text', async () => {
+    await renderWithI18n(<Picker />);
+    expect(clear()).toBeNull();
+    await fireEvent.changeText(search(), 'Old');
+    expect(clear()).toBeOnTheScreen();
+    await fireEvent.changeText(search(), '');
+    expect(clear()).toBeNull();
+  });
+
+  it('is the one button, at least 48 dp each way', async () => {
+    await renderWithI18n(<Picker />);
+    await fireEvent.changeText(search(), 'Old');
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expectTouchTarget(screen.getByRole('button', { name: 'Clear search' }));
+  });
+
+  it('empties the field when pressed, and the whole list returns, "Recent" first', async () => {
+    await renderWithI18n(<Picker recentIds={['id-CXB']} />);
+    await fireEvent.changeText(search(), 'Old Port');
+    expect(radios()).toEqual([NAMES.CXD]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+    expect(search()).toHaveProp('value', '');
+    expect(radios()).toEqual([`${NAMES.CXB}, recent`, NAMES.CXA, NAMES.CXB, NAMES.CXC, NAMES.CXD]);
+    expect(clear()).toBeNull();
+  });
+
+  it('is the one tap back from "No campus matches"', async () => {
+    await renderWithI18n(<Picker />);
+    await fireEvent.changeText(search(), 'xyz');
+    expect(screen.getByText("No campus matches 'xyz'.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.queryByText(/No campus matches/u)).toBeNull();
+    expect(radios()).toEqual([NAMES.CXA, NAMES.CXB, NAMES.CXC, NAMES.CXD]);
   });
 });
