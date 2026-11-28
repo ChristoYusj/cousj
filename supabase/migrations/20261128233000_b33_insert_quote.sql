@@ -29,6 +29,7 @@ declare
   c_offset constant text :=
     '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(Z|[+-][0-9]{2}(:?[0-9]{2})?)$';
   c_uuid constant text := '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$';
+  v_point extensions.geography;
   v_insert boolean;
   v_key text;
   v_stop jsonb;
@@ -147,7 +148,10 @@ begin
     if jsonb_typeof(p_quote -> 'trip_id') <> 'string' or (p_quote ->> 'trip_id') !~* c_uuid then
       perform private.invalid_input('trip_id', 'uuid');
     end if;
-    select * into v_trip from public.trips as t where t.id = (p_quote ->> 'trip_id')::uuid;
+    -- 03 §1.8: the trip's lock (level 3) before the request's (level 5); the insert's FK check takes the trip's key
+    -- share anyway, so taking it first keeps the order of accept, decline and withdraw (2a round 1). FOR SHARE also
+    -- holds the route version until the quote is stored.
+    select * into v_trip from public.trips as t where t.id = (p_quote ->> 'trip_id')::uuid for share;
     if not found then
       perform private.invalid_input('trip_id', 'unknown');
     end if;
@@ -188,7 +192,7 @@ begin
         perform private.invalid_input('stops', 'keys');
       end if;
       if coalesce(jsonb_typeof(v_stop -> 'stop_id'), 'null') <> 'null'
-        and (jsonb_typeof(v_stop -> 'stop_id') <> 'string' or (v_stop ->> 'stop_id') !~* c_uuid) then
+        and (jsonb_typeof(v_stop -> 'stop_id') <> 'string' or (v_stop ->> 'stop_id') !~ c_uuid) then
         perform private.invalid_input('stops', 'stop_id');
       end if;
       if (case when jsonb_typeof(v_stop -> 'point') is distinct from 'array' then true
@@ -222,8 +226,8 @@ begin
         perform private.invalid_input('stops', 'promised_at');
       end;
       foreach v_key in array array['leg_distance_m', 'leg_duration_s'] loop
-        if coalesce(jsonb_typeof(v_stop -> v_key), 'null') <> 'null'
-          and (jsonb_typeof(v_stop -> v_key) <> 'number' or (v_stop ->> v_key) !~ '^[0-9]{1,9}$') then
+        if (v_seq = 0 and coalesce(jsonb_typeof(v_stop -> v_key), 'null') <> 'null')
+          or (v_seq > 0 and (jsonb_typeof(v_stop -> v_key) is distinct from 'number' or (v_stop ->> v_key) !~ '^[0-9]{1,9}$')) then
           perform private.invalid_input('stops', 'leg');
         end if;
       end loop;
@@ -239,8 +243,20 @@ begin
     end if;
     select s.x into v_new from jsonb_array_elements(p_quote -> 'stops') as s (x)
     where coalesce(jsonb_typeof(s.x -> 'stop_id'), 'null') = 'null';
+    -- The same rules as check_insert_quote (2a round 1), so a quote accept would refuse never reaches the request:
+    -- the new stop is the passenger's kind, never an end, and within 1 m of the request's point (fail closed on a
+    -- null or empty point, B15 round 2).
+    if v_new ->> 'kind' is distinct from v_kind then
+      perform private.invalid_input('stops', 'passenger_kind');
+    end if;
+    v_point := extensions.st_setsrid(extensions.st_makepoint((v_new -> 'point' ->> 0)::float8,
+      (v_new -> 'point' ->> 1)::float8), 4326)::extensions.geography;
+    if v_request.pickup_point is null or extensions.st_isempty(v_request.pickup_point::extensions.geometry)
+      or coalesce(extensions.st_distance(v_point, v_request.pickup_point), 'Infinity') > 1 then
+      perform private.invalid_input('stops', 'new_stop_point');
+    end if;
     -- The existing stops are the trip's live ones, in their order (03 §3.7 step 1: an insertion keeps it).
-    v_ids := array(select lower(s.x ->> 'stop_id') from jsonb_array_elements(p_quote -> 'stops') with ordinality as s (x, o)
+    v_ids := array(select s.x ->> 'stop_id' from jsonb_array_elements(p_quote -> 'stops') with ordinality as s (x, o)
       where s.x ->> 'stop_id' is not null order by s.o);
     v_live := array(select ts.id::text from public.trip_stops as ts
       where ts.trip_id = v_trip.id and ts.status <> 'removed' order by ts.seq);
@@ -258,7 +274,7 @@ begin
         or abs((v_stop ->> 'shift_s')::integer) > 86400 then
         perform private.invalid_input('shifts', 'shape');
       end if;
-      if jsonb_typeof(v_stop -> 'stop_id') <> 'string' or not (lower(v_stop ->> 'stop_id') = any (v_live)) then
+      if jsonb_typeof(v_stop -> 'stop_id') <> 'string' or not ((v_stop ->> 'stop_id') = any (v_live)) then
         perform private.invalid_input('shifts', 'stop_id');
       end if;
     end loop;
@@ -340,7 +356,7 @@ begin
       detail = json_build_object('field', 'p_route_quote_id')::text, hint = 'errors.route_changed';
   end if;
   if jsonb_typeof(v.stops) is distinct from 'array'
-    or array(select s.x ->> 'stop_id' from jsonb_array_elements(v.stops) with ordinality as s (x, o)
+    or array(select lower(s.x ->> 'stop_id') from jsonb_array_elements(v.stops) with ordinality as s (x, o)
         where s.x ->> 'stop_id' is not null order by s.o)
       is distinct from array(select ts.id::text from public.trip_stops as ts
         where ts.trip_id = p_trip_id and ts.status <> 'removed' order by ts.seq)
