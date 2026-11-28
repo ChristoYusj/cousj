@@ -253,8 +253,9 @@ tables:
 # Realtime topics (B12; 02 §7.2, 08 §6.8): one SELECT branch per prefix in the policy realtime_select on
 # realtime.messages, and the INSERT branches of realtime_insert (live: only, B38a). `select` names who receives
 # and `insert` who may send from a client; security/matrix-coverage.ts fails when a prefix of the policies is
-# missing here, or the reverse. The cells are proven by supabase/tests/database/12-realtime.test.sql and the
-# integration suite (pnpm int:test). Drafted by Claude from 02 §7.2 and 08 §6.8 (the student delegated).
+# missing here, or the reverse. The cells are proven by supabase/tests/database/12-realtime.test.sql (user:),
+# 20-trip-read.test.sql (trip:, B28) and the integration suite (pnpm int:test, both prefixes; PT-RT-01).
+# Drafted by Claude from 02 §7.2 and 08 §6.8 (the student delegated; trip:'s receivers wait for doc item 15).
 topics:
   'user:': # B12: user:<uid>, notification.created and account.changed (02 §7.2)
     select: [self] # the member whose uid is the topic's, in any account state; no staff branch (04 PV-5)
