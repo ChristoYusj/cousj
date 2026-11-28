@@ -226,13 +226,13 @@ select is(pg_temp.move('arrived', 35, 'in_progress'), 'PT409 invalid_state', 'ar
 -- The stop CHECKs and keys (02 §6.3.4). Since B33 a pickup or drop-off names its booking: each case below gets
 -- a fresh (cancelled) booking of U-UNR on T2, so it still fails for the reason it names.
 create function pg_temp.bk() returns uuid
-language sql as $
+language sql as $$
   insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
     edit_seq_seen, cancelled_at)
   select t.id, pg_temp.uid('U-UNR'), t.driver_id, 'cancelled_by_passenger', 'Jounieh', t.departure_at, t.window_end_at, 1, now()
   from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002'
   returning id
-$;
+$$;
 select matches(pg_temp.state(format('insert into public.trip_stops (trip_id, seq, kind, label, booking_id) values '
   || '(''a2800000-0000-4000-8000-000000000001'', 6, ''pickup'', ''Jounieh'', %L)', pg_temp.bk())), '^23514 .*trip_stops_seq_chk',
   'a stop seq above 5 is refused');

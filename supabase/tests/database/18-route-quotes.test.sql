@@ -213,7 +213,8 @@ select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "co
   'PT400 invalid_input route_line/linestring', 'the route line has at least two points');
 select is(pg_temp.store(pg_temp.quote('{"route_line": "LINESTRING(35.6 33.9, 35.5 33.8)"}')),
   'PT400 invalid_input route_line/linestring', 'the route line is GeoJSON');
-select is((select count(*)::int from private.route_quotes), 4, 'a refused quote stores nothing (the fixture Q0 and three)');
+select is((select count(*)::int from private.route_quotes), 5,
+  'a refused quote stores nothing (the fixtures'' Q0 and Q1, since B33, and three)');
 
 -- 4. private.check_publish_quote (03 §4.2 step 3): the caller's own publish quote, the same pin (≤ 1 m), campus
 -- and direction, not expired.
@@ -301,6 +302,8 @@ select is(pg_temp.raw('publish', 'a2800000-0000-4000-8000-000000000001', 1, 'osr
 select is(pg_temp.raw('edit', null, null, 'osrm'), '23514', 'and an edit quote without one');
 select is(pg_temp.raw('refine', null, null, 'osrm'), '23514', 'a refine result is never a row (02 mode list)');
 select is(pg_temp.raw('publish', null, null, 'mapbox'), '23514', 'nor a traffic provider''s');
+-- Since B33 a trip with bookings cannot be deleted (restrict): T1's bookings go first, as the owner.
+delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.run($$delete from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$$), 'ok',
   'the trip T1 is deleted');
 select is((select count(*)::int from private.route_quotes where inputs_hash = repeat('e', 64)), 0,

@@ -211,7 +211,7 @@ from tests.personas as p join public.campuses as c on c.code = 'CST' where p.cod
 insert into private.route_quotes (id, trip_id, route_version, mode, subject_request_id, requested_by, inputs_hash, stops,
   route_line, distance_m, duration_s, detour_m, detour_s, campus_eta_at, provider, base_distance_m, base_duration_s, expires_at)
 select 'a1500000-0000-4000-8000-000000000002', t.id, 2, 'insert', 'a3100000-0000-4000-8000-000000000001', t.driver_id,
-  repeat('b', 64),
+  repeat('1', 64),
   jsonb_build_array(
     jsonb_build_object('seq', 0, 'kind', 'origin', 'point', '[35.6267, 33.9817]'::jsonb, 'label', 'Kaslik', 'eta_at', t.departure_at),
     jsonb_build_object('seq', 1, 'kind', 'pickup', 'point', '[35.6176, 33.9708]'::jsonb, 'label', 'Jounieh highway exit',
