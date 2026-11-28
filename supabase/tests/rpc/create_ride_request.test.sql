@@ -7,7 +7,7 @@ begin;
 select plan(17);
 
 select matches(tests.call_as('anon', $$select public.create_ride_request('a2800000-0000-4000-8000-000000000002', 33.9708, 35.6176, 'Jounieh highway exit')$$), '^42501:', 'anon is refused create_ride_request with 42501');
-select matches(tests.call_as('U-DRV', $$select public.create_ride_request('a2800000-0000-4000-8000-000000000002', 33.9708, 35.6176, 'Jounieh highway exit')$$), '^PT[0-9]{3}:forbidden$', 'U-DRV is refused create_ride_request with forbidden');
+select matches(tests.call_as('U-DRV', $$select public.create_ride_request('a2800000-0000-4000-8000-000000000002', 33.9708, 35.6176, 'Jounieh highway exit')$$), '^PT[0-9]{3}:invalid_input$', 'U-DRV is refused create_ride_request with invalid_input');
 select is(tests.call_as('U-ACC', $$select public.create_ride_request('a2800000-0000-4000-8000-000000000002', 33.9708, 35.6176, 'Jounieh highway exit')$$), 'ok', 'U-ACC may call create_ride_request');
 select is(tests.call_as('U-REQ', $$select public.create_ride_request('a2800000-0000-4000-8000-000000000002', 33.9708, 35.6176, 'Jounieh highway exit')$$), 'ok', 'U-REQ may call create_ride_request');
 select is(tests.call_as('U-INV', $$select public.create_ride_request('a2800000-0000-4000-8000-000000000002', 33.9708, 35.6176, 'Jounieh highway exit')$$), 'ok', 'U-INV may call create_ride_request');

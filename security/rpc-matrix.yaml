@@ -372,7 +372,7 @@ rpcs:
       U-NEW: account_inactive
       U-SUS: account_inactive
       U-BAN: account_inactive
-      U-DRV: forbidden # its own trip (03 §4.5 Auth; D16)
+      U-DRV: invalid_input # its own trip: own_trip, as 05 §4.4 maps it (03 §4.5 Auth; round 1)
       U-BLK: not_found # the driver blocked it: the trip is invisible, the block never revealed (T-RQ-4)
       svc: '42501'
     others: not_found
