@@ -4,7 +4,9 @@
 // the bell are the tab shell's. States (05 §4.1): skeleton rows on a first load, the error form with Try
 // again, and when all three sections are empty the one EmptyState with Find a ride; otherwise an empty To
 // answer says "Nothing to answer." and an empty Sent "You haven't sent any requests." with Find a ride.
-// History has no empty line in 05, so an empty History shows nothing.
+// History has no empty line in 05, so an empty History shows nothing. Find a ride is drawn only when the
+// caller gives it (05 M13 as amended Sat 28 Nov 2026: none until B30 routes M22). Test IDs follow 05 §4.8:
+// the page is `requests`, the empty state `requests.empty`.
 import { tokens } from '@cousj/design-tokens';
 import type { ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -24,8 +26,11 @@ export interface RequestsScreenProps {
   onWithdraw: (id: string) => void;
   /** Removes my ride request (`cancel_passenger_request`), after the caller's confirmation (S0-99). */
   onRemoveRideRequest: (id: string) => void;
-  /** Find a ride (→ M22 "Where to?"). */
-  onFindRide: () => void;
+  /**
+   * Find a ride (→ M22 "Where to?"). Absent until a route to M22 exists (B30): then no Find a ride is drawn,
+   * since a dead link is not allowed (05 M13, 07 §5.11 as amended Sat 28 Nov 2026).
+   */
+  onFindRide?: () => void;
   onRetry: () => void;
   /** The Sent item whose action is running: its button is busy and disabled. */
   busyId?: string;
@@ -53,18 +58,19 @@ export function RequestsScreen(props: RequestsScreenProps) {
     gap: tokens.layout.sectionGap,
     backgroundColor: theme.colors.background,
   };
-  const findRide = { label: t('common.findRide'), onPress: onFindRide };
+  const findRide =
+    onFindRide === undefined ? undefined : { label: t('common.findRide'), onPress: onFindRide };
 
   if (state.status === 'loading') {
     return (
-      <View style={page}>
+      <View testID="requests" style={page}>
         <Skeleton screen={t('requests.title')} rows={3} />
       </View>
     );
   }
   if (state.status === 'error') {
     return (
-      <View style={page}>
+      <View testID="requests" style={page}>
         <ErrorState
           text={t('requests.error.loadFailed')}
           onRetry={onRetry}
@@ -76,8 +82,17 @@ export function RequestsScreen(props: RequestsScreenProps) {
   const { toAnswer, sent, history } = state;
   if (toAnswer.length === 0 && sent.length === 0 && history.length === 0) {
     return (
-      <View style={[page, { justifyContent: 'center' }]}>
-        <EmptyState icon="tab.requests" text={t('requests.empty')} primary={findRide} />
+      <View testID="requests" style={[page, { justifyContent: 'center' }]}>
+        {findRide === undefined ? (
+          <EmptyState icon="tab.requests" text={t('requests.empty')} testID="requests.empty" />
+        ) : (
+          <EmptyState
+            icon="tab.requests"
+            text={t('requests.empty')}
+            primary={findRide}
+            testID="requests.empty"
+          />
+        )}
       </View>
     );
   }
@@ -88,7 +103,11 @@ export function RequestsScreen(props: RequestsScreenProps) {
   );
 
   return (
-    <ScrollView style={{ backgroundColor: theme.colors.background }} contentContainerStyle={page}>
+    <ScrollView
+      testID="requests"
+      style={{ backgroundColor: theme.colors.background }}
+      contentContainerStyle={page}
+    >
       <Section title={t('requests.section.toAnswer')}>
         {toAnswer.length === 0
           ? emptyLine(t('requests.empty.toAnswer'))
@@ -100,9 +119,11 @@ export function RequestsScreen(props: RequestsScreenProps) {
         {sent.length === 0 ? (
           <>
             {emptyLine(t('requests.empty.sent'))}
-            <View style={{ alignSelf: 'flex-start' }}>
-              <AppButton variant="tertiary" {...findRide} />
-            </View>
+            {findRide === undefined ? null : (
+              <View style={{ alignSelf: 'flex-start' }}>
+                <AppButton variant="tertiary" {...findRide} />
+              </View>
+            )}
           </>
         ) : (
           sent.map((item) => (
