@@ -288,8 +288,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   Beirut date line ("Mon 5 Oct") and the gap in Beirut calendar days; `ChatBubble` (mine at the end in
   the navy tint, theirs at the start in the received grey, plain text, the time under it, sending, sent
   or failed with Retry, read "Karim Haddad, 07:21: I'm at the pickup"), `QuickReplies` (a row of 48 dp
-  chips that each send a code) and `ChatComposer` (1,000 characters, the counter from 800, the round navy
-  send button, disabled while empty or sending); `AppIconButton` gains `filled`.
+  chips that each send a code) and `ChatComposer` (1,000 UTF-16 units, cut without splitting a code
+  point, the counter from 800, the round navy send button, disabled while empty or sending);
+  `AppIconButton` gains `filled`.
 
 ### Changed
 

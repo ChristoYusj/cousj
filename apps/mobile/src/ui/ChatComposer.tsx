@@ -1,5 +1,5 @@
 // ChatComposer (07 §5.8; 05 M42, S0-120): the "Message" field, an AppTextField that is multi-line and takes
-// 1,000 characters (03 `chat.max_chars`), its counter shown from 800 (05 M42), and the round navy send
+// 1,000 UTF-16 units (05 M42's as-built note), its counter shown from 800 (05 M42), and the round navy send
 // button, disabled while the draft holds no words or a send runs. No attachment button (no photos,
 // APP-CONCEPT). The phone-number hint of 05 P2 comes later (decisions log, B35).
 import { View } from 'react-native';
@@ -12,9 +12,10 @@ export const CHAT_MAX = 1000;
 const COUNTER_FROM = 800;
 
 /**
- * The draft cut at CHAT_MAX UTF-16 units, as the field and the phone's own limit count, by whole
- * characters (code points): a character that does not fit is left out whole, and a lone half of a pair,
- * which a cut by units leaves behind, is dropped (review of B35).
+ * The draft cut at CHAT_MAX UTF-16 units, as the field and the phone's own limit count, by whole code
+ * points: one that does not fit is left out whole, and a lone half of a pair, which a cut by units leaves
+ * behind, is dropped (review of B35). A flag, ZWJ or keycap sequence can still be cut at the limit: the
+ * field's own cut from 800, and the phone's, come before this one, so the sequence's end is not seen here.
  */
 function cutDraft(text: string): string {
   let kept = '';
