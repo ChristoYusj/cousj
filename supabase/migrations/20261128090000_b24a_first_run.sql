@@ -214,8 +214,10 @@ comment on function public.attest_driver(boolean, boolean, text) is
 -- grant names the purpose's current version (private.consent_version), so a new version re-asks. A withdrawal
 -- is a new row (append-only, DM-12) that records the version of the grant it closes, whatever version it
 -- names, so a consent given under an older text can always be withdrawn. A grant of the version already
--- granted, or a withdrawal of a consent not granted, records nothing. 20 calls a Beirut day (08 §14.2,
--- limits.consents_per_day), counted after the input checks. Each recorded change is audited (08 §13.4).
+-- granted, or a withdrawal of a consent not granted, records nothing. 20 grants a Beirut day (08 §14.2,
+-- limits.consents_per_day): every grant call that passes the input checks counts, a no-op repeat included, a
+-- refused one does not. A withdrawal is never limited, so withdrawing stays as easy as giving; each recorded
+-- withdrawal needs an earlier recorded grant, so the rows stay bounded. Each recorded change is audited.
 create function public.record_consent(p_purpose text, p_text_version text, p_action text) returns jsonb
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -242,8 +244,10 @@ begin
     raise exception using errcode = 'PT400', message = 'invalid_input',
       detail = json_build_object('field', 'text_version', 'rule', 'stale_version')::text, hint = 'errors.invalid_input';
   end if;
-  perform private.rl_hit('record_consent', v_uid::text,
-    (private.setting('limits.consents_per_day') #>> '{}')::integer, interval '1 day');
+  if p_action = 'grant' then
+    perform private.rl_hit('record_consent', v_uid::text,
+      (private.setting('limits.consents_per_day') #>> '{}')::integer, interval '1 day');
+  end if;
   perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', v_uid));
   select * into v_last from public.consents as c
   where c.user_id = v_uid and c.purpose::text = p_purpose
