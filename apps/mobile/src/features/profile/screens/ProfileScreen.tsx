@@ -1,8 +1,20 @@
-// M15 Profile, the shell (05 §3.3, B25): the large title only; the header and the rows come with B26.
-import { useTranslation } from 'react-i18next';
-import { TabShell } from '../../shell';
+export type ProfileDestination =
+  | 'editProfile'
+  | 'privacyCentre'
+  | 'blockedMembers'
+  | 'myReports'
+  | 'settings'
+  | 'help'
+  | 'charter';
 
-export function ProfileScreen() {
-  const { t } = useTranslation();
-  return <TabShell title={t('profile.title')} screen="profile" page="surface" />;
+export interface ProfileScreenProps {
+  fullName: string;
+  verified: boolean;
+  faculty: string | null;
+  onOpen: (destination: ProfileDestination) => void;
+  onSignOut: () => void;
+}
+
+export function ProfileScreen(_props: ProfileScreenProps) {
+  return null;
 }
