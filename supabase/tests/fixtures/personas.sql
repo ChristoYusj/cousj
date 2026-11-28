@@ -161,6 +161,16 @@ select 'a1500000-0000-4000-8000-000000000001', 'publish', p.user_id, repeat('a',
   20300, 1320, 0, 0, 'osrm', 20300, 1320, now() + interval '10 minutes'
 from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
 
+-- B28 part 2a (03 §4.2 step 11; the student, Sat 28 Nov 2026): publishing needs the current live-location
+-- consent, so the fixtures publish a live_location@v2 notice, a PLACEHOLDER text (the real one is the
+-- student's, doc item 7), and U-DRV grants it.
+insert into public.legal_documents (kind, version, title, body_md, published_at) values
+  ('live_location_notice', 'live_location@v2', 'PLACEHOLDER live-location notice',
+   'PLACEHOLDER: not the real text. The fixture notice for publishing trips.', now() - interval '30 days')
+on conflict (kind, version) do nothing;
+insert into public.consents (user_id, purpose, action, text_version)
+select p.user_id, 'live_location', 'grant', 'live_location@v2' from tests.personas as p where p.code = 'U-DRV';
+
 -- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
 -- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with
 -- a wrong policy, and this keeps that one.
