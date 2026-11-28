@@ -365,10 +365,18 @@ private:
     - private.complete_onboarding(uuid)
     # B26, 02 §5.5 (its "Family and grants" line): the Verified reader, owner only and no rls_* wrapper.
     - private.is_verified(uuid)
+    # B28 part 1, 02 §9 (drafted by Claude from 02 §5.1's internal-helper family): the status trigger of trips
+    # and trip_stops, which calls private.check_transition.
+    - private.status_transition()
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
     - private.rls_block_set() # B11a, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family)
+    # B28 part 1, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family): the trip links, the driver
+    # only until B31 (pending requests and invites) and B33 (bookings) re-create them (BUILD-STEPS §0).
+    - private.rls_trip_driver(uuid)
+    - private.rls_trip_participant(uuid)
+    - private.rls_trip_linked(uuid)
   # The auth hooks (08 §5.5): GoTrue's role only.
   supabase_auth_admin:
     - private.hook_before_user_created(jsonb)

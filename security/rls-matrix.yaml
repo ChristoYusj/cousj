@@ -216,6 +216,30 @@ tables:
       any_row: 'true'
     select:
       any_row: []
+  # B28 part 1 (02 §6.3.3, §6.3.4, §5.3, §12.1, §12.2 rows "trips (T1)" and "trip_stops (T1)"; 08 §6.3): each cell
+  # drafted by Claude from the cited row of 02 §12.2 and the table's RLS line of 02 §6.3. The links that let
+  # other personas read T1 come with their tables (02 §12.1): B31 the pending request RQ1 (U-REQ) and invite
+  # IV1 (U-INV), B33 the bookings B1 (U-ACC) and U-CXL's booking cancelled 1 h ago. Until then the driver alone.
+  public.trips: # 02 §6.3.3: the driver and the linked members (private.rls_trip_linked); no directory
+    rls: required
+    rows:
+      t1: "id = 'a2800000-0000-4000-8000-000000000001'" # T1: to CST, tomorrow 07:30, 3 seats (02 §12.1)
+      t2: "id = 'a2800000-0000-4000-8000-000000000002'" # T2: to CSM, in two days 07:30, no link
+    select:
+      t1: [U-DRV] # 02 §12.2 ✅ DRV; ACC, REQ, INV and CXL join with B31 and B33 (above)
+      t2: [U-DRV] # no request or booking on T2 (02 §12.1): strangers reach trips through search_trips only
+  public.trip_stops: # 02 §6.3.4: the trip's participants (B31 adds the pending requesters, without owners)
+    rls: required
+    rows:
+      t1_stops: "trip_id = 'a2800000-0000-4000-8000-000000000001'"
+      t2_stops: "trip_id = 'a2800000-0000-4000-8000-000000000002'"
+    select:
+      t1_stops: [U-DRV] # 02 §12.2 ◐ DRV; ACC, REQ and INV join with B31 and B33; never CXL (02 §6.3.4)
+      t2_stops: [U-DRV]
+    columns:
+      owner_id: { select: [] } # names come only from get_trip (02 §6.3.4, 08 V-4): ◐ for every reader
+      created_at: { select: [] } # outside the column grant of 02 §6.3.4
+      updated_at: { select: [] }
 # Realtime topics (B12; 02 §7.2, 08 §6.8): one SELECT branch per prefix in the policy realtime_select on
 # realtime.messages, and the INSERT branches of realtime_insert (live: only, B38a). `select` names who receives
 # and `insert` who may send from a client; security/matrix-coverage.ts fails when a prefix of the policies is
