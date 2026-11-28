@@ -165,5 +165,13 @@
   "trips.status.completed": "Completed",
   "trips.status.confirmed": "Confirmed",
   "trips.status.open": "Open",
-  "trips.title": "Trips"
+  "trips.title": "Trips",
+  "tabs.chats": "Chats",
+  "tabs.chats.badge.a11y": "Chats, {{count}} unread",
+  "tabs.home": "Home",
+  "tabs.profile": "Profile",
+  "tabs.requests": "Requests",
+  "tabs.requests.badge.a11y": "Requests, {{count}} to answer",
+  "tabs.trips": "Trips",
+  "tabs.trips.badge.a11y": "Trips, {{count}} to review"
 }
