@@ -1,5 +1,6 @@
 // DateChips (07 §5.2; 05 M16, S0-101): one day out of a row of chips, read as a radio group, each chip a
 // radio with a 48 dp target; the chosen one checked.
+import { tokens } from '@cousj/design-tokens';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
@@ -38,5 +39,14 @@ describe('DateChips (07 §5.2)', () => {
   it('gives each chip a 48 dp target', async () => {
     await renderWithI18n(<DateChips options={OPTIONS} value="2026-10-12" onChange={jest.fn()} />);
     for (const chip of screen.getAllByRole('radio')) expectTouchTarget(chip);
+  });
+
+  // A touch never reaches past its parent's bounds, and the row's ScrollView clips: the chips' slop above
+  // and below needs room inside the scrolled content, (touchMin - the 32 dp chip) / 2 on each side.
+  it('leaves room in the row for the chips’ slop, so their 48 dp target is not clipped', async () => {
+    await renderWithI18n(<DateChips options={OPTIONS} value="2026-10-12" onChange={jest.fn()} />);
+    expect(screen.getByTestId('date-chips')).toHaveProp('contentContainerStyle', {
+      paddingVertical: (tokens.size.touchMin - tokens.space['7']) / 2,
+    });
   });
 });

@@ -14,8 +14,16 @@ export interface DateChipsProps {
 
 export function DateChips({ options, value, onChange, testID = 'date-chips' }: DateChipsProps) {
   const theme = useAppTheme();
+  // A touch never reaches past its parent's bounds and the ScrollView clips: room above and below the
+  // 32 dp chips (ToggleChip's height) for their slop, so each target stays 48 dp.
+  const slop = (theme.size.touchMin - theme.space['7']) / 2;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} testID={testID}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ paddingVertical: slop }}
+      testID={testID}
+    >
       <View
         accessibilityRole="radiogroup"
         testID={`${testID}-group`}
