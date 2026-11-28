@@ -261,6 +261,45 @@ rpcs:
     others: not_found # no ride context: every other member, MOD and ADM included (no staff bypass, DM-9)
     rules:
       unknown_or_null_member: not_found
+  # B28 part 2a (03 §1.2, §4.2; 08 §7): publish a one-off trip. The call is U-DRV's Q0 trip from the Kaslik
+  # corner to CST in three days, 07:30 with the promise 08:15, 3 seats. The rules rows are proven by
+  # supabase/tests/database/19-publish-trip.test.sql.
+  publish_trip:
+    call: >-
+      public.publish_trip('to_campus', (select c.id from public.campuses as c where c.code = 'CST'), 33.9817, 35.6267,
+      p_departure_at => ((now() at time zone 'Asia/Beirut')::date + 3 + time '07:30') at time zone 'Asia/Beirut',
+      p_latest_arrival_at => ((now() at time zone 'Asia/Beirut')::date + 3 + time '08:15') at time zone 'Asia/Beirut',
+      p_seats => 3::smallint, p_route_quote_id => 'a1500000-0000-4000-8000-000000000001')
+    allow: [U-DRV] # the one driver of the fixtures, with the current live-location consent
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # 03 §1.2 assert_driver: an active member first
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    # 03 §1.2: no driver attestation. MOD and ADM included: suggested, waits for the student (doc item 15);
+    # not T-SEC-4's not_found, since the caller acts on no other member's row.
+    others: driver_attestation_required
+    rules:
+      replay_same_key: same_response # 03 §1.4
+      same_key_other_arguments: idempotency_key_reused
+      campus_closed_missing_or_null: not_found # T-CAMP-2
+      direction_not_to_or_from_campus: invalid_input
+      pin_not_lat_lng: invalid_input
+      quote_unknown_or_another_members: invalid_input # quote_unknown
+      quote_for_another_campus_direction_or_pin: invalid_input # quote_mismatch
+      quote_expired: quote_expired
+      pin_outside_lebanon_or_not_1_to_100_km: pin_out_of_area # 04 E11
+      seats_not_1_to_4_label_over_80_note_over_300: invalid_input # RU-SEAT
+      departure_under_the_lead_or_past_the_horizon: horizon_exceeded # RU-HOR, DL-16
+      departure_or_promise_outside_05_00_to_22_59: invalid_input # RU-WIN, local_time_window
+      promise_under_the_drive_time: promise_impossible # T-CAMP-7
+      promise_over_3_h_or_missing_or_from_campus: invalid_input
+      overlapping_own_trip_any_campus: booking_conflict # 23P01 too (03 §1.3)
+      the_11th_publish_in_a_beirut_day: rate_limited # limits.trips_per_day
+      repeat_car_price_or_instant_booking: invalid_input # not_available until B29, X1, X3, X7
+      no_current_live_location_consent: live_consent_required # the student, Sat 28 Nov 2026 (S0-58)
+    audit: trip.publish # suggested, waits for the student (doc item 15)
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
@@ -398,6 +437,9 @@ private:
     # invalid_input raise and the publish quote check that publish_trip runs inside its own call.
     - private.invalid_input(text, text)
     - private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)
+    # B28 part 2a, 02 §6.1.7 (drafted by Claude from 02 §5.1's internal-helper family): the consent read
+    # publish_trip runs (03 §4.2 step 11).
+    - private.has_consent(uuid, consent_purpose, text)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)

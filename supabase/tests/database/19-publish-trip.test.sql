@@ -1,0 +1,380 @@
+-- B28 part 2a, publish_trip (design 03 §1.3, §1.4, §1.5, §4.2, §8.2 T-TIME-4/4b, T-CAMP-2, T-CAMP-7, T-START-2;
+-- 02 §6.3.3, §6.3.4; 04 §1.4, E11; 09 RU-HOR, RU-WIN, RU-SEAT): a one-off trip to or from one campus, with the
+-- checks in 03 §4.2's order, its trip and two stops from the caller's publish quote, the live-location consent
+-- guard (the student's answer of Sat 28 Nov 2026) and private.has_consent. Who may call it is the generated
+-- matrix (supabase/tests/rpc/publish_trip.test.sql); this file proves the rules. Fictitious people and public
+-- corners only; everything rolls back.
+begin;
+\set cousj_fixtures true
+\ir ../fixtures/personas.sql
+select plan(94);
+set local search_path = "$user", public, extensions;
+
+create function pg_temp.uid(p_code text) returns uuid
+language sql stable as $$
+  select p.user_id from tests.personas as p where p.code = p_code
+$$;
+
+create function pg_temp.cid(p_code text) returns uuid
+language sql stable as $$
+  select c.id from public.campuses as c where c.code = p_code
+$$;
+
+-- The instant of a Beirut wall-clock time p_days from today (03 §1.5).
+create function pg_temp.at(p_days int, p_time time) returns timestamptz
+language sql stable as $$
+  select ((now() at time zone 'Asia/Beirut')::date + p_days + p_time) at time zone 'Asia/Beirut'
+$$;
+
+-- A publish quote of p_code, as svc.store_route_quote stores one: the driver's pin (lng, lat) and the campus's
+-- reference point, origin then destination in the trip's direction, p_duration seconds apart; created p_age ago
+-- and valid 10 minutes from then. Written as the owner.
+create function pg_temp.quote(p_code text, p_campus text, p_direction text default 'to_campus',
+  p_lng float8 default 35.6267, p_lat float8 default 33.9817, p_duration int default 1320,
+  p_age interval default '0') returns uuid
+language plpgsql as $$
+declare
+  v uuid;
+  v_home jsonb;
+  v_campus jsonb;
+  v_line geography;
+begin
+  select jsonb_build_object('point', jsonb_build_array(st_x(c.location::geometry), st_y(c.location::geometry)),
+      'label', c.short_name),
+    st_makeline(st_setsrid(st_makepoint(p_lng, p_lat), 4326), c.location::geometry)::geography
+  into v_campus, v_line from public.campuses as c where c.code = p_campus;
+  v_home := jsonb_build_object('point', jsonb_build_array(p_lng, p_lat), 'label', 'Kaslik');
+  insert into private.route_quotes (mode, requested_by, inputs_hash, stops, route_line, distance_m, duration_s,
+    detour_m, detour_s, provider, base_distance_m, base_duration_s, created_at, expires_at)
+  values ('publish', pg_temp.uid(p_code), repeat('c', 64), jsonb_build_array(
+      (case when p_direction = 'to_campus' then v_home else v_campus end)
+        || jsonb_build_object('seq', 0, 'kind', 'origin', 'eta_at', now() + interval '1 day'),
+      (case when p_direction = 'to_campus' then v_campus else v_home end)
+        || jsonb_build_object('seq', 1, 'kind', 'destination', 'eta_at', now() + interval '1 day' + make_interval(secs => p_duration))),
+    v_line, 20300, p_duration, 0, 0, 'osrm', 20300, p_duration, now() - p_age, now() - p_age + interval '10 minutes')
+  returning id into v;
+  return v;
+end;
+$$;
+
+-- The call of publish_trip with the named arguments replaced by the given SQL expressions, each evaluated
+-- here as the owner, so the persona's statement holds literals only. The default: U-DRV's Q0 trip from the
+-- Kaslik corner to CST in three days, 07:30 with the promise 08:15, 3 seats.
+create function pg_temp.pub(p_over jsonb default '{}') returns text
+language plpgsql as $$
+declare
+  c_types constant jsonb := '{"p_direction": "text", "p_campus_id": "uuid", "p_pin_lat": "float8",
+    "p_pin_lng": "float8", "p_pin_label": "text", "p_departure_at": "timestamptz", "p_latest_arrival_at": "timestamptz",
+    "p_repeat": "jsonb", "p_seats": "smallint", "p_notes": "text", "p_price_mode": "text", "p_price_cap_minor": "bigint",
+    "p_vehicle_id": "uuid", "p_instant_booking": "boolean", "p_route_quote_id": "uuid", "p_client_request_id": "uuid"}';
+  v_args jsonb := jsonb_build_object('p_direction', '''to_campus''', 'p_campus_id', 'pg_temp.cid(''CST'')',
+    'p_pin_lat', '33.9817', 'p_pin_lng', '35.6267', 'p_departure_at', 'pg_temp.at(3, ''07:30'')',
+    'p_latest_arrival_at', 'pg_temp.at(3, ''08:15'')', 'p_seats', '3',
+    'p_route_quote_id', '''a1500000-0000-4000-8000-000000000001''') || p_over;
+  v_key text;
+  v_lit text;
+  v_parts text[] := '{}';
+begin
+  for v_key in select k from jsonb_object_keys(v_args) as k order by k loop
+    execute format('select quote_nullable((%s)::%s)', v_args ->> v_key, c_types ->> v_key) into v_lit;
+    v_parts := v_parts || format('%s => %s::%s', v_key, v_lit, c_types ->> v_key);
+  end loop;
+  return 'select public.publish_trip(' || array_to_string(v_parts, ', ') || ')';
+end;
+$$;
+
+-- Runs a statement as a persona: {"ok": result}, or {state, message, detail, hint}. p_keep false (the default)
+-- always rolls the call back, so a check leaves no trip and no rate-limit hit behind.
+create function pg_temp.call(p_code text, p_sql text, p_keep boolean default false) returns jsonb
+language plpgsql as $$
+declare
+  v jsonb;
+  v_state text;
+  v_message text;
+  v_detail text;
+  v_hint text;
+begin
+  begin
+    perform tests.authenticate_as(p_code);
+    execute p_sql into v;
+    v := jsonb_build_object('ok', v);
+    if not p_keep then
+      raise exception using errcode = 'P0099', message = 'rollback', detail = v::text;
+    end if;
+  exception
+    when sqlstate 'P0099' then
+      get stacked diagnostics v_detail = pg_exception_detail;
+      v := v_detail::jsonb;
+    when others then
+      get stacked diagnostics v_state = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail,
+        v_hint = pg_exception_hint;
+      v := jsonb_build_object('state', v_state, 'message', v_message,
+        'detail', case when v_detail ~ '^\s*\{' then v_detail::jsonb else to_jsonb(nullif(v_detail, '')) end,
+        'hint', nullif(v_hint, ''));
+  end;
+  perform pg_catalog.set_config('role', 'postgres', true);
+  perform pg_catalog.set_config('request.jwt.claims', '', true);
+  return v;
+end;
+$$;
+
+-- The outcome of a call as one word: 'ok', or the error's code and its detail's rule when it has one.
+create function pg_temp.out(p jsonb) returns text
+language sql immutable as $$
+  select case when p ? 'ok' then 'ok'
+    else concat_ws(' ', p ->> 'message', p #>> '{detail,rule}') end
+$$;
+
+create function pg_temp.try(p_over jsonb default '{}', p_code text default 'U-DRV') returns text
+language sql as $$
+  select pg_temp.out(pg_temp.call(p_code, pg_temp.pub(p_over)))
+$$;
+
+-- A setting's value, as the console would set it (owner write, validated by the settings registry).
+create function pg_temp.set(p_key text, p_value jsonb) returns void
+language sql as $$
+  update public.app_settings set value = p_value where key = p_key
+$$;
+
+-- 1. The function (03 §1.1).
+select ok((select p.prosecdef and p.proconfig = array['search_path=""'] from pg_catalog.pg_proc as p
+  where p.oid = 'public.publish_trip'::regproc), 'publish_trip is security definer with search_path = ''''');
+select ok(not has_function_privilege('anon', 'public.publish_trip'::regproc, 'execute'), 'anon cannot execute publish_trip');
+select ok(has_function_privilege('authenticated', 'public.publish_trip'::regproc, 'execute'),
+  'authenticated can execute publish_trip');
+select ok(not has_function_privilege('authenticated', 'private.has_consent(uuid, public.consent_purpose, text)', 'execute'),
+  'private.has_consent is the owner''s only');
+
+-- 2. The happy path: U-DRV to CST in four days with Q0, kept (03 §4.2 Effects; 02 §6.3.3, §6.3.4). The other
+-- calls default to day 3 and are rolled back.
+create temp table happy as select '{"p_client_request_id": "''c2800000-0000-4000-8000-000000000001''", "p_departure_at": "pg_temp.at(4, ''07:30'')", "p_latest_arrival_at": "pg_temp.at(4, ''08:15'')"}'::jsonb as o;
+create temp table published as select pg_temp.call('U-DRV', pg_temp.pub((select o from happy)), true) as r;
+select is((select r #>> '{ok,series_id}' from published), null, 'a one-off publish has no series');
+select is((select jsonb_array_length(r #> '{ok,trip_ids}') from published), 1, 'it returns one trip id');
+select is((select (r #>> '{ok,first_departure_at}')::timestamptz from published), pg_temp.at(4, '07:30'),
+  'first_departure_at is the departure');
+create temp table t as select tr.* from public.trips as tr
+where tr.id = (select (r #>> '{ok,trip_ids,0}')::uuid from published);
+select is((select row(t.driver_id = pg_temp.uid('U-DRV'), t.campus_id = pg_temp.cid('CST'), t.direction, t.status,
+    t.occurrence_date = (now() at time zone 'Asia/Beirut')::date + 4, t.seats_total, t.seats_booked, t.home_label,
+    t.payment_mode)::text from t),
+  '(t,t,to_campus,scheduled,t,3,0,Kaslik,none)',
+  'the trip: the driver, CST, to the campus, scheduled, the Beirut date, 3 seats, the quote''s label, no payment');
+select is((select row(t.departure_at = pg_temp.at(4, '07:30'), t.latest_arrival_at = pg_temp.at(4, '08:15'),
+    t.planned_arrival_at = pg_temp.at(4, '07:52'), t.window_end_at = pg_temp.at(4, '08:45'))::text from t),
+  '(t,t,t,t)', 'the times: departure, promise, the quote''s 22 min shifted to the departure, the window to promise + 30 min');
+select is((select row(t.route_version, t.route_status, t.route_distance_m, t.route_duration_s, t.base_distance_m,
+    t.base_duration_s, t.route_line is not null)::text from t),
+  '(1,ready,20300,1320,20300,1320,t)', 'the route from the quote, at route_version 1');
+select ok((select st_distance(t.home_pin, st_setsrid(st_makepoint(35.6267, 33.9817), 4326)::geography) < 0.01 from t),
+  'the departure pin is the sent pin');
+select is((select string_agg(row(s.seq, s.kind, s.owner_id = pg_temp.uid('U-DRV'), s.label, s.status)::text, ' '
+    order by s.seq) from public.trip_stops as s where s.trip_id = (select id from t)),
+  '(0,origin,t,Kaslik,pending) (1,destination,,"CST Mar Roukoz",pending)',
+  'two stops: the driver''s pin, then CST with no owner');
+select ok((select bool_and(case s.seq
+      when 0 then s.planned_eta_at = pg_temp.at(4, '07:30') and s.leg_distance_m is null
+      else s.planned_eta_at = pg_temp.at(4, '07:52') and s.leg_distance_m = 20300 and s.leg_duration_s = 1320
+        and st_distance(s.point, (select c.location from public.campuses as c where c.code = 'CST')) < 0.01 end)
+    from public.trip_stops as s where s.trip_id = (select id from t)),
+  'the stops'' ETAs, the leg on the campus stop, at the campus''s reference point');
+select is((select row(a.actor_id = pg_temp.uid('U-DRV'), a.entity, a.entity_id = (select id::text from t),
+    a.diff = jsonb_build_object('campus_id', pg_temp.cid('CST'), 'direction', 'to_campus'))::text
+    from private.audit_log as a where a.action = 'trip.publish'), '(t,trip,t,t)',
+  'one trip.publish audit row: the campus and the direction, no coordinate (suggested; doc item 15)');
+
+-- 3. Idempotency (03 §1.4).
+select is(pg_temp.call('U-DRV', pg_temp.pub((select o from happy)), true),
+  (select r from published), 'a replay with the same key returns the same response');
+select is((select count(*)::int from public.trips as tr where tr.driver_id = pg_temp.uid('U-DRV')
+  and tr.occurrence_date = (now() at time zone 'Asia/Beirut')::date + 4), 1, 'and creates no second trip');
+select is(pg_temp.try((select o from happy) || '{"p_seats": "2"}'),
+  'idempotency_key_reused', 'the same key with other arguments is refused');
+
+-- 4. Who may publish (03 §1.2; the matrix has every persona).
+select is(pg_temp.try('{}', 'U-ACC'), 'driver_attestation_required', 'a member with no driver attestation is refused');
+select is(pg_temp.try('{}', 'U-SUS'), 'account_inactive', 'a suspended member is refused');
+select is(pg_temp.try('{}', 'MOD'), 'driver_attestation_required', 'a moderator has no driver bypass (suggested; doc item 15)');
+
+-- 5. The campus and the direction (03 §4.2 step 2; T-CAMP-2).
+select is(pg_temp.try('{"p_campus_id": "pg_temp.cid(''FXTC'')"}'), 'not_found', 'a closed campus is not_found');
+select is(pg_temp.try('{"p_campus_id": "null"}'), 'not_found', 'no campus is not_found');
+select is(pg_temp.try('{"p_campus_id": "gen_random_uuid()"}'), 'not_found', 'an unknown campus is not_found');
+update public.campuses set active = true where code = 'FXTC';
+select is(pg_temp.try(jsonb_build_object('p_campus_id', 'pg_temp.cid(''FXTC'')',
+  'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'FXTC')))), 'ok', 'the same campus once opened is accepted');
+update public.campuses set active = false where code = 'FXTC';
+select is(pg_temp.try('{"p_direction": "''sideways''"}'), 'invalid_input one_of', 'an unknown direction is refused');
+select is(pg_temp.try('{"p_pin_lat": "null"}'), 'invalid_input lat_lng', 'a missing latitude is refused');
+select is(pg_temp.try('{"p_pin_lng": "181"}'), 'invalid_input lat_lng', 'a longitude out of range is refused');
+
+-- 6. The quote (03 §4.2 step 3; B15's private.check_publish_quote).
+select is(pg_temp.try('{"p_route_quote_id": "gen_random_uuid()"}'), 'invalid_input quote_unknown', 'an unknown quote');
+select is(pg_temp.try(jsonb_build_object('p_route_quote_id', quote_literal(pg_temp.quote('U-UNR', 'CST'))), 'U-DRV'),
+  'invalid_input quote_unknown', 'another member''s quote is unknown to the caller');
+select is(pg_temp.try('{"p_campus_id": "pg_temp.cid(''CSM'')"}'), 'invalid_input quote_mismatch',
+  'a quote computed for another campus never passes');
+select is(pg_temp.try(jsonb_build_object('p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CST', p_age => '11 minutes')))),
+  'quote_expired', 'an expired quote');
+
+-- 7. The pin's area (03 §4.2 step 4; 04 E11).
+create temp table area as select
+  pg_temp.call('U-DRV', pg_temp.pub(jsonb_build_object('p_pin_lng', '36.9', 'p_pin_lat', '34.0',
+    'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CST', p_lng => 36.9, p_lat => 34.0))))) as outside,
+  pg_temp.call('U-DRV', pg_temp.pub(jsonb_build_object('p_pin_lng', '35.5635492', 'p_pin_lat', '33.8703638',
+    'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CST', p_lng => 35.5635492, p_lat => 33.8703638))))) as near,
+  pg_temp.call('U-DRV', pg_temp.pub(jsonb_build_object('p_pin_lng', '36.3', 'p_pin_lat', '34.65',
+    'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CST', p_lng => 36.3, p_lat => 34.65))))) as far;
+select is((select pg_temp.out(outside) from area), 'pin_out_of_area outside_lebanon', 'a pin outside Lebanon''s box');
+select is((select pg_temp.out(near) from area), 'pin_out_of_area too_close', 'a pin under 1 km from the campus');
+select is((select pg_temp.out(far) from area), 'pin_out_of_area too_far', 'a pin over 100 km from the campus');
+select ok((select (outside::text || near::text || far::text) !~ '3[3-4]\.[0-9]{2}|3[5-6]\.[0-9]{2}' from area),
+  'no area refusal echoes a coordinate');
+select is((select outside ->> 'state' || ' ' || (outside ->> 'hint') from area), 'PT400 errors.pin_out_of_area',
+  'pin_out_of_area is a 400 with its key');
+
+-- 8. Seats, the label and the note (03 §4.2 step 5; RU-SEAT).
+select is(pg_temp.try('{"p_seats": "0"}'), 'invalid_input seats_1_to_4', 'seats 0 is refused');
+select is(pg_temp.try('{"p_seats": "5"}'), 'invalid_input seats_1_to_4', 'seats 5 is refused');
+select is(pg_temp.try('{"p_seats": "null"}'), 'invalid_input seats_1_to_4', 'no seats is refused');
+select is(pg_temp.try('{"p_seats": "1"}'), 'ok', 'seats 1 is accepted');
+select is(pg_temp.try('{"p_seats": "4"}'), 'ok', 'seats 4 is accepted');
+select is(pg_temp.try(jsonb_build_object('p_notes', quote_literal(repeat('n', 300)))), 'ok', 'a 300-character note');
+select is(pg_temp.try(jsonb_build_object('p_notes', quote_literal(repeat('n', 301)))), 'invalid_input max_length',
+  'a 301-character note is refused');
+select is(pg_temp.try(jsonb_build_object('p_pin_label', quote_literal(repeat('l', 81)))), 'invalid_input max_length',
+  'an 81-character label is refused');
+select is((select pg_temp.call('U-DRV', pg_temp.pub(jsonb_build_object('p_pin_label', 'E''  Jounieh\u0007 highway  ''',
+    'p_departure_at', 'pg_temp.at(5, ''07:30'')', 'p_latest_arrival_at', 'pg_temp.at(5, ''08:15'')')), true)
+    #>> '{ok,trip_ids,0}')::uuid is not null, true, 'a label with spaces and a control character is accepted');
+select is((select tr.home_label from public.trips as tr where tr.driver_id = pg_temp.uid('U-DRV')
+  and tr.occurrence_date = (now() at time zone 'Asia/Beirut')::date + 5 and tr.direction = 'to_campus'), 'Jounieh highway',
+  'it is stored trimmed, the control character stripped (03 §4)');
+
+-- 9. The horizon (03 §4.2 step 6; RU-HOR, DL-16). The window is widened for these, so the clock of the run
+-- never matters, and the trips leave the campus (no promise to fit before 22:59).
+select pg_temp.set('trip.local_time_window', '{"start": "00:00", "end": "23:59"}');
+create temp table fq as select pg_temp.quote('U-DRV', 'CST', 'from_campus') as id;
+create function pg_temp.from_at(p_dep text) returns jsonb
+language sql as $$
+  select jsonb_build_object('p_direction', '''from_campus''', 'p_departure_at', p_dep, 'p_latest_arrival_at', 'null',
+    'p_route_quote_id', quote_literal((select id from fq)))
+$$;
+create temp table lead as select pg_temp.call('U-DRV', pg_temp.pub(pg_temp.from_at('now() + interval ''29 minutes'''))) as r;
+select is((select pg_temp.out(r) from lead), 'horizon_exceeded min_lead', 'now + 29 min is refused (min_lead)');
+select is((select row(r #>> '{detail,minutes}', (r #>> '{detail,earliest}')::timestamptz = now() + interval '30 minutes')::text
+  from lead), '(30,t)', 'with the minutes and the earliest departure for the copy (05 M18)');
+select is(pg_temp.try(pg_temp.from_at('now() + interval ''31 minutes''')), 'ok', 'now + 31 min is accepted');
+select is(pg_temp.try(pg_temp.from_at('now() + interval ''7 days''')), 'ok', 'now + 7 days is accepted');
+select is(pg_temp.try(pg_temp.from_at('now() + interval ''7 days 1 minute''')), 'horizon_exceeded horizon',
+  'now + 7 days + 1 min is refused');
+select is(pg_temp.try(pg_temp.from_at('now() + interval ''3 minutes''')), 'horizon_exceeded min_lead',
+  'now + 3 min is refused in the standard profile');
+select pg_temp.set('profile', '"demo"');
+select pg_temp.set('trip.publish_min_lead', '2');
+select is(pg_temp.try(pg_temp.from_at('now() + interval ''3 minutes''')), 'ok',
+  'now + 3 min is accepted with the demo lead of 2 min (T-TIME-4b)');
+select pg_temp.set('trip.publish_min_lead', '30');
+select pg_temp.set('profile', '"standard"');
+select pg_temp.set('trip.local_time_window', '{"start": "05:00", "end": "22:59"}');
+
+-- 10. The local window (03 §4.2 step 6, DL-6; RU-WIN, T-TIME-4).
+select is(pg_temp.try(pg_temp.from_at('pg_temp.at(3, ''04:59'')')), 'invalid_input local_time_window', '04:59 is refused');
+select is(pg_temp.try(pg_temp.from_at('pg_temp.at(3, ''05:00'')')), 'ok', '05:00 is accepted');
+select is(pg_temp.try(pg_temp.from_at('pg_temp.at(3, ''22:59'')')), 'ok', '22:59 is accepted');
+select is(pg_temp.try(pg_temp.from_at('pg_temp.at(3, ''23:00'')')), 'invalid_input local_time_window', '23:00 is refused');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(3, ''22:30'')", "p_latest_arrival_at": "pg_temp.at(3, ''23:30'')"}'),
+  'invalid_input local_time_window', 'a promise after 22:59 is refused');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(3, ''22:30'')", "p_latest_arrival_at": "pg_temp.at(4, ''00:30'')"}'),
+  'invalid_input local_time_window', 'a promise on the next local day is refused');
+
+-- 11. The promise (03 §4.2 step 6; T-CAMP-7).
+select is(pg_temp.try('{"p_latest_arrival_at": "pg_temp.at(3, ''07:52'')"}'), 'ok',
+  'a promise of departure + the drive time is accepted (≥)');
+create temp table promise as select pg_temp.call('U-DRV',
+  pg_temp.pub('{"p_latest_arrival_at": "pg_temp.at(3, ''07:52'') - interval ''1 second''"}')) as r;
+select is((select pg_temp.out(r) from promise), 'promise_impossible', 'one second less is promise_impossible');
+select is((select row(r #>> '{detail,minutes}', (r #>> '{detail,earliest}')::timestamptz = pg_temp.at(3, '07:52'))::text
+  from promise), '(22,t)', 'with the drive minutes and the earliest promise (05 M18)');
+select is(pg_temp.try(jsonb_build_object('p_campus_id', 'pg_temp.cid(''CLN'')',
+  'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CLN', p_duration => 3600)))), 'promise_impossible',
+  'the same pin and times are promise_impossible for a farther campus (T-CAMP-7)');
+select is(pg_temp.try('{"p_latest_arrival_at": "pg_temp.at(3, ''10:31'')"}'), 'invalid_input max_promise_span',
+  'a promise over 3 h after departure is refused');
+select is(pg_temp.try('{"p_latest_arrival_at": "null"}'), 'invalid_input required', 'a to-campus trip needs a promise');
+select is(pg_temp.try(jsonb_build_object('p_direction', '''from_campus''',
+  'p_route_quote_id', quote_literal((select id from fq)))), 'invalid_input from_campus_has_no_promise',
+  'a from-campus trip sends no promise');
+select is(pg_temp.try('{"p_departure_at": "null"}'), 'invalid_input required', 'a one-off trip needs a departure');
+create temp table from_trip as select pg_temp.call('U-DRV', pg_temp.pub(pg_temp.from_at('pg_temp.at(5, ''17:00'')')), true) as r;
+select is((select string_agg(row(s.seq, s.kind, s.owner_id = pg_temp.uid('U-DRV'), s.label)::text, ' ' order by s.seq)
+  from public.trip_stops as s where s.trip_id = (select (r #>> '{ok,trip_ids,0}')::uuid from from_trip)),
+  '(0,origin,,"CST Mar Roukoz") (1,destination,t,Kaslik)', 'from the campus: CST first, the driver''s pin last');
+select is((select row(tr.latest_arrival_at, tr.planned_arrival_at = pg_temp.at(5, '17:22'),
+    tr.window_end_at = pg_temp.at(5, '17:52'))::text from public.trips as tr
+  where tr.id = (select (r #>> '{ok,trip_ids,0}')::uuid from from_trip)), '(,t,t)',
+  'no promise; the window ends at the planned arrival + 30 min');
+
+-- 12. The driver's own overlap (03 §4.2 step 8, §1.3; DL-18). T1 is tomorrow 07:30 to 08:25 (its window).
+create temp table clash as select pg_temp.call('U-DRV',
+  pg_temp.pub('{"p_departure_at": "pg_temp.at(1, ''08:54'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}')) as r;
+select is((select pg_temp.out(r) from clash), 'booking_conflict', 'a trip whose window [departure − 30, arrival + 30] meets T1''s');
+select is((select row(r ->> 'state', r #>> '{detail,trip_id}', (r #>> '{detail,departure_at}')::timestamptz = pg_temp.at(1, '07:30'))::text
+  from clash), '(PT409,a2800000-0000-4000-8000-000000000001,t)', 'a 409 naming the trip it meets and its departure');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''08:56'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'), 'ok',
+  'a trip 31 min after T1''s window is accepted');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(2, ''07:40'')", "p_latest_arrival_at": "pg_temp.at(2, ''08:20'')"}'),
+  'booking_conflict', 'T2 at CSM blocks a CST trip at the same time (one driver, every campus)');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''06:00'')", "p_latest_arrival_at": "pg_temp.at(1, ''07:05'')"}'),
+  'booking_conflict', 'a promise window that meets T1 only through the exclusion (23P01) is booking_conflict too');
+update public.trips set status = 'cancelled' where id = 'a2800000-0000-4000-8000-000000000002';
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(2, ''07:40'')", "p_latest_arrival_at": "pg_temp.at(2, ''08:20'')"}'),
+  'ok', 'a cancelled trip holds no window');
+
+-- 13. Not built yet (03 §4.2 steps 7 and 10: the series with B29, X1, X3, X7).
+select is(pg_temp.try('{"p_repeat": "''{\"weekdays\": [1]}''"}'), 'invalid_input not_available', 'a weekly repeat waits for B29');
+select is(pg_temp.try('{"p_vehicle_id": "gen_random_uuid()"}'), 'invalid_input not_available', 'a car waits for X1');
+select is(pg_temp.try('{"p_price_mode": "''free''"}'), 'invalid_input not_available', 'a price mode waits for X3');
+select is(pg_temp.try('{"p_price_mode": "''auto''"}'), 'ok', 'auto, the default, is accepted');
+select is(pg_temp.try('{"p_price_cap_minor": "500"}'), 'invalid_input not_available', 'a price cap waits for X3');
+select is(pg_temp.try('{"p_instant_booking": "true"}'), 'invalid_input not_available', 'instant booking waits for X7');
+
+-- 14. The live-location consent (03 §4.2 step 11, T-START-2's publish part; the student, Sat 28 Nov 2026).
+insert into public.attestations (user_id, kind, text_version, valid_until)
+values (pg_temp.uid('U-UNR'), 'driver_licence_insurance', 'driver_licence_insurance@v1', now() + interval '12 months');
+select is(pg_temp.try(jsonb_build_object('p_route_quote_id', quote_literal(pg_temp.quote('U-UNR', 'CST'))), 'U-UNR'),
+  'live_consent_required', 'a driver who never granted the live-location consent: to the campus');
+create temp table lc as select pg_temp.call('U-UNR', pg_temp.pub(jsonb_build_object('p_direction', '''from_campus''',
+  'p_latest_arrival_at', 'null', 'p_route_quote_id', quote_literal(pg_temp.quote('U-UNR', 'CST', 'from_campus'))))) as r;
+select is((select pg_temp.out(r) from lc), 'live_consent_required', 'and from the campus');
+select is((select row(r ->> 'state', r ->> 'hint', r #>> '{detail,purpose}')::text from lc),
+  '(PT409,errors.live_consent_required,live_location)', 'a 409 with its key and the purpose');
+select is(pg_temp.out(pg_temp.call('U-DRV', 'select public.record_consent(''live_location'', ''live_location@v2'', ''withdraw'')', true)),
+  'ok', 'U-DRV withdraws the live-location consent');
+select is(pg_temp.try(), 'live_consent_required', 'after a withdrawal, publishing is refused');
+insert into public.consents (user_id, purpose, action, text_version, source)
+values (pg_temp.uid('U-DRV'), 'live_location', 'grant', 'live_location@v1', 'app');
+select is(pg_temp.try(), 'live_consent_required', 'a grant of an older text is not the current consent');
+select is(pg_temp.out(pg_temp.call('U-DRV', 'select public.record_consent(''live_location'', ''live_location@v2'', ''grant'')', true)),
+  'ok', 'U-DRV grants the current text again');
+select is(pg_temp.try(), 'ok', 'and may publish again');
+select is((select row(private.has_consent(pg_temp.uid('U-DRV'), 'live_location', 'live_location@v2'),
+    private.has_consent(pg_temp.uid('U-DRV'), 'live_location', 'live_location@v1'),
+    private.has_consent(pg_temp.uid('U-DRV'), 'live_location', null),
+    private.has_consent(pg_temp.uid('U-UNR'), 'live_location', 'live_location@v2'))::text),
+  '(t,f,f,f)', 'has_consent: the latest row grants that exact version; a null version is never consented');
+
+-- 15. The daily limit (03 §4.2 step 9; limits.trips_per_day), checked after every refusal, so a refused call
+-- does not count.
+delete from private.rate_limit_counters where subject = pg_temp.uid('U-DRV')::text;
+select pg_temp.set('limits.trips_per_day', '2');
+select is(pg_temp.try('{"p_seats": "0"}'), 'invalid_input seats_1_to_4', 'a refused publish');
+select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub('{"p_departure_at": "pg_temp.at(6, ''07:30'')", '
+  || '"p_latest_arrival_at": "pg_temp.at(6, ''08:15'')"}'), true)), 'ok', 'the first publish of the day');
+select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub('{"p_departure_at": "pg_temp.at(6, ''12:30'')", '
+  || '"p_latest_arrival_at": "pg_temp.at(6, ''13:15'')"}'), true)), 'ok', 'the second, the refused call not counted');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(6, ''17:30'')", "p_latest_arrival_at": "pg_temp.at(6, ''18:15'')"}'),
+  'rate_limited', 'the third in the Beirut day is rate_limited');
+
+select * from finish();
+rollback;
