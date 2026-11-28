@@ -359,7 +359,7 @@ select is(row(pg_temp.try(pg_temp.q('CST', 1, '05:00')), pg_temp.try(pg_temp.q('
 select is(pg_temp.try(pg_temp.q('CST', -1, '08:00')), 'horizon_exceeded local_date past', 'yesterday is in the past');
 select is(pg_temp.try(pg_temp.q('CST', 8, '08:00')), 'horizon_exceeded local_date horizon', 'eight days ahead is past the horizon');
 select is(pg_temp.try(pg_temp.q('CST', 6, '08:00')), 'ok', 'six days ahead is inside it');
-select is((select r -> 'detail' - 'latest' from pg_temp.call('U-ACC', pg_temp.q('CST', 8, '08:00')) as r),
+select is((select (r -> 'detail') - 'latest'::text from pg_temp.call('U-ACC', pg_temp.q('CST', 8, '08:00')) as r),
   '{"field": "local_date", "rule": "horizon", "days": 7}'::jsonb, 'with the horizon''s days');
 
 -- 13. The V-1 cap (04 §2.2, 08 V-1): 1 to 20 rows, 20 by default, never more.
