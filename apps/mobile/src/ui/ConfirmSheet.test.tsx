@@ -53,13 +53,21 @@ function MockBottomSheetModal({ ref, ...props }: MockModalProps & { ref?: Ref<un
     props.handleComponent === undefined ? null : createElement(props.handleComponent, parts),
     createElement(
       View,
-      { testID: 'mock-sheet-content', accessible: props.accessible },
+      { testID: 'mock-sheet-content', ...mockLibraryA11y(props) },
       props.children,
     ),
   );
 }
-function mockPart(props: Record<string, unknown>) {
-  return createElement(View, props);
+/** The library's defaults for its sheet content and its handle, unless the caller gives its own. */
+function mockLibraryA11y(props: Record<string, unknown>) {
+  return {
+    accessible: props['accessible'] ?? true,
+    accessibilityRole: props['accessibilityRole'] ?? 'adjustable',
+    accessibilityLabel: props['accessibilityLabel'] ?? 'Bottom Sheet',
+  };
+}
+function mockHandle(props: Record<string, unknown>) {
+  return createElement(View, { ...props, ...mockLibraryA11y(props) });
 }
 function mockBackdrop(props: Record<string, unknown>) {
   return createElement(View, { ...props, testID: 'confirm-sheet-backdrop' });
@@ -68,7 +76,7 @@ jest.mock('@gorhom/bottom-sheet', () => ({
   ...jest.requireActual<Record<string, unknown>>('@gorhom/bottom-sheet/mock'),
   BottomSheetModal: MockBottomSheetModal,
   BottomSheetBackdrop: mockBackdrop,
-  BottomSheetHandle: mockPart,
+  BottomSheetHandle: mockHandle,
 }));
 
 const { sys } = tokens.color;
