@@ -1,4 +1,4 @@
--- B31 part 1c (design 02 §7.1, §7.2 person fields; 03 §3.4, §4.5; 05 M13, M26 and the requests boxes; 08 §6.3,
+-- B31 part 1c (design 02 §7.1 person fields; 03 §3.4, §3.17, §4.5; 05 M13, M26, M29; 08 §6.3,
 -- §6.4, V-4, V-9, DM-7; BUILD-STEPS B31): the request reads. get_trip gains the requester's view, the trip with its
 -- two ends only (no stop's legs, order or ETAs: the B31 round 2 decision) and the caller's own request, and the
 -- driver's count of pending requests; get_ride_request gives a request to its two members; list_ride_requests the
@@ -20,9 +20,12 @@ declare
 begin
   perform private.assert_active_member(v_uid);
   select * into v from public.trips as t where t.id = p_trip_id;
+  -- A requester's request must still be ahead of its expiry, as in the boxes and the count (round 1).
   if not found or not private.rls_trip_linked(p_trip_id)
     or (v.driver_id is distinct from v_uid
-      and (not private.rls_trip_requester(p_trip_id) or private.is_blocked_between(v_uid, v.driver_id))) then
+      and (not private.rls_trip_requester(p_trip_id) or private.is_blocked_between(v_uid, v.driver_id)
+        or not exists (select 1 from public.ride_requests as r where r.trip_id = p_trip_id and r.passenger_id = v_uid
+                       and r.status = 'pending' and r.expires_at > now()))) then
     raise exception using errcode = 'PT404', message = 'not_found',
       detail = json_build_object('field', 'trip_id')::text, hint = 'errors.not_found';
   end if;
@@ -65,7 +68,7 @@ begin
   -- The requester: its own pending request; the trip's two ends, origin then destination, kind, label and point
   -- only; the estimated pickup, the departure plus the route's share up to the pickup (as search_trips computes it).
   select * into v_request from public.ride_requests as r
-  where r.trip_id = v.id and r.passenger_id = v_uid and r.status = 'pending'
+  where r.trip_id = v.id and r.passenger_id = v_uid and r.status = 'pending' and r.expires_at > now()
   order by r.created_at desc limit 1;
   return jsonb_build_object(
     'relation', 'requester',
@@ -82,8 +85,8 @@ begin
     'notes', v.notes,
     -- The route through the other riders' pickups: doc item 19 (f), waiting (the trips row already holds it).
     'route', extensions.st_asencodedpolyline(v.route_line::extensions.geometry, 5),
-    'driver', jsonb_build_object('id', v_driver.id, 'first_name', v_driver.first_name,
-      'last_name', v_driver.last_name, 'verified', private.is_verified(v_driver.id)),
+    -- The driver as every member read shows another member: null when suspended, banned or deleting (round 1).
+    'driver', private.person(v_uid, v.driver_id),
     'ends', coalesce((
       select jsonb_agg(jsonb_build_object(
         'kind', s.kind, 'label', s.label,
@@ -110,11 +113,17 @@ grant execute on function public.get_trip(uuid) to authenticated;
 comment on function public.get_trip(uuid) is
   'B28, B31, 02 §7.1: the trip page of a member linked to the trip, the driver or a pending requester; not_found otherwise.';
 
--- A member as the reads show it (02 §7.1 person fields): the full name and the boolean mark; null across a block.
+-- A member as the reads show it (02 §7.1 person fields): the full name and the boolean mark. Null across a block
+-- (DM-7) and for a suspended, banned or deleting subject, who is out of every ride context while the sanction runs
+-- (03 §3.17, DL-19 (j); round 1, fail closed). private.in_ride_context's subject guard is 02's, banned or deleting;
+-- a suspension closes the pending requests with RQ-6 (B40), so the two meet there.
 create function private.person(p_viewer uuid, p_subject uuid) returns jsonb
 language sql stable security definer set search_path = ''
 as $$
-  select case when p_subject is null or private.is_blocked_between(p_viewer, p_subject) then null else (
+  select case when p_subject is null or private.is_blocked_between(p_viewer, p_subject)
+    or exists (select 1 from public.profile_private as t where t.user_id = p_subject
+               and (t.account_status in ('banned', 'deleting')
+                 or (t.account_status = 'suspended' and t.suspended_until > now()))) then null else (
     select jsonb_build_object('id', p.id, 'first_name', p.first_name, 'last_name', p.last_name,
       'verified', private.is_verified(p.id))
     from public.profiles as p where p.id = p_subject) end
@@ -133,7 +142,9 @@ as $$
 $$;
 revoke all on function private.request_trip(uuid) from public, anon, authenticated, service_role;
 
--- 05 M13: a request, to its passenger or its driver (anyone else not_found). The quote preview comes with B33.
+-- 05 M29: a request, to its passenger or its driver (anyone else not_found). Across a block, no name and no trip
+-- card (DM-7); a closed request older than the history's 168 h shows no name (round 1). The quote preview comes with
+-- B33.
 create function public.get_ride_request(p_request_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -155,14 +166,17 @@ begin
       'point', case when v.pickup_point is not null then jsonb_build_object(
         'lat', extensions.st_y(v.pickup_point::extensions.geometry),
         'lng', extensions.st_x(v.pickup_point::extensions.geometry)) end),
-    'other_member', private.person(v_uid, case when v.passenger_id = v_uid then v.driver_id else v.passenger_id end),
-    'trip', private.request_trip(v.trip_id));
+    'other_member', case when v.status = 'pending' or v.decided_at > now() - interval '168 hours'
+      then private.person(v_uid, case when v.passenger_id = v_uid then v.driver_id else v.passenger_id end) end,
+    'trip', case when not private.is_blocked_between(v_uid,
+        case when v.passenger_id = v_uid then v.driver_id else v.passenger_id end)
+      then private.request_trip(v.trip_id) end);
 end;
 $$;
 revoke all on function public.get_ride_request(uuid) from public, anon, service_role;
 grant execute on function public.get_ride_request(uuid) to authenticated;
 comment on function public.get_ride_request(uuid) is
-  'B31, 05 M13: a seat request, to its passenger or its driver; the other member as a name and the verified mark.';
+  'B31, 05 M29: a seat request, to its passenger or its driver; the other member as a name and the verified mark.';
 
 -- 05 the requests boxes: to_answer (pending requests on the caller's trips), sent (the caller's pending requests),
 -- history (closed rows of the last 7 × 24 h, a fixed duration whatever the session's zone, with the other member's
