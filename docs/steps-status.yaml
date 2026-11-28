@@ -201,7 +201,7 @@ steps:
     notes: 'carries T-SEC-4 (03 §8.1) from B11a: each client RPC on the B11a tables (confirm_age_18, record_consent, attest_driver ...) called by a non-participant returns not_found, through its rpc-matrix.yaml others code; carries the boot runner from B11c (05 §6.1: get_my_account_state, the 10 s timeout, the offline account_state_cache), since B24 builds get_my_account_state'
   B26:
     status: in-progress
-    notes: 'part 1, the screens of M15, M44 and M35 as pure components (no RPC or route yet); open: the RPCs and the routes, the help, settings, legal and about screens (their copy waits for the student)'
+    notes: 'part 1, the screens of M15 and M44 as pure components (no RPC or route yet); open: the person card M35, the RPCs and the routes, the help, settings, legal and about screens (their copy waits for the student)'
   B62:
     notes: 'moved to B38a (S0-58); nothing is built under this id'
   B63:
