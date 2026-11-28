@@ -350,6 +350,8 @@ $$;
 --   (stricter than section 03's RPC helper: a cancelled passenger stops seeing the car's stops at once)
 -- private.rls_trip_requester(p_trip)   = exists ride_requests r where r.trip_id = p_trip
 --   and r.passenger_id = auth.uid() and r.status = 'pending'   (requests and invites; once accepted, the booking governs)
+--   Amended Sat 28 Nov 2026 (B31 part 1a, review round 1; decisions log): and r.driver_id not in rls_block_set() (DM-7) and the caller
+--   is_active_member (DM-8), as private.rls_trip_requester is built
 -- private.rls_trip_linked(p_trip)      = rls_trip_participant(p_trip) or rls_trip_requester(p_trip)
 --   or a booking of mine on p_trip cancelled less than 24 h ago (booking_is_live): the trip row only
 -- private.rls_series_member(p_series)  = the series' driver, or a passenger with an active or paused series_booking on it
@@ -864,6 +866,7 @@ create policy trips_select on public.trips for select to authenticated using (
 create policy trip_stops_select on public.trip_stops for select to authenticated using (
   private.rls_trip_participant(trip_id) or private.rls_trip_requester(trip_id));
 ```
+- *Amended Sat 28 Nov 2026 (B31 part 1a, review round 1; decisions log):* a requester reads the trip's two ends only, the driver's start and the campus; other riders' pickups reach it as areas through `get_trip` (BUILD-STEPS B31, 08 V-9; D1 of the B31 plan). As built: `using (private.rls_trip_participant(trip_id) or (kind in ('origin', 'destination') and private.rls_trip_requester(trip_id)))`.
 - **Grants:** `select (id, trip_id, seq, kind, point, label, planned_eta_at, promised_at, leg_distance_m, leg_duration_s, status)`; not `owner_id`, not `booking_id`.
 - **Retention:** `point` nulled 30 days after the trip ends; rows deleted with the trip's pseudonymisation at 12 months.
 - **Inventory:** route and pickup points · **L** · the car (with names, via RPC), linked requesters (without names), strangers through the capped search (without names) · membership.
