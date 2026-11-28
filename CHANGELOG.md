@@ -315,6 +315,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   side blocks the other or the requester is not an active member; and it links the two members to each other's
   profile and card, unless a block, an inactive viewer or a banned or deleting subject. Suspension and ban close
   pending requests with RQ-6 (B40). No RPC writes it yet (part 1b).
+- B31 (part 1b, asking for a seat): `create_ride_request` asks for a seat on a visible, scheduled trip from a pickup
+  pin with an optional note (the pin rounded, the texts normalised, 5 pending and 20 a day), refusing a late, full,
+  duplicate or clashing request and the driver's own trip, and tells the driver (a push); `withdraw_ride_request`
+  takes a pending request back and tells the driver in-app.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
