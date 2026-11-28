@@ -2092,7 +2092,7 @@ entries:
     purpose: 'how seats are paid: none until X6 (the wallet), set at publish (02 §6.3.3)'
     sensitivity: R
     source: system
-    visible_to: [self (the driver), linked members (B31, B33)]
+    visible_to: [self (the driver), 'linked members (B31, B33)']
     legal_basis: membership
     retention: with the trip (02 §6.3.3)
     retention_job: none
