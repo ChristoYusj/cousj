@@ -164,3 +164,60 @@ describe('RouteCard (07 §5.2)', () => {
     expect(names()[2]).toMatch(/^\[Šŵáþ ţĥé ðíŕéçţíóñ: ƒŕóɱ CST Mar Roukoz~+\]$/);
   });
 });
+
+// The driver's card on M16 (S0-100; 05 M16; the S7-Route boards): "From · your start" and "To · where you're
+// heading", the driver's own end a navy circle with the car glyph, and 05's prompt while the point is empty.
+describe('RouteCard for the driver (05 M16, S0-100)', () => {
+  function DriverCard({ place = null }: { place?: string | null }) {
+    const [direction, setDirection] = useState<TripDirection>('to_campus');
+    return (
+      <RouteCard
+        forDriver
+        direction={direction}
+        campus={CAMPUS}
+        place={place}
+        onChangeDirection={setDirection}
+        {...handlers}
+      />
+    );
+  }
+
+  it("names the driver's start and where the driver is heading", async () => {
+    await renderWithI18n(<DriverCard place="Zouk Mosbeh, main road" />);
+    expect(words()).toEqual(['From · your start', 'Zouk Mosbeh, main road', 'To · campus', CAMPUS]);
+    expect(names()[0]).toBe('From Zouk Mosbeh, main road. Change the point');
+    await fireEvent.press(
+      screen.getByRole('button', { name: `Swap the direction: from ${CAMPUS}` }),
+    );
+    expect(words()).toEqual([
+      'From · campus',
+      CAMPUS,
+      "To · where you're heading",
+      'Zouk Mosbeh, main road',
+    ]);
+    expect(names()[1]).toBe('To Zouk Mosbeh, main road. Change the point');
+  });
+
+  it("shows 05's prompt for an empty point, in either direction", async () => {
+    await renderWithI18n(<DriverCard />);
+    expect(words()).toEqual(['From · your start', 'Where do you start?', 'To · campus', CAMPUS]);
+    expect(names()[0]).toBe('Where do you start? Choose the point');
+    await fireEvent.press(
+      screen.getByRole('button', { name: `Swap the direction: from ${CAMPUS}` }),
+    );
+    expect(words()).toEqual([
+      'From · campus',
+      CAMPUS,
+      "To · where you're heading",
+      'Where are you heading?',
+    ]);
+    expect(names()[1]).toBe('Where are you heading? Choose the point');
+  });
+
+  it("draws the driver's end as a navy circle with the car glyph, not the teal dot", async () => {
+    await renderWithI18n(<DriverCard place="Zouk Mosbeh, main road" />);
+    expect(
+      screen.getByTestId('route-card-driver-mark', { includeHiddenElements: true }),
+    ).toHaveStyle({ backgroundColor: sys.primary, borderRadius: tokens.radius.full });
+  });
+});
