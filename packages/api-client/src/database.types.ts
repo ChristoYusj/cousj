@@ -526,6 +526,83 @@ export type Database = {
           },
         ];
       };
+      ride_requests: {
+        Row: {
+          closed_reason: string | null;
+          created_at: string;
+          decided_at: string | null;
+          driver_id: string | null;
+          expires_at: string;
+          id: string;
+          kind: Database['public']['Enums']['ride_request_kind'];
+          note: string | null;
+          passenger_id: string | null;
+          pickup_label: string;
+          pickup_point: unknown;
+          scope: Database['public']['Enums']['request_scope'];
+          status: Database['public']['Enums']['ride_request_status'];
+          trip_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          closed_reason?: string | null;
+          created_at?: string;
+          decided_at?: string | null;
+          driver_id?: string | null;
+          expires_at: string;
+          id?: string;
+          kind: Database['public']['Enums']['ride_request_kind'];
+          note?: string | null;
+          passenger_id?: string | null;
+          pickup_label: string;
+          pickup_point?: unknown;
+          scope?: Database['public']['Enums']['request_scope'];
+          status?: Database['public']['Enums']['ride_request_status'];
+          trip_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          closed_reason?: string | null;
+          created_at?: string;
+          decided_at?: string | null;
+          driver_id?: string | null;
+          expires_at?: string;
+          id?: string;
+          kind?: Database['public']['Enums']['ride_request_kind'];
+          note?: string | null;
+          passenger_id?: string | null;
+          pickup_label?: string;
+          pickup_point?: unknown;
+          scope?: Database['public']['Enums']['request_scope'];
+          status?: Database['public']['Enums']['ride_request_status'];
+          trip_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'ride_requests_driver_id_fkey';
+            columns: ['driver_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'ride_requests_passenger_id_fkey';
+            columns: ['passenger_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'ride_requests_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       trip_stops: {
         Row: {
           created_at: string;
@@ -860,6 +937,10 @@ export type Database = {
       payment_mode: 'none';
       place_kind: 'landmark' | 'highway_exit' | 'meeting_point' | 'campus_gate';
       push_provider: 'expo' | 'fcm' | 'apns';
+      request_scope: 'occurrence' | 'weekly';
+      ride_request_kind: 'request' | 'invite';
+      ride_request_status:
+        'pending' | 'accepted' | 'declined' | 'withdrawn' | 'expired' | 'cancelled';
       route_status: 'ready' | 'estimated' | 'stale';
       setting_visibility: 'public' | 'member' | 'staff';
       staff_role: 'moderator' | 'admin';
@@ -1006,6 +1087,9 @@ export const Constants = {
       payment_mode: ['none'],
       place_kind: ['landmark', 'highway_exit', 'meeting_point', 'campus_gate'],
       push_provider: ['expo', 'fcm', 'apns'],
+      request_scope: ['occurrence', 'weekly'],
+      ride_request_kind: ['request', 'invite'],
+      ride_request_status: ['pending', 'accepted', 'declined', 'withdrawn', 'expired', 'cancelled'],
       route_status: ['ready', 'estimated', 'stale'],
       setting_visibility: ['public', 'member', 'staff'],
       staff_role: ['moderator', 'admin'],
