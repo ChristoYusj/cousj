@@ -263,6 +263,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   carries `prompt=select_account` on every attempt, and `tools/keycloak/select-account.int.test.ts` checks
   on the running Keycloak that a kept session is not reused silently and that a second persona gets its own
   session (08 §5.4 step 2 and §5.7, dated lines).
+- B08b (the test realm always asks, Q85 A): `cousj-supabase`'s browser flow is the username and password
+  form alone, with no cookie step, so a Keycloak session kept after an app-only sign-out never signs anyone
+  in silently; the realm also brings the client-secret flow; `select-account.int.test.ts` records the
+  behaviour with the override (a second persona in the same browser gets Keycloak's different-user refusal).
 
 ### Fixed
 
