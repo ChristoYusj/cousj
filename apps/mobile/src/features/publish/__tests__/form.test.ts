@@ -47,6 +47,13 @@ describe('initialPublishForm', () => {
   it('starts from the campus at noon and after (07 §5.2, 05 "before 12:00, to the campus")', () => {
     expect(initialPublishForm(AFTERNOON, null).direction).toBe('from_campus');
   });
+
+  it('turns at noon in Beirut: 11:59 to the campus, 12:00 from it', () => {
+    expect(initialPublishForm(new Date('2026-10-12T08:59:00Z'), null).direction).toBe('to_campus');
+    expect(initialPublishForm(new Date('2026-10-12T09:00:00Z'), null).direction).toBe(
+      'from_campus',
+    );
+  });
 });
 
 describe('publishFormReducer', () => {
