@@ -122,7 +122,7 @@ export function NotificationRow({
         </View>
         {/* A read row keeps the dot's place, so every time ends on one edge, as the board draws it. */}
         <View
-          testID={unread ? `${testID}-dot` : undefined}
+          testID={`${testID}-dot`}
           {...hiddenFromAccessibility}
           style={{
             width: theme.space['2'],
