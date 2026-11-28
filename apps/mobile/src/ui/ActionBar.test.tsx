@@ -107,6 +107,36 @@ describe('ActionBar (07 §5.1)', () => {
     await renderWithI18n(<ActionBar primary={{ label: long, onPress: jest.fn() }} />);
     expect(screen.getByText(long).props.numberOfLines).toBeUndefined();
   });
+
+  // M29 (S0-108, the S8-Accept board): Decline (outlined) and Accept (filled, a little wider) side by side.
+  it('can hold an outlined action beside the primary one, the primary a little wider', async () => {
+    const decline = jest.fn();
+    await renderWithI18n(
+      <ActionBar
+        start={{ label: 'Decline', onPress: decline }}
+        primary={{ label: 'Accept', onPress: jest.fn(), icon: 'accept' }}
+      />,
+    );
+    expect(screen.getAllByRole('button').map((each) => each.props.accessibilityLabel)).toEqual([
+      'Decline',
+      'Accept',
+    ]);
+    expect(screen.getByTestId('action-bar-row')).toHaveStyle({ flexDirection: 'row' });
+    const startFlex =
+      StyleSheet.flatten(screen.getByTestId('action-bar-start-slot').props.style as ViewStyle)
+        .flex ?? 0;
+    const primaryFlex =
+      StyleSheet.flatten(screen.getByTestId('action-bar-primary-slot').props.style as ViewStyle)
+        .flex ?? 0;
+    expect(primaryFlex).toBeGreaterThan(startFlex);
+    const start = screen.getByRole('button', { name: 'Decline' });
+    expect(start.parent).toHaveStyle({ borderWidth: 1, borderColor: sys.outline });
+    expect(start).toHaveStyle({ minHeight: tokens.size.buttonLg });
+    expectTouchTarget(start);
+    expect(screen.getByTestId('action-bar-primary-icon')).toBeOnTheScreen();
+    await fireEvent.press(start);
+    expect(decline).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('ActionBar, the primary action of a map screen (05 M26; B31)', () => {
