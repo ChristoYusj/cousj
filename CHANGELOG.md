@@ -318,6 +318,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   `get_ride_request` gives a request to its two members; `list_ride_requests` the boxes to answer, sent and the
   last 7 days' history, 50 rows a box, no row across a block; a suspended, banned or deleting member shows no
   name or mark.
+- B31 (part 1d, the request expiry): the minute job `trip-tick` expires the pending requests past their expiry and
+  tells the passenger (a push); one `job_runs` row a tick, a failing sub-step recorded without stopping the others.
 
 ### Changed
 
