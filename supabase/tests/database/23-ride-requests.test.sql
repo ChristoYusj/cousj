@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(57);
+select plan(58);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -180,14 +180,17 @@ select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trips wher
   'nor does a suspended requester read T1 or its stops (DM-8; round 1)');
 update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-REQ');
 
--- 5. A block ends the links at once (DM-7), both ways; the request row itself stays the members' own.
+-- 5. A block ends the links at once (DM-7), both ways, and the request row leaves both members' direct reads
+-- (03 §3.17, 08 V-5: the driver must not keep the blocker's exact pickup and note; round 2).
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'));
 select is(pg_temp.read_as('U-REQ', 'select private.rls_trip_requester(''a2800000-0000-4000-8000-000000000001'')::text'), 'false',
   'once U-REQ blocks the driver, it is no requester of T1');
 select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trip_stops where trip_id = ''a2800000-0000-4000-8000-000000000001'''), '0',
   'and reads none of its stops');
 select ok(not private.in_ride_context(pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ')), 'nor is there a ride context');
-select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.ride_requests'), '1', 'it still reads its own request');
+select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.ride_requests where id = ''a3100000-0000-4000-8000-000000000001''')
+  || ' ' || pg_temp.read_as('U-DRV', 'select count(*)::text from public.ride_requests where id = ''a3100000-0000-4000-8000-000000000001'''), '0 0',
+  'neither member reads RQ1 directly while U-REQ blocks the driver (round 2)');
 delete from public.blocks where blocker_id = pg_temp.uid('U-REQ');
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ'));
 select is(pg_temp.read_as('U-REQ', 'select private.rls_trip_requester(''a2800000-0000-4000-8000-000000000001'')::text'), 'false',
@@ -195,6 +198,9 @@ select is(pg_temp.read_as('U-REQ', 'select private.rls_trip_requester(''a2800000
 select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trip_stops where trip_id = ''a2800000-0000-4000-8000-000000000001'''), '0',
   'and reads none of its stops');
 select ok(not private.in_ride_context(pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV')), 'nor is there a ride context this way');
+select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.ride_requests where id = ''a3100000-0000-4000-8000-000000000001''')
+  || ' ' || pg_temp.read_as('U-DRV', 'select count(*)::text from public.ride_requests where id = ''a3100000-0000-4000-8000-000000000001'''), '0 0',
+  'nor while the driver blocks U-REQ (round 2)');
 delete from public.blocks where blocker_id = pg_temp.uid('U-DRV') and blocked_id = pg_temp.uid('U-REQ');
 
 -- 6. A closed request ends the links (03 §3.4: only a pending request links).
