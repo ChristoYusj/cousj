@@ -35,6 +35,9 @@ const SECOND: SearchResult = {
     latestArrivalAt: new Date('2026-10-12T05:05:00Z'),
   },
 };
+// lib/time.ts's range, the one form of 05 §4.3: a thin space and a word joiner on each side of the dash,
+// so the line never breaks after it.
+const RANGE = '07:25 ⁠– ⁠08:25';
 const FIRST_CARD = 'Pickup between 07:39 and 07:43, arrives by 07:55 at CXA North Hill.';
 const SECOND_CARD = 'Pickup between 07:30 and 07:34, arrives by 08:05 at CXA North Hill.';
 const handlers = {
@@ -141,7 +144,7 @@ describe('SearchResultsScreen (M23)', () => {
 
   it('with no result: the line names the window and the campus, read as "between", and Post stays', async () => {
     await show({ state: { status: 'ready', results: [] } });
-    const shown = 'No driver matches yet for 07:25 – 08:25 to CXA North Hill.';
+    const shown = `No driver matches yet for ${RANGE} to CXA North Hill.`;
     expect(screen.getByText(shown)).toBeOnTheScreen();
     expect(
       screen.getByLabelText('No driver matches yet between 07:25 and 08:25 to CXA North Hill.'),
@@ -152,10 +155,13 @@ describe('SearchResultsScreen (M23)', () => {
     expect(handlers.onPostRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('with no result from the campus: the line says from the campus', async () => {
+  it('with no result from the campus: the line says from the campus, and is read so', async () => {
     await show({ direction: 'from_campus', state: { status: 'ready', results: [] } });
     expect(
-      screen.getByText('No driver matches yet for 07:25 – 08:25 from CXA North Hill.'),
+      screen.getByText(`No driver matches yet for ${RANGE} from CXA North Hill.`),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('No driver matches yet between 07:25 and 08:25 from CXA North Hill.'),
     ).toBeOnTheScreen();
   });
 
