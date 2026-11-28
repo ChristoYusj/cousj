@@ -985,6 +985,7 @@ create policy passenger_requests_select on public.passenger_requests for select 
 create policy ride_requests_select on public.ride_requests for select to authenticated using (
   passenger_id = (select auth.uid()) or driver_id = (select auth.uid()));
 ```
+- *Amended Sat 28 Nov 2026 (B31, review round 2; decisions log):* a block either way hides the row from both members (DM-7, 03 §3.17, 08 V-5), so a driver never keeps a blocker's exact pickup and note. As built, each branch adds the other member not in `private.rls_block_set()` (or null).
 - **Grants:** `select` on all columns.
 - **Retention:** `pickup_point` nulled 30 days after the trip ends; `declined`, `withdrawn`, `expired` and `cancelled` rows deleted after 30 days (section 08 §20.4); `accepted` rows follow their booking.
 - **Inventory:** the pre-acceptance exchange · **L** + **M** · the two members · membership.
