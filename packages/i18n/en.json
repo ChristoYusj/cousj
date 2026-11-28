@@ -54,5 +54,13 @@
   "settings.about.version": "Version",
   "states.offline.banner": "You're offline. Showing what was last loaded (updated {{time}}).",
   "states.offline.short": "You're offline.",
-  "states.refreshFailed": "Couldn't refresh."
+  "states.refreshFailed": "Couldn't refresh.",
+  "tabs.chats": "Chats",
+  "tabs.chats.badge.a11y": "Chats, {{count}} unread",
+  "tabs.home": "Home",
+  "tabs.profile": "Profile",
+  "tabs.requests": "Requests",
+  "tabs.requests.badge.a11y": "Requests, {{count}} to answer",
+  "tabs.trips": "Trips",
+  "tabs.trips.badge.a11y": "Trips, {{count}} to review"
 }
