@@ -333,6 +333,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   member at once; its status edges; a pickup or drop-off names its booking; an accepted request names its booking.
   The fixtures gain U-ACC's booking on T1, U-CXL's cancelled one and U-BLK's cancelled one on T2. Accepting a
   request comes in later parts.
+- B33 (part 2a, the insert quote): the quote service also stores a driver's insert quote for a pending request (the
+  trip's stops in order plus the new pickup or drop-off, the legs and the shifts) and shows its detour and times on the
+  request; the check the accept will run refuses another request's quote, a changed route, a mismatched stop and an
+  expired quote.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search

@@ -978,7 +978,7 @@ Format of each entry: **inputs** (PostgREST JSON body; coordinates always as `la
 | Service RPC | Called by | Does |
 |---|---|---|
 | `svc.get_trip_for_quote(trip_id)` | `trip-quote` | Returns the stops, times and `route_version` |
-| `svc.store_route_quote(jsonb)` | `trip-quote` | Validates the shape and inserts the immutable quote |
+| `svc.store_route_quote(jsonb)` | `trip-quote` | Validates the shape and inserts the immutable quote *(as built Sat 28 Nov 2026, B33 part 2a: modes `publish` and `insert`; an insert quote names a trip at its current route version, a pending request on it, the trip's live stops in order with their ids plus one new stop of the trip's passenger kind, and shifts of existing stops; it writes the request's quote columns. `private.check_insert_quote` is the committing check: `quote_unknown`, then `route_changed`, then `quote_mismatch`, then `quote_expired`)* |
 | `svc.apply_route_recompute(trip_id, quote_id)` | `trip-quote` (`recompute`) | Applies a recompute (after a removal or a renewal, §3.6–§3.7) only if `route_version` is unchanged; never moves a `promised_at` earlier; a move later by more than 5 min follows DL-3 |
 
 ### 4.4 Passenger pins and search (Core)
