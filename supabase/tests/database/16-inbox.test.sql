@@ -83,7 +83,7 @@ language sql immutable as $$
 $$;
 
 -- U-REQ's inbox, newest first: a5 (already read), a4, a3, a2, a1. U-INV holds b1 and U-SUS c1; the fixtures
--- give U-DRV and U-ACC one unread row each. The ctx names are 03 §3.20's (as built, B25), fictitious values.
+-- give U-DRV and U-ACC one unread row each. The ctx keys are illustrative, with fictitious values.
 insert into public.notifications (id, user_id, type, ctx, dedupe_key, deep_link, created_at, read_at) values
   ('a2500000-0000-4000-8000-0000000000a1', pg_temp.uid('U-REQ'), 'request.accepted', '{}', 'b25:a1', null,
     now() - interval '60 minutes', null),
@@ -191,7 +191,7 @@ select is(pg_temp.run_as('U-BAN', $$select public.list_notifications()$$), '{"no
 select is(pg_temp.run_as('U-NEW', $$select public.list_notifications()$$), '{"notifications": [], "has_more": false}',
   'so does a member not yet onboarded');
 select is(pg_temp.page(pg_temp.run_as('U-SUS', $$select public.list_notifications()$$)),
-  '{"ids": ["c1"], "has_more": false}', 'and a suspended one, who reads why (moderation.suspended)');
+  '{"ids": ["c1"], "has_more": false}', 'and a suspended one: no more refused than the own-rows policy (M09 shows the reason)');
 select is((select count(*) from public.notifications as n where n.user_id = pg_temp.uid('U-REQ') and n.read_at is null),
   4::bigint, 'listing marks nothing read');
 

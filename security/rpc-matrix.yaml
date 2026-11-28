@@ -167,7 +167,7 @@ rpcs:
   # B13a's public.notifications row of rls-matrix.yaml (own rows, in any account state), the technical cells
   # the student delegated (Fri 13 Nov 2026). The caller's own rows only: the call takes no member id. The
   # rules rows are proven by the hand-written supabase/tests/database/16-inbox.test.sql.
-  list_notifications: # 05 M43, §8: a suspended or banned member still reads why (03 §1.2: not deleted)
+  list_notifications: # 05 §8; no more refused than the notifications own-rows policy (any account state; 03 §1.2: not deleted)
     call: 'public.list_notifications()'
     allow: [members]
     deny:
