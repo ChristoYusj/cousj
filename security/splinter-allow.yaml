@@ -79,3 +79,9 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_withdraw_ride_request_p_request_id uuid, p_client_request_id uuid
     reason: by design (03 RQ-4; 02 DM-1), the passenger takes back its own pending request through this SECURITY DEFINER RPC; anyone else gets not_found, proved by 24-request-rpcs and the generated matrix (B31)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_ride_request_p_request_id uuid
+    reason: by design (02 §7.1; 05 M13), a request reaches its passenger or its driver only through this SECURITY DEFINER read, else not_found; the other member as a name and the verified mark, null across a block, proved by 25-request-reads and the generated matrix (B31)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_list_ride_requests_p_box text
+    reason: by design (05 requests boxes), the caller's own requests only, in one of three boxes, 50 at most, no row across a block, proved by 25-request-reads and the generated matrix (B31)
