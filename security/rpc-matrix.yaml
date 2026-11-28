@@ -509,6 +509,9 @@ private:
     # B30 part 1a, 04 E11 (drafted by Claude from 02 §5.1's internal-helper family): the pin's area check
     # search_trips runs (publish_trip keeps its own copy until a step re-creates it).
     - private.check_pin_area(geography, geography)
+    # B30 part 1b, 08 V-9 (drafted by Claude from 02 §5.1's internal-helper family): the pickups and drop-offs a
+    # member outside the car sees, as search_trips returns them.
+    - private.stop_view(uuid, text)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
