@@ -1,7 +1,8 @@
 // M15, the Profile tab's content (05 M15 as amended by S0-124 and S0-81; the S11-Profile board; a11y
 // annotations M15): a centred header (the avatar, the full name with the Verified check only when earned,
 // read as one text "Maya Khoury, Verified", the faculty only when the member added it, an outlined Edit
-// profile), then the rows grouped under their headers, and Sign out alone at the end in red. No role
+// profile), then the rows grouped under their headers, and Sign out alone at the end: a row with the logout
+// icon and the label in red, no fill and no chevron, as the S11-Profile board draws it. No role
 // (S0-19, S0-37) and no "New" tag (S0-35). "Your rides" holds only extras (My cars X1, Ratings X4, Wallet
 // X6, Your impact X3), all off, so the group is not drawn yet. The large title "Profile" is the tab's top
 // bar, which the route draws; the route reads `get_my_profile` and passes the data in.
@@ -127,10 +128,11 @@ export function ProfileScreen({
           ))}
         </View>
       ))}
-      <View style={{ alignItems: 'center', paddingTop: theme.space['4'] }}>
-        <AppButton
-          label={t('common.signOut')}
-          variant="destructive"
+      <View style={{ paddingTop: theme.space['3'] }}>
+        <ListRow
+          title={t('common.signOut')}
+          leading={<AppIcon name="logout" color="error" />}
+          destructive
           onPress={onSignOut}
           testID="profile-sign-out"
         />

@@ -12,6 +12,7 @@ import { ListRow } from './ListRow';
 
 const TITLE = 'Privacy notice';
 const LINE = 'What CoUSJ keeps and for how long';
+const SIGN_OUT = 'Sign out';
 const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Sfeir';
 
 const glyph = (name: AppIconName) =>
@@ -112,7 +113,7 @@ describe('ListRow (05 §4.6)', () => {
 
   // M15's Sign out on the S11-Profile board: the icon and the label in red, no chevron.
   it('destructive: the title in the error colour and no chevron', async () => {
-    await renderWithI18n(<ListRow title="Sign out" destructive onPress={jest.fn()} />);
+    await renderWithI18n(<ListRow title={SIGN_OUT} destructive onPress={jest.fn()} />);
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeOnTheScreen();
     expect(screen.getByText('Sign out')).toHaveStyle({ color: tokens.color.sys.error });
     const hidden = { includeHiddenElements: true };
