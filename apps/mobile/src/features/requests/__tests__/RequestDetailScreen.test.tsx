@@ -61,7 +61,9 @@ const button = (name: string) => screen.getByRole('button', { name });
 describe('M29: a request on my trip (05 M29, S0-108)', () => {
   it('reads who asks, the day and campus, the stop, what it changes and the note, in that order', async () => {
     await renderWithI18n(<RequestDetailScreen {...props(MAYA)} />);
-    expect(screen.getByRole('header', { name: 'Maya Khoury asks for a seat' })).toBeOnTheScreen();
+    expect(
+      screen.getByRole('header', { name: 'Maya Khoury, Verified, asks for a seat' }),
+    ).toBeOnTheScreen();
     expect(words()).toEqual([
       'MK',
       `Maya Khoury${NBSP}`, // the no-break space that keeps the check with the name
@@ -75,11 +77,15 @@ describe('M29: a request on my trip (05 M29, S0-108)', () => {
     ]);
   });
 
-  // The header is read as one whole sentence (05 §13.2); its "Verified" form waits for the student.
+  // The header is one whole sentence per variant (05 §13.2; a11y-annotations §0 and its M13 sentence,
+  // "Maya Khoury, Verified, asks for a seat"): "Verified" is read right after the name (07 §9.2).
   it('shows the check after a verified name, and no check or "Verified" for a member without it', async () => {
     await renderWithI18n(<RequestDetailScreen {...props(MAYA)} />);
     // The check is the one icon glyph (a private-use character) after the name.
     expect(screen.getByText(/^Maya Khoury/, hidden)).toHaveTextContent(/^Maya Khoury\s\p{Co}$/u);
+    expect(
+      screen.getByRole('header', { name: 'Maya Khoury, Verified, asks for a seat' }),
+    ).toBeOnTheScreen();
     await renderWithI18n(<RequestDetailScreen {...props(NOUR)} />);
     expect(screen.getByRole('header', { name: 'Nour Saliba asks for a seat' })).toBeOnTheScreen();
     expect(screen.getByText(/^Nour Saliba/, hidden)).toHaveTextContent('Nour Saliba', {
@@ -126,11 +132,19 @@ describe('M29: a request on my trip (05 M29, S0-108)', () => {
 describe('M29: an invite to me', () => {
   it('reads who invites, the day and the pickup range, read "between"', async () => {
     await renderWithI18n(<RequestDetailScreen {...props(KARIM)} />);
-    expect(screen.getByRole('header', { name: 'Karim Haddad invites you' })).toBeOnTheScreen();
+    expect(
+      screen.getByRole('header', { name: 'Karim Haddad, Verified, invites you' }),
+    ).toBeOnTheScreen();
     expect(
       screen.getByText(`Pickup 07:39${THIN}${JOINER}–${THIN}${JOINER}07:43 · arrives by 07:55`),
     ).toHaveProp('accessibilityLabel', 'Pickup between 07:39 and 07:43, arrives by 07:55');
     expect(screen.queryByText(/Adds/)).toBeNull();
+    await renderWithI18n(
+      <RequestDetailScreen
+        {...props({ ...KARIM, otherMember: { name: 'Karim Haddad', verified: false } })}
+      />,
+    );
+    expect(screen.getByRole('header', { name: 'Karim Haddad invites you' })).toBeOnTheScreen();
   });
 
   it('from a campus: when the trip leaves the campus', async () => {
