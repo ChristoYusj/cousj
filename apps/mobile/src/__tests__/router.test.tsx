@@ -101,11 +101,18 @@ describe('the routes (05 §3.2)', () => {
     },
   );
 
-  it('open the Profile shell, white, with its title and no empty line', async () => {
-    await Promise.resolve(renderRouter(ROUTES, { initialUrl: '/profile' }));
-    expect(await screen.findByTestId('profile')).toHaveStyle({ backgroundColor: sys.surface });
-    expect(screen.queryByTestId('profile.empty')).toBeNull();
+  // M15 itself (B26), not a shell: its large title is the tab's top bar; until B26's database part reads
+  // `get_my_profile`, there is no profile to pass, so the tab shows the first load's skeleton (05 §4.1
+  // S-LOAD) on the board's white page, and nothing of B25's shell.
+  it('open /profile as M15 loading, white, with its title', async () => {
+    const rendered = renderRouter(ROUTES, { initialUrl: '/profile' });
+    await Promise.resolve(rendered);
+    expect(await screen.findByLabelText('Loading Profile')).toBeOnTheScreen();
+    expect(screen.getByTestId('profile.loading')).toHaveStyle({ backgroundColor: sys.surface });
+    expect(screen.queryByTestId('profile')).toBeNull();
     expect(nativeHeader('Profile')).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Profile', selected: true })).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/profile');
   });
 });
 
