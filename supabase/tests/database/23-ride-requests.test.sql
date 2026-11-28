@@ -1,0 +1,183 @@
+-- B31 part 1a, the ride requests table and the links it makes (design 02 §4, §5.3, §6.3.4, §6.4.3, §9, §12.1,
+-- §12.2; 03 §3.4; 08 §6.3, §6.4, DM-5, DM-7): public.ride_requests with its CHECKs, keys and status edges; the
+-- requester's link to the trip (private.rls_trip_requester, the block excluded), the trip's two ends for a
+-- requester only, and branch (1) of the ride context, which opens the two members' profiles and cards. Who
+-- reads which row is the generated matrix (supabase/tests/rls/); this file proves the rules and how the links
+-- end. Fictitious people and public corners only; everything rolls back.
+begin;
+\set cousj_fixtures true
+\ir ../fixtures/personas.sql
+select plan(46);
+set local search_path = "$user", public, extensions;
+
+create function pg_temp.uid(p_code text) returns uuid
+language sql stable as $$
+  select p.user_id from tests.personas as p where p.code = p_code
+$$;
+
+-- Runs one statement in a subtransaction: 'ok', or the SQLSTATE and the message when it raises.
+create function pg_temp.state(p_sql text) returns text
+language plpgsql as $$
+declare
+  v_state text;
+  v_message text;
+begin
+  execute p_sql;
+  return 'ok';
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
+  return v_state || ' ' || v_message;
+end;
+$$;
+
+-- One read as a persona, its single value as text (or the SQLSTATE when refused); rolled back.
+create function pg_temp.read_as(p_code text, p_sql text) returns text
+language plpgsql as $$
+declare
+  v text;
+  v_state text;
+begin
+  begin
+    perform tests.authenticate_as(p_code);
+    execute p_sql into v;
+    raise exception using errcode = 'P0099', message = coalesce(v, '<null>');
+  exception
+    when sqlstate 'P0099' then
+      get stacked diagnostics v = message_text;
+    when others then
+      get stacked diagnostics v_state = returned_sqlstate;
+      v := v_state;
+  end;
+  return v;
+end;
+$$;
+
+-- An insert into ride_requests as the owner: U-UNR's pending request on T2, with columns replaced.
+create function pg_temp.rq_sql(p_over jsonb default '{}') returns text
+language sql stable as $$
+  select format(
+    'insert into public.ride_requests (kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, note, status, '
+    || 'expires_at) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)',
+    coalesce(p_over ->> 'kind', '''request'''),
+    coalesce(p_over ->> 'trip_id', '''a2800000-0000-4000-8000-000000000002'''),
+    coalesce(p_over ->> 'passenger_id', quote_literal(pg_temp.uid('U-UNR'))),
+    coalesce(p_over ->> 'driver_id', quote_literal(pg_temp.uid('U-DRV'))),
+    coalesce(p_over ->> 'pickup_point', '''SRID=4326;POINT(35.6176 33.9708)'''),
+    coalesce(p_over ->> 'pickup_label', '''Jounieh highway exit'''),
+    coalesce(p_over ->> 'note', 'null'),
+    coalesce(p_over ->> 'status', '''pending'''),
+    coalesce(p_over ->> 'expires_at', 'now() + interval ''12 hours'''))
+$$;
+
+-- 1. The table (02 §4, §6.4.3).
+select enum_has_labels('public', 'ride_request_kind', array['request', 'invite'], 'ride_request_kind (02 §4)');
+select enum_has_labels('public', 'request_scope', array['occurrence', 'weekly'], 'request_scope (02 §4)');
+select enum_has_labels('public', 'ride_request_status',
+  array['pending', 'accepted', 'declined', 'withdrawn', 'expired', 'cancelled'], 'ride_request_status (02 §4)');
+select col_type_is('public', 'ride_requests', 'pickup_point', 'geography(Point,4326)', 'the pickup is a geography point');
+select is((select row(r.kind, r.scope, r.status, r.passenger_id = pg_temp.uid('U-REQ'), r.driver_id = pg_temp.uid('U-DRV'))::text
+  from public.ride_requests as r where r.id = 'a3100000-0000-4000-8000-000000000001'), '(request,occurrence,pending,t,t)',
+  'RQ1: U-REQ''s pending request on T1, the driver copied');
+select is(pg_temp.state(pg_temp.rq_sql()), 'ok', 'a pending request of U-UNR on T2 is accepted');
+select matches(pg_temp.state(pg_temp.rq_sql(jsonb_build_object('passenger_id', quote_literal(pg_temp.uid('U-DRV'))))),
+  '^23514 ', 'a driver cannot request its own trip (passenger_id <> driver_id)');
+select matches(pg_temp.state(pg_temp.rq_sql('{"passenger_id": "null"}')), '^23514 ', 'a pending request has its passenger');
+select is(pg_temp.state(pg_temp.rq_sql('{"passenger_id": "null", "status": "''withdrawn''"}')), 'ok',
+  'a closed one may lose it (the passenger''s account deleted)');
+select matches(pg_temp.state(pg_temp.rq_sql(jsonb_build_object('passenger_id', quote_literal(pg_temp.uid('U-PIN')),
+  'note', quote_literal(repeat('n', 201))))), '^23514 ', 'a note over 200 characters is refused');
+select is(pg_temp.state(pg_temp.rq_sql(jsonb_build_object('passenger_id', quote_literal(pg_temp.uid('U-PIN')),
+  'note', quote_literal(repeat('n', 200))))), 'ok', 'a 200-character note is accepted');
+select matches(pg_temp.state(pg_temp.rq_sql(jsonb_build_object('passenger_id', quote_literal(pg_temp.uid('U-PAST')),
+  'pickup_label', quote_literal(repeat('l', 121))))), '^23514 ', 'a pickup label over 120 characters is refused');
+select matches(pg_temp.state(pg_temp.rq_sql(jsonb_build_object('passenger_id', quote_literal(pg_temp.uid('U-PAST')),
+  'pickup_label', '''''')))), '^23514 ', 'an empty pickup label is refused');
+select matches(pg_temp.state(pg_temp.rq_sql('{"trip_id": "''a2800000-0000-4000-8000-000000000001''", "passenger_id": "''5b000000-0000-4000-8000-000000000003''"}')),
+  '^23505 ', 'one pending link per passenger and trip (duplicate_request''s key)');
+select matches(pg_temp.state(pg_temp.rq_sql('{"trip_id": "gen_random_uuid()"}')), '^23503 ', 'a request names a trip that exists');
+
+-- 2. The status edges (02 §9; 03 §3.4): pending → every closed state; a closed one never reopens.
+create function pg_temp.moved(p_to text) returns text
+language plpgsql as $$
+declare
+  v uuid;
+begin
+  execute pg_temp.rq_sql(jsonb_build_object('passenger_id', quote_literal(pg_temp.uid('U-CXL')))) || ' returning id' into v;
+  return pg_temp.state(format('update public.ride_requests set status = %L where id = %L', p_to, v))
+    || ' ' || pg_temp.state(format('update public.ride_requests set status = ''pending'' where id = %L', v))
+    || pg_temp.state(format('delete from public.ride_requests where id = %L', v));
+end;
+$$;
+select is(pg_temp.moved('accepted'), 'ok PT409 invalid_stateok', 'pending → accepted, never back');
+select is(pg_temp.moved('declined'), 'ok PT409 invalid_stateok', 'pending → declined, never back');
+select is(pg_temp.moved('withdrawn'), 'ok PT409 invalid_stateok', 'pending → withdrawn, never back');
+select is(pg_temp.moved('expired'), 'ok PT409 invalid_stateok', 'pending → expired, never back');
+select is(pg_temp.moved('cancelled'), 'ok PT409 invalid_stateok', 'pending → cancelled, never back');
+select is((select pg_temp.state(format('update public.ride_requests set status = ''accepted'' where id = %L', r.id))
+  from public.ride_requests as r where r.passenger_id is null and r.status = 'withdrawn'),
+  'PT409 invalid_state', 'withdrawn → accepted is refused');
+
+-- 3. The requester's link (02 §5.3; DM-7), as the caller only.
+select ok((select p.prosecdef and p.proconfig = array['search_path=""'] from pg_catalog.pg_proc as p
+  where p.oid = 'private.rls_trip_requester(uuid)'::regprocedure), 'rls_trip_requester is security definer with search_path = ''''');
+select ok(has_function_privilege('authenticated', 'private.rls_trip_requester(uuid)', 'execute')
+  and not has_function_privilege('anon', 'private.rls_trip_requester(uuid)', 'execute'),
+  'authenticated may execute it, anon may not (T-FN-2)');
+select is(pg_temp.read_as('U-REQ', 'select private.rls_trip_requester(''a2800000-0000-4000-8000-000000000001'')::text'), 'true',
+  'U-REQ, with RQ1 pending, is a requester of T1');
+select is(pg_temp.read_as('U-REQ', 'select private.rls_trip_linked(''a2800000-0000-4000-8000-000000000001'')::text'), 'true',
+  'and so linked to it');
+select is(pg_temp.read_as('U-REQ', 'select private.rls_trip_participant(''a2800000-0000-4000-8000-000000000001'')::text'), 'false',
+  'but no participant (no booking): the trip: topic stays the car''s');
+select is(pg_temp.read_as('U-UNR', 'select private.rls_trip_requester(''a2800000-0000-4000-8000-000000000001'')::text'), 'false',
+  'U-UNR is not');
+select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trips where id = ''a2800000-0000-4000-8000-000000000001'''), '1',
+  'U-REQ reads T1');
+select is(pg_temp.read_as('U-REQ', 'select string_agg(kind::text, '','' order by seq) from public.trip_stops '
+  || 'where trip_id = ''a2800000-0000-4000-8000-000000000001'''), 'origin,destination',
+  'and T1''s two ends, never the planted pickup (D1)');
+select is(pg_temp.read_as('U-REQ', 'select count(owner_id)::text from public.trip_stops'), '42501', 'never a stop''s owner');
+select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trips where id = ''a2800000-0000-4000-8000-000000000002'''), '0',
+  'nor T2, which it has not requested');
+
+-- 4. Branch (1) of the ride context (02 §5.3): the pending request links the two members both ways.
+select ok(private.in_ride_context(pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'))
+  and private.in_ride_context(pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ')), 'U-REQ and U-DRV are in each other''s ride context');
+select ok(not private.in_ride_context(pg_temp.uid('U-UNR'), pg_temp.uid('U-DRV')) and not private.in_ride_context(null, pg_temp.uid('U-DRV')),
+  'U-UNR is not, nor a null viewer');
+select is(pg_temp.read_as('U-REQ', format('select first_name from public.profiles where id = %L', pg_temp.uid('U-DRV'))), 'Karim',
+  'U-REQ reads U-DRV''s profile');
+select is(pg_temp.read_as('U-DRV', format('select first_name from public.profiles where id = %L', pg_temp.uid('U-REQ'))), 'Jad',
+  'and U-DRV reads U-REQ''s');
+select is(pg_temp.read_as('U-DRV', format('select public.get_person_card(%L) ->> ''verified''', pg_temp.uid('U-REQ'))), 'false',
+  'U-DRV gets U-REQ''s card, verified false (02 §12.3)');
+select is(pg_temp.read_as('U-UNR', format('select public.get_person_card(%L)::text', pg_temp.uid('U-REQ'))), 'PT404',
+  'U-UNR gets not_found');
+update public.profile_private set account_status = 'banned' where user_id = pg_temp.uid('U-REQ');
+select ok(not private.in_ride_context(pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ')), 'a banned subject is outside every context');
+update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '1 day'
+where user_id = pg_temp.uid('U-REQ');
+select ok(not private.in_ride_context(pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV')), 'a suspended viewer has none');
+update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-REQ');
+
+-- 5. A block ends the links at once (DM-7), both ways; the request row itself stays the members' own.
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'));
+select is(pg_temp.read_as('U-REQ', 'select private.rls_trip_requester(''a2800000-0000-4000-8000-000000000001'')::text'), 'false',
+  'once U-REQ blocks the driver, it is no requester of T1');
+select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trip_stops where trip_id = ''a2800000-0000-4000-8000-000000000001'''), '0',
+  'and reads none of its stops');
+select ok(not private.in_ride_context(pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ')), 'nor is there a ride context');
+select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.ride_requests'), '1', 'it still reads its own request');
+delete from public.blocks where blocker_id = pg_temp.uid('U-REQ');
+
+-- 6. A closed request ends the links (03 §3.4: only a pending request links).
+update public.ride_requests set status = 'withdrawn', decided_at = now() where id = 'a3100000-0000-4000-8000-000000000001';
+select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trips where id = ''a2800000-0000-4000-8000-000000000001'''), '0',
+  'after a withdrawal U-REQ reads T1 no more');
+select is(pg_temp.read_as('U-REQ', format('select count(*)::text from public.profiles where id = %L', pg_temp.uid('U-DRV'))), '0',
+  'nor U-DRV''s profile');
+select is(pg_temp.read_as('U-DRV', 'select count(*)::text from public.ride_requests where id = ''a3100000-0000-4000-8000-000000000001'''), '1',
+  'the driver still reads the closed request (02 §6.4.3: the two members)');
+
+select * from finish();
+rollback;

@@ -251,7 +251,7 @@ rpcs:
       locale_not_en_fr_or_ar: invalid_input
   get_person_card: # 05 M35; 02 §7.1, DM-5; 08 §6.3, §6.4: another member's card, inside a ride context only
     call: 'public.get_person_card(:U-DRV)'
-    allow: [U-DRV] # the "self" branch: until B31, B33 and B35, the only ride context is one's own
+    allow: [U-DRV, U-REQ] # self, and U-REQ through RQ1, branch (1) of in_ride_context (B31); B33 and B35 add more
     deny:
       anon: '42501'
       U-NEW: account_inactive # 03 §1.2: a social read needs an active member
@@ -521,6 +521,9 @@ private:
     - private.rls_trip_driver(uuid)
     - private.rls_trip_participant(uuid)
     - private.rls_trip_linked(uuid)
+    # B31 part 1a, 02 §5.3 (drafted by Claude): a pending request or invite of the caller on the trip, its driver not
+    # in the caller's block set (DM-7).
+    - private.rls_trip_requester(uuid)
     # B28 part 2b, 02 §5.1, §7.2 (drafted by Claude from 02 §5.1's RLS-helper family): the trip: branch of
     # realtime_select, which runs as the joining member (topic_uuid itself is the owner's).
     - private.rls_trip_topic(text)
