@@ -285,6 +285,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   promise, the driver's own overlap, 10 a day, the current live-location consent), idempotent; the trip and its
   two stops come from the quote; `trip.publish` in the audit trail. A placeholder live-location notice on the
   local stack only.
+- B28 (part 2b, reading a trip): `get_trip` gives the driver the trip page (times, seats, the encoded route, every
+  live stop at its exact point, the driver's name and mark) and anyone else `not_found`;
+  `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
+  database's status-only broadcast.
 
 ### Changed
 
