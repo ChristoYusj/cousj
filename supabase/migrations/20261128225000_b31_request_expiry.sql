@@ -1,6 +1,6 @@
 -- B31 part 1d (design 03 §1.1, §1.5, §1.8, §3.4 RQ-5, §3.20, §6 trip-tick; 02 §6.13.4; BUILD-STEPS B31): a pending
 -- request past its expiry becomes expired, and the passenger is told (request.expired, a push; the driver's To
--- answer box simply drops the row, D9). The minute tick private.job_trip_tick runs it as its first sub-step; the
+-- answer box simply drops the row; decisions log, Sat 28 Nov 2026, B31 part 1d). The minute tick private.job_trip_tick runs it as its first sub-step; the
 -- others of 03 §6 (advancing trips, reminders, contest windows, completion, live sessions) join with their steps.
 -- Every job takes p_now and reads no clock of its own (03 §1.5).
 
