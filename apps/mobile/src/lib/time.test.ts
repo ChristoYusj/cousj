@@ -184,7 +184,7 @@ describe('formatSpokenDate (a11y annotations: "Monday 12 October", in Beirut; B3
   it('writes the weekday and the month in full, on the Beirut day', () => {
     expect(formatSpokenDate(MORNING)).toBe('Monday 12 October');
     expect(formatSpokenDate(JUST_AFTER_MIDNIGHT)).toBe('Monday 12 October');
-    expect(formatSpokenDate(at('2026-12-01T21:30:00Z'))).toBe('Wednesday 2 December');
+    expect(formatSpokenDate(at('2026-12-01T21:30:00Z'))).toBe('Tuesday 1 December'); // 23:30, UTC+2
   });
 
   it('gives the Beirut day under any device zone', () => {

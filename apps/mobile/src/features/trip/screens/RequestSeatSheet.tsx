@@ -22,8 +22,8 @@ export type RequestStop =
       pickupEtaAt: Date;
       /** The pickup stop's `promised_at`; a prospect has none yet. */
       promisedPickupAt?: Date;
-      /** The quote's added drive for the driver (`extra_detour_s`). */
-      extraDetourS: number;
+      /** The server's minutes added for the driver, shown as given (04 §2.3 `detour_min_display`). */
+      detourMinDisplay: number;
     }
   | { direction: 'from_campus'; label: string };
 
@@ -42,13 +42,13 @@ export interface RequestSeatSheetProps {
   error?: string;
 }
 
-/** The pickup range's two times and the driver's added minutes, rounded to the nearest minute. */
+/** The pickup range's two times and the server's added minutes, which the client never computes. */
 function pickupTimes(stop: Extract<RequestStop, { direction: 'to_campus' }>) {
   const range = pickupRange(stop.pickupEtaAt, stop.promisedPickupAt);
   return {
     from: formatTime(range.from),
     to: formatTime(range.to),
-    minutes: Math.round(stop.extraDetourS / 60),
+    minutes: stop.detourMinDisplay,
   };
 }
 
@@ -66,7 +66,16 @@ export function RequestSeatSheet({
   const { t } = useTranslation();
   const [note, setNote] = useState('');
   const grey = { color: theme.colors.onSurfaceVariant };
-  const line = { date: tripDay(t, departureAt, now), campus: campus.shortName, name: driverName };
+  const lineOf = (spoken: boolean) => {
+    const values = {
+      date: tripDay(t, departureAt, now, spoken),
+      campus: campus.shortName,
+      name: driverName,
+    };
+    return stop.direction === 'to_campus'
+      ? t('trip.request.subtitle.to', values)
+      : t('trip.request.subtitle.from', values);
+  };
   const times = stop.direction === 'to_campus' ? pickupTimes(stop) : undefined;
   return (
     <View
@@ -82,10 +91,8 @@ export function RequestSeatSheet({
         <AppText role="screenTitle" accessibilityRole="header">
           {t('trip.request.title')}
         </AppText>
-        <AppText role="secondary" style={grey}>
-          {stop.direction === 'to_campus'
-            ? t('trip.request.subtitle.to', line)
-            : t('trip.request.subtitle.from', line)}
+        <AppText role="secondary" style={grey} accessibilityLabel={lineOf(true)}>
+          {lineOf(false)}
         </AppText>
       </View>
       <View>

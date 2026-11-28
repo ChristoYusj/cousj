@@ -32,9 +32,8 @@ export interface TripDetailSheetProps {
 export function TripDetailSheet({ trip, viewer, now, onDriverPress }: TripDetailSheetProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
-  const date = tripDay(t, trip.departureAt, now);
   const campus = trip.campus.shortName;
-  const title =
+  const titleOf = (date: string) =>
     trip.direction === 'to_campus'
       ? t('trip.title.to', { date, campus })
       : t('trip.title.from', { date, campus });
@@ -56,8 +55,12 @@ export function TripDetailSheet({ trip, viewer, now, onDriverPress }: TripDetail
           gap: theme.space['3'],
         }}
       >
-        <AppText role="cardTitle" accessibilityRole="header">
-          {title}
+        <AppText
+          role="cardTitle"
+          accessibilityRole="header"
+          accessibilityLabel={titleOf(tripDay(t, trip.departureAt, now, true))}
+        >
+          {titleOf(tripDay(t, trip.departureAt, now))}
         </AppText>
         {viewer.role === 'requested' ? (
           <StatusStrip kind="info" icon="time" text={t('trip.state.requestPending')} />

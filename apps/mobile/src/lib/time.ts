@@ -59,6 +59,23 @@ export function formatDate(at: Date): string {
   return dateFormat.format(at);
 }
 
+// B31: the day as a screen reader says it, built on first use too.
+let spokenFormat: Intl.DateTimeFormat | undefined;
+
+/** A date in Beirut as it is read aloud: "Monday 12 October" (the a11y annotations, M26 and M27). */
+export function formatSpokenDate(at: Date): string {
+  spokenFormat ??= new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Beirut',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+  const parts = spokenFormat.formatToParts(at);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((piece) => piece.type === type)?.value ?? '';
+  return `${part('weekday')} ${part('day')} ${part('month')}`;
+}
+
 /** The Beirut calendar day of an instant, as whole days since 1 Jan 1970. */
 function beirutDay(at: Date): number {
   dayFormat ??= new Intl.DateTimeFormat('en-GB', {

@@ -21,7 +21,10 @@ export interface BarAction {
   accessibilityHint?: string;
 }
 
-/** The main action: an icon beside its label, and the outlined look where a board draws it (M26). */
+/**
+ * The main action, the bar's one lg button: an icon beside its label, and the outlined `tertiary` look
+ * where a board draws it (M26's "Withdraw request", S6-Detail · 5; 07 §5.1's dated note of Sat 28 Nov 2026).
+ */
 export interface PrimaryBarAction extends BarAction {
   icon?: AppIconName;
   variant?: 'primary' | 'tertiary';
