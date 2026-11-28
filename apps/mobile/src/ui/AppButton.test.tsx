@@ -1,4 +1,4 @@
-// AppButton (07 §5.1, §11.3, S0-60): our own composite of Paper's Surface and TouchableRipple, five
+// AppButton (07 §5.1, §11.3, S0-60): our own composite of Paper's Surface and TouchableRipple, six
 // variants, md 48 and lg 56 as minimum heights, a label that wraps and is never cut, a loading state that
 // keeps the label, and a 2 dp focus ring. Queried by role and name; 48 dp checked on the styles.
 import { tokens } from '@cousj/design-tokens';
@@ -21,14 +21,23 @@ const { sys, ext } = tokens.color;
 const fill = (name = LABEL) => screen.getByRole('button', { name }).parent;
 const label = (name = LABEL) => screen.getByText(name);
 
-describe('AppButton: the five variants (07 §5.1)', () => {
+describe('AppButton: the six variants (07 §5.1)', () => {
   const COLOURS: [ButtonVariant, string, string][] = [
     ['primary', sys.primary, sys.onPrimary],
     ['secondary', sys.secondaryContainer, sys.onSecondaryContainer],
     ['tertiary', sys.surface, sys.primary],
     ['text', 'transparent', ext.link],
     ['destructive', sys.error, sys.onError],
+    // The red text of a card's Withdraw and Remove my request (05 M13, S0-99, S0-107).
+    ['destructiveText', 'transparent', sys.error],
   ];
+
+  it('draws destructiveText in the buttonText role, as the text variant (14 on Android)', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await renderWithI18n(<AppButton variant="destructiveText" label={LABEL} onPress={jest.fn()} />);
+    expect(label()).toHaveStyle({ fontSize: 14, lineHeight: 20 });
+    jest.restoreAllMocks();
+  });
 
   it.each(COLOURS)('draws %s on %s with a %s label', async (variant, background, ink) => {
     await renderWithI18n(<AppButton variant={variant} label={LABEL} onPress={jest.fn()} />);
@@ -57,7 +66,7 @@ describe('AppButton: the five variants (07 §5.1)', () => {
   });
 
   it('has no emergency variant: Emergency is an icon button (S0-113b)', () => {
-    // @ts-expect-error -- the variants are primary, secondary, tertiary, text and destructive
+    // @ts-expect-error -- the variants are primary, secondary, tertiary, text, destructive and destructiveText
     const emergency: ButtonVariant = 'emergency';
     expect(emergency).toBe('emergency');
   });
