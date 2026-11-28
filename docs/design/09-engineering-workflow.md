@@ -866,7 +866,7 @@ Golden cases are data, generated into pgTAP against the real SQL functions (the 
 | RU-CHAT | read-only at trip end + 24 h; purged at + 30 days unless under report | 23 h 59 min writable; 24 h read-only; 30 d purged; 30 d with an open report kept |
 | RU-RATE | double-blind reveal once both sides have rated, within 7 days; average after 3 ratings | one side → hidden; both → revealed; 2 ratings → no average; 3 → average |
 | RU-MATCH | time fit ± 30 min; rank by extra detour, then by time fit | 30 min 00 s in; 30 min 01 s out; equal detour → the closer time first |
-| RU-SEAT | seats 1–4; note ≤ 200 characters | 0 and 5 refused; 200 ok; 201 refused |
+| RU-SEAT | seats 1–4; a trip note ≤ 300 characters (03 §4.2), a request note ≤ 200 (03 §1.6) *(Amended Sat 28 Nov 2026 (B28 part 2a; decisions log): 300 for a trip, as 03 and the CHECK have it)* | 0 and 5 refused; a trip note of 300 ok, 301 refused; a request note of 200 ok, 201 refused |
 
 ### 4.8 The regression suite
 

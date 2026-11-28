@@ -369,10 +369,10 @@ select is((select row(private.has_consent(pg_temp.uid('U-DRV'), 'live_location',
 delete from private.rate_limit_counters where subject = pg_temp.uid('U-DRV')::text;
 select pg_temp.set('limits.trips_per_day', '2');
 select is(pg_temp.try('{"p_seats": "0"}'), 'invalid_input seats_1_to_4', 'a refused publish');
-select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub('{"p_departure_at": "pg_temp.at(6, ''07:30'')", '
-  || '"p_latest_arrival_at": "pg_temp.at(6, ''08:15'')"}'), true)), 'ok', 'the first publish of the day');
-select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub('{"p_departure_at": "pg_temp.at(6, ''12:30'')", '
-  || '"p_latest_arrival_at": "pg_temp.at(6, ''13:15'')"}'), true)), 'ok', 'the second, the refused call not counted');
+select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub(('{"p_departure_at": "pg_temp.at(6, ''07:30'')", '
+  || '"p_latest_arrival_at": "pg_temp.at(6, ''08:15'')"}')::jsonb), true)), 'ok', 'the first publish of the day');
+select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub(('{"p_departure_at": "pg_temp.at(6, ''12:30'')", '
+  || '"p_latest_arrival_at": "pg_temp.at(6, ''13:15'')"}')::jsonb), true)), 'ok', 'the second, the refused call not counted');
 select is(pg_temp.try('{"p_departure_at": "pg_temp.at(6, ''17:30'')", "p_latest_arrival_at": "pg_temp.at(6, ''18:15'')"}'),
   'rate_limited', 'the third in the Beirut day is rate_limited');
 
