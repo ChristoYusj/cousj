@@ -116,7 +116,7 @@ select ok(not has_function_privilege('anon', 'public.create_ride_request(uuid, d
 -- 2. The happy path: U-UNR asks for a seat on T2, kept (03 §4.5 Effects; RQ-1).
 create temp table made as select pg_temp.call('U-UNR', pg_temp.req(jsonb_build_object(
   'p_client_request_id', '''c3100000-0000-4000-8000-000000000001''', 'p_pickup_lat', '33.970812', 'p_pickup_lng', '35.617612',
-  'p_note', 'E''  Cafe‪́ at the‮ gate\n\n\n\n\nThanks  '''))), true) as r;
+  'p_note', 'E''  Cafe\u202A\u0301 at the\u202E gate\n\n\n\n\nThanks  ''')), true) as r;
 create temp table rq as select r.* from public.ride_requests as r where r.id = (select (m.r #>> '{ok,request_id}')::uuid from made as m);
 select is((select row(rq.kind, rq.scope, rq.status, rq.passenger_id = pg_temp.uid('U-UNR'), rq.driver_id = pg_temp.uid('U-DRV'),
     rq.trip_id = 'a2800000-0000-4000-8000-000000000002', rq.pickup_label)::text from rq),
@@ -139,7 +139,7 @@ select is((select count(*)::int from public.notifications as n where n.user_id =
 -- 3. Idempotency (03 §1.4).
 select is(pg_temp.call('U-UNR', pg_temp.req(jsonb_build_object(
   'p_client_request_id', '''c3100000-0000-4000-8000-000000000001''', 'p_pickup_lat', '33.970812', 'p_pickup_lng', '35.617612',
-  'p_note', 'E''  Cafe‪́ at the‮ gate\n\n\n\n\nThanks  '''))), true), (select r from made),
+  'p_note', 'E''  Cafe\u202A\u0301 at the\u202E gate\n\n\n\n\nThanks  ''')), true), (select r from made),
   'a replay with the same key returns the same response');
 select is((select count(*)::int from public.ride_requests as r where r.passenger_id = pg_temp.uid('U-UNR')), 1, 'and makes no second row');
 select is(pg_temp.try('U-UNR', '{"p_client_request_id": "''c3100000-0000-4000-8000-000000000001''"}'),
