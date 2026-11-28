@@ -191,15 +191,44 @@ describe('PublishRouteScreen (M16)', () => {
     expect(next()).toBeDisabled();
   });
 
-  it('starts on the campus list when no campus is chosen yet', async () => {
+  // 05 M16: with no campus yet the route card is there, its campus row empty, and it opens the list; the
+  // time fields, whose labels name the campus, wait for it. The demo taps the route card.
+  it('shows the route card with an empty campus row when no campus is chosen yet', async () => {
     await renderWithI18n(<Screen initial={{ ...toCampus(), campusId: null }} />);
+    expect(screen.queryByTestId('publish-campus-list')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Leave at' })).toBeNull();
+    expect(next()).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'To · campus' }));
     expect(screen.getByTestId('publish-campus-list')).toHaveProp('accessibilityRole', 'radiogroup');
-    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
     await fireEvent.press(
       screen.getByRole('radio', { name: 'CXA North Hill, North Hill, Rue des Pins' }),
     );
     expect(
       screen.getByRole('button', { name: 'To CXA North Hill. Change the campus' }),
     ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Leave at' })).toBeOnTheScreen();
+  });
+
+  it('goes back from the campus list with no campus to the empty route card, not out', async () => {
+    await renderWithI18n(<Screen initial={{ ...toCampus(), campusId: null }} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'To · campus' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(handlers.onBack).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'To · campus' })).toBeOnTheScreen();
+  });
+
+  // The S7-Route and S7-Time boards: the usual drive sits under the arrival promise, so only to a campus,
+  // and the error frames draw no drive line while a time is in error.
+  it('shows no usual drive from the campus', async () => {
+    await renderWithI18n(<Screen initial={toCampus({ direction: 'from_campus' })} />);
+    expect(screen.queryByText(/^Usually/)).toBeNull();
+  });
+
+  it('hides the usual drive while a time field is in error', async () => {
+    await renderWithI18n(
+      <Screen initial={toCampus({ day: '2026-10-13', leaveAt: '07:30', arriveBy: '07:40' })} />,
+    );
+    expect(screen.getByText('With 22 min of driving: 07:52 or later')).toBeOnTheScreen();
+    expect(screen.queryByText(/^Usually/)).toBeNull();
   });
 });
