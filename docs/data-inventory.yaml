@@ -505,7 +505,7 @@ entries:
     purpose: 'the Verified milestone: when the member first completed a ride or a drive (02 §5.5, S0-38; B26)'
     sensitivity: P
     source: system
-    visible_to: [admins]
+    visible_to: [admins, self (the boolean; the date in the export), person_card (the boolean only)]
     legal_basis: membership
     retention: account lifetime
     retention_job: 'svc.delete_account (the cascade from auth.users through profiles, Core)'
