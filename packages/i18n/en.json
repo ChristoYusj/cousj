@@ -163,6 +163,7 @@
   "find.trip.search": "Search",
   "person.row.verified.a11y": "{{name}}, Verified",
   "invite.pickupLine": "Pickup {{from}} – {{to}} · arrives by {{time}}",
+  "invite.pickupLine": "Pickup {{from}} ⁠– ⁠{{to}} · arrives by {{time}}",
   "invite.pickupLine.a11y": "Pickup between {{from}} and {{to}}, arrives by {{time}}",
   "person.verifiedExplainer": "Has completed a trip on CoUSJ",
   "pin.location.off": "Location is off for CoUSJ. You can still tap the map or pick a common spot.",

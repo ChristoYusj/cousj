@@ -12,7 +12,7 @@ export function HistoryCard({ item }: { item: HistoryItem }) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const line =
-    item.outcome === 'accepted'
+    item.outcome === 'acceptedByThem'
       ? t('requests.history.accepted', { date: beirutDay(item.at) })
       : item.outcome === 'expired'
         ? t('requests.status.expired')
