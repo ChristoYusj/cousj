@@ -1,7 +1,7 @@
 // The early renderRouter test of research 13 (BUILD-STEPS B04): expo-router's SDK 57 helper renders
 // the real route files.
 import { type Theme, useTheme } from 'expo-router';
-import { Text } from 'react-native';
+import { View } from 'react-native';
 import { renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import About from '../app/(app)/settings/about';
 import RootLayout from '../app/_layout';
@@ -52,14 +52,14 @@ describe('the root layout (07 §11.1; B05b)', () => {
 describe("the way back from the test server's logout page (B08b, review round 2)", () => {
   it('/auth/signed-out lands on the sign-in page (M02), never the not-found page', async () => {
     function Welcome() {
-      return <Text accessibilityRole="header">M02</Text>;
+      return <View testID="m02" />;
     }
     const rendered = renderRouter(
       { _layout: RootLayout, 'auth/signed-out': SignedOut, '(auth)/welcome': Welcome },
       { initialUrl: '/auth/signed-out' },
     );
     await Promise.resolve(rendered);
-    expect(await screen.findByRole('header', { name: 'M02' })).toBeOnTheScreen();
+    expect(await screen.findByTestId('m02')).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/welcome');
   });
 });
