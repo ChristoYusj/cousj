@@ -4,7 +4,7 @@
 -- private.check_publish_quote. No client reads or writes the table (RLS on, no policy, no grant). The store
 -- takes publish quotes only for now: insert, invite, edit and recompute come with their RPCs (B31, B33, B36),
 -- with subject_request_id and subject_passenger_request_id (they name ride_requests and passenger_requests);
--- price_seen_minor comes with X3. The FK to trips is added here, since B28's table exists (02 P1-DB-3, Core-DB-1).
+-- price_seen_minor comes with X3. The FK to trips comes with the table, B28 having been built first (BUILD-STEPS §0).
 
 create table private.route_quotes (
   id uuid primary key default gen_random_uuid(),
@@ -68,7 +68,10 @@ declare
     'shifts', 'provider', 'base_distance_m', 'base_duration_s', 'direct_distance_m', 'osrm_dataset_version',
     'estimated'];
   c_stop_keys constant text[] := array['seq', 'kind', 'point', 'label', 'eta_at', 'promised_at'];
-  c_offset constant text := '(Z|[+-][0-9]{2}(:?[0-9]{2})?)$';
+  -- A full ISO-8601 instant with its offset: a date alone, or a time without one, would be read in the session
+  -- time zone (03 §1.5; review round 1).
+  c_offset constant text :=
+    '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(Z|[+-][0-9]{2}(:?[0-9]{2})?)$';
   v_key text;
   v_stop jsonb;
   v_seq integer := 0;
