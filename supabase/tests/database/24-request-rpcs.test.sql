@@ -222,7 +222,14 @@ select is((select concat_ws(',', outside #>> '{detail,field}', near #>> '{detail
   'each names the field pin, as publish_trip and 03 §1.3 do (round 1)');
 select is(pg_temp.try('U-REQ', '{"p_trip_id": "''a2800000-0000-4000-8000-000000000001''"}'), 'duplicate_request',
   'U-REQ, whose RQ1 on T1 is pending, cannot ask again');
-update public.ride_requests set status = 'accepted' where id = 'a3100000-0000-4000-8000-000000000001';
+-- Since B33 an accepted request names its booking (ride_requests_booking_chk): U-REQ's, here cancelled since.
+insert into public.bookings (id, trip_id, passenger_id, driver_id, ride_request_id, status, pickup_label, window_start_at,
+  window_end_at, edit_seq_seen, cancelled_at)
+select 'a3300000-0000-4000-8000-0000000000f1', t.id, pg_temp.uid('U-REQ'), t.driver_id, 'a3100000-0000-4000-8000-000000000001',
+  'cancelled_by_passenger', 'Jounieh highway exit', t.departure_at, t.window_end_at, 1, now()
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
+update public.ride_requests set status = 'accepted', booking_id = 'a3300000-0000-4000-8000-0000000000f1'
+where id = 'a3100000-0000-4000-8000-000000000001';
 select is(pg_temp.try('U-REQ', '{"p_trip_id": "''a2800000-0000-4000-8000-000000000001''"}'), 'duplicate_request',
   'nor once it is accepted (03 §4.5 step 7)');
 
