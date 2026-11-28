@@ -5,7 +5,7 @@
 import { LargeSecureStore } from '../../../lib/large-secure-store';
 import { createSupabase } from '../../../lib/supabase';
 import { secureStoreFakes } from '../../../test/secure-store-fakes';
-import { SIGN_IN_SCOPES, authorizeUrl, exchangeCode } from '../sign-in';
+import { SIGN_IN_SCOPES, authorizeUrl, exchangeCode, signOut } from '../sign-in';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -177,4 +177,29 @@ describe('exchangeCode (05 §6.1 step 5)', () => {
     await expect(exchangeCode(supabase.auth, 'fictitious-auth-code')).rejects.toThrow();
     expect((await supabase.auth.getSession()).data.session).toBeNull();
   });
+});
+
+describe('signOut on the real client (05 §6.1 Sign-out; 08 §5.7, Q85 A)', () => {
+  it.each([
+    ['GoTrue answers', 200],
+    ['GoTrue cannot be reached', 503],
+  ])(
+    "asks GoTrue to end this session only, and the app's session is gone (%s)",
+    async (_label, status) => {
+      const answer = { status: 200, body: tokenResponse as object };
+      const { supabase, requests, fakes } = client(answer);
+      await authorizeUrl(supabase.auth, 'keycloak', REDIRECT);
+      await exchangeCode(supabase.auth, 'fictitious-auth-code');
+      expect((await supabase.auth.getSession()).data.session).not.toBeNull();
+      answer.status = status;
+      answer.body = status === 200 ? {} : { msg: 'unavailable' };
+
+      await signOut(supabase);
+
+      const logout = requests.filter((r) => r.url.includes('/auth/v1/logout'));
+      expect(logout.map((r) => new URL(r.url).searchParams.get('scope'))).toEqual(['local']);
+      expect((await supabase.auth.getSession()).data.session).toBeNull();
+      expect(fakes.blobs.map.size).toBe(0);
+    },
+  );
 });

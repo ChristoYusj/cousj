@@ -67,6 +67,13 @@ const ROUTES = {
   '(app)/settings/about': About,
 };
 
+// The build's values as the root layout reads them at boot (B08b): good, unless a test says otherwise.
+let mockBuildEnv: { ok: boolean } = { ok: true };
+jest.mock('../lib/build-env', () => ({ readBuildEnv: () => mockBuildEnv }));
+beforeEach(() => {
+  mockBuildEnv = { ok: true };
+});
+
 describe('the routes (05 §3.2)', () => {
   beforeEach(() => jest.replaceProperty(Platform, 'OS', 'android'));
   // Unmount while still Android: Paper removes its Android keyboard listeners by the platform it reads then.
@@ -160,5 +167,21 @@ describe('the root layout (07 §11.1; B05b)', () => {
     await waitFor(() => expect(seen.paper).toBeDefined());
     expect(seen.paper?.colors).toEqual(cousjTheme.colors);
     expect(seen.navigation?.colors.background).toBe(cousjTheme.colors.background);
+  });
+});
+
+describe('the root layout at boot (M01; getEnv at boot, B08b)', () => {
+  it("shows M01's problem state, not the routes, when the build's values are bad, and never a value", async () => {
+    mockBuildEnv = { ok: false };
+    await Promise.resolve(
+      renderRouter(
+        { _layout: RootLayout, index: Index, '(app)/settings/about': About },
+        { initialUrl: '/' },
+      ),
+    );
+    expect(await screen.findByText("We can't reach CoUSJ right now.")).toBeOnTheScreen();
+    expect(screen.queryByRole('header', { name: 'About' })).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(JSON.stringify(screen.toJSON())).not.toMatch(/EXPO_PUBLIC|sb_publishable|https?:/);
   });
 });
