@@ -1,8 +1,9 @@
 // TimeField (07 §5.2: a read-only AppTextField and `@react-native-community/datetimepicker`, ADR 0012; 05
 // M16): a button named by its label, its value the time ("07:30"), drawn as the outlined field with the clock
-// at its end. A press opens the phone's own picker (UI-1: Android's Material dialog, iOS wheels under the
-// field until pressed again), 24 hours, set to Asia/Beirut so that the time shown and the instant returned
-// are Beirut times whatever the phone's zone. It answers with the picked time as "HH:MM". An error shows
+// at its end (the red error mark in its place while in error). A press opens the phone's own picker (UI-1:
+// Android's Material dialog, iOS wheels under the field until pressed again), 24 hours (Android's is24Hour,
+// the iOS locale en-GB), set to Asia/Beirut so that the time shown and the instant returned are Beirut times
+// whatever the phone's zone. It answers with the picked time as "HH:MM". An error shows
 // under the field (AppTextField) and is read as the button's hint. S0-101: no standing helper text, so the
 // 05:00 – 22:59 window of 07 §5.2 is not shown.
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -65,7 +66,9 @@ export function TimeField({
       {open ? (
         <DateTimePicker
           mode="time"
+          // 24 hours (07 §5.2): Android reads is24Hour; the iOS wheels read only the locale (ADR 0012).
           is24Hour
+          locale={Platform.OS === 'ios' ? 'en-GB' : undefined}
           timeZoneName="Asia/Beirut"
           display={Platform.OS === 'ios' ? 'spinner' : 'default'}
           value={pickerStart}
