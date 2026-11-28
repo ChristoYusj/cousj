@@ -234,6 +234,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   name and e-mail read-only, no role anywhere; Sign out is a prop. `ListRow` gains two forms the boards
   draw: `overline` (a label over the value) and `destructive` (red, no chevron). The test helpers gain
   `spokenTexts` and `glyphOf`.
+- B26 (the person card): `PersonCardScreen` (M35) in `features/profile`, a pure screen fed by props: the
+  full name, "Verified" and its line as one focus stop only when `verified` is true and nothing in their
+  place otherwise, "Signed in with a USJ account" as plain text for every member, the faculty only when
+  the member added it, this trip's weekly day for a series, no role; Report and Block side by side,
+  Report alone for a prospect.
 
 ### Changed
 
