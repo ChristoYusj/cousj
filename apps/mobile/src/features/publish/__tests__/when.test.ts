@@ -52,4 +52,14 @@ describe('beirutInstant', () => {
   it('takes the March change: Sun 29 Mar 07:30 is already summer time', () => {
     expect(beirutInstant('2026-03-29', '07:30')).toEqual(new Date('2026-03-29T04:30:00Z'));
   });
+
+  // On the eve of each change the first guess reads the offset after midnight, the wrong side: only the
+  // second step brings the answer back (both values checked against Intl's Asia/Beirut).
+  it('reads 22:30 on Sat 28 Mar, the eve of summer time, at UTC+2', () => {
+    expect(beirutInstant('2026-03-28', '22:30')).toEqual(new Date('2026-03-28T20:30:00Z'));
+  });
+
+  it('reads 22:30 on Sat 24 Oct, the eve of winter time, at UTC+3', () => {
+    expect(beirutInstant('2026-10-24', '22:30')).toEqual(new Date('2026-10-24T19:30:00Z'));
+  });
 });
