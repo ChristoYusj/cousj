@@ -78,8 +78,8 @@ function MockBottomSheetModal({ ref, ...props }: MockModalProps & { ref?: Ref<un
   );
 }
 /**
- * The library's defaults for its sheet content and its handle, as BottomSheet and BottomSheetHandle apply
- * them: a default only for a prop left out (undefined); a null removes the prop.
+ * The library's defaults for its sheet content, as BottomSheet applies them: a default only for a prop left
+ * out (undefined); a null removes the prop.
  */
 function mockLibraryA11y({
   accessible = true,
@@ -105,8 +105,16 @@ function MockLibraryBackground({
     style,
   });
 }
+/** The handle's own defaults (bottomSheetHandle/constants.ts), unless the caller gives its own. */
 function mockHandle(props: LibraryA11y & Record<string, unknown>) {
-  return createElement(View, { ...props, ...mockLibraryA11y(props) });
+  return createElement(View, {
+    ...props,
+    accessible: props.accessible ?? true,
+    accessibilityRole: props.accessibilityRole ?? 'adjustable',
+    accessibilityLabel: props.accessibilityLabel ?? 'Bottom sheet handle',
+    accessibilityHint:
+      props['accessibilityHint'] ?? 'Drag up or down to extend or minimize the bottom sheet',
+  });
 }
 function mockBackdrop(props: Record<string, unknown>) {
   return createElement(View, { ...props, testID: 'confirm-sheet-backdrop' });

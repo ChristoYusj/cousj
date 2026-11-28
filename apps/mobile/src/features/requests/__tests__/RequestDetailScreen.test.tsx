@@ -61,9 +61,7 @@ const button = (name: string) => screen.getByRole('button', { name });
 describe('M29: a request on my trip (05 M29, S0-108)', () => {
   it('reads who asks, the day and campus, the stop, what it changes and the note, in that order', async () => {
     await renderWithI18n(<RequestDetailScreen {...props(MAYA)} />);
-    expect(
-      screen.getByRole('header', { name: 'Maya Khoury, Verified, asks for a seat' }),
-    ).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Maya Khoury asks for a seat' })).toBeOnTheScreen();
     expect(words()).toEqual([
       'MK',
       `Maya Khoury${NBSP}`, // the no-break space that keeps the check with the name
@@ -77,13 +75,18 @@ describe('M29: a request on my trip (05 M29, S0-108)', () => {
     ]);
   });
 
-  it('keeps "Verified" in the name\'s own label, and says nothing for a member without it', async () => {
+  // The header is read as one whole sentence (05 §13.2); its "Verified" form waits for the student.
+  it('shows the check after a verified name, and no check or "Verified" for a member without it', async () => {
     await renderWithI18n(<RequestDetailScreen {...props(MAYA)} />);
-    expect(screen.getByLabelText('Maya Khoury, Verified', hidden)).toBeOnTheScreen();
-    expect(screen.queryByRole('image', { name: 'Verified' })).toBeNull();
+    // The check is the one icon glyph (a private-use character) after the name.
+    expect(screen.getByText(/^Maya Khoury/, hidden)).toHaveTextContent(/^Maya Khoury\s\p{Co}$/u);
     await renderWithI18n(<RequestDetailScreen {...props(NOUR)} />);
-    expect(screen.getByRole('header', { name: 'Nour Saliba, asks for a seat' })).toBeOnTheScreen();
-    expect(screen.queryByText(/Verified/)).toBeNull();
+    expect(screen.getByRole('header', { name: 'Nour Saliba asks for a seat' })).toBeOnTheScreen();
+    expect(screen.getByText(/^Nour Saliba/, hidden)).toHaveTextContent('Nour Saliba', {
+      exact: true,
+    });
+    expect(screen.queryByLabelText(/Verified/, hidden)).toBeNull();
+    expect(screen.queryByText(/Verified/, hidden)).toBeNull();
   });
 
   it('shows a stop that breaks the promise as a red line with the clock, the arrival as an estimate', async () => {
@@ -108,14 +111,22 @@ describe('M29: a request on my trip (05 M29, S0-108)', () => {
     expect(screen.getByText('Mon 12 Oct · from CST')).toBeOnTheScreen();
     expect(screen.queryByText(/Adds/)).toBeNull();
   });
+
+  it('from a campus there is no promise: no late line, and Accept answers at once', async () => {
+    const p = props({ ...NOUR, trip: { ...NOUR.trip, direction: 'from_campus' } });
+    await renderWithI18n(<RequestDetailScreen {...p} />);
+    expect(screen.queryByText(/after your promise/)).toBeNull();
+    expect(screen.queryByTestId('request-detail-late-icon', hidden)).toBeNull();
+    await fireEvent.press(button('Accept'));
+    expect(p.onAccept).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole('header', { name: 'Accept anyway?' })).toBeNull();
+  });
 });
 
 describe('M29: an invite to me', () => {
   it('reads who invites, the day and the pickup range, read "between"', async () => {
     await renderWithI18n(<RequestDetailScreen {...props(KARIM)} />);
-    expect(
-      screen.getByRole('header', { name: 'Karim Haddad, Verified, invites you' }),
-    ).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Karim Haddad invites you' })).toBeOnTheScreen();
     expect(
       screen.getByText(`Pickup 07:39${THIN}${JOINER}–${THIN}${JOINER}07:43 · arrives by 07:55`),
     ).toHaveProp('accessibilityLabel', 'Pickup between 07:39 and 07:43, arrives by 07:55');
