@@ -4,6 +4,7 @@
 import {
   calendarDaysBetween,
   formatDate,
+  formatSpokenDate,
   formatTime,
   formatTimeRange,
   formatWeekday,
@@ -176,5 +177,30 @@ describe('formatWeekday (the Beirut weekday, short or long)', () => {
 
   it('names a winter night by its own day (UTC+2)', () => {
     expect(formatWeekday(at('2026-12-01T21:30:00Z'), 'long')).toBe('Tuesday');
+  });
+});
+
+describe('formatSpokenDate (a11y annotations: "Monday 12 October", in Beirut; B31)', () => {
+  it('writes the weekday and the month in full, on the Beirut day', () => {
+    expect(formatSpokenDate(MORNING)).toBe('Monday 12 October');
+    expect(formatSpokenDate(JUST_AFTER_MIDNIGHT)).toBe('Monday 12 October');
+    expect(formatSpokenDate(at('2026-12-01T21:30:00Z'))).toBe('Wednesday 2 December');
+  });
+
+  it('gives the Beirut day under any device zone', () => {
+    const Real = Intl.DateTimeFormat;
+    for (const zone of ['UTC', 'America/New_York']) {
+      const device = jest
+        .spyOn(Intl, 'DateTimeFormat')
+        .mockImplementation((locale, options) => new Real(locale, { timeZone: zone, ...options }));
+      try {
+        jest.isolateModules(() => {
+          const fresh = jest.requireActual<typeof import('./time')>('./time');
+          expect(fresh.formatSpokenDate(JUST_AFTER_MIDNIGHT)).toBe('Monday 12 October');
+        });
+      } finally {
+        device.mockRestore();
+      }
+    }
   });
 });

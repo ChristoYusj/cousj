@@ -2,11 +2,13 @@
 // line (the day and the campus), the trip card's first line and driver row, and the bar's one action by
 // role: a prospect has "Request a seat", a requester the strip "Request pending" (no time) and "Withdraw
 // request". Fictitious personas; every instant is given in UTC and read in Beirut time.
+import { tokens } from '@cousj/design-tokens';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { TripDetailSheet, type TripDetailSheetProps } from '../screens/TripDetailSheet';
 
+const { sys } = tokens.color;
 const at = (iso: string) => new Date(iso);
 const RANGE = '07:39 ⁠– ⁠07:43';
 const CST = { shortName: 'CST Mar Roukoz', code: 'CST' };
@@ -44,8 +46,13 @@ const sheet = (over: Partial<TripDetailSheetProps> = {}) => (
 describe('TripDetailSheet, a prospect (05 M26: Request a seat)', () => {
   it('opens with the title line: the day and the campus, read as a header', async () => {
     await renderWithI18n(sheet());
+    expect(screen.getByText('Mon 12 Oct · To CST Mar Roukoz')).toBeOnTheScreen();
+  });
+
+  it('reads the title day in full, "Monday 12 October" (a11y annotations, M26 headings)', async () => {
+    await renderWithI18n(sheet());
     expect(
-      screen.getByRole('header', { name: 'Mon 12 Oct · To CST Mar Roukoz' }),
+      screen.getByRole('header', { name: 'Monday 12 October · To CST Mar Roukoz' }),
     ).toBeOnTheScreen();
   });
 
@@ -92,7 +99,7 @@ describe('TripDetailSheet, a prospect (05 M26: Request a seat)', () => {
   it('from a campus: the "From" title and "Leaves CST 17:30", no pickup range', async () => {
     await renderWithI18n(sheet({ trip: fromCampus }));
     expect(
-      screen.getByRole('header', { name: 'Mon 12 Oct · From CST Mar Roukoz' }),
+      screen.getByRole('header', { name: 'Monday 12 October · From CST Mar Roukoz' }),
     ).toBeOnTheScreen();
     expect(screen.getByText('Leaves CST 17:30')).toBeOnTheScreen();
     expect(screen.queryByText('Pickup')).toBeNull();
@@ -120,6 +127,8 @@ describe('TripDetailSheet, a requester (05 M26, S0-95, S0-110: Request pending, 
     await renderWithI18n(requested(false, onWithdraw));
     expect(screen.queryByRole('button', { name: 'Request a seat' })).toBeNull();
     const withdraw = screen.getByRole('button', { name: 'Withdraw request' });
+    expect(withdraw.parent).toHaveStyle({ borderWidth: 1, borderColor: sys.outline });
+    expect(screen.getByText('Withdraw request')).toHaveStyle({ color: sys.primary });
     expectTouchTarget(withdraw);
     await fireEvent.press(withdraw);
     expect(onWithdraw).toHaveBeenCalledTimes(1);

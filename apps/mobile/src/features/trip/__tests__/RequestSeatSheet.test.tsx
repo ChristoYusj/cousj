@@ -20,7 +20,7 @@ const sheet = (over: Partial<RequestSeatSheetProps> = {}) => (
       direction: 'to_campus',
       label: 'Jal el Dib, by the bus stop',
       pickupEtaAt: at('2026-10-12T04:41:00Z'),
-      extraDetourS: 210,
+      detourMinDisplay: 6,
     }}
     now={SAT}
     onSubmit={jest.fn()}
@@ -36,14 +36,24 @@ describe('RequestSeatSheet (05 M27)', () => {
     expect(screen.getByText('Karim Haddad · Mon 12 Oct · To CST Mar Roukoz')).toBeOnTheScreen();
   });
 
-  it("shows your pickup: its label, the range with thin spaces and the driver's added minutes", async () => {
+  it('reads the subtitle day in full, "Monday 12 October" (a11y annotations, M27)', async () => {
+    await renderWithI18n(sheet());
+    expect(screen.getByText('Karim Haddad · Mon 12 Oct · To CST Mar Roukoz')).toHaveProp(
+      'accessibilityLabel',
+      'Karim Haddad · Monday 12 October · To CST Mar Roukoz',
+    );
+  });
+
+  // 04 §2.3: the server's detour_min_display, ceil(detour_s × tod_factor / 60), shown as given. Its
+  // detour_s of 214 s would round to 4 on the client; the server says 6 at this hour.
+  it("shows your pickup: its label, the range with thin spaces and the server's added minutes", async () => {
     await renderWithI18n(sheet());
     expect(screen.getByText('Your pickup')).toBeOnTheScreen();
     expect(screen.getByText('Jal el Dib, by the bus stop')).toBeOnTheScreen();
-    const detail = screen.getByText(`07:39${J}–${J}07:43 · adds 4 min for the driver`);
+    const detail = screen.getByText(`07:39${J}–${J}07:43 · adds 6 min for the driver`);
     expect(detail).toHaveProp(
       'accessibilityLabel',
-      'Pickup between 07:39 and 07:43, adds 4 min for the driver',
+      'Pickup between 07:39 and 07:43, adds 6 min for the driver',
     );
   });
 

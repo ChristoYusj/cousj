@@ -127,6 +127,7 @@ describe('ActionBar, the primary action of a map screen (05 M26; B31)', () => {
     );
     const button = screen.getByRole('button', { name: 'Withdraw request' });
     expect(button).toHaveStyle({ minHeight: tokens.size.buttonLg });
+    expect(button.parent).toHaveStyle({ borderWidth: 1, borderColor: sys.outline });
     expect(screen.getByText('Withdraw request')).toHaveStyle({ color: sys.primary });
   });
 });
