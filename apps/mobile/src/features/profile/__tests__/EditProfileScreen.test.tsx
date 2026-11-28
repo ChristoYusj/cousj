@@ -1,7 +1,8 @@
 // M44, Edit profile (05 M44 as amended by S0-124 and S0-124b; the S11-Profile board; a11y annotations M44):
 // "From your USJ account", the full name and the USJ e-mail, read-only with a lock; "Your rides · only you
 // see these", the Home row. No role field and no Verified line (S0-19, S0-35).
-import { fireEvent, screen } from '@testing-library/react-native';
+import { fireEvent, screen, within } from '@testing-library/react-native';
+import { StyleSheet, type TextStyle } from 'react-native';
 import { glyphOf, renderWithI18n, spokenTexts } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { EditProfileScreen, type EditProfileScreenProps } from '../index';
@@ -19,6 +20,18 @@ describe('EditProfileScreen (M44)', () => {
     expect(screen.getByRole('header', { name: 'From your USJ account' })).toBeOnTheScreen();
     expect(screen.getByLabelText('Full name, Maya Khoury')).toBeOnTheScreen();
     expect(screen.getByLabelText('USJ e-mail, maya.khoury@net.demo.usj.test')).toBeOnTheScreen();
+  });
+
+  it('each read-only field is one accessibility element, its label and value read together', async () => {
+    await renderWithI18n(<EditProfileScreen {...MAYA} />);
+    for (const [name, value] of [
+      ['Full name, Maya Khoury', 'Maya Khoury'],
+      ['USJ e-mail, maya.khoury@net.demo.usj.test', 'maya.khoury@net.demo.usj.test'],
+    ]) {
+      const field = screen.getByLabelText(name);
+      expect(field.props.accessible).toBe(true);
+      expect(within(field).getByText(value)).toBeOnTheScreen();
+    }
   });
 
   it('the name and the e-mail are read-only: no input holds them', async () => {
@@ -47,6 +60,19 @@ describe('EditProfileScreen (M44)', () => {
     expectTouchTarget(home);
     await fireEvent.press(home);
     expect(onEditHome).toHaveBeenCalledTimes(1);
+  });
+
+  // The S11-Profile board: "Home" small and muted over the place, like the read-only fields, then a chevron.
+  it('the Home row draws its label over the place, styled as the fields are, with a chevron', async () => {
+    const chevron = await glyphOf('chevron.next');
+    await renderWithI18n(<EditProfileScreen {...MAYA} />);
+    const size = (text: string) =>
+      StyleSheet.flatten(screen.getByText(text).props.style as TextStyle).fontSize;
+    expect(size('Home')).toBe(size('Full name'));
+    expect(size('Jal el Dib, near Sagesse school')).toBe(size('Maya Khoury'));
+    const home = screen.getByRole('button', { name: 'Home, Jal el Dib, near Sagesse school' });
+    expect(within(home).getByText(chevron, { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
   it('with no home set, the row is named "Home" alone', async () => {

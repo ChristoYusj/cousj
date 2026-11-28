@@ -1,8 +1,9 @@
 // M15, the Profile tab's content (05 M15 as amended by S0-124; the S11-Profile board; a11y annotations M15):
 // the centred header (avatar, the full name with the check only when earned, the faculty, Edit profile), the
 // Privacy and safety and App rows, and Sign out alone at the end. No role anywhere (S0-19, S0-37).
-import { fireEvent, screen } from '@testing-library/react-native';
+import { fireEvent, screen, within } from '@testing-library/react-native';
 import { glyphOf, renderWithI18n, spokenTexts, visibleTexts } from '../../../test/render';
+import { cousjTheme } from '../../../theme/theme';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { ProfileScreen, type ProfileDestination, type ProfileScreenProps } from '../index';
 
@@ -76,6 +77,18 @@ describe('ProfileScreen (M15)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
     expect(onSignOut).toHaveBeenCalledTimes(1);
     expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  // The S11-Profile board: a row with the logout icon and the label, both in red, no fill and no chevron.
+  it('Sign out is a red row with the logout icon, no fill and no chevron', async () => {
+    const [logout, chevron] = [await glyphOf('logout'), await glyphOf('chevron.next')];
+    await renderWithI18n(<ProfileScreen {...MAYA} />);
+    const row = screen.getByRole('button', { name: 'Sign out' });
+    const hidden = { includeHiddenElements: true };
+    expect(screen.getByText('Sign out')).toHaveStyle({ color: cousjTheme.colors.error });
+    expect(within(row).getByText(logout, hidden)).toHaveStyle({ color: cousjTheme.colors.error });
+    expect(within(row).queryByText(chevron, hidden)).toBeNull();
+    expect(row.parent).not.toHaveStyle({ backgroundColor: cousjTheme.colors.error });
   });
 
   it('every control is at least 48 dp', async () => {
