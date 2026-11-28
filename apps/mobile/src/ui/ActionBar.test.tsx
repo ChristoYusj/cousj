@@ -108,3 +108,25 @@ describe('ActionBar (07 §5.1)', () => {
     expect(screen.getByText(long).props.numberOfLines).toBeUndefined();
   });
 });
+
+describe('ActionBar, the primary action of a map screen (05 M26; B31)', () => {
+  it('takes an icon beside the label, as the "Request a seat" bar is drawn', async () => {
+    await renderWithI18n(
+      <ActionBar primary={{ label: 'Request a seat', onPress: jest.fn(), icon: 'seats' }} />,
+    );
+    expect(
+      screen.getByTestId('action-bar-primary-icon', { includeHiddenElements: true }),
+    ).toBeTruthy();
+  });
+
+  it('takes the outlined look, as "Withdraw request" is drawn, still one lg button', async () => {
+    await renderWithI18n(
+      <ActionBar
+        primary={{ label: 'Withdraw request', onPress: jest.fn(), variant: 'tertiary' }}
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Withdraw request' });
+    expect(button).toHaveStyle({ minHeight: tokens.size.buttonLg });
+    expect(screen.getByText('Withdraw request')).toHaveStyle({ color: sys.primary });
+  });
+});

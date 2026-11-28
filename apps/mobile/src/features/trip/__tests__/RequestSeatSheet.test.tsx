@@ -1,0 +1,110 @@
+// M27, the "Request a seat" sheet over the trip (05 M27, S0-95, S0-109, S0-160; 03 create_ride_request; B31):
+// the title, the driver's full name with the day and the campus, your pickup with its range and the
+// driver's detour, the optional note (200 characters, trimmed), no expiry line, and "Request a seat" with
+// its busy and error states. Fictitious personas; every instant is given in UTC and read in Beirut time.
+import { fireEvent, screen } from '@testing-library/react-native';
+import { renderWithI18n, visibleTexts } from '../../../test/render';
+import { expectTouchTarget } from '../../../test/touch-target';
+import { RequestSeatSheet, type RequestSeatSheetProps } from '../screens/RequestSeatSheet';
+
+const at = (iso: string) => new Date(iso);
+const J = ' ⁠';
+const SAT = at('2026-10-10T04:12:00Z'); // Sat 10 Oct, 07:12 in Beirut
+
+const sheet = (over: Partial<RequestSeatSheetProps> = {}) => (
+  <RequestSeatSheet
+    driverName="Karim Haddad"
+    departureAt={at('2026-10-12T04:25:00Z')}
+    campus={{ shortName: 'CST Mar Roukoz' }}
+    stop={{
+      direction: 'to_campus',
+      label: 'Jal el Dib, by the bus stop',
+      pickupEtaAt: at('2026-10-12T04:41:00Z'),
+      extraDetourS: 210,
+    }}
+    now={SAT}
+    onSubmit={jest.fn()}
+    {...over}
+  />
+);
+const submit = () => screen.getByRole('button', { name: 'Request a seat' });
+
+describe('RequestSeatSheet (05 M27)', () => {
+  it("opens with its title as a header, then the driver's full name, the day and the campus", async () => {
+    await renderWithI18n(sheet());
+    expect(screen.getByRole('header', { name: 'Request a seat' })).toBeOnTheScreen();
+    expect(screen.getByText('Karim Haddad · Mon 12 Oct · To CST Mar Roukoz')).toBeOnTheScreen();
+  });
+
+  it("shows your pickup: its label, the range with thin spaces and the driver's added minutes", async () => {
+    await renderWithI18n(sheet());
+    expect(screen.getByText('Your pickup')).toBeOnTheScreen();
+    expect(screen.getByText('Jal el Dib, by the bus stop')).toBeOnTheScreen();
+    const detail = screen.getByText(`07:39${J}–${J}07:43 · adds 4 min for the driver`);
+    expect(detail).toHaveProp(
+      'accessibilityLabel',
+      'Pickup between 07:39 and 07:43, adds 4 min for the driver',
+    );
+  });
+
+  it('shows no expiry line and no deadline (S0-109, S0-160)', async () => {
+    await renderWithI18n(sheet());
+    expect(visibleTexts().join('|')).not.toMatch(/expire|doesn't answer|07:10/i);
+  });
+
+  it('has the optional note with its counter, and sends it trimmed', async () => {
+    const onSubmit = jest.fn();
+    await renderWithI18n(sheet({ onSubmit }));
+    expect(screen.getByText('0 / 200')).toBeOnTheScreen();
+    await fireEvent.changeText(
+      screen.getByLabelText('Note to the driver (optional)'),
+      '  By the pharmacy  ',
+    );
+    await fireEvent.press(submit());
+    expect(onSubmit).toHaveBeenCalledWith({ note: 'By the pharmacy' });
+  });
+
+  it('sends an empty note when none is written', async () => {
+    const onSubmit = jest.fn();
+    await renderWithI18n(sheet({ onSubmit }));
+    await fireEvent.press(submit());
+    expect(onSubmit).toHaveBeenCalledWith({ note: '' });
+  });
+
+  it('is busy while sending: a second tap sends nothing new', async () => {
+    const onSubmit = jest.fn();
+    await renderWithI18n(sheet({ onSubmit, submitting: true }));
+    expect(submit()).toHaveProp('accessibilityState', expect.objectContaining({ busy: true }));
+    await fireEvent.press(submit());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's message above the button when sending failed, and can send again", async () => {
+    const onSubmit = jest.fn();
+    await renderWithI18n(sheet({ onSubmit, error: 'No seats left on this trip.' }));
+    const texts = visibleTexts();
+    expect(texts.indexOf('No seats left on this trip.')).toBeGreaterThan(-1);
+    expect(texts.indexOf('No seats left on this trip.')).toBeLessThan(
+      texts.lastIndexOf('Request a seat'),
+    );
+    await fireEvent.press(submit());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('has a 48 dp button with the seat icon', async () => {
+    await renderWithI18n(sheet());
+    expectTouchTarget(submit());
+    expect(
+      screen.getByTestId('trip.request.submit-icon', { includeHiddenElements: true }),
+    ).toBeTruthy();
+  });
+
+  it('from a campus: "Your drop-off", the "From" line, and no pickup range', async () => {
+    await renderWithI18n(
+      sheet({ stop: { direction: 'from_campus', label: 'Jal el Dib, by the bus stop' } }),
+    );
+    expect(screen.getByText('Your drop-off')).toBeOnTheScreen();
+    expect(screen.getByText('Karim Haddad · Mon 12 Oct · From CST Mar Roukoz')).toBeOnTheScreen();
+    expect(screen.queryByText(/adds/)).toBeNull();
+  });
+});
