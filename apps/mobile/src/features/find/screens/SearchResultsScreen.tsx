@@ -15,7 +15,7 @@ import { tokens } from '@cousj/design-tokens';
 import type { ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { formatTime } from '../../../lib/time';
+import { formatTime, formatTimeRange } from '../../../lib/time';
 import { useAppTheme } from '../../../theme/theme';
 import {
   ActionBar,
@@ -76,6 +76,11 @@ export function SearchResultsScreen({
   const theme = useAppTheme();
   const { t } = useTranslation();
   const toCampus = direction === 'to_campus';
+  // Shown as lib/time.ts's one range (never broken after the dash), read as "between … and …".
+  const shown = {
+    range: formatTimeRange(timeWindow.from, timeWindow.to),
+    campus: campus.shortName,
+  };
   const between = {
     from: formatTime(timeWindow.from),
     to: formatTime(timeWindow.to),
@@ -89,9 +94,7 @@ export function SearchResultsScreen({
     body = (
       <EmptyState
         icon="action.find"
-        text={
-          toCampus ? t('find.results.empty.to', between) : t('find.results.empty.from', between)
-        }
+        text={toCampus ? t('find.results.empty.to', shown) : t('find.results.empty.from', shown)}
         textA11y={
           toCampus
             ? t('find.results.empty.to.a11y', between)
