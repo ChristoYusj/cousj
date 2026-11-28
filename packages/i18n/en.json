@@ -207,6 +207,8 @@
   "request.detail.invitesYou": "invites you",
   "request.detail.lateRisk": "{{minutes}} min after your promise ({{time}})",
   "request.detail.note": "\"{{note}}\"",
+  "request.detail.title": "{{name}} asks for a seat",
+  "request.detail.titleInvite": "{{name}} invites you",
   "push.account": "Account notice",
   "push.action_needed": "Action needed on a trip",
   "push.invite": "A driver invited you to a ride",

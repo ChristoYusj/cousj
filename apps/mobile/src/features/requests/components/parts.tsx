@@ -20,11 +20,6 @@ import type { OtherMember } from '../types';
 
 const NBSP = String.fromCharCode(0xa0);
 
-/** The name as it is read: with "Verified" after it when earned. */
-export function memberLabel(member: OtherMember, verified: string): string {
-  return member.verified ? `${member.name}, ${verified}` : member.name;
-}
-
 /**
  * The avatar and the card's lines, the name first. At the usual sizes they sit side by side; from TripCard's
  * STACK_AT (Android 180 % and 200 %, iOS AX1 and up) the avatar stacks above the lines, which then have the
@@ -70,7 +65,7 @@ export function MemberRow(props: {
 export function MemberName({ member }: { member: OtherMember }) {
   const theme = useAppTheme();
   const { t } = useTranslation();
-  const label = memberLabel(member, t('common.verified'));
+  const label = member.verified ? `${member.name}, ${t('common.verified')}` : member.name;
   return (
     <AppText role="cardTitle" accessibilityLabel={label} style={{ color: theme.colors.onSurface }}>
       {breakAfterHyphens(member.name)}

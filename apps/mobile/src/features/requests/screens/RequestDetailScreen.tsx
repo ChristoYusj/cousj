@@ -1,7 +1,7 @@
 // M29, a request or an invite to answer (05 M29 as amended by S0-108, S0-109; the S8-Accept board; 03 §4.5):
 // the initials, the full name with the check when earned and what is asked ("asks for a seat" / "invites
-// you", read as one header), the day and the campus; then, for a request on my trip, the requester's stop
-// and what it changes, and when it breaks the promise a red line with the clock (no strip); for an invite
+// you"; the header reads one sentence), the day and the campus; then, for a request on my trip, the
+// requester's stop and what it changes, and when it breaks the promise a red line with the clock (no strip); for an invite
 // to me, the pickup range; the note as a quote. The bar holds Decline (outlined) beside Accept (filled, a
 // little wider); declining asks no reason; a late risk asks "Accept anyway?" in a ConfirmSheet first, and
 // only that sends the late risk acknowledged. While the sheet is open the screen behind is hidden from the
@@ -15,7 +15,7 @@ import { ScrollView, View } from 'react-native';
 import { useAppTheme } from '../../../theme/theme';
 import { ActionBar, AppIcon, AppText, Avatar, ConfirmSheet } from '../../../ui';
 import { beirutDay, beirutTime } from '../beirut';
-import { MemberName, memberLabel } from '../components/parts';
+import { MemberName } from '../components/parts';
 import type { RequestDetail } from '../types';
 
 export interface RequestDetailScreenProps {
@@ -83,6 +83,12 @@ export function RequestDetailScreen({
   // One t() per key, so the i18n check sees each key used.
   const asked =
     detail.kind === 'request' ? t('request.detail.asksForSeat') : t('request.detail.invitesYou');
+  // The header is read as one whole sentence with the name interpolated (05 §13.2); a "Verified" form of
+  // it waits for the student, so the check is seen and not read here (decisions log, B33).
+  const heading =
+    detail.kind === 'request'
+      ? t('request.detail.title', { name: otherMember.name })
+      : t('request.detail.titleInvite', { name: otherMember.name });
   const lateMinutes = detail.kind === 'request' && toCampus ? detail.lateMinutes : undefined;
 
   const lines: { icon: AppIconName; text: string; label?: string; late?: boolean }[] = [];
@@ -151,9 +157,7 @@ export function RequestDetailScreen({
               <View
                 accessible
                 accessibilityRole="header"
-                accessibilityLabel={[memberLabel(otherMember, t('common.verified')), asked].join(
-                  ', ',
-                )}
+                accessibilityLabel={heading}
                 style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.space['1'] }}
               >
                 <MemberName member={otherMember} />
