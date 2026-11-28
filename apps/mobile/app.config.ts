@@ -120,6 +120,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   updates: { enabled: false },
   plugins: [
     'expo-router',
+    // Sign-in in the system browser (05 §1.3, §6.1; ADR 0008, amended B08b). With no props it changes
+    // nothing native; listed as 05 §18.2 lists it.
+    'expo-web-browser',
     [
       'expo-build-properties',
       { android: { minSdkVersion: 26 }, ios: { deploymentTarget: '16.4' } },
