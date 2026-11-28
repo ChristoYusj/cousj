@@ -2,9 +2,9 @@
 -- the seat request's table and the links it makes. public.ride_requests holds a passenger's request for a seat
 -- (an invite, kind 'invite', comes with B32's passenger pins); it is read through RLS by its two members only,
 -- and written by RPCs only (part 1b: create_ride_request, withdraw_ride_request). A pending request links the
--- requester to the trip (private.rls_trip_requester, the driver not blocked either way) and the two members to
--- each other (branch (1) of private.in_ride_context). The columns are the Core ones of this part; those of later
--- steps come with them: passenger_request_id and invite_quote_id with B32, booking_id, latest_quote_id and the
+-- requester to the trip row (private.rls_trip_requester, the driver not blocked either way; no stop row) and the
+-- two members to each other (branch (1) of private.in_ride_context). The columns are the Core ones of this part;
+-- those of later steps come with them: passenger_request_id and invite_quote_id with B32, booking_id, latest_quote_id and the
 -- quote's detour, ETAs and breaks_promise with B33, price_seen_minor with X3.
 
 -- 02 §4: the enums.
@@ -107,12 +107,10 @@ $$;
 revoke all on function private.rls_trip_linked(uuid) from public, anon, service_role;
 grant execute on function private.rls_trip_linked(uuid) to authenticated;
 
--- 02 §6.3.4: the car reads every stop; a requester the trip's two ends only, the driver's start and the campus
--- (D1 of the B31 plan: other riders' pickups reach a requester only as areas, through get_trip, 08 V-9).
-drop policy trip_stops_select on public.trip_stops;
-create policy trip_stops_select on public.trip_stops for select to authenticated using (
-  private.rls_trip_participant(trip_id)
-  or (kind in ('origin', 'destination') and private.rls_trip_requester(trip_id)));
+-- 02 §6.3.4: trip_stops_select stays B28's, the trip's participants only. A requester reads no stop row directly:
+-- the column grant would give it every row's leg and seq, which with the route line place another rider's pickup
+-- (round 2, fail closed; D1, 08 V-9). The trip's ends (origin and destination, in the trip's direction) reach a
+-- requester through get_trip in part 1c, without legs or seq.
 
 -- 02 §5.3: the "no directory" rule with branch (1), a pending request or invite between the two members. B33 adds
 -- branch (3), the bookings, and B35 branch (2), the conversations (BUILD-STEPS §0). A viewer that is not an active
