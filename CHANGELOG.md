@@ -312,7 +312,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   (`exact`); never the passenger's name, label or times.
 - B31 (part 1a, the seat request's table): `ride_requests`, read by its passenger and driver only; a pending
   request links the requester to the trip (its two ends only) and the two members to each other's profile and
-  card, never across a block, a ban or a suspension. No RPC writes it yet (part 1b).
+  card, never across a block; a requester or viewer that is not an active member, and a banned or deleting
+  subject, are outside both links (suspension and ban close pending requests with RQ-6, B40). No RPC writes it
+  yet (part 1b).
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
