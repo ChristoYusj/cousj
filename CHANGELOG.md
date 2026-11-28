@@ -564,6 +564,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   tabs exist), and unreachable moves nowhere (M01's splash comes with B08b). `/restricted` (#165) and
   `/charter` (#170) have their routes; `/update-required` and `/welcome` do not yet, so on a phone those two states
   show M68 "This page isn't available" until their route files land; the layout test stands blanks in for them.
+- B08b (part 2a, the sign-in screens): `expo-web-browser` 57.0.3 (the student's answer Q77, ADR 0008);
+  the sign-in flow in the system browser's auth session (cancelled, refused, network and unknown as
+  `errors.*` codes, one exchange per code) and Sign out in the app only (Q85 A); M02's sign-in page and
+  M03's "Signing you in…" as pure screens; the build's values read at boot, a bad one showing M01's
+  problem state.
 
 ### Changed
 
