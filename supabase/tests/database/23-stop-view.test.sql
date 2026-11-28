@@ -1,15 +1,17 @@
 -- B30 part 1b, private.stop_view (design 08 V-9, AC-01; 02 §7.1, DM-6; 03 §4.4; BUILD-STEPS B30, the S0-92 and
--- S0-95 amendments): what a member who is not in the car sees of a trip's pickups and drop-offs, under
--- visibility.stops_before_acceptance. `area` (the default): a circle of 250 m around a centre shifted from the real
--- point (seeded by md5 of the stop's id, so the same every time), shrinking to half the gap to a close stop but
--- never below 100 m; stops closer than 200 m merged into one area with a count; a locality from the nearest active
--- place, never the label a passenger typed. `snapped`: the nearest active place within 1 km, else a fixed grid
--- point about 500 m apart. `exact`: the point. Never an owner, a booking, a label or a stop's times. Fictitious
--- people and public corners only; everything rolls back.
+-- S0-95 amendments; the 1b round 1 council, decisions log): what a member who is not in the car sees of a trip's
+-- pickups and drop-offs, under visibility.stops_before_acceptance. `area` (the default): the grid cell of
+-- 0.00225° latitude by 0.0027° longitude (about 250 m) a stop falls in, one area per cell and kind with the count
+-- of its live stops; the centre is the cell's centre moved 20–60 m at an angle, both read from md5 of the cell's
+-- two numbers, never from a stop; the radius is always 250 m. So the same point gives the same circle on every
+-- trip, and no other stop ever moves it. `snapped`: the nearest active place within 1 km, else a fixed grid point
+-- about 500 m apart. `exact`: the point. Each with the locality of the nearest active place within 5 km, never
+-- the label a passenger typed, an owner, a booking or a stop's times. Fictitious people and public corners only;
+-- everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(33);
+select plan(39);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -23,12 +25,23 @@ language sql immutable as $$
   select st_setsrid(st_makepoint(round(st_x(g)::numeric, 5)::float8, round(st_y(g)::numeric, 5)::float8), 4326)::geography
   from (select st_project(p_from, p_m, radians(p_az))::geometry as g) as x
 $$;
+create function pg_temp.ll(p_lat numeric, p_lng numeric) returns geography
+language sql immutable as $$
+  select st_setsrid(st_makepoint(p_lng::float8, p_lat::float8), 4326)::geography
+$$;
+-- A point's cell and the cell's centre (the rule under test, written out here once).
+create function pg_temp.cell_centre(p geography) returns geography
+language sql immutable as $$
+  select pg_temp.ll((floor(st_y(p::geometry)::numeric / 0.00225) + 0.5) * 0.00225,
+    (floor(st_x(p::geometry)::numeric / 0.0027) + 0.5) * 0.0027)
+$$;
 
--- The pickups. Trip X: A on T1's line halfway to CST, B 1 km north of it, C 3 km south of A and D 300 m east of C.
--- Trip Y: E 6 km south of A and F 150 m east of E (closer than 200 m: one area), G 400 m south of the Kaslik
--- fixture place and H 220 m east of G (each shrinks to 110 m).
+-- The pickups. Trip X: A on T1's line halfway to CST, B 1 km north of it, C 3 km south of A, 4 km from the
+-- retired Mkalles meeting point, and D 300 m east of C. Trip Y: E 6 km south of A, F 150 m east of E, G 400 m
+-- south of the Kaslik fixture place and H 220 m east of G.
 create temp table p (code text primary key, g geography);
-insert into p values ('A', 'SRID=4326;POINT(35.59512 33.92353)'::geography), ('K', 'SRID=4326;POINT(35.6267 33.9817)'::geography);
+insert into p values ('A', 'SRID=4326;POINT(35.59512 33.92353)'::geography), ('K', 'SRID=4326;POINT(35.6267 33.9817)'::geography),
+  ('M', 'SRID=4326;POINT(35.56 33.87)'::geography);
 insert into p select 'B', pg_temp.pt(g, 1000, 0) from p where code = 'A';
 insert into p select 'C', pg_temp.pt(g, 3000, 180) from p where code = 'A';
 insert into p select 'D', pg_temp.pt(g, 300, 90) from p where code = 'C';
@@ -36,52 +49,66 @@ insert into p select 'E', pg_temp.pt(g, 6000, 180) from p where code = 'A';
 insert into p select 'F', pg_temp.pt(g, 150, 90) from p where code = 'E';
 insert into p select 'G', pg_temp.pt(g, 400, 180) from p where code = 'K';
 insert into p select 'H', pg_temp.pt(g, 220, 90) from p where code = 'G';
+-- For `snapped`: N 800 m west of the inactive Mkalles point, far from any active place; P 1.2 km south of the
+-- Kaslik place; Q 950 m north of it.
+insert into p select 'N', pg_temp.pt(g, 800, 270) from p where code = 'M';
+insert into p select 'P', pg_temp.pt(g, 1200, 180) from p where code = 'K';
+insert into p select 'Q', pg_temp.pt(g, 950, 0) from p where code = 'K';
 create function pg_temp.g(p_code text) returns geography
 language sql stable as $$
   select p.g from p where p.code = p_code
 $$;
 
--- Two trips to CST tomorrow by 08:00 on T1's line, X by U-PIN and Y by U-CXL, each with its two ends and four
--- pickups (seq 1-4) owned by other members, each with a label its passenger typed.
+-- Trips to CST tomorrow by 07:55 on T1's line, X by U-PIN, Y by U-CXL, W by U-PAST and V by U-INV, and Z from
+-- CST at 17:00 by U-UNR, each with its two ends; pickups (drop-offs on Z) owned by other members, each with a
+-- label its passenger typed.
 insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
   latest_arrival_at, window_end_at, seats_total, route_line, route_duration_s, route_version)
-select v.id::uuid, (now() at time zone 'Asia/Beirut')::date + 1, pg_temp.uid(v.driver), c.id, 'to_campus',
+select v.id::uuid, (now() at time zone 'Asia/Beirut')::date + 1, pg_temp.uid(v.driver), c.id, v.dir::public.trip_direction,
   'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik', ((now() at time zone 'Asia/Beirut')::date + 1 + v.dep) at time zone 'Asia/Beirut',
-  ((now() at time zone 'Asia/Beirut')::date + 1 + time '07:55') at time zone 'Asia/Beirut',
-  ((now() at time zone 'Asia/Beirut')::date + 1 + time '08:25') at time zone 'Asia/Beirut', 4,
+  case when v.dir = 'to_campus' then ((now() at time zone 'Asia/Beirut')::date + 1 + time '07:55') at time zone 'Asia/Beirut' end,
+  ((now() at time zone 'Asia/Beirut')::date + 1 + v.dep + interval '50 minutes') at time zone 'Asia/Beirut', 4,
   st_makeline(st_setsrid(st_makepoint(35.6267, 33.9817), 4326), c.location::geometry)::geography, 1320, 1
-from (values ('c3100000-0000-4000-8000-000000000001', 'U-PIN', time '07:30'),
-             ('c3100000-0000-4000-8000-000000000002', 'U-CXL', time '07:31')) as v (id, driver, dep)
+from (values ('c3100000-0000-4000-8000-000000000001', 'U-PIN', time '07:30', 'to_campus'),
+             ('c3100000-0000-4000-8000-000000000002', 'U-CXL', time '07:31', 'to_campus'),
+             ('c3100000-0000-4000-8000-000000000003', 'U-PAST', time '07:32', 'to_campus'),
+             ('c3100000-0000-4000-8000-000000000004', 'U-INV', time '07:33', 'to_campus'),
+             ('c3100000-0000-4000-8000-000000000005', 'U-UNR', time '17:00', 'from_campus')) as v (id, driver, dep, dir)
 join public.campuses as c on c.code = 'CST';
 insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
-select t.id, 0, 'origin'::public.stop_kind, t.driver_id, t.home_pin, t.home_label from public.trips as t where t.id::text like 'c3100000-%'
-union all
-select t.id, 5, 'destination', null, c.location, c.short_name
+select t.id, 0, 'origin'::public.stop_kind, case when t.direction = 'to_campus' then t.driver_id end,
+  case when t.direction = 'to_campus' then t.home_pin else c.location end, 'End'
 from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id::text like 'c3100000-%'
 union all
-select s.trip::uuid, s.seq, 'pickup', pg_temp.uid(s.owner), pg_temp.g(s.code), 'Fixture typed label ' || s.code
-from (values ('c3100000-0000-4000-8000-000000000001', 1, 'U-REQ', 'A'), ('c3100000-0000-4000-8000-000000000001', 2, 'U-INV', 'B'),
-             ('c3100000-0000-4000-8000-000000000001', 3, 'U-UNR', 'C'), ('c3100000-0000-4000-8000-000000000001', 4, 'U-PAST', 'D'),
-             ('c3100000-0000-4000-8000-000000000002', 1, 'U-REQ', 'E'), ('c3100000-0000-4000-8000-000000000002', 2, 'U-INV', 'F'),
-             ('c3100000-0000-4000-8000-000000000002', 3, 'U-UNR', 'G'), ('c3100000-0000-4000-8000-000000000002', 4, 'U-PAST', 'H'))
-  as s (trip, seq, owner, code);
+select t.id, 5, 'destination', case when t.direction = 'from_campus' then t.driver_id end,
+  case when t.direction = 'from_campus' then t.home_pin else c.location end, 'End'
+from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id::text like 'c3100000-%'
+union all
+select ('c3100000-0000-4000-8000-00000000000' || s.trip)::uuid, s.seq, s.kind::public.stop_kind, pg_temp.uid(s.owner),
+  pg_temp.g(s.code), 'Fixture typed label ' || s.code
+from (values ('1', 1, 'pickup', 'U-REQ', 'A'), ('1', 2, 'pickup', 'U-INV', 'B'), ('1', 3, 'pickup', 'U-UNR', 'C'),
+             ('1', 4, 'pickup', 'U-PAST', 'D'), ('2', 1, 'pickup', 'U-REQ', 'E'), ('2', 2, 'pickup', 'U-INV', 'F'),
+             ('2', 3, 'pickup', 'U-UNR', 'G'), ('2', 4, 'pickup', 'U-PAST', 'H'), ('3', 1, 'pickup', 'U-REQ', 'A'),
+             ('4', 1, 'pickup', 'U-BLK', 'A'), ('4', 2, 'pickup', 'U-REQ', 'N'), ('4', 3, 'pickup', 'U-REQ', 'P'),
+             ('4', 4, 'pickup', 'U-REQ', 'Q'), ('5', 1, 'dropoff', 'U-REQ', 'A'), ('5', 2, 'dropoff', 'U-INV', 'C'))
+  as s (trip, seq, kind, owner, code);
 
-create temp table x as select private.stop_view('c3100000-0000-4000-8000-000000000001', 'area') as v;
-create temp table y as select private.stop_view('c3100000-0000-4000-8000-000000000002', 'area') as v;
--- The n-th area of a result (1-based) and its centre as a point.
-create function pg_temp.a(p jsonb, p_n int) returns jsonb
-language sql immutable as $$
-  select p -> (p_n - 1)
+create function pg_temp.sv(p_n int, p_mode text default 'area') returns jsonb
+language sql stable as $$
+  select private.stop_view(('c3100000-0000-4000-8000-00000000000' || p_n)::uuid, p_mode)
 $$;
 create function pg_temp.c(p jsonb) returns geography
 language sql immutable as $$
   select st_setsrid(st_makepoint((p #>> '{centre,lng}')::float8, (p #>> '{centre,lat}')::float8), 4326)::geography
 $$;
--- The distance from an area's centre to a pickup's real point, in metres.
-create function pg_temp.d(p jsonb, p_code text) returns float8
-language sql stable as $$
-  select st_distance(pg_temp.c(p), pg_temp.g(p_code))
+-- W's one pickup moved to a point; W's area.
+create function pg_temp.w_at(p geography) returns jsonb
+language sql as $$
+  update public.trip_stops set point = p where trip_id = 'c3100000-0000-4000-8000-000000000003' and seq = 1;
+  select private.stop_view('c3100000-0000-4000-8000-000000000003', 'area') -> 0;
 $$;
+create temp table x as select pg_temp.sv(1) as v;
+create temp table y as select pg_temp.sv(2) as v;
 
 -- 1. The function (02 §5.1: owner only, the generated matrix checks the grants).
 select is((select p.proconfig from pg_catalog.pg_proc as p where p.oid = 'private.stop_view'::regproc),
@@ -90,89 +117,162 @@ select is(private.stop_view('c3000000-0000-4000-8000-0000000000ff', 'area'), '[]
 select throws_ok($$select private.stop_view('c3100000-0000-4000-8000-000000000001', 'hidden')$$, 'PT400', 'invalid_input',
   'an unknown mode is refused');
 
--- 2. `area` (S0-95): the shape, the radii, each real point inside its circle and off its centre.
-select is((select array_agg(k order by k) from jsonb_object_keys((select pg_temp.a(v, 1) from x)) as k),
+-- 2. `area`: the shape; the radius is always 250 m; each real point inside, never at the centre.
+select is((select array_agg(k order by k) from jsonb_object_keys((select v -> 0 from x)) as k),
   array['centre', 'count', 'kind', 'locality', 'radius_m'], 'an area is its kind, centre, radius, count and locality only');
-select is((select jsonb_agg(e -> 'radius_m') from jsonb_array_elements((select v from x)) as e), '[250, 250, 150, 150]'::jsonb,
-  'A and B 1 km apart keep 250 m; C and D 300 m apart shrink to half the gap, 150 m');
+select is((select array_agg(distinct (e ->> 'radius_m')::int) from jsonb_array_elements((select v from x) || (select v from y)) as e),
+  array[250], 'every radius is 250 m');
 select is((select jsonb_agg(e -> 'count') from jsonb_array_elements((select v from x)) as e), '[1, 1, 1, 1]'::jsonb,
-  'four separate areas');
-select is((select string_agg(distinct e ->> 'kind', ',') from jsonb_array_elements((select v from x)) as e), 'pickup',
-  'each a pickup');
-select is((select bool_and(pg_temp.d(pg_temp.a(v, n), code) < (pg_temp.a(v, n) ->> 'radius_m')::float8)
-    from x, (values (1, 'A'), (2, 'B'), (3, 'C'), (4, 'D')) as m (n, code)), true, 'each real point is inside its circle');
-select is((select bool_and(pg_temp.d(pg_temp.a(v, n), code) > 5)
-    from x, (values (1, 'A'), (2, 'B'), (3, 'C'), (4, 'D')) as m (n, code)), true,
-  'and never at its centre: every centre is shifted more than 5 m');
+  'X''s four pickups, in four cells (D is 300 m from C, more than a cell), are four areas');
+select is((select bool_and(st_distance(pg_temp.c(e), pg_temp.g(m.code)) <= 245)
+    from x, jsonb_array_elements(x.v) with ordinality as a (e, n), (values (1, 'A'), (2, 'B'), (3, 'C'), (4, 'D')) as m (n, code)
+    where a.n = m.n), true, 'each real point is within 245 m of its centre');
 select is((select count(*)::int from jsonb_array_elements((select v from x) || (select v from y)) as e, p
-    where p.code <> 'K' and st_x(pg_temp.c(e)::geometry) = st_x(p.g::geometry) and st_y(pg_temp.c(e)::geometry) = st_y(p.g::geometry)), 0,
+    where st_x(pg_temp.c(e)::geometry) = st_x(p.g::geometry) and st_y(pg_temp.c(e)::geometry) = st_y(p.g::geometry)), 0,
   'no returned centre is a real point');
-select is(private.stop_view('c3100000-0000-4000-8000-000000000001', 'area'), (select v from x),
-  'the same trip twice gives the same circles (they cannot be averaged out)');
-select isnt((select pg_temp.d(pg_temp.a(v, 1), 'A') from x), (select pg_temp.d(pg_temp.a(v, 2), 'B') from x),
-  'each stop is shifted its own way (the seed is the stop''s id)');
+select is(pg_temp.sv(1), (select v from x), 'the same trip twice gives the same circles');
 
--- 3. The merge and the floor: E and F, 150 m apart, are one area of 2 holding both; G and H, 220 m apart, 110 m.
-select is((select jsonb_agg(e -> 'count') from jsonb_array_elements((select v from y)) as e), '[2, 1, 1]'::jsonb,
-  'E and F merge into one area with a count of 2; G and H stay apart');
-select is((select row(pg_temp.d(pg_temp.a(v, 1), 'E') < (pg_temp.a(v, 1) ->> 'radius_m')::float8,
-    pg_temp.d(pg_temp.a(v, 1), 'F') < (pg_temp.a(v, 1) ->> 'radius_m')::float8)::text from y), '(t,t)',
-  'the merged circle holds both real points');
-select is((select jsonb_agg(e -> 'radius_m') from jsonb_array_elements((select v from y)) as e), '[250, 110, 110]'::jsonb,
-  'the merged area keeps 250 m; G and H shrink to 110 m, never below 100 m');
-select is((select bool_and(pg_temp.d(pg_temp.a(v, n), code) < (pg_temp.a(v, n) ->> 'radius_m')::float8
-    and pg_temp.d(pg_temp.a(v, n), code) > 5) from y, (values (2, 'G'), (3, 'H')) as m (n, code)), true,
-  'G and H are inside their shrunk circles, off centre');
-update public.trip_stops set point = pg_temp.pt(pg_temp.g('G'), 150, 90)
-where trip_id = 'c3100000-0000-4000-8000-000000000002' and seq = 4;
-select is((select jsonb_agg(e -> 'count') from jsonb_array_elements(private.stop_view('c3100000-0000-4000-8000-000000000002', 'area')) as e),
-  '[2, 2]'::jsonb, 'H moved to 150 m from G: they merge too');
-update public.trip_stops set point = pg_temp.g('H') where trip_id = 'c3100000-0000-4000-8000-000000000002' and seq = 4;
+-- 3. The cell decides (round 1, flaws 1 and 2): the circle depends on the cell only.
+create temp table cell as
+  select floor(33.92353 / 0.00225) * 0.00225 as lat0, floor(35.59512 / 0.0027) * 0.0027 as lng0;
+select is((select pg_temp.w_at(pg_temp.pt(pg_temp.ll(lat0, lng0), 1.5, 45)) from cell),
+  (select pg_temp.w_at(pg_temp.pt(pg_temp.ll(lat0 + 0.00225, lng0 + 0.0027), 1.5, 225)) from cell),
+  'two points at opposite corners of one cell, just inside, give the same area');
+select is((select pg_temp.w_at(pg_temp.ll(lat0, lng0 + 0.001)) from cell),
+  (select pg_temp.w_at(pg_temp.ll(lat0 + 0.001, lng0 + 0.001)) from cell),
+  'a point on the cell''s lower grid line falls in that cell (the floor)');
+select is((select pg_temp.w_at(pg_temp.g('A'))), (select v -> 0 from x),
+  'A on another trip, with another rider and another stop id, gives X''s area for A');
+select is((select v -> 0 from (select pg_temp.sv(4) as v) as z), (select v -> 0 from x),
+  'and on a third trip whose other pickups lie elsewhere');
+delete from public.trip_stops where trip_id = 'c3100000-0000-4000-8000-000000000003' and seq = 1;
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
+values ('c3100000-0000-4000-8000-000000000003', 1, 'pickup', pg_temp.uid('U-ACC'), pg_temp.g('A'), 'Another typed label');
+select is(pg_temp.sv(3) -> 0, (select v -> 0 from x), 'deleted and written again, by another rider, the same area');
 
--- 4. The locality: the nearest active place within 5 km of the centre, never the label a passenger typed.
-select is((select jsonb_agg(e -> 'locality') from jsonb_array_elements((select v from y)) as e), '[null, "Kaslik", "Kaslik"]'::jsonb,
-  'G and H near the Kaslik corner say Kaslik; E and F, 13 km from any active place, no locality');
-select is((select pg_temp.a(v, 3) -> 'locality' from x), 'null'::jsonb,
+-- The flaw-1 regression: another stop at 0, 50, 150, 300 or 600 m east of A never moves A's area; one in A's
+-- cell only raises its count.
+create function pg_temp.neighbour(p_m float8) returns text
+language plpgsql as $$
+declare
+  v_before jsonb := pg_temp.sv(3) -> 0;
+  v_after jsonb;
+begin
+  insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
+  values ('c3100000-0000-4000-8000-000000000003', 2, 'pickup', pg_temp.uid('U-BLK'), pg_temp.pt(pg_temp.g('A'), p_m, 90), 'n');
+  select e into v_after from jsonb_array_elements(pg_temp.sv(3)) as e
+  where e -> 'centre' = v_before -> 'centre' and e -> 'radius_m' = v_before -> 'radius_m';
+  delete from public.trip_stops where trip_id = 'c3100000-0000-4000-8000-000000000003' and seq = 2;
+  return coalesce(v_after ->> 'count', 'moved');
+end;
+$$;
+select is(array[pg_temp.neighbour(0), pg_temp.neighbour(50), pg_temp.neighbour(150), pg_temp.neighbour(300), pg_temp.neighbour(600)],
+  array['2', '2', '2', '1', '1'],
+  'a stop added at 0, 50 or 150 m (A''s cell) only counts; at 300 or 600 m (other cells) changes nothing');
+select is(pg_temp.sv(3) -> 0, (select v -> 0 from x), 'and once it is gone, A''s area is as before');
+
+-- 4. Containment (round 1): 8 × 8 points across one cell, its corners and edges included, at latitudes 33.0,
+-- 33.9 and 34.7: each within 245 m of the rounded centre, the centre 20–60 m from the cell's centre (± 1 m for
+-- the two roundings to 5 decimals).
+create function pg_temp.sweep() returns text
+language plpgsql as $$
+declare
+  v jsonb;
+  v_pt geography;
+  v_far int := 0;
+  v_shift int := 0;
+  v_n int := 0;
+  v_lat0 numeric;
+  v_lng0 numeric;
+begin
+  foreach v_lat0 in array array[33.0, 33.9, 34.7]::numeric[] loop
+    v_lng0 := floor(35.5 / 0.0027) * 0.0027;
+    v_lat0 := floor(v_lat0 / 0.00225) * 0.00225;
+    for a in 0 .. 7 loop
+      for b in 0 .. 7 loop
+        v_pt := pg_temp.ll(round(v_lat0 + 0.00225 * least(a / 7.0, 0.99999), 5), round(v_lng0 + 0.0027 * least(b / 7.0, 0.99999), 5));
+        v := pg_temp.w_at(v_pt);
+        v_n := v_n + 1;
+        if st_distance(pg_temp.c(v), v_pt) > 245 then v_far := v_far + 1; end if;
+        if st_distance(pg_temp.c(v), pg_temp.cell_centre(v_pt)) not between 19 and 61 then v_shift := v_shift + 1; end if;
+      end loop;
+    end loop;
+  end loop;
+  return v_n || ' points, ' || v_far || ' outside 245 m, ' || v_shift || ' shifts outside 20-60 m';
+end;
+$$;
+select is(pg_temp.sweep(), '192 points, 0 outside 245 m, 0 shifts outside 20-60 m',
+  'every point of a cell is inside its circle, and every centre is 20-60 m off the cell''s centre');
+select cmp_ok((select st_distance(pg_temp.c(pg_temp.w_at(pg_temp.ll(round((lat0 + 0.001125), 5), round(lng0 + 0.00135, 5)))),
+    pg_temp.ll(round((lat0 + 0.001125), 5), round(lng0 + 0.00135, 5))) from cell), '>=', 18.5::float8,
+  'a point at the cell''s centre is at least 20 m from the circle''s centre (less up to 1.5 m of rounding)');
+select is((select count(distinct pg_temp.w_at(pg_temp.ll(lat0 + 0.00225 * k + 0.001, lng0 + 0.001)) -> 'centre')::int
+    from cell, generate_series(0, 9) as k), 10, 'ten cells in a row, ten different centres');
+
+-- 5. Kinds and counts: a pickup and a drop-off in one cell are two areas; a drop-off is an area like a pickup.
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
+values ('c3100000-0000-4000-8000-000000000003', 2, 'dropoff', pg_temp.uid('U-BLK'), pg_temp.g('A'), 'n');
+select is((select string_agg((e ->> 'kind') || ' ' || (e ->> 'count'), ',') from jsonb_array_elements(pg_temp.sv(3)) as e),
+  'pickup 1,dropoff 1', 'a pickup and a drop-off in one cell give two areas');
+select is((select (e -> 'centre') = (select v #> '{0,centre}' from x) from jsonb_array_elements(pg_temp.sv(3)) as e
+    where e ->> 'kind' = 'dropoff'), true, 'on the same circle');
+delete from public.trip_stops where trip_id = 'c3100000-0000-4000-8000-000000000003' and seq = 2;
+select is((select string_agg(e ->> 'kind', ',') from jsonb_array_elements(pg_temp.sv(5)) as e), 'dropoff,dropoff',
+  'a trip from the campus: its two drop-offs as areas');
+select is((pg_temp.sv(5) -> 0) - 'kind', (select (v -> 0) - 'kind' from x), 'A as a drop-off is on A''s circle');
+
+-- 6. The locality: the nearest active place within 5 km of the centre, never the label a passenger typed.
+select is((select string_agg(distinct w.t, ',' order by w.t) from (select coalesce(e ->> 'locality', 'none') || ' '
+    || case when (e #>> '{centre,lat}')::numeric > 33.95 then 'north' else 'south' end as t
+    from jsonb_array_elements((select v from y)) as e) as w), 'Kaslik north,none south',
+  'G and H near the Kaslik corner say Kaslik; E and F, far from any active place, have none');
+select is((select v -> 2 -> 'locality' from x), 'null'::jsonb,
   'C, 4 km from the retired Mkalles meeting point, gets no locality from it (an inactive place is never used)');
 
--- 5. Nothing else (02 DM-6, 08 V-4): no owner, booking, label or times, in any mode.
+-- 7. Nothing else (02 DM-6, 08 V-4): no owner, booking, label or times, in any mode.
 select is((select count(*)::int from (values ('area'), ('snapped'), ('exact')) as m (mode),
     lateral (select private.stop_view(t.id, m.mode) as v from public.trips as t where t.id::text like 'c3100000-%') as r
     where r.v::text ~ '(owner|booking|label|eta|promised|leg_|seq|"id")'
-      or position('Fixture typed label' in r.v::text) > 0
+      or position('typed label' in r.v::text) > 0
       or exists (select 1 from tests.personas as pe where pe.user_id is not null and position(pe.user_id::text in r.v::text) > 0)), 0,
   'no mode returns an owner, a booking, a label, a time, a seq or an id');
 
--- 6. `snapped` (S0-92): the nearest active place within 1 km, else the grid point (0.0045° of latitude, 0.0054°
--- of longitude, about 500 m each way).
-create temp table sx as select private.stop_view('c3100000-0000-4000-8000-000000000001', 'snapped') as v;
-create temp table sy as select private.stop_view('c3100000-0000-4000-8000-000000000002', 'snapped') as v;
-select is((select array_agg(k order by k) from jsonb_object_keys((select pg_temp.a(v, 1) from sx)) as k),
+-- 8. `snapped` (S0-92): the nearest active place within 1 km, else the grid point (0.0045° of latitude, 0.0054°
+-- of longitude, about 500 m each way), with the locality of the nearest active place within 5 km of it.
+create function pg_temp.grid(p_code text) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('lat', round(round(st_y(g::geometry)::numeric / 0.0045) * 0.0045, 5),
+    'lng', round(round(st_x(g::geometry)::numeric / 0.0054) * 0.0054, 5)) from p where code = p_code
+$$;
+create temp table sv4 as select pg_temp.sv(4, 'snapped') as v;
+select is((select array_agg(k order by k) from jsonb_object_keys((select v -> 0 from sv4)) as k),
   array['kind', 'locality', 'point'], 'a snapped stop is its kind, point and locality only');
-select is((select pg_temp.a(v, 3) from sy), '{"kind": "pickup", "point": {"lat": 33.9817, "lng": 35.6267}, "locality": "Kaslik"}'::jsonb,
-  'G, 400 m from the Kaslik corner, snaps to it');
-select is((select pg_temp.a(v, 4) -> 'point' from sy), '{"lat": 33.9817, "lng": 35.6267}'::jsonb, 'and so does H');
-select is((select pg_temp.a(v, 1) from sx), jsonb_build_object('kind', 'pickup', 'point', jsonb_build_object(
-    'lat', round(round(33.92353 / 0.0045) * 0.0045, 5), 'lng', round(round(35.59512 / 0.0054) * 0.0054, 5)), 'locality', null),
-  'A, with no active place within 1 km, goes to its grid point, with no locality');
-select is((select count(*)::int from jsonb_array_elements((select v from sx) || (select v from sy)) as e, p
-    where p.code <> 'K' and (e #>> '{point,lng}')::float8 = st_x(p.g::geometry) and (e #>> '{point,lat}')::float8 = st_y(p.g::geometry)), 0,
-  'no snapped point is a real one');
-select is(private.stop_view('c3100000-0000-4000-8000-000000000001', 'snapped'), (select v from sx), 'the same twice');
+select is((select v -> 0 from sv4), jsonb_build_object('kind', 'pickup', 'point', pg_temp.grid('A'), 'locality', null),
+  'A, with no active place within 1 km, goes to its grid point; nothing within 5 km, no locality');
+select is((select v -> 1 from sv4), jsonb_build_object('kind', 'pickup', 'point', pg_temp.grid('N'), 'locality', null),
+  'N, 800 m from the inactive Mkalles point, goes to its grid point (an inactive place is never used)');
+select is((select v -> 2 from sv4), jsonb_build_object('kind', 'pickup', 'point', pg_temp.grid('P'), 'locality', 'Kaslik'),
+  'P, 1.2 km from the Kaslik corner, is past the 1 km bound: its grid point, near Kaslik');
+select is((select v -> 3 from sv4), '{"kind": "pickup", "point": {"lat": 33.9817, "lng": 35.6267}, "locality": "Kaslik"}'::jsonb,
+  'Q, 950 m from it, snaps to the corner');
+select is((select count(*)::int from jsonb_array_elements((select v from sv4) || pg_temp.sv(1, 'snapped')) as e, p
+    where p.code not in ('K', 'M') and (e #>> '{point,lng}')::float8 = st_x(p.g::geometry)
+      and (e #>> '{point,lat}')::float8 = st_y(p.g::geometry)), 0, 'no snapped point is a real one');
 
--- 7. `exact`: the real point, its kind, and nothing else.
-select is(private.stop_view('c3100000-0000-4000-8000-000000000001', 'exact') -> 0,
-  jsonb_build_object('kind', 'pickup', 'point', jsonb_build_object('lat', 33.92353, 'lng', 35.59512)), 'exact: A''s own point');
+-- 9. `exact`: the real point, its kind and its locality.
+select is(pg_temp.sv(2, 'exact') -> 2,
+  jsonb_build_object('kind', 'pickup', 'point', jsonb_build_object('lat', st_y(pg_temp.g('G')::geometry), 'lng',
+    st_x(pg_temp.g('G')::geometry)), 'locality', 'Kaslik'), 'exact: G''s own point, near Kaslik');
 
--- 8. Through search_trips (03 §4.4): U-ACC's search returns X's pickups between its two ends, in the mode the
--- setting names.
-create function pg_temp.stops(p_mode text) returns jsonb
+-- 10. Through search_trips (03 §4.4): X's pickups between its two ends, in the mode the setting names, the same
+-- whoever searches.
+create function pg_temp.stops(p_mode text, p_code text default 'U-ACC') returns jsonb
 language plpgsql as $$
 declare
   v jsonb;
 begin
   update public.app_settings set value = to_jsonb(p_mode) where key = 'visibility.stops_before_acceptance';
-  perform tests.authenticate_as('U-ACC');
+  perform tests.authenticate_as(p_code);
   select r.x -> 'stops' into v
   from jsonb_array_elements(public.search_trips('to_campus', (select c.id from public.campuses as c where c.code = 'CST'),
     33.92353, 35.59512, (now() at time zone 'Asia/Beirut')::date + 1, time '08:00')) as r (x)
@@ -186,16 +286,15 @@ select is((select string_agg(e ->> 'kind', ',' order by o) from jsonb_array_elem
   'origin,pickup,pickup,pickup,pickup,destination', 'the start, the four pickups, the campus');
 select is((select jsonb_path_query_array(pg_temp.stops('area'), '$[1 to 4]')), (select v from x),
   'the pickups are stop_view''s areas (the default mode)');
-select is((select jsonb_path_query_array(pg_temp.stops('snapped'), '$[1 to 4]')), (select v from sx),
+select is(pg_temp.stops('area', 'U-REQ'), pg_temp.stops('area', 'U-ACC'), 'the same whoever searches');
+select is((select jsonb_path_query_array(pg_temp.stops('snapped'), '$[1 to 4]')), pg_temp.sv(1, 'snapped'),
   'snapped when the setting says so');
-select is((select jsonb_path_query_array(pg_temp.stops('exact'), '$[1 to 4]')),
-  private.stop_view('c3100000-0000-4000-8000-000000000001', 'exact'), 'exact when it says so');
+select is((select jsonb_path_query_array(pg_temp.stops('exact'), '$[1 to 4]')), pg_temp.sv(1, 'exact'), 'exact when it says so');
 
--- 9. A removed stop is left out (removed is final, so this comes last).
-update public.trip_stops set status = 'removed' where trip_id = 'c3100000-0000-4000-8000-000000000001' and seq = 1;
-select is(jsonb_array_length(private.stop_view('c3100000-0000-4000-8000-000000000001', 'area')), 3, 'a removed stop is left out');
-select is((select jsonb_agg(e -> 'radius_m') from jsonb_array_elements(private.stop_view('c3100000-0000-4000-8000-000000000001', 'area')) as e),
-  '[250, 150, 150]'::jsonb, 'and leaves no gap behind: B is alone again');
+-- 11. A removed stop is left out, and leaves the others as they were (removed is final, so this comes last).
+update public.trip_stops set status = 'removed' where trip_id = 'c3100000-0000-4000-8000-000000000001' and seq = 3;
+select is(pg_temp.sv(1), jsonb_build_array((select v -> 0 from x), (select v -> 1 from x), (select v -> 3 from x)),
+  'C removed: A, B and D''s areas, unchanged');
 
 select * from finish();
 rollback;
