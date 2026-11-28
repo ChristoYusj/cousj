@@ -1,0 +1,149 @@
+// The publish form's state (05 M16, M18 on M16 since S0-100, M19; B28): what the driver has chosen so far,
+// how each choice changes it (05 M16 Accept: a new campus or direction clears the times) and when the route
+// step may go on. The time rules are draft.ts's; this module only feeds them.
+import type { PublishRules } from '../draft';
+import {
+  canLeaveRouteStep,
+  initialPublishForm,
+  publishFormReducer,
+  routeStepIssues,
+  SEATS_DEFAULT,
+  type PublishForm,
+} from '../form';
+
+const RULES: PublishRules = {
+  minLeadMinutes: 30,
+  localTimeWindow: { start: '05:00', end: '22:59' },
+  maxPromiseSpanHours: 3,
+};
+// Mon 12 Oct 2026, 09:41 in Beirut (UTC+3).
+const NOW = new Date('2026-10-12T06:41:00Z');
+const AFTERNOON = new Date('2026-10-12T11:00:00Z'); // 14:00 in Beirut
+const DRIVE_22 = 22 * 60;
+
+const filled = (patch: Partial<PublishForm> = {}): PublishForm => ({
+  ...initialPublishForm(NOW, 'cst'),
+  place: 'Zouk Mosbeh, main road',
+  day: '2026-10-13',
+  leaveAt: '07:30',
+  arriveBy: '07:55',
+  ...patch,
+});
+
+describe('initialPublishForm', () => {
+  it('starts to the campus before noon, today, with 3 seats and no point or time', () => {
+    expect(initialPublishForm(NOW, 'cst')).toEqual({
+      campusId: 'cst',
+      direction: 'to_campus',
+      place: null,
+      day: '2026-10-12',
+      leaveAt: null,
+      arriveBy: null,
+      seats: SEATS_DEFAULT,
+    });
+    expect(SEATS_DEFAULT).toBe(3);
+  });
+
+  it('starts from the campus at noon and after (07 §5.2, 05 "before 12:00, to the campus")', () => {
+    expect(initialPublishForm(AFTERNOON, null).direction).toBe('from_campus');
+  });
+});
+
+describe('publishFormReducer', () => {
+  it('clears both times when the campus changes, keeping the day and the point', () => {
+    expect(publishFormReducer(filled(), { type: 'campus', campusId: 'csm' })).toEqual(
+      filled({ campusId: 'csm', leaveAt: null, arriveBy: null }),
+    );
+  });
+
+  it('clears both times when the direction changes', () => {
+    expect(publishFormReducer(filled(), { type: 'direction', direction: 'from_campus' })).toEqual(
+      filled({ direction: 'from_campus', leaveAt: null, arriveBy: null }),
+    );
+  });
+
+  it('keeps the times when the same campus or direction is chosen again', () => {
+    expect(publishFormReducer(filled(), { type: 'campus', campusId: 'cst' })).toEqual(filled());
+    expect(publishFormReducer(filled(), { type: 'direction', direction: 'to_campus' })).toEqual(
+      filled(),
+    );
+  });
+
+  it('sets the point, the day, each time and the seats', () => {
+    let form = initialPublishForm(NOW, 'cst');
+    form = publishFormReducer(form, { type: 'place', place: 'Jounieh, the port' });
+    form = publishFormReducer(form, { type: 'day', day: '2026-10-14' });
+    form = publishFormReducer(form, { type: 'leaveAt', time: '08:00' });
+    form = publishFormReducer(form, { type: 'arriveBy', time: '08:30' });
+    form = publishFormReducer(form, { type: 'seats', seats: 2 });
+    expect(form).toEqual({
+      campusId: 'cst',
+      direction: 'to_campus',
+      place: 'Jounieh, the port',
+      day: '2026-10-14',
+      leaveAt: '08:00',
+      arriveBy: '08:30',
+      seats: 2,
+    });
+  });
+});
+
+describe('routeStepIssues: draft.ts on the chosen Beirut day', () => {
+  it('has none before the departure is chosen', () => {
+    expect(routeStepIssues(initialPublishForm(NOW, 'cst'), NOW, RULES, DRIVE_22)).toEqual([]);
+  });
+
+  it('names 10:11 for a 10:00 departure today at 09:41 (the M16 iPhone board)', () => {
+    const form = filled({ day: '2026-10-12', leaveAt: '10:00', arriveBy: '10:30' });
+    expect(routeStepIssues(form, NOW, RULES, DRIVE_22)).toEqual([
+      {
+        field: 'departure',
+        code: 'horizon_exceeded',
+        rule: 'min_lead',
+        minutes: 30,
+        earliest: new Date('2026-10-12T07:11:00Z'),
+      },
+    ]);
+  });
+
+  it('names 07:52 for "by 07:40" after a 07:30 departure on a 22-minute leg (05 M18 Accept)', () => {
+    const form = filled({ arriveBy: '07:40' });
+    expect(routeStepIssues(form, NOW, RULES, DRIVE_22)).toEqual([
+      {
+        field: 'latestArrival',
+        code: 'promise_impossible',
+        minutes: 22,
+        earliest: new Date('2026-10-13T04:52:00Z'),
+      },
+    ]);
+  });
+
+  it('ignores the arrival time of a trip from the campus', () => {
+    const form = filled({ direction: 'from_campus', leaveAt: '17:30', arriveBy: '07:00' });
+    expect(routeStepIssues(form, NOW, RULES, DRIVE_22)).toEqual([]);
+  });
+});
+
+describe('canLeaveRouteStep (05 M16 Accept: Next is off until the step is complete and clean)', () => {
+  const ok = (form: PublishForm) =>
+    canLeaveRouteStep(form, routeStepIssues(form, NOW, RULES, DRIVE_22));
+
+  it('goes on with a campus, a point, a departure and, to the campus, a promise', () => {
+    expect(ok(filled())).toBe(true);
+  });
+
+  it('goes on from the campus without a promise', () => {
+    expect(ok(filled({ direction: 'from_campus', arriveBy: null }))).toBe(true);
+  });
+
+  it('stays off without a campus, a point, a departure or, to the campus, a promise', () => {
+    expect(ok(filled({ campusId: null }))).toBe(false);
+    expect(ok(filled({ place: null }))).toBe(false);
+    expect(ok(filled({ leaveAt: null }))).toBe(false);
+    expect(ok(filled({ arriveBy: null }))).toBe(false);
+  });
+
+  it('stays off while a field is in error (S0-101)', () => {
+    expect(ok(filled({ arriveBy: '07:40' }))).toBe(false);
+  });
+});
