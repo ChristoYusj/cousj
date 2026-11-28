@@ -30,7 +30,7 @@ export {
   type StripAction,
   type StripKind,
 } from './StatusStrip';
-export { NO_COUNTS, type TabCounts } from './tab-spec';
+export { NO_COUNTS, type TabCounts, type TabIcon } from './tab-spec';
 export { ToggleChip, type ToggleChipProps } from './ToggleChip';
 export { TripRow, type TripRowProps } from './TripRow';
 export { VerifiedBadge, type VerifiedBadgeProps } from './VerifiedBadge';

@@ -1,4 +1,6 @@
 {
+  "chats.empty": "No chats yet. A chat opens when a ride is booked.",
+  "chats.title": "Chats",
   "common.close": "Close",
   "common.count.overflow": "{{max}}+",
   "common.count.requests_one": "{{count}} request",
@@ -23,6 +25,7 @@
   "console.shell.productName": "CoUSJ Console",
   "person.verifiedExplainer": "Has completed a trip on CoUSJ",
   "pin.location.off": "Location is off for CoUSJ. You can still tap the map or pick a common spot.",
+  "profile.title": "Profile",
   "push.account": "Account notice",
   "push.action_needed": "Action needed on a trip",
   "push.invite": "A driver invited you to a ride",
@@ -34,6 +37,8 @@
   "push.staff": "CoUSJ staff: an item needs review",
   "push.trip_update": "Your trip has an update",
   "push.wallet": "Wallet update",
+  "requests.empty": "No requests. Requests you send and invites you receive appear here.",
+  "requests.title": "Requests",
   "route.from.campus": "From · campus",
   "route.from.campus.a11y": "From {{campus}}. Change the campus",
   "route.from.pickup": "From · pickup point",
@@ -62,5 +67,7 @@
   "tabs.requests": "Requests",
   "tabs.requests.badge.a11y": "Requests, {{count}} to answer",
   "tabs.trips": "Trips",
-  "tabs.trips.badge.a11y": "Trips, {{count}} to review"
+  "tabs.trips.badge.a11y": "Trips, {{count}} to review",
+  "trips.empty": "No trips in the next 7 days.",
+  "trips.title": "Trips"
 }

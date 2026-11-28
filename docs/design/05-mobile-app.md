@@ -359,6 +359,8 @@ Presentation: **card** = push, **modal** = full-screen modal, **sheet** = `prese
 
 Route groups do not appear in URLs, so `/privacy/export` or `/legal/charter` resolve the same way from every state. `(account)` is guarded by `active || restricted` because a suspended member must still export or delete their data (APP-CONCEPT §2 Moderation); `(public)` has no guard (help, legal documents and the X5 Emergency screen must work before sign-in, while restricted, during an update block and offline). Screens in `(public)` read personal data only from the query cache when a session exists (for example the Emergency share text) and never call an authenticated RPC without one. Tab routes (`/trips`, `/requests`, `/chats`, `/profile`) and stack routes under a similar prefix (`/profile/edit`, `/trip/…`, `/request/…`, `/chat/…`) are distinct routes; MOB-01 adds a navigation test that resolves every path in this table [I].
 
+*Amended Sat 28 Nov 2026 (B25, as built; ADR 0011):* the four tabs with a top bar are folders: `(app)/(tabs)/trips/_layout.tsx` is the tab's own native stack (native tabs draw no header, so the stack gives iOS's large title, §3.3) and `trips/index.tsx` is M12; `requests/`, `chats/` and `profile/` likewise. Their URLs are unchanged (`/trips`, `/requests`, `/chats`, `/profile`). The tab bar itself is `(app)/(tabs)/_layout.tsx`.
+
 ### 3.3 Tab bar and headers
 
 | Tab | Icon + label | Badge | Header right |
