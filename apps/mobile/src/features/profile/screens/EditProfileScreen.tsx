@@ -1,7 +1,7 @@
 // M44, Edit profile (05 M44 as amended by S0-124 and S0-124b; the S11-Profile board; a11y annotations M44):
 // the avatar; "From your USJ account", the full name and the USJ e-mail, read-only, each with a lock the
 // screen reader skips and read as one text ("Full name, Maya Khoury"); "Your rides · only you see these",
-// the Home row (→ M17). No role field (S0-19) and no Verified line (S0-35: earned, never edited). The title
+// the Home row, its label over the place (→ M17). No role field (S0-19) and no Verified line (S0-35: earned, never edited). The title
 // and back arrow are the route's top bar; the route reads `get_my_profile` and passes the data in. Faculty
 // and Campus, the Car row, Save and Change photo (X1) wait (decisions log, B26).
 import { tokens } from '@cousj/design-tokens';
@@ -84,9 +84,10 @@ export function EditProfileScreen({
       <ReadOnlyField label={t('profile.edit.field.fullName')} value={fullName} />
       <ReadOnlyField label={t('profile.edit.field.email')} value={email} />
       <SectionTitle title={t('profile.edit.ridesSection')} />
+      {/* The label small over the place, as the fields above (the board); "Home" alone when none is set. */}
       <ListRow
-        title={t('profile.edit.field.home')}
-        supporting={homeLabel ?? undefined}
+        overline={homeLabel === null ? undefined : t('profile.edit.field.home')}
+        title={homeLabel ?? t('profile.edit.field.home')}
         leading={<AppIcon name="tab.home" />}
         onPress={onEditHome}
         testID="profile-edit-home"

@@ -27,7 +27,7 @@ describe('EditProfileScreen (M44)', () => {
     for (const [name, value] of [
       ['Full name, Maya Khoury', 'Maya Khoury'],
       ['USJ e-mail, maya.khoury@net.demo.usj.test', 'maya.khoury@net.demo.usj.test'],
-    ]) {
+    ] as const) {
       const field = screen.getByLabelText(name);
       expect(field.props.accessible).toBe(true);
       expect(within(field).getByText(value)).toBeOnTheScreen();
