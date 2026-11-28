@@ -611,6 +611,7 @@ export type Database = {
           notes: string | null;
           occurrence_date: string;
           osrm_dataset_version: string | null;
+          payment_mode: Database['public']['Enums']['payment_mode'];
           planned_arrival_at: string | null;
           route_distance_m: number | null;
           route_duration_s: number | null;
@@ -641,6 +642,7 @@ export type Database = {
           notes?: string | null;
           occurrence_date: string;
           osrm_dataset_version?: string | null;
+          payment_mode?: Database['public']['Enums']['payment_mode'];
           planned_arrival_at?: string | null;
           route_distance_m?: number | null;
           route_duration_s?: number | null;
@@ -670,6 +672,7 @@ export type Database = {
           notes?: string | null;
           occurrence_date?: string;
           osrm_dataset_version?: string | null;
+          payment_mode?: Database['public']['Enums']['payment_mode'];
           planned_arrival_at?: string | null;
           route_distance_m?: number | null;
           route_duration_s?: number | null;
@@ -819,6 +822,7 @@ export type Database = {
         'charter' | 'privacy_notice' | 'live_location_notice' | 'wallet_terms' | 'licences';
       member_badge: 'student' | 'teacher' | 'psg';
       outbox_status: 'pending' | 'sending' | 'sent' | 'failed' | 'dead' | 'cancelled';
+      payment_mode: 'none';
       place_kind: 'landmark' | 'highway_exit' | 'meeting_point' | 'campus_gate';
       push_provider: 'expo' | 'fcm' | 'apns';
       route_status: 'ready' | 'estimated' | 'stale';
@@ -964,6 +968,7 @@ export const Constants = {
       ],
       member_badge: ['student', 'teacher', 'psg'],
       outbox_status: ['pending', 'sending', 'sent', 'failed', 'dead', 'cancelled'],
+      payment_mode: ['none'],
       place_kind: ['landmark', 'highway_exit', 'meeting_point', 'campus_gate'],
       push_provider: ['expo', 'fcm', 'apns'],
       route_status: ['ready', 'estimated', 'stale'],

@@ -3,9 +3,10 @@
 -- ordered waypoints. Both are read through RLS only (no client write, 02 DM-1): the driver, and the members
 -- linked to the trip once B31 (pending requests and invites) and B33 (bookings) re-create the link helpers,
 -- which hold the driver alone until then (BUILD-STEPS §0, forward references). The columns are the Core ones
--- that name no later table: series_id and detached come with trip_series (B29), the cancellation columns with
--- cancel_trip (B36), the trip-day and late columns with B38 and B38c, trip_stops.booking_id with bookings
--- (B33), and the X1, X3, X6 and X7 columns with their extras. Part 2 brings publish_trip, get_trip, the trip:
+-- of this step, payment_mode ('none' until X6) among them; those of later steps come with them: series_id and
+-- detached with trip_series (B29), the cancellation columns with cancel_trip (B36), the trip-day and late
+-- columns with B38 and B38c, trip_stops.booking_id with bookings (B33), and the X1, X3, X6 and X7 columns with
+-- their extras. Part 2 brings publish_trip, get_trip, the trip:
 -- topic and svc.get_trip_for_quote.
 
 -- 02 §4: the Core enums these columns use.
@@ -14,6 +15,8 @@ create type public.trip_status as enum ('scheduled', 'boarding', 'in_progress', 
 create type public.route_status as enum ('ready', 'estimated', 'stale');
 create type public.stop_kind as enum ('origin', 'pickup', 'dropoff', 'destination');
 create type public.stop_status as enum ('pending', 'done', 'removed');
+-- 02 §4: Core, `none` until X6 adds `wallet` (its own migration, 02 §4).
+create type public.payment_mode as enum ('none');
 
 -- 02 §6.3.3: one occurrence, the unit that is searched, requested, booked and tracked. The departure window,
 -- the 05:00–22:59 local times and the 30-min lead are the writing RPC's rules (03 §4.2); the table keeps the
@@ -44,6 +47,7 @@ create table public.trips (
   osrm_dataset_version text,
   edit_seq integer not null default 1,
   notes text constraint trips_notes_chk check (private.is_clean_text(notes, 300)),
+  payment_mode public.payment_mode not null default 'none',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint trips_driver_chk check (driver_id is not null or status in ('completed', 'cancelled', 'lapsed')),

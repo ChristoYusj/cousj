@@ -247,6 +247,7 @@ erDiagram
     text osrm_dataset_version "nullable"
     int4 edit_seq
     text notes "nullable"
+    payment_mode payment_mode
     timestamptz created_at
     timestamptz updated_at
   }

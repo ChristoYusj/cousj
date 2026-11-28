@@ -2088,6 +2088,17 @@ entries:
     on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
     tag: Core
   - table: public.trips
+    column: payment_mode
+    purpose: 'how seats are paid: none until X6 (the wallet), set at publish (02 §6.3.3)'
+    sensitivity: R
+    source: system
+    visible_to: [self (the driver), linked members (B31, B33)]
+    legal_basis: membership
+    retention: with the trip (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: Core
+  - table: public.trips
     column: created_at
     purpose: when the trip was published or materialised
     sensitivity: M
