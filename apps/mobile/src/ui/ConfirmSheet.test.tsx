@@ -14,7 +14,13 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { AccessibilityInfo, BackHandler, Pressable, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  BackHandler,
+  Pressable,
+  View,
+  type AccessibilityRole,
+} from 'react-native';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
 import { ConfirmSheet, type ConfirmSheetProps } from './ConfirmSheet';
@@ -39,9 +45,10 @@ interface MockModalProps {
   onDismiss?: () => void;
   enablePanDownToClose?: boolean;
   accessible?: boolean;
-  accessibilityRole?: string;
+  accessibilityRole?: AccessibilityRole;
   accessibilityLabel?: string;
 }
+type LibraryA11y = Pick<MockModalProps, 'accessible' | 'accessibilityRole' | 'accessibilityLabel'>;
 function MockBottomSheetModal({ ref, ...props }: MockModalProps & { ref?: Ref<unknown> }) {
   mockSheet.record(props);
   useImperativeHandle(ref, () => ({ present: mockSheet.present, dismiss: mockSheet.dismiss }));
@@ -59,14 +66,14 @@ function MockBottomSheetModal({ ref, ...props }: MockModalProps & { ref?: Ref<un
   );
 }
 /** The library's defaults for its sheet content and its handle, unless the caller gives its own. */
-function mockLibraryA11y(props: Record<string, unknown>) {
+function mockLibraryA11y(props: LibraryA11y): LibraryA11y {
   return {
-    accessible: props['accessible'] ?? true,
-    accessibilityRole: props['accessibilityRole'] ?? 'adjustable',
-    accessibilityLabel: props['accessibilityLabel'] ?? 'Bottom Sheet',
+    accessible: props.accessible ?? true,
+    accessibilityRole: props.accessibilityRole ?? 'adjustable',
+    accessibilityLabel: props.accessibilityLabel ?? 'Bottom Sheet',
   };
 }
-function mockHandle(props: Record<string, unknown>) {
+function mockHandle(props: LibraryA11y & Record<string, unknown>) {
   return createElement(View, { ...props, ...mockLibraryA11y(props) });
 }
 function mockBackdrop(props: Record<string, unknown>) {
