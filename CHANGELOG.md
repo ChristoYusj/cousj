@@ -325,6 +325,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   driver the count of pending requests;
   `get_ride_request` gives a request to its two members; `list_ride_requests` the boxes to answer, sent and the
   last 7 days' history, 50 rows a box, no row across a block; a suspended, banned or deleting member shows no
+- B31 (part 1d, the request expiry): the minute job `trip-tick` expires the pending requests past their expiry and
+  tells the passenger (a push); one `job_runs` row a tick, a failing sub-step recorded without stopping the others.
   name or mark. `get_my_recent_campuses` also counts the campuses of the member's own requests.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
