@@ -178,7 +178,10 @@ describe('SentCard and HistoryCard (S0-99, S0-107, S0-109)', () => {
     );
     expect(screen.getByText('Your request · Wed 14 Oct, to CST')).toBeOnTheScreen();
     expect(screen.getByText('Pending')).toBeOnTheScreen();
-    expect(screen.getByRole('image', { name: 'Verified' })).toBeOnTheScreen();
+    // A nested Text is a span of the name on a phone, so the name carries the word in its own label;
+    // the check itself is never read.
+    expect(screen.getByLabelText('Georges Abi Nader, Verified')).toBeOnTheScreen();
+    expect(screen.queryByRole('image', { name: 'Verified' })).toBeNull();
     expect(screen.getByText('Withdraw')).toHaveStyle({ color: sys.error });
     await fireEvent.press(screen.getByRole('button', { name: 'Withdraw' }));
     expect(onAction).toHaveBeenCalledTimes(1);
@@ -211,8 +214,11 @@ describe('SentCard and HistoryCard (S0-99, S0-107, S0-109)', () => {
     ).toBeOnTheScreen();
     expect(screen.getByText('Expired')).toBeOnTheScreen();
     expect(screen.queryAllByRole('button')).toEqual([]);
-    // Karim's three cards carry the check, read "Verified"; Jad's does not.
-    expect(screen.getAllByRole('image', { name: 'Verified' })).toHaveLength(3);
+    // Karim's three names are read with "Verified"; Jad's is read alone.
+    expect(screen.getAllByLabelText('Karim Haddad, Verified')).toHaveLength(3);
+    expect(screen.getByLabelText('Jad Tannous')).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/Jad Tannous, Verified/)).toBeNull();
+    expect(screen.queryAllByRole('image', { name: 'Verified' })).toEqual([]);
   });
 });
 
