@@ -590,6 +590,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   late risk as a red line with the clock (from a campus, an invite says when the trip leaves); a Sent card (your ride request, a request to a driver) ends in Remove my request
   or Withdraw in red text, busy while the call runs; a History card is one line. Days and times are Beirut
   time. `AppButton` gains the `destructiveText` variant (07 §5.1's as-built row).
+- B33 part 2 (the Requests screen, M13): `RequestsScreen`, a pure screen fed by typed rows: To answer,
+  Sent and History in one list, each card's action routed with its id; skeleton rows on a first load, the
+  error form with Try again, the one empty state with Find a ride when all three are empty, and an empty
+  To answer or Sent with its own line.
 
 ### Changed
 
