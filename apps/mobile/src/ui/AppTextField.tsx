@@ -12,7 +12,9 @@
 // and errs toward the label above: its room is 8 dp narrower (the field width less 2 × 16 dp; Paper's
 // InputLabel gives the field width + 8 less 2 × 16) and, on iOS, the `body` role is 17 pt against Paper's
 // 16. The measure reports after the first layout, so a label that wraps can show Paper's cut label for one
-// frame on mount before it moves above the field (not seen on a device).
+// frame on mount before it moves above the field (not seen on a device). Read-only, with a glyph at its end,
+// it is the face of TimeField (07 §5.2, B28), which owns the press.
+import type { AppIconName } from '@cousj/design-tokens/icons';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 import { HelperText, TextInput } from 'react-native-paper';
@@ -34,6 +36,10 @@ export interface AppTextFieldProps {
   multiline?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
+  /** Shows the value without a keyboard (TimeField). */
+  readOnly?: boolean;
+  /** A glyph at the end edge, hidden from the screen reader. */
+  endIcon?: AppIconName;
   testID?: string;
 }
 
@@ -47,6 +53,8 @@ export function AppTextField({
   multiline = false,
   onFocus,
   onBlur,
+  readOnly = false,
+  endIcon,
   testID = 'app-text-field',
 }: AppTextFieldProps) {
   const theme = useAppTheme();
@@ -111,6 +119,12 @@ export function AppTextField({
         }
         maxLength={maxLength}
         multiline={multiline}
+        editable={!readOnly}
+        right={
+          endIcon === undefined ? undefined : (
+            <TextInput.Icon icon={() => <AppIcon name={endIcon} />} {...hiddenFromAccessibility} />
+          )
+        }
         error={error !== undefined}
         onFocus={onFocus}
         onBlur={onBlur}
