@@ -590,6 +590,8 @@ export type Database = {
         Returns: Json;
       };
       confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
+      get_legal_document: { Args: { p_kind: string }; Returns: Json };
+      get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
       record_consent: {
         Args: { p_action: string; p_purpose: string; p_text_version: string };
