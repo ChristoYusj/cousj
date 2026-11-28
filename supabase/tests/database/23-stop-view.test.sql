@@ -54,7 +54,7 @@ from (values ('c3100000-0000-4000-8000-000000000001', 'U-PIN', time '07:30'),
              ('c3100000-0000-4000-8000-000000000002', 'U-CXL', time '07:31')) as v (id, driver, dep)
 join public.campuses as c on c.code = 'CST';
 insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
-select t.id, 0, 'origin', t.driver_id, t.home_pin, t.home_label from public.trips as t where t.id::text like 'c3100000-%'
+select t.id, 0, 'origin'::public.stop_kind, t.driver_id, t.home_pin, t.home_label from public.trips as t where t.id::text like 'c3100000-%'
 union all
 select t.id, 5, 'destination', null, c.location, c.short_name
 from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id::text like 'c3100000-%'
