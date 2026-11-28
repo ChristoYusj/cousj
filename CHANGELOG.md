@@ -310,7 +310,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   pending requests with RQ-6 (B40). No RPC writes it yet (part 1b).
 - B31 (part 1b, asking for a seat): `create_ride_request` asks for a seat on a visible, scheduled trip from a pickup
   pin with an optional note (the pin rounded, the texts normalised, 5 pending and 20 a day), refusing a late, full,
-  duplicate or clashing request and the driver's own trip, and tells the driver (a push); `withdraw_ride_request`
+  duplicate or clashing request and the driver's own trip (`own_trip`), and tells the driver (a push);
+  `withdraw_ride_request`
   takes a pending request back and tells the driver in-app.
 
 ### Changed
