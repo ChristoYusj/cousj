@@ -163,6 +163,42 @@ rpcs:
     others: not_found
     rules:
       account_deleting: account_inactive
+  # B25 (03 §1.2, §4.8; 05 M43, §7.2 ['counts'], §8; 02 §6.6.1): drafted by Claude from those rows and from
+  # B13a's public.notifications row of rls-matrix.yaml (own rows, in any account state), the technical cells
+  # the student delegated (Fri 13 Nov 2026). The caller's own rows only: the call takes no member id. The
+  # rules rows are proven by the hand-written supabase/tests/database/16-inbox.test.sql.
+  list_notifications: # 05 M43, §8: a suspended or banned member still reads why (03 §1.2: not deleted)
+    call: 'public.list_notifications()'
+    allow: [members]
+    deny:
+      anon: '42501'
+      svc: '42501' # 03 §1.1: service_role calls svc.* only
+    others: '42501'
+    rules:
+      both_cursors: invalid_input
+      limit_outside_1_to_50: invalid_input
+      a_cursor_that_is_not_one_of_the_callers_rows: not_found # another member's row and a missing one alike
+      account_deleting: account_inactive
+  mark_notifications_read: # 03 §4.8 (null = all), §1.2: suspended and banned members may still call it
+    call: 'public.mark_notifications_read(null)'
+    allow: [members]
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: '42501'
+    rules:
+      more_than_100_ids: invalid_input
+      a_null_id: invalid_input
+      account_deleting: account_inactive
+  get_unread_counts: # 05 §7.2 ['counts']: the bell's count (the tabs' counts come with their steps)
+    call: 'public.get_unread_counts()'
+    allow: [members]
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: '42501'
+    rules:
+      account_deleting: account_inactive
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
