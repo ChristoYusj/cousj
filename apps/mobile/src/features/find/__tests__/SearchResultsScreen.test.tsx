@@ -1,0 +1,172 @@
+// M23, the search results (05 M23, S0-58, S0-63 … S0-66, S0-94; the S6-Results board), the sheet's content
+// without the map: "2 drivers going to CXA North Hill" as the heading, then each result as the TripCard in
+// the server's order (never re-sorted here), the card opening the trip and the driver row the person card;
+// with no result the EmptyState line naming the window and the campus; a failed search the ErrorState; and
+// Post my request in the bar in every state. Fed by props; the people, campus and times are fictitious.
+import { fireEvent, screen } from '@testing-library/react-native';
+import { renderWithI18n } from '../../../test/render';
+import {
+  SearchResultsScreen,
+  type SearchResult,
+  type SearchResultsScreenProps,
+} from '../screens/SearchResultsScreen';
+
+const CAMPUS = { shortName: 'CXA North Hill', code: 'CXA' };
+// The asked window, ± 30 min around 07:55 in Beirut (UTC+3), as the server returns it.
+const WINDOW = { from: new Date('2026-10-12T04:25:00Z'), to: new Date('2026-10-12T05:25:00Z') };
+const FIRST: SearchResult = {
+  tripId: 'trip-1',
+  driver: { id: 'user-1', name: 'Maya Khoury', verified: true },
+  seatsLeft: 2,
+  times: {
+    direction: 'to_campus',
+    pickupEtaAt: new Date('2026-10-12T04:41:00Z'), // 07:41: the range 07:39 – 07:43
+    latestArrivalAt: new Date('2026-10-12T04:55:00Z'),
+  },
+};
+// Its pickup is earlier than the first's: the server ranked it second (a longer detour), and it stays so.
+const SECOND: SearchResult = {
+  tripId: 'trip-2',
+  driver: { id: 'user-2', name: 'Rami Nassar', verified: false },
+  seatsLeft: 1,
+  times: {
+    direction: 'to_campus',
+    pickupEtaAt: new Date('2026-10-12T04:32:00Z'), // 07:32: the range 07:30 – 07:34
+    latestArrivalAt: new Date('2026-10-12T05:05:00Z'),
+  },
+};
+const FIRST_CARD = 'Pickup between 07:39 and 07:43, arrives by 07:55 at CXA North Hill.';
+const SECOND_CARD = 'Pickup between 07:30 and 07:34, arrives by 08:05 at CXA North Hill.';
+const handlers = {
+  onOpenTrip: jest.fn(),
+  onOpenDriver: jest.fn(),
+  onPostRequest: jest.fn(),
+  onRetry: jest.fn(),
+};
+
+function show(patch: Partial<SearchResultsScreenProps> = {}) {
+  return renderWithI18n(
+    <SearchResultsScreen
+      campus={CAMPUS}
+      direction="to_campus"
+      timeWindow={WINDOW}
+      state={{ status: 'ready', results: [FIRST, SECOND] }}
+      {...handlers}
+      {...patch}
+    />,
+  );
+}
+const cardNames = () =>
+  screen
+    .getAllByRole('button')
+    .map((button) => button.props.accessibilityLabel as string)
+    .filter((name) => name.startsWith('Pickup') || name.startsWith('Leaves'));
+
+describe('SearchResultsScreen (M23)', () => {
+  beforeEach(() => Object.values(handlers).forEach((handler) => handler.mockClear()));
+
+  it('heads the list with the count and the campus', async () => {
+    await show();
+    expect(
+      screen.getByRole('header', { name: '2 drivers going to CXA North Hill' }),
+    ).toBeOnTheScreen();
+  });
+
+  it('says one driver, and drivers leaving the campus from it', async () => {
+    await show({ state: { status: 'ready', results: [FIRST] } });
+    expect(
+      screen.getByRole('header', { name: '1 driver going to CXA North Hill' }),
+    ).toBeOnTheScreen();
+    await screen.unmount();
+    await show({
+      direction: 'from_campus',
+      state: {
+        status: 'ready',
+        results: [
+          {
+            ...FIRST,
+            times: { direction: 'from_campus', departsAt: new Date('2026-10-12T14:30:00Z') },
+          },
+        ],
+      },
+    });
+    expect(
+      screen.getByRole('header', { name: '1 driver leaving CXA North Hill' }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: 'Leaves CXA North Hill at 17:30.' }),
+    ).toBeOnTheScreen();
+  });
+
+  it("keeps the server's order, never re-sorting by the pickup time", async () => {
+    await show();
+    expect(cardNames()).toEqual([FIRST_CARD, SECOND_CARD]);
+    await screen.unmount();
+    await show({ state: { status: 'ready', results: [SECOND, FIRST] } });
+    expect(cardNames()).toEqual([SECOND_CARD, FIRST_CARD]);
+  });
+
+  it("opens the trip from a card with that row's trip id", async () => {
+    await show();
+    await fireEvent.press(screen.getByRole('button', { name: SECOND_CARD }));
+    expect(handlers.onOpenTrip.mock.calls).toEqual([['trip-2']]);
+    expect(handlers.onOpenDriver).not.toHaveBeenCalled();
+  });
+
+  it('opens the person card from the driver row, a second target, with the driver and the trip', async () => {
+    await show();
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Maya Khoury, Verified, 2 seats left' }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Rami Nassar, 1 seat left' }));
+    expect(handlers.onOpenDriver.mock.calls).toEqual([
+      ['user-1', 'trip-1'],
+      ['user-2', 'trip-2'],
+    ]);
+    expect(handlers.onOpenTrip).not.toHaveBeenCalled();
+  });
+
+  it('gives each row a test id with its index (05 §4.8)', async () => {
+    await show();
+    expect(screen.getByTestId('results.row.0')).toBeOnTheScreen();
+    expect(screen.getByTestId('results.row.1')).toBeOnTheScreen();
+  });
+
+  it('has Post my request in the bar, with results', async () => {
+    await show();
+    await fireEvent.press(screen.getByRole('button', { name: 'Post my request' }));
+    expect(handlers.onPostRequest).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('results.action-primary')).toBeOnTheScreen();
+  });
+
+  it('with no result: the line names the window and the campus, read as "between", and Post stays', async () => {
+    await show({ state: { status: 'ready', results: [] } });
+    const shown = 'No driver matches yet for 07:25 – 08:25 to CXA North Hill.';
+    expect(screen.getByText(shown)).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('No driver matches yet between 07:25 and 08:25 to CXA North Hill.'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('header')).toBeNull();
+    expect(cardNames()).toEqual([]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Post my request' }));
+    expect(handlers.onPostRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('with no result from the campus: the line says from the campus', async () => {
+    await show({ direction: 'from_campus', state: { status: 'ready', results: [] } });
+    expect(
+      screen.getByText('No driver matches yet for 07:25 – 08:25 from CXA North Hill.'),
+    ).toBeOnTheScreen();
+  });
+
+  it('a failed search shows the mapped message and Try again, no list, and Post stays', async () => {
+    const message = 'Something went wrong. Try again, or contact help with code X-0001.';
+    await show({ state: { status: 'error', message } });
+    expect(screen.getByText(message)).toBeOnTheScreen();
+    expect(screen.queryByRole('header')).toBeNull();
+    expect(cardNames()).toEqual([]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(handlers.onRetry).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Post my request' })).toBeOnTheScreen();
+  });
+});
