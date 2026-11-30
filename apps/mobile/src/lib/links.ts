@@ -8,7 +8,9 @@
 //   `a-z`, `0-9`, `-` and `/`, so credentials, a host, a port, a dot or an encoded character is refused;
 // - an id is a lower-case UUID v4; a parameter is one the path lists, once, with a listed value;
 // - a URL that carries a token, in the query or the fragment, is refused whole; a query or a fragment
-//   that starts with '?' is read as a URL parser reads it, with that '?' dropped, and a name that is empty
+//   that starts with '?' has that '?' dropped (a URL parser drops it in the fragment only; dropping it in
+//   the query too is stricter here, since this only checks tokens and routes; parseAuthCallback keeps the
+//   parser's reading of the query), and a name that is empty
 //   or holds a character outside `A-Za-z0-9_.-` once decoded (a '?' or '=' among them) is refused too
 //   (issue #120).
 // The sign-in callback is only named here: its `code` or `error` is read by `parseAuthCallback`
