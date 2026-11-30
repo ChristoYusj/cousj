@@ -1,6 +1,6 @@
 -- B33 part 3a (design 03 §4.2 step 8, §4.5 step 8, DL-18; 02 §6.4.5): the person's own seats join the overlap
--- checks of publishing and of asking for a seat. publish_trip refuses a trip whose window [departure − 30 min,
--- planned arrival + 30 min] meets a live seat the driver holds as a passenger; create_ride_request refuses a request
+-- checks of publishing and of asking for a seat. publish_trip refuses a trip whose range [departure − 30 min, the end
+-- of its stored window) (round 1) meets a live seat the driver holds as a passenger; create_ride_request refuses a request
 -- when the caller holds a live seat for the same need (the same direction on the same Beirut date, any campus) or
 -- one whose trip meets the requested trip's window. Both name the trip of that seat, the caller's own. The trip
 -- checks of B28 and B31 stay as 19-publish-trip and 24-request-rpcs prove them. Fictitious people and public corners
@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(12);
+select plan(16);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -102,18 +102,39 @@ select is(pg_temp.out(pg_temp.pub()), 'ok', 'U-DRV, holding no seat that day, pu
 create temp table p8 as select pg_temp.trip('U-PIN', pg_temp.at(3, '08:00')) as id;
 create temp table s8 as select pg_temp.seat('U-DRV', (select id from p8)) as id;
 select is(pg_temp.out(pg_temp.pub()), 'booking_conflict ' || (select id from p8)::text,
-  'a seat it holds on U-PIN''s 08:00 trip meets [07:00, 08:22]: booking_conflict, naming that trip');
+  'a seat it holds on U-PIN''s 08:00 trip meets [07:00, 08:45): booking_conflict, naming that trip');
 select is((select (r #>> '{detail,departure_at}')::timestamptz = pg_temp.at(3, '08:00') from (select pg_temp.pub() as r) as x),
   true, 'and its departure');
 update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now() where id = (select id from s8);
 select is(pg_temp.out(pg_temp.pub()), 'ok', 'a cancelled seat at that time does not clash');
-create temp table p9 as select pg_temp.trip('U-UNR', pg_temp.at(3, '08:23')) as id;
+-- The range checked ends where the trip's stored window ends (review round 1): the promise 08:15 + 30 min = 08:45,
+-- not the planned arrival 07:52 + 30 min, so the answer does not depend on which of the two was made first.
+create temp table p10 as select pg_temp.trip('U-INV', pg_temp.at(3, '08:44')) as id;
+create temp table s10 as select pg_temp.seat('U-DRV', (select id from p10)) as id;
+select is(pg_temp.out(pg_temp.pub()), 'booking_conflict ' || (select id from p10)::text,
+  'a seat on a trip leaving at 08:44, inside the trip''s own window: booking_conflict');
+update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now() where id = (select id from s10);
+create temp table p9 as select pg_temp.trip('U-UNR', pg_temp.at(3, '08:45')) as id;
 create temp table s9 as select pg_temp.seat('U-DRV', (select id from p9)) as id;
-select is(pg_temp.out(pg_temp.pub()), 'ok', 'a seat on U-UNR''s trip leaving at 08:23, after the window checked, does not clash');
+select is(pg_temp.out(pg_temp.pub()), 'ok', 'a seat on a trip leaving at 08:45, where the window ends (half-open): no clash');
 create temp table p6 as select pg_temp.trip('U-PAST', pg_temp.at(3, '06:00')) as id;
 create temp table s6 as select pg_temp.seat('U-DRV', (select id from p6)) as id;
 select is(pg_temp.out(pg_temp.pub()), 'booking_conflict ' || (select id from p6)::text,
   'a seat on a 06:00 trip (its window to 07:10) meets the 30 min before the 07:30 departure: booking_conflict');
+update public.bookings set status = 'boarded' where id = (select id from s6);
+select is(pg_temp.out(pg_temp.pub()), 'booking_conflict ' || (select id from p6)::text, 'a boarded seat is held too');
+update public.bookings set status = 'cancelled_by_system', cancelled_at = now() where id = (select id from s6);
+create temp table p5 as select pg_temp.trip('U-REQ', pg_temp.at(3, '05:50')) as id;
+create temp table s5 as select pg_temp.seat('U-DRV', (select id from p5)) as id;
+select is(pg_temp.out(pg_temp.pub()), 'ok', 'a seat whose trip''s window ends at 07:00, where the range starts (half-open): no clash');
+update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now() where id = (select id from s5);
+-- The trip's live window is read, not the seat's copy (02 §6.4.5): a 05:00 trip (window to 06:10) moved to end at
+-- 07:30 meets the range though its seat still holds 05:00 to 06:10.
+create temp table p4 as select pg_temp.trip('U-CXL', pg_temp.at(3, '05:00')) as id;
+create temp table s4 as select pg_temp.seat('U-DRV', (select id from p4)) as id;
+update public.trips set window_end_at = pg_temp.at(3, '07:30') where id = (select id from p4);
+select is(pg_temp.out(pg_temp.pub()), 'booking_conflict ' || (select id from p4)::text,
+  'a seat whose trip now ends at 07:30 while its copy ends at 06:10: booking_conflict (the live window)');
 
 -- 2. create_ride_request (03 §4.5 step 8): the caller's own seats. U-ACC holds B1 on T1, to CST tomorrow 07:30.
 create temp table same_need as select pg_temp.trip('U-PIN', pg_temp.at(1, '14:00')) as id;
