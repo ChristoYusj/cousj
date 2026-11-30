@@ -161,6 +161,11 @@ describe('parseAuthCallback', () => {
     );
   });
 
+  it('keeps a leading "?" of the query, as WHATWG URL reads it, so no code is seen that it does not see', () => {
+    // `url.searchParams` (supabase-js, expo-linking) reads `??code=…` as the name `?code`: no code.
+    expect(parseAuthCallback(`${BASE}??code=${CODE}`)).toStrictEqual({ kind: 'invalid' });
+  });
+
   it('answers error for a token before invalid for an odd name, and skips an empty pair', () => {
     expect(
       parseAuthCallback(`${BASE}?code=${CODE}&=&access_token=fictitious-access`),
