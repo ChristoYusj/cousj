@@ -1982,7 +1982,11 @@ entries:
     purpose: the current route through every pending stop
     sensitivity: L
     source: derived
-    visible_to: [self (the driver), 'linked members (B31, B33)', search_trips (capped)]
+    visible_to:
+      [
+        'self (the driver, through get_trip; no member reads the column, interim until doc item 19 (f), B33)',
+        search_trips (capped),
+      ]
     legal_basis: membership
     retention: 'nulled 30 days after the trip ends (02 §6.3.3, 08 §20.7)'
     retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): nulled 30 days after the trip ends'
