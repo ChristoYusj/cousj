@@ -236,7 +236,7 @@ Every state change calls, inside its own transaction:
   2. if the catalogue (§3.20) says "push" for that event and the recipient has a push token, inserts a `notification_outbox` row with a **generic** lock-screen text key and `unique(dedupe_key)`;
   3. never emits to the actor about their own action, and never emits to a member who has blocked the actor (they get no push about that person).
   *Amended Fri 13 Nov 2026 (B13a review round 1): this signature has no operation key, so the inbox row and the outbox row share `dedupe_key`, and DL-17's one push per recipient per bulk operation (§3.20 "Bulk operations", T-OUT-5) cannot be expressed yet. B36, the first step with a bulk operation, adds the operation key to `private.emit` in a forward migration (drop and recreate, with its revoke and the B11b and generated tests that name the signature) and proves T-OUT-5.*
-- `private.audit(actor, action, entity, entity_id, diff jsonb, reason)` for every moderation, admin, money, role, consent, export and deletion action (append-only `audit_log`), and a published trip (`trip.publish`; *Amended Sat 28 Nov 2026 (B28 part 2a; decisions log), suggested, waits for the student, doc item 15*).
+- `private.audit(actor, action, entity, entity_id, diff jsonb, reason)` for every moderation, admin, money, role, consent, export and deletion action (append-only `audit_log`), and a published trip (`trip.publish`; *Amended Sat 28 Nov 2026 (B28 part 2a; decisions log), suggested, waits for the student, doc item 15*), and an accepted booking (`booking.create` {trip_id}; *Amended Tue 1 Dec 2026 (B33 part 2b; decisions log), suggested, waits for the student, doc item 21 (i)*).
 - `private.broadcast(topic, event, payload)` sends a status-only Realtime message (`user:<uid>`, `trip:<trip_id>`) so open screens refresh; never a coordinate (the realtime section owns topics and policies).
 
 ### 1.8 Lock order and isolation
@@ -1095,6 +1095,7 @@ return private.idem_finish(v_uid, p_client_request_id,
 - **Errors:** `not_found`, `invalid_state`, `seat_unavailable`, `booking_conflict`, `route_changed`, `quote_expired`, `late_risk_not_acknowledged`, `wallet_limit_exceeded`, `account_inactive`.
 - **Idempotency:** `p_client_request_id`, plus the natural guard "one booking per request" (`bookings.ride_request_id` unique).
 - **Notifications:** `request.accepted` / `invite.accepted` (push); `trip.route_changed` to shifted passengers (DL-3); `request.auto_withdrawn` (in-app) to the siblings' counterparts.
+- *As built Tue 1 Dec 2026 (B33 part 2b; decisions log):* requests only (invites with B32), no price, hold or conversation yet (X3, X6, B35); `assert_active_member` before `idem_begin` (B31's order); a caller who is not the trip's driver gets `not_found` before any lock and again under them; the `unavailable` cancel (`party_inactive`, `blocked`) tells nobody; the siblings are withdrawn before the booking and the stops (§1.8 levels 5-7); DL-3 reads the quote's `shifts`; a from-campus window that grows is checked again for the passenger's overlaps; `booking_conflict` never names the passenger's other plans.
 
 | RPC | Inputs | Auth | Validation → effects | Notifications |
 |---|---|---|---|---|

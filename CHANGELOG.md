@@ -326,6 +326,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   trip's stops in order plus the new pickup or drop-off, the legs and the shifts) and shows its detour and times on the
   request; the check the accept will run refuses another request's quote, a changed route, a mismatched stop and an
   expired quote.
+- B33 (part 2b, accepting a request): the driver accepts a pending request with its insert quote. The passenger gets
+  a confirmed seat and a stop on the route (a pickup promised at its time, or a drop-off), the trip one seat less
+  and a new route; the passenger's other pending requests for the same outing are withdrawn and their drivers told;
+  a passenger whose pickup moves more than 5 minutes later may cancel for free and is told, and no promised pickup
+  ever moves earlier. An expired request expires, an unavailable passenger's request is cancelled; a full trip, a
+  clash with the passenger's other plans, a stale or wrong quote and an unacknowledged late arrival are refused.
 
 ### Changed
 
