@@ -432,6 +432,34 @@ rpcs:
       a_pending_request_past_its_expiry: in no box
       history_older_than_7_x_24_h: left out
       more_than_50_rows: the 50 newest
+  # B33 part 2b (03 §1.3, §1.4, §3.4 RQ-2, §3.5 BK-1, §3.7, §4.5; 02 §6.4.5): the driver accepts a pending request
+  # with its insert quote. The rules rows are proven by supabase/tests/database/28-accept.test.sql. Who may call it:
+  # suggested; waits for the student (doc item 21).
+  accept_ride_request: # 03 §4.5: the counterpart of a request, its trip's driver (an invite's passenger with B32)
+    call: "public.accept_ride_request('a3100000-0000-4000-8000-000000000001', 'a1500000-0000-4000-8000-000000000002')"
+    allow: [U-DRV] # RQ1 with Q1 (suggested; waits for the student, doc item 21)
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # the passenger itself included; the request is never revealed (suggested; doc item 21)
+    rules:
+      unknown_request_an_invite_or_not_the_trips_driver: not_found
+      not_pending: invalid_state
+      past_its_expiry: outcome expired # committed and returned; the passenger is told (T-RQ-5)
+      the_passenger_inactive_or_a_block_either_way: outcome unavailable # the request is cancelled, nobody told
+      trip_not_scheduled: invalid_state
+      no_free_seat: seat_unavailable
+      a_same_need_booking_or_an_overlapping_trip_or_booking_of_the_passenger: booking_conflict # DL-18; 23P01 too
+      not_the_requests_insert_quote_on_that_trip: invalid_input # quote_unknown
+      stops_not_the_live_ones_or_a_new_stop_off_the_request_point: invalid_input # quote_mismatch
+      quote_made_on_another_route_version: route_changed
+      quote_past_its_expiry: quote_expired
+      breaks_the_promise_to_campus_without_the_ack: late_risk_not_acknowledged # T-ST-2
+      same_key_other_arguments: idempotency_key_reused
+    audit: booking.create # {trip_id} (suggested; waits for the student, doc item 21 (i))
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
@@ -576,6 +604,15 @@ private:
     # B33 part 2a, 03 §3.7 step 3, §4.5 (drafted by Claude from 02 §5.1's internal-helper family): the insert quote
     # accept_ride_request applies inside its own call.
     - private.check_insert_quote(uuid, uuid, uuid, timestamp with time zone)
+    # B33 part 2b, 03 §1.6, §3.4, §3.7, §4.5, DL-3, DL-18 (drafted by Claude from 02 §5.1's internal-helper family):
+    # what accept_ride_request runs inside its own call.
+    - private.rules_snapshot()
+    - private.user_has_overlap(uuid, timestamp with time zone, timestamp with time zone, uuid)
+    - private.user_has_booking_same_need(uuid, trip_direction, date)
+    - private.expire_request(uuid, timestamp with time zone)
+    - private.cancel_request(uuid, text, timestamp with time zone)
+    - private.withdraw_siblings(uuid, timestamp with time zone)
+    - private.apply_insertion_quote(uuid, uuid, uuid, timestamp with time zone)
     # B28 part 2a, 02 §6.1.7 (drafted by Claude from 02 §5.1's internal-helper family): the consent read
     # publish_trip runs (03 §4.2 step 11).
     - private.has_consent(uuid, consent_purpose, text)
