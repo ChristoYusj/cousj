@@ -46,6 +46,8 @@ create temp table rows_ as select
 
 -- 3. p_now drives everything: a tick 20 minutes in the past expires nothing. The rows this file's ticks write are
 -- those above runs_before: pg_cron's own trip-tick commits one every minute (as in 13-push-outbox).
+-- The lock comes first: a cron tick in flight commits before the baseline, and any later one waits for the rollback.
+lock table private.job_runs in share mode;
 create temporary table runs_before on commit drop as select coalesce(max(r.id), 0) as id from private.job_runs as r;
 select is(private.job_trip_tick(now() - interval '20 minutes'), 0, 'a tick at now − 20 min finds nothing due');
 select is(pg_temp.status('a3100000-0000-4000-8000-000000000001'), 'pending', 'RQ1 is still pending: the job read p_now, not now()');
