@@ -81,7 +81,7 @@ language sql immutable as $$
 $$;
 
 -- U-DRV publishes its Q0 trip from the Kaslik corner to CST in three days at 07:30, promised 08:15 (Q0's drive is
--- 22 min, so its window to check is [07:00, 08:22]).
+-- 22 min): B28's trip check reads [07:00, 08:22), the seat check [07:00, 08:45), the trip's stored window end.
 create function pg_temp.pub() returns jsonb
 language sql as $$
   select pg_temp.call('U-DRV', format($s$select public.publish_trip(p_direction => 'to_campus', p_campus_id => %L,

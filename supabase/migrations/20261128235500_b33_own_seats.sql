@@ -2,9 +2,9 @@
 -- the overlap checks the person-level rule needs. publish_trip (B28) checked only the driver's trips, and
 -- create_ride_request (B31 part 1b) only the trips the caller drives; both are re-created unchanged but for one block
 -- after that check: publish_trip refuses a live seat the driver holds on a trip whose window meets [departure − 30
--- min, the end of the new trip's stored window) (round 1: the planned arrival + 30 min alone made the answer depend
--- on which came first), and create_ride_request a live seat of the caller for the same need or on a trip
--- whose window meets the requested one. Each names the trip of that seat, the caller's own, as the trip checks do.
+-- min, the end of the new trip's stored window) (round 1: at that end the answer no longer depends on which of the
+-- trip and the seat came first; the 30-min lead before departure still applies only when the seat came first), and
+-- create_ride_request a live seat of the caller for the same need or on a trip whose window meets the requested one. Each names the trip of that seat, the caller's own, as the trip checks do.
 -- The person's advisory lock (03 §1.8 level 4) is held before either read.
 
 -- 03 §4.2: publish_trip, as B28 part 2a made it, with its driver's seats (above).
@@ -196,8 +196,8 @@ begin
   end if;
   -- B33 part 3a (03 §4.2 step 8, DL-18): nor a live seat the driver holds as a passenger on a trip whose live
   -- window meets [departure − 30 min, the end of this trip's stored window) (at least the planned arrival + 30 min),
-  -- at any campus, so the answer is the same whichever of the two was made first (round 1); the detail names that
-  -- trip, the driver's own (as B28 names its own trip).
+  -- at any campus: at the range's end the answer is the same whichever of the two was made first (round 1); the lead
+  -- before departure only when the seat came first. The detail names that trip, the driver's own (as B28 does).
   select t.* into v_conflict from public.bookings as b join public.trips as t on t.id = b.trip_id
   where b.passenger_id = v_uid and b.status in ('confirmed', 'boarded')
     and tstzrange(t.departure_at, t.window_end_at)
