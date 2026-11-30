@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(59);
+select plan(60);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -232,6 +232,23 @@ select t.occurrence_date, pg_temp.uid('U-REQ'), t.campus_id, 'from_campus', 'SRI
 from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.out(pg_temp.rq1()), 'booking_conflict', 'a trip U-REQ drives that meets T1: booking_conflict');
 delete from public.trips where driver_id = pg_temp.uid('U-REQ');
+-- A seat whose window copy meets T1's while its trip no longer does (the trip was moved after the seat was taken;
+-- 02 §6.4.5 keeps the copy): the checks read the live trip, so only the bookings exclusion sees it, and its 23P01
+-- is booking_conflict (03 §1.3; round 2: the mapping without a race). U-REQ's seat home that day, now at 10:00.
+insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
+  latest_arrival_at, window_end_at, seats_total)
+select 'a2800000-0000-4000-8000-0000000000c2', t.occurrence_date, pg_temp.uid('U-PIN'), t.campus_id, 'from_campus',
+  'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik', t.departure_at + interval '150 minutes', null,
+  t.departure_at + interval '190 minutes', 3
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
+insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at, edit_seq_seen)
+select 'a2800000-0000-4000-8000-0000000000c2', pg_temp.uid('U-REQ'), pg_temp.uid('U-PIN'), 'confirmed', 'Kaslik',
+  t.departure_at + interval '40 minutes', t.departure_at + interval '80 minutes', 1
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
+select is(pg_temp.out(pg_temp.rq1()), 'booking_conflict',
+  'a seat whose window copy meets T1 though its moved trip does not: booking_conflict through the exclusion');
+delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-0000000000c2';
+delete from public.trips where id = 'a2800000-0000-4000-8000-0000000000c2';
 select is(pg_temp.out(pg_temp.rq1(p_quote => 'a1500000-0000-4000-8000-000000000001')), 'invalid_input quote_unknown',
   'a publish quote: quote_unknown');
 select is(pg_temp.out(pg_temp.rq1(p_quote => pg_temp.q1_copy(p_new_point => '[35.6177, 33.9708]'))), 'invalid_input quote_mismatch',
@@ -449,7 +466,9 @@ select is(pg_temp.as_text('U-DRV', $s$select public.get_trip('a2800000-0000-4000
 -- 5. From the campus (03 §3.5, §3.7; 02 §6.3.3, §6.3.4; plan test 9): U-DRV's trip from CST in three days at 17:00
 -- to the Kaslik corner, U-INV's request to be dropped at the Jounieh highway exit, and U-DRV's next trip at 18:00.
 -- The new stop is a drop-off with no promise, breaks_promise is ignored, the trip's window follows its new planned
--- arrival (02 §6.3.3), and a window that would meet the next trip is booking_conflict (03 §1.3, 23P01).
+-- arrival (02 §6.3.3), and a window that would meet the next trip is booking_conflict, from the driver's check on
+-- the longer window (review round 1); the trips exclusion (23P01) behind it is reached only in a race, which part 4's
+-- T-RACE tests cover.
 insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
   latest_arrival_at, planned_arrival_at, window_end_at, seats_total, route_version)
 select v.id, d.day, pg_temp.uid('U-DRV'), c.id, v.direction::public.trip_direction, 'SRID=4326;POINT(35.6267 33.9817)',
@@ -512,8 +531,9 @@ select is((select v #>> '{probe,trip}' from fc), '(1680,3480,estimated,1,2)',
   'the trip: arrival from the quote, its window that arrival + 30 min (02 §6.3.3), estimated from a fallback quote');
 select is((select v #>> '{probe,booking}' from fc), '(1200,1200,t,t)',
   'the booking: the drop-off 20 minutes after departure, on board as long, the trip''s new window');
-select is(pg_temp.out(pg_temp.accept('U-DRV', 'a3100000-0000-4000-8000-0000000000f6', pg_temp.q3(interval '40 minutes'))),
-  'booking_conflict', 'a later arrival whose window meets U-DRV''s 18:00 trip: booking_conflict, not 23P01');
+select is((select concat_ws(' ', r ->> 'message', r #>> '{detail,field}')
+    from (select pg_temp.accept('U-DRV', 'a3100000-0000-4000-8000-0000000000f6', pg_temp.q3(interval '40 minutes')) as r) as x),
+  'booking_conflict route_quote_id', 'a later arrival whose window meets U-DRV''s 18:00 trip: booking_conflict from the driver''s check');
 -- A window that grows to 18:00 (review round 1, DL-18). First U-INV drives a trip at 17:57: only the passenger's
 -- re-check on the longer window can refuse it (no constraint joins a passenger's seat and its own drives).
 insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,

@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(22);
+select plan(24);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -124,6 +124,19 @@ select 'a3100000-0000-4000-8000-0000000000d1', 'request', t.id, pg_temp.uid('U-P
 from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.out(pg_temp.decline('U-DRV', 'a3100000-0000-4000-8000-0000000000d1')), 'invalid_state withdrawn',
   'a withdrawn request: invalid_state, naming its state');
+-- Two checks failing at once, the earlier wins (review round 1): the withdrawn request also past its expiry is still
+-- invalid_state, not expired.
+update public.ride_requests set expires_at = now() - interval '1 minute' where id = 'a3100000-0000-4000-8000-0000000000d1';
+select is(pg_temp.out(pg_temp.decline('U-DRV', 'a3100000-0000-4000-8000-0000000000d1')), 'invalid_state withdrawn',
+  'withdrawn and past its expiry: invalid_state (the state is checked before the expiry)');
+-- An invite (kind invite, B32's) on T1: declined by its passenger, never by the driver: not_found (review round 1).
+insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, expires_at)
+select 'a3100000-0000-4000-8000-0000000000e2', 'invite', t.id, pg_temp.uid('U-INV'), t.driver_id,
+  'SRID=4326;POINT(35.6176 33.9708)', 'Jounieh highway exit', t.departure_at - interval '15 minutes'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
+select is(pg_temp.out(pg_temp.decline('U-DRV', 'a3100000-0000-4000-8000-0000000000e2')), 'not_found',
+  'an invite on its trip: the driver declines no invite');
+delete from public.ride_requests where id = 'a3100000-0000-4000-8000-0000000000e2';
 
 -- 3. Past its expiry: the request expires and U-REQ is told that, not a decline; returned, not raised (RQ-5).
 update public.ride_requests set expires_at = now() - interval '1 minute' where id = 'a3100000-0000-4000-8000-000000000001';
@@ -151,7 +164,10 @@ select is(pg_temp.out(pg_temp.call('U-REQ', $s$select public.withdraw_ride_reque
   'invalid_state accepted', 'nor withdrawn by its passenger (T-RQ-6)');
 
 -- 6. Idempotency (03 §1.4), on U-UNR's fresh request on T1: a replay returns the stored response and tells once;
--- the key with other arguments is refused.
+-- the key with other arguments is refused. U-UNR has a push token, and the replay is kept (review round 1), so a
+-- replay that told it again would show as a second notice or outbox row.
+insert into public.push_tokens (user_id, token, platform, app_version)
+values (pg_temp.uid('U-UNR'), 'ExponentPushToken[fixture-u-unr]', 'android', '1.0.0');
 insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, expires_at)
 select 'a3100000-0000-4000-8000-0000000000e4', 'request', t.id, pg_temp.uid('U-UNR'), t.driver_id,
   'SRID=4326;POINT(35.6176 33.9708)', 'Jounieh highway exit', t.departure_at - interval '15 minutes'
@@ -159,10 +175,12 @@ from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
 create temp table k1 as select pg_temp.decline('U-DRV', 'a3100000-0000-4000-8000-0000000000e4',
   'c3300000-0000-4000-8000-0000000000d1', p_keep => true) as v;
 select is((select pg_temp.out(v) from k1), 'declined', 'declined with a key (kept)');
-select is((select coalesce(pg_temp.decline('U-DRV', 'a3100000-0000-4000-8000-0000000000e4', 'c3300000-0000-4000-8000-0000000000d1') -> 'ok',
-    '"none"') from k1), (select v -> 'ok' from k1), 'the replay returns the same response');
-select is((select count(*)::int from public.notifications as n where n.user_id = pg_temp.uid('U-UNR') and n.type = 'request.declined'),
-  1, 'U-UNR is told once');
+create temp table k2 as select pg_temp.decline('U-DRV', 'a3100000-0000-4000-8000-0000000000e4',
+  'c3300000-0000-4000-8000-0000000000d1', p_keep => true, p_probe => $p$select jsonb_build_object(
+    'notices', (select count(*) from public.notifications as n where n.user_id = pg_temp.uid('U-UNR') and n.type = 'request.declined'),
+    'pushes', (select count(*) from private.notification_outbox as o where o.recipient_id = pg_temp.uid('U-UNR')))$p$) as v;
+select is((select coalesce(v -> 'ok', '"none"') from k2), (select v -> 'ok' from k1), 'the replay returns the same response');
+select is((select v -> 'probe' from k2), '{"notices": 1, "pushes": 1}'::jsonb, 'and, kept, leaves U-UNR told once: one notice, one push');
 select is(pg_temp.out(pg_temp.decline('U-DRV', 'a3100000-0000-4000-8000-0000000000d1', 'c3300000-0000-4000-8000-0000000000d1')),
   'idempotency_key_reused', 'the key with other arguments: idempotency_key_reused');
 
