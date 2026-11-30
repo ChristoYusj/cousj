@@ -45,13 +45,9 @@ function decode(text: string): string | null {
 
 type Pair = [name: string | null, value: string];
 
-/**
- * The `name=value` pairs of a query or a fragment: the name decoded (null when it cannot be), the value raw.
- * One leading '?' is dropped first, as `URLSearchParams` and the deep-link parser (apps/mobile
- * src/lib/links.ts) drop it, so `#?access_token=…` is read as the token it is and `#?state=x` as `state`.
- */
+/** The `name=value` pairs of a query or a fragment: the name decoded (null when it cannot be), the value raw. */
 function pairs(part: string): Pair[] {
-  return (part.startsWith('?') ? part.slice(1) : part)
+  return part
     .split('&')
     .filter((pair) => pair !== '')
     .map((pair): Pair => {
@@ -72,7 +68,12 @@ export function parseAuthCallback(url: unknown): AuthCallback {
   const head = hashAt === -1 ? url : url.slice(0, hashAt);
   const queryAt = head.indexOf('?');
   const query = pairs(queryAt === -1 ? '' : head.slice(queryAt + 1));
-  const everywhere = [...query, ...pairs(hashAt === -1 ? '' : url.slice(hashAt + 1))];
+  // One leading '?' of the fragment is dropped, as `URLSearchParams` and the deep-link parser drop it, so
+  // `#?access_token=…` is the token it is. The query keeps it, as `url.searchParams` (supabase-js,
+  // expo-linking) does: `??code=…` names `?code`, no code. apps/mobile/src/lib/links.ts drops it in both,
+  // as it only checks tokens and routes.
+  const fragment = hashAt === -1 ? '' : url.slice(hashAt + 1);
+  const everywhere = [...query, ...pairs(fragment.startsWith('?') ? fragment.slice(1) : fragment)];
 
   if (everywhere.some(([name]) => name !== null && TOKEN_NAMES.has(name))) return { kind: 'error' };
   if (everywhere.some(([name]) => name === null || !PLAIN_NAME.test(name))) {
