@@ -56,6 +56,9 @@ describe('parseLink: the sign-in callback is named, never read', () => {
   it.each([
     'auth/callback?code=fictitious-code-1',
     'auth/callback?error=access_denied&error_description=not%20eligible#error=access_denied',
+    // Plain names of every allowed kind, and empty pairs, are not refused (issue #120).
+    'auth/callback?state=a.b-c_D9&code=fictitious-code-1&#x.y=z',
+    'auth/callback?',
   ])('%s gives the route with no parameter', (rest) => {
     const result = parseLink(dev(rest), DEV);
     expect(result).toStrictEqual({ kind: 'route', route: { pathname: '/auth/callback' } });
@@ -79,6 +82,27 @@ describe('parseLink: the sign-in callback is named, never read', () => {
     ],
     ['a token in a query that starts with "?"', 'auth/callback??refresh_token=fictitious'],
     ['a name that still starts with "?"', 'auth/callback#??access_token=fictitious'],
+    // Issue #120: a querystringify-style reader (the `url-parse` regex `/([^=?#&]+)=?([^&]*)/g`) skips a
+    // leading '=', so it reads these as a token or a second code; WHATWG URL reads an empty name.
+    [
+      'an empty name before a token',
+      'auth/callback?code=fictitious-code-1&=access_token=fictitious',
+    ],
+    [
+      'an empty name in the fragment',
+      'auth/callback?code=fictitious-code-1#=access_token=fictitious',
+    ],
+    ['an empty name before a second code', 'auth/callback?code=fictitious-code-1&=code=fictitious'],
+    ['two "=" before a token', 'auth/callback?code=fictitious-code-1&==access_token=fictitious'],
+    ['an empty name alone', 'auth/callback?code=fictitious-code-1&='],
+    ['an empty name first', 'auth/callback?=code=fictitious-code-1'],
+    ['an empty name after a leading "?"', 'auth/callback#?=access_token=fictitious'],
+    ['a name that decodes to start with "="', 'auth/callback?%3Daccess_token=fictitious'],
+    ['a name with a space', 'auth/callback?code=fictitious-code-1&access+token=fictitious'],
+    ['a name with an encoded space', 'auth/callback?access%20token=fictitious'],
+    ['a name that decodes to end with "="', 'auth/callback?access_token%3D=fictitious'],
+    ['a name with brackets', 'auth/callback?code=fictitious-code-1&st[ate]=abc'],
+    ['a name that decodes to start with "#"', 'auth/callback#%23access_token=fictitious'],
   ])('refuses %s', (_title, rest) => {
     expect(parseLink(dev(rest), DEV)).toStrictEqual(INVALID);
   });
