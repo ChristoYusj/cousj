@@ -108,7 +108,8 @@ select is((select (r #>> '{detail,departure_at}')::timestamptz = pg_temp.at(3, '
 update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now() where id = (select id from s8);
 select is(pg_temp.out(pg_temp.pub()), 'ok', 'a cancelled seat at that time does not clash');
 -- The range checked ends where the trip's stored window ends (review round 1): the promise 08:15 + 30 min = 08:45,
--- not the planned arrival 07:52 + 30 min, so the answer does not depend on which of the two was made first.
+-- not the planned arrival 07:52 + 30 min, so at the range's end the answer does not depend on which of the two
+-- was made first (the 30-min lead before departure applies only when the seat came first).
 create temp table p10 as select pg_temp.trip('U-INV', pg_temp.at(3, '08:44')) as id;
 create temp table s10 as select pg_temp.seat('U-DRV', (select id from p10)) as id;
 select is(pg_temp.out(pg_temp.pub()), 'booking_conflict ' || (select id from p10)::text,
