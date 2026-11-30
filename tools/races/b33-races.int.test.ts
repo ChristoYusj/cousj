@@ -11,7 +11,7 @@
 // Fictitious members (ids b33a0000-…, e-mails on .test) and everything the suite writes are removed before and after
 // (cleanUp, below), so the pgTAP suite finds the database as it was. Needs the local stack.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { DB_CONTAINER, psql } from '../security/db.ts';
 
 const END = '@@B33-END@@';
@@ -105,32 +105,41 @@ set local role authenticated;`);
     await this.run('commit;');
   }
 
-  close(): void {
+  /** Ends the session: its open transaction rolls back when psql exits. */
+  async close(): Promise<void> {
+    if (this.proc.exitCode !== null) return;
+    const exited = new Promise((resolve) => this.proc.once('exit', resolve));
     this.proc.stdin.end();
+    const timer = setTimeout(() => this.proc.kill(), 5_000);
+    await exited;
+    clearTimeout(timer);
   }
 }
 
 const dollar = (sql: string): string => `$q$${sql}$q$`;
 
 /**
- * Waits (polling, up to 20 s) until the session is waiting on a lock, or its call has already finished (it took no
- * lock the other holds, which the assertions then show): either way the order is certain.
+ * Waits until the session is waiting on a lock (10 s at most, under the test's timeout) and returns that wait as
+ * 'Lock/<wait_event>' (advisory for the member locks, transactionid or tuple for a row another session holds), or
+ * 'settled' when its call finished without waiting: each case then asserts the wait it expects.
  */
-async function waitingOnLock(name: string, pending?: Promise<unknown>): Promise<void> {
+async function waitingOnLock(name: string, pending?: Promise<unknown>): Promise<string> {
   const call = { settled: false };
   void pending?.then(
     () => (call.settled = true),
     () => (call.settled = true),
   );
-  for (let i = 0; i < 400; i += 1) {
-    if (call.settled) return;
-    const state = psql(
-      `select coalesce((select wait_event_type from pg_catalog.pg_stat_activity where application_name = 'b33-race-${name}'), '-');`,
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    if (call.settled) return 'settled';
+    const wait = psql(
+      `select coalesce((select wait_event_type || '/' || wait_event from pg_catalog.pg_stat_activity
+        where application_name = 'b33-race-${name}' and wait_event_type = 'Lock'), '-');`,
     ).trim();
-    if (state === 'Lock') return;
+    if (wait !== '-') return wait;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  throw new Error(`${name} never waited on a lock`);
+  throw new Error(`${name} never waited on a lock within 10 s`);
 }
 
 const outcome = (r: Record<string, unknown>): string => {
@@ -224,30 +233,52 @@ join public.trip_stops as d on d.trip_id = t.id and d.kind = 'destination'
 where t.id = '${trip(tripN)}';`,
 };
 
-// Every row this suite wrote, removed as the owner so the database is as before: pgTAP's files expect, for example, no
-// audit row they did not write. The members' consents and the accepts' audit rows are append-only by trigger, so this
-// one session sets session_replication_role to replica (no trigger runs, foreign keys included), which only the owner
-// can, and deletes in dependency order. The audit rows are the newest, so the hash chain before them stays whole.
+// Every row this suite wrote, removed as the owner so the database is as before (pgTAP's files expect, for example,
+// no audit row they did not write). Foreign keys and triggers run for every delete but two: the members' consents
+// and the accepts' audit rows are append-only by trigger, so only those two deletes run with session_replication_role
+// set to replica (the owner alone can). The suite's audit rows must be the newest of the chain, so deleting them
+// leaves the chain before them whole: checked first (else `pnpm db:reset`) and verified after. No stop, booking or
+// request may be left without its trip.
 function cleanUp(): void {
   psql(`
 begin;
-set local session_replication_role = replica;
+do $c$ begin
+  if exists (select 1 from private.audit_log as a
+             where a.id > (select min(s.id) from private.audit_log as s where s.actor_id::text like 'b33a0000-%')
+               and coalesce(a.actor_id::text, '') not like 'b33a0000-%') then
+    raise exception 'the race suite''s audit rows are not the newest of the chain: run pnpm db:reset';
+  end if;
+end $c$;
 delete from realtime.messages where topic like 'trip:b33a0000-%' or topic like 'user:b33a0000-%';
-delete from private.audit_log where actor_id::text like 'b33a0000-%';
 delete from private.notification_outbox where recipient_id::text like 'b33a0000-%';
 delete from public.notifications where user_id::text like 'b33a0000-%';
 delete from private.idempotency_keys where user_id::text like 'b33a0000-%';
 delete from private.rate_limit_counters where subject like 'b33a0000-%';
 delete from private.route_quotes where requested_by::text like 'b33a0000-%';
-delete from public.trip_stops where trip_id::text like 'b33a0000-%';
-delete from public.bookings where trip_id::text like 'b33a0000-%' or passenger_id::text like 'b33a0000-%';
-delete from public.ride_requests where trip_id::text like 'b33a0000-%' or passenger_id::text like 'b33a0000-%';
-delete from public.trips where driver_id::text like 'b33a0000-%' or id::text like 'b33a0000-%';
+delete from public.ride_requests where passenger_id::text like 'b33a0000-%'
+  or trip_id in (select t.id from public.trips as t where t.driver_id::text like 'b33a0000-%');
+delete from public.bookings where passenger_id::text like 'b33a0000-%'
+  or trip_id in (select t.id from public.trips as t where t.driver_id::text like 'b33a0000-%');
+delete from public.trip_stops where trip_id in (select t.id from public.trips as t where t.driver_id::text like 'b33a0000-%');
+delete from public.trips where driver_id::text like 'b33a0000-%';
+set local session_replication_role = replica;
 delete from public.consents where user_id::text like 'b33a0000-%';
+delete from private.audit_log where actor_id::text like 'b33a0000-%';
+set local session_replication_role = origin;
 delete from public.attestations where user_id::text like 'b33a0000-%';
 delete from public.profile_private where user_id::text like 'b33a0000-%';
 delete from public.profiles where id::text like 'b33a0000-%';
 delete from auth.users where id::text like 'b33a0000-%';
+do $c$ begin
+  if exists (select 1 from public.trip_stops as s where not exists (select 1 from public.trips as t where t.id = s.trip_id))
+    or exists (select 1 from public.bookings as b where not exists (select 1 from public.trips as t where t.id = b.trip_id))
+    or exists (select 1 from public.ride_requests as r where not exists (select 1 from public.trips as t where t.id = r.trip_id)) then
+    raise exception 'the race suite left a stop, a booking or a request without its trip';
+  end if;
+  if exists (select 1 from private.verify_audit_chain()) then
+    raise exception 'the audit chain is broken after the race suite''s clean-up';
+  end if;
+end $c$;
 commit;`);
 }
 
@@ -265,8 +296,11 @@ describe('B33 races (03 §1.8, §5; T-RACE)', () => {
     cleanUp();
     psql(ownerSql.members());
   });
+  // Every session a case opened is ended after it, so one hang never holds locks into the next case.
+  afterEach(async () => {
+    await Promise.all(sessions.splice(0).map((s) => s.close()));
+  });
   afterAll(() => {
-    for (const s of sessions) s.close();
     cleanUp();
   });
 
@@ -276,6 +310,7 @@ describe('B33 races (03 §1.8, §5; T-RACE)', () => {
     first: { who: string; sql: string },
     second: { who: string; sql: string },
     tag: string,
+    waits: RegExp = new RegExp('^Lock/(transactionid|tuple)$'),
   ): Promise<[Record<string, unknown>, Record<string, unknown>]> {
     const a = open(`${tag}-a`);
     const b = open(`${tag}-b`);
@@ -283,7 +318,9 @@ describe('B33 races (03 §1.8, §5; T-RACE)', () => {
     const r1 = await a.call(first.sql);
     await b.begin(second.who);
     const pending = b.call(second.sql);
-    await waitingOnLock(`${tag}-b`, pending);
+    // The second call must wait on the lock the first holds: the trip's row (03 §1.8 level 3), or the driver's
+    // advisory lock (level 4) where a case says so.
+    expect(await waitingOnLock(`${tag}-b`, pending)).toMatch(waits);
     await a.commit();
     const r2 = await pending;
     await b.commit();
@@ -384,10 +421,10 @@ describe('B33 races (03 §1.8, §5; T-RACE)', () => {
     const xAccepts = open('s7-x');
     await yAccepts.begin(y);
     const fromY = yAccepts.call(accept(request(9), quote(9)));
-    await waitingOnLock('s7-y', fromY);
+    expect(await waitingOnLock('s7-y', fromY)).toBe('Lock/advisory');
     await xAccepts.begin(x);
     const fromX = xAccepts.call(accept(request(8), quote(8)));
-    await waitingOnLock('s7-x', fromX);
+    expect(await waitingOnLock('s7-x', fromX)).toBe('Lock/advisory');
     await gate.run(`select pg_advisory_unlock(private.lock_key('user', '${x}'));`);
     // Whichever finishes first commits first, so the other can go on (a deadlock aborts one of them instead).
     const first = await Promise.race([fromY.then(() => 'y'), fromX.then(() => 'x')]);
@@ -428,6 +465,7 @@ from public.campuses as c where c.code = 'CST';`;
       { who: member(21), sql: accept(request(10), quote(10)) },
       { who: member(21), sql: publish() },
       's8',
+      new RegExp('^Lock/advisory$'),
     );
     expect(outcome(r1)).toBe('accepted');
     expect([outcome(r2), r2['state']]).toEqual(['booking_conflict', 'PT409']);
@@ -443,6 +481,7 @@ from public.campuses as c where c.code = 'CST';`;
       { who: member(23), sql: publish().replace(quote(100), quote(101)) },
       { who: member(23), sql: accept(request(11), quote(11)) },
       's9',
+      new RegExp('^Lock/advisory$'),
     );
     expect(outcome(r1)).toBe('ok');
     expect([
