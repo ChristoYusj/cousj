@@ -228,10 +228,10 @@ tables:
     rls: required
     rows:
       t1: "id = 'a2800000-0000-4000-8000-000000000001'" # T1: to CST, tomorrow 07:30, 3 seats (02 §12.1)
-      t2: "id = 'a2800000-0000-4000-8000-000000000002'" # T2: to CSM, in two days 07:30, no link
+      t2: "id = 'a2800000-0000-4000-8000-000000000002'" # T2: to CSM, in two days 07:30; U-BLK's booking, cancelled by the driver (B33 1a round 2)
     select:
       t1: [U-DRV, U-REQ] # 02 §12.2: U-REQ through RQ1 (B31); ACC and CXL join with B33, INV with B32's invite
-      t2: [U-DRV] # no request or booking on T2 (02 §12.1): strangers reach trips through search_trips only
+      t2: [U-DRV] # no request and no live booking on T2 (02 §12.1 as built): U-BLK's cancelled one is across the block (no link); strangers reach trips through search_trips only
   public.trip_stops: # 02 §6.3.4: the trip's participants; a requester reads none (B31 round 2: legs and seq place pickups)
     rls: required
     rows:
