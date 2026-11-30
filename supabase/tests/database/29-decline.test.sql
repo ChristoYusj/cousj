@@ -165,9 +165,9 @@ select is(pg_temp.out(pg_temp.call('U-REQ', $s$select public.withdraw_ride_reque
 
 -- 6. Idempotency (03 §1.4), on U-UNR's fresh request on T1: a replay returns the stored response and tells once;
 -- the key with other arguments is refused. The replay is kept (review round 1). Inside this one transaction now() is
--- frozen and private.emit drops a second notice with the same dedupe key, so the counts of notices and pushes are a
--- sanity check only; what shows a replay that ran the decline again is the request row's version (its ctid: an
--- update writes a new one even when every value stays the same) and the one key row (round 2).
+-- frozen and private.emit drops a second notice with the same dedupe key, so the counts of notices, pushes and key
+-- rows are sanity checks only; only the request row's version shows a replay that ran the decline again (its ctid:
+-- an update writes a new one even when every value stays the same; round 2).
 insert into public.push_tokens (user_id, token, platform, app_version)
 values (pg_temp.uid('U-UNR'), 'ExponentPushToken[fixture-u-unr]', 'android', '1.0.0');
 insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, expires_at)
