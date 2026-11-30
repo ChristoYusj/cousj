@@ -1101,7 +1101,7 @@ return private.idem_finish(v_uid, p_client_request_id,
 
 | RPC | Inputs | Auth | Validation → effects | Notifications |
 |---|---|---|---|---|
-| `decline_ride_request` | `p_request_id`, `p_reason_code` (optional: `no_seats`, `route`, `time`, `other`; kept private) | the counterpart | `pending` → RQ-3 | `request.declined` / `invite.declined` (push, generic "can't take this request") |
+| `decline_ride_request` | `p_request_id`, `p_reason_code` (optional: `no_seats`, `route`, `time`, `other`; kept private) | the counterpart | `pending` → RQ-3 *(as built Tue 1 Dec 2026, B33 part 2c: no `p_reason_code` (waits for the student, doc item 21); an expired request expires and an unavailable passenger's is cancelled, as accept; returns `{request_id, status}`)* | `request.declined` / `invite.declined` (push, generic "can't take this request") |
 | `withdraw_ride_request` | `p_request_id` | the creator | `pending` → RQ-4 | `request.withdrawn` (in-app) |
 
 ### 4.6 Bookings (Core)
