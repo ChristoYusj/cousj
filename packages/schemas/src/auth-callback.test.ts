@@ -149,6 +149,28 @@ describe('parseAuthCallback', () => {
     });
   });
 
+  it('drops one leading "?" of a fragment, as the deep-link parser does (review of #120)', () => {
+    // apps/mobile/src/lib/links.ts reads these three the same way; its tests hold the same rows.
+    expect(parseAuthCallback(`${BASE}?code=${CODE}#?state=x`)).toStrictEqual({
+      kind: 'code',
+      code: CODE,
+    });
+    expect(parseAuthCallback(`${BASE}?code=${CODE}#?`)).toStrictEqual({ kind: 'code', code: CODE });
+    expect(parseAuthCallback(`${BASE}?code=${CODE}#?access_token=fictitious-access`)).toStrictEqual(
+      { kind: 'error' },
+    );
+  });
+
+  it('answers error for a token before invalid for an odd name, and skips an empty pair', () => {
+    expect(
+      parseAuthCallback(`${BASE}?code=${CODE}&=&access_token=fictitious-access`),
+    ).toStrictEqual({ kind: 'error' });
+    expect(parseAuthCallback(`${BASE}?code=${CODE}&&state=x`)).toStrictEqual({
+      kind: 'code',
+      code: CODE,
+    });
+  });
+
   it('never throws, and never puts the code in an answer that is not the code itself', () => {
     for (const url of [
       `${BASE}?code=${CODE}&error=access_denied`,
