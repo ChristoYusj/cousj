@@ -116,6 +116,39 @@ describe('parseAuthCallback', () => {
     }
   });
 
+  it('answers invalid for a pair whose name is empty or is not a plain name (issue #120)', () => {
+    // A querystringify-style reader (the `url-parse` regex `/([^=?#&]+)=?([^&]*)/g`) skips a leading `=`, so it
+    // reads `&=access_token=T` as a token and `&=code=Y` as a second code; WHATWG URL reads an empty name.
+    for (const url of [
+      `${BASE}?code=${CODE}&=access_token=fictitious-access`,
+      `${BASE}?code=${CODE}#=access_token=fictitious-access`,
+      `${BASE}?code=${CODE}&=code=${CODE}`,
+      `${BASE}?code=${CODE}&==code=${CODE}`,
+      `${BASE}?code=${CODE}&=`,
+      `${BASE}?code=${CODE}#=`,
+      `${BASE}?=code=${CODE}`,
+      // A name that decodes to one starting with `=`, or with any character outside [A-Za-z0-9_.-].
+      `${BASE}?code=${CODE}&%3Daccess_token=fictitious-access`,
+      `${BASE}?code=${CODE}&%3D=fictitious-access`,
+      `${BASE}?code=${CODE}&access+token=fictitious-access`,
+      `${BASE}?code=${CODE}&access%20token=fictitious-access`,
+      `${BASE}?code=${CODE}&access_token%3D=fictitious-access`,
+      `${BASE}?code=${CODE}&st[ate]=abc`,
+      `${BASE}?code=${CODE}&%3Fcode=${CODE}`,
+      `${BASE}?code=${CODE}#%23access_token=fictitious-access`,
+      `${BASE}?code=${CODE}&%E0%A4%A=abc`,
+    ]) {
+      const answer = parseAuthCallback(url);
+      expect(answer.kind).not.toBe('code');
+      expect(answer).toStrictEqual({ kind: 'invalid' });
+    }
+    // Plain names of every allowed kind still pass beside the code.
+    expect(parseAuthCallback(`${BASE}?a.b-c_D9=x&code=${CODE}#x.y=z`)).toStrictEqual({
+      kind: 'code',
+      code: CODE,
+    });
+  });
+
   it('never throws, and never puts the code in an answer that is not the code itself', () => {
     for (const url of [
       `${BASE}?code=${CODE}&error=access_denied`,
