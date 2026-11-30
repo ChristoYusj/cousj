@@ -975,6 +975,15 @@ export type Database = {
     };
     Functions: {
       accept_legal_document: { Args: { p_kind: string; p_version: string }; Returns: Json };
+      accept_ride_request: {
+        Args: {
+          p_ack_late_risk?: boolean;
+          p_client_request_id?: string;
+          p_request_id: string;
+          p_route_quote_id: string;
+        };
+        Returns: Json;
+      };
       admin_grant_role: {
         Args: {
           p_reason: string;
