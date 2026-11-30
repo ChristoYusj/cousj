@@ -277,6 +277,7 @@ declare
   v_booking uuid;
   v_version integer;
   v_constraint text;
+  v_member uuid;
 begin
   -- 1-2. An active member; a replay returns its stored response (03 §1.4).
   perform private.assert_active_member(v_uid);
@@ -296,11 +297,15 @@ begin
       detail = json_build_object('field', 'request_id')::text, hint = 'errors.not_found';
   end if;
 
-  -- 4-7. 03 §1.8: the trip (level 3), the passenger (level 4), the caller still active (RC-18), the request (level 5).
+  -- 4-7. 03 §1.8: the trip (level 3); the passenger and the driver (level 4, in ascending id: a from-campus window
+  -- that grows is checked against both members' other plans, review round 1); the caller still active (RC-18); the
+  -- request (level 5).
   select * into v_trip from public.trips as t where t.id = v.trip_id for update;
-  if v.passenger_id is not null then
-    perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', v.passenger_id));
-  end if;
+  for v_member in
+    select distinct m from unnest(array[v.passenger_id, v_trip.driver_id]) as m where m is not null order by m
+  loop
+    perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', v_member));
+  end loop;
   perform private.assert_active_member(v_uid);
   select * into v from public.ride_requests as r where r.id = p_request_id for update;
 
@@ -356,13 +361,20 @@ begin
   v_eta := (v_new ->> 'eta_at')::timestamptz;
   v_arrival := (v_quote.stops -> (jsonb_array_length(v_quote.stops) - 1) ->> 'eta_at')::timestamptz;
   -- 02 §6.3.3: the trip's window after the insertion; a from-campus arrival may lengthen it, so the passenger's
-  -- overlap is checked again on the longer window.
+  -- overlaps are checked again on the longer window, and the driver's own (DL-18: a seat the driver holds, or
+  -- another trip it drives; review round 1). The riders already on the trip keep their bookings' window copies, as a
+  -- driver's edit leaves them (03 §3.8; decisions log).
   v_window_end := coalesce(v_trip.latest_arrival_at, v_arrival, v_trip.departure_at + interval '2 hours')
     + interval '30 minutes';
   if v_window_end > v_trip.window_end_at
     and private.user_has_overlap(v.passenger_id, v_trip.departure_at, v_window_end) then
     raise exception using errcode = 'PT409', message = 'booking_conflict',
       detail = json_build_object('field', 'request_id')::text, hint = 'errors.booking_conflict';
+  end if;
+  if v_window_end > v_trip.window_end_at
+    and private.user_has_overlap(v_trip.driver_id, v_trip.departure_at, v_window_end, v_trip.id) then
+    raise exception using errcode = 'PT409', message = 'booking_conflict',
+      detail = json_build_object('field', 'route_quote_id')::text, hint = 'errors.booking_conflict';
   end if;
 
   -- 16. 03 §3.7: to the campus, a quote that breaks the promise needs the driver's acknowledgement (T-ST-2, T-ST-3).
@@ -422,3 +434,120 @@ revoke all on function public.accept_ride_request(uuid, uuid, boolean, uuid) fro
 grant execute on function public.accept_ride_request(uuid, uuid, boolean, uuid) to authenticated;
 comment on function public.accept_ride_request(uuid, uuid, boolean, uuid) is
   'B33, 03 §4.5: the driver accepts a pending seat request with its insert quote; the booking, the stop and the route, the siblings withdrawn.';
+
+-- B33 part 2b review round 1 (08 V-4, V-9; 02 §6.3.3 Grants): once a rider is accepted, the trip's route line runs
+-- through that rider's exact pickup. Until the student answers doc item 19 (f), no member reads it from the table
+-- (it was granted with every column) and a requester gets none through get_trip; the driver still gets it there.
+-- Interim, fail closed. A later column of trips is granted by the migration that adds it.
+revoke select on public.trips from authenticated;
+grant select (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at, latest_arrival_at,
+  planned_arrival_at, window_end_at, seats_total, seats_booked, is_full, status, route_distance_m, route_duration_s,
+  base_distance_m, base_duration_s, route_version, route_status, osrm_dataset_version, edit_seq, notes, payment_mode,
+  created_at, updated_at) on public.trips to authenticated;
+
+-- 02 §7.1: get_trip as B31 part 1c made it, with no route line in the requester's view (above).
+create or replace function public.get_trip(p_trip_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  v_uid constant uuid := (select auth.uid());
+  v public.trips;
+  v_campus public.campuses;
+  v_driver public.profiles;
+  v_request public.ride_requests;
+begin
+  perform private.assert_active_member(v_uid);
+  select * into v from public.trips as t where t.id = p_trip_id;
+  -- A requester's request must still be ahead of its expiry, as in the boxes and the count (round 1).
+  if not found or not private.rls_trip_linked(p_trip_id)
+    or (v.driver_id is distinct from v_uid
+      and (not private.rls_trip_requester(p_trip_id) or private.is_blocked_between(v_uid, v.driver_id)
+        or not exists (select 1 from public.ride_requests as r where r.trip_id = p_trip_id and r.passenger_id = v_uid
+                       and r.status = 'pending' and r.expires_at > now()))) then
+    raise exception using errcode = 'PT404', message = 'not_found',
+      detail = json_build_object('field', 'trip_id')::text, hint = 'errors.not_found';
+  end if;
+  select * into v_campus from public.campuses as c where c.id = v.campus_id;
+  select * into v_driver from public.profiles as p where p.id = v.driver_id;
+
+  if v.driver_id = v_uid then
+    return jsonb_build_object(
+      'relation', 'driver',
+      'id', v.id,
+      'status', v.status,
+      'is_full', v.is_full,
+      'direction', v.direction,
+      'campus', jsonb_build_object('id', v_campus.id, 'code', v_campus.code, 'short_name', v_campus.short_name),
+      'departure_at', v.departure_at,
+      'latest_arrival_at', v.latest_arrival_at,
+      'planned_arrival_at', v.planned_arrival_at,
+      'seats_total', v.seats_total,
+      'seats_left', v.seats_total - v.seats_booked,
+      'edit_seq', v.edit_seq,
+      'route_version', v.route_version,
+      'route_status', v.route_status,
+      'notes', v.notes,
+      'route', extensions.st_asencodedpolyline(v.route_line::extensions.geometry, 5),
+      'driver', jsonb_build_object('id', v_driver.id, 'first_name', v_driver.first_name,
+        'last_name', v_driver.last_name, 'verified', private.is_verified(v_driver.id)),
+      'stops', coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'seq', s.seq, 'kind', s.kind, 'label', s.label,
+          'point', case when s.point is not null then jsonb_build_object(
+            'lat', extensions.st_y(s.point::extensions.geometry), 'lng', extensions.st_x(s.point::extensions.geometry)) end,
+          'eta_at', s.planned_eta_at, 'promised_at', s.promised_at, 'status', s.status) order by s.seq)
+        from public.trip_stops as s where s.trip_id = v.id and s.status <> 'removed'), '[]'),
+      'co_riders', '[]'::jsonb,
+      -- 05 M26: the driver's count of pending requests (the To answer list holds them).
+      'pending_requests_count', (select count(*) from public.ride_requests as r
+        where r.trip_id = v.id and r.status = 'pending' and r.expires_at > now()));
+  end if;
+
+  -- The requester: its own pending request; the trip's two ends, origin then destination, kind, label and point
+  -- only; the estimated pickup, the departure plus the route's share up to the pickup (as search_trips computes it).
+  select * into v_request from public.ride_requests as r
+  where r.trip_id = v.id and r.passenger_id = v_uid and r.status = 'pending' and r.expires_at > now()
+  order by r.created_at desc limit 1;
+  return jsonb_build_object(
+    'relation', 'requester',
+    'id', v.id,
+    'status', v.status,
+    'is_full', v.is_full,
+    'direction', v.direction,
+    'campus', jsonb_build_object('id', v_campus.id, 'code', v_campus.code, 'short_name', v_campus.short_name),
+    'departure_at', v.departure_at,
+    'latest_arrival_at', v.latest_arrival_at,
+    'seats_left', v.seats_total - v.seats_booked,
+    'edit_seq', v.edit_seq,
+    'route_version', v.route_version,
+    'notes', v.notes,
+    -- The route runs through the other riders' exact pickups (08 V-4, V-9): none for a requester. Interim, fail
+    -- closed; waits for the student (doc item 19 (f); B33 part 2b review round 1).
+    'route', null,
+    -- The driver as every member read shows another member: null when suspended, banned or deleting (round 1).
+    'driver', private.person(v_uid, v.driver_id),
+    'ends', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'kind', s.kind, 'label', s.label,
+        'point', case when s.point is not null then jsonb_build_object(
+          'lat', extensions.st_y(s.point::extensions.geometry), 'lng', extensions.st_x(s.point::extensions.geometry)) end)
+        order by case s.kind when 'origin' then 0 else 1 end)
+      from public.trip_stops as s
+      where s.trip_id = v.id and s.kind in ('origin', 'destination') and s.status <> 'removed'), '[]'),
+    'my_request', jsonb_build_object(
+      'id', v_request.id, 'status', v_request.status, 'pickup_label', v_request.pickup_label,
+      'pickup', case when v_request.pickup_point is not null then jsonb_build_object(
+        'lat', extensions.st_y(v_request.pickup_point::extensions.geometry),
+        'lng', extensions.st_x(v_request.pickup_point::extensions.geometry)) end,
+      'note', v_request.note, 'expires_at', v_request.expires_at),
+    'est_pickup_eta_at', case
+      when v.direction = 'to_campus' and v.route_line is not null and v.route_duration_s is not null
+        and v_request.pickup_point is not null
+      then v.departure_at + make_interval(secs => round(extensions.st_linelocatepoint(v.route_line::extensions.geometry,
+        v_request.pickup_point::extensions.geometry) * v.route_duration_s)) end);
+end;
+$$;
+revoke all on function public.get_trip(uuid) from public, anon, service_role;
+grant execute on function public.get_trip(uuid) to authenticated;
+comment on function public.get_trip(uuid) is
+  'B28, B31, B33, 02 §7.1: the trip page of a member linked to the trip, the driver or a pending requester; not_found otherwise.';

@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(85);
+select plan(101);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.trips'::regclass), 'RLS is enabled on public.trips');
 select tests.check_select('anon', 'public.trips', 'true', false, 'anon reads no row of public.trips');
@@ -41,6 +41,22 @@ select tests.check_select('U-NEW', 'public.trips', 'id = ''a2800000-0000-4000-80
 select tests.check_select('U-BAN', 'public.trips', 'id = ''a2800000-0000-4000-8000-000000000002''', false, 'U-BAN reads nothing of t2 of public.trips');
 select tests.check_select('MOD', 'public.trips', 'id = ''a2800000-0000-4000-8000-000000000002''', false, 'MOD reads nothing of t2 of public.trips');
 select tests.check_select('ADM', 'public.trips', 'id = ''a2800000-0000-4000-8000-000000000002''', false, 'ADM reads nothing of t2 of public.trips');
+select matches(tests.call_as('anon', $$select route_line from public.trips where false$$), '^42501:', 'anon may not select public.trips.route_line');
+select matches(tests.call_as('U-DRV', $$select route_line from public.trips where false$$), '^42501:', 'U-DRV may not select public.trips.route_line');
+select matches(tests.call_as('U-ACC', $$select route_line from public.trips where false$$), '^42501:', 'U-ACC may not select public.trips.route_line');
+select matches(tests.call_as('U-REQ', $$select route_line from public.trips where false$$), '^42501:', 'U-REQ may not select public.trips.route_line');
+select matches(tests.call_as('U-INV', $$select route_line from public.trips where false$$), '^42501:', 'U-INV may not select public.trips.route_line');
+select matches(tests.call_as('U-PIN', $$select route_line from public.trips where false$$), '^42501:', 'U-PIN may not select public.trips.route_line');
+select matches(tests.call_as('U-UNR', $$select route_line from public.trips where false$$), '^42501:', 'U-UNR may not select public.trips.route_line');
+select matches(tests.call_as('U-BLK', $$select route_line from public.trips where false$$), '^42501:', 'U-BLK may not select public.trips.route_line');
+select matches(tests.call_as('U-SUS', $$select route_line from public.trips where false$$), '^42501:', 'U-SUS may not select public.trips.route_line');
+select matches(tests.call_as('U-PAST', $$select route_line from public.trips where false$$), '^42501:', 'U-PAST may not select public.trips.route_line');
+select matches(tests.call_as('U-CXL', $$select route_line from public.trips where false$$), '^42501:', 'U-CXL may not select public.trips.route_line');
+select matches(tests.call_as('U-NEW', $$select route_line from public.trips where false$$), '^42501:', 'U-NEW may not select public.trips.route_line');
+select matches(tests.call_as('U-BAN', $$select route_line from public.trips where false$$), '^42501:', 'U-BAN may not select public.trips.route_line');
+select matches(tests.call_as('MOD', $$select route_line from public.trips where false$$), '^42501:', 'MOD may not select public.trips.route_line');
+select matches(tests.call_as('ADM', $$select route_line from public.trips where false$$), '^42501:', 'ADM may not select public.trips.route_line');
+select matches(tests.call_as('svc', $$select route_line from public.trips where false$$), '^42501:', 'svc may not select public.trips.route_line');
 select ok(tests.no_write_privilege('public.trips'), 'anon, authenticated and service_role hold no write privilege on public.trips, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'public.trips')), '^42501:', 'anon may not insert on public.trips');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'public.trips')), '^42501:', 'U-DRV may not insert on public.trips');
