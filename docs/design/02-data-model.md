@@ -2088,6 +2088,8 @@ Section 08 §7 owns the harness (`security/rls-matrix.yaml` → `security/rls-ge
 
 **Verified in the fixtures (identity rules, Fri 2 Oct 2026; §5.5, S0-35; a stored milestone since S0-38):** `personas.sql` inserts the past rows as section 03's transitions would leave them, then calls `private.mark_verified` for each qualifying completion, oldest first, at its instant: U-DRV, U-ACC, U-PAST and U-SUS have the mark (no confirmed no-show or sanction removes it); every other persona has `verified_at` null, having no completed trip (U-REQ Jad Tannous, the new member the tests and the demo use, and U-INV, U-PIN, U-UNR, U-BLK, U-CXL, U-NEW, U-BAN, MOD, ADM). The added rows change no cell of §12.2: B3 and B4 are each the only booking of their trip, so they create no new co-passenger link, and U-ACC and U-PAST were already in U-DRV's ride context.
 
+- *As built Sat 28 Nov 2026 (B33 part 1a, review round 2; DM-7; decisions log):* T2 is no longer without a booking: `personas.sql` adds U-BLK's booking on T2, confirmed 2 days ago and `cancelled_by_driver` 2 h ago, booked before U-DRV blocked U-BLK, so that across the block neither member reads it (§6.4.5 as built). It is cancelled, so T2 still has no live booking and no request, and no cell of §12.2 changes.
+
 ### 12.2 Direct SELECT expectations (✅ row returned · ❌ no row or permission denied · ◐ row returned, restricted columns denied)
 | Table (fixture row) | anon | DRV | ACC | REQ | INV | PIN | UNR | BLK | SUS | PAST | CXL | NEW | BAN | MOD | ADM |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
