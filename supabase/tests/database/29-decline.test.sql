@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(24);
+select plan(25);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -164,8 +164,10 @@ select is(pg_temp.out(pg_temp.call('U-REQ', $s$select public.withdraw_ride_reque
   'invalid_state accepted', 'nor withdrawn by its passenger (T-RQ-6)');
 
 -- 6. Idempotency (03 §1.4), on U-UNR's fresh request on T1: a replay returns the stored response and tells once;
--- the key with other arguments is refused. U-UNR has a push token, and the replay is kept (review round 1), so a
--- replay that told it again would show as a second notice or outbox row.
+-- the key with other arguments is refused. The replay is kept (review round 1). Inside this one transaction now() is
+-- frozen and private.emit drops a second notice with the same dedupe key, so the counts of notices and pushes are a
+-- sanity check only; what shows a replay that ran the decline again is the request row's version (its ctid: an
+-- update writes a new one even when every value stays the same) and the one key row (round 2).
 insert into public.push_tokens (user_id, token, platform, app_version)
 values (pg_temp.uid('U-UNR'), 'ExponentPushToken[fixture-u-unr]', 'android', '1.0.0');
 insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, expires_at)
@@ -175,12 +177,20 @@ from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
 create temp table k1 as select pg_temp.decline('U-DRV', 'a3100000-0000-4000-8000-0000000000e4',
   'c3300000-0000-4000-8000-0000000000d1', p_keep => true) as v;
 select is((select pg_temp.out(v) from k1), 'declined', 'declined with a key (kept)');
+create temp table before as select r.ctid::text as v from public.ride_requests as r
+where r.id = 'a3100000-0000-4000-8000-0000000000e4';
 create temp table k2 as select pg_temp.decline('U-DRV', 'a3100000-0000-4000-8000-0000000000e4',
   'c3300000-0000-4000-8000-0000000000d1', p_keep => true, p_probe => $p$select jsonb_build_object(
     'notices', (select count(*) from public.notifications as n where n.user_id = pg_temp.uid('U-UNR') and n.type = 'request.declined'),
-    'pushes', (select count(*) from private.notification_outbox as o where o.recipient_id = pg_temp.uid('U-UNR')))$p$) as v;
+    'pushes', (select count(*) from private.notification_outbox as o where o.recipient_id = pg_temp.uid('U-UNR')),
+    'version', (select r.ctid::text from public.ride_requests as r where r.id = 'a3100000-0000-4000-8000-0000000000e4'),
+    'keys', (select count(*) from private.idempotency_keys as k where k.user_id = pg_temp.uid('U-DRV')
+      and k.key = 'c3300000-0000-4000-8000-0000000000d1'))$p$) as v;
 select is((select coalesce(v -> 'ok', '"none"') from k2), (select v -> 'ok' from k1), 'the replay returns the same response');
-select is((select v -> 'probe' from k2), '{"notices": 1, "pushes": 1}'::jsonb, 'and, kept, leaves U-UNR told once: one notice, one push');
+select is((select (v -> 'probe') - 'version' from k2), '{"notices": 1, "pushes": 1, "keys": 1}'::jsonb,
+  'and, kept, leaves one notice, one push and one key row (a sanity check: the notice is deduplicated anyway)');
+select is((select v #>> '{probe,version}' from k2), (select v from before),
+  'the replay did not run the decline again: the request row was not rewritten (round 2)');
 select is(pg_temp.out(pg_temp.decline('U-DRV', 'a3100000-0000-4000-8000-0000000000d1', 'c3300000-0000-4000-8000-0000000000d1')),
   'idempotency_key_reused', 'the key with other arguments: idempotency_key_reused');
 
