@@ -1019,6 +1019,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      decline_ride_request: {
+        Args: { p_client_request_id?: string; p_request_id: string };
+        Returns: Json;
+      };
       get_legal_document: { Args: { p_kind: string }; Returns: Json };
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };

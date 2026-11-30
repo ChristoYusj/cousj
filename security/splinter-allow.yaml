@@ -88,3 +88,6 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_accept_ride_request_p_request_id uuid, p_route_quote_id uuid, p_ack_late_risk boolean, p_client_request_id uuid
     reason: by design (03 §1.1, §4.5; 02 DM-1), the driver accepts a pending request through this SECURITY DEFINER RPC since bookings, trip_stops and ride_requests have no client write; the caller is an active auth.uid() and the request's trip's driver, else not_found, proved by 28-accept and the generated matrix (B33)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_decline_ride_request_p_request_id uuid, p_client_request_id uuid
+    reason: by design (03 §1.1, §4.5 RQ-3; 02 DM-1), the driver declines a pending request through this SECURITY DEFINER RPC since ride_requests has no client write; the caller is an active auth.uid() and the request's trip's driver, else not_found, proved by 29-decline and the generated matrix (B33)
