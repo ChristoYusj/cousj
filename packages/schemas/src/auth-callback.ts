@@ -45,9 +45,13 @@ function decode(text: string): string | null {
 
 type Pair = [name: string | null, value: string];
 
-/** The `name=value` pairs of a query or a fragment: the name decoded (null when it cannot be), the value raw. */
+/**
+ * The `name=value` pairs of a query or a fragment: the name decoded (null when it cannot be), the value raw.
+ * One leading '?' is dropped first, as `URLSearchParams` and the deep-link parser (apps/mobile
+ * src/lib/links.ts) drop it, so `#?access_token=…` is read as the token it is and `#?state=x` as `state`.
+ */
 function pairs(part: string): Pair[] {
-  return part
+  return (part.startsWith('?') ? part.slice(1) : part)
     .split('&')
     .filter((pair) => pair !== '')
     .map((pair): Pair => {
