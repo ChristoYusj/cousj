@@ -8,8 +8,9 @@
 //   `a-z`, `0-9`, `-` and `/`, so credentials, a host, a port, a dot or an encoded character is refused;
 // - an id is a lower-case UUID v4; a parameter is one the path lists, once, with a listed value;
 // - a URL that carries a token, in the query or the fragment, is refused whole; a query or a fragment
-//   that starts with '?' is read as a URL parser reads it, with that '?' dropped, and a name that still
-//   starts with '?' is refused too.
+//   that starts with '?' is read as a URL parser reads it, with that '?' dropped, and a name that is empty
+//   or holds a character outside `A-Za-z0-9_.-` once decoded (a '?' or '=' among them) is refused too
+//   (issue #120).
 // The sign-in callback is only named here: its `code` or `error` is read by `parseAuthCallback`
 // (@cousj/schemas), never copied into the answer. Nothing here throws or logs, and a refusal carries
 // nothing of the link.
@@ -62,6 +63,9 @@ const MAX_LENGTH = 500;
 // As in @cousj/schemas' auth-callback: a URL parser strips a raw TAB, LF or CR, so such a URL is refused whole.
 const NOT_PRINTABLE_ASCII = /[^!-~]/;
 const PATH = /^[a-z0-9/-]*$/;
+// A pair's decoded name (issue #120): WHATWG URL reads `&=access_token=T` as an empty name, but a
+// querystringify-style reader skips the leading '=' and reads a token, or with `&=code=Y` a second code.
+const PLAIN_NAME = /^[A-Za-z0-9_.-]+$/;
 const LOWER_CASE = /^[0-9a-f-]+$/;
 const TOKEN_NAMES: ReadonlySet<string> = new Set([
   'access_token',
@@ -80,18 +84,20 @@ export function isLinkId(value: unknown): value is string {
 }
 
 /**
- * True when a query or a fragment names a token, or holds a name that cannot be decoded or that starts with
- * '?'. One leading '?' is dropped first, as `URLSearchParams` drops it, so `#?access_token=…` is read as
- * the token it is.
+ * True when a query or a fragment names a token, or holds a name that cannot be decoded or that is not a
+ * plain name (empty, or with a character outside `A-Za-z0-9_.-`, such as '?' or '='). One leading '?' is
+ * dropped first, as `URLSearchParams` drops it, so `#?access_token=…` is read as the token it is. An empty
+ * pair (`&&`, a bare '?') names nothing and is skipped.
  */
 function carriesToken(part: string | null): boolean {
   if (part === null) return false;
   const pairs = part.startsWith('?') ? part.slice(1) : part;
   return pairs.split('&').some((pair) => {
+    if (pair === '') return false;
     const at = pair.indexOf('=');
     try {
       const name = decodeURIComponent(at === -1 ? pair : pair.slice(0, at));
-      return name.startsWith('?') || TOKEN_NAMES.has(name);
+      return !PLAIN_NAME.test(name) || TOKEN_NAMES.has(name);
     } catch {
       return true;
     }
