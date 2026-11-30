@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(51);
+select plan(59);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -199,11 +199,16 @@ update public.profile_private set account_status = 'active', suspended_until = n
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'));
 select is(pg_temp.unavailable(), '(unavailable,cancelled,blocked,0)', 'a block either way: cancelled, unavailable, nobody told');
 delete from public.blocks where blocker_id = pg_temp.uid('U-REQ');
+-- An invite (kind invite, B32's) on T1: the driver is not its counterpart, so it is not_found (review round 1: it
+-- replaces a test that repeated "an unknown request"). Without the kind rule it would reach the quote check.
+insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, expires_at)
+select 'a3100000-0000-4000-8000-0000000000e2', 'invite', t.id, pg_temp.uid('U-INV'), t.driver_id,
+  'SRID=4326;POINT(35.6176 33.9708)', 'Jounieh highway exit', t.departure_at - interval '15 minutes'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
+select is(pg_temp.out(pg_temp.accept('U-DRV', 'a3100000-0000-4000-8000-0000000000e2', 'a1500000-0000-4000-8000-000000000002')),
+  'not_found', 'an invite on its trip: the driver accepts no invite (its passenger does, with B32)');
+delete from public.ride_requests where id = 'a3100000-0000-4000-8000-0000000000e2';
 -- The trip, its seats, the passenger's other plans (DL-18), the quote, the promise.
-update public.trips set status = 'boarding' where id = 'a2800000-0000-4000-8000-000000000002';
-select is((select concat_ws(' ', r ->> 'message', r #>> '{detail,state}') from (select pg_temp.accept('U-DRV',
-    'a3100000-0000-4000-8000-0000000000e2', 'a1500000-0000-4000-8000-000000000002') as r) as x), 'not_found',
-  '(an unknown request on T2 stays not_found)');
 update public.trips set seats_booked = 3 where id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.out(pg_temp.rq1()), 'seat_unavailable', 'a full trip: seat_unavailable (the request stays pending)');
 update public.trips set seats_booked = 1 where id = 'a2800000-0000-4000-8000-000000000001';
@@ -237,9 +242,8 @@ select is(pg_temp.out(pg_temp.rq1()), 'route_changed', 'the route changed since 
 update public.trips set route_version = 2 where id = 'a2800000-0000-4000-8000-000000000001';
 update public.trips set status = 'boarding' where id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.out(pg_temp.rq1()), 'invalid_state', 'a trip no longer scheduled: invalid_state');
-create temp table late as select pg_temp.q1_copy(p_breaks => true, p_late_by => 300) as id;
-select is(pg_temp.out(pg_temp.rq1(p_quote => (select id from late))), 'invalid_state',
-  '(the trip state is checked before the quote)');
+select is(pg_temp.out(pg_temp.rq1(p_quote => 'a1500000-0000-4000-8000-000000000001')), 'invalid_state',
+  'the trip state is checked before the quote: a publish quote on it is invalid_state, not quote_unknown');
 -- (boarding is final for this transaction's T1: the remaining cases use a fresh trip; see 3.)
 
 -- 3. A fresh trip of U-DRV to CST in three days, with RQ2 of U-UNR and its quote: the late risk (T-ST-2, T-ST-3),
@@ -320,9 +324,15 @@ language sql immutable as $$
 $$;
 select is(pg_temp.out(pg_temp.rq2(pg_temp.q2(p_breaks => true))), 'late_risk_not_acknowledged',
   'a quote that breaks the promise, not acknowledged: late_risk_not_acknowledged (T-ST-2)');
-select is((select case jsonb_typeof(r -> 'detail') when 'object' then (r -> 'detail') - 'campus_eta_at' - 'latest_arrival_at'
-    else r -> 'detail' end from (select pg_temp.rq2(pg_temp.q2(p_breaks => true)) as r) as x),
-  '{"late_by_s": 300}'::jsonb, 'with the campus ETA, the promise and how late (03 §1.3)');
+-- The detail's three values (review round 1: the campus ETA and the promise are compared, not dropped): the quote's
+-- campus ETA (departure + 24 + 30 min), the trip's latest arrival, and the quote's late_by_s.
+select is((select case when jsonb_typeof(r -> 'detail') = 'object' then row(
+      (r #>> '{detail,campus_eta_at}')::timestamptz = t.departure_at + interval '54 minutes',
+      (r #>> '{detail,latest_arrival_at}')::timestamptz = t.latest_arrival_at,
+      r #>> '{detail,late_by_s}', (select count(*) from jsonb_object_keys(r -> 'detail')))::text end
+    from (select pg_temp.rq2(pg_temp.q2(p_breaks => true)) as r) as x, public.trips as t
+    where t.id = 'a2800000-0000-4000-8000-0000000000f3'),
+  '(t,t,300,3)', 'with the campus ETA, the promise and how late, nothing else (03 §1.3, §3.7)');
 select is(pg_temp.out(pg_temp.rq2(pg_temp.q2(p_breaks => true), true)), 'accepted', 'acknowledged, it is accepted (T-ST-3)');
 select is(pg_temp.rq2(pg_temp.q2(interval '301 seconds', 301), p_probe => pg_temp.acc_probe()) -> 'probe',
   '{"promise": 961, "eta": 961, "free_until": true, "told": 1}'::jsonb,
@@ -352,15 +362,32 @@ select v.rid, 'request', t.id, pg_temp.uid('U-UNR'), t.driver_id, 'SRID=4326;POI
 from (values ('a3100000-0000-4000-8000-0000000000f4'::uuid, 'a2800000-0000-4000-8000-0000000000f4'::uuid),
              ('a3100000-0000-4000-8000-0000000000f5'::uuid, 'a2800000-0000-4000-8000-0000000000f5'::uuid)) as v (rid, tid)
 join public.trips as t on t.id = v.tid;
+-- Not siblings (review round 1): U-PAST's request on the same day's CSM trip (another passenger), and U-UNR's on U-PIN's
+-- from-campus trip that day (the other direction).
+insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
+  latest_arrival_at, window_end_at, seats_total)
+select 'a2800000-0000-4000-8000-0000000000b5', (dep at time zone 'Asia/Beirut')::date, pg_temp.uid('U-PIN'), c.id, 'from_campus',
+  'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik', dep, null, dep + interval '60 minutes', 3
+from (select departure_at + interval '8 hours' as dep from public.trips where id = 'a2800000-0000-4000-8000-0000000000f3') as d,
+  public.campuses as c where c.code = 'CSM';
+insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, expires_at)
+select v.rid, 'request', t.id, pg_temp.uid(v.code), t.driver_id, 'SRID=4326;POINT(35.6176 33.9708)', 'Jounieh highway exit',
+  t.departure_at - interval '15 minutes'
+from (values ('a3100000-0000-4000-8000-0000000000b4'::uuid, 'a2800000-0000-4000-8000-0000000000f4'::uuid, 'U-PAST'),
+             ('a3100000-0000-4000-8000-0000000000b5'::uuid, 'a2800000-0000-4000-8000-0000000000b5'::uuid, 'U-UNR')) as v (rid, tid, code)
+join public.trips as t on t.id = v.tid;
 
--- Idempotency (03 §1.4): a replay returns the stored response and makes one booking; the key with other
--- arguments is refused.
+-- Idempotency (03 §1.4): a replay returns the stored response and does nothing else; the key with other
+-- arguments is refused. The replay is kept (review round 1), so what it did is seen.
 create temp table q2k as select pg_temp.q2() as id;
 create temp table k1 as select pg_temp.rq2((select id from q2k), p_key => 'c3300000-0000-4000-8000-000000000001', p_keep => true) as v;
 select is((select pg_temp.out(v) from k1), 'accepted', 'accepted with a key (kept)');
-select is((select coalesce(pg_temp.rq2((select id from q2k), p_key => 'c3300000-0000-4000-8000-000000000001') -> 'ok', '"none"')
-  from k1), (select v -> 'ok' from k1), 'the replay returns the same response');
-select is((select count(*)::int from public.bookings where ride_request_id = 'a3100000-0000-4000-8000-0000000000f3'), 1, 'one booking');
+create temp table k2 as select pg_temp.rq2((select id from q2k), p_key => 'c3300000-0000-4000-8000-000000000001', p_keep => true,
+  p_probe => $p$select jsonb_build_object(
+    'bookings', (select count(*) from public.bookings as b where b.ride_request_id = 'a3100000-0000-4000-8000-0000000000f3'),
+    'notices', (select count(*) from public.notifications as n where n.user_id = pg_temp.uid('U-UNR') and n.type = 'request.accepted'))$p$) as v;
+select is((select coalesce(v -> 'ok', '"none"') from k2), (select v -> 'ok' from k1), 'the replay returns the same response');
+select is((select v -> 'probe' from k2), '{"bookings": 1, "notices": 1}'::jsonb, 'and, kept, leaves one booking and one notice');
 select is(pg_temp.out(pg_temp.rq2((select id from q2k), true, 'c3300000-0000-4000-8000-000000000001')), 'idempotency_key_reused',
   'the key with other arguments: idempotency_key_reused');
 -- The siblings written in 4, after the kept accept.
@@ -370,10 +397,54 @@ select is((select string_agg(r.id::text || ' ' || r.status || ' ' || coalesce(r.
     from public.ride_requests as r where r.id in ('a3100000-0000-4000-8000-0000000000f4', 'a3100000-0000-4000-8000-0000000000f5')),
   'a3100000-0000-4000-8000-0000000000f4 withdrawn sibling_accepted, a3100000-0000-4000-8000-0000000000f5 pending -',
   'the same day''s request at CSM is withdrawn (sibling_accepted); the next day''s stays pending');
+select is((select string_agg(r.id::text || ' ' || r.status, ', ' order by r.id) from public.ride_requests as r
+    where r.id in ('a3100000-0000-4000-8000-0000000000b4', 'a3100000-0000-4000-8000-0000000000b5')),
+  'a3100000-0000-4000-8000-0000000000b4 pending, a3100000-0000-4000-8000-0000000000b5 pending',
+  'another passenger''s request that day and U-UNR''s the other way stay pending (not siblings)');
 select is((select string_agg(n.type, ',') from public.notifications as n where n.user_id = pg_temp.uid('U-PIN')),
   'request.auto_withdrawn', 'its driver, U-PIN, is told in-app');
 select is((select count(*)::int from private.notification_outbox as o where o.recipient_id = pg_temp.uid('U-PIN')), 0,
   'with no push (03 §3.20: request.auto_withdrawn is in-app)');
+
+-- The route line after an accept runs through the new rider's exact pickup (08 V-4, V-9). Until the student answers
+-- doc item 19 (f), a requester reads no line, neither through get_trip nor from the trips table (interim, fail
+-- closed; review round 1); the driver still gets it through get_trip. U-PIN asks for a seat on that trip.
+insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, expires_at)
+select 'a3100000-0000-4000-8000-0000000000b6', 'request', t.id, pg_temp.uid('U-PIN'), t.driver_id,
+  'SRID=4326;POINT(35.6176 33.9708)', 'Jounieh highway exit', t.departure_at - interval '15 minutes'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000f3';
+-- One statement as a persona: its single value as text ('<null>' for null), or its SQLSTATE. Always rolled back.
+create function pg_temp.as_text(p_code text, p_sql text) returns text
+language plpgsql as $$
+declare
+  v text;
+begin
+  begin
+    perform tests.authenticate_as(p_code);
+    execute p_sql into v;
+    raise exception using errcode = 'P0098', message = 'undo', detail = coalesce(v, '<null>');
+  exception
+    when sqlstate 'P0098' then
+      get stacked diagnostics v = pg_exception_detail;
+    when others then
+      get stacked diagnostics v = returned_sqlstate;
+  end;
+  perform pg_catalog.set_config('role', 'postgres', true);
+  perform pg_catalog.set_config('request.jwt.claims', '', true);
+  return v;
+end;
+$$;
+select is(pg_temp.as_text('U-PIN', $s$select (public.get_trip('a2800000-0000-4000-8000-0000000000f3') ->> 'relation') || ' '
+    || coalesce(public.get_trip('a2800000-0000-4000-8000-0000000000f3') ->> 'route', 'no route')$s$),
+  'requester no route', 'a requester gets no route line through get_trip (waits for the student, doc item 19 (f))');
+select is(pg_temp.as_text('U-PIN', $s$select count(t.route_line)::text from public.trips as t
+    where t.id = 'a2800000-0000-4000-8000-0000000000f3'$s$), '42501', 'nor from the trips table: the column is not granted');
+select is(pg_temp.as_text('U-PIN', $s$select count(t.departure_at)::text from public.trips as t
+    where t.id = 'a2800000-0000-4000-8000-0000000000f3'$s$), '1', 'the trip''s other columns stay readable to it');
+select is(pg_temp.as_text('U-DRV', $s$select public.get_trip('a2800000-0000-4000-8000-0000000000f3') ->> 'route'$s$),
+  (select coalesce(st_asencodedpolyline(t.route_line::geometry, 5), 'no line in the fixture')
+    from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000f3'),
+  'the driver still gets the route through get_trip');
 
 -- 5. From the campus (03 §3.5, §3.7; 02 §6.3.3, §6.3.4; plan test 9): U-DRV's trip from CST in three days at 17:00
 -- to the Kaslik corner, U-INV's request to be dropped at the Jounieh highway exit, and U-DRV's next trip at 18:00.
@@ -443,6 +514,31 @@ select is((select v #>> '{probe,booking}' from fc), '(1200,1200,t,t)',
   'the booking: the drop-off 20 minutes after departure, on board as long, the trip''s new window');
 select is(pg_temp.out(pg_temp.accept('U-DRV', 'a3100000-0000-4000-8000-0000000000f6', pg_temp.q3(interval '40 minutes'))),
   'booking_conflict', 'a later arrival whose window meets U-DRV''s 18:00 trip: booking_conflict, not 23P01');
+-- A window that grows to 18:00 (review round 1, DL-18). First U-INV drives a trip at 17:57: only the passenger's
+-- re-check on the longer window can refuse it (no constraint joins a passenger's seat and its own drives).
+insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
+  latest_arrival_at, window_end_at, seats_total)
+select 'a2800000-0000-4000-8000-0000000000e8', (dep at time zone 'Asia/Beirut')::date, pg_temp.uid('U-INV'), c.id, 'from_campus',
+  'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik', dep, null, dep + interval '33 minutes', 3
+from (select t.departure_at + interval '57 minutes' as dep from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000f6') as d,
+  public.campuses as c where c.code = 'CST';
+select is(pg_temp.out(pg_temp.accept('U-DRV', 'a3100000-0000-4000-8000-0000000000f6', pg_temp.q3(interval '30 minutes'))),
+  'booking_conflict', 'the longer window meets a trip U-INV drives at 17:57: booking_conflict (the passenger''s re-check)');
+delete from public.trips where id = 'a2800000-0000-4000-8000-0000000000e8';
+-- Then U-DRV itself holds a seat on U-PIN's trip at 17:57: the driver's own plans are checked on the longer window.
+insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
+  latest_arrival_at, window_end_at, seats_total)
+select 'a2800000-0000-4000-8000-0000000000e9', (dep at time zone 'Asia/Beirut')::date, pg_temp.uid('U-PIN'), c.id, 'from_campus',
+  'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik', dep, null, dep + interval '33 minutes', 3
+from (select t.departure_at + interval '57 minutes' as dep from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000f6') as d,
+  public.campuses as c where c.code = 'CST';
+insert into public.bookings (id, trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at, edit_seq_seen)
+select 'a3300000-0000-4000-8000-0000000000e9', t.id, pg_temp.uid('U-DRV'), t.driver_id, 'confirmed', 'Kaslik', t.departure_at,
+  t.window_end_at, 1 from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000e9';
+select is(pg_temp.out(pg_temp.accept('U-DRV', 'a3100000-0000-4000-8000-0000000000f6', pg_temp.q3(interval '30 minutes'))),
+  'booking_conflict', 'the longer window meets U-DRV''s own seat at 17:57: booking_conflict (DL-18, the driver''s plans)');
+select is(pg_temp.out(pg_temp.accept('U-DRV', 'a3100000-0000-4000-8000-0000000000f6', pg_temp.q3(interval '26 minutes'))),
+  'accepted', 'a window that grows only to 17:56 meets nothing: accepted');
 
 select * from finish();
 rollback;
