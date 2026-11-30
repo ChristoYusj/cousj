@@ -1,0 +1,454 @@
+// B33 part 4 (design 03 §1.3, §1.4, §1.8, §5, §8.8 T-RACE; 09 §4.4): the races pgTAP cannot run, live against the
+// local database with two or three sessions at once. Each session is a psql process held open on the database
+// container, so a call can run inside an open transaction while another session's call waits on its locks. No sleep
+// decides an order: a session is let go only once pg_stat_activity shows the other one waiting on a lock. Proven
+// here: two calls on one request (accept twice, accept and withdraw, accept and decline) leave one winner and the
+// loser its 03 §1.3 code; two accepts on a trip's last seat leave one seat_unavailable; two members accepting each
+// other's requests crosswise never deadlock (03 §1.8 level 4, ascending id); publishing and an accept that lengthens
+// a from-campus window are serialised by the driver's lock, so the trips exclusion's 23P01 never reaches either
+// caller (without that lock the accept meets the 23P01 and maps it to booking_conflict with field request_id: the
+// planted-fault run of part 4). The expiry tick (B31 part 1d) is not on this branch: its race with an accept waits for that merge.
+// Fictitious members (ids b33a0000-…, e-mails on .test) and everything the suite writes are removed before and after
+// (cleanUp, below), so the pgTAP suite finds the database as it was. Needs the local stack.
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_CONTAINER, psql } from '../security/db.ts';
+
+const END = '@@B33-END@@';
+const id = (n: number): string => `b33a0000-0000-4000-8000-${n.toString().padStart(12, '0')}`;
+const member = (n: number): string => id(n);
+const trip = (n: number): string => id(1000 + n);
+const request = (n: number): string => id(2000 + n);
+const quote = (n: number): string => id(3000 + n);
+const MEMBERS = Array.from({ length: 24 }, (_, i) => member(i + 1));
+
+/** One database session held open: each run() sends SQL and resolves with its output once it has finished. */
+class Session {
+  private readonly proc: ChildProcessWithoutNullStreams;
+  private out = '';
+  private err = '';
+  private waiting: ((text: string) => void) | null = null;
+  readonly name: string;
+
+  constructor(name: string) {
+    this.name = name;
+    this.proc = spawn('docker', [
+      'exec',
+      '-i',
+      DB_CONTAINER,
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      'postgres',
+      '-qAtX',
+    ]);
+    this.proc.stdout.setEncoding('utf8');
+    this.proc.stderr.setEncoding('utf8');
+    this.proc.stdout.on('data', (chunk: string) => {
+      this.out += chunk;
+      const at = this.out.indexOf(END);
+      if (at >= 0 && this.waiting !== null) {
+        const text = this.out.slice(0, at).trim();
+        this.out = this.out.slice(at + END.length).replace(/^\r?\n/, '');
+        const resolve = this.waiting;
+        this.waiting = null;
+        resolve(text);
+      }
+    });
+    this.proc.stderr.on('data', (chunk: string) => {
+      this.err += chunk;
+    });
+  }
+
+  /** Sends SQL; resolves with what it printed. A database error is a test fault here, so it rejects. */
+  run(sql: string): Promise<string> {
+    if (this.waiting !== null) throw new Error(`${this.name}: a run is still pending`);
+    return new Promise((resolve, reject) => {
+      this.waiting = (text) => {
+        if (this.err !== '') {
+          const err = this.err;
+          this.err = '';
+          reject(new Error(`${this.name}: ${err}`));
+        } else resolve(text);
+      };
+      this.proc.stdin.write(`${sql}\n\\echo ${END}\n`);
+    });
+  }
+
+  /** Opens a transaction as the member, its application_name set so pg_stat_activity can find it. */
+  async begin(uid: string): Promise<void> {
+    await this.run(`set application_name = 'b33-race-${this.name}';
+create or replace function pg_temp.try(p_sql text) returns jsonb language plpgsql as $f$
+declare v jsonb; v_state text; v_message text; v_detail text;
+begin
+  execute p_sql into v;
+  return jsonb_build_object('ok', v);
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail;
+  return jsonb_build_object('state', v_state, 'message', v_message,
+    'detail', case when v_detail ~ '^\\s*\\{' then v_detail::jsonb else to_jsonb(nullif(v_detail, '')) end);
+end $f$;
+grant execute on function pg_temp.try(text) to authenticated;
+begin;
+select set_config('request.jwt.claims', json_build_object('sub', '${uid}', 'role', 'authenticated')::text, true);
+set local role authenticated;`);
+  }
+
+  /** Runs one call as the member inside the open transaction: {"ok": …} or {state, message, detail}. */
+  async call(sql: string): Promise<Record<string, unknown>> {
+    const text = await this.run(`select pg_temp.try(${dollar(sql)});`);
+    return JSON.parse(text) as Record<string, unknown>;
+  }
+
+  async commit(): Promise<void> {
+    await this.run('commit;');
+  }
+
+  close(): void {
+    this.proc.stdin.end();
+  }
+}
+
+const dollar = (sql: string): string => `$q$${sql}$q$`;
+
+/**
+ * Waits (polling, up to 20 s) until the session is waiting on a lock, or its call has already finished (it took no
+ * lock the other holds, which the assertions then show): either way the order is certain.
+ */
+async function waitingOnLock(name: string, pending?: Promise<unknown>): Promise<void> {
+  const call = { settled: false };
+  void pending?.then(
+    () => (call.settled = true),
+    () => (call.settled = true),
+  );
+  for (let i = 0; i < 400; i += 1) {
+    if (call.settled) return;
+    const state = psql(
+      `select coalesce((select wait_event_type from pg_catalog.pg_stat_activity where application_name = 'b33-race-${name}'), '-');`,
+    ).trim();
+    if (state === 'Lock') return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(`${name} never waited on a lock`);
+}
+
+const outcome = (r: Record<string, unknown>): string => {
+  if ('ok' in r) {
+    const ok = r['ok'] as Record<string, unknown>;
+    const word = ok['outcome'] ?? ok['status'];
+    return typeof word === 'string' ? word : 'ok';
+  }
+  return typeof r['message'] === 'string' ? r['message'] : 'unknown';
+};
+
+const accept = (req: string, q: string): string =>
+  `select public.accept_ride_request('${req}', '${q}')`;
+
+// The owner's set-up: members, trips with their two stops, pending requests and their insert quotes.
+const ownerSql = {
+  members: (): string => `
+insert into auth.users (id, email, raw_app_meta_data)
+select m, 'race-' || right(m::text, 4) || '@race.demo.usj.test', '{"provider": "keycloak"}'
+from unnest(array[${MEMBERS.map((m) => `'${m}'::uuid`).join(', ')}]) as m
+where not exists (select 1 from auth.users as u where u.id = m);
+insert into public.profiles (id, first_name, last_name, badge)
+select u.id, 'Race', 'Member ' || right(u.id::text, 2), 'student' from auth.users as u
+where u.id::text like 'b33a0000-%' and not exists (select 1 from public.profiles as p where p.id = u.id);
+insert into public.profile_private (user_id, account_status, onboarded_at, badge_source)
+select u.id, 'active', now() - interval '30 days', 'idp_role' from auth.users as u
+where u.id::text like 'b33a0000-%' and not exists (select 1 from public.profile_private as p where p.user_id = u.id);
+insert into public.attestations (user_id, kind, text_version)
+select u.id, 'age_18_plus', 'age_18_plus@v1' from auth.users as u
+where u.id::text like 'b33a0000-%' and not exists (select 1 from public.attestations as a where a.user_id = u.id and a.kind = 'age_18_plus');
+insert into public.attestations (user_id, kind, text_version, valid_until)
+select u.id, 'driver_licence_insurance', 'driver_licence_insurance@v1', now() + interval '12 months' from auth.users as u
+where u.id::text like 'b33a0000-%'
+  and not exists (select 1 from public.attestations as a where a.user_id = u.id and a.kind = 'driver_licence_insurance');
+insert into public.consents (user_id, purpose, action, text_version)
+select u.id, 'live_location', 'grant', 'live_location@v2' from auth.users as u
+where u.id::text like 'b33a0000-%'
+  and not exists (select 1 from public.consents as c where c.user_id = u.id and c.purpose = 'live_location');`,
+  // A trip to (or from) CST p_days ahead at a Beirut time, with its start and its end.
+  trip: (
+    n: number,
+    driver: string,
+    direction: 'to_campus' | 'from_campus',
+    days: number,
+    dep: string,
+    seats = 3,
+  ): string => `
+with d as (select ((now() at time zone 'Asia/Beirut')::date + ${String(days)} + time '${dep}') at time zone 'Asia/Beirut' as dep),
+c as (select * from public.campuses where code = 'CST')
+insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
+  latest_arrival_at, planned_arrival_at, window_end_at, seats_total, route_version)
+select '${trip(n)}', (d.dep at time zone 'Asia/Beirut')::date, '${driver}', c.id, '${direction}',
+  'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik', d.dep,
+  ${direction === 'to_campus' ? `d.dep + interval '40 minutes'` : 'null'}, d.dep + interval '25 minutes',
+  d.dep + interval '${direction === 'to_campus' ? '70' : '55'} minutes', ${String(seats)}, 1
+from d, c;
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, planned_eta_at)
+select t.id, 0, 'origin'::public.stop_kind, null::uuid, case when t.direction = 'to_campus' then t.home_pin else c.location end,
+  case when t.direction = 'to_campus' then t.home_label else c.short_name end, t.departure_at
+from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id = '${trip(n)}'
+union all
+select t.id, 1, 'destination', null, case when t.direction = 'to_campus' then c.location else t.home_pin end,
+  case when t.direction = 'to_campus' then c.short_name else t.home_label end, t.planned_arrival_at
+from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id = '${trip(n)}';`,
+  // A pending request of p_passenger on trip n, and its insert quote ending p_end minutes after the departure.
+  request: (r: number, tripN: number, passenger: string, end = 24): string => `
+insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, expires_at)
+select '${request(r)}', 'request', t.id, '${passenger}', t.driver_id, 'SRID=4326;POINT(35.6176 33.9708)',
+  'Jounieh highway exit', t.departure_at - interval '15 minutes'
+from public.trips as t where t.id = '${trip(tripN)}';
+insert into private.route_quotes (id, trip_id, route_version, mode, subject_request_id, requested_by, inputs_hash, stops,
+  route_line, distance_m, duration_s, detour_m, detour_s, campus_eta_at, provider, expires_at)
+select '${quote(r)}', t.id, t.route_version, 'insert', '${request(r)}', t.driver_id, repeat('7', 64),
+  jsonb_build_array(
+    jsonb_build_object('seq', 0, 'kind', 'origin', 'stop_id', o.id, 'point',
+      jsonb_build_array(extensions.st_x(o.point::extensions.geometry), extensions.st_y(o.point::extensions.geometry)),
+      'label', o.label, 'eta_at', t.departure_at),
+    jsonb_build_object('seq', 1, 'kind', case when t.direction = 'to_campus' then 'pickup' else 'dropoff' end,
+      'point', '[35.6176, 33.9708]'::jsonb, 'label', 'Jounieh highway exit', 'eta_at', t.departure_at + interval '4 minutes',
+      'leg_distance_m', 1500, 'leg_duration_s', 240),
+    jsonb_build_object('seq', 2, 'kind', 'destination', 'stop_id', d.id, 'point',
+      jsonb_build_array(extensions.st_x(d.point::extensions.geometry), extensions.st_y(d.point::extensions.geometry)),
+      'label', d.label, 'eta_at', t.departure_at + interval '${String(end)} minutes', 'leg_distance_m', 16000,
+      'leg_duration_s', ${String(end * 60 - 240)})),
+  extensions.st_makeline(o.point::extensions.geometry, d.point::extensions.geometry)::extensions.geography,
+  17500, ${String(end * 60)}, 900, 180, case when t.direction = 'to_campus' then t.departure_at + interval '${String(end)} minutes' end,
+  'osrm', now() + interval '10 minutes'
+from public.trips as t
+join public.trip_stops as o on o.trip_id = t.id and o.kind = 'origin'
+join public.trip_stops as d on d.trip_id = t.id and d.kind = 'destination'
+where t.id = '${trip(tripN)}';`,
+};
+
+// Every row this suite wrote, removed as the owner so the database is as before: pgTAP's files expect, for example, no
+// audit row they did not write. The members' consents and the accepts' audit rows are append-only by trigger, so this
+// one session sets session_replication_role to replica (no trigger runs, foreign keys included), which only the owner
+// can, and deletes in dependency order. The audit rows are the newest, so the hash chain before them stays whole.
+function cleanUp(): void {
+  psql(`
+begin;
+set local session_replication_role = replica;
+delete from realtime.messages where topic like 'trip:b33a0000-%' or topic like 'user:b33a0000-%';
+delete from private.audit_log where actor_id::text like 'b33a0000-%';
+delete from private.notification_outbox where recipient_id::text like 'b33a0000-%';
+delete from public.notifications where user_id::text like 'b33a0000-%';
+delete from private.idempotency_keys where user_id::text like 'b33a0000-%';
+delete from private.rate_limit_counters where subject like 'b33a0000-%';
+delete from private.route_quotes where requested_by::text like 'b33a0000-%';
+delete from public.trip_stops where trip_id::text like 'b33a0000-%';
+delete from public.bookings where trip_id::text like 'b33a0000-%' or passenger_id::text like 'b33a0000-%';
+delete from public.ride_requests where trip_id::text like 'b33a0000-%' or passenger_id::text like 'b33a0000-%';
+delete from public.trips where driver_id::text like 'b33a0000-%' or id::text like 'b33a0000-%';
+delete from public.consents where user_id::text like 'b33a0000-%';
+delete from public.attestations where user_id::text like 'b33a0000-%';
+delete from public.profile_private where user_id::text like 'b33a0000-%';
+delete from public.profiles where id::text like 'b33a0000-%';
+delete from auth.users where id::text like 'b33a0000-%';
+commit;`);
+}
+
+const owner = (sql: string): string => psql(sql).trim();
+
+describe('B33 races (03 §1.8, §5; T-RACE)', () => {
+  const sessions: Session[] = [];
+  const open = (name: string): Session => {
+    const s = new Session(name);
+    sessions.push(s);
+    return s;
+  };
+
+  beforeAll(() => {
+    cleanUp();
+    psql(ownerSql.members());
+  });
+  afterAll(() => {
+    for (const s of sessions) s.close();
+    cleanUp();
+  });
+
+  // Two calls on one request: the first holds the trip's lock (03 §1.8 level 3) until it commits; the second waits,
+  // then finds the request no longer pending.
+  async function race(
+    first: { who: string; sql: string },
+    second: { who: string; sql: string },
+    tag: string,
+  ): Promise<[Record<string, unknown>, Record<string, unknown>]> {
+    const a = open(`${tag}-a`);
+    const b = open(`${tag}-b`);
+    await a.begin(first.who);
+    const r1 = await a.call(first.sql);
+    await b.begin(second.who);
+    const pending = b.call(second.sql);
+    await waitingOnLock(`${tag}-b`, pending);
+    await a.commit();
+    const r2 = await pending;
+    await b.commit();
+    return [r1, r2];
+  }
+
+  it('an accept twice at once: one booking, the other invalid_state', async () => {
+    psql(ownerSql.trip(1, member(1), 'to_campus', 3, '07:30') + ownerSql.request(1, 1, member(2)));
+    const [r1, r2] = await race(
+      { who: member(1), sql: accept(request(1), quote(1)) },
+      { who: member(1), sql: accept(request(1), quote(1)) },
+      's1',
+    );
+    expect([outcome(r1), outcome(r2)]).toEqual(['accepted', 'invalid_state']);
+    expect(
+      owner(`select count(*) from public.bookings where ride_request_id = '${request(1)}';`),
+    ).toBe('1');
+  });
+
+  it('an accept, then the passenger withdraws: the withdrawal is invalid_state', async () => {
+    psql(ownerSql.trip(2, member(1), 'to_campus', 3, '10:00') + ownerSql.request(2, 2, member(3)));
+    const [r1, r2] = await race(
+      { who: member(1), sql: accept(request(2), quote(2)) },
+      { who: member(3), sql: `select public.withdraw_ride_request('${request(2)}')` },
+      's2',
+    );
+    expect([outcome(r1), outcome(r2)]).toEqual(['accepted', 'invalid_state']);
+    expect(owner(`select status from public.ride_requests where id = '${request(2)}';`)).toBe(
+      'accepted',
+    );
+  });
+
+  it('a withdrawal, then the driver accepts: the accept is invalid_state, no booking', async () => {
+    psql(ownerSql.trip(3, member(1), 'to_campus', 3, '12:30') + ownerSql.request(3, 3, member(4)));
+    const [r1, r2] = await race(
+      { who: member(4), sql: `select public.withdraw_ride_request('${request(3)}')` },
+      { who: member(1), sql: accept(request(3), quote(3)) },
+      's3',
+    );
+    expect([outcome(r1), outcome(r2)]).toEqual(['withdrawn', 'invalid_state']);
+    expect(
+      owner(`select count(*) from public.bookings where ride_request_id = '${request(3)}';`),
+    ).toBe('0');
+  });
+
+  it('a decline, then an accept on another device: the accept is invalid_state', async () => {
+    psql(ownerSql.trip(4, member(1), 'to_campus', 3, '15:00') + ownerSql.request(4, 4, member(5)));
+    const [r1, r2] = await race(
+      { who: member(1), sql: `select public.decline_ride_request('${request(4)}')` },
+      { who: member(1), sql: accept(request(4), quote(4)) },
+      's4',
+    );
+    expect([outcome(r1), outcome(r2)]).toEqual(['declined', 'invalid_state']);
+  });
+
+  it('an accept, then a decline on another device: the decline is invalid_state', async () => {
+    psql(ownerSql.trip(5, member(1), 'to_campus', 3, '17:30') + ownerSql.request(5, 5, member(6)));
+    const [r1, r2] = await race(
+      { who: member(1), sql: accept(request(5), quote(5)) },
+      { who: member(1), sql: `select public.decline_ride_request('${request(5)}')` },
+      's5',
+    );
+    expect([outcome(r1), outcome(r2)]).toEqual(['accepted', 'invalid_state']);
+  });
+
+  it('two accepts on the last seat: one booking, the other seat_unavailable', async () => {
+    psql(
+      ownerSql.trip(6, member(7), 'to_campus', 3, '07:30', 1) +
+        ownerSql.request(6, 6, member(8)) +
+        ownerSql.request(7, 6, member(9)),
+    );
+    const [r1, r2] = await race(
+      { who: member(7), sql: accept(request(6), quote(6)) },
+      { who: member(7), sql: accept(request(7), quote(7)) },
+      's6',
+    );
+    expect([outcome(r1), outcome(r2)]).toEqual(['accepted', 'seat_unavailable']);
+    expect(owner(`select seats_booked from public.trips where id = '${trip(6)}';`)).toBe('1');
+  });
+
+  // X (member 11) and Y (member 12), X < Y: X drives trip 7 with Y's request on it, Y drives trip 8 (the next day)
+  // with X's. Both accepts lock the two members in ascending id, so both wait on X's lock, held here by a third
+  // session; released, they run one after the other. Locked passenger first, they would deadlock (40P01).
+  it('two members accepting each other crosswise never deadlock', async () => {
+    const x = member(11);
+    const y = member(12);
+    psql(
+      ownerSql.trip(7, x, 'to_campus', 3, '07:30') +
+        ownerSql.request(8, 7, y) +
+        ownerSql.trip(8, y, 'to_campus', 4, '07:30') +
+        ownerSql.request(9, 8, x),
+    );
+    const gate = open('s7-gate');
+    await gate.run(
+      `set application_name = 'b33-race-s7-gate'; select pg_advisory_lock(private.lock_key('user', '${x}'));`,
+    );
+    const yAccepts = open('s7-y');
+    const xAccepts = open('s7-x');
+    await yAccepts.begin(y);
+    const fromY = yAccepts.call(accept(request(9), quote(9)));
+    await waitingOnLock('s7-y', fromY);
+    await xAccepts.begin(x);
+    const fromX = xAccepts.call(accept(request(8), quote(8)));
+    await waitingOnLock('s7-x', fromX);
+    await gate.run(`select pg_advisory_unlock(private.lock_key('user', '${x}'));`);
+    // Whichever finishes first commits first, so the other can go on (a deadlock aborts one of them instead).
+    const first = await Promise.race([fromY.then(() => 'y'), fromX.then(() => 'x')]);
+    await (first === 'y' ? yAccepts : xAccepts).commit();
+    const [ry, rx] = await Promise.all([fromY, fromX]);
+    await (first === 'y' ? xAccepts : yAccepts).commit();
+    expect([ry['state'], rx['state']]).not.toContain('40P01');
+    expect([outcome(ry), outcome(rx)]).toEqual(['accepted', 'accepted']);
+  });
+
+  // Member 21 drives trip 9 from CST at 17:00 (window to 17:55) with member 22's request, whose quote ends at 18:30
+  // (window to 19:00), and publishes a trip to CST at 18:40 (its checked range from 18:10): it meets the longer
+  // window only. Both calls take the driver's lock (03 §1.8 level 4), so the second sees the first's trip.
+  const publish = (): string => `select public.publish_trip(p_direction => 'to_campus',
+    p_campus_id => (select id from public.campuses where code = 'CST'), p_pin_lat => 33.9817, p_pin_lng => 35.6267,
+    p_departure_at => ((now() at time zone 'Asia/Beirut')::date + 3 + time '18:40') at time zone 'Asia/Beirut',
+    p_latest_arrival_at => ((now() at time zone 'Asia/Beirut')::date + 3 + time '19:20') at time zone 'Asia/Beirut',
+    p_seats => 3::smallint, p_route_quote_id => '${quote(100)}')`;
+  const publishQuote = (driver: string): string => `
+insert into private.route_quotes (id, mode, requested_by, inputs_hash, stops, route_line, distance_m, duration_s,
+  detour_m, detour_s, provider, base_distance_m, base_duration_s, expires_at)
+select '${quote(100)}', 'publish', '${driver}', repeat('c', 64), jsonb_build_array(
+    jsonb_build_object('seq', 0, 'kind', 'origin', 'point', '[35.6267, 33.9817]'::jsonb, 'label', 'Kaslik', 'eta_at', now() + interval '1 day'),
+    jsonb_build_object('seq', 1, 'kind', 'destination', 'point',
+      jsonb_build_array(extensions.st_x(c.location::extensions.geometry), extensions.st_y(c.location::extensions.geometry)),
+      'label', c.short_name, 'eta_at', now() + interval '1 day 22 minutes')),
+  extensions.st_makeline(extensions.st_setsrid(extensions.st_makepoint(35.6267, 33.9817), 4326), c.location::extensions.geometry)::extensions.geography,
+  20300, 1320, 0, 0, 'osrm', 20300, 1320, now() + interval '10 minutes'
+from public.campuses as c where c.code = 'CST';`;
+
+  it('an accept that lengthens a from-campus window, then a publish that meets it: booking_conflict, never 23P01', async () => {
+    psql(
+      ownerSql.trip(9, member(21), 'from_campus', 3, '17:00') +
+        ownerSql.request(10, 9, member(22), 90) +
+        publishQuote(member(21)),
+    );
+    const [r1, r2] = await race(
+      { who: member(21), sql: accept(request(10), quote(10)) },
+      { who: member(21), sql: publish() },
+      's8',
+    );
+    expect(outcome(r1)).toBe('accepted');
+    expect([outcome(r2), r2['state']]).toEqual(['booking_conflict', 'PT409']);
+  });
+
+  it('a publish, then an accept whose longer window meets it: the driver check refuses it, never 23P01', async () => {
+    psql(
+      ownerSql.trip(10, member(23), 'from_campus', 3, '17:00') +
+        ownerSql.request(11, 10, member(24), 90) +
+        publishQuote(member(23)).replaceAll(quote(100), quote(101)),
+    );
+    const [r1, r2] = await race(
+      { who: member(23), sql: publish().replace(quote(100), quote(101)) },
+      { who: member(23), sql: accept(request(11), quote(11)) },
+      's9',
+    );
+    expect(outcome(r1)).toBe('ok');
+    expect([
+      outcome(r2),
+      r2['state'],
+      (r2['detail'] as Record<string, unknown> | null)?.['field'],
+    ]).toEqual(['booking_conflict', 'PT409', 'route_quote_id']);
+  });
+});
