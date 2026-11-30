@@ -48,7 +48,7 @@ as $$
 declare
   v_run bigint;
   v_rows integer := 0;
-  v_errors text[] := '{}';
+  v_errors text[] := '{}'::text[];
 begin
   insert into private.job_runs (job, started_at) values ('trip-tick', pg_catalog.clock_timestamp())
   returning id into v_run;
