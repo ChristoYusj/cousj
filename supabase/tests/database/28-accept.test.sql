@@ -121,7 +121,7 @@ create temp table ok1 as select pg_temp.rq1(p_probe => $p$
     'inbox', (select jsonb_agg(jsonb_build_object('type', n.type, 'ctx', n.ctx)) from public.notifications as n
       where n.user_id = pg_temp.uid('U-REQ')),
     'outbox', (select jsonb_agg(o.generic_key) from private.notification_outbox as o where o.recipient_id = pg_temp.uid('U-REQ')),
-    'broadcast', (select jsonb_agg(m.payload - 'trip_id' order by m.inserted_at) from realtime.messages as m
+    'broadcast', (select jsonb_agg(m.payload - 'id' order by m.inserted_at) from realtime.messages as m
       where m.topic = 'trip:a2800000-0000-4000-8000-000000000001' and m.event = 'trip.updated'),
     'audit', (select jsonb_agg(jsonb_build_object('action', a.action, 'entity', a.entity, 'diff', a.diff))
       from private.audit_log as a where a.action = 'booking.create'))
@@ -153,8 +153,8 @@ select is((select v #> '{probe,inbox}' from ok1), jsonb_build_array(jsonb_build_
       'booking_id', (select v #>> '{ok,booking_id}' from ok1), 'campus_id', (select c.id from public.campuses as c where c.code = 'CST'),
       'direction', 'to_campus'))), 'U-REQ is told: request.accepted with its ids, no coordinate');
 select is((select v #> '{probe,outbox}' from ok1), '["push.trip_update"]'::jsonb, 'as a push with the generic text key');
-select is((select v #> '{probe,broadcast}' from ok1), '[{"edit_seq": 1, "route_version": 3}]'::jsonb,
-  'trip: carries trip.updated with the new route version, ids and counters only');
+select is((select v #> '{probe,broadcast}' from ok1), '[{"trip_id": "a2800000-0000-4000-8000-000000000001", "edit_seq": 1, "route_version": 3}]'::jsonb,
+  'trip: carries trip.updated with the new route version, ids and counters only (id is realtime.send''s own)');
 select is((select v #> '{probe,audit}' from ok1), jsonb_build_array(jsonb_build_object('action', 'booking.create',
     'entity', 'booking', 'diff', jsonb_build_object('trip_id', 'a2800000-0000-4000-8000-000000000001'))),
   'the audit trail: booking.create with the trip only (suggested; waits for the student, doc item 21 (i))');
