@@ -335,6 +335,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B33 (part 2c, declining a request): the driver declines a pending request and the passenger is told; an expired
   request expires instead, and an unavailable passenger's request is cancelled. A request once accepted can no longer
   be declined or withdrawn.
+- B33 (part 3a, your own seats): publishing a trip, or asking for a seat, is refused when you already hold a seat
+  at that time, or (when asking) a seat for the same outing that day.
 
 ### Changed
 
