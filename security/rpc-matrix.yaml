@@ -461,6 +461,25 @@ rpcs:
       breaks_the_promise_to_campus_without_the_ack: late_risk_not_acknowledged # T-ST-2
       same_key_other_arguments: idempotency_key_reused
     audit: booking.create # {trip_id} (suggested; waits for the student, doc item 21 (i))
+  # B33 part 2c (03 §1.3, §1.4, §3.4 RQ-3, RQ-5, RQ-6, §4.5): the driver declines a pending request. The rules rows
+  # are proven by supabase/tests/database/29-decline.test.sql. Who may call it: suggested; waits for the student
+  # (doc item 21). No reason code is taken (the plan's D6, waiting for the student).
+  decline_ride_request: # 03 §4.5: the counterpart of a request, its trip's driver (an invite's passenger with B32)
+    call: "public.decline_ride_request('a3100000-0000-4000-8000-000000000001')"
+    allow: [U-DRV] # RQ1 (suggested; waits for the student, doc item 21)
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # the passenger itself included; the request is never revealed (suggested; doc item 21)
+    rules:
+      unknown_request_an_invite_or_not_the_trips_driver: not_found
+      not_pending: invalid_state # an accepted request included (T-RQ-6)
+      past_its_expiry: status expired # committed and returned; the passenger is told (RQ-5)
+      the_passenger_inactive_or_a_block_either_way: status cancelled # as accept's unavailable; nobody told
+      same_key_other_arguments: idempotency_key_reused
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
