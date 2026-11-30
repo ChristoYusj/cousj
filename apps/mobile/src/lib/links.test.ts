@@ -59,6 +59,9 @@ describe('parseLink: the sign-in callback is named, never read', () => {
     // Plain names of every allowed kind, and empty pairs, are not refused (issue #120).
     'auth/callback?state=a.b-c_D9&code=fictitious-code-1&#x.y=z',
     'auth/callback?',
+    // One leading '?' of a fragment is dropped, as parseAuthCallback drops it; its tests hold the same rows.
+    `auth/callback?code=${ID}#?state=x`,
+    `auth/callback?code=${ID}#?`,
   ])('%s gives the route with no parameter', (rest) => {
     const result = parseLink(dev(rest), DEV);
     expect(result).toStrictEqual({ kind: 'route', route: { pathname: '/auth/callback' } });
@@ -82,6 +85,10 @@ describe('parseLink: the sign-in callback is named, never read', () => {
     ],
     ['a token in a query that starts with "?"', 'auth/callback??refresh_token=fictitious'],
     ['a name that still starts with "?"', 'auth/callback#??access_token=fictitious'],
+    [
+      'a token in a fragment that starts with "?", after a UUID code',
+      `auth/callback?code=${ID}#?access_token=fictitious`,
+    ],
     // Issue #120: a querystringify-style reader (the `url-parse` regex `/([^=?#&]+)=?([^&]*)/g`) skips a
     // leading '=', so it reads these as a token or a second code; WHATWG URL reads an empty name.
     [
