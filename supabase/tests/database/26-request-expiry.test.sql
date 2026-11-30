@@ -44,7 +44,9 @@ create temp table rows_ as select
   pg_temp.rq('U-PIN', 'withdrawn', now() - interval '2 hours') as withdrawn,
   pg_temp.rq('U-PAST', 'declined', now() - interval '2 hours') as declined;
 
--- 3. p_now drives everything: a tick 20 minutes in the past expires nothing.
+-- 3. p_now drives everything: a tick 20 minutes in the past expires nothing. The rows this file's ticks write are
+-- those above runs_before: pg_cron's own trip-tick commits one every minute (as in 13-push-outbox).
+create temporary table runs_before on commit drop as select coalesce(max(r.id), 0) as id from private.job_runs as r;
 select is(private.job_trip_tick(now() - interval '20 minutes'), 0, 'a tick at now − 20 min finds nothing due');
 select is(pg_temp.status('a3100000-0000-4000-8000-000000000001'), 'pending', 'RQ1 is still pending: the job read p_now, not now()');
 
@@ -72,8 +74,8 @@ select is((select count(*)::int from public.notifications as n where n.user_id =
   'and sends nothing again');
 
 -- 6. One job_runs row a tick (02 §6.13.4): its job, its rows, no error.
-select is((select count(*)::int from private.job_runs as j where j.job = 'trip-tick'), 3, 'three ticks, three job_runs rows');
-select is((select row(j.rows, j.error, j.finished_at is not null)::text from private.job_runs as j where j.job = 'trip-tick'
+select is((select count(*)::int from private.job_runs as j where j.job = 'trip-tick' and j.id > (select b.id from runs_before as b)), 3, 'three ticks, three job_runs rows');
+select is((select row(j.rows, j.error, j.finished_at is not null)::text from private.job_runs as j where j.job = 'trip-tick' and j.id > (select b.id from runs_before as b)
   order by j.id desc offset 1 limit 1), '(1,,t)', 'the second tick''s row: one request, no error, finished');
 
 -- 7. A tick later expires the later request with its own p_now, and one whose expiry is that very instant (round 1:
@@ -97,9 +99,9 @@ begin
 end;
 $$;
 select lives_ok($$select private.job_trip_tick(now() + interval '3 hours')$$, 'the tick survives a failing sub-step');
-select is((select row(j.rows, j.error, j.finished_at is not null)::text from private.job_runs as j where j.job = 'trip-tick'
+select is((select row(j.rows, j.error, j.finished_at is not null)::text from private.job_runs as j where j.job = 'trip-tick' and j.id > (select b.id from runs_before as b)
   order by j.id desc limit 1), '(0,"expire_requests: XX001",t)', 'its job_runs row names the sub-step and the SQLSTATE, no message');
-select is((select count(*)::int from private.job_runs as j where j.job = 'trip-tick'), 5, 'and is written');
+select is((select count(*)::int from private.job_runs as j where j.job = 'trip-tick' and j.id > (select b.id from runs_before as b)), 5, 'and is written');
 
 select * from finish();
 rollback;
