@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(73);
+select plan(77);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -93,6 +93,32 @@ $$;
 create function pg_temp.store(p_quote jsonb) returns text
 language sql as $$
   select pg_temp.run(format('select svc.store_route_quote(%L::jsonb)', p_quote::text), 'svc')
+$$;
+
+-- The same as the service, but kept when it succeeds (only a refusal is rolled back, in its own block), so a
+-- refusal's effect on the request's columns can be seen.
+create function pg_temp.store_kept(p_quote jsonb) returns text
+language plpgsql
+as $$
+declare
+  v_out text;
+  v_state text;
+  v_message text;
+  v_detail text;
+begin
+  begin
+    perform tests.authenticate_as('svc');
+    perform svc.store_route_quote(p_quote);
+    v_out := 'ok';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail;
+    v_out := v_state || ' ' || v_message || case when v_detail like '{%'
+      then coalesce(' ' || (v_detail::jsonb ->> 'field') || '/' || (v_detail::jsonb ->> 'rule'), '') else '' end;
+  end;
+  perform pg_catalog.set_config('role', 'postgres', true);
+  perform pg_catalog.set_config('request.jwt.claims', '', true);
+  return v_out;
+end;
 $$;
 
 -- A quote's stops with stop n (0-based) replaced by p_stop merged into it, or removed when p_stop is null.
@@ -199,7 +225,8 @@ select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_tem
   'an ETA has its offset (round 1)');
 select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{3,promised_at}', to_jsonb(pg_temp.iso(now())))))), 'PT400 invalid_input stops/promised_at',
   'a promise is a pickup''s, never the campus''s (round 1)');
-select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{1,point}', '[35.6176, 33.97082]')))), 'PT400 invalid_input stops/new_stop_point',
+-- Kept when stored (pg_temp.store_kept), so the request's columns below show what the refusal left.
+select is(pg_temp.store_kept(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{1,point}', '[35.6176, 33.97082]')))), 'PT400 invalid_input stops/new_stop_point',
   'the new stop is at the request''s point, within 1 m: about 2 m away is refused (round 1)');
 select is((select row(r.latest_quote_id, r.detour_s)::text from public.ride_requests as r where r.id = 'a3100000-0000-4000-8000-0000000000a2'),
   '(,)', 'and the request''s columns are left as they were');
@@ -312,6 +339,56 @@ update public.trips set route_version = 2 where id = 'a2800000-0000-4000-8000-00
 select is(pg_temp.check('a1500000-0000-4000-8000-000000000002'), 'ok', 'Q1 is RQ1''s valid quote on T1');
 select is(pg_temp.check('a1500000-0000-4000-8000-000000000002', p_now => now() + interval '11 minutes'),
   'PT409 quote_expired', 'for its 10 minutes');
+
+-- 3. From the campus (02 §6.3.4: the passengers' stops are drop-offs): T2 turned into a from-campus trip (no promise)
+-- in this transaction, with U-PIN's pending request on it. The store and the check both want a drop-off.
+update public.trips set direction = 'from_campus', latest_arrival_at = null where id = 'a2800000-0000-4000-8000-000000000002';
+insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, expires_at)
+select 'a3100000-0000-4000-8000-0000000000a4', 'request', t.id, pg_temp.uid('U-PIN'), t.driver_id,
+  'SRID=4326;POINT(35.6176 33.9708)', 'Jounieh highway exit', t.departure_at - interval '15 minutes'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002';
+-- An insert quote for it on T2: its start, the new stop of kind p_kind at the request's corner, its end.
+create function pg_temp.fq(p_kind text) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('mode', 'insert', 'trip_id', t.id, 'route_version', t.route_version,
+    'subject_request_id', 'a3100000-0000-4000-8000-0000000000a4', 'requested_by', t.driver_id, 'inputs_hash', repeat('4', 64),
+    'stops', jsonb_build_array(
+      jsonb_build_object('seq', 0, 'kind', 'origin', 'stop_id', o.id,
+        'point', jsonb_build_array(st_x(o.point::geometry), st_y(o.point::geometry)), 'label', o.label,
+        'eta_at', pg_temp.iso(t.departure_at)),
+      jsonb_build_object('seq', 1, 'kind', p_kind, 'point', '[35.6176, 33.9708]'::jsonb, 'label', 'Jounieh highway exit',
+        'eta_at', pg_temp.iso(t.departure_at + interval '20 minutes'), 'leg_distance_m', 16000, 'leg_duration_s', 1200),
+      jsonb_build_object('seq', 2, 'kind', 'destination', 'stop_id', d.id,
+        'point', jsonb_build_array(st_x(d.point::geometry), st_y(d.point::geometry)), 'label', d.label,
+        'eta_at', pg_temp.iso(t.departure_at + interval '28 minutes'), 'leg_distance_m', 1500, 'leg_duration_s', 480)),
+    'route_line', jsonb_build_object('type', 'LineString', 'coordinates', jsonb_build_array(
+      jsonb_build_array(st_x(o.point::geometry), st_y(o.point::geometry)), '[35.6176, 33.9708]'::jsonb,
+      jsonb_build_array(st_x(d.point::geometry), st_y(d.point::geometry)))),
+    'distance_m', 17500, 'duration_s', 1680, 'detour_m', 900, 'detour_s', 180, 'breaks_promise', false,
+    'shifts', '[]'::jsonb, 'provider', 'osrm')
+  from public.trips as t
+  join public.trip_stops as o on o.trip_id = t.id and o.kind = 'origin'
+  join public.trip_stops as d on d.trip_id = t.id and d.kind = 'destination'
+  where t.id = 'a2800000-0000-4000-8000-000000000002'
+$$;
+-- The same quote written as the owner, so the check sees a kind the store would refuse.
+create function pg_temp.fquote(p_kind text) returns uuid
+language sql as $$
+  insert into private.route_quotes (trip_id, route_version, mode, subject_request_id, requested_by, inputs_hash, stops,
+    route_line, distance_m, duration_s, detour_m, detour_s, provider, expires_at)
+  select t.id, t.route_version, 'insert', 'a3100000-0000-4000-8000-0000000000a4', t.driver_id, repeat('4', 64),
+    pg_temp.fq(p_kind) -> 'stops', st_geomfromgeojson((pg_temp.fq(p_kind) -> 'route_line')::text)::geography,
+    17500, 1680, 900, 180, 'osrm', now() + interval '10 minutes'
+  from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002'
+  returning id
+$$;
+select is(pg_temp.store(pg_temp.fq('dropoff')), 'ok', 'from the campus, a new drop-off is stored');
+select is(pg_temp.store(pg_temp.fq('pickup')), 'PT400 invalid_input stops/passenger_kind',
+  'and a new pickup is refused (the passengers are dropped off)');
+select is(pg_temp.check(pg_temp.fquote('dropoff'), 'a3100000-0000-4000-8000-0000000000a4', 'a2800000-0000-4000-8000-000000000002'),
+  'ok', 'the check takes a drop-off on a from-campus trip');
+select is(pg_temp.check(pg_temp.fquote('pickup'), 'a3100000-0000-4000-8000-0000000000a4', 'a2800000-0000-4000-8000-000000000002'),
+  'PT400 invalid_input p_route_quote_id/quote_mismatch', 'and refuses a pickup there (quote_mismatch)');
 
 select * from finish();
 rollback;
