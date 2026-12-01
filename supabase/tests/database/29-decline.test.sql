@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(25);
+select plan(26);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -103,7 +103,7 @@ $p$) as v;
 select is((select pg_temp.out(v) from ok1), 'declined', 'U-DRV declines RQ1');
 select is((select v -> 'ok' from ok1), '{"request_id": "a3100000-0000-4000-8000-000000000001", "status": "declined"}'::jsonb,
   'it returns the request and its new status');
-select is((select v #>> '{probe,request}' from ok1), '(declined,,t,t)', 'RQ1 is declined, with no reason kept (D6), a decision time, no booking');
+select is((select v #>> '{probe,request}' from ok1), '(declined,,t,t)', 'RQ1 is declined, with no reason kept (none is taken), a decision time, no booking');
 select is((select v #> '{probe,inbox}' from ok1), jsonb_build_array(jsonb_build_object('type', 'request.declined', 'ctx',
     jsonb_build_object('request_id', 'a3100000-0000-4000-8000-000000000001', 'trip_id', 'a2800000-0000-4000-8000-000000000001',
       'campus_id', (select c.id from public.campuses as c where c.code = 'CST'), 'direction', 'to_campus'))),
@@ -145,16 +145,29 @@ select is((select row(pg_temp.out(r), r #>> '{probe,row}')::text from (select pg
 update public.ride_requests set expires_at = (select t.departure_at - interval '15 minutes' from public.trips as t
   where t.id = 'a2800000-0000-4000-8000-000000000001') where id = 'a3100000-0000-4000-8000-000000000001';
 
--- 4. The passenger no longer active, or a block either way: cancelled as accept does, nobody told (RQ-6).
+-- 4. The passenger no longer active: cancelled as accept does, nobody told (RQ-6); a block either way: not_found.
 update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '1 day'
 where user_id = pg_temp.uid('U-REQ');
 select is((select row(pg_temp.out(r), r #>> '{probe,row}')::text from (select pg_temp.rq1(p_probe => pg_temp.rq1_probe()) as r) as x),
   '(cancelled,"(cancelled,party_inactive,0,0,0)")', 'a suspended passenger: cancelled (party_inactive), nobody told');
 update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-REQ');
+-- A block either way: not_found, as every read of the request answers across a block, the request left as it was
+-- (the first call is kept), so a retry is not_found too, never invalid_state (the part 2c review).
+create function pg_temp.blocked() returns text
+language sql as $$
+  select concat_ws(' ', pg_temp.out(pg_temp.decline('U-DRV', 'a3100000-0000-4000-8000-000000000001', null,
+      'select null::jsonb', true)), pg_temp.out(pg_temp.rq1()),
+    (select r.status::text || coalesce('/' || r.closed_reason, '') from public.ride_requests as r
+     where r.id = 'a3100000-0000-4000-8000-000000000001'),
+    (select count(*)::text from public.notifications as n where n.user_id = pg_temp.uid('U-REQ')))
+$$;
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ'));
-select is((select row(pg_temp.out(r), r #>> '{probe,row}')::text from (select pg_temp.rq1(p_probe => pg_temp.rq1_probe()) as r) as x),
-  '(cancelled,"(cancelled,blocked,0,0,0)")', 'a block by the driver: cancelled (blocked), nobody told');
+select is(pg_temp.blocked(), 'not_found not_found pending 0',
+  'the driver blocked the passenger: not_found, and again on a retry; the request untouched, nobody told');
 delete from public.blocks where blocker_id = pg_temp.uid('U-DRV') and blocked_id = pg_temp.uid('U-REQ');
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'));
+select is(pg_temp.blocked(), 'not_found not_found pending 0', 'the passenger blocked the driver: the same');
+delete from public.blocks where blocker_id = pg_temp.uid('U-REQ') and blocked_id = pg_temp.uid('U-DRV');
 
 -- 5. T-RQ-6: once part 2b accepted RQ1 (kept), neither its driver can decline it nor its passenger withdraw it.
 select is(pg_temp.out(pg_temp.call('U-DRV', $s$select public.accept_ride_request('a3100000-0000-4000-8000-000000000001',
