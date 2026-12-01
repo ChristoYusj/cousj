@@ -9,7 +9,10 @@
 // one line are replaced by a min-height of the badge's size, the chip role's line height with the padding
 // that centres it, and the chip role's iOS dynamicTypeRamp (B05b pass 2); the width floor grows with the
 // scaled line, so a one-digit badge stays a circle (pass 2 round 2). A card takes no name: its words are
-// its name (WCAG 2.5.3).
+// its name (WCAG 2.5.3). The red badge sits on a 24 dp icon in a fixed-height place (the tab bar, the bell)
+// and its count is also read with them and shown in lists that scale fully, so its number grows to 1.5 × at
+// most, 07 §3.3's cap for such places: at Android 200 % it covered the tab's icon and "9+" wrapped into a
+// tall pill (B05b large text, decisions log Tue 1 Dec 2026). A card's words are not capped.
 import { tokens } from '@cousj/design-tokens';
 import { Platform, useWindowDimensions } from 'react-native';
 import { Badge } from 'react-native-paper';
@@ -20,6 +23,9 @@ import { hiddenIf } from './state';
 
 /** The largest count shown; above it the badge reads "9+" (07 §5.7). */
 export const COUNT_MAX = 9;
+
+/** 07 §3.3's cap of the OS text size in a fixed-height place: the red badge's number. */
+const RED_CAP = 1.5;
 
 interface CountBadgeBase {
   count: number;
@@ -54,6 +60,8 @@ export function CountBadge(props: CountBadgeProps) {
   // grows and the badge with it.
   const line = chip.lineHeight ?? size;
   const padding = Math.max(0, (size - line) / 2);
+  const cap = red ? RED_CAP : undefined;
+  const scale = cap === undefined ? fontScale : Math.min(fontScale, cap);
   const words = red ? undefined : t('common.count.requests', { count });
   // A card's name is its words, whatever a caller passes.
   const name = red ? props.accessibilityLabel : words;
@@ -65,12 +73,13 @@ export function CountBadge(props: CountBadgeProps) {
       accessibilityLabel={name}
       {...hiddenIf(hidden)}
       numberOfLines={0}
+      maxFontSizeMultiplier={cap}
       dynamicTypeRamp={ios ? tokens.font.role.chip.ios.dynamicTypeRamp : undefined}
       style={{
         ...chip,
         height: undefined,
         minHeight: size,
-        minWidth: Math.max(size, line * fontScale + 2 * padding),
+        minWidth: Math.max(size, line * scale + 2 * padding),
         paddingVertical: padding,
         borderRadius: theme.radius.full,
         fontVariant: ['tabular-nums'],
