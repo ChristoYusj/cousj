@@ -54,7 +54,7 @@ features:
     # TODO(docs): first run's "About you" page (faculty and campus, index S0-141) has no M-id in 05 §3.2.
     screens: [M06, M08]
     console: []
-    settings: [] # none in 03 §1.6
+    settings: [limits.consents_per_day] # 08 §14.2 (B24)
     notifications: [] # none in 03 §3.20
     flows: [auth-01, onb-01]
     # S-05: research 01 §1.6 asks for the privacy notice at first launch, which M06 records.

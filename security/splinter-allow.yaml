@@ -19,3 +19,15 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_unregister_push_token_p_token text
     reason: the same template for unregister_push_token at logout; it deletes only the caller's own token, proved by the same pgTAP file (B13a)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_confirm_age_18_p_is_adult boolean
+    reason: by design (03 §1.1, §4.1), the member records its own 18+ attestation through this SECURITY DEFINER RPC, since attestations has no client write (02 DM-1); the caller is auth.uid() and is not deleted, proved by supabase/tests/database/14-first-run.test.sql (B24)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_accept_legal_document_p_kind text, p_version text
+    reason: the same template for the charter and privacy-notice consents (consents has no client write); only the current published version is accepted, proved by the same pgTAP file (B24)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_attest_driver_p_has_licence boolean, p_has_insurance boolean, p_version text
+    reason: the same template for the driver's licence-and-insurance statement; the caller must be an active member, proved by the same pgTAP file (B24)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_record_consent_p_purpose text, p_text_version text, p_action text
+    reason: the same template for the four optional consents, append-only, each change audited (08 §13.4), proved by the same pgTAP file (B24)

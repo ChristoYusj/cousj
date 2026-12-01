@@ -1124,6 +1124,7 @@ All device events are POST bodies (never URLs), carry `client_event_id` for idem
 | Withdrawal requests (extra 6) | member | 3 per day | `limits.withdrawals_per_day` (new) |
 | Live session starts | driver | 5 per trip | `limits.live_starts_per_trip` (new) |
 | Push token registrations | member | 10 per day (new or moved tokens; a refresh of the member's own token is not counted, B13a review round 1) | `limits.push_tokens_per_day` (new) |
+| Consent grants (`record_consent`) | member | 20 grants per day (every grant call that passes the input checks, a no-op repeat included; a withdrawal is never limited, so withdrawing stays as easy as giving; added Sat 28 Nov 2026, B24 review rounds 1 and 2: the table it appends to and the audit log are append-only) | `limits.consents_per_day` (new) |
 | Sign-in, sign-up, token | IP | Supabase defaults | Auth config |
 
 **Shared addresses (added Wed 7 Oct 2026, ADD-SEC).** Campus Wi-Fi and mobile carriers put many members behind few addresses (NAT) [I]. The per-IP limits only stop floods; every business limit above is per member. Before go-live (B100) the edge values and Auth's per-IP values are checked against the k6 morning-peak profile and STI's answer on campus NAT (01 OQ-WAF-3), so a busy campus address is not refused at 08:00.
@@ -1493,6 +1494,8 @@ This schedule goes to USJ's RSSI as CoUSJ's row in USJ's « Calendrier de conser
 
 ### 20.8 Consent, attestation and notice texts (English; i18n keys; versioned)
 Each text has a version id (`<key>@v1`); a new version re-asks. Consents are stored in `consents(user_id, purpose, version, granted_at, withdrawn_at)`.
+
+*Amended Sat 28 Nov 2026 (B24; the student's answer Q84 (d)): the first texts are charter version 1 and privacy notice version 1, stored as `charter@v1` and `privacy@v1` (02 §6.1.8's `legal_documents.version`); the `terms@v1` and `privacy@v2` ids in the table below are replaced by them. The current version of the charter, the privacy notice, the live-location notice and the wallet terms is their newest published `legal_documents` row; `age_18_plus@v1`, `driver_licence_insurance@v1`, `location_pin@v1` and `notifications@v1` are constants in the database (`private.attestation_version`, `private.consent_version`). A grant must name the current version; a withdrawal records the version of the grant it closes.*
 
 | Key | When | Text (current version) |
 |---|---|---|
