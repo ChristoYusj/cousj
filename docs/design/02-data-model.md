@@ -1131,7 +1131,7 @@ create policy messages_select on public.messages for select to authenticated usi
 | `user_id` | uuid | no | — | FK → `profiles(id)` (cascade) |
 | `type` | text | no | — | `type ~ '^[a-z0-9_]+(\.[a-z0-9_]+)+$'`; a code of section 03's member catalogue or section 06's staff catalogue (e.g. `request.created`, `trip.edited`, `reminder.t60`, `moderation.warned`, `staff.report_new`) |
 | `ctx` | jsonb | no | `'{}'` | `private.params_ok(ctx)`: ids, names, times, amounts for the i18n text; never a coordinate or a message body (the in-app text may name people because only the recipient reads it, section 03 §1.7) |
-| `deep_link` | text | yes | null | `deep_link ~ '^cousj(-staging\|-dev)?://'` (the scheme of the build, section 01 §7.3) |
+| `deep_link` | text | yes | null | `deep_link ~ '^cousj(-staging\|-dev)?://'` (any of the three build schemes, section 01 §7.3; the app accepts only its own; amended Tue 1 Dec 2026) |
 | `dedupe_key` | text | yes | null | unique; e.g. `reminder.t60:<booking_id>` |
 | `read_at` | timestamptz | yes | null | |
 | `created_at` | timestamptz | no | now() | |

@@ -287,7 +287,7 @@ Root Stack  (app/_layout.tsx: providers, boot gate, notification-response and li
      └─ Extra screens: rate/[bookingId] (X4) · wallet/* (X6) · saved-searches (X7) · offline-card (X7)
 ```
 
-*Amended Tue 1 Dec 2026 (B25):* the tree named `ride-request/[id]`, `series/[id]` and `series-booking/[id]` beside `request/[requestId]`; §3.2's dated amendments retire them (M25, S0-99; M33 and M34, S0-111), so they are not routes and a link to them is unknown (§12.1's note).
+*Amended Tue 1 Dec 2026 (B25):* the tree named `ride-request/[id]`, `series/[id]` and `series-booking/[id]` beside `request/[requestId]`; §3.2's dated amendments retire them (M25, S0-99; M33 and M34, S0-111), so they are not routes and a link to them is unknown (§12.1's note). The same holds for two more entries of the tree: the first run is `(onboarding)/charter` then `about-you` (M05 `age` retired, S0-77; M07 `notifications` is a sheet with no route, S0-78), and `contest/new` is a sheet with no route (M41, S0-116).
 
 `Stack.Protected` exists on SDK 57; its `redirectTo` prop is SDK 58+ only [V] https://docs.expo.dev/router/advanced/protected/ , so redirects happen by the guard falling through to the first allowed screen plus our own pending-link replay (§12.3). Protected routes are a UX guard only; **authorisation is always server-side** (RLS + RPC checks).
 
@@ -897,7 +897,7 @@ Format per screen: **Route** · i18n namespace · test-ID prefix; **Purpose**; *
   - requested: **Withdraw request**.
   - invited: **Review invite** (→ M29).
   - booked passenger: **Message the driver** (→ M42), **Trip day** (from T−60), **Cancel my seat** (→ M31), **Review changes** (if any).
-  - driver: **Find passengers** (→ M28, badge with matching pin count), **Requests** (→ M13 filtered), **Edit** (→ M30), **Cancel trip** (→ M31), **Trip day** (from T−60), **Repeating trip** (→ M33 if part of a series).
+  - driver: **Find passengers** (→ M28, badge with matching pin count), **Requests** (→ M13 filtered), **Edit** (→ M30), **Cancel trip** (→ M31), **Trip day** (from T−60), **Repeating trip** (→ M33 if part of a series; *amended Tue 1 Dec 2026: M33 is retired, S0-111, so Edit and Cancel ask the scope through M30 and M31*).
   - past participant: **Wrap-up** (→ M40).
   - all: X5 **Emergency** in the header (booked passenger and driver, from T−60 to wrap-up). *Open (S0-62, Fri 9 Oct 2026):* M26 is a full-map screen with no top bar, so where Emergency sits is drawn with Trip day, section 9 (§3.3).
 - **States** `trip.not_found` → M68; a pre-acceptance viewer never receives rider names (the server omits them).
@@ -1994,7 +1994,7 @@ A = Android emulator, i = iOS simulator. The Core flows marked A + i form the **
 | MOB-07 | Home layout A (M11 map + "Where to?" card, ~~`ByUsjMark`~~ (retired Fri 9 Oct 2026, S0-62: no mark on Home)), "Where to?" M22 with the `CampusPicker`, results M23 on the map sheet, M24, M25, post pin (amended Fri 9 Oct 2026, S0-63: the `TripCard`'s range with a thin space on each side of the dash, on one line, and the seats chip at the end of the driver row, §4.6; amended Sat 10 Oct 2026, S0-64: the promise "07:55" under the small label "Arrives by", §4.6; amended Sat 10 Oct 2026, S0-65: the range under the small label "Pickup", the two labels on one line and the two times on one baseline, §4.6) | home-01, find-01, find-03 (search part) green; map-01 (M23 part) |
 | MOB-08 | Trip detail M26 (all roles, map sheet), request sheet M27, person card M35 | find-01 extended; role RNTL tests; map-01 (M26 part) |
 | MOB-09 | Requests M13, M29, invites M28 (map sheet), auto-withdraw display | req-01/02, find-02, find-03 green; map-01 (M28 part) |
-| MOB-10 | My trips M12, series M33/M34, edit M30, cancel M31, changes M32 | trips-01/02/03 green |
+| MOB-10 | My trips M12, series M33/M34 (retired, S0-111; amended Tue 1 Dec 2026), edit M30, cancel M31, changes M32 | trips-01/02/03 green |
 | MOB-11 | Chats M14, chat M42 with quick replies and read-only | chat-01/02, off-01 (chat part) green |
 | MOB-12 | Trip day M36 (map sheet), Navigate M37, no-show M39, wrap-up M40, contest M41; the core live location (amended Thu 8 Oct 2026, S0-58; core B38a–B38c): M38 inside the publish flow, the live task, the `live:` topic, the live car, the pickup range and the ride status, the campus arrival detection and the late-arrival marks | day-01 … day-05, arr-01/02, map-01 (all five screens) green |
 | MOB-13 | Privacy centre M58–M61, report/block M62–M63, settings/help/legal M64–M67 | priv-01/02/03, safe-01, link-01 green |
