@@ -9,7 +9,7 @@
 | Steps | B24 |
 | Screens | M06, M08 |
 | Console pages | — |
-| Settings | — |
+| Settings | limits.consents_per_day |
 | Notifications | — |
 | Test flows | auth-01, onb-01 |
 | Brief and addendum rows | S-05, ADD-DOC-FEAT |

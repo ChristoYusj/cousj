@@ -568,6 +568,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      accept_legal_document: { Args: { p_kind: string; p_version: string }; Returns: Json };
       admin_grant_role: {
         Args: {
           p_reason: string;
@@ -584,7 +585,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      attest_driver: {
+        Args: { p_has_insurance: boolean; p_has_licence: boolean; p_version: string };
+        Returns: Json;
+      };
+      confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
+      record_consent: {
+        Args: { p_action: string; p_purpose: string; p_text_version: string };
+        Returns: Json;
+      };
       register_push_token: {
         Args: {
           p_app_version: string;
