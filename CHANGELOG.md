@@ -329,6 +329,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   `NO_CAP`, and a test refuses a copy in any other file of `src/ui`; `AppButton`'s focus ring is now hidden
   from the screen reader on iOS too; `AppText` takes no `allowFontScaling`, so no caller can turn OS font
   scaling off; `withAlpha` has its tests.
+- B08b (issue #120): `parseAuthCallback` answers invalid when a query or fragment pair's decoded name is
+  empty or holds a character outside `[A-Za-z0-9_.-]`, so `&=access_token=T` or `&=code=Y` beside a code
+  is never read as a code; a token still answers error first. One leading '?' of the fragment is dropped,
+  as the deep-link parser does; the query keeps WHATWG's reading, so `??code=X` has no code.
 
 ### Security
 

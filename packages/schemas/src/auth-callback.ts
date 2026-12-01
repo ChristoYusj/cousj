@@ -3,6 +3,7 @@
 // fragment). The app reads only `code` or `error`:
 // - a URL that carries a token, in the query or the fragment (the implicit style), is refused with the
 //   generic error, even beside a code;
+// - a URL with a pair whose name is empty or holds a character outside [A-Za-z0-9_.-] is invalid;
 // - `access_denied` or `not_eligible` (B09's hooks) is a refused account; no reason goes further;
 // - the code is read from the query only, once, and must look like a code.
 // The answer holds the code only when it is `kind: 'code'`. Nothing here throws or logs, so the code, a token
@@ -28,6 +29,11 @@ const CODE = /^[A-Za-z0-9._~-]{1,512}$/;
 // or CR, so `access<TAB>_token` would be `access_token` to it and another name here (review round 1); such
 // a URL is refused whole.
 const NOT_PRINTABLE_ASCII = /[^!-~]/;
+
+// A pair's decoded name is a plain name or the URL is refused whole (issue #120). WHATWG URL reads
+// `&=access_token=T` as an empty name, but a querystringify-style reader skips the leading `=` and reads a
+// token (or, with `&=code=Y`, a second code); a name with any other character could be read apart the same way.
+const PLAIN_NAME = /^[A-Za-z0-9_.-]+$/;
 
 function decode(text: string): string | null {
   try {
@@ -62,9 +68,17 @@ export function parseAuthCallback(url: unknown): AuthCallback {
   const head = hashAt === -1 ? url : url.slice(0, hashAt);
   const queryAt = head.indexOf('?');
   const query = pairs(queryAt === -1 ? '' : head.slice(queryAt + 1));
-  const everywhere = [...query, ...pairs(hashAt === -1 ? '' : url.slice(hashAt + 1))];
+  // One leading '?' of the fragment is dropped, as `URLSearchParams` and the deep-link parser drop it, so
+  // `#?access_token=…` is the token it is. The query keeps it, as `url.searchParams` (supabase-js,
+  // expo-linking) does: `??code=…` names `?code`, no code. apps/mobile/src/lib/links.ts drops it in both,
+  // as it only checks tokens and routes.
+  const fragment = hashAt === -1 ? '' : url.slice(hashAt + 1);
+  const everywhere = [...query, ...pairs(fragment.startsWith('?') ? fragment.slice(1) : fragment)];
 
   if (everywhere.some(([name]) => name !== null && TOKEN_NAMES.has(name))) return { kind: 'error' };
+  if (everywhere.some(([name]) => name === null || !PLAIN_NAME.test(name))) {
+    return { kind: 'invalid' };
+  }
 
   const errors = named(everywhere, 'error');
   if (
