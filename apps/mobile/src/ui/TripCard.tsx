@@ -7,14 +7,21 @@
 // campus it is "Leaves CST 17:30". No arrow, no driver start time, no detour, no car, no weekly days, no
 // role and no "≈", and no ride status line (a search result is not booked: it comes with the `upcoming`
 // variant). Then a 1 dp line, inset by the card padding, and the driver row: the avatar,
-// the full name on two lines at most, then "…", with the Verified check after it, outside the cut text so
-// it is always seen (nothing when it is not earned), the seats chip in a fixed place 12 dp before the
-// chevron; from STACK_AT the avatar, the name and the chip stack. Two buttons: the card reads the times
-// and the campus, which it does not show; the driver row reads the name, Verified and the seats.
+// the full name on two lines at most with the Verified check kept with its last word (nothing when it is
+// not earned); a name too long for two lines ends in "…" and the check sits after the cut text, so it is
+// always seen; the seats chip in a fixed place 12 dp before the chevron; from STACK_AT the avatar, the
+// name and the chip stack. Two buttons: the card reads the times and the campus, which it does not show;
+// the driver row reads the name, Verified and the seats.
 // It takes the read model's instants and formats them itself (lib/time.ts): no server call here.
 import { tokens } from '@cousj/design-tokens';
 import { useState } from 'react';
-import { useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import {
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+  type NativeSyntheticEvent,
+  type TextLayoutEventData,
+} from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
 import { useTranslation } from 'react-i18next';
 import { formatTime, formatTimeRange, pickupRange } from '../lib/time';
@@ -26,6 +33,8 @@ import { withAlpha } from './colour';
 import { hiddenFromAccessibility, RIPPLE } from './state';
 import { VerifiedBadge } from './VerifiedBadge';
 
+// A no-break space: keeps the check with the name's last word (§5.5).
+const NBSP = String.fromCharCode(0xa0);
 // A zero-width space in the tripTime role: it gives the promise's row the range's line and baseline.
 const STRUT = String.fromCharCode(0x200b);
 const LINE = 1; // the box's outline and the line above the driver row, 1 dp (S0-94; 07 §5.5)
@@ -72,6 +81,13 @@ export function TripCard(props: TripCardProps) {
   const [pickupY, setPickupY] = useState<number>();
   const [arrivalY, setArrivalY] = useState<number>();
   const wrapped = pickupY !== undefined && arrivalY !== undefined && pickupY !== arrivalY;
+  // Whether the name and its check need more than the two lines shown: read from a hidden copy laid out
+  // with no line limit, since a two-line text reports two lines at most, and on Android its last line
+  // holds the rest of the name even when cut.
+  const [cut, setCut] = useState(false);
+  const onNameLayout = (event: NativeSyntheticEvent<TextLayoutEventData>) => {
+    setCut(event.nativeEvent.lines.length > 2);
+  };
   const yOf = (event: LayoutChangeEvent) => event.nativeEvent.layout.y;
   const caption = { color: theme.colors.onSurfaceVariant };
   // The times are navy, the range as the promise (the M23 board).
@@ -225,26 +241,55 @@ export function TripCard(props: TripCardProps) {
             <View
               testID={`${testID}-name`}
               style={[
-                { flexDirection: 'row', alignItems: 'flex-end' },
                 stacked ? { alignSelf: 'stretch' } : { flex: 1, marginStart: theme.space['3'] },
+                driver.verified && cut ? { flexDirection: 'row', alignItems: 'flex-end' } : null,
               ]}
             >
-              <AppText
-                role="cardTitle"
-                numberOfLines={2}
-                style={{ flexShrink: 1, color: theme.colors.onSurface }}
-              >
-                {driver.name}
-              </AppText>
-              {/* The check sits outside the name's text, so a name cut to "…" never cuts it (device
-                  proof, B30): right after a one-line name, on the last line of a longer one. */}
-              {driver.verified ? (
-                <View
-                  testID={`${testID}-verified`}
-                  style={{ flexShrink: 0, marginStart: theme.space['1'] }}
+              {driver.verified && cut ? (
+                <>
+                  {/* Cut to "…": the check leaves the text, right after it, and never shrinks (device
+                      proof, B30), so the earned mark is always seen. */}
+                  <AppText
+                    role="cardTitle"
+                    numberOfLines={2}
+                    style={{ flexShrink: 1, color: theme.colors.onSurface }}
+                  >
+                    {driver.name}
+                  </AppText>
+                  <View
+                    testID={`${testID}-verified`}
+                    style={{ flexShrink: 0, marginStart: theme.space['1'] }}
+                  >
+                    <VerifiedBadge verified variant="inline" decorative />
+                  </View>
+                </>
+              ) : (
+                <AppText
+                  role="cardTitle"
+                  numberOfLines={2}
+                  style={{ color: theme.colors.onSurface }}
                 >
+                  {driver.name}
+                  {driver.verified ? (
+                    <>
+                      {NBSP}
+                      <VerifiedBadge verified variant="inline" decorative />
+                    </>
+                  ) : null}
+                </AppText>
+              )}
+              {driver.verified ? (
+                <AppText
+                  testID={`${testID}-name-measure`}
+                  role="cardTitle"
+                  onTextLayout={onNameLayout}
+                  {...hiddenFromAccessibility}
+                  style={{ position: 'absolute', top: 0, start: 0, end: 0, opacity: 0 }}
+                >
+                  {driver.name}
+                  {NBSP}
                   <VerifiedBadge verified variant="inline" decorative />
-                </View>
+                </AppText>
               ) : null}
             </View>
             <View
