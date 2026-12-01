@@ -383,8 +383,8 @@ rpcs:
       no_free_seat: trip_full
       pin_outside_lebanon_or_not_1_to_100_km: pin_out_of_area
       pending_or_accepted_for_the_pair: duplicate_request # 23505 on the pending key maps to it too
-      a_trip_the_caller_drives_meets_it: booking_conflict # bookings join with B33 (D7)
-      the_6th_pending_or_the_21st_of_a_beirut_day: rate_limited # T-RQ-3; the pending cap names its setting (D8)
+      a_trip_the_caller_drives_meets_it: booking_conflict # bookings join with B33 (the overlap helper is B29's, not built yet)
+      the_6th_pending_or_the_21st_of_a_beirut_day: rate_limited # T-RQ-3; the pending cap names its setting (as 05 §4.4 expects)
       weekly_a_pin_or_a_price: invalid_input # not_available until B29, B32, X3
       label_empty_or_over_80_note_over_200: invalid_input
       same_key_other_arguments: idempotency_key_reused
@@ -575,6 +575,10 @@ private:
     # B31 part 1c (02 §7.1 person fields; drafted by Claude): the person and the trip card the request reads share.
     - private.person(uuid, uuid)
     - private.request_trip(uuid)
+    # B31 part 1d (03 §3.4 RQ-5, §6 trip-tick; drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron
+    # (owner)"): the request expiry and the minute tick that runs it.
+    - private.job_expire_requests(timestamp with time zone)
+    - private.job_trip_tick(timestamp with time zone)
     # B28 part 2a, review round 1 (08 §15.2, 03 §4.2 step 6; drafted by Claude): the free-text normalisation
     # and the publish horizon.
     - private.clean_text(text, boolean)

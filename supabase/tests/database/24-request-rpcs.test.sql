@@ -162,13 +162,13 @@ create temp table lbl as select pg_temp.call('U-PIN', pg_temp.req('{"p_pickup_la
 select is((select r.pickup_label from public.ride_requests as r where r.id = (select (l.r #>> '{ok,request_id}')::uuid from lbl as l)),
   'Jounieh highway exit', 'the label is one line: the line break and the bidi override stripped, trimmed (08 §15.2; round 1)');
 select is(pg_temp.out(pg_temp.withdraw('U-PIN', (select (l.r #>> '{ok,request_id}')::uuid from lbl as l))), 'ok', 'withdrawn again');
-select is(pg_temp.try('U-PIN', '{"p_scope": "''weekly''"}'), 'invalid_input not_available', 'weekly waits for B29 (D6)');
+select is(pg_temp.try('U-PIN', '{"p_scope": "''weekly''"}'), 'invalid_input not_available', 'weekly waits for B29 (refused until then)');
 select is(pg_temp.try('U-PIN', '{"p_scope": "''sometimes''"}'), 'invalid_input one_of', 'an unknown scope');
 select is(pg_temp.try('U-PIN', '{"p_passenger_request_id": "gen_random_uuid()"}'), 'invalid_input not_available',
   'a passenger pin waits for B32');
 select is(pg_temp.try('U-PIN', '{"p_expected_price_minor": "500"}'), 'invalid_input not_available', 'a price waits for X3');
 
--- 5. The trip (03 §4.5 steps 1-2; T-RQ-4; D16).
+-- 5. The trip (03 §4.5 steps 1-2; T-RQ-4; the own-trip code as 05 §4.4 names it).
 select is(pg_temp.try('U-PIN', '{"p_trip_id": "gen_random_uuid()"}'), 'not_found', 'an unknown trip');
 select is(pg_temp.try('U-PIN', '{"p_trip_id": "null"}'), 'not_found', 'no trip');
 select is(pg_temp.try('U-DRV'), 'invalid_input own_trip', 'the driver cannot ask for a seat on its own trip (05 §4.4; round 1)');
@@ -233,7 +233,7 @@ where id = 'a3100000-0000-4000-8000-000000000001';
 select is(pg_temp.try('U-REQ', '{"p_trip_id": "''a2800000-0000-4000-8000-000000000001''"}'), 'duplicate_request',
   'nor once it is accepted (03 §4.5 step 7)');
 
--- 8. The caller's own trips (03 §4.5 step 8, DL-18; D7): a trip the caller drives that meets the requested one.
+-- 8. The caller's own trips (03 §4.5 step 8, DL-18; the caller's drives only, its bookings with B33): a trip the caller drives that meets the requested one.
 create temp table own as select pg_temp.trip('U-ACC',
   (select t.departure_at + interval '20 minutes' from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002')) as id;
 create temp table clash as select pg_temp.call('U-ACC', pg_temp.req('{}')) as r;
@@ -243,12 +243,12 @@ create temp table own_cx as select pg_temp.trip('U-PIN',
   (select t.departure_at + interval '20 minutes' from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002'), 'cancelled') as id;
 select is(pg_temp.try('U-PIN'), 'ok', 'a cancelled trip of the caller at the same time does not clash (round 1)');
 
--- 9. The caps (03 §4.5 step 9; T-RQ-3; D8): the pending cap with its own detail, then the day's limit.
+-- 9. The caps (03 §4.5 step 9; T-RQ-3; the cap names its setting, as 05 §4.4 expects): the pending cap with its own detail, then the day's limit.
 select pg_temp.set('request.max_pending_per_passenger', '1');
 create temp table cap as select pg_temp.call('U-UNR', pg_temp.req(jsonb_build_object('p_trip_id', quote_literal((select d16 from soon))))) as r;
 select is((select pg_temp.out(r) from cap), 'rate_limited', 'U-UNR, with one pending request, is at the cap of 1');
 select is((select row(r ->> 'state', r #>> '{detail,limit}', r #>> '{detail,max}')::text from cap),
-  '(PT429,request.max_pending_per_passenger,1)', 'a 429 naming the setting and its value (05 §4.4; D8)');
+  '(PT429,request.max_pending_per_passenger,1)', 'a 429 naming the setting and its value (05 §4.4)');
 select pg_temp.set('request.max_pending_per_passenger', '5');
 select pg_temp.set('request.max_created_per_day', '2');
 create temp table day1 as select pg_temp.call('U-CXL', pg_temp.req(), true) as r;
