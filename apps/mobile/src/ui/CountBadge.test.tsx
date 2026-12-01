@@ -196,6 +196,8 @@ describe('CountBadge (07 §5.7)', () => {
     );
 
     // Pass 2 round 2: the width floor grows with the scaled line, so a one-digit badge stays a circle.
+    // Amended Tue 1 Dec 2026 (B05b large text, the device at Android 200 %): the red badge's line grows to
+    // 1.5 × at most (07 §3.3's cap), so its floor follows the capped line; the card's line is not capped.
     it.each(['ios', 'android'] as const)(
       'on %s the width floor grows with the text: a one-digit badge stays a circle',
       async (os) => {
@@ -210,7 +212,7 @@ describe('CountBadge (07 §5.7)', () => {
         const line = tokens.font.role.chip[os].lineHeight;
         const redSize = tokens.size.countBadge[os];
         const cardSize = tokens.size.badgeHeight;
-        expect(flat('3').minWidth).toBe(Math.max(redSize, line * 2 + (redSize - line)));
+        expect(flat('3').minWidth).toBe(Math.max(redSize, line * 1.5 + (redSize - line)));
         expect(flat('4 requests').minWidth).toBe(Math.max(cardSize, line * 2 + (cardSize - line)));
       },
     );
@@ -224,6 +226,32 @@ describe('CountBadge (07 §5.7)', () => {
         expect(flat('3').minWidth).toBe(tokens.size.countBadge[os]);
       },
     );
+
+    // B05b large text (Tue 1 Dec 2026): on the device at Android 200 % the red badge grew over the tab's icon
+    // and "9+" wrapped into a tall pill over the Requests icon and label. The red badge sits on a 24 dp icon in
+    // a fixed-height place (the tab bar, the bell), and its count is also read with the tab or the bell and
+    // shown in lists that scale fully, so it takes 07 §3.3's cap of 1.5 ×, as the tab labels do.
+    it.each(['ios', 'android'] as const)(
+      'red on %s: the number grows to 1.5 × at most (07 §3.3), so "9+" stays a small pill',
+      async (os) => {
+        jest.replaceProperty(Platform, 'OS', os);
+        atScale(2);
+        await renderWithI18n(
+          <>
+            <CountBadge count={12} accessibilityLabel={NAME} />
+            <CountBadge count={3} accessibilityLabel={NAME} />
+          </>,
+        );
+        expect(screen.getByText('9+').props.maxFontSizeMultiplier).toBe(1.5);
+        expect(screen.getByText('3').props.maxFontSizeMultiplier).toBe(1.5);
+      },
+    );
+
+    it('on a card the words grow with the text, with no cap (07 §5.7)', async () => {
+      atScale(2);
+      await renderWithI18n(<CountBadge count={3} variant="card" />);
+      expect(screen.getByText('3 requests').props.maxFontSizeMultiplier).toBeUndefined();
+    });
 
     it('on iOS both variants grow with Dynamic Type: the chip role’s ramp', async () => {
       await renderWithI18n(
