@@ -103,7 +103,7 @@ $p$) as v;
 select is((select pg_temp.out(v) from ok1), 'declined', 'U-DRV declines RQ1');
 select is((select v -> 'ok' from ok1), '{"request_id": "a3100000-0000-4000-8000-000000000001", "status": "declined"}'::jsonb,
   'it returns the request and its new status');
-select is((select v #>> '{probe,request}' from ok1), '(declined,,t,t)', 'RQ1 is declined, with no reason kept (D6), a decision time, no booking');
+select is((select v #>> '{probe,request}' from ok1), '(declined,,t,t)', 'RQ1 is declined, with no reason kept (none is taken), a decision time, no booking');
 select is((select v #> '{probe,inbox}' from ok1), jsonb_build_array(jsonb_build_object('type', 'request.declined', 'ctx',
     jsonb_build_object('request_id', 'a3100000-0000-4000-8000-000000000001', 'trip_id', 'a2800000-0000-4000-8000-000000000001',
       'campus_id', (select c.id from public.campuses as c where c.code = 'CST'), 'direction', 'to_campus'))),
