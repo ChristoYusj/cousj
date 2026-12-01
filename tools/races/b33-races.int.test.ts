@@ -7,7 +7,9 @@
 // other's requests crosswise never deadlock (03 §1.8 level 4, ascending id); publishing and an accept that lengthens
 // a from-campus window are serialised by the driver's lock, so the trips exclusion's 23P01 never reaches either
 // caller (without that lock the accept meets the 23P01 and maps it to booking_conflict with field request_id: the
-// planted-fault run of part 4). The expiry tick (B31 part 1d) is not on this branch: its race with an accept waits for that merge.
+// planted-fault run of part 4); and the minute tick (B31 part 1d's private.job_trip_tick) skips a request an accept
+// holds (FOR UPDATE SKIP LOCKED), while an accept that meets a request the tick has expired waits, then answers
+// invalid_state with the state expired.
 // Fictitious members (ids b33a0000-…, e-mails on .test) and everything the suite writes are removed before and after
 // (cleanUp, below), so the pgTAP suite finds the database as it was. Needs the local stack.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
@@ -93,6 +95,12 @@ grant execute on function pg_temp.try(text) to authenticated;
 begin;
 select set_config('request.jwt.claims', json_build_object('sub', '${uid}', 'role', 'authenticated')::text, true);
 set local role authenticated;`);
+  }
+
+  /** Opens a transaction as the owner, as pg_cron runs the minute tick (03 §6). */
+  async beginOwner(): Promise<void> {
+    await this.run(`set application_name = 'b33-race-${this.name}';
+begin;`);
   }
 
   /** Runs one call as the member inside the open transaction: {"ok": …} or {state, message, detail}. */
@@ -489,5 +497,62 @@ from public.campuses as c where c.code = 'CST';`;
       r2['state'],
       (r2['detail'] as Record<string, unknown> | null)?.['field'],
     ]).toEqual(['booking_conflict', 'PT409', 'route_quote_id']);
+  });
+
+  // The minute tick (B31 part 1d) and an accept on one request. The tick is called as pg_cron calls it, as the
+  // owner, with a p_now just past the request's expiry (the job takes the clock as an argument, 03 §1.5); the request
+  // is the suite's earliest pending one, so the tick expires nothing else.
+  const tickAfter = (r: number): string =>
+    `select private.job_trip_tick((select expires_at + interval '1 second' from public.ride_requests where id = '${request(r)}'))`;
+
+  it('an accept holds the request, then the tick runs: the tick skips it without waiting, the accept wins', async () => {
+    psql(
+      ownerSql.trip(11, member(13), 'to_campus', 2, '07:30') + ownerSql.request(12, 11, member(14)),
+    );
+    const a = open('s10-accept');
+    const tick = open('s10-tick');
+    await a.begin(member(13));
+    const r = await a.call(accept(request(12), quote(12)));
+    await tick.beginOwner();
+    const ticked = tick.run(`${tickAfter(12)};`);
+    expect(await waitingOnLock('s10-tick', ticked)).toBe('settled');
+    expect(await ticked).toBe('0');
+    await tick.run('commit;');
+    await a.commit();
+    expect(outcome(r)).toBe('accepted');
+    expect(owner(`select status from public.ride_requests where id = '${request(12)}';`)).toBe(
+      'accepted',
+    );
+  });
+
+  it('the tick expires the request, then an accept: the accept waits, then invalid_state naming expired', async () => {
+    psql(
+      ownerSql.trip(12, member(15), 'to_campus', 2, '10:00') + ownerSql.request(13, 12, member(16)),
+    );
+    const tick = open('s11-tick');
+    const a = open('s11-accept');
+    await tick.beginOwner();
+    expect(await tick.run(`${tickAfter(13)};`)).toBe('1');
+    await a.begin(member(15));
+    const pending = a.call(accept(request(13), quote(13)));
+    expect(await waitingOnLock('s11-accept', pending)).toMatch(
+      new RegExp('^Lock/(transactionid|tuple)$'),
+    );
+    await tick.run('commit;');
+    const r = await pending;
+    await a.commit();
+    // The accept's own check answers, not the status trigger behind it: {state, allowed}, no table.
+    expect([outcome(r), r['detail']]).toEqual([
+      'invalid_state',
+      { state: 'expired', allowed: ['pending'] },
+    ]);
+    expect(
+      owner(
+        `select status || ' ' || coalesce(closed_reason, '-') from public.ride_requests where id = '${request(13)}';`,
+      ),
+    ).toBe('expired expiry');
+    expect(
+      owner(`select count(*) from public.bookings where ride_request_id = '${request(13)}';`),
+    ).toBe('0');
   });
 });
