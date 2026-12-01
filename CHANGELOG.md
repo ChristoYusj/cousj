@@ -334,6 +334,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   a passenger whose pickup moves more than 5 minutes later may cancel for free and is told, and no promised pickup
   ever moves earlier. An expired request expires, an unavailable passenger's request is cancelled; a full trip, a
   clash with the passenger's other plans, a stale or wrong quote and an unacknowledged late arrival are refused.
+  For now (doc item 19 (f)), only the driver sees the route once a rider is on it, the trip leaves search, and a
+  requester gets no estimated pickup on it.
 - B33 (part 2c, declining a request): the driver declines a pending request and the passenger is told; an expired
   request expires instead, and an unavailable passenger's request is cancelled. A request once accepted can no longer
   be declined or withdrawn.
