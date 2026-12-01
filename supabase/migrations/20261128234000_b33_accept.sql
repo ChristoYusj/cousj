@@ -115,7 +115,7 @@ revoke all on function private.cancel_request(uuid, text, timestamptz) from publ
 -- 03 RQ-4, DL-18: the accepted request's passenger's other pending requests (and, from B32, invites) with the same
 -- direction on the same Beirut date, at any campus, become withdrawn (sibling_accepted); each one's driver is told
 -- in-app (request.auto_withdrawn, 03 §3.20). They are locked in ascending id (03 §1.8 level 5), before the booking
--- (level 6) and the stops (level 7): the plan's D5. The caller holds the passenger's lock (level 4), so no other
+-- (level 6) and the stops (level 7), not after them as 03's skeleton does. The caller holds the passenger's lock (level 4), so no other
 -- accept, decline or withdrawal of this passenger's requests runs meanwhile. Returns how many were withdrawn.
 create function private.withdraw_siblings(p_request_id uuid, p_now timestamptz) returns integer
 language plpgsql volatile set search_path = ''
@@ -160,11 +160,11 @@ revoke all on function private.withdraw_siblings(uuid, timestamptz) from public,
 -- 03 §3.7 "Applying an insertion", 04 §3.3.3: applies a checked insert quote (private.check_insert_quote) to its trip
 -- for a booking just inserted, under the caller's trip lock. In 03 §1.8's order: the trip (level 3, already locked)
 -- takes the quote's route, distance, duration and arrival, its window (02 §6.3.3's formula), its route status
--- (estimated for a fallback quote), one more seat and the next route version (edit_seq stays: no driver edit; the
--- plan's D13); the bookings of the existing pickups the quote moves later by more than
+-- (estimated for a fallback quote), one more seat and the next route version (edit_seq stays: only a driver's edit
+-- moves it, and no trip_changes row is written); the bookings of the existing pickups the quote moves later by more than
 -- route.shift_notify_threshold_s get a free cancel until departure and are told (trip.route_changed, a push; DL-3)
 -- (level 6); then the stops (level 7): the existing ones renumbered one at a time from the highest (the seq key holds
--- 0-5; the plan's D3) with their ETAs and legs, a moved pickup's promise kept or made later, never earlier (DL-2);
+-- 0-5, so 02's two passes do not fit) with their ETAs and legs, a moved pickup's promise kept or made later, never earlier (DL-2);
 -- the new stop at the request's point and label, promised at its ETA when it is a pickup. Returns the new route
 -- version.
 create function private.apply_insertion_quote(

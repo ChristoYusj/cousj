@@ -146,7 +146,7 @@ select is((select v #> '{probe,new_stop}' from ok1), jsonb_build_object('promise
   'the new pickup: at the request''s point and label, promised at its ETA, with the quote''s leg');
 select is((select v #>> '{probe,b1}' from ok1), '(2,t)', 'B1''s pickup moves to seq 2 and keeps its promise');
 select is((select v #>> '{probe,trip}' from ok1), '(2,3,1,20900,1440,t,ready)',
-  'T1: two seats booked, route version 3, the same edit_seq (D13), the quote''s route and arrival');
+  'T1: two seats booked, route version 3, the same edit_seq (no driver edit), the quote''s route and arrival');
 select is((select v #>> '{probe,request}' from ok1), '(accepted,t,t)', 'RQ1 is accepted, with its booking and decision time');
 select is((select v #> '{probe,inbox}' from ok1), jsonb_build_array(jsonb_build_object('type', 'request.accepted', 'ctx',
     jsonb_build_object('request_id', 'a3100000-0000-4000-8000-000000000001', 'trip_id', 'a2800000-0000-4000-8000-000000000001',
