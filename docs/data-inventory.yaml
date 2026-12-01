@@ -500,6 +500,17 @@ entries:
     retention_job: 'svc.delete_account (the cascade from auth.users through profiles, Core)'
     on_account_deletion: delete
     tag: P1
+  - table: public.profiles
+    column: verified_at
+    purpose: 'the Verified milestone: when the member first completed a ride or a drive (02 §5.5, S0-38; B26)'
+    sensitivity: P
+    source: system
+    visible_to: [admins, self (the boolean; the date in the export), person_card (the boolean only)]
+    legal_basis: membership
+    retention: account lifetime
+    retention_job: 'svc.delete_account (the cascade from auth.users through profiles, Core)'
+    on_account_deletion: delete
+    tag: Core
   - table: public.profile_private
     column: user_id
     purpose: the member id (02 §6.1.2)
@@ -681,7 +692,7 @@ entries:
     purpose: the e-mail as the IdP gave it at the first sign-in, never for authorization or display to others
     sensitivity: P
     source: idp
-    visible_to: [system]
+    visible_to: [system, 'self (get_my_profile only; S0-124, B26)']
     legal_basis: membership
     retention: account lifetime
     retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)

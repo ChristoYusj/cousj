@@ -199,6 +199,68 @@ rpcs:
     others: '42501'
     rules:
       account_deleting: account_inactive
+  # B26, the database part (02 §5.5, §6.1.1, §6.1.2, §7.1, §13 write row, DM-5; 03 §1.2, T-VER-6, T-VER-10; 05 M15,
+  # M35, M44, M64; 08 §6.3, §6.4): drafted by Claude from those rows. The own reads pass a suspended or banned
+  # member (03 T-VER-6: U-SUS still reads its own profile; assert_not_deleted, 03 §1.2), the profile and
+  # preference edits need an active member (02 §13: "active member for profile edits"; 03 §1.2), and the person
+  # card follows private.in_ride_context, which still has only its "self" branch (BUILD-STEPS §0; B31, B33, B35
+  # widen it): another member's card is not_found to everyone, which is "an unrelated member reads nothing".
+  # The rules rows are proven by supabase/tests/database/32-profile.test.sql.
+  get_my_profile: # 05 M15, M44; 02 §5.5, §7.1: the caller's own card, its own e-mail (S0-124) and `verified`
+    call: 'public.get_my_profile()'
+    allow: [members] # U-NEW (first run), U-SUS and U-BAN included (03 T-VER-6, §1.2 assert_not_deleted)
+    deny:
+      anon: '42501'
+      svc: '42501' # 03 §1.1: service_role calls svc.* only
+    others: not_found
+    rules:
+      account_deleting: account_inactive
+  list_faculties: # 05 M44, first run's About you (S0-141): the active faculties, the members' reference list
+    call: 'public.list_faculties()'
+    allow: [members] # every member already reads public.faculties (faculties_select)
+    deny:
+      anon: '42501' # 02 DM-2
+      svc: '42501'
+    others: not_found
+    rules:
+      account_deleting: account_inactive
+  update_my_profile: # 05 M44; 02 §6.1.1: set or clear the optional faculty and home campus
+    call: 'public.update_my_profile(null, null)'
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM] # every active member
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # onboarding_incomplete (02 §13: active member for profile edits)
+      U-SUS: account_inactive # suspended
+      U-BAN: account_inactive # banned
+      svc: '42501'
+    others: not_found
+    rules:
+      faculty_not_an_active_faculty: invalid_input # the member's current faculty may be kept after it closes
+      campus_not_an_active_campus: invalid_input # the same for the current home campus
+  update_my_preferences: # 05 M64; 02 §6.1.2; 08 §9.1: the language and "Drivers may invite me"
+    call: 'public.update_my_preferences(null, null)'
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found
+    rules:
+      locale_not_en_fr_or_ar: invalid_input
+  get_person_card: # 05 M35; 02 §7.1, DM-5; 08 §6.3, §6.4: another member's card, inside a ride context only
+    call: 'public.get_person_card(:U-DRV)'
+    allow: [U-DRV] # the "self" branch: until B31, B33 and B35, the only ride context is one's own
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # 03 §1.2: a social read needs an active member
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # no ride context: every other member, MOD and ADM included (no staff bypass, DM-9)
+    rules:
+      unknown_or_null_member: not_found
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
@@ -301,6 +363,8 @@ private:
     - private.attestation_version(attestation_kind)
     - private.consent_version(consent_purpose)
     - private.complete_onboarding(uuid)
+    # B26, 02 §5.5 (its "Family and grants" line): the Verified reader, owner only and no rls_* wrapper.
+    - private.is_verified(uuid)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)

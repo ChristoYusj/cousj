@@ -506,6 +506,7 @@ create policy profile_private_select on public.profile_private for select to aut
 - **Written by:** the Custom Access Token hook on the first token (section 08 §5.5 C3), from provider-written `identity_data`, never from `raw_user_meta_data` (user-editable [V, research 03 §4.4]); later tokens must match (C3). Spike S-AUTH-1 (section 08) confirms where `custom_claims` land for Azure and Keycloak [U].
 - **RLS:** enabled, no policy. **Grants:** none.
 - **Retention:** account lifetime. **Inventory:** sign-in and the membership gate · **P** · system only · membership.
+- *Amended Sat 28 Nov 2026 (B26, S0-124):* who sees `email` is the system, and the member itself through `get_my_profile()` only (M44's read-only "From your USJ account" line); never another member. The other columns stay system only.
 
 #### 6.1.4 `private.session_sso` (private, P1, new; section 08)
 **Purpose:** the time of the real SSO behind each session, for step-up checks (withdrawals, deletion, role changes; section 08 §5.9).

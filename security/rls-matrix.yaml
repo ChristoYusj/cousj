@@ -70,6 +70,7 @@ tables:
       created_at: { select: [] } # outside the column grant of 02 §6.1.1 (B10: found by the coverage check)
       updated_at: { select: [] }
       home_campus_id: { select: [] } # B11a: only get_my_profile() returns it (02 §6.1.1, S0-124; drafted by Claude)
+      verified_at: { select: [] } # B26: the Verified milestone; members get the boolean only (02 §5.5, S0-38)
   public.profile_private: # B09, 02 §6.1.2
     rls: required
     rows:
