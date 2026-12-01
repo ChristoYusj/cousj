@@ -178,6 +178,13 @@ select throws_ok($$update public.app_settings set value = '"snapped"' where key 
 -- 3. The result row (02 §7.1, 04 §2.5; T-ONB-1, T-VER-10): T1 for U-ACC, to CST tomorrow by 08:00, from the
 -- pin halfway along its route. The driver has the earned mark here, to prove the boolean.
 update public.profiles set verified_at = now() where id = pg_temp.uid('U-DRV');
+-- B33 part 1a's fixtures give T1 B1's seat and pickup and U-CXL's cancelled one, at route version 2; this case
+-- and the next read T1 as B30 wrote it, its two ends only, so those are taken off first (it all rolls back).
+update public.bookings set pickup_stop_id = null where trip_id = 'a2800000-0000-4000-8000-000000000001';
+delete from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and booking_id is not null;
+delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-000000000001';
+update public.trip_stops set seq = 1 where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
+update public.trips set seats_booked = 0, route_version = 1 where id = 'a2800000-0000-4000-8000-000000000001';
 create temp table r1 as
   select r.x as v from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) as r (x)
   where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001';
@@ -219,9 +226,16 @@ select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) @> array['a280000
 
 -- 4. The stops (08 V-9, S0-95): a pickup on T1, written as the owner, comes back between the two ends as an area
 -- (part 1b; 23-stop-view proves the modes), never its owner, label or point.
-insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
-values ('a2800000-0000-4000-8000-000000000001', 2, 'pickup', pg_temp.uid('U-REQ'), 'SRID=4326;POINT(35.6012 33.9540)',
-  'Fixture pickup corner');
+-- Since B33 a pickup names its booking (trip_stops_booking_chk): U-REQ's, cancelled so that no window clashes.
+with b as (
+  insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+    edit_seq_seen, cancelled_at)
+  select t.id, pg_temp.uid('U-REQ'), t.driver_id, 'cancelled_by_passenger', 'Fixture pickup corner', t.departure_at,
+    t.window_end_at, 1, now() from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001'
+  returning id)
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, booking_id)
+select 'a2800000-0000-4000-8000-000000000001', 2, 'pickup', pg_temp.uid('U-REQ'), 'SRID=4326;POINT(35.6012 33.9540)',
+  'Fixture pickup corner', b.id from b;
 create temp table r2 as
   select r.x as v from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) as r (x)
   where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001';
