@@ -21,6 +21,10 @@ const glyph = (name: AppIconName) =>
 const NBSP = String.fromCharCode(0xa0);
 const RANGE = '07:39\u2009\u2060\u2013\u2009\u206007:43';
 const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Sfeir';
+// The name as drawn: a zero-width space after each hyphen, so a line may end there on Android (device, Wed 2
+// Dec); the spoken name stays LONG.
+const ZWSP = String.fromCharCode(0x200b);
+const SHOWN = `Marie-${ZWSP}Joëlle Abou Jaoudé El Khoury Sfeir`;
 const CST = { shortName: 'CST Mar Roukoz', code: 'CST' };
 const at = (iso: string) => new Date(iso);
 const CARD = 'Pickup between 07:39 and 07:43, arrives by 07:55 at CST Mar Roukoz.';
@@ -221,6 +225,56 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
     expect(screen.queryAllByText(/New|Verified/, { includeHiddenElements: true })).toEqual([]);
   });
 
+  // Device proof (Wed 2 Dec, final-zoom-midword-breaks): Android never ended a line after a hyphen, so
+  // "Christophe-Antoine" was one unbreakable word, wider than the threshold's LONG_WORD ("Christophe-"), and
+  // broke inside it ("Christophe-A / ntoine") at 411 dp 130 %, 360 dp 100 % and in the stacked cut layouts.
+  // The drawn name has a zero-width space after each hyphen, so a line may end there; the spoken name, the
+  // avatar and every label keep the name as typed.
+  const HYPHENED = 'Christophe-Antoine Abou-Jaoudé El Haddadine';
+  const HYPHENED_SHOWN = `Christophe-${ZWSP}Antoine Abou-${ZWSP}Jaoudé El Haddadine`;
+  it.each([
+    [true, 1.3, 411],
+    [false, 1, 360],
+  ])(
+    'lets the drawn name break after each hyphen, read as typed (verified: %s, %s× on %s dp)',
+    async (verified, scale, window) => {
+      atScale(scale, window);
+      await renderWithI18n(toCampus({ driver: { name: HYPHENED, verified } }));
+      const drawn = screen.getByText(new RegExp(`^${HYPHENED_SHOWN}`));
+      expect(drawn).toHaveTextContent(
+        verified ? `${HYPHENED_SHOWN}${NBSP}${glyph('verified')}` : HYPHENED_SHOWN,
+        { exact: true },
+      );
+      if (verified) {
+        expect(
+          screen.getByTestId('trip-card-name-measure', { includeHiddenElements: true }),
+        ).toHaveTextContent(`${HYPHENED_SHOWN}${NBSP}${glyph('verified')}`, { exact: true });
+      }
+      expect(
+        screen.getByRole('button', {
+          name: `${HYPHENED}, ${verified ? 'Verified, ' : ''}2 seats left`,
+        }),
+      ).toBeOnTheScreen();
+    },
+  );
+
+  it('lets a cut name break after each hyphen too, the check still after it', async () => {
+    atScale(2);
+    await renderWithI18n(toCampus({ driver: { name: HYPHENED, verified: true } }));
+    await layoutName([
+      'Christophe-',
+      'Antoine Abou-',
+      `Jaoudé El Haddadine${NBSP}${glyph('verified')}`,
+    ]);
+    expect(screen.getByText(new RegExp(`^${HYPHENED_SHOWN}`))).toHaveTextContent(HYPHENED_SHOWN, {
+      exact: true,
+    });
+    expect(screen.getByTestId('trip-card-verified')).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: `${HYPHENED}, Verified, 2 seats left` }),
+    ).toBeOnTheScreen();
+  });
+
   it('draws the seats chip: "2 left" in teal ink on the teal wash, 24 dp, before the chevron', async () => {
     atScale(1);
     await renderWithI18n(toCampus());
@@ -241,7 +295,7 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
     expect(
       screen.getByRole('button', { name: `${LONG}, Verified, 2 seats left` }),
     ).toBeOnTheScreen();
-    const name = screen.getByText(new RegExp(`^${LONG}`));
+    const name = screen.getByText(new RegExp(`^${SHOWN}`));
     expect(name.props.numberOfLines).toBe(2);
     expect(screen.getByTestId('trip-card-name')).toHaveStyle({ flex: 1 });
     expect(screen.getByTestId('trip-card-seats')).toHaveStyle({ flexShrink: 0 });
@@ -254,10 +308,10 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
     async (scale) => {
       atScale(scale);
       await renderWithI18n(toCampus({ driver: { name: LONG, verified: true } }));
-      const inline = `${LONG}${NBSP}${glyph('verified')}`;
-      expect(screen.getByText(new RegExp(`^${LONG}`))).toHaveTextContent(inline);
+      const inline = `${SHOWN}${NBSP}${glyph('verified')}`;
+      expect(screen.getByText(new RegExp(`^${SHOWN}`))).toHaveTextContent(inline);
       await layoutName(['Marie-Joëlle Abou Jaoudé El ', `Khoury Sfeir${NBSP}${glyph('verified')}`]);
-      const name = screen.getByText(new RegExp(`^${LONG}`));
+      const name = screen.getByText(new RegExp(`^${SHOWN}`));
       expect(name.props.numberOfLines).toBe(2);
       expect(name).toHaveTextContent(inline);
       expect(screen.queryByTestId('trip-card-verified')).toBeNull();
@@ -281,9 +335,9 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
         'Jaoudé El Khoury ',
         `Sfeir${NBSP}${glyph('verified')}`,
       ]);
-      const name = screen.getByText(new RegExp(`^${LONG}`));
+      const name = screen.getByText(new RegExp(`^${SHOWN}`));
       expect(name.props.numberOfLines).toBe(2);
-      expect(name).toHaveTextContent(LONG, { exact: true });
+      expect(name).toHaveTextContent(SHOWN, { exact: true });
       expect(name).toHaveStyle({ flexShrink: 1 });
       expect(screen.getByTestId('trip-card-name')).toHaveStyle({ flexDirection: 'row' });
       const check = screen.getByTestId('trip-card-verified');
@@ -293,7 +347,7 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
       ).toBeTruthy();
       // The check's own text shows no words of its own, so the empty strings are left out.
       const texts = visibleTexts().filter(Boolean);
-      expect(texts.indexOf(glyph('verified'))).toBe(texts.indexOf(LONG) + 1);
+      expect(texts.indexOf(glyph('verified'))).toBe(texts.indexOf(SHOWN) + 1);
       expect(
         screen.getByRole('button', { name: `${LONG}, Verified, 2 seats left` }),
       ).toBeOnTheScreen();
@@ -314,8 +368,8 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
       Platform.OS === 'ios' ? 'ios' : 'android',
     );
     const nameStyle = { fontSize, lineHeight };
-    expect(screen.getByText(new RegExp(`^${LONG}`))).toHaveStyle(nameStyle);
-    expect(uncut).toBe(screen.getByText(new RegExp(`^${LONG}`)));
+    expect(screen.getByText(new RegExp(`^${SHOWN}`))).toHaveStyle(nameStyle);
+    expect(uncut).toBe(screen.getByText(new RegExp(`^${SHOWN}`)));
     await layoutName([
       'Marie-Joëlle Abou ',
       'Jaoudé El Khoury ',
@@ -415,9 +469,9 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
       marginEnd: 12,
     });
     expect(screen.getByTestId('trip-card-seats')).toHaveStyle({ marginStart: 0, marginEnd: 0 });
-    expect(screen.getByText(new RegExp(`^${LONG}`)).props.numberOfLines).toBe(2);
+    expect(screen.getByText(new RegExp(`^${SHOWN}`)).props.numberOfLines).toBe(2);
     const texts = visibleTexts();
-    expect(texts.indexOf('2 left')).toBeGreaterThan(texts.findIndex((t) => t.startsWith(LONG)));
+    expect(texts.indexOf('2 left')).toBeGreaterThan(texts.findIndex((t) => t.startsWith(SHOWN)));
     expect(texts.indexOf('2 left')).toBeLessThan(texts.lastIndexOf(glyph('chevron.next')));
     expect(
       screen.getByRole('button', { name: `${LONG}, Verified, 2 seats left` }),
