@@ -14,6 +14,10 @@ engineStrict: true
 # Refuse versions published less than 7 days ago (minutes). A security fix may be excluded
 # through minimumReleaseAgeExclude, with an ADR line.
 minimumReleaseAge: 10080
+# Security fixes taken before their 7 days (ADR 0005): cross-spawn 7.1.0 fixes GHSA-ghv9-86vm-4v8m, a
+# command injection through batch files on Windows (critical; published 28 Nov 2026, the same maintainer).
+minimumReleaseAgeExclude:
+  - cross-spawn@7.1.0
 
 # Unreviewed dependency build scripts fail the install; each entry is reviewed in the PR that adds it.
 strictDepBuilds: true
@@ -55,8 +59,12 @@ overrides:
   # @expo/fingerprint 0.20.15 still asks for glob 13 (0.20.16 drops glob), and ESLint, typescript-eslint
   # and @expo/fingerprint ask for minimatch 10 (@eslint/config-array 0.23.6 moves to 11). They call only
   # glob(), new Minimatch(...).match() and minimatch(), which glob 14 and minimatch 11 keep.
-  '@expo/fingerprint>glob': 14.0.4
+  # 14.0.6 fixes GHSA-qxr8-q827-836c (ignore patterns without the brace-expansion limit; Dec 2026).
+  '@expo/fingerprint>glob': 14.0.6
   'minimatch@10': 11.0.5
+  # @react-native/debugger-shell 0.86.3 pins cross-spawn 7.0.6 exactly; 7.1.0 fixes GHSA-ghv9-86vm-4v8m
+  # (Dec 2026; see minimumReleaseAgeExclude above). Development tooling only, never in the app.
+  'cross-spawn@7.0.6': 7.1.0
 patchedDependencies:
   decode-uri-component@0.5.1: patches/decode-uri-component@0.5.1.patch
 

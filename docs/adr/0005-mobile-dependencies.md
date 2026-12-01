@@ -72,12 +72,20 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
      package use it, in development and CI only, never in the app.
    - `glob` (GHSA-3g3m-2fjr-6pw4) and `minimatch` (GHSA-g3hv-75wg-m249), from Mon 16 Nov 2026
      (`evidence/deps/osv-december.md`): Expo 57.0.32 moves its own tooling to glob 14 and minimatch 11. Two
-     overrides move the users left behind: `@expo/fingerprint>glob: 14.0.4` (@expo/fingerprint 0.20.15
+     overrides move the users left behind: `@expo/fingerprint>glob: 14.0.6` (14.0.4 until Tue 1 Dec 2026,
+     when 14.0.6 fixed GHSA-qxr8-q827-836c; @expo/fingerprint 0.20.15
      still asks for glob 13; 0.20.16 drops glob) and `minimatch@10: 11.0.5` (ESLint, typescript-eslint and
      @expo/fingerprint ask for minimatch 10; @eslint/config-array 0.23.6 moves to 11). They call only
      `glob()`, `new Minimatch(...).match()` and `minimatch()`, which glob 14 and minimatch 11 keep. All
      are development and CI tools, never in the app. Each override goes once its users ask for the fixed
      major themselves.
+   - `cross-spawn` (GHSA-ghv9-86vm-4v8m, critical: on Windows, a crafted argument to a batch file other
+     than an npm shim could run a command), from Tue 1 Dec 2026: `cross-spawn@7.0.6: 7.1.0`, since
+     @react-native/debugger-shell 0.86.3 pins 7.0.6 exactly. 7.1.0 was 3 days old, so it is the first
+     `minimumReleaseAgeExclude` entry, as the security-fix exception of design 09 §2.3 allows: the same
+     maintainer as 7.0.6, the same three dependencies, and no provenance on either version. React Native's
+     and Expo's development tooling use it, never the app. The override and the exclusion go once React
+     Native asks for 7.1 or later itself.
    - Where no fixed version exists, the advisory is accepted: `osv-scanner.toml` holds each one with its
      reason and an expiry at most 30 days away, and blocks again on that date; `audit.ignore` lists the
      same ids (a test keeps them equal, and another keeps this list in step with the overrides). GitHub's
