@@ -37,3 +37,12 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_get_my_account_state_
     reason: by design (02 §7.1, 05 §6.1), the boot runner reads the caller's own account state; it reads only auth.uid()'s rows (never badge_source or an IdP id) and refuses a member being deleted, proved by the same pgTAP file (B24)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_list_notifications_p_before uuid, p_after uuid, p_limit integer
+    reason: by design (03 §1.1; 05 M43, §8), the inbox read is a client RPC; it returns only the caller's (auth.uid()) own rows, refuses a cursor on any other row with not_found and a member being deleted, proved by supabase/tests/database/16-inbox.test.sql (B25)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_mark_notifications_read_p_ids uuid[]
+    reason: by design (03 §1.1, §4.8), every state change is a SECURITY DEFINER RPC, since notifications has no client UPDATE grant; it sets read_at on the caller's own unread rows only, proved by the same pgTAP file (B25)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_unread_counts_
+    reason: the same template for the bell's count (05 §7.2); it counts only the caller's own unread rows, proved by the same pgTAP file (B25)

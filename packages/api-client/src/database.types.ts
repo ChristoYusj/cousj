@@ -593,6 +593,12 @@ export type Database = {
       get_legal_document: { Args: { p_kind: string }; Returns: Json };
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_notifications: {
+        Args: { p_after?: string; p_before?: string; p_limit?: number };
+        Returns: Json;
+      };
+      mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
       record_consent: {
         Args: { p_action: string; p_purpose: string; p_text_version: string };
         Returns: Json;
