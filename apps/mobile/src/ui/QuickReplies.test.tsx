@@ -51,4 +51,15 @@ describe('QuickReplies (07 §5.8)', () => {
     await renderWithI18n(<QuickReplies replies={REPLIES} onSend={jest.fn()} />);
     expect(screen.getByTestId('quick-replies').props.horizontal).toBe(true);
   });
+
+  // The phone at 411 and 320 dp: a horizontal ScrollView grows and shrinks on its column axis by default,
+  // so under a full-height list it took half the free height (chips 413 dp tall), and under a list sized
+  // to its content it shrank and cut the chips at font scale 2.0. The row is as tall as its chips (05 §14).
+  it('is exactly as tall as its chips: it neither grows nor shrinks, and centres them', async () => {
+    await renderWithI18n(<QuickReplies replies={REPLIES} onSend={jest.fn()} />);
+    const row = screen.getByTestId('quick-replies');
+    expect(row).toHaveStyle({ flexGrow: 0, flexShrink: 0 });
+    // The test renderer's ScrollView keeps the content style on its props, not on a View.
+    expect(row.props.contentContainerStyle).toMatchObject({ alignItems: 'center' });
+  });
 });
