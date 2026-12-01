@@ -1324,6 +1324,7 @@ Opens on acceptance, 1:1 driver ↔ passenger, text + quick replies, no photos; 
 ### 6.10 Notifications (Core)
 
 Server outbox → Expo Push (generic text) + `notifications` row → the device: foreground = in-app toast (no OS banner), background = OS notification → tap → `data.url` validated (§12) → mark read → navigate. Cold start from a tap: `useLastNotificationResponse()` is replayed after boot reaches `active` [V] https://docs.expo.dev/versions/latest/sdk/notifications/ .
+*Amended Sat 28 Nov 2026 (B25):* the tap reads the type and the ids as well as `data.url`: the changes and wrap-up types open the trip with a sheet over it, which no link can name (§11's note under the table).
 **Accept** Maestro `notif-01` (inbox row → correct screen); unit tests for every `type → route` mapping in `packages/domain`.
 
 ### 6.11 Profile and car (X1), ratings (X4), wallet (X6)
@@ -1554,6 +1555,7 @@ Config plugin: `isAndroidForegroundServiceEnabled: true`, `isAndroidBackgroundLo
 - **Payload contract (server → device):** `title` and `body` generic; `data = { notification_id, type, url }` where `url` is an app path (for example `/request/2f…`); Android `channelId` from the type group; iOS `threadId = trip:<id>` to group; `badge` = unread count.
 - **Amended (S0-122, Fri 16 Oct 2026)** `title` and `body` carry the kind and the trip's day and time (03 §3.20 amendment), still no name, place, amount or message text. The lock-screen push is drawn on the S10-Push board as **M43b** (no route: the phone draws it; ID S0-160).
 - **Amended (S0-122b, Fri 16 Oct 2026)** for `message.new` only, `title` is the sender's first name and `body` the message text (truncated by the OS). *Not applied (S0-160): APP-CONCEPT §2's "generic lock-screen text" ranks above S0-122b, so `message.new` keeps S0-122's generic text ("New message" / "From your driver, Mon 07:30 trip") until APP-CONCEPT §2 itself is amended.*
+- **Amended Sat 28 Nov 2026 (B25)** the push `data` that `supabase/functions/notify-dispatch` sends is `{ type, id, url? }`: `id` is the notification's id (the inbox row's `id`, not a `notification_id` key) and `url` is the row's `deep_link`, present only when the row has one. That `url` is a whole link with a scheme (`cousj://request/2f…`; 02's `notifications.deep_link` CHECK allows any of the three, the app accepts only its own build's) and can name the target's id in its path, not a bare app path: `parseLink` refuses `/request/2f…`. The tap reads the type and the ids too (the row's `ctx`, `notificationRoute` in `src/lib/notification-route.ts`), since a link names no sheet (the table's note below).
 - **Handler:** `setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: appState !== 'active', shouldShowList: true, shouldPlaySound: appState !== 'active', shouldSetBadge: true }) })` (fields per SDK 57 docs; `shouldShowAlert` is deprecated) [V] https://docs.expo.dev/versions/latest/sdk/notifications/ . In the foreground the app shows its own toast (suppressed for `message.new` when that chat is open).
 - **Tap:** `addNotificationResponseReceivedListener` and `useLastNotificationResponse()` → `links.parse(data.url)` → navigate after boot is `active` (or store as the pending link, §12.3) → `mark_notifications_read([notification_id])`.
 - **Badge:** `setBadgeCountAsync(unread)` after read marks (iOS; Android launchers vary).
@@ -1592,6 +1594,8 @@ Config plugin: `isAndroidForegroundServiceEnabled: true`, `isAndroidBackgroundLo
 | X7 `saved_search.match` | passenger | `/find/results?saved={id}` |
 | `staff.*` (06 §12) | moderators, admins | inbox row only; the work happens in the console |
 
+*Amended Sat 28 Nov 2026 (B25):* the table above predates §3.2's dated amendments, which remove five of its routes; §3.2 wins. `trip.edited` and `trip.route_changed` open `/trip/{trip_id}` (M26) with M32 as a sheet over it (S0-111; §6.6, "every accepted passenger gets `trip.edited` → M32"). `noshow.marked`, `driver_no_show.reported`, `arrival.recorded`, `contest.opened`, `contest.resolved` and `late_arrival.marked` open `/trip/{trip_id}` (M26) with M40 as a sheet over it (S0-116): M26 rather than M36, since trip day stays open only "until the wrap-up is done" and a contest can be resolved later, while M26 keeps the past participant's Wrap-up. `trip.materialised`, `trip.holiday_prompt`, `series.holiday_skipped`, `series.conflict_skipped` and `series_booking.ended` open `/trip/{trip_id}` when the notification names a trip, else `/trips` (M12): M33 and M34 are retired (S0-111). The sheet is a marker beside the route (`sheet: 'changes' | 'wrapUp'`), never a path. An id of the table (`trip_id`, `request_id`, `series_id`, `series_booking_id`, `conversation_id`, `booking_id`, `saved_search_id`) that is present but not a lower-case UUID v4 makes the notification invalid, whatever its type.
+
 ---
 
 ## 12. Deep links
@@ -1619,6 +1623,8 @@ Paths (the same grammar is used for push `data.url` and the inbox row's `deep_li
 | `/wallet` · `/wallet/top-up/{uuid}` · `/wallet/withdraw/{uuid}` (X6) | — | M51 · M53 · M56b |
 | `/privacy/export` · `/profile/reports` · `/restricted` | — | M60 · M62b · M09 |
 | `/find/results?saved={uuid}` (X7) | — | M23 |
+
+*Amended Sat 28 Nov 2026 (B25):* §3.2's dated amendments win over this table: `/trip/{uuid}/changes` (M32, a sheet over M26 with no route, S0-111), `/trip/{uuid}/wrap-up` (M40, a sheet over the trip with no route, S0-116), `/ride-request/{uuid}` (M25, retired, S0-99), `/series/{uuid}` and `/series-booking/{uuid}` (M33 and M34, retired, S0-111) are not links: `parseLink` answers `unknown` for them (→ M68). A push's `url` and an inbox row's `deep_link` carry the scheme (`cousj-dev://trip/9b1c…`), as 02's `deep_link` CHECK and `notify-dispatch` have it; the leading `/` of the paths above stands for `<scheme>://`. A query or a fragment that names a token is refused whole, also after one leading `?` (`#?access_token=…`), which a URL parser drops.
 
 ### 12.2 Validation and safety
 

@@ -255,6 +255,16 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B28 (part 1, the trip tables): `trips` and `trip_stops` with their CHECKs, the driver's overlap exclusion,
   the status edges of 02 §9 and the trip link helpers (the driver alone until B31 and B33); read through RLS
   only, a stop's owner never granted; no client write.
+- B25 (the links, pure TypeScript): `parseLink` (`apps/mobile/src/lib/links.ts`) reads a deep link of design
+  05 §12 into a route of the route table, `unknown` or `invalid`: only the build's own scheme and the
+  listed paths, a lower-case UUID v4 for an id, the listed parameter and nothing more, at most 500
+  printable ASCII characters; a link that carries a token is refused (also after a leading `?`), the
+  sign-in callback is named and never read, and a refusal carries nothing of the link. The five paths
+  05 §3.2 retired (changes, wrap-up, ride request, repeating trip, weekly seat) are `unknown`.
+  `notificationRoute` gives the screen a tap on each of the 58 member notification types opens (05 §11):
+  the changes and wrap-up types open the trip with a `sheet` marker, the series types the trip or My
+  trips; a malformed id makes any type invalid, and a type outside the table opens the inbox. No screen
+  uses them yet. 05 §6.10, §11, §12.1 and 03 §3.20 amended.
 
 ### Changed
 
@@ -346,6 +356,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   empty or holds a character outside `[A-Za-z0-9_.-]`, so `&=access_token=T` or `&=code=Y` beside a code
   is never read as a code; a token still answers error first. One leading '?' of the fragment is dropped,
   as the deep-link parser does; the query keeps WHATWG's reading, so `??code=X` has no code.
+- B25 (issue #120): `parseLink` refuses a link whose query or fragment pair has a decoded name that is
+  empty or holds a character outside `[A-Za-z0-9_.-]` (a '?' or '=' among them), so `&=access_token=T` is
+  never passed over as a plain pair.
 
 ### Security
 
