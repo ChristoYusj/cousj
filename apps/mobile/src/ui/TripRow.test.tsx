@@ -260,7 +260,7 @@ describe('TripRow (07 §5.5)', () => {
     const check = within(screen.getByTestId('trip-row-verified')).getByText(glyph('verified'), {
       includeHiddenElements: true,
     });
-    const around = textAround(check as unknown as Host);
+    const around = textAround(check);
     expect(around).not.toBeNull();
     expect(around).toHaveStyle({ fontSize, lineHeight });
     expect(around).not.toHaveProp('allowFontScaling', false);
