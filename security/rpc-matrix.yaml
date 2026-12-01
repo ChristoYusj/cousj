@@ -137,6 +137,32 @@ rpcs:
       the_21st_grant_call_in_a_beirut_day: rate_limited # 08 §14.2: limits.consents_per_day (20; B24 rounds 1-2); a withdrawal is never limited
       account_deleting: account_inactive
     audit: consent.grant or consent.withdraw
+  # B24 part b (02 §7.1, §6.1.8, DM-2; 05 M01, M06, M09, M66, §6.1; 08 §5.4 step 5): the two first-run reads.
+  # The student's answers Q84 decide the cells: the server gives the texts to signed-in members only, never to
+  # anon (b); a suspended or banned member still reads them and its own state (a; 02 §7.1: "also while
+  # suspended or banned"). Each reads only the caller's own rows or the published texts every member may read,
+  # so `others` is T-SEC-4's not_found, as in part a. The rules rows are proven by
+  # supabase/tests/database/15-account-state.test.sql.
+  get_legal_document: # 05 M06, M66: the current published charter, privacy notice or other text
+    call: "public.get_legal_document('charter')"
+    allow: [members] # U-NEW, U-SUS and U-BAN included (Q84 a, b)
+    deny:
+      anon: '42501' # Q84 b; 02 DM-2: anon gets nothing but get_public_config()
+      svc: '42501' # 03 §1.1: service_role calls svc.* only
+    others: not_found
+    rules:
+      kind_not_a_legal_document_kind: invalid_input
+      no_published_version: not_found # a draft or a text published later is never returned
+      account_deleting: account_inactive
+  get_my_account_state: # 05 §6.1 boot, M09; 08 §5.4 step 5: the caller's own account state
+    call: 'public.get_my_account_state()'
+    allow: [members] # 02 §7.1: the caller, also while suspended or banned; U-NEW to route to the first run
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found
+    rules:
+      account_deleting: account_inactive
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]

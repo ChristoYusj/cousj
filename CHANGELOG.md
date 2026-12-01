@@ -238,6 +238,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   `record_consent` (03 §4.1), with `private.complete_onboarding` stamping `onboarded_at` once the 18+
   attestation and the current charter and privacy notice exist (no faculty, campus or role); each text's
   current version is checked; consents are audited; `limits.consents_per_day` (20, 08 §14.2).
+- B24 (part b, the first-run reads): `get_legal_document` gives the current published text of a kind to a
+  signed-in member, never to anon; `get_my_account_state` gives the caller its own account state for the
+  boot runner (status, onboarding, the 18+ attestation, the texts awaiting acceptance, the driver attestation,
+  its staff roles and preferences), also while suspended or banned.
 
 ### Changed
 
