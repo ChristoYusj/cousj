@@ -42,7 +42,9 @@ begin
   end if;
   perform private.assert_active_member(v_uid);
   select * into v from public.ride_requests as r where r.id = p_request_id for update;
-  if v_trip.driver_id is distinct from v_uid then
+  -- Not the driver, or a block either way: not_found, as every read of the request answers (as accept; the part 2c
+  -- review), before the state check, and nothing is cancelled (the block's own step does that, 03 RQ-6).
+  if v_trip.driver_id is distinct from v_uid or private.is_blocked_between(v_trip.driver_id, v.passenger_id) then
     raise exception using errcode = 'PT404', message = 'not_found',
       detail = json_build_object('field', 'request_id')::text, hint = 'errors.not_found';
   end if;
@@ -56,13 +58,9 @@ begin
     perform private.expire_request(v.id, v_now);
     return private.idem_finish(v_uid, p_client_request_id, jsonb_build_object('request_id', v.id, 'status', 'expired'));
   end if;
-  -- The passenger no longer active, or a block either way: cancelled, nobody told (RQ-6), as accept's unavailable.
+  -- The passenger no longer active: cancelled, nobody told (RQ-6), as accept's unavailable.
   if not private.is_active_member(v.passenger_id) then
     perform private.cancel_request(v.id, 'party_inactive', v_now);
-    return private.idem_finish(v_uid, p_client_request_id, jsonb_build_object('request_id', v.id, 'status', 'cancelled'));
-  end if;
-  if private.is_blocked_between(v_trip.driver_id, v.passenger_id) then
-    perform private.cancel_request(v.id, 'blocked', v_now);
     return private.idem_finish(v_uid, p_client_request_id, jsonb_build_object('request_id', v.id, 'status', 'cancelled'));
   end if;
 
