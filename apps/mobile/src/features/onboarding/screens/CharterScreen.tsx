@@ -77,6 +77,10 @@ export function CharterScreen({
       >
         <ScrollView
           testID="charter-terms"
+          // Laid over the box, out of the flow: in the page's scroll view a text in the flow sized the box
+          // (752 dp on the device) and pushed the tick boxes and Continue off the screen. Out of the flow,
+          // the box's height comes only from flex 3 and its minimum, and the terms scroll inside it.
+          style={{ position: 'absolute', inset: 0 }}
           accessibilityLabel={termsTitle}
           persistentScrollbar
           nestedScrollEnabled
