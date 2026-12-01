@@ -72,12 +72,23 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
      package use it, in development and CI only, never in the app.
    - `glob` (GHSA-3g3m-2fjr-6pw4) and `minimatch` (GHSA-g3hv-75wg-m249), from Mon 16 Nov 2026
      (`evidence/deps/osv-december.md`): Expo 57.0.32 moves its own tooling to glob 14 and minimatch 11. Two
-     overrides move the users left behind: `@expo/fingerprint>glob: 14.0.4` (@expo/fingerprint 0.20.15
+     overrides move the users left behind: `@expo/fingerprint>glob: 14.0.6` (14.0.4 until Tue 1 Dec 2026,
+     when 14.0.6 fixed GHSA-qxr8-q827-836c; @expo/fingerprint 0.20.15
      still asks for glob 13; 0.20.16 drops glob) and `minimatch@10: 11.0.5` (ESLint, typescript-eslint and
      @expo/fingerprint ask for minimatch 10; @eslint/config-array 0.23.6 moves to 11). They call only
      `glob()`, `new Minimatch(...).match()` and `minimatch()`, which glob 14 and minimatch 11 keep. All
      are development and CI tools, never in the app. Each override goes once its users ask for the fixed
      major themselves.
+   - `cross-spawn` (GHSA-ghv9-86vm-4v8m critical, GHSA-w3gc-668g-rf8f high, GHSA-m6qr-m48x-3xhh medium:
+     command injections on Windows through batch files and commands that are not plain names), from Tue
+     1 Dec 2026: `cross-spawn@7.0.6: 7.1.2`: @react-native/debugger-shell 0.86.3,
+     @expo/spawn-async, ESLint and execa ask for ^7.0.6, and the 7-day rule held them at 7.0.6. Not 7.1.0: it is still open to the high
+     one and breaks `npm` and `npx` on Windows (its %~dp0 regression, fixed in 7.1.2; checked on this PC).
+     7.1.2 was 2 days old, so it is the first `minimumReleaseAgeExclude` entry, as the security-fix
+     exception of design 09 §2.3 allows: the same maintainer as 7.0.6, the same three dependencies, no
+     install script, its files byte-identical to tag v7.1.2, and no provenance on either version.
+     Development tooling only, never the app. The override and the exclusion go once 7.1.2 is older than
+     7 days and every user's range resolves to it without the override.
    - Where no fixed version exists, the advisory is accepted: `osv-scanner.toml` holds each one with its
      reason and an expiry at most 30 days away, and blocks again on that date; `audit.ignore` lists the
      same ids (a test keeps them equal, and another keeps this list in step with the overrides). GitHub's
