@@ -38,7 +38,11 @@ export function QuickReplies({
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       testID={testID}
+      // As tall as its chips at any font size: a horizontal ScrollView otherwise grows and shrinks on the
+      // column axis, taking half the free height or cutting the chips at large text (05 §14).
+      style={{ flexGrow: 0, flexShrink: 0 }}
       contentContainerStyle={{
+        alignItems: 'center',
         gap: theme.space['2'],
         paddingVertical: theme.space['2'],
         paddingHorizontal: theme.space['4'],
