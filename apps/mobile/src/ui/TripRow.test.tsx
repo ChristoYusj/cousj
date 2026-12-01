@@ -21,6 +21,9 @@ const CONFIRMED = { ink: 'success', icon: 'status.ok', label: 'Confirmed' } as c
 const OPEN = { ink: 'neutral', icon: 'seats', label: 'Open' } as const;
 const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Sfeir';
 const NBSP = String.fromCharCode(0xa0); // the no-break space before the check
+// The name as drawn: a zero-width space after each hyphen, so Android may end a line there (TripCard, B30).
+const drawn = (name: string) => name.replace(/-/g, `-${String.fromCharCode(0x200b)}`);
+const LONG_DRAWN = drawn(LONG);
 const BUTTON = `To CST Mar Roukoz, pickup 07:39 to 07:43, ${LONG}, Verified, Confirmed`;
 
 // The person's measuring text reports its lines, as the phone lays them out with no line limit.
@@ -203,9 +206,9 @@ describe('TripRow (07 §5.5)', () => {
         name: `To CST Mar Roukoz, pickup 07:39 to 07:43, ${LONG}, Verified, Confirmed`,
       }),
     ).toBeOnTheScreen();
-    const name = screen.getByText(new RegExp(`^${LONG}`));
+    const name = screen.getByText(new RegExp(`^${LONG_DRAWN}`));
     expect(name.props.numberOfLines).toBe(2);
-    expect(name).toHaveTextContent(`${LONG}${NBSP}${glyph('verified')}`);
+    expect(name).toHaveTextContent(`${LONG_DRAWN}${NBSP}${glyph('verified')}`);
   });
 
   // Device proof (B36, list-411dp-font20-b, list-320dp-font20-zoom-verified-cut): a long verified name cut
@@ -214,9 +217,12 @@ describe('TripRow (07 §5.5)', () => {
   // TripCard (B30): inline after the last word while the name fits, outside the cut text once it does not.
   it('keeps the check with the last word of an uncut two-line name', async () => {
     await renderWithI18n(riding(LONG, true));
-    const inline = `${LONG}${NBSP}${glyph('verified')}`;
-    await layoutPerson(['Marie-Joëlle Abou Jaoudé El ', `Khoury Sfeir${NBSP}${glyph('verified')}`]);
-    const person = screen.getByText(new RegExp(`^${LONG}`));
+    const inline = `${LONG_DRAWN}${NBSP}${glyph('verified')}`;
+    await layoutPerson([
+      `${drawn('Marie-Joëlle')} Abou Jaoudé El `,
+      `Khoury Sfeir${NBSP}${glyph('verified')}`,
+    ]);
+    const person = screen.getByText(new RegExp(`^${LONG_DRAWN}`));
     expect(person.props.numberOfLines).toBe(2);
     expect(person).toHaveTextContent(inline);
     expect(screen.queryByTestId('trip-row-verified')).toBeNull();
@@ -226,13 +232,13 @@ describe('TripRow (07 §5.5)', () => {
   it('keeps the Verified check whole after a cut name: outside the cut text', async () => {
     await renderWithI18n(riding(LONG, true));
     await layoutPerson([
-      'Marie-Joëlle Abou ',
+      `${drawn('Marie-Joëlle')} Abou `,
       'Jaoudé El Khoury ',
       `Sfeir${NBSP}${glyph('verified')}`,
     ]);
-    const person = screen.getByText(new RegExp(`^${LONG}`));
+    const person = screen.getByText(new RegExp(`^${LONG_DRAWN}`));
     expect(person.props.numberOfLines).toBe(2);
-    expect(person).toHaveTextContent(LONG, { exact: true });
+    expect(person).toHaveTextContent(LONG_DRAWN, { exact: true });
     expect(person).toHaveStyle({ flexShrink: 1 });
     expect(screen.getByTestId('trip-row-person')).toHaveStyle({ flexDirection: 'row' });
     const check = screen.getByTestId('trip-row-verified');
@@ -242,14 +248,14 @@ describe('TripRow (07 §5.5)', () => {
     ).toBeTruthy();
     // The check's own text shows no words of its own, so the empty strings are left out.
     const texts = visibleTexts().filter(Boolean);
-    expect(texts.indexOf(glyph('verified'))).toBe(texts.indexOf(LONG) + 1);
+    expect(texts.indexOf(glyph('verified'))).toBe(texts.indexOf(LONG_DRAWN) + 1);
     expect(screen.getByRole('button', { name: BUTTON })).toBeOnTheScreen();
   });
 
   it("draws the check after a cut name in the person line's text, so it grows with the text", async () => {
     await renderWithI18n(riding(LONG, true));
     await layoutPerson([
-      'Marie-Joëlle Abou ',
+      `${drawn('Marie-Joëlle')} Abou `,
       'Jaoudé El Khoury ',
       `Sfeir${NBSP}${glyph('verified')}`,
     ]);
@@ -264,6 +270,44 @@ describe('TripRow (07 §5.5)', () => {
     expect(around).not.toBeNull();
     expect(around).toHaveStyle({ fontSize, lineHeight });
     expect(around).not.toHaveProp('allowFontScaling', false);
+  });
+
+  // Device (B30, Wed 2 Dec): Android never ends a line after a hyphen (React Native turns hyphenation off),
+  // so "Christophe-Antoine" broke inside the word; next to the cut name's check (320 dp, text at 200 %) the
+  // name's box is narrower still (review B36). Every drawn copy of the name, the measuring one included,
+  // gets a zero-width space after each hyphen; the row's spoken name keeps the name as typed.
+  it('lets a drawn name break after its hyphens, and reads it as typed', async () => {
+    const person = 'Christophe-Antoine Haddad';
+    const shown = drawn(person);
+    await renderWithI18n(riding(person, true));
+    expect(screen.getByText(new RegExp(`^${shown}`))).toHaveTextContent(
+      `${shown}${NBSP}${glyph('verified')}`,
+    );
+    expect(
+      screen.getByTestId('trip-row-person-measure', { includeHiddenElements: true }),
+    ).toHaveTextContent(`${shown}${NBSP}${glyph('verified')}`);
+    await layoutPerson([
+      `${drawn('Christophe-')}`,
+      'Antoine ',
+      `Haddad${NBSP}${glyph('verified')}`,
+    ]);
+    expect(screen.getByText(shown)).toHaveTextContent(shown, { exact: true });
+    expect(
+      screen.getByRole('button', {
+        name: `To CST Mar Roukoz, pickup 07:39 to 07:43, ${person}, Verified, Confirmed`,
+      }),
+    ).toBeOnTheScreen();
+  });
+
+  it('draws a name that is not Verified with the same breaks after its hyphens', async () => {
+    const person = 'Christophe-Antoine Haddad';
+    await renderWithI18n(riding(person, false));
+    expect(screen.getByText(drawn(person))).toHaveTextContent(drawn(person), { exact: true });
+    expect(
+      screen.getByRole('button', {
+        name: `To CST Mar Roukoz, pickup 07:39 to 07:43, ${person}, Confirmed`,
+      }),
+    ).toBeOnTheScreen();
   });
 
   it('measures only a verified name: no measuring copy and no check when not earned', async () => {
