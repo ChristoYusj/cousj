@@ -328,7 +328,7 @@ begin
   end if;
 
   -- The inputs, before any lock: the pin's numbers, the label (≤ 80, required) and the note (≤ 200), normalised
-  -- (08 §15.2); the scope; what later steps bring (weekly with B29, a pin with B32, a price with X3; D6).
+  -- (08 §15.2); the scope; what later steps bring (weekly with B29, a pin with B32, a price with X3: each refused as not_available until then).
   if p_pickup_lat is null or p_pickup_lng is null or not (p_pickup_lat between -90 and 90)
     or not (p_pickup_lng between -180 and 180) then
     perform private.invalid_input('pin', 'lat_lng');
@@ -415,7 +415,7 @@ begin
       detail = json_build_object('trip_id', v_trip.id)::text, hint = 'errors.duplicate_request';
   end if;
 
-  -- 8. No live trip the caller drives that meets this one (DL-18, any campus); its bookings join with B33 (D7).
+  -- 8. No live trip the caller drives that meets this one (DL-18, any campus); its bookings join with B33 (the overlap helper is B29's, not built yet).
   select * into v_conflict from public.trips as t
   where t.driver_id = v_uid and t.status in ('scheduled', 'boarding', 'in_progress')
     and tstzrange(t.departure_at, t.window_end_at) && tstzrange(v_trip.departure_at, v_trip.window_end_at)
@@ -442,7 +442,7 @@ begin
       hint = 'errors.booking_conflict';
   end if;
 
-  -- 9. The caps: request.max_pending_per_passenger pending (its own detail, naming the setting; D8), then
+  -- 9. The caps: request.max_pending_per_passenger pending (its own detail, naming the setting, as 05 §4.4 expects), then
   -- request.max_created_per_day a Beirut day (08 §14).
   v_max := (private.setting('request.max_pending_per_passenger') #>> '{}')::integer;
   if (select count(*) from public.ride_requests as r where r.passenger_id = v_uid and r.status = 'pending') >= v_max then
