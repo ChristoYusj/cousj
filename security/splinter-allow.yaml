@@ -48,7 +48,7 @@ allow:
     reason: the same template for the bell's count (05 §7.2); it counts only the caller's own unread rows, proved by the same pgTAP file (B25)
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_get_my_profile_
-    reason: by design (02 §5.5, §7.1; 05 M15, M44), the member reads its own profile, its own e-mail (S0-124) and its Verified mark as a boolean, which no column grant gives it; it reads only auth.uid()'s rows (never verified_at, the badge or an IdP id) and refuses a member being deleted, proved by supabase/tests/database/16-profile.test.sql (B26)
+    reason: by design (02 §5.5, §7.1; 05 M15, M44), the member reads its own profile, its own e-mail (S0-124) and its Verified mark as a boolean, which no column grant gives it; it reads only auth.uid()'s rows (never verified_at, the badge or an IdP id) and refuses a member being deleted, proved by supabase/tests/database/32-profile.test.sql (B26)
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_list_faculties_
     reason: the same template for the active faculties (05 M44), reference rows every member may already select, proved by the same pgTAP file (B26)

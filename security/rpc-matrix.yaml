@@ -205,7 +205,7 @@ rpcs:
   # preference edits need an active member (02 §13: "active member for profile edits"; 03 §1.2), and the person
   # card follows private.in_ride_context, which still has only its "self" branch (BUILD-STEPS §0; B31, B33, B35
   # widen it): another member's card is not_found to everyone, which is "an unrelated member reads nothing".
-  # The rules rows are proven by supabase/tests/database/16-profile.test.sql.
+  # The rules rows are proven by supabase/tests/database/32-profile.test.sql.
   get_my_profile: # 05 M15, M44; 02 §5.5, §7.1: the caller's own card, its own e-mail (S0-124) and `verified`
     call: 'public.get_my_profile()'
     allow: [members] # U-NEW (first run), U-SUS and U-BAN included (03 T-VER-6, §1.2 assert_not_deleted)
