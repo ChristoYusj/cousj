@@ -4,6 +4,6 @@
 # B03a pins the CLI's image (newer than 01's 17.6.1.136 of 27 Sep 2026); B16 adds the compose stack's.
 supabase/postgres:17.11.0.006@sha256:c141fd17ac6a76c4323e90b3aee8ff1a23d2e89e547c2b963cfadc309c079cc2
 # Keycloak, the realm usj-dev (docker-compose.dev.yml, B07; 01 §3, §8.2).
-quay.io/keycloak/keycloak:26.8.1@sha256:79c623a22abacf3fe6c00a5fb30f5b7843d717b234033b80995891c06116d244
+quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
 # The sidecar placeholder (docker-compose.dev.yml) until B15 (OSRM).
 busybox:1.38.0@sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
