@@ -9,8 +9,8 @@
 // variant). Then a 1 dp line, inset by the card padding, and the driver row: the avatar,
 // the full name on two lines at most with the Verified check kept with its last word (nothing when it is
 // not earned); a name too long for two lines ends in "…" and the check sits after the cut text, so it is
-// always seen; the seats chip in a fixed place 12 dp before the chevron; from STACK_AT the avatar, the
-// name and the chip stack. Two buttons: the card reads the times and the campus, which it does not show;
+// always seen, in the name's text size; the seats chip in a fixed place 12 dp before the chevron; from
+// STACK_AT, or on a card narrower than NARROW_CARD, the avatar, the name and the chip stack. Two buttons: the card reads the times and the campus, which it does not show;
 // the driver row reads the name, Verified and the seats.
 // It takes the read model's instants and formats them itself (lib/time.ts): no server call here.
 import { tokens } from '@cousj/design-tokens';
@@ -42,6 +42,27 @@ const LINE = 1; // the box's outline and the line above the driver row, 1 dp (S0
 // chip" at AX2, Android 200 % and AX5): Android 180 % and iOS AX1 already left the name under 70 dp at
 // 320 dp. A text size, not a layout event, so every card of a list keeps the chip in the same place (S0-63).
 const STACK_AT = 1.6;
+// A card narrower than this stacks the driver row too, at any text size (05 §14 at 320 dp; 07 §5.5; device
+// proof fix3-03): at 100 % on a 320 dp screen the name column was about 90 dp, and the check after a cut name
+// left its text 68 dp, broken inside the words ("Christop / he-Anto…"). The column must hold that check and
+// a long word ("Christophe-", about 90 dp at 100 %): two touch targets. The row's other parts are the
+// outline, the padding, the avatar, the three gaps, the chip (its text "2 left" 30 dp at 100 %) and the
+// chevron: 198 dp, as measured on the device at 320 and 411 dp. So 316 dp: a 320 dp screen's 288 dp card
+// stacks, a 360 dp screen's 328 dp card and a 411 dp screen's 379 dp card keep one row. Read from the card's
+// own width, the same on every card of a list, so the chip stays in the same place on all of them (S0-63).
+const CHIP_TEXT = 30;
+const CHIP = 2 * tokens.space['2'] + tokens.size.iconSm + tokens.space['1'] + CHIP_TEXT;
+const NARROW_CARD =
+  2 * LINE +
+  2 * tokens.layout.cardPadding +
+  tokens.size.avatarMd +
+  tokens.space['3'] +
+  tokens.space['2'] +
+  CHIP +
+  tokens.space['3'] +
+  tokens.size.iconMd +
+  (tokens.space['1'] + tokens.size.iconSm) +
+  2 * tokens.size.touchMin;
 
 interface TripCardBase {
   /** The trip's campus, from the campuses table: `short_name` is read, `code` is shown. */
@@ -76,7 +97,10 @@ export function TripCard(props: TripCardProps) {
   const { t } = useTranslation();
   const ripple = withAlpha(theme.colors.onSurface, RIPPLE);
   const pad = tokens.layout.cardPadding;
-  const stacked = useWindowDimensions().fontScale >= STACK_AT;
+  const fontScale = useWindowDimensions().fontScale;
+  // The card's width, from its layout; one row until it is known.
+  const [cardWidth, setCardWidth] = useState<number>();
+  const stacked = fontScale >= STACK_AT || (cardWidth !== undefined && cardWidth < NARROW_CARD);
   // Where each column of the first line sits in it: a different y means the arrival column has wrapped.
   const [pickupY, setPickupY] = useState<number>();
   const [arrivalY, setArrivalY] = useState<number>();
@@ -122,6 +146,9 @@ export function TripCard(props: TripCardProps) {
   return (
     <View
       testID={testID}
+      onLayout={(event) => {
+        setCardWidth(event.nativeEvent.layout.width);
+      }}
       style={{
         borderWidth: LINE,
         borderColor: theme.colors.outlineVariant,
@@ -248,7 +275,8 @@ export function TripCard(props: TripCardProps) {
               {driver.verified && cut ? (
                 <>
                   {/* Cut to "…": the check leaves the text, right after it, and never shrinks (device
-                      proof, B30), so the earned mark is always seen. */}
+                      proof, B30), so the earned mark is always seen. It stays inside a text of the
+                      name's role, as the inline check does, so it grows with the text alike. */}
                   <AppText
                     role="cardTitle"
                     numberOfLines={2}
@@ -260,7 +288,9 @@ export function TripCard(props: TripCardProps) {
                     testID={`${testID}-verified`}
                     style={{ flexShrink: 0, marginStart: theme.space['1'] }}
                   >
-                    <VerifiedBadge verified variant="inline" decorative />
+                    <AppText role="cardTitle" {...hiddenFromAccessibility}>
+                      <VerifiedBadge verified variant="inline" decorative />
+                    </AppText>
                   </View>
                 </>
               ) : (
