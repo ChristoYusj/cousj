@@ -4,7 +4,7 @@
 import { tokens } from '@cousj/design-tokens';
 import { fireEvent, userEvent } from '@testing-library/react-native';
 import { cleanup, renderRouter, screen, within } from 'expo-router/testing-library';
-import { Platform, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import RootLayout from '../app/_layout';
 import { AppTabs } from './AppTabs.tsx';
 import type { TabCounts } from './tab-spec';
@@ -81,6 +81,24 @@ describe('AppTabs on Android: the Material navigation bar (07 §5.12)', () => {
     for (const label of within(trips).getAllByText('Trips', { includeHiddenElements: true })) {
       expect(label.props.maxFontSizeMultiplier).toBe(1.5);
     }
+  });
+
+  it('keeps each label on one line, shrunk to fit its slot, at the 1.5× cap (200 % text)', async () => {
+    // On a 412 dp phone at 200 %, "Requests" broke into "Request" + "s" under the bar (device proof,
+    // b25-tabs-shell 03-zoom-bar-font200.png): Paper's label wraps, so the label is ours.
+    await renderTabs({ trips: 0, requests: 0, chats: 0 });
+    const requests = screen.getByRole('tab', { name: 'Requests' });
+    const labels = within(requests).getAllByText('Requests', { includeHiddenElements: true });
+    expect(labels.length).toBe(2);
+    for (const label of labels) {
+      expect(label.props.numberOfLines).toBe(1);
+      expect(label.props.adjustsFontSizeToFit).toBe(true);
+      expect(label.props.maxFontSizeMultiplier).toBe(1.5);
+      expect(label).toHaveStyle({ textAlign: 'center', fontSize: 12, lineHeight: 16 });
+    }
+    // The plain copy keeps the bar's inactive colour.
+    const colours = labels.map((label) => StyleSheet.flatten(label.props.style).color);
+    expect(colours).toContain(sys.onSurfaceVariant);
   });
 
   it('opens a tab when it is pressed', async () => {
