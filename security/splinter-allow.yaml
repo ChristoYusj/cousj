@@ -31,3 +31,9 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_record_consent_p_purpose text, p_text_version text, p_action text
     reason: the same template for the four optional consents, append-only, each change audited (08 §13.4), proved by the same pgTAP file (B24)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_legal_document_p_kind text
+    reason: by design (05 M01, M06, M66; the student's answer Q84 b), a signed-in member reads the current published charter, privacy notice or other text through this SECURITY DEFINER read; it returns only published rows every member may already select, and anon cannot execute it, proved by supabase/tests/database/15-account-state.test.sql (B24)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_my_account_state_
+    reason: by design (02 §7.1, 05 §6.1), the boot runner reads the caller's own account state; it reads only auth.uid()'s rows (never badge_source or an IdP id) and refuses a member being deleted, proved by the same pgTAP file (B24)
