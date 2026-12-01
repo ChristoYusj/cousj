@@ -10,7 +10,7 @@
 // the full name on two lines at most with the Verified check kept with its last word (nothing when it is
 // not earned); a name too long for two lines ends in "…" and the check sits after the cut text, so it is
 // always seen, in the name's text size; the seats chip in a fixed place 12 dp before the chevron; from
-// STACK_AT, or on a card narrower than NARROW_CARD, the avatar, the name and the chip stack. Two buttons: the card reads the times and the campus, which it does not show;
+// STACK_AT, or on a card narrower than narrowCard(), the avatar, the name and the chip stack. Two buttons: the card reads the times and the campus, which it does not show;
 // the driver row reads the name, Verified and the seats.
 // It takes the read model's instants and formats them itself (lib/time.ts): no server call here.
 import { tokens } from '@cousj/design-tokens';
@@ -42,27 +42,31 @@ const LINE = 1; // the box's outline and the line above the driver row, 1 dp (S0
 // chip" at AX2, Android 200 % and AX5): Android 180 % and iOS AX1 already left the name under 70 dp at
 // 320 dp. A text size, not a layout event, so every card of a list keeps the chip in the same place (S0-63).
 const STACK_AT = 1.6;
-// A card narrower than this stacks the driver row too, at any text size (05 §14 at 320 dp; 07 §5.5; device
-// proof fix3-03): at 100 % on a 320 dp screen the name column was about 90 dp, and the check after a cut name
-// left its text 68 dp, broken inside the words ("Christop / he-Anto…"). The column must hold that check and
-// a long word ("Christophe-", about 90 dp at 100 %): two touch targets. The row's other parts are the
-// outline, the padding, the avatar, the three gaps, the chip (its text "2 left" 30 dp at 100 %) and the
-// chevron: 198 dp, as measured on the device at 320 and 411 dp. So 316 dp: a 320 dp screen's 288 dp card
-// stacks, a 360 dp screen's 328 dp card and a 411 dp screen's 379 dp card keep one row. Read from the card's
-// own width, the same on every card of a list, so the chip stays in the same place on all of them (S0-63).
-const CHIP_TEXT = 30;
-const CHIP = 2 * tokens.space['2'] + tokens.size.iconSm + tokens.space['1'] + CHIP_TEXT;
-const NARROW_CARD =
+// A card narrower than narrowCard(fontScale) stacks the driver row too, below STACK_AT (05 §14 at 320 dp;
+// 07 §5.5; device proof fix3-03): at 100 % on a 320 dp screen the name column was about 90 dp, and the check
+// after a cut name left its text 68 dp, broken inside the words ("Christop / he-Anto…"). The column must hold
+// that check and a long word. The row's other parts are the outline, the padding, the avatar, the three gaps,
+// the chip and the chevron: 198 dp at 100 %, as measured on the device at 320 and 411 dp, so 316 dp at 100 %.
+// The words and the check are text, so they grow with the text size: at 130 % the threshold is 359 dp and a
+// 360 dp screen's 328 dp card stacks (review B30, round 2). One value per list for a given text size, so the
+// chip stays in the same place on every card (S0-63).
+const CHIP_TEXT = 30; // the chip's text, "2 left", at 100 % (device, 320 and 411 dp)
+const LONG_WORD = 96; // "Christophe-", about 90 dp in cardTitle at 100 % (device proof fix3-03), plus 6 dp
+// The parts that keep their size: outline, padding, avatar, gaps, the chip's padding, icon and gap, the
+// chevron and the check's start margin.
+const FIXED =
   2 * LINE +
   2 * tokens.layout.cardPadding +
   tokens.size.avatarMd +
   tokens.space['3'] +
   tokens.space['2'] +
-  CHIP +
+  (2 * tokens.space['2'] + tokens.size.iconSm + tokens.space['1']) +
   tokens.space['3'] +
   tokens.size.iconMd +
-  (tokens.space['1'] + tokens.size.iconSm) +
-  2 * tokens.size.touchMin;
+  tokens.space['1'];
+// The parts drawn as text: the chip's text, the long word and the check (an inline glyph of the name).
+const TEXT = CHIP_TEXT + LONG_WORD + tokens.size.iconSm;
+const narrowCard = (fontScale: number) => FIXED + fontScale * TEXT;
 
 interface TripCardBase {
   /** The trip's campus, from the campuses table: `short_name` is read, `code` is shown. */
@@ -97,10 +101,13 @@ export function TripCard(props: TripCardProps) {
   const { t } = useTranslation();
   const ripple = withAlpha(theme.colors.onSurface, RIPPLE);
   const pad = tokens.layout.cardPadding;
-  const fontScale = useWindowDimensions().fontScale;
-  // The card's width, from its layout; one row until it is known.
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  // The card's width, from its layout. Until then it is seeded so the first frame is already right: M23 is
+  // not built yet, so its list's margins are not known here; the seed is the window less the two screen
+  // gutters (07 layout.gutter), and the layout event refines it.
   const [cardWidth, setCardWidth] = useState<number>();
-  const stacked = fontScale >= STACK_AT || (cardWidth !== undefined && cardWidth < NARROW_CARD);
+  const width = cardWidth ?? windowWidth - 2 * tokens.layout.gutter;
+  const stacked = fontScale >= STACK_AT || width < narrowCard(fontScale);
   // Where each column of the first line sits in it: a different y means the arrival column has wrapped.
   const [pickupY, setPickupY] = useState<number>();
   const [arrivalY, setArrivalY] = useState<number>();
