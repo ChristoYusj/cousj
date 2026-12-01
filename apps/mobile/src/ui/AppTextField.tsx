@@ -7,8 +7,12 @@
 // ("40 / 200") sits under the end edge and the field refuses the characters past it. The OS text size
 // grows every text with no cap (07 §3.3; Paper caps at 1.5: src/ui/OVERRIDES.md). Paper's floating label is
 // always one line, so a label too long for it (a long label, large text, a narrow phone) would be cut: the
-// field measures the label at Paper's size and width and, when it takes more than one line, draws it above
-// the field instead, where it wraps (05 §14, 1.4.4; the device run of B31).
+// field measures the label unseen and, when it takes more than one line, draws it above the field instead,
+// where it wraps (05 §14, 1.4.4; the device run of B31). The measure is close to Paper's label, not equal,
+// and errs toward the label above: its room is 8 dp narrower (the field width less 2 × 16 dp; Paper's
+// InputLabel gives the field width + 8 less 2 × 16) and, on iOS, the `body` role is 17 pt against Paper's
+// 16. The measure reports after the first layout, so a label that wraps can show Paper's cut label for one
+// frame on mount before it moves above the field (not seen on a device).
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 import { HelperText, TextInput } from 'react-native-paper';
@@ -60,7 +64,7 @@ export function AppTextField({
   }, [error]);
   return (
     <View testID={testID}>
-      {/* Unseen: the label in the role of Paper's resting label (body), inside Paper's 16 dp side padding. */}
+      {/* Unseen: the label in the `body` role, 16 dp in from each side (stricter than Paper's room). */}
       <View
         pointerEvents="none"
         style={{
