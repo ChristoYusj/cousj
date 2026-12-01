@@ -67,14 +67,18 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
      export query-string requires. Expo Router 58.0.13 drops query-string; pnpm then fails on the unused
      patch (an unused override alone does not fail, as the `uuid` one shows), which is the reminder to
      delete both.
-   - `node-forge` (the 1.4.0 and 1.4.1 advisories, GHSA-86w9-cpqp-85rv among them): `node-forge: 1.4.3`
-     (1.4.1 from Tue 3 Nov 2026, #60; 1.4.3 from Wed 11 Nov 2026, #70). Expo's CLI and its code-signing
-     package use it, in development and CI only, never in the app.
+   - `node-forge` (the 1.4.0 and 1.4.1 advisories, GHSA-86w9-cpqp-85rv among them): `node-forge: 1.4.4`
+     (1.4.1 from Tue 3 Nov 2026, #60; 1.4.3 from Wed 11 Nov 2026, #70; 1.4.4 from Tue 1 Dec 2026, for
+     GHSA-w73w-hhm4-q25p, 8 days old, the same maintainers, no install script and no provenance on
+     either version). Expo's CLI and its code-signing package use it, in development and CI only, never
+     in the app.
    - `glob` (GHSA-3g3m-2fjr-6pw4) and `minimatch` (GHSA-g3hv-75wg-m249), from Mon 16 Nov 2026
      (`evidence/deps/osv-december.md`): Expo 57.0.32 moves its own tooling to glob 14 and minimatch 11. Two
      overrides move the users left behind: `@expo/fingerprint>glob: 14.0.6` (14.0.4 until Tue 1 Dec 2026,
      when 14.0.6 fixed GHSA-qxr8-q827-836c; @expo/fingerprint 0.20.15
-     still asks for glob 13; 0.20.16 drops glob) and `minimatch@10: 11.0.5` (ESLint, typescript-eslint and
+     still asks for glob 13; 0.20.16 drops glob) and `minimatch@10: 11.0.8` (11.0.5 until Tue 1 Dec 2026,
+     when 11.0.8 fixed GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75; 20 days old, the
+     same maintainer, now with npm provenance; glob 14 shares the copy) (ESLint, typescript-eslint and
      @expo/fingerprint ask for minimatch 10; @eslint/config-array 0.23.6 moves to 11). They call only
      `glob()`, `new Minimatch(...).match()` and `minimatch()`, which glob 14 and minimatch 11 keep. All
      are development and CI tools, never in the app. Each override goes once its users ask for the fixed
@@ -89,6 +93,12 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
      install script, its files byte-identical to tag v7.1.2, and no provenance on either version.
      Development tooling only, never the app. The override and the exclusion go once 7.1.2 is older than
      7 days and every user's range resolves to it without the override.
+   - `ws` (GHSA-37g9-w4hg-h9qr) and `terser` (GHSA-6jpm-p5cq-9q44), from Tue 1 Dec 2026: no override, since
+     every user's range admits the fix; the lockfile moves ws 7.5.13 to 7.5.14 (React Native, Metro, its
+     dev middleware and react-devtools-core ask for ^7), ws 8.22.0 to 8.23.0 (Expo's CLI and jsdom; 8.23.1
+     is under 7 days old) and terser 5.51.2 to 5.51.4 (Metro's minifier and Vite ask for ^5; 5.51.4 is the
+     newest past 7 days and keeps the fix of 5.51.3). The same maintainer, no install script, the same
+     dependencies and no provenance on either side of each move.
    - Where no fixed version exists, the advisory is accepted: `osv-scanner.toml` holds each one with its
      reason and an expiry at most 30 days away, and blocks again on that date; `audit.ignore` lists the
      same ids (a test keeps them equal, and another keeps this list in step with the overrides). GitHub's
