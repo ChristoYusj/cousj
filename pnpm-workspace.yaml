@@ -14,6 +14,11 @@ engineStrict: true
 # Refuse versions published less than 7 days ago (minutes). A security fix may be excluded
 # through minimumReleaseAgeExclude, with an ADR line.
 minimumReleaseAge: 10080
+# Security fixes taken before their 7 days (ADR 0005): cross-spawn 7.1.2 fixes GHSA-ghv9-86vm-4v8m
+# (critical), GHSA-w3gc-668g-rf8f (high) and GHSA-m6qr-m48x-3xhh, command injections on Windows, and 7.1.0's
+# regression that broke npm and npx (published 29 Nov 2026, the same maintainer; files match tag v7.1.2).
+minimumReleaseAgeExclude:
+  - cross-spawn@7.1.2
 
 # Unreviewed dependency build scripts fail the install; each entry is reviewed in the PR that adds it.
 strictDepBuilds: true
@@ -55,8 +60,13 @@ overrides:
   # @expo/fingerprint 0.20.15 still asks for glob 13 (0.20.16 drops glob), and ESLint, typescript-eslint
   # and @expo/fingerprint ask for minimatch 10 (@eslint/config-array 0.23.6 moves to 11). They call only
   # glob(), new Minimatch(...).match() and minimatch(), which glob 14 and minimatch 11 keep.
-  '@expo/fingerprint>glob': 14.0.4
+  # 14.0.6 fixes GHSA-qxr8-q827-836c (ignore patterns without the brace-expansion limit; Dec 2026).
+  '@expo/fingerprint>glob': 14.0.6
   'minimatch@10': 11.0.5
+  # @react-native/debugger-shell, @expo/spawn-async, ESLint and execa ask for ^7.0.6; the 7-day rule held them
+  # at 7.0.6. 7.1.2 fixes the December advisories (see minimumReleaseAgeExclude above).
+  # Development tooling only, never in the app.
+  'cross-spawn@7.0.6': 7.1.2
 patchedDependencies:
   decode-uri-component@0.5.1: patches/decode-uri-component@0.5.1.patch
 
