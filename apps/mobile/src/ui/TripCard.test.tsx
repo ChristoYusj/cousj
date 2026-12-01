@@ -6,7 +6,7 @@
 import { tokens } from '@cousj/design-tokens';
 import { icons, type AppIconName } from '@cousj/design-tokens/icons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { fireEvent, screen, within } from '@testing-library/react-native';
 import { Dimensions } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
@@ -17,7 +17,6 @@ const glyph = (name: AppIconName) =>
   String.fromCodePoint(
     (MaterialCommunityIcons.glyphMap as Record<string, number>)[icons[name].mdi ?? ''] ?? 0,
   );
-const NBSP = String.fromCharCode(0xa0);
 const RANGE = '07:39\u2009\u2060\u2013\u2009\u206007:43';
 const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Sfeir';
 const CST = { shortName: 'CST Mar Roukoz', code: 'CST' };
@@ -173,11 +172,11 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
     expect(onPress).not.toHaveBeenCalled();
   });
 
-  it('verified: a check after the name, kept with its last word', async () => {
+  it('verified: a check right after the name, outside its text', async () => {
     await renderWithI18n(toCampus());
-    expect(screen.getByText(/^Karim Haddad/)).toHaveTextContent(
-      `Karim Haddad${NBSP}${glyph('verified')}`,
-    );
+    expect(screen.getByText(/^Karim Haddad/)).toHaveTextContent('Karim Haddad', { exact: true });
+    const texts = visibleTexts();
+    expect(texts.indexOf(glyph('verified'))).toBe(texts.indexOf('Karim Haddad') + 1);
   });
 
   it('not verified: nothing in its place, no check, no "Verified", no "New"', async () => {
@@ -187,6 +186,7 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
     expect(screen.getByRole('button', { name: 'Jad Tannous, 1 seat left' })).toBeOnTheScreen();
     expect(screen.getByText('Jad Tannous')).toHaveTextContent('Jad Tannous', { exact: true });
     expect(screen.queryByText(glyph('verified'), { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByTestId('trip-card-verified')).toBeNull();
     expect(screen.queryAllByText(/New|Verified/, { includeHiddenElements: true })).toEqual([]);
   });
 
@@ -212,10 +212,36 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
     ).toBeOnTheScreen();
     const name = screen.getByText(new RegExp(`^${LONG}`));
     expect(name.props.numberOfLines).toBe(2);
-    expect(name).toHaveTextContent(`${LONG}${NBSP}${glyph('verified')}`);
     expect(screen.getByTestId('trip-card-name')).toHaveStyle({ flex: 1 });
     expect(screen.getByTestId('trip-card-seats')).toHaveStyle({ flexShrink: 0 });
   });
+
+  // Device proof (01-cards-font100, fix-04-cards-font200, fix-05-long-name-font200-320dp): the long name
+  // ended in "…" after two lines and the check, drawn inside the same text, was cut with it, while the row
+  // still said "Verified". The check is earned, so it is always seen (07 §5.7, S0-38): it sits outside the
+  // two-line name, right after it, and never shrinks; the name gives way, then ends in "…".
+  it.each([1, 2])(
+    'keeps the Verified check whole after a long name at %s× text: outside the cut text',
+    async (scale) => {
+      atScale(scale);
+      await renderWithI18n(toCampus({ driver: { name: LONG, verified: true } }));
+      const name = screen.getByText(new RegExp(`^${LONG}`));
+      expect(name.props.numberOfLines).toBe(2);
+      expect(name).toHaveTextContent(LONG, { exact: true });
+      expect(name).toHaveStyle({ flexShrink: 1 });
+      expect(screen.getByTestId('trip-card-name')).toHaveStyle({ flexDirection: 'row' });
+      const check = screen.getByTestId('trip-card-verified');
+      expect(check).toHaveStyle({ flexShrink: 0 });
+      expect(
+        within(check).getByText(glyph('verified'), { includeHiddenElements: true }),
+      ).toBeTruthy();
+      const texts = visibleTexts();
+      expect(texts.indexOf(glyph('verified'))).toBe(texts.indexOf(LONG) + 1);
+      expect(
+        screen.getByRole('button', { name: `${LONG}, Verified, 2 seats left` }),
+      ).toBeOnTheScreen();
+    },
+  );
 
   // Device proof (04-cards-font200-320dp): at 200 % on a 320 dp screen the name block between the avatar
   // and the chip shrank to about 61 dp and broke "Kar / im …". At the large text sizes the row stacks, as
