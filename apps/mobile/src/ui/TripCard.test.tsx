@@ -17,11 +17,23 @@ const glyph = (name: AppIconName) =>
   String.fromCodePoint(
     (MaterialCommunityIcons.glyphMap as Record<string, number>)[icons[name].mdi ?? ''] ?? 0,
   );
+const NBSP = String.fromCharCode(0xa0);
 const RANGE = '07:39\u2009\u2060\u2013\u2009\u206007:43';
 const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Sfeir';
 const CST = { shortName: 'CST Mar Roukoz', code: 'CST' };
 const at = (iso: string) => new Date(iso);
 const CARD = 'Pickup between 07:39 and 07:43, arrives by 07:55 at CST Mar Roukoz.';
+// The name's measuring text reports its lines, as the phone lays them out with no line limit.
+const layoutName = (lines: string[]) =>
+  fireEvent(
+    screen.getByTestId('trip-card-name-measure', { includeHiddenElements: true }),
+    'textLayout',
+    {
+      nativeEvent: {
+        lines: lines.map((text, i) => ({ text, x: 0, y: i * 24, width: 220, height: 24 })),
+      },
+    },
+  );
 
 // The phone's text size: useWindowDimensions reads Dimensions.get('window'), and Jest's own window has
 // fontScale 2, so the default-size tests set 1 (the CountBadge tests' way).
@@ -172,11 +184,12 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
     expect(onPress).not.toHaveBeenCalled();
   });
 
-  it('verified: a check right after the name, outside its text', async () => {
+  it('verified: a check after the name, kept with its last word', async () => {
     await renderWithI18n(toCampus());
-    expect(screen.getByText(/^Karim Haddad/)).toHaveTextContent('Karim Haddad', { exact: true });
-    const texts = visibleTexts();
-    expect(texts.indexOf(glyph('verified'))).toBe(texts.indexOf('Karim Haddad') + 1);
+    expect(screen.getByText(/^Karim Haddad/)).toHaveTextContent(
+      `Karim Haddad${NBSP}${glyph('verified')}`,
+    );
+    expect(screen.queryByTestId('trip-card-verified')).toBeNull();
   });
 
   it('not verified: nothing in its place, no check, no "Verified", no "New"', async () => {
@@ -216,15 +229,40 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
     expect(screen.getByTestId('trip-card-seats')).toHaveStyle({ flexShrink: 0 });
   });
 
-  // Device proof (01-cards-font100, fix-04-cards-font200, fix-05-long-name-font200-320dp): the long name
-  // ended in "…" after two lines and the check, drawn inside the same text, was cut with it, while the row
-  // still said "Verified". The check is earned, so it is always seen (07 §5.7, S0-38): it sits outside the
-  // two-line name, right after it, and never shrinks; the name gives way, then ends in "…".
+  // Review (B30, 07 §5.5): a name that fits in its two lines keeps the check with its last word, inside
+  // its text behind a no-break space, not at the end of the widest line.
   it.each([1, 2])(
-    'keeps the Verified check whole after a long name at %s× text: outside the cut text',
+    'keeps the check with the last word of an uncut two-line name at %s× text',
     async (scale) => {
       atScale(scale);
       await renderWithI18n(toCampus({ driver: { name: LONG, verified: true } }));
+      const inline = `${LONG}${NBSP}${glyph('verified')}`;
+      expect(screen.getByText(new RegExp(`^${LONG}`))).toHaveTextContent(inline);
+      await layoutName(['Marie-Joëlle Abou Jaoudé El ', `Khoury Sfeir${NBSP}${glyph('verified')}`]);
+      const name = screen.getByText(new RegExp(`^${LONG}`));
+      expect(name.props.numberOfLines).toBe(2);
+      expect(name).toHaveTextContent(inline);
+      expect(screen.queryByTestId('trip-card-verified')).toBeNull();
+      expect(
+        screen.getByRole('button', { name: `${LONG}, Verified, 2 seats left` }),
+      ).toBeOnTheScreen();
+    },
+  );
+
+  // Device proof (01-cards-font100, fix-04-cards-font200, fix-05-long-name-font200-320dp): the long name
+  // ended in "…" after two lines and the check, drawn inside the same text, was cut with it, while the row
+  // still said "Verified". The check is earned, so it is always seen (07 §5.7, S0-38): once the name needs
+  // more than two lines it sits outside the cut name, right after it, and never shrinks.
+  it.each([1, 2])(
+    'keeps the Verified check whole after a cut name at %s× text: outside the cut text',
+    async (scale) => {
+      atScale(scale);
+      await renderWithI18n(toCampus({ driver: { name: LONG, verified: true } }));
+      await layoutName([
+        'Marie-Joëlle Abou ',
+        'Jaoudé El Khoury ',
+        `Sfeir${NBSP}${glyph('verified')}`,
+      ]);
       const name = screen.getByText(new RegExp(`^${LONG}`));
       expect(name.props.numberOfLines).toBe(2);
       expect(name).toHaveTextContent(LONG, { exact: true });
