@@ -43,6 +43,8 @@
   "errors.target_not_active": "Roles can only be given to active members.",
   "errors.timeout": "No connection. Check your network and try again.",
   "errors.unknown": "Something went wrong. Try again, or contact help with code {{ref}}.",
+  "notFound.goHome": "Go to Home",
+  "notFound.text": "This page isn't available. It may have been cancelled or you may not have access.",
   "person.verifiedExplainer": "Has completed a trip on CoUSJ",
   "pin.location.off": "Location is off for CoUSJ. You can still tap the map or pick a common spot.",
   "push.account": "Account notice",
@@ -76,5 +78,8 @@
   "settings.about.version": "Version",
   "states.offline.banner": "You're offline. Showing what was last loaded (updated {{time}}).",
   "states.offline.short": "You're offline.",
-  "states.refreshFailed": "Couldn't refresh."
+  "states.refreshFailed": "Couldn't refresh.",
+  "update.maintenance.message": "CoUSJ is under maintenance until {{time}}.",
+  "update.required.action": "Update",
+  "update.required.message": "Update CoUSJ to continue."
 }
