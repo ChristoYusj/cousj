@@ -196,8 +196,9 @@ describe('CountBadge (07 §5.7)', () => {
     );
 
     // Pass 2 round 2: the width floor grows with the scaled line, so a one-digit badge stays a circle.
-    // Amended Tue 1 Dec 2026 (B05b large text, the device at Android 200 %): the red badge's line grows to
-    // 1.5 × at most (07 §3.3's cap), so its floor follows the capped line; the card's line is not capped.
+    // Amended Tue 1 Dec 2026 (B05b large text, the device at Android 200 %): on Android the red badge's line
+    // grows to 1.5 × at most (proposed, waits for the student), so its floor follows the capped line; on iOS
+    // and on a card the line is not capped (07 §3.3 scopes its 1.5 × cap to Android).
     it.each(['ios', 'android'] as const)(
       'on %s the width floor grows with the text: a one-digit badge stays a circle',
       async (os) => {
@@ -212,7 +213,8 @@ describe('CountBadge (07 §5.7)', () => {
         const line = tokens.font.role.chip[os].lineHeight;
         const redSize = tokens.size.countBadge[os];
         const cardSize = tokens.size.badgeHeight;
-        expect(flat('3').minWidth).toBe(Math.max(redSize, line * 1.5 + (redSize - line)));
+        const redScale = os === 'android' ? 1.5 : 2;
+        expect(flat('3').minWidth).toBe(Math.max(redSize, line * redScale + (redSize - line)));
         expect(flat('4 requests').minWidth).toBe(Math.max(cardSize, line * 2 + (cardSize - line)));
       },
     );
@@ -227,25 +229,35 @@ describe('CountBadge (07 §5.7)', () => {
       },
     );
 
-    // B05b large text (Tue 1 Dec 2026): on the device at Android 200 % the red badge grew over the tab's icon
-    // and "9+" wrapped into a tall pill over the Requests icon and label. The red badge sits on a 24 dp icon in
-    // a fixed-height place (the tab bar, the bell), and its count is also read with the tab or the bell and
-    // shown in lists that scale fully, so it takes 07 §3.3's cap of 1.5 ×, as the tab labels do.
-    it.each(['ios', 'android'] as const)(
-      'red on %s: the number grows to 1.5 × at most (07 §3.3), so "9+" stays a small pill',
-      async (os) => {
-        jest.replaceProperty(Platform, 'OS', os);
-        atScale(2);
-        await renderWithI18n(
-          <>
-            <CountBadge count={12} accessibilityLabel={NAME} />
-            <CountBadge count={3} accessibilityLabel={NAME} />
-          </>,
-        );
-        expect(screen.getByText('9+').props.maxFontSizeMultiplier).toBe(1.5);
-        expect(screen.getByText('3').props.maxFontSizeMultiplier).toBe(1.5);
-      },
-    );
+    // B05b large text (Tue 1 Dec 2026): on the device at Android 200 % "9+" wrapped into a tall pill over the
+    // Requests icon and label. On Android the red badge's number grows to 1.5 × at most, as the Android tab
+    // labels do (07 §3.3). Proposed, not yet in 07: it waits for the student's answer (decisions log). The
+    // evidence is Android only and 07 scopes the cap to Android, so iOS keeps no cap.
+    it('red on Android: the number grows to 1.5 × at most, so "9+" stays a small pill', async () => {
+      jest.replaceProperty(Platform, 'OS', 'android');
+      atScale(2);
+      await renderWithI18n(
+        <>
+          <CountBadge count={12} accessibilityLabel={NAME} />
+          <CountBadge count={3} accessibilityLabel={NAME} />
+        </>,
+      );
+      expect(screen.getByText('9+').props.maxFontSizeMultiplier).toBe(1.5);
+      expect(screen.getByText('3').props.maxFontSizeMultiplier).toBe(1.5);
+    });
+
+    it('red on iOS: no cap, the number grows with Dynamic Type (07 §3.3 caps Android only)', async () => {
+      jest.replaceProperty(Platform, 'OS', 'ios');
+      atScale(2);
+      await renderWithI18n(
+        <>
+          <CountBadge count={12} accessibilityLabel={NAME} />
+          <CountBadge count={3} accessibilityLabel={NAME} />
+        </>,
+      );
+      expect(screen.getByText('9+').props.maxFontSizeMultiplier).toBeUndefined();
+      expect(screen.getByText('3').props.maxFontSizeMultiplier).toBeUndefined();
+    });
 
     it('on a card the words grow with the text, with no cap (07 §5.7)', async () => {
       atScale(2);
