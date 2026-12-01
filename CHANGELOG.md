@@ -228,6 +228,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   group elsewhere); the script then fails with one line that names the command and the limit. The two
   docker runs of the Semgrep gate use it first, 15 minutes each, never below the static job's own limit;
   their containers are named and removed by force at the limit.
+- B08b (part 1b, the error texts): `lib/errors.ts` turns a parsed RPC error or one of the app's own codes
+  into its `errors.*` key and parameters (a code the build has never seen reads as `errors.unknown` with its
+  caller's reference); every code of the server's catalogue has its `errors.<code>` string, eleven of them
+  drafted until the student answers; `error-catalogue.test.ts` keeps the migrations' hints,
+  `RPC_ERROR_CODES` and `en.json` in step and names the four internal faults; a wrong build profile is
+  named as `APP_ENV`.
 
 ### Changed
 

@@ -1,0 +1,119 @@
+// Error codes → messages (05 §4.4; 03 §1.3 owns the server codes): a server code, as @cousj/schemas'
+// parseRpcError answers it, or one of the app's own codes becomes the i18n key `errors.<code>[.<case>]` and
+// the parameters of its sentence, which are only the placeholders that sentence names. Every code of the
+// server's catalogue has its own key. A code this build has never seen reads as `errors.unknown` with its
+// caller's reference and nothing of what the server sent. Each key is marked with tk(), so the i18n check
+// sees it used.
+import { tk } from '@cousj/i18n';
+import type { RpcError, RpcErrorCode } from '@cousj/schemas';
+
+/** The app's own codes (05 §4.4): the sign-in's outcomes, a failed fetch, an answer a network filter blocked. */
+export const CLIENT_ERROR_CODES = [
+  'not_eligible',
+  'auth.cancelled',
+  'auth.session_expired',
+  'network',
+  'timeout',
+  'edge_blocked',
+] as const;
+
+export type ClientErrorCode = (typeof CLIENT_ERROR_CODES)[number];
+
+/** What errorText reads: a parsed RPC error, or a client code with its values. */
+export interface AppError {
+  code: RpcError['code'] | ClientErrorCode;
+  params?: Record<string, unknown>;
+}
+
+const UNKNOWN = tk('errors.unknown');
+
+/** Every code's sentence: a new code of RPC_ERROR_CODES fails typecheck here until it has its key. */
+const KEYS = {
+  account_inactive: tk('errors.account_inactive'),
+  already_has_role: tk('errors.already_has_role'),
+  driver_attestation_required: tk('errors.driver_attestation_required'),
+  forbidden: tk('errors.forbidden'),
+  idempotency_key_reused: tk('errors.idempotency_key_reused'),
+  invalid_input: tk('errors.invalid_input'),
+  invalid_state: tk('errors.invalid_state'),
+  last_admin: tk('errors.last_admin'),
+  not_found: tk('errors.not_found'),
+  rate_limited: tk('errors.rate_limited'),
+  reason_required: tk('errors.reason_required'),
+  reauth_required: tk('errors.reauth_required'),
+  self_action_forbidden: tk('errors.self_action_forbidden'),
+  target_not_active: tk('errors.target_not_active'),
+  not_eligible: tk('errors.not_eligible'),
+  'auth.cancelled': tk('errors.auth.cancelled'),
+  'auth.session_expired': tk('errors.auth.session_expired'),
+  network: tk('errors.network'),
+  timeout: tk('errors.timeout'),
+  edge_blocked: tk('errors.edge_blocked'),
+} as const satisfies Record<RpcErrorCode | ClientErrorCode, string>;
+
+/**
+ * Where one code covers several cases, a case has its own sentence, `errors.<code>.<case>`: for a server
+ * code the case is the detail's `reason` or `rule` (03 §1.3), and each such sentence comes with the screen
+ * that words it (05 §4.4); until then every case of a code reads as the code's sentence. The one case today
+ * is the app's own: a blocked answer that gave no support ID.
+ */
+const EDGE_BLOCKED_NO_ID = tk('errors.edge_blocked.no_id');
+
+export type ErrorKey =
+  typeof UNKNOWN | typeof EDGE_BLOCKED_NO_ID | (typeof KEYS)[keyof typeof KEYS];
+
+export interface ErrorText {
+  key: ErrorKey;
+  /** The values the sentence shows. */
+  params: Record<string, string | number>;
+}
+
+// The support ID comes from a page that is not ours (a network filter's block page): digits, letters and
+// dashes only, or it is not shown.
+const SUPPORT_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+const NONE: readonly string[] = [];
+
+/**
+ * The placeholders each sentence names, the only values it is ever given: i18next reads its own options
+ * (`ns`, `lng`, `defaultValue` …) from the same object, so a detail never reaches it as the server sent it.
+ * errors.test.ts holds this list to the `{{name}}` placeholders of en.json.
+ */
+export const ERROR_PARAMS: Record<ErrorKey, readonly string[]> = {
+  ...(Object.fromEntries(Object.values(KEYS).map((key) => [key, NONE])) as Record<
+    (typeof KEYS)[keyof typeof KEYS],
+    readonly string[]
+  >),
+  [KEYS.edge_blocked]: ['supportId'],
+  [EDGE_BLOCKED_NO_ID]: NONE,
+  [UNKNOWN]: ['ref'],
+};
+
+/** The texts and numbers a sentence's placeholders name; nothing else of a detail is passed on. */
+function values(key: ErrorKey, params: Record<string, unknown>): Record<string, string | number> {
+  const kept: Record<string, string | number> = {};
+  for (const name of ERROR_PARAMS[key]) {
+    const value = Object.hasOwn(params, name) ? params[name] : undefined;
+    if (typeof value === 'string' || typeof value === 'number') kept[name] = value;
+  }
+  return kept;
+}
+
+/**
+ * The key and the parameters of an error's sentence. `ref` is the reference `errors.unknown` shows: its
+ * caller's own (a request id, once the fetch wrapper carries one), the same one it reports the error with.
+ */
+export function errorText(error: AppError, ref: string): ErrorText {
+  const params = error.params ?? {};
+  if (error.code === 'edge_blocked') {
+    const supportId = params['supportId'];
+    return typeof supportId === 'string' && SUPPORT_ID.test(supportId)
+      ? { key: KEYS.edge_blocked, params: { supportId } }
+      : { key: EDGE_BLOCKED_NO_ID, params: {} };
+  }
+  // Only a code's own entry counts: "toString" is no code.
+  const key = Object.hasOwn(KEYS, error.code) ? KEYS[error.code as keyof typeof KEYS] : undefined;
+  return key === undefined
+    ? { key: UNKNOWN, params: { ref } }
+    : { key, params: values(key, params) };
+}

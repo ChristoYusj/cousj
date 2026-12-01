@@ -1,7 +1,8 @@
 // The public build-time values (design 05 §18.2, 01 §6.2): EXPO_PUBLIC_* only. Expo inlines them into the
 // app in plain text, so none is ever a secret, and no URL may carry credentials. Validated with zod by
 // getEnv(), which the first code that reads the values (lib/supabase.ts, with its step) calls at boot, so a
-// bad value stops the app then (05 §2). The error names the variable and never prints its value.
+// bad value stops the app then (05 §2). The build profile is checked with them and named as APP_ENV, the
+// variable app.config.ts takes it from (B08b). The error names the variable and never prints its value.
 import { z } from 'zod';
 
 export type AppEnv = 'development' | 'e2e' | 'staging' | 'production';
@@ -30,10 +31,12 @@ type Name =
 
 // The inputs are unknown: expo-modules-core types every process.env value as `any`, and zod checks them.
 export function parseEnv(source: Record<Name, unknown>, appEnv: AppEnv): Env {
+  // The profile comes from app.config.ts' `extra`, untyped: a value outside the four is refused here.
+  const profile = z.enum(['development', 'e2e', 'staging', 'production']).safeParse(appEnv);
   const schema = z.object({
     // Plain HTTP only to the LAN stack, in the development build (01 §5.2.4); TLS everywhere else.
     EXPO_PUBLIC_SUPABASE_URL: z
-      .url({ protocol: appEnv === 'development' ? /^https?$/ : /^https$/ })
+      .url({ protocol: profile.data === 'development' ? /^https?$/ : /^https$/ })
       .refine(withoutCredentials),
     // The publishable key only: a secret key must never reach the app.
     EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().regex(/^sb_publishable_[A-Za-z0-9_-]+$/),
@@ -46,8 +49,13 @@ export function parseEnv(source: Record<Name, unknown>, appEnv: AppEnv): Env {
     ]),
   });
   const parsed = schema.safeParse(source);
-  if (!parsed.success) {
-    const names = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))];
+  if (!profile.success || !parsed.success) {
+    const names = [
+      ...new Set([
+        ...(profile.success ? [] : ['APP_ENV']),
+        ...(parsed.error?.issues ?? []).map((issue) => String(issue.path[0])),
+      ]),
+    ];
     throw new Error(
       `Invalid build-time configuration: ${names.join(', ')} (see apps/mobile/.env.example)`,
     );

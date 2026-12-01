@@ -1,4 +1,4 @@
-import { getEnv, parseEnv } from './env';
+import { getEnv, parseEnv, type AppEnv } from './env';
 
 const valid = {
   EXPO_PUBLIC_SUPABASE_URL: 'https://api.cousj-staging.example.test',
@@ -90,4 +90,33 @@ describe('review round 1 (council)', () => {
     expect(message).toMatch(new RegExp(name));
     if (value !== '') expect(message).not.toContain(value);
   });
+});
+
+describe('the build profile is checked with the values (B08b; audit GEMA-16)', () => {
+  it.each([['preview'], ['Production'], [''], [undefined], [7]])(
+    'names APP_ENV and never prints its value when the profile is %p',
+    (profile) => {
+      let message = '';
+      try {
+        parseEnv(valid, profile as AppEnv);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toMatch(/^Invalid build-time configuration: APP_ENV \(/);
+      if (typeof profile === 'string' && profile !== '') expect(message).not.toContain(profile);
+    },
+  );
+
+  it('names APP_ENV first, with every other wrong value', () => {
+    expect(() =>
+      parseEnv({ ...valid, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: '' }, 'preview' as AppEnv),
+    ).toThrow(/: APP_ENV, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY \(/);
+  });
+
+  it.each(['development', 'e2e', 'staging', 'production'] as const)(
+    'accepts the profile %s',
+    (profile) => {
+      expect(parseEnv(valid, profile).supabaseUrl).toBe(valid.EXPO_PUBLIC_SUPABASE_URL);
+    },
+  );
 });
