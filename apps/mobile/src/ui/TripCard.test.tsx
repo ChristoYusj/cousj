@@ -7,9 +7,10 @@ import { tokens } from '@cousj/design-tokens';
 import { icons, type AppIconName } from '@cousj/design-tokens/icons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, screen, within } from '@testing-library/react-native';
-import { Dimensions } from 'react-native';
+import { Dimensions, Platform } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
+import { textStyle } from './AppText';
 import { TripCard, type TripCardProps } from './TripCard';
 
 const { sys, ext } = tokens.color;
@@ -34,6 +35,22 @@ const layoutName = (lines: string[]) =>
       },
     },
   );
+
+// The card's own width, as the phone lays it out: on M23 the screen less the two 16 dp gutters.
+const layoutCard = (width: number) =>
+  fireEvent(screen.getByTestId('trip-card'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width, height: 160 } },
+  });
+// The Text that draws an element: its nearest Text ancestor, whose size the element's glyph takes.
+interface Host {
+  type: unknown;
+  parent: Host | null;
+}
+const textAround = (element: Host) => {
+  let host = element.parent;
+  while (host !== null && host.type !== 'Text') host = host.parent;
+  return host;
+};
 
 // The phone's text size: useWindowDimensions reads Dimensions.get('window'), and Jest's own window has
 // fontScale 2, so the default-size tests set 1 (the CountBadge tests' way).
@@ -273,13 +290,76 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
       expect(
         within(check).getByText(glyph('verified'), { includeHiddenElements: true }),
       ).toBeTruthy();
-      const texts = visibleTexts();
+      // The check's own text shows no words of its own, so the empty strings are left out.
+      const texts = visibleTexts().filter(Boolean);
       expect(texts.indexOf(glyph('verified'))).toBe(texts.indexOf(LONG) + 1);
       expect(
         screen.getByRole('button', { name: `${LONG}, Verified, 2 seats left` }),
       ).toBeOnTheScreen();
     },
   );
+
+  // Device proof (fix3-02-411dp-font200): at 200 % the check after a cut name stayed 18 dp while the check
+  // inside an uncut name grew with the text (about 27 dp). The cut name's check is drawn inside a text of
+  // the name's own role, as the inline one is, so OS font scaling grows both alike.
+  it('draws the check after a cut name in the name text, so it grows with the text at 2×', async () => {
+    atScale(2);
+    await renderWithI18n(toCampus({ driver: { name: LONG, verified: true } }));
+    // The first check on screen is the shown name's; the second, its hidden measuring copy's.
+    const [inline] = screen.getAllByText(glyph('verified'), { includeHiddenElements: true });
+    const uncut = textAround(inline as unknown as Host);
+    const { fontSize, lineHeight } = textStyle(
+      'cardTitle',
+      Platform.OS === 'ios' ? 'ios' : 'android',
+    );
+    const nameStyle = { fontSize, lineHeight };
+    expect(screen.getByText(new RegExp(`^${LONG}`))).toHaveStyle(nameStyle);
+    expect(uncut).toBe(screen.getByText(new RegExp(`^${LONG}`)));
+    await layoutName([
+      'Marie-Joëlle Abou ',
+      'Jaoudé El Khoury ',
+      `Sfeir${NBSP}${glyph('verified')}`,
+    ]);
+    const check = within(screen.getByTestId('trip-card-verified')).getByText(glyph('verified'), {
+      includeHiddenElements: true,
+    });
+    const around = textAround(check);
+    expect(around).not.toBeNull();
+    expect(around).toHaveStyle(nameStyle);
+    expect(around).not.toHaveProp('allowFontScaling', false);
+  });
+
+  // Device proof (fix3-03-320dp-font100): at 100 % on a 320 dp screen the name column beside the avatar,
+  // the chip and the chevron was about 90 dp, and the check after a cut name left its text 68 dp, so
+  // Android broke inside the words ("Marie-Jo / ëlle", "Christop / he-Anto…"). A card too narrow for a
+  // long word beside them stacks the row at any text size (05 §14 at 320 dp; 07 §5.5). Every card of a
+  // list has the same width, so the chip stays in the same place on all of them (S0-63).
+  it('stacks the driver row on a 320 dp screen at 1× text: the card is too narrow', async () => {
+    atScale(1);
+    await renderWithI18n(toCampus({ driver: { name: LONG, verified: true } }));
+    await layoutCard(288);
+    expect(screen.getByTestId('trip-card-driver')).toHaveStyle({
+      flexDirection: 'column',
+      alignItems: 'flex-start',
+    });
+    expect(screen.getByTestId('trip-card-name')).toHaveStyle({ alignSelf: 'stretch' });
+    expect(screen.getByTestId('trip-card-name')).not.toHaveStyle({ flex: 1 });
+    expect(screen.getByTestId('trip-card-seats')).toHaveStyle({ marginStart: 0, marginEnd: 0 });
+  });
+
+  it.each([
+    [360, 328],
+    [411, 379],
+  ])('keeps one row on a %s dp screen at 1× text (a %s dp card)', async (_, card) => {
+    atScale(1);
+    await renderWithI18n(toCampus({ driver: { name: LONG, verified: true } }));
+    await layoutCard(card);
+    expect(screen.getByTestId('trip-card-driver')).toHaveStyle({
+      flexDirection: 'row',
+      alignItems: 'center',
+    });
+    expect(screen.getByTestId('trip-card-name')).toHaveStyle({ flex: 1 });
+  });
 
   // Device proof (04-cards-font200-320dp): at 200 % on a 320 dp screen the name block between the avatar
   // and the chip shrank to about 61 dp and broke "Kar / im …". At the large text sizes the row stacks, as
