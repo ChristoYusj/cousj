@@ -1,7 +1,7 @@
 // The boot state machine (05 §6.1, MOB-02; M01, M09, M10) as pure logic: what the app knows at start in,
 // the first screen out. The caller reads the session from LargeSecureStore, get_public_config() and
 // get_my_account_state() (or, offline, the account_state_cache of 05 §7.6); the routes come with B08b.
-import type { Provider } from '../auth/sign-in';
+import type { Provider } from '../auth';
 import type { PublicConfig } from './public-config';
 
 /** The account state the boot needs: the fields of 05 §7.6's account_state_cache. */
