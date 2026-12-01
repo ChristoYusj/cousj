@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(60);
+select plan(61);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -146,7 +146,7 @@ select is((select v #> '{probe,new_stop}' from ok1), jsonb_build_object('promise
   'the new pickup: at the request''s point and label, promised at its ETA, with the quote''s leg');
 select is((select v #>> '{probe,b1}' from ok1), '(2,t)', 'B1''s pickup moves to seq 2 and keeps its promise');
 select is((select v #>> '{probe,trip}' from ok1), '(2,3,1,20900,1440,t,ready)',
-  'T1: two seats booked, route version 3, the same edit_seq (D13), the quote''s route and arrival');
+  'T1: two seats booked, route version 3, the same edit_seq (no driver edit), the quote''s route and arrival');
 select is((select v #>> '{probe,request}' from ok1), '(accepted,t,t)', 'RQ1 is accepted, with its booking and decision time');
 select is((select v #> '{probe,inbox}' from ok1), jsonb_build_array(jsonb_build_object('type', 'request.accepted', 'ctx',
     jsonb_build_object('request_id', 'a3100000-0000-4000-8000-000000000001', 'trip_id', 'a2800000-0000-4000-8000-000000000001',
@@ -196,9 +196,25 @@ update public.profile_private set account_status = 'suspended', suspended_until 
 where user_id = pg_temp.uid('U-REQ');
 select is(pg_temp.unavailable(), '(unavailable,cancelled,party_inactive,0)', 'a suspended passenger: cancelled, unavailable');
 update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-REQ');
+-- A block either way: not_found, as every read of the request answers across a block (03 §1.3: never reveal a block;
+-- review of part 2c), and the request is left as it was (the first call is kept), so a retry is not_found too, never
+-- invalid_state. The cancel
+-- of a request a new block separates is the block's own (03 RQ-6), not the accept's: a refusal commits nothing.
+create function pg_temp.blocked() returns text
+language sql as $$
+  select concat_ws(' ', pg_temp.out(pg_temp.accept('U-DRV', 'a3100000-0000-4000-8000-000000000001',
+      'a1500000-0000-4000-8000-000000000002', p_keep => true)), pg_temp.out(pg_temp.rq1()),
+    (select r.status::text || coalesce('/' || r.closed_reason, '') from public.ride_requests as r
+     where r.id = 'a3100000-0000-4000-8000-000000000001'),
+    (select count(*)::text from public.notifications as n where n.user_id = pg_temp.uid('U-REQ')))
+$$;
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'));
-select is(pg_temp.unavailable(), '(unavailable,cancelled,blocked,0)', 'a block either way: cancelled, unavailable, nobody told');
+select is(pg_temp.blocked(), 'not_found not_found pending 0',
+  'the passenger blocked the driver: not_found, and again on a retry; the request untouched, nobody told');
 delete from public.blocks where blocker_id = pg_temp.uid('U-REQ');
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ'));
+select is(pg_temp.blocked(), 'not_found not_found pending 0', 'the driver blocked the passenger: the same');
+delete from public.blocks where blocker_id = pg_temp.uid('U-DRV') and blocked_id = pg_temp.uid('U-REQ');
 -- An invite (kind invite, B32's) on T1: the driver is not its counterpart, so it is not_found (review round 1: it
 -- replaces a test that repeated "an unknown request"). Without the kind rule it would reach the quote check.
 insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, expires_at)

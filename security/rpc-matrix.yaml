@@ -449,7 +449,8 @@ rpcs:
       unknown_request_an_invite_or_not_the_trips_driver: not_found
       not_pending: invalid_state
       past_its_expiry: outcome expired # committed and returned; the passenger is told (T-RQ-5)
-      the_passenger_inactive_or_a_block_either_way: outcome unavailable # the request is cancelled, nobody told
+      the_passenger_inactive: outcome unavailable # the request is cancelled, nobody told
+      a_block_either_way: not_found # as every read of the request; nothing is cancelled (the block's own job, RQ-6)
       trip_not_scheduled: invalid_state
       no_free_seat: seat_unavailable
       a_same_need_booking_or_an_overlapping_trip_or_booking_of_the_passenger: booking_conflict # DL-18; 23P01 too
@@ -462,7 +463,7 @@ rpcs:
     audit: booking.create # {trip_id} (suggested; waits for the student, doc item 21 (i))
   # B33 part 2c (03 §1.3, §1.4, §3.4 RQ-3, RQ-5, RQ-6, §4.5): the driver declines a pending request. The rules rows
   # are proven by supabase/tests/database/29-decline.test.sql. Who may call it: suggested; waits for the student
-  # (doc item 21). No reason code is taken (the plan's D6, waiting for the student).
+  # (doc item 21). No reason code is taken: it would sit where the passenger reads it (waits for the student).
   decline_ride_request: # 03 §4.5: the counterpart of a request, its trip's driver (an invite's passenger with B32)
     call: "public.decline_ride_request('a3100000-0000-4000-8000-000000000001')"
     allow: [U-DRV] # RQ1 (suggested; waits for the student, doc item 21)
@@ -477,7 +478,8 @@ rpcs:
       unknown_request_an_invite_or_not_the_trips_driver: not_found
       not_pending: invalid_state # an accepted request included (T-RQ-6)
       past_its_expiry: status expired # committed and returned; the passenger is told (RQ-5)
-      the_passenger_inactive_or_a_block_either_way: status cancelled # as accept's unavailable; nobody told
+      the_passenger_inactive: status cancelled # as accept's unavailable; nobody told
+      a_block_either_way: not_found # as every read of the request; nothing is cancelled (RQ-6 is the block's)
       same_key_other_arguments: idempotency_key_reused
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
