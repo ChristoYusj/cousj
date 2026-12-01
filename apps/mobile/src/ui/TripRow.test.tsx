@@ -5,9 +5,11 @@
 import { tokens } from '@cousj/design-tokens';
 import { icons, type AppIconName } from '@cousj/design-tokens/icons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { fireEvent, screen, within } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget, touchTarget } from '../test/touch-target';
+import { textStyle } from './AppText';
 import { TripRow } from './TripRow';
 
 const { sys } = tokens.color;
@@ -19,6 +21,29 @@ const CONFIRMED = { ink: 'success', icon: 'status.ok', label: 'Confirmed' } as c
 const OPEN = { ink: 'neutral', icon: 'seats', label: 'Open' } as const;
 const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Sfeir';
 const NBSP = String.fromCharCode(0xa0); // the no-break space before the check
+const BUTTON = `To CST Mar Roukoz, pickup 07:39 to 07:43, ${LONG}, Verified, Confirmed`;
+
+// The person's measuring text reports its lines, as the phone lays them out with no line limit.
+const layoutPerson = (lines: string[]) =>
+  fireEvent(
+    screen.getByTestId('trip-row-person-measure', { includeHiddenElements: true }),
+    'textLayout',
+    {
+      nativeEvent: {
+        lines: lines.map((text, i) => ({ text, x: 0, y: i * 20, width: 200, height: 20 })),
+      },
+    },
+  );
+// The Text that draws an element: its nearest Text ancestor, whose size the element's glyph takes.
+interface Host {
+  type: unknown;
+  parent: Host | null;
+}
+const textAround = (element: Host) => {
+  let host = element.parent;
+  while (host !== null && host.type !== 'Text') host = host.parent;
+  return host;
+};
 
 const riding = (person: string, verified: boolean, onPress = jest.fn()) => (
   <TripRow
@@ -181,5 +206,72 @@ describe('TripRow (07 §5.5)', () => {
     const name = screen.getByText(new RegExp(`^${LONG}`));
     expect(name.props.numberOfLines).toBe(2);
     expect(name).toHaveTextContent(`${LONG}${NBSP}${glyph('verified')}`);
+  });
+
+  // Device proof (B36, list-411dp-font20-b, list-320dp-font20-zoom-verified-cut): a long verified name cut
+  // to two lines ended in "…" and the check, drawn inside the same text, was cut with it ("Abou Jaoud…"),
+  // while the row still said "Verified". The check is earned, so it is always seen (07 §5.7, S0-38), as in
+  // TripCard (B30): inline after the last word while the name fits, outside the cut text once it does not.
+  it('keeps the check with the last word of an uncut two-line name', async () => {
+    await renderWithI18n(riding(LONG, true));
+    const inline = `${LONG}${NBSP}${glyph('verified')}`;
+    await layoutPerson(['Marie-Joëlle Abou Jaoudé El ', `Khoury Sfeir${NBSP}${glyph('verified')}`]);
+    const person = screen.getByText(new RegExp(`^${LONG}`));
+    expect(person.props.numberOfLines).toBe(2);
+    expect(person).toHaveTextContent(inline);
+    expect(screen.queryByTestId('trip-row-verified')).toBeNull();
+    expect(screen.getByRole('button', { name: BUTTON })).toBeOnTheScreen();
+  });
+
+  it('keeps the Verified check whole after a cut name: outside the cut text', async () => {
+    await renderWithI18n(riding(LONG, true));
+    await layoutPerson([
+      'Marie-Joëlle Abou ',
+      'Jaoudé El Khoury ',
+      `Sfeir${NBSP}${glyph('verified')}`,
+    ]);
+    const person = screen.getByText(new RegExp(`^${LONG}`));
+    expect(person.props.numberOfLines).toBe(2);
+    expect(person).toHaveTextContent(LONG, { exact: true });
+    expect(person).toHaveStyle({ flexShrink: 1 });
+    expect(screen.getByTestId('trip-row-person')).toHaveStyle({ flexDirection: 'row' });
+    const check = screen.getByTestId('trip-row-verified');
+    expect(check).toHaveStyle({ flexShrink: 0 });
+    expect(
+      within(check).getByText(glyph('verified'), { includeHiddenElements: true }),
+    ).toBeTruthy();
+    // The check's own text shows no words of its own, so the empty strings are left out.
+    const texts = visibleTexts().filter(Boolean);
+    expect(texts.indexOf(glyph('verified'))).toBe(texts.indexOf(LONG) + 1);
+    expect(screen.getByRole('button', { name: BUTTON })).toBeOnTheScreen();
+  });
+
+  it("draws the check after a cut name in the person line's text, so it grows with the text", async () => {
+    await renderWithI18n(riding(LONG, true));
+    await layoutPerson([
+      'Marie-Joëlle Abou ',
+      'Jaoudé El Khoury ',
+      `Sfeir${NBSP}${glyph('verified')}`,
+    ]);
+    const { fontSize, lineHeight } = textStyle(
+      'secondary',
+      Platform.OS === 'ios' ? 'ios' : 'android',
+    );
+    const check = within(screen.getByTestId('trip-row-verified')).getByText(glyph('verified'), {
+      includeHiddenElements: true,
+    });
+    const around = textAround(check as unknown as Host);
+    expect(around).not.toBeNull();
+    expect(around).toHaveStyle({ fontSize, lineHeight });
+    expect(around).not.toHaveProp('allowFontScaling', false);
+  });
+
+  it('measures only a verified name: no measuring copy and no check when not earned', async () => {
+    await renderWithI18n(riding(LONG, false));
+    expect(
+      screen.queryByTestId('trip-row-person-measure', { includeHiddenElements: true }),
+    ).toBeNull();
+    expect(screen.queryByTestId('trip-row-verified', { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByText(glyph('verified'), { includeHiddenElements: true })).toBeNull();
   });
 });
