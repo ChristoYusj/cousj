@@ -90,14 +90,16 @@ describe('CharterScreen: M06, the first-run page (S0-78)', () => {
     const style = (StyleSheet.flatten(terms.props.style) ?? {}) as ViewStyle;
     // Out of the flow, so the text adds nothing to the box's own height...
     expect(style.position).toBe('absolute');
-    // ...and pinned to all four edges, so the terms fill the box whatever way the edges are written.
+    // ...and pinned to all four edges, so the terms fill the box whatever logical way the edges are written
+    // (`inset`, the `insetBlock*` and `insetInline*` keys, or top, bottom, start and end); the physical
+    // left and right do not count, since the lint forbids them.
     const pinned = (...sides: (keyof ViewStyle)[]) =>
       style.inset === 0 || sides.some((side) => style[side] === 0);
     expect({
-      top: pinned('top'),
-      bottom: pinned('bottom'),
-      start: pinned('start', 'left'),
-      end: pinned('end', 'right'),
+      top: pinned('top', 'insetBlock', 'insetBlockStart'),
+      bottom: pinned('bottom', 'insetBlock', 'insetBlockEnd'),
+      start: pinned('start', 'insetInline', 'insetInlineStart'),
+      end: pinned('end', 'insetInline', 'insetInlineEnd'),
     }).toEqual({ top: true, bottom: true, start: true, end: true });
     // The terms are the box's only content: nothing else in it can size it.
     expect(screen.getByTestId('charter-terms-box').children).toEqual([terms]);
