@@ -369,3 +369,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   deepmerge accepted until 3 Dec 2026 with their reasons in `osv-scanner.toml`. This ends B04b's three
   exceptions of 2026-11-17. Three of those four were fixed later (the osv-december pass under "Changed").
 - node-forge 1.4.3 (#70): four advisories against 1.4.1.
+- The advisories of 1 Dec 2026, in development and build tooling: ws 7.5.14 and 8.23.0
+  (GHSA-37g9-w4hg-h9qr), terser 5.51.4 (GHSA-6jpm-p5cq-9q44), minimatch 11.0.8 (GHSA-cf2h-pxjq-68xw,
+  GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75) and node-forge 1.4.4 (GHSA-w73w-hhm4-q25p); no exception to the
+  7-day rule.
