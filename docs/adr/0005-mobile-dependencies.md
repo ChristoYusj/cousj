@@ -81,14 +81,14 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
      major themselves.
    - `cross-spawn` (GHSA-ghv9-86vm-4v8m critical, GHSA-w3gc-668g-rf8f high, GHSA-m6qr-m48x-3xhh medium:
      command injections on Windows through batch files and commands that are not plain names), from Tue
-     1 Dec 2026: `cross-spawn@7.0.6: 7.1.2`, since @react-native/debugger-shell 0.86.3 pins 7.0.6 exactly
-     (@expo/spawn-async, ESLint and execa had resolved 7.0.6 too). Not 7.1.0: it is still open to the high
+     1 Dec 2026: `cross-spawn@7.0.6: 7.1.2`: @react-native/debugger-shell 0.86.3,
+     @expo/spawn-async, ESLint and execa ask for ^7.0.6, and the 7-day rule held them at 7.0.6. Not 7.1.0: it is still open to the high
      one and breaks `npm` and `npx` on Windows (its %~dp0 regression, fixed in 7.1.2; checked on this PC).
      7.1.2 was 2 days old, so it is the first `minimumReleaseAgeExclude` entry, as the security-fix
      exception of design 09 §2.3 allows: the same maintainer as 7.0.6, the same three dependencies, no
      install script, its files byte-identical to tag v7.1.2, and no provenance on either version.
-     Development tooling only, never the app. The override and the exclusion go once React
-     Native asks for 7.1 or later itself.
+     Development tooling only, never the app. The override and the exclusion go once 7.1.2 is older than
+     7 days and every user's range resolves to it without the override.
    - Where no fixed version exists, the advisory is accepted: `osv-scanner.toml` holds each one with its
      reason and an expiry at most 30 days away, and blocks again on that date; `audit.ignore` lists the
      same ids (a test keeps them equal, and another keeps this list in step with the overrides). GitHub's
