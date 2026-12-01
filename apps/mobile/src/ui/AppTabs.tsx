@@ -3,9 +3,9 @@
 // §5.12: 80 dp, the 64 × 32 indicator in secondaryContainer with the filled glyph in onSecondaryContainer,
 // outline glyphs and labels in onSurfaceVariant, the tonal elevation.level2 with no shadow, labels always
 // shown and capped at 1.5×. The label is ours (TabLabel): Paper's wraps, and at 200 % "Requests" broke onto a
-// second line under the bar; ours stays on one line and shrinks to fit its slot. Paper's own Badge sets its
-// number at 8 sp, so getBadge is left out and the red CountBadge (16 dp, the chip role) is drawn in the icon;
-// the tab says its count, so the badge is silent.
+// second line under the bar; ours stays on one line and shrinks to fit its slot's width, never its 16 dp
+// height. Paper's own Badge sets its number at 8 sp, so getBadge is left out and the red CountBadge (16 dp,
+// the chip role) is drawn in the icon; the tab says its count, so the badge is silent.
 // Deleting AppTabs.ios.tsx makes this bar the iPhone's too.
 import { Tabs } from 'expo-router/js-tabs';
 import { CommonActions } from 'expo-router/react-navigation';
@@ -45,7 +45,13 @@ function TabIcon({ tab, focused, count }: { tab: TabSpec; focused: boolean; coun
   );
 }
 
-/** A label on one line, shrunk to fit its slot when the capped text is still too wide (Requests at 200 %). */
+/**
+ * A label on one line, shrunk to fit its slot when the capped text is still too wide (Requests at 200 %).
+ * It sits out of the flow: Paper's 16 dp labelContainer would measure it at most 16 dp high, and Android's
+ * adjustsFontSizeToFit, which scales the font but not the 24 dp capped line height, would then drop the font
+ * to its 4 dp floor. Absolute with start and end 0, it takes the slot's width and a free height, and grows
+ * down into the bar's bottom padding.
+ */
 function TabLabel({ text, color }: { text: string; color: string }) {
   return (
     <AppText
@@ -53,7 +59,7 @@ function TabLabel({ text, color }: { text: string; color: string }) {
       numberOfLines={1}
       adjustsFontSizeToFit
       maxFontSizeMultiplier={TAB_LABEL_CAP}
-      style={{ color, textAlign: 'center' }}
+      style={{ position: 'absolute', top: 0, start: 0, end: 0, color, textAlign: 'center' }}
     >
       {text}
     </AppText>

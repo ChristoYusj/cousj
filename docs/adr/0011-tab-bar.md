@@ -30,7 +30,9 @@ react-native-screens 4.26.2, already installed, draws the native tabs; Paper and
 2. **`AppTabs.tsx`** (Android, and any platform without its own file): `Tabs` from `expo-router/js-tabs`
    with Paper's `BottomNavigation.Bar` as its `tabBar`. Paper's `getBadge` is left out (its number badge is
    16 dp with its number at 8 sp and takes no style); the red `CountBadge` (16 dp, the `chip` role) is drawn
-   in `renderIcon`; `labelMaxFontSizeMultiplier` 1.5; every colour from the theme (`src/ui/OVERRIDES.md`).
+   in `renderIcon`; the label is ours (`renderLabel`, `AppText` role `tabLabel`): one line, capped at 1.5×,
+   shrunk only as far as its slot's width needs, and placed out of Paper's 16 dp label box so its height is
+   free; every colour from the theme (`src/ui/OVERRIDES.md`).
 3. **One table, `src/ui/tab-spec.ts`:** the order, the route names, the label keys, the 07 §4 glyphs, the
    badge's text (nothing at 0, "9+" above 9, `CountBadge`'s `COUNT_MAX`) and the spoken label with the real
    count. `src/app/(app)/(tabs)/_layout.tsx` only re-exports the layout.
