@@ -275,6 +275,18 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
     ).toBeOnTheScreen();
   });
 
+  // U+2010 (HYPHEN), the typographic hyphen a pasted or autocorrected name may carry, breaks the same way.
+  it('lets the drawn name break after a U+2010 hyphen too, read as typed', async () => {
+    atScale(1);
+    const HYPHEN = String.fromCharCode(0x2010);
+    const typed = `Jean${HYPHEN}Paul Abi Nader`;
+    await renderWithI18n(toCampus({ driver: { name: typed, verified: false } }));
+    expect(screen.getByText(/^Jean/)).toHaveTextContent(`Jean${HYPHEN}${ZWSP}Paul Abi Nader`, {
+      exact: true,
+    });
+    expect(screen.getByRole('button', { name: `${typed}, 2 seats left` })).toBeOnTheScreen();
+  });
+
   it('draws the seats chip: "2 left" in teal ink on the teal wash, 24 dp, before the chevron', async () => {
     atScale(1);
     await renderWithI18n(toCampus());
