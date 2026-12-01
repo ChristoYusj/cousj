@@ -191,6 +191,12 @@ select ok(not has_function_privilege('service_role', 'private.publish_horizon_en
 select ok(not has_function_privilege('anon', 'private.topic_uuid(text)', 'execute'), 'anon may not execute private.topic_uuid(text)');
 select ok(not has_function_privilege('authenticated', 'private.topic_uuid(text)', 'execute'), 'authenticated may not execute private.topic_uuid(text)');
 select ok(not has_function_privilege('service_role', 'private.topic_uuid(text)', 'execute'), 'service_role may not execute private.topic_uuid(text)');
+select ok(not has_function_privilege('anon', 'private.check_pin_area(geography, geography)', 'execute'), 'anon may not execute private.check_pin_area(geography, geography)');
+select ok(not has_function_privilege('authenticated', 'private.check_pin_area(geography, geography)', 'execute'), 'authenticated may not execute private.check_pin_area(geography, geography)');
+select ok(not has_function_privilege('service_role', 'private.check_pin_area(geography, geography)', 'execute'), 'service_role may not execute private.check_pin_area(geography, geography)');
+select ok(not has_function_privilege('anon', 'private.stop_view(uuid, text)', 'execute'), 'anon may not execute private.stop_view(uuid, text)');
+select ok(not has_function_privilege('authenticated', 'private.stop_view(uuid, text)', 'execute'), 'authenticated may not execute private.stop_view(uuid, text)');
+select ok(not has_function_privilege('service_role', 'private.stop_view(uuid, text)', 'execute'), 'service_role may not execute private.stop_view(uuid, text)');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');
