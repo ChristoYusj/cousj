@@ -598,7 +598,7 @@ Each core step extends the seed with the rows its feature needs, adds its Maestr
 - **Goal:** members report a profile, trip or message and block a member, who then never sees them anywhere.
 - **Scope:** table `reports` (frozen `evidence`, `conversations.legal_hold`; `blocks` exists since B11, §0); `block_user` (ends shared future bookings as system cancellations, DL-9), `unblock_user`, `list_blocked_users`, `get_block_effects`, `create_report`, `list_my_reports`; `report.received`; screens **M62**, **M62b**, **M63**, **M63b**; the support contact.
 - **Done when:** a blocked member sees nothing of the blocker in search, pins, trips or chat (matrix + integration); report evidence is immutable; `safe-01` passes.
-- *As built Tue 1 Dec 2026 (B33 part 2b; decisions log):* `accept_ride_request` answers `not_found` across a block and leaves the request pending, so `block_user` must cancel the pair's pending requests and invites (`closed_reason` `blocked`) in its own transaction (03 §3.17, RQ-6).
+- *As built Tue 1 Dec 2026 (B33 part 2b; decisions log):* `accept_ride_request` and `decline_ride_request` answer `not_found` across a block and leave the request pending, so `block_user` must cancel the pair's pending requests and invites (`closed_reason` `blocked`) in its own transaction (03 §3.17, RQ-6).
 
 #### B40 · Console: reports and moderation
 - **Phase** 2 · **Depends on** B39 · **Refs** 06 §9.3, §12, CON-4; 03 §3.17, DL-10; 08 §6.7, §13.3; 02 §5.5, §12.1–§12.3 (the Verified mark) · security-critical

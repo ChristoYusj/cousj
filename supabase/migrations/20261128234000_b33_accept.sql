@@ -100,8 +100,8 @@ $$;
 revoke all on function private.expire_request(uuid, timestamptz) from public, anon, authenticated, service_role;
 
 -- 03 RQ-6: a pending request becomes cancelled with its reason (02 §6.4.3's closed_reason: party_inactive, blocked).
--- Nobody is told here: the caller tells whom its case needs (an accept tells nobody, since the passenger is
--- inactive; a block's cancel is block_user's, 03 RQ-6, B39). The caller holds the request's lock.
+-- Nobody is told here: the caller tells whom its case needs (an accept or decline tells nobody, since the passenger
+-- is inactive; a block's cancel is block_user's, 03 RQ-6, B39). The caller holds the request's lock.
 create function private.cancel_request(p_request_id uuid, p_reason text, p_now timestamptz) returns void
 language plpgsql volatile set search_path = ''
 as $$
