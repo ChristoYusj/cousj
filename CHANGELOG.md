@@ -270,6 +270,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   `update.<element>`) and `NotFoundScreen` (M68: one sentence
   and "Go to Home") with its `+not-found` route. Pure screens fed by props: no server call and no
   navigation guard yet. Not drawn yet: Emergency on M10 (X5).
+- B24, the first-run page and the driver page (screens, part 1): `CharterScreen` (M06 "Before you start":
+  the terms in a named, outlined box that scrolls on its own, the two tick boxes, Continue disabled until
+  both are ticked, Sign out) and `DriverAttestationScreen` (M08 "Before you drive": the two statements, the
+  two facts, Confirm), laid out as their boards draw them. `AttestationItem` gains `dense`: the box first,
+  a 36 dp row, a 48 dp touch area. Pure screens fed by props: no server call and no navigation guard yet.
+  Not drawn yet: the terms box's bottom fade, the brand font and the boards' two glyphs for M08's facts.
 
 ### Changed
 
