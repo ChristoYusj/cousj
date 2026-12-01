@@ -378,3 +378,5 @@ All notable changes to CoUSJ are recorded here. The format follows
   (GHSA-37g9-w4hg-h9qr), terser 5.51.4 (GHSA-6jpm-p5cq-9q44), minimatch 11.0.8 (GHSA-cf2h-pxjq-68xw,
   GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75) and node-forge 1.4.4 (GHSA-w73w-hhm4-q25p); no exception to the
   7-day rule.
+- map-lab (the design tool, never in the app) moves to ws 8.23.0 (GHSA-37g9-w4hg-h9qr) in its own lockfile; it
+  replaces Dependabot #134, whose 8.23.1 was under 7 days old.
