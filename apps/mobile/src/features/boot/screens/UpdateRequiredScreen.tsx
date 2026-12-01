@@ -11,7 +11,9 @@ import { useAppTheme } from '../../../theme/theme';
 import { AppButton, AppText } from '../../../ui';
 
 const LOGO_WIDTH = 160; // S0-82: "USJ's full logo in the middle (160)"
-const LOGO_RATIO = 1024 / 408; // the picture's own width over its height
+// Both sides are set: Image puts the picture's own size (1024 x 408) under the style, and Yoga lets an
+// aspectRatio derive the width from that height, which drew the logo 1024 wide on the device.
+const LOGO_HEIGHT = (LOGO_WIDTH * 408) / 1024; // the picture's own height over its width
 
 export type UpdateRequiredScreenProps =
   | {
@@ -53,7 +55,7 @@ export function UpdateRequiredScreen(props: UpdateRequiredScreenProps) {
         accessible={false}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={{ width: LOGO_WIDTH, aspectRatio: LOGO_RATIO }}
+        style={{ width: LOGO_WIDTH, height: LOGO_HEIGHT }}
         testID="update.logo"
       />
       <AppText role="body" style={{ color: theme.colors.onSurface, textAlign: 'center' }}>
