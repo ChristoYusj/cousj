@@ -193,6 +193,7 @@ erDiagram
     timestamptz created_at
     timestamptz updated_at
     uuid home_campus_id FK "nullable"
+    timestamptz verified_at "nullable"
   }
   public_push_tokens {
     uuid id PK
