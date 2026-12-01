@@ -781,6 +781,27 @@ export type Database = {
         Returns: Json;
       };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
+      publish_trip: {
+        Args: {
+          p_campus_id: string;
+          p_client_request_id?: string;
+          p_departure_at?: string;
+          p_direction: string;
+          p_instant_booking?: boolean;
+          p_latest_arrival_at?: string;
+          p_notes?: string;
+          p_pin_label?: string;
+          p_pin_lat: number;
+          p_pin_lng: number;
+          p_price_cap_minor?: number;
+          p_price_mode?: string;
+          p_repeat?: Json;
+          p_route_quote_id?: string;
+          p_seats?: number;
+          p_vehicle_id?: string;
+        };
+        Returns: Json;
+      };
       record_consent: {
         Args: { p_action: string; p_purpose: string; p_text_version: string };
         Returns: Json;
