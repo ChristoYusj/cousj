@@ -478,7 +478,8 @@ rpcs:
       unknown_request_an_invite_or_not_the_trips_driver: not_found
       not_pending: invalid_state # an accepted request included (T-RQ-6)
       past_its_expiry: status expired # committed and returned; the passenger is told (RQ-5)
-      the_passenger_inactive_or_a_block_either_way: status cancelled # as accept's unavailable; nobody told
+      the_passenger_inactive: status cancelled # as accept's unavailable; nobody told
+      a_block_either_way: not_found # as every read of the request; nothing is cancelled (RQ-6 is the block's)
       same_key_other_arguments: idempotency_key_reused
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
