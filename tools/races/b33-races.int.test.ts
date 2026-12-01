@@ -11,7 +11,8 @@
 // holds (FOR UPDATE SKIP LOCKED), while an accept that meets a request the tick has expired waits, then answers
 // invalid_state with the state expired.
 // Fictitious members (ids b33a0000-…, e-mails on .test) and everything the suite writes are removed before and after
-// (cleanUp, below), so the pgTAP suite finds the database as it was. Needs the local stack.
+// (cleanUp, below), so the pgTAP suite finds the database as it was, but for the minute tick's job_runs rows (harmless:
+// pg_cron writes one a minute anyway, and the pgTAP files compare with a baseline). Needs the local stack.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { DB_CONTAINER, psql } from '../security/db.ts';
@@ -502,6 +503,18 @@ from public.campuses as c where c.code = 'CST';`;
   // The minute tick (B31 part 1d) and an accept on one request. The tick is called as pg_cron calls it, as the
   // owner, with a p_now just past the request's expiry (the job takes the clock as an argument, 03 §1.5); the request
   // is the suite's earliest pending one, so the tick expires nothing else.
+  // The tick expires every pending request due by its p_now, so the cases assume none but the suite's: checked first,
+  // as the owner, with a clear error rather than a misleading count (the local stack is shared with phone work).
+  const noForeignDue = (r: number): void => {
+    psql(`do $c$ begin
+  if exists (select 1 from public.ride_requests as o
+             where o.status = 'pending' and o.id::text not like 'b33a0000-%'
+               and o.expires_at <= (select r.expires_at + interval '1 second' from public.ride_requests as r
+                                    where r.id = '${request(r)}')) then
+    raise exception 'foreign pending requests on the local database: run pnpm db:reset';
+  end if;
+end $c$;`);
+  };
   const tickAfter = (r: number): string =>
     `select private.job_trip_tick((select expires_at + interval '1 second' from public.ride_requests where id = '${request(r)}'))`;
 
@@ -513,11 +526,15 @@ from public.campuses as c where c.code = 'CST';`;
     const tick = open('s10-tick');
     await a.begin(member(13));
     const r = await a.call(accept(request(12), quote(12)));
+    noForeignDue(12);
     await tick.beginOwner();
     const ticked = tick.run(`${tickAfter(12)};`);
     expect(await waitingOnLock('s10-tick', ticked)).toBe('settled');
     expect(await ticked).toBe('0');
-    await tick.run('commit;');
+    expect(
+      await tick.run(`select status from public.ride_requests where id = '${request(12)}';`),
+    ).toBe('pending');
+    await tick.run('rollback;');
     await a.commit();
     expect(outcome(r)).toBe('accepted');
     expect(owner(`select status from public.ride_requests where id = '${request(12)}';`)).toBe(
@@ -531,8 +548,12 @@ from public.campuses as c where c.code = 'CST';`;
     );
     const tick = open('s11-tick');
     const a = open('s11-accept');
+    noForeignDue(13);
     await tick.beginOwner();
     expect(await tick.run(`${tickAfter(13)};`)).toBe('1');
+    expect(
+      await tick.run(`select status from public.ride_requests where id = '${request(13)}';`),
+    ).toBe('expired');
     await a.begin(member(15));
     const pending = a.call(accept(request(13), quote(13)));
     expect(await waitingOnLock('s11-accept', pending)).toMatch(
