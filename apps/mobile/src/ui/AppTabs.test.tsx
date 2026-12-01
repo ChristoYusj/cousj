@@ -4,9 +4,17 @@
 import { tokens } from '@cousj/design-tokens';
 import { fireEvent, userEvent } from '@testing-library/react-native';
 import { cleanup, renderRouter, screen, within } from 'expo-router/testing-library';
-import { Platform, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
+import {
+  Platform,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
 import RootLayout from '../app/_layout';
-import { AppTabs } from './AppTabs.tsx';
+import { AppTabs, TAB_LABEL_CAP } from './AppTabs.tsx';
+import { textStyle } from './AppText';
 import type { TabCounts } from './tab-spec';
 
 const { sys } = tokens.color;
@@ -101,6 +109,36 @@ describe('AppTabs on Android: the Material navigation bar (07 §5.12)', () => {
       (label) => StyleSheet.flatten(label.props.style as StyleProp<TextStyle>).color,
     );
     expect(colours).toContain(sys.onSurfaceVariant);
+  });
+
+  it("measures each label's height free of Paper's 16 dp label box, so only the slot's width can shrink it", async () => {
+    // On the emulator at 150 % and 200 %, every label was drawn at about a third of its size ("Home" 86 × 23 px at
+    // 100 %, 27 × 7 px at 200 %; b25-tabs-shell fix-02-zoom-bar-font200.png). Paper's labelContainer is 16 dp high
+    // and its labelWrapper fills it, so Yoga measures a label in flow at most 16 dp high. The capped line is
+    // 24 dp (16 × 1.5), and Android's adjustsFontSizeToFit scales the font but not the line height: no size
+    // fits 16 dp, so the font fell to its 4 dp floor. Out of the flow (absolute, start 0, end 0, no height),
+    // the label gets the slot's width and a free height.
+    await renderTabs({ trips: 0, requests: 0, chats: 0 });
+    const { lineHeight } = textStyle('tabLabel', 'android');
+    expect((lineHeight ?? 0) * TAB_LABEL_CAP).toBeGreaterThan(16);
+    for (const name of ['Home', 'Requests']) {
+      const tab = screen.getByRole('tab', { name });
+      const labels = within(tab).getAllByText(name, { includeHiddenElements: true });
+      expect(labels.length).toBe(2);
+      for (const label of labels) {
+        // Paper's 16 dp box is still around the label: the cause is in the tree, not assumed.
+        const heights: unknown[] = [];
+        for (let node = label.parent; node; node = node.parent) {
+          heights.push(StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>)?.height);
+        }
+        expect(heights).toContain(16);
+        const style = StyleSheet.flatten(label.props.style as StyleProp<TextStyle>);
+        expect(style).toMatchObject({ position: 'absolute', top: 0, start: 0, end: 0 });
+        expect(style.height).toBeUndefined();
+        expect(style.maxHeight).toBeUndefined();
+        expect(style.bottom).toBeUndefined();
+      }
+    }
   });
 
   it('opens a tab when it is pressed', async () => {
