@@ -89,7 +89,7 @@ create trigger ride_requests_touch before update on public.ride_requests
   for each row execute function private.touch_updated_at();
 
 -- 02 §5.3: a pending request or invite of the caller on the trip, whose driver is not in the caller's block set
--- (DM-7: every social branch excludes a block; D2 of the B31 plan), the caller an active member (DM-8: a non-own
+-- (DM-7: every social branch excludes a block, though 02 §5.3's branch had no block check), the caller an active member (DM-8: a non-own
 -- branch needs it; round 1). Once accepted, the booking governs (B33).
 create function private.rls_trip_requester(p_trip uuid) returns boolean
 language sql stable security definer set search_path = ''
@@ -114,7 +114,7 @@ grant execute on function private.rls_trip_linked(uuid) to authenticated;
 
 -- 02 §6.3.4: trip_stops_select stays B28's, the trip's participants only. A requester reads no stop row directly:
 -- the column grant would give it every row's leg and seq, which with the route line place another rider's pickup
--- (round 2, fail closed; D1, 08 V-9). The trip's ends (origin and destination, in the trip's direction) reach a
+-- (round 2, fail closed: only the two ends as points, never a pickup; 08 V-9). The trip's ends (origin and destination, in the trip's direction) reach a
 -- requester through get_trip in part 1c, without legs or seq.
 
 -- 02 §5.3: the "no directory" rule with branch (1), a pending request or invite between the two members. B33 adds

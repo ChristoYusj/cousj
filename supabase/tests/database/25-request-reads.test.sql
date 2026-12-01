@@ -57,6 +57,8 @@ language sql as $$
 $$;
 
 -- 1. get_trip, the requester's view (02 §7.1; 05 M26; 08 V-4, V-9; the B31 round 2 decision).
+-- B30 part 1a's fixtures give T1 a route line; the view is read first without one (the line is set again below).
+update public.trips set route_line = null where id = 'a2800000-0000-4000-8000-000000000001';
 create temp table rv as select pg_temp.trip('U-REQ') -> 'ok' as v;
 select is((select v ->> 'relation' from rv), 'requester', 'U-REQ, with RQ1 pending, is a requester of T1');
 select is((select pg_temp.keys(v) from rv),
