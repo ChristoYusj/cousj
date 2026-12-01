@@ -449,7 +449,8 @@ rpcs:
       unknown_request_an_invite_or_not_the_trips_driver: not_found
       not_pending: invalid_state
       past_its_expiry: outcome expired # committed and returned; the passenger is told (T-RQ-5)
-      the_passenger_inactive_or_a_block_either_way: outcome unavailable # the request is cancelled, nobody told
+      the_passenger_inactive: outcome unavailable # the request is cancelled, nobody told
+      a_block_either_way: not_found # as every read of the request; nothing is cancelled (the block's own job, RQ-6)
       trip_not_scheduled: invalid_state
       no_free_seat: seat_unavailable
       a_same_need_booking_or_an_overlapping_trip_or_booking_of_the_passenger: booking_conflict # DL-18; 23P01 too
