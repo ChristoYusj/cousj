@@ -3,11 +3,11 @@
 // they ride, the car when they drive), where the trip goes (cardTitle), then two secondary lines 4 apart:
 // the time over the other person (their full name, S0-34, with the Verified check kept with its last word
 // when earned; a name too long for two lines ends in "…" and the check sits after the cut text, so it is
-// always seen, TripCard's way, B30) or over the passengers, and a weekly trip's muted "Every Monday" with the repeat icon (S0-106,
-// B36); a chevron at the end. Under a 1 dp line, the state, centred
-// (StatusChip). The whole card is one button whose name reads the row as one ("To CST Mar Roukoz, pickup
-// 07:39 to 07:43, Karim Haddad, Verified, Confirmed"). It takes preformatted strings: M12 (B36) formats the
-// times and the counts and maps the status enums.
+// always seen, TripCard's way, B30) or over the passengers, and a weekly trip's muted "Every Monday" with
+// the repeat icon (S0-106, B36); a chevron at the end. Under a 1 dp line, the state, centred (StatusChip).
+// The whole card is one button whose name reads the row as one ("To CST Mar Roukoz, pickup 07:39 to 07:43,
+// Karim Haddad, Verified, Confirmed"). It takes preformatted strings: M12 (B36) formats the times and the
+// counts and maps the status enums.
 import { tokens } from '@cousj/design-tokens';
 import { useState } from 'react';
 import { View, type NativeSyntheticEvent, type TextLayoutEventData } from 'react-native';
@@ -25,6 +25,13 @@ import { VerifiedBadge } from './VerifiedBadge';
 const ROW_MIN = tokens.layout.listRowTwoLine;
 // A no-break space: keeps the check with the name's last word (§5.5).
 const NBSP = String.fromCharCode(0xa0);
+// The name as drawn: a zero-width space after each hyphen (U+002D, U+2010), so a line may end there.
+// Android's line breaker never breaks after a hyphen (React Native turns hyphenation off), so the device
+// broke "Christophe-Antoine" inside the word (TripCard, B30, Wed 2 Dec); the cut layout's name box, beside
+// the check, is narrower still (review B36). TripCard's rule, copied while B30 is not on main. Only the
+// drawn text: the row's spoken name keeps the name as typed.
+const ZWSP = String.fromCharCode(0x200b);
+const breakAfterHyphens = (name: string) => name.replace(/[-\u2010]/g, `$&${ZWSP}`);
 
 interface TripRowBase {
   /** Where the trip goes, "To CST Mar Roukoz" (the campus from the campuses table). */
@@ -73,6 +80,7 @@ export function TripRow(props: TripRowProps) {
     .filter((part) => part !== undefined)
     .join(', ');
   const secondary = { color: theme.colors.onSurfaceVariant };
+  const shownPerson = props.side === 'riding' ? breakAfterHyphens(props.person) : undefined;
   // Whether the name and its check need more than the two lines shown: read from a hidden copy laid out
   // with no line limit, since a two-line text reports two lines at most, and on Android its last line
   // holds the rest of the name even when cut (TripCard, B30).
@@ -116,7 +124,7 @@ export function TripRow(props: TripRowProps) {
                     numberOfLines={2}
                     style={[secondary, { flexShrink: 1 }]}
                   >
-                    {props.person}
+                    {shownPerson}
                   </AppText>
                   <View
                     testID={`${testID}-verified`}
@@ -129,7 +137,7 @@ export function TripRow(props: TripRowProps) {
                 </>
               ) : (
                 <AppText role="secondary" numberOfLines={2} style={secondary}>
-                  {props.person}
+                  {shownPerson}
                   {verified ? (
                     <>
                       {NBSP}
@@ -146,7 +154,7 @@ export function TripRow(props: TripRowProps) {
                   {...hiddenFromAccessibility}
                   style={{ position: 'absolute', top: 0, start: 0, end: 0, opacity: 0 }}
                 >
-                  {props.person}
+                  {shownPerson}
                   {NBSP}
                   <VerifiedBadge verified variant="inline" decorative />
                 </AppText>
