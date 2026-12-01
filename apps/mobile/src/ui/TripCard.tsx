@@ -8,12 +8,13 @@
 // role and no "≈", and no ride status line (a search result is not booked: it comes with the `upcoming`
 // variant). Then a 1 dp line, inset by the card padding, and the driver row: the avatar,
 // the full name on two lines at most with the Verified check kept with its last word (nothing when it is
-// not earned), the seats chip in a fixed place 12 dp before the chevron. Two buttons: the card reads the
-// times and the campus, which it does not show; the driver row reads the name, Verified and the seats.
+// not earned), the seats chip in a fixed place 12 dp before the chevron; from STACK_AT the avatar, the name
+// and the chip stack. Two buttons: the card reads the times and the campus, which it does not show; the
+// driver row reads the name, Verified and the seats.
 // It takes the read model's instants and formats them itself (lib/time.ts): no server call here.
 import { tokens } from '@cousj/design-tokens';
 import { useState } from 'react';
-import { View, type LayoutChangeEvent } from 'react-native';
+import { useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
 import { useTranslation } from 'react-i18next';
 import { formatTime, formatTimeRange, pickupRange } from '../lib/time';
@@ -30,6 +31,10 @@ const NBSP = String.fromCharCode(0xa0);
 // A zero-width space in the tripTime role: it gives the promise's row the range's line and baseline.
 const STRUT = String.fromCharCode(0x200b);
 const LINE = 1; // the box's outline and the line above the driver row, 1 dp (S0-94; 07 §5.5)
+// From this text size the driver row stacks (the Foundations-Type board, S0-65: "the name, then the seats
+// chip" at AX2, Android 200 % and AX5): Android 180 % and iOS AX1 already left the name under 70 dp at
+// 320 dp. A text size, not a layout event, so every card of a list keeps the chip in the same place (S0-63).
+const STACK_AT = 1.6;
 
 interface TripCardBase {
   /** The trip's campus, from the campuses table: `short_name` is read, `code` is shown. */
@@ -64,6 +69,7 @@ export function TripCard(props: TripCardProps) {
   const { t } = useTranslation();
   const ripple = withAlpha(theme.colors.onSurface, RIPPLE);
   const pad = tokens.layout.cardPadding;
+  const stacked = useWindowDimensions().fontScale >= STACK_AT;
   // Where each column of the first line sits in it: a different y means the arrival column has wrapped.
   const [pickupY, setPickupY] = useState<number>();
   const [arrivalY, setArrivalY] = useState<number>();
@@ -201,37 +207,59 @@ export function TripCard(props: TripCardProps) {
         }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Avatar name={driver.name} testID={`${testID}-avatar`} />
-          <View testID={`${testID}-name`} style={{ flex: 1, marginStart: theme.space['3'] }}>
-            <AppText role="cardTitle" numberOfLines={2} style={{ color: theme.colors.onSurface }}>
-              {driver.name}
-              {driver.verified ? (
-                <>
-                  {NBSP}
-                  <VerifiedBadge verified variant="inline" decorative />
-                </>
-              ) : null}
-            </AppText>
-          </View>
+          {/* One row at the usual sizes; at the large ones the avatar, the name on the row's whole width,
+              then the chip, the chevron still at the end (07 §5.5, the Foundations-Type board). */}
           <View
-            testID={`${testID}-seats`}
-            style={{
-              flexShrink: 0,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: theme.space['1'],
-              minHeight: theme.size.badgeHeight,
-              paddingHorizontal: theme.space['2'],
-              marginStart: theme.space['2'],
-              marginEnd: theme.space['3'],
-              borderRadius: theme.radius.full,
-              backgroundColor: theme.colors.tealWash,
-            }}
+            testID={`${testID}-driver`}
+            style={
+              stacked
+                ? {
+                    flex: 1,
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    rowGap: theme.space['2'],
+                    marginEnd: theme.space['3'],
+                  }
+                : { flex: 1, flexDirection: 'row', alignItems: 'center' }
+            }
           >
-            <AppIcon name="seats" size="sm" color="success" />
-            <AppText role="chip" style={{ color: theme.colors.success }}>
-              {t('trip.seatsLeftShort', { count: seatsLeft })}
-            </AppText>
+            <Avatar name={driver.name} testID={`${testID}-avatar`} />
+            <View
+              testID={`${testID}-name`}
+              style={
+                stacked ? { alignSelf: 'stretch' } : { flex: 1, marginStart: theme.space['3'] }
+              }
+            >
+              <AppText role="cardTitle" numberOfLines={2} style={{ color: theme.colors.onSurface }}>
+                {driver.name}
+                {driver.verified ? (
+                  <>
+                    {NBSP}
+                    <VerifiedBadge verified variant="inline" decorative />
+                  </>
+                ) : null}
+              </AppText>
+            </View>
+            <View
+              testID={`${testID}-seats`}
+              style={{
+                flexShrink: 0,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: theme.space['1'],
+                minHeight: theme.size.badgeHeight,
+                paddingHorizontal: theme.space['2'],
+                marginStart: stacked ? 0 : theme.space['2'],
+                marginEnd: stacked ? 0 : theme.space['3'],
+                borderRadius: theme.radius.full,
+                backgroundColor: theme.colors.tealWash,
+              }}
+            >
+              <AppIcon name="seats" size="sm" color="success" />
+              <AppText role="chip" style={{ color: theme.colors.success }}>
+                {t('trip.seatsLeftShort', { count: seatsLeft })}
+              </AppText>
+            </View>
           </View>
           <AppIcon name="chevron.next" />
         </View>
