@@ -7,6 +7,7 @@ import { tokens } from '@cousj/design-tokens';
 import { icons, type AppIconName } from '@cousj/design-tokens/icons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, screen } from '@testing-library/react-native';
+import { Dimensions } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
 import { TripCard, type TripCardProps } from './TripCard';
@@ -22,6 +23,12 @@ const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Sfeir';
 const CST = { shortName: 'CST Mar Roukoz', code: 'CST' };
 const at = (iso: string) => new Date(iso);
 const CARD = 'Pickup between 07:39 and 07:43, arrives by 07:55 at CST Mar Roukoz.';
+
+// The phone's text size: useWindowDimensions reads Dimensions.get('window'), and Jest's own window has
+// fontScale 2, so the default-size tests set 1 (the CountBadge tests' way).
+const atScale = (fontScale: number) => {
+  jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 320, height: 640, scale: 2, fontScale });
+};
 
 type Overrides = Partial<Pick<TripCardProps, 'onPress' | 'onDriverPress' | 'seatsLeft'>> & {
   driver?: TripCardProps['driver'];
@@ -152,6 +159,8 @@ describe('TripCard, to a campus (07 §5.5, S0-65)', () => {
 });
 
 describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   it('is its own button: the full name, Verified, the seats; it opens the person card', async () => {
     const onPress = jest.fn();
     const onDriverPress = jest.fn();
@@ -182,6 +191,7 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
   });
 
   it('draws the seats chip: "2 left" in teal ink on the teal wash, 24 dp, before the chevron', async () => {
+    atScale(1);
     await renderWithI18n(toCampus());
     expect(screen.getByTestId('trip-card-seats')).toHaveStyle({
       backgroundColor: ext.tealWash,
@@ -195,6 +205,7 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
   });
 
   it('keeps the chip in place with a long name: two lines at most, the full name read', async () => {
+    atScale(1);
     await renderWithI18n(toCampus({ driver: { name: LONG, verified: true } }));
     expect(
       screen.getByRole('button', { name: `${LONG}, Verified, 2 seats left` }),
@@ -204,6 +215,46 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
     expect(name).toHaveTextContent(`${LONG}${NBSP}${glyph('verified')}`);
     expect(screen.getByTestId('trip-card-name')).toHaveStyle({ flex: 1 });
     expect(screen.getByTestId('trip-card-seats')).toHaveStyle({ flexShrink: 0 });
+  });
+
+  // Device proof (04-cards-font200-320dp): at 200 % on a 320 dp screen the name block between the avatar
+  // and the chip shrank to about 61 dp and broke "Kar / im …". At the large text sizes the row stacks, as
+  // the Foundations-Type board draws it (07 §5.5, S0-65: "the name, then the seats chip"; "Nothing sits
+  // side by side that could collide"): the avatar, then the full name on the row's whole width, then the
+  // chip, the chevron still at the end.
+  it.each([
+    ['to', toCampus],
+    ['from', fromCampus],
+  ] as const)('%s a campus at 200 %% text: avatar, name, chip stacked', async (_, card) => {
+    atScale(2);
+    await renderWithI18n(card({ driver: { name: LONG, verified: true } }));
+    const name = screen.getByTestId('trip-card-name');
+    expect(name).not.toHaveStyle({ flex: 1 });
+    expect(name).toHaveStyle({ alignSelf: 'stretch' });
+    expect(screen.getByTestId('trip-card-driver')).toHaveStyle({
+      flex: 1,
+      flexDirection: 'column',
+      alignItems: 'flex-start',
+      marginEnd: 12,
+    });
+    expect(screen.getByTestId('trip-card-seats')).toHaveStyle({ marginStart: 0, marginEnd: 0 });
+    expect(screen.getByText(new RegExp(`^${LONG}`)).props.numberOfLines).toBe(2);
+    const texts = visibleTexts();
+    expect(texts.indexOf('2 left')).toBeGreaterThan(texts.findIndex((t) => t.startsWith(LONG)));
+    expect(texts.indexOf('2 left')).toBeLessThan(texts.lastIndexOf(glyph('chevron.next')));
+    expect(
+      screen.getByRole('button', { name: `${LONG}, Verified, 2 seats left` }),
+    ).toBeOnTheScreen();
+  });
+
+  it.each([1, 1.5])('keeps one row at %s× text, the same on every card', async (scale) => {
+    atScale(scale);
+    await renderWithI18n(toCampus());
+    expect(screen.getByTestId('trip-card-driver')).toHaveStyle({
+      flexDirection: 'row',
+      alignItems: 'center',
+    });
+    expect(screen.getByTestId('trip-card-name')).toHaveStyle({ flex: 1 });
   });
 
   it('shows no role, no car and no weekly days', async () => {
