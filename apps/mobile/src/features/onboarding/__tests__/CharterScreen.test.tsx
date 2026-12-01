@@ -81,6 +81,28 @@ describe('CharterScreen: M06, the first-run page (S0-78)', () => {
     expect(within(terms).getByRole('header', { name: TERMS_TITLE })).toBeOnTheScreen();
   });
 
+  it('the terms never size the box: they fill it out of the flow and scroll inside it', async () => {
+    // On the device a long text grew the box to 752 dp and pushed the tick boxes and Continue below the
+    // screen: in the page's scroll view the box was sized by its text. Laid over the box, out of the
+    // flow, the terms scroll inside it, and the box's height comes only from flex 3 and its minimum.
+    await show();
+    const terms = screen.getByTestId('charter-terms');
+    const style = (StyleSheet.flatten(terms.props.style) ?? {}) as ViewStyle;
+    // Out of the flow, so the text adds nothing to the box's own height...
+    expect(style.position).toBe('absolute');
+    // ...and pinned to all four edges, so the terms fill the box whatever way the edges are written.
+    const pinned = (...sides: (keyof ViewStyle)[]) =>
+      style.inset === 0 || sides.some((side) => style[side] === 0);
+    expect({
+      top: pinned('top'),
+      bottom: pinned('bottom'),
+      start: pinned('start', 'left'),
+      end: pinned('end', 'right'),
+    }).toEqual({ top: true, bottom: true, start: true, end: true });
+    // The terms are the box's only content: nothing else in it can size it.
+    expect(screen.getByTestId('charter-terms-box').children).toEqual([terms]);
+  });
+
   it('draws "Terms and conditions" larger and in ink, each document title smaller and navy', async () => {
     await show();
     const { cardTitle, sectionTitle } = tokens.font.role;
