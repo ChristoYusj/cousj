@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(61);
+select plan(63);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -478,6 +478,26 @@ select is(pg_temp.as_text('U-DRV', $s$select public.get_trip('a2800000-0000-4000
   (select coalesce(st_asencodedpolyline(t.route_line::geometry, 5), 'no line in the fixture')
     from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000f3'),
   'the driver still gets the route through get_trip');
+-- Nor through search_trips, as B30 part 1b re-created it with the stop view (found Wed 2 Dec 2026; interim, fail
+-- closed; doc item 19 (f)): U-PAST, linked to nothing on T3, searches CST on T3's day by its 07:55 promise from the
+-- point halfway along the line and finds T3 (two seats booked of three), with no line. A trip whose line is still the
+-- one its driver published (T2: version 1, no rider's stop) keeps it.
+select is(pg_temp.as_text('U-PAST', format($s$select coalesce((select 'found, ' || coalesce(x ->> 'route', 'no route')
+    from jsonb_array_elements(public.search_trips('to_campus', %L, 33.92353, 35.59512, %L, '07:55', 20)) as x
+    where x ->> 'trip_id' = 'a2800000-0000-4000-8000-0000000000f3'), 'not found')$s$,
+    (select c.id from public.campuses as c where c.code = 'CST'),
+    (select (t.departure_at at time zone 'Asia/Beirut')::date from public.trips as t
+     where t.id = 'a2800000-0000-4000-8000-0000000000f3'))),
+  'found, no route', 'after an accept, a searcher finds the trip with no route line (waits for the student, doc item 19 (f))');
+select is(pg_temp.as_text('U-PAST', format($s$select coalesce((select 'found, ' || coalesce(x ->> 'route', 'no route')
+    from jsonb_array_elements(public.search_trips('to_campus', %L, %L, %L, %L, '08:00', 20)) as x
+    where x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000002'), 'not found')$s$,
+    c.id, st_y(m.p), st_x(m.p), (t.departure_at at time zone 'Asia/Beirut')::date)),
+  'found, ' || st_asencodedpolyline(t.route_line::geometry, 5),
+  'a trip whose line is the one its driver published, version 1 with no rider''s stop, keeps its line in search')
+from public.trips as t join public.campuses as c on c.id = t.campus_id
+cross join lateral (select st_lineinterpolatepoint(t.route_line::geometry, 0.5) as p) as m
+where t.id = 'a2800000-0000-4000-8000-000000000002';
 
 -- 5. From the campus (03 §3.5, §3.7; 02 §6.3.3, §6.3.4; plan test 9): U-DRV's trip from CST in three days at 17:00
 -- to the Kaslik corner, U-INV's request to be dropped at the Jounieh highway exit, and U-DRV's next trip at 18:00.
