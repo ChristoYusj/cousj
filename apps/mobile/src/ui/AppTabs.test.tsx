@@ -4,7 +4,7 @@
 import { tokens } from '@cousj/design-tokens';
 import { fireEvent, userEvent } from '@testing-library/react-native';
 import { cleanup, renderRouter, screen, within } from 'expo-router/testing-library';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 import RootLayout from '../app/_layout';
 import { AppTabs } from './AppTabs.tsx';
 import type { TabCounts } from './tab-spec';
@@ -97,7 +97,9 @@ describe('AppTabs on Android: the Material navigation bar (07 §5.12)', () => {
       expect(label).toHaveStyle({ textAlign: 'center', fontSize: 12, lineHeight: 16 });
     }
     // The plain copy keeps the bar's inactive colour.
-    const colours = labels.map((label) => StyleSheet.flatten(label.props.style).color);
+    const colours = labels.map(
+      (label) => StyleSheet.flatten(label.props.style as StyleProp<TextStyle>).color,
+    );
     expect(colours).toContain(sys.onSurfaceVariant);
   });
 

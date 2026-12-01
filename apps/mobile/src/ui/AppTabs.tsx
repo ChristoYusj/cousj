@@ -2,8 +2,10 @@
 // expo-router's JS tabs with Paper's BottomNavigation.Bar as the bar, the Material navigation bar of 07
 // §5.12: 80 dp, the 64 × 32 indicator in secondaryContainer with the filled glyph in onSecondaryContainer,
 // outline glyphs and labels in onSurfaceVariant, the tonal elevation.level2 with no shadow, labels always
-// shown and capped at 1.5×. Paper's own Badge sets its number at 8 sp, so getBadge is left out and the red
-// CountBadge (16 dp, the chip role) is drawn in the icon; the tab says its count, so the badge is silent.
+// shown and capped at 1.5×. The label is ours (TabLabel): Paper's wraps, and at 200 % "Requests" broke onto a
+// second line under the bar; ours stays on one line and shrinks to fit its slot. Paper's own Badge sets its
+// number at 8 sp, so getBadge is left out and the red CountBadge (16 dp, the chip role) is drawn in the icon;
+// the tab says its count, so the badge is silent.
 // Deleting AppTabs.ios.tsx makes this bar the iPhone's too.
 import { Tabs } from 'expo-router/js-tabs';
 import { CommonActions } from 'expo-router/react-navigation';
@@ -12,6 +14,7 @@ import { View } from 'react-native';
 import { BottomNavigation } from 'react-native-paper';
 import { useAppTheme } from '../theme/theme';
 import { AppIcon } from './AppIcon';
+import { AppText } from './AppText';
 import { CountBadge } from './CountBadge';
 import {
   TABS,
@@ -42,6 +45,21 @@ function TabIcon({ tab, focused, count }: { tab: TabSpec; focused: boolean; coun
   );
 }
 
+/** A label on one line, shrunk to fit its slot when the capped text is still too wide (Requests at 200 %). */
+function TabLabel({ text, color }: { text: string; color: string }) {
+  return (
+    <AppText
+      role="tabLabel"
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      maxFontSizeMultiplier={TAB_LABEL_CAP}
+      style={{ color, textAlign: 'center' }}
+    >
+      {text}
+    </AppText>
+  );
+}
+
 export function AppTabs({ counts }: AppTabsProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
@@ -53,11 +71,12 @@ export function AppTabs({ counts }: AppTabsProps) {
           navigationState={state}
           safeAreaInsets={insets}
           labeled
-          labelMaxFontSizeMultiplier={TAB_LABEL_CAP}
           style={{ backgroundColor: theme.colors.elevation.level2 }}
           activeIndicatorStyle={{ backgroundColor: theme.colors.secondaryContainer }}
           inactiveColor={theme.colors.onSurfaceVariant}
-          getLabelText={({ route }) => t(tabSpec(route.name).label)}
+          renderLabel={({ route, color }) => (
+            <TabLabel text={t(tabSpec(route.name).label)} color={color} />
+          )}
           getAccessibilityLabel={({ route }) => {
             const tab = tabSpec(route.name);
             return tabAccessibilityLabel(tab, tabCount(tab.name, counts), t);
