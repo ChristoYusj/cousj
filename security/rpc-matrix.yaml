@@ -463,7 +463,7 @@ rpcs:
     audit: booking.create # {trip_id} (suggested; waits for the student, doc item 21 (i))
   # B33 part 2c (03 §1.3, §1.4, §3.4 RQ-3, RQ-5, RQ-6, §4.5): the driver declines a pending request. The rules rows
   # are proven by supabase/tests/database/29-decline.test.sql. Who may call it: suggested; waits for the student
-  # (doc item 21). No reason code is taken (the plan's D6, waiting for the student).
+  # (doc item 21). No reason code is taken: it would sit where the passenger reads it (waits for the student).
   decline_ride_request: # 03 §4.5: the counterpart of a request, its trip's driver (an invite's passenger with B32)
     call: "public.decline_ride_request('a3100000-0000-4000-8000-000000000001')"
     allow: [U-DRV] # RQ1 (suggested; waits for the student, doc item 21)
