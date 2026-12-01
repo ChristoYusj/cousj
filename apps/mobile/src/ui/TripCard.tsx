@@ -37,6 +37,12 @@ import { VerifiedBadge } from './VerifiedBadge';
 const NBSP = String.fromCharCode(0xa0);
 // A zero-width space in the tripTime role: it gives the promise's row the range's line and baseline.
 const STRUT = String.fromCharCode(0x200b);
+// The name as drawn: a zero-width space after each hyphen (U+002D, U+2010), so a line may end there.
+// Android's line breaker never breaks after a hyphen (Minikin leaves it to automatic hyphenation, which
+// React Native turns off), so "Christophe-Antoine" was one word and broke inside it (device, Wed 2 Dec).
+// Not android_hyphenationFrequency: it would also hyphenate the other words of a name with English
+// patterns. Only the drawn text: the spoken name, the avatar and every label keep the name as typed.
+const breakAfterHyphens = (name: string) => name.replace(/[-\u2010]/g, `$&${STRUT}`);
 const LINE = 1; // the box's outline and the line above the driver row, 1 dp (S0-94; 07 §5.5)
 // From this text size the driver row stacks (the Foundations-Type board, S0-65: "the name, then the seats
 // chip" at AX2, Android 200 % and AX5): Android 180 % and iOS AX1 already left the name under 70 dp at
@@ -51,7 +57,9 @@ const STACK_AT = 1.6;
 // 360 dp screen's 328 dp card stacks (review B30, round 2). One value per list for a given text size, so the
 // chip stays in the same place on every card (S0-63).
 const CHIP_TEXT = 30; // the chip's text, "2 left", at 100 % (device, 320 and 411 dp)
-const LONG_WORD = 96; // "Christophe-", about 90 dp in cardTitle at 100 % (device proof fix3-03), plus 6 dp
+// "Christophe-", about 90 dp in cardTitle at 100 % (device proof fix3-03), plus 6 dp: a line may end after
+// the hyphen since the drawn name has a break there (breakAfterHyphens).
+const LONG_WORD = 96;
 // The parts that keep their size: outline, padding, avatar, gaps, the chip's padding, icon and gap, the
 // chevron and the check's start margin.
 const FIXED =
@@ -146,6 +154,7 @@ export function TripCard(props: TripCardProps) {
         });
 
   const cardName = t('trip.card.a11y', { line });
+  const shownName = breakAfterHyphens(driver.name);
   const driverName = driver.verified
     ? t('trip.card.driver.verified.a11y', { name: driver.name, count: seatsLeft })
     : t('trip.card.driver.a11y', { name: driver.name, count: seatsLeft });
@@ -289,7 +298,7 @@ export function TripCard(props: TripCardProps) {
                     numberOfLines={2}
                     style={{ flexShrink: 1, color: theme.colors.onSurface }}
                   >
-                    {driver.name}
+                    {shownName}
                   </AppText>
                   <View
                     testID={`${testID}-verified`}
@@ -306,7 +315,7 @@ export function TripCard(props: TripCardProps) {
                   numberOfLines={2}
                   style={{ color: theme.colors.onSurface }}
                 >
-                  {driver.name}
+                  {shownName}
                   {driver.verified ? (
                     <>
                       {NBSP}
@@ -323,7 +332,7 @@ export function TripCard(props: TripCardProps) {
                   {...hiddenFromAccessibility}
                   style={{ position: 'absolute', top: 0, start: 0, end: 0, opacity: 0 }}
                 >
-                  {driver.name}
+                  {shownName}
                   {NBSP}
                   <VerifiedBadge verified variant="inline" decorative />
                 </AppText>
