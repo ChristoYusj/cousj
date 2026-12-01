@@ -3,7 +3,7 @@
 -- an unavailable passenger is handled as accept handles it (part 2b's private.expire_request and
 -- private.cancel_request), committed and returned. The plan's other part 2c items, the siblings and the DL-3
 -- notices, are accept's (part 2b). No reason code is taken: 03's p_reason_code is "kept private", yet every
--- ride_requests column is read by the passenger, and the screen sends none (the plan's D6; waits for the student,
+-- ride_requests column is read by the passenger, and the screen sends none (suggested; waits for the student,
 -- doc item 21). Invites are declined by their passenger with B32.
 
 -- 03 §4.5: the driver declines a pending request; the passenger is told (request.declined, a push with a generic
