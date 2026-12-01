@@ -4,7 +4,9 @@
 // drawn here. A pure screen: the actions are props. Test IDs are 05 §4.8's `update.<element>`.
 import { tokens } from '@cousj/design-tokens';
 import { fireEvent, isHiddenFromAccessibility, screen } from '@testing-library/react-native';
-import { StyleSheet, type ViewStyle } from 'react-native';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type ImageStyle, StyleSheet, type ViewStyle } from 'react-native';
 import { glyphOf } from '../../../test/glyph';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { expectTouchTarget, touchTarget } from '../../../test/touch-target';
@@ -15,6 +17,13 @@ const UPDATE_LINE = 'Update CoUSJ to continue.';
 const UPDATE = 'Update';
 const MAINTENANCE_LINE = 'CoUSJ is under maintenance until 06:00.';
 const RETRY = 'Try again';
+
+const LOGO_FILE = join(__dirname, '../../../../assets/brand/splash-usj.png');
+/** A PNG's own width and height, read from its IHDR header. */
+const pngSize = (file: string): [number, number] => {
+  const bytes = readFileSync(file);
+  return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+};
 
 const button = (name: string) => screen.getByRole('button', { name });
 /** The words on screen, without the icon font's glyphs (private-use characters). */
@@ -44,7 +53,17 @@ describe('UpdateRequiredScreen: M10 keeps the splash (S0-82)', () => {
     });
     expect(tokens.space['7']).toBe(32);
     const logo = screen.getByTestId('update.logo', { includeHiddenElements: true });
-    expect(logo).toHaveStyle({ width: 160, aspectRatio: 1024 / 408 });
+    // React Native's Image puts the picture's own size under the style ([{ width, height } of the source,
+    // style]); Yoga then lets an aspectRatio derive the width from that 408 height, which drew the logo
+    // 1024 wide on the device. So the drawn box is the merged style, and it must pin both sides.
+    const [pictureWidth, pictureHeight] = pngSize(LOGO_FILE);
+    expect([pictureWidth, pictureHeight]).toEqual([1024, 408]);
+    const drawn = StyleSheet.flatten([
+      { width: pictureWidth, height: pictureHeight },
+      logo.props.style as ImageStyle,
+    ]);
+    expect(drawn.aspectRatio).toBeUndefined();
+    expect(drawn).toMatchObject({ width: 160, height: (160 * pictureHeight) / pictureWidth });
     expect(logo.props.resizeMode).toBe('contain');
     expect(isHiddenFromAccessibility(logo)).toBe(true);
   });
