@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(173);
+select plan(185);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -164,12 +164,24 @@ select ok(not has_function_privilege('service_role', 'private.complete_onboardin
 select ok(not has_function_privilege('anon', 'private.is_verified(uuid)', 'execute'), 'anon may not execute private.is_verified(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_verified(uuid)', 'execute'), 'authenticated may not execute private.is_verified(uuid)');
 select ok(not has_function_privilege('service_role', 'private.is_verified(uuid)', 'execute'), 'service_role may not execute private.is_verified(uuid)');
+select ok(not has_function_privilege('anon', 'private.status_transition()', 'execute'), 'anon may not execute private.status_transition()');
+select ok(not has_function_privilege('authenticated', 'private.status_transition()', 'execute'), 'authenticated may not execute private.status_transition()');
+select ok(not has_function_privilege('service_role', 'private.status_transition()', 'execute'), 'service_role may not execute private.status_transition()');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');
 select ok(has_function_privilege('authenticated', 'private.rls_block_set()', 'execute'), 'authenticated may execute private.rls_block_set()');
 select ok(not has_function_privilege('anon', 'private.rls_block_set()', 'execute'), 'anon may not execute private.rls_block_set()');
 select ok(not has_function_privilege('service_role', 'private.rls_block_set()', 'execute'), 'service_role may not execute private.rls_block_set()');
+select ok(has_function_privilege('authenticated', 'private.rls_trip_driver(uuid)', 'execute'), 'authenticated may execute private.rls_trip_driver(uuid)');
+select ok(not has_function_privilege('anon', 'private.rls_trip_driver(uuid)', 'execute'), 'anon may not execute private.rls_trip_driver(uuid)');
+select ok(not has_function_privilege('service_role', 'private.rls_trip_driver(uuid)', 'execute'), 'service_role may not execute private.rls_trip_driver(uuid)');
+select ok(has_function_privilege('authenticated', 'private.rls_trip_participant(uuid)', 'execute'), 'authenticated may execute private.rls_trip_participant(uuid)');
+select ok(not has_function_privilege('anon', 'private.rls_trip_participant(uuid)', 'execute'), 'anon may not execute private.rls_trip_participant(uuid)');
+select ok(not has_function_privilege('service_role', 'private.rls_trip_participant(uuid)', 'execute'), 'service_role may not execute private.rls_trip_participant(uuid)');
+select ok(has_function_privilege('authenticated', 'private.rls_trip_linked(uuid)', 'execute'), 'authenticated may execute private.rls_trip_linked(uuid)');
+select ok(not has_function_privilege('anon', 'private.rls_trip_linked(uuid)', 'execute'), 'anon may not execute private.rls_trip_linked(uuid)');
+select ok(not has_function_privilege('service_role', 'private.rls_trip_linked(uuid)', 'execute'), 'service_role may not execute private.rls_trip_linked(uuid)');
 select ok(has_function_privilege('supabase_auth_admin', 'private.hook_before_user_created(jsonb)', 'execute'), 'supabase_auth_admin may execute private.hook_before_user_created(jsonb)');
 select ok(not has_function_privilege('anon', 'private.hook_before_user_created(jsonb)', 'execute'), 'anon may not execute private.hook_before_user_created(jsonb)');
 select ok(not has_function_privilege('authenticated', 'private.hook_before_user_created(jsonb)', 'execute'), 'authenticated may not execute private.hook_before_user_created(jsonb)');

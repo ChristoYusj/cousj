@@ -2,8 +2,8 @@
 -- persona is the one of packages/test-fixtures/personas.json with the same code (tools/security/personas.test.ts
 -- is the drift test); its account id is its Keycloak `sub`. A generated test file (security/rls-gen.ts) sets
 -- cousj_fixtures and includes this file inside its own transaction, so everything here rolls back with it.
--- The rows exist for the tables of B03, B09, B11a, B11b and B13a; each later step adds its fixture rows of 02 §12.1 (T1,
--- V1, C1 …) with its tables. U-BAN's banned_subjects row arrives with that table (B40).
+-- The rows exist for the tables of B03, B09, B11a, B11b, B13a and B28; each later step adds its fixture rows of 02 §12.1
+-- (V1, C1 …) with its tables. U-BAN's banned_subjects row arrives with that table (B40).
 --
 -- pg_prove runs every .sql file under supabase/tests, this one too: run on its own, it loads nothing and
 -- checks that no fixture persists.
@@ -123,6 +123,28 @@ select p.user_id, 'ExponentPushToken[fixture-u-drv]', 'android', '1.0.0' from te
 insert into private.notification_outbox (notification_id, recipient_id, event_type, generic_key, priority, dedupe_key)
 select 'a1300000-0000-4000-8000-000000000001', p.user_id, 'request.created', 'push.request', 'high',
   'fixture:request.created' from tests.personas as p where p.code = 'U-DRV';
+
+-- B28 (02 §12.1): U-DRV drives T1, to CST tomorrow at 07:30 Beirut time with 3 seats, and T2, to CSM in two
+-- days at 07:30, each with its two stops: the driver's start (a public corner, the Kaslik fixture place, never a
+-- home) and the campus's reference point. Nobody has requested or booked either yet (B31, B33 add the links).
+insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label,
+  departure_at, latest_arrival_at, planned_arrival_at, window_end_at, seats_total, route_version)
+select t.id, d.day, p.user_id, c.id, 'to_campus', 'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik',
+  (d.day + time '07:30') at time zone 'Asia/Beirut', (d.day + t.by) at time zone 'Asia/Beirut',
+  (d.day + time '07:52') at time zone 'Asia/Beirut', (d.day + t.by + interval '30 minutes') at time zone 'Asia/Beirut',
+  t.seats, 1
+from (values ('a2800000-0000-4000-8000-000000000001'::uuid, 'CST', 1, time '07:55', 3::smallint),
+             ('a2800000-0000-4000-8000-000000000002'::uuid, 'CSM', 2, time '08:00', 3::smallint))
+  as t (id, campus, days, by, seats)
+cross join lateral (select (now() at time zone 'Asia/Beirut')::date + t.days as day) as d
+join public.campuses as c on c.code = t.campus
+join tests.personas as p on p.code = 'U-DRV';
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, planned_eta_at)
+select t.id, 0, 'origin'::public.stop_kind, t.driver_id, t.home_pin, t.home_label, t.departure_at
+from public.trips as t where t.id::text like 'a2800000-%'
+union all
+select t.id, 1, 'destination', null, c.location, c.short_name, t.planned_arrival_at
+from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id::text like 'a2800000-%';
 
 -- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
 -- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with

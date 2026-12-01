@@ -526,6 +526,182 @@ export type Database = {
           },
         ];
       };
+      trip_stops: {
+        Row: {
+          created_at: string;
+          id: string;
+          kind: Database['public']['Enums']['stop_kind'];
+          label: string;
+          leg_distance_m: number | null;
+          leg_duration_s: number | null;
+          owner_id: string | null;
+          planned_eta_at: string | null;
+          point: unknown;
+          promised_at: string | null;
+          seq: number;
+          status: Database['public']['Enums']['stop_status'];
+          trip_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          kind: Database['public']['Enums']['stop_kind'];
+          label: string;
+          leg_distance_m?: number | null;
+          leg_duration_s?: number | null;
+          owner_id?: string | null;
+          planned_eta_at?: string | null;
+          point?: unknown;
+          promised_at?: string | null;
+          seq: number;
+          status?: Database['public']['Enums']['stop_status'];
+          trip_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          kind?: Database['public']['Enums']['stop_kind'];
+          label?: string;
+          leg_distance_m?: number | null;
+          leg_duration_s?: number | null;
+          owner_id?: string | null;
+          planned_eta_at?: string | null;
+          point?: unknown;
+          promised_at?: string | null;
+          seq?: number;
+          status?: Database['public']['Enums']['stop_status'];
+          trip_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_stops_owner_id_fkey';
+            columns: ['owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_stops_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      trips: {
+        Row: {
+          base_distance_m: number | null;
+          base_duration_s: number | null;
+          campus_id: string;
+          created_at: string;
+          departure_at: string;
+          direction: Database['public']['Enums']['trip_direction'];
+          driver_id: string | null;
+          edit_seq: number;
+          home_label: string;
+          home_pin: unknown;
+          id: string;
+          is_full: boolean;
+          latest_arrival_at: string | null;
+          notes: string | null;
+          occurrence_date: string;
+          osrm_dataset_version: string | null;
+          payment_mode: Database['public']['Enums']['payment_mode'];
+          planned_arrival_at: string | null;
+          route_distance_m: number | null;
+          route_duration_s: number | null;
+          route_line: unknown;
+          route_status: Database['public']['Enums']['route_status'];
+          route_version: number;
+          seats_booked: number;
+          seats_total: number;
+          status: Database['public']['Enums']['trip_status'];
+          updated_at: string;
+          window_end_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          base_distance_m?: number | null;
+          base_duration_s?: number | null;
+          campus_id: string;
+          created_at?: string;
+          departure_at: string;
+          direction: Database['public']['Enums']['trip_direction'];
+          driver_id?: string | null;
+          edit_seq?: number;
+          home_label: string;
+          home_pin?: unknown;
+          id?: string;
+          is_full?: never;
+          latest_arrival_at?: string | null;
+          notes?: string | null;
+          occurrence_date: string;
+          osrm_dataset_version?: string | null;
+          payment_mode?: Database['public']['Enums']['payment_mode'];
+          planned_arrival_at?: string | null;
+          route_distance_m?: number | null;
+          route_duration_s?: number | null;
+          route_line?: unknown;
+          route_status?: Database['public']['Enums']['route_status'];
+          route_version?: number;
+          seats_booked?: number;
+          seats_total: number;
+          status?: Database['public']['Enums']['trip_status'];
+          updated_at?: string;
+          window_end_at: string;
+        };
+        Update: {
+          base_distance_m?: number | null;
+          base_duration_s?: number | null;
+          campus_id?: string;
+          created_at?: string;
+          departure_at?: string;
+          direction?: Database['public']['Enums']['trip_direction'];
+          driver_id?: string | null;
+          edit_seq?: number;
+          home_label?: string;
+          home_pin?: unknown;
+          id?: string;
+          is_full?: never;
+          latest_arrival_at?: string | null;
+          notes?: string | null;
+          occurrence_date?: string;
+          osrm_dataset_version?: string | null;
+          payment_mode?: Database['public']['Enums']['payment_mode'];
+          planned_arrival_at?: string | null;
+          route_distance_m?: number | null;
+          route_duration_s?: number | null;
+          route_line?: unknown;
+          route_status?: Database['public']['Enums']['route_status'];
+          route_version?: number;
+          seats_booked?: number;
+          seats_total?: number;
+          status?: Database['public']['Enums']['trip_status'];
+          updated_at?: string;
+          window_end_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trips_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trips_driver_id_fkey';
+            columns: ['driver_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       user_roles: {
         Row: {
           granted_at: string;
@@ -646,10 +822,17 @@ export type Database = {
         'charter' | 'privacy_notice' | 'live_location_notice' | 'wallet_terms' | 'licences';
       member_badge: 'student' | 'teacher' | 'psg';
       outbox_status: 'pending' | 'sending' | 'sent' | 'failed' | 'dead' | 'cancelled';
+      payment_mode: 'none';
       place_kind: 'landmark' | 'highway_exit' | 'meeting_point' | 'campus_gate';
       push_provider: 'expo' | 'fcm' | 'apns';
+      route_status: 'ready' | 'estimated' | 'stale';
       setting_visibility: 'public' | 'member' | 'staff';
       staff_role: 'moderator' | 'admin';
+      stop_kind: 'origin' | 'pickup' | 'dropoff' | 'destination';
+      stop_status: 'pending' | 'done' | 'removed';
+      trip_direction: 'to_campus' | 'from_campus';
+      trip_status:
+        'scheduled' | 'boarding' | 'in_progress' | 'arrived' | 'completed' | 'cancelled' | 'lapsed';
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -785,10 +968,24 @@ export const Constants = {
       ],
       member_badge: ['student', 'teacher', 'psg'],
       outbox_status: ['pending', 'sending', 'sent', 'failed', 'dead', 'cancelled'],
+      payment_mode: ['none'],
       place_kind: ['landmark', 'highway_exit', 'meeting_point', 'campus_gate'],
       push_provider: ['expo', 'fcm', 'apns'],
+      route_status: ['ready', 'estimated', 'stale'],
       setting_visibility: ['public', 'member', 'staff'],
       staff_role: ['moderator', 'admin'],
+      stop_kind: ['origin', 'pickup', 'dropoff', 'destination'],
+      stop_status: ['pending', 'done', 'removed'],
+      trip_direction: ['to_campus', 'from_campus'],
+      trip_status: [
+        'scheduled',
+        'boarding',
+        'in_progress',
+        'arrived',
+        'completed',
+        'cancelled',
+        'lapsed',
+      ],
     },
   },
 } as const;

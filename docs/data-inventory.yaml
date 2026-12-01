@@ -1809,3 +1809,480 @@ entries:
     retention_job: private.job_retention_notifications
     on_account_deletion: delete
     tag: P1
+  # B28 part 1 (02 §5.3, §6.3.3, §6.3.4, §7.1): "linked members" are rls_trip_linked's (B31 the pending requesters
+  # and invitees, B33 the car and a passenger cancelled under 24 h ago); search_trips returns only the fields of
+  # 02 §7.1, its stops without owners; a stop's owner reaches the car through get_trip only (08 V-4).
+  - table: public.trips
+    column: id
+    purpose: the trip occurrence id (02 §6.3.3)
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)', search_trips (capped)]
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: occurrence_date
+    purpose: 'the Beirut local date of the departure (03 §1.5), set by the writer'
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: driver_id
+    purpose: the driver who offers the trip
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: 'with the trip; set null 12 months after the trip ends (the pseudonymisation, 02 §6.3.3)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.trips
+    column: campus_id
+    purpose: the one USJ campus the trip goes to or leaves from (03 DL-18)
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'linked members (B31, B33)', search_trips (capped)]
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: direction
+    purpose: to the campus or from it (03 DL-18)
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'linked members (B31, B33)', search_trips (capped)]
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: home_pin
+    purpose: "the driver's exact pin on the home side: the start of a to-campus trip, the end of a from-campus one"
+    sensitivity: L
+    source: member
+    visible_to: [self (the driver), 'linked members (B31, B33)', search_trips (capped)]
+    legal_basis: membership
+    retention: 'nulled 30 days after the trip ends (02 §6.3.3, 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): nulled 30 days after the trip ends'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: home_label
+    purpose: 'the nearest place or locality of the pin, never an address'
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'linked members (B31, B33)', search_trips (capped)]
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: departure_at
+    purpose: when the driver leaves
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'linked members (B31, B33)', search_trips (capped)]
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: latest_arrival_at
+    purpose: the promise "at the campus by" of a to-campus trip
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'linked members (B31, B33)', search_trips (capped)]
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: planned_arrival_at
+    purpose: the ETA of the last stop on the current route
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: window_end_at
+    purpose: 'the end of the overlap window, set by the writer (02 §6.3.3)'
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: seats_total
+    purpose: 'the seats offered, 1 to 4'
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'linked members (B31, B33)', search_trips (capped)]
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: seats_booked
+    purpose: the seats held by active bookings (03 §3.5)
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)', search_trips (capped)]
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: is_full
+    purpose: whether every seat is booked (generated)
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: status
+    purpose: the trip state (03 §3.1)
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: route_line
+    purpose: the current route through every pending stop
+    sensitivity: L
+    source: derived
+    visible_to: [self (the driver), 'linked members (B31, B33)', search_trips (capped)]
+    legal_basis: membership
+    retention: 'nulled 30 days after the trip ends (02 §6.3.3, 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): nulled 30 days after the trip ends'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: route_distance_m
+    purpose: the current route length
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: route_duration_s
+    purpose: the current route duration
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: base_distance_m
+    purpose: 'the driver-only route length (the detour baseline, Impact USJ)'
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: base_duration_s
+    purpose: the driver-only route duration (the detour baseline)
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: route_version
+    purpose: a counter of stop and route changes; quotes are checked against it (03 §3.7)
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: route_status
+    purpose: 'ready, estimated (OSRM unreachable) or stale (04 §3.2)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: osrm_dataset_version
+    purpose: the OSRM extract that computed the route (04 §2.3)
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: edit_seq
+    purpose: a counter of driver edits (optimistic concurrency)
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: notes
+    purpose: the driver's optional note to passengers
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: payment_mode
+    purpose: 'how seats are paid: none until X6 (the wallet), set at publish (02 §6.3.3)'
+    sensitivity: R
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: not_personal
+    tag: Core
+  - table: public.trips
+    column: created_at
+    purpose: when the trip was published or materialised
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: updated_at
+    purpose: when the trip row last changed
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trip_stops
+    column: id
+    purpose: the stop id (02 §6.3.4)
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    legal_basis: membership
+    retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
+  - table: public.trip_stops
+    column: trip_id
+    purpose: the trip the stop belongs to
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    legal_basis: membership
+    retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
+  - table: public.trip_stops
+    column: seq
+    purpose: 'the stop order, 0 to 5'
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    legal_basis: membership
+    retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
+  - table: public.trip_stops
+    column: kind
+    purpose: 'origin, pickup, drop-off or destination'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    legal_basis: membership
+    retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
+  - table: public.trip_stops
+    column: owner_id
+    purpose: "whose stop it is: the passenger's pickup or drop-off, the driver's pin; null for the campus"
+    sensitivity: M
+    source: system
+    visible_to: ['get_trip only (the car, B33)']
+    legal_basis: membership
+    retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.trip_stops
+    column: point
+    purpose: the exact point of the stop
+    sensitivity: L
+    source: member
+    visible_to:
+      [
+        self (the driver),
+        the car (B33),
+        requesters without owners (B31),
+        search_trips without owners,
+      ]
+    legal_basis: membership
+    retention: 'nulled 30 days after the trip ends (02 §6.3.4, 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): nulled 30 days after the trip ends'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
+  - table: public.trip_stops
+    column: label
+    purpose: 'the place or locality of the stop, or the campus short name'
+    sensitivity: M
+    source: member
+    visible_to:
+      [
+        self (the driver),
+        the car (B33),
+        requesters without owners (B31),
+        search_trips without owners,
+      ]
+    legal_basis: membership
+    retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
+  - table: public.trip_stops
+    column: planned_eta_at
+    purpose: the ETA on the current route
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    legal_basis: membership
+    retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
+  - table: public.trip_stops
+    column: promised_at
+    purpose: "a pickup's promised time, never moved earlier (03 DL-2)"
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    legal_basis: membership
+    retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
+  - table: public.trip_stops
+    column: leg_distance_m
+    purpose: the distance from the previous stop
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    legal_basis: membership
+    retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
+  - table: public.trip_stops
+    column: leg_duration_s
+    purpose: the duration from the previous stop
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    legal_basis: membership
+    retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
+  - table: public.trip_stops
+    column: status
+    purpose: 'pending, done or removed (kept for the timeline)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    legal_basis: membership
+    retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
+  - table: public.trip_stops
+    column: created_at
+    purpose: when the stop was added
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
+  - table: public.trip_stops
+    column: updated_at
+    purpose: when the stop last changed
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
