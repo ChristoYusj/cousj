@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(77);
+select plan(80);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -230,6 +230,14 @@ select is(pg_temp.store_kept(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(p
   'the new stop is at the request''s point, within 1 m: about 2 m away is refused (round 1)');
 select is((select row(r.latest_quote_id, r.detour_s)::text from public.ride_requests as r where r.id = 'a3100000-0000-4000-8000-0000000000a2'),
   '(,)', 'and the request''s columns are left as they were');
+-- Round 2: the store's bound at the other edge, and a request point that cannot be compared (fail closed).
+select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_set(pg_temp.iq() -> 'stops', '{1,point}', '[35.6176, 33.97081]')))),
+  'PT400 invalid_input stops/new_stop_point', 'about 1.1 m away is refused too (round 2)');
+update public.ride_requests set pickup_point = 'SRID=4326;POINT EMPTY' where id = 'a3100000-0000-4000-8000-0000000000a2';
+select is(pg_temp.store(pg_temp.iq2()), 'PT400 invalid_input stops/new_stop_point', 'an empty request point is refused by the store');
+update public.ride_requests set pickup_point = null where id = 'a3100000-0000-4000-8000-0000000000a2';
+select is(pg_temp.store(pg_temp.iq2()), 'PT400 invalid_input stops/new_stop_point', 'and so is a null one');
+update public.ride_requests set pickup_point = 'SRID=4326;POINT(35.6176 33.9708)' where id = 'a3100000-0000-4000-8000-0000000000a2';
 select is(pg_temp.store(pg_temp.iq2(jsonb_build_object('stops', jsonb_build_array((pg_temp.iq() #> '{stops,0}') - 'stop_id',
     pg_temp.iq() #> '{stops,2}' || '{"seq": 1}', pg_temp.iq() #> '{stops,3}' || '{"seq": 2}')))),
   'PT400 invalid_input stops/passenger_kind', 'the new stop is never an end: a new origin is refused (round 1)');
