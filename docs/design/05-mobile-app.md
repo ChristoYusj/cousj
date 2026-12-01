@@ -281,11 +281,13 @@ Root Stack  (app/_layout.tsx: providers, boot gate, notification-response and li
      ├─ (tabs)   Home │ Trips │ Requests │ Chats │ Profile        (labels always visible, badges on Trips/Requests/Chats)
      ├─ notifications                                         (bell in the Home and Trips headers)
      ├─ publish/*  (modal stack)   find/*  (card stack)   pin (modal)
-     ├─ trip/[tripId]/*   request/[requestId]   ride-request/[id]   series/[id]   series-booking/[id]
+     ├─ trip/[tripId]/*   request/[requestId]
      ├─ chat/[conversationId]   person/[userId] (sheet)   report/new (sheet)   block/[userId] (sheet)   contest/new (sheet)
      ├─ profile/*   settings/*
      └─ Extra screens: rate/[bookingId] (X4) · wallet/* (X6) · saved-searches (X7) · offline-card (X7)
 ```
+
+*Amended Tue 1 Dec 2026 (B25):* the tree named `ride-request/[id]`, `series/[id]` and `series-booking/[id]` beside `request/[requestId]`; §3.2's dated amendments retire them (M25, S0-99; M33 and M34, S0-111), so they are not routes and a link to them is unknown (§12.1's note).
 
 `Stack.Protected` exists on SDK 57; its `redirectTo` prop is SDK 58+ only [V] https://docs.expo.dev/router/advanced/protected/ , so redirects happen by the guard falling through to the first allowed screen plus our own pending-link replay (§12.3). Protected routes are a UX guard only; **authorisation is always server-side** (RLS + RPC checks).
 
@@ -1284,7 +1286,7 @@ Home "Where to?" or a recent campus → M22 → `search_trips` (one `campus_id` 
 
 ### 6.6 My trips, repeating trips, edits and cancellations (Core)
 
-- **Series:** a driver rule = weekdays + one time + one campus + one direction; the server keeps occurrences 7 days ahead and skips public and USJ holidays (shown as "Skipped: <holiday>" on M33). A passenger's "every Monday" seat is a **booking series** that renews weekly until either side stops it (M34 / M33).
+- **Series:** a driver rule = weekdays + one time + one campus + one direction; the server keeps occurrences 7 days ahead and skips public and USJ holidays (shown as "Skipped: <holiday>" on M33). A passenger's "every Monday" seat is a **booking series** that renews weekly until either side stops it (M34 / M33). *Amended Tue 1 Dec 2026 (B25): M33 and M34 are retired (§3.2, S0-111; no `series/[id]` or `series-booking/[id]` route): a weekly trip or seat is changed or stopped from its trip, through Edit trip (M30) and Cancel (M31) with their scope choice, and holidays are skipped on their own (§5 M33); a series notification opens the trip it names, else My trips (§11's note).*
 - **Edit:** M30 → preview (warnings) → save → every accepted passenger gets `trip.edited` → M32 **Keep my seat** / **Cancel for free**.
 - **Cancel:** M31 always shows the server's terms. Passenger: free until 2 h before departure (or after an edit); under 2 h, 50 % to the driver (money from X6). Driver: passengers always fully refunded; under 12 h = late cancellation on the record with a required short reason shown to passengers.
 **Accept** Maestro `trips-01` (edit notifies; passenger cancels free after an edit), `trips-02` (late passenger cancel shows the late cancellation strip, and with X6 the fee: "$0.80 (test)" on a $1.65 share; amended Sat 10 Oct 2026, S0-67, was "shows the 50 % line"), `trips-03` (driver late cancel requires a reason; the passenger sees it).
