@@ -53,9 +53,10 @@ const textAround = (element: Host) => {
 };
 
 // The phone's text size: useWindowDimensions reads Dimensions.get('window'), and Jest's own window has
-// fontScale 2, so the default-size tests set 1 (the CountBadge tests' way).
-const atScale = (fontScale: number) => {
-  jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 320, height: 640, scale: 2, fontScale });
+// fontScale 2, so the default-size tests set 1 (the CountBadge tests' way). The window is Jest's own 750 dp
+// width unless a test names a phone's, so only the text size decides there; the card seeds its width from it.
+const atScale = (fontScale: number, width = 750) => {
+  jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 640, scale: 2, fontScale });
 };
 
 type Overrides = Partial<Pick<TripCardProps, 'onPress' | 'onDriverPress' | 'seatsLeft'>> & {
@@ -335,7 +336,7 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
   // long word beside them stacks the row at any text size (05 §14 at 320 dp; 07 §5.5). Every card of a
   // list has the same width, so the chip stays in the same place on all of them (S0-63).
   it('stacks the driver row on a 320 dp screen at 1× text: the card is too narrow', async () => {
-    atScale(1);
+    atScale(1, 320);
     await renderWithI18n(toCampus({ driver: { name: LONG, verified: true } }));
     await layoutCard(288);
     expect(screen.getByTestId('trip-card-driver')).toHaveStyle({
@@ -348,10 +349,11 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
   });
 
   it.each([
-    [360, 328],
-    [411, 379],
-  ])('keeps one row on a %s dp screen at 1× text (a %s dp card)', async (_, card) => {
-    atScale(1);
+    [360, 328, 1],
+    [411, 379, 1],
+    [411, 379, 1.3],
+  ])('keeps one row on a %s dp screen (a %s dp card) at %s× text', async (window, card, scale) => {
+    atScale(scale, window);
     await renderWithI18n(toCampus({ driver: { name: LONG, verified: true } }));
     await layoutCard(card);
     expect(screen.getByTestId('trip-card-driver')).toHaveStyle({
@@ -359,6 +361,37 @@ describe('TripCard, the driver row (07 §5.5, S0-58, S0-63)', () => {
       alignItems: 'center',
     });
     expect(screen.getByTestId('trip-card-name')).toHaveStyle({ flex: 1 });
+  });
+
+  // Review (B30, round 2): the threshold held at 100 % only. The long word, the check and the chip's text
+  // grow with the text size, so on a 360 dp screen (a 328 dp card) at 130 % the name kept about 96 dp for
+  // "Christophe-", which then needs about 117 dp, and at 150 % about 88 dp for about 135: broken mid-word
+  // again. The text-dependent parts of the threshold scale with the text size, the same on every card.
+  it.each([1.3, 1.5])(
+    'stacks the driver row on a 360 dp screen (a 328 dp card) at %s× text',
+    async (scale) => {
+      atScale(scale, 360);
+      await renderWithI18n(toCampus({ driver: { name: LONG, verified: true } }));
+      await layoutCard(328);
+      expect(screen.getByTestId('trip-card-driver')).toHaveStyle({
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+      });
+      expect(screen.getByTestId('trip-card-name')).toHaveStyle({ alignSelf: 'stretch' });
+    },
+  );
+
+  // Review (B30, round 2): until the card's first layout event the row was side by side, so the first
+  // frame on a narrow phone showed the mid-word break. The width is seeded from the window less the two
+  // screen gutters, and the layout event refines it.
+  it('stacks the driver row on a 320 dp window at 1× text before any layout event', async () => {
+    atScale(1, 320);
+    await renderWithI18n(toCampus({ driver: { name: LONG, verified: true } }));
+    expect(screen.getByTestId('trip-card-driver')).toHaveStyle({
+      flexDirection: 'column',
+      alignItems: 'flex-start',
+    });
+    expect(screen.getByTestId('trip-card-name')).toHaveStyle({ alignSelf: 'stretch' });
   });
 
   // Device proof (04-cards-font200-320dp): at 200 % on a 320 dp screen the name block between the avatar
