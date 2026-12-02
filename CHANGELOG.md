@@ -335,6 +335,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   their stops (12 upcoming, one to or from each campus, Karim's T1, T2 and his trip today; 10 past), each with
   a stored estimated route line, so search can run without OSRM, and the Verified marks of 02 §14.3. Every
   upcoming trip stays inside the 7-day horizon, whatever the hour of the reset.
+- B25 (the inbox's typed calls, part 1, the parsers): `@cousj/schemas` parses the answers of
+  `list_notifications`, `mark_notifications_read` and `get_unread_counts`. A parsed row keeps no deep link (the
+  app routes from its type and ctx); a malformed answer is null. Nothing calls them yet.
 
 ### Changed
 
