@@ -26,9 +26,11 @@ export {
   getMyAccountState,
   type AccountStateClient,
   type LegalDocumentClient,
+  type ReadError,
   type RpcResult,
 } from './src/first-run-reads.ts';
 export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts';
+export type { TransportError, TransportErrorCode } from './src/transport-error.ts';
 
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
 export interface RealtimeAuthTarget {

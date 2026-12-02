@@ -298,12 +298,14 @@ describe('a fault on the way, through the real client', () => {
         error: { code: 'edge_blocked', params: {}, hint: null, status: 403 },
       });
     }
-    expect(
-      await getMyAccountState(
-        realClient(answer(blockPage('x'.repeat(65)), 200, 'text/html')),
-        signal,
-      ),
-    ).toEqual({ data: null, error: { code: 'edge_blocked', params: {}, hint: null, status: 200 } });
+    for (const supportId of ['x'.repeat(65), '1'.repeat(65), '']) {
+      expect(
+        await getMyAccountState(realClient(answer(blockPage(supportId), 200, 'text/html')), signal),
+      ).toEqual({
+        data: null,
+        error: { code: 'edge_blocked', params: {}, hint: null, status: 200 },
+      });
+    }
   });
 
   it("reads a page's support ID only from its first 16 KB", async () => {
