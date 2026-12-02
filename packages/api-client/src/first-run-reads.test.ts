@@ -279,6 +279,16 @@ describe('a fault on the way, through the real client', () => {
       data: null,
       error: { code: 'edge_blocked', params: { supportId: 'a1b2-c3d4' }, hint: null, status: 403 },
     });
+    // A filter that sends its support_id without our code is a block too: the server never sends one.
+    expect(
+      await getMyAccountState(
+        realClient(answer('{"support_id":"1234567890"}', 403, 'application/json')),
+        new AbortController().signal,
+      ),
+    ).toEqual({
+      data: null,
+      error: { code: 'edge_blocked', params: { supportId: '1234567890' }, hint: null, status: 403 },
+    });
   });
 
   it('is edge_blocked on an HTML error page, and keeps no support ID that is not plain', async () => {
