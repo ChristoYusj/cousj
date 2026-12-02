@@ -155,6 +155,10 @@ in the B02a amendment.
 
 ## Amended Wed 2 Dec 2026 (deps)
 
+The December advisory review (ADR 0005) moves the Keycloak image from 26.8.1 to 26.8.2, by digest in
+`images.lock`: a security release past the 7-day age (decisions log, Wed 2 Dec 2026). This replaces "26.8.1"
+in the B07 amendment's `quay.io/keycloak/keycloak` row. No tool, licence or cost changes.
+
 The December advisory review (ADR 0005) found PostgreSQL 17.12's security release (12 Nov 2026; two of its
 fixes are RLS bypasses). No 2.x CLI runs 17.12, so the CLI takes its major version. Both are past the 7-day
 release age; the CLI's npm packages keep their GitHub Actions publisher and provenance (`trustPolicy:
