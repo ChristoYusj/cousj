@@ -684,6 +684,7 @@ Section 02 §6.8.1 stores a mark as `kind` (`late_cancel`, `no_show`, `late_arri
 - **Amended (S0-126, Fri 16 Oct 2026):** `read_only_at` = `arrived_at + 7 days` (or `planned_arrival_at + 7 days`), was 24 h; the cancellation and block rules above are unchanged; deletion stays 30 days after the trip unless under report.
 - Purged at the trip's reference time + 30 days (`private.job_privacy_retention`), unless `legal_hold` (an open report or dispute).
 - Quick replies (fixed codes, 02 `messages.quick_reply_code`): driver `at_pickup` ("I'm at the pickup point", also the « I'm here » signal of DL-1), `running_5_late`, `running_10_late`, `on_my_way`, `cant_find_you`; passenger `at_pickup`, `running_5_late`, `running_10_late`, `cant_find_you`, `boarded`.
+- **Amended Sat 28 Nov 2026 (B35):** the passenger set also holds `on_my_way` ("On my way"), as 05 §13.4's table gives it to both sides and the student's locked S10-Conversation board (S0-120) draws it on a passenger's trip day; `send_message`'s check of the code against the sender's role (§4.8) uses this set. 02's CHECK already lists the code.
 
 ### 3.16 Live session (Core since S0-58, build step B38a; metadata only)
 
