@@ -5,7 +5,7 @@
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../../../theme/theme';
-import { AppButton, AppIcon, AppText, VerifiedBadge } from '../../../ui';
+import { AppButton, AppIcon, AppText, breakAfterHyphens, VerifiedBadge } from '../../../ui';
 import type { OtherMember } from '../types';
 
 const NBSP = String.fromCharCode(0xa0);
@@ -13,7 +13,8 @@ const NBSP = String.fromCharCode(0xa0);
 /**
  * The name, read with "Verified" after it when earned, as the cards' names are joined. On a phone a Text
  * nested in another is a span of it, so the check inside the name cannot be read on its own: the name's
- * label says the word, and the check is always decorative.
+ * label says the word, and the check is always decorative. The drawn name may end a line after a hyphen
+ * (TripCard's breakAfterHyphens; device, 320 dp at 2.0); the label keeps the name as typed.
  */
 export function MemberName({ member }: { member: OtherMember }) {
   const theme = useAppTheme();
@@ -21,7 +22,7 @@ export function MemberName({ member }: { member: OtherMember }) {
   const label = member.verified ? `${member.name}, ${t('common.verified')}` : member.name;
   return (
     <AppText role="cardTitle" accessibilityLabel={label} style={{ color: theme.colors.onSurface }}>
-      {member.name}
+      {breakAfterHyphens(member.name)}
       {member.verified ? (
         <>
           {NBSP}
