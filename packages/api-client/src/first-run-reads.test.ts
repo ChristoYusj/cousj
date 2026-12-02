@@ -2,7 +2,10 @@
 // get_my_account_state(), which the boot runner routes on (05 §6.1), and get_legal_document(kind), the texts of
 // M06 and M66. Each is one call under the caller's abort signal. A server error comes back as the parsed RPC
 // error (03 §1.3), so the caller can tell account_inactive or not_found from a fault; a malformed answer is
-// the `unknown` error and carries nothing of what the server sent. A call that rejects is not caught.
+// the `unknown` error and carries nothing of what the server sent. supabase-js resolves every fault on the
+// way, an abort included, so the real client's faults are told apart here (05 §4.4, §7.4): `timeout` when the
+// caller's signal ended the call, `network` when no answer came, `edge_blocked` when a network filter answered
+// (its support ID kept, never its page).
 import { describe, expect, it } from 'vitest';
 import {
   createClient,
@@ -36,7 +39,7 @@ const charter = {
   published_at: '2026-11-20T08:00:00+00:00',
 };
 
-type Answer = () => Promise<{ data: unknown; error: unknown }>;
+type Answer = () => Promise<{ data: unknown; error: unknown; status: number }>;
 
 function rpcClient(answer: Answer) {
   const calls: { name: string; args: unknown; signal: AbortSignal }[] = [];
@@ -53,7 +56,7 @@ function rpcClient(answer: Answer) {
 const ok =
   (data: unknown): Answer =>
   () =>
-    Promise.resolve({ data, error: null });
+    Promise.resolve({ data, error: null, status: 200 });
 const unknownError = { code: 'unknown', params: {}, hint: null };
 
 describe('getMyAccountState', () => {
@@ -87,7 +90,7 @@ describe('getMyAccountState', () => {
       hint: 'errors.account_inactive',
     };
     const result = await getMyAccountState(
-      rpcClient(() => Promise.resolve({ data: null, error })).client,
+      rpcClient(() => Promise.resolve({ data: null, error, status: 403 })).client,
       new AbortController().signal,
     );
     expect(result).toEqual({
@@ -109,27 +112,24 @@ describe('getMyAccountState', () => {
       });
     }
     const result = await getMyAccountState(
-      rpcClient(() => Promise.resolve({ data: state, error: { message: 'JWT expired' } })).client,
+      rpcClient(() =>
+        Promise.resolve({
+          data: state,
+          error: { code: 'PGRST301', message: 'JWT expired' },
+          status: 401,
+        }),
+      ).client,
       signal,
     );
     expect(result).toEqual({ data: null, error: unknownError });
   });
 
-  it("passes the caller's abort signal to the call, and lets its rejection through", async () => {
+  it("passes the caller's abort signal to the call", async () => {
     const controller = new AbortController();
-    const { client, calls } = rpcClient(
-      () =>
-        new Promise((_resolve, reject) => {
-          calls[0]?.signal.addEventListener('abort', () => {
-            reject(new Error('aborted'));
-          });
-        }),
-    );
-    const pending = getMyAccountState(client, controller.signal);
+    const { client, calls } = rpcClient(ok(state));
+    await getMyAccountState(client, controller.signal);
     expect(calls).toHaveLength(1);
     expect(calls[0]?.signal).toBe(controller.signal);
-    controller.abort();
-    await expect(pending).rejects.toThrow('aborted');
   });
 });
 
@@ -166,7 +166,7 @@ describe('getLegalDocument', () => {
     const error = { code: 'PT404', message: 'not_found', details: null, hint: 'errors.not_found' };
     expect(
       await getLegalDocument(
-        rpcClient(() => Promise.resolve({ data: null, error })).client,
+        rpcClient(() => Promise.resolve({ data: null, error, status: 404 })).client,
         'privacy_notice',
         signal,
       ),
@@ -194,5 +194,154 @@ describe('the typed client', () => {
     const legalReader: LegalDocumentClient = client;
     expect(accountReader).toBe(client);
     expect(legalReader).toBe(client);
+  });
+});
+
+// The real client, with a fetch that plays each fault: what supabase-js really hands back, not a model of it.
+type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
+function realClient(fetch: Fetch) {
+  return createClient<Database>('http://127.0.0.1:54321', 'publishable-key-placeholder', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch },
+  });
+}
+
+const answer =
+  (body: string, status: number, type: string): Fetch =>
+  () =>
+    Promise.resolve(new Response(body, { status, headers: { 'Content-Type': type } }));
+
+// An F5-style block page, as such a filter answers by default: 200 OK, text/html (01 §7.4).
+const blockPage = (supportId: string) =>
+  `<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. Please ` +
+  `consult with your administrator.<br><br>Your support ID is: ${supportId}<br><br>` +
+  `<a href="javascript:history.back();">[Go Back]</a></body></html>`;
+
+describe('a fault on the way, through the real client', () => {
+  it('is timeout when the caller aborts the call, and it resolves rather than rejects', async () => {
+    const controller = new AbortController();
+    let started: () => void = () => undefined;
+    const sent = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    // A fetch that never answers until the caller's time limit ends it, as a stalled server does.
+    const hanging: Fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('This operation was aborted', 'AbortError'));
+        });
+        started();
+      });
+    const pending = getMyAccountState(realClient(hanging), controller.signal);
+    await sent;
+    controller.abort();
+    expect(await pending).toEqual({
+      data: null,
+      error: { code: 'timeout', params: {}, hint: null, status: 0 },
+    });
+  });
+
+  it('is network when the fetch fails before any answer', async () => {
+    const offline: Fetch = () => Promise.reject(new TypeError('Network request failed'));
+    expect(await getMyAccountState(realClient(offline), new AbortController().signal)).toEqual({
+      data: null,
+      error: { code: 'network', params: {}, hint: null, status: 0 },
+    });
+  });
+
+  it("is edge_blocked on a filter's HTML page at 200 OK, with its support ID and none of the page", async () => {
+    const result = await getMyAccountState(
+      realClient(answer(blockPage('18286135669409816411'), 200, 'text/html; charset=utf-8')),
+      new AbortController().signal,
+    );
+    expect(result).toEqual({
+      data: null,
+      error: {
+        code: 'edge_blocked',
+        params: { supportId: '18286135669409816411' },
+        hint: null,
+        status: 200,
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain('rejected');
+  });
+
+  it("is edge_blocked on the filter's JSON 403, with its support_id", async () => {
+    const result = await getLegalDocument(
+      realClient(
+        answer('{"code":"edge_blocked","support_id":"a1b2-c3d4"}', 403, 'application/json'),
+      ),
+      'charter',
+      new AbortController().signal,
+    );
+    expect(result).toEqual({
+      data: null,
+      error: { code: 'edge_blocked', params: { supportId: 'a1b2-c3d4' }, hint: null, status: 403 },
+    });
+  });
+
+  it('is edge_blocked on an HTML error page, and keeps no support ID that is not plain', async () => {
+    const signal = new AbortController().signal;
+    expect(
+      await getMyAccountState(
+        realClient(answer('<html><body>Bad gateway</body></html>', 502, 'text/html')),
+        signal,
+      ),
+    ).toEqual({ data: null, error: { code: 'edge_blocked', params: {}, hint: null, status: 502 } });
+    for (const supportId of ['<script>', 'a'.repeat(65), 42]) {
+      const body = JSON.stringify({ code: 'edge_blocked', support_id: supportId });
+      expect(
+        await getMyAccountState(realClient(answer(body, 403, 'application/json')), signal),
+      ).toEqual({
+        data: null,
+        error: { code: 'edge_blocked', params: {}, hint: null, status: 403 },
+      });
+    }
+    expect(
+      await getMyAccountState(
+        realClient(answer(blockPage('x'.repeat(65)), 200, 'text/html')),
+        signal,
+      ),
+    ).toEqual({ data: null, error: { code: 'edge_blocked', params: {}, hint: null, status: 200 } });
+  });
+
+  it("reads a page's support ID only from its first 16 KB", async () => {
+    const page = `<html><body>${' '.repeat(16 * 1024)}Your support ID is: 123</body></html>`;
+    expect(
+      await getMyAccountState(
+        realClient(answer(page, 200, 'text/html')),
+        new AbortController().signal,
+      ),
+    ).toEqual({ data: null, error: { code: 'edge_blocked', params: {}, hint: null, status: 200 } });
+  });
+
+  it("keeps our own JSON 403 the server's error, and any other JSON error unknown", async () => {
+    const signal = new AbortController().signal;
+    const inactive = JSON.stringify({
+      code: 'PT403',
+      message: 'account_inactive',
+      details: null,
+      hint: 'errors.account_inactive',
+    });
+    expect(
+      await getMyAccountState(realClient(answer(inactive, 403, 'application/json')), signal),
+    ).toEqual({
+      data: null,
+      error: { code: 'account_inactive', params: {}, hint: 'errors.account_inactive' },
+    });
+    // The gateway's own JSON error, such as a refused key: a fault, not a block.
+    expect(
+      await getMyAccountState(
+        realClient(answer('{"message":"Invalid API key"}', 401, 'application/json')),
+        signal,
+      ),
+    ).toEqual({ data: null, error: unknownError });
+    expect(
+      await getMyAccountState(
+        realClient(answer('{"status":"x"}', 200, 'application/json')),
+        signal,
+      ),
+    ).toEqual({ data: null, error: unknownError });
   });
 });
