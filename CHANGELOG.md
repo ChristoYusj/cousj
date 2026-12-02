@@ -317,6 +317,13 @@ All notable changes to CoUSJ are recorded here. The format follows
   `formatWeekday` (B25).
   The chips are one radio group (B28's `DateChips`), the chosen one selected; a first load shows the
   chips, "Upcoming" and the Skeleton rows, read "Loading Trips".
+- B24 (the data layer, part 1: the first run's typed reads): `@cousj/schemas` parses the answers of
+  `get_my_account_state()` and `get_legal_document(kind)` (`LEGAL_DOCUMENT_KINDS` in the enum's order), and
+  `@cousj/api-client` calls them as `getMyAccountState` and `getLegalDocument` under the caller's abort
+  signal. Each returns the parsed answer or the parsed RPC error, so the boot can tell `account_inactive` or
+  `not_found` from a fault; a malformed answer, or a text of another kind than the one asked for, is the
+  `unknown` error and keeps nothing the server sent. The parsed account state keeps no staff role. No
+  screen calls them yet: the boot runner comes next.
 
 ### Changed
 
