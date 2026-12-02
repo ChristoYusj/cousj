@@ -54,6 +54,10 @@ const breakAfterHyphens = (name: string) => name.replace(/[-\u2010]/g, `$&${ZWSP
 // margin and the long word, 4 + 114 \u00d7 2 = 232 dp, even at 2\u00d7 (with the chevron still beside them, as
 // TripCard keeps it, 288 - 68 = 220 dp would not). 07 \u00a75.5 draws no narrow row. One value per list for a
 // given text size, so every row of a list has the same layout.
+// Its limit: stacked, the long word and the check fit while row - 32 >= 4 + 114 x fontScale, so up to a
+// fontScale of (row - 36) / 114, 2.21 for a 288 dp row and 2.69 for 343 dp (a 375 dp iPhone). Android stops
+// at 2.0, so every Android size is covered; iOS's accessibility sizes go past it (up to about 3.57, and AppText
+// sets no cap), where a long word may break inside again. Not tested: iOS runs only on the cloud lane (review B36).
 // "Christophe-", about 90 dp in cardTitle at 100 % (TripCard, device proof fix3-03), plus 6 dp: kept for
 // the secondary role, whose 14 dp text is smaller, so the bound is on the safe side.
 const LONG_WORD = 96;
