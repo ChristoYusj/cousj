@@ -39,6 +39,16 @@ describe('the demo seed on the local database: the people', () => {
     ).toEqual({ users: 40, identities: 40, profiles: 40, links: 40, roles: 2, blocks: 2 });
   });
 
+  it('leaves no NULL in the auth.users text columns GoTrue reads, so a persona can sign in', () => {
+    // GoTrue scans these four as strings: a NULL fails every sign-in of the seeded account with
+    // "converting NULL to string is unsupported" (found Wed 2 Dec on a demo:reset database).
+    expect(
+      seeded(`select json_build_object('nulls', (select count(*) from auth.users
+        where confirmation_token is null or recovery_token is null or email_change_token_new is null
+          or email_change is null))`),
+    ).toEqual({ nulls: 0 });
+  });
+
   it('gives the account states the helpers read', () => {
     expect(
       seeded(`select json_build_object(
