@@ -200,13 +200,22 @@ update public.profile_private set account_status = 'active', suspended_until = n
 -- review of part 2c), and the request is left as it was (the first call is kept), so a retry is not_found too, never
 -- invalid_state. The cancel
 -- of a request a new block separates is the block's own (03 RQ-6), not the accept's: a refusal commits nothing.
+-- The calls and the reads are separate statements: a read in the calls' own statement would see the rows as they
+-- were before the calls (its snapshot), and miss a cancel or a notice.
 create function pg_temp.blocked() returns text
-language sql as $$
-  select concat_ws(' ', pg_temp.out(pg_temp.accept('U-DRV', 'a3100000-0000-4000-8000-000000000001',
-      'a1500000-0000-4000-8000-000000000002', p_keep => true)), pg_temp.out(pg_temp.rq1()),
+language plpgsql as $$
+declare
+  v_first text;
+  v_retry text;
+begin
+  v_first := pg_temp.out(pg_temp.accept('U-DRV', 'a3100000-0000-4000-8000-000000000001',
+    'a1500000-0000-4000-8000-000000000002', p_keep => true));
+  v_retry := pg_temp.out(pg_temp.rq1());
+  return concat_ws(' ', v_first, v_retry,
     (select r.status::text || coalesce('/' || r.closed_reason, '') from public.ride_requests as r
      where r.id = 'a3100000-0000-4000-8000-000000000001'),
-    (select count(*)::text from public.notifications as n where n.user_id = pg_temp.uid('U-REQ')))
+    (select count(*)::text from public.notifications as n where n.user_id = pg_temp.uid('U-REQ')));
+end;
 $$;
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'));
 select is(pg_temp.blocked(), 'not_found not_found pending 0',
