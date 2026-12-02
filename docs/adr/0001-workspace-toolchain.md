@@ -166,3 +166,26 @@ later `db push` in `deploy-staging` (B16) must pass `--remote` and `--yes`.
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | -------------------------------------------------- | ---- |
 | `supabase` (npm dev dependency)                | 3.4.0, exact (published 24 Nov 2026); no install script (its platform binaries are optional dependencies)          | the local stack, `supabase test db`, `supabase db lint` | MIT                                                | $0   |
 | `supabase/postgres` (the CLI's database image) | 17.12.0.002 (Docker Hub 19 Nov 2026), by digest in `infra/compose/images.lock`; `stack-parity` keeps the two equal | Postgres 17 with PostGIS and pgTAP, locally and in CI   | PostgreSQL licence and the extensions' own (01 §3) | $0   |
+
+The CLI pins the tag of every other container of its local stack, so 3.4.0 moves them all, not only the
+database (`supabase services -o json`, 2.122.0 then 3.4.0; the date is the tag's last push on Docker Hub, the
+CLI pulls the same tags from `public.ecr.aws`). Each is past the 7-day age on Wed 2 Dec 2026:
+
+- `supabase/postgres`: 17.11.0.006 → 17.12.0.002 (19 Nov 2026).
+- `supabase/gotrue`: v2.197.0 → v2.198.0 (16 Nov 2026). It runs B09's `before_user_created` and
+  `custom_access_token` hooks; `pnpm idp:test` passed on it (`keycloak/hooks.int.test.ts` signs in through
+  both, live).
+- `postgrest/postgrest`: v16.5 → v16.6 (16 Nov 2026).
+- `supabase/realtime`: v2.147.1 → v2.177.1 (24 Nov 2026). `tools/realtime/tenant.ts` still sets private
+  channels only, and `realtime/user-topic.int.test.ts` passed on it.
+- `supabase/storage-api`: v1.84.19 → v1.98.8 (24 Nov 2026).
+- `supabase/edge-runtime`: v1.77.8 → v1.79.5 (24 Nov 2026). `pnpm int:test` passed on it (`push/dispatch.int.test.ts` calls
+  `notify-dispatch` through `/functions/v1`).
+- `supabase/postgres-meta`: v0.100.0 → v1.0.0 (24 Nov 2026), a major version. `pnpm db:types --check` matched:
+  it generates the same types.
+- `supabase/supavisor`: 2.9.13 → 2.10.1 (14 Nov 2026). Not started: `[db.pooler] enabled = false`.
+- `supabase/studio`: 2026.10.19-sha-b375769 → 2026.11.23-sha-4a73166 (23 Nov 2026), local only.
+- `supabase/logflare` stays 1.50.15 (not started: `-x vector,logflare`).
+
+None of these is pinned by us (only `supabase/postgres` is in `images.lock`); they run only on the local stack
+and in CI's `db` job (`supabase start -x vector,logflare,studio`), and none has a licence or cost of its own to add.

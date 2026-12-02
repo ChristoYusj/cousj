@@ -427,6 +427,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   7-day rule.
 - PostgreSQL 17.12's security release (two RLS bypasses among its fixes): the local and CI database runs
   `supabase/postgres:17.12.0.002`, with the Supabase CLI 3.4.0 that runs it (from 2.122.0, a major version;
-  ADR 0001, ADR 0005).
+  ADR 0001, ADR 0005). The CLI moves its whole local stack with it: GoTrue v2.198.0 (B09's two sign-in hooks run
+  in it), PostgREST v16.6, Realtime v2.177.1, storage-api v1.98.8, edge-runtime v1.79.5, postgres-meta v1.0.0,
+  supavisor 2.10.1 and studio 2026.11.23; the database, Edge Function, integration and sign-in suites ran on it.
 - map-lab (the design tool, never in the app) moves to ws 8.23.0 (GHSA-37g9-w4hg-h9qr) in its own lockfile; it
   replaces Dependabot #134, whose 8.23.1 was under 7 days old.
