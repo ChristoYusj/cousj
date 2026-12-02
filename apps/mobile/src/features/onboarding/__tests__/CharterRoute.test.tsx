@@ -13,8 +13,10 @@ type Call = { name: string; args: unknown; signal: AbortSignal };
 
 const mockCalls: Call[] = [];
 let mockRespond: (call: Call) => Promise<Answer>;
-const mockSignOut = jest.fn((_options: { scope: 'local' }) => Promise.resolve({ error: null }));
-const mockReplace = jest.fn((_href: string) => undefined);
+const mockSignOut = jest.fn<Promise<{ error: null }>, [{ scope: 'local' }]>(() =>
+  Promise.resolve({ error: null }),
+);
+const mockReplace = jest.fn<undefined, [string]>();
 
 jest.mock('../../../lib/supabase', () => ({
   getSupabase: () => ({
@@ -29,7 +31,11 @@ jest.mock('../../../lib/supabase', () => ({
   }),
 }));
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace }) }));
+// The real expo-router (the theme provider uses it), with a router whose replace the tests read.
+jest.mock('expo-router', () => ({
+  ...jest.requireActual<object>('expo-router'),
+  useRouter: () => ({ replace: mockReplace }),
+}));
 
 const TITLE = 'Before you start';
 const LOADING = 'Loading Before you start';
