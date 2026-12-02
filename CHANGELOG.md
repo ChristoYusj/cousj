@@ -342,6 +342,14 @@ All notable changes to CoUSJ are recorded here. The format follows
   BR-10.2), and carries its parsed URL and host; any other link, raw HTML, an image, an autolink or an
   unclosed marker stays text, written as it came. A 100,000-character text is read in linear time. No
   screen uses it yet: M66's renderer and route come with M66.
+- B26 (M66, the legal document viewer): `/legal/charter`, `/legal/privacy_notice` and `/legal/licences`
+  (`apps/mobile/src/app/(public)/legal/[doc].tsx`, 05 §3.2) open `LegalDocumentRoute`; any other kind is M68.
+  Signed in, it reads `get_legal_document` under a 10 s abort and shows the title, "Version · date" (Beirut)
+  and the body; loading is S-LOAD, a failure S-ERR with Try again, `not_found` M68. With no session it calls
+  nothing (02 DM-2) and shows M68 until the bundled copy exists. `LegalMarkdown`
+  (`src/features/legal/components/`) draws the parsed text as plain React Native text, no WebView: headers,
+  body, bullets, bold, and https links that ask first, naming the host, and open the system browser only on
+  Open (08 BR-10.2).
 
 ### Changed
 
