@@ -112,8 +112,11 @@ begin
 end
 $guard$;
 `);
+  // GoTrue reads the four token columns as strings, so they are '' as on an account it creates itself: a NULL
+  // fails every sign-in of the account ("converting NULL to string is unsupported").
   out.push(`insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data,
-  raw_user_meta_data, created_at, updated_at) values
+  raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change_token_new,
+  email_change) values
 ${rows(
   plan.members.map((m) => [
     lit('00000000-0000-0000-0000-000000000000'),
@@ -126,6 +129,10 @@ ${rows(
     lit('{}'),
     at(-30 * DAY_MS),
     at(-30 * DAY_MS),
+    lit(''),
+    lit(''),
+    lit(''),
+    lit(''),
   ]),
 )};
 `);
