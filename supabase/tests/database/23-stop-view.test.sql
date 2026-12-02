@@ -75,17 +75,28 @@ from (values ('c3100000-0000-4000-8000-000000000001', 'U-PIN', time '07:30', 'to
              ('c3100000-0000-4000-8000-000000000004', 'U-INV', time '07:33', 'to_campus'),
              ('c3100000-0000-4000-8000-000000000005', 'U-UNR', time '17:00', 'from_campus')) as v (id, driver, dep, dir)
 join public.campuses as c on c.code = 'CST';
-insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
+-- Since B33 a pickup or drop-off names its own booking (02 §6.3.4, trip_stops_booking_chk), which stop_view never
+-- reads: each fixture stop gets one, written as the owner, cancelled so that no two windows of a rider clash.
+create function pg_temp.bk(p_trip uuid, p_owner uuid) returns uuid
+language sql as $$
+  insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+    edit_seq_seen, cancelled_at)
+  select t.id, p_owner, t.driver_id, 'cancelled_by_passenger', 'Fixture', t.departure_at, t.window_end_at, 1, now()
+  from public.trips as t where t.id = p_trip
+  returning id
+$$;
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, booking_id)
 select t.id, 0, 'origin'::public.stop_kind, case when t.direction = 'to_campus' then t.driver_id end,
-  case when t.direction = 'to_campus' then t.home_pin else c.location end, 'End'
+  case when t.direction = 'to_campus' then t.home_pin else c.location end, 'End', null::uuid
 from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id::text like 'c3100000-%'
 union all
 select t.id, 5, 'destination', case when t.direction = 'from_campus' then t.driver_id end,
-  case when t.direction = 'from_campus' then t.home_pin else c.location end, 'End'
+  case when t.direction = 'from_campus' then t.home_pin else c.location end, 'End', null
 from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id::text like 'c3100000-%'
 union all
 select ('c3100000-0000-4000-8000-00000000000' || s.trip)::uuid, s.seq, s.kind::public.stop_kind, pg_temp.uid(s.owner),
-  pg_temp.g(s.code), 'Fixture typed label ' || s.code
+  pg_temp.g(s.code), 'Fixture typed label ' || s.code,
+  pg_temp.bk(('c3100000-0000-4000-8000-00000000000' || s.trip)::uuid, pg_temp.uid(s.owner))
 from (values ('1', 1, 'pickup', 'U-REQ', 'A'), ('1', 2, 'pickup', 'U-INV', 'B'), ('1', 3, 'pickup', 'U-UNR', 'C'),
              ('1', 4, 'pickup', 'U-PAST', 'D'), ('2', 1, 'pickup', 'U-REQ', 'E'), ('2', 2, 'pickup', 'U-INV', 'F'),
              ('2', 3, 'pickup', 'U-UNR', 'G'), ('2', 4, 'pickup', 'U-PAST', 'H'), ('3', 1, 'pickup', 'U-REQ', 'A'),
@@ -147,8 +158,9 @@ select is((select pg_temp.w_at(pg_temp.g('A'))), (select v -> 0 from x),
 select is((select v -> 0 from (select pg_temp.sv(4) as v) as z), (select v -> 0 from x),
   'and on a third trip whose other pickups lie elsewhere');
 delete from public.trip_stops where trip_id = 'c3100000-0000-4000-8000-000000000003' and seq = 1;
-insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
-values ('c3100000-0000-4000-8000-000000000003', 1, 'pickup', pg_temp.uid('U-ACC'), pg_temp.g('A'), 'Another typed label');
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, booking_id)
+values ('c3100000-0000-4000-8000-000000000003', 1, 'pickup', pg_temp.uid('U-ACC'), pg_temp.g('A'), 'Another typed label',
+  pg_temp.bk('c3100000-0000-4000-8000-000000000003', pg_temp.uid('U-ACC')));
 select is(pg_temp.sv(3) -> 0, (select v -> 0 from x), 'deleted and written again, by another rider, the same area');
 
 -- The flaw-1 regression: another stop at 0, 50, 150, 170, 300 or 600 m east of A never moves A's area; one in A's
@@ -160,8 +172,9 @@ declare
   v_before jsonb := pg_temp.sv(3) -> 0;
   v_after jsonb;
 begin
-  insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
-  values ('c3100000-0000-4000-8000-000000000003', 2, 'pickup', pg_temp.uid('U-BLK'), pg_temp.pt(pg_temp.g('A'), p_m, 90), 'n');
+  insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, booking_id)
+  values ('c3100000-0000-4000-8000-000000000003', 2, 'pickup', pg_temp.uid('U-BLK'), pg_temp.pt(pg_temp.g('A'), p_m, 90), 'n',
+    pg_temp.bk('c3100000-0000-4000-8000-000000000003', pg_temp.uid('U-BLK')));
   select e into v_after from jsonb_array_elements(pg_temp.sv(3)) as e
   where e -> 'centre' = v_before -> 'centre' and e -> 'radius_m' = v_before -> 'radius_m';
   delete from public.trip_stops where trip_id = 'c3100000-0000-4000-8000-000000000003' and seq = 2;
@@ -226,8 +239,9 @@ select cmp_ok((select count(distinct round(degrees(st_azimuth(pg_temp.cell_centr
   'ten cells in a row are shifted in more than one direction');
 
 -- 5. Kinds and counts: a pickup and a drop-off in one cell are two areas; a drop-off is an area like a pickup.
-insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
-values ('c3100000-0000-4000-8000-000000000003', 2, 'dropoff', pg_temp.uid('U-BLK'), pg_temp.g('A'), 'n');
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, booking_id)
+values ('c3100000-0000-4000-8000-000000000003', 2, 'dropoff', pg_temp.uid('U-BLK'), pg_temp.g('A'), 'n',
+  pg_temp.bk('c3100000-0000-4000-8000-000000000003', pg_temp.uid('U-BLK')));
 select is((select string_agg((e ->> 'kind') || ' ' || (e ->> 'count'), ',') from jsonb_array_elements(pg_temp.sv(3)) as e),
   'pickup 1,dropoff 1', 'a pickup and a drop-off in one cell give two areas');
 select is((select (e -> 'centre') = (select v #> '{0,centre}' from x) from jsonb_array_elements(pg_temp.sv(3)) as e
@@ -280,8 +294,10 @@ select is(pg_temp.sv(2, 'exact') -> 2,
   jsonb_build_object('kind', 'pickup', 'point', jsonb_build_object('lat', st_y(pg_temp.g('G')::geometry), 'lng',
     st_x(pg_temp.g('G')::geometry)), 'locality', 'Kaslik'), 'exact: G''s own point, near Kaslik');
 
--- 10. Through search_trips (03 §4.4): X's pickups between its two ends, in the mode the setting names, the same
--- whoever searches.
+-- 10. Through search_trips (03 §4.4). B30 part 1b put X's pickups between its two ends in the mode the setting
+-- names; but until the student answers doc item 19 (f) (B33 part 2b; interim, fail closed; 28-accept), a trip with
+-- any pickup or drop-off ever written is not in search at all, so X is found in no mode, by nobody, and its pickups'
+-- views are the ones proved above. Once its pickups are gone (deleted inside a rolled-back block), its two ends are.
 create function pg_temp.stops(p_mode text, p_code text default 'U-ACC') returns jsonb
 language plpgsql as $$
 declare
@@ -289,7 +305,7 @@ declare
 begin
   update public.app_settings set value = to_jsonb(p_mode) where key = 'visibility.stops_before_acceptance';
   perform tests.authenticate_as(p_code);
-  select r.x -> 'stops' into v
+  select coalesce(jsonb_agg(r.x -> 'stops'), '[]') into v
   from jsonb_array_elements(public.search_trips('to_campus', (select c.id from public.campuses as c where c.code = 'CST'),
     33.92353, 35.59512, (now() at time zone 'Asia/Beirut')::date + 1, time '08:00')) as r (x)
   where r.x ->> 'trip_id' = 'c3100000-0000-4000-8000-000000000001';
@@ -298,14 +314,29 @@ begin
   return v;
 end;
 $$;
-select is((select string_agg(e ->> 'kind', ',' order by o) from jsonb_array_elements(pg_temp.stops('area')) with ordinality as s (e, o)),
-  'origin,pickup,pickup,pickup,pickup,destination', 'the start, the four pickups, the campus');
-select is((select jsonb_path_query_array(pg_temp.stops('area'), '$[1 to 4]')), (select v from x),
-  'the pickups are stop_view''s areas (the default mode)');
-select is(pg_temp.stops('area', 'U-REQ'), pg_temp.stops('area', 'U-ACC'), 'the same whoever searches');
-select is((select jsonb_path_query_array(pg_temp.stops('snapped'), '$[1 to 4]')), pg_temp.sv(1, 'snapped'),
-  'snapped when the setting says so');
-select is((select jsonb_path_query_array(pg_temp.stops('exact'), '$[1 to 4]')), pg_temp.sv(1, 'exact'), 'exact when it says so');
+-- X's stops in search with its pickups deleted first (then put back: the block raises and catches).
+create function pg_temp.ends_only() returns jsonb
+language plpgsql as $$
+declare
+  v jsonb;
+begin
+  begin
+    delete from public.trip_stops where trip_id = 'c3100000-0000-4000-8000-000000000001' and kind = 'pickup';
+    v := pg_temp.stops('area');
+    raise exception using errcode = 'P0097', message = 'undo', detail = v::text;
+  exception
+    when sqlstate 'P0097' then
+      get stacked diagnostics v = pg_exception_detail;
+  end;
+  return v;
+end;
+$$;
+select is(pg_temp.stops('area'), '[]'::jsonb, 'X, with four pickups, is not in search (interim, doc item 19 (f))');
+select is(pg_temp.stops('area', 'U-REQ'), '[]'::jsonb, 'whoever searches');
+select is(pg_temp.stops('snapped'), '[]'::jsonb, 'nor when the setting says snapped');
+select is(pg_temp.stops('exact'), '[]'::jsonb, 'nor exact: no mode lets a pickup out through search');
+select is((select string_agg(e ->> 'kind', ',' order by o) from jsonb_array_elements(pg_temp.ends_only() -> 0)
+    with ordinality as s (e, o)), 'origin,destination', 'with its pickups gone, X is found again, with its two ends');
 
 -- 11. A removed stop is left out, and leaves the others as they were (removed is final, so this comes last).
 update public.trip_stops set status = 'removed' where trip_id = 'c3100000-0000-4000-8000-000000000001' and seq = 3;

@@ -178,6 +178,13 @@ select throws_ok($$update public.app_settings set value = '"snapped"' where key 
 -- 3. The result row (02 §7.1, 04 §2.5; T-ONB-1, T-VER-10): T1 for U-ACC, to CST tomorrow by 08:00, from the
 -- pin halfway along its route. The driver has the earned mark here, to prove the boolean.
 update public.profiles set verified_at = now() where id = pg_temp.uid('U-DRV');
+-- B33 part 1a's fixtures give T1 B1's seat and pickup and U-CXL's cancelled one, at route version 2; this case
+-- and the next read T1 as B30 wrote it, its two ends only, so those are taken off first (it all rolls back).
+update public.bookings set pickup_stop_id = null where trip_id = 'a2800000-0000-4000-8000-000000000001';
+delete from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and booking_id is not null;
+delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-000000000001';
+update public.trip_stops set seq = 1 where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
+update public.trips set seats_booked = 0, route_version = 1 where id = 'a2800000-0000-4000-8000-000000000001';
 create temp table r1 as
   select r.x as v from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) as r (x)
   where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001';
@@ -217,28 +224,41 @@ select is((select position(pg_temp.uid('U-DRV')::text in v::text) = 0 and not (v
 select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) @> array['a2800000-0000-4000-8000-000000000002'], false,
   'a CST search never returns T2, the CSM trip (T-CAMP-1)');
 
--- 4. The stops (08 V-9, S0-95): a pickup on T1, written as the owner, comes back between the two ends as an area
--- (part 1b; 23-stop-view proves the modes), never its owner, label or point.
-insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
-values ('a2800000-0000-4000-8000-000000000001', 2, 'pickup', pg_temp.uid('U-REQ'), 'SRID=4326;POINT(35.6012 33.9540)',
-  'Fixture pickup corner');
-create temp table r2 as
-  select r.x as v from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) as r (x)
-  where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001';
-select is((select string_agg(s.x ->> 'kind', ',' order by s.ord) from r2, jsonb_array_elements(r2.v -> 'stops') with ordinality as s (x, ord)),
-  'origin,pickup,destination', 'the pickup is between the two ends (part 1b)');
-select is((select array_agg(k order by k) from r2, jsonb_array_elements(r2.v -> 'stops') as s, jsonb_object_keys(s) as k
-    where s ->> 'kind' = 'pickup'), array['centre', 'count', 'kind', 'locality', 'radius_m'],
-  'as an area, under the default visibility.stops_before_acceptance = area');
-select is((select position('Fixture pickup corner' in v::text) = 0 and position(pg_temp.uid('U-REQ')::text in v::text) = 0
-    and not exists (select 1 from jsonb_array_elements(v -> 'stops') as s
-      where (s #>> '{centre,lng}')::float8 = 35.6012 and (s #>> '{centre,lat}')::float8 = 33.9540) from r2), true,
-  'never its label, its owner or its point');
+-- 4. The stops (08 V-9, S0-95). B30 part 1b returns a pickup between the two ends as an area; but until the student
+-- answers doc item 19 (f) (B33 part 2b; interim, fail closed; 28-accept), a trip with any pickup or drop-off ever
+-- written, removed ones included, is not in search at all, since every number of its row measures the pin against a
+-- line that runs through a rider. So no pickup reaches a searcher in any mode; 23-stop-view proves stop_view's
+-- areas and modes directly. A pickup on T1, written as the owner.
+-- Since B33 a pickup names its booking (trip_stops_booking_chk): U-REQ's, cancelled so that no window clashes.
+with b as (
+  insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+    edit_seq_seen, cancelled_at)
+  select t.id, pg_temp.uid('U-REQ'), t.driver_id, 'cancelled_by_passenger', 'Fixture pickup corner', t.departure_at,
+    t.window_end_at, 1, now() from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001'
+  returning id)
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, booking_id)
+select 'a2800000-0000-4000-8000-000000000001', 2, 'pickup', pg_temp.uid('U-REQ'), 'SRID=4326;POINT(35.6012 33.9540)',
+  'Fixture pickup corner', b.id from b;
+select is((select jsonb_typeof(x) || ' ' || (pg_temp.ids(x) @> array['a2800000-0000-4000-8000-000000000001'])::text
+    from (select pg_temp.s(pg_temp.q('CST', 1, '08:00')) as x) as y), 'array false',
+  'T1 with a pickup is not in search (interim, doc item 19 (f))');
+select pg_temp.set('visibility.stops_before_acceptance', '"exact"');
+select is((select jsonb_typeof(x) || ' ' || (pg_temp.ids(x) @> array['a2800000-0000-4000-8000-000000000001'])::text
+    from (select pg_temp.s(pg_temp.q('CST', 1, '08:00')) as x) as y), 'array false',
+  'nor when the stops are shown exact: no mode lets a pickup out through search');
+select pg_temp.set('visibility.stops_before_acceptance', '"area"');
+update public.trip_stops set status = 'removed' where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'pickup';
+select is((select jsonb_typeof(x) || ' ' || (pg_temp.ids(x) @> array['a2800000-0000-4000-8000-000000000001'])::text
+    from (select pg_temp.s(pg_temp.q('CST', 1, '08:00')) as x) as y), 'array false',
+  'nor once that pickup is removed: it was written');
+-- T1 as B30 wrote it again (the pickup and its booking deleted, as the owner; it all rolls back).
+delete from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'pickup';
+delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-000000000001';
 -- A removed end is left out (round 1): T1's campus stop marked removed, then put back.
 update public.trip_stops set status = 'removed' where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
 select is((select string_agg(s.x ->> 'kind', ',' order by s.ord)
   from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) as r (x), jsonb_array_elements(r.x -> 'stops') with ordinality as s (x, ord)
-  where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001'), 'origin,pickup', 'a removed stop is never returned');
+  where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001'), 'origin', 'a removed stop is never returned');
 delete from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
 insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, planned_eta_at)
 select t.id, 1, 'destination', null, c.location, c.short_name, t.planned_arrival_at
