@@ -270,7 +270,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   reason only and the cancelled-trips line, the Download my data, Delete my account and Help & contact
   rows, an outlined Sign out at the bottom; test IDs `restricted.<element>`). Only a known reason code
   shows its category, never the moderator's words. A pure screen fed by props: no route file yet (the boot
-  runner wires it). Not drawn yet: Delete my account's person glyph (the set's `delete` stands in).
+  runner wires it). Delete my account takes the `delete` icon, as on M58 (a11y checklist D-9, DR-8).
 - B24, the update and not-found pages (screens, part 2): `UpdateRequiredScreen` (M10: the USJ logo, the
   sentence, Update or Try again as a 48 dp button with its icon; it scrolls at a large text size; test IDs
   `update.<element>`) and `NotFoundScreen` (M68: one sentence
