@@ -191,6 +191,14 @@ describe('parseMarkdownLite: links', () => {
     expect(inline(source)).toStrictEqual([text(source)]);
   });
 
+  it('ends a link at a space, so a bold after the space is still read', () => {
+    expect(inline('See [a](https://x.test/ **b**) here.')).toStrictEqual([
+      text('See [a](https://x.test/ '),
+      bold('b'),
+      text(') here.'),
+    ]);
+  });
+
   it.each([
     '[](https://cousj.test/)',
     '[   ](https://cousj.test/)',
