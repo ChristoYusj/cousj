@@ -65,6 +65,7 @@
   "errors.unknown": "Something went wrong. Try again, or contact help with code {{ref}}.",
   "notFound.goHome": "Go to Home",
   "notFound.text": "This page isn't available. It may have been cancelled or you may not have access.",
+  "notifications.row.unread.a11y": "Unread",
   "onboarding.age_18": "I'm 18 or older",
   "onboarding.charter.acceptTerms": "I accept the terms and conditions",
   "onboarding.charter.intro": "Please review the terms and conditions below before you continue.",

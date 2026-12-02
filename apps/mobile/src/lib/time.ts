@@ -80,3 +80,16 @@ function beirutDay(at: Date): number {
 export function calendarDaysBetween(from: Date, to: Date): number {
   return beirutDay(to) - beirutDay(from);
 }
+
+// B25, the inbox (M43): its time column ("Sun") and "Karim Haddad changed Monday's trip". Built on first
+// use, as B35's formatters are.
+const weekdayFormats: Partial<Record<'short' | 'long', Intl.DateTimeFormat>> = {};
+
+/** The Beirut weekday of an instant: "Mon" (short) or "Monday" (long). */
+export function formatWeekday(at: Date, width: 'short' | 'long'): string {
+  weekdayFormats[width] ??= new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Beirut',
+    weekday: width,
+  });
+  return weekdayFormats[width].format(at);
+}

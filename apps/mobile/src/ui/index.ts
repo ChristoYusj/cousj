@@ -18,6 +18,7 @@ export { EmptyState, type EmptyStateProps, type StateAction } from './EmptyState
 export { ErrorState, type ErrorStateProps } from './ErrorState';
 export { IconTile, type IconTileProps } from './IconTile';
 export { ListRow, type ListRowProps } from './ListRow';
+export { NotificationRow, type NotificationRowProps } from './NotificationRow';
 export { NOTE_MAX, NoteField, type NoteFieldProps } from './NoteField';
 export { OfflineBanner, type OfflineBannerProps } from './OfflineBanner';
 export { PermissionState, type PermissionKind, type PermissionStateProps } from './PermissionState';
