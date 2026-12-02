@@ -41,7 +41,7 @@ function types(): string[] {
     seen.push(node.type);
     (node.children ?? []).forEach(visit);
   };
-  visit(screen.toJSON() as Node | Node[] | null);
+  visit(screen.toJSON());
   return seen;
 }
 
@@ -51,6 +51,8 @@ let openURL: jest.SpyInstance;
 beforeEach(() => {
   alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  // jest-expo's Linking.openURL is already a mock, which spyOn returns as it is: its calls start at none.
+  openURL.mockClear();
 });
 
 afterEach(() => {
@@ -86,8 +88,7 @@ describe('LegalMarkdown: M66 renderer', () => {
       fontSize: (tokens.font.role.body as Record<string, { fontSize: number }>)[OS]?.fontSize,
     });
     expect(screen.getByText('bold words')).toHaveStyle({
-      fontWeight: (tokens.font.role.cardTitle as Record<string, { fontWeight: string }>)[OS]
-        ?.fontWeight,
+      fontWeight: tokens.font.role.cardTitle[OS].fontWeight,
     });
   });
 
