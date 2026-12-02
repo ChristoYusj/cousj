@@ -130,6 +130,14 @@ updates:
             'version-update:semver-minor',
             'version-update:semver-patch',
           ]
+      # TimeField's native time picker, pinned exactly by Expo 57 at 9.1.0 (B28, ADR 0012).
+      - dependency-name: '@react-native-community/datetimepicker'
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
       # jest-expo 57 is built on Jest 29 (babel-jest and jest-environment-jsdom 29); Jest 30 waits for the
       # SDK upgrade.
       - dependency-name: 'jest'
