@@ -6,11 +6,17 @@
 // always seen, TripCard's way, B30) or over the passengers, and a weekly trip's muted "Every Monday" with
 // the repeat icon (S0-106, B36); a chevron at the end. Under a 1 dp line, the state, centred (StatusChip).
 // The whole card is one button whose name reads the row as one ("To CST Mar Roukoz, pickup 07:39 to 07:43,
-// Karim Haddad, Verified, Confirmed"). It takes preformatted strings: M12 (B36) formats the times and the
-// counts and maps the status enums.
+// Karim Haddad, Verified, Confirmed"). On a row narrower than narrowRow() the tile and the chevron share a
+// line and the texts take the row's whole width under them (B36). It takes preformatted strings: M12 (B36)
+// formats the times and the counts and maps the status enums.
 import { tokens } from '@cousj/design-tokens';
 import { useState } from 'react';
-import { View, type NativeSyntheticEvent, type TextLayoutEventData } from 'react-native';
+import {
+  useWindowDimensions,
+  View,
+  type NativeSyntheticEvent,
+  type TextLayoutEventData,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../theme/theme';
 import { AppIcon } from './AppIcon';
@@ -32,6 +38,33 @@ const NBSP = String.fromCharCode(0xa0);
 // drawn text: the row's spoken name keeps the name as typed.
 const ZWSP = String.fromCharCode(0x200b);
 const breakAfterHyphens = (name: string) => name.replace(/[-\u2010]/g, `$&${ZWSP}`);
+// A row narrower than narrowRow(fontScale) stacks (device, Wed 2 Dec, fix5-zoom-midword-320dp-font20): at
+// 320 dp and 200 % text the 288 dp row left the person 288 - 124 = 164 dp, and the cut layout's text box,
+// beside the 30 dp check and its 4 dp margin, 130 dp, narrower than "Christophe-" in the secondary role, so
+// the name broke inside the word ("Christoph / e-Antoine\u2026 \u2713"). TripCard's narrow-card rule (B30), with the
+// row's own widths. Side by side, the parts that keep their size are the card's padding, the tile, the two
+// gaps around the texts, the chevron and the check's start margin:
+//   FIXED = 2 \u00d7 16 (cardPadding) + 44 (iconTileRow) + 2 \u00d7 12 (space 3) + 24 (iconMd) + 4 (space 1) = 128 dp.
+// The parts drawn as text grow with the text size: a long word and the check,
+//   TEXT = 96 (LONG_WORD) + 18 (iconSm) = 114 dp at 100 %,
+// so narrowRow = 128 + 114 \u00d7 fontScale: 242 dp at 1\u00d7, 276 at 1.3\u00d7, 299 at 1.5\u00d7, 356 at 2\u00d7. A 288 dp row
+// (a 320 dp screen) keeps one row up to 1.3\u00d7 and stacks from 1.5\u00d7; a 328 dp row (360 dp) stacks at 2\u00d7; a
+// 379 dp row (411 dp) never does. Stacked, the tile and the chevron sit on a line of their own and the texts
+// take the row's whole width less the padding: 288 - 32 = 256 dp at 320 dp, which holds the check, its
+// margin and the long word, 4 + 114 \u00d7 2 = 232 dp, even at 2\u00d7 (with the chevron still beside them, as
+// TripCard keeps it, 288 - 68 = 220 dp would not). 07 \u00a75.5 draws no narrow row. One value per list for a
+// given text size, so every row of a list has the same layout.
+// "Christophe-", about 90 dp in cardTitle at 100 % (TripCard, device proof fix3-03), plus 6 dp: kept for
+// the secondary role, whose 14 dp text is smaller, so the bound is on the safe side.
+const LONG_WORD = 96;
+const FIXED =
+  2 * tokens.layout.cardPadding +
+  tokens.size.iconTileRow +
+  2 * tokens.space['3'] +
+  tokens.size.iconMd +
+  tokens.space['1'];
+const TEXT = LONG_WORD + tokens.size.iconSm;
+const narrowRow = (fontScale: number) => FIXED + fontScale * TEXT;
 
 interface TripRowBase {
   /** Where the trip goes, "To CST Mar Roukoz" (the campus from the campuses table). */
@@ -81,6 +114,12 @@ export function TripRow(props: TripRowProps) {
     .join(', ');
   const secondary = { color: theme.colors.onSurfaceVariant };
   const shownPerson = props.side === 'riding' ? breakAfterHyphens(props.person) : undefined;
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  // The row's width, from its content's layout plus the card's padding. Until then it is seeded so the first
+  // frame is already right: the window less the two screen gutters (M12's list, 07 layout.gutter).
+  const [rowWidth, setRowWidth] = useState<number>();
+  const width = rowWidth ?? windowWidth - 2 * tokens.layout.gutter;
+  const stacked = width < narrowRow(fontScale);
   // Whether the name and its check need more than the two lines shown: read from a hidden copy laid out
   // with no line limit, since a two-line text reports two lines at most, and on Android its last line
   // holds the rest of the name even when cut (TripCard, B30).
@@ -89,19 +128,46 @@ export function TripRow(props: TripRowProps) {
     setCut(event.nativeEvent.lines.length > 2);
   };
 
+  const tile = <IconTile name={riding ? 'seats' : 'pin.driver'} inRow testID={`${testID}-tile`} />;
+  const chevron = <AppIcon name="chevron.next" />;
+
   return (
     <Card accessibilityLabel={name} onPress={onPress} minHeight={ROW_MIN} testID={testID}>
       <View
+        testID={`${testID}-main`}
+        onLayout={(event) => {
+          setRowWidth(event.nativeEvent.layout.width + 2 * tokens.layout.cardPadding);
+        }}
         style={{
           // The row is 72 with the card's padding of 16 above and below it.
           minHeight: ROW_MIN - 2 * theme.space['4'],
-          flexDirection: 'row',
-          alignItems: 'center',
           gap: theme.space['3'],
+          ...(stacked
+            ? { flexDirection: 'column' as const }
+            : { flexDirection: 'row' as const, alignItems: 'center' as const }),
         }}
       >
-        <IconTile name={riding ? 'seats' : 'pin.driver'} inRow testID={`${testID}-tile`} />
-        <View style={{ flex: 1, gap: theme.space['1'] }}>
+        {stacked ? (
+          // Narrow: the tile at the start and the chevron at the end of a line of their own, the texts
+          // under them on the row's whole width (narrowRow, above).
+          <View
+            testID={`${testID}-head`}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            {tile}
+            {chevron}
+          </View>
+        ) : (
+          tile
+        )}
+        <View
+          testID={`${testID}-texts`}
+          style={[{ gap: theme.space['1'] }, stacked ? { alignSelf: 'stretch' } : { flex: 1 }]}
+        >
           <AppText role="cardTitle" numberOfLines={2} style={{ color: theme.colors.onSurface }}>
             {place}
           </AppText>
@@ -174,7 +240,7 @@ export function TripRow(props: TripRowProps) {
             </View>
           )}
         </View>
-        <AppIcon name="chevron.next" />
+        {stacked ? null : chevron}
       </View>
       <View
         testID={`${testID}-footer`}
