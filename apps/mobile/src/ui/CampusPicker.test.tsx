@@ -201,6 +201,35 @@ describe('CampusPicker: the local search (07 §5.2)', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
+  // The device run of B30 (320 dp, font 2.0): Android wrapped the field's own placeholder to "Search a /
+  // campus" and the 56 dp field cut the second line. The placeholder is drawn on one line instead, ended by
+  // "…" when it does not fit, and the field keeps the whole label as its name.
+  const drawnPlaceholder = () =>
+    screen.queryByTestId('campus-picker-search-placeholder', { includeHiddenElements: true });
+
+  it('draws its placeholder on one line, ended by "…", the whole label kept as the name (320 dp, 200 %)', async () => {
+    await renderWithI18n(<Picker />);
+    const drawn = drawnPlaceholder();
+    expect(drawn).toHaveTextContent('Search a campus');
+    expect(drawn).toHaveProp('numberOfLines', 1);
+    expect(drawn).toHaveProp('ellipsizeMode', 'tail');
+    expect(drawn).toHaveProp('maxFontSizeMultiplier', 0);
+    // Read once, as the field's name, not a second time as a text.
+    expect(drawn).toHaveProp('importantForAccessibility', 'no-hide-descendants');
+    expect(drawn).toHaveProp('accessibilityElementsHidden', true);
+    // The phone's own placeholder, which wraps, is not drawn.
+    expect(search()).toHaveProp('placeholderTextColor', 'transparent');
+    expect(search()).toHaveProp('accessibilityLabel', 'Search a campus');
+  });
+
+  it('hides the drawn placeholder while the search holds text, and shows it again when emptied', async () => {
+    await renderWithI18n(<Picker />);
+    await fireEvent.changeText(search(), 'Old');
+    expect(drawnPlaceholder()).toBeNull();
+    await fireEvent.changeText(search(), '');
+    expect(drawnPlaceholder()).not.toBeNull();
+  });
+
   it('matches the code', async () => {
     expect(await find('CXC')).toEqual([NAMES.CXC]);
   });
