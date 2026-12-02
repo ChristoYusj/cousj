@@ -177,7 +177,11 @@ CLI pulls the same tags from `public.ecr.aws`). Each is past the 7-day age on We
   both, live).
 - `postgrest/postgrest`: v16.5 → v16.6 (16 Nov 2026).
 - `supabase/realtime`: v2.147.1 → v2.177.1 (24 Nov 2026). `tools/realtime/tenant.ts` still sets private
-  channels only, and `realtime/user-topic.int.test.ts` passed on it.
+  channels only, and `realtime/user-topic.int.test.ts` passed on it. But v2.177.1 no longer enforces the tenant's
+  `max_joins_per_second` (upstream supabase/realtime #2651: the joins-per-second check is removed, a count kept for
+  telemetry only); the column stays, so `tenant.ts` still writes it, to no effect, and no test of ours checks a join
+  rate. `max_events_per_second` may follow upstream (#2675, #2676, #2686). The replacement control waits for the
+  student (01 §12, as built; decisions log, Wed 2 Dec 2026).
 - `supabase/storage-api`: v1.84.19 → v1.98.8 (24 Nov 2026).
 - `supabase/edge-runtime`: v1.77.8 → v1.79.5 (24 Nov 2026). `pnpm int:test` passed on it (`push/dispatch.int.test.ts` calls
   `notify-dispatch` through `/functions/v1`).

@@ -838,6 +838,8 @@ Every bucket is **private** (`public = false`). Access goes through RLS on `stor
 | `max_bytes_per_second` | 200,000 | 500,000 | 1,000,000 |
 | Listener `MAX_CONNECTIONS` | 1,000 | 5,000 | 10,000 |
 
+- **As built (Wed 2 Dec 2026), the `max_joins_per_second` row:** Realtime ≥ v2.177.1 ignores it (#2651); B16 must choose a replacement control (edge limits on the Realtime route, or the socket_join_limit flag) — waits for the student, since it changes a security control. The row above stays as designed; `tools/realtime/tenant.ts` still writes the value, which no longer limits anything (Realtime v2.177.1 came with the Supabase CLI 3.4.0; ADR 0001; decisions log, Wed 2 Dec 2026).
+
 - **JWT expiry:** 3,600 s. The app calls `realtime.setAuth()` after every token refresh, so long sessions survive (PLAN F14). Revoking access instantly means changing the topic (research 09 §3.2).
 - **Log level** `error` in staging and production, because whether Realtime logs payloads is [U] (research 09 §3.5).
 - **Chat** uses Broadcast from the database (rows stored ≈ 3 days in `realtime.messages`, acceptable for chat). **Positions (live location, core since S0-58) never use Broadcast from the database**, only client broadcasts, which are not stored [V, research 09 §3.1].

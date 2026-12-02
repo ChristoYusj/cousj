@@ -430,5 +430,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   ADR 0001, ADR 0005). The CLI moves its whole local stack with it: GoTrue v2.198.0 (B09's two sign-in hooks run
   in it), PostgREST v16.6, Realtime v2.177.1, storage-api v1.98.8, edge-runtime v1.79.5, postgres-meta v1.0.0,
   supavisor 2.10.1 and studio 2026.11.23; the database, Edge Function, integration and sign-in suites ran on it.
+  Realtime v2.177.1 no longer enforces the tenant's `max_joins_per_second` (upstream #2651); `tenant.ts` still
+  writes it, to no effect, and its replacement waits for the student (01 §12, as built).
 - map-lab (the design tool, never in the app) moves to ws 8.23.0 (GHSA-37g9-w4hg-h9qr) in its own lockfile; it
   replaces Dependabot #134, whose 8.23.1 was under 7 days old.
