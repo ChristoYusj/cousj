@@ -4,6 +4,7 @@
 // fictitious personas only. Queried by role and name; 48 dp checked on the styles.
 import { tokens } from '@cousj/design-tokens';
 import { fireEvent, screen } from '@testing-library/react-native';
+import { Dimensions } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import {
@@ -278,6 +279,80 @@ describe('a hyphenated name breaks after its hyphens, read as typed (device, 320
       exact: true,
     });
     expect(screen.getByLabelText(typed)).toBeOnTheScreen();
+  });
+});
+
+// Review B33-REQ-1 (device, 320 dp at 2.0): with the avatar beside it the name's column was 567 px (168 dp),
+// and "Haddadine", the no-break space and the check are one unit that may not break (07 §5.5 keeps the check
+// with the last word) and is about 584 px wide, so Android broke inside the word ("Jaoudé El H / addadine
+// ✓"). As TripCard (B30; the Foundations-Type board at AX2, Android 200 % and AX5): from a text size of 1.6
+// the avatar stacks above the name, which then has the card's whole width (on To answer, less the chevron,
+// which stays at the end). A text size, so every card of a list keeps the same layout.
+describe('at the large text sizes the avatar stacks above the name (device, 320 dp at 2.0)', () => {
+  afterEach(() => jest.restoreAllMocks());
+  const LONG = { name: 'Christophe-Antoine Abou Jaoudé El Haddadine', verified: true };
+  const atScale = (fontScale: number) => {
+    jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 320, height: 640, scale: 2, fontScale });
+  };
+  interface Host {
+    type: unknown;
+    parent: Host | null;
+  }
+  // The View that holds the name and the card's other lines, and the row around it with the avatar.
+  const lines = () => {
+    let host = screen.getByText(/^Christophe-/).parent as Host | null;
+    while (host !== null && host.type !== 'View') host = host.parent;
+    if (host === null) throw new Error('no View around the name');
+    return host;
+  };
+  const row = () => {
+    const parent = lines().parent;
+    if (parent === null) throw new Error('no row around the name');
+    return parent;
+  };
+  const cards = {
+    'To answer': () => <ToAnswerCard item={{ ...MAYA, otherMember: LONG }} onOpen={jest.fn()} />,
+    Sent: () => (
+      <SentCard item={{ ...GEORGES, otherMember: LONG }} onAction={jest.fn()} busy={false} />
+    ),
+    History: () => <HistoryCard item={{ ...KARIM, otherMember: LONG }} />,
+  };
+  const each = (scales: number[]) =>
+    Object.keys(cards).flatMap((card) =>
+      scales.map((scale) => [card as keyof typeof cards, scale] as const),
+    );
+
+  it.each(each([1.6, 2]))(
+    '%s at %s× text: the avatar, then the name on the whole width',
+    async (card, scale) => {
+      atScale(scale);
+      await renderWithI18n(cards[card]());
+      expect(row()).toHaveStyle({ flexDirection: 'column', alignItems: 'flex-start' });
+      expect(lines()).toHaveStyle({ alignSelf: 'stretch' });
+      expect(lines()).not.toHaveStyle({ flex: 1 });
+      expect(screen.getByLabelText(`${LONG.name}, Verified`)).toBeOnTheScreen();
+    },
+  );
+
+  it('To answer at 2× text: the chevron stays at the end, beside the stacked block', async () => {
+    atScale(2);
+    await renderWithI18n(cards['To answer']());
+    const outer = row().parent;
+    expect(outer).toHaveStyle({ flexDirection: 'row', alignItems: 'center' });
+    expect(row()).toHaveStyle({ flex: 1 });
+    expect(screen.getByTestId('to-answer-req-1-chevron', hidden)).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', {
+        name: `${LONG.name}, Verified, Asks for a seat · Mon 12 Oct, to CST, Adds 3 min · at CST about 07:55`,
+      }),
+    ).toBeOnTheScreen();
+  });
+
+  it.each(each([1, 1.5]))('%s at %s× text: one row, as before', async (card, scale) => {
+    atScale(scale);
+    await renderWithI18n(cards[card]());
+    expect(row()).toHaveStyle({ flexDirection: 'row', alignItems: 'center' });
+    expect(lines()).toHaveStyle({ flex: 1 });
   });
 });
 
