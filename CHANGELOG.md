@@ -348,6 +348,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   parsed answer, the parsed RPC error (`invalid_input`, `account_inactive`) or a fault on the way, settled as
   the reads are; an answer that does not confirm the write, or one for another text or version than the one
   accepted, is the `unknown` error and keeps nothing the server sent. No screen calls them yet.
+- B24 (the first run's submit): `acceptFirstRun` sends what M06's Continue records (each awaited text at its
+  version, the charter then the privacy notice, then `confirm_age_18`) and `submitDriverStatements` what M08's
+  Confirm records (`attest_driver`). Each stops at the first error and hands it on as an `AppError` that
+  `errorText` words; nothing is sent once the caller's signal has aborted, and an awaited text with no
+  published version is refused before any call. No screen calls them yet: the wiring part does.
 - B23 (part a2, the demo seed's trips): the demo seed adds the 22 trips of `supabase/seed/demo.json` with
   their stops (12 upcoming, one to or from each campus, Karim's T1, T2 and his trip today; 10 past), each with
   a stored estimated route line, so search can run without OSRM, and the Verified marks of 02 §14.3. Every
