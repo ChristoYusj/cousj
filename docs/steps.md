@@ -63,18 +63,18 @@ when their trigger fires.
 | B22 | Foundations gate (G-F) | 1 | planned | | G-F | |
 | B23 | Seed v1, the holiday calendar and the demo reset | 2 | in-progress | | | part a1: the demo members; a2: the trips with their stops and the Verified marks; a3: demo:reset --target local; part b: holidays, faculties, legal texts v1, places and pinned routes (after B15); staging with B16 |
 | B24 | First run: onboarding, 18+, charter and driver attestation | 2 | in-progress | | | carries T-SEC-4 (03 §8.1) from B11a: each client RPC on the B11a tables (confirm_age_18, record_consent, attest_driver ...) called by a non-participant returns not_found, through its rpc-matrix.yaml others code; carries the boot runner from B11c (05 §6.1: get_my_account_state, the 10 s timeout, the offline account_state_cache), since B24 builds get_my_account_state |
-| B25 | App shell, notifications inbox and push registration | 2 | planned | | | |
-| B26 | Profile basics, help and about | 2 | planned | | | |
+| B25 | App shell, notifications inbox and push registration | 2 | in-progress | | | parts merged: the inbox reads (#127), the deep-link parser and notification routes (#130), the notification row (#144); the tabs, inbox screen and push registration to come |
+| B26 | Profile basics, help and about | 2 | in-progress | | | part merged: the own profile, faculties and the person card database (#128); the profile screens and typed calls to come |
 | B27 | Pin picker and location consent | 2 | planned | | | |
-| B28 | Publish a one-day trip | 2 | planned | | | |
+| B28 | Publish a one-day trip | 2 | in-progress | | | part merged: the trips and trip_stops tables (#129); publish_trip, the read and the screens to come |
 | B29 | Repeating trips | 2 | planned | | | |
-| B30 | Find: search and ranked results | 2 | planned | | | |
-| B31 | Trip detail and the request sheet | 2 | planned | | | |
+| B30 | Find: search and ranked results | 2 | in-progress | | | part merged: the trip card and the Beirut time helpers (#141); search_trips, the stop view and the screens to come |
+| B31 | Trip detail and the request sheet | 2 | in-progress | | | part merged: the trip sheet and the request sheet (#145); the request database and screens to come |
 | B32 | Passenger pins and invites | 2 | planned | | | |
 | B33 | Requests and invites: accept, decline, stops and warnings | 2 | planned | | | |
 | B34 | Reminders and the notification catalogue | 2 | planned | | | |
-| B35 | One-to-one chat | 2 | planned | | | |
-| B36 | My trips, edits and cancellations | 2 | planned | | | |
+| B35 | One-to-one chat | 2 | in-progress | | | parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); the chat database waits for its matrix cells |
+| B36 | My trips, edits and cancellations | 2 | in-progress | | | part merged: the Trips list, its rows and the weekly line (#146); edit and cancel wait for their matrix cells |
 | B37 | Weekly bookings ("every Monday") | 2 | planned | | | |
 | B38 | Trip day: Navigate, no-shows, arrival taps and contests (recorded, no money) | 2 | planned | | | |
 | B38a | Live sessions and sharing (moved from B62, Thu 8 Oct 2026, S0-58) | 2 | planned | | | |
