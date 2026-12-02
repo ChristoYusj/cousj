@@ -1,0 +1,43 @@
+// The clock texts of the app (05 §4.3, 07 §8.4; B30). Every time is written in Asia/Beirut, the clock of
+// every campus, whatever zone the device is in, through Intl only. Each function takes its instants as
+// arguments: nothing here reads the clock or the session zone. The spoken forms are i18n keys fed with
+// formatTime's text ("between {{from}} and {{to}}", "about {{time}}", "arrives by {{time}}"): a screen
+// reader reads "07:39" as a time.
+
+// en-GB with the 23-hour cycle: "07:30", "00:05" (05 §4.3; never "24:05").
+const BEIRUT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Beirut',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+const MINUTE = 60_000;
+/** Half the pickup range: the centre ± 2 min (07 §5.5, S0-58). */
+const HALF_RANGE = 2 * MINUTE;
+// A thin space, then a word joiner: the thin space alone allows a line break (UAX #14 class BA), so the
+// joiner keeps the range on one line and no text needs numberOfLines, which would cut it at the largest
+// text sizes (07 §8.4's open mechanism, settled in the decisions log, Sat 28 Nov 2026).
+const THIN_NO_BREAK = '\u2009\u2060';
+const EN_DASH = '\u2013';
+
+/** A time in Beirut, 24-hour with a leading zero: "07:30". */
+export function formatTime(at: Date): string {
+  return BEIRUT.format(at);
+}
+
+/** A range of two times, "07:39 – 07:43": an en dash with a thin space on each side, on one line. */
+export function formatTimeRange(from: Date, to: Date): string {
+  return `${formatTime(from)}${THIN_NO_BREAK}${EN_DASH}${THIN_NO_BREAK}${formatTime(to)}`;
+}
+
+/**
+ * The passenger's estimated pickup (05 §4.3, 04 D4-17): the centre is the later of the pickup ETA and
+ * the promised pickup, rounded to the whole minute, and the range is the centre ± 2 min. A prospect has
+ * no promised pickup yet, so the centre is the quoted ETA.
+ */
+export function pickupRange(etaAt: Date, promisedAt?: Date): { from: Date; to: Date } {
+  const latest = Math.max(etaAt.getTime(), promisedAt?.getTime() ?? etaAt.getTime());
+  const centre = Math.round(latest / MINUTE) * MINUTE;
+  return { from: new Date(centre - HALF_RANGE), to: new Date(centre + HALF_RANGE) };
+}
