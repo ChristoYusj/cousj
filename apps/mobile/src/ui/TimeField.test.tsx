@@ -4,7 +4,8 @@
 import { tokens } from '@cousj/design-tokens';
 import { icons } from '@cousj/design-tokens/icons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import { useState } from 'react';
 import { Platform } from 'react-native';
 import { renderWithI18n } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
@@ -35,6 +36,30 @@ describe('TimeField (07 §5.2)', () => {
     expect(field()).toHaveAccessibilityValue({ text: '07:30' });
     expect(screen.getByDisplayValue('07:30')).toBeOnTheScreen();
     expectTouchTarget(field());
+  });
+
+  // The device run of B28 (M16's swap): the field was emptied on screen, but Android kept the time it had
+  // read ("Leave CXA North Hill at, 08:30"), since an undefined accessibilityValue leaves the old one in
+  // place. An empty field gives a defined, empty value, so the old time is replaced.
+  it('exposes no stale time once its value is cleared (the swap), with a defined empty value', async () => {
+    let clear: () => void = jest.fn();
+    function Cleared() {
+      const [value, setValue] = useState<string | null>('08:30');
+      clear = () => setValue(null);
+      return <TimeField label={LEAVE} value={value} pickerStart={START} onChange={jest.fn()} />;
+    }
+    await renderWithI18n(<Cleared />);
+    expect(field()).toHaveAccessibilityValue({ text: '08:30' });
+    await act(() => clear());
+    expect(screen.queryByDisplayValue('08:30')).toBeNull();
+    expect(field()).toHaveProp('accessibilityValue', { text: '' });
+  });
+
+  it('gives a defined, empty value while no time is chosen yet', async () => {
+    await renderWithI18n(
+      <TimeField label={LEAVE} value={null} pickerStart={START} onChange={jest.fn()} />,
+    );
+    expect(field()).toHaveProp('accessibilityValue', { text: '' });
   });
 
   it('opens the picker only when pressed, in time mode, in Beirut, at the start given', async () => {
