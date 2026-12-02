@@ -256,7 +256,8 @@ describe('the trips (02 §14.4, demo script §8)', () => {
         wrong.push(`FIND01 off Monday at ${now.toISOString()}`);
     }
     expect({ count: wrong.length, first: wrong.slice(0, 3) }).toEqual({ count: 0, first: [] });
-  });
+    // About 1,600 plans: about 2 s alone, more on a busy PC, so its own bound instead of the 5 s default.
+  }, 30_000);
 
   it('uses the campus points of the reference seed', () => {
     const seed = read('supabase/seed.sql');
