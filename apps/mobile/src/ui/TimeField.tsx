@@ -5,7 +5,8 @@
 // the iOS locale en-GB), set to Asia/Beirut so that the time shown and the instant returned are Beirut times
 // whatever the phone's zone. It answers with the picked time as "HH:MM". An error shows
 // under the field (AppTextField) and is read as the button's hint. S0-101: no standing helper text, so the
-// 05:00 – 22:59 window of 07 §5.2 is not shown.
+// 05:00 – 22:59 window of 07 §5.2 is not shown. With no time, the value is the empty text, never left out
+// (the device run of B28: Android read an emptied field's old time).
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
@@ -46,7 +47,9 @@ export function TimeField({
         rippleColor={withAlpha(theme.colors.onSurface, RIPPLE)}
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityValue={value === null ? undefined : { text: value }}
+        // Always defined: Android keeps the last value it was given when the prop turns undefined, so an
+        // emptied field (M16's swap) would still read its old time.
+        accessibilityValue={{ text: value ?? '' }}
         accessibilityHint={error}
         style={{ minHeight: theme.size.touchMin, minWidth: theme.size.touchMin }}
         testID={testID}
