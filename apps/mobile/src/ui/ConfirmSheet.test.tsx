@@ -18,8 +18,10 @@ import {
   AccessibilityInfo,
   BackHandler,
   Pressable,
+  StyleSheet,
   View,
   type AccessibilityRole,
+  type ViewProps,
 } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
@@ -27,7 +29,8 @@ import { ConfirmSheet, type ConfirmSheetProps } from './ConfirmSheet';
 
 // What the real modal receives and draws, unlike the library's mock (which draws its children only): the
 // props are recorded, present and dismiss are spies, and the content is drawn as BottomSheet draws it, in
-// the container it was given, after the backdrop and the handle it was given.
+// the container it was given, after the backdrop and the handle it was given and over its background (the
+// library's own unless one is given).
 const mockSheet = {
   record: jest.fn<undefined, [MockModalProps]>(),
   present: jest.fn(),
@@ -41,23 +44,32 @@ interface MockModalProps {
   containerComponent?: ComponentType<{ children?: ReactNode }>;
   backdropComponent?: Part;
   handleComponent?: Part;
+  backgroundComponent?: Part;
+  backgroundStyle?: Record<string, unknown>;
   onChange?: (index: number) => void;
   onDismiss?: () => void;
   enablePanDownToClose?: boolean;
-  accessible?: boolean;
-  accessibilityRole?: AccessibilityRole;
-  accessibilityLabel?: string;
+  accessible?: boolean | null;
+  accessibilityRole?: AccessibilityRole | null;
+  accessibilityLabel?: string | null;
 }
 type LibraryA11y = Pick<MockModalProps, 'accessible' | 'accessibilityRole' | 'accessibilityLabel'>;
 function MockBottomSheetModal({ ref, ...props }: MockModalProps & { ref?: Ref<unknown> }) {
   mockSheet.record(props);
   useImperativeHandle(ref, () => ({ present: mockSheet.present, dismiss: mockSheet.dismiss }));
   const parts = { style: {}, animatedIndex: { value: 0 }, animatedPosition: { value: 0 } };
+  // BottomSheetBackgroundContainer: the background fills the sheet, with the sheet's backgroundStyle.
+  const background = {
+    ...parts,
+    pointerEvents: 'none',
+    style: [StyleSheet.absoluteFill, props.backgroundStyle],
+  };
   return createElement(
     props.containerComponent ?? Fragment,
     null,
     props.backdropComponent === undefined ? null : createElement(props.backdropComponent, parts),
     props.handleComponent === undefined ? null : createElement(props.handleComponent, parts),
+    createElement(props.backgroundComponent ?? MockLibraryBackground, background),
     createElement(
       View,
       { testID: 'mock-sheet-content', ...mockLibraryA11y(props) },
@@ -65,13 +77,33 @@ function MockBottomSheetModal({ ref, ...props }: MockModalProps & { ref?: Ref<un
     ),
   );
 }
-/** The library's defaults for its sheet content and its handle, unless the caller gives its own. */
-function mockLibraryA11y(props: LibraryA11y): LibraryA11y {
+/**
+ * The library's defaults for its sheet content and its handle, as BottomSheet and BottomSheetHandle apply
+ * them: a default only for a prop left out (undefined); a null removes the prop.
+ */
+function mockLibraryA11y({
+  accessible = true,
+  accessibilityRole = 'adjustable',
+  accessibilityLabel = 'Bottom Sheet',
+}: LibraryA11y) {
   return {
-    accessible: props.accessible ?? true,
-    accessibilityRole: props.accessibilityRole ?? 'adjustable',
-    accessibilityLabel: props.accessibilityLabel ?? 'Bottom Sheet',
+    accessible: accessible ?? undefined,
+    accessibilityRole: accessibilityRole ?? undefined,
+    accessibilityLabel: accessibilityLabel ?? undefined,
   };
+}
+/** The library's BottomSheetBackground, drawn when no backgroundComponent is given: fixed, not props. */
+function MockLibraryBackground({
+  pointerEvents,
+  style,
+}: Pick<ViewProps, 'pointerEvents' | 'style'>) {
+  return createElement(View, {
+    pointerEvents,
+    accessible: true,
+    accessibilityRole: 'adjustable',
+    accessibilityLabel: 'Bottom Sheet',
+    style,
+  });
 }
 function mockHandle(props: LibraryA11y & Record<string, unknown>) {
   return createElement(View, { ...props, ...mockLibraryA11y(props) });
@@ -258,12 +290,12 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
 
   it("reads only its own content: not the library's sheet, handle or scrim (P9)", async () => {
     await renderWithI18n(<ConfirmSheet {...props()} />);
-    expect(sheetProps()).toMatchObject({
-      accessible: false,
-      accessibilityRole: 'none',
-      accessibilityLabel: '',
-    });
-    expect(screen.getByTestId('mock-sheet-content')).toHaveProp('accessible', false);
+    // Not read, and given neither a role nor a label: on Android a View with a role and no label is named
+    // with its children's words (see spokenOnAndroid).
+    const content = screen.getByTestId('mock-sheet-content');
+    expect(content).toHaveProp('accessible', false);
+    expect(content.props).not.toHaveProperty('accessibilityRole', expect.anything());
+    expect(content.props).not.toHaveProperty('accessibilityLabel', expect.anything());
     const scrim = screen.getByTestId('confirm-sheet-backdrop', hidden);
     expect(scrim).toHaveProp('accessible', false);
     expect(isHiddenFromAccessibility(scrim)).toBe(true);
@@ -272,4 +304,70 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
     );
     expect(screen.queryByRole('adjustable')).toBeNull();
   });
+
+  // Device (b33-answer-ui, Tue 1 Dec, every size): the library's BottomSheetBackground is a fixed
+  // accessible "adjustable" View named "Bottom Sheet" (English, not a key), whatever the sheet's own props;
+  // and its content View, given the role "none" and an empty label, was named with the body on Android.
+  it('is not one adjustable "Bottom Sheet" element, and its body is read once (device)', async () => {
+    await renderWithI18n(<ConfirmSheet {...props()} />);
+    expect(screen.queryAllByRole('adjustable')).toEqual([]);
+    expect(screen.queryAllByLabelText(/bottom sheet/i)).toEqual([]);
+    const spoken = spokenOnAndroid();
+    expect(spoken.filter((name) => /bottom sheet/i.test(name))).toEqual([]);
+    expect(spoken.filter((name) => name.includes(BODY))).toEqual([BODY]);
+    // The surface is still drawn: white, the top corners rounded.
+    expect(screen.getByTestId('confirm-sheet-background', hidden)).toHaveStyle({
+      backgroundColor: sys.surface,
+      borderTopStartRadius: tokens.radius.xl,
+      borderTopEndRadius: tokens.radius.xl,
+    });
+  });
 });
+
+interface HostNode {
+  type: string;
+  props: Record<string, unknown>;
+  children: (HostNode | string)[] | null;
+}
+/**
+ * What TalkBack is given, node by node, as react-native's ReactAccessibilityDelegate.kt names a node: a
+ * Text says its words; a View says its label, or, with no label but a role, a state, actions or labelledBy,
+ * the words of its children that are not focusable themselves (getTalkbackDescription). A hidden subtree
+ * says nothing.
+ */
+function spokenOnAndroid(): string[] {
+  const spoken: string[] = [];
+  const words = (node: HostNode): string[] =>
+    (node.children ?? []).flatMap((child) => {
+      if (typeof child === 'string') return [child];
+      return child.props.accessible === true ? [] : words(child);
+    });
+  const visit = (node: HostNode | HostNode[] | string | null): void => {
+    if (node === null || typeof node === 'string') return;
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    const p = node.props;
+    if (
+      p.importantForAccessibility === 'no-hide-descendants' ||
+      p.accessibilityElementsHidden === true
+    )
+      return;
+    const label = typeof p.accessibilityLabel === 'string' ? p.accessibilityLabel : '';
+    const announces = [
+      p.accessibilityRole,
+      p.accessibilityState,
+      p.accessibilityActions,
+      p.accessibilityLabelledBy,
+    ].some((value) => value !== undefined && value !== null);
+    if (label !== '') spoken.push(label);
+    else if (node.type === 'Text' || announces) {
+      const said = words(node).join(node.type === 'Text' ? '' : ' ');
+      if (said !== '') spoken.push(said);
+    }
+    (node.children ?? []).forEach(visit);
+  };
+  visit(screen.toJSON());
+  return spoken;
+}
