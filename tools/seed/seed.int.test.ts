@@ -11,9 +11,13 @@ const KARIM = '5b000000-0000-4000-8000-000000000001';
 const YARA = '5b000000-0000-4000-8000-000000000011';
 const TAREK = '5b000000-0000-4000-8000-000000000008';
 
-/** Runs the seed on an emptied database inside a rolled-back transaction, then `query` (one JSON value). */
+/**
+ * Runs the seed on an emptied database inside a rolled-back transaction, then `query` (one JSON value). The
+ * trips go first: a database that already holds a demo seed (`pnpm demo:reset`) cannot lose a driver.
+ */
 function seeded(query: string): unknown {
   const out = psql(`begin;
+delete from public.trips;
 delete from auth.users;
 ${demoSql(NOW)}
 ${query};
