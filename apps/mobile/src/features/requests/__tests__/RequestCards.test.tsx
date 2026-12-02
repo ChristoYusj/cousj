@@ -222,6 +222,65 @@ describe('SentCard and HistoryCard (S0-99, S0-107, S0-109)', () => {
   });
 });
 
+// Device (b33-requests-ui, 320 dp, font 2.0): Android never ends a line after a hyphen (React Native turns
+// hyphenation off), so "Christophe-Antoine" was one word and broke inside it ("Christophe-A / ntoine") on
+// the To answer and History cards. As TripCard (B30): the drawn name has a zero-width space after each
+// hyphen (U+002D, U+2010), so a line may end there; the spoken name, the avatar and the labels keep the
+// name as typed.
+describe('a hyphenated name breaks after its hyphens, read as typed (device, 320 dp at 2.0)', () => {
+  const ZWSP = String.fromCharCode(0x200b);
+  const HYPHENED = 'Christophe-Antoine Abou-Jaoudé El Haddadine';
+  const SHOWN = `Christophe-${ZWSP}Antoine Abou-${ZWSP}Jaoudé El Haddadine`;
+  const drawnName = () => screen.getByText(/^Christophe-/);
+
+  it('To answer: the drawn name breaks after each hyphen, the check after it; the button reads it typed', async () => {
+    await renderWithI18n(
+      <ToAnswerCard
+        item={{ ...MAYA, otherMember: { name: HYPHENED, verified: true } }}
+        onOpen={jest.fn()}
+      />,
+    );
+    expect(drawnName()).toHaveTextContent(new RegExp(`^${SHOWN}\\s\\p{Co}$`, 'u'));
+    expect(screen.getByLabelText(`${HYPHENED}, Verified`)).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', {
+        name: `${HYPHENED}, Verified, Asks for a seat · Mon 12 Oct, to CST, Adds 3 min · at CST about 07:55`,
+      }),
+    ).toBeOnTheScreen();
+  });
+
+  it('Sent and History: the same breaks, Verified or not, the label as typed', async () => {
+    await renderWithI18n(
+      <>
+        <SentCard
+          item={{ ...GEORGES, otherMember: { name: HYPHENED, verified: false } }}
+          onAction={jest.fn()}
+          busy={false}
+        />
+        <HistoryCard item={{ ...KARIM, otherMember: { name: HYPHENED, verified: true } }} />
+      </>,
+    );
+    const [sent, history] = screen.getAllByText(/^Christophe-/);
+    expect(sent).toHaveTextContent(SHOWN, { exact: true });
+    expect(history).toHaveTextContent(new RegExp(`^${SHOWN}\\s\\p{Co}$`, 'u'));
+    expect(screen.getByLabelText(HYPHENED)).toBeOnTheScreen();
+    expect(screen.getByLabelText(`${HYPHENED}, Verified`)).toBeOnTheScreen();
+  });
+
+  // U+2010 (HYPHEN), the typographic hyphen a pasted or autocorrected name may carry, breaks the same way.
+  it('a U+2010 hyphen breaks the same way, read as typed', async () => {
+    const HYPHEN = String.fromCharCode(0x2010);
+    const typed = `Jean${HYPHEN}Paul Abi Nader`;
+    await renderWithI18n(
+      <HistoryCard item={{ ...KARIM, otherMember: { name: typed, verified: false } }} />,
+    );
+    expect(screen.getByText(/^Jean/)).toHaveTextContent(`Jean${HYPHEN}${ZWSP}Paul Abi Nader`, {
+      exact: true,
+    });
+    expect(screen.getByLabelText(typed)).toBeOnTheScreen();
+  });
+});
+
 describe('the cards: every visible string is a key (05 §13.2 pseudo-locale)', () => {
   it('shows no text outside the catalogue but the names it is given and their initials', async () => {
     await renderWithI18n(
