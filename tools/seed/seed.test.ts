@@ -1,22 +1,69 @@
-// B23 part a1 (design 02 §14.2–§14.3, §12.1): the demo seed's people. Fictitious people only (the personas of
-// packages/test-fixtures/personas.json), dates relative to the reset, and the same bytes for the same reset
-// instant.
+// B23 parts a1 and a2 (design 02 §14.2–§14.4, demo script §8): the demo seed's people and trips. Fictitious
+// people only (the personas of packages/test-fixtures/personas.json), dates relative to the reset, and the same
+// bytes for the same reset instant.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { demoPlan, demoScript, demoSql, emailsOutsideTest } from './seed.ts';
+import { read } from '../checks/lib/repo.ts';
+import {
+  CAMPUS_POINTS,
+  addDays,
+  beirutClock,
+  beirutDate,
+  demoPlan,
+  demoScript,
+  demoSql,
+  emailsOutsideTest,
+  nearestKm,
+  notMondayAfter,
+} from './seed.ts';
 
 // Wed 2 Dec 2026, 10:00 in Beirut (UTC+2 in winter).
 const WED = new Date('2026-12-02T08:00:00.000Z');
-const plan = demoPlan();
+const plan = demoPlan(WED);
 const member = (username: string) => {
   const found = plan.members.find((m) => m.username === username);
   if (found === undefined) throw new Error(`no member ${username}`);
   return found;
 };
+const trip = (key: string) => {
+  const found = plan.trips.find((t) => t.key === key);
+  if (found === undefined) throw new Error(`no trip ${key}`);
+  return found;
+};
+const minutes = (from: string, to: string): number => (Date.parse(to) - Date.parse(from)) / 60_000;
+
+describe('Beirut dates (02 §14.2: relative to the reset, business time Asia/Beirut)', () => {
+  it('reads the local day and clock in winter and in summer', () => {
+    expect(beirutDate(new Date('2026-12-01T22:30:00Z'))).toBe('2026-12-02');
+    expect(beirutDate(new Date('2026-07-01T21:30:00Z'))).toBe('2026-07-02');
+    expect(beirutClock('2026-12-03T05:30:00.000Z')).toEqual({
+      date: '2026-12-03',
+      time: '07:30',
+      weekday: 4,
+    });
+  });
+
+  it('dates T1 and T2 on the first two days after the reset that are not a Monday (demo script §8.1 (5))', () => {
+    // Saturday: Sunday and Tuesday; Sunday: Tuesday and Wednesday; any other day: the next two.
+    expect(notMondayAfter('2026-12-05')).toBe('2026-12-06');
+    expect(notMondayAfter('2026-12-06')).toBe('2026-12-08');
+    expect(notMondayAfter('2026-12-02')).toBe('2026-12-03');
+    for (const day of ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-02']) {
+      const p = demoPlan(new Date(`${day}T08:00:00Z`));
+      const one = p.trips.find((t) => t.key === 'T1');
+      const two = p.trips.find((t) => t.key === 'T2');
+      if (one === undefined || two === undefined) throw new Error('T1 or T2 missing');
+      expect(one.occurrenceDate).toBe(notMondayAfter(day));
+      expect(two.occurrenceDate).toBe(notMondayAfter(one.occurrenceDate));
+      expect(beirutClock(one.departureAt).time).toBe('07:30');
+      expect(beirutClock(two.departureAt).weekday).not.toBe(1);
+    }
+  });
+});
 
 describe('the demo seed is deterministic (B23: two runs give byte-identical output)', () => {
   it('gives the same bytes for the same reset instant, and other dates for another', () => {
@@ -64,6 +111,164 @@ describe('the people (02 §14.3, §12.1)', () => {
       ['karim.haddad', 'ziad.hayek'],
       ['elie.karam', 'omar.zein'],
     ]);
+  });
+
+  it('stamps the Verified mark at the first completion, as the transitions would (02 §14.3, S0-38)', () => {
+    for (const name of ['karim.haddad', 'maya.khoury', 'lea.azar', 'tarek.daher']) {
+      expect(member(name).verifiedAt, name).not.toBeNull();
+    }
+    for (const name of ['jad.tannous', 'rana.nassar', 'elie.karam', 'ziad.hayek', 'yara.rizk']) {
+      expect(member(name).verifiedAt, name).toBeNull();
+    }
+    // Karim drove T0 and T3; T3 is the older one.
+    expect(member('karim.haddad').verifiedAt).toBe(trip('T3').plannedArrivalAt);
+    expect(member('maya.khoury').verifiedAt).toBe(trip('T3').plannedArrivalAt);
+    expect(member('lea.azar').verifiedAt).toBe(trip('T0').plannedArrivalAt);
+  });
+});
+
+describe('the trips (02 §14.4, demo script §8)', () => {
+  it("places Karim's T1, T2 and his trip today", () => {
+    const t1 = trip('T1');
+    expect(t1.id).toBe('a2800000-0000-4000-8000-000000000001');
+    expect([t1.driver, t1.campus, t1.direction, t1.seats, t1.status]).toEqual([
+      'karim.haddad',
+      'CST',
+      'to_campus',
+      3,
+      'scheduled',
+    ]);
+    expect(beirutClock(t1.departureAt)).toEqual({ date: '2026-12-03', time: '07:30', weekday: 4 });
+    expect(trip('T2').id).toBe('a2800000-0000-4000-8000-000000000002');
+    expect(trip('T2').campus).toBe('CSM');
+    expect(trip('T2').occurrenceDate).toBe('2026-12-04');
+    const today = trip('TODAY');
+    expect(Date.parse(today.departureAt) - WED.getTime()).toBe(220_000);
+    expect(today.latestArrivalAt && minutes(today.departureAt, today.latestArrivalAt)).toBe(40);
+    expect([today.campus, today.start.label, today.seats]).toEqual(['CST', 'Kaslik exit', 3]);
+  });
+
+  it('has an upcoming trip to or from each of the 9 campuses', () => {
+    const upcoming = plan.trips.filter((t) => t.status === 'scheduled');
+    expect(new Set(upcoming.map((t) => t.campus))).toEqual(new Set(Object.keys(CAMPUS_POINTS)));
+    expect(upcoming.some((t) => t.direction === 'from_campus')).toBe(true);
+  });
+
+  it('puts the driver without the mark on a Monday CST trip past Kaslik exit (§8.2 (1), 05 find-01)', () => {
+    const find = trip('FIND01');
+    const clock = beirutClock(find.departureAt);
+    expect(clock.weekday).toBe(1);
+    expect(find.campus).toBe('CST');
+    const latest = beirutClock(find.latestArrivalAt ?? '').time;
+    expect(latest >= '07:35' && latest <= '08:35').toBe(true);
+    expect(nearestKm(find.line, [35.6267, 33.9817])).toBeLessThan(3);
+    expect(member(find.driver).verifiedAt).toBeNull();
+    expect(plan.trips.some((t) => t.driver === find.driver && t.status === 'completed')).toBe(
+      false,
+    );
+  });
+
+  it('keeps 13:00 clear: no trip leaves CST on a Wednesday between 12:30 and 13:30 (§8.2 (3))', () => {
+    for (const t of plan.trips.filter((x) => x.campus === 'CST' && x.direction === 'from_campus')) {
+      const clock = beirutClock(t.departureAt);
+      expect(clock.weekday === 3 && clock.time >= '12:30' && clock.time <= '13:30').toBe(false);
+    }
+  });
+
+  it('has the 10 past trips of the last 7 days: 8 completed, 1 lapsed, 1 cancelled', () => {
+    const past = plan.trips.filter((t) => Date.parse(t.departureAt) < WED.getTime());
+    expect(past).toHaveLength(10);
+    const count = (s: string) => past.filter((t) => t.status === s).length;
+    expect([count('completed'), count('lapsed'), count('cancelled')]).toEqual([8, 1, 1]);
+    // "7 days ago" is a Beirut calendar day, whatever the hour of the reset.
+    for (const t of past)
+      expect(t.occurrenceDate >= addDays(beirutDate(WED), -7), t.key).toBe(true);
+    expect(trip('MAYA_RIDE').passengers).toEqual(['maya.khoury']);
+    expect(trip('MAYA_RIDE').driver).not.toBe('karim.haddad');
+  });
+
+  it('keeps every trip inside the database rules: promise, window, no overlap, route ends', () => {
+    for (const t of plan.trips) {
+      expect(Date.parse(t.windowEndAt)).toBeGreaterThan(Date.parse(t.departureAt));
+      if (t.direction === 'to_campus') {
+        expect(t.latestArrivalAt, t.key).not.toBeNull();
+        expect(Date.parse(t.plannedArrivalAt)).toBeLessThanOrEqual(
+          Date.parse(t.latestArrivalAt ?? ''),
+        );
+        expect(t.line[0]).toEqual([t.start.lon, t.start.lat]);
+        expect(t.line.at(-1)).toEqual(CAMPUS_POINTS[t.campus]);
+      } else {
+        expect(t.latestArrivalAt).toBeNull();
+        expect(t.line[0]).toEqual(CAMPUS_POINTS[t.campus]);
+        expect(t.line.at(-1)).toEqual([t.start.lon, t.start.lat]);
+      }
+      expect(t.distanceM).toBeGreaterThan(0);
+      expect(t.durationS).toBeGreaterThan(0);
+    }
+    const live = plan.trips.filter((t) => t.status === 'scheduled');
+    for (const a of live) {
+      for (const b of live) {
+        if (a === b || a.driver !== b.driver) continue;
+        const apart = a.windowEndAt <= b.departureAt || b.windowEndAt <= a.departureAt;
+        expect(apart, `${a.key} and ${b.key} overlap`).toBe(true);
+      }
+    }
+  });
+
+  it('keeps every upcoming trip inside the 7-day horizon, whatever the hour of the reset (03 §4.2)', () => {
+    // A seeded trip is one its driver could have published by the reset: a one-off departs at most 7 days
+    // (trip.publish_horizon, Beirut days) after it. The 30-minute lead is a publish-time rule: Karim's trip
+    // today was published before the reset. Three weeks (a winter one and the weeks before each Beirut clock
+    // change), every hour at :00, :17 and :58, and the minutes around FIND01's 07:25 on a Monday.
+    const wall = (iso: string): string => `${beirutClock(iso).date} ${beirutClock(iso).time}`;
+    const instants: Date[] = [];
+    for (const start of ['2026-11-29T20:00:00Z', '2027-03-21T20:00:00Z', '2026-10-18T19:00:00Z']) {
+      for (let h = 0; h < 7 * 24 + 6; h += 1) {
+        for (const m of [0, 17, 58])
+          instants.push(new Date(Date.parse(start) + (h * 60 + m) * 60_000));
+      }
+    }
+    for (const iso of ['2026-11-30T05:24:00Z', '2026-11-30T05:24:59Z', '2026-11-30T05:25:00Z']) {
+      instants.push(new Date(iso));
+    }
+    const wrong: string[] = [];
+    for (const now of instants) {
+      const p = demoPlan(now);
+      const live = p.trips.filter((t) => t.status === 'scheduled');
+      const horizon = `${addDays(beirutDate(now), 7)} ${beirutClock(now.toISOString()).time}`;
+      for (const t of live) {
+        if (Date.parse(t.departureAt) <= now.getTime() || wall(t.departureAt) > horizon) {
+          wrong.push(`${t.key} at ${now.toISOString()}`);
+        }
+        for (const o of live) {
+          if (
+            o !== t &&
+            o.driver === t.driver &&
+            t.departureAt < o.windowEndAt &&
+            o.departureAt < t.windowEndAt
+          ) {
+            wrong.push(`${t.key} meets ${o.key} at ${now.toISOString()}`);
+          }
+        }
+      }
+      const find = beirutClock(p.trips.find((t) => t.key === 'FIND01')?.departureAt ?? '');
+      if (find.weekday !== 1 || find.time !== '07:25')
+        wrong.push(`FIND01 off Monday at ${now.toISOString()}`);
+    }
+    expect({ count: wrong.length, first: wrong.slice(0, 3) }).toEqual({ count: 0, first: [] });
+    // About 1,600 plans: about 2 s alone, more on a busy PC, so its own bound instead of the 5 s default.
+  }, 30_000);
+
+  it('uses the campus points of the reference seed', () => {
+    const seed = read('supabase/seed.sql');
+    for (const [code, [lon, lat]] of Object.entries(CAMPUS_POINTS)) {
+      // The first point after the campus's code is its reference point (the outline is a POLYGON).
+      const row = seed.slice(seed.indexOf(`('${code}',`));
+      expect(row.match(/POINT\(([\d.]+) ([\d.]+)\)/)?.slice(1, 3), code).toEqual([
+        String(lon),
+        String(lat),
+      ]);
+    }
   });
 });
 

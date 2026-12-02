@@ -1,12 +1,13 @@
-// The demo seed (design 02 §14.2–§14.4, demo script §8; B23 part a): the 40 fictitious members of
-// packages/test-fixtures/personas.json, as SQL for the local database. Every date is relative to the reset
-// instant, so the same instant always gives the same bytes. It writes only the tables already on main: the
-// trips come with part a2, the requests, bookings, series, chats, reports and the rest of 02 §14.4 with their
-// steps. Prints the script with `node tools/seed/seed.ts --now <iso>`.
+// The demo seed (design 02 §14.2–§14.4, demo script §8; B23 parts a1 and a2): the 40 fictitious members of
+// packages/test-fixtures/personas.json and the trips of supabase/seed/demo.json, as SQL for the local
+// database. Every date is relative to the reset instant, in Beirut time, so the same instant always gives the
+// same bytes. It writes only the tables already on main: the requests, bookings, series, chats, reports and
+// the rest of 02 §14.4 arrive with their steps. Prints the script with `node tools/seed/seed.ts --now <iso>`.
 import { read } from '../checks/lib/repo.ts';
 
 type Group = 'student' | 'teacher' | 'psg';
 type State = 'active' | 'suspended' | 'banned' | 'not_onboarded';
+type Point = [number, number];
 
 interface Persona {
   username: string;
@@ -21,12 +22,32 @@ interface Persona {
   refused?: string;
 }
 
+interface TripSpec {
+  key: string;
+  id: string;
+  driver: string;
+  campus: string;
+  direction: 'to_campus' | 'from_campus';
+  day: 't1' | 't2' | 'today' | 'monday' | number;
+  time?: string;
+  offsetS?: number;
+  promiseMin?: number;
+  seats: number;
+  start: string;
+  via: string[];
+  status: 'scheduled' | 'completed' | 'lapsed' | 'cancelled';
+  passengers: string[];
+}
+
 interface DemoData {
   states: Record<string, State>;
   roles: Record<string, ('admin' | 'moderator')[]>;
   drivers: string[];
   homeCampus: Record<string, string>;
   blocks: [string, string][];
+  campuses: Record<string, Point>;
+  points: Record<string, Point>;
+  trips: TripSpec[];
 }
 
 export interface PlanMember {
@@ -42,12 +63,34 @@ export interface PlanMember {
   driver: boolean;
   homeCampus: string | null;
   roles: ('admin' | 'moderator')[];
+  verifiedAt: string | null;
+}
+
+export interface PlanTrip {
+  key: string;
+  id: string;
+  driver: string;
+  campus: string;
+  direction: 'to_campus' | 'from_campus';
+  status: TripSpec['status'];
+  occurrenceDate: string;
+  departureAt: string;
+  latestArrivalAt: string | null;
+  plannedArrivalAt: string;
+  windowEndAt: string;
+  seats: number;
+  start: { label: string; lon: number; lat: number };
+  line: Point[];
+  distanceM: number;
+  durationS: number;
+  passengers: string[];
 }
 
 export interface DemoPlan {
   tenant: string;
   issuer: string;
   members: PlanMember[];
+  trips: PlanTrip[];
   blocks: [string, string][];
 }
 
@@ -57,12 +100,175 @@ const personaFile = JSON.parse(read('packages/test-fixtures/personas.json')) as 
   personas: Persona[];
 };
 
+/** The campus reference points of supabase/seed.sql (seed.test.ts checks they match). */
+export const CAMPUS_POINTS: Readonly<Record<string, Point>> = data.campuses;
 /** The local Keycloak realm's issuer (01 §5.2.3), as the pgTAP fixtures write it. */
 const ISSUER = 'http://idp.127.0.0.1.sslip.io:8080/realms/usj-dev';
+/** A seeded estimate's average speed: about 36 km/h in the morning traffic. No OSRM yet (B15). */
+const SPEED_M_PER_S = 10;
 const DAY_MS = 86_400_000;
 
-/** The demo layer's people: the members of the persona file, their states, roles and blocks. */
-export function demoPlan(): DemoPlan {
+const beirut = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Beirut',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+function parts(instant: Date): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const part of beirut.formatToParts(instant)) {
+    if (part.type !== 'literal') out[part.type] = Number(part.value);
+  }
+  return out;
+}
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+/** The Beirut calendar day of an instant, YYYY-MM-DD. */
+export function beirutDate(instant: Date): string {
+  const p = parts(instant);
+  return `${String(p['year'])}-${pad(p['month'] ?? 0)}-${pad(p['day'] ?? 0)}`;
+}
+
+/** An instant's Beirut day, clock (HH:MM) and ISO weekday (1 = Monday). */
+export function beirutClock(iso: string): { date: string; time: string; weekday: number } {
+  const instant = new Date(iso);
+  const p = parts(instant);
+  const date = beirutDate(instant);
+  return {
+    date,
+    time: `${pad(p['hour'] ?? 0)}:${pad(p['minute'] ?? 0)}`,
+    weekday: isoWeekday(date),
+  };
+}
+
+/** ISO weekday of a calendar day (1 = Monday … 7 = Sunday). */
+function isoWeekday(date: string): number {
+  return ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
+}
+
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** The first day after `date` that is not a Monday (demo script §8.1 (5)). */
+export function notMondayAfter(date: string): string {
+  const next = addDays(date, 1);
+  return isoWeekday(next) === 1 ? addDays(next, 1) : next;
+}
+
+/** The instant of a Beirut wall-clock time on a day (DST-safe: the offset is read at that instant). */
+function beirutInstant(date: string, time: string): Date {
+  const guess = Date.parse(`${date}T${time}:00Z`);
+  const p = parts(new Date(guess));
+  const asUtc = Date.UTC(
+    p['year'] ?? 0,
+    (p['month'] ?? 1) - 1,
+    p['day'] ?? 1,
+    p['hour'],
+    p['minute'],
+    p['second'],
+  );
+  return new Date(guess - (asUtc - guess));
+}
+
+function haversineM([lon1, lat1]: Point, [lon2, lat2]: Point): number {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+  const a =
+    Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6_371_008.8 * Math.asin(Math.sqrt(a));
+}
+
+/** The distance in km from a point to the nearest vertex of a line (the seeded lines are dense enough). */
+export function nearestKm(line: readonly Point[], point: Point): number {
+  return Math.min(...line.map((vertex) => haversineM(vertex, point))) / 1000;
+}
+
+function pointOf(name: string, table: Record<string, Point>): Point {
+  const point = table[name];
+  if (point === undefined) throw new Error(`demo seed: no point named ${name}`);
+  return point;
+}
+
+function planTrip(spec: TripSpec, now: Date, today: string): PlanTrip {
+  let date: string;
+  let departure: Date;
+  if (spec.day === 'today') {
+    departure = new Date(now.getTime() + (spec.offsetS ?? 0) * 1000);
+    date = beirutDate(departure);
+  } else {
+    const t1 = notMondayAfter(today);
+    // "Next Monday" (02 §14.2) is the first Monday within the 7-day horizon (03 §4.2, trip.publish_horizon in
+    // Beirut days): on a Monday before the trip's time, that same morning, since next week's would be past it.
+    const sameDay =
+      isoWeekday(today) === 1 && beirutClock(now.toISOString()).time < (spec.time ?? '');
+    const monday = sameDay ? today : addDays(today, 8 - isoWeekday(today));
+    date =
+      spec.day === 't1'
+        ? t1
+        : spec.day === 't2'
+          ? notMondayAfter(t1)
+          : spec.day === 'monday'
+            ? monday
+            : addDays(today, spec.day);
+    departure = beirutInstant(date, spec.time ?? '');
+  }
+  const campus = pointOf(spec.campus, data.campuses);
+  const start = pointOf(spec.start, data.points);
+  const via = spec.via.map((name) => pointOf(name, data.points));
+  const line: Point[] =
+    spec.direction === 'to_campus' ? [start, ...via, campus] : [campus, ...via, start];
+  const distanceM = Math.round(
+    line.slice(1).reduce((sum, p, i) => sum + haversineM(line[i] ?? p, p), 0),
+  );
+  const durationS = Math.round(distanceM / SPEED_M_PER_S);
+  const planned = new Date(departure.getTime() + durationS * 1000);
+  const latest =
+    spec.direction === 'to_campus'
+      ? new Date(departure.getTime() + (spec.promiseMin ?? 0) * 60_000)
+      : null;
+  return {
+    key: spec.key,
+    id: spec.id,
+    driver: spec.driver,
+    campus: spec.campus,
+    direction: spec.direction,
+    status: spec.status,
+    occurrenceDate: date,
+    departureAt: departure.toISOString(),
+    latestArrivalAt: latest?.toISOString() ?? null,
+    plannedArrivalAt: planned.toISOString(),
+    windowEndAt: new Date((latest ?? planned).getTime() + 30 * 60_000).toISOString(),
+    seats: spec.seats,
+    start: { label: spec.start, lon: start[0], lat: start[1] },
+    line,
+    distanceM,
+    durationS,
+    passengers: spec.passengers,
+  };
+}
+
+/** The whole demo layer for a reset at `now`. */
+export function demoPlan(now: Date): DemoPlan {
+  const today = beirutDate(now);
+  const trips = data.trips.map((spec) => planTrip(spec, now, today));
+  // 02 §14.3, S0-38: the mark at the first completed drive with a completed booking, or the first completed
+  // booking, oldest first, as private.mark_verified will stamp it (B38).
+  const verified = new Map<string, string>();
+  const done = trips.filter((t) => t.status === 'completed' && t.passengers.length > 0);
+  done.sort((a, b) => a.plannedArrivalAt.localeCompare(b.plannedArrivalAt));
+  for (const t of done) {
+    for (const who of [t.driver, ...t.passengers]) {
+      if (!verified.has(who)) verified.set(who, t.plannedArrivalAt);
+    }
+  }
   const members = personaFile.personas
     .filter((p) => p.refused === undefined)
     .map((p): PlanMember => {
@@ -80,9 +286,10 @@ export function demoPlan(): DemoPlan {
         driver: data.drivers.includes(p.username),
         homeCampus: state === 'not_onboarded' ? null : (data.homeCampus[p.username] ?? null),
         roles: (p.code === undefined ? undefined : data.roles[p.code]) ?? [],
+        verifiedAt: verified.get(p.username) ?? null,
       };
     });
-  return { tenant: personaFile.tenant, issuer: ISSUER, members, blocks: data.blocks };
+  return { tenant: personaFile.tenant, issuer: ISSUER, members, trips, blocks: data.blocks };
 }
 
 const lit = (value: string | number | boolean | null): string =>
@@ -92,11 +299,13 @@ const lit = (value: string | number | boolean | null): string =>
       ? `'${value.replaceAll("'", "''")}'`
       : String(value);
 const ts = (iso: string | null): string => (iso === null ? 'null' : `${lit(iso)}::timestamptz`);
+const pointSql = ([lon, lat]: Point): string =>
+  lit(`SRID=4326;POINT(${String(lon)} ${String(lat)})`);
 const rows = (list: string[][]): string => list.map((r) => `  (${r.join(', ')})`).join(',\n');
 
 /** The demo layer as SQL, without its transaction (the integration test runs it inside its own). */
 export function demoSql(now: Date): string {
-  const plan = demoPlan();
+  const plan = demoPlan(now);
   const at = (ms: number): string => ts(new Date(now.getTime() + ms).toISOString());
   const byName = new Map(plan.members.map((m) => [m.username, m]));
   const id = (username: string): string => lit(byName.get(username)?.sub ?? '');
@@ -151,11 +360,11 @@ ${rows(
   ]),
 )};
 `);
-  out.push(`insert into public.profiles (id, first_name, last_name, badge, is_demo, home_campus_id)
-select v.id::uuid, v.first_name, v.last_name, v.badge::public.member_badge, true, c.id
+  out.push(`insert into public.profiles (id, first_name, last_name, badge, is_demo, home_campus_id, verified_at)
+select v.id::uuid, v.first_name, v.last_name, v.badge::public.member_badge, true, c.id, v.verified_at::timestamptz
 from (values
-${rows(plan.members.map((m) => [lit(m.sub), lit(m.first), lit(m.last), lit(m.group), lit(m.homeCampus)]))}
-) as v (id, first_name, last_name, badge, campus)
+${rows(plan.members.map((m) => [lit(m.sub), lit(m.first), lit(m.last), lit(m.group), lit(m.homeCampus), lit(m.verifiedAt)]))}
+) as v (id, first_name, last_name, badge, campus, verified_at)
 left join public.campuses as c on c.code = v.campus;
 `);
   out.push(`insert into public.profile_private (user_id, account_status, suspended_until, badge_source, onboarded_at)
@@ -228,6 +437,54 @@ ${rows(
 `);
   out.push(`insert into public.blocks (blocker_id, blocked_id) values
 ${rows(plan.blocks.map(([a, b]) => [id(a), id(b)]))};
+`);
+  out.push(`insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label,
+  departure_at, latest_arrival_at, planned_arrival_at, window_end_at, seats_total, status, route_line,
+  route_distance_m, route_duration_s, base_distance_m, base_duration_s, route_version, route_status)
+select v.id::uuid, v.day::date, v.driver::uuid, c.id, v.direction::public.trip_direction, v.pin::extensions.geography,
+  v.label, v.dep::timestamptz, v.latest::timestamptz, v.planned::timestamptz, v.window_end::timestamptz,
+  v.seats::smallint, v.status::public.trip_status, v.line::extensions.geography, v.dist, v.dur, v.dist, v.dur, 1,
+  'estimated'
+from (values
+${rows(
+  plan.trips.map((t) => [
+    lit(t.id),
+    lit(t.occurrenceDate),
+    id(t.driver),
+    lit(t.campus),
+    lit(t.direction),
+    pointSql([t.start.lon, t.start.lat]),
+    lit(t.start.label),
+    lit(t.departureAt),
+    lit(t.latestArrivalAt),
+    lit(t.plannedArrivalAt),
+    lit(t.windowEndAt),
+    String(t.seats),
+    lit(t.status),
+    lit(
+      `SRID=4326;LINESTRING(${t.line.map(([lon, lat]) => `${String(lon)} ${String(lat)}`).join(', ')})`,
+    ),
+    String(t.distanceM),
+    String(t.durationS),
+  ]),
+)}
+) as v (id, day, driver, campus, direction, pin, label, dep, latest, planned, window_end, seats, status, line, dist, dur)
+join public.campuses as c on c.code = v.campus;
+`);
+  // 02 §6.3.4: to campus, the driver's start then the campus; from campus, the campus then the driver's end.
+  out.push(`insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, planned_eta_at, status)
+select t.id, s.seq, s.kind::public.stop_kind, case when s.driver_end then t.driver_id end,
+  case when s.driver_end then t.home_pin else c.location end,
+  case when s.driver_end then t.home_label else c.short_name end,
+  case when s.seq = 0 then t.departure_at else t.planned_arrival_at end,
+  (case when t.status = 'completed' then 'done' else 'pending' end)::public.stop_status
+from public.trips as t
+join public.campuses as c on c.id = t.campus_id
+cross join lateral (values
+  (0::smallint, 'origin', t.direction = 'to_campus'),
+  (1::smallint, 'destination', t.direction = 'from_campus')
+) as s (seq, kind, driver_end)
+where t.id = any (array[${plan.trips.map((t) => lit(t.id)).join(', ')}]::uuid[]);
 `);
   return out.join('\n');
 }
