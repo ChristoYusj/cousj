@@ -1,10 +1,11 @@
 // What M06's Continue and M08's Confirm send (B24; 05 M06 S0-78, M08 S0-81; 03 §4.1): acceptFirstRun accepts
-// each awaited text at its version (the charter, then the privacy notice) and then confirms 18+;
+// each awaited text at the version M06 showed (the charter, then the privacy notice) and then confirms 18+;
 // submitDriverStatements sends M08's statements. Each stops at the first error and hands it on as
 // lib/errors.ts's AppError, so errorText words it. The caller owns the time limit: nothing is sent once its
-// signal has aborted. Every write is a no-op on repeat, so a tap after a timeout sends everything again. An
-// awaited text with no published version is refused before anything is sent.
-import type { AccountState, DriverAttestationClient } from '@cousj/api-client';
+// signal has aborted, between two writes too. Every write is a no-op on repeat, so a tap after a timeout sends
+// everything again. An awaited text with no published version, or one not shown at the version awaited, is
+// refused before anything is sent.
+import type { AccountState, DriverAttestationClient, LegalDocument } from '@cousj/api-client';
 import { errorText } from '../../../lib/errors';
 import { acceptFirstRun, submitDriverStatements, type FirstRunClient } from '../first-run-submit';
 
@@ -72,6 +73,11 @@ const both: AccountState['documentsAwaiting'] = [
   { kind: 'privacy_notice', version: PRIVACY_V1 },
   { kind: 'charter', version: CHARTER_V1 },
 ];
+/** The texts M06 showed, as get_legal_document read them. */
+const shown: Pick<LegalDocument, 'kind' | 'version'>[] = [
+  { kind: 'charter', version: CHARTER_V1 },
+  { kind: 'privacy_notice', version: PRIVACY_V1 },
+];
 
 const signal = () => new AbortController().signal;
 const names = (calls: Call[]) => calls.map((call) => call.name);
@@ -80,7 +86,7 @@ describe('acceptFirstRun (M06 Continue)', () => {
   it('accepts the charter, then the privacy notice, at their versions, then confirms 18+ under the one signal', async () => {
     const { client, calls } = fakeClient();
     const limit = signal();
-    expect(await acceptFirstRun(client, both, limit)).toEqual({
+    expect(await acceptFirstRun(client, both, shown, limit)).toEqual({
       ok: true,
       ageConfirmation: { ageConfirmed: true, onboarded: true },
     });
@@ -94,7 +100,7 @@ describe('acceptFirstRun (M06 Continue)', () => {
 
   it('goes straight to confirm_age_18 when no text awaits', async () => {
     const { client, calls } = fakeClient();
-    expect(await acceptFirstRun(client, [], signal())).toEqual({
+    expect(await acceptFirstRun(client, [], shown, signal())).toEqual({
       ok: true,
       ageConfirmation: { ageConfirmed: true, onboarded: true },
     });
@@ -109,6 +115,7 @@ describe('acceptFirstRun (M06 Continue)', () => {
         { kind: 'charter', version: CHARTER_V1 },
         { kind: 'privacy_notice', version: null },
       ],
+      shown,
       signal(),
     );
     expect(result).toEqual({ ok: false, error: { code: 'invalid_state', params: {} } });
@@ -120,21 +127,64 @@ describe('acceptFirstRun (M06 Continue)', () => {
     const { client, calls } = fakeClient();
     const controller = new AbortController();
     controller.abort();
-    const result = await acceptFirstRun(client, both, controller.signal);
+    const result = await acceptFirstRun(client, both, shown, controller.signal);
     expect(result).toEqual({ ok: false, error: { code: 'timeout', params: {} } });
     expect(calls).toEqual([]);
   });
 
-  it('sends nothing more once the signal aborts during a call', async () => {
+  // The aborted call is answered well (status 200), so the api-client's own `timeout` does not stop the run:
+  // only acceptFirstRun's check between two writes can.
+  it.each([
+    { case: 'the charter', kind: 'charter', sent: ['accept_legal_document'] },
+    {
+      case: 'the last text, before confirm_age_18',
+      kind: 'privacy_notice',
+      sent: ['accept_legal_document', 'accept_legal_document'],
+    },
+  ])('sends nothing more once the signal aborts during $case', async ({ kind, sent }) => {
     const controller = new AbortController();
     const { client, calls } = fakeClient((call) => {
-      if (call.name !== 'accept_legal_document') return Promise.resolve(accepted(call));
-      controller.abort();
-      return Promise.resolve(noAnswer);
+      const { p_kind: sentKind } = (call.args ?? {}) as { p_kind?: string };
+      if (sentKind === kind) controller.abort();
+      return Promise.resolve(accepted(call));
     });
-    const result = await acceptFirstRun(client, both, controller.signal);
-    expect(result).toMatchObject({ ok: false, error: { code: 'timeout' } });
-    expect(names(calls)).toEqual(['accept_legal_document']);
+    const result = await acceptFirstRun(client, both, shown, controller.signal);
+    expect(result).toEqual({ ok: false, error: { code: 'timeout', params: {} } });
+    expect(names(calls)).toEqual(sent);
+  });
+
+  it.each([
+    {
+      case: 'M06 showed a newer charter than the one awaited',
+      awaiting: both,
+      texts: [
+        { kind: 'charter', version: 'charter@v2' },
+        { kind: 'privacy_notice', version: PRIVACY_V1 },
+      ],
+    },
+    {
+      case: 'a newer privacy notice awaits than the one M06 showed',
+      awaiting: [
+        { kind: 'charter', version: CHARTER_V1 },
+        { kind: 'privacy_notice', version: 'privacy_notice@v2' },
+      ],
+      texts: shown,
+    },
+    {
+      case: 'M06 did not show an awaited text',
+      awaiting: both,
+      texts: [{ kind: 'charter', version: CHARTER_V1 }],
+    },
+  ] as {
+    case: string;
+    awaiting: AccountState['documentsAwaiting'];
+    texts: Pick<LegalDocument, 'kind' | 'version'>[];
+  }[])('refuses before sending anything when $case', async ({ awaiting, texts }) => {
+    const { client, calls } = fakeClient();
+    const result = await acceptFirstRun(client, awaiting, texts, signal());
+    expect(result).toEqual({ ok: false, error: { code: 'invalid_state', params: {} } });
+    expect(calls).toEqual([]);
+    if (!result.ok) expect(errorText(result.error, 'ref').key).toBe('errors.invalid_state');
   });
 
   const failures: {
@@ -181,7 +231,7 @@ describe('acceptFirstRun (M06 Continue)', () => {
 
   it.each(failures)('stops at the first error and hands it on: $case', async (failure) => {
     const { client, calls } = fakeClient(failing(failure.at, failure.answer));
-    const result = await acceptFirstRun(client, both, signal());
+    const result = await acceptFirstRun(client, both, shown, signal());
     expect(result).toMatchObject({ ok: false, error: failure.error });
     expect(names(calls)).toEqual(failure.sent);
     if (!result.ok) expect(errorText(result.error, 'ref').key).toBe(failure.key);
@@ -198,13 +248,13 @@ describe('acceptFirstRun (M06 Continue)', () => {
       first.abort();
       return Promise.resolve(noAnswer);
     });
-    const result = await acceptFirstRun(client, both, first.signal);
+    const result = await acceptFirstRun(client, both, shown, first.signal);
     expect(result).toMatchObject({ ok: false, error: { code: 'timeout', params: {} } });
     if (!result.ok) expect(errorText(result.error, 'ref').key).toBe('errors.timeout');
     expect(names(calls)).toEqual(['accept_legal_document', 'accept_legal_document']);
 
     calls.length = 0;
-    expect(await acceptFirstRun(client, both, signal())).toEqual({
+    expect(await acceptFirstRun(client, both, shown, signal())).toEqual({
       ok: true,
       ageConfirmation: { ageConfirmed: true, onboarded: true },
     });
