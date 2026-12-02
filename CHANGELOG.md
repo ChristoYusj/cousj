@@ -322,6 +322,15 @@ All notable changes to CoUSJ are recorded here. The format follows
   (accounts, Keycloak identities, states, staff roles, 18+ and driver attestations, charter and privacy
   consents, blocks). The same instant gives the same bytes; the script refuses a database that holds any
   account, and the integration suite loads it through the database's own constraints.
+- B24 (the data layer, part 1: the first run's typed reads): `@cousj/schemas` parses the answers of
+  `get_my_account_state()` and `get_legal_document(kind)` (`LEGAL_DOCUMENT_KINDS` in the enum's order), and
+  `@cousj/api-client` calls them as `getMyAccountState` and `getLegalDocument` under the caller's abort
+  signal. Each returns the parsed answer or the parsed RPC error, so the boot can tell `account_inactive` or
+  `not_found` from a fault; a malformed answer, or a text of another kind than the one asked for, is the
+  `unknown` error and keeps nothing the server sent. A fault on the way, which supabase-js resolves rather
+  than rejects, is `timeout`, `network` or `edge_blocked` (with the support ID, never the page; 05 §4.4,
+  §7.4). The parsed account state keeps no staff role. No
+  screen calls them yet: the boot runner comes next.
 
 ### Changed
 
