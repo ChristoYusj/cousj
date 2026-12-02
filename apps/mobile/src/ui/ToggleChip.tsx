@@ -1,8 +1,10 @@
-// ToggleChip (05 §4.6; 07 §5.7): a chip that is on or off, read as a checkbox (checked or not). Our own
+// ToggleChip (05 §4.6; 07 §5.7): a chip that is on or off, read as a checkbox (checked or not), or as a radio
+// that reports checked and selected when chosen (below). Our own
 // composite on Paper's TouchableRipple, because Paper's Chip is read as a button with "selected" and cuts its
 // label to one line (src/ui/OVERRIDES.md). It is drawn as Material 3's filter chip in Paper's colours: off,
 // a 1 dp outline; on, the secondaryContainer tint with an 18 dp check. The pill is 32 dp high at least and
-// grows with its label, which wraps; the hitSlop makes the target 48 dp.
+// grows with its label, which wraps; the hitSlop makes the target 48 dp. As a radio (DateChips, B28) it is one
+// choice of a group, read as a radio that reports checked and selected when chosen, neither when not (B36).
 import { View } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
 import { useAppTheme } from '../theme/theme';
@@ -16,6 +18,8 @@ export interface ToggleChipProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** A radio in a group of chips (DateChips); a checkbox by default. */
+  kind?: 'checkbox' | 'radio';
   testID?: string;
 }
 
@@ -24,6 +28,7 @@ export function ToggleChip({
   checked,
   onChange,
   disabled = false,
+  kind = 'checkbox',
   testID = 'toggle-chip',
 }: ToggleChipProps) {
   const theme = useAppTheme();
@@ -48,9 +53,10 @@ export function ToggleChip({
       onPress={() => onChange(!checked)}
       disabled={disabled}
       rippleColor={withAlpha(theme.colors.onSurfaceVariant, RIPPLE)}
-      accessibilityRole="checkbox"
+      accessibilityRole={kind}
       accessibilityLabel={label}
-      accessibilityState={{ checked, disabled }}
+      // A radio is also `selected` when chosen (the a11y annotations of M12; B36).
+      accessibilityState={{ checked, disabled, selected: kind === 'radio' ? checked : undefined }}
       hitSlop={{ top: slop, bottom: slop }}
       style={{ borderRadius: theme.radius.full, alignSelf: 'flex-start' }}
     >

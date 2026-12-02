@@ -526,3 +526,22 @@ describe('TripCard, from a campus (05 M23, 07 §5.5)', () => {
     ).toBeOnTheScreen();
   });
 });
+
+describe('TripCard, the sheet form with no onPress (05 M26 peek, S0-66; B31)', () => {
+  it('shows the two rows as text read as the card, and only the driver row is a button', async () => {
+    await renderWithI18n(toCampus({ onPress: undefined }));
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(
+      screen.getByRole('button', { name: 'Karim Haddad, Verified, 2 seats left' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByLabelText(CARD)).toHaveProp('accessibilityRole', 'text');
+    expect(screen.getByText(RANGE)).toBeOnTheScreen();
+    expect(screen.getByText('07:55')).toBeOnTheScreen();
+  });
+
+  it('drops the results box: no outline and no radius, the line above the driver row stays', async () => {
+    await renderWithI18n(toCampus({ onPress: undefined }));
+    expect(screen.getByTestId('trip-card')).toHaveStyle({ borderWidth: 0, borderRadius: 0 });
+    expect(screen.getByTestId('trip-card-divider')).toHaveStyle({ height: 1 });
+  });
+});

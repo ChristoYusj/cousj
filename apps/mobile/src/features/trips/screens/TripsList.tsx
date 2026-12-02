@@ -1,0 +1,235 @@
+// M12, the Trips list's content (05 M12; 07 §5.5 TripRow, §5.7; S0-69, S0-71, S0-106; B36): the chips All ·
+// Driving · Riding, then "Upcoming" grouped by Beirut day (Today, Tomorrow, then "Mon 12 Oct"), then "Past",
+// one TripRow per trip that opens it (M26), loading more as you scroll. A weekly trip or seat is its next
+// day's row with "Every Monday". The rows come as the read model gives them, in its order, and the chips ask
+// the caller for their filter (`list_my_trips`' role). It takes typed props and calls no server; the large
+// title and the empty screen are the tab shell's (B25). A first load draws the chips, "Upcoming" and the
+// Skeleton rows (the M12 loading boards).
+import { tk } from '@cousj/i18n';
+import { tokens } from '@cousj/design-tokens';
+import type { TFunction } from 'i18next';
+import { SectionList, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { calendarDaysBetween, formatTime, formatWeekday, pickupRange } from '../../../lib/time';
+import { useAppTheme } from '../../../theme/theme';
+import { AppText, DateChips, Skeleton, TripRow, type StatusVisual } from '../../../ui';
+import { tripDay } from '../../trip';
+
+export type TripsFilter = 'all' | 'driving' | 'riding';
+/** The states this list draws so far (07 §5.7); the others join with their copy. */
+export type TripsStatus = 'confirmed' | 'open' | 'cancelled_by_driver' | 'completed';
+
+interface TripsItemBase {
+  id: string;
+  departsAt: Date;
+  campus: { shortName: string };
+  status: TripsStatus;
+  /** The occurrence belongs to a weekly trip or a weekly seat (S0-106). */
+  weekly?: boolean;
+}
+
+export type TripsItem = TripsItemBase &
+  (
+    | ({ side: 'riding'; driver: { name: string; verified: boolean } } & (
+        | { direction: 'to_campus'; pickupEtaAt: Date; promisedPickupAt?: Date }
+        | { direction: 'from_campus' }
+      ))
+    | {
+        side: 'driving';
+        direction: 'to_campus' | 'from_campus';
+        passengers: number;
+        seatsLeft: number;
+      }
+  );
+
+export interface TripsListProps {
+  filter: TripsFilter;
+  onFilterChange: (filter: TripsFilter) => void;
+  upcoming: TripsItem[];
+  past: TripsItem[];
+  /** The caller's clock, for "Today" and "Tomorrow". */
+  now: Date;
+  onOpenTrip: (id: string) => void;
+  /** Asks for the next page. */
+  onEndReached?: () => void;
+  /** A first load with nothing cached: the chips, "Upcoming" and the Skeleton (05 §4.1 S-LOAD). */
+  loading?: boolean;
+}
+
+const FILTERS: { filter: TripsFilter; key: string }[] = [
+  { filter: 'all', key: tk('trips.filter.all') },
+  { filter: 'driving', key: tk('trips.filter.driving') },
+  { filter: 'riding', key: tk('trips.filter.riding') },
+];
+
+// 07 §5.7's rows for these states.
+const STATUS: Record<TripsStatus, Omit<StatusVisual, 'label'> & { key: string }> = {
+  confirmed: { ink: 'success', icon: 'status.ok', key: tk('trips.status.confirmed') },
+  open: { ink: 'neutral', icon: 'seats', key: tk('trips.status.open') },
+  cancelled_by_driver: { ink: 'error', icon: 'cancel', key: tk('trips.status.cancelledByDriver') },
+  completed: { ink: 'primary', icon: 'arrived', key: tk('trips.status.completed') },
+};
+
+const INITIAL = 24;
+/** The M12 loading boards draw four placeholder rows. */
+const SKELETON_ROWS = 4;
+
+interface DaySection {
+  /** "Upcoming" or "Past" on the first day of its part. */
+  part?: string;
+  day: Date;
+  data: TripsItem[];
+}
+
+/** Consecutive trips of one Beirut day make one section. */
+function byDay(items: TripsItem[], part: string): DaySection[] {
+  const sections: DaySection[] = [];
+  for (const item of items) {
+    const last = sections[sections.length - 1];
+    if (last !== undefined && calendarDaysBetween(last.day, item.departsAt) === 0) {
+      last.data.push(item);
+    } else {
+      sections.push({
+        part: sections.length === 0 ? part : undefined,
+        day: item.departsAt,
+        data: [item],
+      });
+    }
+  }
+  return sections;
+}
+
+/** The row's time line, shown and spoken: a past completed trip "Left", else the plan. */
+function timeLine(t: TFunction, item: TripsItem, past: boolean) {
+  if (item.side === 'riding' && item.direction === 'to_campus') {
+    const range = pickupRange(item.pickupEtaAt, item.promisedPickupAt);
+    const times = { from: formatTime(range.from), to: formatTime(range.to) };
+    return { time: t('trips.row.pickup', times), timeSpoken: t('trip.pickupRange.a11y', times) };
+  }
+  const time = formatTime(item.departsAt);
+  return past && item.status === 'completed'
+    ? { time: t('trips.row.left', { time }) }
+    : { time: t('trips.row.leaves', { time }) };
+}
+
+export function TripsList({
+  filter,
+  onFilterChange,
+  upcoming,
+  past,
+  now,
+  onOpenTrip,
+  onEndReached,
+  loading = false,
+}: TripsListProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const coming = loading ? [] : byDay(upcoming, t('trips.section.upcoming'));
+  const sections = loading ? [] : [...coming, ...byDay(past, t('trips.section.past'))];
+  const pastFrom = coming.length;
+
+  return (
+    <SectionList
+      sections={sections}
+      keyExtractor={(item) => item.id}
+      onEndReached={onEndReached}
+      // A week of trips at most before "Past" (each day counts its header and footer too).
+      initialNumToRender={INITIAL}
+      stickySectionHeadersEnabled={false}
+      contentContainerStyle={{
+        paddingHorizontal: tokens.layout.gutter,
+        paddingBottom: theme.space['4'],
+      }}
+      ListHeaderComponent={
+        <View>
+          {/* One radio group, each chip a radio, selected when chosen (B28's DateChips). */}
+          <DateChips
+            options={FILTERS.map((chip) => ({ value: chip.filter, label: t(chip.key) }))}
+            value={filter}
+            onChange={(value) => {
+              const chosen = FILTERS.find((chip) => chip.filter === value);
+              if (chosen !== undefined && chosen.filter !== filter) onFilterChange(chosen.filter);
+            }}
+            testID="trips.filter"
+          />
+          {loading ? (
+            // The M12 loading boards: "Upcoming" over the placeholder rows.
+            <View style={{ paddingTop: theme.space['4'], gap: theme.space['3'] }}>
+              <AppText role="cardTitle" accessibilityRole="header">
+                {t('trips.section.upcoming')}
+              </AppText>
+              <Skeleton screen={t('trips.title')} rows={SKELETON_ROWS} testID="trips.skeleton" />
+            </View>
+          ) : null}
+        </View>
+      }
+      renderSectionHeader={({ section }) => (
+        <View
+          style={{
+            paddingTop: theme.space['4'],
+            paddingBottom: theme.space['2'],
+            gap: theme.space['3'],
+          }}
+        >
+          {section.part === undefined ? null : (
+            <AppText role="cardTitle" accessibilityRole="header">
+              {section.part}
+            </AppText>
+          )}
+          <AppText
+            role="sectionTitle"
+            style={{ color: theme.colors.primary }}
+            accessibilityLabel={tripDay(t, section.day, now, true)}
+          >
+            {tripDay(t, section.day, now)}
+          </AppText>
+        </View>
+      )}
+      renderItem={({ item, section }) => {
+        const isPast = sections.indexOf(section) >= pastFrom;
+        const status = STATUS[item.status];
+        const common = {
+          place:
+            item.direction === 'to_campus'
+              ? t('common.direction.to', { campus: item.campus.shortName })
+              : t('common.direction.from', { campus: item.campus.shortName }),
+          ...timeLine(t, item, isPast),
+          repeat:
+            item.weekly === true
+              ? t('trips.row.repeat', { day: formatWeekday(item.departsAt, 'long') })
+              : undefined,
+          status: { ink: status.ink, icon: status.icon, label: t(status.key) },
+          onPress: () => {
+            onOpenTrip(item.id);
+          },
+          testID: `trips.row.${item.id}`,
+        };
+        return (
+          <View style={{ marginBottom: theme.space['2'] }}>
+            {item.side === 'riding' ? (
+              <TripRow
+                {...common}
+                side="riding"
+                person={item.driver.name}
+                verified={item.driver.verified}
+              />
+            ) : (
+              <TripRow
+                {...common}
+                side="driving"
+                passengers={
+                  isPast
+                    ? t('trips.row.passengers', { count: item.passengers })
+                    : t('trips.row.occupancy', {
+                        passengers: item.passengers,
+                        seats: item.seatsLeft,
+                      })
+                }
+              />
+            )}
+          </View>
+        );
+      }}
+    />
+  );
+}

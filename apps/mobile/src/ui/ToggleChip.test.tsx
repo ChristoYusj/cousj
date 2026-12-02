@@ -88,3 +88,29 @@ describe('ToggleChip (05 §4.6)', () => {
     expect(screen.getByText(LABEL)).toHaveStyle({ fontSize: tokens.font.role.chip.ios.fontSize });
   });
 });
+
+// One choice of a group (B28's DateChips, B36's M12 filter): read as a radio, and the chosen one says
+// "selected" as well as checked (the a11y annotations of M12: each chip a radio with `selected`).
+const ALL = 'All';
+const DRIVING = 'Driving';
+
+describe('ToggleChip as a radio', () => {
+  it('is a radio, selected and checked when chosen, neither when not', async () => {
+    await renderWithI18n(
+      <>
+        <ToggleChip kind="radio" label={ALL} checked onChange={jest.fn()} />
+        <ToggleChip kind="radio" label={DRIVING} checked={false} onChange={jest.fn()} />
+      </>,
+    );
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(screen.getByRole('radio', { name: 'All' })).toBeSelected();
+    expect(screen.getByRole('radio', { name: 'All' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Driving' })).not.toBeSelected();
+    expect(screen.getByRole('radio', { name: 'Driving' })).not.toBeChecked();
+  });
+
+  it('a checkbox chip says nothing of "selected"', async () => {
+    await renderWithI18n(<Chip initial />);
+    expect(chip()).not.toBeSelected();
+  });
+});

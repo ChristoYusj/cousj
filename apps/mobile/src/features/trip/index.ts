@@ -1,0 +1,12 @@
+// The trip feature's public API (05 §2: a feature is imported only through its index).
+export {
+  RequestSeatSheet,
+  type RequestSeatSheetProps,
+  type RequestStop,
+} from './screens/RequestSeatSheet';
+export {
+  TripDetailSheet,
+  type TripDetailSheetProps,
+  type TripDetailViewer,
+} from './screens/TripDetailSheet';
+export { tripDay } from './trip-day';
