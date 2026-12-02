@@ -14,6 +14,7 @@ export { Card, type CardProps } from './Card';
 export { ChatBubble, type ChatBubbleProps, type MessageState } from './ChatBubble';
 export { CHAT_MAX, ChatComposer, type ChatComposerProps } from './ChatComposer';
 export { COUNT_MAX, CountBadge, type CountBadgeProps } from './CountBadge';
+export { DateChips, type DateChipsProps } from './DateChips';
 export { EmptyState, type EmptyStateProps, type StateAction } from './EmptyState';
 export { ErrorState, type ErrorStateProps } from './ErrorState';
 export { IconTile, type IconTileProps } from './IconTile';
