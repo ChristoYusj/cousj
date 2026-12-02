@@ -5,7 +5,7 @@
 // them apart (08 §6.4). Each answer is parsed with @cousj/schemas and settled as the first run's reads settle
 // theirs (first-run-reads.ts): the parsed answer, the server's parsed error or a fault on the way, never both;
 // a malformed answer is `unknown` and keeps nothing the server sent. The caller owns the time limit and passes
-// its abort signal. update_my_preferences has no wrapper: no v1 screen writes it.
+// its abort signal. update_my_preferences gets its wrapper with the screen that writes it (08 §9.1).
 import { parseFaculties, parsePersonCard, type Faculty, type PersonCard } from '@cousj/schemas';
 import { settle, type Pending, type RpcResult } from './first-run-reads.ts';
 
