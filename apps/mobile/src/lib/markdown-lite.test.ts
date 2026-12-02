@@ -67,6 +67,16 @@ describe('parseMarkdownLite: the blocks', () => {
     ]);
   });
 
+  it('reads a heading or a bullet whose text holds a Unicode line or paragraph separator', () => {
+    // Only CR, LF and CRLF end a line (as in CommonMark), so U+2028 and U+2029 are characters of the line.
+    expect(
+      parseMarkdownLite('## Rules\u2028for drivers\n\n- Be on time\u2029at the pickup'),
+    ).toStrictEqual([
+      { kind: 'heading', level: 2, spans: [text('Rules\u2028for drivers')] },
+      bullet(text('Be on time\u2029at the pickup')),
+    ]);
+  });
+
   it.each(['-No space', '- ', '*', '---'])('keeps %j as the text of a paragraph', (source) => {
     expect(parseMarkdownLite(source)).toStrictEqual([paragraph(text(source.trim()))]);
   });
@@ -165,6 +175,8 @@ describe('parseMarkdownLite: links', () => {
     'https:/cousj.test/privacy',
     'https://',
     'https://cousj.test@other.test/',
+    'https://:secret@cousj.test/',
+    'https://cousj.test/[x]',
     'https://exämple.test/',
     ' https://cousj.test/',
     'https://cousj.test/a b',
@@ -230,9 +242,10 @@ describe('parseMarkdownLite: a long hostile text', () => {
 });
 
 describe('markdown-lite.ts imports nothing', () => {
-  // 05 §2: a pure module, read by M66's renderer later; no React, React Native or other import.
-  it('has no import or require', () => {
+  // 05 §2: a pure module, read by M66's renderer later; no React, React Native or other import, and no
+  // re-export (`export … from` loads its module as an import does).
+  it('has no import, require or re-export', () => {
     const source = readFileSync(join(__dirname, 'markdown-lite.ts'), 'utf8');
-    expect(source).not.toMatch(/^\s*import\s|\brequire\(|\bimport\(/mu);
+    expect(source).not.toMatch(/^\s*import\s|\brequire\(|\bimport\(|\bfrom\s*['"]/mu);
   });
 });
