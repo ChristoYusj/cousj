@@ -55,7 +55,7 @@ when their trigger fires.
 | B17 | Staging operations: errors, watchdog, backups | 1 | planned | | | |
 | B18 | Console scaffold and hosting | 1 | in-progress | | | split into B18a and B18b and B18c (09 §1.3) |
 | B18a | Console scaffold | 1 | done | #77 | | merged as "B18 part 1"; started out of order in its own lane (S0-166, Wed 11 Nov 2026); its record stays evidence/steps/b18/scaffold.md |
-| B18b | Local console setup | 1 | planned | | | local only: Playwright, axe, the Caddy CSP, get_public_config(), shadcn/ui and the shared components of 06 §8.2; needs nothing from B16 or B17 |
+| B18b | Local console setup | 1 | in-progress | | | part 1: the shared StatusBadge, UserChip and DateTime; open, local only: Playwright, axe, the Caddy CSP, get_public_config(), shadcn/ui, the other shared components of 06 §8.2 and the amber --warning tokens (Q44); needs nothing from B16 or B17 |
 | B18c | Console hosting | 1 | planned | | | hosting; waits for B16c |
 | B19 | Console sign-in and MFA | 1 | planned | | | |
 | B20 | Console audit log | 1 | planned | | | |

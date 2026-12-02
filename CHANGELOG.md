@@ -395,6 +395,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   closed", and back to the index when the suspension has ended. Download my data, Delete my account and
   Help & contact open `/privacy/export`, `/privacy/delete` and `/help` (M68 until those pages are built);
   Sign out signs out on this phone, then goes to the index. No reason is shown until B40.
+- B18b (part 1, the shared components of 06 §8.2): the console's `StatusBadge` (five tones from the token
+  variables of `tokens.css`, the label always shown, so a state is never told by colour alone), `UserChip`
+  (the display name only, "Deleted member" for a pseudonymised account, a link to `/users/:id` only when the
+  viewer may open the member) and `DateTime` (Asia/Beirut whatever the PC's zone, "Mon 12 Oct 2026, 07:30"
+  in a `<time>` with the ISO instant and a "Beirut" title, and the queues' relative age, "3 h ago"), with
+  their `console.*` strings. No page uses them yet.
 
 ### Changed
 
