@@ -1203,6 +1203,7 @@ All wallet screens show the TEST MODE banner (§4.7) and suffix amounts with "(t
 #### M66 · Legal document viewer · Core
 - **Route** `app/(public)/legal/[doc].tsx` (`charter`, `privacy_notice`, `licences`) · **Reads** `get_legal_document(doc)` (version, published date, body) rendered with `markdownLite` (no WebView; links open in the system browser, https only).
 - *Amended Sat 28 Nov 2026 (B24; the student's answer Q84 b):* before sign-in M66 shows the copy of the text bundled in the app; after sign-in it may read `get_legal_document(doc)`, the current published version. anon never calls it: the server gives the texts to signed-in members only (42501 for anon, 02 DM-2).
+- *As built Thu 3 Dec 2026 (B26; decisions log):* the renderer is `features/legal/components/LegalMarkdown.tsx`; a link asks first in the system dialog, naming its host, and opens the system browser only on Open (08 BR-10.2). Until the bundled copy exists (answer sheet item 7), M66 with no session shows M68 and calls nothing; `not_found` is M68 too.
 
 #### M67 · Help & contact · Core
 - **Amended (S0-125, Fri 16 Oct 2026)** the FAQ first (each question expands in place), then a bottom bar: **Contact support** (filled) and "Report a problem with the app" (text button).
