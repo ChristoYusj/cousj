@@ -197,6 +197,9 @@ steps:
     notes: 'local only: Playwright, axe, the Caddy CSP, get_public_config(), shadcn/ui and the shared components of 06 §8.2; needs nothing from B16 or B17'
   B18c:
     notes: 'hosting; waits for B16c'
+  B23:
+    status: in-progress
+    notes: 'part a: the demo members and trips of the tables on main and demo:reset --target local; part b: holidays, faculties, legal texts v1, places and pinned routes (after B15); staging with B16'
   B24:
     notes: 'carries T-SEC-4 (03 §8.1) from B11a: each client RPC on the B11a tables (confirm_age_18, record_consent, attest_driver ...) called by a non-participant returns not_found, through its rpc-matrix.yaml others code; carries the boot runner from B11c (05 §6.1: get_my_account_state, the 10 s timeout, the offline account_state_cache), since B24 builds get_my_account_state'
   B62:

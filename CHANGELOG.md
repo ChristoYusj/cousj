@@ -317,6 +317,14 @@ All notable changes to CoUSJ are recorded here. The format follows
   `formatWeekday` (B25).
   The chips are one radio group (B28's `DateChips`), the chosen one selected; a first load shows the
   chips, "Upcoming" and the Skeleton rows, read "Loading Trips".
+- B23 (part a, the demo seed and its local reset): `pnpm demo:reset --target local` resets the local
+  database, puts back the local sign-in and Realtime settings, then loads the demo seed of
+  `tools/seed/seed.ts`, dated from the reset in Beirut time: the 40 fictitious members of
+  `packages/test-fixtures/personas.json` (accounts, Keycloak identities, states, staff roles, 18+ and driver
+  attestations, charter and privacy consents, blocks, Verified marks) and 22 trips of
+  `supabase/seed/demo.json` (12 upcoming, one to or from each campus, Karim's T1, T2 and his trip today;
+  10 past) with a stored estimated route line, so search can run without OSRM. The same instant gives the
+  same bytes; the script refuses a database that holds any account, and every other target is refused.
 
 ### Changed
 

@@ -61,7 +61,7 @@ when their trigger fires.
 | B20 | Console audit log | 1 | planned | | | |
 | B21 | End-to-end lanes | 1 | planned | | | |
 | B22 | Foundations gate (G-F) | 1 | planned | | G-F | |
-| B23 | Seed v1, the holiday calendar and the demo reset | 2 | planned | | | |
+| B23 | Seed v1, the holiday calendar and the demo reset | 2 | in-progress | | | part a: the demo members and trips of the tables on main and demo:reset --target local; part b: holidays, faculties, legal texts v1, places and pinned routes (after B15); staging with B16 |
 | B24 | First run: onboarding, 18+, charter and driver attestation | 2 | planned | | | carries T-SEC-4 (03 §8.1) from B11a: each client RPC on the B11a tables (confirm_age_18, record_consent, attest_driver ...) called by a non-participant returns not_found, through its rpc-matrix.yaml others code; carries the boot runner from B11c (05 §6.1: get_my_account_state, the 10 s timeout, the offline account_state_cache), since B24 builds get_my_account_state |
 | B25 | App shell, notifications inbox and push registration | 2 | planned | | | |
 | B26 | Profile basics, help and about | 2 | planned | | | |

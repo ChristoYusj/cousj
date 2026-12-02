@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { read } from '../checks/lib/repo.ts';
 import {
   CAMPUS_POINTS,
+  addDays,
   beirutClock,
   beirutDate,
   demoPlan,
@@ -175,8 +176,9 @@ describe('the trips (02 §14.4, demo script §8)', () => {
     expect(past).toHaveLength(10);
     const count = (s: string) => past.filter((t) => t.status === s).length;
     expect([count('completed'), count('lapsed'), count('cancelled')]).toEqual([8, 1, 1]);
+    // "7 days ago" is a Beirut calendar day, whatever the hour of the reset.
     for (const t of past)
-      expect(WED.getTime() - Date.parse(t.departureAt)).toBeLessThanOrEqual(7 * 86_400_000);
+      expect(t.occurrenceDate >= addDays(beirutDate(WED), -7), t.key).toBe(true);
     expect(trip('MAYA_RIDE').passengers).toEqual(['maya.khoury']);
     expect(trip('MAYA_RIDE').driver).not.toBe('karim.haddad');
   });
@@ -212,9 +214,12 @@ describe('the trips (02 §14.4, demo script §8)', () => {
   it('uses the campus points of the reference seed', () => {
     const seed = read('supabase/seed.sql');
     for (const [code, [lon, lat]] of Object.entries(CAMPUS_POINTS)) {
-      expect(seed, code).toMatch(
-        new RegExp(`\\('${code}',[^;]*?POINT\\(${String(lon)} ${String(lat)}\\)`),
-      );
+      // The first point after the campus's code is its reference point (the outline is a POLYGON).
+      const row = seed.slice(seed.indexOf(`('${code}',`));
+      expect(row.match(/POINT\(([\d.]+) ([\d.]+)\)/)?.slice(1, 3), code).toEqual([
+        String(lon),
+        String(lat),
+      ]);
     }
   });
 });

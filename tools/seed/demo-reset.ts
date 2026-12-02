@@ -1,0 +1,125 @@
+// `pnpm demo:reset --target local` (design 02 §14.2; B23 part a): resets the local database (migrations and the
+// reference seed), puts back the local sign-in and Realtime settings a reset wipes (as pnpm dev:up does), then
+// loads the demo seed of tools/seed/seed.ts, dated from this moment. Local only: staging needs its host (B16)
+// and the student's yes, so every other target is refused before anything runs. Each step has a time limit.
+import { execFileSync } from 'node:child_process';
+import { bounded, limitMessage } from '../checks/lib/bounded.ts';
+import { repoRoot } from '../checks/lib/repo.ts';
+import { DB_CONTAINER } from '../security/db.ts';
+import { demoScript } from './seed.ts';
+
+export interface ResetStep {
+  label: string;
+  file: string;
+  args: string[];
+  limitMs: number;
+}
+
+/** The one accepted target; anything else throws with the reason. */
+export function parseTarget(argv: readonly string[]): 'local' {
+  const targets: string[] = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i] ?? '';
+    if (arg === '--target') {
+      targets.push(argv[i + 1] ?? '');
+      i += 1;
+    } else if (arg.startsWith('--target=')) {
+      targets.push(arg.slice('--target='.length));
+    } else {
+      throw new Error(`demo:reset: unknown argument ${arg}; the only one is --target local`);
+    }
+  }
+  if (targets.length === 0) throw new Error('demo:reset: say where: --target local');
+  if (targets.length > 1) throw new Error('demo:reset: give one --target only');
+  const target = targets[0];
+  if (target === 'local') return 'local';
+  if (target === 'staging') {
+    throw new Error(
+      'demo:reset: --target staging is not built yet (it waits for the staging host, B16)',
+    );
+  }
+  throw new Error(
+    `demo:reset: target ${String(target)} refused; the demo seed never leaves local and staging`,
+  );
+}
+
+/** The commands before the load, each run with Node itself (no shell), all against the local stack. */
+export function resetSteps(root: string, node: string): ResetStep[] {
+  return [
+    {
+      label: 'supabase db reset',
+      file: node,
+      args: [`${root}/node_modules/supabase/dist/supabase.js`, 'db', 'reset', '--local'],
+      limitMs: 5 * 60_000,
+    },
+    {
+      label: 'auth-gucs',
+      file: node,
+      args: [`${root}/tools/keycloak/auth-gucs.ts`],
+      limitMs: 3 * 60_000,
+    },
+    {
+      label: 'realtime tenant',
+      file: node,
+      args: [`${root}/tools/realtime/tenant.ts`],
+      limitMs: 3 * 60_000,
+    },
+  ];
+}
+
+/* v8 ignore next -- @preserve */
+async function main(): Promise<void> {
+  try {
+    parseTarget(process.argv.slice(2));
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exitCode = 2;
+    return;
+  }
+  for (const step of resetSteps(repoRoot.replace(/[\\/]$/, ''), process.execPath)) {
+    const run = await bounded(step.file, step.args, {
+      label: step.label,
+      limitMs: step.limitMs,
+      cwd: repoRoot,
+    });
+    if (run.timedOut) {
+      console.error(limitMessage(step.label, step.limitMs));
+      process.exitCode = 1;
+      return;
+    }
+    if (run.status !== 0) {
+      console.error(`demo:reset: ${step.label} failed (exit ${String(run.status)})\n${run.stderr}`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`demo:reset: ${step.label} done`);
+  }
+  const now = new Date();
+  // The local database's container only (tools/security/db.ts), one transaction, stopped after 2 min.
+  execFileSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      DB_CONTAINER,
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      'postgres',
+      '-qAt',
+      '-v',
+      'ON_ERROR_STOP=1',
+    ],
+    {
+      input: demoScript(now),
+      encoding: 'utf8',
+      timeout: 120_000,
+      stdio: ['pipe', 'ignore', 'inherit'],
+    },
+  );
+  console.log(`demo:reset: the demo seed is loaded, dated from ${now.toISOString()}`);
+}
+
+/* v8 ignore next -- @preserve */
+if (import.meta.main) await main();
