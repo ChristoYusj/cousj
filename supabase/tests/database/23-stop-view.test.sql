@@ -331,8 +331,10 @@ select is(pg_temp.sv(2, 'exact') -> 2,
   jsonb_build_object('kind', 'pickup', 'point', jsonb_build_object('lat', st_y(pg_temp.g('G')::geometry), 'lng',
     st_x(pg_temp.g('G')::geometry)), 'locality', 'Kaslik'), 'exact: G''s own point, near Kaslik');
 
--- 10. Through search_trips (03 §4.4): X's pickups between its two ends, in the mode the setting names, the same
--- whoever searches.
+-- 10. Through search_trips (03 §4.4). B30 part 1b put X's pickups between its two ends in the mode the setting
+-- names; but until the student answers doc item 19 (f) (B33 part 2b; interim, fail closed; 28-accept), a trip with
+-- any pickup or drop-off ever written is not in search at all, so X is found in no mode, by nobody, and its pickups'
+-- views are the ones proved above. Once its pickups are gone (deleted inside a rolled-back block), its two ends are.
 create function pg_temp.stops(p_mode text, p_code text default 'U-ACC') returns jsonb
 language plpgsql as $$
 declare
@@ -340,7 +342,7 @@ declare
 begin
   update public.app_settings set value = to_jsonb(p_mode) where key = 'visibility.stops_before_acceptance';
   perform tests.authenticate_as(p_code);
-  select r.x -> 'stops' into v
+  select coalesce(jsonb_agg(r.x -> 'stops'), '[]') into v
   from jsonb_array_elements(public.search_trips('to_campus', (select c.id from public.campuses as c where c.code = 'CST'),
     33.92353, 35.59512, (now() at time zone 'Asia/Beirut')::date + 1, time '08:00')) as r (x)
   where r.x ->> 'trip_id' = 'c3100000-0000-4000-8000-000000000001';
@@ -349,14 +351,29 @@ begin
   return v;
 end;
 $$;
-select is((select string_agg(e ->> 'kind', ',' order by o) from jsonb_array_elements(pg_temp.stops('area')) with ordinality as s (e, o)),
-  'origin,pickup,pickup,pickup,destination', 'the start, the three areas of the four pickups, the campus');
-select is((select jsonb_path_query_array(pg_temp.stops('area'), '$[1 to 3]')), (select v from x),
-  'the pickups are stop_view''s areas (the default mode)');
-select is(pg_temp.stops('area', 'U-REQ'), pg_temp.stops('area', 'U-ACC'), 'the same whoever searches');
-select is((select jsonb_path_query_array(pg_temp.stops('snapped'), '$[1 to 4]')), pg_temp.sv(1, 'snapped'),
-  'snapped when the setting says so');
-select is((select jsonb_path_query_array(pg_temp.stops('exact'), '$[1 to 4]')), pg_temp.sv(1, 'exact'), 'exact when it says so');
+-- X's stops in search with its pickups deleted first (then put back: the block raises and catches).
+create function pg_temp.ends_only() returns jsonb
+language plpgsql as $$
+declare
+  v jsonb;
+begin
+  begin
+    delete from public.trip_stops where trip_id = 'c3100000-0000-4000-8000-000000000001' and kind = 'pickup';
+    v := pg_temp.stops('area');
+    raise exception using errcode = 'P0097', message = 'undo', detail = v::text;
+  exception
+    when sqlstate 'P0097' then
+      get stacked diagnostics v = pg_exception_detail;
+  end;
+  return v;
+end;
+$$;
+select is(pg_temp.stops('area'), '[]'::jsonb, 'X, with four pickups, is not in search (interim, doc item 19 (f))');
+select is(pg_temp.stops('area', 'U-REQ'), '[]'::jsonb, 'whoever searches');
+select is(pg_temp.stops('snapped'), '[]'::jsonb, 'nor when the setting says snapped');
+select is(pg_temp.stops('exact'), '[]'::jsonb, 'nor exact: no mode lets a pickup out through search');
+select is((select string_agg(e ->> 'kind', ',' order by o) from jsonb_array_elements(pg_temp.ends_only() -> 0)
+    with ordinality as s (e, o)), 'origin,destination', 'with its pickups gone, X is found again, with its two ends');
 
 -- 11. A removed stop is left out, and leaves the others as they were (removed is final, so this comes last).
 update public.trip_stops set status = 'removed' where trip_id = 'c3100000-0000-4000-8000-000000000001' and seq = 3;
