@@ -347,6 +347,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   their stops (12 upcoming, one to or from each campus, Karim's T1, T2 and his trip today; 10 past), each with
   a stored estimated route line, so search can run without OSRM, and the Verified marks of 02 §14.3. Every
   upcoming trip stays inside the 7-day horizon, whatever the hour of the reset.
+- B24 (the data layer, part 2: the boot runner of 05 §6.1): `runBoot` reads `get_public_config()` and, with a
+  session, `get_my_account_state()` under the 10 s limit, keeps the `account_state_cache` of 05 §7.6 (its four
+  fields only) in AsyncStorage, and feeds `decideBoot`. Offline, by the device's word or a read that finds no
+  network, it routes on that cache; a timeout or a blocked answer is M01's "can't reach". Not wired into the
+  root layout yet.
 
 ### Changed
 
