@@ -9,3 +9,4 @@ export * from './src/inbox.ts';
 export * from './src/legal-document.ts';
 export * from './src/public-config.ts';
 export * from './src/rpc-error.ts';
+export * from './src/my-profile.ts';

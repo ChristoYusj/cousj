@@ -94,3 +94,10 @@ export const createClient = ((
   bindRealtimeAuth(client);
   return client;
 }) as typeof createSupabaseClient;
+export {
+  getMyProfile,
+  updateMyProfile,
+  type MyProfileClient,
+  type MyProfileUpdate,
+  type UpdateMyProfileClient,
+} from './src/my-profile.ts';
