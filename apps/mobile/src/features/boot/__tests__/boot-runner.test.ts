@@ -273,6 +273,72 @@ describe('runBoot (05 §6.1)', () => {
     }
   });
 
+  // M01: "offline without a session → M02 with S-OFF (sign-in disabled, reason shown)", even when the
+  // device has not said so: the config read itself finds no network.
+  it('lands on sign-in offline when the config read finds no network without a session', async () => {
+    for (const session of ['none', 'expired'] as const) {
+      const { client, calls } = fakeClient({
+        get_public_config: () => Promise.resolve(noNetwork),
+      });
+      expect(
+        await runBoot({ client, session, online: true, build, cache: memoryStore().store, now }),
+      ).toEqual({
+        kind: 'signedOut',
+        provider: null,
+        offline: true,
+        reason: session === 'expired' ? 'auth.session_expired' : null,
+      });
+      expect(calls.map((call) => call.name)).toEqual(['get_public_config']);
+    }
+  });
+
+  it('is unreachable, not offline, without a session when the config read times out, is blocked or fails', async () => {
+    jest.useFakeTimers();
+    try {
+      const silent = (signal: AbortSignal) =>
+        new Promise<Answer>((resolve) => {
+          signal.addEventListener('abort', () =>
+            resolve({ data: null, error: { message: 'AbortError: Aborted' }, status: 0 }),
+          );
+        });
+      const pending = runBoot({
+        client: fakeClient({ get_public_config: silent }).client,
+        session: 'none',
+        online: true,
+        build,
+        cache: memoryStore().store,
+        now,
+      });
+      await jest.advanceTimersByTimeAsync(BOOT_TIMEOUT_MS);
+      expect(await pending).toEqual({ kind: 'unreachable' });
+    } finally {
+      jest.useRealTimers();
+    }
+    for (const answer of [
+      Promise.resolve({
+        data: null,
+        error: { code: 'edge_blocked', support_id: 'A1-2' },
+        status: 403,
+      }),
+      Promise.resolve({ data: null, error: { message: 'x' }, status: 500 }),
+      Promise.resolve(ok({ a: 1 })),
+      Promise.reject(new Error('thrown')),
+    ]) {
+      // A rejected promise made up front is handled by the run; this stops an unhandled-rejection warning.
+      answer.catch(() => undefined);
+      expect(
+        await runBoot({
+          client: fakeClient({ get_public_config: () => answer }).client,
+          session: 'none',
+          online: true,
+          build,
+          cache: memoryStore().store,
+          now,
+        }),
+      ).toEqual({ kind: 'unreachable' });
+    }
+  });
+
   it('still routes when the cache cannot be written', async () => {
     const { client } = fakeClient({
       get_public_config: () => Promise.resolve(ok(config)),
