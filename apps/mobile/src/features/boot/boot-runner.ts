@@ -4,11 +4,17 @@
 // cache: when the device says it is offline (no call is made), or when the account read finds no network
 // (`network`: the fetch failed, nothing answered). A read that times out, a blocked answer, a server error or
 // a malformed answer is not offline: M01's "We can't reach CoUSJ right now." (decideBoot's `unreachable`).
-// Without a session only get_public_config() is read: the sign-in button needs its provider.
+// Without a session only get_public_config() is read: the sign-in button needs its provider; when that read
+// finds no network, it is M02 with S-OFF.
 import { getMyAccountState, type AccountStateClient } from '@cousj/api-client';
 import { readAccountStateCache, writeAccountStateCache, type CacheStore } from './account-cache';
 import { decideBoot, type AccountSnapshot, type BootInput, type BootState } from './boot-machine';
-import { BOOT_TIMEOUT_MS, readPublicConfig, type RpcClient } from './public-config';
+import {
+  BOOT_TIMEOUT_MS,
+  readPublicConfig,
+  type PublicConfig,
+  type RpcClient,
+} from './public-config';
 
 /** The part of the Supabase client the boot uses. */
 export type BootClient = RpcClient & AccountStateClient;
@@ -49,6 +55,29 @@ async function readAccount(
   }
 }
 
+/**
+ * get_public_config() through readPublicConfig (so @cousj/api-client still makes and parses the call), noting
+ * whether the fetch itself failed: a status-0 answer before the 10 s abort, the `network` of
+ * transport-error.ts. getPublicConfig turns every failure into null, and without a session this is the only
+ * read, so the runner looks at the answer on its way (05 M01: offline without a session is M02 with S-OFF).
+ */
+async function readConfigNoting(
+  client: RpcClient,
+): Promise<{ config: PublicConfig | null; offline: boolean }> {
+  let noNetwork = false;
+  const watched: RpcClient = {
+    rpc: (name) => ({
+      abortSignal: (signal) =>
+        Promise.resolve(client.rpc(name).abortSignal(signal)).then((answer) => {
+          noNetwork = (answer as { status?: unknown }).status === 0 && !signal.aborted;
+          return answer;
+        }),
+    }),
+  };
+  const config = await readPublicConfig(watched);
+  return { config, offline: config === null && noNetwork };
+}
+
 export async function runBoot(run: BootRun): Promise<BootState> {
   const { client, session, build, cache } = run;
   const now = run.now ?? (() => new Date());
@@ -57,8 +86,8 @@ export async function runBoot(run: BootRun): Promise<BootState> {
     return decideBoot({ session, online: false, config: null, account, build });
   }
   if (session !== 'present') {
-    const config = await readPublicConfig(client);
-    return decideBoot({ session, online: true, config, account: null, build });
+    const { config, offline } = await readConfigNoting(client);
+    return decideBoot({ session, online: !offline, config, account: null, build });
   }
   const [config, read] = await Promise.all([
     readPublicConfig(client),
