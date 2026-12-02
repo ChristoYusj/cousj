@@ -152,3 +152,9 @@ in the B02a amendment.
   `infra/compose/images.lock` and the pinned Actions for security releases, and takes one that is a security
   fix at once, in a `deps/…` pull request.
 - A major version still needs its own ADR line here. No tool, licence or cost changes.
+
+## Amended Wed 2 Dec 2026 (deps)
+
+The December advisory review (ADR 0005) moves the Keycloak image from 26.8.1 to 26.8.2, by digest in
+`images.lock`: a security release past the 7-day age (decisions log, Wed 2 Dec 2026). This replaces "26.8.1"
+in the B07 amendment's `quay.io/keycloak/keycloak` row. No tool, licence or cost changes.

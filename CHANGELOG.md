@@ -427,3 +427,6 @@ All notable changes to CoUSJ are recorded here. The format follows
   7-day rule.
 - map-lab (the design tool, never in the app) moves to ws 8.23.0 (GHSA-37g9-w4hg-h9qr) in its own lockfile; it
   replaces Dependabot #134, whose 8.23.1 was under 7 days old.
+- Keycloak 26.8.2 (the local and CI identity provider, by digest in `infra/compose/images.lock`): the November
+  security release, 33 CVEs fixed since 26.8.1, among them a stored XSS on the login page, a logout session
+  takeover and account takeovers (the December advisory review).
