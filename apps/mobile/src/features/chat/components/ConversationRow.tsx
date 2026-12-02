@@ -4,9 +4,10 @@
 // check only when earned, kept after a cut name, and the time of the last message at the end of line 1;
 // the last message on line 2, "You: " before mine, in the stronger weight (cardTitle over body, as
 // NotificationRow's title) with the red CountBadge while unread; a read-only row greyed, starting
-// "Read-only · ". A 1 dp line under it. The whole row is one button read as one ("Karim Haddad, Verified,
-// 1 unread, I'll be at the bus stop at 07:40, 07:12"). It takes preformatted strings: the Chats screen
-// (M14) formats the time ("07:12", "Yesterday", "Fri") and writes a quick reply in the sender's words.
+// "Read-only · " (still unread, it keeps the weight and the count, its texts grey). A 1 dp line
+// under it. The whole row is one button read as one ("Karim Haddad, Verified, 1 unread, I'll be at
+// the bus stop at 07:40, 07:12"). It takes preformatted strings: the Chats screen (M14) formats the
+// time ("07:12", "Yesterday", "Fri") and writes a quick reply in the sender's words.
 import { tokens } from '@cousj/design-tokens';
 import { Platform, Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -121,12 +122,13 @@ export function ConversationRow({
                 </AppText>
               ) : null}
             </View>
-            {/* Times use tabular figures (07 §3.3); navy while unread, as the board draws it. */}
+            {/* Times use tabular figures (07 §3.3); navy while unread, as the board draws it, and grey
+                on a read-only row like its other texts. */}
             <AppText
               role="caption"
               testID={`${testID}-time`}
               style={{
-                color: unread ? theme.colors.primary : muted,
+                color: unread && !readOnly ? theme.colors.primary : muted,
                 fontVariant: ['tabular-nums'],
               }}
             >
