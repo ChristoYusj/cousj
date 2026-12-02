@@ -719,6 +719,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   empty or holds a character outside `[A-Za-z0-9_.-]`, so `&=access_token=T` or `&=code=Y` beside a code
   is never read as a code; a token still answers error first. One leading '?' of the fragment is dropped,
   as the deep-link parser does; the query keeps WHATWG's reading, so `??code=X` has no code.
+- B31: an `ActionBar` with two actions (M29's Decline beside Accept) stacks them, full width each, from
+  160 % text or once a label would take a second line side by side, so no label breaks inside a word
+  ("Decl / ine", "Accep / t" at 320 dp and 200 %).
 - B25 (issue #120): `parseLink` refuses a link whose query or fragment pair has a decoded name that is
   empty or holds a character outside `[A-Za-z0-9_.-]` (a '?' or '=' among them), so `&=access_token=T` is
   never passed over as a plain pair.
