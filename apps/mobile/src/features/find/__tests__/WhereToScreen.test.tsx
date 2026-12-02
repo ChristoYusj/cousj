@@ -147,7 +147,8 @@ describe('WhereToScreen (M22)', () => {
     );
     const leave = screen.getByRole('button', { name: 'Leave CXA North Hill at' });
     const value = leave.props.accessibilityValue as { text?: string } | undefined;
-    expect(value?.text).toBeUndefined();
+    // Asked again: the empty text, defined, so Android drops the time it read (TimeField, the device run).
+    expect(value?.text).toBe('');
     expect(screen.queryByRole('button', { name: 'Arrive at CXA North Hill by' })).toBeNull();
     expect(
       screen.getByRole('button', { name: `To ${PLACE}. Change the drop-off point` }),
