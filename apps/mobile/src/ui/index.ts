@@ -46,7 +46,7 @@ export {
 export { NO_COUNTS, type TabCounts, type TabIcon } from './tab-spec';
 export { TimeField, type TimeFieldProps } from './TimeField';
 export { ToggleChip, type ToggleChipProps } from './ToggleChip';
-export { TripCard, type TripCardProps } from './TripCard';
+export { breakAfterHyphens, TripCard, type TripCardProps } from './TripCard';
 export { TripRow, type TripRowProps } from './TripRow';
 export { VerifiedBadge, type VerifiedBadgeProps } from './VerifiedBadge';
 export { Divider, type DividerProps } from './Divider';
