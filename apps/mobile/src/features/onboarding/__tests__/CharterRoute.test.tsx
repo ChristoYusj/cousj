@@ -267,7 +267,7 @@ describe('CharterRoute: M06 reads its texts (05 M06, §6.1)', () => {
 });
 
 describe('CharterRoute: M06 Continue and Sign out (05 M06, §6.1 Sign-out)', () => {
-  it('Continue accepts the charter, then the privacy notice, at the versions shown, confirms 18+ and leaves for the index', async () => {
+  it('Continue accepts the charter, then the privacy notice, at their versions, confirms 18+ and leaves for the index', async () => {
     await renderWithI18n(<CharterRoute />);
     await page();
     mockCalls.length = 0;

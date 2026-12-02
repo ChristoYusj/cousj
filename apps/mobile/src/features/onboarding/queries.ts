@@ -1,9 +1,9 @@
 // M06's server work as hooks (B24; 05 §2: a screen calls hooks, the hooks call the api-client; 05 M06, §6.1).
 // useFirstRunTexts reads get_my_account_state(), then get_legal_document(kind) for each awaited text that has
 // a published version, the charter first, and says whether the first run is already done (no text awaits and
-// 18+ is confirmed). useAcceptFirstRun runs first-run-submit.ts's acceptFirstRun, the texts accepted at the
-// versions shown. useSignOut ends the session on this phone (05 §6.1 Sign-out, step 3). The reads and the
-// write each get 05 §6.1's 10 s; a read left behind by the page is aborted and its answer dropped.
+// 18+ is confirmed). useAcceptFirstRun runs first-run-submit.ts's acceptFirstRun on the awaited texts.
+// useSignOut ends the session on this phone (05 §6.1 Sign-out, step 3). The reads and the write each get
+// 05 §6.1's 10 s; a read left behind by the page is aborted and its answer dropped.
 import {
   getLegalDocument,
   getMyAccountState,
@@ -38,7 +38,7 @@ export type FirstRunTexts =
       status: 'ready';
       /** The published texts, the charter first. */
       documents: readonly LegalDocument[];
-      /** What Continue accepts: each awaited text at the version shown, or null when none is published. */
+      /** What Continue accepts: each awaited text at its version, null when none is published. */
       awaiting: Awaiting;
     };
 
@@ -65,12 +65,7 @@ export async function readFirstRunTexts(
     if (read.error !== null) return { status: 'failed', error: read.error };
     documents.push(read.data);
   }
-  // The version accepted is the one the member was shown, which may be newer than the state's.
-  const awaiting = documentsAwaiting.map(({ kind, version }) => ({
-    kind,
-    version: documents.find((document) => document.kind === kind)?.version ?? version,
-  }));
-  return { status: 'ready', documents, awaiting };
+  return { status: 'ready', documents, awaiting: documentsAwaiting };
 }
 
 /** M06's texts; `retry` reads them again, `retrying` is true until that answer comes. */
