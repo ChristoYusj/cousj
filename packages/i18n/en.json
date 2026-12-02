@@ -87,6 +87,7 @@
   "onboarding.charter.terms.title": "Terms and conditions",
   "onboarding.charter.title": "Before you start",
   "person.open.a11yHint": "Opens the person card",
+  "person.row.verified.a11y": "{{name}}, Verified",
   "person.verifiedExplainer": "Has completed a trip on CoUSJ",
   "pin.location.off": "Location is off for CoUSJ. You can still tap the map or pick a common spot.",
   "privacy.row.deleteAccount": "Delete my account",

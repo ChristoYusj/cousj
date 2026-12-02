@@ -39,3 +39,6 @@ export { ToggleChip, type ToggleChipProps } from './ToggleChip';
 export { TripCard, type TripCardProps } from './TripCard';
 export { TripRow, type TripRowProps } from './TripRow';
 export { VerifiedBadge, type VerifiedBadgeProps } from './VerifiedBadge';
+export { Divider, type DividerProps } from './Divider';
+export { PersonRow, type PersonRowProps } from './PersonRow';
+export { SectionHeader, type SectionHeaderProps } from './SectionHeader';
