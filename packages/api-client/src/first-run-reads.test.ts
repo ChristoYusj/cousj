@@ -318,6 +318,15 @@ describe('a fault on the way, through the real client', () => {
     }
   });
 
+  it('is edge_blocked on a plain-text page at 200 OK, which no JSON answer can be', async () => {
+    expect(
+      await getMyAccountState(
+        realClient(answer('Access denied by policy', 200, 'text/plain')),
+        new AbortController().signal,
+      ),
+    ).toEqual({ data: null, error: { code: 'edge_blocked', params: {}, hint: null, status: 200 } });
+  });
+
   it("reads a page's support ID only from its first 16 KB", async () => {
     const page = `<html><body>${' '.repeat(16 * 1024)}Your support ID is: 123</body></html>`;
     expect(
