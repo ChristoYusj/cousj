@@ -403,6 +403,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   viewer may open the member) and `DateTime` (Asia/Beirut whatever the PC's zone, "Mon 12 Oct 2026, 07:30"
   in a `<time>` with the ISO instant and a "Beirut" title, and the queues' relative age, "3 h ago"), with
   their `console.*` strings. No page uses them yet.
+- B26: the typed calls of the member's own profile: `parseMyProfile` in `@cousj/schemas` (the eight fields
+  of `get_my_profile`'s answer, no badge, role, status or Verified date) and `getMyProfile` and
+  `updateMyProfile` in `@cousj/api-client` (both fields sent, a null clears one).
 
 ### Changed
 
