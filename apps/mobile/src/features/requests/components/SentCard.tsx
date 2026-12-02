@@ -6,10 +6,10 @@
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../../../theme/theme';
-import { AppText, Avatar, Card } from '../../../ui';
+import { AppText, Card } from '../../../ui';
 import { beirutDay, beirutTime } from '../beirut';
 import type { SentItem } from '../types';
-import { CardFoot, MemberName, StatePill } from './parts';
+import { CardFoot, MemberRow, StatePill } from './parts';
 
 interface SentCardProps {
   item: SentItem;
@@ -46,18 +46,14 @@ export function SentCard({ item, onAction, busy }: SentCardProps) {
   const title = { date: beirutDay(item.trip.departureAt), campusCode: item.trip.campusCode };
   return (
     <Card testID={`sent-${item.id}`}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['3'] }}>
-        <Avatar name={item.otherMember.name} />
-        <View style={{ flex: 1, gap: theme.space['1'] }}>
-          <MemberName member={item.otherMember} />
-          <AppText role="secondary" style={secondary}>
-            {item.trip.direction === 'to_campus'
-              ? t('requests.sent.request.title.to', title)
-              : t('requests.sent.request.title.from', title)}
-          </AppText>
-          <StatePill label={t('requests.status.pending')} />
-        </View>
-      </View>
+      <MemberRow member={item.otherMember}>
+        <AppText role="secondary" style={secondary}>
+          {item.trip.direction === 'to_campus'
+            ? t('requests.sent.request.title.to', title)
+            : t('requests.sent.request.title.from', title)}
+        </AppText>
+        <StatePill label={t('requests.status.pending')} />
+      </MemberRow>
       <CardFoot label={t('requests.sent.withdraw')} onPress={onAction} busy={busy} />
     </Card>
   );

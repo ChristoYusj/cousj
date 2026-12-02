@@ -37,6 +37,6 @@ export {
 } from './StatusStrip';
 export { NO_COUNTS, type TabCounts, type TabIcon } from './tab-spec';
 export { ToggleChip, type ToggleChipProps } from './ToggleChip';
-export { breakAfterHyphens, TripCard, type TripCardProps } from './TripCard';
+export { breakAfterHyphens, STACK_AT, TripCard, type TripCardProps } from './TripCard';
 export { TripRow, type TripRowProps } from './TripRow';
 export { VerifiedBadge, type VerifiedBadgeProps } from './VerifiedBadge';

@@ -48,7 +48,8 @@ const LINE = 1; // the box's outline and the line above the driver row, 1 dp (S0
 // From this text size the driver row stacks (the Foundations-Type board, S0-65: "the name, then the seats
 // chip" at AX2, Android 200 % and AX5): Android 180 % and iOS AX1 already left the name under 70 dp at
 // 320 dp. A text size, not a layout event, so every card of a list keeps the chip in the same place (S0-63).
-const STACK_AT = 1.6;
+// The Requests cards stack their avatar from the same size (B33).
+export const STACK_AT = 1.6;
 // A card narrower than narrowCard(fontScale) stacks the driver row too, below STACK_AT (05 §14 at 320 dp;
 // 07 §5.5; device proof fix3-03): at 100 % on a 320 dp screen the name column was about 90 dp, and the check
 // after a cut name left its text 68 dp, broken inside the words ("Christop / he-Anto…"). The column must hold

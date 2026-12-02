@@ -9,10 +9,10 @@
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../../../theme/theme';
-import { AppIcon, AppText, Avatar, Card } from '../../../ui';
+import { AppIcon, AppText, Card } from '../../../ui';
 import { beirutDay, beirutTime } from '../beirut';
 import type { ToAnswerItem } from '../types';
-import { MemberName } from './parts';
+import { MemberRow } from './parts';
 
 interface Lines {
   asked: string;
@@ -84,9 +84,7 @@ export function ToAnswerCard({ item, onOpen }: { item: ToAnswerItem; onOpen: () 
   return (
     <Card accessibilityLabel={name} onPress={onOpen} testID={`to-answer-${item.id}`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['3'] }}>
-        <Avatar name={otherMember.name} />
-        <View style={{ flex: 1, gap: theme.space['1'] }}>
-          <MemberName member={otherMember} />
+        <MemberRow member={otherMember} style={{ flex: 1 }}>
           <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
             {asked}
           </AppText>
@@ -112,7 +110,7 @@ export function ToAnswerCard({ item, onOpen }: { item: ToAnswerItem; onOpen: () 
               </AppText>
             </View>
           )}
-        </View>
+        </MemberRow>
         <AppIcon name="chevron.next" testID={`to-answer-${item.id}-chevron`} />
       </View>
     </Card>
