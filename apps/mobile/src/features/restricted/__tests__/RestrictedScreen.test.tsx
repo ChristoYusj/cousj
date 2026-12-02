@@ -53,7 +53,7 @@ const words = () => visibleTexts().filter((text) => !/^\p{Co}+$/u.test(text));
 /** The grey lines under the headline, as S0-82 draws them. */
 function expectGrey(text: string) {
   expect(screen.getByText(text)).toHaveStyle({
-    fontSize: tokens.font.role.caption.ios.fontSize,
+    fontSize: tokens.font.role.secondary.ios.fontSize,
     color: sys.onSurfaceVariant,
   });
 }
