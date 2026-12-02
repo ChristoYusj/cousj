@@ -2,6 +2,7 @@
 // start offline with a session can still enter the app. It holds only 05 §7.6's four fields, never the rest
 // of get_my_account_state()'s answer (no locale, no dates of a suspension or a deletion request).
 import type { AccountState } from '@cousj/api-client';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ACCOUNT_STATE_CACHE_KEY,
   clearAccountStateCache,
@@ -9,6 +10,11 @@ import {
   writeAccountStateCache,
   type CacheStore,
 } from '../account-cache';
+
+// AsyncStorage's own Jest stand-in (its native module is absent under Jest), as the other storage suites do.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 
 function memoryStore() {
   const map = new Map<string, string>();
@@ -90,6 +96,14 @@ describe('the account_state_cache (05 §7.6)', () => {
     await clearAccountStateCache(store);
     expect(map.size).toBe(0);
     expect(await readAccountStateCache(store)).toBeNull();
+  });
+
+  it('uses AsyncStorage when no store is given', async () => {
+    await writeAccountStateCache(state, now);
+    expect(await AsyncStorage.getItem(ACCOUNT_STATE_CACHE_KEY)).not.toBeNull();
+    expect(await readAccountStateCache()).toEqual({ status: 'suspended', onboarded: true });
+    await clearAccountStateCache();
+    expect(await AsyncStorage.getItem(ACCOUNT_STATE_CACHE_KEY)).toBeNull();
   });
 
   it('never throws when the storage fails: a read is null, a write or a clear is skipped', async () => {

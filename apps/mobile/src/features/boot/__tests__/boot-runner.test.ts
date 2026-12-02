@@ -6,6 +6,11 @@ import type { CacheStore } from '../account-cache';
 import { runBoot, type BootClient } from '../boot-runner';
 import { BOOT_TIMEOUT_MS } from '../public-config';
 
+// AsyncStorage's own Jest stand-in (its native module is absent under Jest), as the other storage suites do.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 type Answer = { data: unknown; error: unknown; status: number };
 type Name = 'get_public_config' | 'get_my_account_state';
 
