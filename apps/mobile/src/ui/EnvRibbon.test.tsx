@@ -15,6 +15,7 @@ const { ext, sys } = tokens.color;
 const ID = 'envRibbon';
 const STAGING = 'STAGING · fictitious data';
 const STAGING_NAME = 'Staging build, fictitious data';
+const DEMO = 'DEMO';
 const ribbon = () => screen.getByTestId(ID);
 const flat = () => StyleSheet.flatten(ribbon().props.style) as Record<string, unknown>;
 
@@ -42,7 +43,7 @@ describe('EnvRibbon (05 §4.7; 07 §5.9)', () => {
   });
 
   it('production: renders nothing even with a label', async () => {
-    await renderWithI18n(<EnvRibbon appEnv="production" label="DEMO" />);
+    await renderWithI18n(<EnvRibbon appEnv="production" label={DEMO} />);
     expect(screen.queryByTestId(ID, { includeHiddenElements: true })).toBeNull();
     expect(visibleTexts()).toEqual([]);
   });
@@ -110,7 +111,7 @@ describe('EnvRibbon (05 §4.7; 07 §5.9)', () => {
   });
 
   it('takes the name from a label (app.environment_label, later): shown and said', async () => {
-    await renderWithI18n(<EnvRibbon appEnv="staging" label="DEMO" />);
+    await renderWithI18n(<EnvRibbon appEnv="staging" label={DEMO} />);
     expect(visibleTexts()).toEqual(['DEMO · fictitious data']);
     expect(screen.getByRole('text', { name: 'DEMO build, fictitious data' })).toBe(ribbon());
   });
