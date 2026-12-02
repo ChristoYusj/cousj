@@ -41,3 +41,42 @@ export function pickupRange(etaAt: Date, promisedAt?: Date): { from: Date; to: D
   const centre = Math.round(latest / MINUTE) * MINUTE;
   return { from: new Date(centre - HALF_RANGE), to: new Date(centre + HALF_RANGE) };
 }
+
+// B35, the chat: the date line and the calendar-day gap. Their formatters are built on first use, so the
+// module still builds one formatter at import (formatTime's test counts it).
+let dateFormat: Intl.DateTimeFormat | undefined;
+let dayFormat: Intl.DateTimeFormat | undefined;
+const DAY = 24 * 60 * MINUTE;
+
+/** A date in Beirut, weekday, day and month: "Mon 5 Oct" (05 §4.3). */
+export function formatDate(at: Date): string {
+  dateFormat ??= new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Beirut',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  return dateFormat.format(at);
+}
+
+/** The Beirut calendar day of an instant, as whole days since 1 Jan 1970. */
+function beirutDay(at: Date): number {
+  dayFormat ??= new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Beirut',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+  });
+  const parts = dayFormat.formatToParts(at);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((piece) => piece.type === type)?.value);
+  return Date.UTC(part('year'), part('month') - 1, part('day')) / DAY;
+}
+
+/**
+ * How many Beirut calendar days `from` is before `to`: 0 on the same day, 1 on the day before, whatever
+ * the hours between ("Yesterday" at 00:30 for a message of 23:50).
+ */
+export function calendarDaysBetween(from: Date, to: Date): number {
+  return beirutDay(to) - beirutDay(from);
+}
