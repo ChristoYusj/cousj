@@ -6,7 +6,7 @@ import { tokens } from '@cousj/design-tokens';
 import { icons, type AppIconName } from '@cousj/design-tokens/icons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, screen, within } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Dimensions, Platform } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget, touchTarget } from '../test/touch-target';
 import { textStyle } from './AppText';
@@ -47,6 +47,28 @@ const textAround = (element: Host) => {
   while (host !== null && host.type !== 'Text') host = host.parent;
   return host;
 };
+
+// The phone's text size and width: useWindowDimensions reads Dimensions.get('window'). Jest's own window is
+// 750 dp wide at fontScale 2, so only the tests below that name a phone change it.
+const atScale = (fontScale: number, width: number) => {
+  jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 640, scale: 2, fontScale });
+};
+// The row's content as the phone lays it out: the card less its padding of 16 on each side.
+const layoutRow = (card: number) =>
+  fireEvent(screen.getByTestId('trip-row-main'), 'layout', {
+    nativeEvent: {
+      layout: { x: 0, y: 0, width: card - 2 * tokens.layout.cardPadding, height: 120 },
+    },
+  });
+// The drawn order of the row's texts and glyphs, the hidden ones (the chevron) included.
+const drawnOrder = () =>
+  screen.getAllByText(/./, { includeHiddenElements: true }).map((text) =>
+    [text.props.children as unknown]
+      .flat()
+      .filter((part) => typeof part === 'string')
+      .join(''),
+  );
+const CHRISTOPHE = 'Christophe-Antoine Abou Jaoudé El Haddadine';
 
 const riding = (person: string, verified: boolean, onPress = jest.fn()) => (
   <TripRow
@@ -317,5 +339,94 @@ describe('TripRow (07 §5.5)', () => {
     ).toBeNull();
     expect(screen.queryByTestId('trip-row-verified', { includeHiddenElements: true })).toBeNull();
     expect(screen.queryByText(glyph('verified'), { includeHiddenElements: true })).toBeNull();
+  });
+
+  // Device (B36, Wed 2 Dec, fix5-zoom-midword-320dp-font20): on a 320 dp screen at 200 % text the cut
+  // layout's name box was 130 dp (the 164 dp column less the 30 dp check and its 4 dp margin), narrower
+  // than "Christophe-" in the secondary role, so both verified Christophe names broke inside the word,
+  // "Christoph / e-Antoine… ✓". A row too narrow for a long word and the check beside the tile and the
+  // chevron stacks, TripCard's narrow-card rule (B30): the tile and the chevron on a line of their own, the
+  // texts under them on the row's whole width. One value per list for a given text size.
+  describe('a narrow row', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('stacks on a 320 dp screen at 2× text (a 288 dp row): tile and chevron over the texts', async () => {
+      atScale(2, 320);
+      await renderWithI18n(riding(CHRISTOPHE, true));
+      await layoutRow(288);
+      // The chevron is drawn on the tile's line, before the place.
+      const order = drawnOrder();
+      expect(order.indexOf(glyph('chevron.next'))).toBeLessThan(order.indexOf('To CST Mar Roukoz'));
+      expect(screen.getByTestId('trip-row-main')).toHaveStyle({ flexDirection: 'column' });
+      const head = screen.getByTestId('trip-row-head');
+      expect(head).toHaveStyle({ flexDirection: 'row', justifyContent: 'space-between' });
+      expect(
+        within(head).getByTestId('trip-row-tile', { includeHiddenElements: true }),
+      ).toBeTruthy();
+      expect(
+        within(head).getByText(glyph('chevron.next'), { includeHiddenElements: true }),
+      ).toBeTruthy();
+      expect(screen.getByTestId('trip-row-texts')).toHaveStyle({ alignSelf: 'stretch' });
+      expect(screen.getByTestId('trip-row-texts')).not.toHaveStyle({ flex: 1 });
+      // Still one button with the same name.
+      expect(screen.getAllByRole('button')).toHaveLength(1);
+      expect(
+        screen.getByRole('button', {
+          name: `To CST Mar Roukoz, pickup 07:39 to 07:43, ${CHRISTOPHE}, Verified, Confirmed`,
+        }),
+      ).toBeOnTheScreen();
+    });
+
+    // Until the row's first layout event it is seeded from the window less the two screen gutters, so the
+    // first frame on a narrow phone is already stacked (TripCard's review, B30 round 2).
+    it('stacks on a 320 dp window at 2× text before any layout event', async () => {
+      atScale(2, 320);
+      await renderWithI18n(riding(CHRISTOPHE, true));
+      const order = drawnOrder();
+      expect(order.indexOf(glyph('chevron.next'))).toBeLessThan(order.indexOf('To CST Mar Roukoz'));
+      expect(screen.getByTestId('trip-row-main')).toHaveStyle({ flexDirection: 'column' });
+    });
+
+    // The layout event refines the seed: Jest's 750 dp window would keep one row, a 288 dp row does not.
+    it('stacks once the row is laid out at 288 dp, whatever the window', async () => {
+      atScale(2, 750);
+      await renderWithI18n(riding(CHRISTOPHE, true));
+      expect(screen.getByTestId('trip-row-main')).toHaveStyle({ flexDirection: 'row' });
+      await layoutRow(288);
+      expect(screen.getByTestId('trip-row-main')).toHaveStyle({ flexDirection: 'column' });
+    });
+
+    it.each([
+      [320, 288, 1.5],
+      [360, 328, 2],
+    ])('stacks on a %s dp screen (a %s dp row) at %s× text', async (window, row, scale) => {
+      atScale(scale, window);
+      await renderWithI18n(riding(CHRISTOPHE, true));
+      await layoutRow(row);
+      expect(screen.getByTestId('trip-row-main')).toHaveStyle({ flexDirection: 'column' });
+    });
+
+    it.each([
+      [320, 288, 1],
+      [320, 288, 1.3],
+      [360, 328, 1.5],
+      [411, 379, 2],
+    ])('keeps one row on a %s dp screen (a %s dp row) at %s× text', async (window, row, scale) => {
+      atScale(scale, window);
+      await renderWithI18n(riding(CHRISTOPHE, true));
+      await layoutRow(row);
+      expect(screen.getByTestId('trip-row-main')).toHaveStyle({
+        flexDirection: 'row',
+        alignItems: 'center',
+      });
+      expect(screen.queryByTestId('trip-row-head')).toBeNull();
+      expect(screen.getByTestId('trip-row-texts')).toHaveStyle({ flex: 1 });
+      const order = drawnOrder();
+      expect(order.indexOf(glyph('chevron.next'))).toBeGreaterThan(
+        order.indexOf('To CST Mar Roukoz'),
+      );
+    });
   });
 });
