@@ -6,7 +6,7 @@
 import { tokens } from '@cousj/design-tokens';
 import { pseudoLocalize } from '@cousj/i18n';
 import { screen } from '@testing-library/react-native';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, type StyleProp, type TextStyle } from 'react-native';
 import type { AppEnv } from '../lib/env';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { EnvRibbon } from './EnvRibbon';
@@ -85,7 +85,9 @@ describe('EnvRibbon (05 §4.7; 07 §5.9)', () => {
     await renderWithI18n(<EnvRibbon appEnv="staging" />);
     const keys = [
       ...Object.keys(flat()),
-      ...Object.keys(StyleSheet.flatten(screen.getByText(STAGING).props.style) ?? {}),
+      ...Object.keys(
+        StyleSheet.flatten(screen.getByText(STAGING).props.style as StyleProp<TextStyle>) ?? {},
+      ),
     ];
     expect(keys.filter((key) => /Left|Right|^left$|^right$/.test(key))).toEqual([]);
   });
