@@ -331,6 +331,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   than rejects, is `timeout`, `network` or `edge_blocked` (with the support ID, never the page; 05 §4.4,
   §7.4). The parsed account state keeps no staff role. No
   screen calls them yet: the boot runner comes next.
+- B24 (the data layer, part 2: the first run's typed writes): `@cousj/schemas` parses the answers of
+  `confirm_age_18`, `accept_legal_document` and `attest_driver`, and `@cousj/api-client` calls them as
+  `confirmAge18`, `acceptLegalDocument` and `attestDriver` under the caller's abort signal. Each returns the
+  parsed answer, the parsed RPC error (`invalid_input`, `account_inactive`) or a fault on the way, settled as
+  the reads are; an answer that does not confirm the write, or one for another text or version than the one
+  accepted, is the `unknown` error and keeps nothing the server sent. No screen calls them yet.
 - B23 (part a2, the demo seed's trips): the demo seed adds the 22 trips of `supabase/seed/demo.json` with
   their stops (12 upcoming, one to or from each campus, Karim's T1, T2 and his trip today; 10 past), each with
   a stored estimated route line, so search can run without OSRM, and the Verified marks of 02 §14.3. Every

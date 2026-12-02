@@ -24,7 +24,7 @@ export type RpcResult<T> = { data: T; error: null } | { data: null; error: ReadE
 
 type Answer = { data: unknown; error: unknown; status: number };
 
-type Pending = PromiseLike<Answer>;
+export type Pending = PromiseLike<Answer>;
 
 /** The part of a client getMyAccountState uses; a SupabaseClient typed with the generated Database has it. */
 export interface AccountStateClient {
@@ -43,7 +43,8 @@ export interface LegalDocumentClient {
 
 const MALFORMED: RpcError = { code: 'unknown', params: {}, hint: null };
 
-function settle<T>(
+/** A call's outcome from its answer; the first run's writes (first-run-writes.ts) settle theirs with it too. */
+export function settle<T>(
   { data, error, status }: Answer,
   signal: AbortSignal,
   parse: (answer: unknown) => T | null,
