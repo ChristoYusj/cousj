@@ -3,7 +3,7 @@
 // sign-in needs; B11c adds the generated database types (pnpm db:types); B12 makes every client speak the
 // pinned Realtime protocol version and hand each refreshed token to the socket (01 §12, §7.4; 05 §8; PLAN
 // trap F14; tested in src/realtime.test.ts); the typed RPC wrappers come with their steps: B08b starts them
-// with getPublicConfig, whose answer @cousj/schemas parses; B24 adds the first run's two reads.
+// with getPublicConfig, whose answer @cousj/schemas parses; B24 adds the first run's two reads and three writes.
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 export type {
@@ -15,6 +15,10 @@ export type {
 export type { Database, Json } from './src/database.types.ts';
 export type {
   AccountState,
+  AgeConfirmation,
+  AwaitedDocumentKind,
+  DriverAttestation,
+  LegalAcceptance,
   LegalDocument,
   LegalDocumentKind,
   PublicConfig,
@@ -29,6 +33,15 @@ export {
   type ReadError,
   type RpcResult,
 } from './src/first-run-reads.ts';
+export {
+  acceptLegalDocument,
+  attestDriver,
+  confirmAge18,
+  type AgeConfirmationClient,
+  type DriverAttestationClient,
+  type DriverStatements,
+  type LegalAcceptanceClient,
+} from './src/first-run-writes.ts';
 export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts';
 export type { TransportError, TransportErrorCode } from './src/transport-error.ts';
 
