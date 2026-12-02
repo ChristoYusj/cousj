@@ -255,6 +255,8 @@ packages/
 
 *Amended Fri 27 Nov 2026 (audit of Thu 26 Nov 2026, K8):* five module names of the tree above were written in camelCase (`largeSecureStore.ts`, `queryClient.ts`, `navApps.ts`, `markdownLite.ts`, `liveLocationTask.ts`). They now follow 09 §2.4 (other modules `kebab-case.ts`), as the code already does (`src/lib/large-secure-store.ts`): in the tree and in the two other places that give a path (`lib/nav-apps.ts`, `lib/query-client.ts`). The two mentions with no path (`markdownLite` in the legal pages, `navApps` in the list of `lib/*`) stay as written.
 
+*As built Wed 2 Dec 2026 (B26; decisions log):* `lib/markdown-lite.ts` parses and does not render: it turns a legal text's `bodyMd` into blocks of spans and imports nothing (its test refuses any import or re-export, so it never takes React Native). M66's renderer, plain React Native `<Text>` with https links opened in the system browser, goes in `src/features/legal/components/`; M66's "rendered with `markdownLite`" reads as "parsed by it, rendered there".
+
 **Module rules (lint-enforced where possible).**
 - Route files contain no logic; screens live in `src/features/*/screens`.
 - A feature imports another feature only through its `index.ts`.
