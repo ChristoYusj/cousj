@@ -7,12 +7,32 @@
 // runs down over the bottom inset (the gesture area or the home indicator): 12 + the 56 dp button + 12 + the
 // inset. The map form, pinned under AppBottomSheet, is B27's. M29's bar (S0-108, the S8-Accept board) has
 // an outlined action at the start, beside the primary, which is a little wider (5 to 7, as drawn).
+// A word never breaks inside: at 320 dp and 200 % text the two labels broke ("Decl / ine", "Accep / t";
+// device run of b33-answer-screen, Tue 1 Dec 2026), so the two buttons stack, full width each and in the
+// same order, when they do not fit side by side. TripCard's way (S0-63): from STACK_AT the bar always
+// stacks, a text size and not a layout event, so the first frame is already right; below it, hidden copies
+// of the two labels, laid out at the side-by-side width, tell whether either would take a second line (a
+// narrow screen, a longer translation). The copies keep that width, so the two layouts never alternate.
 import { tokens } from '@cousj/design-tokens';
 import type { AppIconName } from '@cousj/design-tokens/icons';
-import { View } from 'react-native';
+import { useState } from 'react';
+import {
+  View,
+  useWindowDimensions,
+  type NativeSyntheticEvent,
+  type TextLayoutEventData,
+  type ViewStyle,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '../theme/theme';
 import { AppButton } from './AppButton';
+import { AppText } from './AppText';
+import { hiddenFromAccessibility } from './state';
+
+// From this text size two actions always stack: TripCard's driver row stacks from the same size (S0-65).
+const STACK_AT = 1.6;
+const START_FLEX = 5;
+const PRIMARY_FLEX = 7;
 
 export interface BarAction {
   label: string;
@@ -45,6 +65,52 @@ export interface ActionBarProps {
 export function ActionBar({ primary, text, start, testID = 'action-bar' }: ActionBarProps) {
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  // Whether each label's hidden copy took more than one line at its side-by-side width.
+  const [wraps, setWraps] = useState({ start: false, primary: false });
+  const onMeasure =
+    (which: 'start' | 'primary') => (event: NativeSyntheticEvent<TextLayoutEventData>) => {
+      const wrapped = event.nativeEvent.lines.length > 1;
+      setWraps((was) => (was[which] === wrapped ? was : { ...was, [which]: wrapped }));
+    };
+  const large = fontScale >= STACK_AT;
+  const stacked = large || wraps.start || wraps.primary;
+  // The space a button keeps beside its label: its padding, its outline and its icon or spinner.
+  const glyph = (action: BarAction) =>
+    action.loading === true
+      ? theme.space['4'] // the 16 dp spinner (07 §5.1)
+      : action.icon !== undefined
+        ? theme.size.iconSm
+        : undefined;
+  const measureSlot = (
+    which: 'start' | 'primary',
+    action: BarAction,
+    flex: number,
+    outline: number,
+  ) => {
+    const leading = glyph(action);
+    return (
+      <View
+        style={{
+          flex,
+          flexDirection: 'row',
+          gap: theme.space['2'],
+          paddingHorizontal: theme.space['6'] + outline,
+        }}
+      >
+        {leading === undefined ? null : <View style={{ width: leading }} />}
+        <AppText
+          testID={`${testID}-${which}-measure`}
+          role="buttonLarge"
+          onTextLayout={onMeasure(which)}
+          style={{ flexShrink: 1 }}
+        >
+          {action.label}
+        </AppText>
+      </View>
+    );
+  };
+  const slot = (flex: number): ViewStyle => (stacked ? { alignSelf: 'stretch' } : { flex });
   return (
     <View
       testID={testID}
@@ -61,11 +127,41 @@ export function ActionBar({ primary, text, start, testID = 'action-bar' }: Actio
       {start === undefined ? (
         <AppButton size="lg" testID={`${testID}-primary`} {...primary} />
       ) : (
-        <View testID={`${testID}-row`} style={{ flexDirection: 'row', gap: theme.space['3'] }}>
-          <View testID={`${testID}-start-slot`} style={{ flex: 5 }}>
+        <View
+          testID={`${testID}-row`}
+          style={{
+            flexDirection: stacked ? 'column' : 'row',
+            gap: stacked ? theme.space['2'] : theme.space['3'],
+          }}
+        >
+          {large ? null : (
+            <View
+              testID={`${testID}-measure`}
+              pointerEvents="none"
+              {...hiddenFromAccessibility}
+              style={{
+                position: 'absolute',
+                top: 0,
+                start: 0,
+                end: 0,
+                opacity: 0,
+                flexDirection: 'row',
+                gap: theme.space['3'],
+              }}
+            >
+              {measureSlot('start', start, START_FLEX, 1)}
+              {measureSlot(
+                'primary',
+                primary,
+                PRIMARY_FLEX,
+                primary.variant === 'tertiary' ? 1 : 0,
+              )}
+            </View>
+          )}
+          <View testID={`${testID}-start-slot`} style={slot(START_FLEX)}>
             <AppButton size="lg" variant="tertiary" testID={`${testID}-start`} {...start} />
           </View>
-          <View testID={`${testID}-primary-slot`} style={{ flex: 7 }}>
+          <View testID={`${testID}-primary-slot`} style={slot(PRIMARY_FLEX)}>
             <AppButton size="lg" testID={`${testID}-primary`} {...primary} />
           </View>
         </View>
