@@ -1,7 +1,7 @@
 // lib/time.ts (05 §4.3, 07 §8.4; B30): the clock texts of the app. Every time is written in Asia/Beirut
 // whatever zone the device is in, a range with a thin space on each side of the en dash and kept on one
 // line, and the pickup range is the later of the ETA and the promised pickup, ± 2 min.
-import { formatTime, formatTimeRange, pickupRange } from './time';
+import { calendarDaysBetween, formatDate, formatTime, formatTimeRange, pickupRange } from './time';
 
 const THIN = '\u2009';
 const JOINER = '\u2060';
@@ -87,5 +87,74 @@ describe('pickupRange (05 §4.3, 07 §5.5, 04 D4-17: the centre ± 2 min)', () =
     const range = pickupRange(at('2026-10-05T04:41:10.500Z'));
     expect(range.from.toISOString()).toBe('2026-10-05T04:39:00.000Z');
     expect(range.to.getTime() - range.from.getTime()).toBe(4 * 60_000);
+  });
+});
+
+// B35: the chat's day separators and list times. 00:30 in Beirut on Mon 12 Oct is still Sun 11 Oct in UTC.
+const MORNING = at('2026-10-12T04:30:00Z'); // Mon 12 Oct, 07:30 in Beirut
+const JUST_AFTER_MIDNIGHT = at('2026-10-11T21:30:00Z'); // Mon 12 Oct, 00:30 in Beirut
+const LATE_EVENING = at('2026-10-11T20:50:00Z'); // Sun 11 Oct, 23:50 in Beirut
+
+describe('formatDate (05 §4.3: weekday, day and month, in Beirut)', () => {
+  it('writes the Beirut calendar day', () => {
+    expect(formatDate(MORNING)).toBe('Mon 12 Oct');
+    expect(formatDate(JUST_AFTER_MIDNIGHT)).toBe('Mon 12 Oct');
+    expect(formatDate(LATE_EVENING)).toBe('Sun 11 Oct');
+  });
+
+  // The review of B35: summer cases alone pass a fixed UTC+3. Lebanon in 2026: summer time from 00:00 on
+  // Sun 29 Mar (22:00Z on the 28th) to 00:00 on Sun 25 Oct (21:00Z on the 24th), UTC+2 outside it.
+  it('writes a winter night on its own day (UTC+2)', () => {
+    expect(formatDate(at('2026-12-01T21:30:00Z'))).toBe('Tue 1 Dec');
+  });
+
+  it('writes the last half hour before summer time on its own day', () => {
+    expect(formatDate(at('2026-03-28T21:30:00Z'))).toBe('Sat 28 Mar');
+    expect(formatDate(at('2026-03-28T22:00:00Z'))).toBe('Sun 29 Mar');
+  });
+});
+
+describe('calendarDaysBetween (Beirut calendar days, not 24-hour spans)', () => {
+  it('counts 0 within one Beirut day, even across UTC midnight', () => {
+    expect(calendarDaysBetween(JUST_AFTER_MIDNIGHT, MORNING)).toBe(0);
+  });
+
+  it('counts 1 for the Beirut day before, though less than 24 hours passed', () => {
+    expect(calendarDaysBetween(LATE_EVENING, JUST_AFTER_MIDNIGHT)).toBe(1);
+  });
+
+  it('counts whole days across the end of summer time (Sun 25 Oct 2026)', () => {
+    expect(calendarDaysBetween(MORNING, at('2026-10-26T05:30:00Z'))).toBe(14);
+  });
+
+  it('counts 1 across a winter midnight (UTC+2)', () => {
+    expect(calendarDaysBetween(at('2026-12-01T21:30:00Z'), at('2026-12-01T22:30:00Z'))).toBe(1);
+  });
+
+  it('counts the hour repeated when summer time ends as the same day', () => {
+    // 23:59, then 23:30 again after the clocks go back, then 00:00 on Sun 25 Oct.
+    expect(calendarDaysBetween(at('2026-10-24T20:59:00Z'), at('2026-10-24T21:30:00Z'))).toBe(0);
+    expect(calendarDaysBetween(at('2026-10-24T20:59:00Z'), at('2026-10-24T22:00:00Z'))).toBe(1);
+  });
+});
+
+describe('formatDate and calendarDaysBetween do not depend on the device zone', () => {
+  it('give the Beirut day under any device zone', () => {
+    // The device zone is played as in formatTime's test above.
+    const Real = Intl.DateTimeFormat;
+    for (const zone of ['UTC', 'America/New_York', 'Asia/Tokyo']) {
+      const device = jest
+        .spyOn(Intl, 'DateTimeFormat')
+        .mockImplementation((locale, options) => new Real(locale, { timeZone: zone, ...options }));
+      try {
+        jest.isolateModules(() => {
+          const fresh = jest.requireActual<typeof import('./time')>('./time');
+          expect(fresh.formatDate(JUST_AFTER_MIDNIGHT)).toBe('Mon 12 Oct');
+          expect(fresh.calendarDaysBetween(LATE_EVENING, JUST_AFTER_MIDNIGHT)).toBe(1);
+        });
+      } finally {
+        device.mockRestore();
+      }
+    }
   });
 });

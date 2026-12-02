@@ -1,0 +1,119 @@
+// ChatBubble (07 §5.8, S0-120; 05 M42): one message. Mine sits at the end in the navy tint
+// (primaryContainer / onPrimaryContainer) with a 4 dp end-bottom corner, theirs at the start in the received
+// grey (ext.chatBubbleTheirs / onSurface); radius 20, at most 80 % of the width, the text in the body role
+// and wrapped, plain text only (no link detection, no markup). The time sits under the bubble in the caption
+// role, with my message's state after it: the clock while sending, the check once sent, the error mark when
+// it failed, with Retry under it as a button of its own. A quick reply (QuickReplyBubble) adds its icon. The
+// bubble is one focusable element read "Karim Haddad, 07:21: I'm at the pickup" (07 §9.2), then the state.
+import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useAppTheme } from '../theme/theme';
+import { AppButton } from './AppButton';
+import { AppIcon } from './AppIcon';
+import { AppText } from './AppText';
+import { hiddenFromAccessibility } from './state';
+
+export type MessageState = 'sending' | 'sent' | 'failed';
+
+const STATE = {
+  sending: { icon: 'time', color: 'onSurfaceVariant' },
+  sent: { icon: 'accept', color: 'onSurfaceVariant' },
+  failed: { icon: 'status.error', color: 'error' },
+} as const;
+
+export interface ChatBubbleProps {
+  /** The message, or the quick reply's words, already translated. */
+  text: string;
+  /** The sender's full name, or "You" on mine, already translated. */
+  author: string;
+  /** The Beirut time, "07:21". */
+  time: string;
+  mine: boolean;
+  quickReply?: boolean;
+  /** Mine only. */
+  state?: MessageState;
+  /** Mine and failed: sends it again. */
+  onRetry?: () => void;
+  testID?: string;
+}
+
+export function ChatBubble({
+  text,
+  author,
+  time,
+  mine,
+  quickReply = false,
+  state,
+  onRetry,
+  testID = 'chat-bubble',
+}: ChatBubbleProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const shown = mine ? state : undefined;
+  const ink = mine ? theme.colors.onPrimaryContainer : theme.colors.onSurface;
+  const names = {
+    sending: t('chat.message.sending'),
+    sent: t('chat.message.sent'),
+    failed: t('chat.message.failed'),
+  };
+  const label = t('chat.message.a11y', { name: author, time, message: text });
+  return (
+    <View testID={testID} style={{ alignItems: mine ? 'flex-end' : 'flex-start' }}>
+      <View
+        accessible
+        accessibilityRole="text"
+        accessibilityLabel={shown === undefined ? label : `${label}, ${names[shown]}`}
+        style={{
+          maxWidth: '80%',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space['2'],
+          paddingVertical: theme.space['2'],
+          paddingHorizontal: theme.space['3'],
+          borderRadius: theme.radius.lg,
+          ...(mine ? { borderBottomEndRadius: theme.radius.xs } : {}),
+          backgroundColor: mine ? theme.colors.primaryContainer : theme.colors.chatBubbleTheirs,
+        }}
+      >
+        {quickReply ? (
+          <View testID={`${testID}-quick-reply`}>
+            <AppIcon
+              name="quickReply"
+              size="sm"
+              color={mine ? 'onPrimaryContainer' : 'onSurface'}
+            />
+          </View>
+        ) : null}
+        <AppText role="body" style={{ color: ink, flexShrink: 1 }}>
+          {text}
+        </AppText>
+      </View>
+      <View
+        {...hiddenFromAccessibility}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space['1'],
+          paddingTop: theme.space['1'],
+        }}
+      >
+        <AppText role="caption" style={{ color: theme.colors.onSurfaceVariant }}>
+          {time}
+        </AppText>
+        {shown === undefined ? null : (
+          <View testID={`${testID}-${shown}`}>
+            <AppIcon name={STATE[shown].icon} size="sm" color={STATE[shown].color} />
+          </View>
+        )}
+      </View>
+      {shown === 'failed' && onRetry !== undefined ? (
+        <AppButton
+          variant="text"
+          label={t('chat.message.retry')}
+          onPress={onRetry}
+          testID={`${testID}-retry`}
+        />
+      ) : null}
+    </View>
+  );
+}

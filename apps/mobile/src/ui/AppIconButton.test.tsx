@@ -54,6 +54,25 @@ describe('AppIconButton (07 §5.1)', () => {
     });
   });
 
+  it('draws the filled form navy with a white glyph, greyed while disabled (the chat send, S0-120)', async () => {
+    await renderWithI18n(
+      <AppIconButton icon="send" accessibilityLabel={NAME} onPress={jest.fn()} filled />,
+    );
+    expect(screen.getByTestId('app-icon-button-container')).toHaveStyle({
+      backgroundColor: sys.primary,
+      borderRadius: tokens.radius.full,
+    });
+    expect(screen.getByText(/./u, { includeHiddenElements: true })).toHaveStyle({
+      color: sys.onPrimary,
+    });
+    await renderWithI18n(
+      <AppIconButton icon="send" accessibilityLabel={NAME} onPress={jest.fn()} filled disabled />,
+    );
+    expect(screen.getByTestId('app-icon-button-container')).toHaveStyle({
+      backgroundColor: sys.surfaceDisabled,
+    });
+  });
+
   it('keeps a long name in full for the screen reader', async () => {
     const long = `${NAME}, and the time field follows the new direction`;
     await renderWithI18n(
