@@ -441,6 +441,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   05 §6.1's 10 s; while it runs Confirm is busy and the boxes are locked. Once recorded the page goes back to
   the trip being written, or to the index when nothing opened it; a refusal is a snackbar with its sentence
   and the boxes unlock. Nothing opens the page yet: the publish flow will.
+- B26 (the reads of the person card and the faculty list): `@cousj/schemas` parses the answers of
+  `get_person_card` and `list_faculties` (`parsePersonCard`, `parseFaculties`), and `@cousj/api-client` calls
+  them as `getPersonCard` and `listFaculties` under the caller's abort signal, settled as the first run's reads
+  are. The card keeps the Verified mark only as the boolean `verified` and drops any other key; a card of
+  another member than the one asked for is refused. No screen calls them yet.
 
 ### Changed
 
