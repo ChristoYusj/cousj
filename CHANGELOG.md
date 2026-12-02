@@ -317,6 +317,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   `formatWeekday` (B25).
   The chips are one radio group (B28's `DateChips`), the chosen one selected; a first load shows the
   chips, "Upcoming" and the Skeleton rows, read "Loading Trips".
+- B23 (part a1, the demo seed's people): `node tools/seed/seed.ts` prints the demo seed's SQL for the local
+  database, dated from the reset: the 40 fictitious members of `packages/test-fixtures/personas.json`
+  (accounts, Keycloak identities, states, staff roles, 18+ and driver attestations, charter and privacy
+  consents, blocks). The same instant gives the same bytes; the script refuses a database that holds any
+  account, and the integration suite loads it through the database's own constraints.
 
 ### Changed
 
