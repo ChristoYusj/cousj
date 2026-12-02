@@ -152,3 +152,17 @@ in the B02a amendment.
   `infra/compose/images.lock` and the pinned Actions for security releases, and takes one that is a security
   fix at once, in a `deps/…` pull request.
 - A major version still needs its own ADR line here. No tool, licence or cost changes.
+
+## Amended Wed 2 Dec 2026 (deps)
+
+The December advisory review (ADR 0005) found PostgreSQL 17.12's security release (12 Nov 2026; two of its
+fixes are RLS bypasses). No 2.x CLI runs 17.12, so the CLI takes its major version. Both are past the 7-day
+release age; the CLI's npm packages keep their GitHub Actions publisher and provenance (`trustPolicy:
+no-downgrade` passes), and its dependencies (`jose`, `eciesjs`) are unchanged. v3's breaking changes need
+nothing of ours (`[local_smtp]`, `project_id = "cousj"` and no `SUPABASE_*` variables were already so); a
+later `db push` in `deploy-staging` (B16) must pass `--remote` and `--yes`.
+
+| Tool or image                                  | Version (pinned)                                                                                                   | Used for                                                | Licence                                            | Cost |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | -------------------------------------------------- | ---- |
+| `supabase` (npm dev dependency)                | 3.4.0, exact (published 24 Nov 2026); no install script (its platform binaries are optional dependencies)          | the local stack, `supabase test db`, `supabase db lint` | MIT                                                | $0   |
+| `supabase/postgres` (the CLI's database image) | 17.12.0.002 (Docker Hub 19 Nov 2026), by digest in `infra/compose/images.lock`; `stack-parity` keeps the two equal | Postgres 17 with PostGIS and pgTAP, locally and in CI   | PostgreSQL licence and the extensions' own (01 §3) | $0   |

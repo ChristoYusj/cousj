@@ -178,7 +178,7 @@ The addendum says « Pour la base de données, PostgreSQL est recommandé ». **
 
 | Item | Requirement | Licence | Notes |
 |---|---|---|---|
-| Server | PostgreSQL 17; the supported image is `supabase/postgres:17.6.1.136`, pinned by digest in `images.lock` (*amended Sun 18 Oct 2026, B03a: `17.11.0.002`, the image the pinned Supabase CLI 2.119.0 runs; `stack-parity` keeps the CLI and `images.lock` equal*) | PostgreSQL [V] | the image ships every extension below [V, Sources] |
+| Server | PostgreSQL 17; the supported image is `supabase/postgres:17.6.1.136`, pinned by digest in `images.lock` (*amended Sun 18 Oct 2026, B03a: `17.11.0.002`, the image the pinned Supabase CLI 2.119.0 runs; `stack-parity` keeps the CLI and `images.lock` equal; amended Wed 2 Dec 2026, deps: `17.12.0.002`, the image the pinned Supabase CLI 3.4.0 runs, for PostgreSQL 17.12's security fixes*) | PostgreSQL [V] | the image ships every extension below [V, Sources] |
 | `postgis` | required, schema `extensions` (02 §13.2) | GPL-2.0-or-later [V] | server-side, unmodified, used through SQL; never linked into our code |
 | `btree_gist`, `pg_trgm`, `unaccent`, `pg_stat_statements` | required | PostgreSQL (contrib) | `pg_stat_statements` for slow queries (§14.1) |
 | `pg_cron` | required, schema `cron` | PostgreSQL [V] | the scheduled jobs (03 §6) |
