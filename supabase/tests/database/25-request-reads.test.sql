@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(58);
+select plan(59);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -57,6 +57,8 @@ language sql as $$
 $$;
 
 -- 1. get_trip, the requester's view (02 §7.1; 05 M26; 08 V-4, V-9; the B31 round 2 decision).
+-- B30 part 1a's fixtures give T1 a route line; the view is read first without one (the line is set again below).
+update public.trips set route_line = null where id = 'a2800000-0000-4000-8000-000000000001';
 create temp table rv as select pg_temp.trip('U-REQ') -> 'ok' as v;
 select is((select v ->> 'relation' from rv), 'requester', 'U-REQ, with RQ1 pending, is a requester of T1');
 select is((select pg_temp.keys(v) from rv),
@@ -86,6 +88,12 @@ select is((select string_agg(pg_temp.keys(e), ' / ') from rv2, jsonb_array_eleme
 update public.trips set route_line = st_makeline(st_setsrid(st_makepoint(35.6267, 33.9817), 4326),
     (select c.location::geometry from public.campuses as c where c.code = 'CST'))::geography, route_duration_s = 1320
 where id = 'a2800000-0000-4000-8000-000000000001';
+select is((pg_temp.trip('U-REQ') #>> '{ok,est_pickup_eta_at}'), null,
+  'with B1''s pickup on T1 (version 2), the line is not the one its driver published: no estimated pickup (B33 part 2b; waits for the student, doc item 19 (f))');
+-- The line as its driver published it: version 1 and no pickup or drop-off ever written. B1's pickup leaves T1 for
+-- the rest of this file (nothing below reads T1's stops).
+delete from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind in ('pickup', 'dropoff');
+update public.trips set route_version = 1 where id = 'a2800000-0000-4000-8000-000000000001';
 select is((pg_temp.trip('U-REQ') #>> '{ok,est_pickup_eta_at}')::timestamptz,
   (select t.departure_at + make_interval(secs => round(st_linelocatepoint(t.route_line::geometry, r.pickup_point::geometry)
     * t.route_duration_s)) from public.trips as t, public.ride_requests as r
