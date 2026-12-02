@@ -2,6 +2,8 @@
 // Runtime-agnostic: no Node, React Native or Supabase import, so the app, the console and, later, the Edge
 // Functions load the same code. Every parser takes `unknown`, answers a value instead of throwing, and puts
 // nothing of a refused input in its answer: no token, no authorisation code, no server text.
+export * from './src/account-state.ts';
 export * from './src/auth-callback.ts';
+export * from './src/legal-document.ts';
 export * from './src/public-config.ts';
 export * from './src/rpc-error.ts';

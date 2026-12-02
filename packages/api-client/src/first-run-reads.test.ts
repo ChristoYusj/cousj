@@ -40,15 +40,13 @@ type Answer = () => Promise<{ data: unknown; error: unknown }>;
 
 function rpcClient(answer: Answer) {
   const calls: { name: string; args: unknown; signal: AbortSignal }[] = [];
-  const call = (name: string, args: unknown) => ({
+  const call = (name: string, args?: unknown) => ({
     abortSignal: (signal: AbortSignal) => {
       calls.push({ name, args, signal });
       return answer();
     },
   });
-  const client: AccountStateClient & LegalDocumentClient = {
-    rpc: call as AccountStateClient['rpc'] & LegalDocumentClient['rpc'],
-  };
+  const client: AccountStateClient & LegalDocumentClient = { rpc: call };
   return { client, calls };
 }
 

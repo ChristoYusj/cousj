@@ -3,7 +3,7 @@
 // sign-in needs; B11c adds the generated database types (pnpm db:types); B12 makes every client speak the
 // pinned Realtime protocol version and hand each refreshed token to the socket (01 §12, §7.4; 05 §8; PLAN
 // trap F14; tested in src/realtime.test.ts); the typed RPC wrappers come with their steps: B08b starts them
-// with getPublicConfig, whose answer @cousj/schemas parses.
+// with getPublicConfig, whose answer @cousj/schemas parses; B24 adds the first run's two reads.
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 export type {
@@ -13,7 +13,21 @@ export type {
   SupportedStorage,
 } from '@supabase/supabase-js';
 export type { Database, Json } from './src/database.types.ts';
-export type { PublicConfig } from '@cousj/schemas';
+export type {
+  AccountState,
+  LegalDocument,
+  LegalDocumentKind,
+  PublicConfig,
+  RpcError,
+} from '@cousj/schemas';
+export { LEGAL_DOCUMENT_KINDS } from '@cousj/schemas';
+export {
+  getLegalDocument,
+  getMyAccountState,
+  type AccountStateClient,
+  type LegalDocumentClient,
+  type RpcResult,
+} from './src/first-run-reads.ts';
 export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts';
 
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
