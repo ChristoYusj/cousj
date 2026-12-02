@@ -27,8 +27,9 @@ export type MarkdownBlock =
   | { kind: 'bullet'; spans: MarkdownSpan[] };
 
 const LINE_END = /\r\n|\r|\n/u;
-const HEADING = /^(#{1,3})[ \t]+(\S.*)$/u;
-const BULLET = /^[-*][ \t]+(\S.*)$/u;
+// The `s` flag: a U+2028 or U+2029 inside a line is one of its characters, since only CR and LF end a line.
+const HEADING = /^(#{1,3})[ \t]+(\S.*)$/su;
+const BULLET = /^[-*][ \t]+(\S.*)$/su;
 const HTTPS = /^https:\/\//iu;
 const NOT_PRINTABLE_ASCII = /[^!-~]/u;
 // A link's URL ends at its ')'; any of these first means there is no link here.
@@ -74,14 +75,11 @@ function parseSpans(source: string): MarkdownSpan[] {
     if (pending !== '') spans.push({ kind: 'text', text: pending });
     pending = '';
   };
-  // Once a '**' finds no closer, no later one can: the search is not made again.
-  let boldCloses = true;
   let at = 0;
   while (at < source.length) {
     const char = source.charAt(at);
-    if (char === '*' && source[at + 1] === '*' && boldCloses) {
+    if (char === '*' && source[at + 1] === '*') {
       const close = source.indexOf('**', at + 2);
-      if (close === -1) boldCloses = false;
       const inner = close === -1 ? '' : source.slice(at + 2, close);
       if (inner !== '' && inner.trim() === inner) {
         flush();
