@@ -131,11 +131,11 @@ describe('LegalDocumentRoute: M66', () => {
     await renderWithI18n(<LegalDocumentRoute />);
     await waitFor(() => expect(signals).toHaveLength(1));
     expect(LEGAL_TIMEOUT_MS).toBe(10_000);
-    await act(async () => {
+    await act(() => {
       jest.advanceTimersByTime(LEGAL_TIMEOUT_MS - 1);
     });
     expect(signals[0]?.aborted).toBe(false);
-    await act(async () => {
+    await act(() => {
       jest.advanceTimersByTime(1);
     });
     expect(signals[0]?.aborted).toBe(true);
