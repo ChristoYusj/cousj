@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(70);
+select plan(72);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -525,7 +525,9 @@ $$;
 -- picked up at a corner 3.5 km off that line, and U-DRV accepts with a quote whose line runs through it: the spur.
 -- Before the accept U-PAST finds T9 from the point halfway along the line, with its line; after it, neither from that
 -- point nor from one beside the spur, 1.5 km from the new line and 5 km from the old one. The driver still reads
--- the new line through get_trip.
+-- the new line through get_trip. U-PIN, a pending requester on T9 waiting at that halfway point, gets an estimated
+-- pickup through get_trip before the accept, and none after it: measured on the new line, the estimate would move
+-- with the spur, so creating, reading and withdrawing requests could trace the line toward U-REQ's pickup.
 insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
   latest_arrival_at, planned_arrival_at, window_end_at, seats_total, route_line, route_distance_m, route_duration_s,
   route_version)
@@ -545,6 +547,22 @@ insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pi
 select 'a3100000-0000-4000-8000-0000000000a9', 'request', t.id, pg_temp.uid('U-REQ'), t.driver_id,
   'SRID=4326;POINT(35.65176 33.95125)', 'Harissa road junction', t.departure_at - interval '15 minutes'
 from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000a9';
+insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, expires_at)
+select 'a3100000-0000-4000-8000-0000000000aa', 'request', t.id, pg_temp.uid('U-PIN'), t.driver_id,
+  'SRID=4326;POINT(35.59512 33.92353)', 'Halfway corner', t.departure_at - interval '15 minutes'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000a9';
+-- U-PIN's view of T9 through get_trip: whether its estimated pickup is a time inside the trip, the route, the relation.
+create function pg_temp.requester_eta() returns text
+language sql as $$
+  select pg_temp.as_text('U-PIN', $s$select concat_ws(', ', case
+      when j ->> 'est_pickup_eta_at' is null then 'no estimated pickup'
+      when (j ->> 'est_pickup_eta_at')::timestamptz between (j ->> 'departure_at')::timestamptz
+        and (j ->> 'latest_arrival_at')::timestamptz then 'an estimated pickup inside the trip'
+      else 'an estimated pickup outside the trip' end, coalesce(j ->> 'route', 'no route'), j ->> 'relation')
+    from (select public.get_trip('a2800000-0000-4000-8000-0000000000a9') as j) as x$s$)
+$$;
+select is(pg_temp.requester_eta(), 'an estimated pickup inside the trip, no route, requester',
+  'before the accept, U-PIN, a pending requester on T9, reads its estimated pickup on the published line');
 select is(pg_temp.searched('a2800000-0000-4000-8000-0000000000a9', 33.92353, 35.59512, '07:55'),
   (select 'found, ' || st_asencodedpolyline(t.route_line::geometry, 5) from public.trips as t
    where t.id = 'a2800000-0000-4000-8000-0000000000a9'),
@@ -580,6 +598,8 @@ select is(pg_temp.searched('a2800000-0000-4000-8000-0000000000a9', 33.92353, 35.
 select is(pg_temp.as_text('U-DRV', $s$select public.get_trip('a2800000-0000-4000-8000-0000000000a9') ->> 'route'$s$),
   (select st_asencodedpolyline(q.route_line::geometry, 5) from private.route_quotes as q where q.id = (select id from q9)),
   'the driver still reads T9''s new line, through the spur, with get_trip');
+select is(pg_temp.requester_eta(), 'no estimated pickup, no route, requester',
+  'after it, U-PIN gets no estimated pickup, which would be measured on the new line (waits for the student, doc item 19 (f))');
 -- The two conditions apart, on T2 (version 1, no rider's stop, found with its line above): a removed pickup alone
 -- (U-BLK's seat on T2, cancelled, given a stop that was removed), then a version above 1 alone.
 insert into public.trip_stops (trip_id, seq, kind, owner_id, booking_id, point, label, planned_eta_at, promised_at, status)
