@@ -296,6 +296,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   driver), and `MessageThread`, the messages oldest first with a Beirut day separator before each day
   ("Yesterday", "Today", "Mon 5 Oct") read as a header, theirs read with the other member's full name and
   mine as "You", and the empty line "Say hello or use a quick reply.".
+- B25 (part 1 of the inbox, the row; a pure component): `NotificationRow` is one inbox row (05 M43,
+  S0-121): the 40 dp disc of its kind (teal only for good news), the title on one line, the
+  description with the time at its end, and while the row is new the stronger title, the navy dot and
+  "Unread" first in its one name; no tinted background. `lib/time.ts` gains `formatWeekday`, the
+  Beirut weekday short ("Sun") or long ("Monday").
 
 ### Changed
 
