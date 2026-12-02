@@ -5,8 +5,8 @@
 // my account → M61, Help & contact → M67); and Sign out, outlined, at the bottom. Only the reason's category
 // is shown, from its code, never the moderator's own words (02): a code the app does not know drops the
 // reason part, as no code does. No member role is shown. A pure screen: the account state and the four
-// actions are the caller's (the boot runner, 05 §6.1). Not yet as the board: Delete my account's person
-// glyph (the set has `delete` only; no icon is added, Q88).
+// actions are the caller's (the boot runner, 05 §6.1). Delete my account takes `delete` (delete-outline, as
+// on M58), not the board's person glyph: the a11y checklist settles it (D-9, DR-8, X10; 07 §4).
 import type { AppIconName } from '@cousj/design-tokens/icons';
 import { tk } from '@cousj/i18n';
 import { Fragment } from 'react';
@@ -108,11 +108,11 @@ export function RestrictedScreen(props: RestrictedScreenProps) {
           {/* The two grey lines follow each other with no gap, as the boards draw them. */}
           <View>
             {detail === null ? null : (
-              <AppText role="caption" style={grey} testID="restricted.detail">
+              <AppText role="secondary" style={grey} testID="restricted.detail">
                 {detail}
               </AppText>
             )}
-            <AppText role="caption" style={grey} testID="restricted.tripsCancelled">
+            <AppText role="secondary" style={grey} testID="restricted.tripsCancelled">
               {t('restricted.tripsCancelled')}
             </AppText>
           </View>
