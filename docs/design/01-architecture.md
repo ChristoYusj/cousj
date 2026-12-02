@@ -178,7 +178,7 @@ The addendum says « Pour la base de données, PostgreSQL est recommandé ». **
 
 | Item | Requirement | Licence | Notes |
 |---|---|---|---|
-| Server | PostgreSQL 17; the supported image is `supabase/postgres:17.6.1.136`, pinned by digest in `images.lock` (*amended Sun 18 Oct 2026, B03a: `17.11.0.002`, the image the pinned Supabase CLI 2.119.0 runs; `stack-parity` keeps the CLI and `images.lock` equal*) | PostgreSQL [V] | the image ships every extension below [V, Sources] |
+| Server | PostgreSQL 17; the supported image is `supabase/postgres:17.6.1.136`, pinned by digest in `images.lock` (*amended Sun 18 Oct 2026, B03a: `17.11.0.002`, the image the pinned Supabase CLI 2.119.0 runs; `stack-parity` keeps the CLI and `images.lock` equal; amended Wed 2 Dec 2026, deps: `17.12.0.002`, the image the pinned Supabase CLI 3.4.0 runs, for PostgreSQL 17.12's security fixes*) | PostgreSQL [V] | the image ships every extension below [V, Sources] |
 | `postgis` | required, schema `extensions` (02 §13.2) | GPL-2.0-or-later [V] | server-side, unmodified, used through SQL; never linked into our code |
 | `btree_gist`, `pg_trgm`, `unaccent`, `pg_stat_statements` | required | PostgreSQL (contrib) | `pg_stat_statements` for slow queries (§14.1) |
 | `pg_cron` | required, schema `cron` | PostgreSQL [V] | the scheduled jobs (03 §6) |
@@ -837,6 +837,8 @@ Every bucket is **private** (`public = false`). Access goes through RLS on `stor
 | `max_joins_per_second` | 100 | 200 | 500 |
 | `max_bytes_per_second` | 200,000 | 500,000 | 1,000,000 |
 | Listener `MAX_CONNECTIONS` | 1,000 | 5,000 | 10,000 |
+
+- **As built (Wed 2 Dec 2026), the `max_joins_per_second` row:** Realtime ≥ v2.177.1 ignores it (#2651); B16 must choose a replacement control (edge limits on the Realtime route, or the socket_join_limit flag) — waits for the student, since it changes a security control. The row above stays as designed; `tools/realtime/tenant.ts` still writes the value, which no longer limits anything (Realtime v2.177.1 came with the Supabase CLI 3.4.0; ADR 0001; decisions log, Wed 2 Dec 2026).
 
 - **JWT expiry:** 3,600 s. The app calls `realtime.setAuth()` after every token refresh, so long sessions survive (PLAN F14). Revoking access instantly means changing the topic (research 09 §3.2).
 - **Log level** `error` in staging and production, because whether Realtime logs payloads is [U] (research 09 §3.5).

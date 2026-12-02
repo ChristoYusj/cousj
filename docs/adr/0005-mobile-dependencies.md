@@ -133,3 +133,10 @@ its branch (`deps/<gate, lower case>`) and its footer (`Step: <the gate's step i
   for version updates; they apply again if the limit is raised.
 - Dependabot's security updates still open their pull requests and follow the step rules (S0-150). In
   practice they exist for the npm lockfiles only.
+
+## Amended Wed 2 Dec 2026 (deps)
+
+The first image taken by the monthly review's container line: PostgreSQL 17.12's security release reaches
+`infra/compose/images.lock` as `supabase/postgres:17.12.0.002`. That image moves only with the Supabase CLI
+(`stack-parity`), so the same `deps/supabase-cli-3` pull request takes the CLI's major version, 2.122.0 to
+3.4.0, with its ADR 0001 line. Both are past the 7-day release age: no `minimumReleaseAgeExclude` entry.

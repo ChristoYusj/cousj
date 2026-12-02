@@ -425,6 +425,13 @@ All notable changes to CoUSJ are recorded here. The format follows
   (GHSA-37g9-w4hg-h9qr), terser 5.51.4 (GHSA-6jpm-p5cq-9q44), minimatch 11.0.8 (GHSA-cf2h-pxjq-68xw,
   GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75) and node-forge 1.4.4 (GHSA-w73w-hhm4-q25p); no exception to the
   7-day rule.
+- PostgreSQL 17.12's security release (two RLS bypasses among its fixes): the local and CI database runs
+  `supabase/postgres:17.12.0.002`, with the Supabase CLI 3.4.0 that runs it (from 2.122.0, a major version;
+  ADR 0001, ADR 0005). The CLI moves its whole local stack with it: GoTrue v2.198.0 (B09's two sign-in hooks run
+  in it), PostgREST v16.6, Realtime v2.177.1, storage-api v1.98.8, edge-runtime v1.79.5, postgres-meta v1.0.0,
+  supavisor 2.10.1 and studio 2026.11.23; the database, Edge Function, integration and sign-in suites ran on it.
+  Realtime v2.177.1 no longer enforces the tenant's `max_joins_per_second` (upstream #2651); `tenant.ts` still
+  writes it, to no effect, and its replacement waits for the student (01 §12, as built).
 - map-lab (the design tool, never in the app) moves to ws 8.23.0 (GHSA-37g9-w4hg-h9qr) in its own lockfile; it
   replaces Dependabot #134, whose 8.23.1 was under 7 days old.
 - Keycloak 26.8.2 (the local and CI identity provider, by digest in `infra/compose/images.lock`): the November
