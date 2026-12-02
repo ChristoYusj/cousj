@@ -61,6 +61,7 @@ export {
 } from './src/inbox.ts';
 export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts';
 export type { TransportError, TransportErrorCode } from './src/transport-error.ts';
+export * from './src/profile-reads.ts';
 
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
 export interface RealtimeAuthTarget {
