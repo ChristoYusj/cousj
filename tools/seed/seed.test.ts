@@ -11,7 +11,7 @@ import { demoPlan, demoScript, demoSql, emailsOutsideTest } from './seed.ts';
 
 // Wed 2 Dec 2026, 10:00 in Beirut (UTC+2 in winter).
 const WED = new Date('2026-12-02T08:00:00.000Z');
-const plan = demoPlan(WED);
+const plan = demoPlan();
 const member = (username: string) => {
   const found = plan.members.find((m) => m.username === username);
   if (found === undefined) throw new Error(`no member ${username}`);
