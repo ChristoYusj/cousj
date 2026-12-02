@@ -301,6 +301,13 @@ All notable changes to CoUSJ are recorded here. The format follows
   description with the time at its end, and while the row is new the stronger title, the navy dot and
   "Unread" first in its one name; no tinted background. `lib/time.ts` gains `formatWeekday`, the
   Beirut weekday short ("Sun") or long ("Monday").
+- B31 (part 1, the trip sheet and the request sheet): M26's sheet for a passenger before a seat is
+  booked, from typed props: the title line ("Mon 12 Oct · To CST Mar Roukoz", "Today" and "Tomorrow"
+  by the Beirut calendar), the trip card's two rows and driver row, and the bar's one action, "Request
+  a seat", or the strip "Request pending" with "Withdraw request". M27's content: the driver's full
+  name with the day and the campus, your pickup with its range and the minutes it adds, the optional
+  note sent trimmed, no expiry line, and "Request a seat" with its busy and error states. No server
+  call, no map and no sheet around them yet; the stop list and the other roles come with later parts.
 
 ### Changed
 

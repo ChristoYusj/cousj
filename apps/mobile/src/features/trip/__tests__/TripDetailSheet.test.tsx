@@ -1,0 +1,161 @@
+// M26's sheet, the passenger before a seat is booked (05 M26, S0-66, S0-67, S0-95, S0-110; B31): the title
+// line (the day and the campus), the trip card's first line and driver row, and the bar's one action by
+// role: a prospect has "Request a seat", a requester the strip "Request pending" (no time) and "Withdraw
+// request". Fictitious personas; every instant is given in UTC and read in Beirut time.
+import { tokens } from '@cousj/design-tokens';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { renderWithI18n, visibleTexts } from '../../../test/render';
+import { expectTouchTarget } from '../../../test/touch-target';
+import { TripDetailSheet, type TripDetailSheetProps } from '../screens/TripDetailSheet';
+
+const { sys } = tokens.color;
+const at = (iso: string) => new Date(iso);
+const RANGE = '07:39 ⁠– ⁠07:43';
+const CST = { shortName: 'CST Mar Roukoz', code: 'CST' };
+const SAT = at('2026-10-10T04:12:00Z'); // Sat 10 Oct, 07:12 in Beirut
+const KARIM = 'Karim Haddad, Verified, 2 seats left';
+
+const toCampus: TripDetailSheetProps['trip'] = {
+  direction: 'to_campus',
+  departureAt: at('2026-10-12T04:25:00Z'),
+  campus: CST,
+  pickupEtaAt: at('2026-10-12T04:41:00Z'),
+  latestArrivalAt: at('2026-10-12T04:55:00Z'),
+  driver: { name: 'Karim Haddad', verified: true },
+  seatsLeft: 2,
+};
+const fromCampus: TripDetailSheetProps['trip'] = {
+  direction: 'from_campus',
+  departureAt: at('2026-10-12T14:30:00Z'),
+  departsAt: at('2026-10-12T14:30:00Z'),
+  campus: CST,
+  driver: { name: 'Karim Haddad', verified: true },
+  seatsLeft: 2,
+};
+
+const sheet = (over: Partial<TripDetailSheetProps> = {}) => (
+  <TripDetailSheet
+    trip={toCampus}
+    viewer={{ role: 'prospect', onRequest: jest.fn() }}
+    now={SAT}
+    onDriverPress={jest.fn()}
+    {...over}
+  />
+);
+
+describe('TripDetailSheet, a prospect (05 M26: Request a seat)', () => {
+  it('opens with the title line: the day and the campus, read as a header', async () => {
+    await renderWithI18n(sheet());
+    expect(screen.getByText('Mon 12 Oct · To CST Mar Roukoz')).toBeOnTheScreen();
+  });
+
+  it('reads the title day in full, "Monday 12 October" (a11y annotations, M26 headings)', async () => {
+    await renderWithI18n(sheet());
+    expect(
+      screen.getByRole('header', { name: 'Monday 12 October · To CST Mar Roukoz' }),
+    ).toBeOnTheScreen();
+  });
+
+  it('shows the card\'s four texts at peek, no "pickup" after the range and no "by 07:55"', async () => {
+    await renderWithI18n(sheet());
+    const texts = visibleTexts();
+    for (const text of ['Pickup', RANGE, 'Arrives by', '07:55']) expect(texts).toContain(text);
+    expect(texts.join('|')).not.toMatch(/07:43.?pickup|by 07:55|≈/);
+  });
+
+  it('has the driver row and one action, "Request a seat", which asks for the sheet', async () => {
+    const onRequest = jest.fn();
+    const onDriverPress = jest.fn();
+    await renderWithI18n(sheet({ viewer: { role: 'prospect', onRequest }, onDriverPress }));
+    expect(screen.getAllByRole('button').map((b) => b.props.accessibilityLabel as string)).toEqual([
+      KARIM,
+      'Request a seat',
+    ]);
+    const request = screen.getByRole('button', { name: 'Request a seat' });
+    expectTouchTarget(request);
+    expect(
+      screen.getByTestId('trip.action-primary-icon', { includeHiddenElements: true }),
+    ).toBeTruthy();
+    await fireEvent.press(request);
+    expect(onRequest).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: KARIM }));
+    expect(onDriverPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no state strip and no withdraw before a request is sent', async () => {
+    await renderWithI18n(sheet());
+    expect(screen.queryByText('Request pending')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Withdraw request' })).toBeNull();
+  });
+
+  it('says "Today" and "Tomorrow" by the Beirut calendar (05 §4.3)', async () => {
+    await renderWithI18n(sheet({ now: at('2026-10-11T21:01:00Z') }));
+    expect(screen.getByRole('header', { name: 'Today · To CST Mar Roukoz' })).toBeOnTheScreen();
+    await screen.unmount();
+    await renderWithI18n(sheet({ now: at('2026-10-11T20:59:00Z') }));
+    expect(screen.getByRole('header', { name: 'Tomorrow · To CST Mar Roukoz' })).toBeOnTheScreen();
+  });
+
+  it('from a campus: the "From" title and "Leaves CST 17:30", no pickup range', async () => {
+    await renderWithI18n(sheet({ trip: fromCampus }));
+    expect(
+      screen.getByRole('header', { name: 'Monday 12 October · From CST Mar Roukoz' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('Leaves CST 17:30')).toBeOnTheScreen();
+    expect(screen.queryByText('Pickup')).toBeNull();
+  });
+});
+
+describe('TripDetailSheet, a requester (05 M26, S0-95, S0-110: Request pending, Withdraw request)', () => {
+  const requested = (withdrawing = false, onWithdraw = jest.fn()) =>
+    sheet({ viewer: { role: 'requested', onWithdraw, withdrawing } });
+
+  it('shows the strip "Request pending" with no time, under the title', async () => {
+    await renderWithI18n(requested());
+    const strip = screen.getByText('Request pending');
+    expect(strip).toHaveTextContent('Request pending', { exact: true });
+    const texts = visibleTexts();
+    expect(texts.indexOf('Mon 12 Oct · To CST Mar Roukoz')).toBeLessThan(
+      texts.indexOf('Request pending'),
+    );
+    expect(texts.indexOf('Request pending')).toBeLessThan(texts.indexOf('Pickup'));
+    expect(texts.join('|')).not.toMatch(/expires/i);
+  });
+
+  it('has "Withdraw request" in the bar, outlined, in place of "Request a seat"', async () => {
+    const onWithdraw = jest.fn();
+    await renderWithI18n(requested(false, onWithdraw));
+    expect(screen.queryByRole('button', { name: 'Request a seat' })).toBeNull();
+    const withdraw = screen.getByRole('button', { name: 'Withdraw request' });
+    expect(withdraw.parent).toHaveStyle({ borderWidth: 1, borderColor: sys.outline });
+    expect(screen.getByText('Withdraw request')).toHaveStyle({ color: sys.primary });
+    expectTouchTarget(withdraw);
+    await fireEvent.press(withdraw);
+    expect(onWithdraw).toHaveBeenCalledTimes(1);
+  });
+
+  it('is busy while withdrawing: a second tap sends nothing', async () => {
+    const onWithdraw = jest.fn();
+    await renderWithI18n(requested(true, onWithdraw));
+    const withdraw = screen.getByRole('button', { name: 'Withdraw request' });
+    expect(withdraw).toHaveProp('accessibilityState', expect.objectContaining({ busy: true }));
+    await fireEvent.press(withdraw);
+    expect(onWithdraw).not.toHaveBeenCalled();
+  });
+});
+
+describe('TripDetailSheet, the driver (05 §4.2 P1, §4.3)', () => {
+  it('reads Verified in the name\'s own label only when it is earned, and no "New"', async () => {
+    await renderWithI18n(
+      sheet({ trip: { ...toCampus, driver: { name: 'Jad Tannous', verified: false } } }),
+    );
+    expect(screen.getByRole('button', { name: 'Jad Tannous, 2 seats left' })).toBeOnTheScreen();
+    expect(screen.queryAllByText(/Verified|New/, { includeHiddenElements: true })).toEqual([]);
+  });
+
+  it('shows the full name and no role', async () => {
+    await renderWithI18n(sheet());
+    expect(screen.getByText(/^Karim Haddad/)).toBeOnTheScreen();
+    expect(visibleTexts().join('|')).not.toMatch(/student|teacher|staff|PSG|faculty/i);
+  });
+});

@@ -12,9 +12,10 @@
 // always seen, in the name's text size; the seats chip in a fixed place 12 dp before the chevron; from
 // STACK_AT, or on a card narrower than narrowCard(), the avatar, the name and the chip stack. Two buttons: the card reads the times and the campus, which it does not show;
 // the driver row reads the name, Verified and the seats.
-// It takes the read model's instants and formats them itself (lib/time.ts): no server call here.
+// It takes the read model's instants and formats them itself (lib/time.ts): no server call here. With no
+// onPress it is the sheet form, M26's peek (S0-66; B31): no box, and the times are text read as the card.
 import { tokens } from '@cousj/design-tokens';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   useWindowDimensions,
   View,
@@ -82,8 +83,8 @@ interface TripCardBase {
   /** The driver's full name and the read model's `verified`. */
   driver: { name: string; verified: boolean };
   seatsLeft: number;
-  /** Opens the trip (M26). */
-  onPress: () => void;
+  /** Opens the trip (M26); without it, the sheet form of M26's peek. */
+  onPress?: () => void;
   /** Opens the person card (M35). */
   onDriverPress: () => void;
   testID?: string;
@@ -166,21 +167,14 @@ export function TripCard(props: TripCardProps) {
         setCardWidth(event.nativeEvent.layout.width);
       }}
       style={{
-        borderWidth: LINE,
+        borderWidth: onPress === undefined ? 0 : LINE,
         borderColor: theme.colors.outlineVariant,
-        borderRadius: theme.radius.md,
+        borderRadius: onPress === undefined ? 0 : theme.radius.md,
         backgroundColor: theme.colors.surface,
         overflow: 'hidden',
       }}
     >
-      <TouchableRipple
-        onPress={onPress}
-        rippleColor={ripple}
-        accessibilityRole="button"
-        accessibilityLabel={cardName}
-        accessibilityHint={t('trip.open.a11yHint')}
-        style={{ minHeight: theme.size.touchMin, minWidth: theme.size.touchMin, padding: pad }}
-      >
+      <Times onPress={onPress} name={cardName} hint={t('trip.open.a11yHint')} ripple={ripple}>
         <View>
           {to === undefined ? (
             <AppText role="tripTime" style={navy}>
@@ -240,7 +234,7 @@ export function TripCard(props: TripCardProps) {
             </View>
           )}
         </View>
-      </TouchableRipple>
+      </Times>
       <View
         testID={`${testID}-divider`}
         style={{
@@ -363,5 +357,38 @@ export function TripCard(props: TripCardProps) {
         </View>
       </TouchableRipple>
     </View>
+  );
+}
+
+interface TimesProps {
+  onPress: (() => void) | undefined;
+  name: string;
+  hint: string;
+  ripple: string;
+  children: ReactNode;
+}
+
+/** The first line: the button that opens the trip on a card, text read as one sentence in the sheet. */
+function Times({ onPress, name, hint, ripple, children }: TimesProps) {
+  const theme = useAppTheme();
+  const pad = tokens.layout.cardPadding;
+  if (onPress === undefined) {
+    return (
+      <View accessible accessibilityRole="text" accessibilityLabel={name} style={{ padding: pad }}>
+        {children}
+      </View>
+    );
+  }
+  return (
+    <TouchableRipple
+      onPress={onPress}
+      rippleColor={ripple}
+      accessibilityRole="button"
+      accessibilityLabel={name}
+      accessibilityHint={hint}
+      style={{ minHeight: theme.size.touchMin, minWidth: theme.size.touchMin, padding: pad }}
+    >
+      {children}
+    </TouchableRipple>
   );
 }
