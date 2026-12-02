@@ -1,8 +1,8 @@
 // ConversationRow (05 M14, S0-119): one row of the Chats tab, two lines like a messaging app. The 40 dp
 // initials avatar (07's size.avatar.md), the full name with the Verified check only when earned and the
 // time of the last message at the end of line 1; the last message on line 2 ("You: " for mine), in the
-// stronger weight with the red count while unread; a read-only row greyed, starting "Read-only · ". The
-// whole row is one button read as one. It takes preformatted strings; the Chats screen (M14) writes them.
+// stronger weight with the red count while unread; a read-only row greyed (the time too, even while
+// unread), starting "Read-only · ". The whole row is one button read as one. It takes preformatted strings; the Chats screen (M14) writes them.
 import { tokens } from '@cousj/design-tokens';
 import { fireEvent, isHiddenFromAccessibility, screen } from '@testing-library/react-native';
 import { StyleSheet, type TextStyle } from 'react-native';
@@ -137,6 +137,23 @@ describe('ConversationRow (05 M14, S0-119)', () => {
     ).toBeOnTheScreen();
     expect(styleOf('past-name').color).toBe(sys.onSurfaceVariant);
     expect(styleOf('past-message').color).toBe(sys.onSurfaceVariant);
+  });
+
+  it('greys a read-only row that still has unread messages, keeping the stronger weight and the count', async () => {
+    // A chat turns read-only (03 §3.15) with a message possibly still unread: every text is grey, the
+    // time too; the stronger weight and the red count still say "unread".
+    await renderWithI18n(<ConversationRow {...base} unreadCount={2} readOnly testID="past" />);
+    expect(styleOf('past-name').color).toBe(sys.onSurfaceVariant);
+    expect(styleOf('past-time').color).toBe(sys.onSurfaceVariant);
+    const message = styleOf('past-message');
+    expect(message.color).toBe(sys.onSurfaceVariant);
+    expect(message.fontWeight).toBe(tokens.font.role.cardTitle.ios.fontWeight);
+    expect(screen.getByTestId('past-unread', hidden)).toHaveStyle({ backgroundColor: sys.error });
+    expect(
+      screen.getByRole('button', {
+        name: "Karim Haddad, Verified, 2 unread, Read-only · I'll be at the bus stop at 07:40, 07:12",
+      }),
+    ).toBeOnTheScreen();
   });
 
   it("writes an open row's name in the ink colour", async () => {
