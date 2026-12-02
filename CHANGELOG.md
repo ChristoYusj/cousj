@@ -291,6 +291,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   chips that each send a code) and `ChatComposer` (1,000 UTF-16 units, cut without splitting a code
   point, the counter from 800, the round navy send button, disabled while empty or sending);
   `AppIconButton` gains `filled`.
+- B35 (part 1b, the message thread; no server call): the chat feature's quick-reply sets for the
+  passenger and the driver (05 §13.4), written in the sender's words ("I'm at the pickup point" from the
+  driver), and `MessageThread`, the messages oldest first with a Beirut day separator before each day
+  ("Yesterday", "Today", "Mon 5 Oct") read as a header, theirs read with the other member's full name and
+  mine as "You", and the empty line "Say hello or use a quick reply.".
 
 ### Changed
 
