@@ -322,6 +322,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   (accounts, Keycloak identities, states, staff roles, 18+ and driver attestations, charter and privacy
   consents, blocks). The same instant gives the same bytes; the script refuses a database that holds any
   account, and the integration suite loads it through the database's own constraints.
+- B23 (part a2, the demo seed's trips): the demo seed adds the 22 trips of `supabase/seed/demo.json` with
+  their stops (12 upcoming, one to or from each campus, Karim's T1, T2 and his trip today; 10 past), each with
+  a stored estimated route line, so search can run without OSRM, and the Verified marks of 02 §14.3. Every
+  upcoming trip stays inside the 7-day horizon, whatever the hour of the reset.
 
 ### Changed
 
