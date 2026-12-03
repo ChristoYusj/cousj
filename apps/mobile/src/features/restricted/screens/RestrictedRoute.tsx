@@ -5,23 +5,25 @@
 // ended) goes back to the index, where the boot flow decides. The reason code stays undefined until B40
 // brings it (05 M09, as built). The rows open 05 §3.2's paths: /privacy/export (M60), /privacy/delete (M61)
 // and /help (M67), which land on M68 until B43 and B26 build them. Sign out is 05 §6.1's step 3, the local
-// sign-out, then the index; B08b's signOut takes its place when it merges.
+// sign-out (queries.ts's signOutHere), then the index; B08b's signOut takes its place when it merges.
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorText } from '../../../lib/errors';
-import { getSupabase } from '../../../lib/supabase';
 import { useAppTheme } from '../../../theme/theme';
 import { ErrorState, Skeleton } from '../../../ui';
-import { useAccountState } from '../queries';
+import { signOutHere, useAccountState } from '../queries';
 import { RestrictedScreen } from './RestrictedScreen';
 
 /** The placeholder rows while the account state loads: the page's three rows. */
 const SKELETON_ROWS = 3;
 
-/** The reference errors.unknown shows, until the fetch wrapper carries a request id (05 §4.4). */
+/**
+ * The reference errors.unknown shows: the time the page opened, in base 36, so a retry that fails again shows
+ * the same one. It is recorded nowhere until the fetch wrapper carries a request id (05 §4.4), which replaces it.
+ */
 const errorRef = () => Date.now().toString(36).toUpperCase();
 
 export function RestrictedRoute() {
@@ -43,10 +45,7 @@ export function RestrictedRoute() {
       onDeleteAccount: () => router.push('/privacy/delete'),
       onHelp: () => router.push('/help'),
       onSignOut: () => {
-        void getSupabase()
-          .auth.signOut({ scope: 'local' })
-          .catch(() => undefined)
-          .then(() => router.replace('/'));
+        void signOutHere().then(() => router.replace('/'));
       },
     };
     const { status, suspendedUntil } = read.data;

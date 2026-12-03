@@ -1,7 +1,8 @@
 // The restricted feature's read (05 §5 M09, §6.1): get_my_account_state(), through @cousj/api-client, which
 // parses it with @cousj/schemas and turns a fault on the way into `network`, `timeout` or `edge_blocked`. The
 // read gives up after 10 s, as the boot's do, and is aborted when the screen goes. `retry` reads again; while
-// it runs, a failed read stays on screen with its Try again busy.
+// it runs, a failed read stays on screen with its Try again busy. `signOutHere` is the page's Sign out, so the
+// screen never calls Supabase itself (05 §2's module rules).
 import { getMyAccountState, type AccountState, type ReadError } from '@cousj/api-client';
 import { useCallback, useEffect, useState } from 'react';
 import { getSupabase } from '../../lib/supabase';
@@ -49,4 +50,17 @@ export function useAccountState(): { read: AccountStateRead; retry: () => void }
     setAttempt((n) => n + 1);
   }, []);
   return { read, retry };
+}
+
+/**
+ * 05 §6.1's step 3 alone, the local sign-out (this phone only). It settles even when the call fails, so the
+ * page can still go to the index. B08b's signOut (the six steps) replaces it when it merges.
+ */
+export function signOutHere(): Promise<void> {
+  return getSupabase()
+    .auth.signOut({ scope: 'local' })
+    .then(
+      () => undefined,
+      () => undefined,
+    );
 }
