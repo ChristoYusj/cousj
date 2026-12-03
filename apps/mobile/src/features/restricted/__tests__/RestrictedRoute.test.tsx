@@ -188,6 +188,14 @@ describe('RestrictedRoute: M09 wired to get_my_account_state() (05 §5 M09)', ()
     );
     expect(mockRouter.push).not.toHaveBeenCalled();
   });
+
+  it('a sign-out call that rejects still goes back to the index', async () => {
+    mockSignOut.mockRejectedValue(new Error('Network request failed'));
+    await open(state('banned'));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/'));
+    expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
 });
 
 // 05 §6.1: the read's time limit is the boot's 10 s, and a page that goes takes its read with it.
