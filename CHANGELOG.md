@@ -403,6 +403,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   viewer may open the member) and `DateTime` (Asia/Beirut whatever the PC's zone, "Mon 12 Oct 2026, 07:30"
   in a `<time>` with the ISO instant and a "Beirut" title, and the queues' relative age, "3 h ago"), with
   their `console.*` strings. No page uses them yet.
+- B24, the "How CoUSJ works" sheet's content (M11, S0-88): `HowItWorksSheet` in `features/home`, the
+  title (also the sheet's accessible name), the three numbered steps as a list and a filled "Got it", the
+  only control; it scrolls at a large text size. A pure component fed by props: the modal sheet, the
+  "seen" record and the Home screen come later. The `home.howItWorks.*` keys and `common.gotIt`.
 - B26: the typed calls of the member's own profile: `parseMyProfile` in `@cousj/schemas` (the eight fields
   of `get_my_profile`'s answer, no badge, role, status or Verified date) and `getMyProfile` and
   `updateMyProfile` in `@cousj/api-client` (both fields sent, a null clears one).
