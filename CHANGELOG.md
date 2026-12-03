@@ -446,6 +446,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   them as `getPersonCard` and `listFaculties` under the caller's abort signal, settled as the first run's reads
   are. The card keeps the Verified mark only as the boolean `verified` and drops any other key; a card of
   another member than the one asked for is refused. No screen calls them yet.
+- B26 (the person card's and the faculty picker's hooks): `usePersonCard(userId)` reads `get_person_card`
+  under the 10 s limit and is loading, notFound, error (with `retrying`) or ready; `not_found` is its own
+  notFound state, for M68, so a blocked member is never named; an id that is not a UUID is notFound with no
+  call; a read is aborted when the id changes or the screen goes, and its answer dropped.
+  `useFaculties()` reads `list_faculties` once per mount, with retry. No screen uses them yet.
 
 ### Changed
 
