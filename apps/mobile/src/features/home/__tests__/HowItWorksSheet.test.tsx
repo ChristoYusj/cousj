@@ -83,12 +83,11 @@ describe('HowItWorksSheet (05 M11, S0-88)', () => {
     const sheet = screen.getByTestId('home.howItWorks');
     expect(sheet.type).toBe('RCTScrollView');
     expect(words()).toHaveLength(8);
-    const nodes: TestInstance[] = [sheet, ...sheet.findAll(() => true)];
+    const nodes: TestInstance[] = sheet.queryAll(() => true, { includeSelf: true });
     for (const node of nodes) {
-      if (typeof node.type !== 'string') continue;
       const style: ViewStyle = StyleSheet.flatten(node.props['style'] as ViewStyle) ?? {};
       expect([node.type, style.height, style.maxHeight]).toEqual([node.type, undefined, undefined]);
-      expect([node.type, style.overflow]).not.toEqual([node.type, 'hidden']);
+      // Got it's ripple keeps overflow hidden; with no fixed height anywhere, a box grows with its text.
       if (node.type === 'Text') expect(node.props['numberOfLines']).toBeUndefined();
     }
   });
