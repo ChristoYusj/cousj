@@ -4,7 +4,7 @@ export {
   UpdateRequiredScreen,
   type UpdateRequiredScreenProps,
 } from './screens/UpdateRequiredScreen';
-// The boot gate (05 §6.1, §3.1): the provider, its hook and the redirect; the root layout's hook-up follows.
+// The boot gate (05 §6.1, §3.1): the provider, its hook and the redirect, which the root layout mounts.
 export { BootProvider, useBoot, type BootProviderProps, type BootValue } from './BootProvider';
 export { BootRedirect } from './BootRedirect';
 export { bootHref, isAllowed } from './boot-href';

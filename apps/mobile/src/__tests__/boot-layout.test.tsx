@@ -6,6 +6,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, waitFor } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
+import { useEffect } from 'react';
 import About from '../app/(app)/settings/about';
 import RootLayout from '../app/_layout';
 import Index from '../app/index';
@@ -43,10 +44,13 @@ jest.mock('../lib/supabase', () => ({
 
 const Blank = () => null;
 
-/** M02's stand-in: it keeps the boot value it reads, to show the reason it was sent there. */
-let welcomeSaw: BootValue | undefined;
+/** M02's stand-in: it reports the boot value it reads, to show the reason it was sent there. */
+const welcomeSaw = jest.fn((value: BootValue) => value);
 function Welcome() {
-  welcomeSaw = useBoot();
+  const value = useBoot();
+  useEffect(() => {
+    welcomeSaw(value);
+  }, [value]);
   return null;
 }
 
@@ -64,7 +68,7 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   mockFake = undefined;
   mockMade = 0;
-  welcomeSaw = undefined;
+  welcomeSaw.mockClear();
 });
 
 async function open(fake: FakeBootClient, initialUrl: string) {
@@ -148,7 +152,7 @@ describe('the root layout keeps review R4-1’s order', () => {
       release(none);
     });
     await waitFor(() => expect(rendered.getPathname()).toBe('/welcome'));
-    expect(welcomeSaw?.state).toMatchObject({
+    expect(welcomeSaw.mock.lastCall?.[0].state).toMatchObject({
       kind: 'signedOut',
       reason: 'auth.session_expired',
     });
