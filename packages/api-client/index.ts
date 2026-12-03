@@ -26,6 +26,13 @@ export type {
   RpcError,
 } from '@cousj/schemas';
 export { LEGAL_DOCUMENT_KINDS } from '@cousj/schemas';
+// B25: the inbox's answers.
+export type {
+  InboxNotification,
+  MarkedCount,
+  NotificationPage,
+  UnreadCounts,
+} from '@cousj/schemas';
 export {
   getLegalDocument,
   getMyAccountState,
@@ -43,6 +50,15 @@ export {
   type DriverStatements,
   type LegalAcceptanceClient,
 } from './src/first-run-writes.ts';
+export {
+  getUnreadCounts,
+  listNotifications,
+  markNotificationsRead,
+  type MarkNotificationsReadClient,
+  type NotificationListClient,
+  type NotificationPageQuery,
+  type UnreadCountsClient,
+} from './src/inbox.ts';
 export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts';
 export type { TransportError, TransportErrorCode } from './src/transport-error.ts';
 
