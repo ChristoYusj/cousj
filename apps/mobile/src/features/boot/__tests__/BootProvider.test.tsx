@@ -3,7 +3,9 @@
 // and hands the state to useBoot(). onAuthStateChange's SIGNED_IN and SIGNED_OUT run it again ("Any time:
 // onAuthStateChange SIGNED_OUT → signedOut"); retry() is M01's Try again; a run that a newer one superseded
 // is dropped, and unmounting unsubscribes. A session read that never answers is unreachable after 10 s, and
-// at a cold start a stored session that auth-js dropped (its refresh refused) is auth.session_expired.
+// at a cold start a stored session that auth-js dropped (its refresh refused) is auth.session_expired. While
+// the app runs, a refused refresh is auth.session_expired too, and the SIGNED_IN that auth-js replays for a
+// valid stored session at a cold start does not run the boot a second time.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, render, waitFor } from '@testing-library/react-native';
 import { useEffect } from 'react';
@@ -414,6 +416,125 @@ describe("BootProvider with the app's own client (auth-js 2.118, 05 §7.1's opti
       expect(stored.has(key)).toBe(false);
     } finally {
       await made?.auth.stopAutoRefresh();
+    }
+  });
+});
+
+describe("BootProvider with the app's own client while it runs (auth-js 2.118)", () => {
+  const { createSupabase } = jest.requireActual<typeof SupabaseModule>('../../../lib/supabase');
+  const key = 'sb-api-auth-token';
+  const json = (body: unknown, status: number) =>
+    Promise.resolve(
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+
+  /** The app's client over an in-memory storage that holds one fictitious session, and a fetch stub. */
+  function appClient(expiresAt: number, routes: Record<string, () => Promise<Response>>) {
+    const stored = new Map<string, string>([
+      [
+        key,
+        JSON.stringify({
+          access_token: 'fake-access-token',
+          refresh_token: 'fake-refresh-token',
+          token_type: 'bearer',
+          expires_in: 3600,
+          expires_at: expiresAt,
+          user: { id: '00000000-0000-0000-0000-000000000001' },
+        }),
+      ],
+    ]);
+    const storage = {
+      getItem: (k: string) => Promise.resolve(stored.get(k) ?? null),
+      setItem: (k: string, v: string) => Promise.resolve(void stored.set(k, v)),
+      removeItem: (k: string) => Promise.resolve(void stored.delete(k)),
+    };
+    const fetched: string[] = [];
+    const stub = (input: RequestInfo | URL) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      fetched.push(url.pathname);
+      const route = routes[url.pathname];
+      return route === undefined
+        ? Promise.reject(new TypeError('Network request failed'))
+        : route();
+    };
+    let made: ReturnType<typeof createSupabase> | undefined;
+    mockMakeClient = () =>
+      (made = createSupabase(
+        {
+          supabaseUrl: 'http://api.cousj.test',
+          supabasePublishableKey: 'sb_publishable_0000000000000000',
+        },
+        { storage, fetch: stub },
+      ));
+    return { stored, fetched, stop: async () => made?.auth.stopAutoRefresh() };
+  }
+
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+
+  it('a refresh the server refuses on Try again lands on M02 with auth.session_expired (05 §4.4 "refresh failed")', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const app = appClient(now + 3600, {
+      '/rest/v1/rpc/get_public_config': () => json(config(), 200),
+      '/rest/v1/rpc/get_my_account_state': () => json({ message: 'boom' }, 500),
+      '/auth/v1/token': () =>
+        json(
+          {
+            code: 400,
+            error_code: 'refresh_token_not_found',
+            msg: 'Invalid Refresh Token: Refresh Token Not Found',
+          },
+          400,
+        ),
+    });
+    try {
+      await render(
+        <BootProvider cache={memoryStore().store}>
+          <Probe />
+        </BootProvider>,
+      );
+      await waitFor(() => expect(kind()).toBe('unreachable'));
+      // Time passes on M01's "can't reach" page: the stored access token has now expired.
+      const session = JSON.parse(app.stored.get(key) ?? '{}') as Record<string, unknown>;
+      app.stored.set(key, JSON.stringify({ ...session, expires_at: now - 600 }));
+      await act(() => {
+        current()?.retry();
+      });
+      await waitFor(() => expect(app.fetched).toContain('/auth/v1/token'));
+      await settle();
+      expect(current()?.state).toEqual({
+        kind: 'signedOut',
+        provider: 'keycloak',
+        offline: false,
+        reason: 'auth.session_expired',
+      });
+      expect(app.stored.has(key)).toBe(false);
+    } finally {
+      await app.stop();
+    }
+  });
+
+  it("a cold start with a valid stored session runs the boot once: auth-js's replayed SIGNED_IN is not a new sign-in", async () => {
+    const app = appClient(Math.floor(Date.now() / 1000) + 3600, {
+      '/rest/v1/rpc/get_public_config': () => json(config(), 200),
+      '/rest/v1/rpc/get_my_account_state': () => json(accountRow(), 200),
+    });
+    try {
+      await render(
+        <BootProvider cache={memoryStore().store}>
+          <Probe />
+        </BootProvider>,
+      );
+      await waitFor(() => expect(current()?.state).toEqual({ kind: 'active', offline: false }));
+      await settle();
+      expect([...app.fetched].sort()).toEqual([
+        '/rest/v1/rpc/get_my_account_state',
+        '/rest/v1/rpc/get_public_config',
+      ]);
+    } finally {
+      await app.stop();
     }
   });
 });
