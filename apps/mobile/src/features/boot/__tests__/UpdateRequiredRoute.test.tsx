@@ -8,7 +8,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Linking from 'expo-linking';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
-import { renderWithI18n } from '../../../test/render';
+import { renderWithI18n, visibleTexts } from '../../../test/render';
 import type { BootState } from '../boot-machine';
 import { BootProvider, UpdateRequiredRoute, useBoot } from '../index';
 import {
@@ -155,7 +155,9 @@ describe('UpdateRequiredRoute: any other state', () => {
     await mount(fake);
     expect(report).toHaveBeenLastCalledWith(null);
     expect(screen.queryByTestId('update.page')).toBeNull();
-    expect(screen.toJSON()).toBeNull();
+    // renderWithI18n's providers draw empty views: the route itself adds no text and no control.
+    expect(visibleTexts()).toEqual([]);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
   it.each<[BootState['kind'], Parameters<typeof fakeBootClient>]>([
@@ -166,6 +168,8 @@ describe('UpdateRequiredRoute: any other state', () => {
     await mount(fakeBootClient(...args));
     await waitFor(() => expect(report.mock.lastCall?.[0]?.kind).toBe(kind));
     expect(screen.queryByTestId('update.page')).toBeNull();
-    expect(screen.toJSON()).toBeNull();
+    // renderWithI18n's providers draw empty views: the route itself adds no text and no control.
+    expect(visibleTexts()).toEqual([]);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 });
