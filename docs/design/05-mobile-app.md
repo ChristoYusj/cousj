@@ -1765,7 +1765,7 @@ Applies to every Core screen and to each extra before its gate (APP-CONCEPT §2 
 | 2.5.2 Pointer cancellation | actions fire on release (`onPress`) | default |
 | 2.5.3 Label in name | accessible names start with the visible text | RNTL assertions |
 | **2.5.7 Dragging movements** | pin placement by tap-to-centre, the pin's four move actions (2.1.1) and lists; task sheets have a visible Close button; the three-height sheet (§4.9) and the Home card change height by a button; no drag-only control anywhere | Maestro `pin-01` places a pin and `map-01` changes every sheet's height without `swipe` |
-| **2.5.8 Target size (minimum)** | 48 × 48 dp minimum (44 pt iOS) for every target, `hitSlop` for small icons; stars in M48 are 48 dp | primitive tests |
+| **2.5.8 Target size (minimum)** | 48 × 48 dp minimum (44 pt iOS) for every target, `hitSlop` for small icons; stars in M48 are 48 dp. *As built Thu 3 Dec 2026 (B26; decisions log), waits for the student's answer:* a link inside running text (M66's legal texts) is one body line tall, not 48 dp, as WCAG 2.5.8's inline exception allows; every standalone link and control keeps 48 dp | primitive tests |
 | 3.2.6 Consistent help | **Help** in the same place on every error card and on M02/M04/M09; Settings → Help & contact | review |
 | 3.3.1 Error identification | field errors in text next to the field, announced | RNTL |
 | 3.3.3 Error suggestion | errors say how to fix ("07:52 or later") | copy review |

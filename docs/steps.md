@@ -64,7 +64,7 @@ when their trigger fires.
 | B23 | Seed v1, the holiday calendar and the demo reset | 2 | in-progress | | | part a1: the demo members; a2: the trips with their stops and the Verified marks; a3: demo:reset --target local; part b: holidays, faculties, legal texts v1, places and pinned routes (after B15); staging with B16 |
 | B24 | First run: onboarding, 18+, charter and driver attestation | 2 | in-progress | | | carries T-SEC-4 (03 §8.1) from B11a: each client RPC on the B11a tables (confirm_age_18, record_consent, attest_driver ...) called by a non-participant returns not_found, through its rpc-matrix.yaml others code; carries the boot runner from B11c (05 §6.1: get_my_account_state, the 10 s timeout, the offline account_state_cache), since B24 builds get_my_account_state |
 | B25 | App shell, notifications inbox and push registration | 2 | planned | | | |
-| B26 | Profile basics, help and about | 2 | in-progress | | | the database part merged; the legal texts' Markdown reader (lib/markdown-lite.ts) built ahead of M66; open: the screens M15, M35, M44, M64, M66, M66b, M67, their RPC calls and routes |
+| B26 | Profile basics, help and about | 2 | in-progress | | | the database part merged; the legal texts' Markdown reader (lib/markdown-lite.ts); M66, the legal document viewer, built except its copy bundled for before sign-in (answer sheet item 7); open: the screens M15, M35, M44, M64, M66b, M67, their RPC calls and routes |
 | B27 | Pin picker and location consent | 2 | planned | | | |
 | B28 | Publish a one-day trip | 2 | planned | | | |
 | B29 | Repeating trips | 2 | planned | | | |
