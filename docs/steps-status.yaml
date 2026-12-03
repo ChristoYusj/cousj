@@ -208,7 +208,7 @@ steps:
     notes: 'parts merged: the inbox reads (#127), the deep-link parser and notification routes (#130), the notification row (#144); the tabs, inbox screen and push registration to come'
   B26:
     status: in-progress
-    notes: 'part merged: the own profile, faculties and the person card database (#128); the profile screens and typed calls to come'
+    notes: "the own profile, faculties and the person card database merged (#128); the legal texts' Markdown reader (lib/markdown-lite.ts) built ahead of M66; open: the screens M15, M35, M44, M64, M66, M66b, M67, their RPC calls and routes"
   B28:
     status: in-progress
     notes: 'part merged: the trips and trip_stops tables (#129); publish_trip, the read and the screens to come'

@@ -265,6 +265,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   the changes and wrap-up types open the trip with a `sheet` marker, the series types the trip or My
   trips; a malformed id makes any type invalid, and a type outside the table opens the inbox. No screen
   uses them yet. 05 §6.10, §11, §12.1 and 03 §3.20 amended.
+- B24, the restricted page (screens, part 3): `RestrictedScreen` (M09 "Account suspended" or "Account
+  closed", in the first-run page's pattern: the headline, in grey "Until Mon 12 Oct · Reason: …" or the
+  reason only and the cancelled-trips line, the Download my data, Delete my account and Help & contact
+  rows, an outlined Sign out at the bottom; test IDs `restricted.<element>`). Only a known reason code
+  shows its category, never the moderator's words. A pure screen fed by props: no route file yet (the boot
+  runner wires it). Delete my account takes the `delete` icon, as on M58 (a11y checklist D-9, DR-8).
 - B24, the update and not-found pages (screens, part 2): `UpdateRequiredScreen` (M10: the USJ logo, the
   sentence, Update or Try again as a 48 dp button with its icon; it scrolls at a large text size; test IDs
   `update.<element>`) and `NotFoundScreen` (M68: one sentence
@@ -354,6 +360,16 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B25 (the inbox's typed calls, part 1, the parsers): `@cousj/schemas` parses the answers of
   `list_notifications`, `mark_notifications_read` and `get_unread_counts`. A parsed row keeps no deep link (the
   app routes from its type and ctx); a malformed answer is null. Nothing calls them yet.
+- B23 (part a3, the local reset): `pnpm demo:reset --target local` resets the local database, puts back the
+  local sign-in and Realtime settings, then loads the demo seed dated from that moment, each step with a time
+  limit; `--target staging` waits for the staging host (B16), and every other target is refused.
+- B26 (the legal texts' Markdown reader, pure TypeScript): `parseMarkdownLite`
+  (`apps/mobile/src/lib/markdown-lite.ts`, 05 §2) reads a legal document's `bodyMd` into headings (`#` to
+  `###`), paragraphs and bullets (`-` or `*`), each a list of text, bold (`**x**`) and link spans. A link is
+  kept only when written `https://` in printable ASCII with a host and no user name or password (08
+  BR-10.2), and carries its parsed URL and host; any other link, raw HTML, an image, an autolink or an
+  unclosed marker stays text, written as it came. A 100,000-character text is read in linear time. No
+  screen uses it yet: M66's renderer and route come with M66.
 
 ### Changed
 
