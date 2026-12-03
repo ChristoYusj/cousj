@@ -4,6 +4,8 @@
 // 18+ is confirmed). useAcceptFirstRun runs first-run-submit.ts's acceptFirstRun on the awaited texts, at the
 // versions shown. useSignOut ends the session on this phone (05 §6.1 Sign-out, step 3). The reads and the
 // write each get 05 §6.1's 10 s; a read left behind by the page is aborted and its answer dropped.
+// useAttestDriver runs first-run-submit.ts's submitDriverStatements for M08's Confirm (05 M08, S0-81), at
+// driver-wording.ts's version, with the same 10 s; a page left before it answers aborts it and drops it.
 import {
   getLegalDocument,
   getMyAccountState,
@@ -16,7 +18,13 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppError } from '../../lib/errors';
 import { getSupabase } from '../../lib/supabase';
-import { acceptFirstRun, type FirstRunResult } from './first-run-submit';
+import { DRIVER_WORDING_VERSION } from './driver-wording';
+import {
+  acceptFirstRun,
+  submitDriverStatements,
+  type DriverStatementsResult,
+  type FirstRunResult,
+} from './first-run-submit';
 
 /** 05 §6.1's limit on the boot's reads, kept here for M06's reads and its Continue. */
 const LIMIT_MS = 10_000;
@@ -128,6 +136,50 @@ export function useAcceptFirstRun(): {
     [],
   );
   return { submitting, accept };
+}
+
+/**
+ * M08's Confirm: `submitting` is true while it runs. Sends both statements at the wording version shown;
+ * a page left before the answer aborts the call, and its answer is dropped (`attest` gives null).
+ */
+export function useAttestDriver(): {
+  submitting: boolean;
+  attest: () => Promise<DriverStatementsResult | null>;
+} {
+  const [submitting, setSubmitting] = useState(false);
+  const mounted = useRef(true);
+  const pending = useRef(new Set<AbortController>());
+  useEffect(() => {
+    mounted.current = true;
+    const controllers = pending.current;
+    return () => {
+      mounted.current = false;
+      for (const controller of controllers) controller.abort();
+    };
+  }, []);
+  const attest = useCallback(async (): Promise<DriverStatementsResult | null> => {
+    setSubmitting(true);
+    const controller = new AbortController();
+    pending.current.add(controller);
+    const timer = setTimeout(() => controller.abort(), LIMIT_MS);
+    let result: DriverStatementsResult;
+    try {
+      result = await submitDriverStatements(
+        getSupabase(),
+        { hasLicence: true, hasInsurance: true, version: DRIVER_WORDING_VERSION },
+        controller.signal,
+      );
+    } catch {
+      result = { ok: false, error: UNKNOWN };
+    } finally {
+      clearTimeout(timer);
+      pending.current.delete(controller);
+    }
+    if (!mounted.current) return null;
+    setSubmitting(false);
+    return result;
+  }, []);
+  return { submitting, attest };
 }
 
 /**

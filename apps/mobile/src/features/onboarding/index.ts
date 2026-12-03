@@ -7,3 +7,4 @@ export {
   DriverAttestationScreen,
   type DriverAttestationScreenProps,
 } from './screens/DriverAttestationScreen';
+export { DriverRoute } from './screens/DriverRoute';

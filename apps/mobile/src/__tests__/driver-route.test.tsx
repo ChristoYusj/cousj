@@ -42,8 +42,9 @@ describe('the driver route (05 §3.2, M08)', () => {
       { initialUrl: '/' },
     );
     await Promise.resolve(rendered);
-    await act(() => {
+    await act(async () => {
       router.push('/driver');
+      await Promise.resolve();
     });
     expect(rendered.getPathname()).toBe('/driver');
     await confirmBoth();
