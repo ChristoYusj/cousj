@@ -6,7 +6,8 @@
 // only, drawn as a link in the `link` colour: a press asks first, naming the host it leads to, and opens
 // the system browser only on "Open" (08 BR-10.2: "opened only after confirmation, https: only"). Any other
 // link the parser left as text. Text grows with the OS size (AppText) and every colour is the theme's.
-// An inline link is exempt from the 48 dp target (WCAG 2.5.8, "inline"): it sits in a sentence.
+// An inline link is exempt from the 48 dp target (WCAG 2.5.8, "inline"): it sits in a sentence. This
+// waits for the student's answer (05 §13's note as built; decisions log, Thu 3 Dec 2026).
 import { tokens } from '@cousj/design-tokens';
 import { Alert, Linking, Platform, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
