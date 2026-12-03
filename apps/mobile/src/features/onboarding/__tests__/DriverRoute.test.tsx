@@ -91,6 +91,16 @@ beforeEach(() => {
   mockCanGoBack = true;
 });
 
+/**
+ * The driver statements' versions the migrations' SQL texts write, in the order given: every
+ * 'driver_licence_insurance@…' literal, however the case around it is written. A later migration that only
+ * quotes an older version would be read as the newest, so it fails here: loud, never silent.
+ */
+const driverVersions = (texts: readonly string[]): string[] =>
+  texts.flatMap((text) =>
+    [...text.matchAll(/'(driver_licence_insurance@[^']+)'/g)].map((match) => match[1]),
+  );
+
 describe("M08's wording version (08 §20.8)", () => {
   it('is driver_licence_insurance@v1', () => {
     expect(DRIVER_WORDING_VERSION).toBe(DRIVER_V1);
@@ -99,18 +109,27 @@ describe("M08's wording version (08 §20.8)", () => {
   it("is the version the newest migration's private.attestation_version gives the driver statements", () => {
     // A forward migration that changes the wording's version fails here until the app shows the new text.
     const dir = join(__dirname, '../../../../../../supabase/migrations');
-    const versions = readdirSync(dir)
-      .filter((file) => file.endsWith('.sql'))
-      .sort()
-      .flatMap((file) =>
-        [
-          ...readFileSync(join(dir, file), 'utf8').matchAll(
-            /when 'driver_licence_insurance' then '([^']+)'/g,
-          ),
-        ].map((match) => match[1]),
-      );
+    const versions = driverVersions(
+      readdirSync(dir)
+        .filter((file) => file.endsWith('.sql'))
+        .sort()
+        .map((file) => readFileSync(join(dir, file), 'utf8')),
+    );
     expect(versions.length).toBeGreaterThan(0);
     expect(versions.at(-1)).toBe(DRIVER_WORDING_VERSION);
+  });
+
+  it('sees a newer version however the migration writes its case (review r1 F1)', () => {
+    const v1 =
+      "case p_kind\n    when 'driver_licence_insurance' then 'driver_licence_insurance@v1'";
+    // Valid SQL that the case's shape alone would miss: a cast, capitals, the version on its own line.
+    for (const v2 of [
+      "when 'driver_licence_insurance'::public.attestation_kind then 'driver_licence_insurance@v2'",
+      "WHEN 'driver_licence_insurance' THEN 'driver_licence_insurance@v2'",
+      "when 'driver_licence_insurance'\n      then 'driver_licence_insurance@v2'",
+    ]) {
+      expect(driverVersions([v1, v2]).at(-1)).toBe('driver_licence_insurance@v2');
+    }
   });
 });
 
