@@ -1,7 +1,7 @@
 // SectionHeader (07 §5.13; B31): a section's title, a string the caller has translated, in the
-// sectionTitle role (titleSmall on Android, 07 §3.3) and in navy like the section titles of M12, with a
-// 16 dp start padding from the space tokens (a logical value, so it follows a right-to-left layout), read
-// by the screen reader as a header.
+// sectionTitle role (titleSmall on Android, 07 §3.3) and in onSurfaceVariant, as every board draws its
+// section titles (S6, S8, S11; 07 §5.13 names no colour), with a 16 dp start padding from the space tokens
+// (a logical value, so it follows a right-to-left layout), read by the screen reader as a header.
 import { useAppTheme } from '../theme/theme';
 import { AppText } from './AppText';
 
@@ -18,7 +18,7 @@ export function SectionHeader({ title, testID = 'section-header' }: SectionHeade
       role="sectionTitle"
       accessibilityRole="header"
       testID={testID}
-      style={{ color: theme.colors.primary, paddingStart: theme.space['4'] }}
+      style={{ color: theme.colors.onSurfaceVariant, paddingStart: theme.space['4'] }}
     >
       {title}
     </AppText>
