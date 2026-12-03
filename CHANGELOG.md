@@ -432,6 +432,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   new ones keep their dot; retry and older pages, a `not_found` cursor being the end of the list), its
   `markAllSeen` (every row read, once per visit, best effort, sent only once the newest page has answered or the
   inbox has closed) and Home's bell `useBellCount`. No screen uses them yet.
+- B26: the own profile's data hooks for M15 and M44 (`apps/mobile/src/features/profile/queries.ts`):
+  `useMyProfile` (loading, error with retrying, ready; retry; 10 s limit; aborted on unmount) and
+  `useSaveMyProfile` (busy and error; a second tap ignored; the saved profile handed to M15). Not wired into a
+  screen yet.
 - B24 (M08's route): `(app)/driver` opens "Before you drive" wired to the server. Confirm sends both
   statements at the wording version shown (`driver_licence_insurance@v1`, 08 §20.8) to `attest_driver` under
   05 §6.1's 10 s; while it runs Confirm is busy and the boxes are locked. Once recorded the page goes back to
