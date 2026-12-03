@@ -6,7 +6,7 @@ import { tokens } from '@cousj/design-tokens';
 import { icons, type AppIconName } from '@cousj/design-tokens/icons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, screen } from '@testing-library/react-native';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
 import { textStyle } from './AppText';
@@ -130,7 +130,7 @@ describe('PersonRow, layout (07 §5.13, 09 §2.6)', () => {
       minHeight: tokens.size.touchMin,
     });
     // The keys are read as strings: the lint refuses a physical key in an object literal (09 §2.6).
-    const keys = Object.keys(StyleSheet.flatten(row.props.style) ?? {});
+    const keys = Object.keys(StyleSheet.flatten(row.props.style as ViewStyle) ?? {});
     expect(keys).not.toContain('paddingLeft');
     expect(keys).not.toContain('paddingRight');
   });

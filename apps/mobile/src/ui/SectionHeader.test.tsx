@@ -3,7 +3,7 @@
 // S11), with a 16 dp logical start padding from the space tokens, read as a header. Queried by role and name.
 import { tokens } from '@cousj/design-tokens';
 import { screen } from '@testing-library/react-native';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, type TextStyle } from 'react-native';
 import { renderWithI18n } from '../test/render';
 import { textStyle } from './AppText';
 import { SectionHeader } from './SectionHeader';
@@ -34,6 +34,8 @@ describe('SectionHeader (07 §5.13)', () => {
     expect(tokens.space['4']).toBe(16);
     expect(header).toHaveStyle({ paddingStart: tokens.space['4'] });
     // The keys are read as strings: the lint refuses a physical key in an object literal (09 §2.6).
-    expect(Object.keys(StyleSheet.flatten(header.props.style) ?? {})).not.toContain('paddingLeft');
+    expect(Object.keys(StyleSheet.flatten(header.props.style as TextStyle) ?? {})).not.toContain(
+      'paddingLeft',
+    );
   });
 });
