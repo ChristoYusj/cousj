@@ -6,6 +6,7 @@
 // keeps nothing the server sent. The caller owns the time limit and passes its abort signal. The profile holds the
 // member's own e-mail: never log the answer.
 import { parseMyProfile, type MyProfile } from '@cousj/schemas';
+import type { Database } from './database.types.ts';
 import { settle, type RpcResult } from './first-run-reads.ts';
 
 type Pending = PromiseLike<Parameters<typeof settle>[0]>;
@@ -19,7 +20,7 @@ export interface MyProfileClient {
 export interface UpdateMyProfileClient {
   rpc(
     name: 'update_my_profile',
-    args: { p_faculty_code: string | null; p_home_campus_id: string | null },
+    args: Database['public']['Functions']['update_my_profile']['Args'],
   ): { abortSignal(signal: AbortSignal): Pending };
 }
 
@@ -52,8 +53,13 @@ export async function updateMyProfile(
   { facultyCode, homeCampusId }: MyProfileUpdate,
   signal: AbortSignal,
 ): Promise<RpcResult<MyProfile>> {
+  // The generated Args say `string` (supabase gen types marks no argument nullable), but the SQL function takes
+  // a null to clear the field (02 §6.1.1), so a null is sent as it is.
   const answer = await client
-    .rpc('update_my_profile', { p_faculty_code: facultyCode, p_home_campus_id: homeCampusId })
+    .rpc('update_my_profile', {
+      p_faculty_code: facultyCode as string,
+      p_home_campus_id: homeCampusId as string,
+    })
     .abortSignal(signal);
   return settle(answer, signal, parseMyProfile);
 }
