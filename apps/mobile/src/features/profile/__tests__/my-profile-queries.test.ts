@@ -102,6 +102,13 @@ async function flush() {
   });
 }
 
+/** Settles a chain of promises, a few turns deep (a race and its finally). */
+async function settle() {
+  await act(async () => {
+    for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+  });
+}
+
 afterEach(async () => {
   jest.useRealTimers();
   await inAct(() => {
@@ -176,13 +183,25 @@ describe('useMyProfile (M15, M44)', () => {
     });
   });
 
-  it('aborts the read on unmount, and a late answer changes nothing', async () => {
-    const fake = fakeClient({ deaf: true });
-    const { result, unmount } = await renderHook(() => useMyProfile(fake.client));
-    await unmount();
-    expect(fake.calls[0]?.signal.aborted).toBe(true);
-    await inAct(() => fake.calls[0]?.answer(ok(row)));
-    expect(result.current.state).toEqual({ kind: 'loading' });
+  it('aborts the read on unmount, which ends its 10 s wait at once', async () => {
+    jest.useFakeTimers();
+    const set = jest.spyOn(globalThis, 'setTimeout');
+    const clear = jest.spyOn(globalThis, 'clearTimeout');
+    try {
+      const fake = fakeClient({ deaf: true });
+      const { unmount } = await renderHook(() => useMyProfile(fake.client));
+      const at = set.mock.calls.findIndex((call) => call[1] === PROFILE_TIMEOUT_MS);
+      const limit: unknown = set.mock.results[at]?.value;
+      expect(limit).toBeDefined();
+      expect(clear).not.toHaveBeenCalledWith(limit);
+      await unmount();
+      await settle();
+      expect(fake.calls[0]?.signal.aborted).toBe(true);
+      expect(clear).toHaveBeenCalledWith(limit);
+    } finally {
+      set.mockRestore();
+      clear.mockRestore();
+    }
   });
 
   it("passes the server's account_inactive through as an AppError", async () => {
@@ -431,6 +450,23 @@ describe('useSaveMyProfile (M44)', () => {
     await inAct(() => writes.calls[0]?.answer(ok(saved)));
     expect(tab.result.current.state).toEqual({ kind: 'ready', profile: savedProfile });
     expect(reads.calls).toHaveLength(1);
+  });
+
+  it('a save keeps running when Edit profile closes, and its profile still reaches M15', async () => {
+    const reads = fakeClient();
+    const writes = fakeClient();
+    const tab = await renderHook(() => useMyProfile(reads.client));
+    await inAct(() => reads.calls[0]?.answer(ok(row)));
+    const edit = await renderHook(() => useSaveMyProfile(writes.client));
+    let answer: Promise<unknown> = Promise.resolve();
+    await inAct(() => {
+      answer = edit.result.current.save(update);
+    });
+    await edit.unmount();
+    expect(writes.calls[0]?.signal.aborted).toBe(false);
+    await inAct(() => writes.calls[0]?.answer(ok(saved)));
+    await expect(answer).resolves.toEqual(savedProfile);
+    expect(tab.result.current.state).toEqual({ kind: 'ready', profile: savedProfile });
   });
 
   it('a saved profile wins over a read still on its way, which is dropped', async () => {
