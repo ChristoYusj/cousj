@@ -1,8 +1,9 @@
 // The M43 inbox's data hooks (B25; 05 M43, §2, §6.1, §7.2; S0-121): useInbox reads the newest page with
 // list_notifications under the 10 s limit, aborts it on unmount, and holds the rows as they were when the inbox
 // opened, so the rows that were new keep their dot for this visit; markAllSeen marks every row read once per
-// visit, best effort, never before the newest page has answered and still when the inbox closes; useBellCount reads get_unread_counts for Home's bell. The clients are fakes of the
-// api-client's Client interfaces, so these tests run with no server.
+// visit, best effort, never before the newest page has answered and still when the inbox closes; useBellCount
+// reads get_unread_counts for Home's bell. The clients are fakes of the api-client's Client interfaces, so
+// these tests run with no server.
 import type { UnreadCountsClient } from '@cousj/api-client';
 import { act, renderHook } from '@testing-library/react-native';
 import { INBOX_TIMEOUT_MS, useBellCount, useInbox, type InboxClient } from '../queries';
@@ -239,6 +240,39 @@ describe('useInbox', () => {
     expect(named('list_notifications')[0]?.signal.aborted).toBe(true);
     expect(named('mark_notifications_read')).toHaveLength(1);
     expect(named('mark_notifications_read')[0]?.signal.aborted).toBe(false);
+    // The held calls answer, so no 10 s timer outlives the test.
+    await step(() => page.answer(firstPage));
+    await step(() => mark.answer({ marked: 1 }));
+    expect(named('mark_notifications_read')).toHaveLength(1);
+  });
+
+  it('sends a mark asked for before a client change only once the new client has answered', async () => {
+    const stale = held();
+    const fresh = held();
+    const first = fakeClient({ list_notifications: [stale.reply] });
+    const second = fakeClient({
+      list_notifications: [fresh.reply],
+      mark_notifications_read: [ok({ marked: 1 })],
+    });
+    const { result, rerender } = await renderHook(
+      ({ client }: { client: InboxClient }) => useInbox(client),
+      { initialProps: { client: first.client } },
+    );
+    await step(() => result.current.markAllSeen());
+    await rerender({ client: second.client });
+    await settled();
+    expect(first.named('list_notifications')[0]?.signal.aborted).toBe(true);
+    expect(second.named('list_notifications')).toHaveLength(1);
+    expect(first.named('mark_notifications_read')).toHaveLength(0);
+    expect(second.named('mark_notifications_read')).toHaveLength(0);
+    // The replaced client's page answers late: it sends no mark either.
+    await step(() => stale.answer(firstPage));
+    expect(first.named('mark_notifications_read')).toHaveLength(0);
+    expect(second.named('mark_notifications_read')).toHaveLength(0);
+    await step(() => fresh.answer(firstPage));
+    await settled();
+    expect(first.named('mark_notifications_read')).toHaveLength(0);
+    expect(second.named('mark_notifications_read').map((call) => call.args)).toEqual([{}]);
   });
 
   it('does not abort a mark in flight when the inbox closes', async () => {
@@ -254,6 +288,8 @@ describe('useInbox', () => {
     await unmount();
     expect(named('mark_notifications_read')[0]?.signal.aborted).toBe(false);
     expect(named('mark_notifications_read')).toHaveLength(1);
+    // The held mark answers, so no 10 s timer outlives the test.
+    await step(() => mark.answer({ marked: 1 }));
   });
 
   it('gives the mark up after 10 s, like every call, and changes nothing', async () => {
