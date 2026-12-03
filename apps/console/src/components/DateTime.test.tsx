@@ -136,4 +136,23 @@ describe('DateTime (design 06 §8.2, R-10)', () => {
     renderIt(<DateTime at="not a date" />);
     expect(document.body.textContent).toBe('');
   });
+
+  it.each([
+    ['a UTC offset of zero', '2026-10-12T04:30:00+00:00'],
+    ['the Beirut offset', '2026-10-12T07:30:00+03:00'],
+    ['an offset without a colon', '2026-10-12T07:30:00.000+0300'],
+  ])('takes an ISO string with %s, as PostgREST sends a timestamptz', (_case, iso) => {
+    renderIt(<DateTime at={iso} />);
+    expect(screen.getByText('Mon 12 Oct 2026, 07:30')).toBeTruthy();
+  });
+
+  // JavaScript reads an ISO string without its offset in the PC's own zone, so a staff PC outside Lebanon
+  // would show another hour: such a string names no instant (review Q5-R1-5).
+  it.each([
+    ['a date and time without an offset', '2026-10-12T07:30:00'],
+    ['a date alone', '2026-10-12'],
+  ])('renders nothing for %s', (_case, text) => {
+    renderIt(<DateTime at={text} />);
+    expect(document.body.textContent).toBe('');
+  });
 });

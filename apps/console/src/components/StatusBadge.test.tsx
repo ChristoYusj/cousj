@@ -1,5 +1,5 @@
 // The status badge (design 06 §8.2): one colour per state from the token variables of tokens.css, and the
-// text always present, so a state is never told by colour alone (09 DoD X2). Logical classes only (R-2).
+// text always present, so a state is never told by colour alone (09 DoD X2). Logical classes only (09 §2.6).
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { StatusBadge, type StatusTone } from './StatusBadge';
