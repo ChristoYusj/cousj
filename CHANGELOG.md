@@ -355,6 +355,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B25 (the inbox's typed calls, part 1, the parsers): `@cousj/schemas` parses the answers of
   `list_notifications`, `mark_notifications_read` and `get_unread_counts`. A parsed row keeps no deep link (the
   app routes from its type and ctx); a malformed answer is null. Nothing calls them yet.
+- B23 (part a3, the local reset): `pnpm demo:reset --target local` resets the local database, puts back the
+  local sign-in and Realtime settings, then loads the demo seed dated from that moment, each step with a time
+  limit; `--target staging` waits for the staging host (B16), and every other target is refused.
 
 ### Changed
 

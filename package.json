@@ -44,6 +44,7 @@
     "dev:up:checked": "node tools/checks/memory-check.ts --for stack --run",
     "dev:down": "docker compose -f infra/compose/docker-compose.dev.yml down && supabase stop",
     "db:reset": "supabase db reset",
+    "demo:reset": "node tools/seed/demo-reset.ts",
     "db:test": "supabase test db",
     "functions:test": "node tools/ci/functions-test.ts",
     "db:lint": "supabase db lint --schema public,private,svc --level warning --fail-on error",
