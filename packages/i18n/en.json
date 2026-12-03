@@ -112,6 +112,7 @@
   "push.wallet": "Wallet update",
   "restricted.closed.detail": "Reason: {{reason}}",
   "restricted.closed.title": "Account closed",
+  "restricted.loading.screen": "your account",
   "restricted.reason.harassment": "harassment",
   "restricted.reason.unsafeDriving": "unsafe driving",
   "restricted.suspended.detail": "Until {{date}} · Reason: {{reason}}",
