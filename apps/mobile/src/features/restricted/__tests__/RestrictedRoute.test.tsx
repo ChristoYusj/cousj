@@ -26,6 +26,12 @@ jest.mock('expo-router', () => ({
 jest.mock('../../../lib/supabase', () => ({
   getSupabase: () => ({ rpc: mockRpc, auth: { signOut: mockSignOut } }),
 }));
+// M09 takes PageHeadline from onboarding's index, whose M06 route now loads the boot gate's account cache on
+// AsyncStorage (B24): AsyncStorage's own Jest stand-in, as RestrictedScreen's suite takes it; nothing here
+// reads or writes it.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 
 // 00:30 on Mon 12 Oct in Beirut (UTC+3 in October), still Sun 11 Oct in UTC: the date is Beirut's.
 const UNTIL = '2026-10-11T21:30:00Z';
