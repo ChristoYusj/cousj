@@ -1,7 +1,7 @@
 // The M43 inbox's data hooks (B25; 05 M43, §2, §6.1, §7.2; S0-121): useInbox reads the newest page with
 // list_notifications under the 10 s limit, aborts it on unmount, and holds the rows as they were when the inbox
 // opened, so the rows that were new keep their dot for this visit; markAllSeen marks every row read once per
-// visit, best effort; useBellCount reads get_unread_counts for Home's bell. The clients are fakes of the
+// visit, best effort, never before the newest page has answered and still when the inbox closes; useBellCount reads get_unread_counts for Home's bell. The clients are fakes of the
 // api-client's Client interfaces, so these tests run with no server.
 import type { UnreadCountsClient } from '@cousj/api-client';
 import { act, renderHook } from '@testing-library/react-native';
@@ -155,16 +155,133 @@ describe('useInbox', () => {
     }
   });
 
-  it('aborts the call in flight when the inbox closes, and keeps nothing of its answer', async () => {
+  it('aborts the call in flight when the inbox closes, and sends no mark it was not asked for', async () => {
     const page = held();
     const { client, named } = fakeClient({ list_notifications: [page.reply] });
-    const { result, unmount } = await renderHook(() => useInbox(client));
+    const { unmount } = await renderHook(() => useInbox(client));
     const signal = named('list_notifications')[0]?.signal;
     expect(signal?.aborted).toBe(false);
     await unmount();
     expect(signal?.aborted).toBe(true);
     await step(() => page.answer(firstPage));
+    expect(named('mark_notifications_read')).toHaveLength(0);
+  });
+
+  it('keeps nothing of a call made with a client it no longer uses', async () => {
+    const stale = held();
+    const first = fakeClient({ list_notifications: [stale.reply] });
+    const second = fakeClient({
+      list_notifications: [ok({ notifications: [row(olderId, null)], has_more: false })],
+    });
+    const { result, rerender } = await renderHook(
+      ({ client }: { client: InboxClient }) => useInbox(client),
+      { initialProps: { client: first.client } },
+    );
+    await rerender({ client: second.client });
+    await settled();
+    expect(first.named('list_notifications')[0]?.signal.aborted).toBe(true);
+    expect(result.current.state).toEqual(ready([parsed(olderId, null)], false));
+    // The replaced client's page answers late: it changes nothing.
+    await step(() => stale.answer(firstPage));
+    expect(result.current.state).toEqual(ready([parsed(olderId, null)], false));
+  });
+
+  it('sends a mark asked for on opening only once the newest page has answered, so its rows keep their dot', async () => {
+    const page = held();
+    const { client, calls } = fakeClient({
+      list_notifications: [page.reply],
+      mark_notifications_read: [ok({ marked: 1 })],
+    });
+    const { result } = await renderHook(() => useInbox(client));
+    await step(() => result.current.markAllSeen());
     expect(result.current.state).toEqual({ kind: 'loading' });
+    expect(calls.map((call) => call.name)).toEqual(['list_notifications']);
+    await step(() => page.answer(firstPage));
+    await settled();
+    expect(calls.map((call) => call.name)).toEqual([
+      'list_notifications',
+      'mark_notifications_read',
+    ]);
+    expect(result.current.state).toEqual(
+      ready([parsed(newestId, null), parsed(lastId, '2026-12-01T09:00:00+00:00')], true),
+    );
+  });
+
+  it('holds the mark through a failed page, and sends it once a retry shows the rows', async () => {
+    const { client, named } = fakeClient({
+      list_notifications: [noNetwork, ok(firstPage)],
+      mark_notifications_read: [ok({ marked: 1 })],
+    });
+    const { result } = await renderHook(() => useInbox(client));
+    await settled();
+    await step(() => result.current.markAllSeen());
+    await settled();
+    expect(named('mark_notifications_read')).toHaveLength(0);
+    await step(() => result.current.retry());
+    await settled();
+    expect(named('mark_notifications_read')).toHaveLength(1);
+    expect(result.current.state).toEqual(
+      ready([parsed(newestId, null), parsed(lastId, '2026-12-01T09:00:00+00:00')], true),
+    );
+  });
+
+  it('still marks the inbox read when it closes before the page answers, and does not abort the mark', async () => {
+    const page = held();
+    const mark = held();
+    const { client, named } = fakeClient({
+      list_notifications: [page.reply],
+      mark_notifications_read: [mark.reply],
+    });
+    const { result, unmount } = await renderHook(() => useInbox(client));
+    await step(() => result.current.markAllSeen());
+    expect(named('mark_notifications_read')).toHaveLength(0);
+    await unmount();
+    expect(named('list_notifications')[0]?.signal.aborted).toBe(true);
+    expect(named('mark_notifications_read')).toHaveLength(1);
+    expect(named('mark_notifications_read')[0]?.signal.aborted).toBe(false);
+  });
+
+  it('does not abort a mark in flight when the inbox closes', async () => {
+    const mark = held();
+    const { client, named } = fakeClient({
+      list_notifications: [ok(firstPage)],
+      mark_notifications_read: [mark.reply],
+    });
+    const { result, unmount } = await renderHook(() => useInbox(client));
+    await settled();
+    await step(() => result.current.markAllSeen());
+    expect(named('mark_notifications_read')).toHaveLength(1);
+    await unmount();
+    expect(named('mark_notifications_read')[0]?.signal.aborted).toBe(false);
+    expect(named('mark_notifications_read')).toHaveLength(1);
+  });
+
+  it('gives the mark up after 10 s, like every call, and changes nothing', async () => {
+    jest.useFakeTimers();
+    try {
+      const { client, named } = fakeClient({
+        list_notifications: [ok(firstPage)],
+        mark_notifications_read: [silent],
+      });
+      const { result } = await renderHook(() => useInbox(client));
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      const before = result.current.state;
+      expect(before).toMatchObject({ kind: 'ready' });
+      await step(() => result.current.markAllSeen());
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(INBOX_TIMEOUT_MS - 1);
+      });
+      expect(named('mark_notifications_read')[0]?.signal.aborted).toBe(false);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1);
+      });
+      expect(named('mark_notifications_read')[0]?.signal.aborted).toBe(true);
+      expect(result.current.state).toBe(before);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('holds the rows as they were when the inbox opened: marking them read keeps their dot', async () => {
