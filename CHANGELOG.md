@@ -375,6 +375,14 @@ All notable changes to CoUSJ are recorded here. The format follows
   `envRibbon`, at least `envRibbonHeight` (24 dp) and growing with the text, one element named "Staging
   build, fictitious data"; nothing in production. An optional `label` (later `app.environment_label`)
   replaces the build's name. Not mounted yet: `app/_layout.tsx` takes it in a one-line follow-up.
+- B24 (the boot gate of 05 §6.1 and §3.1): `BootProvider` reads the session, runs the boot runner with this
+  build's version and platform, and runs it again on `SIGNED_IN` (not the one auth-js replays for a stored
+  session at a cold start) and `SIGNED_OUT`, dropping a superseded run; `useBoot()` gives the state and M01's
+  Try again. A session read that takes over 10 s is unreachable, and a stored session whose refresh was
+  refused, at a cold start or on a session read while the app runs, is `auth.session_expired` (a refusal from
+  auto-refresh alone still lands with no reason). `bootHref` and `isAllowed` hold 05 §3.1's guards, and
+  `BootRedirect` replaces a path the state does not allow with the state's route. Not hooked into the root
+  layout yet.
 
 ### Changed
 
