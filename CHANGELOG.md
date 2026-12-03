@@ -427,6 +427,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   its `errors.<code>` sentence, an unknown code as `errors.unknown` with the caller's reference and nothing
   the server sent, and `edge_blocked` with its support ID (or none), with no Retry. Deciding that an answer
   is a block page waits for the console's fetch layer, and the GlitchTip event for its error reporting.
+- B25 (the inbox's data hooks): the app's `features/notifications/queries.ts` gives the inbox `useInbox` (the
+  newest page under the 10 s limit, aborted when the inbox closes, its rows held as they were on opening so the
+  new ones keep their dot; retry and older pages, a `not_found` cursor being the end of the list), its
+  `markAllSeen` (every row read, once per visit, best effort, sent only once the newest page has answered or the
+  inbox has closed) and Home's bell `useBellCount`. No screen uses them yet.
 - B26: the own profile's data hooks for M15 and M44 (`apps/mobile/src/features/profile/queries.ts`):
   `useMyProfile` (loading, error with retrying, ready; retry; 10 s limit; aborted on unmount) and
   `useSaveMyProfile` (busy and error; a second tap ignored; the saved profile handed to M15). Not wired into a
