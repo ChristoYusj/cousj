@@ -75,6 +75,9 @@ async function mount(fake: FakeBootClient, cache = memoryStore().store) {
 
 const kind = () => current()?.state?.kind;
 
+// The platform the preset runs the suite on: a test that swaps Platform.OS puts it back.
+const presetOS = Platform.OS;
+
 beforeEach(async () => {
   report.mockClear();
   mockBuild.version = '1.0.0';
@@ -194,6 +197,10 @@ describe('BootProvider: the first run of the boot (05 §6.1)', () => {
       await waitFor(() => expect(current()?.state).toEqual(expected));
     },
   );
+
+  it('the platform tests leave Platform.OS as they found it, so no later test runs on the wrong one', () => {
+    expect(Platform.OS).toBe(presetOS);
+  });
 
   it('a session read that never answers is unreachable after 10 s (M01), not a splash for good', async () => {
     jest.useFakeTimers();
