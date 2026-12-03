@@ -40,6 +40,9 @@ const profile = {
 
 type Answer = { data: unknown; error: unknown; status: number };
 
+/** Every fake's calls, answered after each test so no call is left waiting. */
+const fakes: Call[][] = [];
+
 interface Call {
   name: string;
   args: unknown;
@@ -53,6 +56,7 @@ interface Call {
  */
 function fakeClient({ deaf = false } = {}) {
   const calls: Call[] = [];
+  fakes.push(calls);
   const rpc = (name: string, args?: unknown) => ({
     abortSignal: (signal: AbortSignal) =>
       new Promise<Answer>((resolve) => {
@@ -83,6 +87,14 @@ const serverError = (message: string, details: string): Answer => ({
   status: 400,
 });
 
+/** Runs a test's step inside act and settles the promises it started. */
+async function inAct(step: () => unknown) {
+  await act(async () => {
+    step();
+    await Promise.resolve();
+  });
+}
+
 /** Settles the promises a test's answer started. */
 async function flush() {
   await act(async () => {
@@ -90,8 +102,11 @@ async function flush() {
   });
 }
 
-afterEach(() => {
+afterEach(async () => {
   jest.useRealTimers();
+  await inAct(() => {
+    for (const call of fakes.splice(0).flat()) call.answer(ok(row));
+  });
 });
 
 describe('useMyProfile (M15, M44)', () => {
@@ -100,7 +115,7 @@ describe('useMyProfile (M15, M44)', () => {
     const { result } = await renderHook(() => useMyProfile(fake.client));
     expect(result.current.state).toEqual({ kind: 'loading' });
     expect(fake.calls.map((call) => call.name)).toEqual(['get_my_profile']);
-    await act(async () => fake.calls[0]?.answer(ok(row)));
+    await inAct(() => fake.calls[0]?.answer(ok(row)));
     expect(result.current.state).toEqual({ kind: 'ready', profile });
     expect(fake.calls).toHaveLength(1);
   });
@@ -108,7 +123,7 @@ describe('useMyProfile (M15, M44)', () => {
   it('never reads or passes on a role, even when the answer carries one (B26 Done-when)', async () => {
     const fake = fakeClient();
     const { result } = await renderHook(() => useMyProfile(fake.client));
-    await act(async () => fake.calls[0]?.answer(ok({ ...row, role: 'staff' })));
+    await inAct(() => fake.calls[0]?.answer(ok({ ...row, role: 'staff' })));
     expect(result.current.state).toEqual({ kind: 'ready', profile });
     const text = JSON.stringify(result.current.state);
     expect(text).not.toContain('role');
@@ -118,7 +133,7 @@ describe('useMyProfile (M15, M44)', () => {
   it('shows nothing for verified false and no faculty or campus: the values pass as parsed', async () => {
     const fake = fakeClient();
     const { result } = await renderHook(() => useMyProfile(fake.client));
-    await act(async () =>
+    await inAct(() =>
       fake.calls[0]?.answer(ok({ ...row, verified: false, faculty: null, home_campus_id: null })),
     );
     expect(result.current.state).toEqual({
@@ -166,14 +181,14 @@ describe('useMyProfile (M15, M44)', () => {
     const { result, unmount } = await renderHook(() => useMyProfile(fake.client));
     await unmount();
     expect(fake.calls[0]?.signal.aborted).toBe(true);
-    await act(async () => fake.calls[0]?.answer(ok(row)));
+    await inAct(() => fake.calls[0]?.answer(ok(row)));
     expect(result.current.state).toEqual({ kind: 'loading' });
   });
 
   it("passes the server's account_inactive through as an AppError", async () => {
     const fake = fakeClient();
     const { result } = await renderHook(() => useMyProfile(fake.client));
-    await act(async () =>
+    await inAct(() =>
       fake.calls[0]?.answer(serverError('account_inactive', '{"reason":"deleting"}')),
     );
     expect(result.current.state).toEqual({
@@ -186,7 +201,7 @@ describe('useMyProfile (M15, M44)', () => {
   it('reads a malformed answer as unknown, keeping nothing the server sent', async () => {
     const fake = fakeClient();
     const { result } = await renderHook(() => useMyProfile(fake.client));
-    await act(async () => fake.calls[0]?.answer(ok({ ...row, email: 'not an e-mail' })));
+    await inAct(() => fake.calls[0]?.answer(ok({ ...row, email: 'not an e-mail' })));
     expect(result.current.state).toEqual({
       kind: 'error',
       error: { code: 'unknown', params: {} },
@@ -207,13 +222,13 @@ describe('useMyProfile (M15, M44)', () => {
   it('retry() keeps the error with retrying true, sends one read for two taps, then is ready', async () => {
     const fake = fakeClient();
     const { result } = await renderHook(() => useMyProfile(fake.client));
-    await act(async () => fake.calls[0]?.answer({ data: null, error: {}, status: 0 }));
+    await inAct(() => fake.calls[0]?.answer({ data: null, error: {}, status: 0 }));
     expect(result.current.state).toEqual({
       kind: 'error',
       error: { code: 'network', params: {} },
       retrying: false,
     });
-    await act(async () => {
+    await inAct(() => {
       result.current.retry();
       result.current.retry();
     });
@@ -223,16 +238,16 @@ describe('useMyProfile (M15, M44)', () => {
       retrying: true,
     });
     expect(fake.calls).toHaveLength(2);
-    await act(async () => fake.calls[1]?.answer(ok(row)));
+    await inAct(() => fake.calls[1]?.answer(ok(row)));
     expect(result.current.state).toEqual({ kind: 'ready', profile });
   });
 
   it('a failed retry is the new error with retrying false', async () => {
     const fake = fakeClient();
     const { result } = await renderHook(() => useMyProfile(fake.client));
-    await act(async () => fake.calls[0]?.answer({ data: null, error: {}, status: 0 }));
-    await act(async () => result.current.retry());
-    await act(async () =>
+    await inAct(() => fake.calls[0]?.answer({ data: null, error: {}, status: 0 }));
+    await inAct(() => result.current.retry());
+    await inAct(() =>
       fake.calls[1]?.answer(serverError('account_inactive', '{"reason":"deleting"}')),
     );
     expect(result.current.state).toEqual({
@@ -265,7 +280,7 @@ describe('useSaveMyProfile (M44)', () => {
     expect(result.current).toMatchObject({ busy: false, error: null });
     expect(fake.calls).toHaveLength(0);
     let answer: Promise<unknown> = Promise.resolve();
-    await act(async () => {
+    await inAct(() => {
       answer = result.current.save(update);
     });
     expect(result.current.busy).toBe(true);
@@ -278,7 +293,7 @@ describe('useSaveMyProfile (M44)', () => {
         },
       },
     ]);
-    await act(async () => fake.calls[0]?.answer(ok(saved)));
+    await inAct(() => fake.calls[0]?.answer(ok(saved)));
     await expect(answer).resolves.toEqual(savedProfile);
     expect(result.current).toMatchObject({ busy: false, error: null });
   });
@@ -286,7 +301,7 @@ describe('useSaveMyProfile (M44)', () => {
   it('sends a null to clear the faculty (05 M44: None clears)', async () => {
     const fake = fakeClient();
     const { result } = await renderHook(() => useSaveMyProfile(fake.client));
-    await act(async () => {
+    await inAct(() => {
       void result.current.save({ facultyCode: null, homeCampusId: null });
     });
     expect(fake.calls[0]?.args).toEqual({ p_faculty_code: null, p_home_campus_id: null });
@@ -297,13 +312,13 @@ describe('useSaveMyProfile (M44)', () => {
     const { result } = await renderHook(() => useSaveMyProfile(fake.client));
     let first: Promise<unknown> = Promise.resolve();
     let second: Promise<unknown> = Promise.resolve();
-    await act(async () => {
+    await inAct(() => {
       first = result.current.save(update);
       second = result.current.save(update);
     });
     await expect(second).resolves.toBeNull();
     expect(fake.calls).toHaveLength(1);
-    await act(async () => fake.calls[0]?.answer(ok(saved)));
+    await inAct(() => fake.calls[0]?.answer(ok(saved)));
     await expect(first).resolves.toEqual(savedProfile);
     expect(fake.calls).toHaveLength(1);
   });
@@ -311,11 +326,11 @@ describe('useSaveMyProfile (M44)', () => {
   it('a tap after the save ended sends a new call', async () => {
     const fake = fakeClient();
     const { result } = await renderHook(() => useSaveMyProfile(fake.client));
-    await act(async () => {
+    await inAct(() => {
       void result.current.save(update);
     });
-    await act(async () => fake.calls[0]?.answer(ok(saved)));
-    await act(async () => {
+    await inAct(() => fake.calls[0]?.answer(ok(saved)));
+    await inAct(() => {
       void result.current.save(update);
     });
     expect(fake.calls).toHaveLength(2);
@@ -325,10 +340,10 @@ describe('useSaveMyProfile (M44)', () => {
     const fake = fakeClient();
     const { result } = await renderHook(() => useSaveMyProfile(fake.client));
     let answer: Promise<unknown> = Promise.resolve();
-    await act(async () => {
+    await inAct(() => {
       answer = result.current.save(update);
     });
-    await act(async () =>
+    await inAct(() =>
       fake.calls[0]?.answer(
         serverError('invalid_input', '{"field":"faculty_code","rule":"one_of"}'),
       ),
@@ -343,10 +358,10 @@ describe('useSaveMyProfile (M44)', () => {
   it("passes the server's account_inactive through as an AppError", async () => {
     const fake = fakeClient();
     const { result } = await renderHook(() => useSaveMyProfile(fake.client));
-    await act(async () => {
+    await inAct(() => {
       void result.current.save(update);
     });
-    await act(async () =>
+    await inAct(() =>
       fake.calls[0]?.answer(serverError('account_inactive', '{"reason":"suspended"}')),
     );
     expect(result.current).toMatchObject({
@@ -358,13 +373,13 @@ describe('useSaveMyProfile (M44)', () => {
   it('a new save clears the last error while it runs', async () => {
     const fake = fakeClient();
     const { result } = await renderHook(() => useSaveMyProfile(fake.client));
-    await act(async () => {
+    await inAct(() => {
       void result.current.save(update);
     });
-    await act(async () =>
+    await inAct(() =>
       fake.calls[0]?.answer(serverError('account_inactive', '{"reason":"suspended"}')),
     );
-    await act(async () => {
+    await inAct(() => {
       void result.current.save(update);
     });
     expect(result.current).toMatchObject({ busy: true, error: null });
@@ -375,7 +390,7 @@ describe('useSaveMyProfile (M44)', () => {
     const fake = fakeClient({ deaf: true });
     const { result } = await renderHook(() => useSaveMyProfile(fake.client));
     let answer: Promise<unknown> = Promise.resolve();
-    await act(async () => {
+    await inAct(() => {
       answer = result.current.save(update);
     });
     await act(async () => {
@@ -396,7 +411,7 @@ describe('useSaveMyProfile (M44)', () => {
   it('reads a client that throws as unknown', async () => {
     const { result } = await renderHook(() => useSaveMyProfile(throwing));
     let answer: Promise<unknown> = Promise.resolve();
-    await act(async () => {
+    await inAct(() => {
       answer = result.current.save(update);
     });
     await flush();
@@ -408,12 +423,12 @@ describe('useSaveMyProfile (M44)', () => {
     const reads = fakeClient();
     const writes = fakeClient();
     const tab = await renderHook(() => useMyProfile(reads.client));
-    await act(async () => reads.calls[0]?.answer(ok(row)));
+    await inAct(() => reads.calls[0]?.answer(ok(row)));
     const edit = await renderHook(() => useSaveMyProfile(writes.client));
-    await act(async () => {
+    await inAct(() => {
       void edit.result.current.save(update);
     });
-    await act(async () => writes.calls[0]?.answer(ok(saved)));
+    await inAct(() => writes.calls[0]?.answer(ok(saved)));
     expect(tab.result.current.state).toEqual({ kind: 'ready', profile: savedProfile });
     expect(reads.calls).toHaveLength(1);
   });
@@ -423,11 +438,11 @@ describe('useSaveMyProfile (M44)', () => {
     const writes = fakeClient();
     const tab = await renderHook(() => useMyProfile(reads.client));
     const edit = await renderHook(() => useSaveMyProfile(writes.client));
-    await act(async () => {
+    await inAct(() => {
       void edit.result.current.save(update);
     });
-    await act(async () => writes.calls[0]?.answer(ok(saved)));
-    await act(async () => reads.calls[0]?.answer(ok(row)));
+    await inAct(() => writes.calls[0]?.answer(ok(saved)));
+    await inAct(() => reads.calls[0]?.answer(ok(row)));
     expect(tab.result.current.state).toEqual({ kind: 'ready', profile: savedProfile });
   });
 
@@ -435,12 +450,12 @@ describe('useSaveMyProfile (M44)', () => {
     const reads = fakeClient();
     const writes = fakeClient();
     const tab = await renderHook(() => useMyProfile(reads.client));
-    await act(async () => reads.calls[0]?.answer(ok(row)));
+    await inAct(() => reads.calls[0]?.answer(ok(row)));
     const edit = await renderHook(() => useSaveMyProfile(writes.client));
-    await act(async () => {
+    await inAct(() => {
       void edit.result.current.save(update);
     });
-    await act(async () =>
+    await inAct(() =>
       writes.calls[0]?.answer(
         serverError('invalid_input', '{"field":"faculty_code","rule":"one_of"}'),
       ),
