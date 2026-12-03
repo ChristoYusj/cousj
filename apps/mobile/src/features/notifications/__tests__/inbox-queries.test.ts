@@ -96,6 +96,13 @@ function fakeClient(replies: Partial<Record<Name, Reply[]>>) {
 /** Lets the pending answers settle inside act. */
 const settled = () => act(async () => {});
 
+/** Runs a hook's callback inside act, then lets what it started settle. */
+const step = (run: () => unknown) =>
+  act(async () => {
+    run();
+    await Promise.resolve();
+  });
+
 const ready = (notifications: unknown[], hasMore: boolean) => ({
   kind: 'ready',
   notifications,
@@ -120,7 +127,7 @@ describe('useInbox', () => {
     const { client } = fakeClient({ list_notifications: [page.reply] });
     const { result } = await renderHook(() => useInbox(client));
     expect(result.current.state).toEqual({ kind: 'loading' });
-    await act(async () => page.answer({ notifications: [], has_more: false }));
+    await step(() => page.answer({ notifications: [], has_more: false }));
     expect(result.current.state).toEqual(ready([], false));
   });
 
@@ -156,7 +163,7 @@ describe('useInbox', () => {
     expect(signal?.aborted).toBe(false);
     await unmount();
     expect(signal?.aborted).toBe(true);
-    await act(async () => page.answer(firstPage));
+    await step(() => page.answer(firstPage));
     expect(result.current.state).toEqual({ kind: 'loading' });
   });
 
@@ -168,7 +175,7 @@ describe('useInbox', () => {
     const { result } = await renderHook(() => useInbox(client));
     await settled();
     const before = result.current.state;
-    await act(async () => result.current.markAllSeen());
+    await step(() => result.current.markAllSeen());
     await settled();
     expect(named('mark_notifications_read')).toHaveLength(1);
     expect(result.current.state).toBe(before);
@@ -185,12 +192,12 @@ describe('useInbox', () => {
     });
     const { result, rerender } = await renderHook(() => useInbox(client));
     await settled();
-    await act(async () => {
+    await step(() => {
       result.current.markAllSeen();
       result.current.markAllSeen();
     });
     await rerender({});
-    await act(async () => result.current.markAllSeen());
+    await step(() => result.current.markAllSeen());
     await settled();
     expect(named('mark_notifications_read').map((call) => call.args)).toEqual([{}]);
   });
@@ -204,9 +211,9 @@ describe('useInbox', () => {
       const { result } = await renderHook(() => useInbox(client));
       await settled();
       const before = result.current.state;
-      await act(async () => result.current.markAllSeen());
+      await step(() => result.current.markAllSeen());
       await settled();
-      await act(async () => result.current.markAllSeen());
+      await step(() => result.current.markAllSeen());
       await settled();
       expect(named('mark_notifications_read')).toHaveLength(1);
       expect(result.current.state).toBe(before);
@@ -223,16 +230,16 @@ describe('useInbox', () => {
       error: { code: 'network', params: {} },
       retrying: false,
     });
-    await act(async () => result.current.retry());
+    await step(() => result.current.retry());
     expect(result.current.state).toEqual({
       kind: 'error',
       error: { code: 'network', params: {} },
       retrying: true,
     });
     // A second tap while the retry runs sends nothing more.
-    await act(async () => result.current.retry());
+    await step(() => result.current.retry());
     expect(named('list_notifications')).toHaveLength(2);
-    await act(async () => again.answer({ notifications: [row(newestId, null)], has_more: false }));
+    await step(() => again.answer({ notifications: [row(newestId, null)], has_more: false }));
     expect(result.current.state).toEqual(ready([parsed(newestId, null)], false));
   });
 
@@ -242,7 +249,7 @@ describe('useInbox', () => {
     });
     const { result } = await renderHook(() => useInbox(client));
     await settled();
-    await act(async () => result.current.retry());
+    await step(() => result.current.retry());
     await settled();
     expect(result.current.state).toEqual({
       kind: 'error',
@@ -255,7 +262,7 @@ describe('useInbox', () => {
     const { client, named } = fakeClient({ list_notifications: [ok(firstPage)] });
     const { result } = await renderHook(() => useInbox(client));
     await settled();
-    await act(async () => result.current.retry());
+    await step(() => result.current.retry());
     expect(named('list_notifications')).toHaveLength(1);
   });
 
@@ -284,15 +291,15 @@ describe('useInbox', () => {
     const { client, named } = fakeClient({ list_notifications: [ok(firstPage), older.reply] });
     const { result } = await renderHook(() => useInbox(client));
     await settled();
-    await act(async () => result.current.loadOlder());
+    await step(() => result.current.loadOlder());
     expect(result.current.state).toMatchObject({ kind: 'ready', loadingOlder: true });
     // A second call while the page loads sends nothing more.
-    await act(async () => result.current.loadOlder());
+    await step(() => result.current.loadOlder());
     expect(named('list_notifications').map((call) => call.args)).toEqual([
       {},
       { p_before: lastId },
     ]);
-    await act(async () => older.answer(olderPage));
+    await step(() => older.answer(olderPage));
     expect(result.current.state).toEqual(
       ready(
         [
@@ -304,7 +311,7 @@ describe('useInbox', () => {
       ),
     );
     // The end of the list: nothing more is asked.
-    await act(async () => result.current.loadOlder());
+    await step(() => result.current.loadOlder());
     expect(named('list_notifications')).toHaveLength(2);
   });
 
@@ -314,7 +321,7 @@ describe('useInbox', () => {
     });
     const { result } = await renderHook(() => useInbox(client));
     await settled();
-    await act(async () => result.current.loadOlder());
+    await step(() => result.current.loadOlder());
     await settled();
     expect(result.current.state).toEqual(
       ready([parsed(newestId, null), parsed(lastId, '2026-12-01T09:00:00+00:00')], false),
@@ -327,13 +334,13 @@ describe('useInbox', () => {
     });
     const { result } = await renderHook(() => useInbox(client));
     await settled();
-    await act(async () => result.current.loadOlder());
+    await step(() => result.current.loadOlder());
     await settled();
     expect(result.current.state).toEqual({
       ...ready([parsed(newestId, null), parsed(lastId, '2026-12-01T09:00:00+00:00')], true),
       olderError: { code: 'network', params: {} },
     });
-    await act(async () => result.current.loadOlder());
+    await step(() => result.current.loadOlder());
     await settled();
     expect(named('list_notifications').map((call) => call.args)).toEqual([
       {},
@@ -347,23 +354,24 @@ describe('useInbox', () => {
     const page = held();
     const { client, named } = fakeClient({ list_notifications: [page.reply] });
     const { result } = await renderHook(() => useInbox(client));
-    await act(async () => result.current.loadOlder());
-    await act(async () => page.answer({ notifications: [row(newestId, null)], has_more: false }));
-    await act(async () => result.current.loadOlder());
+    await step(() => result.current.loadOlder());
+    await step(() => page.answer({ notifications: [row(newestId, null)], has_more: false }));
+    await step(() => result.current.loadOlder());
     expect(named('list_notifications')).toHaveLength(1);
   });
 });
 
 describe('useBellCount', () => {
   it("reads the bell's count, and reads it again on refetch", async () => {
+    const first = held();
     const { client, named } = fakeClient({
-      get_unread_counts: [ok({ notifications: 3 }), ok({ notifications: 0 })],
+      get_unread_counts: [first.reply, ok({ notifications: 0 })],
     });
     const { result } = await renderHook(() => useBellCount(client));
     expect(result.current.count).toBeNull();
-    await settled();
+    await step(() => first.answer({ notifications: 3 }));
     expect(result.current.count).toBe(3);
-    await act(async () => result.current.refetch());
+    await step(() => result.current.refetch());
     await settled();
     expect(result.current.count).toBe(0);
     expect(named('get_unread_counts')).toHaveLength(2);
@@ -376,7 +384,7 @@ describe('useBellCount', () => {
     const { result } = await renderHook(() => useBellCount(client));
     await settled();
     for (let i = 0; i < 3; i += 1) {
-      await act(async () => result.current.refetch());
+      await step(() => result.current.refetch());
       await settled();
       expect(result.current.count).toBe(2);
     }
@@ -389,11 +397,11 @@ describe('useBellCount', () => {
     });
     const { result } = await renderHook(() => useBellCount(client));
     await settled();
-    await act(async () => result.current.refetch());
-    await act(async () => result.current.refetch());
+    await step(() => result.current.refetch());
+    await step(() => result.current.refetch());
     await settled();
     expect(result.current.count).toBe(5);
-    await act(async () => slow.answer({ notifications: 4 }));
+    await step(() => slow.answer({ notifications: 4 }));
     expect(result.current.count).toBe(5);
   });
 
@@ -415,7 +423,7 @@ describe('useBellCount', () => {
     const second = await renderHook(() => useBellCount(closed.client));
     await second.unmount();
     expect(closed.named('get_unread_counts')[0]?.signal.aborted).toBe(true);
-    await act(async () => page.answer({ notifications: 7 }));
+    await step(() => page.answer({ notifications: 7 }));
     expect(second.result.current.count).toBeNull();
   });
 });
