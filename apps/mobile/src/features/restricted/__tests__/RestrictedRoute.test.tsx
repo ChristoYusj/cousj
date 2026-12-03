@@ -2,15 +2,19 @@
 // the 10 s limit and gives the pure RestrictedScreen its state and its four actions. A running suspension or
 // a ban shows M09; a state that reads `active` (the suspension ended) goes back to the index, where the boot
 // flow decides; a failed read is the error state with Try again. The rows open 05 §3.2's paths, and Sign out
-// is 05 §6.1's step 3 (the local sign-out) before the index. The account state is fictitious.
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+// is 05 §6.1's step 3 (the local sign-out) before the index. The read gives up after 10 s and is aborted when
+// the page goes; errors.unknown shows the page's reference. The account state is fictitious.
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderWithI18n } from '../../../test/render';
 import { RestrictedRoute } from '../index';
 
 type Answer = { data: unknown; error: unknown; status: number };
 
 const mockRouter = { push: jest.fn(), replace: jest.fn() };
-const mockAnswers: Answer[] = [];
+/** The answers the reads get, in order; a promise is an answer still on its way. */
+const mockAnswers: (Answer | Promise<Answer>)[] = [];
+/** The abort signal each read was given. */
+const mockSignals: AbortSignal[] = [];
 const mockRpc = jest.fn();
 const mockSignOut = jest.fn();
 
@@ -57,13 +61,29 @@ const NO_NETWORK: Answer = {
 beforeEach(() => {
   jest.clearAllMocks();
   mockAnswers.length = 0;
+  mockSignals.length = 0;
   mockRpc.mockImplementation(() => ({
-    abortSignal: () => Promise.resolve(mockAnswers.shift() ?? NO_NETWORK),
+    abortSignal: (signal: AbortSignal) => {
+      mockSignals.push(signal);
+      return Promise.resolve(mockAnswers.shift() ?? NO_NETWORK);
+    },
   }));
   mockSignOut.mockResolvedValue({ error: null });
 });
 
-async function open(...answers: Answer[]) {
+/** An answer that parses as no account state: the read's `unknown` error. */
+const MALFORMED: Answer = { data: { status: 'frozen' }, error: null, status: 200 };
+
+/** An answer that stays on its way until the test settles it. */
+function pending(): { answer: Promise<Answer>; settle: (answer: Answer) => void } {
+  const holder: { settle: (answer: Answer) => void } = { settle: () => undefined };
+  const answer = new Promise<Answer>((resolve) => {
+    holder.settle = resolve;
+  });
+  return { answer, settle: (value) => holder.settle(value) };
+}
+
+async function open(...answers: (Answer | Promise<Answer>)[]) {
   mockAnswers.push(...answers);
   await renderWithI18n(<RestrictedRoute />);
 }
@@ -107,15 +127,42 @@ describe('RestrictedRoute: M09 wired to get_my_account_state() (05 §5 M09)', ()
     expect(screen.queryByRole('header')).toBeNull();
   });
 
-  it('a failed read: the error state, and Try again reads again', async () => {
-    await open(NO_NETWORK, state('suspended'));
+  it('a failed read: the error state, and Try again reads again, busy while the read runs', async () => {
+    const second = pending();
+    await open(NO_NETWORK, second.answer);
     expect(
       await screen.findByText('No connection. Check your network and try again.'),
     ).toBeOnTheScreen();
     expect(screen.queryByRole('header')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).not.toBeBusy();
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('header', { name: 'Account suspended' })).toBeOnTheScreen();
+    // The error stays up, its Try again busy and disabled, until the second read answers.
     expect(mockRpc).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('No connection. Check your network and try again.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeBusy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+    await act(async () => {
+      second.settle(state('suspended'));
+      await second.answer;
+    });
+    expect(await screen.findByRole('header', { name: 'Account suspended' })).toBeOnTheScreen();
+  });
+
+  it("an unknown error shows the page's reference, the same after a retry that fails again", async () => {
+    // The page opens at 00:53:20 UTC on Mon 30 Nov 2026: MX2K114W in base 36.
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_796_000_000_000);
+    try {
+      await open(MALFORMED, MALFORMED);
+      const text = 'Something went wrong. Try again, or contact help with code MX2K114W.';
+      expect(await screen.findByText(text)).toBeOnTheScreen();
+      now.mockReturnValue(1_796_000_060_000);
+      await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).not.toBeBusy());
+      expect(screen.getByText(text)).toBeOnTheScreen();
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it.each([
@@ -140,5 +187,39 @@ describe('RestrictedRoute: M09 wired to get_my_account_state() (05 §5 M09)', ()
       mockRouter.replace.mock.invocationCallOrder[0] ?? 0,
     );
     expect(mockRouter.push).not.toHaveBeenCalled();
+  });
+});
+
+// 05 §6.1: the read's time limit is the boot's 10 s, and a page that goes takes its read with it.
+describe('RestrictedRoute: the read gives up after 10 s and goes with the page (05 §6.1)', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockAnswers.push(pending().answer);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('aborts a read still running at 10 s, and not at 9.999 s', async () => {
+    await renderWithI18n(<RestrictedRoute />);
+    expect(mockSignals).toHaveLength(1);
+    await act(async () => {
+      jest.advanceTimersByTime(9_999);
+      await Promise.resolve();
+    });
+    expect(mockSignals[0]?.aborted).toBe(false);
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+      await Promise.resolve();
+    });
+    expect(mockSignals[0]?.aborted).toBe(true);
+  });
+
+  it('aborts the read when the page goes before it answers', async () => {
+    const { unmount } = await renderWithI18n(<RestrictedRoute />);
+    expect(mockSignals).toHaveLength(1);
+    expect(mockSignals[0]?.aborted).toBe(false);
+    await unmount();
+    expect(mockSignals[0]?.aborted).toBe(true);
   });
 });
