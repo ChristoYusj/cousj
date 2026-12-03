@@ -423,6 +423,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   the index; a refusal is a snackbar with its sentence and the boxes unlock, and one a newer text explains
   reads the texts again. Sign out ends the session on this phone. Each text's body shows as plain paragraphs
   split on blank lines until the legal renderer is on main.
+- B25 (the inbox's data hooks): the app's `features/notifications/queries.ts` gives the inbox `useInbox` (the
+  newest page under the 10 s limit, aborted when the inbox closes, its rows held as they were on opening so the
+  new ones keep their dot; retry and older pages, a `not_found` cursor being the end of the list), its
+  `markAllSeen` (every row read, once per visit, best effort) and Home's bell `useBellCount`. No screen uses
+  them yet.
 
 ### Changed
 
