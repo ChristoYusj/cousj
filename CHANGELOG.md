@@ -352,6 +352,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   fields only) in AsyncStorage, and feeds `decideBoot`. Offline, by the device's word or a read that finds no
   network, it routes on that cache; a timeout or a blocked answer is M01's "can't reach". Not wired into the
   root layout yet.
+- B25 (the inbox's typed calls, part 1, the parsers): `@cousj/schemas` parses the answers of
+  `list_notifications`, `mark_notifications_read` and `get_unread_counts`. A parsed row keeps no deep link (the
+  app routes from its type and ctx); a malformed answer is null. Nothing calls them yet.
 
 ### Changed
 
