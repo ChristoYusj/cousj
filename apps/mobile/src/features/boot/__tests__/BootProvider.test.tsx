@@ -395,7 +395,7 @@ describe("BootProvider with the app's own client (auth-js 2.118, 05 §7.1's opti
       return Promise.reject(new TypeError('Network request failed'));
     };
     let made: ReturnType<typeof createSupabase> | undefined;
-    mockMakeClient = () => (made = createSupabase(env, { storage, fetch: stub as typeof fetch }));
+    mockMakeClient = () => (made = createSupabase(env, { storage, fetch: stub }));
     try {
       await render(
         <BootProvider cache={memoryStore().store}>
