@@ -131,6 +131,20 @@ describe("M08's wording version (08 §20.8)", () => {
       expect(driverVersions([v1, v2]).at(-1)).toBe('driver_licence_insurance@v2');
     }
   });
+
+  it('reads only the newest function, not an older version quoted after it (review r1 N1)', () => {
+    const v2 = `create or replace function private.attestation_version(p_kind public.attestation_kind)
+returns text language sql immutable security definer set search_path = ''
+as $$
+  select case p_kind when 'driver_licence_insurance' then 'driver_licence_insurance@v2' end
+$$;`;
+    // A later migration's backfill, and a comment further down the same file, that quote the old version.
+    const backfill =
+      "update public.attestations set valid_until = now() where text_version = 'driver_licence_insurance@v1';";
+    const note = "-- the old wording, 'driver_licence_insurance@v1', expires at its valid_until";
+    expect(driverVersions([v2, backfill]).at(-1)).toBe('driver_licence_insurance@v2');
+    expect(driverVersions([`${v2}\n${note}`]).at(-1)).toBe('driver_licence_insurance@v2');
+  });
 });
 
 describe('DriverRoute: M08 Confirm (05 M08, S0-81; §6.1)', () => {
