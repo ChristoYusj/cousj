@@ -2,7 +2,8 @@
 // account state, then each awaited text that has a published version (the charter, then the privacy
 // notice), and shows them in CharterScreen's terms box. Continue accepts the texts shown and confirms 18+
 // through the first-run submit, then leaves for the index; a refusal shows a snackbar and unlocks the
-// boxes; Sign out ends the session on this phone. The Supabase client is a fake that answers as postgrest-js
+// boxes, and one that a newer text explains (a stale version, or nothing published) reads the texts again;
+// Sign out ends the session on this phone. The Supabase client is a fake that answers as postgrest-js
 // does; the legal texts are fixture placeholders, not real wording. Queried by role and name.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
@@ -50,10 +51,10 @@ const CHARTER_V1 = 'charter@v1';
 const PRIVACY_V1 = 'privacy_notice@v1';
 
 const ok = (data: unknown): Answer => ({ data, error: null, status: 200 });
-/** The server's refusal as postgrest-js hands it on (03 §1.3). */
-const raised = (code: string, status: number): Answer => ({
+/** The server's refusal as postgrest-js hands it on (03 §1.3), its detail as JSON text. */
+const raised = (code: string, status: number, detail: object = {}): Answer => ({
   data: null,
-  error: { code: `PT${String(status)}`, message: code, details: '{}' },
+  error: { code: `PT${String(status)}`, message: code, details: JSON.stringify(detail) },
   status,
 });
 // postgrest-js's answer when the fetch fails or the signal ends it: status 0 and the error's message.
@@ -94,12 +95,13 @@ const legal = (kind: string, version: string, title: string, body: string) => ({
   published_at: '2026-11-28T10:00:00+00:00',
 });
 const TEXTS: Record<string, ReturnType<typeof legal>> = {
-  // Paragraphs are split on blank lines, a line of spaces included, and trimmed.
+  // Paragraphs are split on blank lines, a line of spaces included, and trimmed. The second blank line
+  // holds a space and nothing else, so a split on "\n\n" alone would leave points two and three as one.
   charter: legal(
     'charter',
     CHARTER_V1,
     'Fixture charter v1',
-    'Fixture charter point one.\n\n  Fixture charter point two.  \n \n\nFixture charter point three.\n',
+    'Fixture charter point one.\n\n  Fixture charter point two.  \n \nFixture charter point three.\n',
   ),
   privacy_notice: legal(
     'privacy_notice',
@@ -254,6 +256,46 @@ describe('CharterRoute: M06 reads its texts (05 M06, §6.1)', () => {
       expect(await screen.findByText(NO_CONNECTION)).toBeOnTheScreen();
       expect(button(TRY_AGAIN)).toBeEnabled();
     });
+
+    it('gives Continue 10 s (05 §6.1), then words it as no connection and unlocks the boxes', async () => {
+      const answers = served();
+      mockRespond = (call) =>
+        call.name === 'accept_legal_document'
+          ? new Promise<Answer>((resolve) => {
+              call.signal.addEventListener('abort', () => resolve(noAnswer));
+            })
+          : answers(call);
+      await renderWithI18n(<CharterRoute />);
+      await page();
+      mockCalls.length = 0;
+      await tickBoth();
+      await fireEvent.press(button(CONTINUE));
+      const [write] = mockCalls;
+      expect(write?.name).toBe('accept_legal_document');
+      await act(async () => {
+        jest.advanceTimersByTime(9_999);
+        await Promise.resolve();
+      });
+      expect(write?.signal.aborted).toBe(false);
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+        await Promise.resolve();
+      });
+      expect(write?.signal.aborted).toBe(true);
+      expect(await screen.findByText(NO_CONNECTION)).toBeOnTheScreen();
+      expect(box(ACCEPT)).toBeEnabled();
+      expect(button(CONTINUE)).toBeEnabled();
+      expect(mockReplace).not.toHaveBeenCalled();
+    });
+  });
+
+  it('aborts its reads when the page is left before they answer', async () => {
+    mockRespond = () => new Promise<Answer>(() => undefined);
+    const view = await renderWithI18n(<CharterRoute />);
+    expect(sent().map(({ name }) => name)).toEqual(['get_my_account_state']);
+    expect(mockCalls[0]?.signal.aborted).toBe(false);
+    await view.unmount();
+    expect(mockCalls[0]?.signal.aborted).toBe(true);
   });
 
   it('leaves for the index when no text awaits and 18+ is confirmed (already onboarded)', async () => {
@@ -263,6 +305,27 @@ describe('CharterRoute: M06 reads its texts (05 M06, §6.1)', () => {
     expect(mockReplace).toHaveBeenCalledTimes(1);
     expect(sent().map(({ name }) => name)).toEqual(['get_my_account_state']);
     expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('stays when no text awaits but 18+ is not confirmed: Continue confirms 18+ only', async () => {
+    mockRespond = served([], false);
+    await renderWithI18n(<CharterRoute />);
+    await page();
+    expect(mockReplace).not.toHaveBeenCalled();
+    mockCalls.length = 0;
+    await tickBoth();
+    await fireEvent.press(button(CONTINUE));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
+    expect(sent()).toEqual([{ name: 'confirm_age_18', args: { p_is_adult: true } }]);
+  });
+
+  it('stays when texts await though 18+ is already confirmed', async () => {
+    mockRespond = served(BOTH, true);
+    await renderWithI18n(<CharterRoute />);
+    await page();
+    expect(screen.getByText('Fixture charter v1')).toBeOnTheScreen();
+    expect(box(ACCEPT)).not.toBeChecked();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 });
 
@@ -346,6 +409,104 @@ describe('CharterRoute: M06 Continue and Sign out (05 M06, §6.1 Sign-out)', () 
     ).toBeOnTheScreen();
     expect(mockCalls).toHaveLength(0);
     expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('a version refused as no longer current reads the texts again, shows the new one and clears the boxes', async () => {
+    let current = CHARTER_V1;
+    const answers = served();
+    mockRespond = (call) => {
+      const given = call.args as { p_version: string };
+      switch (call.name) {
+        case 'get_my_account_state':
+          return Promise.resolve(ok(accountState([{ kind: 'charter', version: current }])));
+        case 'get_legal_document':
+          return Promise.resolve(
+            ok(legal('charter', current, `Fixture ${current}`, `Fixture body of ${current}.`)),
+          );
+        case 'accept_legal_document':
+          // 03 §4.1: the versions must be the current ones.
+          return given.p_version === current
+            ? answers(call)
+            : Promise.resolve(
+                raised('invalid_input', 400, { field: 'version', rule: 'stale_version' }),
+              );
+        default:
+          return answers(call);
+      }
+    };
+    await renderWithI18n(<CharterRoute />);
+    await page();
+    expect(screen.getByText('Fixture charter@v1')).toBeOnTheScreen();
+    // A new charter is published while the member reads the old one.
+    current = 'charter@v2';
+    mockCalls.length = 0;
+    await tickBoth();
+    await fireEvent.press(button(CONTINUE));
+    expect(
+      await screen.findByText("Something here isn't valid. Check it and try again."),
+    ).toBeOnTheScreen();
+    expect(await screen.findByText('Fixture charter@v2')).toBeOnTheScreen();
+    expect(screen.queryByText('Fixture charter@v1')).toBeNull();
+    expect(sent()).toEqual([
+      { name: 'accept_legal_document', args: { p_kind: 'charter', p_version: CHARTER_V1 } },
+      { name: 'get_my_account_state', args: undefined },
+      { name: 'get_legal_document', args: { p_kind: 'charter' } },
+    ]);
+    // The boxes were ticked for the old text: the new one is ticked afresh.
+    expect(box(ACCEPT)).not.toBeChecked();
+    expect(box(ADULT)).not.toBeChecked();
+    expect(button(CONTINUE)).toBeDisabled();
+    mockCalls.length = 0;
+    await tickBoth();
+    await fireEvent.press(button(CONTINUE));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
+    expect(sent()).toEqual([
+      { name: 'accept_legal_document', args: { p_kind: 'charter', p_version: 'charter@v2' } },
+      { name: 'confirm_age_18', args: { p_is_adult: true } },
+    ]);
+  });
+
+  it('"Refresh and try again" reads the texts again: a privacy notice published since is shown and the boxes clear', async () => {
+    let privacy: string | null = null;
+    const answers = served();
+    mockRespond = (call) =>
+      call.name === 'get_my_account_state'
+        ? Promise.resolve(
+            ok(
+              accountState([
+                { kind: 'charter', version: CHARTER_V1 },
+                { kind: 'privacy_notice', version: privacy },
+              ]),
+            ),
+          )
+        : answers(call);
+    await renderWithI18n(<CharterRoute />);
+    await page();
+    expect(screen.queryByText('Fixture privacy notice v1')).toBeNull();
+    privacy = PRIVACY_V1;
+    mockCalls.length = 0;
+    await tickBoth();
+    await fireEvent.press(button(CONTINUE));
+    expect(
+      await screen.findByText("This can't be done any more. Refresh and try again."),
+    ).toBeOnTheScreen();
+    expect(await screen.findByText('Fixture privacy notice v1')).toBeOnTheScreen();
+    expect(sent()).toEqual([
+      { name: 'get_my_account_state', args: undefined },
+      { name: 'get_legal_document', args: { p_kind: 'charter' } },
+      { name: 'get_legal_document', args: { p_kind: 'privacy_notice' } },
+    ]);
+    expect(box(ACCEPT)).not.toBeChecked();
+    expect(box(ADULT)).not.toBeChecked();
+    mockCalls.length = 0;
+    await tickBoth();
+    await fireEvent.press(button(CONTINUE));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
+    expect(sent().map(({ name }) => name)).toEqual([
+      'accept_legal_document',
+      'accept_legal_document',
+      'confirm_age_18',
+    ]);
   });
 
   it('Sign out ends the session on this phone only, then leaves for the index', async () => {
