@@ -397,6 +397,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   Sign out signs out on this phone, then goes to the index. No reason is shown until B40.
 - B31: the PersonRow, SectionHeader and Divider primitives (07 §5.13): the full name with the Verified
   check only when earned, one 48 dp button to the person card; no role and no faculty.
+- B24, the "How CoUSJ works" sheet's content (M11, S0-88): `HowItWorksSheet` in `features/home`, the
+  title (also the sheet's accessible name), the three numbered steps as a list and a filled "Got it", the
+  only control; it scrolls at a large text size. A pure component fed by props: the modal sheet, the
+  "seen" record and the Home screen come later. The `home.howItWorks.*` keys and `common.gotIt`.
 
 ### Changed
 
