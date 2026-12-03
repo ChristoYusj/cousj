@@ -515,6 +515,53 @@ describe('CharterRoute: M06 Continue and Sign out (05 M06, §6.1 Sign-out)', () 
     ]);
   });
 
+  it('a text shown at another version than the one awaited is refused before any write, and the texts are read again', async () => {
+    // A new charter is published between the account state's read and the charter's read: the page shows
+    // charter@v2 while the state still awaits charter@v1.
+    let awaited = CHARTER_V1;
+    const answers = served();
+    mockRespond = (call) => {
+      switch (call.name) {
+        case 'get_my_account_state':
+          return Promise.resolve(ok(accountState([{ kind: 'charter', version: awaited }])));
+        case 'get_legal_document':
+          return Promise.resolve(
+            ok(legal('charter', 'charter@v2', 'Fixture charter@v2', 'Fixture body of v2.')),
+          );
+        default:
+          return answers(call);
+      }
+    };
+    await renderWithI18n(<CharterRoute />);
+    await page();
+    expect(screen.getByText('Fixture charter@v2')).toBeOnTheScreen();
+    awaited = 'charter@v2';
+    mockCalls.length = 0;
+    await tickBoth();
+    await fireEvent.press(button(CONTINUE));
+    expect(
+      await screen.findByText("This can't be done any more. Refresh and try again."),
+    ).toBeOnTheScreen();
+    // No write is sent: the only calls are the reads that refresh the page.
+    await waitFor(() =>
+      expect(sent()).toEqual([
+        { name: 'get_my_account_state', args: undefined },
+        { name: 'get_legal_document', args: { p_kind: 'charter' } },
+      ]),
+    );
+    expect(mockReplace).not.toHaveBeenCalled();
+    // The text shown did not change, so the boxes ticked for it stay ticked.
+    expect(box(ACCEPT)).toBeChecked();
+    expect(box(ADULT)).toBeChecked();
+    mockCalls.length = 0;
+    await fireEvent.press(button(CONTINUE));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
+    expect(sent()).toEqual([
+      { name: 'accept_legal_document', args: { p_kind: 'charter', p_version: 'charter@v2' } },
+      { name: 'confirm_age_18', args: { p_is_adult: true } },
+    ]);
+  });
+
   it('Sign out ends the session on this phone only, then leaves for the index', async () => {
     await renderWithI18n(<CharterRoute />);
     await page();
