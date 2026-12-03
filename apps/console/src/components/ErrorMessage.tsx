@@ -15,8 +15,14 @@ const EDGE_BLOCKED_NO_ID = tk('errors.edge_blocked.no_id');
 // (the app's rule, apps/mobile/src/lib/errors.ts).
 const SUPPORT_ID = /^[A-Za-z0-9-]{1,64}$/;
 
-// A code is a snake_case name, dotted for a case (`auth.cancelled`); anything else is not looked up.
-const CODE = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/;
+// `errors.<code>.<case>` is a case's sentence (05 §4.4), not a code: a code whose part before a dot has
+// its own sentence (`edge_blocked.no_id`) reads as unknown, as the app's errorText answers it.
+function isCase(code: string, exists: (key: string) => boolean): boolean {
+  for (let dot = code.indexOf('.'); dot !== -1; dot = code.indexOf('.', dot + 1)) {
+    if (exists(`errors.${code.slice(0, dot)}`)) return true;
+  }
+  return false;
+}
 
 export interface ErrorMessageProps {
   /** The RPC's `message` code, or one of the console's own codes (`edge_blocked`). */
@@ -38,7 +44,7 @@ export function ErrorMessage({ code, reference, supportId }: ErrorMessageProps) 
   } else {
     const key = `errors.${code}`;
     text =
-      code !== 'unknown' && CODE.test(code) && i18n.exists(key)
+      code !== 'unknown' && i18n.exists(key) && !isCase(code, (k) => i18n.exists(k))
         ? t(key)
         : t(UNKNOWN, { ref: reference });
   }
