@@ -1,12 +1,12 @@
 // What M06's Continue and M08's Confirm send (B24; 05 M06 S0-78, M08 S0-81; 03 §4.1), through
-// @cousj/api-client's typed writes. Continue accepts each text get_my_account_state() says is awaited, at its
-// version (the charter, then the privacy notice), then confirms 18+; Confirm sends M08's statements to
-// attest_driver (never withdraw_driver_attestation). Each stops at the first error and hands it on as
-// lib/errors.ts's AppError, which errorText words: the server's parsed error (invalid_input,
-// account_inactive) and a fault on the way (timeout, network, edge_blocked) already carry its code and
-// params. The caller owns the time limit and passes its signal; nothing is sent once it has aborted. Every
-// write is a no-op on repeat, so a tap after a timeout sends everything again. A call that rejects (a client
-// set to throw) is not caught, as in the api-client.
+// @cousj/api-client's typed writes. Continue accepts each text get_my_account_state() says is awaited, at the
+// version M06 showed (get_legal_document's; the charter, then the privacy notice), then confirms 18+; Confirm
+// sends M08's statements to attest_driver (never withdraw_driver_attestation). Each stops at the first error
+// and hands it on as lib/errors.ts's AppError, which errorText words: the server's parsed error
+// (invalid_input, account_inactive) and a fault on the way (timeout, network, edge_blocked) already carry its
+// code and params. The caller owns the time limit and passes its signal; nothing is sent once it has aborted,
+// between two writes too. Every write is a no-op on repeat, so a tap after a timeout sends everything
+// again. A call that rejects (a client set to throw) is not caught, as in the api-client.
 import {
   acceptLegalDocument,
   attestDriver,
@@ -18,6 +18,7 @@ import {
   type DriverAttestationClient,
   type DriverStatements,
   type LegalAcceptanceClient,
+  type LegalDocument,
 } from '@cousj/api-client';
 import type { AppError } from '../../lib/errors';
 
@@ -36,20 +37,23 @@ const ORDER = { charter: 0, privacy_notice: 1 } as const;
 // The caller's time limit has run out: the app's own `timeout`, as transport-error.ts names an aborted call.
 const TIMED_OUT: AppError = { code: 'timeout', params: {} };
 
-// An awaited text with no published version cannot be accepted (the server refuses every version then): M06
-// had nothing current to show, so "Refresh and try again" is the sentence.
-const NOTHING_PUBLISHED: AppError = { code: 'invalid_state', params: {} };
+// An awaited text with no published version cannot be accepted (the server refuses every version then), and
+// one M06 did not show at the version awaited was not read as it stands (05 M06 writes the version read): M06
+// had nothing current to show, so "Refresh and try again" is the sentence, and nothing is sent.
+const NOT_AS_SHOWN: AppError = { code: 'invalid_state', params: {} };
 
-/** M06's Continue: accepts every awaited text at its version, then confirms 18+. */
+/** M06's Continue: accepts every awaited text at the version shown, then confirms 18+. */
 export async function acceptFirstRun(
   client: FirstRunClient,
   documentsAwaiting: AccountState['documentsAwaiting'],
+  shown: readonly Pick<LegalDocument, 'kind' | 'version'>[],
   signal: AbortSignal,
 ): Promise<FirstRunResult> {
   const documents: { kind: keyof typeof ORDER; version: string }[] = [];
   for (const { kind, version } of documentsAwaiting) {
-    if (version === null) return { ok: false, error: NOTHING_PUBLISHED };
-    documents.push({ kind, version });
+    const text = shown.find((document) => document.kind === kind);
+    if (version === null || text?.version !== version) return { ok: false, error: NOT_AS_SHOWN };
+    documents.push({ kind, version: text.version });
   }
   documents.sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
   for (const { kind, version } of documents) {
