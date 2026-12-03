@@ -411,9 +411,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   (`features/onboarding/queries.ts`) read the account state, then each awaited text with a published version,
   the charter first, under 05 §6.1's 10 s; a progress bar read "Loading Before you start" while they load, a
   failed read is the error state with its sentence and Try again, and a member with nothing left to accept
-  goes to the index. Continue accepts the awaited texts and confirms 18+, then goes to the
-  index; a refusal is a snackbar with its sentence and the boxes unlock. Sign out ends the session on this
-  phone. Each text's body shows as plain paragraphs split on blank lines until the legal renderer is on main.
+  goes to the index. Continue accepts the awaited texts at the versions shown and confirms 18+, then goes to
+  the index; a refusal is a snackbar with its sentence and the boxes unlock, and one a newer text explains
+  reads the texts again. Sign out ends the session on this phone. Each text's body shows as plain paragraphs
+  split on blank lines until the legal renderer is on main.
 
 ### Changed
 
