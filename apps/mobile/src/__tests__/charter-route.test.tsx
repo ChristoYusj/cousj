@@ -2,25 +2,42 @@
 // file, which re-exports the connected screen, so '/charter' opens "Before you start" with the texts the
 // server publishes, and Continue leaves for the index. The Supabase client is a fake; the legal texts are
 // fixture placeholders, not real wording.
-import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import Charter from '../app/(onboarding)/charter';
 import RootLayout from '../app/_layout';
+import { config, fakeBootClient, present } from '../features/boot/__tests__/boot-fakes';
+
+// The root layout's boot gate (B24, 05 §3.1) keeps the account_state_cache in AsyncStorage: its Jest stand-in,
+// as router.test.tsx and boot-layout.test.tsx take it.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+// The gate lets through only a build at or above the config's app.min_version (1.0.0): a 1.0.0 build here.
+jest.mock('../lib/buildInfo', () => ({
+  getBuildInfo: () => ({ version: '1.0.0', build: '7', commit: 'abc1234', environment: 'test' }),
+}));
 
 type Answer = { data: unknown; error: unknown; status: number };
 
 const ok = (data: unknown): Answer => ({ data, error: null, status: 200 });
 
+// The server's first run: confirm_age_18 ends it, so the account state read after it is onboarded.
+let mockOnboarded = false;
+
 function mockAnswer(name: string, args: { p_kind?: string; p_version?: string } = {}): Answer {
   switch (name) {
+    // The gate's read of the public config (with the account state below, it is `needsOnboarding`).
+    case 'get_public_config':
+      return ok(config());
     case 'get_my_account_state':
       return ok({
         status: 'active',
         suspended_until: null,
         status_changed_at: '2026-11-30T08:00:00+00:00',
-        onboarded: false,
-        onboarded_at: null,
-        age_confirmed: false,
-        documents_awaiting: [{ kind: 'charter', version: 'charter@v1' }],
+        onboarded: mockOnboarded,
+        onboarded_at: mockOnboarded ? '2026-11-30T08:05:00+00:00' : null,
+        age_confirmed: mockOnboarded,
+        documents_awaiting: mockOnboarded ? [] : [{ kind: 'charter', version: 'charter@v1' }],
         driver_attested: false,
         locale: 'en',
         accept_invites: true,
@@ -37,18 +54,21 @@ function mockAnswer(name: string, args: { p_kind?: string; p_version?: string } 
     case 'accept_legal_document':
       return ok({ kind: args.p_kind, version: args.p_version, onboarded: false });
     case 'confirm_age_18':
+      mockOnboarded = true;
       return ok({ age_confirmed: true, onboarded: true });
     default:
       throw new Error(`unexpected ${name}`);
   }
 }
 
+// The gate reads the session (a signed-in member's) and listens for its changes, through the boot fakes' auth.
+const mockGateAuth = fakeBootClient(present).client.auth;
 jest.mock('../lib/supabase', () => ({
   getSupabase: () => ({
     rpc: (name: string, args?: { p_kind?: string; p_version?: string }) => ({
       abortSignal: () => Promise.resolve(mockAnswer(name, args)),
     }),
-    auth: { signOut: () => Promise.resolve({ error: null }) },
+    auth: { ...mockGateAuth, signOut: () => Promise.resolve({ error: null }) },
   }),
 }));
 
@@ -74,5 +94,12 @@ describe('the charter route (05 §3.2, M06)', () => {
     await fireEvent.press(screen.getByRole('checkbox', { name: "I'm 18 or older" }));
     await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
     await waitFor(() => expect(rendered.getPathname()).toBe('/'));
+    // And it stays there: the gate, run again, no longer sends the member back to M06. renderRouter turns on
+    // Jest's fake timers (expo/expo#46864), so time is advanced, not waited.
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(100);
+    });
+    expect(rendered.getPathname()).toBe('/');
+    expect(screen.queryByRole('header', { name: 'Before you start' })).toBeNull();
   });
 });
