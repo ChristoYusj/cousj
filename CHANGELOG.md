@@ -302,6 +302,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   driver), and `MessageThread`, the messages oldest first with a Beirut day separator before each day
   ("Yesterday", "Today", "Mon 5 Oct") read as a header, theirs read with the other member's full name and
   mine as "You", and the empty line "Say hello or use a quick reply.".
+- B35 (part 1c, the Chats-tab row; a pure component, no server call): `ConversationRow` is one row of
+  M14 (S0-119), two lines like a messaging app: the 40 dp initials avatar, the full name with the
+  Verified check only when earned and the time of the last message, then the last message ("You: " for
+  mine), in the stronger weight with the red count while unread; a read-only row greyed (the time too;
+  still unread, it keeps the weight and the count), starting "Read-only · ". The whole row is one button read as one ("Karim Haddad, Verified, 1 unread, …, 07:12").
 - B25 (part 1 of the inbox, the row; a pure component): `NotificationRow` is one inbox row (05 M43,
   S0-121): the 40 dp disc of its kind (teal only for good news), the title on one line, the
   description with the time at its end, and while the row is new the stronger title, the navy dot and
