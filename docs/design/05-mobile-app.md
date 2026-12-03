@@ -1065,7 +1065,7 @@ Format per screen: **Route** · i18n namespace · test-ID prefix; **Purpose**; *
 - **Route** `app/(app)/notifications.tsx` · ns `notifications` · `notifications`
 - **Reads** `list_notifications(cursor)` → `{ id, type, ctx, created_at, read_at, deep_link }` (02 §6.6.1); **Writes** `mark_notifications_read(ids | 'all')`.
 - **Shows** Today / Earlier; each row = icon by type + title/body **rendered on the device** from `notifications.<type>.title|body` with `params` (so French/Arabic later need no server change) + relative time + unread dot; no **Mark all as read**: opening the inbox reads it (S0-121).
-- **Actions** tap → mark read → navigate to `deep_link` (validated like a deep link, §12).
+- **Actions** tap → mark read → navigate to `deep_link` (validated like a deep link, §12). *As built Wed 2 Dec 2026 (B25, the inbox's typed calls):* the parsed row keeps no `deep_link`; a tap routes with `notificationRoute(type, ctx)` (§11).
 - **States** S-EMPTY: "No notifications yet."
 - **Accept** every push has an inbox row (the inbox is the source of truth, APP-CONCEPT §2 Notifications); unknown types render a generic row "Trip update" and never crash.
 
