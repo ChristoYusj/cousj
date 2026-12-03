@@ -3,8 +3,9 @@
 // list_notifications under 05 §6.1's 10 s limit and aborts what is in flight when the inbox closes. It holds
 // the rows as they were when the inbox opened: marking them read refetches nothing, so the rows that were new
 // keep their dot for this visit. markAllSeen marks every unread row read (`mark_notifications_read('all')`),
-// once per visit and best effort, never before the newest page has answered. useBellCount reads get_unread_counts for Home's bell. The calls and their
-// parsing are @cousj/api-client's; a client that throws reads as the `unknown` error.
+// once per visit and best effort, never before the newest page has answered. useBellCount reads
+// get_unread_counts for Home's bell. The calls and their parsing are @cousj/api-client's; a client that
+// throws reads as the `unknown` error.
 import {
   getUnreadCounts,
   listNotifications,
