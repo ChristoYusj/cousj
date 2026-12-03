@@ -30,17 +30,26 @@ jest.mock('../lib/buildInfo', () => ({
   getBuildInfo: () => ({ version: '1.0.0', build: '7', commit: 'abc1234', environment: 'test' }),
 }));
 
-// The app's client: the fake of the running test, made on first use as getSupabase() makes the real one.
-let mockFake: FakeBootClient | undefined;
-let mockMade = 0;
-jest.mock('../lib/supabase', () => ({
-  ...jest.requireActual<object>('../lib/supabase'),
-  getSupabase: () => {
-    if (mockFake === undefined) throw new Error('no client in this test');
-    mockMade += 1;
-    return mockFake.client;
-  },
-}));
+// The app's client: the fake of the running test, made on first use as getSupabase() makes the real one. The
+// factory owns the state, so a call while this file's imports load (before its own lines run) is counted in
+// `noFake`, which no beforeEach resets (review R1-2).
+type MockClientState = { fake: FakeBootClient | undefined; made: number; noFake: number };
+jest.mock('../lib/supabase', () => {
+  const mockClient: MockClientState = { fake: undefined, made: 0, noFake: 0 };
+  return {
+    ...jest.requireActual<object>('../lib/supabase'),
+    mockClient,
+    getSupabase: () => {
+      if (mockClient.fake === undefined) {
+        mockClient.noFake += 1;
+        throw new Error('no client in this test');
+      }
+      mockClient.made += 1;
+      return mockClient.fake.client;
+    },
+  };
+});
+const { mockClient } = jest.requireMock<{ mockClient: MockClientState }>('../lib/supabase');
 
 const Blank = () => null;
 
@@ -66,13 +75,13 @@ const routes = {
 
 beforeEach(async () => {
   await AsyncStorage.clear();
-  mockFake = undefined;
-  mockMade = 0;
+  mockClient.fake = undefined;
+  mockClient.made = 0;
   welcomeSaw.mockClear();
 });
 
 async function open(fake: FakeBootClient, initialUrl: string) {
-  mockFake = fake;
+  mockClient.fake = fake;
   const rendered = renderRouter(routes, { initialUrl });
   // SDK 57: renderRouter is React Native Testing Library 14's render promise with the router helpers on it.
   await Promise.resolve(rendered);
@@ -141,11 +150,13 @@ describe('the root layout keeps review R4-1’s order', () => {
     const fake = fakeBootClient(none, online());
     let release: (answer: SessionAnswer) => void = () => undefined;
     fake.session = () => new Promise((resolve) => (release = resolve));
-    expect(mockMade).toBe(0);
+    // No getSupabase() before the provider mounts, the imports' load included.
+    expect(mockClient.noFake).toBe(0);
+    expect(mockClient.made).toBe(0);
     const rendered = await open(fake, '/');
     await waitFor(() => expect(fake.sessionReads).toBe(1));
     expect(fake.subscribers).toBe(1);
-    expect(mockMade).toBeGreaterThan(0);
+    expect(mockClient.made).toBeGreaterThan(0);
     fake.session = none;
     await act(() => {
       fake.emit('SIGNED_OUT');
