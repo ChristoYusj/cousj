@@ -8,6 +8,11 @@ import RootLayout from '../app/_layout';
 import Index from '../app/index';
 import { cousjTheme, useAppTheme, type AppTheme } from '../theme/theme';
 
+// The not-found route loads the boot barrel, whose gate reaches AsyncStorage (the account_state_cache and the
+// session store): its own Jest stand-in, as the storage suites use (its native module is absent under Jest).
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 jest.mock('../lib/buildInfo', () => ({
   getBuildInfo: () => ({ version: '1.0.0', build: '7', commit: 'abc1234', environment: 'test' }),
 }));
