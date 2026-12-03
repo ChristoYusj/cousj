@@ -117,7 +117,27 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.useRealTimers();
+  jest.restoreAllMocks();
 });
+
+/**
+ * Counts the hooks' state updates. React 19 logs nothing for an update after unmount, so a late answer that
+ * reached setState would pass unseen. The spy is on the real module object: `import * as` is a copy of it.
+ */
+function countStateUpdates(): { count: () => number; hooked: () => boolean } {
+  const react = jest.requireActual<typeof import('react')>('react');
+  const useState = react.useState;
+  let updates = 0;
+  const spy = jest.spyOn(react, 'useState').mockImplementation(((initial: unknown) => {
+    const [value, set] = useState(initial);
+    const counted = (next: unknown) => {
+      updates += 1;
+      set(next);
+    };
+    return [value, counted];
+  }) as typeof react.useState);
+  return { count: () => updates, hooked: () => spy.mock.calls.length > 0 };
+}
 
 describe('usePersonCard: M35', () => {
   it('reads get_person_card with p_user_id only, under an abort signal, and is ready with the card', async () => {
@@ -281,13 +301,17 @@ describe('usePersonCard: M35', () => {
 
   it('when the screen goes, aborts the read and sets nothing from its answer', async () => {
     const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const updates = countStateUpdates();
     const { unmount } = await renderHook(() => usePersonCard(mayaId));
     const call = await nextCall(1);
     await unmount();
     expect(call.signal.aborted).toBe(true);
+    const before = updates.count();
     await act(() => {
       call.answer(ok(card));
     });
+    expect(updates.hooked()).toBe(true);
+    expect(updates.count()).toBe(before);
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
   });
@@ -338,14 +362,33 @@ describe('useFaculties: M44', () => {
     expect(result.current.query).toMatchObject({ status: 'error', error: { code: 'not_found' } });
   });
 
-  it('aborts the read after 10 s, as timeout', async () => {
+  it('makes a call that rejects the unknown error, keeping nothing it said', async () => {
+    const { result } = await renderHook(() => useFaculties());
+    const call = await nextCall(1);
+    await act(() => {
+      call.fail(new Error('maya.khoury@student.cousj.test'));
+    });
+    expect(result.current.query).toEqual({
+      status: 'error',
+      error: { code: 'unknown', params: {} },
+      retrying: false,
+    });
+  });
+
+  it('aborts the read after 10 s, as timeout, and nothing is aborted before', async () => {
     jest.useFakeTimers();
     const { result } = await renderHook(() => useFaculties());
     const call = await nextCall(1);
     call.signal.addEventListener('abort', () => call.answer(ABORTED));
     await act(() => {
-      jest.advanceTimersByTime(PROFILE_READ_TIMEOUT_MS);
+      jest.advanceTimersByTime(PROFILE_READ_TIMEOUT_MS - 1);
     });
+    expect(call.signal.aborted).toBe(false);
+    expect(result.current.query).toEqual({ status: 'loading' });
+    await act(() => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(call.signal.aborted).toBe(true);
     await waitFor(() =>
       expect(result.current.query).toMatchObject({ status: 'error', error: { code: 'timeout' } }),
     );
@@ -353,13 +396,17 @@ describe('useFaculties: M44', () => {
 
   it('when the screen goes, aborts the read and sets nothing from its answer', async () => {
     const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const updates = countStateUpdates();
     const { unmount } = await renderHook(() => useFaculties());
     const call = await nextCall(1);
     await unmount();
     expect(call.signal.aborted).toBe(true);
+    const before = updates.count();
     await act(() => {
       call.answer(ok(faculties));
     });
+    expect(updates.hooked()).toBe(true);
+    expect(updates.count()).toBe(before);
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
   });
