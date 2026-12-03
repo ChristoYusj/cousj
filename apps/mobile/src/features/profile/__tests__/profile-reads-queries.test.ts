@@ -4,7 +4,7 @@
 // apart from the other errors, so the route shows M68 and never says "blocked" (05 M68). useFaculties() reads
 // list_faculties once per mount. A read left behind (another userId, the screen gone) is aborted and its answer
 // dropped. lib/supabase is a fake PersonCardClient and FacultyListClient; the persona and faculty are fixtures.
-import type { FacultyListClient, PersonCardClient } from '@cousj/api-client';
+import type { Faculty, FacultyListClient, PersonCardClient } from '@cousj/api-client';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import {
   PROFILE_READ_TIMEOUT_MS,
@@ -28,12 +28,12 @@ interface Call {
 const calls: Call[] = [];
 
 const mockClient: PersonCardClient & FacultyListClient = {
-  rpc: ((name: string, args?: unknown) => ({
+  rpc: (name: string, args?: unknown) => ({
     abortSignal: (signal: AbortSignal) =>
       new Promise<Answer>((resolve, reject) => {
         calls.push({ name, args, signal, answer: resolve, fail: reject });
       }),
-  })) as PersonCardClient['rpc'] & FacultyListClient['rpc'],
+  }),
 };
 
 jest.mock('../../../lib/supabase', () => ({ getSupabase: () => mockClient }));
@@ -71,7 +71,7 @@ const faculties = [
   { code: 'PSG_IT', name: 'IT service', kind: 'service', campus_id: null },
   { code: 'FTEST', name: 'Faculty of Testing', kind: 'faculty', campus_id: null },
 ];
-const parsedFaculties = [
+const parsedFaculties: Faculty[] = [
   { code: 'PSG_IT', name: 'IT service', kind: 'service', campusId: null },
   { code: 'FTEST', name: 'Faculty of Testing', kind: 'faculty', campusId: null },
 ];
@@ -99,12 +99,14 @@ const ABORTED: Answer = { data: null, error: { message: 'AbortError' }, status: 
 /** The newest call, once the hook has made it. */
 async function nextCall(count: number): Promise<Call> {
   await waitFor(() => expect(calls).toHaveLength(count));
-  return calls[count - 1]!;
+  const call = calls[count - 1];
+  if (call === undefined) throw new Error(`no call ${count}`);
+  return call;
 }
 
 /** Answers a call inside act, as the answer's state change needs. */
 async function answer(call: Call, value: Answer): Promise<void> {
-  await act(async () => {
+  await act(() => {
     call.answer(value);
   });
 }
@@ -164,7 +166,7 @@ describe('usePersonCard: M35', () => {
   it('makes a call that rejects the unknown error, keeping nothing it said', async () => {
     const { result } = await renderHook(() => usePersonCard(mayaId));
     const call = await nextCall(1);
-    await act(async () => {
+    await act(() => {
       call.fail(new Error('maya.khoury@student.cousj.test'));
     });
     expect(result.current.query).toEqual({
@@ -185,12 +187,12 @@ describe('usePersonCard: M35', () => {
     const { result } = await renderHook(() => usePersonCard(mayaId));
     const call = await nextCall(1);
     call.signal.addEventListener('abort', () => call.answer(ABORTED));
-    await act(async () => {
+    await act(() => {
       jest.advanceTimersByTime(PROFILE_READ_TIMEOUT_MS - 1);
     });
     expect(call.signal.aborted).toBe(false);
     expect(result.current.query).toEqual({ status: 'loading' });
-    await act(async () => {
+    await act(() => {
       jest.advanceTimersByTime(1);
     });
     expect(call.signal.aborted).toBe(true);
@@ -207,7 +209,7 @@ describe('usePersonCard: M35', () => {
   it('retry reads again: the error stays, retrying, until the new answer comes', async () => {
     const { result } = await renderHook(() => usePersonCard(mayaId));
     await answer(await nextCall(1), NO_ANSWER);
-    await act(async () => {
+    await act(() => {
       result.current.retry();
     });
     expect(result.current.query).toMatchObject({
@@ -224,7 +226,7 @@ describe('usePersonCard: M35', () => {
   it('a retry that fails again is a new error, no longer retrying', async () => {
     const { result } = await renderHook(() => usePersonCard(mayaId));
     await answer(await nextCall(1), NO_ANSWER);
-    await act(async () => {
+    await act(() => {
       result.current.retry();
     });
     await answer(await nextCall(2), INACTIVE);
@@ -283,7 +285,7 @@ describe('usePersonCard: M35', () => {
     const call = await nextCall(1);
     await unmount();
     expect(call.signal.aborted).toBe(true);
-    await act(async () => {
+    await act(() => {
       call.answer(ok(card));
     });
     expect(errors).not.toHaveBeenCalled();
@@ -322,7 +324,7 @@ describe('useFaculties: M44', () => {
       error: { code: 'unknown', params: {}, hint: null },
       retrying: false,
     });
-    await act(async () => {
+    await act(() => {
       result.current.retry();
     });
     expect(result.current.query).toMatchObject({ status: 'error', retrying: true });
@@ -341,7 +343,7 @@ describe('useFaculties: M44', () => {
     const { result } = await renderHook(() => useFaculties());
     const call = await nextCall(1);
     call.signal.addEventListener('abort', () => call.answer(ABORTED));
-    await act(async () => {
+    await act(() => {
       jest.advanceTimersByTime(PROFILE_READ_TIMEOUT_MS);
     });
     await waitFor(() =>
@@ -355,7 +357,7 @@ describe('useFaculties: M44', () => {
     const call = await nextCall(1);
     await unmount();
     expect(call.signal.aborted).toBe(true);
-    await act(async () => {
+    await act(() => {
       call.answer(ok(faculties));
     });
     expect(errors).not.toHaveBeenCalled();
