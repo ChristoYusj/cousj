@@ -194,7 +194,8 @@ steps:
     pr: 77
     notes: 'merged as "B18 part 1"; started out of order in its own lane (S0-166, Wed 11 Nov 2026); its record stays evidence/steps/b18/scaffold.md'
   B18b:
-    notes: 'local only: Playwright, axe, the Caddy CSP, get_public_config(), shadcn/ui and the shared components of 06 §8.2; needs nothing from B16 or B17'
+    status: in-progress
+    notes: 'part 1: the shared StatusBadge, UserChip and DateTime; open, local only: Playwright, axe, the Caddy CSP, get_public_config(), shadcn/ui, the other shared components of 06 §8.2 and the amber --warning tokens (Q44); needs nothing from B16 or B17'
   B18c:
     notes: 'hosting; waits for B16c'
   B23:
