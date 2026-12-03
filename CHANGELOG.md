@@ -407,6 +407,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   title (also the sheet's accessible name), the three numbered steps as a list and a filled "Got it", the
   only control; it scrolls at a large text size. A pure component fed by props: the modal sheet, the
   "seen" record and the Home screen come later. The `home.howItWorks.*` keys and `common.gotIt`.
+- B26: the typed calls of the member's own profile: `parseMyProfile` in `@cousj/schemas` (the eight fields
+  of `get_my_profile`'s answer, no badge, role, status or Verified date) and `getMyProfile` and
+  `updateMyProfile` in `@cousj/api-client` (both fields sent, a null clears one).
 - B24 (M06's route): `(onboarding)/charter` opens "Before you start" wired to the server. Its hooks
   (`features/onboarding/queries.ts`) read the account state, then each awaited text with a published version,
   the charter first, under 05 §6.1's 10 s; a progress bar read "Loading Before you start" while they load, a

@@ -1075,7 +1075,7 @@ Format per screen: **Route** · i18n namespace · test-ID prefix; **Purpose**; *
 - **Amended (S0-124, Fri 16 Oct 2026)** the photo at the top with **Change photo** (M45's flow; X1); "From your USJ account": the **full name** and the **USJ e-mail**, both read-only with a lock icon (`get_my_profile()` returns the member's own e-mail); **Faculty (optional)** and **Campus (optional)** as dropdowns (`list_faculties()`, `list_campuses()`; None clears); `update_my_profile({ faculty_code, home_campus_id })`; Save.
 - **Amended again (S0-124b, the same day)** **Faculty** and **Campus** are required (no "optional", no None); a section **"Your rides · only you see these"**: **Home** (→ M17; pre-fills pickup and departure points) and **Car** (model, colour, seats; pre-fills Offer a ride). First run asks Faculty and Campus in its first step unless the USJ sign-in provided them.
 - **Route** `app/(app)/profile/edit.tsx` · ns `profile.edit` · `profileEdit`
-- **Reads** `list_faculties()`. **Writes** `update_my_profile({ faculty_code })` (`faculty_code` may be null).
+- **Reads** `list_faculties()`. **Writes** `update_my_profile({ faculty_code, home_campus_id })` (both required; null clears).
 - **Shows** full name (read-only: "From your USJ account"), **Faculty (optional)** (searchable picker with **None**; hint "Shown on your profile and, to people you ride with, on your person card only. Never on trip cards, the map or search results."; S0-20, S0-36), **Save**. No role field: the role is never shown or edited in the app (S0-19). No Verified line: the mark is earned, never edited (S0-35).
 - **Accept** a member can save with no faculty; removing the faculty clears it from M15 and M35; no screen other than M15 and M35 ever shows it.
 
