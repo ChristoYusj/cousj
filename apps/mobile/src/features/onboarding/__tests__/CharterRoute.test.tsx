@@ -1,12 +1,15 @@
 // M06 wired to the server (05 §5 M06, S0-78; §6.1; B24): the connected first-run page reads the caller's
 // account state, then each awaited text that has a published version (the charter, then the privacy
 // notice), and shows them in CharterScreen's terms box. Continue accepts the texts shown and confirms 18+
-// through the first-run submit, then leaves for the index; a refusal shows a snackbar and unlocks the
+// through the first-run submit, then leaves for the index once the boot, run again, lets the member there
+// (the gate's useBoot is a stand-in here; B24); a refusal shows a snackbar and unlocks the
 // boxes, and one that a newer text explains (a stale version, or nothing published) reads the texts again;
 // Sign out ends the session on this phone. The Supabase client is a fake that answers as postgrest-js
 // does; the legal texts are fixture placeholders, not real wording. Queried by role and name.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
+import type * as BootHref from '../../boot/boot-href';
+import type { BootState } from '../../boot/boot-machine';
 import { CharterRoute } from '../screens/CharterRoute';
 
 type Answer = { data: unknown; error: unknown; status: number };
@@ -36,6 +39,15 @@ jest.mock('../../../lib/supabase', () => ({
 jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
   useRouter: () => ({ replace: mockReplace }),
+}));
+
+// The boot gate (B24): its re-run, whose answer the tests set. By default the run lets the member home.
+const ACTIVE: BootState = { kind: 'active', offline: false };
+const mockRerun = jest.fn<Promise<BootState | null>, []>();
+// Only what M06 takes from the boot feature: the gate's real routing rule and a stand-in useBoot.
+jest.mock('../../boot', () => ({
+  isAllowed: jest.requireActual<typeof BootHref>('../../boot/boot-href').isAllowed,
+  useBoot: () => ({ state: null, retry: mockRerun }),
 }));
 
 const TITLE = 'Before you start';
@@ -147,6 +159,8 @@ beforeEach(() => {
   mockRespond = served();
   mockSignOut.mockClear();
   mockReplace.mockClear();
+  mockRerun.mockReset();
+  mockRerun.mockImplementation(() => Promise.resolve(ACTIVE));
 });
 
 describe('CharterRoute: M06 reads its texts (05 M06, §6.1)', () => {
@@ -305,6 +319,24 @@ describe('CharterRoute: M06 reads its texts (05 M06, §6.1)', () => {
     expect(mockReplace).toHaveBeenCalledTimes(1);
     expect(sent().map(({ name }) => name)).toEqual(['get_my_account_state']);
     expect(screen.queryByRole('checkbox')).toBeNull();
+    // The boot ran again first, so the gate no longer holds needsOnboarding (B24).
+    expect(mockRerun).toHaveBeenCalledTimes(1);
+    const [rerunOrder] = mockRerun.mock.invocationCallOrder;
+    const [replaceOrder] = mockReplace.mock.invocationCallOrder;
+    expect(rerunOrder).toBeLessThan(replaceOrder ?? 0);
+  });
+
+  it('already onboarded, but the boot run again still says needsOnboarding: stays, so the gate does not bounce it back (B24)', async () => {
+    mockRespond = served([], true);
+    mockRerun.mockImplementation(() =>
+      Promise.resolve({ kind: 'needsOnboarding', offline: false }),
+    );
+    await renderWithI18n(<CharterRoute />);
+    await waitFor(() => expect(mockRerun).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it('stays when no text awaits but 18+ is not confirmed: Continue confirms 18+ only', async () => {
@@ -561,6 +593,44 @@ describe('CharterRoute: M06 Continue and Sign out (05 M06, §6.1 Sign-out)', () 
       { name: 'confirm_age_18', args: { p_is_adult: true } },
     ]);
   });
+
+  it('Continue runs the boot again and leaves for the index only once that run lets the member there (B24)', async () => {
+    let finish: (state: BootState | null) => void = () => undefined;
+    mockRerun.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    await renderWithI18n(<CharterRoute />);
+    await page();
+    await tickBoth();
+    await fireEvent.press(button(CONTINUE));
+    await waitFor(() => expect(mockRerun).toHaveBeenCalledTimes(1));
+    expect(sent().at(-1)?.name).toBe('confirm_age_18');
+    expect(mockReplace).not.toHaveBeenCalled();
+    await act(() => {
+      finish(ACTIVE);
+    });
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, BootState | null]>([
+    ['still needsOnboarding', { kind: 'needsOnboarding', offline: false }],
+    ['unreachable', { kind: 'unreachable' }],
+    ['restricted', { kind: 'restricted', status: 'suspended' }],
+    ['superseded by a newer run', null],
+  ])(
+    'after Continue, a boot run that does not let the member home (%s) leaves the routing to the gate: no bounce (B24)',
+    async (_label, state) => {
+      mockRerun.mockImplementation(() => Promise.resolve(state));
+      await renderWithI18n(<CharterRoute />);
+      await page();
+      await tickBoth();
+      await fireEvent.press(button(CONTINUE));
+      await waitFor(() => expect(mockRerun).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(mockReplace).not.toHaveBeenCalled();
+    },
+  );
 
   it('Sign out ends the session on this phone only, then leaves for the index', async () => {
     await renderWithI18n(<CharterRoute />);
