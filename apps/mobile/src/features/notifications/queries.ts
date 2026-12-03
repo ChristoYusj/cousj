@@ -3,7 +3,7 @@
 // list_notifications under 05 §6.1's 10 s limit and aborts what is in flight when the inbox closes. It holds
 // the rows as they were when the inbox opened: marking them read refetches nothing, so the rows that were new
 // keep their dot for this visit. markAllSeen marks every unread row read (`mark_notifications_read('all')`),
-// once per visit and best effort. useBellCount reads get_unread_counts for Home's bell. The calls and their
+// once per visit and best effort, never before the newest page has answered. useBellCount reads get_unread_counts for Home's bell. The calls and their
 // parsing are @cousj/api-client's; a client that throws reads as the `unknown` error.
 import {
   getUnreadCounts,
@@ -45,7 +45,11 @@ export interface InboxQuery {
   retry(): void;
   /** Asks for the page before the last row held, when there is one and none is loading. */
   loadOlder(): void;
-  /** Marks every unread row read, the first time it is called in this visit; never shows a failure. */
+  /**
+   * Marks every unread row read, the first time it is called in this visit; never shows a failure. Called
+   * while the newest page loads (or after it failed), the mark waits for the page to show, or for the inbox
+   * to close, so the page's new rows keep their dot.
+   */
   markAllSeen(): void;
 }
 
@@ -110,13 +114,35 @@ export function useInbox(client: InboxClient): InboxQuery {
   // The state as last set, for the callbacks, which run between renders.
   const current = useRef<InboxQueryState>(LOADING);
   const life = useRef<Life>(UNMOUNTED);
+  // markAllSeen was called in this visit; the mark was sent.
+  const wanted = useRef(false);
   const marked = useRef(false);
+
+  // Sends the mark once, when it is wanted. Not tied to the mount: leaving the inbox at once still marks it
+  // read. Its outcome is not shown.
+  const mark = useCallback(() => {
+    if (!wanted.current || marked.current) return;
+    marked.current = true;
+    void timed((signal) => markNotificationsRead(client, null, signal), null);
+  }, [client]);
+  // The mark the end of the mount sends; set from an effect, since refs are not written while rendering.
+  const markOnClose = useRef(mark);
 
   const put = useCallback((run: Life, next: InboxQueryState) => {
     if (run.ended) return;
     current.current = next;
     setState(next);
   }, []);
+
+  // Puts the newest page's state. The mark waits for a ready page: sent while the page loads, it could reach
+  // the server first and the page would come back with every row read, so no dot would show.
+  const shown = useCallback(
+    (run: Life, next: InboxQueryState) => {
+      put(run, next);
+      if (!run.ended && next.kind === 'ready') mark();
+    },
+    [mark, put],
+  );
 
   // The newest page's state; the caller puts it, from the answer's callback.
   const newest = useCallback(
@@ -138,17 +164,25 @@ export function useInbox(client: InboxClient): InboxQuery {
   useEffect(() => {
     const run = begin();
     life.current = run;
-    void newest(run).then((next) => put(run, next));
+    void newest(run).then((next) => shown(run, next));
     return () => end(run);
-  }, [newest, put]);
+  }, [newest, shown]);
+
+  useEffect(() => {
+    markOnClose.current = mark;
+  }, [mark]);
+
+  // Only when the inbox closes (a new client starts a new page instead): a mark still waiting goes now, as
+  // the page in flight has just been aborted.
+  useEffect(() => () => markOnClose.current(), []);
 
   const retry = useCallback(() => {
     const now = current.current;
     if (now.kind !== 'error' || now.retrying) return;
     const run = life.current;
     put(run, { ...now, retrying: true });
-    void newest(run).then((next) => put(run, next));
-  }, [newest, put]);
+    void newest(run).then((next) => shown(run, next));
+  }, [newest, put, shown]);
 
   const loadOlder = useCallback(() => {
     const now = current.current;
@@ -179,11 +213,9 @@ export function useInbox(client: InboxClient): InboxQuery {
   }, [client, put]);
 
   const markAllSeen = useCallback(() => {
-    if (marked.current) return;
-    marked.current = true;
-    // Not tied to the mount: leaving the inbox at once still marks it read. Its outcome is not shown.
-    void timed((signal) => markNotificationsRead(client, null, signal), null);
-  }, [client]);
+    wanted.current = true;
+    if (current.current.kind === 'ready') mark();
+  }, [mark]);
 
   return { state, retry, loadOlder, markAllSeen };
 }
