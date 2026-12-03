@@ -11,6 +11,13 @@ import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { RestrictedScreen, type RestrictedScreenProps } from '../screens/RestrictedScreen';
 
+// The screen takes PageHeadline from onboarding's index, which also exports M06's connected route, whose
+// hooks load lib/supabase and its session store on AsyncStorage. AsyncStorage's own Jest stand-in (its
+// native module is absent under Jest), as the storage suites do; nothing here reads or writes it.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 const { sys } = tokens.color;
 const SUSPENDED = 'Account suspended';
 const CLOSED = 'Account closed';
