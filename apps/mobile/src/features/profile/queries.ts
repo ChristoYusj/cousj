@@ -150,14 +150,6 @@ export function useSaveMyProfile(client?: UpdateMyProfileClient): SaveMyProfile 
   const [error, setError] = useState<AppError | null>(null);
   const source = useRef(client);
   const saving = useRef(false);
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   const save = useCallback(async (update: MyProfileUpdate): Promise<MyProfile | null> => {
     if (saving.current) return null;
@@ -172,10 +164,9 @@ export function useSaveMyProfile(client?: UpdateMyProfileClient): SaveMyProfile 
     if (outcome.error === null) {
       for (const listener of savedListeners) listener(outcome.profile);
     }
-    if (mounted.current) {
-      setBusy(false);
-      setError(outcome.error);
-    }
+    // After M44 closed, React drops these (no warning since React 18), so no guard is needed.
+    setBusy(false);
+    setError(outcome.error);
     return outcome.profile;
   }, []);
 
