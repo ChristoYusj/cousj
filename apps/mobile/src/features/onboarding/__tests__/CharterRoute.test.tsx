@@ -394,7 +394,7 @@ describe('CharterRoute: M06 Continue and Sign out (05 M06, §6.1 Sign-out)', () 
     expect(button(CONTINUE)).not.toBeBusy();
   });
 
-  it('Continue with an awaited text that has no published version is refused before anything is sent', async () => {
+  it('Continue with an awaited text that has no published version is refused before any write is sent', async () => {
     mockRespond = served([
       { kind: 'charter', version: CHARTER_V1 },
       { kind: 'privacy_notice', version: null },
@@ -407,7 +407,13 @@ describe('CharterRoute: M06 Continue and Sign out (05 M06, §6.1 Sign-out)', () 
     expect(
       await screen.findByText("This can't be done any more. Refresh and try again."),
     ).toBeOnTheScreen();
-    expect(mockCalls).toHaveLength(0);
+    // No write is sent: the only calls are the reads that refresh the page.
+    await waitFor(() =>
+      expect(sent().map(({ name }) => name)).toEqual([
+        'get_my_account_state',
+        'get_legal_document',
+      ]),
+    );
     expect(mockReplace).not.toHaveBeenCalled();
   });
 

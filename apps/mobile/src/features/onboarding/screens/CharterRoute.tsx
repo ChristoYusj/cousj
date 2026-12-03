@@ -4,15 +4,17 @@
 // already done) goes to the index. Loaded, it is CharterScreen with the published texts, each body split into
 // paragraphs on its blank lines: a plain interim until the legal renderer (lib/markdown-lite.ts) is on main.
 // Continue accepts the texts shown and confirms 18+, then goes to the index, where the boot gate decides the
-// next page; a refusal is a snackbar with its sentence, and the boxes unlock as they were. Sign out ends the
-// session on this phone and goes to the index.
+// next page; a refusal is a snackbar with its sentence, and the boxes unlock as they were. A refusal a newer
+// text explains (03 §4.1's stale version, or invalid_state: nothing published at the awaited version) also
+// reads the texts again, and the boxes clear when the texts shown change. Sign out ends the session on this
+// phone and goes to the index.
 import type { LegalDocument } from '@cousj/api-client';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { errorText, type ErrorText } from '../../../lib/errors';
+import { errorText, type AppError, type ErrorText } from '../../../lib/errors';
 import { useAppTheme } from '../../../theme/theme';
 import { AppProgress, AppSnackbar, ErrorState } from '../../../ui';
 import { useAcceptFirstRun, useFirstRunTexts, useSignOut } from '../queries';
@@ -28,6 +30,11 @@ export function legalText({ title, bodyMd }: LegalDocument): LegalText {
     .map((paragraph) => paragraph.trim())
     .filter((paragraph) => paragraph.length > 0);
   return { title, paragraphs };
+}
+
+/** A refusal only a fresh read can get past: a text moved on since the page read it. */
+function textsMovedOn({ code, params }: AppError): boolean {
+  return code === 'invalid_state' || (code === 'invalid_input' && params?.rule === 'stale_version');
 }
 
 export function CharterRoute() {
@@ -89,6 +96,7 @@ export function CharterRoute() {
       }
       setRefusal(errorText(result.error, REF));
       setRefused(true);
+      if (textsMovedOn(result.error)) retry();
     });
   };
   const onSignOut = () => {
@@ -99,7 +107,9 @@ export function CharterRoute() {
 
   return (
     <View style={{ flex: 1 }}>
+      {/* Keyed by the texts shown: boxes ticked for one version are not carried to the next. */}
       <CharterScreen
+        key={documents.map(({ kind, version }) => `${kind}:${version}`).join(' ')}
         documents={documents.map(legalText)}
         onContinue={onContinue}
         onSignOut={onSignOut}
