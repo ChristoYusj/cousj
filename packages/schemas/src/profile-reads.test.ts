@@ -101,14 +101,15 @@ describe('FACULTY_KINDS', () => {
 
 describe('parseFaculties', () => {
   it('reads each row in the order sent, with its campus or none', () => {
+    // Out of code and name order on purpose: a parser that re-sorts would fail here.
     expect(
       parseFaculties([
-        faculty,
         { code: 'PSG_IT', name: 'IT service', kind: 'service', campus_id: null },
+        faculty,
       ]),
     ).toEqual([
-      { code: 'FTEST', name: 'Faculty of Testing', kind: 'faculty', campusId },
       { code: 'PSG_IT', name: 'IT service', kind: 'service', campusId: null },
+      { code: 'FTEST', name: 'Faculty of Testing', kind: 'faculty', campusId },
     ]);
     for (const kind of FACULTY_KINDS) {
       expect(parseFaculties([{ ...faculty, kind }])?.[0]?.kind).toBe(kind);

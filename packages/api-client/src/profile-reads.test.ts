@@ -36,14 +36,15 @@ const parsedCard = {
   isDemo: false,
 };
 
+// Out of code and name order on purpose: the client keeps the server's order (sort, then name), never re-sorts.
 const faculties = [
-  { code: 'FTEST', name: 'Faculty of Testing', kind: 'faculty', campus_id: campusId },
   { code: 'PSG_IT', name: 'IT service', kind: 'service', campus_id: null },
+  { code: 'FTEST', name: 'Faculty of Testing', kind: 'faculty', campus_id: campusId },
 ];
 
 const parsedFaculties = [
-  { code: 'FTEST', name: 'Faculty of Testing', kind: 'faculty', campusId },
   { code: 'PSG_IT', name: 'IT service', kind: 'service', campusId: null },
+  { code: 'FTEST', name: 'Faculty of Testing', kind: 'faculty', campusId },
 ];
 
 type Answer = () => Promise<{ data: unknown; error: unknown; status: number }>;
