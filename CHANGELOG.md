@@ -410,6 +410,11 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B26: the typed calls of the member's own profile: `parseMyProfile` in `@cousj/schemas` (the eight fields
   of `get_my_profile`'s answer, no badge, role, status or Verified date) and `getMyProfile` and
   `updateMyProfile` in `@cousj/api-client` (both fields sent, a null clears one).
+- B25 (the inbox's typed calls, part 2, the calls): `@cousj/api-client` calls them as `listNotifications` (the
+  newest page, or one `before` or `after` a row the app holds), `markNotificationsRead` (some rows, or every
+  unread one) and `getUnreadCounts` under the caller's abort signal, parsed with part 1's parsers and settled as
+  the first run's reads are. A malformed answer is the `unknown` error and keeps nothing the server sent. No
+  screen calls them yet.
 - B24 (M06's route): `(onboarding)/charter` opens "Before you start" wired to the server. Its hooks
   (`features/onboarding/queries.ts`) read the account state, then each awaited text with a published version,
   the charter first, under 05 §6.1's 10 s; a progress bar read "Loading Before you start" while they load, a
