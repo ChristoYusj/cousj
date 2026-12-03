@@ -10,7 +10,7 @@ import {
   screen,
   within,
 } from '@testing-library/react-native';
-import { Dimensions, StyleSheet, type ViewStyle } from 'react-native';
+import { StyleSheet, type ViewStyle } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
@@ -38,8 +38,6 @@ const words = () => visibleTexts().filter((value) => !/^\d+$/.test(value));
 const gotIt = () => screen.getByRole('button', { name: text(GOT_IT) });
 
 describe('HowItWorksSheet (05 M11, S0-88)', () => {
-  afterEach(() => jest.restoreAllMocks());
-
   it("has the title as a header, and the title is the sheet's accessible name", async () => {
     await renderWithI18n(<HowItWorksSheet onGotIt={jest.fn()} />);
     expect(screen.getByRole('header', { name: text(TITLE) })).toBeOnTheScreen();
@@ -75,10 +73,8 @@ describe('HowItWorksSheet (05 M11, S0-88)', () => {
     expect(onGotIt).toHaveBeenCalledTimes(1);
   });
 
-  it('at 200 % text: it scrolls, and no text is cut to a line count or held in a fixed height', async () => {
-    jest
-      .spyOn(Dimensions, 'get')
-      .mockReturnValue({ width: 320, height: 640, scale: 2, fontScale: 2 });
+  // Structure only: Jest lays nothing out, so the 200 % text render is the Home part's device check.
+  it('nothing is cut to a line count or held in a fixed height, and the root scrolls', async () => {
     await renderWithI18n(<HowItWorksSheet onGotIt={jest.fn()} />);
     const sheet = screen.getByTestId('home.howItWorks');
     expect(sheet.type).toBe('RCTScrollView');
