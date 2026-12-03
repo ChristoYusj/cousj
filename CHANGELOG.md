@@ -446,6 +446,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   them as `getPersonCard` and `listFaculties` under the caller's abort signal, settled as the first run's reads
   are. The card keeps the Verified mark only as the boolean `verified` and drops any other key; a card of
   another member than the one asked for is refused. No screen calls them yet.
+- B24 (the boot gate in the root layout, 05 §3.1): `_layout.tsx` wraps the Stack in `BootProvider` and mounts
+  `BootRedirect`, so update required lands on M10, restricted on M09 and a first run on the charter; an active
+  member stays where Home sends them (the About stub until the tabs exist), and unreachable moves nowhere (M01's
+  splash comes with B08b). Until the sign-in screens merge, a signed-out phone lands on `/welcome`, which shows
+  M68 "This page isn't available".
 
 ### Changed
 
