@@ -190,11 +190,15 @@ describe('BootProvider: the first run of the boot (05 §6.1)', () => {
   ] as const)(
     "hands the runner this device's platform: on %s, its own app.min_version decides",
     async (os, expected) => {
-      jest.replaceProperty(Platform, 'OS', os);
-      const minimum = { 'app.min_version': { android: '2.0.0', ios: '1.0.0' } };
-      const fake = fakeBootClient(present, online(accountRow(), config(minimum)));
-      await mount(fake);
-      await waitFor(() => expect(current()?.state).toEqual(expected));
+      const platform = jest.replaceProperty(Platform, 'OS', os);
+      try {
+        const minimum = { 'app.min_version': { android: '2.0.0', ios: '1.0.0' } };
+        const fake = fakeBootClient(present, online(accountRow(), config(minimum)));
+        await mount(fake);
+        await waitFor(() => expect(current()?.state).toEqual(expected));
+      } finally {
+        platform.restore();
+      }
     },
   );
 
