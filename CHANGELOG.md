@@ -427,6 +427,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   its `errors.<code>` sentence, an unknown code as `errors.unknown` with the caller's reference and nothing
   the server sent, and `edge_blocked` with its support ID (or none), with no Retry. Deciding that an answer
   is a block page waits for the console's fetch layer, and the GlitchTip event for its error reporting.
+- B26: the own profile's data hooks for M15 and M44 (`apps/mobile/src/features/profile/queries.ts`):
+  `useMyProfile` (loading, error with retrying, ready; retry; 10 s limit; aborted on unmount) and
+  `useSaveMyProfile` (busy and error; a second tap ignored; the saved profile handed to M15). Not wired into a
+  screen yet.
 
 ### Changed
 
