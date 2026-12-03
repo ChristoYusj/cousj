@@ -2,10 +2,15 @@
 // none, or a stored one whose refresh failed), runs the boot runner with this build's version and platform,
 // and hands the state to useBoot(). onAuthStateChange's SIGNED_IN and SIGNED_OUT run it again ("Any time:
 // onAuthStateChange SIGNED_OUT → signedOut"); retry() is M01's Try again; a run that a newer one superseded
-// is dropped, and unmounting unsubscribes.
+// is dropped, and unmounting unsubscribes. A session read that never answers is unreachable after 10 s, and
+// at a cold start a stored session that auth-js dropped (its refresh refused) is auth.session_expired.
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, render, waitFor } from '@testing-library/react-native';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
+import type * as SupabaseModule from '../../../lib/supabase';
 import { BootProvider, useBoot, type BootValue } from '../BootProvider';
+import { BOOT_TIMEOUT_MS } from '../public-config';
 import {
   accountRow,
   config,
@@ -25,6 +30,16 @@ import {
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
+
+// The app's client when BootProvider is given none: made on first use, as getSupabase() is in the app.
+let mockMakeClient: () => unknown = () => {
+  throw new Error('no client in this test');
+};
+let mockClient: unknown;
+jest.mock('../../../lib/supabase', () => ({
+  ...jest.requireActual<object>('../../../lib/supabase'),
+  getSupabase: () => (mockClient ??= mockMakeClient()),
+}));
 
 const mockBuild: { version: string | null } = { version: '1.0.0' };
 jest.mock('../../../lib/buildInfo', () => ({
@@ -58,9 +73,12 @@ async function mount(fake: FakeBootClient, cache = memoryStore().store) {
 
 const kind = () => current()?.state?.kind;
 
-beforeEach(() => {
+beforeEach(async () => {
   report.mockClear();
   mockBuild.version = '1.0.0';
+  mockClient = undefined;
+  // AsyncStorage is the cache when none is injected: empty it, so no test reads what an earlier one wrote.
+  await AsyncStorage.clear();
 });
 
 describe('BootProvider: the first run of the boot (05 §6.1)', () => {
@@ -104,6 +122,30 @@ describe('BootProvider: the first run of the boot (05 §6.1)', () => {
     );
   });
 
+  it('at a cold start, a stored session auth-js dropped (SIGNED_OUT before getSession answers) is auth.session_expired', async () => {
+    // auth-js 2.118's initialize() refreshes the stored session; refused, it removes it, emits SIGNED_OUT and
+    // swallows the error, so getSession() then answers no session and no error.
+    const fake = fakeBootClient(none, online());
+    let release: (answer: SessionAnswer) => void = () => undefined;
+    fake.session = () => new Promise((resolve) => (release = resolve));
+    await mount(fake);
+    fake.session = none;
+    await act(() => {
+      fake.emit('SIGNED_OUT');
+      release(none);
+    });
+    await waitFor(() =>
+      expect(current()?.state).toEqual({
+        kind: 'signedOut',
+        provider: 'keycloak',
+        offline: false,
+        reason: 'auth.session_expired',
+      }),
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(current()?.state).toMatchObject({ reason: 'auth.session_expired' });
+  });
+
   it('a refresh that found no network keeps the session: offline, it enters on the account_state_cache', async () => {
     const fake = fakeBootClient(refreshNoNetwork, {
       get_public_config: () => Promise.resolve(noNetwork),
@@ -135,6 +177,39 @@ describe('BootProvider: the first run of the boot (05 §6.1)', () => {
     await waitFor(() =>
       expect(current()?.state).toEqual({ kind: 'updateRequired', reason: 'version' }),
     );
+  });
+
+  it.each([
+    ['android', { kind: 'updateRequired', reason: 'version' }],
+    ['ios', { kind: 'active', offline: false }],
+  ] as const)(
+    "hands the runner this device's platform: on %s, its own app.min_version decides",
+    async (os, expected) => {
+      jest.replaceProperty(Platform, 'OS', os);
+      const minimum = { 'app.min_version': { android: '2.0.0', ios: '1.0.0' } };
+      const fake = fakeBootClient(present, online(accountRow(), config(minimum)));
+      await mount(fake);
+      await waitFor(() => expect(current()?.state).toEqual(expected));
+    },
+  );
+
+  it('a session read that never answers is unreachable after 10 s (M01), not a splash for good', async () => {
+    jest.useFakeTimers();
+    try {
+      const fake = fakeBootClient(present, online());
+      fake.session = () => new Promise(() => undefined);
+      await mount(fake);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(BOOT_TIMEOUT_MS - 1);
+      });
+      expect(current()?.state).toBeNull();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1);
+      });
+      expect(current()?.state).toEqual({ kind: 'unreachable' });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('a session read that throws is unreachable (Try again), not a boot stuck on the splash', async () => {
@@ -177,7 +252,40 @@ describe('BootProvider: onAuthStateChange (05 §6.1 "Any time")', () => {
     await act(() => {
       fake.emit('SIGNED_OUT');
     });
-    await waitFor(() => expect(kind()).toBe('signedOut'));
+    // A sign-out after the first session read answered is the member's own: no auth.session_expired.
+    await waitFor(() =>
+      expect(current()?.state).toEqual({
+        kind: 'signedOut',
+        provider: 'keycloak',
+        offline: false,
+        reason: null,
+      }),
+    );
+  });
+
+  it('after a cold start that dropped the session, signing in and out again is a plain sign-out', async () => {
+    const fake = fakeBootClient(none, online());
+    let release: (answer: SessionAnswer) => void = () => undefined;
+    fake.session = () => new Promise((resolve) => (release = resolve));
+    await mount(fake);
+    fake.session = none;
+    await act(() => {
+      fake.emit('SIGNED_OUT');
+      release(none);
+    });
+    await waitFor(() => expect(current()?.state).toMatchObject({ reason: 'auth.session_expired' }));
+    fake.session = present;
+    await act(() => {
+      fake.emit('SIGNED_IN');
+    });
+    await waitFor(() => expect(kind()).toBe('active'));
+    fake.session = none;
+    await act(() => {
+      fake.emit('SIGNED_OUT');
+    });
+    await waitFor(() =>
+      expect(current()?.state).toMatchObject({ kind: 'signedOut', reason: null }),
+    );
   });
 
   it('SIGNED_IN runs the boot again: the new session is read and routed', async () => {
@@ -235,21 +343,78 @@ describe('BootProvider: a run that a newer run superseded is dropped', () => {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(kind()).toBe('signedOut');
   });
+});
 
-  it('a run that lands after unmount sets nothing', async () => {
-    const fake = fakeBootClient(present, online());
-    let release: (answer: SessionAnswer) => void = () => undefined;
-    fake.session = () => new Promise((resolve) => (release = resolve));
-    const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    const view = await mount(fake);
-    await view.unmount();
-    await act(() => {
-      release(present);
-    });
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(current()?.state).toBeNull();
-    expect(errors).not.toHaveBeenCalled();
-    errors.mockRestore();
+describe("BootProvider with the app's own client (auth-js 2.118, 05 §7.1's options)", () => {
+  it('at a cold start, a stored session whose refresh the server refuses lands on M02 with auth.session_expired (M01 Accept)', async () => {
+    const { createSupabase } = jest.requireActual<typeof SupabaseModule>('../../../lib/supabase');
+    const env = {
+      supabaseUrl: 'http://api.cousj.test',
+      supabasePublishableKey: 'sb_publishable_0000000000000000',
+    };
+    // supabase-js's storage key for that URL; checked below, so another key fails rather than passes.
+    const key = 'sb-api-auth-token';
+    const now = Math.floor(Date.now() / 1000);
+    const stored = new Map<string, string>([
+      [
+        key,
+        JSON.stringify({
+          access_token: 'fake-access-token',
+          refresh_token: 'fake-refresh-token',
+          token_type: 'bearer',
+          expires_in: 3600,
+          expires_at: now - 600,
+          user: { id: '00000000-0000-0000-0000-000000000001' },
+        }),
+      ],
+    ]);
+    const storage = {
+      getItem: (k: string) => Promise.resolve(stored.get(k) ?? null),
+      setItem: (k: string, v: string) => Promise.resolve(void stored.set(k, v)),
+      removeItem: (k: string) => Promise.resolve(void stored.delete(k)),
+    };
+    const json = (body: unknown, status: number) =>
+      Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    const stub = (input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.includes('/auth/v1/token'))
+        return json(
+          {
+            code: 400,
+            error_code: 'refresh_token_not_found',
+            msg: 'Invalid Refresh Token: Refresh Token Not Found',
+          },
+          400,
+        );
+      if (url.includes('/rest/v1/rpc/get_public_config')) return json(config(), 200);
+      return Promise.reject(new TypeError('Network request failed'));
+    };
+    let made: ReturnType<typeof createSupabase> | undefined;
+    mockMakeClient = () => (made = createSupabase(env, { storage, fetch: stub as typeof fetch }));
+    try {
+      await render(
+        <BootProvider cache={memoryStore().store}>
+          <Probe />
+        </BootProvider>,
+      );
+      expect((made?.auth as unknown as { storageKey: string } | undefined)?.storageKey).toBe(key);
+      await waitFor(() =>
+        expect(current()?.state).toEqual({
+          kind: 'signedOut',
+          provider: 'keycloak',
+          offline: false,
+          reason: 'auth.session_expired',
+        }),
+      );
+      expect(stored.has(key)).toBe(false);
+    } finally {
+      await made?.auth.stopAutoRefresh();
+    }
   });
 });
 

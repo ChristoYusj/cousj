@@ -50,7 +50,11 @@ export const present: SessionAnswer = {
   error: null,
 };
 export const none: SessionAnswer = { data: { session: null }, error: null };
-/** A stored session whose refresh the server refused: the session is gone (auth-js removes it). */
+/**
+ * A running client's stored session whose refresh the server refused: getSession() answers the error and
+ * auth-js removes the session. At a cold start auth-js refreshes inside initialize() instead: it emits
+ * SIGNED_OUT, swallows the error, and getSession() answers `none` (the cold-start tests emit that order).
+ */
 export const expired: SessionAnswer = {
   data: { session: null },
   error: { name: 'AuthApiError', message: 'Invalid Refresh Token: Refresh Token Not Found' },
