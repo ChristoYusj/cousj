@@ -96,6 +96,13 @@ describe('parseMyProfile', () => {
     expect(parseMyProfile({ ...answer, last_name: null })).toBeNull();
     expect(parseMyProfile({ ...answer, email: 'maya.khoury' })).toBeNull();
     expect(parseMyProfile({ ...answer, email: null })).toBeNull();
+    // The identity row's own rule (B09): one @, no space. A space or a second @ is refused, but an accented
+    // local part the server holds is kept, though zod's stricter email would refuse it.
+    expect(parseMyProfile({ ...answer, email: 'maya khoury@net.demo.usj.test' })).toBeNull();
+    expect(parseMyProfile({ ...answer, email: 'maya@khoury@net.demo.usj.test' })).toBeNull();
+    expect(parseMyProfile({ ...answer, email: 'léa.azar@net.demo.usj.test' })?.email).toBe(
+      'léa.azar@net.demo.usj.test',
+    );
     expect(parseMyProfile({ ...answer, faculty: { code: 'FTEST' } })).toBeNull();
     expect(
       parseMyProfile({ ...answer, faculty: { code: '', name: 'Faculty of Testing' } }),
