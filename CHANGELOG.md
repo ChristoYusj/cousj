@@ -395,6 +395,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   closed", and back to the index when the suspension has ended. Download my data, Delete my account and
   Help & contact open `/privacy/export`, `/privacy/delete` and `/help` (M68 until those pages are built);
   Sign out signs out on this phone, then goes to the index. No reason is shown until B40.
+- B31: the PersonRow, SectionHeader and Divider primitives (07 §5.13): the full name with the Verified
+  check only when earned, one 48 dp button to the person card; no role and no faculty.
 
 ### Changed
 
