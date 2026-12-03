@@ -16,6 +16,7 @@ export { CHAT_MAX, ChatComposer, type ChatComposerProps } from './ChatComposer';
 export { COUNT_MAX, CountBadge, type CountBadgeProps } from './CountBadge';
 export { DateChips, type DateChipsProps } from './DateChips';
 export { EmptyState, type EmptyStateProps, type StateAction } from './EmptyState';
+export { EnvRibbon, type EnvRibbonProps } from './EnvRibbon';
 export { ErrorState, type ErrorStateProps } from './ErrorState';
 export { IconTile, type IconTileProps } from './IconTile';
 export { ListRow, type ListRowProps } from './ListRow';
