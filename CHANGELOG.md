@@ -432,6 +432,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   new ones keep their dot; retry and older pages, a `not_found` cursor being the end of the list), its
   `markAllSeen` (every row read, once per visit, best effort, sent only once the newest page has answered or the
   inbox has closed) and Home's bell `useBellCount`. No screen uses them yet.
+- B24 (M08's route): `(app)/driver` opens "Before you drive" wired to the server. Confirm sends both
+  statements at the wording version shown (`driver_licence_insurance@v1`, 08 §20.8) to `attest_driver` under
+  05 §6.1's 10 s; while it runs Confirm is busy and the boxes are locked. Once recorded the page goes back to
+  the trip being written, or to the index when nothing opened it; a refusal is a snackbar with its sentence
+  and the boxes unlock. Nothing opens the page yet: the publish flow will.
 
 ### Changed
 
