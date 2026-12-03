@@ -1,9 +1,9 @@
 // M06's server work as hooks (B24; 05 §2: a screen calls hooks, the hooks call the api-client; 05 M06, §6.1).
 // useFirstRunTexts reads get_my_account_state(), then get_legal_document(kind) for each awaited text that has
 // a published version, the charter first, and says whether the first run is already done (no text awaits and
-// 18+ is confirmed). useAcceptFirstRun runs first-run-submit.ts's acceptFirstRun on the awaited texts.
-// useSignOut ends the session on this phone (05 §6.1 Sign-out, step 3). The reads and the write each get
-// 05 §6.1's 10 s; a read left behind by the page is aborted and its answer dropped.
+// 18+ is confirmed). useAcceptFirstRun runs first-run-submit.ts's acceptFirstRun on the awaited texts, at the
+// versions shown. useSignOut ends the session on this phone (05 §6.1 Sign-out, step 3). The reads and the
+// write each get 05 §6.1's 10 s; a read left behind by the page is aborted and its answer dropped.
 import {
   getLegalDocument,
   getMyAccountState,
@@ -101,7 +101,7 @@ export function useFirstRunTexts(): { texts: FirstRunTexts; retrying: boolean; r
 /** M06's Continue: `submitting` is true while it runs. */
 export function useAcceptFirstRun(): {
   submitting: boolean;
-  accept: (awaiting: Awaiting) => Promise<FirstRunResult>;
+  accept: (awaiting: Awaiting, shown: readonly LegalDocument[]) => Promise<FirstRunResult>;
 } {
   const [submitting, setSubmitting] = useState(false);
   const mounted = useRef(true);
@@ -111,19 +111,22 @@ export function useAcceptFirstRun(): {
       mounted.current = false;
     };
   }, []);
-  const accept = useCallback(async (awaiting: Awaiting): Promise<FirstRunResult> => {
-    setSubmitting(true);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), LIMIT_MS);
-    try {
-      return await acceptFirstRun(getSupabase(), awaiting, controller.signal);
-    } catch {
-      return { ok: false, error: UNKNOWN };
-    } finally {
-      clearTimeout(timer);
-      if (mounted.current) setSubmitting(false);
-    }
-  }, []);
+  const accept = useCallback(
+    async (awaiting: Awaiting, shown: readonly LegalDocument[]): Promise<FirstRunResult> => {
+      setSubmitting(true);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), LIMIT_MS);
+      try {
+        return await acceptFirstRun(getSupabase(), awaiting, shown, controller.signal);
+      } catch {
+        return { ok: false, error: UNKNOWN };
+      } finally {
+        clearTimeout(timer);
+        if (mounted.current) setSubmitting(false);
+      }
+    },
+    [],
+  );
   return { submitting, accept };
 }
 

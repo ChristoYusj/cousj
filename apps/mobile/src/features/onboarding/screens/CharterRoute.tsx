@@ -89,7 +89,7 @@ export function CharterRoute() {
   const { documents, awaiting } = texts;
   const onContinue = () => {
     setRefused(false);
-    void accept(awaiting).then((result) => {
+    void accept(awaiting, documents).then((result) => {
       if (result.ok) {
         router.replace('/');
         return;
