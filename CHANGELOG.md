@@ -358,6 +358,13 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B23 (part a3, the local reset): `pnpm demo:reset --target local` resets the local database, puts back the
   local sign-in and Realtime settings, then loads the demo seed dated from that moment, each step with a time
   limit; `--target staging` waits for the staging host (B16), and every other target is refused.
+- B26 (the legal texts' Markdown reader, pure TypeScript): `parseMarkdownLite`
+  (`apps/mobile/src/lib/markdown-lite.ts`, 05 §2) reads a legal document's `bodyMd` into headings (`#` to
+  `###`), paragraphs and bullets (`-` or `*`), each a list of text, bold (`**x**`) and link spans. A link is
+  kept only when written `https://` in printable ASCII with a host and no user name or password (08
+  BR-10.2), and carries its parsed URL and host; any other link, raw HTML, an image, an autolink or an
+  unclosed marker stays text, written as it came. A 100,000-character text is read in linear time. No
+  screen uses it yet: M66's renderer and route come with M66.
 
 ### Changed
 
