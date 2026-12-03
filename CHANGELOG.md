@@ -423,6 +423,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   the index; a refusal is a snackbar with its sentence and the boxes unlock, and one a newer text explains
   reads the texts again. Sign out ends the session on this phone. Each text's body shows as plain paragraphs
   split on blank lines until the legal renderer is on main.
+- B18b (the console's shared components of 06 §8.2): `ErrorMessage`, an alert that shows an RPC's code as
+  its `errors.<code>` sentence, an unknown code as `errors.unknown` with the caller's reference and nothing
+  the server sent, and `edge_blocked` with its support ID (or none), with no Retry. Deciding that an answer
+  is a block page waits for the console's fetch layer, and the GlitchTip event for its error reporting.
 - B25 (the inbox's data hooks): the app's `features/notifications/queries.ts` gives the inbox `useInbox` (the
   newest page under the 10 s limit, aborted when the inbox closes, its rows held as they were on opening so the
   new ones keep their dot; retry and older pages, a `not_found` cursor being the end of the list), its
