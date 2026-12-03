@@ -426,8 +426,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B25 (the inbox's data hooks): the app's `features/notifications/queries.ts` gives the inbox `useInbox` (the
   newest page under the 10 s limit, aborted when the inbox closes, its rows held as they were on opening so the
   new ones keep their dot; retry and older pages, a `not_found` cursor being the end of the list), its
-  `markAllSeen` (every row read, once per visit, best effort) and Home's bell `useBellCount`. No screen uses
-  them yet.
+  `markAllSeen` (every row read, once per visit, best effort, sent only once the newest page has answered or the
+  inbox has closed) and Home's bell `useBellCount`. No screen uses them yet.
 
 ### Changed
 
