@@ -91,15 +91,33 @@ beforeEach(() => {
   mockCanGoBack = true;
 });
 
+/** Each definition of private.attestation_version, with its dollar-quoted body as group 2. */
+const DEFINITION =
+  /create\s+(?:or\s+replace\s+)?function\s+"?private"?\s*\.\s*"?attestation_version"?\s*\([^)]*\)[\s\S]*?\bas\s+(\$\w*\$)([\s\S]*?)\1/gi;
+
 /**
- * The driver statements' versions the migrations' SQL texts write, in the order given: every
- * 'driver_licence_insurance@…' literal, however the case around it is written. A later migration that only
- * quotes an older version would be read as the newest, so it fails here: loud, never silent.
+ * The driver statements' versions in the body of the newest private.attestation_version, given the
+ * migrations' SQL texts in name order (08 §20.8: a new wording is a forward migration that replaces that
+ * function). Every 'driver_licence_insurance@…' literal of that body counts, however its case is written;
+ * a version quoted anywhere else (a later backfill, a comment) does not. The test wants exactly one, so a
+ * body with none or two fails here: loud, never silent.
  */
-const driverVersions = (texts: readonly string[]): string[] =>
-  texts.flatMap((text) =>
-    [...text.matchAll(/'(driver_licence_insurance@[^']+)'/g)].map((match) => match[1]),
+const driverVersions = (texts: readonly string[]): string[] => {
+  const bodies = texts.flatMap((text) => [...text.matchAll(DEFINITION)].map((match) => match[2]));
+  return [...(bodies.at(-1) ?? '').matchAll(/'(driver_licence_insurance@[^']+)'/g)].flatMap(
+    (match) => (match[1] === undefined ? [] : [match[1]]),
   );
+};
+
+/** A migration that replaces private.attestation_version with `cases` as its case's branches. */
+const replaces = (cases: string): string => `create or replace function private.attestation_version(
+  p_kind public.attestation_kind) returns text
+language sql immutable security definer set search_path = ''
+as $$
+  select case p_kind
+    ${cases}
+  end
+$$;`;
 
 describe("M08's wording version (08 §20.8)", () => {
   it('is driver_licence_insurance@v1', () => {
@@ -115,35 +133,40 @@ describe("M08's wording version (08 §20.8)", () => {
         .sort()
         .map((file) => readFileSync(join(dir, file), 'utf8')),
     );
-    expect(versions.length).toBeGreaterThan(0);
-    expect(versions.at(-1)).toBe(DRIVER_WORDING_VERSION);
+    expect(versions).toEqual([DRIVER_WORDING_VERSION]);
   });
 
   it('sees a newer version however the migration writes its case (review r1 F1)', () => {
-    const v1 =
-      "case p_kind\n    when 'driver_licence_insurance' then 'driver_licence_insurance@v1'";
+    const v1 = replaces("when 'driver_licence_insurance' then 'driver_licence_insurance@v1'");
     // Valid SQL that the case's shape alone would miss: a cast, capitals, the version on its own line.
     for (const v2 of [
       "when 'driver_licence_insurance'::public.attestation_kind then 'driver_licence_insurance@v2'",
       "WHEN 'driver_licence_insurance' THEN 'driver_licence_insurance@v2'",
       "when 'driver_licence_insurance'\n      then 'driver_licence_insurance@v2'",
     ]) {
-      expect(driverVersions([v1, v2]).at(-1)).toBe('driver_licence_insurance@v2');
+      expect(driverVersions([v1, replaces(v2)])).toEqual(['driver_licence_insurance@v2']);
     }
   });
 
   it('reads only the newest function, not an older version quoted after it (review r1 N1)', () => {
-    const v2 = `create or replace function private.attestation_version(p_kind public.attestation_kind)
-returns text language sql immutable security definer set search_path = ''
-as $$
-  select case p_kind when 'driver_licence_insurance' then 'driver_licence_insurance@v2' end
-$$;`;
+    const v2 = replaces("when 'driver_licence_insurance' then 'driver_licence_insurance@v2'");
     // A later migration's backfill, and a comment further down the same file, that quote the old version.
     const backfill =
       "update public.attestations set valid_until = now() where text_version = 'driver_licence_insurance@v1';";
     const note = "-- the old wording, 'driver_licence_insurance@v1', expires at its valid_until";
-    expect(driverVersions([v2, backfill]).at(-1)).toBe('driver_licence_insurance@v2');
-    expect(driverVersions([`${v2}\n${note}`]).at(-1)).toBe('driver_licence_insurance@v2');
+    expect(driverVersions([v2, backfill])).toEqual(['driver_licence_insurance@v2']);
+    expect(driverVersions([`${v2}\n${note}`])).toEqual(['driver_licence_insurance@v2']);
+  });
+
+  it('gives no single version when the newest function quotes none or two (review r1 N1)', () => {
+    const v1 = replaces("when 'driver_licence_insurance' then 'driver_licence_insurance@v1'");
+    // A replacement that reads the version from elsewhere, and one whose body also quotes the old version.
+    const none = replaces("when 'driver_licence_insurance' then private.driver_version()");
+    const two = replaces(
+      "-- was 'driver_licence_insurance@v1'\n    when 'driver_licence_insurance' then 'driver_licence_insurance@v2'",
+    );
+    expect(driverVersions([v1, none])).toEqual([]);
+    expect(driverVersions([v1, two])).toHaveLength(2);
   });
 });
 
