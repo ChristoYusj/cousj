@@ -4,6 +4,7 @@
 // onAuthStateChange SIGNED_OUT → signedOut"); retry() is M01's Try again; a run that a newer one superseded
 // is dropped, and unmounting unsubscribes.
 import { act, render, waitFor } from '@testing-library/react-native';
+import { useEffect } from 'react';
 import { BootProvider, useBoot, type BootValue } from '../BootProvider';
 import {
   accountRow,
@@ -35,41 +36,52 @@ jest.mock('../../../lib/buildInfo', () => ({
   }),
 }));
 
-let seen: BootValue | undefined;
+/** Every value the probe read from useBoot(), reported after each commit. */
+const report = jest.fn((value: BootValue) => value);
 function Probe() {
-  seen = useBoot();
+  const value = useBoot();
+  useEffect(() => {
+    report(value);
+  }, [value]);
   return null;
 }
+const current = () => report.mock.lastCall?.[0];
 
-function mount(fake: FakeBootClient, cache = memoryStore().store) {
-  return render(
+// React Native Testing Library 14: render, act and unmount are async.
+async function mount(fake: FakeBootClient, cache = memoryStore().store) {
+  return await render(
     <BootProvider client={fake.client} cache={cache}>
       <Probe />
     </BootProvider>,
   );
 }
 
-const kind = () => seen?.state?.kind;
+const kind = () => current()?.state?.kind;
 
 beforeEach(() => {
-  seen = undefined;
+  report.mockClear();
   mockBuild.version = '1.0.0';
 });
 
 describe('BootProvider: the first run of the boot (05 §6.1)', () => {
   it('is booting (null) until the run lands, then active with a session and a warm server', async () => {
     const fake = fakeBootClient(present, online());
-    mount(fake);
-    expect(seen?.state).toBeNull();
-    await waitFor(() => expect(seen?.state).toEqual({ kind: 'active', offline: false }));
+    let release: (answer: SessionAnswer) => void = () => undefined;
+    fake.session = () => new Promise((resolve) => (release = resolve));
+    await mount(fake);
+    expect(current()?.state).toBeNull();
+    await act(() => {
+      release(present);
+    });
+    await waitFor(() => expect(current()?.state).toEqual({ kind: 'active', offline: false }));
     expect(fake.calls.sort()).toEqual(['get_my_account_state', 'get_public_config']);
   });
 
   it('without a session reads only get_public_config() and lands on signedOut', async () => {
     const fake = fakeBootClient(none, online());
-    mount(fake);
+    await mount(fake);
     await waitFor(() =>
-      expect(seen?.state).toEqual({
+      expect(current()?.state).toEqual({
         kind: 'signedOut',
         provider: 'keycloak',
         offline: false,
@@ -81,9 +93,9 @@ describe('BootProvider: the first run of the boot (05 §6.1)', () => {
 
   it('a stored session whose refresh the server refused is M02 with auth.session_expired (M01 Accept)', async () => {
     const fake = fakeBootClient(expired, online());
-    mount(fake);
+    await mount(fake);
     await waitFor(() =>
-      expect(seen?.state).toEqual({
+      expect(current()?.state).toEqual({
         kind: 'signedOut',
         provider: 'keycloak',
         offline: false,
@@ -103,29 +115,33 @@ describe('BootProvider: the first run of the boot (05 §6.1)', () => {
       driver_attested: false,
       checked_at: '2026-12-02T08:00:00.000Z',
     });
-    mount(fake, store);
-    await waitFor(() => expect(seen?.state).toEqual({ kind: 'active', offline: true }));
+    await mount(fake, store);
+    await waitFor(() => expect(current()?.state).toEqual({ kind: 'active', offline: true }));
   });
 
   it("hands the runner this build's version: below app.min_version is updateRequired", async () => {
     mockBuild.version = '0.9.0';
     const fake = fakeBootClient(present, online(accountRow(), config()));
-    mount(fake);
-    await waitFor(() => expect(seen?.state).toEqual({ kind: 'updateRequired', reason: 'version' }));
+    await mount(fake);
+    await waitFor(() =>
+      expect(current()?.state).toEqual({ kind: 'updateRequired', reason: 'version' }),
+    );
   });
 
   it('a build with no version is too old, never let through', async () => {
     mockBuild.version = null;
     const fake = fakeBootClient(present, online());
-    mount(fake);
-    await waitFor(() => expect(seen?.state).toEqual({ kind: 'updateRequired', reason: 'version' }));
+    await mount(fake);
+    await waitFor(() =>
+      expect(current()?.state).toEqual({ kind: 'updateRequired', reason: 'version' }),
+    );
   });
 
   it('a session read that throws is unreachable (Try again), not a boot stuck on the splash', async () => {
     const fake = fakeBootClient(present, online());
     fake.session = () => Promise.reject(new Error('storage failed'));
-    mount(fake);
-    await waitFor(() => expect(seen?.state).toEqual({ kind: 'unreachable' }));
+    await mount(fake);
+    await waitFor(() => expect(current()?.state).toEqual({ kind: 'unreachable' }));
   });
 });
 
@@ -136,43 +152,53 @@ describe('BootProvider: retry (M01 Try again)', () => {
       get_my_account_state: () =>
         Promise.resolve({ data: null, error: { message: 'boom' }, status: 500 }),
     });
-    mount(fake);
+    await mount(fake);
     await waitFor(() => expect(kind()).toBe('unreachable'));
     fake.answers.get_my_account_state = () => Promise.resolve(ok(accountRow()));
     let release: (answer: SessionAnswer) => void = () => undefined;
     fake.session = () => new Promise((resolve) => (release = resolve));
-    act(() => seen?.retry());
-    expect(seen?.state).toBeNull();
-    await act(async () => release(present));
-    await waitFor(() => expect(seen?.state).toEqual({ kind: 'active', offline: false }));
+    await act(() => {
+      current()?.retry();
+    });
+    expect(current()?.state).toBeNull();
+    await act(() => {
+      release(present);
+    });
+    await waitFor(() => expect(current()?.state).toEqual({ kind: 'active', offline: false }));
   });
 });
 
 describe('BootProvider: onAuthStateChange (05 §6.1 "Any time")', () => {
   it('SIGNED_OUT runs the boot again and lands on signedOut', async () => {
     const fake = fakeBootClient(present, online());
-    mount(fake);
+    await mount(fake);
     await waitFor(() => expect(kind()).toBe('active'));
     fake.session = none;
-    act(() => fake.emit('SIGNED_OUT'));
+    await act(() => {
+      fake.emit('SIGNED_OUT');
+    });
     await waitFor(() => expect(kind()).toBe('signedOut'));
   });
 
   it('SIGNED_IN runs the boot again: the new session is read and routed', async () => {
     const fake = fakeBootClient(none, online(accountRow({ onboarded: false, onboarded_at: null })));
-    mount(fake);
+    await mount(fake);
     await waitFor(() => expect(kind()).toBe('signedOut'));
     fake.session = present;
-    act(() => fake.emit('SIGNED_IN'));
-    await waitFor(() => expect(seen?.state).toEqual({ kind: 'needsOnboarding', offline: false }));
+    await act(() => {
+      fake.emit('SIGNED_IN');
+    });
+    await waitFor(() =>
+      expect(current()?.state).toEqual({ kind: 'needsOnboarding', offline: false }),
+    );
   });
 
   it('the other events (INITIAL_SESSION, TOKEN_REFRESHED, USER_UPDATED) do not run it again', async () => {
     const fake = fakeBootClient(present, online());
-    mount(fake);
+    await mount(fake);
     await waitFor(() => expect(kind()).toBe('active'));
     const reads = fake.sessionReads;
-    act(() => {
+    await act(() => {
       fake.emit('INITIAL_SESSION');
       fake.emit('TOKEN_REFRESHED');
       fake.emit('USER_UPDATED');
@@ -183,10 +209,10 @@ describe('BootProvider: onAuthStateChange (05 §6.1 "Any time")', () => {
 
   it('subscribes once and unsubscribes on unmount', async () => {
     const fake = fakeBootClient(present, online());
-    const view = mount(fake);
+    const view = await mount(fake);
     await waitFor(() => expect(kind()).toBe('active'));
     expect(fake.subscribers).toBe(1);
-    view.unmount();
+    await view.unmount();
     expect(fake.unsubscribed).toBe(1);
   });
 });
@@ -196,12 +222,16 @@ describe('BootProvider: a run that a newer run superseded is dropped', () => {
     const fake = fakeBootClient(present, online());
     let releaseFirst: (answer: SessionAnswer) => void = () => undefined;
     fake.session = () => new Promise((resolve) => (releaseFirst = resolve));
-    mount(fake);
-    expect(seen?.state).toBeNull();
+    await mount(fake);
+    expect(current()?.state).toBeNull();
     fake.session = none;
-    act(() => fake.emit('SIGNED_OUT'));
+    await act(() => {
+      fake.emit('SIGNED_OUT');
+    });
     await waitFor(() => expect(kind()).toBe('signedOut'));
-    await act(async () => releaseFirst(present));
+    await act(() => {
+      releaseFirst(present);
+    });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(kind()).toBe('signedOut');
   });
@@ -211,20 +241,22 @@ describe('BootProvider: a run that a newer run superseded is dropped', () => {
     let release: (answer: SessionAnswer) => void = () => undefined;
     fake.session = () => new Promise((resolve) => (release = resolve));
     const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    const view = mount(fake);
-    view.unmount();
-    await act(async () => release(present));
+    const view = await mount(fake);
+    await view.unmount();
+    await act(() => {
+      release(present);
+    });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(seen?.state).toBeNull();
+    expect(current()?.state).toBeNull();
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
   });
 });
 
 describe('useBoot', () => {
-  it('outside BootProvider is a mistake, said at once', () => {
+  it('outside BootProvider is a mistake, said at once', async () => {
     const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    expect(() => render(<Probe />)).toThrow('useBoot must be used inside BootProvider');
+    await expect(render(<Probe />)).rejects.toThrow('useBoot must be used inside BootProvider');
     errors.mockRestore();
   });
 });

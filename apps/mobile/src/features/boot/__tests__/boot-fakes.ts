@@ -120,7 +120,7 @@ export function fakeBootClient(
           };
         },
       },
-    } as BootSessionClient,
+    },
   };
   return fake;
 }
