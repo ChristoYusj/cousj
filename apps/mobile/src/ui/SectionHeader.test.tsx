@@ -1,6 +1,6 @@
-// SectionHeader (07 §5.13; B31): a section's title in the titleSmall role (sectionTitle on Android), from
-// a string the caller has translated, in onSurfaceVariant as every board draws its section titles (S6, S8,
-// S11), with a 16 dp logical start padding from the space tokens, read as a header. Queried by role and name.
+// SectionHeader (07 §5.13; B31): a section's title in the sectionTitle role (titleSmall on Android), from
+// a string the caller has translated, in onSurfaceVariant as the S6, S8 and S11 boards draw section titles,
+// with a 16 dp logical start padding from the space tokens, read as a header. Queried by role and name.
 import { tokens } from '@cousj/design-tokens';
 import { screen } from '@testing-library/react-native';
 import { Platform, StyleSheet, type TextStyle } from 'react-native';
