@@ -370,6 +370,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   BR-10.2), and carries its parsed URL and host; any other link, raw HTML, an image, an autolink or an
   unclosed marker stays text, written as it came. A 100,000-character text is read in linear time. No
   screen uses it yet: M66's renderer and route come with M66.
+- B24 (the boot gate of 05 §6.1 and §3.1): `BootProvider` reads the session, runs the boot runner with this
+  build's version and platform, and runs it again on `SIGNED_IN` and `SIGNED_OUT`, dropping a superseded run;
+  `useBoot()` gives the state and M01's Try again. `bootHref` and `isAllowed` hold 05 §3.1's guards, and
+  `BootRedirect` replaces a path the state does not allow with the state's route. Not hooked into the root
+  layout yet.
 
 ### Changed
 
