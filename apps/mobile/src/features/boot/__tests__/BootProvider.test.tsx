@@ -246,13 +246,39 @@ describe('BootProvider: retry (M01 Try again)', () => {
     let release: (answer: SessionAnswer) => void = () => undefined;
     fake.session = () => new Promise((resolve) => (release = resolve));
     await act(() => {
-      current()?.retry();
+      void current()?.retry();
     });
     expect(current()?.state).toBeNull();
     await act(() => {
       release(present);
     });
     await waitFor(() => expect(current()?.state).toEqual({ kind: 'active', offline: false }));
+  });
+
+  it('answers the state its run gave, or null when a newer run superseded it (M06 waits on it, B24)', async () => {
+    const fake = fakeBootClient(present, online());
+    await mount(fake);
+    await waitFor(() => expect(kind()).toBe('active'));
+    let answer: Promise<unknown> = Promise.resolve();
+    await act(() => {
+      answer = current()?.retry() ?? Promise.resolve();
+    });
+    await expect(answer).resolves.toEqual({ kind: 'active', offline: false });
+    let release: (answer: SessionAnswer) => void = () => undefined;
+    fake.session = () => new Promise((resolve) => (release = resolve));
+    await act(() => {
+      answer = current()?.retry() ?? Promise.resolve();
+    });
+    fake.session = none;
+    await act(() => {
+      fake.emit('SIGNED_OUT');
+    });
+    await waitFor(() => expect(kind()).toBe('signedOut'));
+    await act(() => {
+      release(present);
+    });
+    await expect(answer).resolves.toBeNull();
+    expect(kind()).toBe('signedOut');
   });
 });
 
@@ -511,7 +537,7 @@ describe("BootProvider with the app's own client while it runs (auth-js 2.118)",
       const session = JSON.parse(app.stored.get(key) ?? '{}') as Record<string, unknown>;
       app.stored.set(key, JSON.stringify({ ...session, expires_at: now - 600 }));
       await act(() => {
-        current()?.retry();
+        void current()?.retry();
       });
       await waitFor(() => expect(app.fetched).toContain('/auth/v1/token'));
       await settle();

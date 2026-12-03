@@ -45,8 +45,11 @@ export type BootSessionClient = BootClient & {
 export interface BootValue {
   /** null while the boot runs (M01's splash). */
   state: BootState | null;
-  /** M01's Try again: runs the boot again. */
-  retry(): void;
+  /**
+   * M01's Try again: runs the boot again. Its answer is the state that run gave, or null when a newer run
+   * superseded it, so a page that changed the account (M06's Continue) moves on only once the gate knows.
+   */
+  retry: () => Promise<BootState | null>;
 }
 
 const BootContext = createContext<BootValue | null>(null);
@@ -103,7 +106,7 @@ export function BootProvider({ children, client, cache }: BootProviderProps) {
   const answered = useRef(false);
   const dropped = useRef(false);
 
-  const run = useCallback(async () => {
+  const run = useCallback(async (): Promise<BootState | null> => {
     latest.current += 1;
     const id = latest.current;
     source.current ??= getSupabase();
@@ -133,7 +136,9 @@ export function BootProvider({ children, client, cache }: BootProviderProps) {
     } catch {
       next = { kind: 'unreachable' };
     }
-    if (id === latest.current) setState(next);
+    if (id !== latest.current) return null;
+    setState(next);
+    return next;
   }, [cache]);
 
   useEffect(() => {
@@ -160,7 +165,7 @@ export function BootProvider({ children, client, cache }: BootProviderProps) {
 
   const retry = useCallback(() => {
     setState(null);
-    void run();
+    return run();
   }, [run]);
 
   const value = useMemo(() => ({ state, retry }), [state, retry]);

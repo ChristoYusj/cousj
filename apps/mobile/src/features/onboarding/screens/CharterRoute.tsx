@@ -3,20 +3,22 @@
 // ErrorState with lib/errors.ts's sentence and Try again; a member with nothing to accept (the first run
 // already done) goes to the index. Loaded, it is CharterScreen with the published texts, each body split into
 // paragraphs on its blank lines: a plain interim until the legal renderer (lib/markdown-lite.ts) is on main.
-// Continue accepts the texts shown and confirms 18+, then goes to the index, where the boot gate decides the
-// next page; a refusal is a snackbar with its sentence, and the boxes unlock as they were. A refusal a newer
-// text explains (03 §4.1's stale version, or invalid_state: nothing published at the awaited version) also
-// reads the texts again, and the boxes clear when the texts shown change. Sign out ends the session on this
-// phone and goes to the index.
+// Continue accepts the texts shown and confirms 18+, then goes to the index. Both ways to the index first run
+// the boot again (05 §6.1: it re-runs on an account change) and go only once that run lets the member there:
+// the gate still at needsOnboarding would send them back here, and this page home, in a loop. A refusal is
+// a snackbar with its sentence, and the boxes unlock as they were. A refusal a newer text explains (03 §4.1's
+// stale version, or invalid_state: nothing published at the awaited version) also reads the texts again, and
+// the boxes clear when the texts shown change. Sign out ends the session on this phone and goes to the index.
 import type { LegalDocument } from '@cousj/api-client';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorText, type AppError, type ErrorText } from '../../../lib/errors';
 import { useAppTheme } from '../../../theme/theme';
 import { AppProgress, AppSnackbar, ErrorState } from '../../../ui';
+import { isAllowed, useBoot } from '../../boot';
 import { useAcceptFirstRun, useFirstRunTexts, useSignOut } from '../queries';
 import { CharterScreen, type LegalText } from './CharterScreen';
 
@@ -45,14 +47,22 @@ export function CharterRoute() {
   const { texts, retrying, retry } = useFirstRunTexts();
   const { submitting, accept } = useAcceptFirstRun();
   const signOut = useSignOut();
+  const { retry: rerunBoot } = useBoot();
   // The refusal's sentence stays while the snackbar fades out.
   const [refusal, setRefusal] = useState<ErrorText | null>(null);
   const [refused, setRefused] = useState(false);
 
+  // A run that gives another state, or that a newer one superseded, leaves the gate to route.
+  const goHome = useCallback(() => {
+    void rerunBoot().then((next) => {
+      if (next !== null && isAllowed(next, '/')) router.replace('/');
+    });
+  }, [rerunBoot, router]);
+
   const onboarded = texts.status === 'onboarded';
   useEffect(() => {
-    if (onboarded) router.replace('/');
-  }, [onboarded, router]);
+    if (onboarded) goHome();
+  }, [onboarded, goHome]);
 
   const frame = {
     flex: 1,
@@ -91,7 +101,7 @@ export function CharterRoute() {
     setRefused(false);
     void accept(awaiting, documents).then((result) => {
       if (result.ok) {
-        router.replace('/');
+        goHome();
         return;
       }
       setRefusal(errorText(result.error, REF));

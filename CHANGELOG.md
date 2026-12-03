@@ -451,6 +451,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   notFound state, for M68, so a blocked member is never named; an id that is not a UUID is notFound with no
   call; a read is aborted when the id changes or the screen goes, and its answer dropped.
   `useFaculties()` reads `list_faculties` once per mount, with retry. No screen uses them yet.
+- B24 (the boot gate in the root layout, 05 §3.1): `_layout.tsx` wraps the Stack in `BootProvider` and mounts
+  `BootRedirect`, which sends update required to `/update-required`, restricted to `/restricted`, a first run to
+  `/charter` and signed out to `/welcome`; an active member stays where Home sends them (the About stub until the
+  tabs exist), and unreachable moves nowhere (M01's splash comes with B08b). `/restricted` (#165) and
+  `/charter` (#170) have their routes; `/update-required` and `/welcome` do not yet, so on a phone those two states
+  show M68 "This page isn't available" until their route files land; the layout test stands blanks in for them.
 
 ### Changed
 

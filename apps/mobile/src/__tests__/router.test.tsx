@@ -6,6 +6,7 @@ import About from '../app/(app)/settings/about';
 import NotFound from '../app/+not-found';
 import RootLayout from '../app/_layout';
 import Index from '../app/index';
+import { fakeBootClient, online, present } from '../features/boot/__tests__/boot-fakes';
 import { cousjTheme, useAppTheme, type AppTheme } from '../theme/theme';
 
 // The not-found route loads the boot barrel, whose gate reaches AsyncStorage (the account_state_cache and the
@@ -16,6 +17,13 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 jest.mock('../lib/buildInfo', () => ({
   getBuildInfo: () => ({ version: '1.0.0', build: '7', commit: 'abc1234', environment: 'test' }),
 }));
+// The root layout's boot gate makes the app's client (05 §3.1): here the boot fakes' client of an active
+// member, so the gate keeps every path these tests open (boot-layout.test.tsx checks the gate itself).
+jest.mock('../lib/supabase', () => ({
+  ...jest.requireActual<object>('../lib/supabase'),
+  getSupabase: () => mockBoot().client,
+}));
+const mockBoot = () => fakeBootClient(present, online());
 
 describe('the routes (05 §3.2)', () => {
   it('open on the About stub until the boot flow exists', async () => {
