@@ -38,7 +38,7 @@ describe('ErrorMessage (design 06 §8.2)', () => {
     expect(renderError({ code: 'forbidden' }).textContent).toBe(consoleI18n.t('errors.forbidden'));
   });
 
-  it.each(OWN_SENTENCE)('has a sentence for %s (06 §13.2)', (key) => {
+  it.each(OWN_SENTENCE)("shows the catalogue's own sentence for %s", (key) => {
     const code = key.slice('errors.'.length);
     const text = renderError({ code }).textContent;
     expect(text).toBe(consoleI18n.t(key));
@@ -62,6 +62,11 @@ describe('ErrorMessage (design 06 §8.2)', () => {
       expect(renderError({ code }).textContent).toBe(unknownText);
     },
   );
+
+  // A case's sentence (`errors.<code>.<case>`) is not a code: the app's errorText reads it as unknown too.
+  it('reads the case key edge_blocked.no_id as an unknown code, as the app does', () => {
+    expect(renderError({ code: 'edge_blocked.no_id' }).textContent).toBe(unknownText);
+  });
 
   it('shows edge_blocked with its support ID and no Retry (ADD-SEC)', () => {
     const alert = renderError({ code: 'edge_blocked', supportId: '18205860747014045721' });
