@@ -577,3 +577,6 @@ All notable changes to CoUSJ are recorded here. The format follows
 - Keycloak 26.8.2 (the local and CI identity provider, by digest in `infra/compose/images.lock`): the November
   security release, 33 CVEs fixed since 26.8.1, among them a stored XSS on the login page, a logout session
   takeover and account takeovers (the December advisory review).
+- The advisories of 4 Dec 2026, in development tooling: glob 14.0.6 (GHSA-c6wh-w8c3-cv3g), also for Jest 29 and
+  test-exclude 6 through three small patches, and minimatch 11.0.10 (GHSA-3924-r96c-gp9w); no exception to the
+  7-day rule.
