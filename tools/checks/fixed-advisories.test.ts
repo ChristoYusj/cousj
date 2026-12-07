@@ -39,6 +39,15 @@ const FIXED: Fixed[] = [
     name: 'minimatch',
     affects: (v) => compare(v, [7, 0, 0]) >= 0 && compare(v, [11, 0, 1]) < 0,
   },
+  // The two that turned the nightly red on Sun 6 Dec 2026 (never exceptions; fixed by override).
+  // glob <= 14.0.5 (Jest 29's glob 7 among them)
+  { id: 'GHSA-c6wh-w8c3-cv3g', name: 'glob', affects: (v) => compare(v, [14, 0, 5]) <= 0 },
+  // minimatch >= 11.0.6, <= 11.0.9
+  {
+    id: 'GHSA-3924-r96c-gp9w',
+    name: 'minimatch',
+    affects: (v) => compare(v, [11, 0, 6]) >= 0 && compare(v, [11, 0, 9]) <= 0,
+  },
 ];
 
 // The lockfile is large: it is read and parsed once, not once per test.

@@ -76,13 +76,28 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
      (`evidence/deps/osv-december.md`): Expo 57.0.32 moves its own tooling to glob 14 and minimatch 11. Two
      overrides move the users left behind: `@expo/fingerprint>glob: 14.0.6` (14.0.4 until Tue 1 Dec 2026,
      when 14.0.6 fixed GHSA-qxr8-q827-836c; @expo/fingerprint 0.20.15
-     still asks for glob 13; 0.20.16 drops glob) and `minimatch@10: 11.0.8` (11.0.5 until Tue 1 Dec 2026,
+     still asks for glob 13; 0.20.16 drops glob) and `minimatch@10: 11.0.10` (11.0.5 until Tue 1 Dec 2026,
      when 11.0.8 fixed GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75; 20 days old, the
-     same maintainer, now with npm provenance; glob 14 shares the copy) (ESLint, typescript-eslint and
+     same maintainer, now with npm provenance; 11.0.10 from Mon 7 Dec 2026, below; glob 14 shares the
+     copy) (ESLint, typescript-eslint and
      @expo/fingerprint ask for minimatch 10; @eslint/config-array 0.23.6 moves to 11). They call only
      `glob()`, `new Minimatch(...).match()` and `minimatch()`, which glob 14 and minimatch 11 keep. All
      are development and CI tools, never in the app. Each override goes once its users ask for the fixed
      major themselves.
+   - `glob` (GHSA-c6wh-w8c3-cv3g, every glob up to 14.0.5) and `minimatch` (GHSA-3924-r96c-gp9w, 11.0.6 to
+     11.0.9), published Fri 4 Dec 2026, turned the nightly's osv-scanner red from Sun 6 Dec.
+     `minimatch@11: 11.0.10` moves glob 14's copy and `minimatch@10: 11.0.10` the users above (11.0.10:
+     published Mon 30 Nov, 7 days old, the same maintainer and dependencies as 11.0.8, npm provenance, no
+     install script). `glob@7: 14.0.6` moves the last glob 7
+     users: Jest 29 (@jest/reporters, jest-config, jest-runtime) and test-exclude 6 (coverage, through
+     babel-plugin-istanbul). glob 14 has no default export and its `glob()` returns a promise, so three
+     small patches (`patches/`) turn their calls into `sync()` and `glob()`: `@jest/reporters` and
+     `jest-runtime` drop `.default` (and pass `windowsPathsNoEscape`, as their patterns are native paths),
+     `test-exclude` stops wrapping glob in `promisify`; jest-config is left as it is (its `glob.sync()`
+     serves only Jest's `projects` option, which no config here sets; on Windows it would not expand a
+     pattern written with backslashes). The patches and the override go when Jest 30 (glob 10+) arrives;
+     pnpm fails on a patch that no longer applies, which is the reminder. Development and CI only, never in
+     the app.
    - `cross-spawn` (GHSA-ghv9-86vm-4v8m critical, GHSA-w3gc-668g-rf8f high, GHSA-m6qr-m48x-3xhh medium:
      command injections on Windows through batch files and commands that are not plain names), from Tue
      1 Dec 2026: `cross-spawn@7.0.6: 7.1.2`: @react-native/debugger-shell 0.86.3,
