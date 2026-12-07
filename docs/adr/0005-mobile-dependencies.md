@@ -93,9 +93,11 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
      babel-plugin-istanbul). glob 14 has no default export and its `glob()` returns a promise, so three
      small patches (`patches/`) turn their calls into `sync()` and `glob()`: `@jest/reporters` and
      `jest-runtime` drop `.default` (and pass `windowsPathsNoEscape`, as their patterns are native paths),
-     `test-exclude` stops wrapping glob in `promisify`; jest-config's `glob.sync()` works as it is. The
-     patches and the override go when Jest 30 (glob 10+) arrives; pnpm fails on a patch that no longer
-     applies, which is the reminder. Development and CI only, never in the app.
+     `test-exclude` stops wrapping glob in `promisify`; jest-config is left as it is (its `glob.sync()`
+     serves only Jest's `projects` option, which no config here sets; on Windows it would not expand a
+     pattern written with backslashes). The patches and the override go when Jest 30 (glob 10+) arrives;
+     pnpm fails on a patch that no longer applies, which is the reminder. Development and CI only, never in
+     the app.
    - `cross-spawn` (GHSA-ghv9-86vm-4v8m critical, GHSA-w3gc-668g-rf8f high, GHSA-m6qr-m48x-3xhh medium:
      command injections on Windows through batch files and commands that are not plain names), from Tue
      1 Dec 2026: `cross-spawn@7.0.6: 7.1.2`: @react-native/debugger-shell 0.86.3,
