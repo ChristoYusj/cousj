@@ -50,7 +50,7 @@ export function UpdateRequiredRoute() {
       // The Play Store page opens in the store or the browser; a refusal leaves M10 as it is.
       Linking.openURL(url).catch(() => undefined);
     };
-    return <UpdateRequiredScreen kind="update" onUpdate={onUpdate} />;
+    return <UpdateRequiredScreen kind="update" onUpdate={onUpdate} retrying={state === null} />;
   }
   if (current === 'maintenance') {
     return (

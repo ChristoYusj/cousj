@@ -125,6 +125,29 @@ describe('UpdateRequiredRoute: reason version (05 M10)', () => {
       os.restore();
     }
   });
+
+  // Round 2 of the cloud lane's review (07 §5.1: a button that starts a call disables itself until it settles).
+  it('where Update runs the boot again, it is busy and disabled while the boot runs', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'ios');
+    try {
+      const fake = fakeBootClient(present, tooOld());
+      await mount(fake);
+      expect(await screen.findByText(UPDATE_LINE)).toBeOnTheScreen();
+      expect(button(UPDATE)).not.toBeBusy();
+      let release: (answer: SessionAnswer) => void = () => undefined;
+      fake.session = () => new Promise((resolve) => (release = resolve));
+      await fireEvent.press(button(UPDATE));
+      expect(fake.sessionReads).toBe(2);
+      expect(button(UPDATE)).toBeBusy();
+      expect(button(UPDATE)).toBeDisabled();
+      await act(() => {
+        release(present);
+      });
+      await waitFor(() => expect(button(UPDATE)).not.toBeBusy());
+    } finally {
+      os.restore();
+    }
+  });
 });
 
 describe('UpdateRequiredRoute: reason maintenance (05 M10)', () => {
@@ -151,13 +174,19 @@ describe('UpdateRequiredRoute: reason maintenance (05 M10)', () => {
 describe('UpdateRequiredRoute: any other state', () => {
   it('draws nothing while the first boot runs', async () => {
     const fake = fakeBootClient(present, online());
-    fake.session = () => new Promise<SessionAnswer>(() => undefined);
+    // Held, then released at the end, so the boot's 10 s limit timer does not outlive the test (round 2).
+    let release: (answer: SessionAnswer) => void = () => undefined;
+    fake.session = () => new Promise<SessionAnswer>((resolve) => (release = resolve));
     await mount(fake);
     expect(report).toHaveBeenLastCalledWith(null);
     expect(screen.queryByTestId('update.page')).toBeNull();
     // renderWithI18n's providers draw empty views: the route itself adds no text and no control.
     expect(visibleTexts()).toEqual([]);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
+    await act(() => {
+      release(present);
+    });
+    await waitFor(() => expect(report.mock.lastCall?.[0]?.kind).toBe('active'));
   });
 
   it.each<[BootState['kind'], Parameters<typeof fakeBootClient>]>([

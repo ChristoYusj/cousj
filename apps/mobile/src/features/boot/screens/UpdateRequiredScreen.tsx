@@ -20,6 +20,8 @@ export type UpdateRequiredScreenProps =
       kind: 'update';
       /** Called when Update is pressed; the caller decides what it does (a store link, or the boot again). */
       onUpdate: () => void;
+      /** True while the boot Update started runs again: Update is busy and disabled. */
+      retrying?: boolean;
     }
   | {
       kind: 'maintenance';
@@ -70,6 +72,7 @@ export function UpdateRequiredScreen(props: UpdateRequiredScreenProps) {
             icon="export"
             label={t('update.required.action')}
             onPress={props.onUpdate}
+            loading={props.retrying ?? false}
             testID="update.action"
           />
         ) : (
