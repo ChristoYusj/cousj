@@ -94,6 +94,57 @@ describe('TimeField (07 §5.2)', () => {
     expect(picker()).toHaveProp('locale', undefined);
   });
 
+  // Review (cloud lane, Tue 8 Dec 2026): the iOS wheels send a time only when they turn, so the time they
+  // open at is taken when they close; a turned time is not sent again, nor a time the field already holds.
+  it('on iOS takes the time the wheels show when they close unturned', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const onChange = jest.fn();
+    await renderWithI18n(
+      <TimeField label={LEAVE} value={null} pickerStart={START} onChange={onChange} />,
+    );
+    await fireEvent.press(field());
+    await fireEvent.press(field());
+    expect(picker()).toBeNull();
+    expect(onChange.mock.calls).toEqual([['07:30']]);
+  });
+
+  it('on iOS sends a turned time once, and nothing on closing over the time the field holds', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const onChange = jest.fn();
+    function Held() {
+      const [value, setValue] = useState<string | null>(null);
+      return (
+        <TimeField
+          label={LEAVE}
+          value={value}
+          pickerStart={START}
+          onChange={(time) => {
+            onChange(time);
+            setValue(time);
+          }}
+        />
+      );
+    }
+    await renderWithI18n(<Held />);
+    await fireEvent.press(field());
+    const picked = Date.parse('2026-10-12T05:05:00Z'); // 08:05 in Beirut
+    await fireEvent(openPicker(), 'change', { nativeEvent: { timestamp: picked, utcOffset: 180 } });
+    await fireEvent.press(field());
+    expect(onChange.mock.calls).toEqual([['08:05']]);
+  });
+
+  it('on Android sends nothing when the dialog is dismissed', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    const onChange = jest.fn();
+    await renderWithI18n(
+      <TimeField label={LEAVE} value={null} pickerStart={START} onChange={onChange} />,
+    );
+    await fireEvent.press(field());
+    await fireEvent(openPicker(), 'dismiss');
+    expect(picker()).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('answers with the picked time as HH:MM in Beirut', async () => {
     const onChange = jest.fn();
     await renderWithI18n(
