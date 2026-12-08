@@ -32,6 +32,7 @@ export const RPC_ERROR_CODES = [
   'rate_limited',
   'reason_required',
   'reauth_required',
+  'route_changed',
   'self_action_forbidden',
   'target_not_active',
   'too_late',
