@@ -135,6 +135,15 @@ describe('SearchResultsScreen (M23)', () => {
     expect(screen.getByTestId('results.row.1')).toBeOnTheScreen();
   });
 
+  // Review (cloud lane, Tue 8 Dec 2026): 05 §16's list budget, a FlatList keyed by the trip id. Only a
+  // virtualised list hands its rows to the scroll view as `data`; a ScrollView that maps them does not.
+  it('draws the rows as a FlatList keyed by the trip id (05 §16)', async () => {
+    await show();
+    const list = screen.getByTestId('results.list');
+    expect(list.props.data).toEqual([FIRST, SECOND]);
+    expect(list.props.keyExtractor(SECOND, 1)).toBe('trip-2');
+  });
+
   it('has Post my request in the bar, with results', async () => {
     await show();
     await fireEvent.press(screen.getByRole('button', { name: 'Post my request' }));
