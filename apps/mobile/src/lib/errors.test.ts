@@ -199,6 +199,8 @@ describe('the sentences of the design (05 §4.4, S0-73, S0-76; docs/design/copy/
     ['errors.driver_attestation_required', 'Confirm your licence and insurance to drive.'],
     ['errors.rate_limited', 'Too many actions in a short time. Try again in a minute.'],
     ['errors.not_found', "This trip isn't available."],
+    ['errors.horizon_exceeded', 'Trips can be published up to 7 days ahead.'],
+    ['errors.pin_out_of_area', 'This point is outside the area CoUSJ serves for now.'],
   ])('%s reads as designed', (key, sentence) => {
     expect(catalogue[key]).toBe(sentence);
   });
@@ -220,6 +222,13 @@ describe('the sentences drafted for the codes the design does not word (B08b; un
     ['errors.reason_required', 'Write a reason of 10 to 500 characters.'],
     ['errors.self_action_forbidden', "You can't do this to your own account."],
     ['errors.target_not_active', 'Roles can only be given to active members.'],
+    // B28's database part: 05 §4.4 words booking_conflict with a {{time}} the server does not send yet, and
+    // gives live_consent_required no sentence (it opens M38).
+    ['errors.booking_conflict', 'This clashes with another trip or ride at the same time.'],
+    [
+      'errors.live_consent_required',
+      'To offer rides, agree to share your live location during the trip.',
+    ],
   ])('%s has its drafted sentence', (key, sentence) => {
     expect(catalogue[key]).toBe(sentence);
   });
