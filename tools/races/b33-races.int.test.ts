@@ -251,12 +251,14 @@ where t.id = '${trip(tripN)}';`,
 // no audit row they did not write). Foreign keys and triggers run for every delete but two: the members' consents
 // and the accepts' audit rows are append-only by trigger, so only those two deletes run with session_replication_role
 // set to replica (the owner alone can). The suite's audit rows must be the newest of the chain, so deleting them
-// leaves the chain before them whole: checked first (else `pnpm db:reset`) and verified after. No stop, booking or
-// request may be left without its trip.
+// leaves the chain before them whole: checked first (else `pnpm db:reset`) and verified after. Both run under the
+// chain's own lock (the transaction advisory lock private.audit_log_chain takes before it links a row), so no audit
+// row written meanwhile can link to a row this deletes. No stop, booking or request may be left without its trip.
 function cleanUp(): void {
   psql(`
 begin;
 do $c$ begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('private.audit_log'));
   if exists (select 1 from private.audit_log as a
              where a.id > (select min(s.id) from private.audit_log as s where s.actor_id::text like 'b33a0000-%')
                and coalesce(a.actor_id::text, '') not like 'b33a0000-%') then
