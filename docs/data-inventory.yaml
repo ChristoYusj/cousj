@@ -2609,7 +2609,7 @@ entries:
     tag: Core
   - table: public.ride_requests
     column: scope
-    purpose: this occurrence or every week (weekly from B29)
+    purpose: this occurrence or every week (weekly from B37)
     sensitivity: M
     source: member
     visible_to: [self (the passenger), the trip's driver]
