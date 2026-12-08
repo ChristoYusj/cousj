@@ -2,8 +2,8 @@
 // updateRequired with reason `version` draws M10's Update: in a production build on Android it opens the
 // app's Play Store page; on the iPhone, in staging and in development no store link is known yet, so Update
 // runs the boot again. Reason `maintenance` draws Try again, which runs the boot again and is busy while it
-// runs. Any other state draws nothing: BootRedirect moves it away. Run inside the real BootProvider with
-// the suites' fake client.
+// runs. A re-run that cannot reach the server keeps the page, its button free. Any other state draws nothing:
+// BootRedirect moves it away. Run inside the real BootProvider with the suites' fake client.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Linking from 'expo-linking';
 import { useEffect } from 'react';

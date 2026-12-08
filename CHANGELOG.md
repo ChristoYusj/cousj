@@ -393,7 +393,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   `app.min_version` gets Update, which opens the app's Play Store page in a production Android build and runs
   the boot again on the iPhone, in staging and in development (no store or test build link is known there
   yet), busy like Try again; maintenance gets Try again, busy while the boot runs again. The maintenance end
-  time shows as "…" until a setting gives it; any other state draws nothing.
+  time shows as "…" until a setting gives it. A re-run that cannot reach the server keeps the page with its
+  button free; any other state draws nothing.
 - B24, the restricted route (part 4): `app/restricted.tsx` opens M09 at `/restricted`. `RestrictedRoute`
   reads `get_my_account_state()` under a 10 s limit: the Skeleton while it loads ("Loading your account"),
   the error state with Try again when it fails, "Account suspended" with its Beirut date or "Account

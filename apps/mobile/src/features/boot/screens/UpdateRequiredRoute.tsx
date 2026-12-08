@@ -3,7 +3,9 @@
 // app's Play Store page; on the iPhone, in staging and in development no store or test build link is known
 // yet (the App Store id and staging's link have no setting), so Update runs the boot again (decisions log).
 // Reason `maintenance` draws Try again, which runs the boot again and is busy while it runs. While a re-run
-// is booting the page stays as it was; any other state draws nothing, since BootRedirect moves it away.
+// is booting the page stays as it was, and so it does when the re-run cannot reach the server (`unreachable`):
+// BootRedirect does not move away from it and M01's unreachable splash is not drawn here, so the button stays
+// free and the member can try again. Any other state draws nothing, since BootRedirect moves it away.
 import * as Application from 'expo-application';
 import * as Linking from 'expo-linking';
 import { useState } from 'react';
@@ -35,10 +37,12 @@ export function UpdateRequiredRoute() {
     void boot.retry();
   };
   const reason: Reason | null = state?.kind === 'updateRequired' ? state.reason : null;
-  // The last reason shown, kept while a re-run is booting (state null), so Try again can show it is busy.
+  // The last reason shown, kept while a re-run is booting (state null), so Try again can show it is busy, and
+  // kept when the re-run lands on `unreachable`, so the page does not go blank with no control.
   const [shown, setShown] = useState<Reason | null>(null);
-  if (state !== null && shown !== reason) setShown(reason);
-  const current = state === null ? shown : reason;
+  const keep = state === null || state.kind === 'unreachable';
+  if (!keep && shown !== reason) setShown(reason);
+  const current = keep ? shown : reason;
 
   if (current === 'version') {
     const onUpdate = () => {
