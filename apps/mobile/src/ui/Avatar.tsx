@@ -4,14 +4,14 @@
 // The circle keeps its size at every text size and the full name beside it grows, so the initials keep
 // their 100 % size (a cap of 1) on the circle's own line height: at Android 200 % Paper's label grew to the
 // circle's width and was cut to "K…" (B05b large text). A cap of 1 is below 05 §14's ≥ 2 and 07 §3.3 does
-// not list it, so it waits for the student's answer (decisions log Tue 1 Dec 2026).
+// not list it, so the student decided: kept, Wed 9 Dec 2026 (decisions log Tue 1 Dec 2026).
 import { Avatar as PaperAvatar } from 'react-native-paper';
 import { useAppTheme } from '../theme/theme';
 import { hiddenFromAccessibility } from './state';
 
 const SIZE = { sm: 'avatarSm', md: 'avatarMd', lg: 'avatarLg' } as const;
 
-/** The initials do not grow with the OS text size: the name beside them does (proposed, see above). */
+/** The initials do not grow with the OS text size: the name beside them does (kept, see above). */
 const INITIALS_CAP = 1;
 
 /** The first letter of the first and of the last word of a name, upper case ("Léa Azar" → "LA"). */

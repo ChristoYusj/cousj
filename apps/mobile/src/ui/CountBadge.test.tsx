@@ -197,7 +197,7 @@ describe('CountBadge (07 §5.7)', () => {
 
     // Pass 2 round 2: the width floor grows with the scaled line, so a one-digit badge stays a circle.
     // Amended Tue 1 Dec 2026 (B05b large text, the device at Android 200 %): on Android the red badge's line
-    // grows to 1.5 × at most (proposed, waits for the student), so its floor follows the capped line; on iOS
+    // grows to 1.5 × at most (kept by the student, Wed 9 Dec 2026), so its floor follows the capped line; on iOS
     // and on a card the line is not capped (07 §3.3 scopes its 1.5 × cap to Android).
     it.each(['ios', 'android'] as const)(
       'on %s the width floor grows with the text: a one-digit badge stays a circle',
@@ -231,7 +231,7 @@ describe('CountBadge (07 §5.7)', () => {
 
     // B05b large text (Tue 1 Dec 2026): on the device at Android 200 % "9+" wrapped into a tall pill over the
     // Requests icon and label. On Android the red badge's number grows to 1.5 × at most, as the Android tab
-    // labels do (07 §3.3). Proposed, not yet in 07: it waits for the student's answer (decisions log). The
+    // labels do (07 §3.3). Kept by the student's answer of Wed 9 Dec 2026 (decisions log). The
     // evidence is Android only and 07 scopes the cap to Android, so iOS keeps no cap.
     it('red on Android: the number grows to 1.5 × at most, so "9+" stays a small pill', async () => {
       jest.replaceProperty(Platform, 'OS', 'android');

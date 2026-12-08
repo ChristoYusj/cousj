@@ -11,8 +11,8 @@
 // scaled line, so a one-digit badge stays a circle (pass 2 round 2). A card takes no name: its words are
 // its name (WCAG 2.5.3). On Android the red badge's number grows to 1.5 × at most, as the Android tab labels
 // do: at Android 200 % "9+" wrapped into a tall pill (B05b large text). 07 §3.3 does not list badges among
-// its capped places, so this waits for the student's answer (decisions log Tue 1 Dec 2026); iOS and a card's
-// words are not capped. The cap does not keep the badge off its icon: that is the tab bar's anchor.
+// its capped places, so the student decided: kept, Wed 9 Dec 2026 (decisions log Tue 1 Dec 2026); iOS and a
+// card's words are not capped. The cap does not keep the badge off its icon: that is the tab bar's anchor.
 import { tokens } from '@cousj/design-tokens';
 import { Platform, useWindowDimensions } from 'react-native';
 import { Badge } from 'react-native-paper';
@@ -24,7 +24,7 @@ import { hiddenIf } from './state';
 /** The largest count shown; above it the badge reads "9+" (07 §5.7). */
 export const COUNT_MAX = 9;
 
-/** The red badge's cap on Android, 07 §3.3's 1.5 × for the tab labels (proposed for badges, see above). */
+/** The red badge's cap on Android, 07 §3.3's 1.5 × for the tab labels (kept for badges, see above). */
 const RED_CAP_ANDROID = 1.5;
 
 interface CountBadgeBase {
