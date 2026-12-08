@@ -12,7 +12,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import RootLayout from '../app/_layout';
+import { TestRootLayout } from '../test/root-layout';
 import { AppTabs, TAB_LABEL_CAP } from './AppTabs.tsx';
 import { textStyle } from './AppText';
 import type { TabCounts } from './tab-spec';
@@ -23,7 +23,7 @@ async function renderTabs(counts: TabCounts) {
   const page = (name: string) => () => <View testID={`${name}-page`} />;
   const rendered = renderRouter(
     {
-      _layout: RootLayout,
+      _layout: TestRootLayout,
       '(tabs)/_layout': () => <AppTabs counts={counts} />,
       '(tabs)/index': page('home'),
       '(tabs)/trips': page('trips'),

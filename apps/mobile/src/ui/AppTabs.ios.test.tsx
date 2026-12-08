@@ -5,7 +5,7 @@
 import { tokens } from '@cousj/design-tokens';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { processColor, View } from 'react-native';
-import RootLayout from '../app/_layout';
+import { TestRootLayout } from '../test/root-layout';
 import { AppTabs } from './AppTabs';
 
 interface HostNode {
@@ -57,7 +57,7 @@ describe('AppTabs on iOS: the native glass tab bar (07 §5.12)', () => {
     const page = () => <View />;
     const rendered = renderRouter(
       {
-        _layout: RootLayout,
+        _layout: TestRootLayout,
         '(tabs)/_layout': () => <AppTabs counts={{ trips: 0, requests: 2, chats: 12 }} />,
         '(tabs)/index': page,
         '(tabs)/trips': page,
