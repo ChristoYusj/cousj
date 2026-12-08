@@ -59,6 +59,9 @@ $$;
 -- 1. get_trip, the requester's view (02 §7.1; 05 M26; 08 V-4, V-9; the B31 round 2 decision).
 -- B30 part 1a's fixtures give T1 a route line; the view is read first without one (the line is set again below).
 update public.trips set route_line = null where id = 'a2800000-0000-4000-8000-000000000001';
+-- Since B33 the fixtures give T1 B1's live pickup; it has no point for this first read, so T1 shows no other rider
+-- (B33 part 1a round 2), and gets it back before rv2 below.
+update public.trip_stops set point = null where booking_id = 'a3300000-0000-4000-8000-000000000001';
 create temp table rv as select pg_temp.trip('U-REQ') -> 'ok' as v;
 select is((select v ->> 'relation' from rv), 'requester', 'U-REQ, with RQ1 pending, is a requester of T1');
 select is((select pg_temp.keys(v) from rv),
@@ -78,7 +81,8 @@ select is((select row(v #>> '{my_request,id}', v #>> '{my_request,status}', v #>
   '(a3100000-0000-4000-8000-000000000001,pending,"Jounieh highway exit",33.9708,t)', 'the caller''s own request, its pickup exact');
 select is((select v ->> 'est_pickup_eta_at' from rv), null, 'no route line on T1 in the fixtures: no estimated pickup');
 -- A live pickup of another rider on T1 (round 1): never an end, nor a point of the requester's view. Since B33 the
--- fixtures have one, B1's at seq 1 (the Zouk Mosbeh roundabout), the campus at seq 2.
+-- fixtures have one, B1's at seq 1 (the Zouk Mosbeh roundabout), the campus at seq 2: its point back.
+update public.trip_stops set point = 'SRID=4326;POINT(35.6106 33.9532)' where booking_id = 'a3300000-0000-4000-8000-000000000001';
 create temp table rv2 as select pg_temp.trip('U-REQ') -> 'ok' as v;
 select is((select (select string_agg(e ->> 'kind', ',' order by o) from jsonb_array_elements(v -> 'ends') with ordinality as x (e, o))
     || ' ' || jsonb_array_length(v -> 'ends') from rv2), 'origin,destination 2',
