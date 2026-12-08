@@ -4,10 +4,10 @@
 -- search_trips, as B30 part 1b re-created it with private.stop_view, still returned the encoded line to every
 -- searcher. It now returns `route` only while the line is the one the driver published (route version 1, no pickup
 -- or drop-off ever inserted, removed ones included), and null once a rider's stop has changed it. A searcher is
--- never the trip's driver (E8), and the driver still reads the line through get_trip. Everything else is B30 part
--- 1b's, unchanged. No table or column is added.
+-- never the trip's driver (E8), and the driver still reads the line through get_trip. Everything else is B31 part
+-- 1b's (B30 part 1b's with E9: no trip the caller already asked for), unchanged. No table or column is added.
 
--- 03 §4.4, 04 §2.2, 02 §7.1: as B30 part 1b wrote it, but the route line (above).
+-- 03 §4.4, 04 §2.2, 02 §7.1: as B31 part 1b wrote it (20261128210000, E9 kept), but the route line (above).
 create or replace function public.search_trips(
   p_direction text,
   p_campus_id uuid,
@@ -182,6 +182,9 @@ begin
         and t.driver_id <> v_uid
         and not (t.driver_id = any (v_blocked))
         and private.is_active_member(t.driver_id)
+        -- 04 E9 (B31 part 1b): no pending or accepted ride_requests row links the caller and this trip.
+        and not exists (select 1 from public.ride_requests as rr
+          where rr.trip_id = t.id and rr.passenger_id = v_uid and rr.status in ('pending', 'accepted'))
       order by e.est_detour_s, abs(e.dt_s), t.departure_at, t.id
       limit v_limit) as m
     join public.profiles as d on d.id = m.driver_id), '[]');
