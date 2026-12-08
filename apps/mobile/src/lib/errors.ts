@@ -20,17 +20,14 @@ export const CLIENT_ERROR_CODES = [
 export type ClientErrorCode = (typeof CLIENT_ERROR_CODES)[number];
 
 /**
- * Codes of 03 §1.3 that the publish form checks itself before the call (05 M16, S0-101) and shows under
- * their field with the server's sentence. No migration raises them yet, so they are not in RPC_ERROR_CODES,
- * which its check holds to the migrations; the database part that raises one moves it there (B28).
+ * The publish form checks `horizon_exceeded` and `promise_impossible` itself before the call (05 M16, S0-101)
+ * and shows them under their field with the server's sentence and the values it computed. B28's
+ * `publish_trip` raises both, so they are server codes of RPC_ERROR_CODES like any other.
  */
-export const FORM_CHECK_CODES = ['horizon_exceeded', 'promise_impossible'] as const;
 
-export type FormCheckCode = (typeof FORM_CHECK_CODES)[number];
-
-/** What errorText reads: a parsed RPC error, or a client code or a form check with its values. */
+/** What errorText reads: a parsed RPC error, or a client code, with its values. */
 export interface AppError {
-  code: RpcError['code'] | ClientErrorCode | FormCheckCode;
+  code: RpcError['code'] | ClientErrorCode;
   params?: Record<string, unknown>;
 }
 
@@ -64,9 +61,7 @@ const KEYS = {
   network: tk('errors.network'),
   timeout: tk('errors.timeout'),
   edge_blocked: tk('errors.edge_blocked'),
-  horizon_exceeded: tk('errors.horizon_exceeded'),
-  promise_impossible: tk('errors.promise_impossible'),
-} as const satisfies Record<RpcErrorCode | ClientErrorCode | FormCheckCode, string>;
+} as const satisfies Record<RpcErrorCode | ClientErrorCode, string>;
 
 /**
  * Where one code covers several cases, a case has its own sentence, `errors.<code>.<case>`: for a server

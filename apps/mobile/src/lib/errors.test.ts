@@ -1,6 +1,6 @@
 import en from '@cousj/i18n/en.json';
 import { RPC_ERROR_CODES, parseRpcError } from '@cousj/schemas';
-import { CLIENT_ERROR_CODES, ERROR_PARAMS, FORM_CHECK_CODES, errorText } from './errors';
+import { CLIENT_ERROR_CODES, ERROR_PARAMS, errorText } from './errors';
 import { createI18n } from './i18n';
 
 const catalogue: Record<string, string> = en;
@@ -22,7 +22,7 @@ describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', 
   });
 
   // 03 §1.3's codes the publish form checks itself before the call (05 M16, S0-101): the server's sentence,
-  // with the values the form computed. No migration raises them yet (B28's database part will).
+  // with the values the form computed. B28's publish_trip raises both too.
   it('maps the form checks promise_impossible and horizon_exceeded (min_lead) with their values', () => {
     const values = { minutes: 22, earliest: '07:52' };
     expect(errorText({ code: 'promise_impossible', params: values }, REF)).toEqual({
@@ -42,7 +42,6 @@ describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', 
     const errors = [
       ...RPC_ERROR_CODES.map((code) => ({ code, params: {} })),
       ...CLIENT_ERROR_CODES.map((code) => ({ code })),
-      ...FORM_CHECK_CODES.map((code) => ({ code, params: {} })),
       { code: 'horizon_exceeded' as const, params: { rule: 'min_lead' } },
       { code: 'edge_blocked' as const, params: { supportId: '1234567890' } },
       { code: 'unknown' as const, params: {} },
@@ -56,7 +55,6 @@ describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', 
     const reached = new Set<string>([
       ...RPC_ERROR_CODES.map((code) => errorText({ code, params: {} }, REF).key),
       ...CLIENT_ERROR_CODES.map((code) => errorText({ code }, REF).key),
-      ...FORM_CHECK_CODES.map((code) => errorText({ code, params: {} }, REF).key),
       errorText({ code: 'horizon_exceeded', params: { rule: 'min_lead' } }, REF).key,
       errorText({ code: 'edge_blocked', params: { supportId: '1234567890' } }, REF).key,
       errorText({ code: 'unknown', params: {} }, REF).key,
@@ -85,7 +83,7 @@ describe('errorText: the parameters', () => {
     expect(errorText(parsed, REF)).toEqual({ key: 'errors.rate_limited', params: {} });
   });
 
-  it.each([...RPC_ERROR_CODES, ...CLIENT_ERROR_CODES, ...FORM_CHECK_CODES, 'unknown'] as const)(
+  it.each([...RPC_ERROR_CODES, ...CLIENT_ERROR_CODES, 'unknown'] as const)(
     'gives %s only the placeholders its sentence names, whatever the detail holds',
     (code) => {
       const { key, params } = errorText(
@@ -229,6 +227,8 @@ describe('the sentences of the design (05 §4.4, S0-73, S0-76; docs/design/copy/
     ['errors.driver_attestation_required', 'Confirm your licence and insurance to drive.'],
     ['errors.rate_limited', 'Too many actions in a short time. Try again in a minute.'],
     ['errors.not_found', "This trip isn't available."],
+    ['errors.horizon_exceeded', 'Trips can be published up to 7 days ahead.'],
+    ['errors.pin_out_of_area', 'This point is outside the area CoUSJ serves for now.'],
   ])('%s reads as designed', (key, sentence) => {
     expect(catalogue[key]).toBe(sentence);
   });
@@ -250,6 +250,13 @@ describe('the sentences drafted for the codes the design does not word (B08b; un
     ['errors.reason_required', 'Write a reason of 10 to 500 characters.'],
     ['errors.self_action_forbidden', "You can't do this to your own account."],
     ['errors.target_not_active', 'Roles can only be given to active members.'],
+    // B28's database part: 05 §4.4 words booking_conflict with a {{time}} the server does not send yet, and
+    // gives live_consent_required no sentence (it opens M38).
+    ['errors.booking_conflict', 'This clashes with another trip or ride at the same time.'],
+    [
+      'errors.live_consent_required',
+      'To offer rides, agree to share your live location during the trip.',
+    ],
   ])('%s has its drafted sentence', (key, sentence) => {
     expect(catalogue[key]).toBe(sentence);
   });
