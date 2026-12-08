@@ -175,6 +175,33 @@ describe('PublishRouteScreen (M16)', () => {
     expect(next()).toBeDisabled();
   });
 
+  // Review (cloud lane, Tue 8 Dec 2026): with the keyboard up after a search, a tap on a campus row picks it.
+  // React Native's default ("never") spends the first tap on closing the keyboard; RNTL has no keyboard, so
+  // the prop itself is checked.
+  it('lets one tap pick a campus while the search keyboard is up', async () => {
+    await renderWithI18n(<Screen initial={toCampus()} />);
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'To CXA North Hill. Change the campus' }),
+    );
+    expect(screen.getByTestId('publish-campus-scroll')).toHaveProp(
+      'keyboardShouldPersistTaps',
+      'handled',
+    );
+  });
+
+  // Review (cloud lane, Tue 8 Dec 2026): before the route has a usual drive, an arrival before the departure
+  // keeps Next off but shows no "With 0 min of driving" sentence.
+  it('shows no promise sentence before the route has a usual drive, and keeps Next off', async () => {
+    await renderWithI18n(
+      <Screen
+        initial={toCampus({ day: '2026-10-13', leaveAt: '07:30', arriveBy: '07:20' })}
+        drive={null}
+      />,
+    );
+    expect(screen.queryByText(/min of driving/)).toBeNull();
+    expect(next()).toBeDisabled();
+  });
+
   it('opens the campus list from the campus row; a new campus comes back with the times cleared', async () => {
     await renderWithI18n(
       <Screen initial={toCampus({ day: '2026-10-13', leaveAt: '07:30', arriveBy: '07:55' })} />,
