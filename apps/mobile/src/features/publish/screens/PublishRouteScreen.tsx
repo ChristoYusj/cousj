@@ -8,7 +8,9 @@
 // S7-Time error frames). Fed by props: the form and its dispatch, the active campuses,
 // the clock (`now`) and the settings; the point comes from M17 (B27) and the drive time from `trip-quote`.
 // Not built here: the "Every week" switch (B29), the drive line's car-clock glyph and Next's arrow (no icon
-// token), and copy for the window and span faults (none in en.draft.json): Next stays off for them.
+// token), and copy for the window and span faults (none in en.draft.json), nor for an arrival before the
+// departure while the route has no usual drive yet (the promise sentence needs its minutes): Next stays off
+// for them, with no message.
 import { tokens } from '@cousj/design-tokens';
 import type { TFunction } from 'i18next';
 import { useState, type Dispatch } from 'react';
