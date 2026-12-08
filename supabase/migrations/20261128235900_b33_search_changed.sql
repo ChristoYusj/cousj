@@ -6,7 +6,7 @@
 -- line is no longer the one its driver published: route version above 1, or any pickup or drop-off ever written,
 -- removed ones included (the condition 20261128235800's `route` used). A searcher is never the trip's driver (E8),
 -- who still reads the line through get_trip; riders and requesters reach their trip through their own reads.
--- Everything else is 20261128235800's, unchanged. No table or column is added.
+-- Everything else is 20261128235800's (B31 part 1b's E9 included), unchanged. No table or column is added.
 
 -- 03 §4.4, 04 §2.2, 02 §7.1: as 20261128235800 wrote it, but a changed trip is not returned (above).
 create or replace function public.search_trips(
@@ -186,6 +186,9 @@ begin
         and t.driver_id <> v_uid
         and not (t.driver_id = any (v_blocked))
         and private.is_active_member(t.driver_id)
+        -- 04 E9 (B31 part 1b): no pending or accepted ride_requests row links the caller and this trip.
+        and not exists (select 1 from public.ride_requests as rr
+          where rr.trip_id = t.id and rr.passenger_id = v_uid and rr.status in ('pending', 'accepted'))
         and t.route_version = 1
         and not exists (select 1 from public.trip_stops as rs
           where rs.trip_id = t.id and rs.kind in ('pickup', 'dropoff'))
