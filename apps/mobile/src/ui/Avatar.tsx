@@ -3,8 +3,9 @@
 // so the screen reader skips it. The photo of X1 (Avatar.Image, the initials as its fallback) comes with X1.
 // The circle keeps its size at every text size and the full name beside it grows, so the initials keep
 // their 100 % size (a cap of 1) on the circle's own line height: at Android 200 % Paper's label grew to the
-// circle's width and was cut to "K…" (B05b large text). A cap of 1 is below 05 §14's ≥ 2 and 07 §3.3 does
-// not list it, so the student decided: kept, Wed 9 Dec 2026 (decisions log Tue 1 Dec 2026).
+// circle's width and was cut to "K…" (B05b large text). A cap of 1 is below 05 §14's ≥ 2, so it was the
+// student's to decide: kept on Wed 9 Dec 2026, and 07 §3.3 and 05 §14 now list it (decisions log Tue 1 Dec
+// 2026).
 import { Avatar as PaperAvatar } from 'react-native-paper';
 import { useAppTheme } from '../theme/theme';
 import { hiddenFromAccessibility } from './state';
