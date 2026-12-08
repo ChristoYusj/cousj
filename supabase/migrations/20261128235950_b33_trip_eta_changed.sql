@@ -100,6 +100,8 @@ begin
         order by case s.kind when 'origin' then 0 else 1 end)
       from public.trip_stops as s
       where s.trip_id = v.id and s.kind in ('origin', 'destination') and s.status <> 'removed'), '[]'),
+    -- The other riders' pickups and drop-offs as search_trips shows them (BUILD-STEPS B30 S0-95, B31; 08 V-9).
+    'stops', private.stop_view(v.id, private.setting('visibility.stops_before_acceptance') #>> '{}'),
     'my_request', jsonb_build_object(
       'id', v_request.id, 'status', v_request.status, 'pickup_label', v_request.pickup_label,
       'pickup', case when v_request.pickup_point is not null then jsonb_build_object(
