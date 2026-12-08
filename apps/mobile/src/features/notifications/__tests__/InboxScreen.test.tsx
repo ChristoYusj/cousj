@@ -8,7 +8,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 import { StyleSheet, type ViewStyle } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
-import { InboxScreen, type InboxNotification, type InboxScreenProps } from '../screens/InboxScreen';
+import { InboxScreen, type InboxRow, type InboxScreenProps } from '../screens/InboxScreen';
 
 // A thin space, then a word joiner (lib/time.ts).
 const THIN = String.fromCharCode(0x2009, 0x2060);
@@ -23,10 +23,10 @@ const at = (iso: string) => new Date(iso);
 let seq = 0;
 const row = (
   type: string,
-  ctx: InboxNotification['ctx'],
+  ctx: InboxRow['ctx'],
   createdAt: Date,
   readAt: Date | null = null,
-): InboxNotification => {
+): InboxRow => {
   seq += 1;
   return {
     id: `00000000-0000-4000-8000-${String(seq).padStart(12, '0')}`,
@@ -38,7 +38,7 @@ const row = (
 };
 const toCst = { campus_id: CAMPUS, direction: 'to_campus', departure_at: '2026-10-12T04:30:00Z' };
 
-const ready = (notifications: InboxNotification[]): InboxScreenProps['state'] => ({
+const ready = (notifications: InboxRow[]): InboxScreenProps['state'] => ({
   kind: 'ready',
   notifications,
 });

@@ -17,8 +17,11 @@ import { useAppTheme } from '../../../theme/theme';
 import { AppText, EmptyState, ErrorState, NotificationRow, Skeleton } from '../../../ui';
 import { inboxText, type NotificationCtx } from '../inbox-text';
 
-/** One row of `list_notifications` (02 §6.6.1), parsed. */
-export interface InboxNotification {
+/**
+ * One row of `list_notifications` (02 §6.6.1) as the screen draws it: dates as `Date`, a ctx of plain values.
+ * Not @cousj/api-client's `InboxNotification` (ISO strings, unknown ctx): the route maps one to the other.
+ */
+export interface InboxRow {
   id: string;
   type: string;
   ctx: NotificationCtx;
@@ -30,7 +33,7 @@ export interface InboxNotification {
 export type InboxState =
   | { kind: 'loading' }
   | { kind: 'error'; text: string; onRetry: () => void; retrying?: boolean }
-  | { kind: 'ready'; notifications: readonly InboxNotification[] };
+  | { kind: 'ready'; notifications: readonly InboxRow[] };
 
 export interface InboxScreenProps {
   state: InboxState;
@@ -51,7 +54,7 @@ const LOADING_ROWS = 4;
 
 type Item =
   | { kind: 'header'; key: string; label: string }
-  | { kind: 'row'; key: string; notification: InboxNotification; today: boolean };
+  | { kind: 'row'; key: string; notification: InboxRow; today: boolean };
 
 export function InboxScreen({ state, now, campusCodes, onSeen, onOpen }: InboxScreenProps) {
   const theme = useAppTheme();
