@@ -2,8 +2,8 @@
 -- §6.4, V-4, V-9, DM-7; BUILD-STEPS B31): the request reads. get_trip gains the requester's view, the trip with its
 -- two ends only (no stop's legs, order or ETAs: the B31 round 2 decision) and the caller's own request, and the
 -- driver's count of pending requests; get_ride_request gives a request to its two members; list_ride_requests the
--- caller's boxes. The other stops reach a requester as areas through B30's private.stop_view once it lands; until
--- then the requester's view has the ends alone. A person is the full name and the boolean verified, never more.
+-- caller's boxes. The other stops reach a requester as search_trips shows them, B30's private.stop_view in the mode
+-- visibility.stops_before_acceptance names (1c review round 1, cloud lane). A person is the full name and the boolean verified, never more.
 
 -- 02 §7.1: the trip page of a linked member. An active member (doc item 15, waiting); the driver, or a pending
 -- requester (private.rls_trip_requester: the driver not blocked either way, the caller active); anything else is
@@ -95,6 +95,8 @@ begin
         order by case s.kind when 'origin' then 0 else 1 end)
       from public.trip_stops as s
       where s.trip_id = v.id and s.kind in ('origin', 'destination') and s.status <> 'removed'), '[]'),
+    -- The other riders' pickups and drop-offs as search_trips shows them (BUILD-STEPS B30 S0-95, B31; 08 V-9).
+    'stops', private.stop_view(v.id, private.setting('visibility.stops_before_acceptance') #>> '{}'),
     'my_request', jsonb_build_object(
       'id', v_request.id, 'status', v_request.status, 'pickup_label', v_request.pickup_label,
       'pickup', case when v_request.pickup_point is not null then jsonb_build_object(
