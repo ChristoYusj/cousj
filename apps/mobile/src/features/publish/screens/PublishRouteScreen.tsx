@@ -58,6 +58,7 @@ function fieldError(
   issues: readonly DraftTimeIssue[],
   field: DraftTimeField,
   t: TFunction,
+  driveKnown: boolean,
 ): string | undefined {
   for (const issue of issues) {
     if (issue.field !== field) continue;
@@ -67,7 +68,8 @@ function fieldError(
         earliest: formatTime(issue.earliest),
       });
     }
-    if (issue.code === 'promise_impossible') {
+    // Before the route has a usual drive, the minutes would read 0: no sentence, Next stays off.
+    if (issue.code === 'promise_impossible' && driveKnown) {
       return t('errors.promise_impossible', {
         minutes: issue.minutes,
         earliest: formatTime(issue.earliest),
@@ -98,7 +100,8 @@ export function PublishRouteScreen({
     return (
       <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
         <PublishTopBar step={1} onBack={() => setChoosingCampus(false)} />
-        <ScrollView>
+        {/* One tap picks a campus while the search keyboard is up (React Native's default spends it). */}
+        <ScrollView keyboardShouldPersistTaps="handled" testID="publish-campus-scroll">
           <CampusPicker
             campuses={campuses}
             recentIds={recentCampusIds}
@@ -117,8 +120,8 @@ export function PublishRouteScreen({
   const issues = routeStepIssues(form, now, rules, usualDurationS);
   const toCampus = form.direction === 'to_campus';
   // A field shows a fault only when it has copy; the drive line hides only beside a visible one.
-  const departureError = fieldError(issues, 'departure', t);
-  const arrivalError = fieldError(issues, 'latestArrival', t);
+  const departureError = fieldError(issues, 'departure', t, usualDurationS !== undefined);
+  const arrivalError = fieldError(issues, 'latestArrival', t, usualDurationS !== undefined);
   const days = publishDays(now, PUBLISH_HORIZON_DAYS).map((day, index) => ({
     value: day,
     label:
