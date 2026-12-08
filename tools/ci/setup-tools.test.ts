@@ -204,13 +204,10 @@ describe('toolChecks, the doctor’s lines for the shared tool folder (B02a setu
   it('gives one FAIL line, not a throw, when COUSJ_TOOLS_DIR is not an absolute path', () => {
     const pc = machine({});
     const relative = { COUSJ_TOOLS_DIR: join('my', 'tools') };
-    expect(toolChecks(doc, 'win32-x64', relative, pc.deps.exists, pc.deps.readBinary)).toEqual([
-      {
-        name: 'shared tool folder',
-        ok: false,
-        detail: expect.stringContaining('COUSJ_TOOLS_DIR must be an absolute path'),
-      },
-    ]);
+    const lines = toolChecks(doc, 'win32-x64', relative, pc.deps.exists, pc.deps.readBinary);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ name: 'shared tool folder', ok: false });
+    expect(lines[0]?.detail).toContain('COUSJ_TOOLS_DIR must be an absolute path');
   });
 
   // Review round 1: no test reads the developer's real shared folder. Only versions.json is the real one; the
