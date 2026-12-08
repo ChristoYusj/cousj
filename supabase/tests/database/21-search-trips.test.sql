@@ -232,8 +232,9 @@ select is((select array_agg(k order by k) from r2, jsonb_array_elements(r2.v -> 
   'as an area, under the default visibility.stops_before_acceptance = area');
 select is((select position('Fixture pickup corner' in v::text) = 0 and position(pg_temp.uid('U-REQ')::text in v::text) = 0
     and not exists (select 1 from jsonb_array_elements(v -> 'stops') as s
-      where (s #>> '{centre,lng}')::float8 = 35.6012 and (s #>> '{centre,lat}')::float8 = 33.9540) from r2), true,
-  'never its label, its owner or its point');
+      where (s #>> '{centre,lng}')::float8 = 35.6012 and (s #>> '{centre,lat}')::float8 = 33.9540)
+    and position('35.6012' in v::text) = 0 and position('33.954' in v::text) = 0 from r2), true,
+  'never its label, its owner or its point, nor either of its numbers anywhere in the row');
 -- A removed end is left out (round 1): T1's campus stop marked removed, then put back.
 update public.trip_stops set status = 'removed' where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
 select is((select string_agg(s.x ->> 'kind', ',' order by s.ord)
