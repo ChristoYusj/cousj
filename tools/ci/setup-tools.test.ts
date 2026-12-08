@@ -117,6 +117,26 @@ describe('setupTools (B02a setup-tools, T5)', () => {
     expect(pc.made).toEqual([]);
   });
 
+  // Review round 2 (cloud lane, Tue 8 Dec 2026): a file of the shared folder that cannot be read (EACCES, a
+  // locked file) is that tool's failure, not the end of the run.
+  it('reports a tool whose file cannot be read as failed, and goes on to the next tool', async () => {
+    const pc = machine({ [pathOf('alpha')]: 'alpha' });
+    const readBinary = pc.deps.readBinary;
+    pc.deps.readBinary = (path) => {
+      if (path === pathOf('alpha')) throw new Error(`EACCES: permission denied, open '${path}'`);
+      return readBinary(path);
+    };
+    expect(await setupTools(doc, 'win32-x64', env, pc.deps)).toEqual([
+      {
+        name: 'alpha 1.2.3',
+        state: 'failed',
+        detail: `EACCES: permission denied, open '${pathOf('alpha')}'`,
+      },
+      { name: 'beta 1.2.3', state: 'installed', detail: pathOf('beta') },
+      expect.objectContaining({ state: 'skipped' }),
+    ]);
+  });
+
   it('installs nothing when versions.json is malformed', async () => {
     const pc = machine({});
     const bad = {
@@ -161,6 +181,36 @@ describe('toolChecks, the doctor’s lines for the shared tool folder (B02a setu
     expect(alpha?.ok).toBe(false);
     expect(alpha?.detail).toContain('refused (reinstall it: pnpm setup:tools)');
     expect(beta?.ok).toBe(true);
+  });
+
+  // Review rounds 1 and 2 (cloud lane, Tue 8 Dec 2026): the doctor prints every line, so a check that cannot
+  // be made is a FAIL line, never a throw that hides the doctor's other checks.
+  it('gives a FAIL line, not a throw, for a file it cannot read, and still checks the next tool', () => {
+    const pc = machine({ [pathOf('alpha')]: 'alpha', [pathOf('beta')]: 'beta' });
+    const readBinary = (path: string): Uint8Array => {
+      if (path === pathOf('alpha')) throw new Error(`EACCES: permission denied, open '${path}'`);
+      return pc.deps.readBinary(path);
+    };
+    expect(toolChecks(doc, 'win32-x64', env, pc.deps.exists, readBinary)).toEqual([
+      {
+        name: 'alpha 1.2.3 (shared)',
+        ok: false,
+        detail: `EACCES: permission denied, open '${pathOf('alpha')}'`,
+      },
+      { name: 'beta 1.2.3 (shared)', ok: true, detail: pathOf('beta') },
+    ]);
+  });
+
+  it('gives one FAIL line, not a throw, when COUSJ_TOOLS_DIR is not an absolute path', () => {
+    const pc = machine({});
+    const relative = { COUSJ_TOOLS_DIR: join('my', 'tools') };
+    expect(toolChecks(doc, 'win32-x64', relative, pc.deps.exists, pc.deps.readBinary)).toEqual([
+      {
+        name: 'shared tool folder',
+        ok: false,
+        detail: expect.stringContaining('COUSJ_TOOLS_DIR must be an absolute path'),
+      },
+    ]);
   });
 
   // Review round 1: no test reads the developer's real shared folder. Only versions.json is the real one; the
