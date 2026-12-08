@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(87);
+select plan(90);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -163,6 +163,13 @@ select is(pg_temp.store(pg_temp.quote('{"late_by_s": "late"}')), 'PT400 invalid_
   'late_by_s, when sent, is whole seconds');
 select is(pg_temp.store(pg_temp.quote('{"provider": "mapbox"}')), 'PT400 invalid_input provider/osrm_or_fallback',
   'the provider is osrm or fallback, never a traffic provider (02 §6.4.2)');
+-- Review round 1 (cloud lane, Tue 8 Dec 2026): the dataset version is text, never a JSON number or boolean read as text.
+select is(pg_temp.store(pg_temp.quote(jsonb_build_object('inputs_hash', repeat('3', 64), 'osrm_dataset_version',
+  'lebanon-2026.11'))), 'ok', 'osrm_dataset_version, when sent, is a short text');
+select is(pg_temp.store(pg_temp.quote('{"osrm_dataset_version": 20261101}')),
+  'PT400 invalid_input osrm_dataset_version/text_64', 'not a JSON number');
+select is(pg_temp.store(pg_temp.quote('{"osrm_dataset_version": true}')),
+  'PT400 invalid_input osrm_dataset_version/text_64', 'nor a JSON boolean');
 select is(pg_temp.store(pg_temp.quote('{"estimated": "yes"}')), 'PT400 invalid_input estimated/boolean',
   'estimated is a boolean');
 select is(pg_temp.store(pg_temp.quote('{"campus_eta_at": "soon"}')), 'PT400 invalid_input campus_eta_at/timestamp',
@@ -213,7 +220,7 @@ select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "co
   'PT400 invalid_input route_line/linestring', 'the route line has at least two points');
 select is(pg_temp.store(pg_temp.quote('{"route_line": "LINESTRING(35.6 33.9, 35.5 33.8)"}')),
   'PT400 invalid_input route_line/linestring', 'the route line is GeoJSON');
-select is((select count(*)::int from private.route_quotes), 4, 'a refused quote stores nothing (the fixture Q0 and three)');
+select is((select count(*)::int from private.route_quotes), 5, 'a refused quote stores nothing (the fixture Q0 and four)');
 
 -- 4. private.check_publish_quote (03 §4.2 step 3): the caller's own publish quote, the same pin (≤ 1 m), campus
 -- and direction, not expired.
