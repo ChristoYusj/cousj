@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(76);
+select plan(77);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -309,6 +309,15 @@ select is(pg_temp.out(pg_temp.withdraw('U-PAST', (select (r #>> '{ok,request_id}
   'U-PAST withdraws its request');
 select is(pg_temp.finds('U-PAST', 'a2800000-0000-4000-8000-000000000002'), 'found',
   'a withdrawn request hides nothing: U-PAST finds T2 again');
+-- Round 2: nor does a declined, expired or cancelled one (E9 names pending and accepted only). Written as the owner,
+-- each a closed row of U-PAST on T2, beside the withdrawn one.
+insert into public.ride_requests (kind, trip_id, passenger_id, driver_id, pickup_label, status, expires_at, decided_at)
+select 'request', t.id, pg_temp.uid('U-PAST'), t.driver_id, 'Fixture corner', s.st::public.ride_request_status,
+  t.departure_at - interval '15 minutes', now()
+from public.trips as t, (values ('declined'), ('expired'), ('cancelled')) as s (st)
+where t.id = 'a2800000-0000-4000-8000-000000000002';
+select is(pg_temp.finds('U-PAST', 'a2800000-0000-4000-8000-000000000002'), 'found',
+  'nor a declined, an expired or a cancelled one: U-PAST still finds T2');
 select is(pg_temp.finds('U-REQ', 'a2800000-0000-4000-8000-000000000001'), 'absent',
   'U-REQ, whose RQ1 on T1 is accepted (section 7), does not find T1 (04 E9)');
 select is(pg_temp.finds('U-ACC', 'a2800000-0000-4000-8000-000000000001'), 'found', 'which U-ACC finds');
