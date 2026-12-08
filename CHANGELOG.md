@@ -311,7 +311,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   locality), the nearest public place within 1 km or a 500 m grid point (`snapped`), or the point
   (`exact`); never the passenger's name, label or times.
 - B31 (part 1a, the seat request's table): `ride_requests`, read by its passenger and driver only. A pending
-  request links the requester to the trip row (no stop row; the ends come through `get_trip`), unless either
+  request links the requester to the trip row (no stop row; `get_trip` gives it the ends from part 1c), unless either
   side blocks the other or the requester is not an active member; and it links the two members to each other's
   profile and card, unless a block, an inactive viewer or a banned or deleting subject. Suspension and ban close
   pending requests with RQ-6 (B40). No RPC writes it yet (part 1b).
