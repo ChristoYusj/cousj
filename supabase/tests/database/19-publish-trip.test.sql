@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(116);
+select plan(118);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -271,6 +271,12 @@ select is((select tr.notes from public.trips as tr where tr.driver_id = pg_temp.
   and tr.occurrence_date = (now() at time zone 'Asia/Beirut')::date + 5 and tr.direction = 'to_campus'),
   E'Caf\u00e9 at the gate\n\n\nSee you',
   'the note: NFC, no bidi override or isolate, at most 3 line breaks, trimmed of spaces and line breaks (08 §15.2)');
+-- U+2028 and U+2029 (line and paragraph separators) are line breaks too (round 2 of the cloud lane's review):
+-- stripped from a one-line text, and counted with \n toward the cap of 3 in a note (08 §15.2).
+select is(private.clean_text(E'Gate\u2028Call\u2029 me'), 'GateCall me',
+  'a one-line text loses U+2028 and U+2029 like a line break (08 §15.2)');
+select is(private.clean_text(E'Hi\u2028\u2028\n\u2029\u2029See', true), E'Hi\n\n\nSee',
+  'a note turns U+2028 and U+2029 into line breaks, at most 3 in a row (08 §15.2)');
 select ok((select tr.notes is nfc normalized and tr.home_label is nfc normalized from public.trips as tr
   where tr.driver_id = pg_temp.uid('U-DRV') and tr.occurrence_date = (now() at time zone 'Asia/Beirut')::date + 5
     and tr.direction = 'to_campus'),
