@@ -1,17 +1,21 @@
 -- B30 part 1b, private.stop_view (design 08 V-9, AC-01; 02 §7.1, DM-6; 03 §4.4; BUILD-STEPS B30, the S0-92 and
--- S0-95 amendments; the 1b round 1 council, decisions log): what a member who is not in the car sees of a trip's
--- pickups and drop-offs, under visibility.stops_before_acceptance. `area` (the default): the grid cell of
--- 0.00225° latitude by 0.0027° longitude (about 250 m) a stop falls in, one area per cell and kind with the count
--- of its live stops; the centre is the cell's centre moved 20–60 m at an angle, both read from md5 of the cell's
--- two numbers, never from a stop; the radius is always 250 m. So the same point gives the same circle on every
--- trip, and no other stop ever moves it. `snapped`: the nearest active place within 1 km, else a fixed grid point
+-- S0-95 amendments; the 1b round 1 council; the student's Q33 of Tue 8 Dec 2026 and its council, decisions log):
+-- what a member who is not in the car sees of a trip's pickups and drop-offs, under
+-- visibility.stops_before_acceptance. `area` (the default): the cell a stop falls in, 0.0037° latitude by
+-- 0.0045° longitude (at least 410 m a side in Lebanon) in a busy town, 0.0074° by 0.0090° (at least 820 m)
+-- elsewhere, the level read from the coarse cell's middle against a fixed list of busy boxes; one area per cell
+-- and kind with the count of its live stops; the centre just outside the cell, 26 m past the middle of the edge
+-- md5 of the cell picks, at 6 decimals; the radius 500 m busy, 1,000 m quiet. So every pin of an area is at least
+-- 26 m from its centre and never on it, the cell a searcher can work out holds a 200 m disc, the same point gives
+-- the same circle on every trip, and no stop, place, setting or clock changes a size. `snapped`: the nearest
+-- active place within 1 km, else a fixed grid point
 -- about 500 m apart. `exact`: the point. Each with the locality of the nearest active place within 5 km, never
 -- the label a passenger typed, an owner, a booking or a stop's times. Fictitious people and public corners only;
 -- everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(40);
+select plan(45);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -29,11 +33,17 @@ create function pg_temp.ll(p_lat numeric, p_lng numeric) returns geography
 language sql immutable as $$
   select st_setsrid(st_makepoint(p_lng::float8, p_lat::float8), 4326)::geography
 $$;
--- A point's cell and the cell's centre (the rule under test, written out here once).
-create function pg_temp.cell_centre(p geography) returns geography
+-- A point's level and cell (the rule under test, written out here once): the coarse cell's middle inside a busy
+-- box gives the busy cell, else the coarse cell is the area's.
+create function pg_temp.cell(p geography) returns text
 language sql immutable as $$
-  select pg_temp.ll((floor(st_y(p::geometry)::numeric / 0.00225) + 0.5) * 0.00225,
-    (floor(st_x(p::geometry)::numeric / 0.0027) + 0.5) * 0.0027)
+  select case when exists (select 1 from (values (33.80, 34.02, 35.46, 35.66), (34.38, 34.47, 35.78, 35.87),
+        (33.53, 33.59, 35.35, 35.41), (33.82, 33.87, 35.87, 35.94)) as b (lat0, lat1, lng0, lng1)
+      where (floor(y / 0.0074) + 0.5) * 0.0074 between b.lat0 and b.lat1
+        and (floor(x / 0.0090) + 0.5) * 0.0090 between b.lng0 and b.lng1)
+    then format('b:%s:%s', floor(y / 0.0037), floor(x / 0.0045))
+    else format('q:%s:%s', floor(y / 0.0074), floor(x / 0.0090)) end
+  from (select st_y(p::geometry)::numeric as y, st_x(p::geometry)::numeric as x) as v
 $$;
 
 -- The pickups. Trip X: A on T1's line halfway to CST, B 1 km north of it, C 3 km south of A, 4 km from the
@@ -117,27 +127,27 @@ select is(private.stop_view('c3000000-0000-4000-8000-0000000000ff', 'area'), '[]
 select throws_ok($$select private.stop_view('c3100000-0000-4000-8000-000000000001', 'hidden')$$, 'PT400', 'invalid_input',
   'an unknown mode is refused');
 
--- 2. `area`: the shape; the radius is always 250 m; each real point inside. The centre depends on the cell only, so
--- it may by chance fall on someone's pin; that reveals nothing (round 2), and here none does.
+-- 2. `area`: the shape; 500 m in the Beirut box; each real point inside, at least 26 m from the centre (Q33: never
+-- the pin).
 select is((select array_agg(k order by k) from jsonb_object_keys((select v -> 0 from x)) as k),
   array['centre', 'count', 'kind', 'locality', 'radius_m'], 'an area is its kind, centre, radius, count and locality only');
 select is((select array_agg(distinct (e ->> 'radius_m')::int) from jsonb_array_elements((select v from x) || (select v from y)) as e),
-  array[250], 'every radius is 250 m');
-select is((select jsonb_agg(e -> 'count') from jsonb_array_elements((select v from x)) as e), '[1, 1, 1, 1]'::jsonb,
-  'X''s four pickups, in four cells (D is 300 m from C, more than a cell), are four areas');
-select is((select bool_and(st_distance(pg_temp.c(e), pg_temp.g(m.code)) <= 245)
-    from x, jsonb_array_elements(x.v) with ordinality as a (e, n), (values (1, 'A'), (2, 'B'), (3, 'C'), (4, 'D')) as m (n, code)
-    where a.n = m.n), true, 'each real point is within 245 m of its centre');
-select is((select count(*)::int from jsonb_array_elements((select v from x) || (select v from y)) as e, p
-    where st_x(pg_temp.c(e)::geometry) = st_x(p.g::geometry) and st_y(pg_temp.c(e)::geometry) = st_y(p.g::geometry)), 0,
-  'here no returned centre falls on a fixture pin (a chance meeting would reveal nothing: the centre is the cell''s)');
+  array[500], 'every radius in the Beirut busy box is 500 m');
+select is((select jsonb_agg(e -> 'count') from jsonb_array_elements((select v from x)) as e), '[1, 1, 2]'::jsonb,
+  'X''s four pickups: A and B alone, C and D (300 m apart, one 410 m cell) one area with a count of 2');
+select is((select bool_and(st_distance(pg_temp.c(e), pg_temp.g(m.code)) between 26 and 500)
+    from x, jsonb_array_elements(x.v) with ordinality as a (e, n), (values (1, 'A'), (2, 'B'), (3, 'C'), (3, 'D')) as m (n, code)
+    where a.n = m.n), true, 'each real point is 26 to 500 m from its centre');
+select is((select count(*)::int from jsonb_array_elements((select v from x) || (select v from y)) as e
+    where ((e #>> '{centre,lat}')::numeric * 1000000) % 10 <> 5 and ((e #>> '{centre,lng}')::numeric * 1000000) % 10 <> 5), 0,
+  'every centre has a 6th decimal of 5 in one number, so it is never a stored (5-decimal) pin');
 select is(pg_temp.sv(1), (select v from x), 'the same trip twice gives the same circles');
 
 -- 3. The cell decides (round 1, flaws 1 and 2): the circle depends on the cell only.
 create temp table cell as
-  select floor(33.92353 / 0.00225) * 0.00225 as lat0, floor(35.59512 / 0.0027) * 0.0027 as lng0;
+  select floor(33.92353 / 0.0037) * 0.0037 as lat0, floor(35.59512 / 0.0045) * 0.0045 as lng0;
 select is((select pg_temp.w_at(pg_temp.pt(pg_temp.ll(lat0, lng0), 1.5, 45)) from cell),
-  (select pg_temp.w_at(pg_temp.pt(pg_temp.ll(lat0 + 0.00225, lng0 + 0.0027), 1.5, 225)) from cell),
+  (select pg_temp.w_at(pg_temp.pt(pg_temp.ll(lat0 + 0.0037, lng0 + 0.0045), 1.5, 225)) from cell),
   'two points at opposite corners of one cell, just inside, give the same area');
 select is((select pg_temp.w_at(pg_temp.ll(lat0, lng0 + 0.001)) from cell),
   (select pg_temp.w_at(pg_temp.ll(lat0 + 0.001, lng0 + 0.001)) from cell),
@@ -151,79 +161,106 @@ insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
 values ('c3100000-0000-4000-8000-000000000003', 1, 'pickup', pg_temp.uid('U-ACC'), pg_temp.g('A'), 'Another typed label');
 select is(pg_temp.sv(3) -> 0, (select v -> 0 from x), 'deleted and written again, by another rider, the same area');
 
--- The flaw-1 regression: another stop at 0, 50, 150, 170, 300 or 600 m east of A never moves A's area; one in A's
--- cell only raises its count. A's cell ends about 155 m east of A, so 170 m is the next cell, under 200 m away:
--- nothing merges across cells (round 2).
-create function pg_temp.neighbour(p_m float8) returns text
+-- The flaw-1 regression: another stop at 0, 50, 150, 300 or 600 m east of A, or 20 m west, never moves A's area;
+-- one in A's cell only raises its count. A's cell starts about 11 m west of A and ends about 400 m east of it, so
+-- 20 m west and 600 m east are other cells: nothing merges across cells (round 2).
+create function pg_temp.neighbour(p_m float8, p_az float8 default 90) returns text
 language plpgsql as $$
 declare
   v_before jsonb := pg_temp.sv(3) -> 0;
   v_after jsonb;
 begin
   insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
-  values ('c3100000-0000-4000-8000-000000000003', 2, 'pickup', pg_temp.uid('U-BLK'), pg_temp.pt(pg_temp.g('A'), p_m, 90), 'n');
+  values ('c3100000-0000-4000-8000-000000000003', 2, 'pickup', pg_temp.uid('U-BLK'), pg_temp.pt(pg_temp.g('A'), p_m, p_az), 'n');
   select e into v_after from jsonb_array_elements(pg_temp.sv(3)) as e
   where e -> 'centre' = v_before -> 'centre' and e -> 'radius_m' = v_before -> 'radius_m';
   delete from public.trip_stops where trip_id = 'c3100000-0000-4000-8000-000000000003' and seq = 2;
   return coalesce(v_after ->> 'count', 'moved');
 end;
 $$;
-select is(array[pg_temp.neighbour(0), pg_temp.neighbour(50), pg_temp.neighbour(150), pg_temp.neighbour(170), pg_temp.neighbour(300),
-    pg_temp.neighbour(600)], array['2', '2', '2', '1', '1', '1'],
-  'a stop added at 0, 50 or 150 m (A''s cell) only counts; at 170 m (the next cell, under 200 m), 300 or 600 m changes nothing');
+select is(array[pg_temp.neighbour(0), pg_temp.neighbour(50), pg_temp.neighbour(150), pg_temp.neighbour(300), pg_temp.neighbour(600),
+    pg_temp.neighbour(20, 270)], array['2', '2', '2', '2', '1', '1'],
+  'a stop added 0 to 300 m east (A''s cell) only counts; 600 m east or 20 m west (other cells) changes nothing');
 select is(pg_temp.sv(3) -> 0, (select v -> 0 from x), 'and once it is gone, A''s area is as before');
 
--- 4. Containment (round 1): 8 × 8 points across one cell, all four corners and edges included (the last row and
--- column 0.00001° inside, round 2), at latitudes 33.0, 33.9 and 34.7: each in that cell and within 245 m of the
--- rounded centre, the centre 20–60 m from the cell's centre (± 1 m for the two roundings to 5 decimals).
+-- 4. Containment and the gap (round 1; Q33): 8 × 8 points across one cell, all four corners and edges included
+-- (the last row and column 0.00001° inside), in busy cells at 33.9 and 33.55 N and quiet cells at 33.05, 34.1 and
+-- 34.7 N: each stays in that cell, is at least 26 m from its centre and inside its radius.
 create function pg_temp.sweep() returns text
 language plpgsql as $$
 declare
   v jsonb;
   v_pt geography;
-  v_far int := 0;
-  v_shift int := 0;
   v_n int := 0;
   v_out int := 0;
+  v_near int := 0;
+  v_far int := 0;
+  v_dp numeric;
+  v_dl numeric;
   v_lat0 numeric;
   v_lng0 numeric;
+  v_level text;
+  v_key text;
 begin
-  foreach v_lat0 in array array[33.0, 33.9, 34.7]::numeric[] loop
-    v_lng0 := floor(35.5 / 0.0027) * 0.0027;
-    v_lat0 := floor(v_lat0 / 0.00225) * 0.00225;
+  for v_lat0, v_lng0, v_level in select * from (values (33.9, 35.5, 'b'), (33.55, 35.38, 'b'), (33.05, 35.3, 'q'),
+      (34.1, 35.7, 'q'), (34.7, 36.1, 'q')) as w (lat, lng, lvl) loop
+    v_dp := case v_level when 'b' then 0.0037 else 0.0074 end;
+    v_dl := case v_level when 'b' then 0.0045 else 0.0090 end;
+    v_lat0 := floor(v_lat0 / v_dp) * v_dp;
+    v_lng0 := floor(v_lng0 / v_dl) * v_dl;
+    v_key := pg_temp.cell(pg_temp.ll(v_lat0 + v_dp / 2, v_lng0 + v_dl / 2));
+    if left(v_key, 1) <> v_level then
+      return 'the sweep cell at ' || v_lat0 || ' is ' || v_key || ', not ' || v_level;
+    end if;
     for a in 0 .. 7 loop
       for b in 0 .. 7 loop
-        v_pt := pg_temp.ll(least(round(v_lat0 + 0.00225 * a / 7.0, 5), v_lat0 + 0.00224),
-          least(round(v_lng0 + 0.0027 * b / 7.0, 5), v_lng0 + 0.00269));
-        if st_distance(pg_temp.cell_centre(v_pt), pg_temp.ll(v_lat0 + 0.001125, v_lng0 + 0.00135)) > 0.01 then
-          v_out := v_out + 1;
-        end if;
+        v_pt := pg_temp.ll(least(round(v_lat0 + v_dp * a / 7.0, 5), v_lat0 + v_dp - 0.00001),
+          least(round(v_lng0 + v_dl * b / 7.0, 5), v_lng0 + v_dl - 0.00001));
+        if pg_temp.cell(v_pt) <> v_key then v_out := v_out + 1; end if;
         v := pg_temp.w_at(v_pt);
         v_n := v_n + 1;
-        if st_distance(pg_temp.c(v), v_pt) > 245 then v_far := v_far + 1; end if;
-        if st_distance(pg_temp.c(v), pg_temp.cell_centre(v_pt)) not between 19 and 61 then v_shift := v_shift + 1; end if;
+        if st_distance(pg_temp.c(v), v_pt) < 26 then v_near := v_near + 1; end if;
+        if st_distance(pg_temp.c(v), v_pt) > (v ->> 'radius_m')::int then v_far := v_far + 1; end if;
       end loop;
     end loop;
   end loop;
-  return v_n || ' points, ' || v_out || ' outside the cell, ' || v_far || ' outside 245 m, ' || v_shift || ' shifts outside 20-60 m';
+  return v_n || ' points, ' || v_out || ' outside the cell, ' || v_near || ' under 26 m, ' || v_far || ' outside the radius';
 end;
 $$;
-select is(pg_temp.sweep(), '192 points, 0 outside the cell, 0 outside 245 m, 0 shifts outside 20-60 m',
-  'every point of a cell is inside its circle, and every centre is 20-60 m off the cell''s centre');
-select cmp_ok((select st_distance(pg_temp.c(pg_temp.w_at(pg_temp.ll(round((lat0 + 0.001125), 5), round(lng0 + 0.00135, 5)))),
-    pg_temp.ll(round((lat0 + 0.001125), 5), round(lng0 + 0.00135, 5))) from cell), '>=', 18.5::float8,
-  'a point at the cell''s centre is at least 20 m from the circle''s centre (less up to 1.5 m of rounding)');
--- Round 2: A's cell (15077, 13183) pinned from md5('15077:13183') with the hex split the design names, and the
--- shift (the centre against the cell's centre) not the same in ten cells.
-select is((select v #> '{0,centre}' from x), (select jsonb_build_object('lat', round(st_y(c::geometry)::numeric, 5),
-    'lng', round(st_x(c::geometry)::numeric, 5))
-  from (select st_project(pg_temp.ll(15077.5 * 0.00225, 13183.5 * 0.0027),
-      (20 + 40 * (('x' || lpad(substr(md5('15077:13183'), 1, 8), 16, '0'))::bit(64)::bigint / 4294967296.0))::float8,
-      (2 * pi() * (('x' || lpad(substr(md5('15077:13183'), 9, 8), 16, '0'))::bit(64)::bigint / 4294967296.0))::float8) as c) as z),
-  'A''s centre: cell (15077, 13183) moved by md5(''15077:13183''), rounded to 5 decimals');
-select cmp_ok((select count(distinct round(degrees(st_azimuth(pg_temp.cell_centre(q), pg_temp.c(pg_temp.w_at(q))))))::int
-    from cell, generate_series(0, 9) as k, lateral (select pg_temp.ll(lat0 + 0.00225 * k + 0.001, lng0 + 0.001) as q) as z), '>', 1,
-  'ten cells in a row are shifted in more than one direction');
+select is(pg_temp.sweep(), '320 points, 0 outside the cell, 0 under 26 m, 0 outside the radius',
+  'every point of a busy or quiet cell is inside its circle and at least 26 m from its centre');
+select cmp_ok((select st_distance(pg_temp.c(pg_temp.w_at(q)), q)
+    from (select pg_temp.ll(round((x.v #>> '{0,centre,lat}')::numeric, 5), round((x.v #>> '{0,centre,lng}')::numeric, 5)) as q
+      from x) as z), '>=', 26::float8,
+  'a pin set on A''s shown centre (to 5 decimals) gets a circle whose centre is at least 26 m away');
+-- A's busy cell (9168, 7910) pinned: md5('b:9168:7910') starts 0x..., byte % 4 = 2, the east edge, so the centre is
+-- ((9168 + 0.5) × 0.0037, (7910 + 1) × 0.0045 + 0.000285).
+select is((select v #> '{0,centre}' from x), '{"lat": 33.92345, "lng": 35.599785}'::jsonb,
+  'A''s centre: cell b:9168:7910, the east edge md5 picks, 26 m past it');
+select cmp_ok((select count(distinct (pg_temp.w_at(pg_temp.ll(round(lat0 + 0.0037 * k + 0.001, 5), round(lng0 + 0.001, 5))) -> 'centre'
+      ->> 'lng')::numeric = round(lng0 + 0.00225, 5))::int
+    from cell, generate_series(0, 9) as k), '>', 1,
+  'ten cells in a row have their centres on more than one side');
+
+-- 4b. Busy or quiet (Q33: larger in quiet areas), by the coarse cell's middle against the fixed boxes only.
+select is((select string_agg(t.town || ' ' || (pg_temp.w_at(pg_temp.ll(t.lat, t.lng)) ->> 'radius_m'), ', ' order by t.n)
+    from (values (1, 'Saida', 33.56300, 35.37100), (2, 'Tripoli', 34.43600, 35.83400), (3, 'Zahle', 33.84700, 35.90200),
+      (4, 'Jbeil', 34.12360, 35.65110), (5, 'Bcharre', 34.25100, 36.01100)) as t (n, town, lat, lng)),
+  'Saida 500, Tripoli 500, Zahle 500, Jbeil 1000, Bcharre 1000', 'the three other busy towns get 500 m; Jbeil and Bcharre, quiet, 1,000 m');
+select is(array[pg_temp.w_at(pg_temp.ll(34.01700, 35.60000)) ->> 'radius_m', pg_temp.w_at(pg_temp.ll(34.01900, 35.60000)) ->> 'radius_m'],
+  array['500', '1000'],
+  'inside the Beirut box, 34.019 N is quiet: its coarse cell''s middle (34.0215) is outside the box, so a box edge never splits a cell');
+select is((select count(distinct pg_temp.w_at(pg_temp.ll(round(q.lat + 0.0037 * (k / 2), 5), round(q.lng + 0.0045 * (k % 2), 5))) -> 'centre')::int
+    from (select (floor(34.1236 / 0.0074) * 0.0074 + 0.001) as lat, (floor(35.6511 / 0.0090) * 0.0090 + 0.001) as lng) as q,
+      generate_series(0, 3) as k), 1, 'four points in one quiet cell, in its four busy-sized quarters, share one circle');
+select is((select bool_and(st_distance(pg_temp.c(pg_temp.w_at(pg_temp.pt(m.c, r.d, r.az))), pg_temp.c(pg_temp.w_at(m.c))) = 0)
+    from (select pg_temp.ll((floor(33.92353 / 0.0037) + 0.5) * 0.0037, (floor(35.59512 / 0.0045) + 0.5) * 0.0045) as c, 199 as d
+      union all select pg_temp.ll((floor(34.1236 / 0.0074) + 0.5) * 0.0074, (floor(35.6511 / 0.0090) + 0.5) * 0.0090), 399) as m (c, d),
+      lateral (select m.d as d, az from generate_series(0, 345, 15) as az) as r),
+  true, 'a 199 m ring round a busy cell''s middle, and a 399 m ring round a quiet one''s, each stay in one area');
+select is((select p.prosrc !~* '(now\(|clock_timestamp|statement_timestamp|transaction_timestamp|random\(|private\.setting|current_setting|profiles|ride_requests|bookings)'
+    from pg_catalog.pg_proc as p where p.oid = 'private.stop_view'::regproc), true,
+  'stop_view reads no clock, random number, setting or member table: a size never changes at run time');
 
 -- 5. Kinds and counts: a pickup and a drop-off in one cell are two areas; a drop-off is an area like a pickup.
 insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
@@ -299,8 +336,8 @@ begin
 end;
 $$;
 select is((select string_agg(e ->> 'kind', ',' order by o) from jsonb_array_elements(pg_temp.stops('area')) with ordinality as s (e, o)),
-  'origin,pickup,pickup,pickup,pickup,destination', 'the start, the four pickups, the campus');
-select is((select jsonb_path_query_array(pg_temp.stops('area'), '$[1 to 4]')), (select v from x),
+  'origin,pickup,pickup,pickup,destination', 'the start, the three areas of the four pickups, the campus');
+select is((select jsonb_path_query_array(pg_temp.stops('area'), '$[1 to 3]')), (select v from x),
   'the pickups are stop_view''s areas (the default mode)');
 select is(pg_temp.stops('area', 'U-REQ'), pg_temp.stops('area', 'U-ACC'), 'the same whoever searches');
 select is((select jsonb_path_query_array(pg_temp.stops('snapped'), '$[1 to 4]')), pg_temp.sv(1, 'snapped'),
@@ -309,8 +346,8 @@ select is((select jsonb_path_query_array(pg_temp.stops('exact'), '$[1 to 4]')), 
 
 -- 11. A removed stop is left out, and leaves the others as they were (removed is final, so this comes last).
 update public.trip_stops set status = 'removed' where trip_id = 'c3100000-0000-4000-8000-000000000001' and seq = 3;
-select is(pg_temp.sv(1), jsonb_build_array((select v -> 0 from x), (select v -> 1 from x), (select v -> 3 from x)),
-  'C removed: A, B and D''s areas, unchanged');
+select is(pg_temp.sv(1), jsonb_build_array((select v -> 0 from x), (select v -> 1 from x), (select jsonb_set(v -> 2, '{count}', '1') from x)),
+  'C removed: A and B''s areas unchanged, and C and D''s area, the same circle, counts D alone');
 
 select * from finish();
 rollback;
