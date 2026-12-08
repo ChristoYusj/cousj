@@ -81,8 +81,10 @@ begin
       perform private.invalid_input(v_key, 'boolean');
     end if;
   end loop;
+  -- B15 review round 1: a JSON string only (a number or a boolean is refused), as 20261128140000 checks it.
   if coalesce(jsonb_typeof(p_quote -> 'osrm_dataset_version'), 'null') <> 'null'
-    and coalesce(p_quote ->> 'osrm_dataset_version', '') !~ '^[A-Za-z0-9._:-]{1,64}$' then
+    and (jsonb_typeof(p_quote -> 'osrm_dataset_version') <> 'string'
+      or (p_quote ->> 'osrm_dataset_version') !~ '^[A-Za-z0-9._:-]{1,64}$') then
     perform private.invalid_input('osrm_dataset_version', 'text_64');
   end if;
   if not v_insert then
