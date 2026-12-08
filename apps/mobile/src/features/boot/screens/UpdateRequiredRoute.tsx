@@ -30,7 +30,10 @@ function storeUrl(): string | null {
 export function UpdateRequiredRoute() {
   const boot = useBoot();
   const { state } = boot;
-  const retry = () => boot.retry();
+  // Fire and forget: the screen's handlers return nothing, and the busy state comes from the boot state.
+  const retry = () => {
+    void boot.retry();
+  };
   const reason: Reason | null = state?.kind === 'updateRequired' ? state.reason : null;
   // The last reason shown, kept while a re-run is booting (state null), so Try again can show it is busy.
   const [shown, setShown] = useState<Reason | null>(null);

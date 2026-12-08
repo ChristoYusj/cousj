@@ -1,7 +1,7 @@
 // M10's route file (05 §3.2: "`update-required.tsx` | M10 Update required / maintenance | card | Core"):
 // it re-exports the boot feature's UpdateRequiredRoute (05 §2: route files hold no logic). Rendered at
 // /update-required by expo-router's renderRouter in a TEST layout (the root layout's theme and i18n, then
-// BootProvider with a fake client and a Slot), never the real _layout.tsx, whose boot hook-up is its own step.
+// BootProvider with a fake client and a Slot), never the real _layout.tsx, whose gate reads the real client.
 import { Slot } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { I18nextProvider } from 'react-i18next';
