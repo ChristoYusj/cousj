@@ -133,6 +133,37 @@ describe('TimeField (07 §5.2)', () => {
     expect(onChange.mock.calls).toEqual([['08:05']]);
   });
 
+  // Review round 2 (cloud lane, Tue 8 Dec 2026): a field that holds a time keeps it when the wheels close
+  // unturned, whatever they opened at; and an empty field takes the start the wheels show at closing.
+  it('on iOS keeps the time the field holds when the wheels close unturned', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const onChange = jest.fn();
+    await renderWithI18n(
+      <TimeField label={LEAVE} value="08:05" pickerStart={START} onChange={onChange} />,
+    );
+    await fireEvent.press(field());
+    await fireEvent.press(field());
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('on iOS takes the start the wheels show at closing, if it changed while they were open', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const onChange = jest.fn();
+    const later = new Date('2026-10-12T04:45:00Z'); // 07:45 in Beirut
+    let moveStart: (start: Date) => void = () => undefined;
+    function Moving() {
+      const [start, setStart] = useState(START);
+      moveStart = setStart;
+      return <TimeField label={LEAVE} value={null} pickerStart={start} onChange={onChange} />;
+    }
+    await renderWithI18n(<Moving />);
+    await fireEvent.press(field());
+    await act(() => moveStart(later));
+    expect(openPicker()).toHaveProp('date', later.getTime());
+    await fireEvent.press(field());
+    expect(onChange.mock.calls).toEqual([['07:45']]);
+  });
+
   it('on Android sends nothing when the dialog is dismissed', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     const onChange = jest.fn();
