@@ -221,3 +221,39 @@ revoke all on function public.list_ride_requests(text) from public, anon, servic
 grant execute on function public.list_ride_requests(text) to authenticated;
 comment on function public.list_ride_requests(text) is
   'B31, 05 requests boxes: the caller''s requests to answer, sent, or closed in the last 7 days (50 at most).';
+
+-- 02 §7.1 (S0-31; BUILD-STEPS §0): B30's function re-created with B31's branch. Up to 3 active campuses the caller
+-- chose, newest first, from the caller's own rows: its trips as driver and its requests (kind 'request', any
+-- status; a request's campus is its trip's; an invite is the driver's choice, not the invitee's), until B29, B32
+-- and B37 add theirs. A tie falls to the campus order, then the id.
+create or replace function public.get_my_recent_campuses() returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  v_uid constant uuid := (select auth.uid());
+begin
+  perform private.assert_active_member(v_uid);
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('campus_id', r.id, 'last_chosen_at', r.last_chosen_at)
+      order by r.last_chosen_at desc, r.sort, r.id)
+    from (
+      select c.id, c.sort, max(o.chosen_at) as last_chosen_at
+      from (
+        select t.campus_id, t.created_at as chosen_at
+        from public.trips as t
+        where t.driver_id = v_uid
+        union all
+        select t.campus_id, rr.created_at
+        from public.ride_requests as rr
+        join public.trips as t on t.id = rr.trip_id
+        where rr.passenger_id = v_uid and rr.kind = 'request') as o
+      join public.campuses as c on c.id = o.campus_id and c.active
+      group by c.id, c.sort
+      order by max(o.chosen_at) desc, c.sort, c.id
+      limit 3) as r), '[]');
+end;
+$$;
+revoke all on function public.get_my_recent_campuses() from public, anon, service_role;
+grant execute on function public.get_my_recent_campuses() to authenticated;
+comment on function public.get_my_recent_campuses() is
+  'B30, B31, 02 §7.1: up to 3 active campuses the caller chose (its trips and its requests for now), newest first.';
