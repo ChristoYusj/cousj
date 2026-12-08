@@ -1,7 +1,7 @@
 -- B30 part 1a, get_my_recent_campuses (design 02 §7.1, §12.1; 05 M22, `['recentCampuses']`): up to 3 active
 -- campuses the caller chose, newest first, derived from the caller's own rows, no stored list. B30's branch
--- reads only the caller's trips as driver, in any status; B29 (series), B31 (requests), B32 (pins) and B37
--- (series bookings) re-create it with theirs (BUILD-STEPS §0). Who may call it is the generated matrix
+-- reads the caller's trips as driver, in any status, and B31 part 1c its requests; B29 (series), B32 (pins) and
+-- B37 (series bookings) re-create it with theirs (BUILD-STEPS §0). Who may call it is the generated matrix
 -- (supabase/tests/rpc/get_my_recent_campuses.test.sql); this file proves the rules. Fictitious people only;
 -- everything rolls back.
 begin;
