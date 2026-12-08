@@ -57,8 +57,8 @@ student's demo phone; C is 07 §5.12's own wording. B cannot draw the glass bar 
   props only (the titles, `badgeValue`, both badge colours, `tabBarItemAccessibilityLabel`): Jest renders
   `NativeTabs` as host components with no role or name (the council's probe). That gap is closed by the
   simulator video and a Maestro flow (each tab's `testID`, `tabs.home` … `tabs.profile` in 05 §4.8's form, is the item's accessibility identifier on iOS).
-- **On iOS the badge's size and font are the system's** (no prop sets them), so 07's 18 pt and `chip` role
-  hold on Android only: a design change waiting for the student (decisions log, B25).
+- **On iOS the badge's size and font are the system's** (no prop sets them), not 07's 18 pt and `chip` role;
+  Android keeps its 16 dp badge in the `chip` role. A design change waiting for the student (decisions log, B25).
 - Two navigators and two test strategies. Native tabs draw no headers, so each of the four titled tabs gets
   its own native stack (B25's shells), for iOS's large titles, on both phones.
 
