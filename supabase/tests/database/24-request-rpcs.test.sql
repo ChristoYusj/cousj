@@ -1,12 +1,12 @@
 -- B31 part 1b, asking for a seat and taking the request back (design 03 §1.3, §1.4, §3.4 RQ-1, RQ-4, §4.5, §8
--- T-RQ-1, T-RQ-3, T-RQ-4; 02 §6.4.3; 04 §1.4, E11; 08 §14, §15.2): create_ride_request with its checks in the
--- plan's order, the pin rounded and the texts normalised, request.created to the driver; withdraw_ride_request
--- with request.withdrawn in-app. Who may call them is the generated matrix (supabase/tests/rpc/); this file
+-- T-RQ-1, T-RQ-3, T-RQ-4; 02 §6.4.3; 04 §1.4, E9, E11; 08 §14, §15.2): create_ride_request with its checks in
+-- the plan's order, the pin rounded and the texts normalised, request.created to the driver; withdraw_ride_request
+-- with request.withdrawn in-app; search_trips hides a trip the caller already asked for (E9). Who may call them is the generated matrix (supabase/tests/rpc/); this file
 -- proves the rules. Fictitious people and public corners only; everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(68);
+select plan(76);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -285,6 +285,33 @@ select is((select count(*)::int from private.notification_outbox as o where o.de
   'with no push (03 §3.20: in-app only)');
 select is((select pg_temp.out(r) from (select pg_temp.call('U-UNR', pg_temp.req('{}')) as r) as x), 'ok',
   'and U-UNR may ask again');
+
+-- 11. search_trips' E9 (04 §2.2): a trip on which the caller has a pending or accepted request is not returned
+-- to that caller; anyone else still finds it. The search is the trip's own campus and day, to the campus by
+-- 08:00, from the Jounieh highway exit (inside both fixture routes' corridors); rolled back, so no rate-limit hit.
+create function pg_temp.finds(p_code text, p_trip uuid) returns text
+language sql as $$
+  select case when r ? 'ok' then case when exists (select 1 from jsonb_array_elements(r -> 'ok') as x (v)
+      where x.v ->> 'trip_id' = p_trip::text) then 'found' else 'absent' end else pg_temp.out(r) end
+  from (select pg_temp.call(p_code, format('select public.search_trips(%L, %L::uuid, 33.9708, 35.6176, %L::date, %L::time)',
+    'to_campus', t.campus_id, (t.departure_at at time zone 'Asia/Beirut')::date, '08:00')) as r
+    from public.trips as t where t.id = p_trip) as s
+$$;
+select is(pg_temp.finds('U-PAST', 'a2800000-0000-4000-8000-000000000002'), 'found',
+  'E9 control: U-PAST, with no request on T2, finds it');
+create temp table e9 as select pg_temp.call('U-PAST', pg_temp.req(), true) as r;
+select is((select pg_temp.out(r) from e9), 'ok', 'U-PAST asks for a seat on T2');
+select is(pg_temp.finds('U-PAST', 'a2800000-0000-4000-8000-000000000002'), 'absent',
+  'with its request pending, U-PAST no longer finds T2 (04 E9)');
+select is(pg_temp.finds('U-ACC', 'a2800000-0000-4000-8000-000000000002'), 'found',
+  'U-ACC, who has no request on T2, still finds it');
+select is(pg_temp.out(pg_temp.withdraw('U-PAST', (select (r #>> '{ok,request_id}')::uuid from e9))), 'ok',
+  'U-PAST withdraws its request');
+select is(pg_temp.finds('U-PAST', 'a2800000-0000-4000-8000-000000000002'), 'found',
+  'a withdrawn request hides nothing: U-PAST finds T2 again');
+select is(pg_temp.finds('U-REQ', 'a2800000-0000-4000-8000-000000000001'), 'absent',
+  'U-REQ, whose RQ1 on T1 is accepted (section 7), does not find T1 (04 E9)');
+select is(pg_temp.finds('U-ACC', 'a2800000-0000-4000-8000-000000000001'), 'found', 'which U-ACC finds');
 
 select * from finish();
 rollback;
