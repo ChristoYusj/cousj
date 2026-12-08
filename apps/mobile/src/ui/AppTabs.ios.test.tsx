@@ -5,7 +5,7 @@
 import { tokens } from '@cousj/design-tokens';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { processColor, View } from 'react-native';
-import { TestRootLayout } from '../test/root-layout';
+import { TestRootLayout } from '../test/TestRootLayout';
 import { AppTabs } from './AppTabs';
 
 interface HostNode {

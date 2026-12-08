@@ -12,7 +12,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { TestRootLayout } from '../test/root-layout';
+import { TestRootLayout } from '../test/TestRootLayout';
 import { AppTabs, TAB_LABEL_CAP } from './AppTabs.tsx';
 import { textStyle } from './AppText';
 import type { TabCounts } from './tab-spec';
