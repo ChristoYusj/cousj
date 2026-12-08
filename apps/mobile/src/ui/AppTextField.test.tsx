@@ -192,12 +192,17 @@ describe('AppTextField (07 §5.2)', () => {
       await renderWithI18n(<Field label={LONG} />);
       expect(measure()).toHaveTextContent(LONG);
       expect(measure()).toHaveProp('maxFontSizeMultiplier', 0);
+      // The `body` role, the field's text size: 17 pt on iOS, 16 dp on Android.
+      expect(measure()).toHaveStyle({ fontSize: Platform.OS === 'ios' ? 17 : 16 });
       expect(measure()).not.toBeVisible();
       expect(screen.getByLabelText(LONG)).toBeOnTheScreen();
     });
 
     it("keeps Paper's floating label while the label fits on one line", async () => {
       await renderWithI18n(<Field label={LONG} />);
+      // Two lines first, so the test fails if a label that fits again never gets Paper's back.
+      await fireEvent(measure(), 'textLayout', lines(2));
+      expect(paperLabel()).toBeNull();
       await fireEvent(measure(), 'textLayout', lines(1));
       expect(paperLabel()).not.toBeNull();
       expect(
