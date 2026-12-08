@@ -306,7 +306,10 @@ select is(pg_temp.run($$update private.route_quotes set trip_id = 'a2800000-0000
 select is(pg_temp.raw('publish', 'a2800000-0000-4000-8000-000000000001', 1, 'osrm'), '23514',
   'the table refuses a publish quote with a trip');
 select is(pg_temp.raw('edit', null, null, 'osrm'), '23514', 'and an edit quote without one');
-select is(pg_temp.raw('refine', null, null, 'osrm'), '23514', 'a refine result is never a row (02 mode list)');
+-- Review round 2: the refine row names a trip and a route version, so route_quotes_trip_chk holds and only the
+-- mode list can refuse it.
+select is(pg_temp.raw('refine', 'a2800000-0000-4000-8000-000000000001', 1, 'osrm'), '23514',
+  'a refine result is never a row (02 mode list)');
 select is(pg_temp.raw('publish', null, null, 'mapbox'), '23514', 'nor a traffic provider''s');
 select is(pg_temp.run($$delete from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$$), 'ok',
   'the trip T1 is deleted');
