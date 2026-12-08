@@ -48,6 +48,7 @@ const KEYS = {
   rate_limited: tk('errors.rate_limited'),
   reason_required: tk('errors.reason_required'),
   reauth_required: tk('errors.reauth_required'),
+  route_changed: tk('errors.route_changed'),
   self_action_forbidden: tk('errors.self_action_forbidden'),
   target_not_active: tk('errors.target_not_active'),
   too_late: tk('errors.too_late'),
