@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(58);
+select plan(61);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -63,8 +63,9 @@ create temp table rv as select pg_temp.trip('U-REQ') -> 'ok' as v;
 select is((select v ->> 'relation' from rv), 'requester', 'U-REQ, with RQ1 pending, is a requester of T1');
 select is((select pg_temp.keys(v) from rv),
   'campus,departure_at,direction,driver,edit_seq,ends,est_pickup_eta_at,id,is_full,latest_arrival_at,my_request,notes,'
-  || 'relation,route,route_version,seats_left,status',
-  'the requester''s keys: no stops, no co-riders, no planned arrival, no pending count');
+  || 'relation,route,route_version,seats_left,status,stops',
+  'the requester''s keys: the other stops as areas, no co-riders, no planned arrival, no pending count');
+select is((select v -> 'stops' from rv), '[]'::jsonb, 'no other rider on T1 yet: no area');
 select is((select string_agg(e ->> 'kind', ',' order by o) from rv, jsonb_array_elements(v -> 'ends') with ordinality as x (e, o)),
   'origin,destination', 'the trip''s two ends, origin then destination');
 select is((select string_agg(pg_temp.keys(e), ' / ') from rv, jsonb_array_elements(v -> 'ends') as e), 'kind,label,point / kind,label,point',
@@ -85,6 +86,12 @@ select is((select (select string_agg(e ->> 'kind', ',' order by o) from jsonb_ar
     || ' ' || jsonb_array_length(v -> 'ends') from rv2), 'origin,destination 2',
   'with a live pickup on T1, the ends are still the two ends (round 1)');
 select ok((select v::text !~ '35\.6001|33\.9502|Zouk' from rv2), 'and the pickup''s point and label are nowhere in the view');
+-- 1c review round 1 (cloud lane): the other stops reach a requester as search_trips shows them, stop_view's areas
+-- in the mode visibility.stops_before_acceptance names (BUILD-STEPS B30 S0-95, B31 scope; 08 V-9).
+select is((select v -> 'stops' from rv2), private.stop_view('a2800000-0000-4000-8000-000000000001',
+    private.setting('visibility.stops_before_acceptance') #>> '{}'), 'the live pickup as stop_view''s area, as search_trips shows it');
+select is((select jsonb_array_length(v -> 'stops') || ' ' || (v #>> '{stops,0,kind}') || ' ' || (v #>> '{stops,0,count}')
+    || ' ' || (v #> '{stops,0}' ? 'centre')::text from rv2), '1 pickup 1 true', 'one area: a pickup, counted once, with a centre');
 select is((select string_agg(pg_temp.keys(e), ' / ') from rv2, jsonb_array_elements(v -> 'ends') as e), 'kind,label,point / kind,label,point',
   'each end still kind, label and point only');
 update public.trips set route_line = st_makeline(st_setsrid(st_makepoint(35.6267, 33.9817), 4326),
