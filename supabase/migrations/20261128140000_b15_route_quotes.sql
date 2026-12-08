@@ -128,7 +128,7 @@ begin
   begin
     if coalesce(jsonb_typeof(p_quote -> 'campus_eta_at'), 'null') <> 'null'
       and (jsonb_typeof(p_quote -> 'campus_eta_at') <> 'string' or (p_quote ->> 'campus_eta_at') !~ c_offset) then
-      raise exception 'campus_eta_at';
+      perform private.invalid_input('campus_eta_at', 'timestamp');
     end if;
     v_campus_eta := (p_quote ->> 'campus_eta_at')::timestamptz;
   exception when others then
@@ -158,7 +158,7 @@ begin
     begin
       -- An instant with its offset, so nothing depends on the session time zone (03 §1.5).
       if jsonb_typeof(v_stop -> 'eta_at') is distinct from 'string' or (v_stop ->> 'eta_at') !~ c_offset then
-        raise exception 'eta_at';
+        perform private.invalid_input('stops', 'eta_at');
       end if;
       perform (v_stop ->> 'eta_at')::timestamptz;
     exception when others then
