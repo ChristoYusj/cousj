@@ -556,6 +556,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   the driver (option…"; `AppTextField` measures its label unseen, a little stricter than Paper's room, and,
   when it takes more than one line, draws it above the field in the `caption` role, where it wraps (05 §14).
   The look of that label above waits for the student's answer.
+- B05b (found on the device at Android 200 % text): the red `CountBadge` no longer covers the tab's
+  icon: on Android its number grows to 1.5 times at most, so "9+" stays a small pill (iOS keeps no cap);
+  the `Avatar` initials keep their 100 % size on the circle's own line height, so they are never cut to
+  "K…". Both caps are a design change, kept by the student's answer of Wed 9 Dec 2026 (decisions log, Tue 1 Dec
+  2026).
 
 ### Security
 

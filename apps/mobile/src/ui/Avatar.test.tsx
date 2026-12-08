@@ -2,6 +2,7 @@
 // 32 / 40 / 64 dp; it sits beside the name, so the screen reader skips it.
 import { tokens } from '@cousj/design-tokens';
 import { isHiddenFromAccessibility, screen } from '@testing-library/react-native';
+import { Dimensions, StyleSheet, type StyleProp, type TextStyle } from 'react-native';
 import { renderWithI18n } from '../test/render';
 import { Avatar, initials } from './Avatar';
 
@@ -43,5 +44,31 @@ describe('Avatar (07 §5.13)', () => {
     expect(avatar).toHaveStyle({ width: tokens.size.avatarMd });
     expect(isHiddenFromAccessibility(avatar)).toBe(true);
     expect(screen.queryByText('MK')).toBeNull();
+  });
+
+  // B05b large text (Tue 1 Dec 2026): on the device at Android 200 % the initials were cut to "K…" on every
+  // trip card. The circle keeps its size (32 / 40 / 64 dp, 07 §5.13) and the full name beside it grows with
+  // the text, so the decorative initials keep their 100 % size: a cap of 1 and the circle's own line height.
+  describe('at 200 % text', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each([
+      ['sm', tokens.size.avatarSm],
+      ['md', tokens.size.avatarMd],
+      ['lg', tokens.size.avatarLg],
+    ] as const)(
+      'size %s: the initials keep their size and fill the %d dp circle',
+      async (size, dp) => {
+        jest
+          .spyOn(Dimensions, 'get')
+          .mockReturnValue({ width: 320, height: 640, scale: 2, fontScale: 2 });
+        await renderWithI18n(<Avatar name="Karim Haddad" size={size} />);
+        const label = screen.getByText('KH', { includeHiddenElements: true });
+        expect(label.props.maxFontSizeMultiplier).toBe(1);
+        const style = StyleSheet.flatten(label.props.style as StyleProp<TextStyle>);
+        expect(style.fontSize).toBe(dp / 2);
+        expect(style.lineHeight).toBe(dp);
+      },
+    );
   });
 });
