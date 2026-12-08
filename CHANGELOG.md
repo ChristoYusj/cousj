@@ -327,13 +327,14 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B31 (part 1b, asking for a seat): `create_ride_request` asks for a seat on a visible, scheduled trip from a pickup
   pin with an optional note (the pin rounded, the texts normalised, 5 pending and 20 a day), refusing a late, full,
   duplicate or clashing request and the driver's own trip (`own_trip`), and tells the driver (a push);
-- B31 (part 1c, the request reads): `get_trip` gives a pending requester the trip with its two ends (no stop's legs,
-  order or ETAs), its own request and the estimated pickup, and the driver the count of pending requests;
+  `withdraw_ride_request` takes a pending request back and tells the driver in-app. The search no longer shows a
+  trip the member has already asked for, while that request is pending or accepted (04 E9).
+- B31 (part 1c, the request reads): `get_trip` gives a pending requester the trip with its two ends, the other
+  stops as a searcher sees them (no stop's legs, order or ETAs), its own request and the estimated pickup, and the
+  driver the count of pending requests;
   `get_ride_request` gives a request to its two members; `list_ride_requests` the boxes to answer, sent and the
   last 7 days' history, 50 rows a box, no row across a block; a suspended, banned or deleting member shows no
   name or mark. `get_my_recent_campuses` also counts the campuses of the member's own requests.
-  `withdraw_ride_request` takes a pending request back and tells the driver in-app. The search no longer shows a
-  trip the member has already asked for, while that request is pending or accepted (04 E9).
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
