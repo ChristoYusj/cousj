@@ -210,8 +210,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B02a: `pnpm setup:tools` makes a build folder ready: the tools pinned in `tools/ci/versions.json` for
   this platform are installed once per user (`~/.cache/cousj-tools/<tool>/<version>`, or
   `COUSJ_TOOLS_DIR`), each from its pinned URL and refused unless its SHA-256 is the pin, and every build
-  folder (git worktree) shares them. The osv-scanner and Deno gates look there first; a local Deno is now
-  checked against its pinned archive before it runs. `pnpm dev:doctor` accepts a git worktree of
+  folder (git worktree) shares them. On a PC (never in CI) the osv-scanner and Deno gates look there
+  first; a local Deno is now checked against its pinned archive before it runs. `pnpm dev:doctor` accepts a git worktree of
   `C:/dev/cousj` and lists the shared tools.
 - B08b (part 1a, the shared schemas): `@cousj/schemas`, the zod package of design 09 that parses what the
   server sends back, with a floor of 90 % of lines and branches: the public config (moved from the app's

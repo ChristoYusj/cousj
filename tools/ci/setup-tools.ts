@@ -84,11 +84,12 @@ export async function setupTools(
     }
     const pinned = { ...tool, asset };
     const binary = join(dir, asset.bin);
-    if (problems(pinned, platform, deps.exists, deps.readBinary).length === 0) {
-      lines.push({ name: label, state: 'present', detail: binary });
-      continue;
-    }
     try {
+      // Inside the try: a file that cannot be read (EACCES, a locked file) fails this tool alone.
+      if (problems(pinned, platform, deps.exists, deps.readBinary).length === 0) {
+        lines.push({ name: label, state: 'present', detail: binary });
+        continue;
+      }
       deps.mkdir(dir);
       await deps.install(doc, name, dir);
       // The install is checked again as the gates will check it, so "installed" means it will run.
@@ -116,10 +117,22 @@ export function toolChecks(
   exists: Deps['exists'] = existsSync,
   readBinary: Deps['readBinary'] = readFileSync,
 ): { name: string; ok: boolean; detail: string }[] {
-  return pinnedTools(doc, platform, env).flatMap((tool) => {
+  // The doctor prints every line, so a check that cannot be made is a FAIL line, never a throw.
+  let tools: Pinned[];
+  try {
+    tools = pinnedTools(doc, platform, env);
+  } catch (error) {
+    return [{ name: 'shared tool folder', ok: false, detail: (error as Error).message }];
+  }
+  return tools.flatMap((tool) => {
     const { asset } = tool;
     if (asset === undefined) return [];
-    const found = problems({ ...tool, asset }, platform, exists, readBinary);
+    let found: string[];
+    try {
+      found = problems({ ...tool, asset }, platform, exists, readBinary);
+    } catch (error) {
+      return [{ name: `${tool.label} (shared)`, ok: false, detail: (error as Error).message }];
+    }
     return [
       {
         name: `${tool.label} (shared)`,
