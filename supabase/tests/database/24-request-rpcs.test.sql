@@ -325,9 +325,14 @@ from public.trips as t, (values ('declined'), ('expired'), ('cancelled')) as s (
 where t.id = 'a2800000-0000-4000-8000-000000000002';
 select is(pg_temp.finds('U-PAST', 'a2800000-0000-4000-8000-000000000002'), 'found',
   'nor a declined, an expired or a cancelled one: U-PAST still finds T2');
+-- Since B33 part 2b (interim, doc item 19 (f)) a trip with a pickup or drop-off ever written is in nobody's search,
+-- and the fixtures give T1 B1's pickup: T1 is read as B30 wrote it (its stops with a booking deleted, version 1),
+-- so that only E9 can hide it. The control is U-PAST, with no request or seat on T1.
+delete from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and booking_id is not null;
+update public.trips set route_version = 1 where id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.finds('U-REQ', 'a2800000-0000-4000-8000-000000000001'), 'absent',
   'U-REQ, whose RQ1 on T1 is accepted (section 7), does not find T1 (04 E9)');
-select is(pg_temp.finds('U-ACC', 'a2800000-0000-4000-8000-000000000001'), 'found', 'which U-ACC finds');
+select is(pg_temp.finds('U-PAST', 'a2800000-0000-4000-8000-000000000001'), 'found', 'which U-PAST finds');
 
 select * from finish();
 rollback;
