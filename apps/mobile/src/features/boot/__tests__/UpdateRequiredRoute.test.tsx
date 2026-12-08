@@ -171,6 +171,45 @@ describe('UpdateRequiredRoute: reason maintenance (05 M10)', () => {
   });
 });
 
+// Review of the cloud lane (Tue 8 Dec 2026): a re-run that lands on `unreachable` must not leave a blank page.
+// BootRedirect does not move away from it and M01's unreachable splash is not drawn yet (B08b), so the page
+// keeps the last reason with its button free, and the member can try again.
+describe('UpdateRequiredRoute: a re-run that cannot reach the server', () => {
+  it.each<[string, () => ReturnType<typeof online>, string, 'android' | 'ios']>([
+    ['maintenance, Try again', underMaintenance, RETRY, 'android'],
+    ['version on the iPhone, Update', tooOld, UPDATE, 'ios'],
+  ])(
+    '%s: the page and its button stay, free, and run the boot again',
+    async (_n, answer, name, platform) => {
+      const os = jest.replaceProperty(Platform, 'OS', platform);
+      try {
+        const fake = fakeBootClient(present, answer());
+        await mount(fake);
+        expect(await screen.findByRole('button', { name })).toBeOnTheScreen();
+        fake.session = () => Promise.reject(new Error('the server cannot be reached'));
+        await fireEvent.press(button(name));
+        await waitFor(() => expect(report.mock.lastCall?.[0]?.kind).toBe('unreachable'));
+        expect(screen.getByTestId('update.page')).toBeOnTheScreen();
+        expect(button(name)).not.toBeBusy();
+        expect(button(name)).not.toBeDisabled();
+        await fireEvent.press(button(name));
+        await waitFor(() => expect(fake.sessionReads).toBe(3));
+      } finally {
+        os.restore();
+      }
+    },
+  );
+
+  it('draws nothing when the first boot cannot reach the server (no reason was shown)', async () => {
+    const fake = fakeBootClient(present, online());
+    fake.session = () => Promise.reject(new Error('the server cannot be reached'));
+    await mount(fake);
+    await waitFor(() => expect(report.mock.lastCall?.[0]?.kind).toBe('unreachable'));
+    expect(screen.queryByTestId('update.page')).toBeNull();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+});
+
 describe('UpdateRequiredRoute: any other state', () => {
   it('draws nothing while the first boot runs', async () => {
     const fake = fakeBootClient(present, online());
