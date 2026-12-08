@@ -114,7 +114,8 @@ begin
     end if;
   end loop;
   if coalesce(jsonb_typeof(p_quote -> 'osrm_dataset_version'), 'null') <> 'null'
-    and coalesce(p_quote ->> 'osrm_dataset_version', '') !~ '^[A-Za-z0-9._:-]{1,64}$' then
+    and (jsonb_typeof(p_quote -> 'osrm_dataset_version') <> 'string'
+      or (p_quote ->> 'osrm_dataset_version') !~ '^[A-Za-z0-9._:-]{1,64}$') then
     perform private.invalid_input('osrm_dataset_version', 'text_64');
   end if;
   foreach v_key in array array['trip_id', 'route_version'] loop
