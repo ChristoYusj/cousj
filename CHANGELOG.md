@@ -551,6 +551,11 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B25 (issue #120): `parseLink` refuses a link whose query or fragment pair has a decoded name that is
   empty or holds a character outside `[A-Za-z0-9_.-]` (a '?' or '=' among them), so `&=access_token=T` is
   never passed over as a plain pair.
+- B05b (found on the device in B31): a field label too long for one line is no longer cut. Paper's
+  floating label is always one line, so at 200 % text "Note to the driver (optional)" showed as "Note to
+  the driver (option…"; `AppTextField` measures its label unseen, a little stricter than Paper's room, and,
+  when it takes more than one line, draws it above the field in the `caption` role, where it wraps (05 §14).
+  The look of that label above waits for the student's answer.
 
 ### Security
 

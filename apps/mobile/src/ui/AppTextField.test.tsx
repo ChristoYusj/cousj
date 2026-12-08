@@ -174,6 +174,65 @@ describe('AppTextField (07 §5.2)', () => {
     expect(screen.getByText(long).props.numberOfLines).toBeUndefined();
   });
 
+  // Device run of B31 (Tue 1 Dec 2026): at 200 % text Paper's floating label, which is always one line
+  // (InputLabel's numberOfLines 1), cut "Note to the driver (optional)" to "Note to the driver (option…".
+  // A field label is never cut (05 §14, 1.4.4: layouts wrap): the field measures its label at the size and
+  // width of Paper's and, when it takes more than one line, draws it above the field, where it wraps.
+  describe('a label too long for one line (05 §14)', () => {
+    const LONG = 'Note to the driver (optional)';
+    const measure = () =>
+      screen.getByTestId('app-text-field-label-measure', { includeHiddenElements: true });
+    const paperLabel = () =>
+      screen.queryByTestId('app-text-field-input-label-inactive', { includeHiddenElements: true });
+    const lines = (count: number) => ({
+      nativeEvent: { lines: Array.from({ length: count }, () => ({ text: LONG })) },
+    });
+
+    it('is measured at the field text size with no cap, unseen and unread', async () => {
+      await renderWithI18n(<Field label={LONG} />);
+      expect(measure()).toHaveTextContent(LONG);
+      expect(measure()).toHaveProp('maxFontSizeMultiplier', 0);
+      // The `body` role, the field's text size: 17 pt on iOS, 16 dp on Android.
+      expect(measure()).toHaveStyle({ fontSize: Platform.OS === 'ios' ? 17 : 16 });
+      expect(measure()).not.toBeVisible();
+      expect(screen.getByLabelText(LONG)).toBeOnTheScreen();
+    });
+
+    it("keeps Paper's floating label while the label fits on one line", async () => {
+      await renderWithI18n(<Field label={LONG} />);
+      // Two lines first, so the test fails if a label that fits again never gets Paper's back.
+      await fireEvent(measure(), 'textLayout', lines(2));
+      expect(paperLabel()).toBeNull();
+      await fireEvent(measure(), 'textLayout', lines(1));
+      expect(paperLabel()).not.toBeNull();
+      expect(
+        screen.queryByTestId('app-text-field-label', { includeHiddenElements: true }),
+      ).toBeNull();
+    });
+
+    it('draws it whole above the field, wrapping, once it takes two lines', async () => {
+      await renderWithI18n(<Field label={LONG} helper={HELPER} />);
+      await fireEvent(measure(), 'textLayout', lines(2));
+      const above = screen.getByTestId('app-text-field-label', { includeHiddenElements: true });
+      expect(above).toHaveTextContent(LONG);
+      expect(above.props.numberOfLines).toBeUndefined();
+      expect(above).toHaveProp('maxFontSizeMultiplier', 0);
+      expect(above).toHaveStyle({ color: sys.onSurfaceVariant });
+      expect(paperLabel()).toBeNull();
+      // The field keeps its name and hint, so the label above is not read a second time.
+      expect(screen.getByLabelText(LONG)).toHaveProp('accessibilityHint', HELPER);
+      expect(screen.queryAllByText(LONG)).toEqual([]);
+    });
+
+    it('draws the label above in the error colour on an error', async () => {
+      await renderWithI18n(<Field label={LONG} error={ERROR} />);
+      await fireEvent(measure(), 'textLayout', lines(2));
+      expect(
+        screen.getByTestId('app-text-field-label', { includeHiddenElements: true }),
+      ).toHaveStyle({ color: sys.error });
+    });
+  });
+
   it('draws its counter in the pseudo-locale', async () => {
     await renderWithI18n(<Field maxLength={40} value="Kia" />, { pseudo: true });
     expect(visibleTexts().some((text) => text.startsWith('[3 / 40'))).toBe(true);
