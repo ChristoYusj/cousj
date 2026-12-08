@@ -1,9 +1,10 @@
 // B33 part 4 (design 03 §1.3, §1.4, §1.8, §5, §8.8 T-RACE; 09 §4.4): the races pgTAP cannot run, live against the
-// local database with two or three sessions at once. Each session is a psql process held open on the database
+// local database with two to twenty-one sessions at once. Each session is a psql process held open on the database
 // container, so a call can run inside an open transaction while another session's call waits on its locks. No sleep
 // decides an order: a session is let go only once pg_stat_activity shows the other one waiting on a lock. Proven
 // here: two calls on one request (accept twice, accept and withdraw, accept and decline) leave one winner and the
-// loser its 03 §1.3 code; two accepts on a trip's last seat leave one seat_unavailable; two members accepting each
+// loser its 03 §1.3 code; two accepts on a trip's last seat leave one seat_unavailable, and twenty at once leave one
+// booking and nineteen seat_unavailable (T-RACE-1, 08 PT-BIZ-01); two members accepting each
 // other's requests crosswise never deadlock (03 §1.8 level 4, ascending id); publishing and an accept that lengthens
 // a from-campus window are serialised by the driver's lock, so the trips exclusion's 23P01 never reaches either
 // caller (without that lock the accept meets the 23P01 and maps it to booking_conflict with field request_id: the
@@ -23,7 +24,7 @@ const member = (n: number): string => id(n);
 const trip = (n: number): string => id(1000 + n);
 const request = (n: number): string => id(2000 + n);
 const quote = (n: number): string => id(3000 + n);
-const MEMBERS = Array.from({ length: 24 }, (_, i) => member(i + 1));
+const MEMBERS = Array.from({ length: 50 }, (_, i) => member(i + 1));
 
 /** One database session held open: each run() sends SQL and resolves with its output once it has finished. */
 class Session {
@@ -575,5 +576,55 @@ end $c$;`);
     expect(
       owner(`select count(*) from public.bookings where ride_request_id = '${request(13)}';`),
     ).toBe('0');
+  });
+
+  // T-RACE-1 (RC-1; 08 PT-BIZ-01; 09 §4.4): member 30 drives trip 16 with one seat and twenty pending requests, from
+  // members 31 to 50, and accepts all twenty at once from twenty sessions. A gate session holds the trip's row, so
+  // every accept is queued on it (03 §1.8 level 3) before any can run; released, they take it one by one, each
+  // committing as soon as it has answered. The first takes the seat; the other nineteen find the trip full and keep
+  // their requests pending (03 §3.4).
+  it('twenty accepts at once on the last seat: exactly one booking, nineteen seat_unavailable', async () => {
+    const driver = member(30);
+    const racers = Array.from({ length: 20 }, (_, i) => ({
+      n: 21 + i,
+      name: `s12-${String(i + 1)}`,
+    }));
+    psql(
+      ownerSql.trip(16, driver, 'to_campus', 3, '19:00', 1) +
+        racers.map(({ n }) => ownerSql.request(n, 16, member(10 + n))).join(''),
+    );
+    const gate = open('s12-gate');
+    await gate.beginOwner();
+    expect(await gate.run(`select 1 from public.trips where id = '${trip(16)}' for update;`)).toBe(
+      '1',
+    );
+    const opened = racers.map((r) => ({ ...r, s: open(r.name) }));
+    await Promise.all(opened.map(({ s }) => s.begin(driver)));
+    const started = opened.map(({ n, name, s }) => ({
+      name,
+      call: s.call(accept(request(n), quote(n))).then(async (r) => {
+        await s.commit();
+        return r;
+      }),
+    }));
+    for (const { name, call } of started) {
+      expect(await waitingOnLock(name, call)).toMatch(new RegExp('^Lock/(transactionid|tuple)$'));
+    }
+    await gate.run('commit;');
+    const results = await Promise.all(started.map(({ call }) => call));
+    const tally: Record<string, number> = {};
+    for (const r of results) tally[outcome(r)] = (tally[outcome(r)] ?? 0) + 1;
+    expect(tally).toEqual({ accepted: 1, seat_unavailable: 19 });
+    expect(
+      owner(
+        `select count(*) from public.bookings where trip_id = '${trip(16)}' and status in ('confirmed', 'boarded');`,
+      ),
+    ).toBe('1');
+    expect(owner(`select seats_booked from public.trips where id = '${trip(16)}';`)).toBe('1');
+    expect(
+      owner(
+        `select count(*) from public.ride_requests where trip_id = '${trip(16)}' and status = 'pending';`,
+      ),
+    ).toBe('19');
   });
 });
