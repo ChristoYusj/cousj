@@ -536,6 +536,12 @@ end $c$;`);
     const ticked = tick.run(`${tickAfter(12)};`);
     expect(await waitingOnLock('s10-tick', ticked)).toBe('settled');
     expect(await ticked).toBe('0');
+    // The tick also returns 0 when its expire step fails (it records the step and the SQLSTATE in its job_runs row
+    // and goes on), so its own row, the one this transaction wrote, must show the step ran: no error, 0 rows.
+    expect(
+      await tick.run(`select coalesce(r.error, 'no error') || ', ' || r.rows from private.job_runs as r
+        where r.job = 'trip-tick' and r.xmin = pg_catalog.pg_current_xact_id()::xid;`),
+    ).toBe('no error, 0');
     expect(
       await tick.run(`select status from public.ride_requests where id = '${request(12)}';`),
     ).toBe('pending');
