@@ -1068,7 +1068,7 @@ Format per screen: **Route** · i18n namespace · test-ID prefix; **Purpose**; *
 - **Actions** tap → mark read → navigate to `deep_link` (validated like a deep link, §12). *As built Wed 2 Dec 2026 (B25, the inbox's typed calls):* the parsed row keeps no `deep_link`; a tap routes with `notificationRoute(type, ctx)` (§11).
 - **States** S-EMPTY: "No notifications yet."
 - **Accept** every push has an inbox row (the inbox is the source of truth, APP-CONCEPT §2 Notifications); unknown types render a generic row "Trip update" and never crash.
-- *As built Sat 28 Nov 2026 (B25):* a tap hands `notificationRoute(type, ctx)` (§11) to the route, which navigates; `deep_link` is not read. The time at a row's end is the clock today, "Yesterday", the weekday within the week, then the date (07 §8.4, the S10-Inbox board), not a relative time. A type the app has no sentence for, and a row whose ctx lacks its title's values, shows "Trip update".
+- *As built Sat 28 Nov 2026 (B25, the screen):* the screen hands the tap's `notificationRoute` answer to the route, which navigates (the Actions note above). The time at a row's end is the clock today, "Yesterday", the weekday within the week, then the date (07 §8.4, the S10-Inbox board), not a relative time. A type the app has no sentence for, and a row whose ctx lacks its title's values, shows "Trip update".
 
 ### 5.H Profile, car, ratings, emergency
 
