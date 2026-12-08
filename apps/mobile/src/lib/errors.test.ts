@@ -154,7 +154,7 @@ describe('errorText: unknown', () => {
   });
 
   it('treats a code it has never seen as unknown', () => {
-    expect(errorText({ code: 'trip_full', params: {} } as never, REF)).toEqual({
+    expect(errorText({ code: 'a_code_from_a_newer_server', params: {} } as never, REF)).toEqual({
       key: 'errors.unknown',
       params: { ref: REF },
     });
