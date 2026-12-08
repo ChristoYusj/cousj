@@ -233,8 +233,8 @@ const asksWho = (html: string): boolean => /<input\b[^>]*\bname="username"/.test
 // realm.test.ts holds its shape). Recorded on the local stack on Sat 28 Nov 2026 with the override in place.
 // Before it, Keycloak 26.8.1 signed the first persona in again with no question, ignored
 // prompt=select_account and, for prompt=login or max_age=0, asked the first persona's password again by
-// name (commit e6a412c and the decisions log keep those observations; the override makes them
-// unreproducible, since GoTrue signs in through this one client).
+// name (kept here, as seen then; the override makes them unreproducible, since GoTrue signs in through
+// this one client).
 describe("the test realm's always-ask browser flow, live (Q85 A; 08 §5.7)", () => {
   it.each([
     ['with no prompt', undefined, {}],

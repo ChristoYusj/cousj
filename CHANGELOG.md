@@ -515,9 +515,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   file gains the lines of fourteen merged pull requests that had none.
 - B08b (every sign-in asks which account): Sign out ends the session in the app only (the student's answer of
   Thu 26 Nov 2026), so the provider's own session may stay in the phone's browser; the authorise URL now
-  carries `prompt=select_account` on every attempt, and `tools/keycloak/select-account.int.test.ts` checks
-  on the running Keycloak that a kept session is not reused silently and that a second persona gets its own
-  session (08 §5.4 step 2 and §5.7, dated lines).
+  carries `prompt=select_account` on every attempt (Entra shows its account picker; Keycloak 26.8 ignores
+  it, so the test realm always asks, the next line), and `tools/keycloak/select-account.int.test.ts`
+  checks on the running Keycloak that a kept session never signs anyone in silently (08 §5.4 step 2 and
+  §5.7, dated lines).
 - B08b (the test realm always asks, Q85 A): `cousj-supabase`'s browser flow is the username and password
   form alone, with no cookie step, so a Keycloak session kept after an app-only sign-out never signs anyone
   in silently; the realm also brings the client-secret flow; `select-account.int.test.ts` records the
