@@ -314,9 +314,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   `limits.search_per_10min`, `limits.search_per_day`, `visibility.stops_before_acceptance` and
   `visibility.departure_pin_before_acceptance`.
 - B30 (part 1b, the stops a searcher sees): `search_trips` now returns each pickup or drop-off between the
-  two ends as `visibility.stops_before_acceptance` says: an area by default (the 250 m circle of the grid cell the stop falls in, its
-  centre moved from the cell's centre the same way every time, the stops of one cell counted together, the
-  nearest public place's locality), the nearest public place within 1 km or a 500 m grid point (`snapped`), or the point
+  two ends as `visibility.stops_before_acceptance` says: an area by default (the student's Q33: the cell the stop
+  falls in, about 410 m in a busy town and 820 m elsewhere, drawn as a 500 m or 1,000 m circle whose centre lies
+  26 m outside the cell, so never on a pin; the stops of one cell counted together; the nearest public place's
+  locality), the nearest public place within 1 km or a 500 m grid point (`snapped`), or the point
   (`exact`); never the passenger's name, label or times.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,

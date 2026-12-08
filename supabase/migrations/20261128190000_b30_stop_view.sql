@@ -5,14 +5,21 @@
 -- whether it is cut inside each area is the student's (doc item 19). The departure pin stays exact (08 V-9 as
 -- built). No table or column is added.
 
--- 08 V-9 (S0-92, S0-95; B30 1b round 1, the council's Option A, decisions log): a trip's live pickups and drop-offs
--- (a removed stop is left out). `exact` {kind, point, locality}; `snapped` {kind, point, locality}: the nearest
--- active place within 1 km, else the grid point of 0.0045° latitude by 0.0054° longitude (about 500 m each way);
--- `area` {kind, centre, radius_m, count, locality}: the grid cell i = floor(lat / 0.00225), j = floor(lng /
--- 0.0027) (about 250 m) a stop falls in, one area per cell and kind with the count of its stops; the centre is the
--- cell's centre moved 20 + 40 u1 metres at the azimuth 2π u2, u1 and u2 read from md5 of 'i:j', and the radius
--- is always 250 m, which holds the whole cell (half its diagonal is under 180 m). So an area depends on its cell
--- only: the same point gives the same circle on every trip and for every rider, and no other stop ever moves it.
+-- 08 V-9 (S0-92, S0-95; B30 1b round 1, the council's Option A; the student's Q33 of Tue 8 Dec 2026 and its
+-- council, decisions log): a trip's live pickups and drop-offs (a removed stop is left out). `exact` {kind, point,
+-- locality}; `snapped` {kind, point, locality}: the nearest active place within 1 km, else the grid point of
+-- 0.0045° latitude by 0.0054° longitude (about 500 m each way); `area` {kind, centre, radius_m, count, locality}:
+-- the coarse cell (I, J) = (floor(lat / 0.0074), floor(lng / 0.0090)) is busy when its middle lies in one of the
+-- fixed boxes below (Beirut to Jounieh, Tripoli, Saida, Zahlé), else quiet. A busy stop's cell is (floor(lat /
+-- 0.0037), floor(lng / 0.0045)), at least 410 m a side between 33.05 and 34.70 N; a quiet stop's is (I, J), at
+-- least 820 m, made of four busy-sized cells. One area per level, cell and kind, with the count of its stops. The
+-- centre lies 26 m outside the cell, past the middle of the edge byte 0 of md5('level:i:j') mod 4 picks (N, S, E,
+-- W: 0.000235° of latitude, 0.000285° of longitude), at 6 decimals, one of them ending in 5, so every stop of the
+-- area is at least 26 m from it and no stored (5-decimal) pin is ever on it; the radius is 500 m busy and 1,000 m
+-- quiet (the far corners are at most 492 m and 960 m away). The cell, which a searcher can work out, always holds
+-- a 200 m disc (Q33). An area depends on its cell only: the same point gives the same circle on every trip and for
+-- every rider, no other stop moves it, and nothing here reads a clock, a setting or a member table, so a size
+-- changes only by a migration (08 V-9: only coarser, at most once a month).
 -- The locality is that of the nearest active place within 5 km of the returned point or centre, else null; the
 -- snapped place's own. Never an owner, a booking, a label, a time, a seq or an id (02 DM-6, 08 V-4).
 create function private.stop_view(p_trip_id uuid, p_mode text) returns jsonb
@@ -26,32 +33,50 @@ begin
     return coalesce((
       with st as (
         select ts.kind::text as kind, ts.seq,
-          floor(extensions.st_y(ts.point::extensions.geometry)::numeric / 0.00225)::bigint as ci,
-          floor(extensions.st_x(ts.point::extensions.geometry)::numeric / 0.0027)::bigint as cj
+          extensions.st_y(ts.point::extensions.geometry)::numeric as lat,
+          extensions.st_x(ts.point::extensions.geometry)::numeric as lng
         from public.trip_stops as ts
         where ts.trip_id = p_trip_id and ts.kind in ('pickup', 'dropoff') and ts.status <> 'removed'
           and ts.point is not null),
+      lv as (
+        select st.kind, st.seq, st.lat, st.lng, exists (
+            select 1 from (values (33.80, 34.02, 35.46, 35.66), (34.38, 34.47, 35.78, 35.87),
+              (33.53, 33.59, 35.35, 35.41), (33.82, 33.87, 35.87, 35.94)) as b (lat0, lat1, lng0, lng1)
+            where (floor(st.lat / 0.0074) + 0.5) * 0.0074 between b.lat0 and b.lat1
+              and (floor(st.lng / 0.0090) + 0.5) * 0.0090 between b.lng0 and b.lng1) as busy
+        from st),
+      sz as (
+        select lv.kind, lv.seq, lv.busy, lv.lat, lv.lng,
+          case when lv.busy then 0.0037 else 0.0074 end as dp,
+          case when lv.busy then 0.0045 else 0.0090 end as dl
+        from lv),
       cells as (
-        select st.kind, st.ci, st.cj, count(*)::integer as n, min(st.seq) as first_seq,
-          md5(format('%s:%s', st.ci, st.cj)) as h
-        from st group by st.kind, st.ci, st.cj),
+        select sz.kind, sz.busy, sz.dp, sz.dl, floor(sz.lat / sz.dp)::bigint as ci, floor(sz.lng / sz.dl)::bigint as cj,
+          count(*)::integer as n, min(sz.seq) as first_seq
+        from sz group by sz.kind, sz.busy, sz.dp, sz.dl, floor(sz.lat / sz.dp), floor(sz.lng / sz.dl)),
+      edges as (
+        select cells.*, get_byte(decode(md5(format('%s:%s:%s', case when cells.busy then 'b' else 'q' end, cells.ci,
+          cells.cj)), 'hex'), 0) % 4 as e
+        from cells),
       areas as (
-        select cells.kind, cells.n, cells.first_seq, extensions.st_project(
-            extensions.st_setsrid(extensions.st_makepoint(((cells.cj + 0.5) * 0.0027)::double precision,
-              ((cells.ci + 0.5) * 0.00225)::double precision), 4326)::extensions.geography,
-            (20 + 40 * (('x' || lpad(substr(cells.h, 1, 8), 16, '0'))::bit(64)::bigint / 4294967296.0))::double precision,
-            (2 * pi() * (('x' || lpad(substr(cells.h, 9, 8), 16, '0'))::bit(64)::bigint / 4294967296.0)::double precision)
-          ) as centre
-        from cells)
-      select jsonb_agg(jsonb_build_object('kind', areas.kind,
-          'centre', jsonb_build_object('lat', round(extensions.st_y(areas.centre::extensions.geometry)::numeric, 5),
-            'lng', round(extensions.st_x(areas.centre::extensions.geometry)::numeric, 5)),
-          'radius_m', 250, 'count', areas.n,
+        select edges.kind, edges.n, edges.first_seq, edges.busy,
+          round(case edges.e when 0 then (edges.ci + 1) * edges.dp + 0.000235 when 1 then edges.ci * edges.dp - 0.000235
+            else (edges.ci + 0.5) * edges.dp end, 6) as lat,
+          round(case edges.e when 2 then (edges.cj + 1) * edges.dl + 0.000285 when 3 then edges.cj * edges.dl - 0.000285
+            else (edges.cj + 0.5) * edges.dl end, 6) as lng
+        from edges),
+      pts as (
+        select areas.*, extensions.st_setsrid(extensions.st_makepoint(areas.lng::double precision,
+          areas.lat::double precision), 4326)::extensions.geography as centre
+        from areas)
+      select jsonb_agg(jsonb_build_object('kind', pts.kind,
+          'centre', jsonb_build_object('lat', pts.lat, 'lng', pts.lng),
+          'radius_m', case when pts.busy then 500 else 1000 end, 'count', pts.n,
           'locality', (select pl.locality from public.places as pl
-            where pl.active and extensions.st_dwithin(pl.location, areas.centre, 5000)
-            order by extensions.st_distance(pl.location, areas.centre), pl.id limit 1))
-        order by areas.first_seq, areas.kind)
-      from areas), '[]');
+            where pl.active and extensions.st_dwithin(pl.location, pts.centre, 5000)
+            order by extensions.st_distance(pl.location, pts.centre), pl.id limit 1))
+        order by pts.first_seq, pts.kind)
+      from pts), '[]');
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('kind', v.kind, 'point', jsonb_build_object('lat', v.lat, 'lng', v.lng),
