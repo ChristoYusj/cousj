@@ -257,6 +257,7 @@ describe('the sentences drafted for the codes the design does not word (B08b; un
       'errors.live_consent_required',
       'To offer rides, agree to share your live location during the trip.',
     ],
+    ['errors.too_late', 'The time to do this has passed.'],
   ])('%s has its drafted sentence', (key, sentence) => {
     expect(catalogue[key]).toBe(sentence);
   });
