@@ -94,8 +94,8 @@ describe('TimeField (07 §5.2)', () => {
     expect(picker()).toHaveProp('locale', undefined);
   });
 
-  // Review (cloud lane, Tue 8 Dec 2026): the iOS wheels send a time only when they turn, so the time they
-  // open at is taken when they close; a turned time is not sent again, nor a time the field already holds.
+  // Review (cloud lane, Tue 8 Dec 2026): the iOS wheels send a time only when they turn, so an empty field
+  // takes the start they show when they close unturned; a turned time is not sent again.
   it('on iOS takes the time the wheels show when they close unturned', async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
     const onChange = jest.fn();
