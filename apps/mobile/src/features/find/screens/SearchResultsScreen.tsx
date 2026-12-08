@@ -13,7 +13,7 @@
 // the find glyph: the board's car-off glyph has no icon name.
 import { tokens } from '@cousj/design-tokens';
 import type { ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { FlatList, ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { formatTime, formatTimeRange } from '../../../lib/time';
 import { useAppTheme } from '../../../theme/theme';
@@ -103,46 +103,54 @@ export function SearchResultsScreen({
         testID="results.empty"
       />
     );
-  } else {
-    const count = state.results.length;
-    body = (
-      <>
-        <AppText
-          role="sectionTitle"
-          accessibilityRole="header"
-          style={{ color: theme.colors.onSurface }}
-        >
-          {toCampus
-            ? t('find.results.title.to', { count, campus: campus.shortName })
-            : t('find.results.title.from', { count, campus: campus.shortName })}
-        </AppText>
-        {state.results.map((result, index) => (
-          <TripCard
-            key={result.tripId}
-            campus={campus}
-            driver={result.driver}
-            seatsLeft={result.seatsLeft}
-            {...result.times}
-            onPress={() => onOpenTrip(result.tripId)}
-            onDriverPress={() => onOpenDriver(result.driver.id, result.tripId)}
-            testID={`results.row.${index}`}
-          />
-        ))}
-      </>
-    );
   }
 
+  const container = {
+    flexGrow: 1,
+    padding: tokens.layout.gutter,
+    gap: theme.space['3'],
+  };
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
-      <ScrollView
-        contentContainerStyle={{
-          flexGrow: 1,
-          padding: tokens.layout.gutter,
-          gap: theme.space['3'],
-        }}
-      >
-        {body}
-      </ScrollView>
+      {state.status === 'ready' && state.results.length > 0 ? (
+        // 05 §16: a FlatList keyed by the trip id; the heading is its header.
+        <FlatList
+          data={state.results}
+          keyExtractor={(result) => result.tripId}
+          contentContainerStyle={container}
+          ListHeaderComponent={
+            <AppText
+              role="sectionTitle"
+              accessibilityRole="header"
+              style={{ color: theme.colors.onSurface }}
+            >
+              {toCampus
+                ? t('find.results.title.to', {
+                    count: state.results.length,
+                    campus: campus.shortName,
+                  })
+                : t('find.results.title.from', {
+                    count: state.results.length,
+                    campus: campus.shortName,
+                  })}
+            </AppText>
+          }
+          renderItem={({ item: result, index }) => (
+            <TripCard
+              campus={campus}
+              driver={result.driver}
+              seatsLeft={result.seatsLeft}
+              {...result.times}
+              onPress={() => onOpenTrip(result.tripId)}
+              onDriverPress={() => onOpenDriver(result.driver.id, result.tripId)}
+              testID={`results.row.${index}`}
+            />
+          )}
+          testID="results.list"
+        />
+      ) : (
+        <ScrollView contentContainerStyle={container}>{body}</ScrollView>
+      )}
       <ActionBar
         primary={{ label: t('find.results.postRequest'), onPress: onPostRequest }}
         testID="results.action"

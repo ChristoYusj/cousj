@@ -140,8 +140,12 @@ describe('SearchResultsScreen (M23)', () => {
   it('draws the rows as a FlatList keyed by the trip id (05 §16)', async () => {
     await show();
     const list = screen.getByTestId('results.list');
-    expect(list.props.data).toEqual([FIRST, SECOND]);
-    expect(list.props.keyExtractor(SECOND, 1)).toBe('trip-2');
+    const { data, keyExtractor } = list.props as {
+      data: unknown;
+      keyExtractor: (item: SearchResult, index: number) => string;
+    };
+    expect(data).toEqual([FIRST, SECOND]);
+    expect(keyExtractor(SECOND, 1)).toBe('trip-2');
   });
 
   it('has Post my request in the bar, with results', async () => {
