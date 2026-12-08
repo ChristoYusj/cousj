@@ -24,8 +24,9 @@ licence line and a cost row for each new dependency.
    set"). 07 §15 row 11 read 9.2.1 on npm on 27 Sep 2026; Expo's pin wins for a native module, as it did for
    `@expo/vector-icons` (ADR 0010).
 2. **Native.** The package has Android and iOS code, so the development build must be built again before
-   the time fields open on a phone (its config plugin is not added: it only themes the Android dialog, and
-   the default theme follows Paper's).
+   any lane runs on a phone: on Android a build made before this change stops at launch, since the native
+   module is looked up when the `ui` barrel loads, not only when a time field opens (review, Tue 8 Dec 2026).
+   Its config plugin is not added: it only themes the Android dialog, and the default theme follows Paper's.
 3. **Not added:** `react-hook-form` and `@hookform/resolvers` (05 §1.3, "forms with the shared zod
    schemas"). The publish form has no typed text: a reducer holds the choices and `draft.ts` checks the times,
    so the form library comes with the first screen that needs it.
