@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { pseudoCatalogue, pseudoLocalize, tk } from './index.ts';
 
@@ -38,5 +40,16 @@ describe('pseudoCatalogue', () => {
 describe('tk: the key marker the i18n check reads (tools/checks/i18n.ts)', () => {
   it('returns its key unchanged', () => {
     expect(tk('home.offerRide')).toBe('home.offerRide');
+  });
+});
+
+// JSON.parse keeps the last of two equal keys, so a key written twice (two branches adding the same sentence)
+// would pass every other test with one sentence silently lost (B28's rebase onto the publish screens).
+describe('en.json: each key once', () => {
+  it('has no key written twice', () => {
+    const text = readFileSync(fileURLToPath(new URL('./en.json', import.meta.url)), 'utf8');
+    const keys = [...text.matchAll(/^\s*"((?:[^"\\]|\\.)*)"\s*:/gm)].map((m) => m[1]);
+    const twice = keys.filter((key, i) => keys.indexOf(key) !== i);
+    expect(twice).toEqual([]);
   });
 });
