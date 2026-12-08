@@ -47,6 +47,7 @@ const KEYS = {
   invalid_state: tk('errors.invalid_state'),
   last_admin: tk('errors.last_admin'),
   not_found: tk('errors.not_found'),
+  quote_expired: tk('errors.quote_expired'),
   rate_limited: tk('errors.rate_limited'),
   reason_required: tk('errors.reason_required'),
   reauth_required: tk('errors.reauth_required'),
