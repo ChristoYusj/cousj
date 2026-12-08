@@ -4,13 +4,15 @@
 // decides an order: a session is let go only once pg_stat_activity shows the other one waiting on a lock. Proven
 // here: two calls on one request (accept twice, accept and withdraw, accept and decline) leave one winner and the
 // loser its 03 §1.3 code; two accepts on a trip's last seat leave one seat_unavailable, and twenty at once leave one
-// booking and nineteen seat_unavailable (T-RACE-1, 08 PT-BIZ-01); two members accepting each
-// other's requests crosswise never deadlock (03 §1.8 level 4, ascending id); publishing and an accept that lengthens
-// a from-campus window are serialised by the driver's lock, so the trips exclusion's 23P01 never reaches either
-// caller (without that lock the accept meets the 23P01 and maps it to booking_conflict with field request_id: the
-// planted-fault run of part 4); and the minute tick (B31 part 1d's private.job_trip_tick) skips a request an accept
-// holds (FOR UPDATE SKIP LOCKED), while an accept that meets a request the tick has expired waits, then answers
-// invalid_state with the state expired.
+// booking and nineteen seat_unavailable (T-RACE-1, 08 PT-BIZ-01); one accept sent twice with one client_request_id
+// leaves one booking and two identical answers (T-RACE-2, 03 §1.4); two drivers accepting one passenger's two
+// sibling requests at once leave one booking, the other withdrawn and answered invalid_state (T-RACE-3); two members
+// accepting each other's requests crosswise never deadlock (03 §1.8 level 4, ascending id); publishing and an accept
+// that lengthens a from-campus window are serialised by the driver's lock, so the trips exclusion's 23P01 never
+// reaches either caller (without that lock the accept meets the 23P01 and maps it to booking_conflict with field
+// request_id: the planted-fault run of part 4); and the minute tick (B31 part 1d's private.job_trip_tick) skips a
+// request an accept holds (FOR UPDATE SKIP LOCKED), while an accept that meets a request the tick has expired waits,
+// then answers invalid_state with the state expired.
 // Fictitious members (ids b33a0000-…, e-mails on .test) and everything the suite writes are removed before and after
 // (cleanUp, below), so the pgTAP suite finds the database as it was, but for the minute tick's job_runs rows (harmless:
 // pg_cron writes one a minute anyway, and the pgTAP files compare with a baseline). Needs the local stack.
@@ -161,8 +163,10 @@ const outcome = (r: Record<string, unknown>): string => {
   return typeof r['message'] === 'string' ? r['message'] : 'unknown';
 };
 
-const accept = (req: string, q: string): string =>
-  `select public.accept_ride_request('${req}', '${q}')`;
+const accept = (req: string, q: string, key?: string): string =>
+  key === undefined
+    ? `select public.accept_ride_request('${req}', '${q}')`
+    : `select public.accept_ride_request('${req}', '${q}', p_client_request_id => '${key}')`;
 
 // The owner's set-up: members, trips with their two stops, pending requests and their insert quotes.
 const ownerSql = {
@@ -626,5 +630,67 @@ end $c$;`);
         `select count(*) from public.ride_requests where trip_id = '${trip(16)}' and status = 'pending';`,
       ),
     ).toBe('19');
+  });
+
+  // T-RACE-2 (RC-2, 03 §1.4): a double tap on Accept, the same p_client_request_id from two sessions. The second
+  // waits on the first's uncommitted key row (idem_begin's insert), then returns the response the first stored.
+  // (RC-2's "one hold" is the wallet's, X6: no hold exists before it.)
+  it('the same client_request_id twice at once: one booking, identical answers', async () => {
+    const key = id(4001);
+    psql(
+      ownerSql.trip(13, member(17), 'to_campus', 3, '09:00') + ownerSql.request(14, 13, member(18)),
+    );
+    const [r1, r2] = await race(
+      { who: member(17), sql: accept(request(14), quote(14), key) },
+      { who: member(17), sql: accept(request(14), quote(14), key) },
+      's13',
+    );
+    expect(outcome(r1)).toBe('accepted');
+    expect(r2).toEqual(r1);
+    const booking = owner(
+      `select string_agg(id::text, ',') from public.bookings where ride_request_id = '${request(14)}';`,
+    );
+    expect((r1['ok'] as Record<string, unknown>)['booking_id']).toBe(booking);
+    expect(
+      owner(
+        `select count(*) from private.idempotency_keys where user_id = '${member(17)}' and key = '${key}'
+           and rpc = 'accept_ride_request' and response ->> 'booking_id' = '${booking}';`,
+      ),
+    ).toBe('1');
+  });
+
+  // T-RACE-3 (RC-3, RQ-4): member 25 has a pending request on trip 14 (member 26 drives, 07:00) and one on trip 15
+  // (member 27 drives, 07:45), the same direction on the same Beirut day. Both drivers accept at once: the second
+  // waits on the passenger's lock (03 §1.8 level 4, before the request's row), then finds its request withdrawn by
+  // the first accept's withdraw_siblings and answers invalid_state.
+  it('two drivers accept two sibling requests of one passenger at once: one booking, the other withdrawn', async () => {
+    psql(
+      ownerSql.trip(14, member(26), 'to_campus', 3, '07:00') +
+        ownerSql.request(15, 14, member(25)) +
+        ownerSql.trip(15, member(27), 'to_campus', 3, '07:45') +
+        ownerSql.request(16, 15, member(25)),
+    );
+    const [r1, r2] = await race(
+      { who: member(26), sql: accept(request(15), quote(15)) },
+      { who: member(27), sql: accept(request(16), quote(16)) },
+      's14',
+      new RegExp('^Lock/advisory$'),
+    );
+    expect(outcome(r1)).toBe('accepted');
+    expect([outcome(r2), r2['state'], r2['detail']]).toEqual([
+      'invalid_state',
+      'PT409',
+      { state: 'withdrawn', allowed: ['pending'] },
+    ]);
+    expect(
+      owner(
+        `select status || ' ' || coalesce(closed_reason, '-') from public.ride_requests where id = '${request(16)}';`,
+      ),
+    ).toBe('withdrawn sibling_accepted');
+    expect(
+      owner(
+        `select string_agg(ride_request_id::text, ',') from public.bookings where passenger_id = '${member(25)}';`,
+      ),
+    ).toBe(request(15));
   });
 });
