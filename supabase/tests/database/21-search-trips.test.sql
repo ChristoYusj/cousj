@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(121);
+select plan(124);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -359,6 +359,14 @@ select is(pg_temp.try(pg_temp.q('CSM', 1, '08:00', 33.88713, 35.51200)), 'pin_ou
 select is(pg_temp.try(pg_temp.q('CST', 1, '08:00', 33.88713, 35.51200)), 'ok', 'and valid for CST, measured from CST''s own point');
 select is(pg_temp.call('U-ACC', pg_temp.q('CSM', 1, '08:00', 33.88713, 35.51200)) -> 'detail',
   '{"field": "pin", "rule": "too_close"}'::jsonb, 'the detail never holds a coordinate (03 §1.3)');
+-- Review (cloud lane, Tue 8 Dec 2026): 04 §2.10's southern case, a pin in Saida is valid for CLS; it lies 1 to
+-- 100 km from CLS's own point, and a pin 500 m from that point is too close.
+select is((select st_distance(st_setsrid(st_makepoint(35.37500, 33.56000), 4326)::geography, c.location) between 1000 and 100000
+  from public.campuses as c where c.code = 'CLS'), true, 'the Saida pin lies 1 to 100 km from CLS');
+select is(pg_temp.try(pg_temp.q('CLS', 1, '08:00', 33.56000, 35.37500)), 'ok', 'a pin in Saida is valid for CLS (04 §2.10)');
+select is((select pg_temp.try(pg_temp.q('CLS', 1, '08:00', round(st_y(p)::numeric, 5)::float8, round(st_x(p)::numeric, 5)::float8))
+  from (select st_project(c.location, 500, 0)::geometry as p from public.campuses as c where c.code = 'CLS') as x),
+  'pin_out_of_area pin too_close', 'and a pin 500 m from CLS is too close, measured from CLS''s own point');
 select is(pg_temp.try(pg_temp.q('CSM', 1, '08:00', 33.00, 35.50)), 'pin_out_of_area pin outside_lebanon',
   'a pin outside Lebanon''s box');
 select is(pg_temp.try(pg_temp.q('CSM', 1, '08:00', 34.69, 36.60)), 'pin_out_of_area pin too_far',
