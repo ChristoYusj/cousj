@@ -2,8 +2,9 @@
 // checked on the phone before the server checks them again: the departure at least the minimum lead from
 // now, both times inside the local window (05:00–22:59 Asia/Beirut), the latest arrival no earlier than the
 // departure plus the usual drive and no more than the span after it. Pure: the clock and the settings are
-// arguments, and the business zone is named here, so nothing depends on the phone's zone. The answers are
+// arguments, and the business zone is lib/time.ts's, so nothing depends on the phone's zone. The answers are
 // 03 §1.3's codes with what the field error needs (S0-101), never sentences.
+import { formatTime } from '../../lib/time';
 import type { TripDirection } from '../../ui';
 
 /** The settings the rules read (03 §1.6), as `app_settings` holds them. */
@@ -40,18 +41,9 @@ export type DraftTimeIssue =
   | { field: 'latestArrival'; code: 'promise_impossible'; minutes: number; earliest: Date };
 
 const MINUTE_MS = 60_000;
-const BEIRUT = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Beirut',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
-
-/** The minute of the day in Beirut, 0 to 1439. */
+/** The minute of the day in Beirut, 0 to 1439, read through lib/time.ts's one Beirut clock. */
 function beirutMinute(at: Date): number {
-  const part = (type: 'hour' | 'minute') =>
-    Number(BEIRUT.formatToParts(at).find((entry) => entry.type === type)?.value);
-  return part('hour') * 60 + part('minute');
+  return minuteOf(formatTime(at));
 }
 
 /** "HH:MM" as a minute of the day. */
