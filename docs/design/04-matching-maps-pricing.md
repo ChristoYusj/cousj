@@ -58,6 +58,7 @@
 | PV-3 | Traffic-provider results are never persisted (Mapbox Product Terms §2.10.1 forbids it anyway [V]); only a usage row without coordinates or durations is stored |
 | PV-4 | Only stop and pin coordinates rounded to 3 decimals (≈ 110 m) are sent to the traffic provider, never the car's live position (critic pass), with no user identifier; calls are made server-side with our key |
 | PV-5 | Admins and moderators never see a live position (no staff branch on live topics, research 09 §3.2) |
+| PV-6 | *(added Tue 8 Dec 2026, B30 part 1b, the student's Q33 of Tue 8 Dec 2026 and its council)* Before acceptance a searcher sees another rider's pickup or drop-off only as an area (08 V-9 as amended): the cell it falls in, 0.0037° × 0.0045° in a busy town (at least 410 m a side) or 0.0074° × 0.0090° elsewhere (at least 820 m), which always holds a 200 m disc; a centre 26 m outside the cell, never on a pin; a radius of 500 m or 1,000 m; a size that no clock, setting or member row changes, only a migration that makes cells coarser, at most once a month. The driver and the riders of the same car see the exact pickups (V-4) |
 
 ### 1.3 Server components owned or used by this section
 | Component | Kind | Caller | Does |
