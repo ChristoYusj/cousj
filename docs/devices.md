@@ -58,4 +58,6 @@ tcp:8081`, open `cousj-dev://expo-development-client/?url=http%3A%2F%2Flocalhost
   the "Trips" tab (the dev launcher's own tab bar shows "Home" too), then for the Home screen by its test
   ID `home`, then opens `cousj-dev://settings/about` for the About stub; the steps sent over `adb` add that link
   (`adb shell am start -a android.intent.action.VIEW -d cousj-dev://settings/about`) after "back". Not yet
-  run on a device.
+  run on a device. _Tue 8 Dec 2026:_ it cannot pass yet: since the boot gate (#163), a cleared, signed-out
+  start goes to `/welcome`, which no route draws until B08's sign-in screens; Home and About need an active
+  member (issue #184, whose fix waits for the student).

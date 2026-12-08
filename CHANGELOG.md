@@ -348,7 +348,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B25, the tab shells: the routes `(app)/(tabs)` with Home (M11, blank until B30) and Trips, Requests,
   Chats and Profile (M12 to M15), each in its own native stack for iOS's large title; Trips, Requests
   and Chats show 07 §5.11's lines (Chats: 05 M14, S0-119), high under the title on each board's page
-  colour. The app now opens on the Home tab, not the About stub; the `launch` flow follows.
+  colour. The app now opens on the Home tab for an active member, not the About stub; the `launch` flow
+  follows, but it cannot pass on a cleared, signed-out start until the welcome route exists (issue #184).
 - B23 (part a1, the demo seed's people): `node tools/seed/seed.ts` prints the demo seed's SQL for the local
   database, dated from the reset: the 40 fictitious members of `packages/test-fixtures/personas.json`
   (accounts, Keycloak identities, states, staff roles, 18+ and driver attestations, charter and privacy
