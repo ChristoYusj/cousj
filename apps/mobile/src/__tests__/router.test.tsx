@@ -75,7 +75,7 @@ describe('the routes (05 §3.2)', () => {
     jest.restoreAllMocks();
   });
 
-  it('open on the Home tab, under the five tabs, until the boot flow exists (B25; was the About stub)', async () => {
+  it('open on the Home tab, under the five tabs, where an active member lands (B25; was the About stub)', async () => {
     // Research 13's trap: in SDK 57, renderRouter returns React Native Testing Library 14's render
     // promise with expo-router's helpers (getPathname) attached to it, so keep it and await it.
     const rendered = renderRouter(ROUTES, { initialUrl: '/' });

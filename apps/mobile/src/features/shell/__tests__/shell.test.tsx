@@ -3,8 +3,8 @@
 import { tokens } from '@cousj/design-tokens';
 import { cleanup, renderRouter, screen, within } from 'expo-router/testing-library';
 import { Platform } from 'react-native';
-import RootLayout from '../../../app/_layout';
 import { nativeHeader } from '../../../test/native-header';
+import { TestRootLayout } from '../../../test/TestRootLayout';
 import { TabShell, TabStack } from '..';
 
 const { sys } = tokens.color;
@@ -17,7 +17,7 @@ async function renderShell(page: 'background' | 'surface') {
   );
   await Promise.resolve(
     renderRouter(
-      { _layout: RootLayout, 'x/_layout': TabStack, 'x/index': Page },
+      { _layout: TestRootLayout, 'x/_layout': TabStack, 'x/index': Page },
       { initialUrl: '/x' },
     ),
   );

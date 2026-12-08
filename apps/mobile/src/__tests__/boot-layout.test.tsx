@@ -9,7 +9,6 @@ import { renderRouter } from 'expo-router/testing-library';
 import { useEffect } from 'react';
 import About from '../app/(app)/settings/about';
 import RootLayout from '../app/_layout';
-import Index from '../app/index';
 import { useBoot, type BootValue } from '../features/boot';
 import {
   accountRow,
@@ -65,7 +64,7 @@ function Welcome() {
 
 const routes = {
   _layout: RootLayout,
-  index: Index,
+  '(app)/(tabs)/index': Blank,
   '(app)/settings/about': About,
   '(auth)/welcome': Welcome,
   'update-required': Blank,
@@ -124,11 +123,11 @@ describe('the root layout hooks up the boot gate (05 §3.1)', () => {
     await waitFor(() => expect(rendered.getPathname()).toBe(to));
   });
 
-  it('active stays where Home sends it (the About stub until the tabs exist)', async () => {
+  it('active stays on Home, the first tab (B25; was the About stub until the tabs existed)', async () => {
     const fake = fakeBootClient(present, online());
     const rendered = await open(fake, '/');
     await booted(fake);
-    expect(rendered.getPathname()).toBe('/settings/about');
+    expect(rendered.getPathname()).toBe('/');
   });
 
   it("unreachable moves nowhere: M01's splash draws it (B08b)", async () => {
