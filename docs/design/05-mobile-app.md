@@ -1205,7 +1205,7 @@ All wallet screens show the TEST MODE banner (§4.7) and suffix amounts with "(t
 - *Amended Sat 28 Nov 2026 (B24; the student's answer Q84 b):* before sign-in M66 shows the copy of the text bundled in the app; after sign-in it may read `get_legal_document(doc)`, the current published version. anon never calls it: the server gives the texts to signed-in members only (42501 for anon, 02 DM-2).
 
 #### M67 · Help & contact · Core
-- **Amended (S0-125, Fri 16 Oct 2026)** the FAQ first (each question expands in place), then a bottom bar: **Contact support** (filled) and "Report a problem with the app" (text button).
+- **Amended (S0-125, Fri 16 Oct 2026)** the FAQ first (each question expands in place), then a bottom bar: **Contact support** (filled) and "Report a problem with the app" (text button). *As built Wed 9 Dec 2026 (B26): the bar is 07 §5.1's ActionBar, so "Report a problem with the app" is its soft pill (the student's choice of Thu 12 Nov 2026), not a text button; with no support address, one line replaces both buttons.*
 - **Route** `app/(public)/help.tsx` · FAQ (static, bundled, keys), **Contact support** (mailto with the app version and a support code, no personal data prefilled), **Report a problem with the app**. Reachable from every S-ERR card and from M02, M04, M09 (same label, same position: WCAG 3.2.6).
 
 #### M68 · Not found / unavailable · Core

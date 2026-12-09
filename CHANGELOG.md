@@ -506,6 +506,12 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B26 (the support contact, for M67's Contact support): `parsePublicConfig` reads the public setting
   `support.contact_email` as `supportEmail`: one plain address or null (missing, empty, or any value that
   could add a recipient or a header to the `mailto:` link), never a reason to refuse the rest of the config.
+- B26 (M67 Help & contact, `(public)/help`, reachable from every boot state): the questions first, each opening
+  in place with its expanded state told to screen readers; Contact support and "Report a problem with the app"
+  in 07 §5.1's ActionBar, opening the mail app to the public support address with the app version and a support
+  code (environment, platform, short commit) and nothing about the member; while the address loads Contact
+  support is busy, and with none (unset, not one plain address, a failed read, or 10 s without an answer) one
+  line says the contact is not available. Back goes back, or to the start after a deep link.
 - B24 (the boot gate in the root layout, 05 §3.1): `_layout.tsx` wraps the Stack in `BootProvider` and mounts
   `BootRedirect`, which sends update required to `/update-required`, restricted to `/restricted`, a first run to
   `/charter` and signed out to `/welcome`; an active member stays where Home sends them (the About stub until the

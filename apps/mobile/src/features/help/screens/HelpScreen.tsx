@@ -1,0 +1,153 @@
+// M67 "Help & contact" (05 M67 as amended by S0-125, H1; B26): a pure screen. The bar holds the back control,
+// named "Back" (07 §5.12), and the title. The questions come first, each a button that opens its answer in
+// place (several may be open), its chevron turned while open, and its expanded state told to screen readers.
+// Then the bottom bar, 07 §5.1's ActionBar: Contact support (the primary) and "Report a problem with the app"
+// under it (the soft pill that replaced the text button, the student's choice of Thu 12 Nov 2026).
+// While the support address loads, Contact support is busy and Report a problem off; with no address, one
+// line says so and neither button is drawn. What the actions do is the caller's.
+import { tokens } from '@cousj/design-tokens';
+import { useState } from 'react';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAppTheme } from '../../../theme/theme';
+import { ActionBar, AppIcon, AppIconButton, AppText } from '../../../ui';
+import { FAQ } from '../faq';
+
+export type HelpContact = { status: 'loading' } | { status: 'ready'; available: boolean };
+
+export interface HelpScreenProps {
+  contact: HelpContact;
+  onBack: () => void;
+  onContact: () => void;
+  onReport: () => void;
+}
+
+export function HelpScreen({ contact, onBack, onContact, onReport }: HelpScreenProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const { top, bottom } = useSafeAreaInsets();
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const gutter = tokens.layout.gutter;
+  const loading = contact.status === 'loading';
+  const toggle = (id: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  return (
+    <View testID="help" style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <View
+        style={{
+          paddingTop: top,
+          paddingHorizontal: theme.space['1'],
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space['1'],
+        }}
+      >
+        <AppIconButton
+          icon="back"
+          accessibilityLabel={t('common.back')}
+          onPress={onBack}
+          color="onSurface"
+          testID="help.back"
+        />
+        {/* Navy on Android, the label colour on the iPhone (07 §5.12, S0-62). */}
+        <AppText
+          role="screenTitle"
+          style={{
+            flex: 1,
+            color: Platform.OS === 'ios' ? theme.colors.onSurface : theme.colors.primary,
+          }}
+        >
+          {t('common.helpAndContact')}
+        </AppText>
+      </View>
+      <ScrollView contentContainerStyle={{ paddingVertical: theme.space['2'] }}>
+        <AppText
+          role="sectionTitle"
+          style={{
+            color: theme.colors.onSurfaceVariant,
+            paddingHorizontal: gutter,
+            paddingVertical: theme.space['2'],
+          }}
+        >
+          {t('help.questions')}
+        </AppText>
+        {FAQ.map(({ id, question, answer }) => {
+          const expanded = open.has(id);
+          return (
+            <View key={id}>
+              <Pressable
+                testID={`help.faq.${id}`}
+                accessibilityRole="button"
+                accessibilityLabel={t(question)}
+                accessibilityState={{ expanded }}
+                onPress={() => toggle(id)}
+                style={{
+                  minHeight: tokens.size.touchMin,
+                  minWidth: tokens.size.touchMin,
+                  paddingHorizontal: gutter,
+                  paddingVertical: theme.space['3'],
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: theme.space['2'],
+                }}
+              >
+                <AppText role="body" style={{ flex: 1, color: theme.colors.onSurface }}>
+                  {t(question)}
+                </AppText>
+                <View style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }}>
+                  <AppIcon name="chevron.expand" color="onSurfaceVariant" />
+                </View>
+              </Pressable>
+              {expanded ? (
+                <AppText
+                  testID={`help.answer.${id}`}
+                  role="secondary"
+                  style={{
+                    color: theme.colors.onSurfaceVariant,
+                    paddingHorizontal: gutter,
+                    paddingBottom: theme.space['3'],
+                  }}
+                >
+                  {t(answer)}
+                </AppText>
+              ) : null}
+            </View>
+          );
+        })}
+      </ScrollView>
+      {contact.status === 'ready' && !contact.available ? (
+        <View
+          style={{
+            backgroundColor: theme.colors.surface,
+            borderTopWidth: 1,
+            borderTopColor: theme.colors.outlineVariant,
+            paddingHorizontal: gutter,
+            paddingTop: theme.space['3'],
+            paddingBottom: bottom + theme.space['3'],
+          }}
+        >
+          <AppText
+            testID="help.unavailable"
+            role="secondary"
+            style={{ color: theme.colors.onSurfaceVariant, textAlign: 'center' }}
+          >
+            {t('help.contact.unavailable')}
+          </AppText>
+        </View>
+      ) : (
+        <ActionBar
+          testID="help.bar"
+          primary={{ label: t('help.contact'), loading, onPress: onContact }}
+          text={{ label: t('help.report'), disabled: loading, onPress: onReport }}
+        />
+      )}
+    </View>
+  );
+}
