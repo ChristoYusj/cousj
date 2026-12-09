@@ -205,4 +205,51 @@ describe('ConversationScreen (05 M42)', () => {
     expect(screen.getAllByText('On the way.')).toHaveLength(2);
     expect(announce).not.toHaveBeenCalled();
   });
+
+  // Review round 1 of B35: the send's temporary id becomes the server's in the same update as their message.
+  it('announces their message when my send changes its id in the same update', async () => {
+    const pending: ChatMessage = {
+      id: 'tmp-1',
+      at: '2026-10-12T04:09:00Z',
+      mine: true,
+      side: 'passenger',
+      body: 'On the way.',
+      quickReplyCode: null,
+      state: 'sending',
+    };
+    const theirs: ChatMessage = {
+      id: 'm4',
+      at: '2026-10-12T04:10:00Z',
+      mine: false,
+      side: 'driver',
+      body: 'Leaving now.',
+      quickReplyCode: null,
+      state: 'sent',
+    };
+    const stored: ChatMessage = { ...pending, id: 'm5', state: 'sent' };
+    await renderWithI18n(
+      <Live
+        steps={[{ messages: [...THREAD, pending] }, { messages: [...THREAD, theirs, stored] }]}
+      />,
+    );
+    await nextStep();
+    expect(announce.mock.calls).toEqual([['Karim Haddad, 07:10: Leaving now.', { queue: true }]]);
+  });
+
+  it('does not say an older message again when a newer one leaves the list', async () => {
+    const pending: ChatMessage = {
+      id: 'tmp-1',
+      at: '2026-10-12T04:09:00Z',
+      mine: true,
+      side: 'passenger',
+      body: 'On the way.',
+      quickReplyCode: null,
+      state: 'failed',
+    };
+    await renderWithI18n(
+      <Live steps={[{ messages: [...THREAD, pending] }, { messages: THREAD }]} />,
+    );
+    await nextStep();
+    expect(announce).not.toHaveBeenCalled();
+  });
 });
