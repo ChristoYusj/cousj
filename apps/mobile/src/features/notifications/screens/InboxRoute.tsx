@@ -3,14 +3,14 @@
 // and the title; 07 §5.12). Opening the inbox reads it (S0-121): the mark is asked for at once, and useInbox
 // sends it once the page has answered, or when the inbox closes first. A tapped row's notificationRoute answer
 // (05 §11) is navigated to; a row that leads to the inbox itself (a type the app does not know) leaves it as
-// it is; a row that leads nowhere valid shows M68 under the bar, whose Back returns to the rows. A failed read
+// it is; a row that leads nowhere valid shows M68 under the bar, whose Back (and Android's) returns to the rows. A failed read
 // is the error state with Try again and Get help (M67). Not yet: older pages
 // (loadOlder; the screen draws the newest page), the campus codes of the rows' second line (no campus read
 // exists yet: the line is left out, as for a campus not in the list), and the sheets M32 and M40 a route
 // may carry (B36, B39): the route alone opens.
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { BackHandler, Platform, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { InboxNotification } from '@cousj/api-client';
@@ -65,6 +65,16 @@ export function InboxRoute() {
   useEffect(() => {
     markAllSeen();
   }, [markAllSeen]);
+
+  // Over M68, Android's own Back does what the bar's Back does: it returns to the rows, not out of the inbox.
+  useEffect(() => {
+    if (!nowhere) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setNowhere(false);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [nowhere]);
 
   // Only the rows are worth keeping between renders; the rest is cheap.
   const rows = useMemo(

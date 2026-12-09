@@ -150,7 +150,8 @@ describe('InboxRoute (M43)', () => {
   });
 
   it("makes Android's own Back over M68 return to the rows too, and lets it go once they show", async () => {
-    const listeners: { handler: () => boolean | null | undefined; remove: jest.Mock }[] = [];
+    type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+    const listeners: { handler: Handler; remove: jest.Mock }[] = [];
     const add = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_, handler) => {
       const entry = { handler, remove: jest.fn() };
       listeners.push(entry);
@@ -172,7 +173,7 @@ describe('InboxRoute (M43)', () => {
     expect(live).toHaveLength(1);
     let handled: boolean | null | undefined;
     await act(async () => {
-      handled = live[0]?.handler();
+      handled = live[0]?.handler({ type: 'hardwareBackPress', timeStamp: 0 });
       await Promise.resolve();
     });
     expect(handled).toBe(true);

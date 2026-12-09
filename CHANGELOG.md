@@ -517,7 +517,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   the inbox open M67 from it.
 - B25 (M43's route, `(app)/notifications`): the inbox under its bar (Back and the title), read with `useInbox`;
   opening it asks for the mark, sent once the page answers or when the inbox closes first; a tapped row opens
-  where `notificationRoute` leads, M68 under the bar for a row that leads nowhere valid (Back returns to the
+  where `notificationRoute` leads, M68 under the bar for a row that leads nowhere valid (Back, Android's too, returns to the
   rows); a failed read shows Try again and Get help. The newest page only, no campus code on the second line
   until a campus read exists, and a row's M32 or M40 sheet waits for B36 and B39 (its trip's page opens).
 - B24 (the boot gate in the root layout, 05 §3.1): `_layout.tsx` wraps the Stack in `BootProvider` and mounts
