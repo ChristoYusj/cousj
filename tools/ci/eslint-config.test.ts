@@ -1283,8 +1283,9 @@ describe('the location guard: no background location, no geofencing (08 L-2; B27
   ] as const;
 
   it.each(FILES)('refuses every planted call in %s', async (file) => {
-    for (const [, code] of PLANTED) {
-      expect(await guard(code, file)).toHaveLength(1);
+    for (const [kind, code] of PLANTED) {
+      // One finding per place the banned name appears (an import and its call give two)
+      expect({ kind, found: (await guard(code, file)).length > 0 }).toEqual({ kind, found: true });
     }
   });
 

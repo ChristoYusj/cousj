@@ -258,6 +258,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   faculty and home campus), `list_faculties`, `update_my_profile` (sets or clears the faculty and home
   campus), `update_my_preferences` (language, "Drivers may invite me") and `get_person_card` (the name,
   `verified`, the optional faculty; `not_found` outside the caller's ride context). No phone column anywhere.
+- B27 (part 1, the location guard; 08 L-2, PT-LIVE-06): a lint rule in the app's shared config refuses
+  `requestBackgroundPermissionsAsync` and `startGeofencingAsync` however they are reached (a member, a
+  destructured or imported name, a string or template key); a planted call turns lint red.
 - B28 (part 1, the trip tables): `trips` and `trip_stops` with their CHECKs, the driver's overlap exclusion,
   the status edges of 02 §9 and the trip link helpers (the driver alone until B31 and B33); read through RLS
   only, a stop's owner never granted; no client write.
