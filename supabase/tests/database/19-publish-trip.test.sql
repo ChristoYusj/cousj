@@ -420,8 +420,9 @@ select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''07:31'')", "p_latest_
 select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''07:30'')", "p_latest_arrival_at": "pg_temp.at(1, ''07:55'')"}'), 'ok',
   'and at 07:30 it is accepted, as the 08:25 trip was after T1');
 
--- 13. Not built yet (03 §4.2 steps 7 and 10: the series with B29, X1, X3, X7).
-select is(pg_temp.try('{"p_repeat": "''{\"weekdays\": [1]}''"}'), 'invalid_input not_available', 'a weekly repeat waits for B29');
+-- 13. Not built yet (03 §4.2 step 10: X1, X3, X7); a repeat is B29's (24-publish-repeat).
+select is(pg_temp.try('{"p_repeat": "''{\"weekdays\": [1]}''"}'), 'invalid_input not_with_repeat',
+  'a weekly repeat takes no one-off departure (B29 part 1c; the repeat itself is 24-publish-repeat)');
 select is(pg_temp.try('{"p_vehicle_id": "gen_random_uuid()"}'), 'invalid_input not_available', 'a car waits for X1');
 select is(pg_temp.try('{"p_price_mode": "''free''"}'), 'invalid_input not_available', 'a price mode waits for X3');
 select is(pg_temp.try('{"p_price_mode": "''auto''"}'), 'ok', 'auto, the default, is accepted');
