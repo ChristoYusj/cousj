@@ -51,7 +51,7 @@ export interface InboxQuery {
    * while the newest page loads (or after it failed), the mark waits for the page to show, or for the inbox
    * to close, so the page's new rows keep their dot.
    */
-  markAllSeen(): void;
+  markAllSeen: () => void;
 }
 
 export interface BellCount {

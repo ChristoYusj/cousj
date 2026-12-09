@@ -1,14 +1,15 @@
 // M43's route (05 M43, §3.2 `(app)/notifications`; B25): what the route file re-exports. It reads the newest
 // page with useInbox (queries.ts) and gives the pure InboxScreen its state under the bar (Back, named "Back",
-// and the title; 07 §5.12). Once the rows or the empty state show, it marks everything read (S0-121: opening
-// the inbox reads it). A tapped row's notificationRoute answer (05 §11) is navigated to; a row that leads to
-// the inbox itself (a type the app does not know) leaves it as it is; a row that leads nowhere valid shows
-// M68 in place. A failed read is the error state with Try again and Get help (M67). Not yet: older pages
+// and the title; 07 §5.12). Opening the inbox reads it (S0-121): the mark is asked for at once, and useInbox
+// sends it once the page has answered, or when the inbox closes first. A tapped row's notificationRoute answer
+// (05 §11) is navigated to; a row that leads to the inbox itself (a type the app does not know) leaves it as
+// it is; a row that leads nowhere valid shows M68 under the bar, whose Back returns to the rows. A failed read
+// is the error state with Try again and Get help (M67). Not yet: older pages
 // (loadOlder; the screen draws the newest page), the campus codes of the rows' second line (no campus read
 // exists yet: the line is left out, as for a campus not in the list), and the sheets M32 and M40 a route
 // may carry (B36, B39): the route alone opens.
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -57,25 +58,31 @@ export function InboxRoute() {
   const { top } = useSafeAreaInsets();
   const client = useMemo(() => getSupabase(), []);
   const inbox = useInbox(client);
-  const { state } = inbox;
+  const { state, markAllSeen } = inbox;
   const [ref] = useState(errorRef);
   const [nowhere, setNowhere] = useState(false);
 
-  const screenState: InboxState = useMemo(() => {
-    if (state.kind === 'loading') return { kind: 'loading' };
-    if (state.kind === 'error') {
-      const message = errorText(state.error, ref);
-      return {
-        kind: 'error',
-        text: t(message.key, message.params),
-        onRetry: () => inbox.retry(),
-        retrying: state.retrying,
-      };
-    }
-    return { kind: 'ready', notifications: state.notifications.map(toRow) };
-  }, [state, ref, t, inbox]);
+  useEffect(() => {
+    markAllSeen();
+  }, [markAllSeen]);
 
-  if (nowhere) return <NotFoundScreen onGoHome={() => router.replace('/')} />;
+  // Only the rows are worth keeping between renders; the rest is cheap.
+  const rows = useMemo(
+    () => (state.kind === 'ready' ? state.notifications.map(toRow) : null),
+    [state],
+  );
+  let screenState: InboxState;
+  if (state.kind === 'error') {
+    const message = errorText(state.error, ref);
+    screenState = {
+      kind: 'error',
+      text: t(message.key, message.params),
+      onRetry: () => inbox.retry(),
+      retrying: state.retrying,
+    };
+  } else {
+    screenState = rows === null ? { kind: 'loading' } : { kind: 'ready', notifications: rows };
+  }
 
   const open = (destination: LinkResult) => {
     if (destination.kind !== 'route') {
@@ -101,7 +108,8 @@ export function InboxRoute() {
           icon="back"
           accessibilityLabel={t('common.back')}
           onPress={() => {
-            if (router.canGoBack()) router.back();
+            if (nowhere) setNowhere(false);
+            else if (router.canGoBack()) router.back();
             else router.replace('/');
           }}
           color="onSurface"
@@ -118,14 +126,18 @@ export function InboxRoute() {
           {t('notifications.title')}
         </AppText>
       </View>
-      <InboxScreen
-        state={screenState}
-        now={new Date()}
-        campusCodes={NO_CAMPUSES}
-        onSeen={() => inbox.markAllSeen()}
-        onOpen={open}
-        onHelp={() => router.push('/help')}
-      />
+      {nowhere ? (
+        <NotFoundScreen onGoHome={() => router.replace('/')} />
+      ) : (
+        <InboxScreen
+          state={screenState}
+          now={new Date()}
+          campusCodes={NO_CAMPUSES}
+          onSeen={markAllSeen}
+          onOpen={open}
+          onHelp={() => router.push('/help')}
+        />
+      )}
     </View>
   );
 }
