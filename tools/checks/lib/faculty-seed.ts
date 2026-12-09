@@ -17,9 +17,19 @@ const ROW = new RegExp(
   `^\\(${sqlString}, ${sqlString}, ${sqlString}, (?:${sqlString}|null), (\\d+)\\),?$`,
 );
 
-/** Any statement that writes the faculties table, in any case, with or without its schema. */
-const WRITE =
-  /\b(?:insert\s+into|update|delete\s+from|truncate(?:\s+table)?|merge\s+into|copy)\s+(?:only\s+)?(?:public\s*\.\s*)?"?faculties"?(?![\w"])/gi;
+/** The faculties table, its schema and its name each quoted or not. */
+const NAME = String.raw`(?:"?public"?\s*\.\s*)?"?faculties"?(?![\w"])`;
+/**
+ * Any statement that writes the faculties table, in any case: an insert, update, delete, merge or copy that names
+ * it, or a truncate that lists it anywhere (the targeted check of round 2's fix, R3-F1 and R3-F2).
+ */
+const WRITE = new RegExp(
+  String.raw`\b(?:(?:insert\s+into|update|delete\s+from|merge\s+into|copy)\s+(?:only\s+)?${NAME}|truncate\b[^;]*?${NAME})`,
+  'gi',
+);
+/** The SQL without its comments, so a comment that names a write is not counted as one (R3-F3). */
+const withoutComments = (sql: string): string =>
+  sql.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, '');
 const SELECT = 'select v.code, v.name, v.kind::public.faculty_kind, c.id, v.sort';
 const JOIN = 'left join public.campuses as c on c.code = v.campus;';
 
@@ -42,7 +52,7 @@ export function seedFaculties(sql: string): SeedFaculty[] {
     throw new Error(
       'seed.sql: the faculties insert selects or joins otherwise than the check reads it',
     );
-  if ((sql.match(WRITE) ?? []).length !== 1)
+  if ((withoutComments(sql).match(WRITE) ?? []).length !== 1)
     throw new Error('seed.sql: the faculties have a write other than the checked insert');
   return (statement[3] ?? '').split('\n').map((line) => {
     const m = ROW.exec(line.trim());
