@@ -216,6 +216,10 @@ select is(pg_temp.state(format('insert into public.trip_stops (trip_id, seq, kin
   || '(''a2800000-0000-4000-8000-000000000002'', 2, ''pickup'', ''Zouk'', %L), '
   || '(''a2800000-0000-4000-8000-000000000002'', 3, ''pickup'', ''Zouk'', %L)', (select id from spare), (select id from spare))),
   '23505', 'one stop per booking');
+-- B38 part 1c: B1's timeline row (AE2) holds the booking (append-only, so purged as the retention job does).
+select set_config('cousj.retention_job', 'on', true);
+delete from public.arrival_events where booking_id = 'a3300000-0000-4000-8000-000000000001';
+select set_config('cousj.retention_job', '', true);
 select is(pg_temp.state2('delete from public.bookings where id = ''a3300000-0000-4000-8000-000000000001''',
   'do $d$ begin if exists (select 1 from public.trip_stops where booking_id = ''a3300000-0000-4000-8000-000000000001'') '
   || 'then raise exception using errcode = ''P0002''; end if; end $d$'), 'ok', 'a booking''s stop goes with it (cascade)');

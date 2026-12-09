@@ -3243,6 +3243,222 @@ entries:
     retention_job: 'private.job_retention_reliability (B43)'
     on_account_deletion: delete
     tag: Core
+  - table: public.arrival_events
+    column: id
+    purpose: "the event's key"
+    sensitivity: X
+    source: system
+    visible_to:
+      [
+        the trip's driver,
+        the booking's passenger (own),
+        the trip's passengers (trip-level events),
+        admins (through admin_get_dispute,
+        B42),
+      ]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; actor_id has no FK and points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.arrival_events
+    column: trip_id
+    purpose: 'the trip of the event'
+    sensitivity: X
+    source: system
+    visible_to:
+      [
+        the trip's driver,
+        the booking's passenger (own),
+        the trip's passengers (trip-level events),
+        admins (through admin_get_dispute,
+        B42),
+      ]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; actor_id has no FK and points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.arrival_events
+    column: booking_id
+    purpose: 'the seat of the event; null for a trip-level event'
+    sensitivity: X
+    source: system
+    visible_to:
+      [
+        the trip's driver,
+        the booking's passenger (own),
+        the trip's passengers (trip-level events),
+        admins (through admin_get_dispute,
+        B42),
+      ]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; actor_id has no FK and points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.arrival_events
+    column: kind
+    purpose: 'what happened (at the pickup, boarded, absent, arrived, confirmed and so on)'
+    sensitivity: X
+    source: system
+    visible_to:
+      [
+        the trip's driver,
+        the booking's passenger (own),
+        the trip's passengers (trip-level events),
+        admins (through admin_get_dispute,
+        B42),
+      ]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; actor_id has no FK and points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.arrival_events
+    column: source
+    purpose: 'who or what recorded it: driver_tap, passenger_tap or cron'
+    sensitivity: X
+    source: system
+    visible_to:
+      [
+        the trip's driver,
+        the booking's passenger (own),
+        the trip's passengers (trip-level events),
+        admins (through admin_get_dispute,
+        B42),
+      ]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; actor_id has no FK and points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.arrival_events
+    column: actor_id
+    purpose: 'the member who tapped; no FK, null for cron'
+    sensitivity: X
+    source: system
+    visible_to:
+      [
+        the trip's driver,
+        the booking's passenger (own),
+        the trip's passengers (trip-level events),
+        admins (through admin_get_dispute,
+        B42),
+      ]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; actor_id has no FK and points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.arrival_events
+    column: client_event_id
+    purpose: 'the offline replay key the device sends'
+    sensitivity: X
+    source: member
+    visible_to:
+      [
+        the trip's driver,
+        the booking's passenger (own),
+        the trip's passengers (trip-level events),
+        admins (through admin_get_dispute,
+        B42),
+      ]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; actor_id has no FK and points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.arrival_events
+    column: client_ts
+    purpose: 'the device time, not trusted'
+    sensitivity: X
+    source: member
+    visible_to:
+      [
+        the trip's driver,
+        the booking's passenger (own),
+        the trip's passengers (trip-level events),
+        admins (through admin_get_dispute,
+        B42),
+      ]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; actor_id has no FK and points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.arrival_events
+    column: received_at
+    purpose: 'when the server received it; contest windows start here'
+    sensitivity: X
+    source: system
+    visible_to:
+      [
+        the trip's driver,
+        the booking's passenger (own),
+        the trip's passengers (trip-level events),
+        admins (through admin_get_dispute,
+        B42),
+      ]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; actor_id has no FK and points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.arrival_events
+    column: effective_ts
+    purpose: 'the earlier of the device and server times, never later than received_at'
+    sensitivity: X
+    source: derived
+    visible_to:
+      [
+        the trip's driver,
+        the booking's passenger (own),
+        the trip's passengers (trip-level events),
+        admins (through admin_get_dispute,
+        B42),
+      ]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; actor_id has no FK and points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.arrival_events
+    column: flags
+    purpose: 'the server checks raised on the tap (too_early in B38)'
+    sensitivity: X
+    source: derived
+    visible_to:
+      [
+        the trip's driver,
+        the booking's passenger (own),
+        the trip's passengers (trip-level events),
+        admins (through admin_get_dispute,
+        B42),
+      ]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; actor_id has no FK and points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.arrival_events
+    column: evidence
+    purpose: 'coarse buckets only (distance, accuracy, dwell, app version), never a position (08 L-2)'
+    sensitivity: X
+    source: member
+    visible_to:
+      [
+        the trip's driver,
+        the booking's passenger (own),
+        the trip's passengers (trip-level events),
+        admins (through admin_get_dispute,
+        B42),
+      ]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; actor_id has no FK and points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
   - table: public.ride_requests
     column: booking_id
     purpose: 'the booking an accepted request made'

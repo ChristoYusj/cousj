@@ -184,6 +184,10 @@ update public.bookings set pickup_stop_id = null where trip_id = 'a2800000-0000-
 delete from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and booking_id is not null;
 -- B38 part 1b: RE1, U-CXL's late cancel of a T1 seat, holds its booking (restrict), so it goes first.
 delete from public.reliability_events where trip_id = 'a2800000-0000-4000-8000-000000000001';
+-- B38 part 1c: T1's timeline rows hold its bookings too (append-only, so purged as the retention job does).
+select set_config('cousj.retention_job', 'on', true);
+delete from public.arrival_events where trip_id = 'a2800000-0000-4000-8000-000000000001';
+select set_config('cousj.retention_job', '', true);
 delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-000000000001';
 update public.trip_stops set seq = 1 where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
 update public.trips set seats_booked = 0, route_version = 1 where id = 'a2800000-0000-4000-8000-000000000001';

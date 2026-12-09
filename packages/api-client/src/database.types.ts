@@ -60,6 +60,67 @@ export type Database = {
           },
         ];
       };
+      arrival_events: {
+        Row: {
+          actor_id: string | null;
+          booking_id: string | null;
+          client_event_id: string | null;
+          client_ts: string | null;
+          effective_ts: string;
+          evidence: NonNullable<Json>;
+          flags: Database['public']['Enums']['arrival_flag'][];
+          id: number;
+          kind: string;
+          received_at: string;
+          source: string;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id?: string | null;
+          booking_id?: string | null;
+          client_event_id?: string | null;
+          client_ts?: string | null;
+          effective_ts?: never;
+          evidence?: NonNullable<Json>;
+          flags?: Database['public']['Enums']['arrival_flag'][];
+          id?: never;
+          kind: string;
+          received_at?: string;
+          source: string;
+          trip_id: string;
+        };
+        Update: {
+          actor_id?: string | null;
+          booking_id?: string | null;
+          client_event_id?: string | null;
+          client_ts?: string | null;
+          effective_ts?: never;
+          evidence?: NonNullable<Json>;
+          flags?: Database['public']['Enums']['arrival_flag'][];
+          id?: never;
+          kind?: string;
+          received_at?: string;
+          source?: string;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'arrival_events_booking_id_fkey';
+            columns: ['booking_id'];
+            isOneToOne: false;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'arrival_events_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       attestations: {
         Row: {
           attested_at: string;
@@ -1215,6 +1276,7 @@ export type Database = {
     Enums: {
       account_status: 'active' | 'suspended' | 'banned' | 'deleting';
       actor_kind: 'member' | 'moderator' | 'admin' | 'system';
+      arrival_flag: 'too_early' | 'far' | 'mocked' | 'teleport' | 'offline_late';
       arrival_source: 'driver_tap' | 'passenger_tap' | 'cron';
       attestation_kind: 'age_18_plus' | 'driver_licence_insurance';
       badge_source: 'idp_role' | 'email_domain' | 'self_declared' | 'admin';
@@ -1373,6 +1435,7 @@ export const Constants = {
     Enums: {
       account_status: ['active', 'suspended', 'banned', 'deleting'],
       actor_kind: ['member', 'moderator', 'admin', 'system'],
+      arrival_flag: ['too_early', 'far', 'mocked', 'teleport', 'offline_late'],
       arrival_source: ['driver_tap', 'passenger_tap', 'cron'],
       attestation_kind: ['age_18_plus', 'driver_licence_insurance'],
       badge_source: ['idp_role', 'email_domain', 'self_declared', 'admin'],

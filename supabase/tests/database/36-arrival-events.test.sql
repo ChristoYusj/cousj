@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(1);
+select plan(44);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -84,12 +84,13 @@ select lives_ok($$ select pg_temp.ev('auto_closed', 'cron', 'a3300000-0000-4000-
   'an auto-close from cron is accepted');
 
 -- 6. effective_ts: a device clock ahead of the server is not trusted; one behind it is.
-select is((select e.effective_ts = e.received_at from public.arrival_events as e
-    where e.id = pg_temp.ev('boarded', 'driver_tap', 'a3300000-0000-4000-8000-000000000001', '{}', null,
-      now() + interval '1 hour')), true, 'a client_ts after received_at gives received_at');
-select is((select e.effective_ts from public.arrival_events as e
-    where e.id = pg_temp.ev('passenger_confirmed', 'passenger_tap', 'a3300000-0000-4000-8000-000000000001', '{}', null,
-      timestamptz '2026-12-01 08:00+02')), timestamptz '2026-12-01 08:00+02', 'an earlier client_ts is kept');
+select pg_temp.ev('boarded', 'driver_tap', 'a3300000-0000-4000-8000-000000000001', '{}', null, now() + interval '1 hour');
+select pg_temp.ev('passenger_confirmed', 'passenger_tap', 'a3300000-0000-4000-8000-000000000001', '{}', null,
+  timestamptz '2026-12-01 08:00+02');
+select is((select e.effective_ts = e.received_at from public.arrival_events as e where e.kind = 'boarded'), true,
+  'a client_ts after received_at gives received_at');
+select is((select e.effective_ts from public.arrival_events as e where e.kind = 'passenger_confirmed'),
+  timestamptz '2026-12-01 08:00+02', 'an earlier client_ts is kept');
 
 -- 7. The offline replay key: one row per (trip, booking, client id), the trip-level one included.
 select lives_ok($$ select pg_temp.ev('arrived', 'driver_tap', null, '{}', 'a3800000-0000-4000-8000-000000000001') $$,

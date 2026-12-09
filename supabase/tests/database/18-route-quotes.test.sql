@@ -336,6 +336,10 @@ select is(pg_temp.raw('publish', null, null, 'mapbox'), '23514', 'nor a traffic 
 -- Since B33 a trip with bookings cannot be deleted (restrict): T1's bookings go first, as the owner, and since
 -- B38 part 1b the marks on them (RE1, restrict too).
 delete from public.reliability_events where trip_id = 'a2800000-0000-4000-8000-000000000001';
+-- B38 part 1c: and T1's timeline rows, restrict too (append-only, so purged as the retention job does).
+select set_config('cousj.retention_job', 'on', true);
+delete from public.arrival_events where trip_id = 'a2800000-0000-4000-8000-000000000001';
+select set_config('cousj.retention_job', '', true);
 delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.run($$delete from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$$), 'ok',
   'the trip T1 is deleted');
