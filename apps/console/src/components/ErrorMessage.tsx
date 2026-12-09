@@ -1,9 +1,10 @@
 // The console's error sentence (design 06 §8.2): an RPC's `message` code becomes `errors.<code>` of
 // @cousj/i18n's catalogue, as the app words it (05 §4.4). A code this build has no sentence for reads as
-// `errors.unknown` with the caller's reference and nothing the server sent. `edge_blocked` (a WAF's block,
-// 01 §7.4) shows the support ID, or no ID when the block page gave none or gave one that is not an ID, and
-// no Retry. Deciding that an answer is a block page (not JSON, or text/html) belongs to the console's fetch
-// layer, and the GlitchTip event to its error reporting; both come with their steps.
+// `errors.unknown` with the caller's reference and nothing the server sent, and so does a code whose
+// sentence needs a value the console is not given. `edge_blocked` (a WAF's block, 01 §7.4) shows the support
+// ID, or no ID when the block page gave none or gave one that is not an ID, and no Retry. Deciding that an
+// answer is a block page (not JSON, or text/html) belongs to the console's fetch layer, and the GlitchTip
+// event to its error reporting; both come with their steps.
 import { tk } from '@cousj/i18n';
 import { useTranslation } from 'react-i18next';
 
@@ -43,10 +44,14 @@ export function ErrorMessage({ code, reference, supportId }: ErrorMessageProps) 
         : t(EDGE_BLOCKED_NO_ID);
   } else {
     const key = `errors.${code}`;
-    text =
+    const sentence =
       code !== 'unknown' && i18n.exists(key) && !isCase(code, (k) => i18n.exists(k))
         ? t(key)
-        : t(UNKNOWN, { ref: reference });
+        : null;
+    // A sentence that names a value (`{{minutes}}`) is filled by the app from the error's details (05 §4.4);
+    // the console is given none, so it reads as unknown rather than show a raw placeholder.
+    text =
+      sentence !== null && !sentence.includes('{{') ? sentence : t(UNKNOWN, { ref: reference });
   }
   return (
     <div

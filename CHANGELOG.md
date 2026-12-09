@@ -607,6 +607,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   the `Avatar` initials keep their 100 % size on the circle's own line height, so they are never cut to
   "K…". Both caps are a design change, kept by the student's answer of Wed 9 Dec 2026 (decisions log, Tue 1 Dec
   2026).
+- B28 (found by the pre-push checks of the publish screens): the console's error sentence reads a code whose
+  sentence names a value (`{{minutes}}`) as `errors.unknown` with the reference, since the console is given
+  the code and no details: it never shows a raw placeholder. The test sorts every `errors.*` key: its own
+  sentence, a case key or a sentence that needs a value.
 
 ### Security
 
