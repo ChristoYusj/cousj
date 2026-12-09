@@ -90,8 +90,17 @@ export interface PushRegistrar {
   unregister(): Promise<void>;
 }
 
-/** The codes of a registration whose answer never said what the server did: it may have saved the token. */
-const MAY_HAVE_LANDED: ReadonlySet<string> = new Set(['timeout', 'network', 'unknown']);
+/**
+ * The codes of a registration whose answer never said what the server did, so it may have saved the token:
+ * every fault on the way (a gateway's page after the commit is `edge_blocked`) and an unreadable answer.
+ * Only the server's own refusals (invalid_input, rate_limited, account_inactive) mean it holds no token.
+ */
+const MAY_HAVE_LANDED: ReadonlySet<string> = new Set([
+  'timeout',
+  'network',
+  'edge_blocked',
+  'unknown',
+]);
 
 export function createPushRegistrar({
   port,
@@ -103,9 +112,9 @@ export function createPushRegistrar({
   // The newest token this registrar registered, for sign-out; memory only. `order` is when its token was
   // fetched, so an older token whose answer comes last never replaces it (review round 1, finding 2).
   let held: { token: string; order: number } | null = null;
-  // Tokens whose registration may have landed though no answer said so (a timeout, a lost or malformed
-  // answer): the server may hold them for this member, so sign-out removes them too (Sonnet critique).
-  // A token the server refused is held by no one and is not kept.
+  // Tokens whose registration may have landed though no answer said so (MAY_HAVE_LANDED): the server may
+  // hold them for this member, so sign-out removes them too (Sonnet critique). A token the server refused is
+  // held by no one and is not kept.
   const unsure = new Set<string>();
   let fetched = 0;
   // Each sign-out starts a new session of the registrar: a registration from an earlier one is held only

@@ -802,7 +802,9 @@ describe('Sonnet critique: sign-out removes a token whose registration may have 
             status: 504,
           }),
       };
-      const { client, calls } = fakeClient({ register_push_token: answers[code]! });
+      const answer = answers[code];
+      if (answer === undefined) throw new Error(`no fake answer for ${code}`);
+      const { client, calls } = fakeClient({ register_push_token: answer });
       const registrar = createPushRegistrar({ port, client, ...base });
       const registering = registrar.register();
       await jest.advanceTimersByTimeAsync(10_000);
