@@ -261,11 +261,11 @@
   "help.q.whoSeesHome": "Who can see where I live?",
   "help.a.whoSeesHome": "Only signed-in members of the USJ community. Members looking for a ride see a driver's route and stops, and everyone in the car sees every stop. Choose a nearby corner rather than your front door.",
   "help.q.canCancel": "Can I cancel a ride?",
-  "help.a.canCancel": "Yes, from the trip's page, and everyone on the trip is told. A rider who cancels less than 2 hours before departure, or a driver less than 12 hours before, gets a late cancellation on their ride cards.",
+  "help.a.canCancel": "Yes, from the trip's page. Cancelling your seat less than 2 hours before departure, or your trip as a driver less than 12 hours before, counts as a late cancellation, unless the driver changed the trip. The driver, or the trip's riders, are told.",
   "help.q.driverNoShow": "What if my driver doesn't come?",
-  "help.a.driverNoShow": "Tell CoUSJ from the trip's page that the driver didn't come. It is counted on the driver's ride cards, and the driver can contest it within 24 hours.",
+  "help.a.driverNoShow": "From 15 minutes after your pickup time, tell CoUSJ from the trip's page that the driver didn't come. It is recorded on the driver's reliability, and the driver can contest it within 24 hours.",
   "help.q.requestDeclined": "Why was my request declined?",
-  "help.a.requestDeclined": "Each driver chooses the requests that fit their route and the time they promised. Ask for a seat on another trip: several requests can be open at once.",
+  "help.a.requestDeclined": "A driver can decline any request and doesn't give a reason. Ask for a seat on another trip: several requests can be open at once.",
   "help.q.stopOffering": "How do I stop offering rides?",
   "help.a.stopOffering": "Cancel your upcoming trips and repeating trips from the Trips tab. Your riders are told. You can offer rides again whenever you like."
 }
