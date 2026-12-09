@@ -3,7 +3,8 @@
 // day, then the composer. Read-only: the banner with the deletion date (or "Kept for a report"), no chips
 // and no composer. A new message from the other member is announced, politely, while the screen is focused.
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { AccessibilityInfo } from 'react-native';
+import { useState } from 'react';
+import { AccessibilityInfo, Pressable } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import type { ChatMessage } from '../components/MessageThread';
 import { ConversationScreen, type ConversationScreenProps } from '../screens/ConversationScreen';
@@ -55,6 +56,29 @@ function props(overrides: Partial<ConversationScreenProps> = {}): ConversationSc
     onMore: jest.fn(),
     ...overrides,
   };
+}
+
+const NEXT = 'Next step';
+
+/** The screen drawn again with each step's props in turn, inside the same providers. */
+function Live({ steps }: { steps: Partial<ConversationScreenProps>[] }) {
+  const [index, setIndex] = useState(0);
+  return (
+    <>
+      <ConversationScreen {...props(steps[index])} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={NEXT}
+        onPress={() => setIndex((at) => Math.min(at + 1, steps.length - 1))}
+      />
+    </>
+  );
+}
+
+async function nextStep() {
+  await act(async () => {
+    await fireEvent.press(screen.getByRole('button', { name: NEXT }));
+  });
 }
 
 describe('ConversationScreen (05 M42)', () => {
@@ -124,8 +148,6 @@ describe('ConversationScreen (05 M42)', () => {
   });
 
   it('announces a new message from the other member, politely, and not the ones already there', async () => {
-    const view = await renderWithI18n(<ConversationScreen {...props()} />);
-    expect(announce).not.toHaveBeenCalled();
     const next: ChatMessage = {
       id: 'm3',
       at: '2026-10-12T04:10:00Z',
@@ -135,14 +157,13 @@ describe('ConversationScreen (05 M42)', () => {
       quickReplyCode: null,
       state: 'sent',
     };
-    await act(async () => {
-      await view.rerender(<ConversationScreen {...props({ messages: [...THREAD, next] })} />);
-    });
+    await renderWithI18n(<Live steps={[{}, { messages: [...THREAD, next] }]} />);
+    expect(announce).not.toHaveBeenCalled();
+    await nextStep();
     expect(announce.mock.calls).toEqual([['Karim Haddad, 07:10: Leaving now.', { queue: true }]]);
   });
 
   it('announces a quick reply in the sender’s words', async () => {
-    const view = await renderWithI18n(<ConversationScreen {...props()} />);
     const next: ChatMessage = {
       id: 'm3',
       at: '2026-10-12T04:10:00Z',
@@ -152,16 +173,14 @@ describe('ConversationScreen (05 M42)', () => {
       quickReplyCode: 'at_pickup',
       state: 'sent',
     };
-    await act(async () => {
-      await view.rerender(<ConversationScreen {...props({ messages: [...THREAD, next] })} />);
-    });
+    await renderWithI18n(<Live steps={[{}, { messages: [...THREAD, next] }]} />);
+    await nextStep();
     expect(announce.mock.calls).toEqual([
       ["Karim Haddad, 07:10: I'm at the pickup point", { queue: true }],
     ]);
   });
 
   it('does not announce my own message, nor any message while the screen is not focused', async () => {
-    const view = await renderWithI18n(<ConversationScreen {...props()} />);
     const mine: ChatMessage = {
       id: 'm3',
       at: '2026-10-12T04:10:00Z',
@@ -171,15 +190,19 @@ describe('ConversationScreen (05 M42)', () => {
       quickReplyCode: null,
       state: 'sending',
     };
-    await act(async () => {
-      await view.rerender(<ConversationScreen {...props({ messages: [...THREAD, mine] })} />);
-    });
     const theirs: ChatMessage = { ...mine, id: 'm4', mine: false, side: 'driver', state: 'sent' };
-    await act(async () => {
-      await view.rerender(
-        <ConversationScreen {...props({ messages: [...THREAD, mine, theirs], focused: false })} />,
-      );
-    });
+    await renderWithI18n(
+      <Live
+        steps={[
+          {},
+          { messages: [...THREAD, mine] },
+          { messages: [...THREAD, mine, theirs], focused: false },
+        ]}
+      />,
+    );
+    await nextStep();
+    await nextStep();
+    expect(screen.getAllByText('On the way.')).toHaveLength(2);
     expect(announce).not.toHaveBeenCalled();
   });
 });

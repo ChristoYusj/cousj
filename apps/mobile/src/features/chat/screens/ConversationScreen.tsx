@@ -1,0 +1,176 @@
+// M42, a conversation (05 M42, S0-120, S0-126; the M42 a11y annotations; B35), with typed props: it calls no
+// server, reads no clock and holds no draft (the route part, with list_messages, send_message and the
+// conversation: topic, comes with the chat database). Top to bottom: the top bar (ChatHeader); when the chat
+// is read-only, the banner first after it ("This chat is read-only. It will be deleted on Wed 4 Nov.", or
+// "Kept for a report." under a report, 05 M42) and nothing to write with; the thread, oldest first, scrolled
+// to the newest; on trip day the quick replies of the member's side (the caller decides with
+// quickRepliesOpen, T−60 until arrival); the composer. A new message from the other member is announced,
+// politely and queued, while the screen is focused (05 M42 A11y): the messages already there when it opens
+// and my own sends are not. The list is a plain ScrollView, not inverted, so a screen reader reads it in
+// order (05 M42 A11y; paging older messages comes with list_messages).
+import { useEffect, useRef } from 'react';
+import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
+import { formatDate, formatTime } from '../../../lib/time';
+import { useAppTheme } from '../../../theme/theme';
+import { ChatComposer, QuickReplies, StatusStrip } from '../../../ui';
+import { ChatHeader, type ChatTrip } from '../components/ChatHeader';
+import { MessageThread, type ChatMessage } from '../components/MessageThread';
+import { quickReplyKey, quickReplySet, type QuickReplyCode, type RideSide } from '../quick-replies';
+
+/** Why the chat is read-only (03 §3.15): the deletion date, or a hold for an open report. */
+export type ChatReadOnly = { kept: false; deletesOn: Date } | { kept: true };
+
+export interface ConversationScreenProps {
+  other: { name: string; verified: boolean };
+  trip: ChatTrip;
+  /** The viewer's side of the ride: it picks the quick replies (05 §13.4). */
+  side: RideSide;
+  /** Oldest first. */
+  messages: readonly ChatMessage[];
+  now: Date;
+  /** Show the quick replies: trip day, from T−60 until arrival (quickRepliesOpen). */
+  quickReplies: boolean;
+  readOnly: ChatReadOnly | null;
+  draft: string;
+  onChangeDraft: (text: string) => void;
+  onSend: () => void;
+  /** True while a send runs. */
+  sending?: boolean;
+  onQuickReply: (code: QuickReplyCode) => void;
+  onRetry: (id: string) => void;
+  onBack: () => void;
+  onOpenPerson: () => void;
+  onOpenTrip: () => void;
+  onMore: () => void;
+  /** False while another screen covers this one: nothing is announced then. */
+  focused?: boolean;
+}
+
+export function ConversationScreen({
+  other,
+  trip,
+  side,
+  messages,
+  now,
+  quickReplies,
+  readOnly,
+  draft,
+  onChangeDraft,
+  onSend,
+  sending = false,
+  onQuickReply,
+  onRetry,
+  onBack,
+  onOpenPerson,
+  onOpenTrip,
+  onMore,
+  focused = true,
+}: ConversationScreenProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const { bottom } = useSafeAreaInsets();
+  const scroll = useRef<ScrollView>(null);
+  useAnnounceIncoming(messages, other.name, focused);
+
+  const codes = quickReplySet(side);
+  const replies = codes.map((code) => ({ code, label: t(quickReplyKey(code, side)) }));
+  const banner =
+    readOnly === null
+      ? undefined
+      : readOnly.kept
+        ? t('chat.readOnly.kept')
+        : t('chat.readOnly.deletesOn', { date: formatDate(readOnly.deletesOn) });
+
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={{ flex: 1, backgroundColor: theme.colors.surface }}
+      testID="conversation-screen"
+    >
+      <ChatHeader
+        name={other.name}
+        verified={other.verified}
+        trip={trip}
+        now={now}
+        onBack={onBack}
+        onOpenPerson={onOpenPerson}
+        onOpenTrip={onOpenTrip}
+        onMore={onMore}
+      />
+      {banner === undefined ? null : (
+        <View style={{ paddingHorizontal: theme.space['4'], paddingTop: theme.space['3'] }}>
+          <StatusStrip
+            kind="neutral"
+            icon="status.info"
+            text={banner}
+            announce={false}
+            testID="chat-read-only"
+          />
+        </View>
+      )}
+      <ScrollView
+        ref={scroll}
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
+        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
+        testID="conversation-thread"
+      >
+        <MessageThread messages={messages} otherName={other.name} now={now} onRetry={onRetry} />
+      </ScrollView>
+      {readOnly === null ? (
+        <View style={{ paddingBottom: bottom }}>
+          {quickReplies ? (
+            <QuickReplies
+              replies={replies}
+              onSend={(code) => {
+                const known = codes.find((item) => item === code);
+                if (known !== undefined) onQuickReply(known);
+              }}
+              disabled={sending}
+            />
+          ) : null}
+          <ChatComposer
+            value={draft}
+            onChangeText={onChangeDraft}
+            onSend={onSend}
+            sending={sending}
+          />
+        </View>
+      ) : (
+        <View style={{ height: bottom }} />
+      )}
+    </KeyboardAvoidingView>
+  );
+}
+
+/**
+ * Says each new message from the other member, as its bubble reads ("Karim Haddad, 07:10: Leaving now."),
+ * queued, while `focused`. The messages of the first render and my own are never said.
+ */
+function useAnnounceIncoming(messages: readonly ChatMessage[], name: string, focused: boolean) {
+  const { t } = useTranslation();
+  // undefined until the first render is seen; then the newest id seen (null for an empty thread).
+  const seen = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    const newest = messages[messages.length - 1]?.id ?? null;
+    const before = seen.current;
+    seen.current = newest;
+    if (before === undefined || newest === before || !focused) return;
+    const from = before === null ? 0 : messages.findIndex((message) => message.id === before) + 1;
+    // An id no longer in the list (an older page dropped): only the newest is new.
+    const start = from === 0 && before !== null ? messages.length - 1 : from;
+    for (const message of messages.slice(start)) {
+      if (message.mine) continue;
+      const text =
+        message.quickReplyCode === null
+          ? (message.body ?? '')
+          : t(quickReplyKey(message.quickReplyCode, message.side));
+      AccessibilityInfo.announceForAccessibilityWithOptions(
+        t('chat.message.a11y', { name, time: formatTime(new Date(message.at)), message: text }),
+        { queue: true },
+      );
+    }
+  }, [messages, name, focused, t]);
+}
