@@ -469,6 +469,9 @@ private:
     - private.publish_horizon_end(timestamp with time zone)
     # B28 part 2b, 02 §5.4: the topic's uuid, read by private.rls_trip_topic.
     - private.topic_uuid(text)
+    # B23 part b1, 03 §3.2 (drafted by Claude from 02 §5.1's internal-helper family): whether a date is a
+    # holiday or a closure of the campus, read by the series job and cancel_trip's late rule.
+    - private.is_holiday(date, uuid)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)

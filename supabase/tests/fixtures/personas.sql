@@ -102,6 +102,11 @@ values ('FXTC', 'Fixture Campus', 'Fixture Campus', 'Fixture address', 'SRID=432
 insert into public.places (name, kind, location, locality, district, active) values
   ('Fixture corner, Kaslik', 'landmark', 'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik', 'Kesrouan', true),
   ('Fixture old meeting point', 'meeting_point', 'SRID=4326;POINT(35.5600 33.8700)', 'Mkalles', 'Metn', false);
+-- B23 part b1 (02 §6.2.3): a fixture day off for every campus and a closure of the fixture campus, on dates the
+-- reference seed does not use.
+insert into public.holidays (local_date, campus_id, name, kind) values ('2027-06-30', null, 'Fixture day off', 'usj');
+insert into public.holidays (local_date, campus_id, name, kind)
+select '2027-06-29', c.id, 'Fixture closure', 'closure' from public.campuses as c where c.code = 'FXTC';
 
 -- B11b (02 §6.13.1, §6.13.2): a finished idempotency key of U-DRV and a rate-limit counter.
 insert into private.idempotency_keys (user_id, key, rpc, args_hash, response)
