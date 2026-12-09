@@ -1,13 +1,13 @@
 -- B30 part 1a, get_my_recent_campuses (design 02 §7.1, §12.1; 05 M22, `['recentCampuses']`): up to 3 active
 -- campuses the caller chose, newest first, derived from the caller's own rows, no stored list. B30's branch
--- reads only the caller's trips as driver, in any status; B29 (series), B31 (requests), B32 (pins) and B37
--- (series bookings) re-create it with theirs (BUILD-STEPS §0). Who may call it is the generated matrix
+-- reads the caller's trips as driver, in any status, and B31 part 1c its requests; B29 (series), B32 (pins) and
+-- B37 (series bookings) re-create it with theirs (BUILD-STEPS §0). Who may call it is the generated matrix
 -- (supabase/tests/rpc/get_my_recent_campuses.test.sql); this file proves the rules. Fictitious people only;
 -- everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(14);
+select plan(19);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -76,6 +76,27 @@ select is((select (r.x ->> 'last_chosen_at')::timestamptz from jsonb_array_eleme
   'the date last chosen is the trip''s creation');
 select is(pg_temp.recent('U-UNR'), '[]'::jsonb, 'U-UNR has chosen no campus: an empty list');
 select is(pg_temp.recent('U-ACC'), '[]'::jsonb, 'U-ACC neither, until its booking comes with B33');
+
+-- 2b. B31 part 1c (02 §7.1; BUILD-STEPS §0): the caller's own requests count, a request's campus being its trip's,
+-- in any status; an invite is the driver's choice, not the invitee's (B31 1a review round 2: no part had the
+-- branch).
+select is(pg_temp.codes('U-REQ'), 'CST', 'U-REQ: CST, the trip of its pending request RQ1');
+select is((select (r.x ->> 'last_chosen_at')::timestamptz from jsonb_array_elements(pg_temp.recent('U-REQ')) as r (x)),
+  (select rr.created_at from public.ride_requests as rr where rr.id = 'a3100000-0000-4000-8000-000000000001'),
+  'the date last chosen is the request''s creation');
+insert into public.ride_requests (kind, trip_id, passenger_id, driver_id, pickup_label, expires_at, created_at)
+select 'invite', t.id, pg_temp.uid('U-UNR'), t.driver_id, 'Jounieh highway exit', now() + interval '1 hour',
+  now() + interval '5 seconds'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002';
+select is(pg_temp.codes('U-UNR'), '', 'an invite U-UNR received is not a campus it chose');
+insert into public.ride_requests (kind, trip_id, passenger_id, driver_id, pickup_label, expires_at, created_at)
+select 'request', t.id, pg_temp.uid('U-REQ'), t.driver_id, 'Jounieh highway exit', now() + interval '1 hour',
+  now() + interval '6 seconds'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002';
+update public.ride_requests set status = 'withdrawn' where id = 'a3100000-0000-4000-8000-000000000001';
+select is(pg_temp.codes('U-REQ'), 'CSM,CST', 'a newer request comes first, and a withdrawn one still counts');
+select pg_temp.mk('U-REQ', 'CST', 9, 7);
+select is(pg_temp.codes('U-REQ'), 'CST,CSM', 'a campus counts once, at its latest choice, trip or request');
 
 -- 3. Newest first, active campuses only, at most 3 (02 §7.1).
 update public.trips set created_at = now() + interval '1 second' where id = 'a2800000-0000-4000-8000-000000000001';

@@ -203,8 +203,8 @@ rpcs:
   # M35, M44, M64; 08 §6.3, §6.4): drafted by Claude from those rows. The own reads pass a suspended or banned
   # member (03 T-VER-6: U-SUS still reads its own profile; assert_not_deleted, 03 §1.2), the profile and
   # preference edits need an active member (02 §13: "active member for profile edits"; 03 §1.2), and the person
-  # card follows private.in_ride_context, which still has only its "self" branch (BUILD-STEPS §0; B31, B33, B35
-  # widen it): another member's card is not_found to everyone, which is "an unrelated member reads nothing".
+  # card follows private.in_ride_context, which has the "self" branch and, from B31, branch (1), a pending request
+  # (BUILD-STEPS §0; B33 and B35 widen it further): an unlinked member's card is not_found.
   # The rules rows are proven by supabase/tests/database/32-profile.test.sql.
   get_my_profile: # 05 M15, M44; 02 §5.5, §7.1: the caller's own card, its own e-mail (S0-124) and `verified`
     call: 'public.get_my_profile()'
@@ -251,7 +251,7 @@ rpcs:
       locale_not_en_fr_or_ar: invalid_input
   get_person_card: # 05 M35; 02 §7.1, DM-5; 08 §6.3, §6.4: another member's card, inside a ride context only
     call: 'public.get_person_card(:U-DRV)'
-    allow: [U-DRV] # the "self" branch: until B31, B33 and B35, the only ride context is one's own
+    allow: [U-DRV, U-REQ] # self, and U-REQ through RQ1, branch (1) of in_ride_context (B31); B33 and B35 add more
     deny:
       anon: '42501'
       U-NEW: account_inactive # 03 §1.2: a social read needs an active member
@@ -302,9 +302,9 @@ rpcs:
     audit: trip.publish # suggested, waits for the student (doc item 15)
   # B28 part 2b (02 §7.1, DM-5, DM-9; 03 §4.3; 05 M26; 08 V-4): the trip page's read and trip-quote's snapshot.
   # The rules rows are proven by supabase/tests/database/20-trip-read.test.sql.
-  get_trip: # 02 §7.1: the members linked to the trip (rls_trip_linked), the driver alone until B31 and B33
+  get_trip: # 02 §7.1: the members linked to the trip (rls_trip_linked): the driver, and from B31 a pending requester
     call: "public.get_trip('a2800000-0000-4000-8000-000000000001')"
-    allow: [U-DRV]
+    allow: [U-DRV, U-REQ] # U-REQ through RQ1, the requester's view (B31 part 1c); B33 adds the car, B32 the invitee
     deny:
       anon: '42501'
       U-NEW: account_inactive # 03 §1.2: get_trip is not in §1.2's list of reads open while suspended or banned
@@ -314,6 +314,7 @@ rpcs:
     others: not_found # unlinked, blocked or unknown alike (a block is never revealed); no staff bypass (DM-9)
     rules:
       unknown_or_null_trip: not_found
+      a_block_between_the_requester_and_the_driver: not_found # B31 part 1c
   # B30 part 1a (02 §7.1, §12.1; 03 §1.2, §4.4; 04 §2.2; 08 V-1, V-2, V-5, V-6, §14.2): the search and the "Where
   # to?" recent campuses. The call is a search to CST tomorrow by 08:00 from a pin near the Kaslik corner. The
   # rules rows and the persona-specific results (U-BLK never gets T1, the CST and CSM rows of 02 §12.1) are proven
@@ -340,7 +341,7 @@ rpcs:
       needed_time_past_or_past_the_horizon: horizon_exceeded # 04 E4
       limit_outside_1_to_20: invalid_input # 08 V-1
       the_61st_in_10_minutes_or_the_401st_in_a_beirut_day: rate_limited # limits.search_per_10min, search_per_day
-  get_my_recent_campuses: # 02 §7.1: the caller's own rows only (its trips as driver until B29, B31, B32, B37)
+  get_my_recent_campuses: # 02 §7.1: the caller's own rows only (its trips as driver and, from B31, its requests; B29, B32, B37 add theirs)
     call: 'public.get_my_recent_campuses()'
     # An active member, as search_trips: suggested; waits for the student (doc item 19).
     allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
@@ -360,6 +361,77 @@ rpcs:
     rules:
       unknown_or_null_trip: not_found
       arrived_completed_cancelled_or_lapsed: invalid_state
+  # B31 part 1b (03 §1.2, §3.4, §4.5; 02 §6.4.3; 08 §7): asking for a seat and taking it back. The rules rows are
+  # proven by supabase/tests/database/24-request-rpcs.test.sql.
+  create_ride_request: # 03 §4.5: an active member, not the trip's driver; the call asks for a seat on T2 (U-DRV to CSM)
+    call: "public.create_ride_request('a2800000-0000-4000-8000-000000000002', 33.9708, 35.6176, 'Jounieh highway exit')"
+    # MOD and ADM ask like any member (suggested; waits for the student, doc item 20 (d)); a request opens the trips
+    # row to its requester (doc item 20 (b), 19 (f): waits for the student)
+    allow: [U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      U-DRV: invalid_input # its own trip: own_trip, as 05 §4.4 maps it (03 §4.5 Auth; round 1)
+      U-BLK: not_found # the driver blocked it: the trip is invisible, the block never revealed (T-RQ-4)
+      svc: '42501'
+    others: not_found
+    rules:
+      unknown_cancelled_or_lapsed_trip_or_an_inactive_driver: not_found
+      under_15_min_before_departure: too_late # T-RQ-1
+      no_free_seat: trip_full
+      pin_outside_lebanon_or_not_1_to_100_km: pin_out_of_area
+      pending_or_accepted_for_the_pair: duplicate_request # 23505 on the pending key maps to it too
+      a_trip_the_caller_drives_meets_it: booking_conflict # bookings join with B33 (the overlap helper is B29's, not built yet)
+      the_6th_pending_or_the_21st_of_a_beirut_day: rate_limited # T-RQ-3; the pending cap names its setting (as 05 §4.4 expects)
+      weekly_a_pin_or_a_price: invalid_input # not_available until B29, B32, X3
+      label_empty_or_over_80_note_over_200: invalid_input
+      same_key_other_arguments: idempotency_key_reused
+  withdraw_ride_request: # 03 RQ-4: the creator of a pending request
+    call: "public.withdraw_ride_request('a3100000-0000-4000-8000-000000000001')"
+    allow: [U-REQ]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # the driver included: an invite's creator, the driver, comes with B32
+    rules:
+      not_pending: invalid_state
+      unknown_request: not_found
+  # B31 part 1c (02 §7.1; 05 M29, M13's requests boxes): the request reads, proven by
+  # supabase/tests/database/25-request-reads.test.sql. An inactive member gets account_inactive (suggested; waits for
+  # the student, doc item 20 (d)); the history shows the other member's name for 7 days (doc item 20 (c), waiting).
+  get_ride_request: # the request's two members only
+    call: "public.get_ride_request('a3100000-0000-4000-8000-000000000001')"
+    allow: [U-DRV, U-REQ]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # no staff bypass (DM-9)
+    rules:
+      unknown_or_null_request: not_found
+      a_block_between_the_two: not_found # either way, to both members, as get_trip (02 §7.1; round 2)
+  list_ride_requests: # the caller's own rows, in one of three boxes
+    call: "public.list_ride_requests('to_answer')"
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found
+    rules:
+      a_box_outside_to_answer_sent_history: invalid_input
+      a_pending_request_past_its_expiry: in no box
+      history_older_than_7_x_24_h: left out
+      more_than_50_rows: the 50 newest
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
@@ -500,6 +572,13 @@ private:
     # B28 part 2a, 02 §6.1.7 (drafted by Claude from 02 §5.1's internal-helper family): the consent read
     # publish_trip runs (03 §4.2 step 11).
     - private.has_consent(uuid, consent_purpose, text)
+    # B31 part 1c (02 §7.1 person fields; drafted by Claude): the person and the trip card the request reads share.
+    - private.person(uuid, uuid)
+    - private.request_trip(uuid)
+    # B31 part 1d (03 §3.4 RQ-5, §6 trip-tick; drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron
+    # (owner)"): the request expiry and the minute tick that runs it.
+    - private.job_expire_requests(timestamp with time zone)
+    - private.job_trip_tick(timestamp with time zone)
     # B28 part 2a, review round 1 (08 §15.2, 03 §4.2 step 6; drafted by Claude): the free-text normalisation
     # and the publish horizon.
     - private.clean_text(text, boolean)
@@ -521,6 +600,9 @@ private:
     - private.rls_trip_driver(uuid)
     - private.rls_trip_participant(uuid)
     - private.rls_trip_linked(uuid)
+    # B31 part 1a, 02 §5.3 (drafted by Claude): a pending request or invite of the caller on the trip, its driver not
+    # in the caller's block set (DM-7).
+    - private.rls_trip_requester(uuid)
     # B28 part 2b, 02 §5.1, §7.2 (drafted by Claude from 02 §5.1's RLS-helper family): the trip: branch of
     # realtime_select, which runs as the joining member (topic_uuid itself is the owner's).
     - private.rls_trip_topic(text)

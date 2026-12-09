@@ -319,6 +319,24 @@ All notable changes to CoUSJ are recorded here. The format follows
   26 m outside the cell, so never on a pin; the stops of one cell counted together; the nearest public place's
   locality), the nearest public place within 1 km or a 500 m grid point (`snapped`), or the point
   (`exact`); never the passenger's name, label or times.
+- B31 (part 1a, the seat request's table): `ride_requests`, read by its passenger and driver only. A pending
+  request links the requester to the trip row (no stop row; `get_trip` gives it the ends from part 1c), unless either
+  side blocks the other or the requester is not an active member; and it links the two members to each other's
+  profile and card, unless a block, an inactive viewer or a banned or deleting subject. Suspension and ban close
+  pending requests with RQ-6 (B40). No RPC writes it yet (part 1b).
+- B31 (part 1b, asking for a seat): `create_ride_request` asks for a seat on a visible, scheduled trip from a pickup
+  pin with an optional note (the pin rounded, the texts normalised, 5 pending and 20 a day), refusing a late, full,
+  duplicate or clashing request and the driver's own trip (`own_trip`), and tells the driver (a push);
+  `withdraw_ride_request` takes a pending request back and tells the driver in-app. The search no longer shows a
+  trip the member has already asked for, while that request is pending or accepted (04 E9).
+- B31 (part 1c, the request reads): `get_trip` gives a pending requester the trip with its two ends, the other
+  stops as a searcher sees them (no stop's legs, order or ETAs), its own request and the estimated pickup, and the
+  driver the count of pending requests;
+  `get_ride_request` gives a request to its two members; `list_ride_requests` the boxes to answer, sent and the
+  last 7 days' history, 50 rows a box, no row across a block; in the boxes and in get_trip a suspended, banned or deleting member shows no
+  name or mark. `get_my_recent_campuses` also counts the campuses of the member's own requests.
+- B31 (part 1d, the request expiry): the minute job `trip-tick` expires the pending requests past their expiry and
+  tells the passenger (a push); one `job_runs` row a tick, a failing sub-step recorded without stopping the others.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search

@@ -73,3 +73,15 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_get_my_recent_campuses_
     reason: by design (02 §7.1), the "Where to?" recent campuses are derived from the caller's own rows only (its trips as driver until B29, B31, B32 and B37), an active caller, at most 3 active campus ids with a date, proved by 22-recent-campuses and the generated matrix (B30)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_create_ride_request_p_trip_id uuid, p_pickup_lat double precision, p_pickup_lng double precision, p_pickup_label text, p_note text, p_scope text, p_passenger_request_id uuid, p_expected_price_minor bigint, p_client_request_id uuid
+    reason: by design (03 §1.1, §4.5; 02 DM-1), a member asks for a seat through this SECURITY DEFINER RPC since ride_requests has no client write; the caller is an active auth.uid(), the trip must be visible to it (scheduled, an active driver, no block), with the caps and the pin's area checked, proved by 24-request-rpcs and the generated matrix (B31)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_withdraw_ride_request_p_request_id uuid, p_client_request_id uuid
+    reason: by design (03 RQ-4; 02 DM-1), the passenger takes back its own pending request through this SECURITY DEFINER RPC; anyone else gets not_found, proved by 24-request-rpcs and the generated matrix (B31)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_ride_request_p_request_id uuid
+    reason: by design (02 §7.1; 05 M29), a request reaches its passenger or its driver only through this SECURITY DEFINER read, else not_found; also across a block either way; the other member as a name and the verified mark, proved by 25-request-reads and the generated matrix (B31)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_list_ride_requests_p_box text
+    reason: by design (05 requests boxes), the caller's own requests only, in one of three boxes, 50 at most, no row across a block, proved by 25-request-reads and the generated matrix (B31)

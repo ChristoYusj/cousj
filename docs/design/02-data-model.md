@@ -111,7 +111,7 @@ Column grants apply to every `authenticated` user, staff included; staff-only fi
 | 17 | `trip_series` | public | Core | driver; standing passengers | – | ended + 30 days |
 | 18 | `trip_series_exceptions` *(new)* | public | Core | driver; standing passengers | – | 12 months |
 | 19 | `trips` | public | Core | driver; participants; pending requesters and invitees; passengers cancelled < 24 h ago | – | pins 30 days; ids 12 months |
-| 20 | `trip_stops` | public | Core | driver; participants; pending requesters and invitees (no owner columns) | – | points 30 days |
+| 20 | `trip_stops` | public | Core | driver; participants; pending requesters and invitees (no owner columns) *(Amended Sat 28 Nov 2026 (B31 part 1a, review round 2; decisions log): no row for requesters and invitees; the ends through `get_trip`, §6.3.4)* | – | points 30 days |
 | 21 | `trip_changes` *(new)* | public | Core | driver; participants | yes | with the trip |
 | 22 | `passenger_requests` | public | Core | owner; drivers who invited from it | – | 7 days after the time needed |
 | 23 | `route_quotes` *(new)* | private | Core | none | – | 1 day |
@@ -350,6 +350,8 @@ $$;
 --   (stricter than section 03's RPC helper: a cancelled passenger stops seeing the car's stops at once)
 -- private.rls_trip_requester(p_trip)   = exists ride_requests r where r.trip_id = p_trip
 --   and r.passenger_id = auth.uid() and r.status = 'pending'   (requests and invites; once accepted, the booking governs)
+--   Amended Sat 28 Nov 2026 (B31 part 1a, review round 1; decisions log): and r.driver_id not in rls_block_set() (DM-7) and the caller
+--   is_active_member (DM-8), as private.rls_trip_requester is built
 -- private.rls_trip_linked(p_trip)      = rls_trip_participant(p_trip) or rls_trip_requester(p_trip)
 --   or a booking of mine on p_trip cancelled less than 24 h ago (booking_is_live): the trip row only
 -- private.rls_series_member(p_series)  = the series' driver, or a passenger with an active or paused series_booking on it
@@ -864,6 +866,7 @@ create policy trips_select on public.trips for select to authenticated using (
 create policy trip_stops_select on public.trip_stops for select to authenticated using (
   private.rls_trip_participant(trip_id) or private.rls_trip_requester(trip_id));
 ```
+- *Amended Sat 28 Nov 2026 (B31 part 1a, review round 2; decisions log):* a pending requester or invitee reads **no** `trip_stops` row directly: the column grant would give it each stop's legs and `seq`, which with the trip's route line place another rider's exact pickup (BUILD-STEPS B31, 08 V-9). The policy stays `using (private.rls_trip_participant(trip_id))`; the trip's ends, `origin` and `destination` in the trip's direction (the driver's pin and the campus), reach a requester through `get_trip` (B31 part 1c) without legs or `seq`, and the other stops as V-9's areas. This replaces the round 1 note of the same day (the two ends readable in the table).
 - **Grants:** `select (id, trip_id, seq, kind, point, label, planned_eta_at, promised_at, leg_distance_m, leg_duration_s, status)`; not `owner_id`, not `booking_id`.
 - **Retention:** `point` nulled 30 days after the trip ends; rows deleted with the trip's pseudonymisation at 12 months.
 - **Inventory:** route and pickup points · **L** · the car (with names, via RPC), linked requesters (without names), strangers through the capped search (without names) · membership.
@@ -982,6 +985,7 @@ create policy passenger_requests_select on public.passenger_requests for select 
 create policy ride_requests_select on public.ride_requests for select to authenticated using (
   passenger_id = (select auth.uid()) or driver_id = (select auth.uid()));
 ```
+- *Amended Sat 28 Nov 2026 (B31, review round 2; decisions log):* a block either way hides the row from both members (DM-7, 03 §3.17, 08 V-5), so a driver never keeps a blocker's exact pickup and note. As built, each branch adds the other member not in `private.rls_block_set()` (or null).
 - **Grants:** `select` on all columns.
 - **Retention:** `pickup_point` nulled 30 days after the trip ends; `declined`, `withdrawn`, `expired` and `cancelled` rows deleted after 30 days (section 08 §20.4); `accepted` rows follow their booking.
 - **Inventory:** the pre-acceptance exchange · **L** + **M** · the two members · membership.
@@ -2106,6 +2110,8 @@ Section 08 §7 owns the harness (`security/rls-matrix.yaml` → `security/rls-ge
 | reference tables, `app_settings` (`member` row) | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `app_settings` (`staff` row), pending `fuel_prices` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | every `private.*` and `wallet.*` table | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+
+*Amended Sat 28 Nov 2026 (B31 part 1a, review round 2; decisions log):* the `trip_stops` (T1) row's REQ and INV cells read ❌: a requester or invitee reads no stop row (§6.3.4), and the matrix cell `t1_ends` is U-DRV's alone until B33 adds ACC.
 
 Notes: `trip_stops` ◐ = `owner_id` and `booking_id` denied; `vehicles` ◐ = `plate` denied; `reports` ◐ = evidence and staff columns denied; `moderation_actions` ◐ = `reason` and `moderator_id` denied. U-SUS keeps its own rows (T0 arrival row as a past passenger) but loses every social branch. MOD and ADM see only their own rows directly (DM-9); their reads are tested in the RPC matrix.
 

@@ -126,7 +126,7 @@ describe('errorText: unknown', () => {
   });
 
   it('treats a code it has never seen as unknown', () => {
-    expect(errorText({ code: 'trip_full', params: {} } as never, REF)).toEqual({
+    expect(errorText({ code: 'a_code_from_a_newer_server', params: {} } as never, REF)).toEqual({
       key: 'errors.unknown',
       params: { ref: REF },
     });
@@ -201,6 +201,8 @@ describe('the sentences of the design (05 §4.4, S0-73, S0-76; docs/design/copy/
     ['errors.not_found', "This trip isn't available."],
     ['errors.horizon_exceeded', 'Trips can be published up to 7 days ahead.'],
     ['errors.pin_out_of_area', 'This point is outside the area CoUSJ serves for now.'],
+    ['errors.trip_full', 'No seats left on this trip.'],
+    ['errors.duplicate_request', 'You already asked for this trip.'],
   ])('%s reads as designed', (key, sentence) => {
     expect(catalogue[key]).toBe(sentence);
   });
@@ -233,6 +235,7 @@ describe('the sentences drafted for the codes the design does not word (B08b; un
       'errors.live_consent_required',
       'To offer rides, agree to share your live location during the trip.',
     ],
+    ['errors.too_late', 'The time to do this has passed.'],
   ])('%s has its drafted sentence', (key, sentence) => {
     expect(catalogue[key]).toBe(sentence);
   });
