@@ -281,10 +281,17 @@ select cmp_ok((select st_distance(pg_temp.parts(r4.v), 'SRID=4326;POINT(35.6012 
 select is((select (v ->> 'est_detour_s')::int from r4),
   (select round(2 * st_distance(pg_temp.parts(r4.v), 'SRID=4326;POINT(35.6012 33.9540)'::geography) * 1.4 / 8.33)::int
    from r4), 'est_detour_s is measured on the cut line, not 0 as the whole line through the pickup would give');
-select cmp_ok((select st_distance(st_lineinterpolatepoint(t.route_line::geometry, (r4.v ->> 'route_fraction')::float8)::geography,
-    c4.centre) from r4, c4, public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001'), '>=',
-  (select c4.radius_m - 5::float8 from c4),
-  'route_fraction falls on the line outside the circle, never at the pickup (rounding of 4 decimals aside)');
+-- route_fraction from the returned parts alone: the visible length before the pin's nearest visible point over the
+-- whole visible length (round 1), so nothing hidden inside a circle enters it.
+select cmp_ok((with p as (
+      select o, st_linefromencodedpolyline(e, 5) as g from r4, jsonb_array_elements_text(r4.v -> 'route_parts')
+        with ordinality as x (e, o)),
+    k as (select o, g from p order by st_distance(g::geography, 'SRID=4326;POINT(35.6012 33.9540)'::geography), o limit 1)
+  select abs((r4.v ->> 'route_fraction')::float8
+    - ((select coalesce(sum(st_length(p.g::geography)), 0) from p where p.o < k.o)
+      + st_linelocatepoint(k.g, 'SRID=4326;POINT(35.6012 33.9540)'::geometry) * st_length(k.g::geography))
+    / (select sum(st_length(p.g::geography)) from p)) from r4, k), '<=', 0.001::float8,
+  'route_fraction is the share of the visible line before the pin''s nearest visible point, from the parts alone');
 select cmp_ok((select abs(extract(epoch from (r4.v ->> 'est_pickup_eta_at')::timestamptz - t.departure_at)
     - (r4.v ->> 'route_fraction')::float8 * t.route_duration_s) from r4, public.trips as t
     where t.id = 'a2800000-0000-4000-8000-000000000001'), '<=', 1::float8,

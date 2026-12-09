@@ -128,7 +128,8 @@ begin
         'seats_left', m.seats_total - m.seats_booked,
         'home_label', m.home_label,
         -- The line outside every stop circle (doc item 19 (f)): its parts, in order, each an encoded polyline.
-        'route_parts', (select jsonb_agg(extensions.st_asencodedpolyline(g.geom, 5) order by g.path)
+        'route_parts', (select jsonb_agg(extensions.st_asencodedpolyline(g.geom, 5)
+            order by extensions.st_linelocatepoint(m.route_line::extensions.geometry, extensions.st_startpoint(g.geom)), g.path)
           from extensions.st_dump(m.cut_line::extensions.geometry) as g),
         'driver', jsonb_build_object('first_name', d.first_name, 'last_name', d.last_name,
           'verified', private.is_verified(m.driver_id)),
@@ -157,24 +158,31 @@ begin
       ) order by m.est_detour_s, abs(m.dt_s), m.departure_at, m.id)
     from (
       select t.id, t.route_version, t.direction, t.campus_id, t.departure_at, t.latest_arrival_at, t.seats_total,
-        t.seats_booked, t.home_label, k.cut_line, t.driver_id, t.route_duration_s, e.est_detour_s, e.dt_s, e.fraction
+        t.seats_booked, t.home_label, t.route_line, k.cut_line, t.driver_id, t.route_duration_s, e.est_detour_s, e.dt_s, e.fraction
       from public.trips as t
-      -- The cut line: the route minus a disc 25 m wider than each circle stop_view shows (the margin covers the
-      -- buffer's polygon and the polyline's rounding), so no part of it comes inside a circle.
-      cross join lateral (select coalesce((
-          select extensions.st_difference(t.route_line::extensions.geometry, extensions.st_union(extensions.st_buffer(
-              extensions.st_setsrid(extensions.st_makepoint((a.x #>> '{centre,lng}')::double precision,
-                (a.x #>> '{centre,lat}')::double precision), 4326)::extensions.geography,
-              (a.x ->> 'radius_m')::double precision + 25)::extensions.geometry))::extensions.geography
-          from jsonb_array_elements(private.stop_view(t.id, 'area')) as a (x)
-          having count(*) > 0), t.route_line) as cut_line) as k
-      -- Every number of the row is measured on the cut line: the detour, and the fraction of the point of the cut
-      -- line nearest the pin (so it never falls inside a circle).
+      -- The discs: each circle stop_view shows in its area mode, 25 m wider (the margin covers the buffer's polygon
+      -- and the polyline's rounding); null when the trip has none.
+      cross join lateral (select extensions.st_union(extensions.st_buffer(
+            extensions.st_setsrid(extensions.st_makepoint((a.x #>> '{centre,lng}')::double precision,
+              (a.x #>> '{centre,lat}')::double precision), 4326)::extensions.geography,
+            (a.x ->> 'radius_m')::double precision + 25)::extensions.geometry) as discs
+          from jsonb_array_elements(private.stop_view(t.id, 'area')) as a (x)) as d
+      -- The cut line: the route minus the discs, merged where it touches itself and kept in the route's direction.
+      cross join lateral (select case when d.discs is null then t.route_line
+          else extensions.st_linemerge(extensions.st_difference(t.route_line::extensions.geometry, d.discs), true)
+            ::extensions.geography end as cut_line) as k
+      -- Where along the whole line the cut line's point nearest the pin lies.
+      cross join lateral (select extensions.st_linelocatepoint(t.route_line::extensions.geometry,
+          extensions.st_closestpoint(k.cut_line::extensions.geometry, v_pin::extensions.geometry)) as f0) as f
+      -- Every number of the row is measured on the cut line: the detour, and the fraction as the visible length
+      -- before that point over the whole visible length, so no length hidden inside a circle shows (round 1).
       cross join lateral (select
           round(2 * extensions.st_distance(k.cut_line, v_pin) * 1.4 / 8.33)::integer as est_detour_s,
           extract(epoch from (case when v_to then t.latest_arrival_at else t.departure_at end) - v_needed) as dt_s,
-          extensions.st_linelocatepoint(t.route_line::extensions.geometry,
-            extensions.st_closestpoint(k.cut_line::extensions.geometry, v_pin::extensions.geometry)) as fraction
+          case when d.discs is null then f.f0
+            else least(1, coalesce(extensions.st_length(extensions.st_difference(
+                extensions.st_linesubstring(t.route_line::extensions.geometry, 0, f.f0), d.discs)::extensions.geography), 0)
+              / nullif(extensions.st_length(k.cut_line), 0)) end as fraction
         ) as e
       -- E1 published and requestable; E2 the campus and the direction; E3 the time fit (the departure bound is
       -- redundant, so trips_search_idx serves it: a promise is 60 s to 3 h after its departure, the table's CHECK);
