@@ -6,3 +6,4 @@ export {
   type MessageThreadProps,
 } from './components/MessageThread';
 export { quickReplyKey, quickReplySet, type QuickReplyCode, type RideSide } from './quick-replies';
+export { ChatsScreen } from './screens/ChatsScreen';

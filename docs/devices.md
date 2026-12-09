@@ -54,3 +54,10 @@ tcp:8081`, open `cousj-dev://expo-development-client/?url=http%3A%2F%2Flocalhost
   while it waited for the first screen and once at the tap on "Continue". Claude does not change the phone's
   settings, so Maestro runs on the emulators, and the phone's clip is recorded with the same steps sent
   over `adb` (clear the app's data, launch, the `localhost` link, "Continue", back, the About stub).
+- _Sat 28 Nov 2026 (B25):_ the app now opens on the Home tab, so the `launch` flow waits for "Continue" or
+  the "Trips" tab (the dev launcher's own tab bar shows "Home" too), then for the Home screen by its test
+  ID `home`, then opens `cousj-dev://settings/about` for the About stub; the steps sent over `adb` add that link
+  (`adb shell am start -a android.intent.action.VIEW -d cousj-dev://settings/about`) after "back". Not yet
+  run on a device. _Tue 8 Dec 2026:_ it cannot pass yet: since the boot gate (#163), a cleared, signed-out
+  start goes to `/welcome`, which no route draws until B08's sign-in screens; Home and About need an active
+  member (issue #184, whose fix waits for the student).

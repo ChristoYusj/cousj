@@ -1,12 +1,31 @@
 // The early renderRouter test of research 13 (BUILD-STEPS B04): expo-router's SDK 57 helper renders
 // the real route files.
 import { type Theme, useTheme } from 'expo-router';
-import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { tokens } from '@cousj/design-tokens';
+import {
+  cleanup,
+  fireEvent,
+  renderRouter,
+  screen,
+  waitFor,
+  within,
+} from 'expo-router/testing-library';
+import { Platform } from 'react-native';
+import TabsLayout from '../app/(app)/(tabs)/_layout';
+import Chats from '../app/(app)/(tabs)/chats';
+import ChatsLayout from '../app/(app)/(tabs)/chats/_layout';
+import Home from '../app/(app)/(tabs)/index';
+import Profile from '../app/(app)/(tabs)/profile';
+import ProfileLayout from '../app/(app)/(tabs)/profile/_layout';
+import Requests from '../app/(app)/(tabs)/requests';
+import RequestsLayout from '../app/(app)/(tabs)/requests/_layout';
+import Trips from '../app/(app)/(tabs)/trips';
+import TripsLayout from '../app/(app)/(tabs)/trips/_layout';
 import About from '../app/(app)/settings/about';
 import NotFound from '../app/+not-found';
 import RootLayout from '../app/_layout';
-import Index from '../app/index';
 import { fakeBootClient, online, present } from '../features/boot/__tests__/boot-fakes';
+import { nativeHeader } from '../test/native-header';
 import { cousjTheme, useAppTheme, type AppTheme } from '../theme/theme';
 
 // The not-found route loads the boot barrel, whose gate reaches AsyncStorage (the account_state_cache and the
@@ -25,17 +44,90 @@ jest.mock('../lib/supabase', () => ({
 }));
 const mockBoot = () => fakeBootClient(present, online());
 
+// The routes are rendered as Android, where the tab bar is found by role and name: jest-expo resolves
+// AppTabs.ios.tsx (NativeTabs, no roles in Jest; its host props are AppTabs.ios.test.tsx's), so the
+// Android file stands in for it here (ADR 0011).
+jest.mock('../ui/AppTabs', () => jest.requireActual<Record<string, unknown>>('../ui/AppTabs.tsx'));
+
+const { sys } = tokens.color;
+
+/** The real route files of 05 §3.2 built so far (B25: the tabs, each titled tab in its own stack). */
+const ROUTES = {
+  _layout: RootLayout,
+  '(app)/(tabs)/_layout': TabsLayout,
+  '(app)/(tabs)/index': Home,
+  '(app)/(tabs)/trips/_layout': TripsLayout,
+  '(app)/(tabs)/trips/index': Trips,
+  '(app)/(tabs)/requests/_layout': RequestsLayout,
+  '(app)/(tabs)/requests/index': Requests,
+  '(app)/(tabs)/chats/_layout': ChatsLayout,
+  '(app)/(tabs)/chats/index': Chats,
+  '(app)/(tabs)/profile/_layout': ProfileLayout,
+  '(app)/(tabs)/profile/index': Profile,
+  '(app)/settings/about': About,
+};
+
 describe('the routes (05 §3.2)', () => {
-  it('open on the About stub until the boot flow exists', async () => {
+  beforeEach(() => jest.replaceProperty(Platform, 'OS', 'android'));
+  // Unmount while still Android: Paper removes its Android keyboard listeners by the platform it reads then.
+  afterEach(async () => {
+    await cleanup();
+    jest.restoreAllMocks();
+  });
+
+  it('open on the Home tab, under the five tabs, where an active member lands (B25; was the About stub)', async () => {
     // Research 13's trap: in SDK 57, renderRouter returns React Native Testing Library 14's render
     // promise with expo-router's helpers (getPathname) attached to it, so keep it and await it.
-    const rendered = renderRouter(
-      { _layout: RootLayout, index: Index, '(app)/settings/about': About },
-      { initialUrl: '/' },
-    );
+    const rendered = renderRouter(ROUTES, { initialUrl: '/' });
+    await Promise.resolve(rendered);
+    expect(await screen.findByTestId('home')).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/');
+    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    for (const name of ['Trips', 'Requests', 'Chats', 'Profile']) {
+      expect(screen.getByRole('tab', { name, selected: false })).toBeOnTheScreen();
+    }
+    expect(screen.getByRole('tab', { name: 'Home', selected: true })).toBeOnTheScreen();
+  });
+
+  it('still reach the About stub', async () => {
+    const rendered = renderRouter(ROUTES, { initialUrl: '/settings/about' });
     await Promise.resolve(rendered);
     expect(await screen.findByRole('header', { name: 'About' })).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/settings/about');
+  });
+
+  // 07 §5.11's lines (Chats: 05 M14, S0-119), with no action until M22 and M16 exist; each tab's title is
+  // its native header's (a host component, read by its props); the page is the board's colour.
+  it.each([
+    ['/trips', 'trips', 'Trips', 'No trips in the next 7 days.', sys.background],
+    [
+      '/requests',
+      'requests',
+      'Requests',
+      'No requests. Requests you send and invites you receive appear here.',
+      sys.background,
+    ],
+    ['/chats', 'chats', 'Chats', 'No chats yet. A chat opens when a ride is booked.', sys.surface],
+  ])(
+    'show %s with its title, its empty line and its page colour',
+    async (path, id, title, line, page) => {
+      const rendered = renderRouter(ROUTES, { initialUrl: path });
+      await Promise.resolve(rendered);
+      // The tile's glyph is text too, so the line is found inside the state.
+      expect(within(await screen.findByTestId(`${id}.empty`)).getByText(line)).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: 'Find a ride' })).toBeNull();
+      expect(screen.getByTestId(id)).toHaveStyle({ backgroundColor: page });
+      expect(nativeHeader(title)).toBeDefined();
+      expect(screen.getByRole('tab', { name: title, selected: true })).toBeOnTheScreen();
+      expect(rendered.getPathname()).toBe(path);
+    },
+  );
+
+  it('open the Profile shell, white, with its title and no empty line', async () => {
+    await Promise.resolve(renderRouter(ROUTES, { initialUrl: '/profile' }));
+    expect(await screen.findByTestId('profile')).toHaveStyle({ backgroundColor: sys.surface });
+    expect(screen.queryByTestId('profile.empty')).toBeNull();
+    expect(nativeHeader('Profile')).toBeDefined();
   });
 });
 
