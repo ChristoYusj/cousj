@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { delimiter, join, matchesGlob, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { LOCAL_CLIENT_SECRET } from '../keycloak/realm.ts';
 import config from '../vitest.config.ts';
@@ -1240,6 +1240,18 @@ describe('the B13b Edge Functions in CI (design 09 §2, §5.2, §5.11; 01 §4 ro
 // The hook runs the same checks with one package at a time. CI's unit job is unchanged: it runs `pnpm test` on a
 // runner that does nothing else.
 describe('the pre-push hook', () => {
+  // A git hook runs these tests with GIT_DIR, GIT_INDEX_FILE and the like set for the real repo; the throwaway
+  // repos below must not inherit them, or git acts on the real repo instead.
+  const saved: Record<string, string | undefined> = {};
+  beforeAll(() => {
+    for (const key of Object.keys(process.env).filter((k) => k.startsWith('GIT_'))) {
+      saved[key] = process.env[key];
+      Reflect.deleteProperty(process.env, key);
+    }
+  });
+  afterAll(() => {
+    Object.assign(process.env, saved);
+  });
   const lines = repoFile('.githooks/pre-push').trimEnd().split('\n');
 
   it('runs pnpm verify:fast, one workspace package at a time, when the scope is not narrower', () => {

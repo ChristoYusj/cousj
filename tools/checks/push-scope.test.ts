@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { changedFiles, pushScope } from './push-scope.ts';
 
 describe('pushScope (what the pre-push hook checks)', () => {
@@ -49,6 +49,18 @@ describe('pushScope (what the pre-push hook checks)', () => {
 });
 
 describe('changedFiles (the real git diff behind the hook)', () => {
+  // A git hook runs these tests with GIT_DIR, GIT_INDEX_FILE and the like set for the real repo; the throwaway
+  // repos below must not inherit them, or git acts on the real repo instead.
+  const saved: Record<string, string | undefined> = {};
+  beforeAll(() => {
+    for (const key of Object.keys(process.env).filter((k) => k.startsWith('GIT_'))) {
+      saved[key] = process.env[key];
+      Reflect.deleteProperty(process.env, key);
+    }
+  });
+  afterAll(() => {
+    Object.assign(process.env, saved);
+  });
   const git = (cwd: string, ...args: string[]): string =>
     execFileSync(
       'git',
