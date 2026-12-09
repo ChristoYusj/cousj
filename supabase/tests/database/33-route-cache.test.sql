@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(54);
+select plan(60);
 set local search_path = "$user", public, extensions;
 
 -- Runs one statement, as a persona when p_code is given: 'ok', or the SQLSTATE, the message and the detail's
@@ -178,6 +178,20 @@ select ok(current_setting('cousj_test.detail') !~ '[0-9]{2}\.[0-9]',
   'the refusal names the field and the rule, never a coordinate (08 §20.7)');
 select is(pg_temp.store(pg_temp.route(p_drop => '{route_line}')), 'PT400 invalid_input route_line/linestring',
   'a missing route line is refused');
+-- Review round 1 (RC-1): PostGIS's GeoJSON reader turns a coordinate that is not a number into one (null and
+-- "abc" become 0, true 1, "35.6" 35.6), and it honours a crs member; each is refused before the line is read.
+select is(pg_temp.store(pg_temp.route(p_over => '{"route_line": {"type": "LineString", "coordinates": [[null, 33.9817], [35.5635, 33.8654]]}}')),
+  'PT400 invalid_input route_line/linestring', 'a null coordinate is refused (JSON.stringify writes NaN as null)');
+select is(pg_temp.store(pg_temp.route(p_over => '{"route_line": {"type": "LineString", "coordinates": [[true, 33.9817], [35.5635, 33.8654]]}}')),
+  'PT400 invalid_input route_line/linestring', 'a boolean coordinate is refused');
+select is(pg_temp.store(pg_temp.route(p_over => '{"route_line": {"type": "LineString", "coordinates": [["abc", 33.9817], [35.5635, 33.8654]]}}')),
+  'PT400 invalid_input route_line/linestring', 'a coordinate that is a text is refused');
+select is(pg_temp.store(pg_temp.route(p_over => '{"route_line": {"type": "LineString", "coordinates": [["35.6267", "33.9817"], ["35.5635", "33.8654"]]}}')),
+  'PT400 invalid_input route_line/linestring', 'a number written as a text is refused');
+select is(pg_temp.store(pg_temp.route(p_over => '{"route_line": {"type": "LineString", "crs": {"type": "name", "properties": {"name": "EPSG:3857"}}, "coordinates": [[35.6267, 33.9817], [35.5635, 33.8654]]}}')),
+  'PT400 invalid_input route_line/linestring', 'a crs member is refused (the line is WGS 84 only)');
+select is(pg_temp.store(pg_temp.route(p_over => '{"route_line": {"type": "LineString", "bbox": [35.5635, 33.8654, 35.6267, 33.9817], "coordinates": [[35.6267, 33.9817], [35.5635, 33.8654]]}}')),
+  'PT400 invalid_input route_line/linestring', 'a member other than type and coordinates is refused');
 
 -- 4. A pinned row (the demo seed's place ↔ campus routes, 04 §3.3.5) is never overwritten.
 insert into private.route_cache (key, route_line, distance_m, duration_s, legs, source, pinned)
