@@ -495,6 +495,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   tabs exist), and unreachable moves nowhere (M01's splash comes with B08b). `/restricted` (#165) and
   `/charter` (#170) have their routes; `/update-required` and `/welcome` do not yet, so on a phone those two states
   show M68 "This page isn't available" until their route files land; the layout test stands blanks in for them.
+- B14a (part 1, the map style): `tools/map-style/build.ts` builds `cousj-light` (07 §6) from the pinned
+  OpenFreeMap Liberty: map style D's overrides with every colour from the map tokens, the hill shade, 3D
+  buildings and area hatching removed, names in English, POIs with a Latin name only, and no host in the
+  bundled style (the app fills the tiles, glyphs and sprite from config). NOTICE names the style's licences.
 
 ### Changed
 

@@ -44,8 +44,8 @@ when their trigger fires.
 | B13a | Inbox, outbox and push-token schema | 1 | done | #96 | | merged (issue #95); B13 split in three at this seam |
 | B13b | Push dispatch functions and the fake Expo server | 1 | done | #97 | | notify-dispatch and push-receipts with the signed internal header, packages/push (ExpoPushProvider, https only outside local hosts; FakePushProvider; the fake Expo Push server), svc exposed to PostgREST, pnpm functions:test (Deno 2.1.4 pinned by SHA-256) in the db job and verify, lint rule (4); Done-when (1) 38 Deno tests, (2) 50 retried sends with 0 duplicates end to end, (4) p95 about 1 s against the fake server; two review rounds, /security-review and a cross-check of the round 2 fixes, 16 findings fixed; pnpm verify green after the rebase on B13a; B13c (the credentials and the phone) remains (issue #95) |
 | B13c | Push credentials and the phone check | 1 | planned | | | needs the student's Firebase project cousj-nonprod and the EAS push credentials: the real provider wiring, Done-when (3) the clip and the lock-screen screenshot, and (4) p95 on the phone |
-| B14 | Map foundation | 1 | planned | | | split into B14a and B14b (09 §1.3) |
-| B14a | Map tiles and style pipeline | 1 | planned | | | |
+| B14 | Map foundation | 1 | in-progress | | | split into B14a and B14b (09 §1.3) |
+| B14a | Map tiles and style pipeline | 1 | in-progress | | | part 1, the cousj-light style build (tools/map-style/, built by node with the tools tests as its check); open: tiles:build, glyphs and sprite, and gl-style-validate, each waiting for the student on its download or dependency (decisions log, Wed 9 Dec 2026) |
 | B14b | Map in the app | 1 | planned | | | |
 | B15 | Routing and the ETA baseline | 1 | planned | | | |
 | B16 | Staging host and stack | 1 | planned | | | split into B16a and B16b and B16c (09 §1.3) |

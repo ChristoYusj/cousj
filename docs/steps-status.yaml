@@ -187,6 +187,11 @@ steps:
     notes: 'notify-dispatch and push-receipts with the signed internal header, packages/push (ExpoPushProvider, https only outside local hosts; FakePushProvider; the fake Expo Push server), svc exposed to PostgREST, pnpm functions:test (Deno 2.1.4 pinned by SHA-256) in the db job and verify, lint rule (4); Done-when (1) 38 Deno tests, (2) 50 retried sends with 0 duplicates end to end, (4) p95 about 1 s against the fake server; two review rounds, /security-review and a cross-check of the round 2 fixes, 16 findings fixed; pnpm verify green after the rebase on B13a; B13c (the credentials and the phone) remains (issue #95)'
   B13c:
     notes: "needs the student's Firebase project cousj-nonprod and the EAS push credentials: the real provider wiring, Done-when (3) the clip and the lock-screen screenshot, and (4) p95 on the phone"
+  B14:
+    status: in-progress
+  B14a:
+    status: in-progress
+    notes: 'part 1, the cousj-light style build (tools/map-style/, built by node with the tools tests as its check); open: tiles:build, glyphs and sprite, and gl-style-validate, each waiting for the student on its download or dependency (decisions log, Wed 9 Dec 2026)'
   B18:
     status: in-progress
   B18a:

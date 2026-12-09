@@ -16,6 +16,14 @@ Each entry is added by the step that first ships the material (design 09 §2.1),
   from OpenStreetMap ways 1222228730, 286252334, 1222228733, 655199183 and 1444813408 (the ways are
   listed in the seed). © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright.
   This data is under the Open Database License 1.0, not the Apache License, Version 2.0.
+- Map style (B14a): `apps/mobile/assets/map/cousj-light.json`, built by `tools/map-style/` from its pinned
+  copy `tools/map-style/liberty.upstream.json`, is adapted from OpenFreeMap's Liberty style
+  (hyperknot/openfreemap-styles, MIT), a fork of OSM Liberty (maputnik/osm-liberty), itself a fork of the
+  OSM Bright GL Style (Copyright (c) 2024, MapTiler.com & OpenMapTiles contributors; Copyright (c) 2014,
+  Mapbox), derived from Mapbox Open Styles. Code: BSD 3-Clause License; design: CC BY 4.0. Changed by
+  CoUSJ: recoloured and calmed, hill shade, 3D buildings and area hatching removed, names in English
+  (design 07 §6.3). The licence notices are in `tools/map-style/LICENSES.txt`. The map's tiles are in the
+  OpenMapTiles schema (© OpenMapTiles, © OpenStreetMap contributors).
 In the repository only, not shipped in the app: the vendored AI-assistant skills in `.claude/skills`
 (B04d): `expo-router`, Copyright (c) 2025-present 650 Industries, Inc. (aka Expo), MIT; `react-native-testing`,
 Copyright (c) 2018 Callstack and Rally Health, MIT. Each folder holds its LICENSE file.

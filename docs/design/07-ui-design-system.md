@@ -226,7 +226,7 @@ packages/design-tokens/
 └─ dist/ (generated, committed, CI checks it is up to date)
    ├─ tokens.ts             # typed const export for the app (colours, type, space, radius, motion…)
    ├─ tokens.css            # CSS custom properties for the console (shadcn variable names, §10)
-   └─ map-colors.json       # consumed by tools/map-style/build.mjs (§6)
+   └─ map-colors.json       # consumed by tools/map-style/overrides.ts (§6; build.mjs until B14a)
 ```
 
 **DTCG fragment (shape to follow):**
@@ -983,6 +983,7 @@ tools/map-style/
 ├─ overrides.ts             # variant D's transform (from map-lab variants.mjs), reading dist/map-colors.json
 └─ build.mjs                # writes apps/mobile/assets/map/cousj-light.json
 ```
+*As built, Wed 9 Dec 2026 (B14a part 1; decisions log):* the build is `build.ts`, Node 24 TypeScript run by plain node like every tool (09 §2.2), and the tools tests rebuild the style and compare it with the committed file (`node tools/map-style/build.ts --check` too). The pinned copy carries its origin and date in the style's `metadata`. The bundled style names no host: `sources.openmaptiles.url`, `glyphs` and `sprite` are `cousj-config://map.tiles_url`, `cousj-config://map.glyphs_url/{fontstack}/{range}.pbf` and `cousj-config://map.sprite_url`, which the app replaces (§6.5); the upstream URL is left out of the output's metadata too. The `poi_*` "not our campus" term of §6.3 is not in the bundled style, because a campus is never hard-coded: the app adds it from the `campuses` table (B14b). `gl-style-validate` is not run yet: `@maplibre/maplibre-gl-style-spec` is a new dependency and waits for the student's answer; the tests check the style's shape meanwhile. The licence notices are in NOTICE and `tools/map-style/LICENSES.txt` (§6.1 (4)).
 - The build applies variant D's transform, then **removes** (not only hides) `natural_earth` with its raster source `ne2_shaded`, `building-3d` and `road_area_pattern`, so the bundled style asks for no host beyond the configured tile, glyph and sprite hosts (§6.6).
 - CI runs `gl-style-validate` (from `@maplibre/maplibre-gl-style-spec` 26.4.4, ISC [V]) on the output and fails on any error.
 - Refreshing upstream = replace the pinned file, rebuild, re-render the map-lab views and compare (§6.6).
@@ -1562,7 +1563,7 @@ No new database tables or enums. Names for files, packages, settings keys, compo
 | `packages/design-tokens` (npm `@cousj/design-tokens`) | package | Token source + generated outputs (§3.1) |
 | `tokens.json`, `contrast-pairs.json`, `icons.ts` (comes with B05b), `scripts/build.ts` (`build.mjs` here until B05a, Tue 10 Nov 2026), `scripts/contrast.ts` (B05a), `scripts/contrast.test.ts`, `dist/tokens.ts`, `dist/tokens.css`, `dist/map-colors.json` | files | §3.1, §4 |
 | `pnpm tokens:build`, `tokens:check`, `tokens:test` | scripts | Generation, drift check, contrast test |
-| `tools/map-style/` (`liberty.upstream.json`, was `positron.upstream.json` until 2 Oct 2026; `overrides.ts`, `build.mjs`) | tool | Reproducible map style (§6.2) |
+| `tools/map-style/` (`liberty.upstream.json`, was `positron.upstream.json` until 2 Oct 2026; `overrides.ts`, `build.ts`, `build.mjs` until B14a) | tool | Reproducible map style (§6.2) |
 | `cousj-light` (`apps/mobile/assets/map/cousj-light.json`; style D, Liberty calmed, since 2 Oct 2026); later `cousj-dark` (L5) | map style id | §6 |
 | `cousj-campus-fill`, `cousj-campus-line`, `cousj-route-passed`, `cousj-route-casing`, `cousj-route`, `cousj-detour-preview`, `cousj-request-pins`, `cousj-stops`, `cousj-campus-marker`, `cousj-departure-pin`, `cousj-my-pickup-pin`, `cousj-driver-live`; **new Fri 2 Oct 2026:** `cousj-route-alt-casing`, `cousj-route-alt`, `cousj-route-barrier`, `cousj-chrome-avoid`, `cousj-chips` (which absorbs the earlier `cousj-request-time-chips`); **new Fri 2 Oct 2026, section 2:** `cousj-campus-labels`, `cousj-campus-pins`, `cousj-campus-block` (as rendered in map-lab; `cousj-campus-marker` now names the three together); **section 2 review:** `cousj-campus-cluster` (the proposed OQ-UI-11 default; **kept by S0-47**, Fri 2 Oct 2026: the cluster pins of the Home campus source, which also gains `cluster: true`, `clusterRadius` 32, `clusterMaxZoom` 14 and the cluster property `mask`, the sum of the members' `bit`s since the section 2 round 2 review; `codes`, the joined codes, until then) | map layer ids | §5.3, §6.4 |
 | `app_settings` keys `map.tiles_url`, `map.glyphs_url`, `map.sprite_url` | settings keys | Tile switch (§6.5), **only if the geo section has not named them** |
