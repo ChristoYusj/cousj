@@ -228,7 +228,10 @@ describe('the nightly gate: does pr-suite run tonight?', () => {
     it('the GitHub fetcher sends the token as a bearer and returns the JSON', async () => {
       const seen: { url: string; auth: string | null }[] = [];
       const fake = (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
-        seen.push({ url: String(url), auth: new Headers(init?.headers).get('authorization') });
+        seen.push({
+          url: url instanceof Request ? url.url : url.toString(),
+          auth: new Headers(init?.headers).get('authorization'),
+        });
         return Promise.resolve(Response.json({ ok: 1 }));
       };
       expect(await githubFetcher('t0k', fake)('/repos/o/r')).toEqual({ ok: 1 });
