@@ -2,7 +2,8 @@
 // the centred header (avatar, the full name with the check only when earned, the faculty, Edit profile), the
 // Privacy and safety and App rows, and Sign out alone at the end. No role anywhere (S0-19, S0-37).
 import { fireEvent, screen, within } from '@testing-library/react-native';
-import { glyphOf, renderWithI18n, spokenTexts, visibleTexts } from '../../../test/render';
+import { glyphOf } from '../../../test/glyph';
+import { renderWithI18n, spokenTexts, visibleTexts } from '../../../test/render';
 import { cousjTheme } from '../../../theme/theme';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { ProfileScreen, type ProfileDestination, type ProfileScreenProps } from '../index';

@@ -3,7 +3,8 @@
 // see these", the Home row. No role field and no Verified line (S0-19, S0-35).
 import { fireEvent, screen, within } from '@testing-library/react-native';
 import { StyleSheet, type TextStyle } from 'react-native';
-import { glyphOf, renderWithI18n, spokenTexts } from '../../../test/render';
+import { glyphOf } from '../../../test/glyph';
+import { renderWithI18n, spokenTexts } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { EditProfileScreen, type EditProfileScreenProps } from '../index';
 
