@@ -1,6 +1,6 @@
 // One configuration for the four build profiles, driven by APP_ENV (design 05 §18.2, 01 §7.3). Only the
-// plugins of the packages installed so far: maps, location, notifications and the rest join with their
-// steps. No over-the-air updates in any profile.
+// plugins of the packages installed so far: maps, location and the rest join with their steps. No
+// over-the-air updates in any profile.
 import { execFileSync } from 'node:child_process';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { z } from 'zod';
@@ -21,6 +21,12 @@ const BRAND = './assets/brand/';
 const ICON = `${BRAND}icon/${{ development: 'development', e2e: 'test', staging: 'test', production: 'production' }[ENV]}/`;
 // color.ref.neutral.90 behind the development icon, color.ref.neutral.100 otherwise (tools/brand/brand.ts)
 const ICON_BACKGROUND = ENV === 'development' ? '#E3E1EC' : '#FFFFFF';
+
+// The EAS project push tokens belong to (05 §10.2; ADR 0012): public, set by the student's build, never in the
+// repository. Without it the app registers no push token and the inbox still works.
+const EAS_PROJECT_ID: unknown = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
+const PROJECT_ID =
+  typeof EAS_PROJECT_ID === 'string' && EAS_PROJECT_ID !== '' ? EAS_PROJECT_ID : null;
 
 /** The commit the build is made from, for the About stub (M66b). */
 function commit(): string | null {
@@ -68,7 +74,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     privacyManifests: {
       NSPrivacyTracking: false,
       NSPrivacyTrackingDomains: [],
-      NSPrivacyCollectedDataTypes: [],
+      NSPrivacyCollectedDataTypes: [
+        // The push token (B25): linked to the member, to send them their notifications; never tracking.
+        {
+          NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeDeviceID',
+          NSPrivacyCollectedDataTypeLinked: true,
+          NSPrivacyCollectedDataTypeTracking: false,
+          NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+        },
+      ],
       NSPrivacyAccessedAPITypes: [
         {
           NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp',
@@ -115,6 +129,30 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // never sets: the session key is guarded by the device lock alone (08 §5.7; B08a, native-guard).
       'android.permission.USE_BIOMETRIC',
       'android.permission.USE_FINGERPRINT',
+      // expo-notifications (B25; 08 §16.2, amended Wed 9 Dec 2026): its receiver restores scheduled local
+      // notifications after a reboot, which CoUSJ never schedules (pushes come from the server); and
+      // ShortcutBadger's launcher badge permissions (BADGE_PERMISSIONS in tools/checks/cleartext-guard.ts).
+      'android.permission.RECEIVE_BOOT_COMPLETED',
+      'com.android.launcher.permission.READ_SETTINGS',
+      'com.android.launcher.permission.WRITE_SETTINGS',
+      'com.android.launcher.permission.INSTALL_SHORTCUT',
+      'com.android.launcher.permission.UNINSTALL_SHORTCUT',
+      'com.sec.android.provider.badge.permission.READ',
+      'com.sec.android.provider.badge.permission.WRITE',
+      'com.htc.launcher.permission.READ_SETTINGS',
+      'com.htc.launcher.permission.UPDATE_SHORTCUT',
+      'com.sonyericsson.home.permission.BROADCAST_BADGE',
+      'com.sonymobile.home.permission.PROVIDER_INSERT_BADGE',
+      'com.anddoes.launcher.permission.UPDATE_COUNT',
+      'com.majeur.launcher.permission.UPDATE_BADGE',
+      'com.huawei.android.launcher.permission.CHANGE_BADGE',
+      'com.huawei.android.launcher.permission.READ_SETTINGS',
+      'com.huawei.android.launcher.permission.WRITE_SETTINGS',
+      'android.permission.READ_APP_BADGE',
+      'com.oppo.launcher.permission.READ_SETTINGS',
+      'com.oppo.launcher.permission.WRITE_SETTINGS',
+      'me.everything.badger.permission.BADGE_COUNT_READ',
+      'me.everything.badger.permission.BADGE_COUNT_WRITE',
     ],
   },
   updates: { enabled: false },
@@ -134,8 +172,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         resizeMode: 'contain',
       },
     ],
+    // Push (B25; 05 §10.2; ADR 0012): the APNs entitlement, production for the builds a store or TestFlight
+    // carries; no background remote notifications. Its Android permissions are trimmed above.
+    [
+      'expo-notifications',
+      { mode: ENV === 'staging' || ENV === 'production' ? 'production' : 'development' },
+    ],
     // Cleartext: the development build's LAN exception; none in any other profile (01 §5.2.4).
     ['./plugins/with-dev-cleartext', { development: ENV === 'development' }],
   ],
-  extra: { appEnv: ENV, commit: commit() },
+  extra: {
+    appEnv: ENV,
+    commit: commit(),
+    ...(PROJECT_ID === null ? {} : { eas: { projectId: PROJECT_ID } }),
+  },
 });

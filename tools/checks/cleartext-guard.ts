@@ -84,9 +84,44 @@ function androidManifest(config: unknown): Manifest | undefined {
     ?.manifest?.manifest;
 }
 
-// 08 §16.2's permission list, as far as the steps so far need it: location, notifications and the
-// foreground service join with their steps (review round 1).
-export const ALLOWED_PERMISSIONS = new Set(['android.permission.INTERNET']);
+// 08 §16.2's permission list, as far as the steps so far need it: location and the foreground service join
+// with their steps (review round 1). B25 adds push (08 §16.2, amended Wed 9 Dec 2026 with the student's yes):
+// the notification prompt, and the three that Firebase Cloud Messaging's library declares to receive pushes.
+export const ALLOWED_PERMISSIONS = new Set([
+  'android.permission.INTERNET',
+  'android.permission.POST_NOTIFICATIONS',
+  'android.permission.WAKE_LOCK',
+  'android.permission.ACCESS_NETWORK_STATE',
+  'com.google.android.c2dm.permission.RECEIVE',
+]);
+
+/**
+ * The launcher badge permissions of ShortcutBadger 1.1.22, which expo-notifications links (its AAR's manifest,
+ * read from Maven Central, B25). 08 §16.2 allows none of them: app.config.ts removes each one, and the tests
+ * check that the real staging and production manifests do.
+ */
+export const BADGE_PERMISSIONS: readonly string[] = [
+  'com.android.launcher.permission.READ_SETTINGS',
+  'com.android.launcher.permission.WRITE_SETTINGS',
+  'com.android.launcher.permission.INSTALL_SHORTCUT',
+  'com.android.launcher.permission.UNINSTALL_SHORTCUT',
+  'com.sec.android.provider.badge.permission.READ',
+  'com.sec.android.provider.badge.permission.WRITE',
+  'com.htc.launcher.permission.READ_SETTINGS',
+  'com.htc.launcher.permission.UPDATE_SHORTCUT',
+  'com.sonyericsson.home.permission.BROADCAST_BADGE',
+  'com.sonymobile.home.permission.PROVIDER_INSERT_BADGE',
+  'com.anddoes.launcher.permission.UPDATE_COUNT',
+  'com.majeur.launcher.permission.UPDATE_BADGE',
+  'com.huawei.android.launcher.permission.CHANGE_BADGE',
+  'com.huawei.android.launcher.permission.READ_SETTINGS',
+  'com.huawei.android.launcher.permission.WRITE_SETTINGS',
+  'android.permission.READ_APP_BADGE',
+  'com.oppo.launcher.permission.READ_SETTINGS',
+  'com.oppo.launcher.permission.WRITE_SETTINGS',
+  'me.everything.badger.permission.BADGE_COUNT_READ',
+  'me.everything.badger.permission.BADGE_COUNT_WRITE',
+];
 
 /**
  * Every permission the Android manifest asks for that 08 §16.2 does not list. Expo's template adds a few

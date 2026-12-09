@@ -23,6 +23,7 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `EXPO_PUBLIC_SUPABASE_URL` | — |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | — |
 | `EXPO_PUBLIC_GLITCHTIP_DSN` | — |
+| `EXPO_PUBLIC_EAS_PROJECT_ID` | The EAS project of the student's builds (ADR 0012): push tokens belong to it. Public, not a secret; without it the app registers no push token. |
 
 ## `infra/compose/.env.example`
 
