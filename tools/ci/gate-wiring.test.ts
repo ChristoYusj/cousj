@@ -265,6 +265,119 @@ describe('pr-checks.yml triggers', () => {
   });
 });
 
+// CI minutes (Wed 9 Dec 2026): an edit of the title or the description re-ran the whole suite (about 20 minutes)
+// on an unchanged head. Such an edit now runs ci-ok alone: the title check, then tools/ci/ci-ok.ts, which passes
+// only when the same head commit already passed every heavy job in an earlier run of this workflow.
+describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', () => {
+  type Job = {
+    if?: string;
+    needs?: string[];
+    permissions?: Record<string, string>;
+    steps: {
+      run?: string;
+      uses?: string;
+      env?: Record<string, string>;
+      with?: Record<string, unknown>;
+    }[];
+  };
+  const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as {
+    concurrency: { group: string; 'cancel-in-progress': boolean };
+    jobs: Record<string, Job>;
+  };
+  const heavy = Object.keys(workflow.jobs).filter((name) => name !== 'ci-ok');
+  const notEditOnly = "(github.event.action != 'edited' || github.event.changes.base != null)";
+
+  it('skips every heavy job on a draft and on an edit that left the base branch as it was', () => {
+    for (const name of heavy) {
+      expect(workflow.jobs[name]?.if, name).toBe(
+        `github.event.pull_request.draft == false && ${notEditOnly}`,
+      );
+    }
+  });
+
+  it('keeps edits in their own concurrency group, so an edit never cancels a run of the code', () => {
+    expect(workflow.concurrency.group).toBe(
+      "pr-${{ github.event.pull_request.number }}-${{ (github.event.action == 'edited' && github.event.changes.base == null) && 'edit' || 'code' }}",
+    );
+    expect(workflow.concurrency['cancel-in-progress']).toBe(true);
+  });
+
+  it('decides in tools/ci/ci-ok.ts, after the title, with the results, the event and the head', () => {
+    const steps = workflow.jobs['ci-ok']?.steps ?? [];
+    const title = steps.findIndex((step) => (step.run ?? '').includes('node tools/ci/pr-title.ts'));
+    const gate = steps.findIndex((step) => step.run === 'node tools/ci/ci-ok.ts');
+    expect(title).toBeGreaterThanOrEqual(0);
+    expect(gate).toBeGreaterThan(title);
+    expect(steps[gate]?.env).toEqual({
+      RESULTS: '${{ toJSON(needs) }}',
+      ACTION: '${{ github.event.action }}',
+      BASE_CHANGED: '${{ github.event.changes.base != null }}',
+      DRAFT: '${{ github.event.pull_request.draft }}',
+      HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+      RUN_ID: '${{ github.run_id }}',
+      GH_TOKEN: '${{ github.token }}',
+      GH_REPO: '${{ github.repository }}',
+    });
+  });
+
+  it('gives ci-ok only the read permissions it uses', () => {
+    expect(workflow.jobs['ci-ok']?.permissions).toEqual({
+      contents: 'read',
+      'pull-requests': 'read',
+      actions: 'read',
+    });
+  });
+
+  it('runs ci-ok on Node from .nvmrc with no install: its scripts import node: modules only', () => {
+    const steps = workflow.jobs['ci-ok']?.steps ?? [];
+    expect(steps.some((step) => (step.run ?? '').includes('pnpm'))).toBe(false);
+    const node = steps.find((step) => (step.uses ?? '').startsWith('actions/setup-node@'));
+    expect(node?.with).toEqual({ 'node-version-file': '.nvmrc' });
+    const files = [
+      'tools/ci/ci-ok.ts',
+      'tools/ci/pr-title.ts',
+      'tools/checks/commit-msg.ts',
+      'tools/checks/lib/repo.ts',
+    ];
+    for (const file of files) {
+      const imports = [...repoFile(file).matchAll(/^import .* from '([^']+)';$/gm)].map(
+        (match) => match[1] ?? '',
+      );
+      expect(
+        imports.filter((from) => !from.startsWith('node:') && !from.startsWith('.')),
+        file,
+      ).toEqual([]);
+    }
+  });
+
+  // Jest's transform cache: the unit job compiled every file of the app again on each run.
+  it("caches Jest's transforms in unit before the tests, keyed on the lockfile and the Jest config", () => {
+    const steps = workflow.jobs['unit']?.steps ?? [];
+    const cache = steps.findIndex(
+      (step) =>
+        (step.uses ?? '').startsWith('actions/cache@') && step.with?.['path'] === '/tmp/jest_*',
+    );
+    const tests = steps.findIndex((step) => step.run === 'pnpm test');
+    expect(cache).toBeGreaterThanOrEqual(0);
+    expect(cache).toBeLessThan(tests);
+    expect(steps[cache]?.with?.['key']).toBe(
+      "jest-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/jest.config.js') }}",
+    );
+  });
+
+  // Round 2 of the review: babel-jest's cache key hashes no preset or plugin version, and the hoisted
+  // node_modules paths carry none, so a prefix restore after a lockfile change would run the tests on code the
+  // old Babel compiled. The key is exact: a changed lockfile starts cold.
+  it("restores Jest's cache only on an exact key: no restore-keys", () => {
+    const steps = workflow.jobs['unit']?.steps ?? [];
+    const cache = steps.find(
+      (step) =>
+        (step.uses ?? '').startsWith('actions/cache@') && step.with?.['path'] === '/tmp/jest_*',
+    );
+    expect(cache?.with).not.toHaveProperty('restore-keys');
+  });
+});
+
 describe('the security-critical label covers the merge gate', () => {
   const config = parse(repoFile('.github/labeler.yml')) as Record<
     string,
@@ -1150,12 +1263,24 @@ describe('pnpm verify runs the checks that were CI only (B02a local-ci)', () => 
     expect(at('node tools/checks/gitleaks-branch.ts')).toBeGreaterThanOrEqual(0);
   });
 
-  it('leaves the static job as it was: the live title and number, the scanners by the same scripts', () => {
-    const title = steps.find((run) => run.includes('node tools/ci/pr-title.ts')) ?? '';
-    expect(title).toContain('PR_TITLE="$(gh pr view');
-    expect(title).not.toContain('--local');
+  it('leaves the static job its scanners, by the same scripts', () => {
     expect(steps).toContain('node tools/ci/semgrep.ts');
     expect(steps).toContain('node tools/ci/osv.ts');
+  });
+
+  // CI minutes (Wed 9 Dec 2026): the title check moved from static to ci-ok, which runs on every event, so an
+  // edit of the title is checked without the heavy jobs.
+  it('checks the live title and number in ci-ok, never with --local, and no more in static', () => {
+    const ciOk =
+      (
+        parse(repoFile('.github/workflows/pr-checks.yml')) as {
+          jobs: Record<string, { steps: { run?: string }[] }>;
+        }
+      ).jobs['ci-ok']?.steps.map((step) => step.run ?? '') ?? [];
+    const title = ciOk.find((run) => run.includes('node tools/ci/pr-title.ts')) ?? '';
+    expect(title).toContain('PR_TITLE="$(gh pr view');
+    expect(title).not.toContain('--local');
+    expect(steps.some((run) => run.includes('node tools/ci/pr-title.ts'))).toBe(false);
   });
 });
 
