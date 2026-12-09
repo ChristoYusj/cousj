@@ -45,6 +45,18 @@ describe('parsePublicConfig: the support contact (B26)', () => {
     ).toBe('support@demo.usj.test');
   });
 
+  it('keeps an address at the limits: 64 characters before the @, 254 in all', () => {
+    for (const value of [
+      `${'a'.repeat(64)}@demo.usj.test`,
+      `x@${'a'.repeat(249)}.lb`,
+      'Support+Help_1@sti.demo.usj.test',
+    ]) {
+      expect(parsePublicConfig({ ...rows, 'support.contact_email': value })?.supportEmail).toBe(
+        value,
+      );
+    }
+  });
+
   it('is null when the row is missing or empty, and the rest is still read', () => {
     expect(parsePublicConfig(rows)?.supportEmail).toBeNull();
     const empty = parsePublicConfig({ ...rows, 'support.contact_email': '' });
@@ -67,6 +79,21 @@ describe('parsePublicConfig: the support contact (B26)', () => {
       'mailto:support@demo.usj.test',
       'sup%70ort@demo.usj.test',
       `${'a'.repeat(250)}@demo.usj.test`,
+      // Round 1: the same characters before the @, and the two limits on their own.
+      'a,b@demo.usj.test',
+      'a?b@demo.usj.test',
+      'a&b@demo.usj.test',
+      'a#b@demo.usj.test',
+      'a%b@demo.usj.test',
+      `${'a'.repeat(65)}@demo.usj.test`,
+      `x@${'a'.repeat(250)}.lb`,
+      // Round 2: the same characters after the @, each on its own.
+      'support@demo?usj.test',
+      'support@demo&usj.test',
+      'support@demo,usj.test',
+      'support@demo%2Eusj.test',
+      'support@demo usj.test',
+      'support@demo.usj.test?body=x',
       42,
       null,
       { address: 'support@demo.usj.test' },
