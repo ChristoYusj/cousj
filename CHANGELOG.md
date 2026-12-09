@@ -588,6 +588,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B15 (the route quotes, #200): `svc.store_route_quote` reads the route line only when it has the members
+  `type` and `coordinates` alone and every position is two JSON numbers. PostGIS took null and "abc" as 0, true
+  as 1 and "35.6" as 35.6, and honoured a `crs` member; `publish_trip` copies the line into the trip, so a NaN
+  that `trip-quote` writes as null would have put a point at longitude 0 on a published route.
 - B23 (the demo seed's integration test): the seed is loaded at the moment the test runs, not at a fixed
   Wed 2 Dec 2026, 08:00 UTC. The helpers read its rows against the database's clock, so Tarek's 7-day
   suspension ran out at 08:00 UTC on Wed 9 Dec, and every `db` job failed from then on.
