@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(99);
+select plan(104);
 set local search_path = "$user", public, extensions;
 
 -- The reference holidays could fall inside the week these tests publish; each test names its own.
@@ -162,6 +162,9 @@ $$;
 
 create temp table fq as select pg_temp.quote('U-DRV', 'CST', 'from_campus') as id;
 create temp table eq as select pg_temp.quote('U-DRV', 'CST', p_provider => 'fallback', p_estimated => true) as id;
+create temp table eq_only as select pg_temp.quote('U-DRV', 'CST', p_estimated => true) as id;
+create temp table fb_only as select pg_temp.quote('U-DRV', 'CST', p_provider => 'fallback') as id;
+create temp table q90 as select pg_temp.quote('U-DRV', 'CST', p_duration => 5400) as id;
 
 -- 1. The happy path, kept: every day at 12:00 from tomorrow to five days on (SE-1, 03 §4.2 Effects).
 create temp table happy as select pg_temp.args(pg_temp.rep(), '{"p_client_request_id": "''c2900000-0000-4000-8000-000000000001''", "p_notes": "''Back seat free''"}') as o;
@@ -286,6 +289,20 @@ select is((select row(ts.route_line is null, ts.route_duration_s)::text from pub
 select is((select t.route_status::text from public.trips as t
     where t.series_id = (select (r #>> '{ok,series_id}')::uuid from rough)), 'estimated',
   'so its occurrences are estimated, as a one-off from that quote');
+-- Review round 1 (B29 part 1c): each half of the estimate rule on its own.
+delete from private.rate_limit_counters where subject = pg_temp.uid('U-DRV')::text;
+create temp table rough2 as select pg_temp.rcall(pg_temp.rep(jsonb_build_object('local_departure_time', '21:00',
+  'local_latest_arrival_time', '21:45', 'starts_on', pg_temp.day(3), 'ends_on', pg_temp.day(3))),
+  '{"p_route_quote_id": "(select id from eq_only)"}', true) as r;
+select is((select row(ts.route_line is null, t.route_status)::text from public.trip_series as ts
+    join public.trips as t on t.series_id = ts.id where ts.id = (select (r #>> '{ok,series_id}')::uuid from rough2)),
+  '(t,estimated)', 'an OSRM quote marked estimated gives no line and estimated occurrences');
+create temp table rough3 as select pg_temp.rcall(pg_temp.rep(jsonb_build_object('local_departure_time', '21:00',
+  'local_latest_arrival_time', '21:45', 'starts_on', pg_temp.day(4), 'ends_on', pg_temp.day(4))),
+  '{"p_route_quote_id": "(select id from fb_only)"}', true) as r;
+select is((select row(ts.route_line is null, t.route_status)::text from public.trip_series as ts
+    join public.trips as t on t.series_id = ts.id where ts.id = (select (r #>> '{ok,series_id}')::uuid from rough3)),
+  '(t,estimated)', 'a fallback quote not marked estimated: the same');
 
 -- 6. The one-off times stay out of a repeat (03 §4.2 step 6).
 select is(pg_temp.rtry('{}', '{}', '{"p_departure_at": "pg_temp.at(3, ''07:30'')"}'), 'invalid_input not_with_repeat',
@@ -300,6 +317,8 @@ select is(pg_temp.out(pg_temp.rcall('[1]')), 'invalid_input object', 'a repeat t
 select is(pg_temp.rtry('{"every": 2}'), 'invalid_input unknown_key', 'a key the repeat does not know');
 select is((select r #>> '{detail,field}' from (select pg_temp.rcall(pg_temp.rep('{"every": 2}')) as r) as x),
   'repeat.every', 'the unknown key is named');
+select is((select r #>> '{detail,field}' from (select pg_temp.rcall(pg_temp.rep(jsonb_build_object(repeat('k', 500), 1))) as r) as x),
+  'repeat.' || repeat('k', 40), 'an unknown key is named by its first 40 characters only (review round 1)');
 select is(pg_temp.rtry('{}', '{weekdays}'), 'invalid_input required', 'no weekdays');
 select is(pg_temp.rtry('{"weekdays": null}'), 'invalid_input required', 'null weekdays');
 select is(pg_temp.rtry('{"weekdays": []}'), 'invalid_input weekdays', 'no weekday at all');
@@ -341,6 +360,14 @@ select is((select r -> 'detail' from (select pg_temp.rcall(pg_temp.rep('{"local_
   '{"field": "repeat.local_latest_arrival_time", "minutes": 22, "earliest": "12:22"}'::jsonb,
   'promise_impossible names the drive and the earliest local time');
 select is(pg_temp.rtry('{"local_latest_arrival_time": "12:22"}'), 'ok', 'the drive exactly');
+select is((select r -> 'detail' from (select pg_temp.rcall(pg_temp.rep('{"local_departure_time": "22:00", "local_latest_arrival_time": "22:59"}'),
+    '{"p_route_quote_id": "(select id from q90)"}') as r) as x),
+  '{"field": "repeat.local_latest_arrival_time", "minutes": 90, "earliest": null}'::jsonb,
+  'no earliest when the drive ends past 22:59: no promise is possible (review round 1)');
+select is((select r -> 'detail' from (select pg_temp.rcall(pg_temp.rep('{"local_departure_time": "21:00", "local_latest_arrival_time": "21:30"}'),
+    '{"p_route_quote_id": "(select id from q90)"}') as r) as x),
+  '{"field": "repeat.local_latest_arrival_time", "minutes": 90, "earliest": "22:30"}'::jsonb,
+  'and an earliest of 22:30 is named');
 select is(pg_temp.rtry('{"local_latest_arrival_time": "11:59"}'), 'promise_impossible', 'a promise before the departure');
 select is(pg_temp.rtry('{"local_latest_arrival_time": "15:00"}'), 'ok', 'a 3 h promise');
 select is(pg_temp.rtry('{"local_latest_arrival_time": "15:01"}'), 'invalid_input max_promise_span', 'over 3 h');
