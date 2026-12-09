@@ -313,6 +313,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   Verified check only when earned and the time of the last message, then the last message ("You: " for
   mine), in the stronger weight with the red count while unread; a read-only row greyed (the time too;
   still unread, it keeps the weight and the count), starting "Read-only · ". The whole row is one button read as one ("Karim Haddad, Verified, 1 unread, …, 07:12").
+- B35 (the conversation screen M42; typed props, no server call): `ChatHeader` (Back, one header
+  button with the name, the Verified check and the trip line that opens the person card, the trip as its
+  accessibility action, More), the read-only banner with the deletion date or "Kept for a report" and no
+  composer, the thread scrolled to the newest, the quick replies of the member's side only from T−60 until
+  arrival (`quickRepliesOpen`), the composer, and a polite announcement of each new message from the other
+  member while the screen is focused.
 - B25 (part 1 of the inbox, the row; a pure component): `NotificationRow` is one inbox row (05 M43,
   S0-121): the 40 dp disc of its kind (teal only for good news), the title on one line, the
   description with the time at its end, and while the row is new the stronger title, the navy dot and

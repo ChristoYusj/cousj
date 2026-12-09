@@ -86,7 +86,9 @@ describe('ChatHeader (05 M42)', () => {
     const onBack = jest.fn();
     const onMore = jest.fn();
     await renderWithI18n(<ChatHeader {...props({ onBack, onMore })} />);
-    const names = screen.getAllByRole('button').map((button) => button.props.accessibilityLabel);
+    const names = screen
+      .getAllByRole('button')
+      .map((button) => button.props.accessibilityLabel as string);
     expect(names[0]).toBe('Back');
     expect(names[names.length - 1]).toBe('More');
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
