@@ -243,6 +243,64 @@ export type Database = {
           },
         ];
       };
+      holidays: {
+        Row: {
+          campus_id: string | null;
+          confirmed: boolean;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          kind: Database['public']['Enums']['holiday_kind'];
+          local_date: string;
+          name: string;
+          note: string | null;
+          source_url: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          campus_id?: string | null;
+          confirmed?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind: Database['public']['Enums']['holiday_kind'];
+          local_date: string;
+          name: string;
+          note?: string | null;
+          source_url?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          campus_id?: string | null;
+          confirmed?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind?: Database['public']['Enums']['holiday_kind'];
+          local_date?: string;
+          name?: string;
+          note?: string | null;
+          source_url?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'holidays_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'holidays_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       legal_documents: {
         Row: {
           body_md: string;
@@ -840,6 +898,7 @@ export type Database = {
         | 'wallet_terms';
       device_platform: 'android' | 'ios';
       faculty_kind: 'faculty' | 'school' | 'institute' | 'service';
+      holiday_kind: 'public' | 'usj' | 'closure';
       legal_document_kind:
         'charter' | 'privacy_notice' | 'live_location_notice' | 'wallet_terms' | 'licences';
       member_badge: 'student' | 'teacher' | 'psg';
@@ -981,6 +1040,7 @@ export const Constants = {
       ],
       device_platform: ['android', 'ios'],
       faculty_kind: ['faculty', 'school', 'institute', 'service'],
+      holiday_kind: ['public', 'usj', 'closure'],
       legal_document_kind: [
         'charter',
         'privacy_notice',
