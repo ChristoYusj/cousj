@@ -1,0 +1,131 @@
+// M43's route (05 M43, §3.2 `(app)/notifications`; B25): what the route file re-exports. It reads the newest
+// page with useInbox (queries.ts) and gives the pure InboxScreen its state under the bar (Back, named "Back",
+// and the title; 07 §5.12). Once the rows or the empty state show, it marks everything read (S0-121: opening
+// the inbox reads it). A tapped row's notificationRoute answer (05 §11) is navigated to; a row that leads to
+// the inbox itself (a type the app does not know) leaves it as it is; a row that leads nowhere valid shows
+// M68 in place. A failed read is the error state with Try again and Get help (M67). Not yet: older pages
+// (loadOlder; the screen draws the newest page), the campus codes of the rows' second line (no campus read
+// exists yet: the line is left out, as for a campus not in the list), and the sheets M32 and M40 a route
+// may carry (B36, B39): the route alone opens.
+import { useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Platform, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { InboxNotification } from '@cousj/api-client';
+import { errorText } from '../../../lib/errors';
+import type { LinkResult } from '../../../lib/links';
+import { getSupabase } from '../../../lib/supabase';
+import { useAppTheme } from '../../../theme/theme';
+import { AppIconButton, AppText } from '../../../ui';
+import { NotFoundScreen } from '../../boot';
+import type { NotificationCtx } from '../inbox-text';
+import { useInbox } from '../queries';
+import { InboxScreen, type InboxRow, type InboxState } from './InboxScreen';
+
+/** No campus read exists yet (see above): every row's campus is not in the list. */
+const NO_CAMPUSES: ReadonlyMap<string, string> = new Map();
+
+/** The reference errors.unknown shows (as RestrictedRoute's): the time the inbox opened, in base 36. */
+const errorRef = () => Date.now().toString(36).toUpperCase();
+
+/** A ctx of plain values: what the inbox text reads; anything else in it is dropped. */
+function plainCtx(ctx: Readonly<Record<string, unknown>>): NotificationCtx {
+  const plain: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(ctx)) {
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      plain[key] = value;
+    }
+  }
+  return plain;
+}
+
+function toRow(notification: InboxNotification): InboxRow {
+  return {
+    id: notification.id,
+    type: notification.type,
+    ctx: plainCtx(notification.ctx),
+    createdAt: new Date(notification.createdAt),
+    readAt: notification.readAt === null ? null : new Date(notification.readAt),
+  };
+}
+
+export function InboxRoute() {
+  const router = useRouter();
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const { top } = useSafeAreaInsets();
+  const client = useMemo(() => getSupabase(), []);
+  const inbox = useInbox(client);
+  const { state } = inbox;
+  const [ref] = useState(errorRef);
+  const [nowhere, setNowhere] = useState(false);
+
+  const screenState: InboxState = useMemo(() => {
+    if (state.kind === 'loading') return { kind: 'loading' };
+    if (state.kind === 'error') {
+      const message = errorText(state.error, ref);
+      return {
+        kind: 'error',
+        text: t(message.key, message.params),
+        onRetry: () => inbox.retry(),
+        retrying: state.retrying,
+      };
+    }
+    return { kind: 'ready', notifications: state.notifications.map(toRow) };
+  }, [state, ref, t, inbox]);
+
+  if (nowhere) return <NotFoundScreen onGoHome={() => router.replace('/')} />;
+
+  const open = (destination: LinkResult) => {
+    if (destination.kind !== 'route') {
+      setNowhere(true);
+      return;
+    }
+    if (destination.route.pathname === '/notifications') return;
+    router.push(destination.route);
+  };
+
+  return (
+    <View testID="inbox.route" style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <View
+        style={{
+          paddingTop: top,
+          paddingHorizontal: theme.space['1'],
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space['1'],
+        }}
+      >
+        <AppIconButton
+          icon="back"
+          accessibilityLabel={t('common.back')}
+          onPress={() => {
+            if (router.canGoBack()) router.back();
+            else router.replace('/');
+          }}
+          color="onSurface"
+          testID="inbox.back"
+        />
+        {/* Navy on Android, the label colour on the iPhone (07 §5.12, S0-62). */}
+        <AppText
+          role="screenTitle"
+          style={{
+            flex: 1,
+            color: Platform.OS === 'ios' ? theme.colors.onSurface : theme.colors.primary,
+          }}
+        >
+          {t('notifications.title')}
+        </AppText>
+      </View>
+      <InboxScreen
+        state={screenState}
+        now={new Date()}
+        campusCodes={NO_CAMPUSES}
+        onSeen={() => inbox.markAllSeen()}
+        onOpen={open}
+        onHelp={() => router.push('/help')}
+      />
+    </View>
+  );
+}

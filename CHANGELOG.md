@@ -515,6 +515,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B26 (Get help on every error): `ErrorState` needs `onHelp` in its form with nothing loaded, so "Get help" is
   at the bottom of every S-ERR card (05 §4.1's note of Fri 27 Nov 2026); the charter, the restricted page and
   the inbox open M67 from it.
+- B25 (M43's route, `(app)/notifications`): the inbox under its bar (Back and the title), read with `useInbox`;
+  everything is marked read once the rows show; a tapped row opens where `notificationRoute` leads, M68 for a
+  row that leads nowhere valid; a failed read shows Try again and Get help. The newest page only, and no
+  campus code on the second line until a campus read exists.
 - B24 (the boot gate in the root layout, 05 §3.1): `_layout.tsx` wraps the Stack in `BootProvider` and mounts
   `BootRedirect`, which sends update required to `/update-required`, restricted to `/restricted`, a first run to
   `/charter` and signed out to `/welcome`; an active member stays where Home sends them (the About stub until the
