@@ -114,7 +114,7 @@ jobs:
       # The base is the base branch as the checkout fetched it, not the event's base.sha: that snapshot can be
       # older than a migration the head already holds, which would then count as an addition (round 1 review). It is
       # named by its full refname: git reads a short "origin/main" as a tag or a branch of that name first (round 2).
-      # On the nightly's call (no pull request) the fallbacks compare main with itself: an empty range, which passes.
+      # On the nightly's call (no pull request) the fallbacks compare the run's branch with itself: an empty range.
       - name: Merged migrations unchanged (design 09 §5.2, §6.2)
         env:
           BASE_REF: ${{ github.base_ref || github.ref_name }}
