@@ -680,7 +680,7 @@ The PR template (§2.10) carries this list. Each item is ticked with evidence (a
 | H1 | UI steps: a demo clip of at most 60 s (device or emulator; an iOS simulator video for native-affecting steps), archived and listed with its SHA-256 in `evidence/index.md`. Backend steps: N/A, the pasted test output is the evidence. *Amended Tue 10 Nov 2026 (S0-163): a backend step's output is pasted in the step record. The Android clip (device or emulator) is archived and listed in `evidence/index.md` in pass 4, as before. The iOS simulator video of a native-affecting step comes from the lane, which runs on the step's PR (D3), so it cannot be listed in the committed `evidence/index.md` before the PR exists, and no commit is added to the PR for it (§2.9). It is linked in the PR comment that records the lane run. Its row, with its SHA-256 and archive place, is added to `evidence/index.md` in pass 4 of the next step, which names it in its step record* | index diff (*S0-163: for the iOS video, the PR comment, then the next step's index diff*) | partly |
 | H2 | Every output in the PR body is pasted from a real run, never paraphrased (*S0-163: every output in the step record*) | review | manual |
 | **I. Merge** | | | |
-| I1 | The student has checked the build on the phone and merges (squash). *Amended S0-146, S0-148 and Tue 10 Nov 2026 (S0-163): Claude checks the phone over USB and merges (squash), by hand, once the merge rule is met and `ci-ok` is green on the head commit; when the step needs the `e2e` or the `ios-lane` lane, once that lane is green too (§2.9). No auto-merge is used* | merge event | — |
+| I1 | The student has checked the build on the phone and merges (squash). *Amended S0-146, S0-148 and Tue 10 Nov 2026 (S0-163): Claude checks the phone over USB and merges (squash), by hand, once the merge rule is met and `ci-ok` is green on the head commit; when the step needs the `e2e` or the `ios-lane` lane, once that lane is green too (§2.9). No auto-merge is used* *Amended since 9 Dec 2026: Claude merges per `CLAUDE.md` step 10.* | merge event | — |
 | I2 | If the next nightly on `main` is red, the next PR is its fix or revert (§4.8) | nightly | yes |
 
 ### 3.3 Applicability by step type
@@ -1197,7 +1197,7 @@ Staging is the same self-hosted stack as production (01 AR-1): it never pauses, 
 
 ### 6.2 Promotion rules
 
-1. **Code:** PR → `main`, merged by the student. Nothing reaches `main` any other way.
+1. **Code:** PR → `main`, merged by the student. Nothing reaches `main` any other way. *Amended since 9 Dec 2026: Claude merges per `CLAUDE.md` step 10.*
 2. **Migrations** are forward-only and expand-then-contract (01 §5.4.5); a merged migration file never changes (`migrations-immutable.ts`). Path: local (`db:reset`) → CI (`db`, `compose-smoke`) → staging (`deploy-staging`, approved) → production (STI, following the DG). A failure stops the chain at that environment.
 3. **Rollback** is a new forward migration, or the pre-deploy dump that `deploy.sh` takes (01 §13.3). Staging data are fictitious; only the student resets staging.
 4. **Edge Functions and the console** deploy in the same `deploy-staging` run, after the migrations.
@@ -1336,16 +1336,7 @@ When two sources disagree, the higher one wins. Tell the student and propose the
    labels before merging: if it carries `security-critical` and the step record did not treat the step as
    security-critical, do and record the missing second round and `/security-review` before any merge. Make the same
    check again after any later push: a push can add a `security-critical` path, and the labeler only adds labels.
-10. Merge by hand (squash, `gh pr merge <n> --squash`) only when the review is clean (both rounds when a second one
-    was required), every finding is proven and fixed or recorded, `pnpm verify` is green and the newest `pr-checks`
-    run on the head commit has completed with `ci-ok` green (S0-148; B02a review). No auto-merge is used (S0-163, the
-    student's decision of Tue 10 Nov 2026). A step that needs a lane that runs only on GitHub (`e2e`, `ios-lane`) is
-    merged only once that lane is green: those runs are not part of `ci-ok`. Record the lane's run link in a PR
-    comment, not in a new commit. After any later push to the PR (a fix to a red check, a rebase), `pnpm verify` is
-    green on the new head, the passes the push needs are redone and the step record is updated before the merge. A
-    step is done only once its PR is merged. The student approves the staging deploy when the backend, console or
-    infra changed. Dependabot's security-update PRs and the grouped dependency pass follow the same review, CI and
-    merge rules (S0-150, S0-163). *Amended since 9 Dec 2026: the repo `CLAUDE.md` step 10 is the merge rule.*
+10. Since 9 Dec 2026 the merge rule lives only in `CLAUDE.md` step 10.
 
 ## Hard rules: refuse and ask if a request conflicts with one
 - Never push to `main`, never push or create tags, never create a release, never force-push `main`. Merge a PR only
