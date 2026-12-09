@@ -817,7 +817,7 @@ rollback;
 - **Splinter** (the SQL behind Supabase's advisors, run against the local stack after `supabase db reset`) [V, splinter repo]: 0 ERROR; every WARN either fixed or listed with a reason in `security/splinter-allow.yaml`.
 
 ### 7.6 CI gate
-Job `db` on every PR: `supabase start` → `supabase db reset` → `supabase test db` → Splinter → coverage checks → the HTTP suite. It is a **required status check** on `main`; the student cannot merge a red run, and Claude never merges. Target runtime under 6 minutes [PLAN G2].
+Job `db` on every PR: `supabase start` → `supabase db reset` → `supabase test db` → Splinter → coverage checks → the HTTP suite. It is a **required status check** on `main`; the student cannot merge a red run, and Claude never merges (*amended since 9 Dec 2026: Claude merges every PR itself under `CLAUDE.md` step 10*). Target runtime under 6 minutes [PLAN G2].
 
 
 ---
@@ -1317,7 +1317,7 @@ CodeQL is **not** used: its licence forbids CI use on a private, non-open-source
 - `actions/checkout` with `persist-credentials: false`.
 - No `pull_request_target`; no workflow runs untrusted code with secrets.
 - The release workflow runs in a protected Environment with manual approval; it is the only place that holds build tokens.
-- Branch protection on `main`: PR required, required checks (§18.3), no force-push, no deletion; Claude never pushes to or merges into `main`.
+- Branch protection on `main`: PR required, required checks (§18.3), no force-push, no deletion; Claude never pushes to `main`; it merges PRs only per `CLAUDE.md` step 10.
 - Docker images in the compose pinned by digest.
 
 ### 18.3 Gates

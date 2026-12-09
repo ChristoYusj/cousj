@@ -30,7 +30,8 @@ When two sources disagree, the higher one wins. Tell the student and propose the
 ## The step loop: how every change is made
 
 The student approved this loop on Fri 27 Nov 2026 (decisions log). It is frozen until the submission: a change to
-it is a council decision and needs the student's yes.
+it is a council decision and needs the student's yes (the decision needs the student's yes; the merge of the PR that
+carries it out follows step 10).
 
 **The order of work.** First close what is open, in this order: the finished security fix, this rules change, the
 cheaper `pr-checks` (one stack start per run, no restart when a label is added), the docs clean-up. Then the app:
@@ -125,15 +126,24 @@ the manual-tasks doc and something else is built.
 10. Merge by hand (squash, `gh pr merge <n> --squash`) when the review is clean, every finding is proven and fixed
     or recorded, and the newest `pr-checks` run on the head commit has completed with `ci-ok` green (S0-148). No
     auto-merge is used. A step that needs a lane that runs only on GitHub (`e2e`, `ios-lane`) is merged only once
-    that lane is green: those runs are not part of `ci-ok`. Claude merges without asking and tells the student in
-    one line after. The exceptions wait for the student's yes, asked in the Questions tab and grouped once a day,
-    while other work goes on: sign-in, live location, the wallet and prices, the staging host and deploys, the
-    checks and the rules themselves, anything that makes a check weaker, any change of scope, and any pull request
-    that carries out a decision of step 2's list the student has not answered. A step is done only once its PR is
-    merged. The student approves the staging deploy when the backend, console or infra changed. Dependabot's
-    security-update PRs and the grouped dependency pass follow the same review, CI and merge rules (S0-150). At
-    every big checkpoint (a milestone, the core loop working), a quick audit realigns the plan, the docs and the
-    open work.
+    that lane is green: those runs are not part of `ci-ok`. Since Wed 9 Dec 2026 Claude merges every pull request
+    itself, without asking, and tells the student in one line after (the student, Wed 9 Dec 2026: "I don't want you
+    to stop at each merge and hold everything."). The merge also needs a clean critique by an independent reviewer
+    of a different model: Fable, Opus, Sonnet or Codex, a model other than the one that wrote the diff. The reviewer
+    model and verdict are recorded on the PR (the template's Critique line, or a PR comment if the critique ran later). Clean
+    means no open high or medium finding, and each fix is proven by a test or a re-run. If no such reviewer is
+    available, the pull request waits for one, not for the student. For a critical change this critique adds to the two
+    review rounds and `/security-review` of step 6; it replaces neither. A pull request that changes the rules,
+    hooks, checks, workflows or `.claude/settings.json` is critical: it gets the two review rounds and
+    `/security-review` plus the different-model critique, and it merges without the student (the student's choice of
+    Wed 9 Dec 2026, so the old wait for the student is dropped on purpose). One exception: a pull request that carries out
+    a decision the student has not answered on any of these items of step 2's list waits for the student's answer: a new
+    paid dependency or account, money or billing, secrets, legal, cutting scope, the staging host and deploys. A
+    question that qualifies for the doc's "Decided for you" list does not wait. A pull request that makes a check weaker
+    is refused, not held (hard rules below). A step is done only once its PR is merged. The student approves the staging
+    deploy when the backend, console or infra changed. Dependabot's security-update PRs and the grouped dependency pass
+    follow the same review, CI and merge rules (S0-150). At every big checkpoint (a milestone, the core loop working), a
+    quick audit realigns the plan, the docs and the open work.
 
 ## Hard rules: refuse and ask if a request conflicts with one
 
@@ -269,7 +279,7 @@ the manual-tasks doc and something else is built.
 
 For the first three, stopping means this piece of work waits and other work goes on; what needs the student goes
 in the Questions tab. For a P0 bug and a red nightly it is the other way round: other work waits until the fix is
-merged or, when its merge needs the student's yes (step 10), until its pull request is open with `ci-ok` green.
+merged.
 
 - the step card, the design and the code disagree on something that is the student's to decide (step 2); a
   technical disagreement is Claude's to settle, with the design fix in the same PR;
