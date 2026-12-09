@@ -2,7 +2,8 @@
 # gitleaks over the whole history, osv-scanner on the lockfile and zizmor on every workflow. B21 adds
 # `changed`, `nightly-android-e2e`, `console-e2e` and `log-grep`. 00:00 UTC is the staging host's
 # up time on option (a), Oracle (09 §5.1). Wed 9 Dec 2026: `pr-suite` runs the pull request suite on main, since
-# main no longer requires branches to be up to date (design 09 §2.9). A red nightly on main stops the line like a P0 (CLAUDE.md).
+# main no longer requires branches to be up to date (design 09 §2.9), only when main moved since its last green run
+# (`gate`, the lighter option). A red nightly on main stops the line like a P0 (CLAUDE.md).
 name: nightly
 
 on:
@@ -46,13 +47,46 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: zizmor --no-progress .github
 
+  # The lighter option (Wed 9 Dec 2026, design 09 §5.3): on the schedule, pr-suite runs only when main moved since
+  # its last green run (tools/ci/nightly-gate.ts); a failed or cancelled last run runs it again, a manual dispatch
+  # always runs it, and any API error runs it (fail open). A crash of the gate turns the nightly red.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # the checkout of the gate's script
+      actions: read # the earlier nightly runs on main and their jobs
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Did main move since the last green pr-suite run?
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node tools/ci/nightly-gate.ts
+
   # The pull request suite on main (Wed 9 Dec 2026, design 09 §2.9, §5.3): `static`, `unit` and `db` of
   # pr-checks.yml, called from the same commit, so the two never differ. Two pull requests that were each green on
-  # an older main can break main together; this run catches it by the next morning. About 20 minutes a night.
+  # an older main can break main together; this run catches it by the next morning. At most about 20 minutes a
+  # night, nothing on a night with no merge (the gate above).
   # `./`, not `$/`: actionlint 1.7.12 (tools/ci/versions.json) refuses `$/` in a reusable workflow call. zizmor's
   # self-repository finding is a false positive here: GitHub reads a called workflow from the caller's own commit,
   # never from the runner's files, so no earlier step can swap it. The one ignore in .github (gate-wiring test).
   pr-suite:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     uses: ./.github/workflows/pr-checks.yml # zizmor: ignore[self-repository]
     # A called workflow's jobs get no more than this: ci-ok asks for the two reads (it is skipped here, but GitHub
     # checks every job's permissions before the call starts).
