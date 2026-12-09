@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { changedFiles, pushScope } from './push-scope.ts';
 
 describe('pushScope (what the pre-push hook checks)', () => {
-  it('skips everything for a documentation-only push', () => {
+  it('skips lint, typecheck and the app tests for a documentation-only push', () => {
     expect(pushScope(['README.md', 'docs/design/09.md', 'evidence/steps/b02a/record.md'])).toBe(
       'docs',
     );
