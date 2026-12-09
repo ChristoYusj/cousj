@@ -35,4 +35,27 @@ describe('resolveMapStyle', () => {
       'map_config',
     );
   });
+
+  // Review round 1 (B14b): a URL is never spliced into the style's text, so a quote cannot add a key and a
+  // `$` pattern is not expanded.
+  it('refuses a URL that holds a quote, a backslash, a dollar or a space', () => {
+    for (const bad of [
+      'https://ok.test/x","url":"file:///data/local/tmp/evil.json',
+      'https://ok.test/a\\b',
+      'https://ok.test/s$`',
+      'https://ok.test/a b',
+    ]) {
+      expect(() => resolveMapStyle(style, { ...URLS, tilesUrl: bad })).toThrow('map_config');
+    }
+  });
+
+  it('sets each URL as a value only, whatever it holds', () => {
+    const resolved = resolveMapStyle(style, {
+      ...URLS,
+      spriteUrl: 'https://ok.test/sprites?v=1&x=2',
+    });
+    expect(resolved.sprite).toBe('https://ok.test/sprites?v=1&x=2');
+    expect(Object.keys(resolved.sources)).toEqual(Object.keys(style.sources));
+    expect(resolved.layers).toHaveLength(style.layers.length);
+  });
 });
