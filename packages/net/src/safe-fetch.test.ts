@@ -3,8 +3,8 @@
 // the web fetch's own behaviour is what is tested. Fictitious hosts and tokens only.
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SafeFetchError, safeFetch } from './index.ts';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT_MS, SafeFetchError, safeFetch } from './index.ts';
 
 const MAPBOX = 'https://api.mapbox.test';
 const OSRM = 'http://osrm:5000';
@@ -250,16 +250,97 @@ describe('safeFetch: what it accepts back (08 §15.5)', () => {
   });
 
   it('times out at 5 s unless told otherwise (08 §15.5)', async () => {
-    const seen: (AbortSignal | null | undefined)[] = [];
-    const fetch: typeof globalThis.fetch = (_input, init) => {
-      seen.push(init?.signal);
-      return Promise.resolve(json({}));
-    };
-    await safeFetch(`${MAPBOX}/x`, { allow: [MAPBOX], fetch });
-    expect(seen[0]).toBeInstanceOf(AbortSignal);
-    const { DEFAULT_TIMEOUT_MS, DEFAULT_MAX_BYTES } = await import('./index.ts');
     expect(DEFAULT_TIMEOUT_MS).toBe(5000);
+    vi.useFakeTimers();
+    try {
+      let seen: AbortSignal | null | undefined;
+      const hang: typeof globalThis.fetch = (_input, init) => {
+        seen = init?.signal;
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(init.signal?.reason as Error);
+          });
+        });
+      };
+      const pending = refusal(safeFetch(`${MAPBOX}/x`, { allow: [MAPBOX], fetch: hang }));
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(seen?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(seen?.aborted).toBe(true);
+      expect((await pending).reason).toBe('timeout');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('caps a body at 1 MiB unless told otherwise, to the byte, as it streams (08 §15.5)', async () => {
     expect(DEFAULT_MAX_BYTES).toBe(1_048_576);
+    /** A JSON-typed answer of `size` bytes in 64 KiB chunks, with no declared length. */
+    const streamOf = (size: number): Response => {
+      let left = size;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (left === 0) {
+            controller.close();
+            return;
+          }
+          const n = Math.min(left, 65_536);
+          left -= n;
+          controller.enqueue(new Uint8Array(n).fill(0x61));
+        },
+      });
+      return new Response(body, { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const exact = await safeFetch(`${MAPBOX}/x`, {
+      allow: [MAPBOX],
+      fetch: fake(() => streamOf(DEFAULT_MAX_BYTES)).fetch,
+    });
+    expect(exact.body.byteLength).toBe(DEFAULT_MAX_BYTES);
+    const over = refusal(
+      safeFetch(`${MAPBOX}/x`, {
+        allow: [MAPBOX],
+        fetch: fake(() => streamOf(DEFAULT_MAX_BYTES + 1)).fetch,
+      }),
+    );
+    expect((await over).reason).toBe('too_large');
+  });
+
+  it('refuses a limit that is not a positive whole number, before any call (our own mistake)', async () => {
+    const { calls, fetch } = fake(() => json({}));
+    for (const limits of [
+      { maxBytes: Number.NaN },
+      { maxBytes: Number.POSITIVE_INFINITY },
+      { maxBytes: 0 },
+      { maxBytes: -1 },
+      { maxBytes: 10.5 },
+      { timeoutMs: Number.NaN },
+      { timeoutMs: 0 },
+      { timeoutMs: -5 },
+      { timeoutMs: Number.POSITIVE_INFINITY },
+    ]) {
+      const error = await refusal(safeFetch(`${MAPBOX}/x`, { allow: [MAPBOX], fetch, ...limits }));
+      expect(error.reason, JSON.stringify(limits)).toBe('options');
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses an opaque redirect (a browser-like runtime) as a redirect', async () => {
+    let cancelled = false;
+    const opaque = {
+      type: 'opaqueredirect',
+      status: 0,
+      headers: new Headers(),
+      body: new ReadableStream({
+        cancel() {
+          cancelled = true;
+        },
+      }),
+    } as unknown as Response;
+    const error = await refusal(
+      safeFetch(`${MAPBOX}/x`, { allow: [MAPBOX], fetch: () => Promise.resolve(opaque) }),
+    );
+    expect(error.reason).toBe('redirect');
+    expect(cancelled).toBe(true);
   });
 });
 
