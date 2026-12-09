@@ -101,9 +101,18 @@ create function pg_temp.moved(p_to text) returns text
 language plpgsql as $$
 declare
   v uuid;
+  v_booking uuid;
 begin
   execute pg_temp.rq_sql(jsonb_build_object('passenger_id', quote_literal(pg_temp.uid('U-CXL')))) || ' returning id' into v;
-  return pg_temp.state(format('update public.ride_requests set status = %L where id = %L', p_to, v))
+  -- Since B33 an accepted request names its booking (ride_requests_booking_chk): a cancelled one of U-CXL on T2.
+  if p_to = 'accepted' then
+    insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+      edit_seq_seen, cancelled_at)
+    select t.id, pg_temp.uid('U-CXL'), t.driver_id, 'cancelled_by_passenger', 'Jounieh', t.departure_at, t.window_end_at, 1, now()
+    from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002'
+    returning id into v_booking;
+  end if;
+  return pg_temp.state(format('update public.ride_requests set status = %L, booking_id = %L where id = %L', p_to, v_booking, v))
     || ' ' || pg_temp.state(format('update public.ride_requests set status = ''pending'' where id = %L', v))
     || pg_temp.state(format('delete from public.ride_requests where id = %L', v));
 end;
@@ -136,11 +145,7 @@ select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trips wher
 select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trip_stops '
   || 'where trip_id = ''a2800000-0000-4000-8000-000000000001'''), '0',
   'but no stop row of T1, not even its ends: a stop''s leg and seq would place a pickup (round 2, fail closed; get_trip, 1c)');
--- A live pickup too (round 1): T1's campus end moves to seq 2 and a pending pickup takes seq 1, as the owner.
-update public.trip_stops set seq = 2 where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
-insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, status)
-values ('a2800000-0000-4000-8000-000000000001', 1, 'pickup', pg_temp.uid('U-ACC'), 'SRID=4326;POINT(35.6176 33.9708)',
-  'Jounieh highway exit', 'pending');
+-- A live pickup too (round 1): since B33 the fixtures give T1 one, B1's at seq 1 (the campus end at seq 2).
 select is(pg_temp.read_as('U-REQ', 'select count(*)::text from public.trip_stops '
   || 'where trip_id = ''a2800000-0000-4000-8000-000000000001'''), '0',
   'nor a live pickup (round 1), nor the ends beside it (round 2)');

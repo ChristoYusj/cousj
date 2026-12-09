@@ -838,6 +838,7 @@ create policy trips_select on public.trips for select to authenticated using (
   driver_id = (select auth.uid()) or private.rls_trip_linked(id));
 ```
 - **Grants:** `select` on every column **except** `cap_total_minor` and `energy_cost_lbp` (the hidden ceiling and its input; admins read them through `admin_preview_seat_share`).
+- *As built Tue 1 Dec 2026 (B33 part 2b review round 1; decisions log): interim, fail closed; waits for the student (doc item 19 (f)):* `route_line` is not granted either, since after an accept it runs through every rider's exact pickup (08 V-4, V-9); the driver reads it through `get_trip`, a requester gets none.
 - **Retention:** `home_pin` and `route_line` nulled 30 days after the trip ends (labels and distances kept for statistics); after 12 months `driver_id` is set null (pseudonymised) and the row stays for Impact USJ.
 - **Inventory:** the offer, matching, history, Impact USJ · **L** (home-side pin, route) + **M** (the driver) · the car and its requesters; strangers through the capped search · membership.
 
@@ -951,6 +952,7 @@ create policy passenger_requests_select on public.passenger_requests for select 
 | `expires_at` | timestamptz | no | — | `created_at + route.quote_ttl` (10 min) |
 
 - **Indexes:** `(trip_id, created_at desc)`; `(requested_by, inputs_hash)`. **RLS:** enabled, no policy. **Grants:** none. **Retention:** deleted after 1 day. **Inventory:** matching computation · **L** · server only · membership.
+- *As built Sat 28 Nov 2026 (B33 part 2a; decisions log):* an `insert` quote's `stops` carry, beside the keys above, each existing stop's `stop_id` (a lower-case uuid) and, on every stop after the start, both `leg_distance_m` and `leg_duration_s` (the start has none) (applying the quote writes the legs, section 03 §3.7, 04 §3.3.3); the new stop has no `stop_id` and no `promised_at` (set at acceptance). `subject_request_id` names the pending request it prices, and storing the quote writes that request's `latest_quote_id`, detour, ETAs and `breaks_promise` (§6.4.3).
 
 #### 6.4.3 `ride_requests` (public, Core)
 **Purpose:** a passenger → trip **request** or a driver → passenger **invite** (`kind`), with an optional note (200 characters) and an expiry (APP-CONCEPT §2 "Matching"; section 03 §3.4).
@@ -1068,6 +1070,8 @@ create policy bookings_select on public.bookings for select to authenticated usi
 - **Grants:** `select` on all columns.
 - **Retention:** after 12 months `passenger_id` and `driver_id` are set null; distances and amounts stay (Impact USJ; money follows §10.3).
 - **Inventory:** the seat agreement, penalties, settlement · **M** · the two members · membership (+ legal for amounts from X6).
+- *As built Sat 28 Nov 2026 (B33 part 1a; decisions log):* this part's Core columns only (`series_booking_id` comes with B37; the cancellation reasons, `cancel_lead_s` and `late_cancel` with B36; the trip-day columns with B38; `late_by_s` with B38c; the X3 columns with X3), `booking_status` without `awaiting_funds` until X6-DB, so the keys and the exclusion read `status in ('confirmed', 'boarded')`. Two CHECKs are added: `pickup_label` follows the stop's `is_clean_text(…, 120)`, and `window_end_at > window_start_at` (the exclusion's range, as `trips_window_chk`).
+- *As built Sat 28 Nov 2026 (B33 part 1a, review round 2; DM-7; waits for the student, doc item 21 (j)):* `bookings_select` also excludes a block, either way, as B31 made `ride_requests_select`: each branch needs the other member null or outside `private.rls_block_set()`, so after a block neither member reads their shared bookings, past ones included. Whether a passenger keeps reading their own past booking after blocking is the student's; built B31-consistent meanwhile.
 
 ### 6.5 Chat
 
@@ -2085,6 +2089,8 @@ Section 08 §7 owns the harness (`security/rls-matrix.yaml` → `security/rls-ge
 | `svc` | — | `service_role`, only for `svc.*` tests |
 
 **Verified in the fixtures (identity rules, Fri 2 Oct 2026; §5.5, S0-35; a stored milestone since S0-38):** `personas.sql` inserts the past rows as section 03's transitions would leave them, then calls `private.mark_verified` for each qualifying completion, oldest first, at its instant: U-DRV, U-ACC, U-PAST and U-SUS have the mark (no confirmed no-show or sanction removes it); every other persona has `verified_at` null, having no completed trip (U-REQ Jad Tannous, the new member the tests and the demo use, and U-INV, U-PIN, U-UNR, U-BLK, U-CXL, U-NEW, U-BAN, MOD, ADM). The added rows change no cell of §12.2: B3 and B4 are each the only booking of their trip, so they create no new co-passenger link, and U-ACC and U-PAST were already in U-DRV's ride context.
+
+- *As built Sat 28 Nov 2026 (B33 part 1a, review round 2; DM-7; decisions log):* T2 is no longer without a booking: `personas.sql` adds U-BLK's booking on T2, confirmed 2 days ago and `cancelled_by_driver` 2 h ago, booked before U-DRV blocked U-BLK, so that across the block neither member reads it (§6.4.5 as built). It is cancelled, so T2 still has no live booking and no request, and no cell of §12.2 changes.
 
 ### 12.2 Direct SELECT expectations (✅ row returned · ❌ no row or permission denied · ◐ row returned, restricted columns denied)
 | Table (fixture row) | anon | DRV | ACC | REQ | INV | PIN | UNR | BLK | SUS | PAST | CXL | NEW | BAN | MOD | ADM |

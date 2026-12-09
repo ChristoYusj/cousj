@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(97);
+select plan(98);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -141,9 +141,11 @@ select is(pg_temp.store(pg_temp.quote('{"traffic_duration_s": 900}')), 'PT400 in
   'a traffic value is never stored (04 PV-3)');
 select is(pg_temp.store(pg_temp.quote('{"price_seen_minor": 250}')), 'PT400 invalid_input price_seen_minor/unknown_key',
   'no price before X3');
-select is(pg_temp.store(pg_temp.quote('{"mode": "insert"}')), 'PT400 invalid_input mode/publish_only',
-  'this slice stores publish quotes only');
-select is(pg_temp.store(pg_temp.quote('{"mode": "refine"}')), 'PT400 invalid_input mode/publish_only',
+select is(pg_temp.store(pg_temp.quote('{"mode": "insert"}')), 'PT400 invalid_input trip_id/required',
+  'a publish-shaped quote in mode insert has no trip (B33 part 2a stores insert quotes; 27-insert-quote proves them)');
+select is(pg_temp.store(pg_temp.quote('{"mode": "invite"}')), 'PT400 invalid_input mode/publish_or_insert',
+  'an invite quote, which the table allows, is not stored before B32 (2a round 1)');
+select is(pg_temp.store(pg_temp.quote('{"mode": "refine"}')), 'PT400 invalid_input mode/publish_or_insert',
   'a refine result is never stored');
 select is(pg_temp.store(pg_temp.quote(p_drop => array['inputs_hash'])), 'PT400 invalid_input inputs_hash/sha256_hex',
   'the inputs hash is required');
@@ -230,7 +232,8 @@ select is(pg_temp.store(pg_temp.quote(jsonb_build_object('route_line', jsonb_bui
   'PT400 invalid_input route_line/linestring', 'it has at most 10,000 points');
 select is(pg_temp.store(pg_temp.quote('{"breaks_promise": "yes"}')), 'PT400 invalid_input breaks_promise/boolean',
   'breaks_promise is a JSON boolean');
-select is((select count(*)::int from private.route_quotes), 5, 'a refused quote stores nothing (the fixture Q0 and four)');
+select is((select count(*)::int from private.route_quotes), 6,
+  'a refused quote stores nothing (the fixtures'' Q0 and Q1, since B33, and four)');
 
 -- 4. private.check_publish_quote (03 §4.2 step 3): the caller's own publish quote, the same pin (≤ 1 m), campus
 -- and direction, not expired.
@@ -330,6 +333,8 @@ select is(pg_temp.raw('edit', null, null, 'osrm'), '23514', 'and an edit quote w
 select is(pg_temp.raw('refine', 'a2800000-0000-4000-8000-000000000001', 1, 'osrm'), '23514',
   'a refine result is never a row (02 mode list)');
 select is(pg_temp.raw('publish', null, null, 'mapbox'), '23514', 'nor a traffic provider''s');
+-- Since B33 a trip with bookings cannot be deleted (restrict): T1's bookings go first, as the owner.
+delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.run($$delete from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$$), 'ok',
   'the trip T1 is deleted');
 select is((select count(*)::int from private.route_quotes where inputs_hash = repeat('e', 64)), 0,

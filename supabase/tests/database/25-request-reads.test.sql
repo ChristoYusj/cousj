@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(61);
+select plan(62);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -59,13 +59,16 @@ $$;
 -- 1. get_trip, the requester's view (02 §7.1; 05 M26; 08 V-4, V-9; the B31 round 2 decision).
 -- B30 part 1a's fixtures give T1 a route line; the view is read first without one (the line is set again below).
 update public.trips set route_line = null where id = 'a2800000-0000-4000-8000-000000000001';
+-- Since B33 the fixtures give T1 B1's live pickup; it has no point for this first read, so T1 shows no other rider
+-- (B33 part 1a round 2), and gets it back before rv2 below.
+update public.trip_stops set point = null where booking_id = 'a3300000-0000-4000-8000-000000000001';
 create temp table rv as select pg_temp.trip('U-REQ') -> 'ok' as v;
 select is((select v ->> 'relation' from rv), 'requester', 'U-REQ, with RQ1 pending, is a requester of T1');
 select is((select pg_temp.keys(v) from rv),
   'campus,departure_at,direction,driver,edit_seq,ends,est_pickup_eta_at,id,is_full,latest_arrival_at,my_request,notes,'
   || 'relation,route,route_version,seats_left,status,stops',
   'the requester''s keys: the other stops as areas, no co-riders, no planned arrival, no pending count');
-select is((select v -> 'stops' from rv), '[]'::jsonb, 'no other rider on T1 yet: no area');
+select is((select v -> 'stops' from rv), '[]'::jsonb, 'another rider''s pickup with no point: no area');
 select is((select string_agg(e ->> 'kind', ',' order by o) from rv, jsonb_array_elements(v -> 'ends') with ordinality as x (e, o)),
   'origin,destination', 'the trip''s two ends, origin then destination');
 select is((select string_agg(pg_temp.keys(e), ' / ') from rv, jsonb_array_elements(v -> 'ends') as e), 'kind,label,point / kind,label,point',
@@ -77,15 +80,14 @@ select is((select row(v #>> '{my_request,id}', v #>> '{my_request,status}', v #>
   from rv, public.ride_requests as r where r.id = 'a3100000-0000-4000-8000-000000000001'),
   '(a3100000-0000-4000-8000-000000000001,pending,"Jounieh highway exit",33.9708,t)', 'the caller''s own request, its pickup exact');
 select is((select v ->> 'est_pickup_eta_at' from rv), null, 'no route line on T1 in the fixtures: no estimated pickup');
--- A live pickup of another rider on T1 (round 1): never an end, nor a point of the requester's view.
-update public.trip_stops set seq = 2 where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
-insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, status)
-values ('a2800000-0000-4000-8000-000000000001', 1, 'pickup', pg_temp.uid('U-ACC'), 'SRID=4326;POINT(35.6001 33.9502)', 'Zouk corner', 'pending');
+-- A live pickup of another rider on T1 (round 1): never an end, nor a point of the requester's view. Since B33 the
+-- fixtures have one, B1's at seq 1 (the Zouk Mosbeh roundabout), the campus at seq 2: its point back.
+update public.trip_stops set point = 'SRID=4326;POINT(35.6106 33.9532)' where booking_id = 'a3300000-0000-4000-8000-000000000001';
 create temp table rv2 as select pg_temp.trip('U-REQ') -> 'ok' as v;
 select is((select (select string_agg(e ->> 'kind', ',' order by o) from jsonb_array_elements(v -> 'ends') with ordinality as x (e, o))
     || ' ' || jsonb_array_length(v -> 'ends') from rv2), 'origin,destination 2',
   'with a live pickup on T1, the ends are still the two ends (round 1)');
-select ok((select v::text !~ '35\.6001|33\.9502|Zouk' from rv2), 'and the pickup''s point and label are nowhere in the view');
+select ok((select v::text !~ '35\.6106|33\.9532|Zouk' from rv2), 'and the pickup''s point and label are nowhere in the view');
 -- 1c review round 1 (cloud lane): the other stops reach a requester as search_trips shows them, stop_view's areas
 -- in the mode visibility.stops_before_acceptance names (BUILD-STEPS B30 S0-95, B31 scope; 08 V-9).
 select is((select v -> 'stops' from rv2), private.stop_view('a2800000-0000-4000-8000-000000000001',
@@ -97,6 +99,12 @@ select is((select string_agg(pg_temp.keys(e), ' / ') from rv2, jsonb_array_eleme
 update public.trips set route_line = st_makeline(st_setsrid(st_makepoint(35.6267, 33.9817), 4326),
     (select c.location::geometry from public.campuses as c where c.code = 'CST'))::geography, route_duration_s = 1320
 where id = 'a2800000-0000-4000-8000-000000000001';
+select is((pg_temp.trip('U-REQ') #>> '{ok,est_pickup_eta_at}'), null,
+  'with B1''s pickup on T1 (version 2), the line is not the one its driver published: no estimated pickup (B33 part 2b; waits for the student, doc item 19 (f))');
+-- The line as its driver published it: version 1 and no pickup or drop-off ever written. B1's pickup leaves T1 for
+-- the rest of this file (nothing below reads T1's stops).
+delete from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind in ('pickup', 'dropoff');
+update public.trips set route_version = 1 where id = 'a2800000-0000-4000-8000-000000000001';
 select is((pg_temp.trip('U-REQ') #>> '{ok,est_pickup_eta_at}')::timestamptz,
   (select t.departure_at + make_interval(secs => round(st_linelocatepoint(t.route_line::geometry, r.pickup_point::geometry)
     * t.route_duration_s)) from public.trips as t, public.ride_requests as r
