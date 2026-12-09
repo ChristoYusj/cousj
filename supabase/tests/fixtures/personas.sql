@@ -197,6 +197,15 @@ update public.bookings as b set pickup_stop_id = s.id
 from public.trip_stops as s where s.booking_id = b.id and b.id::text like 'a3300000-%';
 update public.trips set seats_booked = 1, route_version = 2 where id = 'a2800000-0000-4000-8000-000000000001';
 
+-- B38 part 1b (02 §6.8.1): RE1, U-CXL's confirmed late cancellation of their seat on T1 (bx), stamped at the
+-- cancellation, lead_s from T1's departure. Planted for the matrix: whether a cancellation is late is the cancel
+-- function's rule (B36), not the table's. A late cancel never touches the Verified mark (S0-38).
+insert into public.reliability_events (user_id, role, kind, trip_id, booking_id, lead_s, status, created_at)
+select b.passenger_id, 'passenger', 'late_cancel', b.trip_id, b.id,
+  extract(epoch from t.departure_at - b.cancelled_at)::integer, 'confirmed', b.cancelled_at
+from public.bookings as b join public.trips as t on t.id = b.trip_id
+where b.id = 'a3300000-0000-4000-8000-000000000002';
+
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it.
 insert into private.route_quotes (id, mode, requested_by, inputs_hash, stops, route_line, distance_m, duration_s,

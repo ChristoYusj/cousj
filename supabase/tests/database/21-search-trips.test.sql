@@ -182,6 +182,8 @@ update public.profiles set verified_at = now() where id = pg_temp.uid('U-DRV');
 -- and the next read T1 as B30 wrote it, its two ends only, so those are taken off first (it all rolls back).
 update public.bookings set pickup_stop_id = null where trip_id = 'a2800000-0000-4000-8000-000000000001';
 delete from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and booking_id is not null;
+-- B38 part 1b: RE1, U-CXL's late cancel of a T1 seat, holds its booking (restrict), so it goes first.
+delete from public.reliability_events where trip_id = 'a2800000-0000-4000-8000-000000000001';
 delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-000000000001';
 update public.trip_stops set seq = 1 where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
 update public.trips set seats_booked = 0, route_version = 1 where id = 'a2800000-0000-4000-8000-000000000001';

@@ -3089,6 +3089,160 @@ entries:
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
     on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
+  - table: public.reliability_events
+    column: id
+    purpose: 'the marks key'
+    sensitivity: M
+    source: system
+    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.reliability_events
+    column: user_id
+    purpose: 'the member the mark is about (02 §6.8.1)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.reliability_events
+    column: role
+    purpose: 'whether they were the driver or a passenger'
+    sensitivity: M
+    source: system
+    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.reliability_events
+    column: kind
+    purpose: 'late cancellation or no-show (late arrival from B38c)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.reliability_events
+    column: trip_id
+    purpose: 'the trip the mark belongs to'
+    sensitivity: M
+    source: system
+    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.reliability_events
+    column: booking_id
+    purpose: 'the seat it belongs to; null for a trip-level mark'
+    sensitivity: M
+    source: system
+    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.reliability_events
+    column: lead_s
+    purpose: 'a late cancellation: seconds before departure'
+    sensitivity: M
+    source: derived
+    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.reliability_events
+    column: minutes_late
+    purpose: 'a late arrival: minutes late (always null until B38c)'
+    sensitivity: M
+    source: derived
+    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.reliability_events
+    column: reason_text
+    purpose: 'the drivers short reason shown to passengers'
+    sensitivity: M
+    source: member
+    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.reliability_events
+    column: status
+    purpose: 'pending, confirmed, disputed or voided'
+    sensitivity: M
+    source: system
+    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.reliability_events
+    column: contest_until
+    purpose: 'the end of the 24 h contest window'
+    sensitivity: M
+    source: system
+    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.reliability_events
+    column: resolved_at
+    purpose: 'when the mark was settled'
+    sensitivity: M
+    source: system
+    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.reliability_events
+    column: resolved_by
+    purpose: 'the staff member who decided a contested mark'
+    sensitivity: M
+    source: admin
+    visible_to: [admins (through the console, B42)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'deleted with the row; set null when the deciding staff member is deleted'
+    tag: Core
+  - table: public.reliability_events
+    column: created_at
+    purpose: 'when the mark was recorded'
+    sensitivity: M
+    source: system
+    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    legal_basis: membership
+    retention: '12 months (08 §20.7)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: delete
+    tag: Core
   - table: public.ride_requests
     column: booking_id
     purpose: 'the booking an accepted request made'

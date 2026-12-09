@@ -333,7 +333,9 @@ select is(pg_temp.raw('edit', null, null, 'osrm'), '23514', 'and an edit quote w
 select is(pg_temp.raw('refine', 'a2800000-0000-4000-8000-000000000001', 1, 'osrm'), '23514',
   'a refine result is never a row (02 mode list)');
 select is(pg_temp.raw('publish', null, null, 'mapbox'), '23514', 'nor a traffic provider''s');
--- Since B33 a trip with bookings cannot be deleted (restrict): T1's bookings go first, as the owner.
+-- Since B33 a trip with bookings cannot be deleted (restrict): T1's bookings go first, as the owner, and since
+-- B38 part 1b the marks on them (RE1, restrict too).
+delete from public.reliability_events where trip_id = 'a2800000-0000-4000-8000-000000000001';
 delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.run($$delete from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$$), 'ok',
   'the trip T1 is deleted');

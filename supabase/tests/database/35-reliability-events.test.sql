@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(30);
+select plan(35);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -31,7 +31,7 @@ select is((select a.attidentity::text from pg_catalog.pg_attribute as a
 select col_hasnt_default('public', 'reliability_events', 'status', 'status has no default: each writer chooses it');
 select col_not_null('public', 'reliability_events', c, c || ' is not null')
 from unnest(array['user_id', 'role', 'kind', 'trip_id', 'status', 'created_at']) as c;
-select is((select string_agg(a.attname || '=' || c.confdeltype, ',' order by a.attname)
+select is((select string_agg(a.attname || '=' || c.confdeltype::text, ',' order by a.attname)
     from pg_catalog.pg_constraint as c
     join pg_catalog.pg_attribute as a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
     where c.conrelid = 'public.reliability_events'::regclass and c.contype = 'f'),
@@ -73,8 +73,10 @@ language sql as $$
 $$;
 select throws_ok($$ select pg_temp.mark('late_cancel', 'U-DRV', null, 'confirmed', repeat('a', 141)) $$, '23514', null,
   'a reason over 140 characters is refused');
-select throws_ok($$ select pg_temp.mark('late_cancel', 'U-DRV', null, 'confirmed', 'call me at <b>here</b>') $$,
-  '23514', null, 'a reason with markup is refused (is_clean_text)');
+select throws_ok($$ select pg_temp.mark('late_cancel', 'U-DRV', null, 'confirmed', e'Car broke\x07down') $$,
+  '23514', null, 'a reason with a control character is refused (is_clean_text)');
+select throws_ok($$ select pg_temp.mark('late_cancel', 'U-DRV', null, 'confirmed', '') $$,
+  '23514', null, 'and an empty one');
 select throws_ok($$ select pg_temp.mark('late_cancel', 'U-DRV', null, 'confirmed', null, 6::smallint) $$, '23514',
   null, 'minutes_late is refused before late_arrival exists (B38c)');
 select lives_ok($$ select pg_temp.mark('late_cancel', 'U-DRV', null, 'confirmed', 'Car broke down') $$,
@@ -87,12 +89,14 @@ select throws_ok($$ select pg_temp.mark('late_cancel', 'U-CXL', 'a3300000-0000-4
 -- 6. The subject reads their own rows only (02 §6.8.1 policy).
 select tests.authenticate_as('U-DRV');
 select is((select count(*)::int from public.reliability_events), 1, 'U-DRV reads their one row');
+reset role;
 select tests.authenticate_as('U-CXL');
 select is((select count(*)::int from public.reliability_events where kind = 'late_cancel'), 1,
   'U-CXL reads their own RE1');
+reset role;
 select tests.authenticate_as('U-ACC');
 select is((select count(*)::int from public.reliability_events), 0, 'U-ACC, on the same trip, reads nobody else''s');
-select tests.reset_role();
+reset role;
 
 -- 7. T-VER-5, table level (S0-38): no mark of any status, for either role, touches the Verified milestone.
 create temporary table before_marks on commit drop as

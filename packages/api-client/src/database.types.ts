@@ -656,6 +656,87 @@ export type Database = {
           },
         ];
       };
+      reliability_events: {
+        Row: {
+          booking_id: string | null;
+          contest_until: string | null;
+          created_at: string;
+          id: number;
+          kind: Database['public']['Enums']['reliability_kind'];
+          lead_s: number | null;
+          minutes_late: number | null;
+          reason_text: string | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          role: Database['public']['Enums']['trip_role'];
+          status: Database['public']['Enums']['reliability_status'];
+          trip_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_id?: string | null;
+          contest_until?: string | null;
+          created_at?: string;
+          id?: never;
+          kind: Database['public']['Enums']['reliability_kind'];
+          lead_s?: number | null;
+          minutes_late?: number | null;
+          reason_text?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          role: Database['public']['Enums']['trip_role'];
+          status: Database['public']['Enums']['reliability_status'];
+          trip_id: string;
+          user_id: string;
+        };
+        Update: {
+          booking_id?: string | null;
+          contest_until?: string | null;
+          created_at?: string;
+          id?: never;
+          kind?: Database['public']['Enums']['reliability_kind'];
+          lead_s?: number | null;
+          minutes_late?: number | null;
+          reason_text?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          role?: Database['public']['Enums']['trip_role'];
+          status?: Database['public']['Enums']['reliability_status'];
+          trip_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'reliability_events_booking_id_fkey';
+            columns: ['booking_id'];
+            isOneToOne: false;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reliability_events_resolved_by_fkey';
+            columns: ['resolved_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reliability_events_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reliability_events_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       ride_requests: {
         Row: {
           booking_id: string | null;
@@ -1164,6 +1245,8 @@ export type Database = {
       payment_mode: 'none';
       place_kind: 'landmark' | 'highway_exit' | 'meeting_point' | 'campus_gate';
       push_provider: 'expo' | 'fcm' | 'apns';
+      reliability_kind: 'late_cancel' | 'no_show';
+      reliability_status: 'pending' | 'confirmed' | 'disputed' | 'voided';
       request_scope: 'occurrence' | 'weekly';
       ride_request_kind: 'request' | 'invite';
       ride_request_status:
@@ -1174,6 +1257,7 @@ export type Database = {
       stop_kind: 'origin' | 'pickup' | 'dropoff' | 'destination';
       stop_status: 'pending' | 'done' | 'removed';
       trip_direction: 'to_campus' | 'from_campus';
+      trip_role: 'driver' | 'passenger';
       trip_status:
         'scheduled' | 'boarding' | 'in_progress' | 'arrived' | 'completed' | 'cancelled' | 'lapsed';
     };
@@ -1326,6 +1410,8 @@ export const Constants = {
       payment_mode: ['none'],
       place_kind: ['landmark', 'highway_exit', 'meeting_point', 'campus_gate'],
       push_provider: ['expo', 'fcm', 'apns'],
+      reliability_kind: ['late_cancel', 'no_show'],
+      reliability_status: ['pending', 'confirmed', 'disputed', 'voided'],
       request_scope: ['occurrence', 'weekly'],
       ride_request_kind: ['request', 'invite'],
       ride_request_status: ['pending', 'accepted', 'declined', 'withdrawn', 'expired', 'cancelled'],
@@ -1335,6 +1421,7 @@ export const Constants = {
       stop_kind: ['origin', 'pickup', 'dropoff', 'destination'],
       stop_status: ['pending', 'done', 'removed'],
       trip_direction: ['to_campus', 'from_campus'],
+      trip_role: ['driver', 'passenger'],
       trip_status: [
         'scheduled',
         'boarding',
