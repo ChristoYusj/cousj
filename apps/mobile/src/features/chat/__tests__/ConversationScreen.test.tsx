@@ -142,6 +142,31 @@ describe('ConversationScreen (05 M42)', () => {
     expect(screen.queryByTestId('chat-composer')).toBeNull();
   });
 
+  // Review of batch 10: a failed message of mine keeps no Retry once the chat is read-only (Retry is a send).
+  it('read-only: a failed message of mine has no Retry; open, it has one', async () => {
+    const failed: ChatMessage = {
+      id: 'tmp-9',
+      at: '2026-10-12T04:09:00Z',
+      mine: true,
+      side: 'passenger',
+      body: 'On the way.',
+      quickReplyCode: null,
+      state: 'failed',
+    };
+    const onRetry = jest.fn();
+    const { unmount } = await renderWithI18n(
+      <ConversationScreen {...props({ messages: [...THREAD, failed], onRetry })} />,
+    );
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeOnTheScreen();
+    await unmount();
+    await renderWithI18n(
+      <ConversationScreen
+        {...props({ messages: [...THREAD, failed], onRetry, readOnly: { kept: true } })}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
   it('shows the empty line when there is no message yet', async () => {
     await renderWithI18n(<ConversationScreen {...props({ messages: [] })} />);
     expect(screen.getByText('Say hello or use a quick reply.')).toBeOnTheScreen();

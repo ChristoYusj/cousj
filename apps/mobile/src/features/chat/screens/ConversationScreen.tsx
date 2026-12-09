@@ -117,7 +117,12 @@ export function ConversationScreen({
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
         testID="conversation-thread"
       >
-        <MessageThread messages={messages} otherName={other.name} now={now} onRetry={onRetry} />
+        <MessageThread
+          messages={messages}
+          otherName={other.name}
+          now={now}
+          onRetry={readOnly === null ? onRetry : undefined}
+        />
       </ScrollView>
       {readOnly === null ? (
         <View style={{ paddingBottom: bottom }}>
