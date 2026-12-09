@@ -7,6 +7,12 @@ import { renderWithI18n } from '../../../test/render';
 import { LEGAL_TIMEOUT_MS } from '../queries';
 import { LegalDocumentRoute } from '../screens/LegalDocumentRoute';
 
+// M68 comes from features/boot, whose barrel also holds the account cache (AsyncStorage, B24): its Jest
+// stand-in, as UpdateRequiredRoute.test.tsx takes it.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 type Answer = { data: unknown; error: unknown; status: number };
 
 const mockRpc = jest.fn<
