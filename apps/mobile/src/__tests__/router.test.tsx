@@ -28,6 +28,12 @@ import { fakeBootClient, online, present } from '../features/boot/__tests__/boot
 import { nativeHeader } from '../test/native-header';
 import { cousjTheme, useAppTheme, type AppTheme } from '../theme/theme';
 
+// The shell registers push at each boot (B25): a registrar that does nothing here (test/push-stub.ts).
+jest.mock(
+  '../lib/push-native',
+  () => jest.requireActual<{ pushNativeStub: object }>('../test/push-stub').pushNativeStub,
+);
+
 // The not-found route loads the boot barrel, whose gate reaches AsyncStorage (the account_state_cache and the
 // session store): its own Jest stand-in, as the storage suites use (its native module is absent under Jest).
 jest.mock('@react-native-async-storage/async-storage', () =>

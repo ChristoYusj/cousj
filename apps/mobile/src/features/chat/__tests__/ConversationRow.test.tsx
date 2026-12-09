@@ -10,6 +10,12 @@ import { renderWithI18n } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { ConversationRow, type ConversationRowProps } from '../index';
 
+// The shell registers push at each boot (B25): a registrar that does nothing here (test/push-stub.ts).
+jest.mock(
+  '../../../lib/push-native',
+  () => jest.requireActual<{ pushNativeStub: object }>('../../../test/push-stub').pushNativeStub,
+);
+
 const { sys } = tokens.color;
 const ID = 'conversation-row';
 const hidden = { includeHiddenElements: true } as const;

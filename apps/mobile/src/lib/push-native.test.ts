@@ -4,14 +4,19 @@ import type { PushChannel } from './push';
 
 const TOKEN = 'ExponentPushToken[fixture-0001]';
 
-const mockSetChannel = jest.fn((_id: string, _channel: unknown) => Promise.resolve(null));
+const mockSetChannel = jest.fn<Promise<null>, [string, unknown]>(() => Promise.resolve(null));
 const mockGetPermissions = jest.fn(() =>
   Promise.resolve({ status: 'granted', canAskAgain: true, granted: true, expires: 'never' }),
 );
-const mockRequestPermissions = jest.fn((_options: unknown) =>
+const mockRequestPermissions = jest.fn<
+  Promise<{ status: string; canAskAgain: boolean; granted: boolean; expires: string }>,
+  [unknown]
+>(() =>
   Promise.resolve({ status: 'denied', canAskAgain: false, granted: false, expires: 'never' }),
 );
-const mockGetToken = jest.fn((_options: unknown) => Promise.resolve({ type: 'expo', data: TOKEN }));
+const mockGetToken = jest.fn<Promise<{ type: string; data: string }>, [unknown]>(() =>
+  Promise.resolve({ type: 'expo', data: TOKEN }),
+);
 const mockRemove = jest.fn();
 let mockTokenListener: ((token: unknown) => void) | null = null;
 jest.mock('expo-notifications', () => ({
@@ -84,6 +89,19 @@ describe('expoPushPort: the PushPort over expo-notifications', () => {
     const port = expoPushPort();
     expect(await port.getPermission()).toEqual({ status: 'granted', canAskAgain: true });
     expect(await port.requestPermission()).toEqual({ status: 'denied', canAskAgain: false });
+  });
+
+  it('reads a status it does not know as not yet asked', async () => {
+    mockGetPermissions.mockResolvedValueOnce({
+      status: 'provisional',
+      canAskAgain: true,
+      granted: false,
+      expires: 'never',
+    });
+    expect(await expoPushPort().getPermission()).toEqual({
+      status: 'undetermined',
+      canAskAgain: true,
+    });
   });
 
   it('asks iOS for alerts and sounds, never for the badge, which CoUSJ does not use', async () => {

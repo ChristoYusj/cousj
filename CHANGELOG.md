@@ -490,6 +490,10 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
   `app.config.ts` removes `RECEIVE_BOOT_COMPLETED` and ShortcutBadger's twenty badge permissions. The iOS
   privacy manifest declares the `DeviceID`, and the build reads the EAS project id from
   `EXPO_PUBLIC_EAS_PROJECT_ID`.
+- B25 (push registration, part 3, the app side): `lib/push-native.ts` is the PushPort over expo-notifications
+  (no token on a simulator; iOS is never asked for the badge) and the app's one registrar; the signed-in shell
+  registers at each boot (`usePushRegistration`), and both interim sign-outs unregister the token first (05
+  §6.1 step 1). Suites that render the shell take a do-nothing registrar (`src/test/push-stub.ts`).
 - B26: the own profile's data hooks for M15 and M44 (`apps/mobile/src/features/profile/queries.ts`):
   `useMyProfile` (loading, error with retrying, ready; retry; 10 s limit; aborted on unmount) and
   `useSaveMyProfile` (busy and error; a second tap ignored; the saved profile handed to M15). Not wired into a
