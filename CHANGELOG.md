@@ -561,6 +561,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   tabs exist), and unreachable moves nowhere (M01's splash comes with B08b). `/restricted` (#165) and
   `/charter` (#170) have their routes; `/update-required` and `/welcome` do not yet, so on a phone those two states
   show M68 "This page isn't available" until their route files land; the layout test stands blanks in for them.
+- B38 (part 1a, the trip-day columns): trips and bookings get the times of the trip day (boarding, start, arrival,
+  completion, at the pickup, boarded, absent, the driver reported as a no-show) and who marked the arrival, read by
+  the same members as the rest of their row; `private.mark_verified` sets a member's ✓ Verified mark once, owner only.
 
 ### Changed
 

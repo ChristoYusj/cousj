@@ -228,6 +228,9 @@ steps:
   B36:
     status: in-progress
     notes: 'part merged: the Trips list, its rows and the weekly line (#146); edit and cancel wait for their matrix cells'
+  B38:
+    status: in-progress
+    notes: 'part 1a built: the trip-day columns of trips and bookings and private.mark_verified; the reliability, arrival and dispute tables, the RPCs and the jobs follow'
   B62:
     notes: 'moved to B38a (S0-58); nothing is built under this id'
   B63:
