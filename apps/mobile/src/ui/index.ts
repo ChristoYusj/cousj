@@ -49,6 +49,7 @@ export {
   type StripAction,
   type StripKind,
 } from './StatusStrip';
+export { StopList, type StopEntry, type StopListProps, type StopStatus } from './StopList';
 export { NO_COUNTS, type TabCounts, type TabIcon } from './tab-spec';
 export { ToggleChip, type ToggleChipProps } from './ToggleChip';
 export { TripCard, type TripCardProps } from './TripCard';

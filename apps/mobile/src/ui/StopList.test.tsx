@@ -38,10 +38,11 @@ const PROMISE = { campus: 'CST Mar Roukoz', at: at('07:55') };
 describe('StopList (07 §5.4)', () => {
   it('is a list of one element per stop, each read as one sentence, in route order', async () => {
     await renderWithI18n(<StopList stops={PROSPECT_VIEW} />);
-    expect(screen.getByRole('list')).toBeOnTheScreen();
+    // The container is not itself focusable (its rows are), so it is found by id and checked by prop.
+    expect(screen.getByTestId('stop-list')).toHaveProp('accessibilityRole', 'list');
     const rows = screen
-      .getAllByTestId(/^stop-list-row-/)
-      .map((row) => row.props.accessibilityLabel);
+      .getAllByTestId(/^stop-list-row-\d+$/)
+      .map((row) => row.props.accessibilityLabel as string);
     expect(rows).toEqual([
       'Departure, Jal el Dib, about 07:20',
       'Stop 1, you, pickup, Kaslik exit, about 07:37',
@@ -82,7 +83,7 @@ describe('StopList (07 §5.4)', () => {
     await renderWithI18n(<StopList stops={BOOKED_VIEW} promise={PROMISE} />);
     expect(screen.queryByText(/Verified/)).toBeNull();
     screen
-      .getAllByTestId(/^stop-list-row-/)
+      .getAllByTestId(/^stop-list-row-\d+$/)
       .forEach((row) => expect(row.props.accessibilityLabel).not.toMatch(/Verified/));
   });
 
