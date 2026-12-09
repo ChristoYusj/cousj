@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(35);
+select plan(37);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -99,6 +99,9 @@ select is((select count(*)::int from public.reliability_events), 0, 'U-ACC, on t
 reset role;
 
 -- 7. T-VER-5, table level (S0-38): no mark of any status, for either role, touches the Verified milestone.
+-- One member holds the mark and one does not, so both a set and an unset verified_at are watched (round 1, F2).
+update public.profiles set verified_at = timestamptz '2026-11-02 08:15+02' where id = pg_temp.uid('U-DRV');
+update public.profiles set verified_at = null where id = pg_temp.uid('U-ACC');
 create temporary table before_marks on commit drop as
   select id, verified_at from public.profiles where id in (pg_temp.uid('U-ACC'), pg_temp.uid('U-DRV'));
 select pg_temp.mark('no_show', 'U-ACC', 'a3300000-0000-4000-8000-000000000001', 'pending');
@@ -109,6 +112,10 @@ select pg_temp.mark('no_show', 'U-DRV', null, 'confirmed');
 select is((select count(*)::int from public.profiles as p join before_marks as b using (id)
     where p.verified_at is not distinct from b.verified_at), 2,
   'no-shows and late cancels in every status leave both members'' verified_at as it was');
+select is((select verified_at from public.profiles where id = pg_temp.uid('U-DRV')), timestamptz '2026-11-02 08:15+02',
+  'U-DRV keeps the mark and its instant after a confirmed no-show (S0-38: a mark never removes it)');
+select is((select verified_at from public.profiles where id = pg_temp.uid('U-ACC')), null,
+  'and U-ACC, who had none, gains none from a voided one');
 select is((select count(*)::int from pg_catalog.pg_trigger as t
     where t.tgrelid = 'public.reliability_events'::regclass and not t.tgisinternal), 0,
   'no trigger on the table: the marks never reach profiles');

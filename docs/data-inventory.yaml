@@ -3091,7 +3091,7 @@ entries:
     tag: Core
   - table: public.reliability_events
     column: id
-    purpose: 'the marks key'
+    purpose: "the mark's key"
     sensitivity: M
     source: system
     visible_to: [self (the subject); others see counts only (08 §6.3)]
@@ -3179,7 +3179,7 @@ entries:
     tag: Core
   - table: public.reliability_events
     column: reason_text
-    purpose: 'the drivers short reason shown to passengers'
+    purpose: "the driver's short reason shown to passengers"
     sensitivity: M
     source: member
     visible_to: [self (the subject); others see counts only (08 §6.3)]
