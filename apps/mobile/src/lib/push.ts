@@ -7,7 +7,8 @@
 //   the registration;
 // - watch: when the phone's token changes, Expo's token is fetched afresh and registered in its place (the
 //   listener hands over the device's own FCM or APNs token, which the server refuses: never send that one);
-// - unregister: sign-out's step 1, best effort under 3 s, never holding sign-out up.
+// - unregister: sign-out's step 1, best effort under 3 s, never holding sign-out up; it first lets a
+//   registration on its way land, so that token goes too, and holds none that comes later.
 // The token is a credential: it is held in memory only, for sign-out, never logged or stored.
 import {
   registerPushToken,
@@ -67,7 +68,9 @@ export type PushOutcome =
   | { kind: 'registered' }
   | { kind: 'off'; permission: PushPermission }
   | { kind: 'unavailable'; reason: 'no_project' | 'no_version' | 'no_token' }
-  | { kind: 'failed'; error: ReadError };
+  | { kind: 'failed'; error: ReadError }
+  /** Sign-out began before the token came, so nothing was sent. */
+  | { kind: 'cancelled' };
 
 export interface PushSetup {
   port: PushPort;
@@ -94,27 +97,46 @@ export function createPushRegistrar({
   appVersion,
   projectId,
 }: PushSetup): PushRegistrar {
-  // The token this registrar last registered, for sign-out; memory only.
-  let held: string | null = null;
+  // The newest token this registrar registered, for sign-out; memory only. `order` is when its token was
+  // fetched, so an older token whose answer comes last never replaces it (review round 1, finding 2).
+  let held: { token: string; order: number } | null = null;
+  let fetched = 0;
+  // Each sign-out starts a new session of the registrar: a registration from an earlier one is held only
+  // while that sign-out still waits for it (`draining`), and one whose token came after it is never sent
+  // (review round 1, finding 1).
+  let session = 0;
+  let draining = false;
+  const onTheirWay = new Set<Promise<void>>();
 
-  async function send(token: string, version: string): Promise<PushOutcome> {
+  async function send(token: string, version: string, mine: number): Promise<PushOutcome> {
+    fetched += 1;
+    const order = fetched;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       controller.abort();
     }, PUSH_TIMEOUT_MS);
+    const args = { token, platform, appVersion: version };
+    const call = registerPushToken(client, args, controller.signal);
+    const tracked = call.then(
+      () => undefined,
+      () => undefined,
+    );
+    onTheirWay.add(tracked);
     try {
-      const args = { token, platform, appVersion: version };
-      const result = await registerPushToken(client, args, controller.signal);
+      const result = await call;
       if (result.error !== null) return { kind: 'failed', error: result.error };
-      held = token;
+      const current = mine === session;
+      if ((current || draining) && (held === null || order > held.order)) held = { token, order };
       return { kind: 'registered' };
     } finally {
       clearTimeout(timer);
+      onTheirWay.delete(tracked);
     }
   }
 
   // Notifications are on: fetch this install's token and register it.
   async function registerGranted(): Promise<PushOutcome> {
+    const mine = session;
     if (projectId === null || projectId === '')
       return { kind: 'unavailable', reason: 'no_project' };
     if (appVersion === null || !APP_VERSION.test(appVersion)) {
@@ -127,7 +149,8 @@ export function createPushRegistrar({
       // 05 §10.2 step 5: no token (an iOS simulator without an Apple team); the inbox still works.
       return { kind: 'unavailable', reason: 'no_token' };
     }
-    return send(token, appVersion);
+    if (mine !== session) return { kind: 'cancelled' };
+    return send(token, appVersion, mine);
   }
 
   async function createChannels(t: (key: string) => string): Promise<void> {
@@ -167,9 +190,8 @@ export function createPushRegistrar({
     },
 
     async unregister() {
-      const token = held;
-      held = null;
-      if (token === null) return;
+      session += 1;
+      draining = true;
       const controller = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const limit = new Promise<void>((resolve) => {
@@ -178,13 +200,20 @@ export function createPushRegistrar({
           resolve();
         }, UNREGISTER_TIMEOUT_MS);
       });
-      const call = unregisterPushToken(client, token, controller.signal).then(
-        () => undefined,
-        () => undefined,
-      );
       try {
+        // A registration on its way may land on the server: wait for it, inside the same 3 s.
+        await Promise.race([Promise.all([...onTheirWay]), limit]);
+        const token = held?.token ?? null;
+        held = null;
+        draining = false;
+        if (token === null) return;
+        const call = unregisterPushToken(client, token, controller.signal).then(
+          () => undefined,
+          () => undefined,
+        );
         await Promise.race([call, limit]);
       } finally {
+        draining = false;
         clearTimeout(timer);
       }
     },

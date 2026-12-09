@@ -56,7 +56,7 @@ function fakePort(start: PushPermission = granted, afterAsk: PushPermission = gr
     events,
     state,
     emitToken,
-    mocks: { setChannel, requestPermission, getToken, onTokenChange },
+    mocks: { setChannel, getPermission, requestPermission, getToken, onTokenChange },
   };
 }
 
@@ -342,6 +342,168 @@ describe('unregister: sign-out step 1 (best effort, 3 s)', () => {
       await jest.advanceTimersByTimeAsync(1);
       expect(done).toBe(true);
       expect(calls[1]?.signal.aborted).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+// Review round 1 of part 2 (two findings in the code, four gaps in the tests; each cross-checked).
+describe('review round 1: sign-out while a registration is on its way', () => {
+  /** A client whose register_push_token answers only when the test says so, in any order. */
+  function heldClient() {
+    const pending: { token: string; answer: () => void }[] = [];
+    const { client, calls } = fakeClient({
+      register_push_token: () =>
+        new Promise<Answer>((resolve) => {
+          const args = calls[calls.length - 1]?.args as { p_token: string };
+          pending.push({
+            token: args.p_token,
+            answer: () => resolve({ data: { registered: true }, error: null, status: 200 }),
+          });
+        }),
+    });
+    return { client, calls, pending };
+  }
+
+  it('waits for the registration on its way, then unregisters that token (finding 1)', async () => {
+    const { port } = fakePort();
+    const { client, calls, pending } = heldClient();
+    const registrar = createPushRegistrar({ port, client, ...base });
+    const boot = registrar.register();
+    await settled();
+    const signOut = registrar.unregister();
+    await settled();
+    pending[0]?.answer();
+    await signOut;
+    await boot;
+    expect(calls.map(({ name, args }) => [name, (args as { p_token: string }).p_token])).toEqual([
+      ['register_push_token', TOKEN],
+      ['unregister_push_token', TOKEN],
+    ]);
+    // Nothing is left held for a later sign-out.
+    await registrar.unregister();
+    expect(calls).toHaveLength(2);
+  });
+
+  it('sends no registration that sign-out overtook before the token came', async () => {
+    const { port, mocks } = fakePort();
+    let giveToken: (token: string) => void = () => undefined;
+    mocks.getToken.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          giveToken = resolve;
+        }),
+    );
+    const { client, calls } = fakeClient();
+    const registrar = createPushRegistrar({ port, client, ...base });
+    const boot = registrar.register();
+    await settled();
+    await registrar.unregister();
+    giveToken(TOKEN);
+    expect(await boot).toEqual({ kind: 'cancelled' });
+    expect(calls).toEqual([]);
+  });
+
+  it('holds no token whose answer came after sign-out gave up, so the next sign-out sends nothing stale', async () => {
+    jest.useFakeTimers();
+    try {
+      const { port } = fakePort();
+      const { client, calls, pending } = heldClient();
+      const registrar = createPushRegistrar({ port, client, ...base });
+      void registrar.register();
+      await jest.advanceTimersByTimeAsync(0);
+      const signOut = registrar.unregister();
+      await jest.advanceTimersByTimeAsync(3_000);
+      await signOut;
+      pending[0]?.answer();
+      await jest.advanceTimersByTimeAsync(0);
+      await registrar.unregister();
+      expect(calls.map(({ name }) => name)).toEqual(['register_push_token']);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('holds the newest token, whichever answer comes last (finding 2)', async () => {
+    const { port, state, emitToken } = fakePort();
+    const { client, calls, pending } = heldClient();
+    const registrar = createPushRegistrar({ port, client, ...base });
+    registrar.watch();
+    void registrar.register();
+    await settled();
+    state.token = NEW_TOKEN;
+    emitToken(NEW_TOKEN);
+    await settled();
+    expect(pending.map(({ token }) => token)).toEqual([TOKEN, NEW_TOKEN]);
+    pending[1]?.answer();
+    await settled();
+    pending[0]?.answer();
+    await settled();
+    await registrar.unregister();
+    expect(calls[2]).toMatchObject({ name: 'unregister_push_token', args: { p_token: NEW_TOKEN } });
+  });
+});
+
+describe('review round 1: what the tests did not pin', () => {
+  it('passes each channel its own importance, the account channel default (gap 1)', async () => {
+    const { port, mocks } = fakePort();
+    const registrar = createPushRegistrar({ port, client: fakeClient().client, ...base });
+    await registrar.createChannels(t);
+    expect(mocks.setChannel.mock.calls.map(([channel]) => channel)).toEqual(
+      PUSH_CHANNELS.map(({ id, nameKey, importance }) => ({ id, name: t(nameKey), importance })),
+    );
+    expect(mocks.setChannel).toHaveBeenCalledWith({
+      id: 'account',
+      name: 't:push.channel.account',
+      importance: 'default',
+    });
+  });
+
+  it("refuses, with no call, a version the server's x.y.z rule refuses (gap 2)", async () => {
+    for (const appVersion of ['1.0.0-beta', 'v1.0.0', '1234.0.0', '1.0.12345', ' 1.0.0']) {
+      const { port } = fakePort();
+      const { client, calls } = fakeClient();
+      const registrar = createPushRegistrar({ port, client, ...base, appVersion });
+      expect(await registrar.register()).toEqual({ kind: 'unavailable', reason: 'no_version' });
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it('lets no failure of a token change escape as an unhandled rejection (gap 3)', async () => {
+    const escaped: unknown[] = [];
+    const onRejection = (reason: unknown) => escaped.push(reason);
+    process.on('unhandledRejection', onRejection);
+    try {
+      const { port, mocks, emitToken } = fakePort();
+      const offline = () => Promise.reject(new TypeError('Network request failed'));
+      const registrar = createPushRegistrar({
+        port,
+        client: fakeClient({ register_push_token: offline }).client,
+        ...base,
+      });
+      registrar.watch();
+      emitToken(NEW_TOKEN);
+      await settled();
+      mocks.getPermission.mockImplementationOnce(() => Promise.reject(new Error('native fault')));
+      emitToken(NEW_TOKEN);
+      await settled();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(escaped).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onRejection);
+    }
+  });
+
+  it('leaves no timer behind once a registration has answered (gap 4)', async () => {
+    jest.useFakeTimers();
+    try {
+      const { port } = fakePort();
+      const registrar = createPushRegistrar({ port, client: fakeClient().client, ...base });
+      await registrar.register();
+      expect(jest.getTimerCount()).toBe(0);
+      await registrar.unregister();
+      expect(jest.getTimerCount()).toBe(0);
     } finally {
       jest.useRealTimers();
     }
