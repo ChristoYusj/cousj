@@ -24,7 +24,8 @@ export type SafeFetchReason =
   | 'network'
   | 'too_large'
   | 'content_type'
-  | 'json';
+  | 'json'
+  | 'options';
 
 /** A refused call. It names the reason and the host only: a path or a query can hold a token or a place. */
 export class SafeFetchError extends Error {
@@ -45,9 +46,9 @@ export interface SafeFetchOptions {
   method?: 'GET' | 'POST';
   headers?: Record<string, string>;
   body?: string;
-  /** Milliseconds; 5,000 by default (08 §15.5). */
+  /** Milliseconds, a positive whole number; 5,000 by default (08 §15.5). */
   timeoutMs?: number;
-  /** Bytes; 1 MiB by default. */
+  /** Bytes, a positive whole number; 1 MiB by default. Any other limit is refused (`options`). */
   maxBytes?: number;
   /** The expected media type, `application/json` by default; any other is refused. */
   accept?: string;
@@ -123,8 +124,15 @@ async function readCapped(
   return out;
 }
 
+const isLimit = (n: number): boolean => Number.isSafeInteger(n) && n > 0;
+
 /** Calls `input` under 08 §15.5's rules, or throws a SafeFetchError. */
 export async function safeFetch(input: string, options: SafeFetchOptions): Promise<SafeResponse> {
+  // A limit that is not a positive whole number would turn the cap off (NaN compares false) or the timeout
+  // into nothing: our own mistake, refused before the URL is even read (review round 1, F4).
+  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  if (!isLimit(maxBytes) || !isLimit(timeoutMs)) throw new SafeFetchError('options', '');
   let url: URL;
   try {
     url = new URL(input);
@@ -142,7 +150,7 @@ export async function safeFetch(input: string, options: SafeFetchOptions): Promi
   const timeout = new AbortController();
   const timer = setTimeout(() => {
     timeout.abort(new DOMException('safeFetch timeout', 'TimeoutError'));
-  }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  }, timeoutMs);
   const signal =
     options.signal === undefined
       ? timeout.signal
@@ -164,7 +172,6 @@ export async function safeFetch(input: string, options: SafeFetchOptions): Promi
     };
     if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400))
       return await refuse('redirect');
-    const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
     const declared = Number(response.headers.get('content-length') ?? '0');
     if (declared > maxBytes) return await refuse('too_large');
     const contentType =
