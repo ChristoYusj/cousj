@@ -135,11 +135,17 @@ export type Database = {
       };
       bookings: {
         Row: {
+          absent_marked_at: string | null;
+          arrival_source: Database['public']['Enums']['arrival_source'] | null;
+          at_pickup_at: string | null;
+          boarded_at: string | null;
           cancelled_at: string | null;
+          completed_at: string | null;
           confirmed_at: string;
           created_at: string;
           currency: string;
           driver_id: string | null;
+          driver_no_show_reported_at: string | null;
           edit_seq_seen: number;
           free_cancel_until: string | null;
           id: string;
@@ -160,11 +166,17 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          absent_marked_at?: string | null;
+          arrival_source?: Database['public']['Enums']['arrival_source'] | null;
+          at_pickup_at?: string | null;
+          boarded_at?: string | null;
           cancelled_at?: string | null;
+          completed_at?: string | null;
           confirmed_at?: string;
           created_at?: string;
           currency?: string;
           driver_id?: string | null;
+          driver_no_show_reported_at?: string | null;
           edit_seq_seen: number;
           free_cancel_until?: string | null;
           id?: string;
@@ -184,11 +196,17 @@ export type Database = {
           window_start_at: string;
         };
         Update: {
+          absent_marked_at?: string | null;
+          arrival_source?: Database['public']['Enums']['arrival_source'] | null;
+          at_pickup_at?: string | null;
+          boarded_at?: string | null;
           cancelled_at?: string | null;
+          completed_at?: string | null;
           confirmed_at?: string;
           created_at?: string;
           currency?: string;
           driver_id?: string | null;
+          driver_no_show_reported_at?: string | null;
           edit_seq_seen?: number;
           free_cancel_until?: string | null;
           id?: string;
@@ -822,9 +840,13 @@ export type Database = {
       };
       trips: {
         Row: {
+          arrival_source: Database['public']['Enums']['arrival_source'] | null;
+          arrived_at: string | null;
           base_distance_m: number | null;
           base_duration_s: number | null;
+          boarding_at: string | null;
           campus_id: string;
+          completed_at: string | null;
           created_at: string;
           departure_at: string;
           direction: Database['public']['Enums']['trip_direction'];
@@ -847,15 +869,20 @@ export type Database = {
           route_version: number;
           seats_booked: number;
           seats_total: number;
+          started_at: string | null;
           status: Database['public']['Enums']['trip_status'];
           updated_at: string;
           window_end_at: string;
         };
         ComputedFields: never;
         Insert: {
+          arrival_source?: Database['public']['Enums']['arrival_source'] | null;
+          arrived_at?: string | null;
           base_distance_m?: number | null;
           base_duration_s?: number | null;
+          boarding_at?: string | null;
           campus_id: string;
+          completed_at?: string | null;
           created_at?: string;
           departure_at: string;
           direction: Database['public']['Enums']['trip_direction'];
@@ -878,14 +905,19 @@ export type Database = {
           route_version?: number;
           seats_booked?: number;
           seats_total: number;
+          started_at?: string | null;
           status?: Database['public']['Enums']['trip_status'];
           updated_at?: string;
           window_end_at: string;
         };
         Update: {
+          arrival_source?: Database['public']['Enums']['arrival_source'] | null;
+          arrived_at?: string | null;
           base_distance_m?: number | null;
           base_duration_s?: number | null;
+          boarding_at?: string | null;
           campus_id?: string;
+          completed_at?: string | null;
           created_at?: string;
           departure_at?: string;
           direction?: Database['public']['Enums']['trip_direction'];
@@ -908,6 +940,7 @@ export type Database = {
           route_version?: number;
           seats_booked?: number;
           seats_total?: number;
+          started_at?: string | null;
           status?: Database['public']['Enums']['trip_status'];
           updated_at?: string;
           window_end_at?: string;
@@ -1101,6 +1134,7 @@ export type Database = {
     Enums: {
       account_status: 'active' | 'suspended' | 'banned' | 'deleting';
       actor_kind: 'member' | 'moderator' | 'admin' | 'system';
+      arrival_source: 'driver_tap' | 'passenger_tap' | 'cron';
       attestation_kind: 'age_18_plus' | 'driver_licence_insurance';
       badge_source: 'idp_role' | 'email_domain' | 'self_declared' | 'admin';
       booking_status:
@@ -1255,6 +1289,7 @@ export const Constants = {
     Enums: {
       account_status: ['active', 'suspended', 'banned', 'deleting'],
       actor_kind: ['member', 'moderator', 'admin', 'system'],
+      arrival_source: ['driver_tap', 'passenger_tap', 'cron'],
       attestation_kind: ['age_18_plus', 'driver_licence_insurance'],
       badge_source: ['idp_role', 'email_domain', 'self_declared', 'admin'],
       booking_status: [

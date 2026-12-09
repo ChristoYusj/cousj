@@ -79,8 +79,9 @@ select enum_has_labels('public', 'booking_status', array['confirmed', 'boarded',
 select columns_are('public', 'bookings', array['id', 'trip_id', 'passenger_id', 'driver_id', 'ride_request_id', 'status',
   'status_before_dispute', 'pickup_stop_id', 'pickup_label', 'pickup_offset_s', 'window_start_at', 'window_end_at',
   'confirmed_at', 'edit_seq_seen', 'free_cancel_until', 'cancelled_at', 'leg_duration_s', 'payment_mode', 'currency',
-  'rules_snapshot', 'created_at', 'updated_at'],
-  'this part''s Core columns; B36, B37, B38, B38c and X3 add theirs');
+  'rules_snapshot', 'created_at', 'updated_at', 'at_pickup_at', 'boarded_at', 'completed_at', 'arrival_source',
+  'absent_marked_at', 'driver_no_show_reported_at'],
+  'this part''s Core columns and B38 part 1a''s trip-day ones (34-trip-day-columns); B36, B37, B38c and X3 add theirs');
 select col_type_is('public', 'bookings', 'status', 'booking_status', 'status is a booking_status');
 select col_default_is('public', 'bookings', 'status', 'confirmed', 'a booking starts confirmed');
 select col_type_is('public', 'bookings', 'currency', 'character(3)', 'currency is char(3)');
