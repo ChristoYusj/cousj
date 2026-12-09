@@ -128,17 +128,18 @@ the manual-tasks doc and something else is built.
     that lane is green: those runs are not part of `ci-ok`. Since Wed 9 Dec 2026 Claude merges every pull request
     itself, without asking, and tells the student in one line after (the student, Wed 9 Dec 2026: "I don't want you
     to stop at each merge and hold everything."). The merge also needs a clean critique by an independent reviewer
-    of a different model: Fable, Opus or Sonnet, whichever is not the author's model. Clean means no open high or
-    medium finding, and each fix is proven by a test or a re-run. If no such reviewer is available, the pull request
-    waits for one, not for the student. For a critical change this critique adds to the two review rounds and
-    `/security-review` of step 6; it replaces neither. One exception: a pull request that carries out a decision of
-    step 2's list that the student has not answered (a new paid dependency or account, money or billing, secrets,
-    legal, cutting scope, the staging host and deploys, and the rest of that list) waits for the student's answer;
-    a question that qualifies for the doc's "Decided for you" list does not wait. Making a check weaker stays
-    forbidden (hard rules below). A step is done only once its PR is merged. The student approves the staging
-    deploy when the backend, console or infra changed. Dependabot's security-update PRs and the grouped dependency
-    pass follow the same review, CI and merge rules (S0-150). At every big checkpoint (a milestone, the core loop
-    working), a quick audit realigns the plan, the docs and the open work.
+    of a different model: Fable, Opus or Sonnet, a model other than the one that wrote the diff. The reviewer model and
+    verdict are recorded on the PR (the template's Critique line, or a PR comment if the critique ran later). Clean
+    means no open high or medium finding, and each fix is proven by a test or a re-run. If no such reviewer is
+    available, the pull request waits for one, not for the student. For a critical change this critique adds to the two
+    review rounds and `/security-review` of step 6; it replaces neither. One exception: a pull request that carries out
+    a decision the student has not answered on any of these items of step 2's list waits for the student's answer: a new
+    paid dependency or account, money or billing, secrets, legal, cutting scope, the staging host and deploys. A
+    question that qualifies for the doc's "Decided for you" list does not wait. A pull request that makes a check weaker
+    is refused, not held (hard rules below). A step is done only once its PR is merged. The student approves the staging
+    deploy when the backend, console or infra changed. Dependabot's security-update PRs and the grouped dependency pass
+    follow the same review, CI and merge rules (S0-150). At every big checkpoint (a milestone, the core loop working), a
+    quick audit realigns the plan, the docs and the open work.
 
 ## Hard rules: refuse and ask if a request conflicts with one
 

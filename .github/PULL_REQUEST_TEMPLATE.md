@@ -19,6 +19,10 @@ Closes #
 
 <!-- The size (small, normal or critical) and the paths that decide it. Each finding with its proof and what was done about it. For a critical change: both rounds, /security-review with the independent cross-check, and the lines of design 08 §23 and §23.1 that apply. For a normal change that ships a control of its step's row of design 08 §23: one line on how it is met. What comes after the PR is opened is a comment: an edit of this description starts pr-checks again. -->
 
+<!-- CLAUDE.md step 10 (since 9 Dec 2026): the independent critique's reviewer model (not the author's) and verdict, and any unanswered step 2 decision this PR carries out (or "none"). A critique that runs after the PR is opened goes in a comment. -->
+
+Critique:
+
 ## Labels
 
 <!-- One line per label on this PR, with its reason: `security-critical` (the labeler adds it from the .github/labeler.yml paths; it is added by hand only when the change is critical by its card, its subject, a rule file or a check), `e2e`, `ios-lane` (a PR with either is merged only once the lane is green), `docs:n/a` (why no doc changes). Write "none" if there is none. After the `label` job, the labels are read again before any merge. -->
