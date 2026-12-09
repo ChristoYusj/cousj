@@ -69,10 +69,14 @@ export function CousjMap({
   useEffect(() => {
     if (mapStyle === null || !askLocation) return;
     let live = true;
+    // The open explainer's resolver, so that leaving the map answers it "no" and the shared ask settles (round 2)
+    let answer: ((go: boolean) => void) | null = null;
     const explain = () =>
       new Promise<boolean>((resolve) => {
         if (!live) return resolve(false);
+        answer = resolve;
         setExplainer(() => (go: boolean) => {
+          answer = null;
           setExplainer(null);
           resolve(go);
         });
@@ -82,6 +86,9 @@ export function CousjMap({
     });
     return () => {
       live = false;
+      answer?.(false);
+      answer = null;
+      setExplainer(null);
     };
   }, [mapStyle, askLocation, locationPorts]);
 
