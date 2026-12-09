@@ -11,6 +11,13 @@ export { AppText, type AppTextProps, type TextRole } from './AppText';
 export { AppTextField, type AppTextFieldProps } from './AppTextField';
 export { AttestationItem, type AttestationItemProps } from './AttestationItem';
 export { Avatar, initials, type AvatarProps } from './Avatar';
+export {
+  CampusPicker,
+  RECENT_CAMPUSES_MAX,
+  searchCampuses,
+  type CampusOption,
+  type CampusPickerProps,
+} from './CampusPicker';
 export { Card, type CardProps } from './Card';
 export { ChatBubble, type ChatBubbleProps, type MessageState } from './ChatBubble';
 export { CHAT_MAX, ChatComposer, type ChatComposerProps } from './ChatComposer';

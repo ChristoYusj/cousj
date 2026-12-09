@@ -1,0 +1,246 @@
+// CampusPicker (07 §5.2; 05 M22's campus step, S0-90; also M16's campus row): the "Where to?" list. An
+// outlined search field ("Search a campus", the magnifier), then "Recent" (at most three, the most recent
+// first, from get_my_recent_campuses()) and "All campuses" (every row it is given, by `sort`). The search
+// is local, over `short_name`, `name`, `code` and `aliases`, whatever the case or the accents; while it
+// holds text the matches show once, under "All campuses", or the line "No campus matches 'xyz'.". The
+// whole list is one radio group with a heading per section (05 M22 A11y); each row is a radio, 56 dp at the
+// default text size (S0-90: its two lines centred, no vertical padding), named by its short name and its
+// address line, a recent one ending in "recent". For Maestro a row's test id is `<testID>.<code>`
+// (05 §4.8: `find.campus.CSM`), the recent copy `<testID>.recent.<code>`. The rows are props (the active
+// `campuses` rows): no campus is written here, and there is no free-text destination. With no row and no
+// search it shows the field alone. The screen owns the scrolling. While the field holds text, its end slot
+// has "Clear search" (the `decline` close glyph, a 48 dp button), which empties it: 05 M22's "full list one
+// tap away" from "No campus matches" (decided by Claude, Sat 28 Nov 2026). Paper's `right` slot is the end:
+// React Native swaps left and right in a right-to-left layout. The placeholder is drawn on one line, ended
+// by "…" when the text is too large for it, and the field keeps the whole label as its name (the device run
+// of B30: Android wrapped its own placeholder at 320 dp and font 2.0, and the 56 dp field cut the second
+// line; decided by Claude, Wed 2 Dec 2026, the growing field left as the student's question).
+// Waiting for the student, so not built: the rows' leading marks of the S6-WhereTo board: the tokens have
+// the `campus` icon but no `history` icon name for a recent row and no 36 dp mark size.
+import type { Database } from '@cousj/api-client';
+import { tokens } from '@cousj/design-tokens';
+import { useState } from 'react';
+import {
+  TextInput as NativeTextInput,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type TextStyle,
+} from 'react-native';
+import { TextInput, TouchableRipple } from 'react-native-paper';
+import { useTranslation } from 'react-i18next';
+import { useAppTheme } from '../theme/theme';
+import { AppIcon } from './AppIcon';
+import { AppText } from './AppText';
+import { withAlpha } from './colour';
+import { NO_CAP, RIPPLE, hiddenFromAccessibility } from './state';
+
+type CampusRow = Database['public']['Tables']['campuses']['Row'];
+
+/** What the picker reads of a `campuses` row. */
+export type CampusOption = Pick<
+  CampusRow,
+  'id' | 'code' | 'short_name' | 'name' | 'aliases' | 'address' | 'sort'
+>;
+
+/** The most rows of the "Recent" group (05 M22). */
+export const RECENT_CAMPUSES_MAX = 3;
+
+export interface CampusPickerProps {
+  /** The active campuses, in any order. */
+  campuses: readonly CampusOption[];
+  /** The member's recent campus ids, the most recent first. */
+  recentIds?: readonly string[];
+  selectedId?: string | null;
+  onSelect: (campusId: string) => void;
+  testID?: string;
+}
+
+/** Lower case, without accents or outer spaces: "Élysée " and "elysee" are the same search. */
+function fold(text: string): string {
+  return text.normalize('NFD').replace(/[̀-ͯ]/gu, '').toLowerCase().trim();
+}
+
+/** The paddings of a style, whatever their side: the room Paper gives its input, the icons' room included. */
+function paddingsOf(style: StyleProp<TextStyle>): TextStyle {
+  return Object.fromEntries(
+    Object.entries(StyleSheet.flatten(style) ?? {}).filter(([key]) => key.startsWith('padding')),
+  );
+}
+
+/** The campuses a search finds, by `sort`; every one of them for an empty search. */
+export function searchCampuses<Row extends CampusOption>(
+  campuses: readonly Row[],
+  query: string,
+): Row[] {
+  const wanted = fold(query);
+  return campuses
+    .filter((campus) =>
+      [campus.short_name, campus.name, campus.code, ...campus.aliases].some((text) =>
+        fold(text).includes(wanted),
+      ),
+    )
+    .sort((a, b) => a.sort - b.sort);
+}
+
+export function CampusPicker({
+  campuses,
+  recentIds = [],
+  selectedId = null,
+  onSelect,
+  testID = 'campus-picker',
+}: CampusPickerProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const [query, setQuery] = useState('');
+  const searching = fold(query) !== '';
+  const all = searchCampuses(campuses, query);
+  const recent = searching
+    ? []
+    : recentIds
+        .map((id) => campuses.find((campus) => campus.id === id))
+        .filter((campus) => campus !== undefined)
+        .slice(0, RECENT_CAMPUSES_MAX);
+  const searchLabel = t('find.campus.search.placeholder');
+  const clearSize = theme.size.touchMin;
+
+  const heading = (text: string) => (
+    <AppText
+      role="sectionTitle"
+      style={{
+        color: theme.colors.onSurfaceVariant,
+        paddingHorizontal: theme.space['4'],
+        paddingTop: theme.space['4'],
+        paddingBottom: theme.space['1'],
+      }}
+    >
+      {text}
+    </AppText>
+  );
+  const row = (campus: CampusOption, group: 'recent' | 'all') => (
+    <TouchableRipple
+      key={`${group}-${campus.id}`}
+      onPress={() => onSelect(campus.id)}
+      rippleColor={withAlpha(theme.colors.onSurface, RIPPLE)}
+      accessibilityRole="radio"
+      accessibilityLabel={
+        group === 'recent'
+          ? t('find.campus.row.recent.a11y', { campus: campus.short_name, area: campus.address })
+          : `${campus.short_name}, ${campus.address}`
+      }
+      accessibilityState={{ checked: campus.id === selectedId }}
+      testID={group === 'recent' ? `${testID}.recent.${campus.code}` : `${testID}.${campus.code}`}
+      style={{
+        minHeight: tokens.layout.listRowOneLine,
+        minWidth: theme.size.touchMin,
+        justifyContent: 'center',
+        paddingHorizontal: theme.space['4'],
+      }}
+    >
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: theme.colors.outlineVariant,
+        }}
+      >
+        <AppText role="body" numberOfLines={2} style={{ color: theme.colors.onSurface }}>
+          {campus.short_name}
+        </AppText>
+        <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
+          {campus.address}
+        </AppText>
+      </View>
+    </TouchableRipple>
+  );
+
+  return (
+    <View testID={testID}>
+      <View style={{ paddingHorizontal: theme.space['4'], paddingTop: theme.space['2'] }}>
+        <TextInput
+          mode="outlined"
+          value={query}
+          onChangeText={setQuery}
+          placeholder={searchLabel}
+          accessibilityLabel={searchLabel}
+          accessibilityRole="search"
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          maxFontSizeMultiplier={NO_CAP}
+          left={
+            <TextInput.Icon
+              icon={() => <AppIcon name="action.find" />}
+              {...hiddenFromAccessibility}
+            />
+          }
+          right={
+            query === '' ? undefined : (
+              <TextInput.Icon
+                icon={() => <AppIcon name="decline" />}
+                onPress={() => setQuery('')}
+                accessibilityLabel={t('find.campus.search.clear.a11y')}
+                // The pressable itself is 48 × 48, as AppIconButton's is (Paper's is 40).
+                style={{ width: clearSize, height: clearSize, margin: 0 }}
+                contentStyle={{ width: clearSize, height: clearSize }}
+                testID={`${testID}-clear`}
+              />
+            )
+          }
+          outlineStyle={{ borderRadius: theme.radius.md }}
+          style={{ backgroundColor: theme.colors.surface }}
+          contentStyle={{ minHeight: theme.size.touchMin }}
+          // Android wraps the field's own placeholder and the field cuts its second line (320 dp, font
+          // 2.0): that one is not drawn, and this one, on one line in the input's own box, is (Paper's
+          // input style, so its paddings, the icon's room included; `body` is Paper's bodyLarge).
+          placeholderTextColor="transparent"
+          render={(input) => (
+            <View style={{ flexGrow: 1 }}>
+              <NativeTextInput {...input} />
+              {query === '' ? (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    { position: 'absolute', top: 0, bottom: 0, start: 0, end: 0 },
+                    paddingsOf(input.style as StyleProp<TextStyle>),
+                    { justifyContent: 'center' },
+                  ]}
+                >
+                  <AppText
+                    role="body"
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    maxFontSizeMultiplier={NO_CAP}
+                    style={{ color: theme.colors.onSurfaceVariant }}
+                    {...hiddenFromAccessibility}
+                    testID={`${testID}-search-placeholder`}
+                  >
+                    {searchLabel}
+                  </AppText>
+                </View>
+              ) : null}
+            </View>
+          )}
+          testID={`${testID}-search`}
+        />
+      </View>
+      {all.length > 0 ? (
+        <View accessibilityRole="radiogroup" testID={`${testID}-list`}>
+          {recent.length === 0 ? null : heading(t('find.campus.recent'))}
+          {recent.map((campus) => row(campus, 'recent'))}
+          {heading(t('find.campus.all'))}
+          {all.map((campus) => row(campus, 'all'))}
+        </View>
+      ) : searching ? (
+        <AppText
+          role="body"
+          accessibilityLiveRegion="polite"
+          style={{ color: theme.colors.onSurface, padding: theme.space['4'] }}
+        >
+          {t('find.campus.empty', { query: query.trim() })}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}

@@ -580,7 +580,7 @@ What it **never** draws: another member's pin, a driver's position or start poin
 
 In every case the camera's bottom padding is the "Where to?" card's height plus the attribution line (§4.1), so no campus sits under the card. The camera centre and zoom are never sent to the server and never logged.
 
-**After the member picks a campus:** the camera fits that campus and, once chosen, the member's pin; the search results then open as the map screen of §4.2 with its three-height sheet. The campus list order is the app's (05 M22, 07 `CampusPicker`): the member's recent campuses first (`get_my_recent_campuses()`, 02 §7.1), then the other active campuses by `campuses.sort` (02 §6.2.1). The list is not reordered by distance; whether it should be is OQ4-14 (default: `sort`).
+**After the member picks a campus:** the camera fits that campus and, once chosen, the member's pin; the search results then open as the map screen of §4.2 with its three-height sheet. The campus list order is the app's (05 M22, 07 `CampusPicker`): the member's recent campuses first (`get_my_recent_campuses()`, 02 §7.1), then the other active campuses by `campuses.sort` (02 §6.2.1). *Amended Sat 28 Nov 2026 (B30; decisions log): the second group, "All campuses", lists every active campus by `campuses.sort`, the recent ones too (05 M22, the S6-WhereTo board, S0-90).* The list is not reordered by distance; whether it should be is OQ4-14 (default: `sort`).
 
 **Accessibility:** the Home map has one summary label, "Map of your area with {n} USJ campuses"; the "Where to?" card is the screen-reader path (a campus list, a time, a pickup), so nothing on Home needs the map.
 
