@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { PUSH_KEYS, pushChannel } from './push-text.ts';
 
 // 05 §10.2 step 1's channels that a push can name (live_location is the foreground-service notice's, never a
-// push's); the app's PUSH_CHANNELS (apps/mobile/src/lib/push.ts) makes all but wallet, which is X6's.
+// push's); the app's channels (apps/mobile/src/lib/push.ts, not built yet: B34's app part must create all but wallet, which is X6's, before registering a token).
 const CHANNELS = ['trip_updates', 'requests', 'reminders', 'messages', 'account', 'wallet'];
 
 Deno.test("names one of 05 §10.2's channels for every generic key", () => {

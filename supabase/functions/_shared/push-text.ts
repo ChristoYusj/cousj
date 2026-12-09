@@ -28,7 +28,7 @@ export function pushText(key: string): string | undefined {
 
 /**
  * The Android channel each generic key is filed in (05 §10.2 step 1; B34): the channels the app makes before it
- * asks (apps/mobile/src/lib/push.ts PUSH_CHANNELS), so the member's sound and importance per kind apply.
+ * asks (the app part of B34 is not built yet: apps/mobile/src/lib/push.ts, design 05 §11, must create these channels before any token is registered), so the member's sound and importance per kind apply.
  * `wallet` is X6's channel, made with its flag; live_location is never a push's.
  */
 const CHANNEL: Readonly<Record<string, string>> = {
