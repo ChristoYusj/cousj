@@ -583,7 +583,6 @@ All notable changes to CoUSJ are recorded here. The format follows
   tabs exist), and unreachable moves nowhere (M01's splash comes with B08b). `/restricted` (#165) and
   `/charter` (#170) have their routes; `/update-required` and `/welcome` do not yet, so on a phone those two states
   show M68 "This page isn't available" until their route files land; the layout test stands blanks in for them.
-  colour. The app now opens on the Home tab, not the About stub; the `launch` flow follows.
 - B33 part 1 (the Requests cards, M13): `ToAnswerCard`, `SentCard` and `HistoryCard` in
   `src/features/requests`, fed by typed rows. A To answer card is one button that opens the request, with
   the full name, the check when earned, the day and, to a campus, the stop's effect or the pickup, and a
