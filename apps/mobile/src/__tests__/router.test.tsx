@@ -21,6 +21,7 @@ import Requests from '../app/(app)/(tabs)/requests';
 import RequestsLayout from '../app/(app)/(tabs)/requests/_layout';
 import Trips from '../app/(app)/(tabs)/trips';
 import TripsLayout from '../app/(app)/(tabs)/trips/_layout';
+import Notifications from '../app/(app)/notifications';
 import About from '../app/(app)/settings/about';
 import Help from '../app/(public)/help';
 import NotFound from '../app/+not-found';
@@ -67,6 +68,7 @@ const ROUTES = {
   '(app)/(tabs)/profile/index': Profile,
   '(app)/settings/about': About,
   '(public)/help': Help,
+  '(app)/notifications': Notifications,
 };
 
 describe('the routes (05 §3.2)', () => {
@@ -106,6 +108,15 @@ describe('the routes (05 §3.2)', () => {
     expect(screen.getByText('Help & contact')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'How does a ride work?' })).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/help');
+  });
+
+  // M43 (B25): (app)/notifications, the inbox under its bar.
+  it('reach M43 Notifications at /notifications', async () => {
+    const rendered = renderRouter(ROUTES, { initialUrl: '/notifications' });
+    await Promise.resolve(rendered);
+    expect(await screen.findByTestId('inbox.route')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Notifications' })).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/notifications');
   });
 
   // 07 §5.11's lines (Chats: 05 M14, S0-119), with no action until M22 and M16 exist; each tab's title is
