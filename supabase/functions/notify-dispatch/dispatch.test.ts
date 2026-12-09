@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import en from '../../../packages/i18n/en.json' with { type: 'json' };
 import { FakePushProvider, PushSendError } from '../../../packages/push/src/index.ts';
 import { MemorySvc } from '../_shared/testing/memory-svc.ts';
-import { PUSH_KEYS } from '../_shared/push-text.ts';
+import { PUSH_KEYS, pushChannel } from '../_shared/push-text.ts';
 import { dispatch, MAX_PARALLEL } from './dispatch.ts';
 
 const token = (name: string): string => `ExponentPushToken[b13b-${name}]`;
@@ -65,14 +65,32 @@ Deno.test(
         message.body,
         message.priority,
         Object.keys(message.data).length,
+        message.channelId,
       ]),
       [
-        ['How was your trip?', 'normal', 2],
-        ['Your trip has an update', 'normal', 3],
+        ['How was your trip?', 'normal', 2, 'trip_updates'],
+        ['Your trip has an update', 'normal', 3, 'trip_updates'],
       ],
     );
   },
 );
+
+Deno.test('B34: every generic key, at every priority, sends the channel of its kind', async () => {
+  const svc = new MemorySvc();
+  const provider = new FakePushProvider();
+  svc.addRecipient('karim', [token('karim')]);
+  const priorities = ['high', 'normal', 'low'] as const;
+  for (const key of PUSH_KEYS) {
+    for (const priority of priorities) svc.addRow('karim', { generic_key: key, priority });
+  }
+  await dispatch(svc, provider);
+  assert.equal(provider.accepted.length, PUSH_KEYS.length * priorities.length);
+  for (const { message } of provider.accepted) {
+    const key = PUSH_KEYS.find((candidate) => catalogue[candidate] === message.body);
+    assert.notEqual(key, undefined, message.body);
+    assert.equal(message.channelId, pushChannel(key ?? ''), key);
+  }
+});
 
 Deno.test('a row whose key has no catalogue text sends nothing and is dead', async () => {
   const svc = new MemorySvc();
