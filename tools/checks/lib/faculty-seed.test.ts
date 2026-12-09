@@ -64,8 +64,20 @@ describe('seedFaculties', () => {
     ['an upper-case second insert', `${one}\nINSERT INTO public.faculties (code) values ('ZZ');`],
     ['a changed join', one.replace('on c.code = v.campus;', 'on c.short_name = v.campus;')],
     ['a changed select', one.replace('c.id, v.sort', 'null, v.sort')],
+    // The targeted check of round 2's fix (R3-F1, R3-F2): a quoted schema, and a truncate of a list.
+    [
+      'a quoted schema and table',
+      `${one}\nupdate "public"."faculties" set campus_id = null where code = 'FM';`,
+    ],
+    ['a quoted schema', `${one}\ninsert into "public".faculties (code) values ('ZZ');`],
+    ['a truncate of a list', `${one}\ntruncate public.campuses, public.faculties;`],
   ])('fails on any other write to the faculties: %s', (_case, sql) => {
     expect(() => seedFaculties(sql)).toThrow(/faculties/);
+  });
+
+  it('reads past a comment that names a write (R3-F3)', () => {
+    const sql = `-- a later step may update public.faculties or insert into public.faculties\n${one}`;
+    expect(seedFaculties(sql).map((f) => f.code)).toEqual(['FM']);
   });
 
   it('fails when there is no faculties insert, or its columns differ', () => {
