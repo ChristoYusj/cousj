@@ -58,7 +58,9 @@ create trigger arrival_events_no_truncate before truncate on public.arrival_even
   for each statement execute function private.forbid_update_delete();
 
 -- 02 §6.10.2 RLS, verbatim: the driver (the whole trip), every passenger of the trip for trip-level events, the
--- booking's passenger for theirs (through bookings_select, so across a block nobody). No DML from a client.
+-- booking's passenger for theirs. Only that last branch runs through bookings_select and so inherits its block filter;
+-- the driver branch and the trip-level branch have none, as 02 writes them (noted for the student, decisions log).
+-- No DML from a client.
 alter table public.arrival_events enable row level security;
 create policy arrival_events_select on public.arrival_events for select to authenticated using (
   private.rls_trip_driver(trip_id)
