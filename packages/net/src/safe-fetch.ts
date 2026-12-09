@@ -46,7 +46,7 @@ export interface SafeFetchOptions {
   method?: 'GET' | 'POST';
   headers?: Record<string, string>;
   body?: string;
-  /** Milliseconds, a positive whole number; 5,000 by default (08 §15.5). */
+  /** Milliseconds, a positive whole number up to 2^31 - 1; 5,000 by default (08 §15.5). */
   timeoutMs?: number;
   /** Bytes, a positive whole number; 1 MiB by default. Any other limit is refused (`options`). */
   maxBytes?: number;
@@ -126,13 +126,17 @@ async function readCapped(
 
 const isLimit = (n: number): boolean => Number.isSafeInteger(n) && n > 0;
 
+/** The longest delay a timer keeps in Node and Deno: a longer one fires after about 1 ms. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /** Calls `input` under 08 §15.5's rules, or throws a SafeFetchError. */
 export async function safeFetch(input: string, options: SafeFetchOptions): Promise<SafeResponse> {
   // A limit that is not a positive whole number would turn the cap off (NaN compares false) or the timeout
   // into nothing: our own mistake, refused before the URL is even read (review round 1, F4).
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  if (!isLimit(maxBytes) || !isLimit(timeoutMs)) throw new SafeFetchError('options', '');
+  if (!isLimit(maxBytes) || !isLimit(timeoutMs) || timeoutMs > MAX_TIMER_MS)
+    throw new SafeFetchError('options', '');
   let url: URL;
   try {
     url = new URL(input);
@@ -147,14 +151,21 @@ export async function safeFetch(input: string, options: SafeFetchOptions): Promi
   if (url.username !== '' || url.password !== '') throw new SafeFetchError('credentials', host);
   if (!allowed.has(url.origin)) throw new SafeFetchError('host', host);
 
+  // The signals are combined before the timer starts: a signal that is not an AbortSignal is refused as
+  // options, with no timer left running (review round 2, N2).
   const timeout = new AbortController();
+  let signal: AbortSignal;
+  try {
+    signal =
+      options.signal === undefined
+        ? timeout.signal
+        : AbortSignal.any([timeout.signal, options.signal]);
+  } catch {
+    throw new SafeFetchError('options', host);
+  }
   const timer = setTimeout(() => {
     timeout.abort(new DOMException('safeFetch timeout', 'TimeoutError'));
   }, timeoutMs);
-  const signal =
-    options.signal === undefined
-      ? timeout.signal
-      : AbortSignal.any([timeout.signal, options.signal]);
   const failed = (error: unknown): SafeFetchError => {
     if (error instanceof SafeFetchError) return error;
     if (timeout.signal.aborted) return new SafeFetchError('timeout', host);
