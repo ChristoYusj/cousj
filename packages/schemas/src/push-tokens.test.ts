@@ -15,6 +15,7 @@ describe('parsePushRegistration', () => {
   it('refuses an answer that does not confirm the registration, a mistyped flag, or no object', () => {
     expect(parsePushRegistration({ registered: false })).toBeNull();
     expect(parsePushRegistration({ registered: 'true' })).toBeNull();
+    expect(parsePushRegistration({ registered: 1 })).toBeNull();
     expect(parsePushRegistration({})).toBeNull();
     for (const value of notObjects) expect(parsePushRegistration(value)).toBeNull();
   });
@@ -29,6 +30,8 @@ describe('parsePushUnregistration', () => {
 
   it('refuses a missing or mistyped flag, or no object', () => {
     expect(parsePushUnregistration({ removed: 'yes' })).toBeNull();
+    expect(parsePushUnregistration({ removed: 1 })).toBeNull();
+    expect(parsePushUnregistration({ removed: 0 })).toBeNull();
     expect(parsePushUnregistration({ removed: null })).toBeNull();
     expect(parsePushUnregistration({})).toBeNull();
     for (const value of notObjects) expect(parsePushUnregistration(value)).toBeNull();
