@@ -1520,7 +1520,7 @@ All must hold; the student signs the record in `docs/decisions-log.md`:
 
 ### 12.7 After UD-READY: keeping design and code in step
 - **Design first:** a UI change starts on the canvas (or is drawn in the same PR's description as a before/after image) and updates `tokens.json` only through a PR.
-- Every UI PR links the canvas artboard(s) it implements and attaches the gallery or screen screenshots (§11.6); the student compares them on the phone before merging (the workflow's "the student checks it on the phone and merges").
+- Every UI PR links the canvas artboard(s) it implements and attaches the gallery or screen screenshots (§11.6); the student compares them on the phone before or after the merge (the workflow's "the student checks it on the phone and merges"; *amended since 9 Dec 2026: Claude merges per `CLAUDE.md` step 10*).
 - **Regression and compatibility per UI PR:** gallery screenshots at 360 dp and 320 dp, font 1.0 and 2.0, on the Android emulator; the core screens touched are screenshotted on the Android 11 phone; the iOS simulator lane renders the same screens; `tokens:check`, `tokens:test`, lint and RNTL tests green.
 - A design change after a screen is built re-runs passes 3–5 (§12.1) for that screen.
 

@@ -30,7 +30,8 @@ When two sources disagree, the higher one wins. Tell the student and propose the
 ## The step loop: how every change is made
 
 The student approved this loop on Fri 27 Nov 2026 (decisions log). It is frozen until the submission: a change to
-it is a council decision and needs the student's yes.
+it is a council decision and needs the student's yes (the decision needs the student's yes; the merge of the PR that
+carries it out follows step 10).
 
 **The order of work.** First close what is open, in this order: the finished security fix, this rules change, the
 cheaper `pr-checks` (one stack start per run, no restart when a label is added), the docs clean-up. Then the app:

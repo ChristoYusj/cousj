@@ -1317,7 +1317,7 @@ CodeQL is **not** used: its licence forbids CI use on a private, non-open-source
 - `actions/checkout` with `persist-credentials: false`.
 - No `pull_request_target`; no workflow runs untrusted code with secrets.
 - The release workflow runs in a protected Environment with manual approval; it is the only place that holds build tokens.
-- Branch protection on `main`: PR required, required checks (§18.3), no force-push, no deletion; Claude never pushes to or merges into `main`.
+- Branch protection on `main`: PR required, required checks (§18.3), no force-push, no deletion; Claude never pushes to `main`; it merges PRs only per `CLAUDE.md` step 10.
 - Docker images in the compose pinned by digest.
 
 ### 18.3 Gates
