@@ -147,22 +147,21 @@ export function ConversationScreen({
 
 /**
  * Says each new message from the other member, as its bubble reads ("Karim Haddad, 07:10: Leaving now."),
- * queued, while `focused`. The messages of the first render and my own are never said.
+ * queued, while `focused`. Every id ever shown is remembered (review of B35: a send's temporary id that
+ * becomes the server's, or a message that leaves the list, must neither hide their next message nor say an
+ * older one again), so the messages of the first render, my own, and those that came while unfocused are
+ * never said.
  */
 function useAnnounceIncoming(messages: readonly ChatMessage[], name: string, focused: boolean) {
   const { t } = useTranslation();
-  // undefined until the first render is seen; then the newest id seen (null for an empty thread).
-  const seen = useRef<string | null | undefined>(undefined);
+  // Every id seen so far; undefined until the first render is seen.
+  const seen = useRef<Set<string> | undefined>(undefined);
   useEffect(() => {
-    const newest = messages[messages.length - 1]?.id ?? null;
-    const before = seen.current;
-    seen.current = newest;
-    if (before === undefined || newest === before || !focused) return;
-    const from = before === null ? 0 : messages.findIndex((message) => message.id === before) + 1;
-    // An id no longer in the list (an older page dropped): only the newest is new.
-    const start = from === 0 && before !== null ? messages.length - 1 : from;
-    for (const message of messages.slice(start)) {
-      if (message.mine) continue;
+    const known = seen.current;
+    seen.current = new Set([...(known ?? []), ...messages.map((message) => message.id)]);
+    if (known === undefined || !focused) return;
+    for (const message of messages) {
+      if (message.mine || known.has(message.id)) continue;
       const text =
         message.quickReplyCode === null
           ? (message.body ?? '')
