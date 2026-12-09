@@ -357,6 +357,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B33 (batch 4 critique): `publish_trip` step 8 also reads the caller's live seats (a confirmed or boarded booking), so a
   passenger cannot publish a trip over a drive they hold a seat on (03 §4.2 step 8, DL-18); re-created in
   `20261129000000_b33_publish_overlap.sql`.
+- B33 (part 2d, the cut line; doc item 19 (f)): `search_trips` returns a trip with riders' stops again, but its
+  line only outside every stop circle (`private.stop_view`'s areas, in every visibility mode), as `route_parts`
+  (encoded polylines in order, in place of `route`); the corridor, the detour, the fraction and the estimated pickup
+  are measured on that cut line. A trip with a removed stop stays out of search. `20261129000100_b33_search_cut.sql`.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
