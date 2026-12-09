@@ -61,6 +61,19 @@ describe('googleMapsUrl', () => {
     expect(url.length).toBeLessThan(2048);
   });
 
+  it('takes exactly 4 stops in a browser and exactly 10 in the app with nothing cut', () => {
+    const four = googleMapsUrl([stop(1), stop(2), stop(3), CAMPUS], true);
+    expect(query(four.url).destination).toBe('33.86554,35.56346');
+    expect(four.covers).toBe(4);
+    const ten = Array.from({ length: 10 }, (_, i) => stop(i + 1));
+    const app = googleMapsUrl(ten, false);
+    expect(query(app.url).waypoints?.split('|')).toEqual(
+      ten.slice(0, 9).map((s) => `${s.lat.toFixed(5)},${s.lng.toFixed(5)}`),
+    );
+    expect(query(app.url).destination).toBe('33.88000,35.53000');
+    expect(app.covers).toBe(10);
+  });
+
   it('encodes the separators: "|" as %7C and "," as %2C, with nothing left raw', () => {
     const { url } = googleMapsUrl([stop(1), CAMPUS], false);
     expect(url).toContain('waypoints=33.87100%2C35.52100');

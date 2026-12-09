@@ -225,6 +225,9 @@ steps:
   B36:
     status: in-progress
     notes: 'part merged: the Trips list, its rows and the weekly line (#146); edit and cancel wait for their matrix cells'
+  B38:
+    status: in-progress
+    notes: 'part built: the Navigate URL builders (04 §4.4.2); the trip-day database waits for its matrix cells'
   B62:
     notes: 'moved to B38a (S0-58); nothing is built under this id'
   B63:
