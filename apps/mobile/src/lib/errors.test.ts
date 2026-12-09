@@ -21,10 +21,46 @@ describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', 
     expect(errorText({ code }, REF)).toEqual({ key, params: {} });
   });
 
+  // 03 §1.3's codes the publish form checks itself before the call (05 M16, S0-101): the server's sentence,
+  // with the values the form computed. No migration raises them yet (B28's database part will).
+  it('maps the form checks promise_impossible and horizon_exceeded (min_lead) with their values', () => {
+    const values = { minutes: 22, earliest: '07:52' };
+    expect(errorText({ code: 'promise_impossible', params: values }, REF)).toEqual({
+      key: 'errors.promise_impossible.drive',
+      params: values,
+    });
+    expect(
+      errorText({ code: 'horizon_exceeded', params: { rule: 'min_lead', ...values } }, REF),
+    ).toEqual({ key: 'errors.horizon_exceeded.min_lead', params: values });
+    // The server sends the earliest minute as an instant: the sentence shows it in Beirut (UTC+2 in winter).
+    const sent = { minutes: 22, earliest: '2026-12-09T06:22:00+00:00' };
+    expect(errorText({ code: 'promise_impossible', params: sent }, REF).params).toEqual({
+      minutes: 22,
+      earliest: '08:22',
+    });
+    expect(
+      errorText({ code: 'horizon_exceeded', params: { rule: 'min_lead', ...sent } }, REF).params,
+    ).toEqual({ minutes: 22, earliest: '08:22' });
+    // Without usable values the general sentence reads.
+    expect(errorText({ code: 'promise_impossible', params: { earliest: 'x' } }, REF)).toEqual({
+      key: 'errors.promise_impossible',
+      params: {},
+    });
+    expect(errorText({ code: 'horizon_exceeded', params: values }, REF)).toEqual({
+      key: 'errors.horizon_exceeded',
+      params: {},
+    });
+  });
+
   it('maps every code and every case to a key of en.json', () => {
     const errors = [
       ...RPC_ERROR_CODES.map((code) => ({ code, params: {} })),
       ...CLIENT_ERROR_CODES.map((code) => ({ code })),
+      {
+        code: 'horizon_exceeded' as const,
+        params: { rule: 'min_lead', minutes: 1, earliest: '07:52' },
+      },
+      { code: 'promise_impossible' as const, params: { minutes: 1, earliest: '07:52' } },
       { code: 'edge_blocked' as const, params: { supportId: '1234567890' } },
       { code: 'unknown' as const, params: {} },
     ];
@@ -37,6 +73,11 @@ describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', 
     const reached = new Set<string>([
       ...RPC_ERROR_CODES.map((code) => errorText({ code, params: {} }, REF).key),
       ...CLIENT_ERROR_CODES.map((code) => errorText({ code }, REF).key),
+      errorText(
+        { code: 'horizon_exceeded', params: { rule: 'min_lead', minutes: 1, earliest: '07:52' } },
+        REF,
+      ).key,
+      errorText({ code: 'promise_impossible', params: { minutes: 1, earliest: '07:52' } }, REF).key,
       errorText({ code: 'edge_blocked', params: { supportId: '1234567890' } }, REF).key,
       errorText({ code: 'unknown', params: {} }, REF).key,
     ]);
@@ -68,7 +109,16 @@ describe('errorText: the parameters', () => {
     'gives %s only the placeholders its sentence names, whatever the detail holds',
     (code) => {
       const { key, params } = errorText(
-        { code, params: { ...hostile, supportId: '1234567890', ref: 'theirs' } },
+        {
+          code,
+          params: {
+            ...hostile,
+            supportId: '1234567890',
+            ref: 'theirs',
+            minutes: 22,
+            earliest: 'x',
+          },
+        },
         REF,
       );
       expect(Object.keys(params).sort()).toEqual([...ERROR_PARAMS[key]].sort());

@@ -393,6 +393,26 @@ All notable changes to CoUSJ are recorded here. The format follows
   answer with error codes. Waiting for the student, so not built: the rows' leading marks (the tokens have
   no `history` icon name and no 36 dp mark size). 07 §5.2 and 04 §4.5 now say that "All campuses" lists
   every campus, and 05 M18 that the promise is `≥` the departure plus the drive.
+- B28 (part 1, the publish form and its fields): the publish form state (`features/publish/form.ts`: a
+  new campus or direction clears the times; M16's Next only when the step is complete and draft.ts finds
+  no fault), the Beirut days (`when.ts`: today and the next 7 days, the instant of a Beirut date and
+  time across the clock changes), `DateChips` (one radio
+  group of chips) and `TimeField` (a read-only field that opens the phone's own time picker, 24 hours, in
+  Asia/Beirut). New dependency: `@react-native-community/datetimepicker` 9.1.0 (native; ADR 0012).
+- B28 (part 2, the first publish screens), fed by props (no server call, no map yet): M16, route and
+  time (the driver's `RouteCard` with the car mark and 05's empty prompts, an empty campus row while no
+  campus is chosen that opens the `CampusPicker`, the day chips, the time fields of the direction, the
+  usual drive to a campus, draft.ts's faults in 05's copy under their field, Next off until the step is
+  complete and clean), and M19, the Seats row (3 by default) and Next, each under the step's top bar ("1
+  of 3", "2 of 3"; Android's small bar, the iPhone's round back button and centred title).
+- B30 (part 2, "Where to?"), fed by props (no server call yet): M22, the `CampusPicker` until a campus is
+  chosen, then on the same page the passenger's `RouteCard`, the day chips, "Arrive at {{campus}} by"
+  or "Leave {{campus}} at", and Search, off until the campus, the point and the time are set; the
+  passenger's empty point row is named by its caption.
+- B30 (part 3, the results), fed by props (no server call, no map yet): M23's list, the count heading,
+  each result a `TripCard` in the server's order, the card opening the trip and the driver row the
+  person card, the empty line naming the window and the campus, the error state, and Post my request
+  in the bar; `EmptyState` gains a spoken form for its line.
 - B25 (part 2 of the inbox, the screen M43; a pure screen, no server call): Today, then Earlier, in
   Beirut days; each row's words rendered on the phone from its type's key and its ctx, for the four
   types the copy draft words (a seat request, the hour-before reminder, a driver's change, an accepted
@@ -671,6 +691,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   the `Avatar` initials keep their 100 % size on the circle's own line height, so they are never cut to
   "K…". Both caps are a design change, kept by the student's answer of Wed 9 Dec 2026 (decisions log, Tue 1 Dec
   2026).
+- B28 (found by the pre-push checks of the publish screens): the console's error sentence reads a code whose
+  sentence names a value (`{{minutes}}`) as `errors.unknown` with the reference, since the console is given
+  the code and no details: it never shows a raw placeholder. The test sorts every `errors.*` key: its own
+  sentence, a case key or a sentence that needs a value.
 
 ### Security
 
