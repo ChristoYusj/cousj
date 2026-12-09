@@ -17,19 +17,34 @@ const ROW = new RegExp(
   `^\\(${sqlString}, ${sqlString}, ${sqlString}, (?:${sqlString}|null), (\\d+)\\),?$`,
 );
 
-/** Every row of seed.sql's faculties insert, one per line; any other line fails the read. */
+/** Any statement that writes the faculties table, in any case, with or without its schema. */
+const WRITE =
+  /\b(?:insert\s+into|update|delete\s+from|truncate(?:\s+table)?|merge\s+into|copy)\s+(?:only\s+)?(?:public\s*\.\s*)?"?faculties"?(?![\w"])/gi;
+const SELECT = 'select v.code, v.name, v.kind::public.faculty_kind, c.id, v.sort';
+const JOIN = 'left join public.campuses as c on c.code = v.campus;';
+
+/**
+ * Every row of seed.sql's faculties insert, one per line; any other line fails the read. The insert must be the
+ * only write to the faculties, its select and join as written (review round 2): no row reaches the table past it.
+ */
 export function seedFaculties(sql: string): SeedFaculty[] {
-  const block =
-    /insert into public\.faculties \(([^)]*)\)\s*select[\s\S]*?from \(values\n([\s\S]*?)\n\) as v \(([^)]*)\)/.exec(
+  const statement =
+    /insert into public\.faculties \(([^)]*)\)\n([^\n]*)\nfrom \(values\n([\s\S]*?)\n\) as v \(([^)]*)\)\n([^\n]*)/.exec(
       sql,
     );
-  if (!block) throw new Error('seed.sql has no insert into public.faculties');
+  if (!statement) throw new Error('seed.sql has no insert into public.faculties');
   if (
-    block[1] !== 'code, name, kind, campus_id, sort' ||
-    block[3] !== 'code, name, kind, campus, sort'
+    statement[1] !== 'code, name, kind, campus_id, sort' ||
+    statement[4] !== 'code, name, kind, campus, sort'
   )
     throw new Error('seed.sql: the faculties insert has other columns');
-  return (block[2] ?? '').split('\n').map((line) => {
+  if (statement[2] !== SELECT || statement[5] !== JOIN)
+    throw new Error(
+      'seed.sql: the faculties insert selects or joins otherwise than the check reads it',
+    );
+  if ((sql.match(WRITE) ?? []).length !== 1)
+    throw new Error('seed.sql: the faculties have a write other than the checked insert');
+  return (statement[3] ?? '').split('\n').map((line) => {
     const m = ROW.exec(line.trim());
     if (!m) throw new Error(`seed.sql: a faculty row the check cannot read: ${line.trim()}`);
     return {
