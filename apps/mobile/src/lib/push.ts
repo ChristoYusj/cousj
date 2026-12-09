@@ -90,6 +90,9 @@ export interface PushRegistrar {
   unregister(): Promise<void>;
 }
 
+/** The codes of a registration whose answer never said what the server did: it may have saved the token. */
+const MAY_HAVE_LANDED: ReadonlySet<string> = new Set(['timeout', 'network', 'unknown']);
+
 export function createPushRegistrar({
   port,
   client,
@@ -100,6 +103,10 @@ export function createPushRegistrar({
   // The newest token this registrar registered, for sign-out; memory only. `order` is when its token was
   // fetched, so an older token whose answer comes last never replaces it (review round 1, finding 2).
   let held: { token: string; order: number } | null = null;
+  // Tokens whose registration may have landed though no answer said so (a timeout, a lost or malformed
+  // answer): the server may hold them for this member, so sign-out removes them too (Sonnet critique).
+  // A token the server refused is held by no one and is not kept.
+  const unsure = new Set<string>();
   let fetched = 0;
   // Each sign-out starts a new session of the registrar: a registration from an earlier one is held only
   // while that sign-out still waits for it (`draining`), and none is sent while a sign-out runs (review
@@ -125,8 +132,11 @@ export function createPushRegistrar({
     onTheirWay.add(tracked);
     try {
       const result = await call;
-      if (result.error !== null) return { kind: 'failed', error: result.error };
       const current = mine === session;
+      if (result.error !== null) {
+        if ((current || draining) && MAY_HAVE_LANDED.has(result.error.code)) unsure.add(token);
+        return { kind: 'failed', error: result.error };
+      }
       if ((current || draining) && (held === null || order > held.order)) held = { token, order };
       return { kind: 'registered' };
     } finally {
@@ -183,19 +193,26 @@ export function createPushRegistrar({
       // A registration on its way may land on the server: wait for it, inside the same 3 s. No new one
       // starts meanwhile (registerGranted), so this is every registration that can land.
       await Promise.race([Promise.all([...onTheirWay]), limit]);
-      const kept = held?.token ?? null;
+      const kept = new Set(unsure);
+      if (held !== null) kept.add(held.token);
       held = null;
+      unsure.clear();
       draining = false;
-      // None held (a cold start that signs out from /restricted or /charter, or a boot registration that
-      // failed): the server may still hold this install's token from an earlier run, so fetch it again,
-      // never with a prompt, inside the same 3 s (part 3 review round 1, finding 3).
-      const token = kept ?? (await Promise.race([installToken(), limit.then(() => null)]));
-      if (token === null) return;
-      const call = unregisterPushToken(client, token, controller.signal).then(
-        () => undefined,
-        () => undefined,
+      // None held or unsure (a cold start that signs out from /restricted or /charter, or a boot registration
+      // the server refused): the server may still hold this install's token from an earlier run, so fetch it
+      // again, never with a prompt, inside the same 3 s (part 3 review round 1, finding 3).
+      if (kept.size === 0) {
+        const token = await Promise.race([installToken(), limit.then(() => null)]);
+        if (token === null) return;
+        kept.add(token);
+      }
+      const calls = [...kept].map((token) =>
+        unregisterPushToken(client, token, controller.signal).then(
+          () => undefined,
+          () => undefined,
+        ),
       );
-      await Promise.race([call, limit]);
+      await Promise.race([Promise.all(calls), limit]);
     } finally {
       draining = false;
       clearTimeout(timer);
