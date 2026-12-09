@@ -4,6 +4,7 @@
 // valid. A failed read is the error state with Try again and Get help (M67). The client is a fake of the
 // api-client's interfaces; the ids are fixtures.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { BackHandler } from 'react-native';
 import { renderWithI18n } from '../../../test/render';
 import { InboxRoute } from '../index';
 
@@ -146,6 +147,39 @@ describe('InboxRoute (M43)', () => {
     expect(screen.queryByTestId('not-found')).toBeNull();
     expect(screen.getByRole('button', { name: /Lea Azar asks for a seat/ })).toBeOnTheScreen();
     expect(named('list_notifications')).toHaveLength(1);
+  });
+
+  it("makes Android's own Back over M68 return to the rows too, and lets it go once they show", async () => {
+    const listeners: { handler: () => boolean | null | undefined; remove: jest.Mock }[] = [];
+    const add = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_, handler) => {
+      const entry = { handler, remove: jest.fn() };
+      listeners.push(entry);
+      return { remove: entry.remove };
+    });
+    mockReplies['list_notifications'] = [
+      page([
+        row('00000000-0000-4000-8000-000000000002', {
+          member_name: 'Lea Azar',
+          request_id: 'not-a-uuid',
+        }),
+      ]),
+    ];
+    mockReplies['mark_notifications_read'] = [ok(1)];
+    await renderWithI18n(<InboxRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: /Lea Azar asks for a seat/ }));
+    expect(screen.getByTestId('not-found')).toBeOnTheScreen();
+    const live = listeners.filter((entry) => entry.remove.mock.calls.length === 0);
+    expect(live).toHaveLength(1);
+    let handled: boolean | null | undefined;
+    await act(async () => {
+      handled = live[0]?.handler();
+      await Promise.resolve();
+    });
+    expect(handled).toBe(true);
+    expect(mockRouter.back).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Lea Azar asks for a seat/ })).toBeOnTheScreen();
+    expect(live[0]?.remove).toHaveBeenCalledTimes(1);
+    add.mockRestore();
   });
 
   it("opens a changed trip's page; the changes sheet waits for B36", async () => {
