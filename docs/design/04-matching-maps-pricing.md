@@ -1010,9 +1010,10 @@ Section 03 §1.6 already defines and this section reuses: `match.time_window_min
 
 ---
 
-## 10. Build steps (in order; one PR each; tests first; the student merges)
+## 10. Build steps (in order; one PR each; tests first; Claude merges per `CLAUDE.md` step 10)
 
-*Amended since 9 Dec 2026: Claude merges every PR itself under `CLAUDE.md` step 10.*
+*Amended since 9 Dec 2026: this heading said "the student merges"; Claude merges every PR itself under `CLAUDE.md` step 10.*
+
 Every step is done only when its tests are green in CI, the regression suite is green, Android and iOS (simulator) are checked on a small and a large screen, the security checks pass, and its docs (technical design, user guide, data inventory) are updated (APP-CONCEPT quality rule).
 
 | # | Phase | Step | Done when |
