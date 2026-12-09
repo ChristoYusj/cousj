@@ -4,11 +4,25 @@
 // says so and neither button is drawn. A pure screen: the address state and the actions are props.
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { useState } from 'react';
-import { AccessibilityInfo, Platform } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet, type ViewStyle } from 'react-native';
 import { renderWithI18n } from '../../../test/render';
+import { cousjTheme } from '../../../theme/theme';
+import { withAlpha } from '../../../ui/colour';
+import { RIPPLE } from '../../../ui/state';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { FAQ } from '../faq';
 import { HelpScreen, type HelpScreenProps } from '../screens/HelpScreen';
+
+// The Android ripple is drawn by native view commands, which jest-expo leaves out: record them instead.
+jest.mock('react-native/Libraries/Components/View/ViewNativeComponent', () => {
+  const actual = jest.requireActual<Record<string, unknown>>(
+    'react-native/Libraries/Components/View/ViewNativeComponent',
+  );
+  return { ...actual, Commands: { hotspotUpdate: jest.fn(), setPressed: jest.fn() } };
+});
+const { Commands: viewCommands } = jest.requireMock<{
+  Commands: { setPressed: jest.Mock };
+}>('react-native/Libraries/Components/View/ViewNativeComponent');
 
 const CONTACT = 'Contact support';
 const REPORT = 'Report a problem with the app';
@@ -28,6 +42,10 @@ function props(over: Partial<HelpScreenProps> = {}): HelpScreenProps {
 }
 
 describe('HelpScreen', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('shows the title as a header and a Back button that goes back', async () => {
     const p = props();
     await renderWithI18n(<HelpScreen {...p} />);
@@ -148,17 +166,51 @@ describe('HelpScreen', () => {
     );
     expect(announce).toHaveBeenCalledTimes(1);
     expect(announce).toHaveBeenCalledWith(NONE, { queue: true });
+    // Once: opening questions renders the screen again, and says nothing more (review round 2).
+    await fireEvent.press(screen.getByRole('button', { name: FIRST_Q }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Can I cancel a ride?' }));
+    expect(announce).toHaveBeenCalledTimes(1);
     announce.mockRestore();
   });
 
-  it('shows a pressed state on each question: the ripple on Android, the same colour on iOS', async () => {
+  // Pressable keeps its pressed state from the responder events, as a finger on the glass sends them.
+  const touch = {
+    persist: () => undefined,
+    currentTarget: 1,
+    nativeEvent: { timestamp: 0, pageX: 0, pageY: 0, touches: [], changedTouches: [] },
+  };
+  const question = () => screen.getByTestId('help.faq.howRideWorks');
+  const fill = () => StyleSheet.flatten(question().props.style as ViewStyle).backgroundColor;
+  // Pressable keeps a short press pressed for its minimum press time (130 ms) before letting go.
+  const settlePress = () => act(() => jest.advanceTimersByTime(130));
+
+  it('gives each question the ripple on Android, and no painted colour under it while pressed', async () => {
+    jest.useFakeTimers();
     jest.replaceProperty(Platform, 'OS', 'android');
     await renderWithI18n(<HelpScreen {...props()} />);
-    const question = screen.getByTestId('help.faq.howRideWorks');
     // Pressable hands android_ripple to the native view as its ripple background.
-    expect(question.props.nativeBackgroundAndroid).toMatchObject({
+    expect(question().props.nativeBackgroundAndroid).toMatchObject({
       type: 'RippleAndroid',
       borderless: false,
     });
+    viewCommands.setPressed.mockClear();
+    await fireEvent(question(), 'responderGrant', touch);
+    expect(viewCommands.setPressed).toHaveBeenLastCalledWith(expect.anything(), true);
+    expect(fill()).toBeUndefined();
+    await fireEvent(question(), 'responderRelease', touch);
+    await settlePress();
+    expect(viewCommands.setPressed).toHaveBeenLastCalledWith(expect.anything(), false);
+  });
+
+  it('paints the ripple colour on iOS while a question is pressed, and nothing once released', async () => {
+    jest.useFakeTimers();
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await renderWithI18n(<HelpScreen {...props()} />);
+    expect(fill()).toBeUndefined();
+    await fireEvent(question(), 'responderGrant', touch);
+    expect(fill()).toBe(withAlpha(cousjTheme.colors.onSurface, RIPPLE));
+    await fireEvent(question(), 'responderRelease', touch);
+    await settlePress();
+    expect(fill()).toBeUndefined();
   });
 });
