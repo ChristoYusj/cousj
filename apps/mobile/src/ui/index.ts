@@ -10,6 +10,11 @@ export { AppTabs } from './AppTabs';
 export { AppText, type AppTextProps, type TextRole } from './AppText';
 export { AppTextField, type AppTextFieldProps } from './AppTextField';
 export { AttestationItem, type AttestationItemProps } from './AttestationItem';
+export {
+  AttributionControl,
+  OSM_COPYRIGHT_URL,
+  type AttributionControlProps,
+} from './AttributionControl';
 export { Avatar, initials, type AvatarProps } from './Avatar';
 export {
   CampusPicker,
@@ -29,6 +34,7 @@ export { ErrorState, type ErrorStateProps } from './ErrorState';
 export { IconTile, type IconTileProps } from './IconTile';
 export { ListRow, type ListRowProps } from './ListRow';
 export { NotificationRow, type NotificationRowProps } from './NotificationRow';
+export { MapControls, type MapControlsProps } from './MapControls';
 export { NOTE_MAX, NoteField, type NoteFieldProps } from './NoteField';
 export { OfflineBanner, type OfflineBannerProps } from './OfflineBanner';
 export { PermissionState, type PermissionKind, type PermissionStateProps } from './PermissionState';

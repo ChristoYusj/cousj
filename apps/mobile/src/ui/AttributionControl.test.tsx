@@ -24,7 +24,7 @@ describe('AttributionControl (07 §5.3)', () => {
   it('sits on an 82 % white plate padded 2 / 6 dp', async () => {
     await renderWithI18n(<AttributionControl />);
     expect(screen.getByTestId('map-attribution')).toHaveStyle({
-      backgroundColor: 'rgba(255, 255, 255, 0.82)',
+      backgroundColor: 'rgba(255,255,255,0.82)',
       paddingVertical: 2,
       paddingHorizontal: 6,
     });
