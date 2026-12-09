@@ -140,7 +140,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         resizeMode: 'contain',
       },
     ],
-    // MapLibre React Native 11.4.0 (ADR 0012): its library manifest brings foreground location, fine and
+    // MapLibre React Native 11.4.0 (ADR 0015): its library manifest brings foreground location, fine and
     // coarse (Q8b); its default location engine, no Google Play Services.
     '@maplibre/maplibre-react-native',
     // Cleartext: the development build's LAN exception; none in any other profile (01 §5.2.4).

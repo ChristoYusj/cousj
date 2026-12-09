@@ -125,6 +125,7 @@ describe('CousjMap', () => {
     expect(map).toHaveProp('importantForAccessibility', 'no-hide-descendants');
     expect(map).toHaveProp('attribution', false);
     expect(map).toHaveProp('logo', false);
+    expect(map).not.toHaveProp('compass', false);
     expect(JSON.stringify(map.props.mapStyle)).toContain(URLS.tilesUrl);
     expect(screen.getByText(CREDIT)).toBeOnTheScreen();
   });

@@ -1,6 +1,7 @@
 // CousjMap (05 §4.9, D9; B14b): the app's one MapLibre map, in map style D. The map itself is hidden from
 // screen readers (05 RouteMap: a StopList or a label card beside it is the text twin); MapLibre's own logo and
-// attribution button are off, since our AttributionControl draws the credit, always visible (07 §5.3, §6.1).
+// attribution button are off, since our AttributionControl draws the credit, always visible (07 §5.3, §6.1);
+// the compass shows when the map is rotated, tinted `primary` (07's CousjMap row).
 // Location (Q8b; 05 §10.1; 08 BR-07.1): only a map that needs the position (`askLocation`, the pin picker M17)
 // asks, once, the first time it opens, after our explainer and Continue; Home and the trip day never ask. Refused,
 // the map still works and a tap gives the point to place a pin by hand. A config URL that is not http(s) shows no
@@ -95,7 +96,7 @@ export function CousjMap({
           importantForAccessibility="no-hide-descendants"
           attribution={false}
           logo={false}
-          compass={false}
+          tintColor={theme.colors.primary}
           onPress={(event: NativeSyntheticEvent<PressEvent>) => {
             const [lng, lat] = event.nativeEvent.lngLat;
             onPress?.({ lat, lng });

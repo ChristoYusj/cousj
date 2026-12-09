@@ -1,7 +1,9 @@
 // The platform side of map-location.ts. Android asks for fine and coarse location together and takes either
-// one (a member may allow the approximate position only); iOS asks "while using the app" through MapLibre,
-// whose request shows no prompt once the member has answered. Whether the app asked is kept on the phone
-// (AsyncStorage), never sent.
+// one (a member may allow the approximate position only), and reads the answer later with no prompt. iOS asks
+// "while using the app" through MapLibre, which has no status read that never prompts: its request prompts
+// whenever iOS is undecided, which it is again after "Allow Once" or when the app was closed mid-ask (review
+// round 1). So on iOS a later open answers "refused" without asking; the pin picker's "Use my location" asks
+// just in time (05 §10.1, B27). Whether the app asked is kept on the phone (AsyncStorage), never sent.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LocationManager } from '@maplibre/maplibre-react-native';
 import { PermissionsAndroid, Platform } from 'react-native';
@@ -27,6 +29,6 @@ export const platformLocationPorts: MapLocationPorts = {
     if (Platform.OS === 'android') {
       return (await PermissionsAndroid.check(FINE)) || (await PermissionsAndroid.check(COARSE));
     }
-    return LocationManager.requestPermissions();
+    return false;
   },
 };
