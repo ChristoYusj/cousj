@@ -41,6 +41,7 @@ jest.mock('../../../lib/supabase', () => ({
 }));
 
 const REQUEST = '7b9d1f3a-5c7e-4a9b-8d1f-3a5c7e9b1d2f';
+const TRIP = '3c5e7a9b-1d2f-4a6b-8c9d-0e1f2a3b4c5d';
 const ok = (data: unknown): Answer => ({ data, error: null, status: 200 });
 const NO_NETWORK: Answer = {
   data: null,
@@ -125,6 +126,52 @@ describe('InboxRoute (M43)', () => {
     expect(mockRouter.replace).toHaveBeenCalledWith('/');
   });
 
+  it('keeps the bar over M68, and Back there shows the rows again', async () => {
+    mockReplies['list_notifications'] = [
+      page([
+        row('00000000-0000-4000-8000-000000000002', {
+          member_name: 'Lea Azar',
+          request_id: 'not-a-uuid',
+        }),
+      ]),
+    ];
+    mockReplies['mark_notifications_read'] = [ok(1)];
+    await renderWithI18n(<InboxRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: /Lea Azar asks for a seat/ }));
+    expect(screen.getByTestId('not-found')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Notifications' })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(mockRouter.back).not.toHaveBeenCalled();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('not-found')).toBeNull();
+    expect(screen.getByRole('button', { name: /Lea Azar asks for a seat/ })).toBeOnTheScreen();
+    expect(named('list_notifications')).toHaveLength(1);
+  });
+
+  it("opens a changed trip's page; the changes sheet waits for B36", async () => {
+    const departure = new Date(Date.now() + 86_400_000).toISOString();
+    mockReplies['list_notifications'] = [
+      page([
+        {
+          ...row('00000000-0000-4000-8000-000000000004', {
+            driver_name: 'Maya Khoury',
+            trip_id: TRIP,
+            departure_at: departure,
+          }),
+          type: 'trip.edited',
+        },
+      ]),
+    ];
+    mockReplies['mark_notifications_read'] = [ok(1)];
+    await renderWithI18n(<InboxRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: /Maya Khoury changed/ }));
+    expect(mockRouter.push).toHaveBeenCalledTimes(1);
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/trip/[tripId]',
+      params: { tripId: TRIP },
+    });
+  });
+
   it('keeps the inbox open for a row of a type the app does not know (it leads to the inbox)', async () => {
     mockReplies['list_notifications'] = [
       page([{ ...row('00000000-0000-4000-8000-000000000003', {}), type: 'staff.something_new' }]),
@@ -156,6 +203,16 @@ describe('InboxRoute (M43)', () => {
     await waitFor(() => expect(named('list_notifications')).toHaveLength(1));
     await view.unmount();
     expect(named('list_notifications')[0]?.signal.aborted).toBe(true);
+  });
+
+  it('still marks everything read, once, when the inbox closes before the page answers', async () => {
+    mockReplies['list_notifications'] = [new Promise<Answer>(() => undefined)];
+    mockReplies['mark_notifications_read'] = [ok(0)];
+    const view = await renderWithI18n(<InboxRoute />);
+    await waitFor(() => expect(named('list_notifications')).toHaveLength(1));
+    expect(named('mark_notifications_read')).toHaveLength(0);
+    await view.unmount();
+    expect(named('mark_notifications_read')).toHaveLength(1);
   });
 
   it('goes back, or to the start when the inbox was the first page (a deep link)', async () => {
