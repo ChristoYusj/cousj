@@ -2,27 +2,37 @@
 // type-checked by `deno check`, not tsc; B13b): with the Deno that tools/ci/versions.json pins, refused if
 // another version answers, it type-checks every function's entry point, lints the folder with deno lint
 // (ESLint leaves Deno code out) and runs the tests, which may open sockets on 127.0.0.1 only.
-// Usage: node tools/ci/functions-test.ts   (Deno: node tools/ci/fetch-tool.ts deno, which CI puts on the PATH)
+// B02a setup-tools (audit of 26 Nov 2026, T12): a local Deno runs only if it is still the pin of versions.json,
+// as osv-scanner does (fetch-tool's pinFindings); CI's Deno, on the PATH, is as before.
+// Usage: node tools/ci/functions-test.ts   (Deno: pnpm setup:tools on a PC; CI puts fetch-tool's on the PATH)
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot, walk } from '../checks/lib/repo.ts';
-import { toolVersion } from './fetch-tool.ts';
+import {
+  loadVersions,
+  pinFindings,
+  selectAsset,
+  sharedToolDir,
+  toolsBinDir,
+  toolVersion,
+} from './fetch-tool.ts';
 
 const DIR = 'supabase/functions';
 const CONFIG = `${DIR}/deno.json`;
 
-/** fetch-tool's local install when there is one, else `deno` on the PATH (CI's install). */
-export function denoBinary(platform: string, exists: (path: string) => boolean): string {
-  const local = join(
-    repoRoot,
-    'node_modules',
-    '.cache',
-    'tools',
-    'bin',
-    platform === 'win32' ? 'deno.exe' : 'deno',
-  );
-  return exists(local) ? local : 'deno';
+/**
+ * A local install when there is one, else `deno` on the PATH (CI's install): `shared` first (the per-user
+ * folder of `pnpm setup:tools`, given on a PC only), then fetch-tool's folder in this build folder.
+ */
+export function denoBinary(
+  platform: string,
+  exists: (path: string) => boolean,
+  shared?: string,
+): string {
+  const file = platform === 'win32' ? 'deno.exe' : 'deno';
+  const folders = [...(shared === undefined ? [] : [shared]), toolsBinDir(undefined)];
+  return folders.map((folder) => join(folder, file)).find(exists) ?? 'deno';
 }
 
 /** `deno --version` names the pinned version on its first line. */
@@ -42,12 +52,23 @@ export function steps(files: string[]): string[][] {
 
 /* v8 ignore next -- @preserve */
 function main(): void {
-  const deno = denoBinary(process.platform, existsSync);
-  const version = spawnSync(deno, ['--version'], { encoding: 'utf8' });
   const pinned = toolVersion('deno');
+  const shared =
+    process.env['RUNNER_TEMP'] === undefined
+      ? sharedToolDir('deno', pinned, process.env)
+      : undefined;
+  const deno = denoBinary(process.platform, existsSync, shared);
+  const platform = `${process.platform}-${process.arch}`;
+  const asset = selectAsset(loadVersions(), 'deno', platform);
+  const pin = pinFindings('deno', deno, readFileSync, asset, platform, undefined, shared);
+  if (pin.length > 0) {
+    console.error(`functions:test: ${pin.join('; ')}`);
+    process.exit(1);
+  }
+  const version = spawnSync(deno, ['--version'], { encoding: 'utf8' });
   if (version.error !== undefined || !versionMatches(version.stdout, pinned)) {
     console.error(
-      `functions:test: Deno ${pinned} is needed (node tools/ci/fetch-tool.ts deno); found ${version.error === undefined ? (version.stdout.split('\n')[0] ?? '') : 'none'}`,
+      `functions:test: Deno ${pinned} is needed (pnpm setup:tools); found ${version.error === undefined ? (version.stdout.split('\n')[0] ?? '') : 'none'}`,
     );
     process.exit(1);
   }

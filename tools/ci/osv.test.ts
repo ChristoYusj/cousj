@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { sha256Hex, toolsBinDir } from './fetch-tool.ts';
+import { type Asset, sha256Hex, toolsBinDir } from './fetch-tool.ts';
 import { osvArgs, osvBinary, osvPinFindings, osvVerdict, osvVersionMatches } from './osv.ts';
 
 describe('osvVerdict (design 08 §18.1: known-vulnerable dependencies)', () => {
@@ -110,6 +110,49 @@ describe('the osv-scanner binary’s SHA-256, round 2 review (B02a local-ci)', (
     expect(osvBinary('linux', () => true, runnerTemp)).not.toMatch(/node_modules/);
     expect(osvBinary('win32', () => true, undefined)).toBe(
       join(toolsBinDir(undefined), 'osv-scanner.exe'),
+    );
+  });
+});
+
+// B02a setup-tools (T5): on a PC the per-user shared folder is looked in first, then this build folder's
+// node_modules, then the PATH. CI is unchanged: only RUNNER_TEMP's folder, then the PATH.
+describe('the shared tool folder (B02a setup-tools, T5)', () => {
+  const shared = join('home', '.cache', 'cousj-tools', 'osv-scanner', '2.6.0');
+
+  it('uses the shared install first, then this folder’s, then the PATH', () => {
+    expect(osvBinary('win32', () => true, undefined, shared)).toBe(join(shared, 'osv-scanner.exe'));
+    const folder = join(toolsBinDir(undefined), 'osv-scanner.exe');
+    expect(osvBinary('win32', (path) => path === folder, undefined, shared)).toBe(folder);
+    expect(osvBinary('win32', () => false, undefined, shared)).toBe('osv-scanner');
+  });
+
+  it('never looks in the shared folder in CI', () => {
+    const runnerTemp = join('runner', 'temp');
+    const asked: string[] = [];
+    const exists = (path: string): boolean => {
+      asked.push(path);
+      return path.startsWith(shared);
+    };
+    expect(osvBinary('linux', exists, runnerTemp, shared)).toBe('osv-scanner');
+    expect(asked).toEqual([join(toolsBinDir(runnerTemp), 'osv-scanner')]);
+  });
+
+  // Review round 1: the refusal names the command that can repair the file where it is.
+  it('names pnpm setup:tools when the refused osv-scanner is the shared one', () => {
+    const pin: Asset = {
+      url: 'https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_windows_amd64.exe',
+      sha256: 'a'.repeat(64),
+      archive: 'none',
+      bin: 'osv-scanner.exe',
+    };
+    const read = (): Uint8Array => new TextEncoder().encode('tampered');
+    const inShared = join(shared, 'osv-scanner.exe');
+    expect(osvPinFindings(inShared, read, pin, 'win32-x64', shared)[0]).toMatch(
+      /refused \(reinstall it: pnpm setup:tools\)$/,
+    );
+    const inFolder = join(toolsBinDir(undefined), 'osv-scanner.exe');
+    expect(osvPinFindings(inFolder, read, pin, 'win32-x64', shared)[0]).toMatch(
+      /refused \(reinstall it: node tools\/ci\/fetch-tool\.ts osv-scanner\)$/,
     );
   });
 });

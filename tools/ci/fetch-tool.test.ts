@@ -1,21 +1,33 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import type * as Fs from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { crc32, deflateRawSync, gzipSync } from 'node:zlib';
 import {
+  type Asset,
   checkVersions,
   extractTarGz,
   extractZip,
   imageRef,
   imageVersion,
+  archiveCopy,
   install,
+  pinFindings,
   selectAsset,
   sha256Hex,
+  sharedToolDir,
   toolsBinDir,
   toolVersion,
 } from './fetch-tool.ts';
+
+// Check of review round 2 (B02a setup-tools): rmSync is the real one, wrapped so that one test can make a
+// clean-up fail (a Windows file lock), as doctor.test.ts wraps execSync.
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof Fs>();
+  return { ...actual, rmSync: vi.fn(actual.rmSync) };
+});
 
 const real: unknown = JSON.parse(
   readFileSync(fileURLToPath(new URL('./versions.json', import.meta.url)), 'utf8'),
@@ -126,6 +138,30 @@ describe('extractTarGz (B02a review: the tar call must not break on Windows path
     extractTarGz(tarGzOf('tool', 'binary'), 'tool', out);
     expect(readFileSync(join(out, 'tool'), 'utf8')).toBe('binary');
   }, 60_000);
+});
+
+// Review round 2 (B02a setup-tools): extractTarGz's temporary folder is removed in every case. The tar step
+// is given here, so no process starts.
+describe('extractTarGz, its temporary folder (B02a setup-tools, review round 2)', () => {
+  it('removes it after the member is copied, and when tar fails', () => {
+    const out = mkdtempSync(join(tmpdir(), 'untar-'));
+    const used: string[] = [];
+    const untar = (work: string, member: string): void => {
+      used.push(work);
+      expect(existsSync(join(work, 'asset.tar.gz'))).toBe(true);
+      writeFileSync(join(work, member), 'binary');
+    };
+    extractTarGz(Buffer.from('archive'), 'tool', out, untar);
+    expect(readFileSync(join(out, 'tool'), 'utf8')).toBe('binary');
+    expect(() => {
+      extractTarGz(Buffer.from('archive'), 'tool', out, (work) => {
+        used.push(work);
+        throw new Error('tar failed');
+      });
+    }).toThrow('tar failed');
+    expect(used).toHaveLength(2);
+    expect(used.map((work) => existsSync(work))).toEqual([false, false]);
+  });
 });
 
 describe('checkVersions, stricter (Claude review tools-7, B02a)', () => {
@@ -527,5 +563,360 @@ describe('toolsBinDir (B02a local-ci, round 2)', () => {
   it('is node_modules/.cache/tools/bin on the PC, and RUNNER_TEMP/cousj-tools in CI', () => {
     expect(toolsBinDir(undefined)).toMatch(/node_modules[\\/]\.cache[\\/]tools[\\/]bin$/);
     expect(toolsBinDir(join('runner', 'temp'))).toBe(join('runner', 'temp', 'cousj-tools'));
+  });
+});
+
+// B02a setup-tools (audit of 26 Nov 2026, T5): on a PC the pinned tools live once per user, with the tool's
+// version in the path, so every build folder (git worktree) shares them and two pins never fight.
+describe('sharedToolDir (B02a setup-tools, T5)', () => {
+  it('is <home>/.cache/cousj-tools/<name>/<version>, the same from every build folder', () => {
+    expect(sharedToolDir('deno', '2.1.4', {}, join('home', 'me'))).toBe(
+      join('home', 'me', '.cache', 'cousj-tools', 'deno', '2.1.4'),
+    );
+    expect(sharedToolDir('deno', '2.1.4', {})).toMatch(
+      /\.cache[\\/]cousj-tools[\\/]deno[\\/]2\.1\.4$/,
+    );
+    expect(sharedToolDir('deno', '2.1.4', {})).not.toMatch(/node_modules/);
+  });
+
+  it('follows COUSJ_TOOLS_DIR when it is set, and ignores an empty one', () => {
+    const env = { COUSJ_TOOLS_DIR: resolve('d', 'tools') };
+    expect(sharedToolDir('osv-scanner', '2.6.0', env, 'home')).toBe(
+      resolve('d', 'tools', 'osv-scanner', '2.6.0'),
+    );
+    expect(sharedToolDir('osv-scanner', '2.6.0', { COUSJ_TOOLS_DIR: '' }, 'home')).toBe(
+      join('home', '.cache', 'cousj-tools', 'osv-scanner', '2.6.0'),
+    );
+  });
+});
+
+// Review round 2: the gates start the tool from the repository root, so a relative folder would let the pin
+// check read one file and the run start another. A relative override is refused; its value is not printed.
+describe('sharedToolDir, a relative COUSJ_TOOLS_DIR (B02a setup-tools, review round 2)', () => {
+  it('refuses an override that is not an absolute path, naming the variable and not its value', () => {
+    for (const relative of [join('my', 'tools'), '.', join('..', 'elsewhere')]) {
+      let message = '';
+      try {
+        sharedToolDir('deno', '2.1.4', { COUSJ_TOOLS_DIR: relative }, 'home');
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toBe('COUSJ_TOOLS_DIR must be an absolute path');
+    }
+  });
+
+  // Check of round 2: on Windows a rooted path with no drive ("/tools") passes isAbsolute but still depends on
+  // the current drive. It is resolved once, when it is read, so the hash and the run see one full path. The
+  // test runs on the real platform: node's win32 resolve needs a Windows current folder to give a drive.
+  it('pins a rooted override with no drive to one full path, drive included on Windows', () => {
+    const dir = sharedToolDir('deno', '2.1.4', { COUSJ_TOOLS_DIR: '/tools' }, 'home');
+    expect(dir).toBe(join(resolve('/tools'), 'deno', '2.1.4'));
+    expect(dir).toMatch(process.platform === 'win32' ? /^[A-Za-z]:\\tools\\/ : /^\/tools\//);
+  });
+});
+
+// Check of round 2: a clean-up that fails (a locked file on Windows) never replaces the real result.
+describe('a failed clean-up of a temporary folder (B02a setup-tools, check of round 2)', () => {
+  const locked = (): void => {
+    vi.mocked(rmSync).mockImplementationOnce(() => {
+      throw new Error('EBUSY: resource busy or locked');
+    });
+  };
+  const untar = (work: string, member: string): void => {
+    writeFileSync(join(work, member), 'binary');
+  };
+  const local = join('tools', 'deno', '2.1.4', 'deno.exe');
+  const tar = Buffer.from('a stand-in for the archive');
+  const asset: Asset = {
+    url: 'https://github.com/denoland/deno/releases/download/v2.1.4/deno.tar.gz',
+    sha256: sha256Hex(tar),
+    archive: 'tar.gz',
+    bin: 'deno.exe',
+  };
+  const read = (path: string): Uint8Array => (path === local ? Buffer.from('binary') : tar);
+  const extractTar = (_bytes: Uint8Array, member: string, dir: string): void => {
+    writeFileSync(join(dir, member), 'binary');
+  };
+
+  afterEach(() => {
+    vi.mocked(rmSync).mockClear();
+  });
+
+  it('extractTarGz still extracts, and still throws tar’s own error', () => {
+    const out = mkdtempSync(join(tmpdir(), 'untar-'));
+    locked();
+    extractTarGz(tar, 'tool', out, untar);
+    expect(readFileSync(join(out, 'tool'), 'utf8')).toBe('binary');
+    locked();
+    expect(() => {
+      extractTarGz(tar, 'tool', out, () => {
+        throw new Error('tar failed');
+      });
+    }).toThrow('tar failed');
+    expect(vi.mocked(rmSync)).toHaveBeenCalledTimes(2);
+  });
+
+  it('pinFindings still gives its verdict, and still throws the extraction’s own error', () => {
+    locked();
+    expect(pinFindings('deno', local, read, asset, 'win32-x64', extractTar)).toEqual([]);
+    locked();
+    expect(() =>
+      pinFindings('deno', local, read, asset, 'win32-x64', () => {
+        throw new Error('tar failed');
+      }),
+    ).toThrow('tar failed');
+    expect(vi.mocked(rmSync)).toHaveBeenCalledTimes(2);
+  });
+});
+
+// T12: versions.json pins the SHA-256 of the downloaded asset. For a plain binary that is the file itself; for
+// an archive (Deno's zip) the verified archive is kept beside the binary, and the binary must be its member.
+describe('pinFindings (B02a setup-tools, T12: a local pinned binary is checked before it runs)', () => {
+  const binary = Buffer.from('#!deno binary '.repeat(50));
+  const zip = zipOf([{ name: 'deno.exe', data: binary, deflate: true }]);
+  const local = join('tools', 'deno', '2.1.4', 'deno.exe');
+  const hint = 'refused (reinstall it: node tools/ci/fetch-tool.ts deno)';
+  const asset = (archive: string, bytes: Uint8Array): Asset => ({
+    url: 'https://github.com/denoland/deno/releases/download/v2.1.4/deno.zip',
+    sha256: sha256Hex(bytes),
+    archive,
+    bin: 'deno.exe',
+  });
+  const files =
+    (map: Record<string, Uint8Array>) =>
+    (path: string): Uint8Array => {
+      const bytes = map[path];
+      if (bytes === undefined) throw new Error(`ENOENT ${path}`);
+      return bytes;
+    };
+
+  it('names the archive kept beside a binary', () => {
+    expect(archiveCopy(local)).toBe(`${local}.archive`);
+  });
+
+  it('does not read a binary found only on the PATH, and refuses a platform with no pin', () => {
+    expect(pinFindings('deno', 'deno', files({}), asset('zip', zip), 'win32-x64')).toEqual([]);
+    expect(pinFindings('deno', local, files({}), undefined, 'darwin-arm64')).toEqual([
+      'tools/ci/versions.json pins no deno for darwin-arm64, so its SHA-256 cannot be checked',
+    ]);
+  });
+
+  it('checks a plain binary against the pin itself', () => {
+    const read = files({ [local]: binary });
+    expect(pinFindings('deno', local, read, asset('none', binary), 'win32-x64')).toEqual([]);
+    const pin = asset('none', Buffer.from('another file'));
+    expect(pinFindings('deno', local, read, pin, 'win32-x64')).toEqual([
+      `${local} has the SHA-256 ${sha256Hex(binary)}, but tools/ci/versions.json pins ${pin.sha256} for win32-x64: ${hint}`,
+    ]);
+  });
+
+  it('passes a zip’s binary when the kept archive is the pin and the binary is its member', () => {
+    const read = files({ [local]: binary, [archiveCopy(local)]: zip });
+    expect(pinFindings('deno', local, read, asset('zip', zip), 'win32-x64')).toEqual([]);
+  });
+
+  it('refuses a zip’s binary with no archive beside it, even one that answers the pinned version', () => {
+    expect(
+      pinFindings('deno', local, files({ [local]: binary }), asset('zip', zip), 'win32-x64'),
+    ).toEqual([
+      `${local} has no verified archive beside it (${archiveCopy(local)}), so its SHA-256 cannot be checked: ${hint}`,
+    ]);
+  });
+
+  it('refuses an archive whose SHA-256 is not the pin', () => {
+    const other = zipOf([{ name: 'deno.exe', data: Buffer.from('swapped'), deflate: true }]);
+    const read = files({ [local]: Buffer.from('swapped'), [archiveCopy(local)]: other });
+    expect(pinFindings('deno', local, read, asset('zip', zip), 'win32-x64')).toEqual([
+      `${archiveCopy(local)} has the SHA-256 ${sha256Hex(other)}, but tools/ci/versions.json pins ${sha256Hex(zip)} for win32-x64: ${hint}`,
+    ]);
+  });
+
+  it('refuses a binary that is not the member of its pinned archive', () => {
+    const read = files({ [local]: Buffer.from('swapped'), [archiveCopy(local)]: zip });
+    expect(pinFindings('deno', local, read, asset('zip', zip), 'win32-x64')).toEqual([
+      `${local} is not the deno.exe of its pinned archive: ${hint}`,
+    ]);
+  });
+
+  it('checks a .tar.gz the same way, through the extractor it is given', () => {
+    const tar = tarGzOf('deno.exe', 'binary');
+    const read = files({ [local]: Buffer.from('binary'), [archiveCopy(local)]: tar });
+    const extractTar = (_bytes: Uint8Array, member: string, dir: string): void => {
+      writeFileSync(join(dir, member), 'binary');
+    };
+    expect(pinFindings('deno', local, read, asset('tar.gz', tar), 'win32-x64', extractTar)).toEqual(
+      [],
+    );
+    const swapped = files({ [local]: Buffer.from('other'), [archiveCopy(local)]: tar });
+    expect(
+      pinFindings('deno', local, swapped, asset('tar.gz', tar), 'win32-x64', extractTar),
+    ).toEqual([`${local} is not the deno.exe of its pinned archive: ${hint}`]);
+  });
+
+  // Review round 2: the check of a .tar.gz tool unpacks into a temporary folder, removed in every case.
+  it('removes the temporary folder of a .tar.gz check, on success and when the extraction throws', () => {
+    const tar = tarGzOf('deno.exe', 'binary');
+    const read = files({ [local]: Buffer.from('binary'), [archiveCopy(local)]: tar });
+    const used: string[] = [];
+    const extractTar = (_bytes: Uint8Array, member: string, dir: string): void => {
+      used.push(dir);
+      writeFileSync(join(dir, member), 'binary');
+    };
+    expect(pinFindings('deno', local, read, asset('tar.gz', tar), 'win32-x64', extractTar)).toEqual(
+      [],
+    );
+    const failing = (_bytes: Uint8Array, member: string, dir: string): void => {
+      extractTar(_bytes, member, dir);
+      throw new Error('tar failed');
+    };
+    expect(() =>
+      pinFindings('deno', local, read, asset('tar.gz', tar), 'win32-x64', failing),
+    ).toThrow('tar failed');
+    expect(used).toHaveLength(2);
+    expect(used.map((dir) => existsSync(dir))).toEqual([false, false]);
+  });
+
+  // Review round 1: fetch-tool's own command installs into the build folder only, so it cannot repair the
+  // shared install, which the lookups take first. The hint names the command that writes where the file is.
+  it('names pnpm setup:tools for a refused binary of the shared folder, fetch-tool for the build folder’s', () => {
+    const shared = join('tools', 'deno', '2.1.4');
+    const fix = 'refused (reinstall it: pnpm setup:tools)';
+    const pin = asset('none', Buffer.from('another file'));
+    const plain = files({ [local]: binary });
+    expect(
+      pinFindings('deno', local, plain, pin, 'win32-x64', undefined, shared)[0]?.endsWith(fix),
+    ).toBe(true);
+    const zipPin = asset('zip', zip);
+    expect(pinFindings('deno', local, plain, zipPin, 'win32-x64', undefined, shared)).toEqual([
+      `${local} has no verified archive beside it (${archiveCopy(local)}), so its SHA-256 cannot be checked: ${fix}`,
+    ]);
+    const swapped = files({ [local]: Buffer.from('swapped'), [archiveCopy(local)]: zip });
+    expect(pinFindings('deno', local, swapped, zipPin, 'win32-x64', undefined, shared)).toEqual([
+      `${local} is not the deno.exe of its pinned archive: ${fix}`,
+    ]);
+    // A binary of this build folder, though a shared folder exists: fetch-tool's command repairs it.
+    const folder = join('repo', 'node_modules', '.cache', 'tools', 'bin', 'deno.exe');
+    expect(
+      pinFindings(
+        'deno',
+        folder,
+        files({ [folder]: binary }),
+        pin,
+        'win32-x64',
+        undefined,
+        shared,
+      )[0],
+    ).toContain(hint);
+  });
+});
+
+describe('install, keeping the verified archive (B02a setup-tools, T12)', () => {
+  const binary = Buffer.from('#!deno binary '.repeat(50));
+  const zip = zipOf([{ name: 'deno', data: binary, deflate: true }]);
+  const platform = `${process.platform}-${process.arch}`;
+  const pinned = (archive: string, bytes: Uint8Array): unknown => ({
+    version: 1,
+    binaries: {
+      deno: {
+        version: '2.1.4',
+        assets: {
+          [platform]: {
+            url: 'https://github.com/denoland/deno/releases/download/v2.1.4/deno.zip',
+            sha256: sha256Hex(bytes),
+            archive,
+            bin: 'deno',
+          },
+        },
+      },
+    },
+  });
+  const serve = (bytes: Uint8Array): void => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(new Uint8Array(bytes))));
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the archive beside the binary when asked, so pinFindings can check the install', async () => {
+    serve(zip);
+    const out = mkdtempSync(join(tmpdir(), 'install-'));
+    const versions = pinned('zip', zip);
+    const target = await install(versions, 'deno', out, undefined, true);
+    expect(readFileSync(archiveCopy(target))).toEqual(zip);
+    expect(
+      pinFindings('deno', target, readFileSync, selectAsset(versions, 'deno', platform), platform),
+    ).toEqual([]);
+  });
+
+  it('keeps none by default (CI), nor for a plain binary', async () => {
+    serve(zip);
+    const out = mkdtempSync(join(tmpdir(), 'install-'));
+    expect(existsSync(archiveCopy(await install(pinned('zip', zip), 'deno', out)))).toBe(false);
+    serve(binary);
+    const plain = await install(pinned('none', binary), 'deno', out, undefined, true);
+    expect(existsSync(archiveCopy(plain))).toBe(false);
+  });
+
+  it('writes no archive when the SHA-256 differs', async () => {
+    serve(zip);
+    const out = mkdtempSync(join(tmpdir(), 'install-'));
+    await expect(
+      install(pinned('zip', Buffer.from('x')), 'deno', out, undefined, true),
+    ).rejects.toThrow('deno: SHA-256 mismatch');
+    expect(existsSync(join(out, 'deno.archive'))).toBe(false);
+    expect(existsSync(join(out, 'deno'))).toBe(false);
+  });
+
+  // Review round 1: an install that stops half-way must never leave a binary with no verified archive beside
+  // it (the gates would refuse it for ever, or worse, a later change could run it). The archive is written
+  // first and the binary last.
+  it('writes the archive before the binary: a failed extraction leaves no binary', async () => {
+    const tar = tarGzOf('deno', 'binary');
+    serve(tar);
+    const out = mkdtempSync(join(tmpdir(), 'install-'));
+    const seen: boolean[] = [];
+    const failing = (): void => {
+      seen.push(existsSync(join(out, 'deno.archive')), existsSync(join(out, 'deno')));
+      throw new Error('interrupted');
+    };
+    await expect(install(pinned('tar.gz', tar), 'deno', out, failing, true)).rejects.toThrow(
+      'interrupted',
+    );
+    expect(seen).toEqual([true, false]);
+    expect(existsSync(join(out, 'deno'))).toBe(false);
+    expect(readFileSync(join(out, 'deno.archive'))).toEqual(Buffer.from(tar));
+  });
+
+  // Review round 2: a binary is written with its mode in one step, so an install killed right after the write
+  // never leaves a file that is called present and cannot run. The archive still comes first.
+  it('writes a zip’s binary and a plain binary already executable (mode 0o755), the archive first', async () => {
+    const out = mkdtempSync(join(tmpdir(), 'install-'));
+    const written: [path: string, mode: number | undefined][] = [];
+    const write = (path: string, bytes: Uint8Array, options?: { mode: number }): void => {
+      written.push([path, options?.mode]);
+      writeFileSync(path, bytes, options);
+    };
+    serve(zip);
+    await install(pinned('zip', zip), 'deno', out, undefined, true, write);
+    serve(binary);
+    await install(pinned('none', binary), 'deno', out, undefined, true, write);
+    expect(written).toEqual([
+      [join(out, 'deno.archive'), undefined],
+      [join(out, 'deno'), 0o755],
+      [join(out, 'deno'), 0o755],
+    ]);
+    expect(readFileSync(join(out, 'deno'))).toEqual(binary);
+  });
+
+  it('does the same for a zip whose extraction fails', async () => {
+    const other = zipOf([{ name: 'not-deno', data: binary, deflate: true }]);
+    serve(other);
+    const out = mkdtempSync(join(tmpdir(), 'install-'));
+    await expect(install(pinned('zip', other), 'deno', out, undefined, true)).rejects.toThrow(
+      'zip: no member deno',
+    );
+    expect(existsSync(join(out, 'deno'))).toBe(false);
+    expect(existsSync(join(out, 'deno.archive'))).toBe(true);
   });
 });

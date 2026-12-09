@@ -9,7 +9,14 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, repoRoot } from '../checks/lib/repo.ts';
-import { type Asset, selectAsset, sha256Hex, toolsBinDir, toolVersion } from './fetch-tool.ts';
+import {
+  type Asset,
+  pinFindings,
+  selectAsset,
+  sharedToolDir,
+  toolsBinDir,
+  toolVersion,
+} from './fetch-tool.ts';
 
 export function osvVerdict(exit: number, stderr: string): string[] {
   const error = stderr.split(/\r?\n/).find((line) => /\berror\b/i.test(line));
@@ -24,18 +31,21 @@ export const osvArgs = (): string[] => ['scan', 'source', '--lockfile=pnpm-lock.
 
 /**
  * fetch-tool's install when there is one (in the folder fetch-tool writes to: RUNNER_TEMP's in CI), else
- * `osv-scanner` on the PATH.
+ * `osv-scanner` on the PATH. On a PC, `shared` (the per-user folder of `pnpm setup:tools`, B02a setup-tools)
+ * is looked in first; CI never looks there.
  */
 export function osvBinary(
   platform: string,
   exists: (path: string) => boolean,
   runnerTemp?: string,
+  shared?: string,
 ): string {
-  const local = join(
-    toolsBinDir(runnerTemp),
-    platform === 'win32' ? 'osv-scanner.exe' : 'osv-scanner',
-  );
-  return exists(local) ? local : 'osv-scanner';
+  const file = platform === 'win32' ? 'osv-scanner.exe' : 'osv-scanner';
+  const folders =
+    shared !== undefined && runnerTemp === undefined
+      ? [shared, toolsBinDir(runnerTemp)]
+      : [toolsBinDir(runnerTemp)];
+  return folders.map((folder) => join(folder, file)).find(exists) ?? 'osv-scanner';
 }
 
 /**
@@ -47,19 +57,9 @@ export function osvPinFindings(
   readBinary: (path: string) => Uint8Array,
   asset: Asset | undefined,
   platform: string,
+  shared?: string,
 ): string[] {
-  if (binary === 'osv-scanner') return [];
-  if (asset === undefined) {
-    return [
-      `tools/ci/versions.json pins no osv-scanner for ${platform}, so its SHA-256 cannot be checked`,
-    ];
-  }
-  const actual = sha256Hex(readBinary(binary));
-  return actual === asset.sha256
-    ? []
-    : [
-        `${binary} has the SHA-256 ${actual}, but tools/ci/versions.json pins ${asset.sha256} for ${platform}: refused (reinstall it: node tools/ci/fetch-tool.ts osv-scanner)`,
-      ];
+  return pinFindings('osv-scanner', binary, readBinary, asset, platform, undefined, shared);
 }
 
 /** `osv-scanner --version` names the pinned version on a line of its own. */
@@ -69,10 +69,12 @@ export function osvVersionMatches(output: string, pinned: string): boolean {
 
 /* v8 ignore next -- @preserve */
 function main(): void {
-  const osv = osvBinary(process.platform, existsSync, process.env['RUNNER_TEMP']);
+  const pinned = toolVersion('osv-scanner');
+  const shared = sharedToolDir('osv-scanner', pinned, process.env);
+  const osv = osvBinary(process.platform, existsSync, process.env['RUNNER_TEMP'], shared);
   const platform = `${process.platform}-${process.arch}`;
   const asset = selectAsset(JSON.parse(read('tools/ci/versions.json')), 'osv-scanner', platform);
-  const pin = osvPinFindings(osv, readFileSync, asset, platform);
+  const pin = osvPinFindings(osv, readFileSync, asset, platform, shared);
   if (pin.length > 0) {
     console.error(`osv: ${pin.join('; ')}`);
     process.exit(1);
@@ -82,7 +84,6 @@ function main(): void {
       'osv: no fetch-tool install, so the osv-scanner on the PATH runs (its version is checked)',
     );
   }
-  const pinned = toolVersion('osv-scanner');
   const version = spawnSync(osv, ['--version'], { encoding: 'utf8' });
   if (version.error !== undefined || !osvVersionMatches(version.stdout, pinned)) {
     console.error(
