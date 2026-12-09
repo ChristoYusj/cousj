@@ -2719,6 +2719,7 @@ entries:
     retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
     retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
     on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
   - table: public.holidays
     column: id
     purpose: 'the holiday row id (02 §6.2.3)'
