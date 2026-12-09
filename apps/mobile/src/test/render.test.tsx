@@ -1,7 +1,7 @@
 import { Text, View } from 'react-native';
 import { render } from '@testing-library/react-native';
 import { cousjTheme, useAppTheme } from '../theme/theme';
-import { glyphOf, renderWithI18n, spokenTexts, visibleTexts } from './render';
+import { renderWithI18n, spokenTexts, visibleTexts } from './render';
 
 const OUTER = 'Outer words';
 const INNER = 'Inner words';
@@ -30,16 +30,6 @@ describe('spokenTexts: the strings a screen reader reaches (B26)', () => {
     );
     expect(visibleTexts()).toEqual([OUTER, INNER]);
     expect(spokenTexts()).toEqual([OUTER]);
-  });
-});
-
-describe('glyphOf: the character AppIcon draws (B26)', () => {
-  it('gives one private-use character per name, a different one for each', async () => {
-    const check = await glyphOf('verified');
-    const lock = await glyphOf('held');
-    expect(check).toMatch(/^\p{Co}$/u);
-    expect(lock).toMatch(/^\p{Co}$/u);
-    expect(check).not.toBe(lock);
   });
 });
 

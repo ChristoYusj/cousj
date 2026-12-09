@@ -1,7 +1,6 @@
 // Test helpers (05 §2, src/test): render with the app's i18n set-up, the theme of the root layout (B05b)
 // and, as Expo Router's root does, a safe-area provider (no insets unless a test gives its own, B04d); and
 // read every text on screen.
-import type { AppIconName } from '@cousj/design-tokens/icons';
 import en from '@cousj/i18n/en.json';
 import { render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
@@ -11,7 +10,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import safeArea from 'react-native-safe-area-context/jest/mock';
 import { createI18n } from '../lib/i18n';
 import { AppThemeProvider } from '../theme/AppThemeProvider';
-import { AppIcon } from '../ui';
 
 export async function renderWithI18n(ui: ReactElement, options: { pseudo?: boolean } = {}) {
   const i18n = await createI18n(en, options);
@@ -53,16 +51,4 @@ export function spokenTexts(): string[] {
   return screen
     .queryAllByText(/[\s\S]/u)
     .map((node) => node.children.filter((child) => typeof child === 'string').join(''));
-}
-
-/**
- * The character AppIcon draws for a semantic name, read from AppIcon itself, so a screen's test can find an
- * icon without importing the icon set (the UI rails of packages/config/eslint.js). Renders and unmounts.
- */
-export async function glyphOf(name: AppIconName): Promise<string> {
-  await renderWithI18n(<AppIcon name={name} />);
-  const icon = screen.getByText(/\p{Co}/u, { includeHiddenElements: true });
-  const glyph = icon.children.filter((child) => typeof child === 'string').join('');
-  await screen.unmount();
-  return glyph;
 }
