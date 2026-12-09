@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(118);
+select plan(125);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -277,6 +277,12 @@ select is(private.clean_text(E'Gate\u2028Call\u2029 me'), 'GateCall me',
   'a one-line text loses U+2028 and U+2029 like a line break (08 §15.2)');
 select is(private.clean_text(E'Hi\u2028\u2028\n\u2029\u2029See', true), E'Hi\n\n\nSee',
   'a note turns U+2028 and U+2029 into line breaks, at most 3 in a row (08 §15.2)');
+-- Review of Wed 9 Dec 2026: lines holding only spaces still count toward the cap, and the no-break and
+-- ideographic spaces are trimmed like a space.
+select is(private.clean_text(E'a\n \n \u00a0\n \n \nb', true), E'a\n\n\nb',
+  'blank lines of spaces count toward the 3 line breaks (08 §15.2)');
+select is(private.clean_text(E'\u00a0\u3000 Gate \u00a0'), 'Gate', 'a no-break or ideographic space is trimmed');
+select is(private.clean_text(E'\u00a0'), null, 'a label of no-break spaces is empty');
 select ok((select tr.notes is nfc normalized and tr.home_label is nfc normalized from public.trips as tr
   where tr.driver_id = pg_temp.uid('U-DRV') and tr.occurrence_date = (now() at time zone 'Asia/Beirut')::date + 5
     and tr.direction = 'to_campus'),
@@ -378,16 +384,20 @@ select is((select row(tr.latest_arrival_at, tr.planned_arrival_at = pg_temp.at(5
   where tr.id = (select (r #>> '{ok,trip_ids,0}')::uuid from from_trip)), '(,t,t)',
   'no promise; the window ends at the planned arrival + 30 min');
 
--- 12. The driver's own overlap (03 §4.2 step 8, §1.3; DL-18). T1 is tomorrow 07:30 to 08:25 (its window).
+-- 12. The driver's own overlap (03 §4.2 step 8, §1.3; DL-18). T1 is tomorrow 07:30, planned at CST 07:52, its
+-- window (the exclusion's) 07:30 to 08:25. Step 8 pads the new trip, never T1 again (review of Wed 9 Dec 2026:
+-- T1's stored window already holds its 30 min, so the gap needed depended on which trip was published first).
 create temp table clash as select pg_temp.call('U-DRV',
-  pg_temp.pub('{"p_departure_at": "pg_temp.at(1, ''08:54'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}')) as r;
-select is((select pg_temp.out(r) from clash), 'booking_conflict', 'a trip whose window [departure − 30, arrival + 30] meets T1''s');
+  pg_temp.pub('{"p_departure_at": "pg_temp.at(1, ''08:21'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}')) as r;
+select is((select pg_temp.out(r) from clash), 'booking_conflict', 'a trip whose [departure − 30, arrival + 30] meets T1''s drive');
 select is((select row(r ->> 'state', r #>> '{detail,trip_id}', (r #>> '{detail,departure_at}')::timestamptz = pg_temp.at(1, '07:30'))::text
   from clash), '(PT409,a2800000-0000-4000-8000-000000000001,t)', 'a 409 naming the trip it meets and its departure');
-select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''08:55'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'), 'ok',
-  'a trip exactly 30 min after T1''s window is accepted: the windows touch, they do not overlap (round 1)');
-select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''08:56'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'), 'ok',
-  'a trip 31 min after T1''s window is accepted');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''08:24'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'),
+  'booking_conflict', 'a trip leaving inside T1''s window, 30 min after its promise, is refused');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''08:25'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'), 'ok',
+  'a trip leaving 30 min after T1''s promise is accepted: the windows touch, they do not overlap (round 1)');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''08:26'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'), 'ok',
+  'a trip 31 min after T1''s promise is accepted');
 select is(pg_temp.try('{"p_departure_at": "pg_temp.at(2, ''07:40'')", "p_latest_arrival_at": "pg_temp.at(2, ''08:20'')"}'),
   'booking_conflict', 'T2 at CSM blocks a CST trip at the same time (one driver, every campus)');
 create temp table excl as select pg_temp.call('U-DRV',
@@ -399,6 +409,16 @@ select is((select row(r ->> 'state', r #>> '{detail,trip_id}', (r #>> '{detail,d
 update public.trips set status = 'cancelled' where id = 'a2800000-0000-4000-8000-000000000002';
 select is(pg_temp.try('{"p_departure_at": "pg_temp.at(2, ''07:40'')", "p_latest_arrival_at": "pg_temp.at(2, ''08:20'')"}'),
   'ok', 'a cancelled trip holds no window');
+-- The same pair in the other order (review of Wed 9 Dec 2026): with T1 gone, the 08:25 trip is published (kept)
+-- first, and a copy of T1 published after it meets the same 30 min, no more.
+update public.trips set status = 'cancelled' where id = 'a2800000-0000-4000-8000-000000000001';
+create temp table later as select pg_temp.call('U-DRV',
+  pg_temp.pub('{"p_departure_at": "pg_temp.at(1, ''08:25'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'), true) as r;
+select is((select pg_temp.out(r) from later), 'ok', 'with T1 cancelled, the 08:25 trip is published first');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''07:31'')", "p_latest_arrival_at": "pg_temp.at(1, ''07:56'')"}'),
+  'booking_conflict', 'T1''s copy one minute later, published second, is refused, as 08:24 was after T1');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''07:30'')", "p_latest_arrival_at": "pg_temp.at(1, ''07:55'')"}'), 'ok',
+  'and at 07:30 it is accepted, as the 08:25 trip was after T1');
 
 -- 13. Not built yet (03 §4.2 steps 7 and 10: the series with B29, X1, X3, X7).
 select is(pg_temp.try('{"p_repeat": "''{\"weekdays\": [1]}''"}'), 'invalid_input not_available', 'a weekly repeat waits for B29');

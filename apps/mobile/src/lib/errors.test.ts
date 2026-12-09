@@ -226,6 +226,10 @@ describe('the sentences drafted for the codes the design does not word (B08b; un
     // gives live_consent_required no sentence (it opens M38).
     ['errors.booking_conflict', 'This clashes with another trip or ride at the same time.'],
     [
+      'errors.promise_impossible',
+      'Your latest arrival is too early for this drive. Choose a later time.',
+    ],
+    [
       'errors.live_consent_required',
       'To offer rides, agree to share your live location during the trip.',
     ],
