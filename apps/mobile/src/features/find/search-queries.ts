@@ -1,9 +1,10 @@
 // The search's reads as hooks (B30; 05 §2: a screen calls hooks, the hooks call the api-client; 05 M22, M23).
-// useSearchTrips reads search_trips once per search under 05 §4.4's 10 s (a call that hears nothing for 10 s is
-// `timeout`): the rows are a snapshot, read again only by retry() (05 §10: manual refresh only). The state names
-// the search it belongs to, so another search's rows or error are never shown under this one; a read left behind
-// (another search, the screen gone) is aborted and its answer dropped. The rows stay in the server's order, never
-// re-sorted (05 M23). useRecentCampuses reads get_my_recent_campuses once per mount, for M22's first rows.
+// useSearchTrips reads search_trips once for each search the screen asks, under 05 §4.4's 10 s (a call that
+// hears nothing for 10 s is `timeout`): the rows are a snapshot, read again only by retry() (05 §10: manual
+// refresh only) or when the screen asks a search again. Each read is numbered, so another search's rows or error,
+// or this search's older answer, are never shown under the current one; a read left behind (another search, the
+// screen gone) is aborted and its answer dropped. The rows stay in the server's order, never re-sorted (05 M23).
+// useRecentCampuses reads get_my_recent_campuses once per mount, for M22's first rows.
 import {
   getMyRecentCampuses,
   searchTrips,
@@ -103,21 +104,27 @@ export function useSearchTrips(search: SearchTripsQuery): {
   retry: () => void;
 } {
   const key = searchKey(search);
-  const [state, setState] = useState<{ key: string; query: SearchTripsState } | null>(null);
+  // Each search the screen asks is one read, numbered: going back to an earlier search is a new read, so its
+  // old answer is never shown while it runs (the review of Wed 9 Dec 2026). The number moves during render,
+  // React's pattern for state that follows a prop.
+  const [asked, setAsked] = useState({ key, read: 0 });
+  if (asked.key !== key) setAsked({ key, read: asked.read + 1 });
+  const read = asked.key === key ? asked.read : asked.read + 1;
+  const [state, setState] = useState<{ read: number; query: SearchTripsState } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    const asked = fromKey(key);
+    const query = fromKey(key);
     return startRead(
       (signal) =>
-        searchTrips(getSupabase(), asked, signal).then(tripsState, (): SearchTripsState => FAILED),
-      (query) => setState({ key, query }),
+        searchTrips(getSupabase(), query, signal).then(tripsState, (): SearchTripsState => FAILED),
+      (answer) => setState({ read, query: answer }),
     );
-  }, [key, attempt]);
+  }, [key, read, attempt]);
   const retry = useCallback(() => {
     setState((last) => (last === null ? null : { ...last, query: retrying(last.query) }));
     setAttempt((count) => count + 1);
   }, []);
-  return { query: state?.key === key ? state.query : { status: 'loading' }, retry };
+  return { query: state?.read === read ? state.query : { status: 'loading' }, retry };
 }
 
 /** Up to three campuses the member chose, newest first (05 M22), and a way to read them again. */
