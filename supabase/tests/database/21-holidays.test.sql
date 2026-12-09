@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(31);
+select plan(36);
 set local search_path = "$user", public, extensions;
 
 -- name type [not null] [default …], in column order (09-member-places' helper).
@@ -73,8 +73,11 @@ select is(pg_temp.state_of(format($$insert into public.holidays (local_date, nam
   repeat('a', 301))), '23514', 'a note over 300 characters is refused');
 select is(pg_temp.state_of($$insert into public.holidays (local_date, name, kind) values ('2027-07-01', '', 'usj')$$),
   '23514', 'an empty name is refused');
-select is((select count(*)::int from pg_catalog.pg_trigger as t
-  where t.tgrelid = 'public.holidays'::regclass and t.tgname = 'holidays_touch'), 1, 'updated_at follows each update');
+select is(pg_temp.state_of($$insert into public.holidays (local_date, name, kind, note) values ('2027-07-01', 'Day', 'usj', E'A\u0007note')$$),
+  '23514', 'a note with a control character is refused (review: the length alone is not the rule)');
+update public.holidays set updated_at = '2020-01-01', name = 'Fixture day off' where local_date = '2027-06-30' and campus_id is null;
+select is((select h.updated_at from public.holidays as h where h.local_date = '2027-06-30' and h.campus_id is null), now(),
+  'an update sets updated_at to the time of the change (holidays_touch)');
 
 -- 2. Reference data: members read it, nobody writes it from a client (02 DM-1; the console's admin_upsert_holiday
 -- comes with B44).
@@ -96,6 +99,12 @@ select ok(not private.is_holiday('2027-07-01', pg_temp.campus('CST')), 'a plain 
 select ok(private.is_holiday('2027-06-30', null), 'with no campus, an all-campus row still counts');
 select ok(not private.is_holiday('2027-06-29', null), 'with no campus, no campus''s closure counts');
 select ok(not private.is_holiday(null, pg_temp.campus('CST')), 'a null date is no holiday (never null)');
+-- Review: the caller passes the Beirut local date. 22:30 UTC on Tue 5 Jan 2027 is 00:30 on Wed 6 Jan in Beirut,
+-- Armenian Christmas; its UTC date is a working day.
+select ok(private.is_holiday((timestamptz '2027-01-05 22:30+00' at time zone 'Asia/Beirut')::date, pg_temp.campus('CST')),
+  'the Beirut date of 22:30 UTC on 5 Jan 2027 is Armenian Christmas');
+select ok(not private.is_holiday((timestamptz '2027-01-05 22:30+00' at time zone 'UTC')::date, pg_temp.campus('CST')),
+  'its UTC date, 5 Jan, is not: so callers convert to Asia/Beirut first');
 
 -- 4. The reference rows of supabase/seed.sql (02 §14.1; 03 §3.2; research 02 §4.1, the official 2026-27
 -- calendar): national and USJ days for every campus, the lunar ones to be confirmed.
@@ -118,6 +127,20 @@ select ok(not exists (select 1 from public.holidays as h
   where h.name <> 'Fixture day off' and h.campus_id is null and (h.source_url is null or h.source_url !~ '^https://')),
   'every seed row names its source');
 select ok(private.is_holiday('2026-12-31', pg_temp.campus('CSM')), 'Thu 31 Dec 2026 is a holiday at CSM');
+select ok(private.is_holiday('2027-03-10', pg_temp.campus('CST')) and private.is_holiday('2027-03-11', pg_temp.campus('CST')),
+  'Eid al-Fitr counts while it is to be confirmed (review: is_holiday never reads confirmed)');
+-- Review: every seed row whole, so a wrong kind, name or confirmation fails.
+select is((select array_agg(concat_ws(' ', h.local_date, h.kind, h.confirmed::text, h.name) order by h.local_date)
+  from public.holidays as h where h.campus_id is null and h.name <> 'Fixture day off'), array[
+  '2026-11-01 public true All Saints'' Day', '2026-11-22 public true Independence Day',
+  '2026-12-24 usj true Christmas and New Year break', '2026-12-25 public true Christmas',
+  '2026-12-26 usj true Christmas and New Year break', '2026-12-27 usj true Christmas and New Year break',
+  '2026-12-28 usj true Christmas and New Year break', '2026-12-29 usj true Christmas and New Year break',
+  '2026-12-30 usj true Christmas and New Year break', '2026-12-31 usj true Christmas and New Year break',
+  '2027-01-01 public true New Year''s Day', '2027-01-02 usj true Christmas and New Year break',
+  '2027-01-03 usj true Christmas and New Year break', '2027-01-06 public true Armenian Christmas',
+  '2027-02-09 public true Saint Maron''s Day', '2027-03-10 public false Eid al-Fitr', '2027-03-11 public false Eid al-Fitr'],
+  'the 17 seed rows, each with its kind, confirmation and name');
 
 select * from finish();
 rollback;
