@@ -125,11 +125,15 @@ the manual-tasks doc and something else is built.
 10. Merge by hand (squash, `gh pr merge <n> --squash`) when the review is clean, every finding is proven and fixed
     or recorded, and the newest `pr-checks` run on the head commit has completed with `ci-ok` green (S0-148). No
     auto-merge is used. A step that needs a lane that runs only on GitHub (`e2e`, `ios-lane`) is merged only once
-    that lane is green: those runs are not part of `ci-ok`. Claude merges without asking and tells the student in
-    one line after. The exceptions wait for the student's yes, asked in the Questions tab and grouped once a day,
-    while other work goes on: sign-in, live location, the wallet and prices, the staging host and deploys, the
-    checks and the rules themselves, anything that makes a check weaker, any change of scope, and any pull request
-    that carries out a decision of step 2's list the student has not answered. A step is done only once its PR is
+    that lane is green: those runs are not part of `ci-ok`. Claude merges every pull request without asking and
+    tells the student in one line after: since Wed 9 Dec 2026 no pull request waits for the student's yes (the
+    student's words: "Why are you still asking me for merges? Didn't I tell you can do it autonomously after all
+    checks? Not necessarily GitHub checks, your own critiques from another model, for example, Fable or Sonnet. I
+    don't want you to stop at each merge and hold everything."). Some pull requests also need a clean critique by
+    another model (a Fable or Sonnet reviewer) before the merge: those that touch sign-in, live location, the wallet
+    and prices, the checks or the rules themselves, a change of scope, or a step 2 decision the student has not
+    answered. Record each of those in the doc's "Decided for you" list. Making a check weaker stays forbidden (hard
+    rules below), and the staging host and deploys still wait for the student. A step is done only once its PR is
     merged. The student approves the staging deploy when the backend, console or infra changed. Dependabot's
     security-update PRs and the grouped dependency pass follow the same review, CI and merge rules (S0-150). At
     every big checkpoint (a milestone, the core loop working), a quick audit realigns the plan, the docs and the
@@ -269,7 +273,7 @@ the manual-tasks doc and something else is built.
 
 For the first three, stopping means this piece of work waits and other work goes on; what needs the student goes
 in the Questions tab. For a P0 bug and a red nightly it is the other way round: other work waits until the fix is
-merged or, when its merge needs the student's yes (step 10), until its pull request is open with `ci-ok` green.
+merged.
 
 - the step card, the design and the code disagree on something that is the student's to decide (step 2); a
   technical disagreement is Claude's to settle, with the design fix in the same PR;
