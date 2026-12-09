@@ -60,14 +60,14 @@ function fakePort(start: PushPermission = granted, afterAsk: PushPermission = gr
   };
 }
 
-function fakeClient(answers: Record<string, () => Promise<Answer>> = {}) {
+function fakeClient(answers: Record<string, (signal: AbortSignal) => Promise<Answer>> = {}) {
   const calls: { name: string; args: unknown; signal: AbortSignal }[] = [];
   const client = {
     rpc: (name: string, args: unknown) => ({
       abortSignal: (signal: AbortSignal) => {
         calls.push({ name, args, signal });
         const answer = answers[name];
-        if (answer) return answer();
+        if (answer) return answer(signal);
         const data = name === 'register_push_token' ? { registered: true } : { removed: true };
         return Promise.resolve({ data, error: null, status: 200 });
       },
@@ -776,5 +776,85 @@ describe('Sonnet critique: sign-out removes a token whose registration may have 
     state.tokenFails = true;
     await registrar.unregister();
     expect(calls.map(({ name }) => name)).toEqual(['register_push_token']);
+  });
+
+  // Its targeted check: a gateway's page after the commit is `edge_blocked`, so every fault on the way counts.
+  it.each([
+    ['timeout', 'the 10 s limit ended the call'],
+    ['unknown', 'the answer could not be read'],
+    ['edge_blocked', "a gateway's page came back after the commit"],
+  ])('unregisters a token whose registration ended as %s (%s)', async (code) => {
+    jest.useFakeTimers();
+    try {
+      const { port, state } = fakePort();
+      const answers: Record<string, (signal: AbortSignal) => Promise<Answer>> = {
+        timeout: (signal) =>
+          new Promise<Answer>((resolve) => {
+            signal.addEventListener('abort', () =>
+              resolve({ data: null, error: { message: 'AbortError: Aborted' }, status: 0 }),
+            );
+          }),
+        unknown: () => Promise.resolve({ data: { registered: 'yes' }, error: null, status: 200 }),
+        edge_blocked: () =>
+          Promise.resolve({
+            data: null,
+            error: { message: '<html><body>504 Gateway Time-out</body></html>' },
+            status: 504,
+          }),
+      };
+      const { client, calls } = fakeClient({ register_push_token: answers[code]! });
+      const registrar = createPushRegistrar({ port, client, ...base });
+      const registering = registrar.register();
+      await jest.advanceTimersByTimeAsync(10_000);
+      const outcome = await registering;
+      expect(outcome).toMatchObject({ kind: 'failed', error: { code } });
+      state.tokenFails = true;
+      const signingOut = registrar.unregister();
+      await jest.advanceTimersByTimeAsync(0);
+      await signingOut;
+      expect(calls.map(({ name, args }) => ({ name, args }))).toContainEqual({
+        name: 'unregister_push_token',
+        args: { p_token: TOKEN },
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps the whole sign-out inside 3 s when every unregister stalls', async () => {
+    jest.useFakeTimers();
+    try {
+      const { port, emitToken } = fakePort();
+      let registers = 0;
+      const firstOkThenLost = () => {
+        registers += 1;
+        return Promise.resolve(
+          registers === 1 ? { data: { registered: true }, error: null, status: 200 } : LOST,
+        );
+      };
+      const hanging = () => new Promise<Answer>(() => undefined);
+      const { client, calls } = fakeClient({
+        register_push_token: firstOkThenLost,
+        unregister_push_token: hanging,
+      });
+      const registrar = createPushRegistrar({ port, client, ...base });
+      await registrar.register();
+      registrar.watch();
+      emitToken(NEW_TOKEN);
+      await jest.advanceTimersByTimeAsync(0);
+      let done = false;
+      void registrar.unregister().then(() => {
+        done = true;
+      });
+      await jest.advanceTimersByTimeAsync(2_999);
+      expect(done).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(done).toBe(true);
+      const removals = calls.filter(({ name }) => name === 'unregister_push_token');
+      expect(removals).toHaveLength(2);
+      expect(removals.every(({ signal }) => signal.aborted)).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
