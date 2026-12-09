@@ -599,6 +599,10 @@ private:
     - private.tod_factor(timestamp with time zone)
     - private.eta_leg_end(timestamp with time zone, integer)
     - private.plan_stop_times(jsonb, timestamp with time zone, text[], timestamp with time zone[])
+    # B15 part 3a, the targeted check after review round 2: a settings number read as JSON reads it, and a
+    # factor in hundredths, so the SQL and TypeScript models read one table one way.
+    - private.json_double(jsonb, numeric, numeric)
+    - private.eta_factor_hundredths(jsonb)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)

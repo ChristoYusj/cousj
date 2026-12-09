@@ -26,12 +26,48 @@ values
   ('eta.long_leg_slice_s', '900', '{"type":"integer","unit":"seconds","minimum":60}', 'staff', true, 'eta', 'Core',
     'settings.eta.long_leg_slice_s.help');
 
+-- A number of a settings table read as JSON reads it: the nearest double, as the TypeScript twin gets it from
+-- JSON.parse, so the two models give one answer on digits a double cannot hold (1.8000000000000001 is 1.8). Null
+-- when it is not a number, or lies outside [p_min, p_max] (checked on the numeric first, so no cast overflows).
+create function private.json_double(p_value jsonb, p_min numeric, p_max numeric) returns double precision
+language plpgsql immutable set search_path = ''
+as $$
+declare
+  v_d double precision;
+begin
+  if jsonb_typeof(p_value) is distinct from 'number' or (p_value #>> '{}')::numeric not between p_min - 1 and p_max + 1
+  then
+    return null;
+  end if;
+  v_d := (p_value #>> '{}')::double precision; -- the text read to the nearest double, as JSON.parse does
+  return case when v_d between p_min and p_max then v_d end;
+end;
+$$;
+
+-- A factor (06 §9: 1.00-3.00, two decimals) in hundredths, or null: the double must be the double of h/100, which
+-- is what the twin's test of the number's shortest decimal form accepts.
+create function private.eta_factor_hundredths(p_value jsonb) returns integer
+language plpgsql immutable set search_path = ''
+as $$
+declare
+  v_f double precision := private.json_double(p_value, 1, 3);
+  v_h integer;
+begin
+  if v_f is null then
+    return null;
+  end if;
+  v_h := round(v_f::numeric * 100)::integer;
+  return case when (v_h::numeric / 100)::double precision = v_f then v_h end;
+end;
+$$;
+
 -- The factor at an instant. The day class is the Beirut date's ISO day, or Sunday on an all-campus public or USJ
 -- holiday (04 §3.4: "Sunday, public and USJ holidays"); a closure, or one campus's holiday, leaves the roads as
 -- they are. The whole table is read on every call, in the shape of 06 §9 (bounds "HH:MM", an end of "24:00",
--- start before end, days 1-7, every factor 1.00-3.00 with two decimals), and the first window that holds wins, as in the TypeScript
--- twin; a table that is not in that shape fails closed (invalid_state), never as free flow, so the two models can
--- never read one table two ways. Times are compared as seconds of the day, never as text.
+-- start before end, days 1-7, every factor 1.00-3.00 with two decimals; numbers as JSON reads them), and the first
+-- window that holds wins, as in the TypeScript twin; a table that is not in that shape fails closed
+-- (invalid_state), never as free flow, so the two models never read one table two ways. Times are compared as
+-- seconds of the day, never as text.
 create function private.tod_factor(p_at timestamptz) returns numeric
 language plpgsql stable set search_path = ''
 as $$
@@ -43,8 +79,10 @@ declare
   v_window jsonb;
   v_start integer;
   v_end integer;
+  v_factor integer;
+  v_otherwise integer;
+  v_hit integer;
   v_ok boolean;
-  v_hit jsonb;
 begin
   if p_at is null then
     return null;
@@ -59,35 +97,35 @@ begin
     v_day := 7;
   end if;
   v_second := floor(extract(epoch from v_local::time))::integer;
-  v_ok := jsonb_typeof(v_table -> 'windows') is not distinct from 'array'
-    and jsonb_typeof(v_table -> 'otherwise') is not distinct from 'number';
-  if v_ok then
-    v_ok := (v_table ->> 'otherwise')::numeric between 1 and 3
-      and (v_table ->> 'otherwise')::numeric = round((v_table ->> 'otherwise')::numeric, 2);
-  end if;
+  v_otherwise := private.eta_factor_hundredths(v_table -> 'otherwise');
+  v_ok := jsonb_typeof(v_table -> 'windows') is not distinct from 'array' and v_otherwise is not null;
   if v_ok then
     for v_window in select w from jsonb_array_elements(v_table -> 'windows') as w loop
+      v_factor := private.eta_factor_hundredths(v_window -> 'factor');
       if jsonb_typeof(v_window) is distinct from 'object' or jsonb_typeof(v_window -> 'days') is distinct from 'array'
           or jsonb_typeof(v_window -> 'start') is distinct from 'string'
           or jsonb_typeof(v_window -> 'end') is distinct from 'string'
-          or jsonb_typeof(v_window -> 'factor') is distinct from 'number'
+          or v_factor is null
           or (v_window ->> 'start') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
-          or (v_window ->> 'end') !~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$' then
+          or (v_window ->> 'end') !~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$'
+          or exists (
+            select 1 from jsonb_array_elements(v_window -> 'days') as d
+            where private.json_double(d, 1, 7) is null
+              or private.json_double(d, 1, 7) <> trunc(private.json_double(d, 1, 7))
+          ) then
         v_ok := false;
         exit;
       end if;
       v_start := left(v_window ->> 'start', 2)::integer * 3600 + right(v_window ->> 'start', 2)::integer * 60;
       v_end := left(v_window ->> 'end', 2)::integer * 3600 + right(v_window ->> 'end', 2)::integer * 60;
-      if v_start >= v_end or (v_window ->> 'factor')::numeric not between 1 and 3
-          or (v_window ->> 'factor')::numeric <> round((v_window ->> 'factor')::numeric, 2) or exists (
-        select 1 from jsonb_array_elements(v_window -> 'days') as d
-        where case when jsonb_typeof(d) = 'number' then (d #>> '{}')::numeric not in (1, 2, 3, 4, 5, 6, 7) else true end
-      ) then
+      if v_start >= v_end then
         v_ok := false;
         exit;
       end if;
-      if v_hit is null and v_window -> 'days' @> to_jsonb(v_day) and v_second >= v_start and v_second < v_end then
-        v_hit := v_window -> 'factor';
+      if v_hit is null and v_second >= v_start and v_second < v_end and exists (
+        select 1 from jsonb_array_elements(v_window -> 'days') as d where private.json_double(d, 1, 7) = v_day
+      ) then
+        v_hit := v_factor;
       end if;
     end loop;
   end if;
@@ -98,7 +136,7 @@ begin
       detail = json_build_object('setting', 'eta.tod_factors')::text,
       hint = 'errors.invalid_state';
   end if;
-  return round((coalesce(v_hit, v_table -> 'otherwise') #>> '{}')::numeric, 2);
+  return round(coalesce(v_hit, v_otherwise)::numeric / 100, 2);
 end;
 $$;
 
@@ -163,8 +201,9 @@ begin
   end if;
   for i in 1 .. v_n loop
     v_leg := p_legs -> (i - 1);
-    if jsonb_typeof(v_leg) <> 'number' or (v_leg #>> '{}')::numeric <> trunc((v_leg #>> '{}')::numeric)
-        or (v_leg #>> '{}')::numeric not between 0 and 86400 then
+    -- whole seconds as JSON reads them (1200.0 and 1200.0000000000001 are 1,200 s, as in the twin)
+    if private.json_double(v_leg, 0, 86400) is null
+        or private.json_double(v_leg, 0, 86400) <> trunc(private.json_double(v_leg, 0, 86400)) then
       perform private.invalid_input('legs', 'seconds');
     end if;
     if p_kinds[i] is null or p_kinds[i] not in ('pickup', 'dropoff', 'destination') then
@@ -176,7 +215,7 @@ begin
   end loop;
   v_dwell := (private.setting('trip.pickup_dwell_s') #>> '{}')::integer;
   for i in 1 .. v_n loop
-    v_at := private.eta_leg_end(v_t, ((p_legs -> (i - 1)) #>> '{}')::numeric::integer); -- 1200.0 is 1,200 s
+    v_at := private.eta_leg_end(v_t, private.json_double(p_legs -> (i - 1), 0, 86400)::integer);
     if p_promised[i] is not null then
       v_at := greatest(v_at, p_promised[i]); -- the driver waits, never earlier (03 §3.7, DL-2)
     end if;
@@ -187,6 +226,8 @@ begin
 end;
 $$;
 
+revoke all on function private.json_double(jsonb, numeric, numeric) from public, anon, authenticated, service_role;
+revoke all on function private.eta_factor_hundredths(jsonb) from public, anon, authenticated, service_role;
 revoke all on function private.tod_factor(timestamptz) from public, anon, authenticated, service_role;
 revoke all on function private.eta_leg_end(timestamptz, integer) from public, anon, authenticated, service_role;
 revoke all on function private.plan_stop_times(jsonb, timestamptz, text[], timestamptz[])

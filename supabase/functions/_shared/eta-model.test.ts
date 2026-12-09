@@ -168,4 +168,13 @@ Deno.test('a window it cannot read the way the SQL model does fails closed, wher
   assert.equal(todFactor(at, parsed('1.8000000000000001')), 1.8);
   assert.equal(todFactor(at, parsed('3.0000000000000001')), 3);
   assert.throws(() => todFactor(at, parsed('2.9999999999999996')), /invalid_state/);
+  const tuesday = JSON.parse(
+    '{"windows": [{"days": [2.0000000000000001], "start": "07:00", "end": "08:30", "factor": 1.8}], "otherwise": 1.05}',
+  ) as TodFactors;
+  assert.equal(todFactor(at, { ...settings([]), factors: tuesday }), 1.8);
+  const legs = JSON.parse('[1200.0000000000001]') as number[];
+  assert.deepEqual(
+    planStopTimes(legs, at, ['destination'], [null], settings([])).map((d) => d.toISOString()),
+    ['2026-10-06T04:56:00.000Z'],
+  );
 });

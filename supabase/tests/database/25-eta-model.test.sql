@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(55);
+select plan(57);
 set local search_path = "$user", public, extensions;
 
 -- The error of a statement as 'SQLSTATE message detail', or 'ok'; it always rolls back.
@@ -136,6 +136,10 @@ select is(private.tod_factor('2026-10-06 07:20+03'), 3.00, 'and 3.00000000000000
 set local extra_float_digits = 0;
 select is(private.tod_factor('2026-10-06 07:20+03'), 3.00, 'whatever the session prints a double with');
 reset extra_float_digits;
+update public.app_settings
+  set value = '{"windows": [{"days": [2.0000000000000001], "start": "07:00", "end": "08:30", "factor": 1.80}], "otherwise": 1.05}'
+  where key = 'eta.tod_factors';
+select is(private.tod_factor('2026-10-06 07:20+03'), 1.80, 'a day is read the same way (2.0000000000000001 is Tuesday)');
 update public.app_settings set value = '{"windows": [{"days": [2], "start": "23:00", "end": "24:00", "factor": 1.30}]}'
   where key = 'eta.tod_factors';
 select is(pg_temp.error_of($$select private.tod_factor('2026-10-06 07:20+03')$$),
@@ -179,6 +183,8 @@ update public.app_settings
   where key = 'eta.tod_factors';
 select is(private.plan_stop_times('[1200.0]', '2026-10-06 07:20+03', array['destination'], array[null::timestamptz]),
   array['2026-10-06 07:56+03']::timestamptz[], 'a whole leg written with a decimal point is read as whole seconds (ETA-1)');
+select is(private.plan_stop_times('[1200.0000000000001]', '2026-10-06 07:20+03', array['destination'], array[null::timestamptz]),
+  array['2026-10-06 07:56+03']::timestamptz[], 'and so is a leg JSON reads as 1,200 s, as the twin does');
 select is(pg_temp.error_of($$select private.plan_stop_times('[60]', now(), array['origin'], array[null::timestamptz])$$),
   'PT400 invalid_input {"field" : "kinds", "rule" : "stop_kind"}', 'the origin is not a stop after a leg');
 select is(pg_temp.error_of($$select private.plan_stop_times('[60]', now(), array['destination'], array[now()])$$),

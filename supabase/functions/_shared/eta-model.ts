@@ -101,8 +101,8 @@ const isDay = (d: unknown): boolean =>
 
 /**
  * The whole table is read on every call, in the shape of 06 §9, as private.tod_factor reads it: bounds "HH:MM",
- * an end of "24:00", start before end, days 1–7, every factor 1.00–3.00. The first window that holds wins; any
- * other shape fails closed, so the two models never read one table two ways.
+ * an end of "24:00", start before end, days 1–7, every factor 1.00–3.00 with two decimals. The first window that
+ * holds wins; any other shape fails closed, so the two models never read one table two ways.
  */
 function factorHundredths(at: Date, s: EtaSettings): number {
   const l = local(at);
