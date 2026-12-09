@@ -564,6 +564,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B38 (part 1a, the trip-day columns): trips and bookings get the times of the trip day (boarding, start, arrival,
   completion, at the pickup, boarded, absent, the driver reported as a no-show) and who marked the arrival, read by
   the same members as the rest of their row; `private.mark_verified` sets a member's ✓ Verified mark once, owner only.
+- B38 (part 1b, the reliability marks): `reliability_events` records late cancellations and no-shows; each member
+  reads only their own marks (others will see counts), never who settled one, and no client writes them.
 
 ### Changed
 
