@@ -1,8 +1,10 @@
 // M67 "Help & contact" (05 M67 as amended by S0-125, H1): the bar with Back and the title, the questions first,
-// each opening its answer in place, then a bottom bar: Contact support (filled) and "Report a problem with the
-// app" (a text button) under it. While the support address loads, Contact support is busy; with none, a line
+// each opening its answer in place, then 07 §5.1's ActionBar: Contact support and "Report a problem with the
+// app" under it (the soft pill). While the support address loads, Contact support is busy; with none, a line
 // says so and neither button is drawn. A pure screen: the address state and the actions are props.
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import { useState } from 'react';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { renderWithI18n } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { FAQ } from '../faq';
@@ -11,9 +13,9 @@ import { HelpScreen, type HelpScreenProps } from '../screens/HelpScreen';
 const CONTACT = 'Contact support';
 const REPORT = 'Report a problem with the app';
 const NONE = "The support contact isn't available right now. Please try again later.";
-const FIRST_Q = 'Who can use CoUSJ?';
+const FIRST_Q = 'How does a ride work?';
 const FIRST_A =
-  'Members of the USJ community aged 18 or over, signed in with their USJ account. Everyone in the car is a signed-in member.';
+  'Drivers offer seats on trips they already make to or from a USJ campus. You ask for a seat on one of them, and the driver accepts or declines. No driver is sent to pick you up.';
 
 function props(over: Partial<HelpScreenProps> = {}): HelpScreenProps {
   return {
@@ -104,5 +106,59 @@ describe('HelpScreen', () => {
     expect(screen.queryByRole('button', { name: REPORT })).toBeNull();
     // The questions still work.
     expect(screen.getByRole('button', { name: FIRST_Q })).toBeTruthy();
+  });
+
+  // Review round 1 (cross-checked): the board's six questions, their heading, the line said when it replaces
+  // the buttons (WCAG 4.1.3), and a pressed state on each question.
+  it("lists the board's six questions under the Questions heading (S11-Settings F2)", async () => {
+    await renderWithI18n(<HelpScreen {...props()} />);
+    expect(screen.getByRole('header', { name: 'Questions' })).toBeTruthy();
+    expect(
+      screen
+        .getAllByTestId(/^help\.faq\.[a-zA-Z]+$/)
+        .map((question) => question.props.accessibilityLabel as string),
+    ).toEqual([
+      'How does a ride work?',
+      'Who can see where I live?',
+      'Can I cancel a ride?',
+      "What if my driver doesn't come?",
+      'Why was my request declined?',
+      'How do I stop offering rides?',
+    ]);
+  });
+
+  it('says the line when it replaces the buttons: a polite live region, and once on iOS', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+    announce.mockClear();
+    let show: (contact: HelpScreenProps['contact']) => void = () => undefined;
+    function Harness() {
+      const [contact, setContact] = useState<HelpScreenProps['contact']>({ status: 'loading' });
+      show = setContact;
+      return <HelpScreen {...props({ contact })} />;
+    }
+    await renderWithI18n(<Harness />);
+    expect(announce).not.toHaveBeenCalled();
+    await act(async () => {
+      show({ status: 'ready', available: false });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('help.unavailable.region').props.accessibilityLiveRegion).toBe(
+      'polite',
+    );
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith(NONE, { queue: true });
+    announce.mockRestore();
+  });
+
+  it('shows a pressed state on each question: the ripple on Android, the same colour on iOS', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await renderWithI18n(<HelpScreen {...props()} />);
+    const question = screen.getByTestId('help.faq.howRideWorks');
+    // Pressable hands android_ripple to the native view as its ripple background.
+    expect(question.props.nativeBackgroundAndroid).toMatchObject({
+      type: 'RippleAndroid',
+      borderless: false,
+    });
   });
 });

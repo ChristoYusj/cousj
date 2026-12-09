@@ -1,7 +1,7 @@
-// M67's questions (05 M67: "FAQ (static, bundled, keys)"), in the order the screen lists them. Each is a
-// question key and an answer key; the copy is a suggestion on the "Decided for you" list (B26) and says only
-// what the concept decides (APP-CONCEPT §1, §2): who can join, how a ride works, who sees a route, phone
-// numbers, reports.
+// M67's questions (05 M67: "FAQ (static, bundled, keys)"), the six the S11-Settings F2 board draws, in its
+// order and under its keys (copy-notes, help.q.*). The board draws no answer: each answer (help.a.*) is a
+// suggestion on the "Decided for you" list (B26) and says only what APP-CONCEPT §2 decides, with no money
+// (the wallet and prices are extras, off until their gates).
 import { tk } from '@cousj/i18n';
 
 export interface FaqItem {
@@ -11,9 +11,14 @@ export interface FaqItem {
 }
 
 export const FAQ: readonly FaqItem[] = [
-  { id: 'who', question: tk('help.faq.who.q'), answer: tk('help.faq.who.a') },
-  { id: 'howItWorks', question: tk('help.faq.howItWorks.q'), answer: tk('help.faq.howItWorks.a') },
-  { id: 'route', question: tk('help.faq.route.q'), answer: tk('help.faq.route.a') },
-  { id: 'phone', question: tk('help.faq.phone.q'), answer: tk('help.faq.phone.a') },
-  { id: 'report', question: tk('help.faq.report.q'), answer: tk('help.faq.report.a') },
+  { id: 'howRideWorks', question: tk('help.q.howRideWorks'), answer: tk('help.a.howRideWorks') },
+  { id: 'whoSeesHome', question: tk('help.q.whoSeesHome'), answer: tk('help.a.whoSeesHome') },
+  { id: 'canCancel', question: tk('help.q.canCancel'), answer: tk('help.a.canCancel') },
+  { id: 'driverNoShow', question: tk('help.q.driverNoShow'), answer: tk('help.a.driverNoShow') },
+  {
+    id: 'requestDeclined',
+    question: tk('help.q.requestDeclined'),
+    answer: tk('help.a.requestDeclined'),
+  },
+  { id: 'stopOffering', question: tk('help.q.stopOffering'), answer: tk('help.a.stopOffering') },
 ];

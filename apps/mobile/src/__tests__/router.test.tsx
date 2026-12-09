@@ -104,7 +104,7 @@ describe('the routes (05 §3.2)', () => {
     await Promise.resolve(rendered);
     expect(await screen.findByTestId('help')).toBeOnTheScreen();
     expect(screen.getByText('Help & contact')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Who can use CoUSJ?' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'How does a ride work?' })).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/help');
   });
 
