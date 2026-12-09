@@ -487,22 +487,40 @@ select is(pg_temp.as_text('U-DRV', $s$select public.get_trip('a2800000-0000-4000
   (select coalesce(st_asencodedpolyline(t.route_line::geometry, 5), 'no line in the fixture')
     from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000f3'),
   'the driver still gets the route through get_trip');
--- Nor through search_trips, as B30 part 1b re-created it with the stop view (found Wed 2 Dec 2026; interim, fail
--- closed; doc item 19 (f)). Hiding the line alone is not enough (review of part 2b): a row's est_detour_s,
--- route_fraction, est_pickup_eta_at and rank, and whether the trip is in the 3 km corridor at all, all measure the
--- pin against the changed line, so probing pins would trace it through a rider's pickup. A trip whose line is no
--- longer the one its driver published (route version above 1, or any pickup or drop-off ever written, removed ones
--- included) leaves search; a searcher is never its driver (E8), who reads it through get_trip. U-PAST, linked to
--- nothing on T3, searches CST on T3's day by its 07:55 promise from the point halfway along the line and does not
--- find T3. A trip whose line is still the one its driver published (T2: version 1, no rider's stop) keeps it.
-select is(pg_temp.as_text('U-PAST', format($s$select coalesce((select 'found, ' || coalesce(x ->> 'route', 'no route')
-    from jsonb_array_elements(public.search_trips('to_campus', %L, 33.92353, 35.59512, %L, '07:55', 20)) as x
-    where x ->> 'trip_id' = 'a2800000-0000-4000-8000-0000000000f3'), 'not found')$s$,
-    (select c.id from public.campuses as c where c.code = 'CST'),
-    (select (t.departure_at at time zone 'Asia/Beirut')::date from public.trips as t
-     where t.id = 'a2800000-0000-4000-8000-0000000000f3'))),
-  'not found', 'after an accept, a searcher does not find the trip at all (waits for the student, doc item 19 (f))');
-select is(pg_temp.as_text('U-PAST', format($s$select coalesce((select 'found, ' || coalesce(x ->> 'route', 'no route')
+-- Through search_trips (B33 part 2d, doc item 19 (f)): after an accept a searcher gets the line only outside every
+-- stop circle, and every number of the row measured on that cut line (21-search-trips proves the numbers), so
+-- probing pins cannot trace it through a rider's pickup. A searcher is never the driver (E8), who reads the whole
+-- line through get_trip. pg_temp.cut(trip, lat, lng, time): U-PAST's search, as 'not found', 'found, outside every
+-- circle' or 'found, inside a circle'. U-PAST, linked to nothing on T3, searches CST on T3's day by its 07:55 promise
+-- from the point halfway along the line. A trip with no rider's stop (T2) keeps its whole line, one part.
+create function pg_temp.cut(p_trip uuid, p_lat double precision, p_lng double precision, p_time text) returns text
+language plpgsql as $$
+declare
+  v_row jsonb;
+  v_line geography;
+  v_inside boolean;
+begin
+  select x into v_row
+  from public.trips as t,
+    jsonb_array_elements(pg_temp.as_text('U-PAST', format('select public.search_trips(%L, %L, %L, %L, %L, %L, 20)::text',
+      t.direction, t.campus_id, p_lat, p_lng, (t.departure_at at time zone 'Asia/Beirut')::date, p_time))::jsonb) as r (x)
+  where t.id = p_trip and r.x ->> 'trip_id' = p_trip::text;
+  if v_row is null then
+    return 'not found';
+  end if;
+  select st_collect(st_linefromencodedpolyline(e.x, 5))::geography into v_line
+  from jsonb_array_elements_text(v_row -> 'route_parts') as e (x);
+  select bool_or(st_distance(v_line, st_setsrid(st_makepoint((a.x #>> '{centre,lng}')::float8,
+      (a.x #>> '{centre,lat}')::float8), 4326)::geography) < (a.x ->> 'radius_m')::float8) into v_inside
+  from jsonb_array_elements(private.stop_view(p_trip, 'area')) as a (x);
+  return case when v_line is null then 'found, no line' when v_inside is null then 'found, no circle'
+    when v_inside then 'found, inside a circle' else 'found, outside every circle' end;
+end;
+$$;
+select is(pg_temp.cut('a2800000-0000-4000-8000-0000000000f3', 33.92353, 35.59512, '07:55'), 'found, outside every circle',
+  'after an accept, a searcher finds the trip with its line only outside the rider''s circle (19 (f))');
+select is(pg_temp.as_text('U-PAST', format($s$select coalesce((select 'found, ' || coalesce((select string_agg(e, ' ' order by o) from jsonb_array_elements_text(x -> 'route_parts')
+      with ordinality as p (e, o)), 'no route')
     from jsonb_array_elements(public.search_trips('to_campus', %L, %L, %L, %L, '08:00', 20)) as x
     where x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000002'), 'not found')$s$,
     c.id, st_y(m.p), st_x(m.p), (t.departure_at at time zone 'Asia/Beirut')::date)),
@@ -515,7 +533,8 @@ where t.id = 'a2800000-0000-4000-8000-000000000002';
 -- the row's route (or 'no route'), or 'not found'.
 create function pg_temp.searched(p_trip uuid, p_lat double precision, p_lng double precision, p_time text) returns text
 language sql as $$
-  select pg_temp.as_text('U-PAST', format($s$select coalesce((select 'found, ' || coalesce(x ->> 'route', 'no route')
+  select pg_temp.as_text('U-PAST', format($s$select coalesce((select 'found, ' || coalesce((select string_agg(e, ' ' order by o) from jsonb_array_elements_text(x -> 'route_parts')
+      with ordinality as p (e, o)), 'no route')
       from jsonb_array_elements(public.search_trips(%L, %L, %L, %L, %L, %L, 20)) as x
       where x ->> 'trip_id' = %L), 'not found')$s$,
     t.direction, t.campus_id, p_lat, p_lng, (t.departure_at at time zone 'Asia/Beirut')::date, p_time, t.id))
@@ -591,17 +610,17 @@ create temp table q9 as
   where t.id = 'a2800000-0000-4000-8000-0000000000a9';
 select is(pg_temp.out(pg_temp.accept('U-DRV', 'a3100000-0000-4000-8000-0000000000a9', (select id from q9), p_keep => true)),
   'accepted', '(U-DRV accepts U-REQ''s request on T9 with the spur''s quote, kept)');
-select is(pg_temp.searched('a2800000-0000-4000-8000-0000000000a9', 33.94568, 35.66656, '07:55'), 'not found',
-  'after it, a searcher beside the new spur does not find T9 (waits for the student, doc item 19 (f))');
-select is(pg_temp.searched('a2800000-0000-4000-8000-0000000000a9', 33.92353, 35.59512, '07:55'), 'not found',
-  'nor one halfway along the line its driver published');
+select is(pg_temp.cut('a2800000-0000-4000-8000-0000000000a9', 33.94568, 35.66656, '07:55'), 'found, outside every circle',
+  'after it, a searcher beside the new spur finds T9, its line cut inside U-REQ''s circle (19 (f))');
+select is(pg_temp.cut('a2800000-0000-4000-8000-0000000000a9', 33.92353, 35.59512, '07:55'), 'found, outside every circle',
+  'and one halfway along the line its driver published, on the same cut line');
 select is(pg_temp.as_text('U-DRV', $s$select public.get_trip('a2800000-0000-4000-8000-0000000000a9') ->> 'route'$s$),
   (select st_asencodedpolyline(q.route_line::geometry, 5) from private.route_quotes as q where q.id = (select id from q9)),
   'the driver still reads T9''s new line, through the spur, with get_trip');
 select is(pg_temp.requester_eta(), 'no estimated pickup, no route, requester',
   'after it, U-PIN gets no estimated pickup, which would be measured on the new line (waits for the student, doc item 19 (f))');
--- The two conditions apart, on T2 (version 1, no rider's stop, found with its line above): a removed pickup alone
--- (U-BLK's seat on T2, cancelled, given a stop that was removed), then a version above 1 alone.
+-- On T2 (version 1, no rider's stop, found with its line above): a removed pickup has no circle, so the trip leaves
+-- search (fail closed); a version above 1 alone, with no rider's stop, keeps the whole line.
 insert into public.trip_stops (trip_id, seq, kind, owner_id, booking_id, point, label, planned_eta_at, promised_at, status)
 select t.id, 1, 'pickup', b.passenger_id, b.id, 'SRID=4326;POINT(35.6176 33.9708)', b.pickup_label,
   t.departure_at + interval '11 minutes', t.departure_at + interval '11 minutes', 'removed'
@@ -613,8 +632,9 @@ from public.trips as t cross join lateral (select st_lineinterpolatepoint(t.rout
 where t.id = 'a2800000-0000-4000-8000-000000000002';
 delete from public.trip_stops where booking_id = 'a3300000-0000-4000-8000-000000000003';
 update public.trips set route_version = 2 where id = 'a2800000-0000-4000-8000-000000000002';
-select is(pg_temp.searched('a2800000-0000-4000-8000-000000000002', st_y(m.p), st_x(m.p), '08:00'), 'not found',
-  'version 2 with no pickup or drop-off ever written: the trip leaves search too')
+select is(pg_temp.searched('a2800000-0000-4000-8000-000000000002', st_y(m.p), st_x(m.p), '08:00'),
+  'found, ' || st_asencodedpolyline(t.route_line::geometry, 5),
+  'version 2 with no pickup or drop-off: the whole line, nothing to cut')
 from public.trips as t cross join lateral (select st_lineinterpolatepoint(t.route_line::geometry, 0.5) as p) as m
 where t.id = 'a2800000-0000-4000-8000-000000000002';
 update public.trips set route_version = 1 where id = 'a2800000-0000-4000-8000-000000000002';
