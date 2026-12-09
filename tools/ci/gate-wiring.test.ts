@@ -234,8 +234,10 @@ describe('pr-checks.yml ci-ok', () => {
   const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as Workflow;
   const ciOk = workflow.jobs['ci-ok'];
 
-  it('runs on every event, drafts included, so no skipped ci-ok can count as a pass', () => {
-    expect(ciOk?.if).toBe('always()');
+  // Wed 9 Dec 2026: the nightly calls this workflow on main (workflow_call), where no pull request exists, so ci-ok
+  // runs on every pull request event and on no other. Every event of a pull request is `pull_request`.
+  it('runs on every pull request event, drafts included, so no skipped ci-ok can count as a pass', () => {
+    expect(ciOk?.if).toBe("always() && github.event_name == 'pull_request'");
   });
 
   it('needs every other job of the workflow', () => {
@@ -290,7 +292,7 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
   it('skips every heavy job on a draft and on an edit that left the base branch as it was', () => {
     for (const name of heavy) {
       expect(workflow.jobs[name]?.if, name).toBe(
-        `github.event.pull_request.draft == false && ${notEditOnly}`,
+        `github.event_name != 'pull_request' || (github.event.pull_request.draft == false && ${notEditOnly})`,
       );
     }
   });
@@ -1322,9 +1324,10 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
     expect(steps[0]?.['run']).toBe(
       'node tools/checks/migrations-immutable.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"',
     );
+    // Wed 9 Dec 2026: on the nightly's call (no pull request), main against itself, an empty range that passes.
     expect(steps[0]?.['env']).toEqual({
-      BASE_REF: '${{ github.base_ref }}',
-      HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+      BASE_REF: '${{ github.base_ref || github.ref_name }}',
+      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.sha }}',
     });
     expect(steps[0]).not.toHaveProperty('if');
     expect(steps[0]).not.toHaveProperty('continue-on-error');
@@ -1416,5 +1419,88 @@ describe('the B08b schemas package', () => {
     const vitest = repoFile('packages/schemas/vitest.config.ts');
     expect(vitest).toContain("provider: 'v8'");
     expect(vitest).toContain('thresholds: { lines: 90, branches: 90 }');
+  });
+});
+
+// Wed 9 Dec 2026: the student turned off "require branches to be up to date" on main's ruleset, so a BEHIND pull
+// request with ci-ok green merges without a new run. Two pull requests can each be green on an older main and break
+// main together. The compensating guard: the nightly calls pr-checks.yml itself, so static, unit and db run on main
+// every night from the one definition, and a red nightly is a P0 (CLAUDE.md, "Stop when").
+describe('the nightly runs the pull request suite on main (branches need not be up to date)', () => {
+  type Job = {
+    uses?: string;
+    if?: string;
+    with?: unknown;
+    secrets?: unknown;
+    permissions?: Record<string, string>;
+    steps?: { run?: string; env?: Record<string, string> }[];
+  };
+  const nightly = parse(repoFile('.github/workflows/nightly.yml')) as {
+    on: { schedule?: { cron: string }[]; workflow_dispatch?: unknown };
+    jobs: Record<string, Job>;
+  };
+  const prChecks = parse(repoFile('.github/workflows/pr-checks.yml')) as {
+    on: Record<string, unknown>;
+    jobs: Record<string, Job>;
+  };
+  const callers = (file: string): string[] =>
+    Object.entries(
+      (parse(repoFile(`.github/workflows/${file}`)) as { jobs: Record<string, Job> }).jobs,
+    )
+      .filter(([, job]) => (job.uses ?? '').includes('pr-checks.yml'))
+      .map(([name]) => `${file}:${name}`);
+
+  it('runs every night at 00:00 UTC on main, and on a manual dispatch', () => {
+    expect(nightly.on.schedule).toEqual([{ cron: '0 0 * * *' }]);
+    expect(nightly.on).toHaveProperty('workflow_dispatch');
+  });
+
+  it('calls pr-checks.yml from this repository, with no input, no secret and no condition', () => {
+    const suite = nightly.jobs['pr-suite'];
+    expect(suite?.uses).toBe('./.github/workflows/pr-checks.yml');
+    expect(suite).not.toHaveProperty('with');
+    expect(suite).not.toHaveProperty('secrets');
+    expect(suite).not.toHaveProperty('if');
+  });
+
+  // A called workflow's jobs get no more than the caller grants: ci-ok asks for these two reads, and GitHub refuses
+  // to start the call when they are missing, even though ci-ok is skipped there.
+  it('grants the call only the read permissions that pr-checks.yml asks for', () => {
+    expect(nightly.jobs['pr-suite']?.permissions).toEqual({
+      contents: 'read',
+      'pull-requests': 'read',
+      actions: 'read',
+    });
+  });
+
+  it('pr-checks.yml can be called: pull requests and workflow_call, nothing else, with no input or secret', () => {
+    expect(Object.keys(prChecks.on).sort()).toEqual(['pull_request', 'workflow_call']);
+    expect(prChecks.on['workflow_call'] ?? null).toBeNull();
+  });
+
+  it('the nightly is the only caller of pr-checks.yml', () => {
+    const dir = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
+    const files = readdirSync(dir).filter((file) => /\.ya?ml$/.test(file));
+    expect(files.flatMap(callers)).toEqual(['nightly.yml:pr-suite']);
+  });
+
+  it('static, unit and db run on the call: their condition is true for any event but a pull request', () => {
+    for (const name of ['static', 'unit', 'db']) {
+      expect(prChecks.jobs[name]?.if ?? '', name).toMatch(
+        /^github\.event_name != 'pull_request' \|\| \(/,
+      );
+    }
+  });
+
+  it('the PR-range gitleaks scans an empty range on the call; the nightly scans the whole history', () => {
+    const step = (prChecks.jobs['static']?.steps ?? []).find((s) =>
+      (s.run ?? '').startsWith('node tools/checks/gitleaks-branch.ts'),
+    );
+    expect(step?.env).toEqual({
+      BASE_SHA: '${{ github.event.pull_request.base.sha || github.sha }}',
+      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.sha }}',
+    });
+    const deep = (nightly.jobs['security-deep']?.steps ?? []).map((s) => s.run ?? '');
+    expect(deep.some((run) => run.startsWith('gitleaks git ') && run.includes('--all'))).toBe(true);
   });
 });
