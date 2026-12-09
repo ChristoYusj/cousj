@@ -6,7 +6,8 @@
 // - no "not our campus" POI term: map-lab builds it from docs/design/campuses.json, and the bundled style names no
 //   campus (CLAUDE.md: campuses come from the `campuses` table), so the app adds it at run time (B14b).
 // Each layer this names must exist upstream, those of §6.3's pattern rows included (NAMED): the build stops on the
-// first missing one (07 §6.6). The road rules go by id pattern, as §6.3 writes them, and need one match each.
+// first missing one (07 §6.6). The road rules go by id pattern, as §6.3 writes them;
+// together they need at least one transportation line.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../checks/lib/repo.ts';

@@ -23,7 +23,7 @@ Each entry is added by the step that first ships the material (design 09 §2.1),
   Mapbox), derived from Mapbox Open Styles. Code: BSD 3-Clause License; design: CC BY 4.0. Changed by
   CoUSJ: recoloured and calmed, hill shade, 3D buildings and area hatching removed, names in English
   (design 07 §6.3). The licence notices are in `tools/map-style/LICENSES.txt`; the
-  app shows them on its open-source licences page (M66b, 07 §6.1 (4)). The map's tiles are in the
+  app will show them on its open-source licences page (M66b, B26; 07 §6.1 (4)). The map's tiles are in the
   OpenMapTiles schema (© OpenMapTiles, © OpenStreetMap contributors).
 In the repository only, not shipped in the app: the vendored AI-assistant skills in `.claude/skills`
 (B04d): `expo-router`, Copyright (c) 2025-present 650 Industries, Inc. (aka Expo), MIT; `react-native-testing`,
