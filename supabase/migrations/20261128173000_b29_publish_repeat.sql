@@ -264,9 +264,10 @@ begin
         raise exception using errcode = 'PT400', message = 'promise_impossible',
           detail = json_build_object('field', 'repeat.local_latest_arrival_time',
             'minutes', ceil(v_drive_s / 60.0)::integer,
-            -- Review round 1: past the window's end no promise is possible, so no earliest is named.
+            -- Review round 1: past the window's end, or past trip.max_promise_span (its targeted check), no
+            -- promise is possible, so no earliest is named.
             'earliest', case when extract(epoch from v_dep_time) + ceil(v_drive_s / 60.0) * 60
-                <= extract(epoch from v_end) then to_char(make_interval(secs => (extract(epoch from v_dep_time)
+                <= extract(epoch from v_end) and ceil(v_drive_s / 60.0) * 60 <= v_span_s then to_char(make_interval(secs => (extract(epoch from v_dep_time)
               + ceil(v_drive_s / 60.0) * 60)::double precision), 'HH24:MI') end)::text,
           hint = 'errors.promise_impossible';
       end if;
