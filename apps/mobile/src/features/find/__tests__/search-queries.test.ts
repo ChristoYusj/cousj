@@ -186,6 +186,28 @@ describe('useSearchTrips', () => {
     expect(result.current.query).toMatchObject({ status: 'error', retrying: false });
   });
 
+  it('drops a left-behind read that answers after the current one', async () => {
+    const { result, rerender } = await renderHook(
+      ({ s }: { s: SearchTripsQuery }) => useSearchTrips(s),
+      { initialProps: { s: search } },
+    );
+    const first = await nextCall(1);
+    await rerender({ s: { ...search, campusId: csm } });
+    await answer(await nextCall(2), ok([]));
+    expect(result.current.query).toEqual({ status: 'ready', trips: [] });
+    await answer(first, RATE_LIMITED);
+    expect(result.current.query).toEqual({ status: 'ready', trips: [] });
+  });
+
+  it("drops a retried read's first attempt that answers late", async () => {
+    const { result } = await renderHook(() => useSearchTrips(search));
+    const first = await nextCall(1);
+    await act(() => result.current.retry());
+    await nextCall(2);
+    await answer(first, RATE_LIMITED);
+    expect(result.current.query).toEqual({ status: 'loading' });
+  });
+
   it("shows the server's error, and retry keeps it, retrying, until the new answer", async () => {
     const { result } = await renderHook(() => useSearchTrips(search));
     await answer(await nextCall(1), RATE_LIMITED);
