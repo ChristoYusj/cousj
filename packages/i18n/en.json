@@ -261,7 +261,7 @@
   "help.q.whoSeesHome": "Who can see where I live?",
   "help.a.whoSeesHome": "Only signed-in members of the USJ community. Members looking for a ride see a driver's route and stops, and everyone in the car sees every stop. Choose a nearby corner rather than your front door.",
   "help.q.canCancel": "Can I cancel a ride?",
-  "help.a.canCancel": "Yes, from the trip's page. Cancelling your seat less than 2 hours before departure, or your trip as a driver less than 12 hours before, counts as a late cancellation, unless the driver changed the trip. The driver, or the trip's riders, are told.",
+  "help.a.canCancel": "Yes, from the trip's page. Cancelling your seat less than 2 hours before departure counts as a late cancellation, unless the driver changed the trip. Cancelling your trip as a driver less than 12 hours before departure counts as a late cancellation. The driver, or the trip's riders, are told.",
   "help.q.driverNoShow": "What if my driver doesn't come?",
   "help.a.driverNoShow": "From 15 minutes after your pickup time, tell CoUSJ from the trip's page that the driver didn't come. It is recorded on the driver's reliability, and the driver can contest it within 24 hours.",
   "help.q.requestDeclined": "Why was my request declined?",
