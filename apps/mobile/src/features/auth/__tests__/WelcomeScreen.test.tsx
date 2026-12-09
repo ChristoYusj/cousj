@@ -8,6 +8,12 @@ import { cousjTheme } from '../../../theme/theme';
 import { SigningInScreen } from '../screens/SigningInScreen';
 import { WelcomeScreen, welcomeStateFor, type WelcomeState } from '../screens/WelcomeScreen';
 
+// SigningInScreen draws the boot feature's splash through its barrel, which reaches AsyncStorage (the account
+// cache and the session store): its own Jest stand-in, as the storage suites use.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 const BUTTON = 'Sign in with your USJ account';
 
 async function draw(state: WelcomeState) {

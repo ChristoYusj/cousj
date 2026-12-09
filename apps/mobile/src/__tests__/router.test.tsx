@@ -10,7 +10,7 @@ import {
   waitFor,
   within,
 } from 'expo-router/testing-library';
-import { Platform, Text, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import TabsLayout from '../app/(app)/(tabs)/_layout';
 import Chats from '../app/(app)/(tabs)/chats';
 import ChatsLayout from '../app/(app)/(tabs)/chats/_layout';
@@ -24,7 +24,7 @@ import TripsLayout from '../app/(app)/(tabs)/trips/_layout';
 import About from '../app/(app)/settings/about';
 import NotFound from '../app/+not-found';
 import RootLayout from '../app/_layout';
-import { fakeBootClient, online, present } from '../features/boot/__tests__/boot-fakes';
+import { fakeBootClient, none, online, present } from '../features/boot/__tests__/boot-fakes';
 import { nativeHeader } from '../test/native-header';
 import SignedOut from '../app/auth/signed-out';
 import { cousjTheme, useAppTheme, type AppTheme } from '../theme/theme';
@@ -43,7 +43,8 @@ jest.mock('../lib/supabase', () => ({
   ...jest.requireActual<object>('../lib/supabase'),
   getSupabase: () => mockBoot().client,
 }));
-const mockBoot = () => fakeBootClient(present, online());
+let mockSession = present;
+const mockBoot = () => fakeBootClient(mockSession, online());
 
 // The routes are rendered as Android, where the tab bar is found by role and name: jest-expo resolves
 // AppTabs.ios.tsx (NativeTabs, no roles in Jest; its host props are AppTabs.ios.test.tsx's), so the
@@ -73,6 +74,7 @@ let mockBuildEnv: { ok: boolean } = { ok: true };
 jest.mock('../lib/build-env', () => ({ readBuildEnv: () => mockBuildEnv }));
 beforeEach(() => {
   mockBuildEnv = { ok: true };
+  mockSession = present;
 });
 
 describe('the routes (05 §3.2)', () => {
@@ -173,6 +175,8 @@ describe('the root layout (07 §11.1; B05b)', () => {
 
 describe("the way back from the test server's logout page (B08b, review round 2)", () => {
   it('/auth/signed-out lands on the sign-in page (M02), never the not-found page', async () => {
+    // The app is signed out on arrival (the boot gate keeps a signed-out member on /welcome only).
+    mockSession = none;
     function Welcome() {
       return <View testID="m02" />;
     }
