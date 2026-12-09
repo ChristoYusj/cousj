@@ -495,6 +495,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   tabs exist), and unreachable moves nowhere (M01's splash comes with B08b). `/restricted` (#165) and
   `/charter` (#170) have their routes; `/update-required` and `/welcome` do not yet, so on a phone those two states
   show M68 "This page isn't available" until their route files land; the layout test stands blanks in for them.
+- B34 (the Android channels, 05 §10.2 step 1): `notify-dispatch` names a channel on every push (Expo's
+  `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
+  `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
+  wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
 
 ### Changed
 

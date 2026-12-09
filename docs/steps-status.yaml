@@ -219,6 +219,9 @@ steps:
   B31:
     status: in-progress
     notes: 'part merged: the trip sheet and the request sheet (#145); the request database and screens to come'
+  B34:
+    status: in-progress
+    notes: 'part merged: each push names its Android channel (notify-dispatch sends channelId); the reminder and trip jobs wait for B33'
   B35:
     status: in-progress
     notes: 'parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); the chat database waits for its matrix cells'
