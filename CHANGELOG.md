@@ -334,6 +334,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   `formatWeekday` (B25).
   The chips are one radio group (B28's `DateChips`), the chosen one selected; a first load shows the
   chips, "Upcoming" and the Skeleton rows, read "Loading Trips".
+- B25 (part 2 of the inbox, the screen M43; a pure screen, no server call): Today, then Earlier, in
+  Beirut days; each row's words rendered on the phone from its type's key and its ctx, for the four
+  types the copy draft words (a seat request, the hour-before reminder, a driver's change, an accepted
+  invite), "Trip update" for every other; the time at the row's end (the clock today, "Yesterday", the
+  weekday, then the date); "No notifications yet." with no action; a tap hands `notificationRoute`'s
+  answer to the route, and the route is told once that the inbox was seen, to mark it read.
 - B23 (part a1, the demo seed's people): `node tools/seed/seed.ts` prints the demo seed's SQL for the local
   database, dated from the reset: the 40 fictitious members of `packages/test-fixtures/personas.json`
   (accounts, Keycloak identities, states, staff roles, 18+ and driver attestations, charter and privacy
