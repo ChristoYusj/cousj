@@ -57,14 +57,16 @@ if [ "$mixed" -eq 0 ]; then
   scope=$(node tools/checks/push-scope.ts "$base" || echo full)
 fi
 
+# '!cousj' leaves out the root package: a changed root file (CHANGELOG.md) would select it, and its test script runs every suite.
 # One workspace package at a time (#100): the suites started together ran short of memory on a busy PC.
 case "$scope" in
   docs)
-    echo "pre-push: documentation only, so lint, typecheck and tests are skipped (CI runs them)."
-    pnpm_config_workspace_concurrency=1 sh -c "$rest"
+    echo "pre-push: documentation only, so lint, typecheck and the tests of the apps and other packages are skipped (CI runs them)."
+    # Tests in tools/ and design-tokens read live .md files (skills, BUILD-STEPS, CONTRIBUTING, design 09), so they still run.
+    pnpm_config_workspace_concurrency=1 sh -c "pnpm --filter ./tools --filter @cousj/design-tokens --if-present test && $rest"
     ;;
   affected)
-    pnpm_config_workspace_concurrency=1 sh -c "pnpm lint && pnpm typecheck && pnpm --filter '...[$base]' --filter ./tools --if-present test && $rest"
+    pnpm_config_workspace_concurrency=1 sh -c "pnpm lint && pnpm typecheck && pnpm --filter '...[$base]' --filter '!cousj' --filter ./tools --if-present test && $rest"
     ;;
   *)
     pnpm_config_workspace_concurrency=1 pnpm verify:fast

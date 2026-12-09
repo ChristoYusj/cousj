@@ -8,16 +8,20 @@ const path = `${repoRoot}/apps/mobile/jest.config.js`;
 const forget = (): void => {
   Reflect.deleteProperty(require.cache, require.resolve(path));
 };
-const load = (ci: string | undefined): Record<string, unknown> => {
-  const saved = process.env['CI'];
-  if (ci === undefined) Reflect.deleteProperty(process.env, 'CI');
-  else process.env['CI'] = ci;
+const setEnv = (name: string, value: string | undefined): void => {
+  if (value === undefined) Reflect.deleteProperty(process.env, name);
+  else process.env[name] = value;
+};
+const load = (ci: string | undefined, actions?: string): Record<string, unknown> => {
+  const saved = [process.env['CI'], process.env['GITHUB_ACTIONS']];
+  setEnv('CI', ci);
+  setEnv('GITHUB_ACTIONS', actions);
   forget();
   try {
     return require(path) as Record<string, unknown>;
   } finally {
-    if (saved === undefined) Reflect.deleteProperty(process.env, 'CI');
-    else process.env['CI'] = saved;
+    setEnv('CI', saved[0]);
+    setEnv('GITHUB_ACTIONS', saved[1]);
   }
 };
 
@@ -32,6 +36,12 @@ describe('apps/mobile/jest.config.js workers', () => {
 
   it('keeps CI as it was: 50 % of the cores, no memory limit', () => {
     const config = load('true');
+    expect(config['maxWorkers']).toBe('50%');
+    expect(config).not.toHaveProperty('workerIdleMemoryLimit');
+  });
+
+  it('treats GitHub Actions as CI even when CI is unset', () => {
+    const config = load(undefined, 'true');
     expect(config['maxWorkers']).toBe('50%');
     expect(config).not.toHaveProperty('workerIdleMemoryLimit');
   });

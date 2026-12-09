@@ -18,7 +18,7 @@
 *.jar binary
 *.keystore binary
 
-# Append-only logs: two branches that each add rows merge without a conflict (keep both sides).
-docs/decisions-log.md merge=union
+# Append-only log: two branches that each add lines merge without a conflict (keep both sides). This helps
+# local merges and rebases only (GitHub ignores it). Not for the Prettier-padded tables (docs/decisions-log.md,
+# docs/AI-USAGE.md): there, both sides re-padding could silently duplicate the whole table.
 CHANGELOG.md merge=union
-docs/AI-USAGE.md merge=union

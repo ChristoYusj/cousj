@@ -19,7 +19,7 @@ describe('pushScope (what the pre-push hook checks)', () => {
 
   it('runs the affected packages only when only workspace packages changed', () => {
     expect(pushScope(['apps/mobile/src/a.ts', 'docs/x.md'])).toBe('affected');
-    expect(pushScope(['packages/schemas/src/a.ts', 'tools/checks/b.ts'])).toBe('affected');
+    expect(pushScope(['packages/schemas/src/a.ts', 'tools/docs/b.ts'])).toBe('affected');
   });
 
   it('runs everything when a file outside the packages changed', () => {
@@ -27,6 +27,14 @@ describe('pushScope (what the pre-push hook checks)', () => {
     expect(pushScope(['.github/workflows/pr-checks.yml', 'docs/x.md'])).toBe('full');
     expect(pushScope(['package.json', 'apps/mobile/a.ts'])).toBe('full');
     expect(pushScope(['.githooks/pre-push'])).toBe('full');
+  });
+
+  it('runs everything when the pushed copy of the scope logic or the gate tests changed', () => {
+    expect(pushScope(['tools/checks/push-scope.ts'])).toBe('full');
+    expect(pushScope(['tools/ci/gate-wiring.test.ts', 'docs/x.md'])).toBe('full');
+    expect(pushScope(['tools/checks/lib/repo.ts', 'apps/mobile/a.ts'])).toBe('full');
+    expect(pushScope(['.githooks/commit-msg', 'docs/x.md'])).toBe('full');
+    expect(pushScope(['tools/docs/steps.ts'])).toBe('affected');
   });
 
   it('runs everything when the diff is empty or unknown', () => {

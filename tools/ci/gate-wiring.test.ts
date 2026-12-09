@@ -1238,15 +1238,31 @@ describe('the pre-push hook', () => {
     const hook = lines.join('\n');
     expect(hook).toContain('node tools/checks/push-scope.ts "$base"');
     expect(hook).toContain(
-      'pre-push: documentation only, so lint, typecheck and tests are skipped',
+      'pre-push: documentation only, so lint, typecheck and the tests of the apps and other packages are skipped',
     );
   });
 
   it('runs the tests of the changed packages only, with lint and typecheck as ever', () => {
     const hook = lines.join('\n');
     expect(hook).toContain(
-      "pnpm lint && pnpm typecheck && pnpm --filter '...[$base]' --filter ./tools --if-present test",
+      "pnpm lint && pnpm typecheck && pnpm --filter '...[$base]' --filter '!cousj' --filter ./tools --if-present test",
     );
+  });
+
+  it('leaves out the root package, whose test script runs every suite', () => {
+    const root = JSON.parse(repoFile('package.json')) as { name: string };
+    expect(root.name).toBe('cousj');
+    expect(lines.join('\n')).toContain(`--filter '!${root.name}'`);
+  });
+
+  it('still runs the tools and design-tokens tests for a documentation-only push (they read live .md files)', () => {
+    expect(lines.join('\n')).toContain(
+      'pnpm --filter ./tools --filter @cousj/design-tokens --if-present test && $rest',
+    );
+    const named = (dir: string): string =>
+      (JSON.parse(repoFile(`${dir}/package.json`)) as { name: string }).name;
+    expect(named('tools')).toBe('@cousj/tools');
+    expect(named('packages/design-tokens')).toBe('@cousj/design-tokens');
   });
 
   it('falls back to every check when one push updates refs with different bases', () => {
