@@ -499,6 +499,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   OpenFreeMap Liberty: map style D's overrides with every colour from the map tokens, the hill shade, 3D
   buildings and area hatching removed, names in English, POIs with a Latin name only, and no host in the
   bundled style (the app fills the tiles, glyphs and sprite from config). NOTICE names the style's licences.
+- B14b (part 1, around the map; plain React Native, no map library yet): `MapControls`, the column of
+  48 dp round buttons (zoom in, zoom out, the whole route, my location) at elevation level 2, hidden at
+  the sheet's full height; `AttributionControl`, the always-visible credit "OpenFreeMap © OpenMapTiles
+  Data from OpenStreetMap" on its 82 % white plate, one link to the OpenStreetMap copyright page.
 
 ### Changed
 

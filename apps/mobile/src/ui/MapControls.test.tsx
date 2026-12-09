@@ -2,6 +2,7 @@
 // elevation level 2, each named: Zoom in and Zoom out (the single-pointer alternative to pinch, WCAG 2.5.1),
 // Show the whole route and My location only where the screen gives them. Hidden while the sheet is at full
 // height (S0-66).
+import { tokens } from '@cousj/design-tokens';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n } from '../test/render';
 import { expectTouchTarget } from '../test/touch-target';
@@ -51,5 +52,19 @@ describe('MapControls (07 §5.3)', () => {
   it('is hidden while the sheet is at full height', async () => {
     await renderWithI18n(<MapControls onZoomIn={jest.fn()} onZoomOut={jest.fn()} hidden />);
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  // Review of B14b: the look 07 §5.3 gives the column, not only its buttons.
+  it('spaces the buttons 8 dp apart, each white with a 1 dp outlineVariant edge', async () => {
+    await renderWithI18n(<MapControls onZoomIn={jest.fn()} onZoomOut={jest.fn()} />);
+    expect(screen.getByTestId('map-controls')).toHaveStyle({ gap: tokens.space['2'] });
+    ['zoomIn', 'zoomOut'].forEach((key) =>
+      expect(screen.getByTestId(`map-controls-${key}-container`)).toHaveStyle({
+        backgroundColor: tokens.color.sys.surface,
+        borderWidth: 1,
+        borderColor: tokens.color.sys.outlineVariant,
+        borderRadius: tokens.radius.full,
+      }),
+    );
   });
 });
