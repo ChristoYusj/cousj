@@ -622,6 +622,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   except a listed internal origin (OSRM on the Docker network), no redirect, a 5 s timeout, a 1 MiB cap, the
   expected content type only, and errors that never carry the path or the query; `_shared/traffic-provider.ts`
   with 04 §3.6.2's interface and `none` only.
+- B34 (the Android channels, 05 §10.2 step 1): `notify-dispatch` names a channel on every push (Expo's
+  `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
+  `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
+  wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
 
 ### Changed
 

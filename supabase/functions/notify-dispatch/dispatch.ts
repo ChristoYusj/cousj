@@ -37,7 +37,7 @@ import {
   type PushMessage,
   type PushProvider,
 } from '../../../packages/push/src/index.ts';
-import { pushText } from '../_shared/push-text.ts';
+import { pushChannel, pushText } from '../_shared/push-text.ts';
 import type { ClaimedRow, MarkResult, Svc } from '../_shared/svc.ts';
 
 export const CLAIM_BATCH = 100;
@@ -71,7 +71,16 @@ interface Outgoing {
 function messageFor(row: ClaimedRow, token: string, body: string): PushMessage {
   const data: Record<string, string> = { type: row.type, id: row.notification_id };
   if (row.deep_link !== null) data['url'] = row.deep_link;
-  return { to: token, body, data, priority: row.priority === 'high' ? 'high' : 'normal' };
+  const message: PushMessage = {
+    to: token,
+    body,
+    data,
+    priority: row.priority === 'high' ? 'high' : 'normal',
+  };
+  // B34: Android files the push in the app's channel for its kind (05 §10.2 step 1).
+  const channelId = pushChannel(row.generic_key);
+  if (channelId !== undefined) message.channelId = channelId;
+  return message;
 }
 
 /** Runs `tasks` with at most `limit` running at once. */
