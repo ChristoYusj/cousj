@@ -93,7 +93,10 @@ create policy conversations_select on public.conversations for select to authent
   private.rls_conversation_member(id));
 create policy messages_select on public.messages for select to authenticated using (
   private.rls_conversation_member(conversation_id));
-grant select on public.conversations to authenticated;
+-- Every column but closed_reason and legal_hold (B35 review round 1, R1-1): 08 AZ-9 (:558) and 08 :587 win over
+-- 02 :1103, since in a 1:1 thread a 'blocked' reason or a legal hold names the other member.
+grant select (id, trip_id, booking_id, driver_id, passenger_id, opened_at, read_only_at, purge_after, last_message_at,
+  driver_read_at, passenger_read_at, created_at, updated_at) on public.conversations to authenticated;
 grant select on public.messages to authenticated;
 
 -- 02 §5.3: the "no directory" rule, B31's definition with branch (2), a conversation between the two members that

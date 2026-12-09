@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(74);
+select plan(75);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -122,8 +122,13 @@ select ok((select bool_and(c.relrowsecurity) from pg_class as c
   where c.oid in ('public.conversations'::regclass, 'public.messages'::regclass)), 'RLS is on for both');
 select policies_are('public', 'conversations', array['conversations_select'], 'conversations: one select policy');
 select policies_are('public', 'messages', array['messages_select'], 'messages: one select policy');
-select ok(has_table_privilege('authenticated', 'public.conversations', 'select')
-  and has_table_privilege('authenticated', 'public.messages', 'select'), 'authenticated may select both (02 :1103, :1128)');
+select is((select string_agg(a.attname, ',' order by a.attnum) from pg_attribute as a
+  where a.attrelid = 'public.conversations'::regclass and a.attnum > 0 and not a.attisdropped
+    and has_column_privilege('authenticated', 'public.conversations', a.attname, 'select')),
+  'id,trip_id,booking_id,driver_id,passenger_id,opened_at,read_only_at,purge_after,last_message_at,driver_read_at,passenger_read_at,created_at,updated_at',
+  'authenticated may select every conversations column but closed_reason and legal_hold (02 :1103; 08 AZ-9, :587)');
+select ok(not has_table_privilege('authenticated', 'public.conversations', 'select')
+  and has_table_privilege('authenticated', 'public.messages', 'select'), 'a column grant there, the table grant on messages (02 :1128)');
 select ok(tests.no_write_privilege('public.conversations') and tests.no_write_privilege('public.messages')
   and not has_table_privilege('anon', 'public.conversations', 'select')
   and not has_table_privilege('anon', 'public.messages', 'select'), 'no client write, and anon gets nothing (DM-1, DM-2)');

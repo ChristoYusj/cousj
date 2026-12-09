@@ -3162,7 +3162,8 @@ entries:
     purpose: 'why the thread closed early: booking_cancelled, blocked or moderation'
     sensitivity: P
     source: system
-    visible_to: [the two members (driver and passenger)]
+    visible_to:
+      [nobody directly; the server reads it for the two members' read-only state (08 AZ-9, :587)]
     legal_basis: membership
     retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
     retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
@@ -3173,7 +3174,8 @@ entries:
     purpose: 'whether an open report or dispute keeps the thread past purge_after (03 §3.15)'
     sensitivity: P
     source: system
-    visible_to: [the two members (driver and passenger)]
+    visible_to:
+      [nobody directly; the server reads it for the two members' read-only state (08 AZ-9, :587)]
     legal_basis: membership
     retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
     retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
