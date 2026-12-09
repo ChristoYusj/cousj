@@ -317,11 +317,44 @@ describe('safeFetch: what it accepts back (08 §15.5)', () => {
       { timeoutMs: 0 },
       { timeoutMs: -5 },
       { timeoutMs: Number.POSITIVE_INFINITY },
+      // A timer longer than 2^31 - 1 ms fires after about 1 ms in Node and Deno (review round 2, N1).
+      { timeoutMs: 2 ** 31 },
+      { timeoutMs: Number.MAX_SAFE_INTEGER },
     ]) {
       const error = await refusal(safeFetch(`${MAPBOX}/x`, { allow: [MAPBOX], fetch, ...limits }));
       expect(error.reason, JSON.stringify(limits)).toBe('options');
     }
     expect(calls).toHaveLength(0);
+  });
+
+  it('accepts the longest timer the runtime keeps, 2^31 - 1 ms', async () => {
+    const { fetch } = fake(() => json({ ok: true }));
+    const result = await safeFetch(`${MAPBOX}/x`, {
+      allow: [MAPBOX],
+      fetch,
+      timeoutMs: 2 ** 31 - 1,
+    });
+    expect(result.status).toBe(200);
+  });
+
+  it('refuses a signal that is not an AbortSignal as options, and starts no timer (review round 2, N2)', async () => {
+    vi.useFakeTimers();
+    try {
+      const { calls, fetch } = fake(() => json({}));
+      const signal = { aborted: false, addEventListener() {}, removeEventListener() {} };
+      const error = await refusal(
+        safeFetch(`${MAPBOX}/x`, {
+          allow: [MAPBOX],
+          fetch,
+          signal: signal as unknown as AbortSignal,
+        }),
+      );
+      expect(error.reason).toBe('options');
+      expect(calls).toHaveLength(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('refuses an opaque redirect (a browser-like runtime) as a redirect', async () => {
