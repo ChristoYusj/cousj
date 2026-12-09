@@ -23,14 +23,15 @@ revoke all on function private.has_consent(uuid, public.consent_purpose, text) f
 
 -- 08 §15.2: the text normalisation of every free text: Unicode NFC; no C0 or C1 control character (a line
 -- break kept only when p_multiline); no bidirectional override or isolate (U+202A–U+202E, U+2066–U+2069), so a
--- note cannot display reversed or spoofed text; at most 3 consecutive line breaks; trimmed of spaces and line
+-- note cannot display reversed or spoofed text; the line and paragraph separators (U+2028, U+2029) read as line
+-- breaks (round 2 of the cloud lane's review); at most 3 consecutive line breaks; trimmed of spaces and line
 -- breaks. An empty result is null. Lengths are checked by the caller on the result (B28 round 1). The strip runs
 -- before NFC, so a stripped character between a letter and its accent leaves composed text (round 2).
 create function private.clean_text(p_text text, p_multiline boolean default false) returns text
 language sql immutable set search_path = ''
 as $$
   select nullif(btrim(normalize(regexp_replace(
-    regexp_replace(replace(p_text, E'\r\n', E'\n'),
+    regexp_replace(regexp_replace(replace(p_text, E'\r\n', E'\n'), '[\u2028\u2029]', E'\n', 'g'),
       case when p_multiline then '[\x01-\x09\x0B-\x1F\x7F-\x9F\u202A-\u202E\u2066-\u2069]'
         else '[\x01-\x1F\x7F-\x9F\u202A-\u202E\u2066-\u2069]' end, '', 'g'),
     E'\n{4,}', E'\n\n\n', 'g'), nfc), E' \n'), '')
