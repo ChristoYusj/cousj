@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(62);
+select plan(63);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -223,6 +223,9 @@ select is(pg_temp.send('trip:a2800000-0000-4000-8000-000000000001', 'trip.update
 select is(pg_temp.send('trip:a2800000-0000-4000-8000-000000000001', 'trip.updated',
   '{"trip_id": "a2800000-0000-4000-8000-000000000001", "edit_seq": 2, "route_version": 1}'), 'invalid_input current',
   'an edit_seq that is not the row''s is refused');
+select is(pg_temp.send('trip:a2800000-0000-4000-8000-000000000001', 'trip.updated',
+  '{"trip_id": "a2800000-0000-4000-8000-000000000001", "edit_seq": 1, "route_version": 2}'), 'invalid_input current',
+  'a route_version that is not the row''s is refused (the targeted check)');
 select is(pg_temp.send('trip:a2800000-0000-4000-8000-0000000000ff', 'trip.updated',
   '{"trip_id": "a2800000-0000-4000-8000-0000000000ff", "edit_seq": 1, "route_version": 1}'), 'invalid_input current',
   'an unknown trip''s topic is refused');
