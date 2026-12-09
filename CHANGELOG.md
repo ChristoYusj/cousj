@@ -316,6 +316,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   26 m outside the cell, so never on a pin; the stops of one cell counted together; the nearest public place's
   locality), the nearest public place within 1 km or a 500 m grid point (`snapped`), or the point
   (`exact`); never the passenger's name, label or times.
+- B30 (the typed search reads): `searchTrips` and `getMyRecentCampuses` in `@cousj/api-client`, their
+  answers parsed by `@cousj/schemas` (`parseSearchTrips`, `parseRecentCampuses`): the ranked rows in the
+  server's order, each stop an end, an area or a point and never both, no driver id, and no row of
+  another campus or direction than the one asked for.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search

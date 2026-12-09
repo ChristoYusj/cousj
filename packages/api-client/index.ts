@@ -4,7 +4,8 @@
 // pinned Realtime protocol version and hand each refreshed token to the socket (01 §12, §7.4; 05 §8; PLAN
 // trap F14; tested in src/realtime.test.ts); the typed RPC wrappers come with their steps: B08b starts them
 // with getPublicConfig, whose answer @cousj/schemas parses; B24 adds the first run's two reads and three writes;
-// B26 adds the member's own profile (getMyProfile, updateMyProfile).
+// B26 adds the member's own profile (getMyProfile, updateMyProfile); B30 the search (searchTrips,
+// getMyRecentCampuses).
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 export type {
@@ -62,6 +63,24 @@ export {
 export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts';
 export type { TransportError, TransportErrorCode } from './src/transport-error.ts';
 export * from './src/profile-reads.ts';
+// B30: the search and the "Where to?" recent campuses.
+export type {
+  LatLng,
+  RecentCampus,
+  SearchAreaStop,
+  SearchEndStop,
+  SearchPointStop,
+  SearchStop,
+  SearchTrip,
+  TripDirection,
+} from '@cousj/schemas';
+export {
+  getMyRecentCampuses,
+  searchTrips,
+  type RecentCampusesClient,
+  type SearchTripsClient,
+  type SearchTripsQuery,
+} from './src/search.ts';
 
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
 export interface RealtimeAuthTarget {
