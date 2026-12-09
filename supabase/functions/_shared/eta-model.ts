@@ -2,7 +2,7 @@
 // golden cases of 04 §3.8 (packages/test-fixtures/golden/eta.json) keep the two in step. Pure: the factor table,
 // the slice, the dwell and the holiday calendar come in as settings, so it does no I/O. Times are read in
 // Asia/Beirut whatever the runtime's zone; seconds are whole and rounded up, in integer arithmetic (a factor is
-// read to two decimals, as the SQL rounds it), so the two models agree to the second.
+// in hundredths, and a factor with more decimals is refused, as in the SQL), so the two models agree to the second.
 
 export type StopKind = 'pickup' | 'dropoff' | 'destination';
 
@@ -82,10 +82,18 @@ function brokenTable(): never {
   throw new Error('invalid_state: eta.tod_factors cannot be read');
 }
 
-/** The factor in hundredths (a factor has two decimals, 1.00–3.00), as the SQL model rounds it. */
+/** At most two decimals, as the number's shortest decimal form shows it (06 §9; the SQL compares it exactly). */
+const TWO_DECIMALS = /^\d+(?:\.\d{1,2})?$/;
+
+/** The factor in hundredths: 1.00–3.00 with two decimals, or the table is broken (no rounding, as in the SQL). */
 function hundredths(factor: unknown): number {
-  if (typeof factor !== 'number' || !(factor >= 1 && factor <= 3)) brokenTable();
-  return Math.round(Number((factor * 100).toPrecision(12)));
+  if (
+    typeof factor !== 'number' ||
+    !(factor >= 1 && factor <= 3) ||
+    !TWO_DECIMALS.test(String(factor))
+  )
+    brokenTable();
+  return Math.round(factor * 100);
 }
 
 const isDay = (d: unknown): boolean =>

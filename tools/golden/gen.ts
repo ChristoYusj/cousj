@@ -79,7 +79,13 @@ export function generateEta(fixture: EtaFixture): string {
     `-- Each case runs under two session time zones (${SESSION_ZONES.join(', ')}): the planned instants must not`,
     '-- move with them.',
     'begin;',
-    `select plan(${String(fixture.cases.length * SESSION_ZONES.length)});`,
+    `select plan(${String(Object.keys(fixture.settings).length + fixture.cases.length * SESSION_ZONES.length)});`,
+    '',
+    "-- the cases run on the defaults (04 §3.8): the database's seeds are the fixture's",
+    ...Object.entries(fixture.settings).map(
+      ([key, value]) =>
+        `select is((select value from public.app_settings where key = ${lit(key)}), ${json(value)},\n  ${lit(`the seeded ${key} is the golden fixture's`)});`,
+    ),
     '',
     '-- the fixture alone decides the day class and the factors',
     'delete from public.holidays;',

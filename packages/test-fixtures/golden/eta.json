@@ -152,7 +152,7 @@
     },
     {
       "id": "ETA-R1",
-      "note": "a factor is read to two decimals (1.234 as 1.23): 1,000 s gives 1,230 s",
+      "note": "a factor is computed in exact hundredths (1.23, no floating-point drift): 1,000 s gives 1,230 s",
       "departure_at": "2026-10-06T07:20:00+03:00",
       "legs": [1000],
       "kinds": ["destination"],
@@ -160,7 +160,7 @@
       "holidays": [],
       "expected": ["2026-10-06T07:40:30+03:00"],
       "tod_factors": {
-        "windows": [{ "days": [1, 2, 3, 4, 5], "start": "07:00", "end": "08:30", "factor": 1.234 }],
+        "windows": [{ "days": [1, 2, 3, 4, 5], "start": "07:00", "end": "08:30", "factor": 1.23 }],
         "otherwise": 1.05
       }
     },

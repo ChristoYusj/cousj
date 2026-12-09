@@ -29,7 +29,7 @@ values
 -- The factor at an instant. The day class is the Beirut date's ISO day, or Sunday on an all-campus public or USJ
 -- holiday (04 §3.4: "Sunday, public and USJ holidays"); a closure, or one campus's holiday, leaves the roads as
 -- they are. The whole table is read on every call, in the shape of 06 §9 (bounds "HH:MM", an end of "24:00",
--- start before end, days 1-7, every factor 1.00-3.00), and the first window that holds wins, as in the TypeScript
+-- start before end, days 1-7, every factor 1.00-3.00 with two decimals), and the first window that holds wins, as in the TypeScript
 -- twin; a table that is not in that shape fails closed (invalid_state), never as free flow, so the two models can
 -- never read one table two ways. Times are compared as seconds of the day, never as text.
 create function private.tod_factor(p_at timestamptz) returns numeric
@@ -62,7 +62,8 @@ begin
   v_ok := jsonb_typeof(v_table -> 'windows') is not distinct from 'array'
     and jsonb_typeof(v_table -> 'otherwise') is not distinct from 'number';
   if v_ok then
-    v_ok := (v_table ->> 'otherwise')::numeric between 1 and 3;
+    v_ok := (v_table ->> 'otherwise')::numeric between 1 and 3
+      and (v_table ->> 'otherwise')::numeric = round((v_table ->> 'otherwise')::numeric, 2);
   end if;
   if v_ok then
     for v_window in select w from jsonb_array_elements(v_table -> 'windows') as w loop
@@ -77,7 +78,8 @@ begin
       end if;
       v_start := left(v_window ->> 'start', 2)::integer * 3600 + right(v_window ->> 'start', 2)::integer * 60;
       v_end := left(v_window ->> 'end', 2)::integer * 3600 + right(v_window ->> 'end', 2)::integer * 60;
-      if v_start >= v_end or (v_window ->> 'factor')::numeric not between 1 and 3 or exists (
+      if v_start >= v_end or (v_window ->> 'factor')::numeric not between 1 and 3
+          or (v_window ->> 'factor')::numeric <> round((v_window ->> 'factor')::numeric, 2) or exists (
         select 1 from jsonb_array_elements(v_window -> 'days') as d
         where case when jsonb_typeof(d) = 'number' then (d #>> '{}')::numeric not in (1, 2, 3, 4, 5, 6, 7) else true end
       ) then
@@ -148,10 +150,12 @@ begin
     perform private.invalid_input('legs', 'required');
   end if;
   v_n := jsonb_array_length(p_legs);
-  if coalesce(cardinality(p_kinds), 0) <> v_n then
+  -- one-dimensional and 1-based, as the loops index them: any other array would shift or drop a promise
+  if coalesce(cardinality(p_kinds), 0) <> v_n or array_ndims(p_kinds) <> 1 or array_lower(p_kinds, 1) <> 1 then
     perform private.invalid_input('kinds', 'one_per_leg');
   end if;
-  if coalesce(cardinality(p_promised), 0) <> v_n then
+  if coalesce(cardinality(p_promised), 0) <> v_n or array_ndims(p_promised) <> 1
+      or array_lower(p_promised, 1) <> 1 then
     perform private.invalid_input('promised', 'one_per_leg');
   end if;
   if p_departure_at is null then
