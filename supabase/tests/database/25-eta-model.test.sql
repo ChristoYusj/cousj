@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(57);
+select plan(60);
 set local search_path = "$user", public, extensions;
 
 -- The error of a statement as 'SQLSTATE message detail', or 'ok'; it always rolls back.
@@ -185,6 +185,10 @@ select is(private.plan_stop_times('[1200.0]', '2026-10-06 07:20+03', array['dest
   array['2026-10-06 07:56+03']::timestamptz[], 'a whole leg written with a decimal point is read as whole seconds (ETA-1)');
 select is(private.plan_stop_times('[1200.0000000000001]', '2026-10-06 07:20+03', array['destination'], array[null::timestamptz]),
   array['2026-10-06 07:56+03']::timestamptz[], 'and so is a leg JSON reads as 1,200 s, as the twin does');
+select is(private.plan_stop_times('[1e-400]', '2026-10-06 07:20+03', array['destination'], array[null::timestamptz]),
+  array['2026-10-06 07:20+03']::timestamptz[], 'a leg that underflows is 0 s, as JSON reads it');
+select is(pg_temp.error_of($$select private.eta_factor_hundredths('1e-400')$$), 'ok', 'a factor that underflows raises nothing');
+select is(private.eta_factor_hundredths('1e-400'), null::integer, 'and is no factor (invalid_state in tod_factor)');
 select is(pg_temp.error_of($$select private.plan_stop_times('[60]', now(), array['origin'], array[null::timestamptz])$$),
   'PT400 invalid_input {"field" : "kinds", "rule" : "stop_kind"}', 'the origin is not a stop after a leg');
 select is(pg_temp.error_of($$select private.plan_stop_times('[60]', now(), array['destination'], array[now()])$$),

@@ -177,4 +177,8 @@ Deno.test('a window it cannot read the way the SQL model does fails closed, wher
     planStopTimes(legs, at, ['destination'], [null], settings([])).map((d) => d.toISOString()),
     ['2026-10-06T04:56:00.000Z'],
   );
+  assert.deepEqual(
+    planStopTimes(JSON.parse('[1e-400]') as number[], at, ['destination'], [null], settings([])),
+    [at],
+  );
 });
