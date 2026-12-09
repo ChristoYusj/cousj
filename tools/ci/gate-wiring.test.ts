@@ -1478,6 +1478,25 @@ describe('the nightly runs the pull request suite on main (branches need not be 
     expect(prChecks.on['workflow_call'] ?? null).toBeNull();
   });
 
+  // actionlint 1.7.12 refuses zizmor's `$/` form in a reusable workflow call, so the call keeps `./` with one
+  // inline ignore of self-repository, on that line only: no other zizmor finding may be silenced in .github.
+  it('silences zizmor once, self-repository on the call line, and nowhere else in .github', () => {
+    const found: string[] = [];
+    const visit = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) visit(path);
+        else
+          for (const line of readFileSync(path, 'utf8').split(/\r?\n/))
+            if (line.includes('zizmor: ignore')) found.push(`${entry.name}: ${line.trim()}`);
+      }
+    };
+    visit(fileURLToPath(new URL('../../.github/', import.meta.url)));
+    expect(found).toEqual([
+      'nightly.yml: uses: ./.github/workflows/pr-checks.yml # zizmor: ignore[self-repository]',
+    ]);
+  });
+
   it('the nightly is the only caller of pr-checks.yml', () => {
     const dir = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
     const files = readdirSync(dir).filter((file) => /\.ya?ml$/.test(file));
