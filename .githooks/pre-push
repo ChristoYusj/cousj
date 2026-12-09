@@ -53,7 +53,10 @@ fi
 # The fast checks that are not lint, typecheck or tests. CI stays the full gate.
 rest="pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check"
 scope=full
-if [ "$mixed" -eq 0 ]; then
+# A change to a gate file (the checks, the CI tests, the hooks) always runs everything: the pushed
+# push-scope.ts must not pick the scope of its own change, so this test lives here, not in node.
+if [ "$mixed" -eq 0 ] && [ -n "$base" ] &&
+  ! git diff --name-only --no-renames "$base"...HEAD | grep -qE '^(tools/checks/|tools/ci/|\.githooks/)'; then
   scope=$(node tools/checks/push-scope.ts "$base" || echo full)
 fi
 

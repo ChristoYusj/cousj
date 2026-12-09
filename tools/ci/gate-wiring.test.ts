@@ -1280,7 +1280,7 @@ describe('the pre-push hook', () => {
   it('falls back to every check when one push updates refs with different bases', () => {
     const hook = lines.join('\n');
     expect(hook).toContain('mixed=1');
-    expect(hook).toContain('if [ "$mixed" -eq 0 ]; then');
+    expect(hook).toContain('if [ "$mixed" -eq 0 ] && [ -n "$base" ] &&');
   });
 
   // Runs the real hook in a throwaway repo with a stub `pnpm` that logs its arguments.
@@ -1360,8 +1360,14 @@ describe('the pre-push hook', () => {
       return `refs/heads/b ${commit('README.md')} refs/heads/b ${zero}\n`;
     });
     expect(status).toBe(0);
-    expect(log[0]).toBe('--filter ./tools --filter @cousj/design-tokens --if-present test');
-    expect(log).not.toContain('lint');
+    expect(log).toEqual([
+      '--filter ./tools --filter @cousj/design-tokens --if-present test',
+      'docs:check',
+      'env:check',
+      'profile-guard',
+      'tokens:check',
+      'i18n:check',
+    ]);
   }, 30_000);
 
   it('runs lint, typecheck and the changed packages tests for a package-only push', () => {
@@ -1370,13 +1376,29 @@ describe('the pre-push hook', () => {
       return `refs/heads/b ${commit('apps/mobile/src/a.ts')} refs/heads/b ${zero}\n`;
     });
     expect(status).toBe(0);
-    expect(log.slice(0, 3)).toEqual([
+    expect(log).toEqual([
       'lint',
       'typecheck',
       expect.stringMatching(
         /^--filter \.\.\.\[[0-9a-f]{40}\] --filter !cousj --filter \.\/tools --filter @cousj\/design-tokens --if-present test$/,
       ),
+      'docs:check',
+      'env:check',
+      'profile-guard',
+      'tokens:check',
+      'i18n:check',
     ]);
+  }, 30_000);
+
+  it('runs verify:fast when a gate file changed, even if the pushed push-scope.ts says docs', () => {
+    const { status, log } = runHook((dir, commit, base) => {
+      withOrigin(dir, base);
+      // The pushed copy is rigged to answer docs: the hook itself must not trust it for gate files.
+      writeFileSync(join(dir, 'tools/checks/push-scope.ts'), "console.log('docs');\n");
+      return `refs/heads/b ${commit('README.md')} refs/heads/b ${zero}\n`;
+    });
+    expect(status).toBe(0);
+    expect(log).toEqual(['verify:fast']);
   }, 30_000);
 
   it('runs verify:fast when one push updates refs with different bases', () => {
