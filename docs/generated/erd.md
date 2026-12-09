@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-24 tables in the schemas `public`, `private`, `svc` and `wallet`, 26 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+24 tables in the schemas `public`, `private`, `svc` and `wallet`, 23 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -73,6 +73,17 @@ erDiagram
     text subject PK
     timestamptz window_start PK
     int4 hits
+  }
+  private_route_cache {
+    text key PK
+    geography route_line
+    int4 distance_m
+    int4 duration_s
+    jsonb legs
+    text source
+    bool pinned
+    timestamptz computed_at
+    timestamptz last_used_at
   }
   private_route_quotes {
     uuid id PK
@@ -231,23 +242,6 @@ erDiagram
     timestamptz created_at
     timestamptz last_seen_at
   }
-  public_ride_requests {
-    uuid id PK
-    ride_request_kind kind
-    uuid trip_id FK
-    uuid passenger_id FK "nullable"
-    uuid driver_id FK "nullable"
-    request_scope scope
-    geography pickup_point "nullable"
-    text pickup_label
-    text note "nullable"
-    ride_request_status status
-    text closed_reason "nullable"
-    timestamptz expires_at
-    timestamptz decided_at "nullable"
-    timestamptz created_at
-    timestamptz updated_at
-  }
   public_trip_stops {
     uuid id PK
     uuid trip_id FK
@@ -318,9 +312,6 @@ erDiagram
   public_campuses |o--o{ public_profiles : "profiles_home_campus_id_fkey"
   auth_users ||--o| public_profiles : "profiles_id_fkey"
   public_profiles ||--o{ public_push_tokens : "push_tokens_user_id_fkey"
-  public_profiles |o--o{ public_ride_requests : "ride_requests_driver_id_fkey"
-  public_profiles |o--o{ public_ride_requests : "ride_requests_passenger_id_fkey"
-  public_trips ||--o{ public_ride_requests : "ride_requests_trip_id_fkey"
   public_profiles |o--o{ public_trip_stops : "trip_stops_owner_id_fkey"
   public_trips ||--o{ public_trip_stops : "trip_stops_trip_id_fkey"
   public_campuses ||--o{ public_trips : "trips_campus_id_fkey"

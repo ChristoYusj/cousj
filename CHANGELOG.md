@@ -350,6 +350,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   name or mark. `get_my_recent_campuses` also counts the campuses of the member's own requests.
 - B31 (part 1d, the request expiry): the minute job `trip-tick` expires the pending requests past their expiry and
   tells the passenger (a push); one `job_runs` row a tick, a failing sub-step recorded without stopping the others.
+- B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
+  (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
+  overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
