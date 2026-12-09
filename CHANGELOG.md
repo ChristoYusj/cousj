@@ -555,7 +555,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   was runs `ci-ok` alone, which checks the live title and passes only when the same head commit already
   passed `static`, `unit` and `db` in an earlier run (`tools/ci/ci-ok.ts`); edits get their own concurrency
   group, so one never cancels a run of the code; the title check moved from `static` to `ci-ok`; the unit
-  job caches Jest's transforms.
+  job caches Jest's transforms for the later code runs of the same pull request.
 
 ### Fixed
 

@@ -1,5 +1,6 @@
 # The merge gate (design 09 §5.1, §5.2; B02a). `ci-ok` is the only required check on `main`: it fails
-# unless every job it needs succeeded, because GitHub counts a skipped required check as a success.
+# unless every job it needs succeeded, because GitHub counts a skipped required check as a success (on an
+# edit that leaves the base as it was: succeeded on the same head commit in an earlier run; tools/ci/ci-ok.ts).
 # Drafts run no check, but `ci-ok` runs on every event and fails on a draft (its needs are skipped), so
 # no skipped `ci-ok` can stand as a pass when the PR leaves draft (B02a review). B02b added Semgrep,
 # osv-scanner and pnpm audit to `static`; B02c added the licence check to `static` and the coverage
@@ -158,8 +159,9 @@ jobs:
       - name: gitleaks for the rule tests
         run: node tools/ci/fetch-tool.ts gitleaks
 
-      # Jest's transform cache (CI minutes, Wed 9 Dec 2026): the app's files compiled once, not on every run. Jest
-      # keys each entry on the file's content and its config, so a changed file is compiled again.
+      # Jest's transform cache (CI minutes, Wed 9 Dec 2026): a later code run of the same PR reuses the first run's
+      # transforms (a PR's cache is its own; main saves none, so a new PR starts cold). Jest keys each entry on the
+      # file's content and its config, so a changed file is compiled again.
       - name: Jest's transforms, cached
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
