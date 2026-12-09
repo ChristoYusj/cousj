@@ -87,13 +87,18 @@ async function priorJobs(
   sha: string,
   runId: string,
   token: string,
+  names: string[],
 ): Promise<PriorJob[]> {
+  // Newest run first (the API's order). It stops once every job ci-ok needs has a run that did not skip it, so
+  // a head with many edits costs a few calls; a job not found in the 100 newest runs fails closed.
   const runs = await api<{ workflow_runs: { id: number }[] }>(
     `/repos/${repo}/actions/workflows/pr-checks.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`,
     token,
   );
   const jobs: PriorJob[] = [];
+  const found = new Set<string>();
   for (const run of runs.workflow_runs.filter((r) => String(r.id) !== runId)) {
+    if (names.every((name) => found.has(name))) break;
     const list = await api<{ jobs: ApiJob[] }>(
       `/repos/${repo}/actions/runs/${String(run.id)}/jobs?per_page=100`,
       token,
@@ -106,6 +111,7 @@ async function priorJobs(
         conclusion: job.conclusion,
         startedAt: job.started_at,
       });
+      if (job.conclusion !== 'skipped') found.add(job.name);
     }
   }
   return jobs;
@@ -127,7 +133,10 @@ async function main(): Promise<void> {
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('ci-ok: HEAD_SHA is not a commit id');
   const repo = env('GH_REPO');
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('ci-ok: GH_REPO is not owner/name');
-  const prior = edit && !draft ? await priorJobs(repo, sha, env('RUN_ID'), env('GH_TOKEN')) : [];
+  const prior =
+    edit && !draft
+      ? await priorJobs(repo, sha, env('RUN_ID'), env('GH_TOKEN'), Object.keys(needs))
+      : [];
   if (edit)
     console.log(`an edit only: reading ${String(prior.length)} jobs of earlier runs on ${sha}`);
   const problems = decide({ draft, action, baseChanged, needs, prior });

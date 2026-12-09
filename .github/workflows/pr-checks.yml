@@ -161,13 +161,13 @@ jobs:
 
       # Jest's transform cache (CI minutes, Wed 9 Dec 2026): a later code run of the same PR reuses the first run's
       # transforms (a PR's cache is its own; main saves none, so a new PR starts cold). Jest keys each entry on the
-      # file's content and its config, so a changed file is compiled again.
+      # file's content and its config, so a changed file is compiled again. No restore-keys: babel-jest's key holds
+      # no preset or plugin version, so only an exact lockfile match may restore (review round 2).
       - name: Jest's transforms, cached
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/jest_*
           key: jest-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/jest.config.js') }}
-          restore-keys: jest-${{ runner.os }}-
 
       - name: Unit tests (Vitest; Jest for the app)
         run: pnpm test

@@ -364,6 +364,18 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
       "jest-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/jest.config.js') }}",
     );
   });
+
+  // Round 2 of the review: babel-jest's cache key hashes no preset or plugin version, and the hoisted
+  // node_modules paths carry none, so a prefix restore after a lockfile change would run the tests on code the
+  // old Babel compiled. The key is exact: a changed lockfile starts cold.
+  it("restores Jest's cache only on an exact key: no restore-keys", () => {
+    const steps = workflow.jobs['unit']?.steps ?? [];
+    const cache = steps.find(
+      (step) =>
+        (step.uses ?? '').startsWith('actions/cache@') && step.with?.['path'] === '/tmp/jest_*',
+    );
+    expect(cache?.with).not.toHaveProperty('restore-keys');
+  });
 });
 
 describe('the security-critical label covers the merge gate', () => {
