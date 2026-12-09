@@ -1,5 +1,10 @@
 // The nightly's gate before `pr-suite` (the lighter option, Wed 9 Dec 2026): the pull request suite runs on the
 // schedule only when main moved since the last green run, always on a manual dispatch, and whenever the API fails.
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { decide, gate, githubFetcher, outputLine, type EarlierRun } from './nightly-gate.ts';
 
@@ -229,6 +234,44 @@ describe('the nightly gate: does pr-suite run tonight?', () => {
       expect(await githubFetcher('t0k', fake)('/repos/o/r')).toEqual({ ok: 1 });
       expect(seen).toEqual([{ url: 'https://api.github.com/repos/o/r', auth: 'Bearer t0k' }]);
     });
+  });
+
+  // Review round 1 (L2): a call that hangs must not hold the gate until its job times out (that skips pr-suite).
+  it('the GitHub fetcher gives up on a call after 10 seconds, so a hang fails open', async () => {
+    let signal: AbortSignal | null | undefined;
+    const fake = (_url: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      signal = init?.signal;
+      return Promise.resolve(Response.json({}));
+    };
+    await githubFetcher('t', fake)('/repos/o/r');
+    expect(signal).toBeInstanceOf(AbortSignal);
+    const hang = (_url: string | URL | Request, init?: RequestInit): Promise<Response> =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new Error('aborted'));
+        });
+      });
+    const verdict = await gate(scheduled, githubFetcher('t', hang, 20));
+    expect(verdict).toEqual({ run: true, reason: 'the API failed (aborted): fail open' });
+  });
+
+  // Review round 1 (L1): the launcher itself writes the output that pr-suite's condition reads.
+  it('the script writes run=true to GITHUB_OUTPUT on a manual dispatch', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nightly-gate-'));
+    try {
+      const output = join(dir, 'output');
+      execFileSync(
+        process.execPath,
+        [fileURLToPath(new URL('./nightly-gate.ts', import.meta.url))],
+        {
+          env: { ...process.env, EVENT: 'workflow_dispatch', GITHUB_OUTPUT: output },
+          stdio: 'pipe',
+        },
+      );
+      expect(readFileSync(output, 'utf8')).toBe('run=true\n');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('writes the step output as run=true or run=false', () => {

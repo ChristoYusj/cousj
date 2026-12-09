@@ -149,9 +149,9 @@ export async function gate(
   }
 }
 
-/** A fetcher on the GitHub REST API with this run's token. */
+/** A fetcher on the GitHub REST API with this run's token. Each call gives up after timeoutMs (fail open). */
 export const githubFetcher =
-  (token: string, fetchImpl: typeof fetch = fetch): Fetcher =>
+  (token: string, fetchImpl: typeof fetch = fetch, timeoutMs = 10_000): Fetcher =>
   async (path: string): Promise<unknown> => {
     const response = await fetchImpl(`https://api.github.com${path}`, {
       headers: {
@@ -159,6 +159,7 @@ export const githubFetcher =
         authorization: `Bearer ${token}`,
         'x-github-api-version': '2022-11-28',
       },
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok)
       throw new Error(`GitHub API ${path.split('?')[0] ?? ''}: ${String(response.status)}`);
