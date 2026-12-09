@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(62);
+select plan(63);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -55,15 +55,20 @@ select is((select count(*)::int from unnest(array['at_pickup_at', 'boarded_at', 
   'and the six booking columns (02 §6.4.5 Grants)');
 select is(has_column_privilege('authenticated', 'public.trips', 'route_line', 'select'), false,
   'route_line stays ungranted (B33 part 2b, doc item 19 (f))');
-select is((select count(*)::int from unnest(array['boarding_at', 'arrived_at', 'completed_at']) as c
-    where has_column_privilege('anon', 'public.trips', c, 'select')
-      or has_column_privilege('anon', 'public.bookings', 'completed_at', 'select')), 0, 'anon reads none of them');
+select is((select count(*)::int from unnest(array['boarding_at', 'started_at', 'arrived_at', 'completed_at',
+    'arrival_source']) as c where has_column_privilege('anon', 'public.trips', c, 'select'))
+  + (select count(*)::int from unnest(array['at_pickup_at', 'boarded_at', 'completed_at', 'arrival_source',
+    'absent_marked_at', 'driver_no_show_reported_at']) as c
+    where has_column_privilege('anon', 'public.bookings', c, 'select')), 0,
+  'anon reads none of the eleven (review round 1)');
 select is(has_column_privilege('authenticated', 'public.profiles', 'verified_at', 'select'), false,
   'profiles.verified_at stays granted to no API role (02 §5.5, §6.1.1)');
 
 -- 5. The helper (02 §5.5): internal, SECURITY DEFINER, SQL, VOLATILE, an empty search_path, owner only.
 select has_function('private', 'mark_verified', array['uuid', 'timestamp with time zone'],
   'private.mark_verified(uuid, timestamptz)');
+select function_owner_is('private', 'mark_verified', array['uuid', 'timestamp with time zone'], 'postgres',
+  'it is owned by postgres (02 §5.1, review round 1)');
 select is_definer('private', 'mark_verified', array['uuid', 'timestamp with time zone'], 'it is SECURITY DEFINER');
 select function_lang_is('private', 'mark_verified', array['uuid', 'timestamp with time zone'], 'sql', 'it is SQL');
 select volatility_is('private', 'mark_verified', array['uuid', 'timestamp with time zone'], 'volatile',
