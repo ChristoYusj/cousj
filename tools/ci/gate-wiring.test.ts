@@ -234,8 +234,10 @@ describe('pr-checks.yml ci-ok', () => {
   const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as Workflow;
   const ciOk = workflow.jobs['ci-ok'];
 
-  it('runs on every event, drafts included, so no skipped ci-ok can count as a pass', () => {
-    expect(ciOk?.if).toBe('always()');
+  // Wed 9 Dec 2026: the nightly calls this workflow on main (workflow_call), where no pull request exists, so ci-ok
+  // runs on every pull request event and on no other. Every event of a pull request is `pull_request`.
+  it('runs on every pull request event, drafts included, so no skipped ci-ok can count as a pass', () => {
+    expect(ciOk?.if).toBe("always() && github.event_name == 'pull_request'");
   });
 
   it('needs every other job of the workflow', () => {
@@ -290,7 +292,7 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
   it('skips every heavy job on a draft and on an edit that left the base branch as it was', () => {
     for (const name of heavy) {
       expect(workflow.jobs[name]?.if, name).toBe(
-        `github.event.pull_request.draft == false && ${notEditOnly}`,
+        `github.event_name != 'pull_request' || (github.event.pull_request.draft == false && ${notEditOnly})`,
       );
     }
   });
@@ -1322,9 +1324,10 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
     expect(steps[0]?.['run']).toBe(
       'node tools/checks/migrations-immutable.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"',
     );
+    // Wed 9 Dec 2026: on the nightly's call (no pull request), the run's branch (main on the schedule) against itself, an empty range.
     expect(steps[0]?.['env']).toEqual({
-      BASE_REF: '${{ github.base_ref }}',
-      HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+      BASE_REF: '${{ github.base_ref || github.ref_name }}',
+      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.sha }}',
     });
     expect(steps[0]).not.toHaveProperty('if');
     expect(steps[0]).not.toHaveProperty('continue-on-error');
@@ -1416,5 +1419,161 @@ describe('the B08b schemas package', () => {
     const vitest = repoFile('packages/schemas/vitest.config.ts');
     expect(vitest).toContain("provider: 'v8'");
     expect(vitest).toContain('thresholds: { lines: 90, branches: 90 }');
+  });
+});
+
+// Wed 9 Dec 2026: the student turned off "require branches to be up to date" on main's ruleset, so a BEHIND pull
+// request with ci-ok green merges without a new run. Two pull requests can each be green on an older main and break
+// main together. The compensating guard: the nightly calls pr-checks.yml itself, so static, unit and db run on main
+// from the one definition (each night that main moved since the last green run: the gate, tools/ci/nightly-gate.ts),
+// and a red nightly on main stops the line like a P0 (CLAUDE.md, "Stop when").
+describe('the nightly runs the pull request suite on main (branches need not be up to date)', () => {
+  type Job = {
+    uses?: string;
+    if?: string;
+    needs?: string | string[];
+    with?: unknown;
+    secrets?: unknown;
+    outputs?: Record<string, string>;
+    permissions?: Record<string, string>;
+    steps?: {
+      id?: string;
+      uses?: string;
+      run?: string;
+      with?: Record<string, unknown>;
+      env?: Record<string, string>;
+    }[];
+  };
+  const nightly = parse(repoFile('.github/workflows/nightly.yml')) as {
+    on: { schedule?: { cron: string }[]; workflow_dispatch?: unknown };
+    jobs: Record<string, Job>;
+  };
+  const prChecks = parse(repoFile('.github/workflows/pr-checks.yml')) as {
+    on: Record<string, unknown>;
+    jobs: Record<string, Job>;
+  };
+  const callers = (file: string): string[] =>
+    Object.entries(
+      (parse(repoFile(`.github/workflows/${file}`)) as { jobs: Record<string, Job> }).jobs,
+    )
+      .filter(([, job]) => (job.uses ?? '').includes('pr-checks.yml'))
+      .map(([name]) => `${file}:${name}`);
+
+  it('runs every night at 00:00 UTC on main, and on a manual dispatch', () => {
+    expect(nightly.on.schedule).toEqual([{ cron: '0 0 * * *' }]);
+    expect(nightly.on).toHaveProperty('workflow_dispatch');
+  });
+
+  // The lighter option (Wed 9 Dec 2026): the call runs unless the gate says no (tools/ci/nightly-gate.ts). Under
+  // `!cancelled()` a crash of the gate still runs the suite (fail open); only an explicit run=false skips it.
+  it('calls pr-checks.yml from this repository, with no input and no secret, after the gate and on its word', () => {
+    const suite = nightly.jobs['pr-suite'];
+    expect(suite?.uses).toBe('./.github/workflows/pr-checks.yml');
+    expect(suite).not.toHaveProperty('with');
+    expect(suite).not.toHaveProperty('secrets');
+    expect(suite?.needs).toBe('gate');
+    expect(suite?.if).toBe("${{ !cancelled() && needs.gate.outputs.run != 'false' }}");
+  });
+
+  // The gate: main moved since the last green pr-suite run, or a manual dispatch, or an API error (fail open).
+  it('the gate decides in tools/ci/nightly-gate.ts, on the event, the commit of main and this run', () => {
+    const gate = nightly.jobs['gate'];
+    expect(gate?.needs).toBeUndefined();
+    expect(gate?.if).toBeUndefined();
+    expect(gate?.outputs).toEqual({ run: '${{ steps.decide.outputs.run }}' });
+    const steps = gate?.steps ?? [];
+    const decide = steps.find((step) => step.id === 'decide');
+    expect(decide?.run).toBe('node tools/ci/nightly-gate.ts');
+    expect(decide?.env).toEqual({
+      EVENT: '${{ github.event_name }}',
+      HEAD_SHA: '${{ github.sha }}',
+      RUN_ID: '${{ github.run_id }}',
+      GH_TOKEN: '${{ github.token }}',
+      GH_REPO: '${{ github.repository }}',
+    });
+    // No continue-on-error: a crash of the gate turns the nightly red rather than passing quietly.
+    expect(decide).not.toHaveProperty('continue-on-error');
+  });
+
+  it('gives the gate only reads: the checkout of its script and the runs of this repository', () => {
+    expect(nightly.jobs['gate']?.permissions).toEqual({ contents: 'read', actions: 'read' });
+  });
+
+  it('runs the gate on Node from .nvmrc with no install: its script imports node: modules only', () => {
+    const steps = nightly.jobs['gate']?.steps ?? [];
+    expect(steps.some((step) => (step.run ?? '').includes('pnpm'))).toBe(false);
+    const checkout = steps.find((step) => (step.uses ?? '').startsWith('actions/checkout@'));
+    expect(checkout?.with).toEqual({ 'persist-credentials': false });
+    const node = steps.find((step) => (step.uses ?? '').startsWith('actions/setup-node@'));
+    expect(node?.with).toEqual({ 'node-version-file': '.nvmrc' });
+    const imports = [
+      ...repoFile('tools/ci/nightly-gate.ts').matchAll(/^import .* from '([^']+)';$/gm),
+    ].map((match) => match[1] ?? '');
+    expect(imports.filter((from) => !from.startsWith('node:'))).toEqual([]);
+  });
+
+  // A called workflow's jobs get no more than the caller grants: ci-ok asks for these two reads, and GitHub refuses
+  // to start the call when they are missing, even though ci-ok is skipped there.
+  it('grants the call only the read permissions that pr-checks.yml asks for', () => {
+    expect(nightly.jobs['pr-suite']?.permissions).toEqual({
+      contents: 'read',
+      'pull-requests': 'read',
+      actions: 'read',
+    });
+  });
+
+  it('pr-checks.yml can be called: pull requests and workflow_call, nothing else, with no input or secret', () => {
+    expect(Object.keys(prChecks.on).sort()).toEqual(['pull_request', 'workflow_call']);
+    expect(prChecks.on['workflow_call'] ?? null).toBeNull();
+  });
+
+  // actionlint 1.7.12 refuses zizmor's `$/` form in a reusable workflow call, so the call keeps `./` with one
+  // inline ignore of self-repository, on that line only: no other zizmor finding may be silenced in .github.
+  it('silences zizmor once, self-repository on the call line, and nowhere else in .github', () => {
+    const found: string[] = [];
+    const visit = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) visit(path);
+        else
+          for (const line of readFileSync(path, 'utf8').split(/\r?\n/))
+            if (line.includes('zizmor: ignore')) found.push(`${entry.name}: ${line.trim()}`);
+      }
+    };
+    visit(fileURLToPath(new URL('../../.github/', import.meta.url)));
+    // Review round 1: a zizmor config file could ignore audits without any inline comment.
+    for (const config of ['zizmor.yml', 'zizmor.yaml', '.github/zizmor.yml', '.github/zizmor.yaml'])
+      expect(existsSync(fileURLToPath(new URL(`../../${config}`, import.meta.url))), config).toBe(
+        false,
+      );
+    expect(found).toEqual([
+      'nightly.yml: uses: ./.github/workflows/pr-checks.yml # zizmor: ignore[self-repository]',
+    ]);
+  });
+
+  it('the nightly is the only caller of pr-checks.yml', () => {
+    const dir = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
+    const files = readdirSync(dir).filter((file) => /\.ya?ml$/.test(file));
+    expect(files.flatMap(callers)).toEqual(['nightly.yml:pr-suite']);
+  });
+
+  it('static, unit and db run on the call: their condition is true for any event but a pull request', () => {
+    for (const name of ['static', 'unit', 'db']) {
+      expect(prChecks.jobs[name]?.if ?? '', name).toMatch(
+        /^github\.event_name != 'pull_request' \|\| \(/,
+      );
+    }
+  });
+
+  it('the PR-range gitleaks scans an empty range on the call; the nightly scans the whole history', () => {
+    const step = (prChecks.jobs['static']?.steps ?? []).find((s) =>
+      (s.run ?? '').startsWith('node tools/checks/gitleaks-branch.ts'),
+    );
+    expect(step?.env).toEqual({
+      BASE_SHA: '${{ github.event.pull_request.base.sha || github.sha }}',
+      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.sha }}',
+    });
+    const deep = (nightly.jobs['security-deep']?.steps ?? []).map((s) => s.run ?? '');
+    expect(deep.some((run) => run.startsWith('gitleaks git ') && run.includes('--all'))).toBe(true);
   });
 });
