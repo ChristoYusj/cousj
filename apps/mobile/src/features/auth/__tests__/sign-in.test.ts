@@ -3,9 +3,9 @@
 // exchange returns a session without the IdP's provider tokens, which are in no storage, no memory and no
 // log line afterwards (T-AUTH-UNIT-02).
 import { LargeSecureStore } from '../../../lib/large-secure-store';
-import { createSupabase } from '../../../lib/supabase';
+import { SESSION_STORAGE_KEY, createSupabase } from '../../../lib/supabase';
 import { secureStoreFakes } from '../../../test/secure-store-fakes';
-import { SIGN_IN_SCOPES, authorizeUrl, exchangeCode } from '../sign-in';
+import { SIGN_IN_SCOPES, authorizeUrl, completeCallback, exchangeCode, signOut } from '../sign-in';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -176,5 +176,68 @@ describe('exchangeCode (05 §6.1 step 5)', () => {
     await authorizeUrl(supabase.auth, 'keycloak', REDIRECT);
     await expect(exchangeCode(supabase.auth, 'fictitious-auth-code')).rejects.toThrow();
     expect((await supabase.auth.getSession()).data.session).toBeNull();
+  });
+});
+
+describe('a GoTrue 5xx at the exchange on the real client (review round 2)', () => {
+  it('is unknown (S-ERR with Try again), never network: auth-js calls a 503 retryable too', async () => {
+    const { supabase } = client({ status: 503, body: { msg: 'unavailable' } });
+    await authorizeUrl(supabase.auth, 'keycloak', REDIRECT);
+    await expect(
+      completeCallback(supabase.auth, `${REDIRECT}?code=6f0c1d2e-0000-4000-8000-00000000c0de`),
+    ).resolves.toEqual({ kind: 'failed', error: { code: 'unknown' } });
+  });
+});
+
+describe('signOut on the real client (05 §6.1 Sign-out; 08 §5.7, Q85 A)', () => {
+  it.each([
+    ['GoTrue answers', 200],
+    ['GoTrue cannot be reached', 503],
+  ])(
+    "asks GoTrue to end this session only, and the app's session is gone (%s)",
+    async (_label, status) => {
+      const answer = { status: 200, body: tokenResponse as object };
+      const { supabase, requests, fakes, storage } = client(answer);
+      await authorizeUrl(supabase.auth, 'keycloak', REDIRECT);
+      await exchangeCode(supabase.auth, 'fictitious-auth-code');
+      expect((await supabase.auth.getSession()).data.session).not.toBeNull();
+      answer.status = status;
+      answer.body = status === 200 ? {} : { msg: 'unavailable' };
+
+      await signOut({
+        client: supabase,
+        store: storage,
+        storageKey: SESSION_STORAGE_KEY,
+        endSession: null,
+      });
+
+      const logout = requests.filter((r) => r.url.includes('/auth/v1/logout'));
+      expect(logout.map((r) => new URL(r.url).searchParams.get('scope'))).toEqual(['local']);
+      expect((await supabase.auth.getSession()).data.session).toBeNull();
+      expect(fakes.blobs.map.size).toBe(0);
+    },
+  );
+
+  it('leaves nothing stored when the access token has expired and GoTrue cannot be reached (review round 1)', async () => {
+    // supabase-js must refresh an expired token before it signs out; with GoTrue unreachable the refresh
+    // fails retryably and supabase-js returns its error before it removes the stored session.
+    const expired = { ...tokenResponse, expires_in: 1, expires_at: now - 60 };
+    const answer = { status: 200, body: expired as object };
+    const { supabase, storage, fakes } = client(answer);
+    await authorizeUrl(supabase.auth, 'keycloak', REDIRECT);
+    await exchangeCode(supabase.auth, 'fictitious-auth-code');
+    expect(fakes.blobs.map.has(SESSION_STORAGE_KEY)).toBe(true);
+    answer.status = 503;
+    answer.body = { msg: 'unavailable' };
+
+    await signOut({
+      client: supabase,
+      store: storage,
+      storageKey: SESSION_STORAGE_KEY,
+      endSession: null,
+    });
+
+    expect(fakes.blobs.map.size).toBe(0);
+    expect(fakes.keys.map.size).toBe(0);
   });
 });

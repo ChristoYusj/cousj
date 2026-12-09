@@ -1,0 +1,119 @@
+// M02, the sign-in page (05 M02 as amended by S0-73, S0-74, S0-75, S0-76): a white page, USJ's full logo
+// (200 wide) in the upper middle, the headline, the message box (refused, offline) when there is one, the
+// sign-in button across a column inset 32 dp, and the members line under it, or a state line in its place
+// (cancelled, session ended, the offline reason). An IdP or Auth error is the error state (S-ERR) whose Try
+// again starts the sign-in again. Membership is plain text, never a badge. A pure screen: the caller runs
+// the sign-in and gives the state. The links at the bottom wait for M66 and M67.
+import { tokens } from '@cousj/design-tokens';
+import { Image, ScrollView, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import logo from '../../../../assets/brand/splash-usj.png';
+import { errorText, type AppError, type ErrorText } from '../../../lib/errors';
+import { useAppTheme } from '../../../theme/theme';
+import { AppButton, AppText, ErrorState, StatusStrip } from '../../../ui';
+
+const LOGO_WIDTH = 200; // S0-75: "USJ's full logo (200 wide)"
+const LOGO_RATIO = 1024 / 408; // the picture's own width over its height
+
+export type WelcomeState =
+  | { kind: 'ready'; notice?: 'cancelled' | 'sessionExpired' }
+  | { kind: 'busy' }
+  | { kind: 'refused' }
+  | { kind: 'offline' }
+  | { kind: 'error'; message: ErrorText };
+
+/** What a failed sign-in shows on M02 (05 §4.4); `ref` is the reference errors.unknown gives for help. */
+export function welcomeStateFor(error: AppError, ref: string): WelcomeState {
+  if (error.code === 'auth.cancelled') return { kind: 'ready', notice: 'cancelled' };
+  if (error.code === 'auth.session_expired') return { kind: 'ready', notice: 'sessionExpired' };
+  if (error.code === 'not_eligible') return { kind: 'refused' };
+  // 05 M02: `network` → S-OFF, the offline strip with the button greyed (review round 1).
+  if (error.code === 'network' || error.code === 'timeout') return { kind: 'offline' };
+  return { kind: 'error', message: errorText(error, ref) };
+}
+
+export interface WelcomeScreenProps {
+  state: WelcomeState;
+  /** Starts the sign-in (05 §6.1 steps 3–6); the screen ignores taps while it is busy or offline. */
+  onSignIn: () => void;
+}
+
+export function WelcomeScreen({ state, onSignIn }: WelcomeScreenProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const { top, bottom } = useSafeAreaInsets();
+  const page = { flex: 1, backgroundColor: theme.colors.surface };
+  if (state.kind === 'error') {
+    return (
+      <View style={{ ...page, paddingTop: top, paddingBottom: bottom }}>
+        <ErrorState text={t(state.message.key, state.message.params)} onRetry={onSignIn} />
+      </View>
+    );
+  }
+  const line =
+    state.kind === 'offline'
+      ? t('auth.welcome.offline.reason')
+      : state.kind === 'ready' && state.notice === 'cancelled'
+        ? t('errors.auth.cancelled')
+        : state.kind === 'ready' && state.notice === 'sessionExpired'
+          ? t('errors.auth.session_expired')
+          : t('auth.welcome.membersOnly');
+  return (
+    <ScrollView
+      testID="welcome.page"
+      style={page}
+      contentContainerStyle={{
+        flexGrow: 1,
+        paddingTop: top,
+        paddingBottom: bottom,
+        paddingHorizontal: theme.space['7'], // the column inset 32 dp (S0-75)
+        justifyContent: 'center',
+        gap: theme.space['6'],
+      }}
+    >
+      <Image
+        source={logo}
+        resizeMode="contain"
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={t('common.usjLogo.a11y')}
+        style={{ width: LOGO_WIDTH, aspectRatio: LOGO_RATIO, alignSelf: 'center' }}
+      />
+      <Text
+        accessibilityRole="header"
+        style={{ ...tokens.font.brand.headline, color: theme.colors.primary, textAlign: 'center' }}
+      >
+        {t('auth.welcome.headline')}
+      </Text>
+      {state.kind === 'refused' ? (
+        <StatusStrip
+          kind="error"
+          line={false}
+          text={t('errors.not_eligible')}
+          testID="welcome.message"
+        />
+      ) : null}
+      {state.kind === 'offline' ? (
+        <StatusStrip kind="neutral" text={t('states.offline.short')} testID="welcome.message" />
+      ) : null}
+      <View style={{ gap: theme.space['3'] }}>
+        <AppButton
+          icon="signIn"
+          label={t('auth.welcome.button')}
+          accessibilityHint={t('auth.welcome.button.a11yHint')}
+          onPress={onSignIn}
+          loading={state.kind === 'busy'}
+          disabled={state.kind === 'offline'}
+          testID="welcome.signIn"
+        />
+        <AppText
+          role="secondary"
+          style={{ color: theme.colors.onSurfaceVariant, textAlign: 'center' }}
+        >
+          {line}
+        </AppText>
+      </View>
+    </ScrollView>
+  );
+}

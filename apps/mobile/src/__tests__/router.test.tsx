@@ -10,7 +10,7 @@ import {
   waitFor,
   within,
 } from 'expo-router/testing-library';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 import TabsLayout from '../app/(app)/(tabs)/_layout';
 import Chats from '../app/(app)/(tabs)/chats';
 import ChatsLayout from '../app/(app)/(tabs)/chats/_layout';
@@ -24,8 +24,9 @@ import TripsLayout from '../app/(app)/(tabs)/trips/_layout';
 import About from '../app/(app)/settings/about';
 import NotFound from '../app/+not-found';
 import RootLayout from '../app/_layout';
-import { fakeBootClient, online, present } from '../features/boot/__tests__/boot-fakes';
+import { fakeBootClient, none, online, present } from '../features/boot/__tests__/boot-fakes';
 import { nativeHeader } from '../test/native-header';
+import SignedOut from '../app/auth/signed-out';
 import { cousjTheme, useAppTheme, type AppTheme } from '../theme/theme';
 
 // The not-found route loads the boot barrel, whose gate reaches AsyncStorage (the account_state_cache and the
@@ -42,7 +43,8 @@ jest.mock('../lib/supabase', () => ({
   ...jest.requireActual<object>('../lib/supabase'),
   getSupabase: () => mockBoot().client,
 }));
-const mockBoot = () => fakeBootClient(present, online());
+let mockSession = present;
+const mockBoot = () => fakeBootClient(mockSession, online());
 
 // The routes are rendered as Android, where the tab bar is found by role and name: jest-expo resolves
 // AppTabs.ios.tsx (NativeTabs, no roles in Jest; its host props are AppTabs.ios.test.tsx's), so the
@@ -66,6 +68,14 @@ const ROUTES = {
   '(app)/(tabs)/profile/index': Profile,
   '(app)/settings/about': About,
 };
+
+// The build's values as the root layout reads them at boot (B08b): good, unless a test says otherwise.
+let mockBuildEnv: { ok: boolean } = { ok: true };
+jest.mock('../lib/build-env', () => ({ readBuildEnv: () => mockBuildEnv }));
+beforeEach(() => {
+  mockBuildEnv = { ok: true };
+  mockSession = present;
+});
 
 describe('the routes (05 §3.2)', () => {
   beforeEach(() => jest.replaceProperty(Platform, 'OS', 'android'));
@@ -160,5 +170,34 @@ describe('the root layout (07 §11.1; B05b)', () => {
     await waitFor(() => expect(seen.paper).toBeDefined());
     expect(seen.paper?.colors).toEqual(cousjTheme.colors);
     expect(seen.navigation?.colors.background).toBe(cousjTheme.colors.background);
+  });
+});
+
+describe("the way back from the test server's logout page (B08b, review round 2)", () => {
+  it('/auth/signed-out lands on the sign-in page (M02), never the not-found page', async () => {
+    // The app is signed out on arrival (the boot gate keeps a signed-out member on /welcome only).
+    mockSession = none;
+    function Welcome() {
+      return <View testID="m02" />;
+    }
+    const rendered = renderRouter(
+      { _layout: RootLayout, 'auth/signed-out': SignedOut, '(auth)/welcome': Welcome },
+      { initialUrl: '/auth/signed-out' },
+    );
+    await Promise.resolve(rendered);
+    expect(await screen.findByTestId('m02')).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/welcome');
+  });
+});
+
+describe('the root layout at boot (M01; getEnv at boot, B08b)', () => {
+  it("shows M01's problem state, not the routes, when the build's values are bad, and never a value", async () => {
+    mockBuildEnv = { ok: false };
+    await Promise.resolve(renderRouter(ROUTES, { initialUrl: '/' }));
+    expect(await screen.findByText("We can't reach CoUSJ right now.")).toBeOnTheScreen();
+    expect(screen.queryByTestId('home')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(JSON.stringify(screen.toJSON())).not.toMatch(/EXPO_PUBLIC|sb_publishable|https?:/);
   });
 });
