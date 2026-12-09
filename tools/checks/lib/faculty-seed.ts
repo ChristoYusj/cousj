@@ -37,7 +37,10 @@ const JOIN = 'left join public.campuses as c on c.code = v.campus;';
  * Every row of seed.sql's faculties insert, one per line; any other line fails the read. The insert must be the
  * only write to the faculties, its select and join as written (review round 2): no row reaches the table past it.
  */
-export function seedFaculties(sql: string): SeedFaculty[] {
+export function seedFaculties(raw: string): SeedFaculty[] {
+  // The insert is found in the text without its block comments (R4-F1), so an old copy parked in a /* */ block above
+  // the live one is never the one read; a `--` comment on a row stays, and fails the row's read as before.
+  const sql = raw.replace(/\/\*[\s\S]*?\*\//g, ' ');
   const statement =
     /insert into public\.faculties \(([^)]*)\)\n([^\n]*)\nfrom \(values\n([\s\S]*?)\n\) as v \(([^)]*)\)\n([^\n]*)/.exec(
       sql,

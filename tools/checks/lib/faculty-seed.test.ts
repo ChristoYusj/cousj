@@ -80,6 +80,17 @@ describe('seedFaculties', () => {
     expect(seedFaculties(sql).map((f) => f.code)).toEqual(['FM']);
   });
 
+  it('reads the live insert, not an old copy parked in a block comment above it (R4-F1)', () => {
+    const old = insert("  ('OLD', 'Old Faculty', 'faculty', 'CSM', 1)");
+    const live = insert("  ('FM', 'Faculty of Medicine', 'faculty', 'CSM', 1)");
+    expect(
+      seedFaculties(`/*
+${old}
+*/
+${live}`).map((f) => f.code),
+    ).toEqual(['FM']);
+  });
+
   it('fails when there is no faculties insert, or its columns differ', () => {
     expect(() => seedFaculties('select 1;')).toThrow(/no insert into public\.faculties/);
     expect(() =>
