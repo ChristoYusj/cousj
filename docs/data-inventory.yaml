@@ -2719,4 +2719,124 @@ entries:
     retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
     retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
     on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+  - table: public.holidays
+    column: id
+    purpose: 'the holiday row id (02 §6.2.3)'
+    sensitivity: R
+    source: admin
+    visible_to: [members, admins]
+    legal_basis: membership
+    retention: 'deleted 2 years after its date (02 §6.2.3)'
+    retention_job: 'private.job_retention_reference (02 §6.2.3; with the retention jobs, B43)'
+    on_account_deletion: not_personal
+    tag: Core
+  - table: public.holidays
+    column: local_date
+    purpose: 'the local date that repeating trips skip'
+    sensitivity: R
+    source: admin
+    visible_to: [members, admins]
+    legal_basis: membership
+    retention: 'deleted 2 years after its date (02 §6.2.3)'
+    retention_job: 'private.job_retention_reference (02 §6.2.3; with the retention jobs, B43)'
+    on_account_deletion: not_personal
+    tag: Core
+  - table: public.holidays
+    column: campus_id
+    purpose: 'the campus a closure is for; null for every campus'
+    sensitivity: R
+    source: admin
+    visible_to: [members, admins]
+    legal_basis: membership
+    retention: 'deleted 2 years after its date (02 §6.2.3)'
+    retention_job: 'private.job_retention_reference (02 §6.2.3; with the retention jobs, B43)'
+    on_account_deletion: not_personal
+    tag: Core
+  - table: public.holidays
+    column: name
+    purpose: 'the public name of the day or closure'
+    sensitivity: R
+    source: admin
+    visible_to: [members, admins]
+    legal_basis: membership
+    retention: 'deleted 2 years after its date (02 §6.2.3)'
+    retention_job: 'private.job_retention_reference (02 §6.2.3; with the retention jobs, B43)'
+    on_account_deletion: not_personal
+    tag: Core
+  - table: public.holidays
+    column: kind
+    purpose: 'a public holiday, a USJ day or a campus closure'
+    sensitivity: R
+    source: admin
+    visible_to: [members, admins]
+    legal_basis: membership
+    retention: 'deleted 2 years after its date (02 §6.2.3)'
+    retention_job: 'private.job_retention_reference (02 §6.2.3; with the retention jobs, B43)'
+    on_account_deletion: not_personal
+    tag: Core
+  - table: public.holidays
+    column: confirmed
+    purpose: 'false while a lunar date is to be confirmed'
+    sensitivity: R
+    source: admin
+    visible_to: [members, admins]
+    legal_basis: membership
+    retention: 'deleted 2 years after its date (02 §6.2.3)'
+    retention_job: 'private.job_retention_reference (02 §6.2.3; with the retention jobs, B43)'
+    on_account_deletion: not_personal
+    tag: Core
+  - table: public.holidays
+    column: source_url
+    purpose: 'where the date was read (the official calendar)'
+    sensitivity: R
+    source: admin
+    visible_to: [members, admins]
+    legal_basis: membership
+    retention: 'deleted 2 years after its date (02 §6.2.3)'
+    retention_job: 'private.job_retention_reference (02 §6.2.3; with the retention jobs, B43)'
+    on_account_deletion: not_personal
+    tag: Core
+  - table: public.holidays
+    column: note
+    purpose: 'an admin note on the day, shown with it'
+    sensitivity: R
+    source: admin
+    visible_to: [members, admins]
+    legal_basis: membership
+    retention: 'deleted 2 years after its date (02 §6.2.3)'
+    retention_job: 'private.job_retention_reference (02 §6.2.3; with the retention jobs, B43)'
+    on_account_deletion: not_personal
+    tag: Core
+  - table: public.holidays
+    column: created_by
+    purpose: 'the admin who added it; null for the seed'
+    sensitivity: X
+    source: system
+    visible_to: [members, admins]
+    legal_basis: membership
+    retention: 'deleted 2 years after its date (02 §6.2.3)'
+    retention_job: 'private.job_retention_reference (02 §6.2.3; with the retention jobs, B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.holidays
+    column: created_at
+    purpose: 'when the row was added'
+    sensitivity: R
+    source: system
+    visible_to: [members, admins]
+    legal_basis: membership
+    retention: 'deleted 2 years after its date (02 §6.2.3)'
+    retention_job: 'private.job_retention_reference (02 §6.2.3; with the retention jobs, B43)'
+    on_account_deletion: not_personal
+    tag: Core
+  - table: public.holidays
+    column: updated_at
+    purpose: 'when the row last changed'
+    sensitivity: R
+    source: system
+    visible_to: [members, admins]
+    legal_basis: membership
+    retention: 'deleted 2 years after its date (02 §6.2.3)'
+    retention_job: 'private.job_retention_reference (02 §6.2.3; with the retention jobs, B43)'
+    on_account_deletion: not_personal
     tag: Core

@@ -450,6 +450,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B23 (part a3, the local reset): `pnpm demo:reset --target local` resets the local database, puts back the
   local sign-in and Realtime settings, then loads the demo seed dated from that moment, each step with a time
   limit; `--target staging` waits for the staging host (B16), and every other target is refused.
+- B23 (part b1, the holiday calendar): `public.holidays` (02 §6.2.3; members read every row, no client write)
+  with the reference days of USJ's 2026-27 calendar in `supabase/seed.sql` (All Saints' Day to Eid al-Fitr,
+  the Christmas and New Year break day by day, Eid "to be confirmed"), and `private.is_holiday`, where a
+  closure of one campus is no holiday at another (T-CAMP-3).
 - B26 (the legal texts' Markdown reader, pure TypeScript): `parseMarkdownLite`
   (`apps/mobile/src/lib/markdown-lite.ts`, 05 §2) reads a legal document's `bodyMd` into headings (`#` to
   `###`), paragraphs and bullets (`-` or `*`), each a list of text, bold (`**x**`) and link spans. A link is
