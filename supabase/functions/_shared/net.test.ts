@@ -28,3 +28,32 @@ Deno.test(
     }
   },
 );
+
+// Over the cap, safeFetch cancels the stream it was reading: Deno's sanitizer fails this test on a leaked
+// reader or connection (review round 1, F2).
+Deno.test('safeFetch cancels a streamed body over the cap, in Deno', async () => {
+  const chunk = new Uint8Array(1000).fill(0x61);
+  const server = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen: () => {} }, () => {
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent === 50) {
+          controller.close();
+          return;
+        }
+        sent += 1;
+        controller.enqueue(chunk);
+      },
+    });
+    return new Response(body, { headers: { 'content-type': 'application/json' } });
+  });
+  const origin = `http://127.0.0.1:${String(server.addr.port)}`;
+  try {
+    await assert.rejects(
+      safeFetch(`${origin}/`, { allow: [origin], maxBytes: 10_000 }),
+      (error: unknown) => error instanceof SafeFetchError && error.reason === 'too_large',
+    );
+  } finally {
+    await server.shutdown();
+  }
+});
