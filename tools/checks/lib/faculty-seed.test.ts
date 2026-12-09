@@ -1,0 +1,108 @@
+// The faculty seed's reader (B23 part b2, review round 1): every row of seed.sql's faculties insert is read, or the
+// read fails; and only the codes a campus really lists in campuses.json count as hosted there.
+import { describe, expect, it } from 'vitest';
+import { firstHost, hostedCodes, seedFaculties } from './faculty-seed.ts';
+
+const insert = (rows: string): string =>
+  [
+    'insert into public.faculties (code, name, kind, campus_id, sort)',
+    'select v.code, v.name, v.kind::public.faculty_kind, c.id, v.sort',
+    'from (values',
+    rows,
+    ') as v (code, name, kind, campus, sort)',
+    'left join public.campuses as c on c.code = v.campus;',
+  ].join('\n');
+
+describe('seedFaculties', () => {
+  it('reads every row, a quoted quote and a null campus included', () => {
+    const rows = seedFaculties(
+      insert(
+        [
+          "  ('FM', 'Faculty of Medicine', 'faculty', 'CSM', 1),",
+          "  ('ILO', 'Institute of Oriental ''Letters''', 'institute', 'CSH', 2),",
+          "  ('STI', 'IT Services', 'service', null, 3)",
+        ].join('\n'),
+      ),
+    );
+    expect(rows).toEqual([
+      { code: 'FM', name: 'Faculty of Medicine', kind: 'faculty', campus: 'CSM', sort: 1 },
+      {
+        code: 'ILO',
+        name: "Institute of Oriental 'Letters'",
+        kind: 'institute',
+        campus: 'CSH',
+        sort: 2,
+      },
+      { code: 'STI', name: 'IT Services', kind: 'service', campus: null, sort: 3 },
+    ]);
+  });
+
+  it.each([
+    ['a double space', "  ('ZZ', 'Nowhere',  'faculty', 'CXX', 2)"],
+    ['an upper-case NULL', "  ('ZZ', 'Nowhere', 'faculty', NULL, 2)"],
+    ['a cast sort', "  ('ZZ', 'Nowhere', 'faculty', 'CSM', 2::smallint)"],
+    ['a trailing comment', "  ('ZZ', 'Nowhere', 'faculty', 'CSM', 2) -- later"],
+    [
+      'two rows on one line',
+      "  ('ZZ', 'A', 'faculty', 'CSM', 2), ('ZY', 'B', 'faculty', 'CSM', 3)",
+    ],
+    ['a row split over two lines', "  ('ZZ', 'Nowhere',\n   'faculty', 'CSM', 2)"],
+  ])('fails on a row it cannot read: %s', (_case, extra) => {
+    const sql = insert(`  ('FM', 'Faculty of Medicine', 'faculty', 'CSM', 1),\n${extra}`);
+    expect(() => seedFaculties(sql)).toThrow(/cannot read/);
+  });
+
+  it('fails when there is no faculties insert, or its columns differ', () => {
+    expect(() => seedFaculties('select 1;')).toThrow(/no insert into public\.faculties/);
+    expect(() =>
+      seedFaculties(
+        insert("  ('FM', 'Faculty of Medicine', 'faculty', 'CSM', 1)").replace('sort)', 'rank)'),
+      ),
+    ).toThrow(/columns/);
+  });
+});
+
+describe('hostedCodes', () => {
+  it('takes each listed code, not the words around it', () => {
+    expect(
+      hostedCodes(
+        'FSE; FM institutes ISO, IPM, IET; Pôle technologie santé labs; USJ sports centre',
+      ),
+    ).toEqual(['FSE', 'ISO', 'IPM', 'IET']);
+    expect(
+      hostedCodes(
+        'FLSH, FdLT, doctoral school SHS; also CINIA, Institut Confucius, Centre des langues vivantes',
+      ),
+    ).toEqual(['FLSH', 'FdLT']);
+  });
+
+  it('drops a qualifier in brackets, and a branch named in prose', () => {
+    expect(
+      hostedCodes(
+        'ESIB (preparatory cycle), FS (Data Science, SVT-biochimie), FGM South Lebanon branch',
+      ),
+    ).toEqual(['ESIB', 'FS']);
+    expect(hostedCodes('FDSP, FGM (USJ Business School), IGE')).toEqual(['FDSP', 'FGM', 'IGE']);
+  });
+});
+
+describe('firstHost', () => {
+  const campuses = [
+    { code: 'CSM', faculties_hosted: 'FM, FSI' },
+    { code: 'CIS', faculties_hosted: 'FSE; FM institutes ISO' },
+    { code: 'CZB', faculties_hosted: 'FSI (nursing licence), FS' },
+  ];
+
+  it('names the first campus, in the file order, that lists the code', () => {
+    expect(firstHost(campuses, 'FSI')).toBe('CSM');
+    expect(firstHost(campuses, 'ISO')).toBe('CIS');
+    expect(firstHost(campuses, 'FS')).toBe('CZB');
+  });
+
+  it('names none for a code no campus lists, or one that only appears in prose', () => {
+    expect(firstHost(campuses, 'ZZ')).toBeUndefined();
+    expect(
+      firstHost([{ code: 'CSH', faculties_hosted: 'FLSH, doctoral school SHS' }], 'SHS'),
+    ).toBeUndefined();
+  });
+});
