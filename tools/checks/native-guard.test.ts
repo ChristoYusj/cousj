@@ -389,6 +389,13 @@ describe('iosProblems: the generated Info.plist and privacy manifest', () => {
       );
     }
     expect(
+      iosProblems(
+        'production',
+        plist('<key>UIBackgroundModes</key><string>remote-notification</string>'),
+        privacy,
+      ).join('\n'),
+    ).toContain('UIBackgroundModes is not a list');
+    expect(
       iosProblems('production', plist('<key>UIBackgroundModes</key><array></array>'), privacy),
     ).toEqual([]);
   });
