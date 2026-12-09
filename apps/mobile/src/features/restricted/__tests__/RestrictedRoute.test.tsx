@@ -26,6 +26,9 @@ jest.mock('expo-router', () => ({
 jest.mock('../../../lib/supabase', () => ({
   getSupabase: () => ({ rpc: mockRpc, auth: { signOut: mockSignOut } }),
 }));
+// Sign-out's step 1 (05 §6.1; B25): this phone's push token is unregistered before the session ends.
+const mockUnregisterPush = jest.fn(() => Promise.resolve());
+jest.mock('../../../lib/push-native', () => ({ unregisterPush: () => mockUnregisterPush() }));
 // M09 takes PageHeadline from onboarding's index, whose M06 route now loads the boot gate's account cache on
 // AsyncStorage (B24): AsyncStorage's own Jest stand-in, as RestrictedScreen's suite takes it; nothing here
 // reads or writes it.
@@ -193,6 +196,11 @@ describe('RestrictedRoute: M09 wired to get_my_account_state() (05 §5 M09)', ()
       mockRouter.replace.mock.invocationCallOrder[0] ?? 0,
     );
     expect(mockRouter.push).not.toHaveBeenCalled();
+    // Step 1 first: the push token goes while the session can still say whose it is.
+    expect(mockUnregisterPush).toHaveBeenCalledTimes(1);
+    expect(mockUnregisterPush.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSignOut.mock.invocationCallOrder[0] ?? 0,
+    );
   });
 
   it('a sign-out call that rejects still goes back to the index', async () => {

@@ -34,6 +34,9 @@ jest.mock('../../../lib/supabase', () => ({
     auth: { signOut: mockSignOut },
   }),
 }));
+// Sign-out's step 1 (05 §6.1; B25): this phone's push token is unregistered before the session ends.
+const mockUnregisterPush = jest.fn(() => Promise.resolve());
+jest.mock('../../../lib/push-native', () => ({ unregisterPush: () => mockUnregisterPush() }));
 
 // The real expo-router (the theme provider uses it), with a router whose replace the tests read.
 jest.mock('expo-router', () => ({
@@ -644,5 +647,10 @@ describe('CharterRoute: M06 Continue and Sign out (05 M06, §6.1 Sign-out)', () 
     const [replaceOrder] = mockReplace.mock.invocationCallOrder;
     expect(signOutOrder).toBeLessThan(replaceOrder ?? 0);
     expect(mockCalls).toHaveLength(0);
+    // Step 1 first: the push token goes while the session can still say whose it is.
+    expect(mockUnregisterPush).toHaveBeenCalledTimes(1);
+    expect(mockUnregisterPush.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSignOut.mock.invocationCallOrder[0] ?? 0,
+    );
   });
 });
