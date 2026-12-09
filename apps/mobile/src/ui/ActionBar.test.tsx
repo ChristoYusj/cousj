@@ -4,7 +4,7 @@
 // bottom inset. The map form comes with AppBottomSheet (B27).
 import { tokens } from '@cousj/design-tokens';
 import { fireEvent, screen } from '@testing-library/react-native';
-import { StyleSheet, type ViewStyle } from 'react-native';
+import { Dimensions, StyleSheet, type ViewStyle } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 // The library's own test metrics: a 320 × 640 window with no insets.
 import safeArea from 'react-native-safe-area-context/jest/mock';
@@ -14,6 +14,11 @@ import { ActionBar, type ActionBarProps } from './ActionBar';
 
 const { sys } = tokens.color;
 const bar = () => screen.getByTestId('action-bar');
+// The phone's text size and window: useWindowDimensions reads Dimensions.get('window'), and Jest's own
+// window has fontScale 2, so a test at the default size sets 1 (TripCard's and CountBadge's way).
+const atScale = (fontScale: number, width = 750) => {
+  jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 640, scale: 2, fontScale });
+};
 
 describe('ActionBar (07 §5.1)', () => {
   it('holds one primary lg button', async () => {
@@ -106,6 +111,146 @@ describe('ActionBar (07 §5.1)', () => {
     const long = 'Post my request for every Monday to CST Mar Roukoz and tell the drivers';
     await renderWithI18n(<ActionBar primary={{ label: long, onPress: jest.fn() }} />);
     expect(screen.getByText(long).props.numberOfLines).toBeUndefined();
+  });
+
+  // M29 (S0-108, the S8-Accept board): Decline (outlined) and Accept (filled, a little wider) side by side.
+  it('can hold an outlined action beside the primary one, the primary a little wider', async () => {
+    atScale(1, 411);
+    const decline = jest.fn();
+    await renderWithI18n(
+      <ActionBar
+        start={{ label: 'Decline', onPress: decline }}
+        primary={{ label: 'Accept', onPress: jest.fn(), icon: 'accept' }}
+      />,
+    );
+    expect(
+      screen.getAllByRole('button').map((each) => each.props.accessibilityLabel as string),
+    ).toEqual(['Decline', 'Accept']);
+    expect(screen.getByTestId('action-bar-row')).toHaveStyle({ flexDirection: 'row' });
+    const startFlex =
+      StyleSheet.flatten(screen.getByTestId('action-bar-start-slot').props.style as ViewStyle)
+        .flex ?? 0;
+    const primaryFlex =
+      StyleSheet.flatten(screen.getByTestId('action-bar-primary-slot').props.style as ViewStyle)
+        .flex ?? 0;
+    expect(primaryFlex).toBeGreaterThan(startFlex);
+    const start = screen.getByRole('button', { name: 'Decline' });
+    expect(start.parent).toHaveStyle({ borderWidth: 1, borderColor: sys.outline });
+    expect(start).toHaveStyle({ minHeight: tokens.size.buttonLg });
+    expectTouchTarget(start);
+    expect(screen.getByTestId('action-bar-primary-icon')).toBeOnTheScreen();
+    await fireEvent.press(start);
+    expect(decline).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Device run of M29 (b33-answer-screen, Tue 1 Dec 2026): on a 320 dp screen at 200 % text the two
+// side-by-side labels broke inside the word, "Decl / ine" and "Accep / t". A word never breaks: when a label
+// would not hold one line at its side-by-side width, the two buttons stack, full width each, in the same
+// order (TripCard's way: a text size from which it always stacks, and below it the labels' own layout).
+describe('ActionBar, two actions that do not fit side by side', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const two = (decline: () => void = jest.fn()) => (
+    <ActionBar
+      start={{ label: 'Decline', onPress: decline }}
+      primary={{ label: 'Accept', onPress: jest.fn(), icon: 'accept' }}
+    />
+  );
+  const row = () => screen.getByTestId('action-bar-row');
+  const names = () =>
+    screen.getAllByRole('button').map((each) => each.props.accessibilityLabel as string);
+  const slot = (which: 'start' | 'primary') =>
+    StyleSheet.flatten(screen.getByTestId(`action-bar-${which}-slot`).props.style as ViewStyle);
+  // A label's hidden copy, laid out at the side-by-side width, reports its lines as the phone draws them.
+  const measure = (which: 'start' | 'primary', lines: number) =>
+    fireEvent(
+      screen.getByTestId(`action-bar-${which}-measure`, { includeHiddenElements: true }),
+      'textLayout',
+      {
+        nativeEvent: {
+          lines: Array.from({ length: lines }, (_, i) => ({
+            text: 'x',
+            x: 0,
+            y: i * 24,
+            width: 60,
+            height: 24,
+          })),
+        },
+      },
+    );
+
+  it('stacks the two buttons, full width each, at 200 % text on a 320 dp window', async () => {
+    atScale(2, 320);
+    const decline = jest.fn();
+    await renderWithI18n(two(decline));
+    expect(row()).toHaveStyle({ flexDirection: 'column' });
+    expect(names()).toEqual(['Decline', 'Accept']);
+    for (const which of ['start', 'primary'] as const) {
+      expect(slot(which)).toHaveProperty('alignSelf', 'stretch');
+      expect(slot(which)).not.toHaveProperty('flex');
+    }
+    for (const name of ['Decline', 'Accept']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveStyle({ minHeight: tokens.size.buttonLg });
+      expectTouchTarget(button);
+      expect(screen.getByText(name).props.numberOfLines).toBeUndefined();
+    }
+    await fireEvent.press(screen.getByRole('button', { name: 'Decline' }));
+    expect(decline).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([1.6, 2])(
+    'stacks them from 160 %% text on any width, before any layout (%s× on a 411 dp window)',
+    async (scale) => {
+      atScale(scale, 411);
+      await renderWithI18n(two());
+      expect(row()).toHaveStyle({ flexDirection: 'column' });
+    },
+  );
+
+  it('keeps them side by side at 100 % text while both labels hold one line', async () => {
+    atScale(1, 411);
+    await renderWithI18n(two());
+    await measure('start', 1);
+    await measure('primary', 1);
+    expect(row()).toHaveStyle({ flexDirection: 'row' });
+    expect(names()).toEqual(['Decline', 'Accept']);
+    expect(slot('start')).toHaveProperty('flex', 5);
+    expect(slot('primary')).toHaveProperty('flex', 7);
+  });
+
+  it('stacks them at 100 % text once a label would take two lines side by side', async () => {
+    atScale(1, 320);
+    await renderWithI18n(two());
+    await measure('start', 2);
+    await measure('primary', 1);
+    expect(row()).toHaveStyle({ flexDirection: 'column' });
+    // The copies keep the side-by-side width, so the bar goes back to one row once both fit again.
+    await measure('start', 1);
+    expect(row()).toHaveStyle({ flexDirection: 'row' });
+    await measure('primary', 3);
+    expect(row()).toHaveStyle({ flexDirection: 'column' });
+  });
+
+  it('measures the labels in hidden copies the screen reader never reads', async () => {
+    atScale(1, 411);
+    await renderWithI18n(two());
+    expect(names()).toEqual(['Decline', 'Accept']);
+    expect(screen.getAllByText('Decline')).toHaveLength(1);
+    expect(screen.getAllByText('Accept')).toHaveLength(1);
+    const copies = screen.getByTestId('action-bar-measure', { includeHiddenElements: true });
+    expect(copies).toHaveStyle({ position: 'absolute', opacity: 0, flexDirection: 'row' });
+    expect(copies.props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(copies.props.accessibilityElementsHidden).toBe(true);
+  });
+
+  it('measures nothing for a bar with one button', async () => {
+    atScale(1, 320);
+    await renderWithI18n(<ActionBar primary={{ label: 'Publish trip', onPress: jest.fn() }} />);
+    expect(screen.queryByTestId('action-bar-measure', { includeHiddenElements: true })).toBeNull();
   });
 });
 

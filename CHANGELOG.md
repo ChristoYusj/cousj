@@ -585,6 +585,27 @@ All notable changes to CoUSJ are recorded here. The format follows
   tabs exist), and unreachable moves nowhere (M01's splash comes with B08b). `/restricted` (#165) and
   `/charter` (#170) have their routes; `/update-required` and `/welcome` do not yet, so on a phone those two states
   show M68 "This page isn't available" until their route files land; the layout test stands blanks in for them.
+- B33 part 1 (the Requests cards, M13): `ToAnswerCard`, `SentCard` and `HistoryCard` in
+  `src/features/requests`, fed by typed rows. A To answer card is one button that opens the request, with
+  the full name, the check when earned, the day and, to a campus, the stop's effect or the pickup, and a
+  late risk as a red line with the clock (from a campus, an invite says when the trip leaves); a Sent card (your ride request, a request to a driver) ends in Remove my request
+  or Withdraw in red text, busy while the call runs; a History card is one line. Days and times are Beirut
+  time. `AppButton` gains the `destructiveText` variant (07 §5.1's as-built row).
+- B33 part 2 (the Requests screen, M13): `RequestsScreen`, a pure screen fed by typed rows: To answer,
+  Sent and History in one list, each card's action routed with its id; skeleton rows on a first load, the
+  error form with Try again, the one empty state with Find a ride when all three are empty, and an empty
+  To answer or Sent with its own line. The "Couldn't refresh." strip over rows loaded earlier comes with
+  the data layer.
+- B33 part 3 (the confirmation sheet, 07 §5.10): `ConfirmSheet` in `src/ui`, a modal sheet from the
+  bottom over the scrim with the title as a header, the body, the action over the outlined way out
+  (filled or destructive, 56 dp); Cancel, the scrim, back and a swipe down keep, and nothing closes it
+  while the action is busy; focus moves to the title. `@gorhom/bottom-sheet` 5.2.14, JavaScript only
+  (ADR 0013), with `SheetHost` in the root layout.
+- B33 part 4 (answering a request or an invite, M29): `RequestDetailScreen`, fed by typed props: who
+  asks and what as one header with the check when earned, the day and campus, the stop and what it
+  changes or the pickup range, a late risk as a red line with the clock, the note as a quote; Decline
+  beside Accept in the bar (`ActionBar` gains an outlined action at its start); a late risk asks "Accept
+  anyway?" in the `ConfirmSheet` first. The map, the price and the stale and closed states come later.
 
 ### Changed
 
@@ -699,6 +720,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   empty or holds a character outside `[A-Za-z0-9_.-]`, so `&=access_token=T` or `&=code=Y` beside a code
   is never read as a code; a token still answers error first. One leading '?' of the fragment is dropped,
   as the deep-link parser does; the query keeps WHATWG's reading, so `??code=X` has no code.
+- B31: an `ActionBar` with two actions (M29's Decline beside Accept) stacks them, full width each, from
+  160 % text or once a label would take a second line side by side, so no label breaks inside a word
+  ("Decl / ine", "Accep / t" at 320 dp and 200 %).
 - B25 (issue #120): `parseLink` refuses a link whose query or fragment pair has a decoded name that is
   empty or holds a character outside `[A-Za-z0-9_.-]` (a '?' or '=' among them), so `&=access_token=T` is
   never passed over as a plain pair.

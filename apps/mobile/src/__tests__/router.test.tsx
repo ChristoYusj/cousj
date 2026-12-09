@@ -100,13 +100,6 @@ describe('the routes (05 §3.2)', () => {
   // its native header's (a host component, read by its props); the page is the board's colour.
   it.each([
     ['/trips', 'trips', 'Trips', 'No trips in the next 7 days.', sys.background],
-    [
-      '/requests',
-      'requests',
-      'Requests',
-      'No requests. Requests you send and invites you receive appear here.',
-      sys.background,
-    ],
     ['/chats', 'chats', 'Chats', 'No chats yet. A chat opens when a ride is booked.', sys.surface],
   ])(
     'show %s with its title, its empty line and its page colour',
@@ -122,6 +115,25 @@ describe('the routes (05 §3.2)', () => {
       expect(rendered.getPathname()).toBe(path);
     },
   );
+
+  // M13 itself (B33), not a shell: until B33's database part reads `list_ride_requests`, the tab shows
+  // M13's empty state (05 M13; the S2-Welcome board's drawing, S0-59) with no Find a ride, since M22 has no
+  // route until B30 and a dead link is not allowed (05 M13, 07 §5.11 as amended Sat 28 Nov 2026).
+  it('show /requests as M13 with its title, its empty line, no action and its page colour', async () => {
+    const rendered = renderRouter(ROUTES, { initialUrl: '/requests' });
+    await Promise.resolve(rendered);
+    expect(
+      within(await screen.findByTestId('requests.empty')).getByText(
+        'No requests. Requests you send and invites you receive appear here.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Find a ride' })).toBeNull();
+    expect(screen.queryByText('To answer')).toBeNull();
+    expect(screen.getByTestId('requests')).toHaveStyle({ backgroundColor: sys.background });
+    expect(nativeHeader('Requests')).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Requests', selected: true })).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/requests');
+  });
 
   it('open the Profile shell, white, with its title and no empty line', async () => {
     await Promise.resolve(renderRouter(ROUTES, { initialUrl: '/profile' }));
