@@ -261,6 +261,68 @@ rpcs:
     others: not_found # no ride context: every other member, MOD and ADM included (no staff bypass, DM-9)
     rules:
       unknown_or_null_member: not_found
+  # B28 part 2a (03 §1.2, §4.2; 08 §7): publish a one-off trip. The call is U-DRV's Q0 trip from the Kaslik
+  # corner to CST in three days, 07:30 with the promise 08:15, 3 seats. The rules rows are proven by
+  # supabase/tests/database/19-publish-trip.test.sql.
+  publish_trip:
+    call: >-
+      public.publish_trip('to_campus', (select c.id from public.campuses as c where c.code = 'CST'), 33.9817, 35.6267,
+      p_departure_at => ((now() at time zone 'Asia/Beirut')::date + 3 + time '07:30') at time zone 'Asia/Beirut',
+      p_latest_arrival_at => ((now() at time zone 'Asia/Beirut')::date + 3 + time '08:15') at time zone 'Asia/Beirut',
+      p_seats => 3::smallint, p_route_quote_id => 'a1500000-0000-4000-8000-000000000001')
+    allow: [U-DRV] # the one driver of the fixtures, with the current live-location consent
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # 03 §1.2 assert_driver: an active member first
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    # 03 §1.2: no driver attestation. MOD and ADM included: suggested, waits for the student (doc item 15);
+    # not T-SEC-4's not_found, since the caller acts on no other member's row.
+    others: driver_attestation_required
+    rules:
+      replay_same_key: same_response # 03 §1.4
+      same_key_other_arguments: idempotency_key_reused
+      campus_closed_missing_or_null: not_found # T-CAMP-2
+      direction_not_to_or_from_campus: invalid_input
+      pin_not_lat_lng: invalid_input
+      quote_unknown_or_another_members: invalid_input # quote_unknown
+      quote_for_another_campus_direction_or_pin: invalid_input # quote_mismatch
+      quote_expired: quote_expired
+      pin_outside_lebanon_or_not_1_to_100_km: pin_out_of_area # 04 E11
+      seats_not_1_to_4_label_over_80_note_over_300: invalid_input # RU-SEAT
+      departure_under_the_lead_or_past_the_horizon: horizon_exceeded # RU-HOR, DL-16
+      departure_or_promise_outside_05_00_to_22_59: invalid_input # RU-WIN, local_time_window
+      promise_under_the_drive_time: promise_impossible # T-CAMP-7
+      promise_over_3_h_or_missing_or_from_campus: invalid_input
+      overlapping_own_trip_any_campus: booking_conflict # 23P01 too (03 §1.3)
+      the_11th_publish_in_a_beirut_day: rate_limited # limits.trips_per_day
+      repeat_car_price_or_instant_booking: invalid_input # not_available until B29, X1, X3, X7
+      no_current_live_location_consent: live_consent_required # the student, Sat 28 Nov 2026 (S0-58)
+    audit: trip.publish # suggested, waits for the student (doc item 15)
+  # B28 part 2b (02 §7.1, DM-5, DM-9; 03 §4.3; 05 M26; 08 V-4): the trip page's read and trip-quote's snapshot.
+  # The rules rows are proven by supabase/tests/database/20-trip-read.test.sql.
+  get_trip: # 02 §7.1: the members linked to the trip (rls_trip_linked), the driver alone until B31 and B33
+    call: "public.get_trip('a2800000-0000-4000-8000-000000000001')"
+    allow: [U-DRV]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # 03 §1.2: get_trip is not in §1.2's list of reads open while suspended or banned
+      U-SUS: account_inactive # suggested; waits for the student (doc item 15)
+      U-BAN: account_inactive # suggested; waits for the student (doc item 15)
+      svc: '42501'
+    others: not_found # unlinked, blocked or unknown alike (a block is never revealed); no staff bypass (DM-9)
+    rules:
+      unknown_or_null_trip: not_found
+  svc.get_trip_for_quote: # 03 §4.3: trip-quote only, with the service key; no caller until its edit, insert and invite modes
+    call: "svc.get_trip_for_quote('a2800000-0000-4000-8000-000000000001')"
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501'
+    rules:
+      unknown_or_null_trip: not_found
+      arrived_completed_cancelled_or_lapsed: invalid_state
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
@@ -293,6 +355,32 @@ rpcs:
     deny:
       anon: '42501'
     others: '42501'
+  # B15 slice (03 §1.1, §3.7, §4.3; 02 §6.4.2): drafted by Claude from 03 §4.3's service-RPC table ("trip-quote |
+  # Validates the shape and inserts the immutable quote"). The rules rows are proven by the hand-written
+  # supabase/tests/database/18-route-quotes.test.sql. The call is a valid publish quote of U-DRV, to CST.
+  svc.store_route_quote:
+    call: >-
+      svc.store_route_quote(jsonb_build_object('requested_by', :U-DRV) || '{"mode": "publish",
+      "inputs_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "stops": [{"seq": 0, "kind": "origin", "point": [35.6267, 33.9817], "label": "Kaslik",
+      "eta_at": "2030-01-07T05:30:00Z"}, {"seq": 1, "kind": "destination", "point": [35.5, 33.88],
+      "label": "CST", "eta_at": "2030-01-07T05:52:00Z"}], "route_line": {"type": "LineString",
+      "coordinates": [[35.6267, 33.9817], [35.5, 33.88]]}, "distance_m": 20300, "duration_s": 1320,
+      "detour_m": 0, "detour_s": 0, "provider": "osrm", "base_distance_m": 20300, "base_duration_s": 1320}')
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501' # every member: no usage on schema svc (03 §1.1)
+    rules:
+      not_a_json_object: invalid_input
+      an_unknown_key: invalid_input # a traffic value or a price is never stored (04 PV-3; X3 adds its own)
+      a_mode_other_than_publish: invalid_input # this slice; insert, invite, edit and recompute come later
+      a_missing_or_mistyped_field: invalid_input
+      a_negative_distance_or_duration: invalid_input
+      publish_with_a_trip_route_version_or_shifts: invalid_input
+      publish_stops_not_origin_then_destination: invalid_input
+      a_stop_point_not_a_lng_lat_pair: invalid_input
+      route_line_not_a_geojson_linestring_of_2_to_10000_points: invalid_input
 private:
   # Internal helpers (02 §5.1): the owner only, for SECURITY DEFINER RPCs, hooks and jobs.
   owner_only:
@@ -368,6 +456,19 @@ private:
     # B28 part 1, 02 §9 (drafted by Claude from 02 §5.1's internal-helper family): the status trigger of trips
     # and trip_stops, which calls private.check_transition.
     - private.status_transition()
+    # B15 slice, 03 §1.3, §3.7, §4.2 step 3 (drafted by Claude from 02 §5.1's internal-helper family): the
+    # invalid_input raise and the publish quote check that publish_trip runs inside its own call.
+    - private.invalid_input(text, text)
+    - private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)
+    # B28 part 2a, 02 §6.1.7 (drafted by Claude from 02 §5.1's internal-helper family): the consent read
+    # publish_trip runs (03 §4.2 step 11).
+    - private.has_consent(uuid, consent_purpose, text)
+    # B28 part 2a, review round 1 (08 §15.2, 03 §4.2 step 6; drafted by Claude): the free-text normalisation
+    # and the publish horizon.
+    - private.clean_text(text, boolean)
+    - private.publish_horizon_end(timestamp with time zone)
+    # B28 part 2b, 02 §5.4: the topic's uuid, read by private.rls_trip_topic.
+    - private.topic_uuid(text)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
@@ -377,6 +478,9 @@ private:
     - private.rls_trip_driver(uuid)
     - private.rls_trip_participant(uuid)
     - private.rls_trip_linked(uuid)
+    # B28 part 2b, 02 §5.1, §7.2 (drafted by Claude from 02 §5.1's RLS-helper family): the trip: branch of
+    # realtime_select, which runs as the joining member (topic_uuid itself is the owner's).
+    - private.rls_trip_topic(text)
   # The auth hooks (08 §5.5): GoTrue's role only.
   supabase_auth_admin:
     - private.hook_before_user_created(jsonb)

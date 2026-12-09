@@ -146,6 +146,31 @@ union all
 select t.id, 1, 'destination', null, c.location, c.short_name, t.planned_arrival_at
 from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id::text like 'a2800000-%';
 
+-- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
+-- the owner, as svc.store_route_quote would write it; nobody but the server reads it.
+insert into private.route_quotes (id, mode, requested_by, inputs_hash, stops, route_line, distance_m, duration_s,
+  detour_m, detour_s, provider, base_distance_m, base_duration_s, expires_at)
+select 'a1500000-0000-4000-8000-000000000001', 'publish', p.user_id, repeat('a', 64),
+  jsonb_build_array(
+    jsonb_build_object('seq', 0, 'kind', 'origin', 'point', '[35.6267, 33.9817]'::jsonb, 'label', 'Kaslik',
+      'eta_at', now() + interval '1 day'),
+    jsonb_build_object('seq', 1, 'kind', 'destination',
+      'point', jsonb_build_array(extensions.st_x(c.location::extensions.geometry), extensions.st_y(c.location::extensions.geometry)),
+      'label', c.short_name, 'eta_at', now() + interval '1 day 22 minutes')),
+  extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
+  20300, 1320, 0, 0, 'osrm', 20300, 1320, now() + interval '10 minutes'
+from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
+
+-- B28 part 2a (03 §4.2 step 11; the student, Sat 28 Nov 2026): publishing needs the current live-location
+-- consent, so the fixtures publish a live_location@v2 notice, a PLACEHOLDER text (the real one is the
+-- student's, doc item 7), and U-DRV grants it.
+insert into public.legal_documents (kind, version, title, body_md, published_at) values
+  ('live_location_notice', 'live_location@v2', 'PLACEHOLDER live-location notice',
+   'PLACEHOLDER: not the real text. The fixture notice for publishing trips.', now() - interval '30 days')
+on conflict (kind, version) do nothing;
+insert into public.consents (user_id, purpose, action, text_version)
+select p.user_id, 'live_location', 'grant', 'live_location@v2' from tests.personas as p where p.code = 'U-DRV';
+
 -- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
 -- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with
 -- a wrong policy, and this keeps that one.

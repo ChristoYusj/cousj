@@ -288,6 +288,20 @@ All notable changes to CoUSJ are recorded here. The format follows
   two facts, Confirm), laid out as their boards draw them. `AttestationItem` gains `dense`: the box first,
   a 36 dp row, a 48 dp touch area. Pure screens fed by props: no server call and no navigation guard yet.
   Not drawn yet: the terms box's bottom fade, the brand font and the boards' two glyphs for M08's facts.
+- B15 (slice, the route quotes publish_trip needs): `private.route_quotes` (immutable, no client access, its
+  FK to `trips`), `svc.store_route_quote` for publish quotes (the service only; a shape check that refuses
+  any traffic value or price) and `private.check_publish_quote` (the caller's own quote, same pin, campus and
+  direction, else `quote_expired` once expired). The `trip-quote` Edge Function and OSRM are still to come.
+- B28 (part 2a, publishing a trip): `publish_trip` for a one-off trip to or from one campus, with 03 §4.2's
+  checks (the campus, the caller's quote, the pin's area, seats and texts, the lead, horizon, local window and
+  promise, the driver's own overlap, 10 a day, the current live-location consent), idempotent; the trip and its
+  two stops come from the quote; `trip.publish` in the audit trail. A placeholder live-location notice on the
+  local stack only.
+- B28 (part 2b, reading a trip): `get_trip` gives the driver the trip page (times, seats, the encoded route, every
+  live stop at its exact point, the driver's name and mark), any other active member `not_found` and an
+  inactive caller `account_inactive` (suggested, waiting for the student);
+  `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
+  database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
