@@ -47,7 +47,7 @@ when their trigger fires.
 | B14 | Map foundation | 1 | planned | | | split into B14a and B14b (09 §1.3) |
 | B14a | Map tiles and style pipeline | 1 | planned | | | |
 | B14b | Map in the app | 1 | planned | | | |
-| B15 | Routing and the ETA baseline | 1 | planned | | | |
+| B15 | Routing and the ETA baseline | 1 | in-progress | | | part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); OSRM, route_cache, the trip-quote Edge Function and the ETA model to come |
 | B16 | Staging host and stack | 1 | planned | | | split into B16a and B16b and B16c (09 §1.3) |
 | B16a | Host scripts and production compose | 1 | planned | | | |
 | B16b | Deploy workflow, preflight and the approval gate | 1 | planned | | | |
