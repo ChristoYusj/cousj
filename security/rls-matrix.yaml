@@ -282,6 +282,14 @@ tables:
       b1: [U-DRV, U-ACC] # 02 §12.2 ✅ DRV, ACC; no staff branch (DM-9)
       bx: [U-DRV, U-CXL] # its passenger keeps reading a cancelled booking (02 §6.4.5's policy has no status filter)
       bblk: [] # round 2 (DM-7): across a block neither member reads it, as ride_requests (B31). Suggested; waits for the student (doc item 21 (j))
+  public.reliability_events: # B38 part 1b, 02 §6.8.1: the subject only; others see counts (08 §6.3)
+    rls: required
+    rows:
+      re1: "kind = 'late_cancel' and booking_id = 'a3300000-0000-4000-8000-000000000002'" # RE1: U-CXL's confirmed late cancel of bx (planted)
+    select:
+      re1: [U-CXL] # design: 02 §6.8.1 policy (user_id = auth.uid()); the trip's driver and co-passengers see counts only; no staff branch (DM-9)
+    columns:
+      resolved_by: { select: [] } # design: 02 §6.8.1 Grants
 # Realtime topics (B12; 02 §7.2, 08 §6.8): one SELECT branch per prefix in the policy realtime_select on
 # realtime.messages, and the INSERT branches of realtime_insert (live: only, B38a). `select` names who receives
 # and `insert` who may send from a client; security/matrix-coverage.ts fails when a prefix of the policies is
