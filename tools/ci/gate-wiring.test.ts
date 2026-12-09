@@ -1338,7 +1338,7 @@ describe('the pre-push hook', () => {
           stdio: ['pipe', 'pipe', 'pipe'],
           env: {
             ...process.env,
-            PATH: `${join(dir, 'bin')}${delimiter}${process.env.PATH ?? ''}`,
+            PATH: `${join(dir, 'bin')}${delimiter}${process.env['PATH'] ?? ''}`,
             STUB_LOG: logFile,
           },
         });
