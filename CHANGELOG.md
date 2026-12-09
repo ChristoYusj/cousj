@@ -340,6 +340,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   invite), "Trip update" for every other; the time at the row's end (the clock today, "Yesterday", the
   weekday, then the date); "No notifications yet." with no action; a tap hands `notificationRoute`'s
   answer to the route, and the route is told once that the inbox was seen, to mark it read.
+- B25, the tab bar (ADR 0011): `AppTabs` in `src/ui`, expo-router's `NativeTabs` on iOS (iOS 26's
+  glass bar, `error`-red badges in the normal and the selected state) and `expo-router/js-tabs` with
+  Paper's `BottomNavigation.Bar` on Android (the red `CountBadge` in the icon, labels capped at 1.5×),
+  both from one `TabSpec` table: the five tabs, their 07 §4 glyphs, nothing at 0, "9+" above 9, and
+  the tab read once with its count ("Requests, 2 to answer").
 - B23 (part a1, the demo seed's people): `node tools/seed/seed.ts` prints the demo seed's SQL for the local
   database, dated from the reset: the 40 fictitious members of `packages/test-fixtures/personas.json`
   (accounts, Keycloak identities, states, staff roles, 18+ and driver attestations, charter and privacy
