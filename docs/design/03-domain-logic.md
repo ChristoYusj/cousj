@@ -248,6 +248,7 @@ Every state change calls, inside its own transaction:
   4. a per-user transaction advisory lock, `pg_advisory_xact_lock(private.lock_key('user', uid))`, for every member whose bookings or requests the call may change (the passenger in an accept, the member in a deletion);
   5. `passenger_requests`, then `ride_requests`;
   6. `series_bookings`, then `bookings`;
+     *As built Wed 9 Dec 2026 (B35 part 1a; decisions log):* `conversations` sit after `bookings` and before `trip_stops` (6½): the booking triggers update a thread inside the booking's transaction, and `send_message` (part 2a) locks only its conversation, `FOR UPDATE`.
   7. `trip_stops`;
   8. `wallet_accounts` (ascending `id`), then `wallet_holds`;
   9. `disputes`, `reliability_events`;

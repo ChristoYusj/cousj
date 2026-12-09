@@ -319,6 +319,90 @@ export type Database = {
         };
         Relationships: [];
       };
+      conversations: {
+        Row: {
+          booking_id: string;
+          closed_reason: string | null;
+          created_at: string;
+          driver_id: string | null;
+          driver_read_at: string | null;
+          id: string;
+          last_message_at: string | null;
+          legal_hold: boolean;
+          opened_at: string;
+          passenger_id: string | null;
+          passenger_read_at: string | null;
+          purge_after: string;
+          read_only_at: string;
+          trip_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_id: string;
+          closed_reason?: string | null;
+          created_at?: string;
+          driver_id?: string | null;
+          driver_read_at?: string | null;
+          id?: string;
+          last_message_at?: string | null;
+          legal_hold?: boolean;
+          opened_at?: string;
+          passenger_id?: string | null;
+          passenger_read_at?: string | null;
+          purge_after: string;
+          read_only_at: string;
+          trip_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          booking_id?: string;
+          closed_reason?: string | null;
+          created_at?: string;
+          driver_id?: string | null;
+          driver_read_at?: string | null;
+          id?: string;
+          last_message_at?: string | null;
+          legal_hold?: boolean;
+          opened_at?: string;
+          passenger_id?: string | null;
+          passenger_read_at?: string | null;
+          purge_after?: string;
+          read_only_at?: string;
+          trip_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'conversations_booking_id_fkey';
+            columns: ['booking_id'];
+            isOneToOne: true;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'conversations_driver_id_fkey';
+            columns: ['driver_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'conversations_passenger_id_fkey';
+            columns: ['passenger_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'conversations_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       faculties: {
         Row: {
           active: boolean;
@@ -394,6 +478,58 @@ export type Database = {
           {
             foreignKeyName: 'legal_documents_created_by_fkey';
             columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      messages: {
+        Row: {
+          body: string;
+          client_msg_id: string | null;
+          conversation_id: string;
+          created_at: string;
+          hidden_at: string | null;
+          id: number;
+          kind: Database['public']['Enums']['message_kind'];
+          quick_reply_code: string | null;
+          sender_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          client_msg_id?: string | null;
+          conversation_id: string;
+          created_at?: string;
+          hidden_at?: string | null;
+          id?: never;
+          kind: Database['public']['Enums']['message_kind'];
+          quick_reply_code?: string | null;
+          sender_id?: string | null;
+        };
+        Update: {
+          body?: string;
+          client_msg_id?: string | null;
+          conversation_id?: string;
+          created_at?: string;
+          hidden_at?: string | null;
+          id?: never;
+          kind?: Database['public']['Enums']['message_kind'];
+          quick_reply_code?: string | null;
+          sender_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'messages_conversation_id_fkey';
+            columns: ['conversation_id'];
+            isOneToOne: false;
+            referencedRelation: 'conversations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'messages_sender_id_fkey';
+            columns: ['sender_id'];
             isOneToOne: false;
             referencedRelation: 'profiles';
             referencedColumns: ['id'];
@@ -1126,6 +1262,7 @@ export type Database = {
       legal_document_kind:
         'charter' | 'privacy_notice' | 'live_location_notice' | 'wallet_terms' | 'licences';
       member_badge: 'student' | 'teacher' | 'psg';
+      message_kind: 'text' | 'quick_reply' | 'system';
       outbox_status: 'pending' | 'sending' | 'sent' | 'failed' | 'dead' | 'cancelled';
       payment_mode: 'none';
       place_kind: 'landmark' | 'highway_exit' | 'meeting_point' | 'campus_gate';
@@ -1287,6 +1424,7 @@ export const Constants = {
         'licences',
       ],
       member_badge: ['student', 'teacher', 'psg'],
+      message_kind: ['text', 'quick_reply', 'system'],
       outbox_status: ['pending', 'sending', 'sent', 'failed', 'dead', 'cancelled'],
       payment_mode: ['none'],
       place_kind: ['landmark', 'highway_exit', 'meeting_point', 'campus_gate'],

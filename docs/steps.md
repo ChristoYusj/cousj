@@ -73,7 +73,7 @@ when their trigger fires.
 | B32 | Passenger pins and invites | 2 | planned | | | |
 | B33 | Requests and invites: accept, decline, stops and warnings | 2 | planned | | | |
 | B34 | Reminders and the notification catalogue | 2 | planned | | | |
-| B35 | One-to-one chat | 2 | in-progress | | | parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); the chat database waits for its matrix cells |
+| B35 | One-to-one chat | 2 | in-progress | | | parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); part 1a (the chat tables, their access and the booking triggers) built on step/b35-chat-db, its matrix cells filled by lane 2 (the Orchestrator's rule, Wed 9 Dec 2026); parts 1b (the conversation: topic) and 2 (the RPCs) next |
 | B36 | My trips, edits and cancellations | 2 | in-progress | | | part merged: the Trips list, its rows and the weekly line (#146); edit and cancel wait for their matrix cells |
 | B37 | Weekly bookings ("every Monday") | 2 | planned | | | |
 | B38 | Trip day: Navigate, no-shows, arrival taps and contests (recorded, no money) | 2 | planned | | | |

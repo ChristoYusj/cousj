@@ -224,7 +224,7 @@ steps:
     notes: 'part merged: the trip sheet and the request sheet (#145); the request database and screens to come'
   B35:
     status: in-progress
-    notes: 'parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); the chat database waits for its matrix cells'
+    notes: "parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); part 1a (the chat tables, their access and the booking triggers) built on step/b35-chat-db, its matrix cells filled by lane 2 (the Orchestrator's rule, Wed 9 Dec 2026); parts 1b (the conversation: topic) and 2 (the RPCs) next"
   B36:
     status: in-progress
     notes: 'part merged: the Trips list, its rows and the weekly line (#146); edit and cancel wait for their matrix cells'
