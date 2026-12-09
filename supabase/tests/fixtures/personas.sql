@@ -152,12 +152,16 @@ select t.id, 1, 'destination', null, c.location, c.short_name, t.planned_arrival
 from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id::text like 'a2800000-%';
 
 -- B29 part 1a (02 §12.1): U-DRV's series S1, to CST every weekday at 07:30, at CST by 07:55, 3 seats, from the
--- Kaslik corner, started today; its occurrences come with the materialisation job (part 1b). One skipped date, a
--- Monday the reference seed does not use. U-ACC's standing booking SB1 comes with series_bookings (B37).
+-- Kaslik corner with Q0's base route (20.3 km, 22 min), started today; the materialisation job (part 1b) makes
+-- its occurrences. One skipped date, a Monday the reference seed does not use. U-ACC's standing booking SB1
+-- comes with series_bookings (B37).
 insert into public.trip_series (id, driver_id, campus_id, direction, home_pin, home_label, weekdays,
-  local_departure_time, local_latest_arrival_time, seats_total, starts_on)
+  local_departure_time, local_latest_arrival_time, seats_total, starts_on, route_line, route_distance_m,
+  route_duration_s)
 select 'a2900000-0000-4000-8000-000000000001', p.user_id, c.id, 'to_campus', 'SRID=4326;POINT(35.6267 33.9817)',
-  'Kaslik', '{1,2,3,4,5}', '07:30', '07:55', 3, (now() at time zone 'Asia/Beirut')::date
+  'Kaslik', '{1,2,3,4,5}', '07:30', '07:55', 3, (now() at time zone 'Asia/Beirut')::date,
+  extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
+  20300, 1320
 from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
 insert into public.trip_series_exceptions (series_id, local_date, kind, created_by)
 select 'a2900000-0000-4000-8000-000000000001', '2027-07-05', 'skip', p.user_id
