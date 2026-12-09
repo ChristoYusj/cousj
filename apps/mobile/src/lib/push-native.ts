@@ -14,6 +14,9 @@ import {
 } from './push';
 import { getSupabase } from './supabase';
 
+/** Expo's push API, the library's own default, named so that it never registers the device itself (ADR 0012). */
+const EXPO_API = 'https://exp.host/--/api/v2/';
+
 function toPermission(answer: { status: string; canAskAgain: boolean }): PushPermission {
   const status =
     answer.status === 'granted' || answer.status === 'denied' ? answer.status : 'undetermined';
@@ -61,7 +64,13 @@ export function expoPushPort(): PushPort {
         // The device token first, handed to Expo, so the library does not fetch it a second time.
         const devicePushToken = await Notifications.getDevicePushTokenAsync();
         lastDevice = deviceText(devicePushToken);
-        const { data } = await Notifications.getExpoPushTokenAsync({ projectId, devicePushToken });
+        // Naming Expo's server keeps the library's own registration off: without it the library posts the
+        // device token to Expo at every launch, before the boot gate (part 3 review round 2, finding 1).
+        const { data } = await Notifications.getExpoPushTokenAsync({
+          projectId,
+          devicePushToken,
+          baseUrl: EXPO_API,
+        });
         return data;
       } finally {
         fetching -= 1;
