@@ -2671,3 +2671,366 @@ entries:
     retention_job: 'private.job_retention_reference (02 §6.2.3; with the retention jobs, B43)'
     on_account_deletion: not_personal
     tag: Core
+  - table: public.trip_series
+    column: id
+    purpose: 'the series id (02 §6.3.1)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: driver_id
+    purpose: 'the driver whose weekly rule it is'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: campus_id
+    purpose: 'the one campus of the rule (02 §6.3.1)'
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: direction
+    purpose: 'to the campus or from it; the return is a second rule'
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: home_pin
+    purpose: "the driver's exact pin on the home side, copied to each occurrence"
+    sensitivity: L
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: home_label
+    purpose: 'the nearest place or locality of the pin'
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: weekdays
+    purpose: 'the ISO weekdays the rule repeats on (1 = Monday)'
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: local_departure_time
+    purpose: 'the Beirut departure time of each occurrence (03 DL-6)'
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: local_latest_arrival_time
+    purpose: 'the promise "at the campus by …" of a to-campus rule'
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: tz
+    purpose: "the rule's time zone, Asia/Beirut in v1"
+    sensitivity: R
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: seats_total
+    purpose: 'the seats each occurrence offers'
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: notes
+    purpose: "the driver's note, copied to each occurrence"
+    sensitivity: P
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: starts_on
+    purpose: 'the first date the rule may run'
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: ends_on
+    purpose: 'the last date the rule may run, if any'
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: skip_holidays
+    purpose: 'whether holidays and closures are skipped (03 §3.2)'
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: status
+    purpose: 'active, paused or ended (02 §9)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: paused_until
+    purpose: 'the date a paused rule resumes, if set'
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: materialised_through
+    purpose: 'the last date the job has created occurrences for (03 §3.2)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: route_line
+    purpose: 'the base route (driver only), copied to each occurrence'
+    sensitivity: L
+    source: derived
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: route_distance_m
+    purpose: "the base route's distance"
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: route_duration_s
+    purpose: "the base route's duration"
+    sensitivity: M
+    source: derived
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: edit_seq
+    purpose: 'the count of series edits'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: created_at
+    purpose: 'when the rule was published'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: updated_at
+    purpose: 'when the row last changed'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series
+    column: ended_at
+    purpose: 'when the rule ended'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 30 days after ended_at; an active series keeps its pin (02 §6.3.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
+    on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
+    tag: Core
+  - table: public.trip_series_exceptions
+    column: id
+    purpose: 'the exception id (02 §6.3.2)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 12 months after its date, or with the history at 12 months (02 §6.3.2, §10)'
+    retention_job: 'private.job_retention_reference (02 §10; with the retention jobs, B43)'
+    on_account_deletion: 'deleted with the series (cascade); created_by set null'
+    tag: Core
+  - table: public.trip_series_exceptions
+    column: series_id
+    purpose: 'the series the date belongs to'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 12 months after its date, or with the history at 12 months (02 §6.3.2, §10)'
+    retention_job: 'private.job_retention_reference (02 §10; with the retention jobs, B43)'
+    on_account_deletion: 'deleted with the series (cascade); created_by set null'
+    tag: Core
+  - table: public.trip_series_exceptions
+    column: local_date
+    purpose: 'the Beirut date skipped or overridden'
+    sensitivity: P
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 12 months after its date, or with the history at 12 months (02 §6.3.2, §10)'
+    retention_job: 'private.job_retention_reference (02 §10; with the retention jobs, B43)'
+    on_account_deletion: 'deleted with the series (cascade); created_by set null'
+    tag: Core
+  - table: public.trip_series_exceptions
+    column: kind
+    purpose: 'skip, holiday_skip, holiday_override or conflict_skip (02 §6.3.2)'
+    sensitivity: P
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 12 months after its date, or with the history at 12 months (02 §6.3.2, §10)'
+    retention_job: 'private.job_retention_reference (02 §10; with the retention jobs, B43)'
+    on_account_deletion: 'deleted with the series (cascade); created_by set null'
+    tag: Core
+  - table: public.trip_series_exceptions
+    column: created_by
+    purpose: 'the member who asked for it; null is the system'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 12 months after its date, or with the history at 12 months (02 §6.3.2, §10)'
+    retention_job: 'private.job_retention_reference (02 §10; with the retention jobs, B43)'
+    on_account_deletion: 'deleted with the series (cascade); created_by set null'
+    tag: Core
+  - table: public.trip_series_exceptions
+    column: created_at
+    purpose: 'when the exception was recorded'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 12 months after its date, or with the history at 12 months (02 §6.3.2, §10)'
+    retention_job: 'private.job_retention_reference (02 §10; with the retention jobs, B43)'
+    on_account_deletion: 'deleted with the series (cascade); created_by set null'
+    tag: Core
+  - table: public.trips
+    column: series_id
+    purpose: 'the series the occurrence was made from; null for a one-off or once the series is deleted'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: 'with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)'
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: detached
+    purpose: 'whether the occurrence was edited on its own, so series edits skip it'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: 'with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)'
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core

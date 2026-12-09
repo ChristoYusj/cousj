@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-24 tables in the schemas `public`, `private`, `svc` and `wallet`, 25 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+26 tables in the schemas `public`, `private`, `svc` and `wallet`, 30 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -244,6 +244,41 @@ erDiagram
     timestamptz created_at
     timestamptz last_seen_at
   }
+  public_trip_series {
+    uuid id PK
+    uuid driver_id FK
+    uuid campus_id FK
+    trip_direction direction
+    geography home_pin "nullable"
+    text home_label
+    int2[] weekdays
+    time local_departure_time
+    time local_latest_arrival_time "nullable"
+    text tz
+    int2 seats_total
+    text notes "nullable"
+    date starts_on
+    date ends_on "nullable"
+    bool skip_holidays
+    series_status status
+    date paused_until "nullable"
+    date materialised_through "nullable"
+    geography route_line "nullable"
+    int4 route_distance_m "nullable"
+    int4 route_duration_s "nullable"
+    int4 edit_seq
+    timestamptz created_at
+    timestamptz updated_at
+    timestamptz ended_at "nullable"
+  }
+  public_trip_series_exceptions {
+    uuid id PK
+    uuid series_id FK, UK
+    date local_date UK
+    series_exception_kind kind UK
+    uuid created_by FK "nullable"
+    timestamptz created_at
+  }
   public_trip_stops {
     uuid id PK
     uuid trip_id FK
@@ -289,6 +324,8 @@ erDiagram
     payment_mode payment_mode
     timestamptz created_at
     timestamptz updated_at
+    uuid series_id FK "nullable"
+    bool detached
   }
   public_user_roles {
     uuid user_id PK, FK
@@ -316,10 +353,15 @@ erDiagram
   public_campuses |o--o{ public_profiles : "profiles_home_campus_id_fkey"
   auth_users ||--o| public_profiles : "profiles_id_fkey"
   public_profiles ||--o{ public_push_tokens : "push_tokens_user_id_fkey"
+  public_campuses ||--o{ public_trip_series : "trip_series_campus_id_fkey"
+  public_profiles ||--o{ public_trip_series : "trip_series_driver_id_fkey"
+  public_profiles |o--o{ public_trip_series_exceptions : "trip_series_exceptions_created_by_fkey"
+  public_trip_series ||--o{ public_trip_series_exceptions : "trip_series_exceptions_series_id_fkey"
   public_profiles |o--o{ public_trip_stops : "trip_stops_owner_id_fkey"
   public_trips ||--o{ public_trip_stops : "trip_stops_trip_id_fkey"
   public_campuses ||--o{ public_trips : "trips_campus_id_fkey"
   public_profiles |o--o{ public_trips : "trips_driver_id_fkey"
+  public_trip_series |o--o{ public_trips : "trips_series_id_fkey"
   public_profiles |o--o{ public_user_roles : "user_roles_granted_by_fkey"
   public_profiles ||--o{ public_user_roles : "user_roles_user_id_fkey"
 ```

@@ -252,18 +252,18 @@ select is((select p.polcmd::text from pg_catalog.pg_policy as p where p.polname 
   'trip_series_select is a select policy');
 
 -- 7. private.rls_series_member (02 §5.3): the series' driver; B37 adds the standing passengers.
-select is(pg_temp.call('U-DRV', $$select private.rls_series_member('a2900000-0000-4000-8000-000000000002')$$),
+select is(pg_temp.call('U-DRV', $$select to_jsonb(private.rls_series_member('a2900000-0000-4000-8000-000000000002'))$$),
   '{"ok": false}', 'an unknown series has no member');
 insert into public.trip_series (id, driver_id, campus_id, direction, home_pin, home_label, weekdays,
   local_departure_time, local_latest_arrival_time, seats_total, starts_on)
 select 'a2900000-0000-4000-8000-000000000003', p.user_id, c.id, 'to_campus', 'SRID=4326;POINT(35.6267 33.9817)',
   'Kaslik', '{3}', '07:30', '07:55', 2, '2027-07-07'
 from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
-select is(pg_temp.call('U-DRV', $$select private.rls_series_member('a2900000-0000-4000-8000-000000000003')$$),
+select is(pg_temp.call('U-DRV', $$select to_jsonb(private.rls_series_member('a2900000-0000-4000-8000-000000000003'))$$),
   '{"ok": true}', 'the driver is a member of the series');
-select is(pg_temp.call('U-ACC', $$select private.rls_series_member('a2900000-0000-4000-8000-000000000003')$$),
+select is(pg_temp.call('U-ACC', $$select to_jsonb(private.rls_series_member('a2900000-0000-4000-8000-000000000003'))$$),
   '{"ok": false}', 'nobody else is, until B37''s standing bookings');
-select is(pg_temp.call('U-DRV', $$select private.rls_series_member(null)$$), '{"ok": false}',
+select is(pg_temp.call('U-DRV', $$select to_jsonb(private.rls_series_member(null))$$), '{"ok": false}',
   'a null series has no member (never null)');
 insert into public.trip_series_exceptions (series_id, local_date, kind)
 values ('a2900000-0000-4000-8000-000000000003', '2027-07-14', 'holiday_override');

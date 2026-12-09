@@ -216,6 +216,9 @@ steps:
   B28:
     status: in-progress
     notes: 'parts merged: the trips and trip_stops tables (#129); part 2a, publish_trip (one-off), with the live-consent guard and private.clean_text; part 2b, get_trip, the trip snapshot and the trip: topic; the screens to come'
+  B29:
+    status: in-progress
+    notes: 'part 1a: the trip_series and trip_series_exceptions tables, trips.series_id and detached, private.rls_series_member (the driver until B37); the materialisation job, the repeat in publish_trip, the series RPCs, dst-reanchor and the screens to come'
   B30:
     status: in-progress
     notes: 'part merged: the trip card and the Beirut time helpers (#141); search_trips, the stop view and the screens to come'
