@@ -21,7 +21,6 @@
   "chats.row.unread.a11y": "{{count}} unread",
   "chats.title": "Chats",
   "common.back.a11y": "Back",
-  "common.back": "Back",
   "common.close": "Close",
   "common.continue": "Continue",
   "common.count.overflow": "{{max}}+",

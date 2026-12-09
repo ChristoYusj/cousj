@@ -55,7 +55,7 @@ export function LegalDocumentScreen({ name, state, onBack, onRetry }: LegalDocum
       >
         <AppIconButton
           icon="back"
-          accessibilityLabel={t('common.back')}
+          accessibilityLabel={t('common.back.a11y')}
           onPress={onBack}
           color="onSurface"
           testID="legal-document-back"
