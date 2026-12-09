@@ -48,7 +48,7 @@ describe('parsePublicConfig: the support contact (B26)', () => {
   it('keeps an address at the limits: 64 characters before the @, 254 in all', () => {
     for (const value of [
       `${'a'.repeat(64)}@demo.usj.test`,
-      `x@${'a'.repeat(249)}.lb`,
+      `x@${'a'.repeat(247)}.test`,
       'Support+Help_1@sti.demo.usj.test',
     ]) {
       expect(parsePublicConfig({ ...rows, 'support.contact_email': value })?.supportEmail).toBe(
@@ -86,7 +86,7 @@ describe('parsePublicConfig: the support contact (B26)', () => {
       'a#b@demo.usj.test',
       'a%b@demo.usj.test',
       `${'a'.repeat(65)}@demo.usj.test`,
-      `x@${'a'.repeat(250)}.lb`,
+      `x@${'a'.repeat(248)}.test`,
       // Round 2: the same characters after the @, each on its own.
       'support@demo?usj.test',
       'support@demo&usj.test',
@@ -99,7 +99,7 @@ describe('parsePublicConfig: the support contact (B26)', () => {
       { address: 'support@demo.usj.test' },
     ]) {
       const parsed = parsePublicConfig({ ...rows, 'support.contact_email': value });
-      expect(parsed?.supportEmail, String(value)).toBeNull();
+      expect(parsed?.supportEmail, JSON.stringify(value)).toBeNull();
       expect(parsed?.maintenance).toBe(false);
     }
   });
