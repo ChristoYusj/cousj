@@ -302,9 +302,6 @@ All notable changes to CoUSJ are recorded here. The format follows
   inactive caller `account_inactive` (suggested, waiting for the student);
   `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
   database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
-  live stop at its exact point, the driver's name and mark) and anyone else `not_found`;
-  `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
-  database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
 - B30 (part 1a, the search's database part): `search_trips` finds the trips to or from one campus a
   passenger can ask to join (E1–E8 and E11: requestable, same campus and direction, ±30 min, a free seat, a
   route within 3 km, not one's own, not blocked either way, an active driver; the pin inside Lebanon and
