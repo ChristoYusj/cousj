@@ -72,7 +72,7 @@ function fieldError(
     }
     // Before the route has a usual drive, the minutes would read 0: no sentence, Next stays off.
     if (issue.code === 'promise_impossible' && driveKnown) {
-      return t('errors.promise_impossible', {
+      return t('errors.promise_impossible.drive', {
         minutes: issue.minutes,
         earliest: formatTime(issue.earliest),
       });
