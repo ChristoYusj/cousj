@@ -481,7 +481,8 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
   at each boot only when notifications are already on (never a prompt of its own), asks just in time (channels,
   the phone's prompt unless denied for good, then the registration), fetches Expo's token afresh when the phone's
   token changes, and unregisters at sign-out, best effort under 3 s, after letting a registration on its way
-  land (and holding only the newest token). The native module is a port, so the adapter
+  land (and holding only the newest token); nothing registers while a sign-out runs, and a second sign-out
+  joins the first. The native module is a port, so the adapter
   over expo-notifications and the wiring come with part 3. The token is held in memory only.
 - B26: the own profile's data hooks for M15 and M44 (`apps/mobile/src/features/profile/queries.ts`):
   `useMyProfile` (loading, error with retrying, ready; retry; 10 s limit; aborted on unmount) and

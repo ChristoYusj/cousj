@@ -102,10 +102,11 @@ export function createPushRegistrar({
   let held: { token: string; order: number } | null = null;
   let fetched = 0;
   // Each sign-out starts a new session of the registrar: a registration from an earlier one is held only
-  // while that sign-out still waits for it (`draining`), and one whose token came after it is never sent
-  // (review round 1, finding 1).
+  // while that sign-out still waits for it (`draining`), and none is sent while a sign-out runs (review
+  // rounds 1 and 2). A second sign-out while one runs joins it (`signingOut`), so their waits never overlap.
   let session = 0;
   let draining = false;
+  let signingOut: Promise<void> | null = null;
   const onTheirWay = new Set<Promise<void>>();
 
   async function send(token: string, version: string, mine: number): Promise<PushOutcome> {
@@ -137,6 +138,7 @@ export function createPushRegistrar({
   // Notifications are on: fetch this install's token and register it.
   async function registerGranted(): Promise<PushOutcome> {
     const mine = session;
+    if (signingOut !== null) return { kind: 'cancelled' };
     if (projectId === null || projectId === '')
       return { kind: 'unavailable', reason: 'no_project' };
     if (appVersion === null || !APP_VERSION.test(appVersion)) {
@@ -149,8 +151,39 @@ export function createPushRegistrar({
       // 05 §10.2 step 5: no token (an iOS simulator without an Apple team); the inbox still works.
       return { kind: 'unavailable', reason: 'no_token' };
     }
-    if (mine !== session) return { kind: 'cancelled' };
+    if (mine !== session || signingOut !== null) return { kind: 'cancelled' };
     return send(token, appVersion, mine);
+  }
+
+  // Sign-out's step 1, once however many sign-outs ask for it at the same time.
+  async function signOut(): Promise<void> {
+    session += 1;
+    draining = true;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        resolve();
+      }, UNREGISTER_TIMEOUT_MS);
+    });
+    try {
+      // A registration on its way may land on the server: wait for it, inside the same 3 s. No new one
+      // starts meanwhile (registerGranted), so this is every registration that can land.
+      await Promise.race([Promise.all([...onTheirWay]), limit]);
+      const token = held?.token ?? null;
+      held = null;
+      draining = false;
+      if (token === null) return;
+      const call = unregisterPushToken(client, token, controller.signal).then(
+        () => undefined,
+        () => undefined,
+      );
+      await Promise.race([call, limit]);
+    } finally {
+      draining = false;
+      clearTimeout(timer);
+    }
   }
 
   async function createChannels(t: (key: string) => string): Promise<void> {
@@ -189,33 +222,11 @@ export function createPushRegistrar({
       });
     },
 
-    async unregister() {
-      session += 1;
-      draining = true;
-      const controller = new AbortController();
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const limit = new Promise<void>((resolve) => {
-        timer = setTimeout(() => {
-          controller.abort();
-          resolve();
-        }, UNREGISTER_TIMEOUT_MS);
+    unregister() {
+      signingOut ??= signOut().finally(() => {
+        signingOut = null;
       });
-      try {
-        // A registration on its way may land on the server: wait for it, inside the same 3 s.
-        await Promise.race([Promise.all([...onTheirWay]), limit]);
-        const token = held?.token ?? null;
-        held = null;
-        draining = false;
-        if (token === null) return;
-        const call = unregisterPushToken(client, token, controller.signal).then(
-          () => undefined,
-          () => undefined,
-        );
-        await Promise.race([call, limit]);
-      } finally {
-        draining = false;
-        clearTimeout(timer);
-      }
+      return signingOut;
     },
   };
 }

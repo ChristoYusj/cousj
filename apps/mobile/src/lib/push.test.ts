@@ -509,3 +509,108 @@ describe('review round 1: what the tests did not pin', () => {
     }
   });
 });
+
+// Review round 2 of part 2 (two findings in the round 1 fix, one gap; each cross-checked).
+describe('review round 2: nothing registers while sign-out runs, and sign-outs never overlap', () => {
+  function heldClient() {
+    const pending: { token: string; answer: () => void }[] = [];
+    const { client, calls } = fakeClient({
+      register_push_token: () =>
+        new Promise<Answer>((resolve) => {
+          const args = calls[calls.length - 1]?.args as { p_token: string };
+          pending.push({
+            token: args.p_token,
+            answer: () => resolve({ data: { registered: true }, error: null, status: 200 }),
+          });
+        }),
+    });
+    return { client, calls, pending };
+  }
+  const named = (calls: { name: string; args: unknown }[]) =>
+    calls.map(({ name, args }) => `${name}:${(args as { p_token: string }).p_token}`);
+
+  it('sends no registration that starts while sign-out waits, by boot or by a new token (finding 1)', async () => {
+    const { port, state, emitToken } = fakePort();
+    const { client, calls, pending } = heldClient();
+    const registrar = createPushRegistrar({ port, client, ...base });
+    registrar.watch();
+    void registrar.register();
+    await settled();
+    const signOut = registrar.unregister();
+    state.token = NEW_TOKEN;
+    const late = registrar.register();
+    emitToken(NEW_TOKEN);
+    await settled();
+    expect(await late).toEqual({ kind: 'cancelled' });
+    pending[0]?.answer();
+    await signOut;
+    expect(named(calls)).toEqual([
+      `register_push_token:${TOKEN}`,
+      `unregister_push_token:${TOKEN}`,
+    ]);
+  });
+
+  it('lets a second sign-out join the first: one wait, one unregister, both done together (finding 2)', async () => {
+    jest.useFakeTimers();
+    try {
+      const { port } = fakePort();
+      const { client, calls, pending } = heldClient();
+      const registrar = createPushRegistrar({ port, client, ...base });
+      void registrar.register();
+      await jest.advanceTimersByTimeAsync(0);
+      let first = false;
+      let second = false;
+      void registrar.unregister().then(() => {
+        first = true;
+      });
+      await jest.advanceTimersByTimeAsync(2_000);
+      void registrar.unregister().then(() => {
+        second = true;
+      });
+      await jest.advanceTimersByTimeAsync(500);
+      pending[0]?.answer();
+      await jest.advanceTimersByTimeAsync(0);
+      expect([first, second]).toEqual([true, true]);
+      expect(named(calls)).toEqual([
+        `register_push_token:${TOKEN}`,
+        `unregister_push_token:${TOKEN}`,
+      ]);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('registers again after sign-out, for the next member (a new session of the registrar)', async () => {
+    const { port } = fakePort();
+    const { client, calls } = fakeClient();
+    const registrar = createPushRegistrar({ port, client, ...base });
+    await registrar.register();
+    await registrar.unregister();
+    expect(await registrar.register()).toEqual({ kind: 'registered' });
+    await registrar.unregister();
+    expect(calls.map(({ name }) => name)).toEqual([
+      'register_push_token',
+      'unregister_push_token',
+      'register_push_token',
+      'unregister_push_token',
+    ]);
+  });
+
+  it('holds the new token once the phone changed it, so sign-out removes the live one (gap)', async () => {
+    const { port, state, emitToken } = fakePort();
+    const { client, calls } = fakeClient();
+    const registrar = createPushRegistrar({ port, client, ...base });
+    registrar.watch();
+    await registrar.register();
+    state.token = NEW_TOKEN;
+    emitToken(NEW_TOKEN);
+    await settled();
+    await registrar.unregister();
+    expect(named(calls)).toEqual([
+      `register_push_token:${TOKEN}`,
+      `register_push_token:${NEW_TOKEN}`,
+      `unregister_push_token:${NEW_TOKEN}`,
+    ]);
+  });
+});
