@@ -290,6 +290,16 @@ tables:
       re1: [U-CXL] # design: 02 §6.8.1 policy (user_id = auth.uid()); the trip's driver and co-passengers see counts only; no staff branch (DM-9)
     columns:
       resolved_by: { select: [] } # design: 02 §6.8.1 Grants
+  public.arrival_events: # B38 part 1c, 02 §6.10.2: the driver (whole trip), the trip's passengers (trip-level), the booking's passenger (own); append-only
+    rls: required
+    rows:
+      ae_t1_trip: "trip_id = 'a2800000-0000-4000-8000-000000000001' and booking_id is null" # AE1: T1's trip-level arrival (planted)
+      ae_b1: "booking_id = 'a3300000-0000-4000-8000-000000000001'" # AE2: at the pickup on B1, U-ACC's seat
+      ae_bx: "booking_id = 'a3300000-0000-4000-8000-000000000002'" # AE3: at the pickup on bx, before U-CXL cancelled
+    select:
+      ae_t1_trip: [U-DRV, U-ACC] # design: 02 §6.10.2 policy (driver; rls_trip_passenger: a live seat, so not U-CXL's cancelled one); no staff branch (DM-9)
+      ae_b1: [U-DRV, U-ACC] # design: 02 §6.10.2 policy (driver; the booking's passenger); co-passenger U-CXL reads none
+      ae_bx: [U-DRV, U-CXL] # design: 02 §6.10.2 policy; the passenger branch has no status filter, as bookings_select (02 §6.4.5)
 # Realtime topics (B12; 02 §7.2, 08 §6.8): one SELECT branch per prefix in the policy realtime_select on
 # realtime.messages, and the INSERT branches of realtime_insert (live: only, B38a). `select` names who receives
 # and `insert` who may send from a client; security/matrix-coverage.ts fails when a prefix of the policies is
