@@ -3,7 +3,7 @@
 -- Each case runs under two session time zones (UTC, Pacific/Kiritimati): the planned instants must not
 -- move with them.
 begin;
-select plan(28);
+select plan(38);
 
 -- the fixture alone decides the day class and the factors
 delete from public.holidays;
@@ -129,6 +129,50 @@ select is(
 );
 update public.app_settings set value = '{"windows":[{"days":[1,2,3,4,5],"start":"05:00","end":"06:30","factor":1.1},{"days":[1,2,3,4,5],"start":"06:30","end":"07:00","factor":1.4},{"days":[1,2,3,4,5],"start":"07:00","end":"08:30","factor":1.8},{"days":[1,2,3,4,5],"start":"08:30","end":"09:30","factor":1.5},{"days":[1,2,3,4,5],"start":"09:30","end":"15:00","factor":1.25},{"days":[1,2,3,4,5],"start":"15:00","end":"16:00","factor":1.4},{"days":[1,2,3,4,5],"start":"16:00","end":"18:30","factor":1.7},{"days":[1,2,3,4,5],"start":"18:30","end":"20:00","factor":1.35},{"days":[1,2,3,4,5],"start":"20:00","end":"23:00","factor":1.1},{"days":[6],"start":"10:00","end":"20:00","factor":1.2}],"otherwise":1.05}'::jsonb where key = 'eta.tod_factors';
 
+-- ETA-C1: 04 §3.4: seconds are rounded up: Tue 22:00, 101 s at 1.10 is 111.1 s, so 112 s
+select is(
+  private.plan_stop_times('[101]'::jsonb, '2026-10-06T22:00:00+03:00'::timestamptz,
+    array['destination']::text[], array[null]::timestamptz[]),
+  array['2026-10-06T22:01:52+03:00']::timestamptz[],
+  'ETA-C1 (session zone UTC): 04 §3.4: seconds are rounded up: Tue 22:00, 101 s at 1.10 is 111.1 s, so 112 s'
+);
+
+-- ETA-P2: 04 §3.4, §3.8 ETA-2: a promise earlier than the arrival does not hide a late pickup
+select is(
+  private.plan_stop_times('[480,840]'::jsonb, '2026-10-06T07:20:00+03:00'::timestamptz,
+    array['pickup', 'destination']::text[], array['2026-10-06T07:30:00+03:00', null]::timestamptz[]),
+  array['2026-10-06T07:34:24+03:00', '2026-10-06T08:00:36+03:00']::timestamptz[],
+  'ETA-P2 (session zone UTC): 04 §3.4, §3.8 ETA-2: a promise earlier than the arrival does not hide a late pickup'
+);
+
+-- ETA-W1: 04 §3.4: the next leg's factor is read at the departure, after the dwell (06:59:30 + 60 s is 07:00:30, 1.80)
+select is(
+  private.plan_stop_times('[600,600]'::jsonb, '2026-10-06T06:45:30+03:00'::timestamptz,
+    array['pickup', 'destination']::text[], array[null, null]::timestamptz[]),
+  array['2026-10-06T06:59:30+03:00', '2026-10-06T07:18:30+03:00']::timestamptz[],
+  'ETA-W1 (session zone UTC): 04 §3.4: the next leg''s factor is read at the departure, after the dwell (06:59:30 + 60 s is 07:00:30, 1.80)'
+);
+
+-- ETA-L1: 04 §3.4: a leg of 3,000 s (over 3 x 900 s, under 4 x) is cut into slices
+select is(
+  private.plan_stop_times('[3000]'::jsonb, '2026-10-06T06:59:30+03:00'::timestamptz,
+    array['destination']::text[], array[null]::timestamptz[]),
+  array['2026-10-06T08:23:30+03:00']::timestamptz[],
+  'ETA-L1 (session zone UTC): 04 §3.4: a leg of 3,000 s (over 3 x 900 s, under 4 x) is cut into slices'
+);
+
+-- ETA-H1: 03 §1.5: the holiday is looked up on the Beirut date: 01:00 on Thu 8 Oct is still 7 Oct in UTC
+insert into public.holidays (local_date, name, kind) values ('2026-10-08', 'Golden ETA-H1', 'public');
+update public.app_settings set value = '{"windows":[{"days":[1,2,3,4,5],"start":"00:00","end":"05:00","factor":1.5}],"otherwise":1.05}'::jsonb where key = 'eta.tod_factors';
+select is(
+  private.plan_stop_times('[1200]'::jsonb, '2026-10-08T01:00:00+03:00'::timestamptz,
+    array['destination']::text[], array[null]::timestamptz[]),
+  array['2026-10-08T01:21:00+03:00']::timestamptz[],
+  'ETA-H1 (session zone UTC): 03 §1.5: the holiday is looked up on the Beirut date: 01:00 on Thu 8 Oct is still 7 Oct in UTC'
+);
+delete from public.holidays;
+update public.app_settings set value = '{"windows":[{"days":[1,2,3,4,5],"start":"05:00","end":"06:30","factor":1.1},{"days":[1,2,3,4,5],"start":"06:30","end":"07:00","factor":1.4},{"days":[1,2,3,4,5],"start":"07:00","end":"08:30","factor":1.8},{"days":[1,2,3,4,5],"start":"08:30","end":"09:30","factor":1.5},{"days":[1,2,3,4,5],"start":"09:30","end":"15:00","factor":1.25},{"days":[1,2,3,4,5],"start":"15:00","end":"16:00","factor":1.4},{"days":[1,2,3,4,5],"start":"16:00","end":"18:30","factor":1.7},{"days":[1,2,3,4,5],"start":"18:30","end":"20:00","factor":1.35},{"days":[1,2,3,4,5],"start":"20:00","end":"23:00","factor":1.1},{"days":[6],"start":"10:00","end":"20:00","factor":1.2}],"otherwise":1.05}'::jsonb where key = 'eta.tod_factors';
+
 set local timezone = 'Pacific/Kiritimati';
 
 -- ETA-1: 04 §3.8: Tue 07:20, one leg of 1,200 s at 1.80
@@ -245,6 +289,50 @@ select is(
   array['2026-10-06T07:40:30+03:00']::timestamptz[],
   'ETA-R1 (session zone Pacific/Kiritimati): a factor is read to two decimals (1.234 as 1.23): 1,000 s gives 1,230 s'
 );
+update public.app_settings set value = '{"windows":[{"days":[1,2,3,4,5],"start":"05:00","end":"06:30","factor":1.1},{"days":[1,2,3,4,5],"start":"06:30","end":"07:00","factor":1.4},{"days":[1,2,3,4,5],"start":"07:00","end":"08:30","factor":1.8},{"days":[1,2,3,4,5],"start":"08:30","end":"09:30","factor":1.5},{"days":[1,2,3,4,5],"start":"09:30","end":"15:00","factor":1.25},{"days":[1,2,3,4,5],"start":"15:00","end":"16:00","factor":1.4},{"days":[1,2,3,4,5],"start":"16:00","end":"18:30","factor":1.7},{"days":[1,2,3,4,5],"start":"18:30","end":"20:00","factor":1.35},{"days":[1,2,3,4,5],"start":"20:00","end":"23:00","factor":1.1},{"days":[6],"start":"10:00","end":"20:00","factor":1.2}],"otherwise":1.05}'::jsonb where key = 'eta.tod_factors';
+
+-- ETA-C1: 04 §3.4: seconds are rounded up: Tue 22:00, 101 s at 1.10 is 111.1 s, so 112 s
+select is(
+  private.plan_stop_times('[101]'::jsonb, '2026-10-06T22:00:00+03:00'::timestamptz,
+    array['destination']::text[], array[null]::timestamptz[]),
+  array['2026-10-06T22:01:52+03:00']::timestamptz[],
+  'ETA-C1 (session zone Pacific/Kiritimati): 04 §3.4: seconds are rounded up: Tue 22:00, 101 s at 1.10 is 111.1 s, so 112 s'
+);
+
+-- ETA-P2: 04 §3.4, §3.8 ETA-2: a promise earlier than the arrival does not hide a late pickup
+select is(
+  private.plan_stop_times('[480,840]'::jsonb, '2026-10-06T07:20:00+03:00'::timestamptz,
+    array['pickup', 'destination']::text[], array['2026-10-06T07:30:00+03:00', null]::timestamptz[]),
+  array['2026-10-06T07:34:24+03:00', '2026-10-06T08:00:36+03:00']::timestamptz[],
+  'ETA-P2 (session zone Pacific/Kiritimati): 04 §3.4, §3.8 ETA-2: a promise earlier than the arrival does not hide a late pickup'
+);
+
+-- ETA-W1: 04 §3.4: the next leg's factor is read at the departure, after the dwell (06:59:30 + 60 s is 07:00:30, 1.80)
+select is(
+  private.plan_stop_times('[600,600]'::jsonb, '2026-10-06T06:45:30+03:00'::timestamptz,
+    array['pickup', 'destination']::text[], array[null, null]::timestamptz[]),
+  array['2026-10-06T06:59:30+03:00', '2026-10-06T07:18:30+03:00']::timestamptz[],
+  'ETA-W1 (session zone Pacific/Kiritimati): 04 §3.4: the next leg''s factor is read at the departure, after the dwell (06:59:30 + 60 s is 07:00:30, 1.80)'
+);
+
+-- ETA-L1: 04 §3.4: a leg of 3,000 s (over 3 x 900 s, under 4 x) is cut into slices
+select is(
+  private.plan_stop_times('[3000]'::jsonb, '2026-10-06T06:59:30+03:00'::timestamptz,
+    array['destination']::text[], array[null]::timestamptz[]),
+  array['2026-10-06T08:23:30+03:00']::timestamptz[],
+  'ETA-L1 (session zone Pacific/Kiritimati): 04 §3.4: a leg of 3,000 s (over 3 x 900 s, under 4 x) is cut into slices'
+);
+
+-- ETA-H1: 03 §1.5: the holiday is looked up on the Beirut date: 01:00 on Thu 8 Oct is still 7 Oct in UTC
+insert into public.holidays (local_date, name, kind) values ('2026-10-08', 'Golden ETA-H1', 'public');
+update public.app_settings set value = '{"windows":[{"days":[1,2,3,4,5],"start":"00:00","end":"05:00","factor":1.5}],"otherwise":1.05}'::jsonb where key = 'eta.tod_factors';
+select is(
+  private.plan_stop_times('[1200]'::jsonb, '2026-10-08T01:00:00+03:00'::timestamptz,
+    array['destination']::text[], array[null]::timestamptz[]),
+  array['2026-10-08T01:21:00+03:00']::timestamptz[],
+  'ETA-H1 (session zone Pacific/Kiritimati): 03 §1.5: the holiday is looked up on the Beirut date: 01:00 on Thu 8 Oct is still 7 Oct in UTC'
+);
+delete from public.holidays;
 update public.app_settings set value = '{"windows":[{"days":[1,2,3,4,5],"start":"05:00","end":"06:30","factor":1.1},{"days":[1,2,3,4,5],"start":"06:30","end":"07:00","factor":1.4},{"days":[1,2,3,4,5],"start":"07:00","end":"08:30","factor":1.8},{"days":[1,2,3,4,5],"start":"08:30","end":"09:30","factor":1.5},{"days":[1,2,3,4,5],"start":"09:30","end":"15:00","factor":1.25},{"days":[1,2,3,4,5],"start":"15:00","end":"16:00","factor":1.4},{"days":[1,2,3,4,5],"start":"16:00","end":"18:30","factor":1.7},{"days":[1,2,3,4,5],"start":"18:30","end":"20:00","factor":1.35},{"days":[1,2,3,4,5],"start":"20:00","end":"23:00","factor":1.1},{"days":[6],"start":"10:00","end":"20:00","factor":1.2}],"otherwise":1.05}'::jsonb where key = 'eta.tod_factors';
 
 select * from finish();

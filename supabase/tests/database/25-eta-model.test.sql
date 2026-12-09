@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(35);
+select plan(45);
 set local search_path = "$user", public, extensions;
 
 -- The error of a statement as 'SQLSTATE message detail', or 'ok'; it always rolls back.
@@ -97,6 +97,34 @@ update public.app_settings set value = '{"windows": [{"days": [2], "start": "07:
   where key = 'eta.tod_factors';
 select is(pg_temp.error_of($$select private.tod_factor('2026-10-06 07:20+03')$$),
   'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'or a factor outside 1.00-3.00 (06 §9)');
+-- A window both models cannot read the same way fails closed, wherever it is in the table (review round 1): the
+-- bounds are "HH:MM", an end may be "24:00", start before end; days are 1-7 (06 §9).
+create function pg_temp.table_with(p_window text) returns text language sql as $f$
+  select pg_temp.error_of(format(
+    $q$update public.app_settings set value = %L where key = 'eta.tod_factors'; select private.tod_factor('2026-10-06 07:20+03')$q$,
+    '{"windows": [{"days": [2], "start": "07:00", "end": "08:30", "factor": 1.80}, ' || p_window || '], "otherwise": 1.05}'))
+$f$;
+select is(pg_temp.table_with('{"days": [6], "start": "07:00:00", "end": "08:00", "factor": 1.2}'),
+  'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'a start with seconds');
+select is(pg_temp.table_with('{"days": [6], "start": "07:00", "end": "8:00", "factor": 1.2}'),
+  'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'an end without its leading zero');
+select is(pg_temp.table_with('null'), 'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'a window that is not an object');
+select is(pg_temp.table_with('{"days": ["6"], "start": "07:00", "end": "08:00", "factor": 1.2}'),
+  'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'a day that is not a number');
+select is(pg_temp.table_with('{"days": [8], "start": "07:00", "end": "08:00", "factor": 1.2}'),
+  'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'a day outside 1-7');
+select is(pg_temp.table_with('{"days": [6], "start": "08:00", "end": "07:00", "factor": 1.2}'),
+  'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'a start after its end');
+select is(pg_temp.table_with('{"days": [6], "start": "07:00", "end": "08:00", "factor": 3.5}'),
+  'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'a bad factor in a window the instant does not reach');
+update public.app_settings set value = '{"windows": [{"days": [2], "start": "23:00", "end": "24:00", "factor": 1.30}]}'
+  where key = 'eta.tod_factors';
+select is(pg_temp.error_of($$select private.tod_factor('2026-10-06 07:20+03')$$),
+  'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'a table without its otherwise factor');
+update public.app_settings
+  set value = '{"windows": [{"days": [2], "start": "23:00", "end": "24:00", "factor": 1.30}], "otherwise": 1.05}'
+  where key = 'eta.tod_factors';
+select is(private.tod_factor('2026-10-06 23:59:59+03'), 1.30, 'an end of "24:00" runs to midnight');
 
 -- 4. plan_stop_times refuses what is not a trip (03 §1.3 invalid_input).
 select is(pg_temp.error_of($$select private.plan_stop_times('[]', now(), array[]::text[], array[]::timestamptz[])$$),
@@ -115,6 +143,11 @@ select is(pg_temp.error_of($$select private.plan_stop_times('["60"]', now(), arr
   'PT400 invalid_input {"field" : "legs", "rule" : "seconds"}', 'a leg that is not a number');
 select is(pg_temp.error_of($$select private.plan_stop_times('[86401]', now(), array['destination'], array[null::timestamptz])$$),
   'PT400 invalid_input {"field" : "legs", "rule" : "seconds"}', 'a leg longer than a day (86,400 s)');
+update public.app_settings
+  set value = '{"windows": [{"days": [2], "start": "07:00", "end": "08:30", "factor": 1.80}], "otherwise": 1.05}'
+  where key = 'eta.tod_factors';
+select is(private.plan_stop_times('[1200.0]', '2026-10-06 07:20+03', array['destination'], array[null::timestamptz]),
+  array['2026-10-06 07:56+03']::timestamptz[], 'a whole leg written with a decimal point is read as whole seconds (ETA-1)');
 select is(pg_temp.error_of($$select private.plan_stop_times('[60]', now(), array['origin'], array[null::timestamptz])$$),
   'PT400 invalid_input {"field" : "kinds", "rule" : "stop_kind"}', 'the origin is not a stop after a leg');
 select is(pg_temp.error_of($$select private.plan_stop_times('[60]', now(), array['destination'], array[now()])$$),

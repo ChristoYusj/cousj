@@ -121,3 +121,35 @@ Deno.test('a factor table or a slice it cannot read fails closed, never as free 
     /invalid_state/,
   );
 });
+
+Deno.test('a window it cannot read the way the SQL model does fails closed, wherever it is', () => {
+  // review round 1: the two models must read one table the same way (06 §9's shape), or both refuse it
+  const at = new Date('2026-10-06T07:20:00+03:00');
+  const tue = { days: [2], start: '07:00', end: '08:30', factor: 1.8 };
+  const withWindow = (w: unknown): EtaSettings => ({
+    ...settings([]),
+    factors: { windows: [tue, w], otherwise: 1.05 } as unknown as TodFactors,
+  });
+  const sat = { days: [6], start: '07:00', end: '08:00', factor: 1.2 };
+  for (const bad of [
+    { ...sat, start: '07:00:00' },
+    { ...sat, end: '8:00' },
+    null,
+    { ...sat, days: ['6'] },
+    { ...sat, days: [8] },
+    { ...sat, days: [6.5] },
+    { ...sat, start: '08:00', end: '07:00' },
+    { ...sat, start: '24:00', end: '24:00' },
+    { ...sat, factor: 3.5 },
+  ])
+    assert.throws(() => todFactor(at, withWindow(bad)), /invalid_state/, JSON.stringify(bad));
+  assert.equal(todFactor(at, withWindow(sat)), 1.8);
+  const midnight: EtaSettings = {
+    ...settings([]),
+    factors: {
+      windows: [{ days: [2], start: '23:00', end: '24:00', factor: 1.3 }],
+      otherwise: 1.05,
+    },
+  };
+  assert.equal(todFactor(new Date('2026-10-06T23:59:59+03:00'), midnight), 1.3);
+});
