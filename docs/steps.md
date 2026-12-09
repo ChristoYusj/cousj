@@ -47,7 +47,7 @@ when their trigger fires.
 | B14 | Map foundation | 1 | planned | | | split into B14a and B14b (09 §1.3) |
 | B14a | Map tiles and style pipeline | 1 | planned | | | |
 | B14b | Map in the app | 1 | planned | | | |
-| B15 | Routing and the ETA baseline | 1 | in-progress | | | part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); OSRM, route_cache, the trip-quote Edge Function and the ETA model to come |
+| B15 | Routing and the ETA baseline | 1 | in-progress | | | part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 4a: private.route_cache, svc.store_route and svc.read_route; OSRM, the trip-quote Edge Function, route-retry and the ETA model to come |
 | B16 | Staging host and stack | 1 | planned | | | split into B16a and B16b and B16c (09 §1.3) |
 | B16a | Host scripts and production compose | 1 | planned | | | |
 | B16b | Deploy workflow, preflight and the approval gate | 1 | planned | | | |
@@ -65,14 +65,14 @@ when their trigger fires.
 | B24 | First run: onboarding, 18+, charter and driver attestation | 2 | in-progress | | | parts merged: the first-run RPCs (#123), the account state and legal reads (#126), the update and not-found pages (#135), the first-run and driver pages (#136), their typed reads and writes (#152, #155), the boot runner and account_state_cache (#156), the restricted page and route (#158, #165), the environment ribbon (#162), the boot gate (#163, #179), what M06 and M08 send (#164), the How CoUSJ works sheet (#168), M06's route (#170), the driver page wired (#176); open: the /update-required and /welcome routes (until then those two states show M68). Carries T-SEC-4 (03 §8.1) from B11a: each client RPC on the B11a tables (confirm_age_18, record_consent, attest_driver ...) called by a non-participant returns not_found, through its rpc-matrix.yaml others code; carries the boot runner from B11c (05 §6.1: get_my_account_state, the 10 s timeout, the offline account_state_cache), since B24 builds get_my_account_state |
 | B25 | App shell, notifications inbox and push registration | 2 | in-progress | | | parts merged: the inbox reads (#127), the deep-link parser and notification routes (#130), the notification row (#144), the inbox page parsing, typed calls and data hooks (#157, #171, #174); the tabs, inbox screen and push registration to come |
 | B26 | Profile basics, help and about | 2 | in-progress | | | the own profile, faculties and the person card database merged (#128); the legal texts' Markdown reader (lib/markdown-lite.ts) built ahead of M66 (#161); the own profile's typed calls (getMyProfile, updateMyProfile) (#169) and data hooks (#175); the person card and faculty list typed reads (getPersonCard, listFaculties) (#177) and hooks (#178); open: the screens M15, M35, M44, M64, M66, M66b, M67, their RPC calls and routes |
-| B27 | Pin picker and location consent | 2 | planned | | | |
+| B27 | Pin picker and location consent | 2 | in-progress | | | part built: the location guard, a lint rule that refuses requestBackgroundPermissionsAsync, useBackgroundPermissions and startGeofencingAsync in every app TypeScript file (08 L-2); the pin picker M17 waits for the map (B14b) and its database reads |
 | B28 | Publish a one-day trip | 2 | in-progress | | | part merged: the trips and trip_stops tables (#129); publish_trip (one-off), get_trip, svc.get_trip_for_quote and the trip: topic (batch 1 of the merge train); the screens to come |
 | B29 | Repeating trips | 2 | planned | | | |
 | B30 | Find: search and ranked results | 2 | in-progress | | | part merged: the trip card and the Beirut time helpers (#141); search_trips, the stop view and the screens to come |
 | B31 | Trip detail and the request sheet | 2 | in-progress | | | part merged: the trip sheet and the request sheet (#145); the request database and screens to come |
 | B32 | Passenger pins and invites | 2 | planned | | | |
 | B33 | Requests and invites: accept, decline, stops and warnings | 2 | planned | | | |
-| B34 | Reminders and the notification catalogue | 2 | planned | | | |
+| B34 | Reminders and the notification catalogue | 2 | in-progress | | | part merged: each push names its Android channel (notify-dispatch sends channelId); the reminder and trip jobs wait for B33 |
 | B35 | One-to-one chat | 2 | in-progress | | | parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); built: the conversation screen M42 with typed props (the header, the read-only banner, the trip-day quick replies, the announcer); the chat database waits for its matrix cells |
 | B36 | My trips, edits and cancellations | 2 | in-progress | | | part merged: the Trips list, its rows and the weekly line (#146); edit and cancel wait for their matrix cells |
 | B37 | Weekly bookings ("every Monday") | 2 | planned | | | |

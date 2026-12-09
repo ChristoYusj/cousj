@@ -1248,3 +1248,59 @@ describe('rule (5), round 2 of the retro lane (B01b)', () => {
     ).toEqual([]);
   });
 });
+
+// B27 (08 L-2, PT-LIVE-06; 05 §1's banned list): foreground location only. No call in the app may ask for
+// background location or start the OS's geofencing, however it is reached; a planted call turns lint red.
+describe('the location guard: no background location, no geofencing (08 L-2; B27)', () => {
+  // A feature file (the UI rails' block) and a config plugin outside src/ (appRules' block only; round 1)
+  const FILES = ['apps/mobile/src/features/fixture.tsx', 'apps/mobile/plugins/fixture.ts'];
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: { files: FILES, ...tseslint.configs.disableTypeChecked },
+  });
+
+  async function guard(code: string, filePath: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath });
+    const messages = result?.messages ?? [];
+    expect(messages.filter((message) => message.fatal === true)).toEqual([]);
+    return messages
+      .filter((message) => message.ruleId === 'no-restricted-syntax')
+      .map((message) => message.message)
+      .filter((message) => /08 L-2/.test(message));
+  }
+
+  const PLANTED = [
+    ['a member call', 'void Location.requestBackgroundPermissionsAsync();'],
+    [
+      'a destructured name',
+      'const { requestBackgroundPermissionsAsync: ask } = Location;\nvoid ask();',
+    ],
+    [
+      'a named import',
+      "import { startGeofencingAsync } from 'expo-location';\nvoid startGeofencingAsync('t', []);",
+    ],
+    ['a computed key', "void Location['startGeofencingAsync']('t', []);"],
+    ['a template key', 'void Location[`requestBackgroundPermissionsAsync`]();'],
+    // Review round 1: expo-location's hook form of the same request
+    [
+      'the permissions hook',
+      "import { useBackgroundPermissions } from 'expo-location';\nexport const useAsk = () => useBackgroundPermissions()[1];",
+    ],
+  ] as const;
+
+  it.each(FILES)('refuses every planted call in %s', async (file) => {
+    for (const [kind, code] of PLANTED) {
+      // One finding per place the banned name appears (an import and its call give two)
+      expect({ kind, found: (await guard(code, file)).length > 0 }).toEqual({ kind, found: true });
+    }
+  });
+
+  it('accepts foreground location', async () => {
+    expect(
+      await guard(
+        'void Location.requestForegroundPermissionsAsync();\nvoid Location.getForegroundPermissionsAsync();',
+        FILES[0] ?? '',
+      ),
+    ).toEqual([]);
+  });
+});

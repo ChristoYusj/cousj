@@ -7,6 +7,7 @@
     { "path": "./packages/design-tokens" },
     { "path": "./packages/schemas" },
     { "path": "./packages/api-client" },
-    { "path": "./packages/push" }
+    { "path": "./packages/push" },
+    { "path": "./packages/net" }
   ]
 }

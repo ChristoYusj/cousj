@@ -271,6 +271,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   faculty and home campus), `list_faculties`, `update_my_profile` (sets or clears the faculty and home
   campus), `update_my_preferences` (language, "Drivers may invite me") and `get_person_card` (the name,
   `verified`, the optional faculty; `not_found` outside the caller's ride context). No phone column anywhere.
+- B27 (part 1, the location guard; 08 L-2, PT-LIVE-06): a lint rule in the app's shared config refuses
+  `requestBackgroundPermissionsAsync`, its hook `useBackgroundPermissions` and `startGeofencingAsync` in every
+  app TypeScript file (a member, a destructured or imported name, a string or template key); a planted call
+  turns lint red.
 - B28 (part 1, the trip tables): `trips` and `trip_stops` with their CHECKs, the driver's overlap exclusion,
   the status edges of 02 §9 and the trip link helpers (the driver alone until B31 and B33); read through RLS
   only, a stop's owner never granted; no client write.
@@ -350,6 +354,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   name or mark. `get_my_recent_campuses` also counts the campuses of the member's own requests.
 - B31 (part 1d, the request expiry): the minute job `trip-tick` expires the pending requests past their expiry and
   tells the passenger (a push); one `job_runs` row a tick, a failing sub-step recorded without stopping the others.
+- B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
+  (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
+  overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
@@ -615,6 +622,14 @@ All notable changes to CoUSJ are recorded here. The format follows
   changes or the pickup range, a late risk as a red line with the clock, the note as a quote; Decline
   beside Accept in the bar (`ActionBar` gains an outlined action at its start); a late risk asks "Accept
   anyway?" in the `ConfirmSheet` first. The map, the price and the stale and closed states come later.
+- B15 (part 3b, outbound calls): `@cousj/net`'s `safeFetch` (08 §15.5): an origin allowlist per call, HTTPS
+  except a listed internal origin (OSRM on the Docker network), no redirect, a 5 s timeout, a 1 MiB cap, the
+  expected content type only, and errors that never carry the path or the query; `_shared/traffic-provider.ts`
+  with 04 §3.6.2's interface and `none` only.
+- B34 (the Android channels, 05 §10.2 step 1): `notify-dispatch` names a channel on every push (Expo's
+  `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
+  `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
+  wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
 
 ### Changed
 
@@ -694,6 +709,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B15 (the route quotes, #200): `svc.store_route_quote` reads the route line only when it has the members
+  `type` and `coordinates` alone and every position is two JSON numbers. PostGIS took null and "abc" as 0, true
+  as 1 and "35.6" as 35.6, and honoured a `crs` member; `publish_trip` copies the line into the trip, so a NaN
+  that `trip-quote` writes as null would have put a point at longitude 0 on a published route.
 - B23 (the demo seed's integration test): the seed is loaded at the moment the test runs, not at a fixed
   Wed 2 Dec 2026, 08:00 UTC. The helpers read its rows against the database's clock, so Tarek's 7-day
   suspension ran out at 08:00 UTC on Wed 9 Dec, and every `db` job failed from then on.
