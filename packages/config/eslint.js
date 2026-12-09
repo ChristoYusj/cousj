@@ -288,9 +288,11 @@ const sharedSyntax = (visibleProps) => [
 
 const BACKGROUND =
   'Foreground location only: no background-location request and no OS geofencing anywhere in the app (08 L-2, PT-LIVE-06; 05 §1).';
-// The two banned expo-location calls (05 §1's banned list), however they are reached: a name (a member, a
-// destructured or imported binding) or a string or template key (B27).
-const BANNED_LOCATION = '/^(?:requestBackgroundPermissionsAsync|startGeofencingAsync)$/';
+// The two banned expo-location calls (05 §1's banned list) and the hook form of the first (review round 1),
+// however they are reached: a name (a member, a destructured or imported binding) or a string or template key
+// (B27).
+const BANNED_LOCATION =
+  '/^(?:requestBackgroundPermissionsAsync|useBackgroundPermissions|startGeofencingAsync)$/';
 const BACKGROUND_LOCATION = [
   { selector: `Identifier[name=${BANNED_LOCATION}]`, message: BACKGROUND },
   { selector: `Literal[value=${BANNED_LOCATION}]`, message: BACKGROUND },
