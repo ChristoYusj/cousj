@@ -4,7 +4,8 @@
 // pinned Realtime protocol version and hand each refreshed token to the socket (01 §12, §7.4; 05 §8; PLAN
 // trap F14; tested in src/realtime.test.ts); the typed RPC wrappers come with their steps: B08b starts them
 // with getPublicConfig, whose answer @cousj/schemas parses; B24 adds the first run's two reads and three writes;
-// B26 adds the member's own profile (getMyProfile, updateMyProfile).
+// B26 adds the member's own profile (getMyProfile, updateMyProfile); B25 adds the push token writes
+// (registerPushToken, unregisterPushToken).
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 export type {
@@ -60,6 +61,15 @@ export {
   type UnreadCountsClient,
 } from './src/inbox.ts';
 export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts';
+export type { PushRegistration, PushUnregistration } from '@cousj/schemas';
+export {
+  registerPushToken,
+  unregisterPushToken,
+  type DevicePlatform,
+  type PushRegistrationClient,
+  type PushTokenRegistration,
+  type PushUnregistrationClient,
+} from './src/push-tokens.ts';
 export type { TransportError, TransportErrorCode } from './src/transport-error.ts';
 export * from './src/profile-reads.ts';
 

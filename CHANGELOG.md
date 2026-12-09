@@ -470,6 +470,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   new ones keep their dot; retry and older pages, a `not_found` cursor being the end of the list), its
   `markAllSeen` (every row read, once per visit, best effort, sent only once the newest page has answered or the
   inbox has closed) and Home's bell `useBellCount`. No screen uses them yet.
+- B25 (push registration, part 1, the typed calls): `@cousj/schemas` parses register_push_token's and
+  unregister_push_token's answers (`parsePushRegistration`: the registration confirmed, else malformed;
+  `parsePushUnregistration`: removed true or false, both answers), and `@cousj/api-client` calls them as
+  `registerPushToken(client, { token, platform, appVersion }, signal)` and `unregisterPushToken(client, token,
+signal)`, settled as the other writes: the parsed answer, the server's error (invalid_input, rate_limited,
+  account_inactive) or a fault on the way, never both. Nothing logs or keeps the token.
 - B26: the own profile's data hooks for M15 and M44 (`apps/mobile/src/features/profile/queries.ts`):
   `useMyProfile` (loading, error with retrying, ready; retry; 10 s limit; aborted on unmount) and
   `useSaveMyProfile` (busy and error; a second tap ignored; the saved profile handed to M15). Not wired into a

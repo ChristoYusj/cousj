@@ -3,7 +3,7 @@
 // parsed with @cousj/schemas and settled as the first run's reads settle theirs (first-run-reads.ts): the
 // parsed answer, the server's parsed error (invalid_input, not_found, account_inactive; 03 §1.3) or a fault on
 // the way (timeout, network, edge_blocked), never both; a malformed answer is `unknown` and keeps nothing the
-// server sent. The caller owns the time limit and passes its abort signal. The push-token calls are B13's.
+// server sent. The caller owns the time limit and passes its abort signal. The push-token calls are in push-tokens.ts.
 import {
   parseMarkedCount,
   parseNotificationPage,
