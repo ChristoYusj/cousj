@@ -52,7 +52,7 @@ const CONTACT = 'Contact support';
 const REPORT = 'Report a problem with the app';
 const NONE = "The support contact isn't available right now. Please try again later.";
 const BODY = encodeURIComponent(
-  '\n\n--\nApp version: 1.0.0 (build 7)\nSupport code: staging-android-abc1234',
+  '\r\n\r\n--\r\nApp version: 1.0.0 (build 7)\r\nSupport code: staging-android-abc1234',
 );
 
 let openURL: jest.SpyInstance;
@@ -114,6 +114,73 @@ describe('HelpRoute', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  // Review round 1 (cross-checked): the limit, a late answer, the timer after an answer in time, and iOS.
+  it('keeps Contact support busy until exactly 10 s', async () => {
+    jest.useFakeTimers();
+    try {
+      mockAnswers.push(new Promise<Answer>(() => undefined));
+      await renderWithI18n(<HelpRoute />);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(9_999);
+      });
+      expect(screen.getByRole('button', { name: CONTACT })).toBeBusy();
+      expect(mockSignals[0]?.aborted).toBe(false);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1);
+      });
+      expect(screen.getByText(NONE)).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('drops an answer that comes after the 10 s', async () => {
+    jest.useFakeTimers();
+    try {
+      let settle: (answer: Answer) => void = () => undefined;
+      mockAnswers.push(new Promise<Answer>((resolve) => (settle = resolve)));
+      await renderWithI18n(<HelpRoute />);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10_000);
+      });
+      await act(async () => {
+        settle(config('support@demo.usj.test'));
+        await Promise.resolve();
+      });
+      expect(screen.getByText(NONE)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: CONTACT })).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps an address that came in time after the 10 s have passed', async () => {
+    jest.useFakeTimers();
+    try {
+      mockAnswers.push(config('support@demo.usj.test'));
+      await renderWithI18n(<HelpRoute />);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10_000);
+      });
+      expect(screen.queryByText(NONE)).toBeNull();
+      expect(screen.getByRole('button', { name: CONTACT })).not.toBeBusy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('names iOS in the support code on an iPhone', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    mockAnswers.push(config('support@demo.usj.test'));
+    await renderWithI18n(<HelpRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: CONTACT }));
+    expect(openURL).toHaveBeenCalledWith(
+      `mailto:support@demo.usj.test?subject=${encodeURIComponent('CoUSJ support')}&body=${encodeURIComponent(
+        '\r\n\r\n--\r\nApp version: 1.0.0 (build 7)\r\nSupport code: staging-ios-abc1234',
+      )}`,
+    );
   });
 
   it('aborts the read when the screen goes', async () => {

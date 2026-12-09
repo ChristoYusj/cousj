@@ -1,6 +1,7 @@
 // M67's Contact support and Report a problem (05 M67, B26): a mailto: link to the public support address with
 // the app version and a support code, and no personal data prefilled (no name, e-mail, member id or trip).
-// The support code names the build only: its environment, the phone's platform and the commit.
+// The support code names the build only: its environment, the phone's platform and the commit. The body's
+// lines end in CRLF, as RFC 6068 asks of a mailto body (review round 1).
 import en from '@cousj/i18n/en.json';
 import { createI18n } from '../../../lib/i18n';
 import { supportCode, supportMailUrl, type MailBuild } from '../support-mail';
@@ -54,7 +55,7 @@ describe('supportMailUrl', () => {
     expect(keys).toEqual(['subject', 'body']);
     expect(subject).toBe('CoUSJ support');
     expect(body).toBe(
-      '\n\n--\nApp version: 1.0.0 (build 7)\nSupport code: staging-android-abc1234',
+      '\r\n\r\n--\r\nApp version: 1.0.0 (build 7)\r\nSupport code: staging-android-abc1234',
     );
   });
 
@@ -62,7 +63,7 @@ describe('supportMailUrl', () => {
     const { subject, body } = parts(supportMailUrl(ADDRESS, 'problem', build, await translator()));
     expect(subject).toBe('CoUSJ: a problem with the app');
     expect(body).toBe(
-      '\n\n--\nApp version: 1.0.0 (build 7)\nSupport code: staging-android-abc1234',
+      '\r\n\r\n--\r\nApp version: 1.0.0 (build 7)\r\nSupport code: staging-android-abc1234',
     );
   });
 
