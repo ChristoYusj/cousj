@@ -103,6 +103,31 @@ describe('CousjMap', () => {
     expect(onPress).toHaveBeenCalledWith({ lat: 33.9, lng: 35.5 });
   });
 
+  it('leaving the map while the explainer is open does not block the next map (round 2)', async () => {
+    // Shared ports, as the app's platform ports are: the first open marks the ask, the second only checks.
+    let asked = false;
+    const calls: string[] = [];
+    const ports: MapLocationPorts = {
+      wasAsked: () => (calls.push('wasAsked'), Promise.resolve(asked)),
+      markAsked: () => ((asked = true), calls.push('markAsked'), Promise.resolve()),
+      request: () => (calls.push('request'), Promise.resolve(true)),
+      check: () => (calls.push('check'), Promise.resolve(true)),
+    };
+    const first = await renderWithI18n(
+      <CousjMap center={CENTER} urls={URLS} locationPorts={ports} askLocation />,
+    );
+    await settle();
+    expect(screen.getByText(EXPLAINER)).toBeOnTheScreen();
+    await first.unmount();
+    await settle();
+    await renderWithI18n(
+      <CousjMap center={CENTER} urls={URLS} locationPorts={ports} askLocation />,
+    );
+    await settle();
+    expect(calls).toEqual(['wasAsked', 'markAsked', 'wasAsked', 'check']);
+    expect(screen.getByTestId('maplibre-user-location', HIDDEN)).toBeOnTheScreen();
+  });
+
   it('shows the member where they are when location is allowed', async () => {
     await open(true);
     expect(screen.getByTestId('maplibre-user-location', HIDDEN)).toBeOnTheScreen();
