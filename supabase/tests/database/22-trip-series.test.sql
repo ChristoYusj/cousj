@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(70);
+select plan(73);
 set local search_path = "$user", public, extensions;
 
 -- name type [not null] [default …], in column order (09-member-places' helper).
@@ -142,6 +142,9 @@ select is(pg_temp.s1_with('to_campus', '07:30', '07:30'), '23514', 'the latest a
 select is(pg_temp.s1_with('to_campus', '22:00', '23:00'), '23514', 'a latest arrival after 22:59 is refused');
 select is(pg_temp.s1_with('to_campus', '22:00', '22:59'), 'ok', 'a latest arrival at 22:59 is accepted');
 select is(pg_temp.s1_with('to_campus', '07:00', '10:01'), '23514', 'a latest arrival over 3 hours on is refused');
+-- Review (second model): the span is at least a minute, as trips_promise_span_chk's 60 s, or every occurrence fails.
+select is(pg_temp.s1_with('to_campus', '07:00', '07:00:30'), '23514', 'a latest arrival under a minute on is refused');
+select is(pg_temp.s1_with('to_campus', '07:00', '07:01'), 'ok', 'a latest arrival a minute on is accepted');
 select is(pg_temp.s1_with('to_campus', '07:00', '10:00'), 'ok', 'a latest arrival 3 hours on is accepted');
 select is(pg_temp.s1_set('seats_total', '0::smallint'), '23514', 'no seat is refused');
 select is(pg_temp.s1_set('seats_total', '5::smallint'), '23514', 'five seats are refused');
@@ -189,6 +192,29 @@ select is(pg_temp.state_of($$select private.check_transition('trips', 'scheduled
   'the trips edges are kept (check_transition is re-created whole)');
 select is(pg_temp.state_of($$select private.check_transition('trip_stops', 'done', 'pending')$$), 'PT409',
   'and so are the trip_stops ones');
+-- Review: every from-state's allowed list, read from the refusal's detail, so a re-typed edge fails.
+create function pg_temp.allowed(p_table text, p_from text) returns text
+language plpgsql as $$
+declare
+  v_detail text;
+begin
+  perform private.check_transition(p_table, p_from, 'none');
+  return 'no refusal';
+exception when sqlstate 'PT409' then
+  get stacked diagnostics v_detail = pg_exception_detail;
+  return p_table || '.' || p_from || ' ' || (v_detail::jsonb -> 'allowed')::text;
+end;
+$$;
+select is(array[pg_temp.allowed('trips', 'scheduled'), pg_temp.allowed('trips', 'boarding'),
+  pg_temp.allowed('trips', 'in_progress'), pg_temp.allowed('trips', 'arrived'), pg_temp.allowed('trips', 'completed'),
+  pg_temp.allowed('trip_stops', 'pending'), pg_temp.allowed('trip_stops', 'done'),
+  pg_temp.allowed('trip_series', 'active'), pg_temp.allowed('trip_series', 'paused'),
+  pg_temp.allowed('trip_series', 'ended')], array[
+  'trips.scheduled ["boarding", "in_progress", "lapsed", "cancelled"]',
+  'trips.boarding ["in_progress", "lapsed", "cancelled"]', 'trips.in_progress ["arrived", "cancelled"]',
+  'trips.arrived ["completed"]', 'trips.completed []', 'trip_stops.pending ["done", "removed"]', 'trip_stops.done []',
+  'trip_series.active ["paused", "ended"]', 'trip_series.paused ["active", "ended"]', 'trip_series.ended []'],
+  'every edge of 02 §9 for the three tables, B28''s unchanged');
 update public.trip_series set updated_at = '2020-01-01', seats_total = 2 where id = 'a2900000-0000-4000-8000-000000000001';
 select is((select s.updated_at from public.trip_series as s where s.id = 'a2900000-0000-4000-8000-000000000001'), now(),
   'an update sets updated_at to the time of the change (trip_series_touch)');
