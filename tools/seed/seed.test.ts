@@ -113,6 +113,42 @@ describe('the people (02 §14.3, §12.1)', () => {
     ]);
   });
 
+  it('gives every onboarded member a faculty of the reference seed, hosted at the home campus (02 §14.3)', () => {
+    const seedSql = read('supabase/seed.sql');
+    const rows = [
+      ...(
+        /insert into public\.faculties[\s\S]*?from \(values([\s\S]*?)\) as v/.exec(seedSql)?.[1] ??
+        ''
+      ).matchAll(/\('([A-Z0-9_]+)', '(?:[^']|'')*', '([a-z]+)', (?:'([A-Z-]+)'|null), \d+\)/g),
+    ].map((m) => ({ code: m[1] ?? '', kind: m[2] ?? '' }));
+    expect(rows.length).toBeGreaterThan(0);
+    const kindOf = new Map(rows.map((r) => [r.code, r.kind]));
+    const campuses = (
+      JSON.parse(read('docs/design/campuses.json')) as {
+        campuses: { code: string; faculties_hosted: string }[];
+      }
+    ).campuses;
+    const hosted = (campus: string | null): string[] =>
+      (campuses.find((c) => c.code === campus)?.faculties_hosted ?? '').match(/[A-Za-z]+/g) ?? [];
+    for (const m of plan.members) {
+      if (m.state === 'not_onboarded') {
+        expect(m.faculty, m.username).toBeNull();
+      } else if (m.group === 'psg') {
+        if (m.faculty !== null) expect(kindOf.get(m.faculty), m.username).toBe('service');
+      } else {
+        expect(m.faculty, m.username).not.toBeNull();
+        expect(kindOf.get(m.faculty ?? ''), m.username).not.toBe('service');
+        expect(kindOf.has(m.faculty ?? ''), m.username).toBe(true);
+        expect(hosted(m.homeCampus), m.username).toContain(m.faculty);
+      }
+    }
+    expect(member('yara.rizk').faculty).toBeNull();
+    expect(
+      plan.members.filter((m) => m.group === 'psg' && m.faculty === null).length,
+    ).toBeGreaterThan(0);
+    expect(demoSql(WED)).toMatch(/insert into public\.profiles \([^)]*faculty_code/);
+  });
+
   it('stamps the Verified mark at the first completion, as the transitions would (02 §14.3, S0-38)', () => {
     for (const name of ['karim.haddad', 'maya.khoury', 'lea.azar', 'tarek.daher']) {
       expect(member(name).verifiedAt, name).not.toBeNull();
