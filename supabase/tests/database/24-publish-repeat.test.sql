@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(104);
+select plan(105);
 set local search_path = "$user", public, extensions;
 
 -- The reference holidays could fall inside the week these tests publish; each test names its own.
@@ -368,6 +368,12 @@ select is((select r -> 'detail' from (select pg_temp.rcall(pg_temp.rep('{"local_
     '{"p_route_quote_id": "(select id from q90)"}') as r) as x),
   '{"field": "repeat.local_latest_arrival_time", "minutes": 90, "earliest": "22:30"}'::jsonb,
   'and an earliest of 22:30 is named');
+select pg_temp.set('trip.max_promise_span', '1');
+select is((select r -> 'detail' from (select pg_temp.rcall(pg_temp.rep('{"local_departure_time": "12:00", "local_latest_arrival_time": "12:30"}'),
+    '{"p_route_quote_id": "(select id from q90)"}') as r) as x),
+  '{"field": "repeat.local_latest_arrival_time", "minutes": 90, "earliest": null}'::jsonb,
+  'no earliest when the drive is longer than trip.max_promise_span (1 h here): it would be refused (targeted check)');
+select pg_temp.set('trip.max_promise_span', '3');
 select is(pg_temp.rtry('{"local_latest_arrival_time": "11:59"}'), 'promise_impossible', 'a promise before the departure');
 select is(pg_temp.rtry('{"local_latest_arrival_time": "15:00"}'), 'ok', 'a 3 h promise');
 select is(pg_temp.rtry('{"local_latest_arrival_time": "15:01"}'), 'invalid_input max_promise_span', 'over 3 h');
