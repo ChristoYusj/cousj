@@ -302,6 +302,23 @@ All notable changes to CoUSJ are recorded here. The format follows
   inactive caller `account_inactive` (suggested, waiting for the student);
   `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
   database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
+  live stop at its exact point, the driver's name and mark) and anyone else `not_found`;
+  `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
+  database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
+- B30 (part 1a, the search's database part): `search_trips` finds the trips to or from one campus a
+  passenger can ask to join (E1–E8 and E11: requestable, same campus and direction, ±30 min, a free seat, a
+  route within 3 km, not one's own, not blocked either way, an active driver; the pin inside Lebanon and
+  1–100 km from the campus), ranked by the detour estimate, then the time fit, at most 20, 60 per 10 minutes
+  and 400 a day; each row has no driver id and only the trip's two ends. `get_my_recent_campuses` gives up to
+  three campuses the caller chose. New settings: `match.detour_bucket_s`, `match.max_results`,
+  `limits.search_per_10min`, `limits.search_per_day`, `visibility.stops_before_acceptance` and
+  `visibility.departure_pin_before_acceptance`.
+- B30 (part 1b, the stops a searcher sees): `search_trips` now returns each pickup or drop-off between the
+  two ends as `visibility.stops_before_acceptance` says: an area by default (the student's Q33: the cell the stop
+  falls in, about 410 m in a busy town and 820 m elsewhere, drawn as a 500 m or 1,000 m circle whose centre lies
+  26 m outside the cell, so never on a pin; the stops of one cell counted together; the nearest public place's
+  locality), the nearest public place within 1 km or a 500 m grid point (`snapped`), or the point
+  (`exact`); never the passenger's name, label or times.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search

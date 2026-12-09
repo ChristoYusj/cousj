@@ -314,6 +314,43 @@ rpcs:
     others: not_found # unlinked, blocked or unknown alike (a block is never revealed); no staff bypass (DM-9)
     rules:
       unknown_or_null_trip: not_found
+  # B30 part 1a (02 §7.1, §12.1; 03 §1.2, §4.4; 04 §2.2; 08 V-1, V-2, V-5, V-6, §14.2): the search and the "Where
+  # to?" recent campuses. The call is a search to CST tomorrow by 08:00 from a pin near the Kaslik corner. The
+  # rules rows and the persona-specific results (U-BLK never gets T1, the CST and CSM rows of 02 §12.1) are proven
+  # by supabase/tests/database/21-search-trips.test.sql and 22-recent-campuses.test.sql.
+  search_trips:
+    call: >-
+      public.search_trips('to_campus', (select c.id from public.campuses as c where c.code = 'CST'), 33.97, 35.60,
+      (now() at time zone 'Asia/Beirut')::date + 1, time '08:00')
+    # Every active member. MOD and ADM search like any member: suggested; waits for the student (doc item 19).
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # 03 §1.2: an active member (onboarding_incomplete)
+      U-SUS: account_inactive # 02 §12.1
+      U-BAN: account_inactive # 02 §12.1
+      svc: '42501'
+    others: account_inactive
+    rules:
+      campus_closed_missing_or_null: not_found # 03 §4.4, DL-18
+      direction_not_to_or_from_campus: invalid_input
+      pin_not_lat_lng: invalid_input
+      pin_outside_lebanon_or_not_1_to_100_km: pin_out_of_area # 04 E11
+      date_or_time_missing_or_outside_05_00_to_22_59: invalid_input # DL-6
+      needed_time_past_or_past_the_horizon: horizon_exceeded # 04 E4
+      limit_outside_1_to_20: invalid_input # 08 V-1
+      the_61st_in_10_minutes_or_the_401st_in_a_beirut_day: rate_limited # limits.search_per_10min, search_per_day
+  get_my_recent_campuses: # 02 §7.1: the caller's own rows only (its trips as driver until B29, B31, B32, B37)
+    call: 'public.get_my_recent_campuses()'
+    # An active member, as search_trips: suggested; waits for the student (doc item 19).
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive # suggested; waits for the student (doc item 19)
+      U-BAN: account_inactive # suggested; waits for the student (doc item 19)
+      svc: '42501'
+    others: account_inactive
   svc.get_trip_for_quote: # 03 §4.3: trip-quote only, with the service key; no caller until its edit, insert and invite modes
     call: "svc.get_trip_for_quote('a2800000-0000-4000-8000-000000000001')"
     allow: [svc]
@@ -469,6 +506,12 @@ private:
     - private.publish_horizon_end(timestamp with time zone)
     # B28 part 2b, 02 §5.4: the topic's uuid, read by private.rls_trip_topic.
     - private.topic_uuid(text)
+    # B30 part 1a, 04 E11 (drafted by Claude from 02 §5.1's internal-helper family): the pin's area check
+    # search_trips runs (publish_trip keeps its own copy until a step re-creates it).
+    - private.check_pin_area(geography, geography)
+    # B30 part 1b, 08 V-9 (drafted by Claude from 02 §5.1's internal-helper family): the pickups and drop-offs a
+    # member outside the car sees, as search_trips returns them.
+    - private.stop_view(uuid, text)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)

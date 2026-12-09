@@ -9,7 +9,7 @@
 | Steps | B27, B30 |
 | Screens | M11, M17, M22, M23 |
 | Console pages | — |
-| Settings | match.time_window_min, match.corridor_radius_m, match.max_detour_s, match.refine_top_n, match.detour_bucket_s, match.max_results, request.expiry_before_departure, trip.pin_distance_km, visibility.stops_before_acceptance, limits.search_per_10min, limits.search_per_day, limits.search_flag_per_day |
+| Settings | match.time_window_min, match.corridor_radius_m, match.max_detour_s, match.refine_top_n, match.detour_bucket_s, match.max_results, request.expiry_before_departure, trip.pin_distance_km, visibility.stops_before_acceptance, visibility.departure_pin_before_acceptance, limits.search_per_10min, limits.search_per_day, limits.search_flag_per_day |
 | Notifications | — |
 | Test flows | home-01, find-01, find-03, pin-01, priv-01, map-01 |
 | Brief and addendum rows | F-05, F-06, S-07, S-12, ADD-DOC-FEAT |
