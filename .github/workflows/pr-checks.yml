@@ -13,7 +13,9 @@ name: pr-checks
 on:
   pull_request:
     branches: [main]
-    # edited: a changed title re-runs the PR-title check, so a stale green cannot outlive it.
+    # edited: a changed title re-runs the PR-title check, so a stale green cannot outlive it. An edit that left the
+    # base branch as it was runs ci-ok alone (CI minutes, Wed 9 Dec 2026): tools/ci/ci-ok.ts then reads the head
+    # commit's earlier runs of the heavy jobs.
     # No `labeled` (C3): no job here reads a label, so a label event only ran the whole suite again on the same
     # head. A job that reads one brings the event back with it (tools/ci/gate-wiring.test.ts pins this list).
     types: [opened, synchronize, reopened, ready_for_review, edited]
@@ -21,18 +23,18 @@ on:
 permissions:
   contents: read
 
+# An edit has its own group: it cancels an older edit's run, never a run of the code (CI minutes, Wed 9 Dec 2026).
 concurrency:
-  group: pr-${{ github.event.pull_request.number }}
+  group: pr-${{ github.event.pull_request.number }}-${{ (github.event.action == 'edited' && github.event.changes.base == null) && 'edit' || 'code' }}
   cancel-in-progress: true
 
 jobs:
   static:
-    if: github.event.pull_request.draft == false
+    if: github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.base != null)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-      pull-requests: read # the PR-title check reads the live title
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,16 +51,6 @@ jobs:
 
       - name: Typecheck
         run: pnpm typecheck
-
-      - name: PR title (design 09 §2.8)
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          PR_TITLE="$(gh pr view "$PR_NUMBER" --json title --jq .title)"
-          export PR_TITLE PR_NUMBER
-          node tools/ci/pr-title.ts
 
       - name: Docs (rcm-check, fs-coverage, step status, generated docs)
         run: pnpm docs:check
@@ -153,7 +145,7 @@ jobs:
         run: zizmor --no-progress .github
 
   unit:
-    if: github.event.pull_request.draft == false
+    if: github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.base != null)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -165,6 +157,15 @@ jobs:
 
       - name: gitleaks for the rule tests
         run: node tools/ci/fetch-tool.ts gitleaks
+
+      # Jest's transform cache (CI minutes, Wed 9 Dec 2026): the app's files compiled once, not on every run. Jest
+      # keys each entry on the file's content and its config, so a changed file is compiled again.
+      - name: Jest's transforms, cached
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/jest_*
+          key: jest-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/jest.config.js') }}
+          restore-keys: jest-${{ runner.os }}-
 
       - name: Unit tests (Vitest; Jest for the app)
         run: pnpm test
@@ -195,7 +196,7 @@ jobs:
   # C3 (Fri 27 Nov 2026) the canary and the identity provider tests, each folded in from its own job: the stack
   # starts once a run, and no other job may start it (tools/ci/gate-wiring.test.ts).
   db:
-    if: github.event.pull_request.draft == false
+    if: github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.base != null)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -276,15 +277,44 @@ jobs:
         if: failure() || cancelled()
         run: docker logs --timestamps supabase_realtime_cousj
 
+  # The title is checked here, on every event, so an edit of it needs no heavy job (CI minutes, Wed 9 Dec 2026).
+  # tools/ci/ci-ok.ts and the title check import node: modules only, so this job installs nothing.
   ci-ok:
     if: always()
     needs: [static, unit, db]
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # the PR-title check reads the live title
+      actions: read # an edit reads the head commit's earlier runs of this workflow
     steps:
-      - name: Every required job succeeded (design 09 §5.2)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: PR title (design 09 §2.8)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          PR_TITLE="$(gh pr view "$PR_NUMBER" --json title --jq .title)"
+          export PR_TITLE PR_NUMBER
+          node tools/ci/pr-title.ts
+
+      - name: Every required job succeeded on this head commit (design 09 §5.2)
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$RESULTS" | jq -e 'to_entries | all(.value.result == "success")' > /dev/null
+          ACTION: ${{ github.event.action }}
+          BASE_CHANGED: ${{ github.event.changes.base != null }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node tools/ci/ci-ok.ts

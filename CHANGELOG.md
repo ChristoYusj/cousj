@@ -551,6 +551,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   form alone, with no cookie step, so a Keycloak session kept after an app-only sign-out never signs anyone
   in silently; the realm also brings the client-secret flow; `select-account.int.test.ts` records the
   behaviour with the override (a second persona in the same browser gets Keycloak's different-user refusal).
+- B02a, CI minutes: an edit of a pull request's title or description that leaves the base branch as it
+  was runs `ci-ok` alone, which checks the live title and passes only when the same head commit already
+  passed `static`, `unit` and `db` in an earlier run (`tools/ci/ci-ok.ts`); edits get their own concurrency
+  group, so one never cancels a run of the code; the title check moved from `static` to `ci-ok`; the unit
+  job caches Jest's transforms.
 
 ### Fixed
 
