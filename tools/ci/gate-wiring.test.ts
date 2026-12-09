@@ -1425,7 +1425,8 @@ describe('the B08b schemas package', () => {
 // Wed 9 Dec 2026: the student turned off "require branches to be up to date" on main's ruleset, so a BEHIND pull
 // request with ci-ok green merges without a new run. Two pull requests can each be green on an older main and break
 // main together. The compensating guard: the nightly calls pr-checks.yml itself, so static, unit and db run on main
-// every night from the one definition, and a red nightly on main stops the line like a P0 (CLAUDE.md, "Stop when").
+// from the one definition (each night that main moved since the last green run: the gate, tools/ci/nightly-gate.ts),
+// and a red nightly on main stops the line like a P0 (CLAUDE.md, "Stop when").
 describe('the nightly runs the pull request suite on main (branches need not be up to date)', () => {
   type Job = {
     uses?: string;

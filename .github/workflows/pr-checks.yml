@@ -10,7 +10,8 @@
 # B18 added the console's build to `unit`; the audit of Mon 23 Nov 2026 (M8) added migrations-immutable to
 # `static`; C3 (Fri 27 Nov 2026) folded the `idp` and `canary` jobs into `db`, so one job starts the stack.
 # Wed 9 Dec 2026: main no longer requires branches to be up to date (the student's yes), so nightly.yml calls this
-# workflow on main (workflow_call): `static`, `unit` and `db` run there every night, from this one definition.
+# workflow on main (workflow_call): `static`, `unit` and `db` run there from this one definition, on each night that
+# main moved since the last green run (nightly.yml's gate).
 name: pr-checks
 
 on:

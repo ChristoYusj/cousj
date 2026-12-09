@@ -568,7 +568,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   job caches Jest's transforms for the later code runs of the same pull request.
 - B02a: `main` no longer requires branches to be up to date (the student's decision, Wed 9 Dec 2026), so a
   pull request behind `main` merges on its green `ci-ok`; the nightly's new `pr-suite` job calls
-  `pr-checks.yml`, so `static`, `unit` and `db` run on `main` every night (about 20 minutes).
+  `pr-checks.yml`, so `static`, `unit` and `db` run on `main`. It runs only when `main` moved since the
+  last green run (lighter option; its `gate` job, `tools/ci/nightly-gate.ts`): at most about 20 min a
+  night, nothing on nights with no merge.
 
 ### Fixed
 
