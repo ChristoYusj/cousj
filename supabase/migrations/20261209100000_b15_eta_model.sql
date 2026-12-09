@@ -28,7 +28,8 @@ values
 
 -- A number of a settings table read as JSON reads it: the nearest double, as the TypeScript twin gets it from
 -- JSON.parse, so the two models give one answer on digits a double cannot hold (1.8000000000000001 is 1.8). Null
--- when it is not a number, or lies outside [p_min, p_max] (checked on the numeric first, so no cast overflows).
+-- when it is not a number, or lies outside [p_min, p_max] (checked on the numeric first, so no cast overflows;
+-- one that underflows is 0, as in JSON).
 create function private.json_double(p_value jsonb, p_min numeric, p_max numeric) returns double precision
 language plpgsql immutable set search_path = ''
 as $$
@@ -39,7 +40,11 @@ begin
   then
     return null;
   end if;
-  v_d := (p_value #>> '{}')::double precision; -- the text read to the nearest double, as JSON.parse does
+  begin
+    v_d := (p_value #>> '{}')::double precision; -- the text read to the nearest double, as JSON.parse does
+  exception when numeric_value_out_of_range then
+    v_d := 0; -- the numeric check rules out an overflow, so this is an underflow: JSON.parse reads it as 0
+  end;
   return case when v_d between p_min and p_max then v_d end;
 end;
 $$;
