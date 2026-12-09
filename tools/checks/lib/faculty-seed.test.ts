@@ -76,12 +76,12 @@ describe('hostedCodes', () => {
     ).toEqual(['FLSH', 'FdLT']);
   });
 
-  it('drops a qualifier in brackets, and a branch named in prose', () => {
+  it('drops a qualifier in brackets, and reads a branch as its code', () => {
     expect(
       hostedCodes(
         'ESIB (preparatory cycle), FS (Data Science, SVT-biochimie), FGM South Lebanon branch',
       ),
-    ).toEqual(['ESIB', 'FS']);
+    ).toEqual(['ESIB', 'FS', 'FGM']);
     expect(hostedCodes('FDSP, FGM (USJ Business School), IGE')).toEqual(['FDSP', 'FGM', 'IGE']);
   });
 });
