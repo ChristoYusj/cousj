@@ -375,6 +375,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   Verified check only when earned and the time of the last message, then the last message ("You: " for
   mine), in the stronger weight with the red count while unread; a read-only row greyed (the time too;
   still unread, it keeps the weight and the count), starting "Read-only · ". The whole row is one button read as one ("Karim Haddad, Verified, 1 unread, …, 07:12").
+- B35 (the conversation screen M42; typed props, no server call): `ChatHeader` (Back, one header
+  button with the name, the Verified check and the trip line that opens the person card, the trip as its
+  accessibility action, More), the read-only banner with the deletion date or "Kept for a report" and no
+  composer, the thread scrolled to the newest, the quick replies of the member's side only from T−60 until
+  arrival (`quickRepliesOpen`), the composer, and a polite announcement of each new message from the other
+  member while the screen is focused.
 - B25 (part 1 of the inbox, the row; a pure component): `NotificationRow` is one inbox row (05 M43,
   S0-121): the 40 dp disc of its kind (teal only for good news), the title on one line, the
   description with the time at its end, and while the row is new the stronger title, the navy dot and
@@ -523,6 +529,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   closed", and back to the index when the suspension has ended. Download my data, Delete my account and
   Help & contact open `/privacy/export`, `/privacy/delete` and `/help` (M68 until those pages are built);
   Sign out signs out on this phone, then goes to the index. No reason is shown until B40.
+- B38 (part 1, the Navigate URL builders of 04 §4.4.2): Google Maps' universal URL with every remaining
+  stop it takes (9 waypoints in the app, 3 in a browser, cut after the limit so no stop is skipped), Waze
+  and Android's `geo:` intent with the next stop; coordinates only, never a member's name.
 - B31: the PersonRow, SectionHeader and Divider primitives (07 §5.13): the full name with the Verified
   check only when earned, one 48 dp button to the person card; no role and no faculty.
 - B18b (part 1, the shared components of 06 §8.2): the console's `StatusBadge` (five tones from the token
