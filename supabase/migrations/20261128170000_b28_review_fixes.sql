@@ -10,8 +10,6 @@
 --     published second. The exclusion on trips stays the backstop.
 --  3. private.broadcast: trip.updated's two counters must be the trip row's own values, so no free counter can
 --     carry a latitude or a longitude; an unknown trip is refused.
--- The comments of public.get_trip and svc.get_trip_for_quote say "stops not removed" as the code reads; their
--- bodies are unchanged.
 
 create or replace function private.clean_text(p_text text, p_multiline boolean default false) returns text
 language sql immutable set search_path = ''
