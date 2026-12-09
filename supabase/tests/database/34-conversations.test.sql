@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(73);
+select plan(74);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -222,10 +222,19 @@ update public.bookings set status = 'boarded' where id = 'a3300000-0000-4000-800
 select is((select c::text from public.conversations as c where c.id = 'a3500000-0000-4000-8000-000000000001'),
   (select row from c1_before), 'a status change that is not a cancellation leaves the thread as it was');
 rollback to savepoint cancel;
+-- Review round 1 (R1-2): the trigger reads chat.read_only_after_cancel (an editable setting), not a constant.
+savepoint cancel;
+update public.app_settings set value = '3' where key = 'chat.read_only_after_cancel';
+update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now() - interval '30 minutes'
+where id = 'a3300000-0000-4000-8000-000000000001';
+select is((select c.read_only_at - (now() - interval '30 minutes') from public.conversations as c
+  where c.id = 'a3500000-0000-4000-8000-000000000001'), interval '3 hours',
+  'with chat.read_only_after_cancel = 3, read-only at cancel + 3 h');
+rollback to savepoint cancel;
 select is((select row(c.read_only_at > now(), c.read_only_at = b.cancelled_at + interval '2 hours', c.closed_reason)::text
   from public.conversations as c join public.bookings as b on b.id = c.booking_id
   where c.id = 'a3500000-0000-4000-8000-000000000002'), '(t,t,booking_cancelled)',
-  'Ccx, cancelled 1 h ago, is writable one more hour (the fixture follows the trigger''s rule)');
+  'Ccx, cancelled 1 h ago, is writable one more hour (a fixture check: it is inserted with the trigger''s rule)');
 
 -- 5. Membership (02 :397, :1098; DM-8; 08 §6.6 T-BLK): the two members of a live pair, nobody else, no staff branch.
 select is(pg_temp.member('U-DRV', 'a3500000-0000-4000-8000-000000000001') || ' '

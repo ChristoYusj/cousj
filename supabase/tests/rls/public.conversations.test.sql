@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(101);
+select plan(133);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.conversations'::regclass), 'RLS is enabled on public.conversations');
 select tests.check_select('anon', 'public.conversations', 'true', false, 'anon reads no row of public.conversations');
@@ -57,6 +57,38 @@ select tests.check_select('U-NEW', 'public.conversations', 'id = ''a3500000-0000
 select tests.check_select('U-BAN', 'public.conversations', 'id = ''a3500000-0000-4000-8000-000000000003''', false, 'U-BAN reads nothing of cblk of public.conversations');
 select tests.check_select('MOD', 'public.conversations', 'id = ''a3500000-0000-4000-8000-000000000003''', false, 'MOD reads nothing of cblk of public.conversations');
 select tests.check_select('ADM', 'public.conversations', 'id = ''a3500000-0000-4000-8000-000000000003''', false, 'ADM reads nothing of cblk of public.conversations');
+select matches(tests.call_as('anon', $$select closed_reason from public.conversations where false$$), '^42501:', 'anon may not select public.conversations.closed_reason');
+select matches(tests.call_as('U-DRV', $$select closed_reason from public.conversations where false$$), '^42501:', 'U-DRV may not select public.conversations.closed_reason');
+select matches(tests.call_as('U-ACC', $$select closed_reason from public.conversations where false$$), '^42501:', 'U-ACC may not select public.conversations.closed_reason');
+select matches(tests.call_as('U-REQ', $$select closed_reason from public.conversations where false$$), '^42501:', 'U-REQ may not select public.conversations.closed_reason');
+select matches(tests.call_as('U-INV', $$select closed_reason from public.conversations where false$$), '^42501:', 'U-INV may not select public.conversations.closed_reason');
+select matches(tests.call_as('U-PIN', $$select closed_reason from public.conversations where false$$), '^42501:', 'U-PIN may not select public.conversations.closed_reason');
+select matches(tests.call_as('U-UNR', $$select closed_reason from public.conversations where false$$), '^42501:', 'U-UNR may not select public.conversations.closed_reason');
+select matches(tests.call_as('U-BLK', $$select closed_reason from public.conversations where false$$), '^42501:', 'U-BLK may not select public.conversations.closed_reason');
+select matches(tests.call_as('U-SUS', $$select closed_reason from public.conversations where false$$), '^42501:', 'U-SUS may not select public.conversations.closed_reason');
+select matches(tests.call_as('U-PAST', $$select closed_reason from public.conversations where false$$), '^42501:', 'U-PAST may not select public.conversations.closed_reason');
+select matches(tests.call_as('U-CXL', $$select closed_reason from public.conversations where false$$), '^42501:', 'U-CXL may not select public.conversations.closed_reason');
+select matches(tests.call_as('U-NEW', $$select closed_reason from public.conversations where false$$), '^42501:', 'U-NEW may not select public.conversations.closed_reason');
+select matches(tests.call_as('U-BAN', $$select closed_reason from public.conversations where false$$), '^42501:', 'U-BAN may not select public.conversations.closed_reason');
+select matches(tests.call_as('MOD', $$select closed_reason from public.conversations where false$$), '^42501:', 'MOD may not select public.conversations.closed_reason');
+select matches(tests.call_as('ADM', $$select closed_reason from public.conversations where false$$), '^42501:', 'ADM may not select public.conversations.closed_reason');
+select matches(tests.call_as('svc', $$select closed_reason from public.conversations where false$$), '^42501:', 'svc may not select public.conversations.closed_reason');
+select matches(tests.call_as('anon', $$select legal_hold from public.conversations where false$$), '^42501:', 'anon may not select public.conversations.legal_hold');
+select matches(tests.call_as('U-DRV', $$select legal_hold from public.conversations where false$$), '^42501:', 'U-DRV may not select public.conversations.legal_hold');
+select matches(tests.call_as('U-ACC', $$select legal_hold from public.conversations where false$$), '^42501:', 'U-ACC may not select public.conversations.legal_hold');
+select matches(tests.call_as('U-REQ', $$select legal_hold from public.conversations where false$$), '^42501:', 'U-REQ may not select public.conversations.legal_hold');
+select matches(tests.call_as('U-INV', $$select legal_hold from public.conversations where false$$), '^42501:', 'U-INV may not select public.conversations.legal_hold');
+select matches(tests.call_as('U-PIN', $$select legal_hold from public.conversations where false$$), '^42501:', 'U-PIN may not select public.conversations.legal_hold');
+select matches(tests.call_as('U-UNR', $$select legal_hold from public.conversations where false$$), '^42501:', 'U-UNR may not select public.conversations.legal_hold');
+select matches(tests.call_as('U-BLK', $$select legal_hold from public.conversations where false$$), '^42501:', 'U-BLK may not select public.conversations.legal_hold');
+select matches(tests.call_as('U-SUS', $$select legal_hold from public.conversations where false$$), '^42501:', 'U-SUS may not select public.conversations.legal_hold');
+select matches(tests.call_as('U-PAST', $$select legal_hold from public.conversations where false$$), '^42501:', 'U-PAST may not select public.conversations.legal_hold');
+select matches(tests.call_as('U-CXL', $$select legal_hold from public.conversations where false$$), '^42501:', 'U-CXL may not select public.conversations.legal_hold');
+select matches(tests.call_as('U-NEW', $$select legal_hold from public.conversations where false$$), '^42501:', 'U-NEW may not select public.conversations.legal_hold');
+select matches(tests.call_as('U-BAN', $$select legal_hold from public.conversations where false$$), '^42501:', 'U-BAN may not select public.conversations.legal_hold');
+select matches(tests.call_as('MOD', $$select legal_hold from public.conversations where false$$), '^42501:', 'MOD may not select public.conversations.legal_hold');
+select matches(tests.call_as('ADM', $$select legal_hold from public.conversations where false$$), '^42501:', 'ADM may not select public.conversations.legal_hold');
+select matches(tests.call_as('svc', $$select legal_hold from public.conversations where false$$), '^42501:', 'svc may not select public.conversations.legal_hold');
 select ok(tests.no_write_privilege('public.conversations'), 'anon, authenticated and service_role hold no write privilege on public.conversations, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'public.conversations')), '^42501:', 'anon may not insert on public.conversations');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'public.conversations')), '^42501:', 'U-DRV may not insert on public.conversations');
