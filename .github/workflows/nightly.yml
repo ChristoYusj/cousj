@@ -49,7 +49,8 @@ jobs:
 
   # The lighter option (Wed 9 Dec 2026, design 09 §5.3): on the schedule, pr-suite runs only when main moved since
   # its last green run (tools/ci/nightly-gate.ts); a failed or cancelled last run runs it again, a manual dispatch
-  # always runs it, and any API error runs it (fail open). A crash of the gate turns the nightly red.
+  # always runs it, and any API error runs it (fail open). A crash of the gate turns the nightly red and still runs
+  # pr-suite (fail open too): only the gate's explicit run=false skips it.
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -86,7 +87,8 @@ jobs:
   # never from the runner's files, so no earlier step can swap it. The one ignore in .github (gate-wiring test).
   pr-suite:
     needs: gate
-    if: needs.gate.outputs.run == 'true'
+    # `!cancelled()`: a failed gate still lets this job start; its empty output is not 'false', so the suite runs.
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' }}
     uses: ./.github/workflows/pr-checks.yml # zizmor: ignore[self-repository]
     # A called workflow's jobs get no more than this: ci-ok asks for the two reads (it is skipped here, but GitHub
     # checks every job's permissions before the call starts).

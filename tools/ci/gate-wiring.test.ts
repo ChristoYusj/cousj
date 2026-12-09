@@ -1464,14 +1464,15 @@ describe('the nightly runs the pull request suite on main (branches need not be 
     expect(nightly.on).toHaveProperty('workflow_dispatch');
   });
 
-  // The lighter option (Wed 9 Dec 2026): the call runs only when the gate says so (tools/ci/nightly-gate.ts).
+  // The lighter option (Wed 9 Dec 2026): the call runs unless the gate says no (tools/ci/nightly-gate.ts). Under
+  // `!cancelled()` a crash of the gate still runs the suite (fail open); only an explicit run=false skips it.
   it('calls pr-checks.yml from this repository, with no input and no secret, after the gate and on its word', () => {
     const suite = nightly.jobs['pr-suite'];
     expect(suite?.uses).toBe('./.github/workflows/pr-checks.yml');
     expect(suite).not.toHaveProperty('with');
     expect(suite).not.toHaveProperty('secrets');
     expect(suite?.needs).toBe('gate');
-    expect(suite?.if).toBe("needs.gate.outputs.run == 'true'");
+    expect(suite?.if).toBe("${{ !cancelled() && needs.gate.outputs.run != 'false' }}");
   });
 
   // The gate: main moved since the last green pr-suite run, or a manual dispatch, or an API error (fail open).
