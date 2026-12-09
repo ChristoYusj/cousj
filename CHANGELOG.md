@@ -320,6 +320,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   answers parsed by `@cousj/schemas` (`parseSearchTrips`, `parseRecentCampuses`): the ranked rows in the
   server's order, each stop an end, an area or a point and never both, no driver id, and no row of
   another campus or direction than the one asked for.
+- B30 (the search's data hooks): `useSearchTrips` reads one search once under the 10 s limit, never
+  shows a left-behind search's rows and reads again only on retry; `useRecentCampuses` reads the "Where
+  to?" list's first rows once per mount.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
