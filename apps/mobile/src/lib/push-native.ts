@@ -20,7 +20,18 @@ function toPermission(answer: { status: string; canAskAgain: boolean }): PushPer
   return { status, canAskAgain: answer.canAskAgain };
 }
 
+/** The device token's text, or null for a shape that has none (the web's). */
+function deviceText(token: { data: unknown }): string | null {
+  return typeof token.data === 'string' ? token.data : null;
+}
+
 export function expoPushPort(): PushPort {
+  // iOS sends the token event for each of the app's own token fetches too (expo-notifications'
+  // PushTokenModule.didRegister), which would start another fetch and registration, and so on (critical
+  // review round 1 of part 3, finding 2). An event while a fetch runs, or with the device token already
+  // seen, is not a new token. Memory only, like the Expo token.
+  let lastDevice: string | null = null;
+  let fetching = 0;
   return {
     async setChannel({ id, name, importance }) {
       await Notifications.setNotificationChannelAsync(id, {
@@ -45,14 +56,25 @@ export function expoPushPort(): PushPort {
     async getToken(projectId) {
       // A simulator gets no push token (05 §10.2 step 5): Expo is not asked.
       if (!Device.isDevice) throw new Error('no push token on a simulator');
-      const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
-      return data;
+      fetching += 1;
+      try {
+        // The device token first, handed to Expo, so the library does not fetch it a second time.
+        const devicePushToken = await Notifications.getDevicePushTokenAsync();
+        lastDevice = deviceText(devicePushToken);
+        const { data } = await Notifications.getExpoPushTokenAsync({ projectId, devicePushToken });
+        return data;
+      } finally {
+        fetching -= 1;
+      }
     },
     onTokenChange(listener) {
       // The listener is handed the phone's own FCM or APNs token, which the server refuses: it is not passed
       // on; the registrar fetches Expo's token afresh.
-      const subscription = Notifications.addPushTokenListener(() => {
-        listener();
+      const subscription = Notifications.addPushTokenListener((token) => {
+        const text = deviceText(token);
+        const own = fetching > 0 || (text !== null && text === lastDevice);
+        lastDevice = text;
+        if (!own) listener();
       });
       return {
         remove: () => {
@@ -86,10 +108,14 @@ export function appPushRegistrar(): PushRegistrar {
   return shared;
 }
 
-/** Sign-out's step 1 (05 §6.1): best effort under 3 s; never throws, never holds sign-out up. */
+/**
+ * Sign-out's step 1 (05 §6.1): best effort under 3 s; never throws, never holds sign-out up. It makes the
+ * registrar if the shell never did (a cold start that signs out from M09 or the charter), which then fetches
+ * this install's token to unregister it (critical review round 1 of part 3, finding 3).
+ */
 export async function unregisterPush(): Promise<void> {
   try {
-    await shared?.unregister();
+    await appPushRegistrar().unregister();
   } catch {
     // Best effort: sign-out goes on.
   }

@@ -14,20 +14,48 @@ const mockRequestPermissions = jest.fn<
 >(() =>
   Promise.resolve({ status: 'denied', canAskAgain: false, granted: false, expires: 'never' }),
 );
-const mockGetToken = jest.fn<Promise<{ type: string; data: string }>, [unknown]>(() =>
-  Promise.resolve({ type: 'expo', data: TOKEN }),
+const DEVICE = { type: 'ios', data: 'device-token-fixture-0003' };
+// What iOS does (expo-notifications' PushTokenModule.didRegister): each device-token fetch also sends the token
+// event, with the same token, to every listener (critical review round 1 of part 3, finding 2). Set
+// `mockEchoes` to make the fake do it, and `mockEchoLimit` caps a loop so a failing test still ends.
+let mockEchoes = false;
+let mockEchoLimit = 50;
+const mockGetDeviceToken = jest.fn<Promise<{ type: string; data: string }>, []>(() => {
+  if (mockEchoes && mockEchoLimit > 0) {
+    mockEchoLimit -= 1;
+    mockTokenListeners.forEach((listener) => {
+      listener(DEVICE);
+    });
+  }
+  return Promise.resolve(DEVICE);
+});
+// As the library does (getExpoPushTokenAsync.js): without a devicePushToken it fetches the device's first.
+const mockGetToken = jest.fn<Promise<{ type: string; data: string }>, [unknown]>(
+  async (options) => {
+    const given = (options as { devicePushToken?: unknown } | undefined)?.devicePushToken;
+    if (given === undefined) await mockGetDeviceToken();
+    return { type: 'expo', data: TOKEN };
+  },
 );
 const mockRemove = jest.fn();
 let mockTokenListener: ((token: unknown) => void) | null = null;
+const mockTokenListeners = new Set<(token: unknown) => void>();
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 5, HIGH: 6 },
   setNotificationChannelAsync: (id: string, channel: unknown) => mockSetChannel(id, channel),
   getPermissionsAsync: () => mockGetPermissions(),
   requestPermissionsAsync: (options: unknown) => mockRequestPermissions(options),
   getExpoPushTokenAsync: (options: unknown) => mockGetToken(options),
+  getDevicePushTokenAsync: () => mockGetDeviceToken(),
   addPushTokenListener: (listener: (token: unknown) => void) => {
     mockTokenListener = listener;
-    return { remove: mockRemove };
+    mockTokenListeners.add(listener);
+    return {
+      remove: () => {
+        mockTokenListeners.delete(listener);
+        mockRemove();
+      },
+    };
   },
 }));
 let mockIsDevice = true;
@@ -68,6 +96,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockIsDevice = true;
   mockTokenListener = null;
+  mockTokenListeners.clear();
+  mockEchoes = false;
+  mockEchoLimit = 50;
   mockCalls.length = 0;
   mockExpoConfig = { extra: { eas: { projectId: 'project-fixture' } } };
 });
@@ -111,9 +142,12 @@ describe('expoPushPort: the PushPort over expo-notifications', () => {
     });
   });
 
-  it("gets Expo's token with the project id on a phone", async () => {
+  it("gets Expo's token with the project id on a phone, from the device token it fetched first", async () => {
     expect(await expoPushPort().getToken('project-fixture')).toBe(TOKEN);
-    expect(mockGetToken).toHaveBeenCalledWith({ projectId: 'project-fixture' });
+    expect(mockGetToken).toHaveBeenCalledWith({
+      projectId: 'project-fixture',
+      devicePushToken: DEVICE,
+    });
   });
 
   it('gives no token on a simulator, without asking Expo (05 §10.2 step 5)', async () => {
@@ -167,8 +201,55 @@ describe('appPushRegistrar and unregisterPush: one registrar for boot and sign-o
     ]);
   });
 
-  it('unregisters nothing when nothing was registered, and never throws', async () => {
+  it('unregisters nothing while notifications are off, and never throws', async () => {
+    mockGetPermissions.mockResolvedValueOnce({
+      status: 'denied',
+      canAskAgain: false,
+      granted: false,
+      expires: 'never',
+    });
     await expect(unregisterPush()).resolves.toBeUndefined();
     expect(mockCalls).toEqual([]);
+  });
+});
+
+// Critical review round 1 of part 3 (each cross-checked).
+describe("part 3 review round 1: iOS's echo of the app's own token fetch (finding 2)", () => {
+  it('does not pass on the event that the app’s own fetch sends, during or after it', async () => {
+    mockEchoes = true;
+    const port = expoPushPort();
+    const listener = jest.fn();
+    port.onTokenChange(listener);
+    await port.getToken('project-fixture');
+    expect(listener).not.toHaveBeenCalled();
+    mockTokenListener?.(DEVICE);
+    expect(listener).not.toHaveBeenCalled();
+    mockTokenListener?.({ type: 'ios', data: 'device-token-fixture-0004' });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('registers once at boot on iOS, with no loop of fetches and registrations', async () => {
+    mockEchoes = true;
+    const registrar = appPushRegistrar();
+    const watching = registrar.watch();
+    await registrar.register();
+    for (let round = 0; round < 10; round += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    watching.remove();
+    expect(mockGetToken).toHaveBeenCalledTimes(1);
+    expect(mockCalls.filter(({ name }) => name === 'register_push_token')).toHaveLength(1);
+    await unregisterPush();
+  });
+});
+
+describe('part 3 review round 1: a sign-out on a cold start (finding 3)', () => {
+  it("unregisters this install's token although nothing made the registrar before", async () => {
+    let fresh: typeof import('./push-native') | undefined;
+    jest.isolateModules(() => {
+      fresh = jest.requireActual<typeof import('./push-native')>('./push-native');
+    });
+    await fresh?.unregisterPush();
+    expect(mockCalls).toEqual([{ name: 'unregister_push_token', args: { p_token: TOKEN } }]);
   });
 });
