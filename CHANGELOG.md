@@ -495,6 +495,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   tabs exist), and unreachable moves nowhere (M01's splash comes with B08b). `/restricted` (#165) and
   `/charter` (#170) have their routes; `/update-required` and `/welcome` do not yet, so on a phone those two states
   show M68 "This page isn't available" until their route files land; the layout test stands blanks in for them.
+- B23 (part b2, the faculties): the reference seed lists 31 faculties, schools and institutes, each at the
+  campus that hosts it (`docs/design/campuses.json`, held to it by `faculty-seed.test.ts`), and two PSG
+  services; the English names are provisional (DQ-5). Every onboarded demo member has a faculty hosted at
+  their home campus; two PSG members have none (02 §14.3). The pgTAP fixture keeps its own faculty list.
 
 ### Changed
 
