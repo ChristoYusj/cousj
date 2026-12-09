@@ -108,7 +108,7 @@ select is((pg_temp.trip('U-UNR') ->> 'message'), 'not_found', 'an unlinked membe
 update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '1 day'
 where user_id = pg_temp.uid('U-DRV');
 select is((pg_temp.trip('U-REQ') #> '{ok,driver}'), 'null'::jsonb,
-  'a suspended driver''s name and mark reach no requester (03 §3.17 DL-19 (j); round 1, fail closed)');
+  'get_trip gives a requester no driver object while the driver is suspended (03 §3.17 DL-19 (j); round 1, fail closed); the profile and person-card reads follow in_ride_context, which waits for RQ-6/B40');
 update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-DRV');
 select is((pg_temp.trip('U-REQ', 'a2800000-0000-4000-8000-000000000002') ->> 'message'), 'not_found', 'nor T2 for U-REQ');
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'));

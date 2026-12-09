@@ -201,6 +201,8 @@ describe('the sentences of the design (05 §4.4, S0-73, S0-76; docs/design/copy/
     ['errors.not_found', "This trip isn't available."],
     ['errors.horizon_exceeded', 'Trips can be published up to 7 days ahead.'],
     ['errors.pin_out_of_area', 'This point is outside the area CoUSJ serves for now.'],
+    ['errors.trip_full', 'No seats left on this trip.'],
+    ['errors.duplicate_request', 'You already asked for this trip.'],
   ])('%s reads as designed', (key, sentence) => {
     expect(catalogue[key]).toBe(sentence);
   });
