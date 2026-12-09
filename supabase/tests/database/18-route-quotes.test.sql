@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(90);
+select plan(97);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -220,6 +220,16 @@ select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "co
   'PT400 invalid_input route_line/linestring', 'the route line has at least two points');
 select is(pg_temp.store(pg_temp.quote('{"route_line": "LINESTRING(35.6 33.9, 35.5 33.8)"}')),
   'PT400 invalid_input route_line/linestring', 'the route line is GeoJSON');
+-- Review of Wed 9 Dec 2026: the store's other refusals, each failing closed.
+select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "coordinates": [[35.6, 33.9, 10], [35.5, 33.8, 12]]}}')),
+  'PT400 invalid_input route_line/linestring', 'the route line is 2-D');
+select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "coordinates": [[35.6, 95], [35.5, 33.8]]}}')),
+  'PT400 invalid_input route_line/linestring', 'its points are on the globe');
+select is(pg_temp.store(pg_temp.quote(jsonb_build_object('route_line', jsonb_build_object('type', 'LineString',
+  'coordinates', (select jsonb_agg(jsonb_build_array(35.5 + i * 0.00001, 33.9)) from generate_series(1, 10001) as i))))),
+  'PT400 invalid_input route_line/linestring', 'it has at most 10,000 points');
+select is(pg_temp.store(pg_temp.quote('{"breaks_promise": "yes"}')), 'PT400 invalid_input breaks_promise/boolean',
+  'breaks_promise is a JSON boolean');
 select is((select count(*)::int from private.route_quotes), 5, 'a refused quote stores nothing (the fixture Q0 and four)');
 
 -- 4. private.check_publish_quote (03 §4.2 step 3): the caller's own publish quote, the same pin (≤ 1 m), campus
@@ -292,6 +302,15 @@ select is(pg_temp.use_quote('U-DRV', 'a1500000-0000-4000-8000-000000000001', 'CS
 select is(pg_temp.use_quote('U-DRV', 'a1500000-0000-4000-8000-000000000001', 'CST', 'to_campus', pg_temp.pin(),
   (select expires_at from private.route_quotes where id = 'a1500000-0000-4000-8000-000000000001')),
   'PT409 quote_expired', 'and expired from it on (03 §3.7, quote_expired)');
+select is(pg_temp.run(format('select private.check_publish_quote(%L, %L, %L, %L, %L, null)', pg_temp.uid('U-DRV'),
+  'a1500000-0000-4000-8000-000000000001', pg_temp.campus_id('CST'), 'to_campus', pg_temp.pin())),
+  'PT409 quote_expired', 'a null clock never passes the expiry (review of Wed 9 Dec 2026)');
+select is(pg_temp.run(format('select private.check_publish_quote(%L, %L, %L, %L, %L)', pg_temp.uid('U-DRV'),
+  'a1500000-0000-4000-8000-000000000001', 'a1500000-0000-4000-8000-0000000000ee', 'to_campus', pg_temp.pin())),
+  'PT400 invalid_input p_route_quote_id/quote_mismatch', 'an unknown campus is no match');
+select is(pg_temp.run(format('select private.check_publish_quote(%L, %L, %L, %L, null)', pg_temp.uid('U-DRV'),
+  'a1500000-0000-4000-8000-000000000001', pg_temp.campus_id('CST'), 'to_campus')),
+  'PT400 invalid_input p_route_quote_id/quote_mismatch', 'nor a null pin');
 
 -- 5. The table's own checks and the trip link (written as the owner, as later modes will write them).
 select is(pg_temp.run(format($$insert into private.route_quotes (trip_id, route_version, mode, requested_by, inputs_hash,
