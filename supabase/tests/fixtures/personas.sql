@@ -198,8 +198,8 @@ from public.trip_stops as s where s.booking_id = b.id and b.id::text like 'a3300
 update public.trips set seats_booked = 1, route_version = 2 where id = 'a2800000-0000-4000-8000-000000000001';
 
 -- B38 part 1b (02 §6.8.1): RE1, U-CXL's confirmed late cancellation of their seat on T1 (bx), stamped at the
--- cancellation. Planted for the matrix: bx's own cancellation is hours before departure, so lead_s is a fixed
--- 90 minutes, under 03 BK-9's 2 h, as a late cancel's would be (review round 1, F1); whether a cancellation is late
+-- cancellation. Planted for the matrix: bx was cancelled hours before departure, which BK-9 would not count as late,
+-- so lead_s is a fixed 90 minutes, under 03 BK-9's 2 h, as a real late cancel's would be (review round 1, F1); whether a cancellation is late
 -- is the cancel function's rule (B36), not the table's. A late cancel never touches the Verified mark (S0-38).
 insert into public.reliability_events (user_id, role, kind, trip_id, booking_id, lead_s, status, created_at)
 select b.passenger_id, 'passenger', 'late_cancel', b.trip_id, b.id, 5400, 'confirmed', b.cancelled_at
