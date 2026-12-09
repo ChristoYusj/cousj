@@ -151,4 +151,25 @@ describe('StopList (07 §5.4)', () => {
     const line = 'Promise: at CST Mar Roukoz by 07:55';
     expect(texts[texts.length - 1]).toBe(line);
   });
+
+  // Review of B14b part 2: a status that does not belong to the stop's kind is neither shown nor said.
+  it('reads a pickup marked dropped without a status, and shows no chip', async () => {
+    const stops: StopEntry[] = [
+      {
+        kind: 'pickup',
+        index: 1,
+        at: at('07:44'),
+        who: 'rider',
+        name: 'Maya K.',
+        place: 'Jdeideh bridge',
+        status: 'dropped',
+      },
+    ];
+    await renderWithI18n(<StopList stops={stops} />);
+    expect(screen.getByTestId('stop-list-row-0').props.accessibilityLabel).toBe(
+      'Stop 1, Maya K., pickup, Jdeideh bridge, about 07:44',
+    );
+    expect(screen.queryByTestId('stop-list-row-0-status')).toBeNull();
+    expect(visibleTexts()).not.toContain('Dropped');
+  });
 });

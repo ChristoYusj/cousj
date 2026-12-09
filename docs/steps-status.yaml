@@ -194,7 +194,7 @@ steps:
     notes: 'part 1, the cousj-light style build (tools/map-style/, built by node with the tools tests as its check); open: tiles:build, glyphs and sprite, and gl-style-validate, each waiting for the student on its download or dependency (decisions log, Wed 9 Dec 2026)'
   B14b:
     status: in-progress
-    notes: 'part 1, the map controls and the attribution plate (src/ui, plain React Native); open: the stop list, then the MapLibre map (RouteMap, the markers, the settings, S-UI-2) in a development build, and the reference screenshots'
+    notes: 'part 1, the map controls and the attribution plate; part 2, the stop list (src/ui, plain React Native); open: the MapLibre map (RouteMap, the markers, the settings, S-UI-2) in a development build, and the reference screenshots'
   B18:
     status: in-progress
   B18a:
