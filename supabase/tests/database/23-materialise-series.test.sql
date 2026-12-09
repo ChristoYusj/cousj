@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(56);
+select plan(66);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.at(p_local text) returns timestamptz
@@ -125,6 +125,16 @@ savepoint lead;
 select is(private.job_materialise_series(pg_temp.at('2027-06-28 07:01')), 3, 'at 07:01 Monday''s 07:30 is too close');
 select is((pg_temp.occ(pg_temp.s1()))[1], '2027-06-29 07:30', 'the first occurrence is Tuesday''s');
 rollback to savepoint lead;
+-- Review: the edge (03 T-SE-1: departures in (now + lead, now + 7 days]): exactly 30 min ahead is not made.
+savepoint lead_edge;
+select is(private.job_materialise_series(pg_temp.at('2027-06-28 07:00')), 3, 'at 07:00 Monday''s 07:30 is not made');
+rollback to savepoint lead_edge;
+savepoint horizon_edge;
+delete from public.trip_series_exceptions where series_id = pg_temp.s1() and kind = 'skip';
+select is(private.job_materialise_series(pg_temp.at('2027-06-28 07:30')), 4,
+  'at 07:30 Monday''s is not made, and next Monday''s 07:30, exactly the horizon, is (T-SE-1)');
+select is((pg_temp.occ(pg_temp.s1()))[4], '2027-07-05 07:30', 'Mon 5 Jul');
+rollback to savepoint horizon_edge;
 
 -- 5. The driver's own trip (03 §3.2): an overlapping live trip skips the date as conflict_skip.
 savepoint conflict;
@@ -138,6 +148,21 @@ select is(pg_temp.exc(pg_temp.s1()), array['2027-06-29 conflict_skip', '2027-06-
   'recorded as conflict_skip');
 select is(pg_temp.inbox('series.conflict_skipped'), 1, 'and the driver is told once, in-app');
 rollback to savepoint conflict;
+-- Review: the exclusion's window (02 §6.3.3) is wider than the helper's margin. A trip of the driver leaving at
+-- 08:24 meets no drive of S1's 07:30 occurrence (planned 07:52, + 30 min), but meets its window (to 08:25):
+-- the insert's exclusion violation is a conflict_skip too.
+savepoint exclusion;
+insert into public.trips (occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
+  latest_arrival_at, planned_arrival_at, window_end_at, seats_total)
+select '2027-06-29', t.driver_id, t.campus_id, t.direction, t.home_pin, t.home_label, pg_temp.at('2027-06-29 08:24'),
+  pg_temp.at('2027-06-29 08:55'), pg_temp.at('2027-06-29 08:46'), pg_temp.at('2027-06-29 09:25'), 2
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
+select ok(not private.user_has_overlap(pg_temp.uid('U-DRV'), pg_temp.at('2027-06-29 07:30'), pg_temp.at('2027-06-29 07:52')),
+  'the helper sees no overlap with the 08:24 trip');
+select is(private.job_materialise_series(pg_temp.at('2027-06-28 05:00')), 3, 'yet Tuesday is not made');
+select is(pg_temp.exc(pg_temp.s1()), array['2027-06-29 conflict_skip', '2027-06-30 holiday_skip', '2027-07-05 skip'],
+  'the exclusion is recorded as conflict_skip');
+rollback to savepoint exclusion;
 
 -- 6. Holidays (RU-HOL): skip_holidays false, or a holiday_override, drives on the holiday.
 savepoint holidays;
@@ -205,6 +230,24 @@ select is((select array_agg(to_char(t.departure_at at time zone 'UTC', 'MM-DD HH
   array['03-24 05:30', '03-25 05:30', '03-26 05:30', '03-29 04:30', '03-30 04:30'],
   'at 07:30 Beirut time, 05:30 UTC before the change and 04:30 after');
 rollback to savepoint dst;
+-- Review (second model): nothing depends on the session's time zone. Under Asia/Beirut a date series stepped by
+-- an interval lands on 01:00 after the change and loses the week's last date; the October change too.
+savepoint dst_beirut;
+set local timezone = 'Asia/Beirut';
+select is(private.job_materialise_series(pg_temp.at('2027-03-24 08:00')), 5,
+  'a Beirut session at 08:00 Wednesday: Thu 25 to Wed 31 Mar, five');
+select is((select max(t.occurrence_date) from public.trips as t where t.series_id = pg_temp.s1()), date '2027-03-31',
+  'Wed 31 Mar, the horizon''s own date (its 07:30 before the horizon''s 09:00), is kept');
+rollback to savepoint dst_beirut;
+savepoint dst_october;
+set local timezone = 'Asia/Beirut';
+select is(private.job_materialise_series(pg_temp.at('2027-10-27 05:00')), 5,
+  'the week of the October change (Sun 31 Oct 2027) makes five too');
+select is((select array_agg(to_char(t.departure_at at time zone 'UTC', 'MM-DD HH24:MI') order by t.departure_at)
+  from public.trips as t where t.series_id = pg_temp.s1()),
+  array['10-27 04:30', '10-28 04:30', '10-29 04:30', '11-01 05:30', '11-02 05:30'],
+  'at 07:30 Beirut time, 04:30 UTC before the change and 05:30 after');
+rollback to savepoint dst_october;
 
 -- 10. One failing series does not stop the others: its own dates roll back, the run goes on and says so.
 savepoint isolation;
