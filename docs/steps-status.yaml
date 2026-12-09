@@ -203,7 +203,7 @@ steps:
     notes: 'hosting; waits for B16c'
   B23:
     status: in-progress
-    notes: 'part a1: the demo members; a2: the trips with their stops and the Verified marks; a3: demo:reset --target local; part b: holidays, faculties, legal texts v1, places and pinned routes (after B15); staging with B16'
+    notes: "part a1: the demo members; a2: the trips with their stops and the Verified marks; a3: demo:reset --target local; part b1: holidays (its own branch); b2: the faculties and the members' faculties; to come: legal texts v1, places (OSM) and pinned routes (after B15); staging with B16"
   B24:
     status: in-progress
     notes: "parts merged: the first-run RPCs (#123), the account state and legal reads (#126), the update and not-found pages (#135), the first-run and driver pages (#136), their typed reads and writes (#152, #155), the boot runner and account_state_cache (#156), the restricted page and route (#158, #165), the environment ribbon (#162), the boot gate (#163, #179), what M06 and M08 send (#164), the How CoUSJ works sheet (#168), M06's route (#170), the driver page wired (#176); open: the /update-required and /welcome routes (until then those two states show M68). Carries T-SEC-4 (03 §8.1) from B11a: each client RPC on the B11a tables (confirm_age_18, record_consent, attest_driver ...) called by a non-participant returns not_found, through its rpc-matrix.yaml others code; carries the boot runner from B11c (05 §6.1: get_my_account_state, the 10 s timeout, the offline account_state_cache), since B24 builds get_my_account_state"
