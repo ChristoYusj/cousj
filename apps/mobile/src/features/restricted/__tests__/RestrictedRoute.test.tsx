@@ -141,6 +141,9 @@ describe('RestrictedRoute: M09 wired to get_my_account_state() (05 §5 M09)', ()
     ).toBeOnTheScreen();
     expect(screen.queryByRole('header')).toBeNull();
     expect(screen.getByRole('button', { name: 'Try again' })).not.toBeBusy();
+    // B26: Get help under the error opens M67.
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(mockRouter.push).toHaveBeenCalledWith('/help');
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     // The error stays up, its Try again busy and disabled, until the second read answers.
     expect(mockRpc).toHaveBeenCalledTimes(2);

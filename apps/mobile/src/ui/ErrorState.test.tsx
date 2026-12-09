@@ -1,6 +1,6 @@
 // ErrorState (07 §5.11 "Transient → retry", S0-70 E1, S0-71; 05 §4.1 S-ERR): two forms. With nothing
 // loaded, the EmptyState form: the alert tile, the caller's line, an outlined "Try again" with the refresh
-// icon, and "Get help" as a text button at the bottom, only when the caller has a help to open. Over data
+// icon, and "Get help" as a text button at the bottom, always (B26: M67 exists). Over data
 // loaded earlier, the acting error StatusStrip "Couldn't refresh." with "Try again" at its end. Queried by
 // role and name; the 48 dp target checked on the styles.
 import { tokens } from '@cousj/design-tokens';
@@ -106,17 +106,15 @@ describe('ErrorState with nothing loaded: the EmptyState form (S0-70, E1)', () =
     expect(screen.getByTestId(`${ID}-foot`)).toHaveStyle({ alignItems: 'center' });
   });
 
-  it('with no onHelp draws no "Get help": no dead link while there is no help screen', async () => {
-    const onRetry = jest.fn();
-    await renderWithI18n(<ErrorState text={NOT_LOADED} onRetry={onRetry} />);
-    expect(screen.queryByRole('button', { name: HELP })).toBeNull();
-    expect(screen.queryByText(HELP)).toBeNull();
-    expect(screen.queryByTestId(`${ID}-help`)).toBeNull();
-    expect(screen.queryByTestId(`${ID}-foot`)).toBeNull();
-    expect(names()).toEqual([RETRY]);
-    expect(words()).toEqual([NOT_LOADED, RETRY]);
-    await fireEvent.press(screen.getByRole('button', { name: RETRY }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
+  // B26: M67 exists, so every S-ERR card with nothing loaded carries "Get help" (05 §4.1's note of Fri 27 Nov
+  // 2026): a caller with no help to give no longer type-checks.
+  it('needs onHelp with nothing loaded: "Get help" is always at the bottom (B26)', async () => {
+    // @ts-expect-error -- onHelp is required in the form with nothing loaded
+    const missing = <ErrorState text={NOT_LOADED} onRetry={jest.fn()} />;
+    expect(missing).toBeDefined();
+    await renderWithI18n(<ErrorState text={NOT_LOADED} onRetry={jest.fn()} onHelp={jest.fn()} />);
+    expect(screen.getByRole('button', { name: HELP })).toBeOnTheScreen();
+    expect(screen.getByTestId(`${ID}-foot`)).toBeOnTheScreen();
   });
 
   it('while retrying, "Try again" keeps its label, is busy and disabled, and ignores a press', async () => {

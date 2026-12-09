@@ -50,6 +50,7 @@ const show = (state: InboxScreenProps['state'], props: Partial<InboxScreenProps>
       campusCodes={campusCodes}
       onSeen={() => undefined}
       onOpen={() => undefined}
+      onHelp={() => undefined}
       {...props}
     />,
   );
@@ -263,6 +264,7 @@ describe('InboxScreen (05 M43)', () => {
           onSeen={() => {
             onSeen();
           }}
+          onHelp={() => undefined}
           onOpen={() => undefined}
         />
       );
@@ -306,12 +308,15 @@ describe('InboxScreen (05 M43)', () => {
     expect(fill(other.id)).toBe(tokens.color.sys.elevation.level3);
   });
 
-  it('shows the error with Try again, which runs the load again', async () => {
+  it('shows the error with Try again, which runs the load again, and Get help (B26)', async () => {
     const onRetry = jest.fn();
-    await show({ kind: 'error', text: 'Something went wrong.', onRetry });
+    const onHelp = jest.fn();
+    await show({ kind: 'error', text: 'Something went wrong.', onRetry }, { onHelp });
     expect(screen.getByText('Something went wrong.')).toBeOnTheScreen();
     await fireEvent.press(button('Try again'));
     expect(onRetry).toHaveBeenCalledTimes(1);
+    await fireEvent.press(button('Get help'));
+    expect(onHelp).toHaveBeenCalledTimes(1);
   });
 
   it('shows the loading placeholder after 300 ms, said as "Loading Notifications"', async () => {

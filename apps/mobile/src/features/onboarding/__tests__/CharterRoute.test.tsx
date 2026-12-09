@@ -21,6 +21,7 @@ const mockSignOut = jest.fn<Promise<{ error: null }>, [{ scope: 'local' }]>(() =
   Promise.resolve({ error: null }),
 );
 const mockReplace = jest.fn<undefined, [string]>();
+const mockPush = jest.fn();
 
 jest.mock('../../../lib/supabase', () => ({
   getSupabase: () => ({
@@ -38,7 +39,7 @@ jest.mock('../../../lib/supabase', () => ({
 // The real expo-router (the theme provider uses it), with a router whose replace the tests read.
 jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
-  useRouter: () => ({ replace: mockReplace }),
+  useRouter: () => ({ replace: mockReplace, push: mockPush }),
 }));
 
 // The boot gate (B24): its re-run, whose answer the tests set. By default the run lets the member home.
@@ -159,6 +160,7 @@ beforeEach(() => {
   mockRespond = served();
   mockSignOut.mockClear();
   mockReplace.mockClear();
+  mockPush.mockClear();
   mockRerun.mockReset();
   mockRerun.mockImplementation(() => Promise.resolve(ACTIVE));
 });
@@ -228,6 +230,17 @@ describe('CharterRoute: M06 reads its texts (05 M06, §6.1)', () => {
       'get_legal_document',
     ]);
     expect(screen.queryByText(NO_CONNECTION)).toBeNull();
+  });
+
+  it('puts Get help under the read error, which opens M67 (B26)', async () => {
+    const answers = served();
+    mockRespond = (call) =>
+      call.name === 'get_my_account_state' ? Promise.resolve(noAnswer) : answers(call);
+    await renderWithI18n(<CharterRoute />);
+    expect(await screen.findByText(NO_CONNECTION)).toBeOnTheScreen();
+    await fireEvent.press(button('Get help'));
+    expect(mockPush).toHaveBeenCalledWith('/help');
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it('words a text it cannot read as the unknown error, with M06 as its code', async () => {
