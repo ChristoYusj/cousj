@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(58);
+select plan(62);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -202,10 +202,30 @@ select is(pg_temp.reads('U-DRV', 'user:' || pg_temp.uid('U-DRV')), '1', 'the use
 select is(pg_temp.reads('U-DRV', 'conversation:a2800000-0000-4000-8000-000000000001'), '0',
   'T1''s id under another prefix is refused to its driver: the branch checks trip: (round 1)');
 select is(pg_temp.reads('U-DRV', 'user:a2800000-0000-4000-8000-000000000001'), '0', 'under user: too');
+-- Review of Wed 9 Dec 2026, a nit: the trip: branch asks for no account state, as user: does not; a suspended or
+-- banned driver keeps receiving their trip's ids and counters (get_trip refuses them; their trips are cancelled).
+savepoint driver_suspended;
+update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '1 day'
+  where user_id = pg_temp.uid('U-DRV');
+select is(pg_temp.reads('U-DRV', 'trip:a2800000-0000-4000-8000-000000000001'), '1',
+  'a suspended driver still reads trip:<T1>, in any account state as user:');
+rollback to savepoint driver_suspended;
 
 -- 6. private.broadcast's trip.updated (02 §7.2; BUILD-STEPS B28): ids and counters only, on its own prefix.
 select is(pg_temp.send('trip:a2800000-0000-4000-8000-000000000001', 'trip.updated',
-  '{"trip_id": "a2800000-0000-4000-8000-000000000001", "edit_seq": 2, "route_version": 1}'), 'ok', 'trip.updated with its id and counters');
+  '{"trip_id": "a2800000-0000-4000-8000-000000000001", "edit_seq": 1, "route_version": 1}'), 'ok',
+  'trip.updated with its id and the row''s own counters');
+-- Review of Wed 9 Dec 2026: two counters within 2^31 − 1 can carry a lat and a lng (here at 6 decimals), so each must be
+-- the trip row's own value, and the trip must exist.
+select is(pg_temp.send('trip:a2800000-0000-4000-8000-000000000001', 'trip.updated',
+  '{"trip_id": "a2800000-0000-4000-8000-000000000001", "edit_seq": 33893800, "route_version": 35501800}'), 'invalid_input current',
+  'counters that are not the row''s (a packed coordinate) are refused');
+select is(pg_temp.send('trip:a2800000-0000-4000-8000-000000000001', 'trip.updated',
+  '{"trip_id": "a2800000-0000-4000-8000-000000000001", "edit_seq": 2, "route_version": 1}'), 'invalid_input current',
+  'an edit_seq that is not the row''s is refused');
+select is(pg_temp.send('trip:a2800000-0000-4000-8000-0000000000ff', 'trip.updated',
+  '{"trip_id": "a2800000-0000-4000-8000-0000000000ff", "edit_seq": 1, "route_version": 1}'), 'invalid_input current',
+  'an unknown trip''s topic is refused');
 select is(pg_temp.send('trip:a2800000-0000-4000-8000-000000000001', 'trip.updated',
   '{"trip_id": "a2800000-0000-4000-8000-000000000002", "edit_seq": 2, "route_version": 1}'), 'invalid_input ids_and_states',
   'a trip_id that is not the topic''s is refused');
