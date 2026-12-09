@@ -1430,10 +1430,18 @@ describe('the nightly runs the pull request suite on main (branches need not be 
   type Job = {
     uses?: string;
     if?: string;
+    needs?: string | string[];
     with?: unknown;
     secrets?: unknown;
+    outputs?: Record<string, string>;
     permissions?: Record<string, string>;
-    steps?: { run?: string; env?: Record<string, string> }[];
+    steps?: {
+      id?: string;
+      uses?: string;
+      run?: string;
+      with?: Record<string, unknown>;
+      env?: Record<string, string>;
+    }[];
   };
   const nightly = parse(repoFile('.github/workflows/nightly.yml')) as {
     on: { schedule?: { cron: string }[]; workflow_dispatch?: unknown };
@@ -1455,12 +1463,51 @@ describe('the nightly runs the pull request suite on main (branches need not be 
     expect(nightly.on).toHaveProperty('workflow_dispatch');
   });
 
-  it('calls pr-checks.yml from this repository, with no input, no secret and no condition', () => {
+  // The lighter option (Wed 9 Dec 2026): the call runs only when the gate says so (tools/ci/nightly-gate.ts).
+  it('calls pr-checks.yml from this repository, with no input and no secret, after the gate and on its word', () => {
     const suite = nightly.jobs['pr-suite'];
     expect(suite?.uses).toBe('./.github/workflows/pr-checks.yml');
     expect(suite).not.toHaveProperty('with');
     expect(suite).not.toHaveProperty('secrets');
-    expect(suite).not.toHaveProperty('if');
+    expect(suite?.needs).toBe('gate');
+    expect(suite?.if).toBe("needs.gate.outputs.run == 'true'");
+  });
+
+  // The gate: main moved since the last green pr-suite run, or a manual dispatch, or an API error (fail open).
+  it('the gate decides in tools/ci/nightly-gate.ts, on the event, the commit of main and this run', () => {
+    const gate = nightly.jobs['gate'];
+    expect(gate?.needs).toBeUndefined();
+    expect(gate?.if).toBeUndefined();
+    expect(gate?.outputs).toEqual({ run: '${{ steps.decide.outputs.run }}' });
+    const steps = gate?.steps ?? [];
+    const decide = steps.find((step) => step.id === 'decide');
+    expect(decide?.run).toBe('node tools/ci/nightly-gate.ts');
+    expect(decide?.env).toEqual({
+      EVENT: '${{ github.event_name }}',
+      HEAD_SHA: '${{ github.sha }}',
+      RUN_ID: '${{ github.run_id }}',
+      GH_TOKEN: '${{ github.token }}',
+      GH_REPO: '${{ github.repository }}',
+    });
+    // No continue-on-error: a crash of the gate turns the nightly red rather than passing quietly.
+    expect(decide).not.toHaveProperty('continue-on-error');
+  });
+
+  it('gives the gate only reads: the checkout of its script and the runs of this repository', () => {
+    expect(nightly.jobs['gate']?.permissions).toEqual({ contents: 'read', actions: 'read' });
+  });
+
+  it('runs the gate on Node from .nvmrc with no install: its script imports node: modules only', () => {
+    const steps = nightly.jobs['gate']?.steps ?? [];
+    expect(steps.some((step) => (step.run ?? '').includes('pnpm'))).toBe(false);
+    const checkout = steps.find((step) => (step.uses ?? '').startsWith('actions/checkout@'));
+    expect(checkout?.with).toEqual({ 'persist-credentials': false });
+    const node = steps.find((step) => (step.uses ?? '').startsWith('actions/setup-node@'));
+    expect(node?.with).toEqual({ 'node-version-file': '.nvmrc' });
+    const imports = [
+      ...repoFile('tools/ci/nightly-gate.ts').matchAll(/^import .* from '([^']+)';$/gm),
+    ].map((match) => match[1] ?? '');
+    expect(imports.filter((from) => !from.startsWith('node:'))).toEqual([]);
   });
 
   // A called workflow's jobs get no more than the caller grants: ci-ok asks for these two reads, and GitHub refuses
