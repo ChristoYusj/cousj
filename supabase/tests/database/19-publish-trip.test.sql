@@ -393,7 +393,7 @@ select is((select pg_temp.out(r) from clash), 'booking_conflict', 'a trip whose 
 select is((select row(r ->> 'state', r #>> '{detail,trip_id}', (r #>> '{detail,departure_at}')::timestamptz = pg_temp.at(1, '07:30'))::text
   from clash), '(PT409,a2800000-0000-4000-8000-000000000001,t)', 'a 409 naming the trip it meets and its departure');
 select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''08:24'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'),
-  'booking_conflict', 'a trip leaving inside T1''s window, 30 min after its promise, is refused');
+  'booking_conflict', 'a trip leaving inside T1''s window (its promise + 30 min) is refused, by the exclusion');
 select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''08:25'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'), 'ok',
   'a trip leaving 30 min after T1''s promise is accepted: the windows touch, they do not overlap (round 1)');
 select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''08:26'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'), 'ok',
@@ -416,7 +416,7 @@ create temp table later as select pg_temp.call('U-DRV',
   pg_temp.pub('{"p_departure_at": "pg_temp.at(1, ''08:25'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'), true) as r;
 select is((select pg_temp.out(r) from later), 'ok', 'with T1 cancelled, the 08:25 trip is published first');
 select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''07:31'')", "p_latest_arrival_at": "pg_temp.at(1, ''07:56'')"}'),
-  'booking_conflict', 'T1''s copy one minute later, published second, is refused, as 08:24 was after T1');
+  'booking_conflict', 'T1''s copy one minute later, published second, is refused by the exclusion, as 08:24 was');
 select is(pg_temp.try('{"p_departure_at": "pg_temp.at(1, ''07:30'')", "p_latest_arrival_at": "pg_temp.at(1, ''07:55'')"}'), 'ok',
   'and at 07:30 it is accepted, as the 08:25 trip was after T1');
 
