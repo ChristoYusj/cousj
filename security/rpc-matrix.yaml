@@ -656,6 +656,9 @@ private:
     # B30 part 1b, 08 V-9 (drafted by Claude from 02 §5.1's internal-helper family): the pickups and drop-offs a
     # member outside the car sees, as search_trips returns them.
     - private.stop_view(uuid, text)
+    # B38 part 1a, 02 §5.5 (design: "revoke execute … from public, anon, authenticated"; no private.rls_* wrapper,
+    # T-FN-2): the Verified milestone's writer, called only inside the completing transitions (03 DL-19).
+    - private.mark_verified(uuid, timestamp with time zone)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
