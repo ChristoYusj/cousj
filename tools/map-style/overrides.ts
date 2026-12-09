@@ -5,7 +5,8 @@
 // - no hiding of `natural_earth`, `building-3d` and `road_area_pattern`: build.ts removes them whole (07 §6.2);
 // - no "not our campus" POI term: map-lab builds it from docs/design/campuses.json, and the bundled style names no
 //   campus (CLAUDE.md: campuses come from the `campuses` table), so the app adds it at run time (B14b).
-// Each layer this names must exist upstream: the build stops on the first missing one (07 §6.6).
+// Each layer this names must exist upstream, those of §6.3's pattern rows included (NAMED): the build stops on the
+// first missing one (07 §6.6). The road rules go by id pattern, as §6.3 writes them, and need one match each.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../checks/lib/repo.ts';
@@ -72,6 +73,19 @@ export function readMapColours(): MapColours {
 export const EN_LABEL = ['coalesce', ['get', 'name:en'], ['get', 'name:latin'], ['get', 'name']];
 /** A POI with a Latin-script name; OpenMapTiles sets name:latin only when one exists (07 §6.1). */
 export const HAS_LATIN = ['any', ['has', 'name:en'], ['has', 'name:latin']];
+/** The layers 07 §6.3 names inside its pattern rows (`highway-name-*`, `poi_*`, `water_name_*`). */
+const NAMED = [
+  'highway-name-path',
+  'highway-name-minor',
+  'highway-name-major',
+  'poi_r20',
+  'poi_r7',
+  'poi_r1',
+  'poi_transit',
+  'water_name_point_label',
+  'water_name_line_label',
+  'waterway_line_label',
+];
 /** Parks without an outline (07 §6.3): no colour, so not a token. */
 const NO_OUTLINE = 'rgba(0,0,0,0)';
 
@@ -122,6 +136,7 @@ const isNameLabel = (l: Layer): boolean =>
 /** Applies variant D in place and returns the style. */
 export function applyVariantD(style: Style, colours: MapColours): Style {
   const c = colours.base;
+  for (const id of NAMED) byId(style, id);
   for (const l of style.layers.filter(isNameLabel))
     l.layout = { ...l.layout, 'text-field': EN_LABEL };
 

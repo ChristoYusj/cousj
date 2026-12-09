@@ -134,9 +134,14 @@ describe('variant D (07 §6.3)', () => {
       broken.layers = broken.layers.filter((l) => l.id !== id);
       expect(() => applyVariantD(broken, colours), id).toThrow(`no layer ${id} in the upstream`);
     }
-    const noNames = structuredClone(upstream);
-    noNames.layers = noNames.layers.filter((l) => !l.id.startsWith('highway-name'));
-    expect(() => applyVariantD(noNames, colours)).toThrow('no layer matches /highway-name/');
+    // the road rules go by pattern (07 §6.3): an upstream with no road line at all stops the build
+    const noRoads = structuredClone(upstream);
+    noRoads.layers = noRoads.layers.filter(
+      (l) => !(l.type === 'line' && l['source-layer'] === 'transportation'),
+    );
+    expect(() => applyVariantD(noRoads, colours)).toThrow(
+      /^no layer matches .* in the upstream style$/,
+    );
   });
 });
 
