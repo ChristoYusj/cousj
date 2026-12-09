@@ -6,7 +6,10 @@ import { describe, expect, it } from 'vitest';
 import { psql } from '../security/db.ts';
 import { demoSql } from './seed.ts';
 
-const NOW = new Date('2026-12-02T08:00:00.000Z');
+// The seed is dated from the moment it runs, as `pnpm demo:reset` dates it, since the helpers read its rows
+// against the database's own clock (`now()`): a fixed date here ran out when the 7-day suspension it gives
+// Tarek ended (Wed 9 Dec 2026, 08:00 UTC), and Tarek read as active.
+const NOW = new Date();
 const KARIM = '5b000000-0000-4000-8000-000000000001';
 const JAD = '5b000000-0000-4000-8000-000000000003';
 const YARA = '5b000000-0000-4000-8000-000000000011';
