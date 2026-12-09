@@ -57,6 +57,13 @@ describe('ExpoPushProvider (01 §10.1)', () => {
     ]);
   });
 
+  it("passes the Android channel on as Expo's channelId (05 §10.2; B34)", async () => {
+    const { server, expo } = provider();
+    const filed: PushMessage = { ...message('c'), channelId: 'requests' };
+    await expo.send([filed]);
+    expect(server.deliveries.map((delivery) => delivery.message)).toEqual([filed]);
+  });
+
   it('is refused without the access token when the server asks for one (enhanced push security)', async () => {
     const { expo } = provider({}, '');
     expect(await failure(expo.send([message('a')]))).toEqual(['http_401', false]);

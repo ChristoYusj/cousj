@@ -21,8 +21,16 @@ Deno.test(
     assert.deepEqual(summary, { claimed: 1, sent: 1, failed: 0, dead: 0, pruned: 0, skipped: 0 });
     assert.equal(provider.accepted.length, 2);
     for (const { message } of provider.accepted) {
-      assert.deepEqual(Object.keys(message).sort(), ['body', 'data', 'priority', 'to']);
+      assert.deepEqual(Object.keys(message).sort(), [
+        'body',
+        'channelId',
+        'data',
+        'priority',
+        'to',
+      ]);
       assert.equal(message.body, 'You have a new ride request');
+      // B34: Android files it in the app's requests channel (05 §10.2 step 1).
+      assert.equal(message.channelId, 'requests');
       assert.deepEqual(message.data, {
         type: 'request.created',
         id: row.notification_id,
