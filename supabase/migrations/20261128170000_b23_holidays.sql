@@ -28,7 +28,9 @@ create trigger holidays_touch before update on public.holidays
 grant select on public.holidays to authenticated;
 
 -- 03 §3.2: a row for that date of that campus or of every campus; a closure of one campus is no holiday at another
--- (T-CAMP-3). Never null: a null date is no holiday. Owner only: definer RPCs and jobs call it.
+-- (T-CAMP-3). Never null: a null date is no holiday. A lunar day still to be confirmed counts. p_date is the Beirut
+-- local date: a caller converts an instant first ((t at time zone 'Asia/Beirut')::date), never t::date. Owner
+-- only: definer RPCs and jobs call it.
 create function private.is_holiday(p_date date, p_campus_id uuid) returns boolean
 language sql stable set search_path = ''
 as $$
