@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(134);
+select plan(139);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -293,6 +293,36 @@ select cmp_ok((select st_distance(pg_temp.parts(pg_temp.r4('exact')), c4.centre)
   (select c4.radius_m::float8 from c4), 'the line is cut the same when the stops are shown exact');
 select cmp_ok((select st_distance(pg_temp.parts(pg_temp.r4('snapped')), c4.centre) from c4), '>=',
   (select c4.radius_m::float8 from c4), 'and when they are snapped');
+-- Round 1: the hidden length inside a circle must not show in any number. Two lines with the same visible parts,
+-- through the circle's centre, one with a 300 m spur out and back inside the circle: from a pin outside the circle,
+-- the fraction and the estimated pickup are the same, and the parts run in the trip's order, start to campus.
+create function pg_temp.via(p_spur boolean) returns jsonb
+language plpgsql as $$
+declare
+  v_c geometry := (select c4.centre::geometry from c4);
+  v_s geometry := st_project((select c4.centre from c4), 300, 0)::geometry;
+begin
+  update public.trips as t set route_line = st_makeline(case when p_spur then array[
+      st_setsrid(st_makepoint(35.6267, 33.9817), 4326), v_c, v_s, v_c, c.location::geometry]
+    else array[st_setsrid(st_makepoint(35.6267, 33.9817), 4326), v_c, c.location::geometry] end)::geography
+  from public.campuses as c where c.code = 'CST' and t.id = 'a2800000-0000-4000-8000-000000000001';
+  return (select r.x - 'est_detour_s' from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) as r (x)
+    where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001');
+end;
+$$;
+create temp table v4 as select pg_temp.via(false) as straight, pg_temp.via(true) as spur;
+select isnt((select straight from v4), null, 'the fixture: the straight line through the circle is found');
+select is((select spur -> 'route_parts' from v4), (select straight -> 'route_parts' from v4),
+  'the spur hides inside the circle: the same visible parts');
+select is((select spur ->> 'route_fraction' from v4), (select straight ->> 'route_fraction' from v4),
+  'route_fraction counts the visible length only, so the spur''s length does not show');
+select is((select spur ->> 'est_pickup_eta_at' from v4), (select straight ->> 'est_pickup_eta_at' from v4),
+  'nor in the estimated pickup');
+select is((select st_distance(st_startpoint(st_linefromencodedpolyline(v4.straight #>> '{route_parts,0}', 5))::geography,
+      'SRID=4326;POINT(35.6267 33.9817)'::geography) < 2
+    and st_distance(st_endpoint(st_linefromencodedpolyline(v4.straight -> 'route_parts' ->> -1, 5))::geography, c.location) < 2
+  from v4, public.campuses as c where c.code = 'CST'), true,
+  'the parts run in the trip''s order: the first from the start, the last to the campus');
 -- A removed pickup has no circle any more, so its trip stays out of search (fail closed; nothing removes a stop yet).
 update public.trip_stops set status = 'removed' where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'pickup';
 select is((select jsonb_typeof(x) || ' ' || (pg_temp.ids(x) @> array['a2800000-0000-4000-8000-000000000001'])::text
