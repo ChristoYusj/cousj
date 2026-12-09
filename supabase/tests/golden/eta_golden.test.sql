@@ -127,13 +127,13 @@ select is(
   'ETA-S2 (session zone UTC): Sunday, all day (1.05)'
 );
 
--- ETA-R1: a factor is computed in exact hundredths (1.23, no floating-point drift): 1,000 s gives 1,230 s
+-- ETA-R1: a factor of two decimals from the table, not the seed (1.23): 1,000 s gives 1,230 s
 update public.app_settings set value = '{"windows":[{"days":[1,2,3,4,5],"start":"07:00","end":"08:30","factor":1.23}],"otherwise":1.05}'::jsonb where key = 'eta.tod_factors';
 select is(
   private.plan_stop_times('[1000]'::jsonb, '2026-10-06T07:20:00+03:00'::timestamptz,
     array['destination']::text[], array[null]::timestamptz[]),
   array['2026-10-06T07:40:30+03:00']::timestamptz[],
-  'ETA-R1 (session zone UTC): a factor is computed in exact hundredths (1.23, no floating-point drift): 1,000 s gives 1,230 s'
+  'ETA-R1 (session zone UTC): a factor of two decimals from the table, not the seed (1.23): 1,000 s gives 1,230 s'
 );
 update public.app_settings set value = '{"windows":[{"days":[1,2,3,4,5],"start":"05:00","end":"06:30","factor":1.1},{"days":[1,2,3,4,5],"start":"06:30","end":"07:00","factor":1.4},{"days":[1,2,3,4,5],"start":"07:00","end":"08:30","factor":1.8},{"days":[1,2,3,4,5],"start":"08:30","end":"09:30","factor":1.5},{"days":[1,2,3,4,5],"start":"09:30","end":"15:00","factor":1.25},{"days":[1,2,3,4,5],"start":"15:00","end":"16:00","factor":1.4},{"days":[1,2,3,4,5],"start":"16:00","end":"18:30","factor":1.7},{"days":[1,2,3,4,5],"start":"18:30","end":"20:00","factor":1.35},{"days":[1,2,3,4,5],"start":"20:00","end":"23:00","factor":1.1},{"days":[6],"start":"10:00","end":"20:00","factor":1.2}],"otherwise":1.05}'::jsonb where key = 'eta.tod_factors';
 
@@ -289,13 +289,13 @@ select is(
   'ETA-S2 (session zone Pacific/Kiritimati): Sunday, all day (1.05)'
 );
 
--- ETA-R1: a factor is computed in exact hundredths (1.23, no floating-point drift): 1,000 s gives 1,230 s
+-- ETA-R1: a factor of two decimals from the table, not the seed (1.23): 1,000 s gives 1,230 s
 update public.app_settings set value = '{"windows":[{"days":[1,2,3,4,5],"start":"07:00","end":"08:30","factor":1.23}],"otherwise":1.05}'::jsonb where key = 'eta.tod_factors';
 select is(
   private.plan_stop_times('[1000]'::jsonb, '2026-10-06T07:20:00+03:00'::timestamptz,
     array['destination']::text[], array[null]::timestamptz[]),
   array['2026-10-06T07:40:30+03:00']::timestamptz[],
-  'ETA-R1 (session zone Pacific/Kiritimati): a factor is computed in exact hundredths (1.23, no floating-point drift): 1,000 s gives 1,230 s'
+  'ETA-R1 (session zone Pacific/Kiritimati): a factor of two decimals from the table, not the seed (1.23): 1,000 s gives 1,230 s'
 );
 update public.app_settings set value = '{"windows":[{"days":[1,2,3,4,5],"start":"05:00","end":"06:30","factor":1.1},{"days":[1,2,3,4,5],"start":"06:30","end":"07:00","factor":1.4},{"days":[1,2,3,4,5],"start":"07:00","end":"08:30","factor":1.8},{"days":[1,2,3,4,5],"start":"08:30","end":"09:30","factor":1.5},{"days":[1,2,3,4,5],"start":"09:30","end":"15:00","factor":1.25},{"days":[1,2,3,4,5],"start":"15:00","end":"16:00","factor":1.4},{"days":[1,2,3,4,5],"start":"16:00","end":"18:30","factor":1.7},{"days":[1,2,3,4,5],"start":"18:30","end":"20:00","factor":1.35},{"days":[1,2,3,4,5],"start":"20:00","end":"23:00","factor":1.1},{"days":[6],"start":"10:00","end":"20:00","factor":1.2}],"otherwise":1.05}'::jsonb where key = 'eta.tod_factors';
 

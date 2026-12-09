@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(51);
+select plan(55);
 set local search_path = "$user", public, extensions;
 
 -- The error of a statement as 'SQLSTATE message detail', or 'ok'; it always rolls back.
@@ -122,6 +122,20 @@ select is(pg_temp.table_with('{"days": [6], "start": "07:00", "end": "08:00", "f
 select is(pg_temp.error_of($q$update public.app_settings set value = '{"windows": [], "otherwise": 1.0049999999999997}'
     where key = 'eta.tod_factors'; select private.tod_factor('2026-10-06 07:20+03')$q$),
   'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'and so does an otherwise factor');
+-- A factor is read as JSON reads it, the nearest double (the TypeScript twin gets it from JSON.parse), so the two
+-- models give one answer on digits a double cannot hold (targeted check after review round 2).
+select is(pg_temp.error_of($q$update public.app_settings set value = '{"windows": [], "otherwise": 2.9999999999999996}'
+    where key = 'eta.tod_factors'; select private.tod_factor('2026-10-06 07:20+03')$q$),
+  'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'a double that is not two decimals is refused');
+update public.app_settings
+  set value = '{"windows": [{"days": [2], "start": "07:00", "end": "08:30", "factor": 1.8000000000000001}], "otherwise": 1.05}'
+  where key = 'eta.tod_factors';
+select is(private.tod_factor('2026-10-06 07:20+03'), 1.80, '1.8000000000000001 is the double 1.8, as JSON.parse reads it');
+update public.app_settings set value = '{"windows": [], "otherwise": 3.0000000000000001}' where key = 'eta.tod_factors';
+select is(private.tod_factor('2026-10-06 07:20+03'), 3.00, 'and 3.0000000000000001 is 3');
+set local extra_float_digits = 0;
+select is(private.tod_factor('2026-10-06 07:20+03'), 3.00, 'whatever the session prints a double with');
+reset extra_float_digits;
 update public.app_settings set value = '{"windows": [{"days": [2], "start": "23:00", "end": "24:00", "factor": 1.30}]}'
   where key = 'eta.tod_factors';
 select is(pg_temp.error_of($$select private.tod_factor('2026-10-06 07:20+03')$$),

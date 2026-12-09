@@ -152,7 +152,7 @@
     },
     {
       "id": "ETA-R1",
-      "note": "a factor is computed in exact hundredths (1.23, no floating-point drift): 1,000 s gives 1,230 s",
+      "note": "a factor of two decimals from the table, not the seed (1.23): 1,000 s gives 1,230 s",
       "departure_at": "2026-10-06T07:20:00+03:00",
       "legs": [1000],
       "kinds": ["destination"],

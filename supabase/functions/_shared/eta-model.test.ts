@@ -160,4 +160,12 @@ Deno.test('a window it cannot read the way the SQL model does fails closed, wher
   });
   assert.throws(() => todFactor(at, otherwise(1.0049999999999997)), /invalid_state/);
   assert.equal(todFactor(at, otherwise(1.1)), 1.1);
+  // the JSON text the database sends: digits a double cannot hold are gone, as private.tod_factor reads them
+  const parsed = (text: string): EtaSettings => ({
+    ...settings([]),
+    factors: JSON.parse(`{"windows": [], "otherwise": ${text}}`) as TodFactors,
+  });
+  assert.equal(todFactor(at, parsed('1.8000000000000001')), 1.8);
+  assert.equal(todFactor(at, parsed('3.0000000000000001')), 3);
+  assert.throws(() => todFactor(at, parsed('2.9999999999999996')), /invalid_state/);
 });
