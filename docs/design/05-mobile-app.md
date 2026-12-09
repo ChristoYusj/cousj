@@ -1526,6 +1526,8 @@ tap "Use my location" (M17)
 
 Never asked at launch, in onboarding, on Home (Home's map is framed from the member's recent pins or the campuses, never from the device position), or on the passenger's trip day. The OS strings (`app.config.ts`): iOS `NSLocationWhenInUseUsageDescription` = "CoUSJ uses your location only when you ask it to place a pickup or departure point, and, when you drive, to share your position with your booked passengers during the trip." (amended Thu 8 Oct 2026, S0-58: was "or when you choose to share your position during a trip.") Android: `ACCESS_COARSE_LOCATION` + `ACCESS_FINE_LOCATION` only.
 
+*Amended Wed 9 Dec 2026 (B14b, Q8b; the student's yes relayed by the Orchestrator chat, 08 §16.2):* MapLibre's `UserLocation` dot also asks, so the map asks at most once, the first time a map with a pin to place opens (`CousjMap askLocation`, the pin picker only), after the explainer and a tap on **Continue** (BR-07.1); **Not now** or a refusal leaves the map working and the pin placed by hand. Home and the trip day never set `askLocation`, so the launch, onboarding, Home and trip-day rule above stands. On iOS the dot shows only after a yes given on that open (an "Allow Once" grant is not reused).
+
 ### 10.2 Notifications (Core)
 
 1. Create the Android channels **before** asking (Android 13 shows the prompt only after a channel exists) [V] https://docs.expo.dev/versions/latest/sdk/notifications/ : `trip_updates` (high), `requests` (high), `reminders` (high), `messages` (high), `account` (default), `wallet` (default, X6), `live_location` (low, the foreground-service notice of the core live task, S0-58).
