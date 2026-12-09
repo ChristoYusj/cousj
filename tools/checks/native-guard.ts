@@ -151,6 +151,15 @@ export function iosProblems(
       `${env}: Info.plist asks for App Tracking Transparency (NSUserTrackingUsageDescription)`,
     );
   }
+  // Foreground only (08 L-2): no background mode at all, background push and location included (B25)
+  const modes = info['UIBackgroundModes'];
+  if (Array.isArray(modes) && modes.length > 0) {
+    problems.push(
+      `${env}: Info.plist UIBackgroundModes asks to run in the background (${modes.join(', ')})`,
+    );
+  } else if (modes !== undefined && !Array.isArray(modes)) {
+    problems.push(`${env}: Info.plist UIBackgroundModes is not a list`);
+  }
   if (privacyManifest === null) {
     problems.push(`${env}: no PrivacyInfo.xcprivacy was generated (05 §18.2)`);
     return problems;

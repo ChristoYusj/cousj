@@ -379,6 +379,20 @@ describe('iosProblems: the generated Info.plist and privacy manifest', () => {
     ]);
   });
 
+  it('refuses any background mode, background push and location included (08 L-2; B25 round 2)', () => {
+    for (const modes of [['remote-notification'], ['location'], ['fetch', 'processing']]) {
+      const info = plist(
+        `<key>UIBackgroundModes</key><array>${modes.map((mode) => `<string>${mode}</string>`).join('')}</array>`,
+      );
+      expect(iosProblems('production', info, privacy).join('\n'), modes.join()).toContain(
+        'UIBackgroundModes',
+      );
+    }
+    expect(
+      iosProblems('production', plist('<key>UIBackgroundModes</key><array></array>'), privacy),
+    ).toEqual([]);
+  });
+
   it('refuses a missing privacy manifest, or one that tracks', () => {
     expect(iosProblems('staging', plist(''), null)).toEqual([
       'staging: no PrivacyInfo.xcprivacy was generated (05 §18.2)',
@@ -446,6 +460,27 @@ describe('the iOS declarations in app.config.ts (05 §18.2; research 13; ADR 000
       NSPrivacyAccessedAPICategoryDiskSpace: ['E174.1', '85F4.1'],
     });
   }, 180_000);
+
+  // B25 part 3, critical review round 2 (cross-checked): ADR 0012's push entitlement and "no background mode"
+  // had no check. Apple's production push service in staging and production, its sandbox in development, no
+  // other entitlement, and no background mode in any profile (08 L-2: foreground only).
+  it('pushes through the production service in staging and production, the sandbox in development, with no background mode', () => {
+    for (const [env, aps] of [
+      ['development', 'development'],
+      ['staging', 'production'],
+      ['production', 'production'],
+    ] as const) {
+      const config = introspect(env) as {
+        ios?: { entitlements?: Record<string, unknown> };
+        _internal?: { modResults?: { ios?: { infoPlist?: Record<string, unknown> } } };
+      };
+      expect(config.ios?.entitlements, env).toEqual({ 'aps-environment': aps });
+      expect(
+        config._internal?.modResults?.ios?.infoPlist?.['UIBackgroundModes'],
+        env,
+      ).toBeUndefined();
+    }
+  }, 600_000);
 
   it('says the app uses no non-exempt encryption (ADR 0006)', () => {
     const config = introspect('production') as {

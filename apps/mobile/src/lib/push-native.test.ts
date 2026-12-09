@@ -144,9 +144,12 @@ describe('expoPushPort: the PushPort over expo-notifications', () => {
 
   it("gets Expo's token with the project id on a phone, from the device token it fetched first", async () => {
     expect(await expoPushPort().getToken('project-fixture')).toBe(TOKEN);
+    // With its server named, the library never turns on its own registration with Expo, which would post the
+    // device token to Expo at every launch, before the boot gate (part 3 review round 2, finding 1).
     expect(mockGetToken).toHaveBeenCalledWith({
       projectId: 'project-fixture',
       devicePushToken: DEVICE,
+      baseUrl: 'https://exp.host/--/api/v2/',
     });
   });
 
@@ -240,6 +243,17 @@ describe("part 3 review round 1: iOS's echo of the app's own token fetch (findin
     expect(mockGetToken).toHaveBeenCalledTimes(1);
     expect(mockCalls.filter(({ name }) => name === 'register_push_token')).toHaveLength(1);
     await unregisterPush();
+  });
+});
+
+describe('part 3 review round 2: the token its own fetch got is known (finding 3)', () => {
+  it('does not pass on a later event with the device token it fetched, though no event came during the fetch', async () => {
+    const port = expoPushPort();
+    const listener = jest.fn();
+    port.onTokenChange(listener);
+    await port.getToken('project-fixture');
+    mockTokenListener?.(DEVICE);
+    expect(listener).not.toHaveBeenCalled();
   });
 });
 
