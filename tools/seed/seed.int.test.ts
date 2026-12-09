@@ -6,7 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { psql } from '../security/db.ts';
 import { demoSql } from './seed.ts';
 
-const NOW = new Date('2026-12-02T08:00:00.000Z');
+// The seed's times are relative to NOW, but the helpers read the database's now(): a fixed past NOW let Tarek's
+// 7-day suspension lapse on Wed 9 Dec 2026 08:00Z. So the test seeds at the run's own time, as demo:reset does.
+const NOW = new Date();
 const KARIM = '5b000000-0000-4000-8000-000000000001';
 const JAD = '5b000000-0000-4000-8000-000000000003';
 const YARA = '5b000000-0000-4000-8000-000000000011';

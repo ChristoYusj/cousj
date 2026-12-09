@@ -559,6 +559,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B23: the demo seed's integration test seeded for a fixed past instant (Wed 2 Dec 2026) while the helpers read
+  the database's `now()`, so Tarek's 7-day suspension lapsed on Wed 9 Dec 08:00Z and the `db` job failed on every
+  run. The test now seeds at the run's own time, as `pnpm demo:reset` does; no assertion changed.
 - B12 (issue #100): the CI Realtime join flake of the `db` job. The topic harness waits, before its first test,
   until Realtime's broadcast replication slot is active and one broadcast has made the round trip
   (`tools/realtime/ready.ts`, at most 30 s, then it fails as "Realtime replication not ready"): on a cold tenant
