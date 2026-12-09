@@ -4,6 +4,8 @@
 z40=0000000000000000000000000000000000000000
 head=$(git rev-parse HEAD)
 updates=0
+base=
+mixed=0
 
 while read -r local_ref local_sha remote_ref remote_sha; do
   case "$remote_ref" in
@@ -18,6 +20,17 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   esac
   # A branch deletion has nothing to check.
   if [ "$local_sha" != "$z40" ]; then
+    # The base of what this push adds: the merge-base with the remote branch, else with origin/main.
+    if [ "$remote_sha" != "$z40" ] && ref_base=$(git merge-base "$local_sha" "$remote_sha" 2>/dev/null); then
+      :
+    else
+      ref_base=$(git merge-base "$local_sha" origin/main 2>/dev/null || true)
+    fi
+    # One push may update several refs; if their bases differ, one base is not enough: run everything.
+    if [ "$updates" -eq 1 ] && [ "$base" != "$ref_base" ]; then
+      mixed=1
+    fi
+    base=$ref_base
     updates=1
     # verify:fast checks the checked-out tree, so it must be the commit being pushed.
     if [ "$local_sha" != "$head" ]; then
@@ -37,5 +50,23 @@ if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
   exit 1
 fi
 
+# The fast checks that are not lint, typecheck or tests. CI stays the full gate.
+rest="pnpm docs:check && pnpm env:check && pnpm profile-guard && pnpm tokens:check && pnpm i18n:check"
+scope=full
+if [ "$mixed" -eq 0 ]; then
+  scope=$(node tools/checks/push-scope.ts "$base" || echo full)
+fi
+
 # One workspace package at a time (#100): the suites started together ran short of memory on a busy PC.
-pnpm_config_workspace_concurrency=1 pnpm verify:fast
+case "$scope" in
+  docs)
+    echo "pre-push: documentation only, so lint, typecheck and tests are skipped (CI runs them)."
+    pnpm_config_workspace_concurrency=1 sh -c "$rest"
+    ;;
+  affected)
+    pnpm_config_workspace_concurrency=1 sh -c "pnpm lint && pnpm typecheck && pnpm --filter '...[$base]' --filter ./tools --if-present test && $rest"
+    ;;
+  *)
+    pnpm_config_workspace_concurrency=1 pnpm verify:fast
+    ;;
+esac

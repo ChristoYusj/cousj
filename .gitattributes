@@ -17,3 +17,8 @@
 *.woff2 binary
 *.jar binary
 *.keystore binary
+
+# Append-only logs: two branches that each add rows merge without a conflict (keep both sides).
+docs/decisions-log.md merge=union
+CHANGELOG.md merge=union
+docs/AI-USAGE.md merge=union

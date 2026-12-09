@@ -45,7 +45,7 @@ const PINNED: [path: string, name: string, body: string][] = [
   ],
   // B01b flaky lane (#100): half the cores, so each Jest worker exits inside Jest's 500 ms force-exit window on
   // Windows (the student's choice, Mon 16 Nov 2026).
-  ['apps/mobile/package.json', 'test', 'jest --ci --coverage --maxWorkers=50%'],
+  ['apps/mobile/package.json', 'test', 'jest --ci --coverage'],
   // B01b review round 2: every other script that a workflow runs, directly or through another script.
   ['package.json', 'lint', 'eslint . --max-warnings 0'],
   ['package.json', 'format:check', 'prettier --check .'],
@@ -1230,8 +1230,41 @@ describe('the B13b Edge Functions in CI (design 09 §2, §5.2, §5.11; 01 §4 ro
 describe('the pre-push hook', () => {
   const lines = repoFile('.githooks/pre-push').trimEnd().split('\n');
 
-  it('ends with pnpm verify:fast, one workspace package at a time', () => {
-    expect(lines.at(-1)).toBe('pnpm_config_workspace_concurrency=1 pnpm verify:fast');
+  it('runs pnpm verify:fast, one workspace package at a time, when the scope is not narrower', () => {
+    expect(lines).toContain('    pnpm_config_workspace_concurrency=1 pnpm verify:fast');
+  });
+
+  it('skips lint, typecheck and tests for a documentation-only push and says so in one line', () => {
+    const hook = lines.join('\n');
+    expect(hook).toContain('node tools/checks/push-scope.ts "$base"');
+    expect(hook).toContain(
+      'pre-push: documentation only, so lint, typecheck and tests are skipped',
+    );
+  });
+
+  it('runs the tests of the changed packages only, with lint and typecheck as ever', () => {
+    const hook = lines.join('\n');
+    expect(hook).toContain(
+      "pnpm lint && pnpm typecheck && pnpm --filter '...[$base]' --filter ./tools --if-present test",
+    );
+  });
+
+  it('falls back to every check when one push updates refs with different bases', () => {
+    const hook = lines.join('\n');
+    expect(hook).toContain('mixed=1');
+    expect(hook).toContain('if [ "$mixed" -eq 0 ]; then');
+  });
+
+  it('keeps every guard: the main and tag block, the secrets scan and the profile, tokens and i18n checks', () => {
+    const hook = lines.join('\n');
+    expect(hook).toContain('refs/heads/main)');
+    expect(hook).toContain('refs/tags/*)');
+    expect(hook).toContain('pnpm profile-guard && pnpm tokens:check && pnpm i18n:check');
+    expect(
+      (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> }).scripts[
+        'verify:fast'
+      ],
+    ).toContain('pnpm profile-guard');
   });
 });
 

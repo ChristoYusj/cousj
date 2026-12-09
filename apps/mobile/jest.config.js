@@ -3,8 +3,14 @@
 // `pnpm test` runs with --coverage and fails below 90 % of the lines of src/lib (05 §19.1), and below 60 %
 // of the lines of the components and the theme, src/ui and src/theme (09 §4.12; B05b).
 const ci = process.env.GITHUB_ACTIONS === 'true';
+// On the student's PC (CI unset) two workers and a memory limit per worker keep a busy machine from running
+// out of memory (#100). CI keeps 50 % of its runner's cores and no limit. maxWorkers lives here, not on the
+// command line, because a command-line value would win over this file.
+const local = process.env.CI === undefined || process.env.CI === '';
 
 module.exports = {
+  maxWorkers: local ? 2 : '50%',
+  ...(local ? { workerIdleMemoryLimit: '1GB' } : {}),
   preset: 'jest-expo',
   testMatch: ['<rootDir>/**/*.test.{ts,tsx}'],
   testPathIgnorePatterns: ['/node_modules/', '<rootDir>/android/', '<rootDir>/ios/'],
