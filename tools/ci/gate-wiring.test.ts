@@ -1492,6 +1492,11 @@ describe('the nightly runs the pull request suite on main (branches need not be 
       }
     };
     visit(fileURLToPath(new URL('../../.github/', import.meta.url)));
+    // Review round 1: a zizmor config file could ignore audits without any inline comment.
+    for (const config of ['zizmor.yml', 'zizmor.yaml', '.github/zizmor.yml', '.github/zizmor.yaml'])
+      expect(existsSync(fileURLToPath(new URL(`../../${config}`, import.meta.url))), config).toBe(
+        false,
+      );
     expect(found).toEqual([
       'nightly.yml: uses: ./.github/workflows/pr-checks.yml # zizmor: ignore[self-repository]',
     ]);

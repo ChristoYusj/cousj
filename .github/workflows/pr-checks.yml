@@ -1,7 +1,7 @@
 # The merge gate (design 09 §5.1, §5.2; B02a). `ci-ok` is the only required check on `main`: it fails
 # unless every job it needs succeeded, because GitHub counts a skipped required check as a success (on an
 # edit that leaves the base as it was: succeeded on the same head commit in an earlier run; tools/ci/ci-ok.ts).
-# Drafts run no check, but `ci-ok` runs on every event and fails on a draft (its needs are skipped), so
+# Drafts run no check, but `ci-ok` runs on every pull request event and fails on a draft (its needs are skipped), so
 # no skipped `ci-ok` can stand as a pass when the PR leaves draft (B02a review). B02b added Semgrep,
 # osv-scanner and pnpm audit to `static`; B02c added the licence check to `static` and the coverage
 # floor to `unit` (`pnpm test` runs with --coverage); B03a made `db` the real database job; B04a added the
