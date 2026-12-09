@@ -474,9 +474,10 @@ private:
     - private.is_holiday(date, uuid)
     # B29 part 1b, 03 §3.2, §6 (drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron
     # (owner)"): the driver's overlap (driven trips until B33, BUILD-STEPS §0), the occurrence's stops and
-    # route, and the hourly materialisation job.
+    # route, one series' materialisation (the job's and publish_trip's) and the hourly job.
     - private.user_has_overlap(uuid, timestamp with time zone, timestamp with time zone)
     - private.copy_series_route(uuid, uuid)
+    - private.materialise_series(uuid, timestamp with time zone)
     - private.job_materialise_series(timestamp with time zone)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:

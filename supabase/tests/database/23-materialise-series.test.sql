@@ -29,6 +29,16 @@ language sql stable as $$
   select coalesce(array_agg(x.local_date || ' ' || x.kind order by x.local_date, x.kind), '{}')
   from public.trip_series_exceptions as x where x.series_id = p_series
 $$;
+-- A run's count and its job_runs error, so a run that makes nothing is told apart from one that failed (review).
+create function pg_temp.run(p_now timestamptz) returns text
+language plpgsql as $$
+declare
+  v integer := private.job_materialise_series(p_now);
+begin
+  return v || ' ' || coalesce((select r.error from private.job_runs as r where r.job = 'materialise-series'
+    order by r.id desc limit 1), 'ok');
+end;
+$$;
 create function pg_temp.inbox(p_type text) returns integer
 language sql stable as $$
   select count(*)::int from public.notifications as n where n.user_id = pg_temp.uid('U-DRV') and n.type = p_type
@@ -101,7 +111,7 @@ select is((select r.rows || ' ' || coalesce(r.error, 'no error') from private.jo
   where r.job = 'materialise-series' order by r.id desc limit 1), '4 no error', 'one job_runs row');
 
 -- 3. Idempotent (03 §3.2; B29's done-when): a second run makes nothing and writes nothing new.
-select is(private.job_materialise_series(pg_temp.at('2027-06-28 05:00')), 0, 'the same run again makes nothing');
+select is(pg_temp.run(pg_temp.at('2027-06-28 05:00')), '0 ok', 'the same run again makes nothing');
 select is(pg_temp.occ(pg_temp.s1()), array['2027-06-28 07:30', '2027-06-29 07:30', '2027-07-01 07:30', '2027-07-02 07:30'],
   'the same rows');
 select is(pg_temp.inbox('trip.materialised') + pg_temp.inbox('series.holiday_skipped'), 5, 'and no new notification');
@@ -185,11 +195,11 @@ select is((select s.status || ' ' || coalesce(s.paused_until::text, 'none') from
 rollback to savepoint paused_past;
 savepoint paused_future;
 update public.trip_series set status = 'paused', paused_until = '2027-06-29' where id = pg_temp.s1();
-select is(private.job_materialise_series(pg_temp.at('2027-06-28 05:00')), 0, 'a pause until tomorrow makes nothing');
+select is(pg_temp.run(pg_temp.at('2027-06-28 05:00')), '0 ok', 'a pause until tomorrow makes nothing');
 update public.trip_series set paused_until = null where id = pg_temp.s1();
-select is(private.job_materialise_series(pg_temp.at('2027-06-28 05:00')), 0, 'nor does an open pause');
+select is(pg_temp.run(pg_temp.at('2027-06-28 05:00')), '0 ok', 'nor does an open pause');
 update public.trip_series set status = 'ended', ended_at = now() where id = pg_temp.s1();
-select is(private.job_materialise_series(pg_temp.at('2027-06-28 05:00')), 0, 'nor an ended series');
+select is(pg_temp.run(pg_temp.at('2027-06-28 05:00')), '0 ok', 'nor an ended series');
 rollback to savepoint paused_future;
 savepoint ends_on;
 update public.trip_series set ends_on = '2027-07-01' where id = pg_temp.s1();
@@ -197,7 +207,7 @@ select is(private.job_materialise_series(pg_temp.at('2027-06-28 05:00')), 3, 'wi
 select is(pg_temp.occ(pg_temp.s1()), array['2027-06-28 07:30', '2027-06-29 07:30', '2027-07-01 07:30'],
   'ends_on is the last date made');
 update public.trip_series set ends_on = '2027-07-04' where id = pg_temp.s1();
-select is(private.job_materialise_series(pg_temp.at('2027-07-05 05:00')), 0, 'once ends_on has passed nothing is made');
+select is(pg_temp.run(pg_temp.at('2027-07-05 05:00')), '0 ok', 'once ends_on has passed nothing is made');
 select is((select s.status || ' ' || (s.ended_at = pg_temp.at('2027-07-05 05:00'))::text from public.trip_series as s
   where s.id = pg_temp.s1()), 'ended true', 'and the series ends at p_now (SE-4)');
 rollback to savepoint ends_on;
@@ -210,15 +220,15 @@ rollback to savepoint starts_on;
 savepoint suspended;
 update public.profile_private set account_status = 'suspended', suspended_until = pg_temp.at('2027-07-30 00:00')
 where user_id = pg_temp.uid('U-DRV');
-select is(private.job_materialise_series(pg_temp.at('2027-06-28 05:00')), 0, 'a suspended driver''s series makes nothing');
+select is(pg_temp.run(pg_temp.at('2027-06-28 05:00')), '0 ok', 'a suspended driver''s series makes nothing');
 rollback to savepoint suspended;
 savepoint attestation;
 update public.attestations set withdrawn_at = now() where user_id = pg_temp.uid('U-DRV') and kind = 'driver_licence_insurance';
-select is(private.job_materialise_series(pg_temp.at('2027-06-28 05:00')), 0, 'nor one whose driver attestation is withdrawn');
+select is(pg_temp.run(pg_temp.at('2027-06-28 05:00')), '0 ok', 'nor one whose driver attestation is withdrawn');
 rollback to savepoint attestation;
 savepoint closed;
 update public.campuses set active = false where code = 'CST';
-select is(private.job_materialise_series(pg_temp.at('2027-06-28 05:00')), 0, 'nor one to a closed campus');
+select is(pg_temp.run(pg_temp.at('2027-06-28 05:00')), '0 ok', 'nor one to a closed campus');
 rollback to savepoint closed;
 
 -- 9. DST (03 §1.5, DL-6; RU-DST's job part): Lebanon moves to UTC+3 on Sun 28 Mar 2027; every occurrence keeps
