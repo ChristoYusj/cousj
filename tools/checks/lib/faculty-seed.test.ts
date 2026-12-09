@@ -52,6 +52,22 @@ describe('seedFaculties', () => {
     expect(() => seedFaculties(sql)).toThrow(/cannot read/);
   });
 
+  // Review round 2 (R2-F1): the statement is held whole, so no row reaches the table past the reader.
+  const one = insert("  ('FM', 'Faculty of Medicine', 'faculty', 'CSM', 1)");
+  it.each([
+    [
+      'a second insert',
+      `${one}\ninsert into public.faculties (code, name, kind, campus_id, sort)\nselect 'ESAR', 'X', 'school', c.id, 99 from public.campuses as c where c.code = 'CIS';`,
+    ],
+    ['an update', `${one}\nupdate public.faculties set campus_id = null where code = 'FM';`],
+    ['a delete', `${one}\ndelete from public.faculties where code = 'FM';`],
+    ['an upper-case second insert', `${one}\nINSERT INTO public.faculties (code) values ('ZZ');`],
+    ['a changed join', one.replace('on c.code = v.campus;', 'on c.short_name = v.campus;')],
+    ['a changed select', one.replace('c.id, v.sort', 'null, v.sort')],
+  ])('fails on any other write to the faculties: %s', (_case, sql) => {
+    expect(() => seedFaculties(sql)).toThrow(/faculties/);
+  });
+
   it('fails when there is no faculties insert, or its columns differ', () => {
     expect(() => seedFaculties('select 1;')).toThrow(/no insert into public\.faculties/);
     expect(() =>
