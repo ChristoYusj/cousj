@@ -188,7 +188,7 @@ describe('register: at each boot, only when notifications are already on', () =>
         },
         status: 429,
       });
-    const { port } = fakePort();
+    const { port, state } = fakePort();
     const { client, calls } = fakeClient({ register_push_token: limited });
     const registrar = createPushRegistrar({ port, client, ...base });
     expect(await registrar.register()).toEqual({
@@ -200,6 +200,8 @@ describe('register: at each boot, only when notifications are already on', () =>
       },
     });
     // With no token held, sign-out has nothing to unregister.
+    // No token from the phone at sign-out either, so this pins what is held (part 3 round 1 added the fetch).
+    state.tokenFails = true;
     await registrar.unregister();
     expect(calls.map(({ name }) => name)).toEqual(['register_push_token']);
   });
@@ -298,12 +300,11 @@ describe('watch: a new token from Expo (05 §10.2 step 3, addPushTokenListener)'
 });
 
 describe('unregister: sign-out step 1 (best effort, 3 s)', () => {
-  it('unregisters the token it registered, once, then holds none', async () => {
-    const { port } = fakePort();
+  it('unregisters the token it registered, then holds none', async () => {
+    const { port, mocks, state } = fakePort();
     const { client, calls } = fakeClient();
     const registrar = createPushRegistrar({ port, client, ...base });
     await registrar.register();
-    await registrar.unregister();
     await registrar.unregister();
     expect(calls.map(({ name, args }) => ({ name, args }))).toEqual([
       {
@@ -312,15 +313,23 @@ describe('unregister: sign-out step 1 (best effort, 3 s)', () => {
       },
       { name: 'unregister_push_token', args: { p_token: TOKEN } },
     ]);
+    // Held: sign-out fetched no token of its own (part 3 round 1 adds the fetch for when none is held).
+    expect(mocks.getToken).toHaveBeenCalledTimes(1);
+    // None is held now: with no token from the phone either, a second sign-out sends nothing.
+    state.tokenFails = true;
+    await registrar.unregister();
+    expect(calls).toHaveLength(2);
   });
 
   it('never throws and forgets the token on a refusal or a fault, so sign-out goes on', async () => {
-    const { port } = fakePort();
+    const { port, state } = fakePort();
     const offline = () => Promise.reject(new TypeError('Network request failed'));
     const { client, calls } = fakeClient({ unregister_push_token: offline });
     const registrar = createPushRegistrar({ port, client, ...base });
     await registrar.register();
     await expect(registrar.unregister()).resolves.toBeUndefined();
+    // Forgotten: with no token from the phone either, a second sign-out sends nothing.
+    state.tokenFails = true;
     await registrar.unregister();
     expect(calls.filter(({ name }) => name === 'unregister_push_token')).toHaveLength(1);
   });
@@ -367,7 +376,7 @@ describe('review round 1: sign-out while a registration is on its way', () => {
   }
 
   it('waits for the registration on its way, then unregisters that token (finding 1)', async () => {
-    const { port } = fakePort();
+    const { port, state } = fakePort();
     const { client, calls, pending } = heldClient();
     const registrar = createPushRegistrar({ port, client, ...base });
     const boot = registrar.register();
@@ -382,12 +391,14 @@ describe('review round 1: sign-out while a registration is on its way', () => {
       ['unregister_push_token', TOKEN],
     ]);
     // Nothing is left held for a later sign-out.
+    // No token from the phone at sign-out either, so this pins what is held (part 3 round 1 added the fetch).
+    state.tokenFails = true;
     await registrar.unregister();
     expect(calls).toHaveLength(2);
   });
 
   it('sends no registration that sign-out overtook before the token came', async () => {
-    const { port, mocks } = fakePort();
+    const { port, mocks, state } = fakePort();
     let giveToken: (token: string) => void = () => undefined;
     mocks.getToken.mockImplementationOnce(
       () =>
@@ -399,6 +410,8 @@ describe('review round 1: sign-out while a registration is on its way', () => {
     const registrar = createPushRegistrar({ port, client, ...base });
     const boot = registrar.register();
     await settled();
+    // No token from the phone at sign-out either, so this pins what is held (part 3 round 1 added the fetch).
+    state.tokenFails = true;
     await registrar.unregister();
     giveToken(TOKEN);
     expect(await boot).toEqual({ kind: 'cancelled' });
@@ -408,7 +421,7 @@ describe('review round 1: sign-out while a registration is on its way', () => {
   it('holds no token whose answer came after sign-out gave up, so the next sign-out sends nothing stale', async () => {
     jest.useFakeTimers();
     try {
-      const { port } = fakePort();
+      const { port, state } = fakePort();
       const { client, calls, pending } = heldClient();
       const registrar = createPushRegistrar({ port, client, ...base });
       void registrar.register();
@@ -418,6 +431,8 @@ describe('review round 1: sign-out while a registration is on its way', () => {
       await signOut;
       pending[0]?.answer();
       await jest.advanceTimersByTimeAsync(0);
+      // No token from the phone at sign-out either, so this pins what is held (part 3 round 1 added the fetch).
+      state.tokenFails = true;
       await registrar.unregister();
       expect(calls.map(({ name }) => name)).toEqual(['register_push_token']);
     } finally {
@@ -612,5 +627,82 @@ describe('review round 2: nothing registers while sign-out runs, and sign-outs n
       `register_push_token:${NEW_TOKEN}`,
       `unregister_push_token:${NEW_TOKEN}`,
     ]);
+  });
+});
+
+// Review round 1 of part 3 (finding 3, cross-checked): a sign-out reached on a cold start (/restricted,
+// /charter) holds no token, but the server may still hold this install's from an earlier run (05 §6.1
+// Sign-out step 1; 08's push_tokens row, "until logout").
+describe('part 3 review round 1: sign-out with no token held', () => {
+  it("fetches this install's token again, with no prompt, and unregisters it", async () => {
+    const { port, mocks } = fakePort();
+    const { client, calls } = fakeClient();
+    const registrar = createPushRegistrar({ port, client, ...base });
+    await registrar.unregister();
+    expect(mocks.requestPermission).not.toHaveBeenCalled();
+    expect(mocks.getToken).toHaveBeenCalledWith(PROJECT);
+    expect(calls.map(({ name, args }) => ({ name, args }))).toEqual([
+      { name: 'unregister_push_token', args: { p_token: TOKEN } },
+    ]);
+  });
+
+  it('fetches nothing and sends nothing while notifications are off, or without a project id', async () => {
+    for (const setup of [
+      { start: deniedForGood, projectId: PROJECT },
+      { start: undetermined, projectId: PROJECT },
+      { start: granted, projectId: null },
+      { start: granted, projectId: '' },
+    ]) {
+      const { port, mocks } = fakePort(setup.start);
+      const { client, calls } = fakeClient();
+      const registrar = createPushRegistrar({ port, client, ...base, projectId: setup.projectId });
+      await registrar.unregister();
+      expect(mocks.getToken).not.toHaveBeenCalled();
+      expect(mocks.requestPermission).not.toHaveBeenCalled();
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it('sends nothing and never throws when the phone gives no token', async () => {
+    const { port, state } = fakePort();
+    state.tokenFails = true;
+    const { client, calls } = fakeClient();
+    const registrar = createPushRegistrar({ port, client, ...base });
+    await expect(registrar.unregister()).resolves.toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps the whole sign-out inside the same 3 s when the token never comes', async () => {
+    jest.useFakeTimers();
+    try {
+      const { port, mocks } = fakePort();
+      mocks.getToken.mockImplementation(() => new Promise<string>(() => undefined));
+      const { client, calls } = fakeClient();
+      const registrar = createPushRegistrar({ port, client, ...base });
+      let done = false;
+      void registrar.unregister().then(() => {
+        done = true;
+      });
+      await jest.advanceTimersByTimeAsync(2_999);
+      expect(done).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(done).toBe(true);
+      expect(calls).toEqual([]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('starts no registration from the token it fetched for sign-out', async () => {
+    const { port, emitToken } = fakePort();
+    const { client, calls } = fakeClient();
+    const registrar = createPushRegistrar({ port, client, ...base });
+    registrar.watch();
+    const signingOut = registrar.unregister();
+    // iOS sends a token event for the app's own fetch (part 3 round 1, finding 1).
+    emitToken(TOKEN);
+    await signingOut;
+    await settled();
+    expect(calls.map(({ name }) => name)).toEqual(['unregister_push_token']);
   });
 });

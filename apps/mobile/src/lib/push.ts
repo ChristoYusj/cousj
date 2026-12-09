@@ -155,6 +155,18 @@ export function createPushRegistrar({
     return send(token, appVersion, mine);
   }
 
+  // This install's token when notifications are on, or null; never a prompt, never a throw.
+  async function installToken(): Promise<string | null> {
+    if (projectId === null || projectId === '') return null;
+    try {
+      const permission = await port.getPermission();
+      if (permission.status !== 'granted') return null;
+      return await port.getToken(projectId);
+    } catch {
+      return null;
+    }
+  }
+
   // Sign-out's step 1, once however many sign-outs ask for it at the same time.
   async function signOut(): Promise<void> {
     session += 1;
@@ -171,9 +183,13 @@ export function createPushRegistrar({
       // A registration on its way may land on the server: wait for it, inside the same 3 s. No new one
       // starts meanwhile (registerGranted), so this is every registration that can land.
       await Promise.race([Promise.all([...onTheirWay]), limit]);
-      const token = held?.token ?? null;
+      const kept = held?.token ?? null;
       held = null;
       draining = false;
+      // None held (a cold start that signs out from /restricted or /charter, or a boot registration that
+      // failed): the server may still hold this install's token from an earlier run, so fetch it again,
+      // never with a prompt, inside the same 3 s (part 3 review round 1, finding 3).
+      const token = kept ?? (await Promise.race([installToken(), limit.then(() => null)]));
       if (token === null) return;
       const call = unregisterPushToken(client, token, controller.signal).then(
         () => undefined,
