@@ -215,7 +215,7 @@ steps:
     notes: "the own profile, faculties and the person card database merged (#128); the legal texts' Markdown reader (lib/markdown-lite.ts) built ahead of M66 (#161); the own profile's typed calls (getMyProfile, updateMyProfile) (#169) and data hooks (#175); the person card and faculty list typed reads (getPersonCard, listFaculties) (#177) and hooks (#178); open: the screens M15, M35, M44, M64, M66, M66b, M67, their RPC calls and routes"
   B27:
     status: in-progress
-    notes: 'part built: the location guard, a lint rule that refuses requestBackgroundPermissionsAsync and startGeofencingAsync anywhere in the app (08 L-2); the pin picker M17 waits for the map (B14b) and its database reads'
+    notes: 'part built: the location guard, a lint rule that refuses requestBackgroundPermissionsAsync, useBackgroundPermissions and startGeofencingAsync in every app TypeScript file (08 L-2); the pin picker M17 waits for the map (B14b) and its database reads'
   B28:
     status: in-progress
     notes: 'part merged: the trips and trip_stops tables (#129); publish_trip (one-off), get_trip, svc.get_trip_for_quote and the trip: topic (batch 1 of the merge train); the screens to come'
