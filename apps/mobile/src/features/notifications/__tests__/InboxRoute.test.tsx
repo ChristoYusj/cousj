@@ -157,30 +157,35 @@ describe('InboxRoute (M43)', () => {
       listeners.push(entry);
       return { remove: entry.remove };
     });
-    mockReplies['list_notifications'] = [
-      page([
-        row('00000000-0000-4000-8000-000000000002', {
-          member_name: 'Lea Azar',
-          request_id: 'not-a-uuid',
-        }),
-      ]),
-    ];
-    mockReplies['mark_notifications_read'] = [ok(1)];
-    await renderWithI18n(<InboxRoute />);
-    await fireEvent.press(await screen.findByRole('button', { name: /Lea Azar asks for a seat/ }));
-    expect(screen.getByTestId('not-found')).toBeOnTheScreen();
-    const live = listeners.filter((entry) => entry.remove.mock.calls.length === 0);
-    expect(live).toHaveLength(1);
-    let handled: boolean | null | undefined;
-    await act(async () => {
-      handled = live[0]?.handler({ type: 'hardwareBackPress', timeStamp: 0 });
-      await Promise.resolve();
-    });
-    expect(handled).toBe(true);
-    expect(mockRouter.back).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: /Lea Azar asks for a seat/ })).toBeOnTheScreen();
-    expect(live[0]?.remove).toHaveBeenCalledTimes(1);
-    add.mockRestore();
+    try {
+      mockReplies['list_notifications'] = [
+        page([
+          row('00000000-0000-4000-8000-000000000002', {
+            member_name: 'Lea Azar',
+            request_id: 'not-a-uuid',
+          }),
+        ]),
+      ];
+      mockReplies['mark_notifications_read'] = [ok(1)];
+      await renderWithI18n(<InboxRoute />);
+      await fireEvent.press(
+        await screen.findByRole('button', { name: /Lea Azar asks for a seat/ }),
+      );
+      expect(screen.getByTestId('not-found')).toBeOnTheScreen();
+      const live = listeners.filter((entry) => entry.remove.mock.calls.length === 0);
+      expect(live).toHaveLength(1);
+      let handled: boolean | null | undefined;
+      await act(async () => {
+        handled = live[0]?.handler({ type: 'hardwareBackPress', timeStamp: 0 });
+        await Promise.resolve();
+      });
+      expect(handled).toBe(true);
+      expect(mockRouter.back).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: /Lea Azar asks for a seat/ })).toBeOnTheScreen();
+      expect(live[0]?.remove).toHaveBeenCalledTimes(1);
+    } finally {
+      add.mockRestore();
+    }
   });
 
   it("opens a changed trip's page; the changes sheet waits for B36", async () => {
