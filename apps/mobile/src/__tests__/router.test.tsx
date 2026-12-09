@@ -22,6 +22,7 @@ import RequestsLayout from '../app/(app)/(tabs)/requests/_layout';
 import Trips from '../app/(app)/(tabs)/trips';
 import TripsLayout from '../app/(app)/(tabs)/trips/_layout';
 import About from '../app/(app)/settings/about';
+import Help from '../app/(public)/help';
 import NotFound from '../app/+not-found';
 import RootLayout from '../app/_layout';
 import { fakeBootClient, online, present } from '../features/boot/__tests__/boot-fakes';
@@ -65,6 +66,7 @@ const ROUTES = {
   '(app)/(tabs)/profile/_layout': ProfileLayout,
   '(app)/(tabs)/profile/index': Profile,
   '(app)/settings/about': About,
+  '(public)/help': Help,
 };
 
 describe('the routes (05 §3.2)', () => {
@@ -94,6 +96,16 @@ describe('the routes (05 §3.2)', () => {
     await Promise.resolve(rendered);
     expect(await screen.findByRole('header', { name: 'About' })).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/settings/about');
+  });
+
+  // M67 (B26): (public)/help, reached at /help from every state (05 §3.1), titled Help & contact.
+  it('reach M67 Help & contact at /help', async () => {
+    const rendered = renderRouter(ROUTES, { initialUrl: '/help' });
+    await Promise.resolve(rendered);
+    expect(await screen.findByTestId('help')).toBeOnTheScreen();
+    expect(screen.getByText('Help & contact')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Who can use CoUSJ?' })).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/help');
   });
 
   // 07 §5.11's lines (Chats: 05 M14, S0-119), with no action until M22 and M16 exist; each tab's title is
