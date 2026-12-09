@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALLOWED_PERMISSIONS,
+  BADGE_PERMISSIONS,
   checkRepo,
   cleartextProblems,
   introspect,
@@ -208,4 +210,46 @@ describe('review round 2 (Codex)', () => {
       'staging: the Android manifest asks for android.permission.CAMERA, which 08 §16.2 does not list',
     ]);
   });
+});
+
+describe("B25: the push permissions (08 §16.2, amended Wed 9 Dec 2026, the student's yes)", () => {
+  it("allows exactly INTERNET, the notification prompt and Firebase Cloud Messaging's three", () => {
+    expect([...ALLOWED_PERMISSIONS].sort()).toEqual([
+      'android.permission.ACCESS_NETWORK_STATE',
+      'android.permission.INTERNET',
+      'android.permission.POST_NOTIFICATIONS',
+      'android.permission.WAKE_LOCK',
+      'com.google.android.c2dm.permission.RECEIVE',
+    ]);
+  });
+
+  it("names ShortcutBadger 1.1.22's twenty launcher permissions, none of them allowed", () => {
+    expect(BADGE_PERMISSIONS).toHaveLength(20);
+    expect(new Set(BADGE_PERMISSIONS).size).toBe(20);
+    expect(BADGE_PERMISSIONS.filter((name) => ALLOWED_PERMISSIONS.has(name))).toEqual([]);
+  });
+
+  it('removes the boot start and every badge permission in the real staging and production manifests', () => {
+    for (const env of ['staging', 'production']) {
+      const config = introspect(env) as {
+        _internal?: {
+          modResults?: {
+            android?: {
+              manifest?: {
+                manifest?: { 'uses-permission'?: { $?: Record<string, string> }[] };
+              };
+            };
+          };
+        };
+      };
+      const removed = new Set(
+        (config._internal?.modResults?.android?.manifest?.manifest?.['uses-permission'] ?? [])
+          .filter((element) => element.$?.['tools:node'] === 'remove')
+          .map((element) => element.$?.['android:name']),
+      );
+      for (const name of ['android.permission.RECEIVE_BOOT_COMPLETED', ...BADGE_PERMISSIONS]) {
+        expect([env, name, removed.has(name)]).toEqual([env, name, true]);
+      }
+    }
+  }, 360_000);
 });

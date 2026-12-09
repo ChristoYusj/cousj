@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { introspect } from './cleartext-guard.ts';
+import { BADGE_PERMISSIONS, introspect } from './cleartext-guard.ts';
 import { cmdArgs } from './lib/windows.ts';
 import {
   androidProblems,
@@ -231,6 +231,35 @@ describe('mergedManifestProblems: the Gradle-merged release manifest (B04d; 08 �
   });
 });
 
+// B25: what expo-notifications brings into the merged manifest (its own manifest, firebase-messaging's and
+// ShortcutBadger's), and what 08 §16.2 allows of it (amended Wed 9 Dec 2026: the student's yes, via the
+// Orchestrator's chat): the prompt and Firebase's three, never the boot start or a launcher's badge.
+const PUSH_ALLOWED = [
+  'android.permission.POST_NOTIFICATIONS',
+  'android.permission.WAKE_LOCK',
+  'android.permission.ACCESS_NETWORK_STATE',
+  'com.google.android.c2dm.permission.RECEIVE',
+];
+const uses = (name: string) => `<uses-permission android:name="${name}" />`;
+
+describe('mergedManifestProblems: the push permissions (B25; 08 §16.2, amended Wed 9 Dec 2026)', () => {
+  it("accepts the notification prompt and Firebase Cloud Messaging's three permissions", () => {
+    expect(mergedManifestProblems('staging', merged(PUSH_ALLOWED.map(uses).join('\n  ')))).toEqual(
+      [],
+    );
+  });
+
+  it("still refuses the boot start and every launcher's badge permission", () => {
+    const refused = ['android.permission.RECEIVE_BOOT_COMPLETED', ...BADGE_PERMISSIONS];
+    expect(mergedManifestProblems('production', merged(refused.map(uses).join('\n  ')))).toEqual(
+      refused.map(
+        (name) =>
+          `production: the merged release manifest asks for ${name}, which 08 §16.2 does not list`,
+      ),
+    );
+  });
+});
+
 describe('iosTarget: the iOS project file decides which Info.plist is checked (review round 2)', () => {
   // the shape of Expo SDK 57's template (expo-template-bare-minimum): one application target
   const target = (name: string, plist: string) =>
@@ -377,7 +406,7 @@ describe('the app as it stands (expo prebuild, staging and production)', () => {
 });
 
 describe('the iOS declarations in app.config.ts (05 §18.2; research 13; ADR 0006)', () => {
-  it('declares the Required Reason APIs of the linked packages, no tracking, no data collected yet', () => {
+  it('declares the Required Reason APIs of the linked packages, no tracking, and the device id push collects', () => {
     const config = introspect('production') as {
       ios?: {
         privacyManifests?: {
@@ -393,7 +422,16 @@ describe('the iOS declarations in app.config.ts (05 §18.2; research 13; ADR 000
     };
     const manifest = config.ios?.privacyManifests;
     expect(manifest?.NSPrivacyTracking).toBe(false);
-    expect(manifest?.NSPrivacyCollectedDataTypes).toEqual([]);
+    // ADR 0006: each data type joins with the feature that collects it; the push token is the DeviceID (B25),
+    // linked to the member for sending them their notifications, never tracking.
+    expect(manifest?.NSPrivacyCollectedDataTypes).toEqual([
+      {
+        NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeDeviceID',
+        NSPrivacyCollectedDataTypeLinked: true,
+        NSPrivacyCollectedDataTypeTracking: false,
+        NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+      },
+    ]);
     expect(
       Object.fromEntries(
         (manifest?.NSPrivacyAccessedAPITypes ?? []).map((entry) => [
