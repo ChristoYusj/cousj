@@ -60,11 +60,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       tinted: `${ICON}ios-tinted.png`,
     },
     supportsTablet: false,
-    // Location while the app is in use only, asked the first time a map opens (Q8b; 08 §16.2, L-2): no
-    // "always" key and no background mode, which native-guard refuses.
+    // Location while the app is in use only (05 §10.1's string; Q8b; 08 §16.2, L-2): no "always" key and no
+    // background mode, which native-guard refuses.
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
-        'CoUSJ shows where you are on the map while you use the app, to help you place your pickup point.',
+        'CoUSJ uses your location only when you ask it to place a pickup or departure point, and, when you drive, to share your position with your booked passengers during the trip.',
     },
     // HTTPS and the Keychain are the operating system's own encryption (ADR 0006).
     config: { usesNonExemptEncryption: false },

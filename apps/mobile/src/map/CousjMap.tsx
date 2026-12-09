@@ -1,13 +1,18 @@
 // CousjMap (05 §4.9, D9; B14b): the app's one MapLibre map, in map style D. The map itself is hidden from
 // screen readers (05 RouteMap: a StopList or a label card beside it is the text twin); MapLibre's own logo and
 // attribution button are off, since our AttributionControl draws the credit, always visible (07 §5.3, §6.1).
-// Location (Q8b): asked once, when a map first opens, never at app start; refused, the map still works and a
-// tap gives the point to place a pin by hand. A config URL that is not http(s) shows no map (fails closed).
+// Location (Q8b; 05 §10.1; 08 BR-07.1): only a map that needs the position (`askLocation`, the pin picker M17)
+// asks, once, the first time it opens, after our explainer and Continue; Home and the trip day never ask. Refused,
+// the map still works and a tap gives the point to place a pin by hand. A config URL that is not http(s) shows no
+// map (fails closed).
 import { Camera, Map, UserLocation, type PressEvent } from '@maplibre/maplibre-react-native';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { type NativeSyntheticEvent, StyleSheet, View } from 'react-native';
 import style from '../../assets/map/cousj-light.json';
 import { useAppTheme } from '../theme/theme';
+import { useTranslation } from 'react-i18next';
+import { AppButton } from '../ui/AppButton';
+import { AppText } from '../ui/AppText';
 import { AttributionControl } from '../ui/AttributionControl';
 import { locationOnMapOpen, type MapLocationAccess, type MapLocationPorts } from './map-location';
 import { platformLocationPorts } from './map-location-ports';
@@ -21,6 +26,8 @@ export interface CousjMapProps {
   zoom?: number;
   /** A tap on the map: the point, for placing a pin by hand. */
   onPress?: (point: LatLng) => void;
+  /** Asks for the member's position on the first open (the pin picker only, 05 §10.1); off by default. */
+  askLocation?: boolean;
   /** The credit's distance from the bottom, so a screen keeps it 8 dp above its sheet (07 §5.3). */
   attributionBottom?: number;
   children?: ReactNode;
@@ -42,6 +49,7 @@ export function CousjMap({
   urls,
   zoom = 13,
   onPress,
+  askLocation = false,
   attributionBottom,
   children,
   locationPorts = platformLocationPorts,
@@ -52,18 +60,29 @@ export function CousjMap({
     () => safeStyle(urls),
     [urls.tilesUrl, urls.glyphsUrl, urls.spriteUrl], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const { t } = useTranslation();
   const [access, setAccess] = useState<MapLocationAccess | null>(null);
+  // The explainer's answer, while it is on screen
+  const [explainer, setExplainer] = useState<((go: boolean) => void) | null>(null);
 
   useEffect(() => {
-    if (mapStyle === null) return;
+    if (mapStyle === null || !askLocation) return;
     let live = true;
-    void locationOnMapOpen(locationPorts).then((answer) => {
+    const explain = () =>
+      new Promise<boolean>((resolve) => {
+        if (!live) return resolve(false);
+        setExplainer(() => (go: boolean) => {
+          setExplainer(null);
+          resolve(go);
+        });
+      });
+    void locationOnMapOpen(locationPorts, explain).then((answer) => {
       if (live) setAccess(answer);
     });
     return () => {
       live = false;
     };
-  }, [mapStyle, locationPorts]);
+  }, [mapStyle, askLocation, locationPorts]);
 
   const edge = theme.space['2'];
   return (
@@ -91,6 +110,25 @@ export function CousjMap({
       <View style={{ position: 'absolute', end: edge, bottom: attributionBottom ?? edge }}>
         <AttributionControl />
       </View>
+      {explainer !== null && (
+        <View
+          testID="map-location-explainer"
+          style={{
+            position: 'absolute',
+            start: edge * 2,
+            end: edge * 2,
+            top: edge * 2,
+            padding: edge * 2,
+            gap: edge * 2,
+            borderRadius: theme.radius.md,
+            backgroundColor: theme.colors.surface,
+          }}
+        >
+          <AppText role="body">{t('pin.location_explainer')}</AppText>
+          <AppButton label={t('common.continue')} onPress={() => explainer(true)} />
+          <AppButton label={t('common.notNow')} variant="text" onPress={() => explainer(false)} />
+        </View>
+      )}
     </View>
   );
 }

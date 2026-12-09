@@ -272,5 +272,7 @@
   "trip.stops.status.dropped": "Dropped",
   "trip.stops.status.noShow": "Absent",
   "trip.stops.status.waiting": "Waiting",
-  "trip.stops.you": "You"
+  "trip.stops.you": "You",
+  "common.notNow": "Not now",
+  "pin.location_explainer": "CoUSJ can use your location once to place the pin near you. We store only the pin you confirm, never your location history. You can also drop the pin by hand."
 }

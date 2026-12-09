@@ -38,9 +38,11 @@ update (07 §6.5). No paid service.
    `ACCESS_COARSE_LOCATION`, which 08 §16.2 already lists ("foreground location, requested just in time").
    `native-guard` and `cleartext-guard` now allow these two and nothing more; background location stays
    blocked in `app.config.ts`, and `native-guard` now also refuses an iOS "always" key or a `location`
-   background mode (08 L-2). The app asks once, the first time a map opens, never at app start
-   (`src/map/map-location.ts`); a refusal leaves the map working and the pin is placed by hand. iOS asks "while
-   using the app" (`NSLocationWhenInUseUsageDescription`).
+   background mode (08 L-2). Only a map that needs the position (`askLocation`: the pin picker, M17) asks, once, the first
+   time it opens, after our explainer and a tap on Continue (08 BR-07.1); Home, the trip day and app start never
+   ask (05 §10.1); later opens only read the answer (`src/map/map-location.ts`). A refusal or "Not now" leaves the
+   map working and the pin is placed by hand. iOS asks "while using the app", with 05 §10.1's
+   `NSLocationWhenInUseUsageDescription`.
 3. **The default location engine**, not Google Play Services' (`locationEngine: "default"`): no Google
    dependency, and the map works on phones without Play Services.
 4. **Only `src/map` imports MapLibre**; tests mock it with `jest.mock` in the test file (no `jest.config` change).

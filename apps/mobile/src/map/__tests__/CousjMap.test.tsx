@@ -40,26 +40,67 @@ function fakePorts(granted: boolean, asked = false) {
   return { ports, calls };
 }
 
-async function open(granted: boolean, onPress = jest.fn()) {
+const EXPLAINER =
+  'CoUSJ can use your location once to place the pin near you. We store only the pin you confirm, never your location history. You can also drop the pin by hand.';
+const CONTINUE = 'Continue';
+const NOT_NOW = 'Not now';
+
+const settle = () =>
+  act(async () => {
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+  });
+
+/** The pin picker's map, opened for the first time; the member answers the explainer, then the OS. */
+async function open(granted: boolean, onPress = jest.fn(), answer = CONTINUE) {
   const fake = fakePorts(granted);
   await renderWithI18n(
-    <CousjMap center={CENTER} urls={URLS} locationPorts={fake.ports} onPress={onPress} />,
+    <CousjMap
+      center={CENTER}
+      urls={URLS}
+      locationPorts={fake.ports}
+      onPress={onPress}
+      askLocation
+    />,
   );
-  await act(async () => {
-    await Promise.resolve();
-  });
+  await settle();
+  await fireEvent.press(screen.getByRole('button', { name: answer }));
+  await settle();
   return { ...fake, onPress };
 }
 
 describe('CousjMap', () => {
-  it('asks for location only once the map is on screen', async () => {
+  it('a map that does not need the position (Home, the trip day) never asks and shows none', async () => {
+    const fake = fakePorts(true, true);
+    await renderWithI18n(<CousjMap center={CENTER} urls={URLS} locationPorts={fake.ports} />);
+    await settle();
+    expect(fake.calls).toEqual([]);
+    expect(screen.queryByText(EXPLAINER)).toBeNull();
+    expect(screen.queryByTestId('maplibre-user-location', HIDDEN)).toBeNull();
+  });
+
+  it('the pin picker asks only once on screen, and the OS prompt only after Continue', async () => {
     const fake = fakePorts(true);
     expect(fake.calls).toEqual([]);
-    await renderWithI18n(<CousjMap center={CENTER} urls={URLS} locationPorts={fake.ports} />);
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await renderWithI18n(
+      <CousjMap center={CENTER} urls={URLS} locationPorts={fake.ports} askLocation />,
+    );
+    await settle();
+    expect(screen.getByText(EXPLAINER)).toBeOnTheScreen();
+    expect(fake.calls).toEqual(['wasAsked', 'markAsked']);
+    await fireEvent.press(screen.getByRole('button', { name: CONTINUE }));
+    await settle();
     expect(fake.calls).toEqual(['wasAsked', 'markAsked', 'request']);
+    expect(screen.queryByText(EXPLAINER)).toBeNull();
+  });
+
+  it('Not now shows no OS prompt, and the map and the hand-placed pin still work', async () => {
+    const { calls, onPress } = await open(true, jest.fn(), NOT_NOW);
+    expect(calls).not.toContain('request');
+    expect(screen.queryByTestId('maplibre-user-location', HIDDEN)).toBeNull();
+    await fireEvent(screen.getByTestId('maplibre-map', HIDDEN), 'press', {
+      nativeEvent: { lngLat: [35.5, 33.9], point: [1, 1] },
+    });
+    expect(onPress).toHaveBeenCalledWith({ lat: 33.9, lng: 35.5 });
   });
 
   it('shows the member where they are when location is allowed', async () => {
