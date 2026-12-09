@@ -61,10 +61,14 @@ tables:
     rls: required
     rows:
       own_row: 'id = :uid'
-      another_member: 'id <> :uid'
+      drv_row: "id = '5b000000-0000-4000-8000-000000000001'" # B31: U-DRV, whom U-REQ's pending RQ1 links
+      req_row: "id = '5b000000-0000-4000-8000-000000000003'" # B31: U-REQ, linked to U-DRV by RQ1
+      unlinked: "id <> :uid and id not in ('5b000000-0000-4000-8000-000000000001', '5b000000-0000-4000-8000-000000000003')"
     select:
       own_row: [members] # the "self" branch of private.rls_in_ride_context
-      another_member: [] # no directory (DM-5); B31, B33 and B35 add the ride-context branches
+      drv_row: [U-DRV, U-REQ] # 02 §12.2 profiles (U-DRV); B31 branch (1), a pending request; B33 and B35 add more
+      req_row: [U-DRV, U-REQ] # branch (1) both ways (02 §5.3); drafted by Claude from 02 §12.2
+      unlinked: [] # no directory (DM-5)
     columns:
       badge: { select: [] } # console totals only, never granted (S0-19, S0-37)
       created_at: { select: [] } # outside the column grant of 02 §6.1.1 (B10: found by the coverage check)
@@ -226,26 +230,50 @@ tables:
       t1: "id = 'a2800000-0000-4000-8000-000000000001'" # T1: to CST, tomorrow 07:30, 3 seats (02 §12.1)
       t2: "id = 'a2800000-0000-4000-8000-000000000002'" # T2: to CSM, in two days 07:30, no link
     select:
-      t1: [U-DRV] # 02 §12.2 ✅ DRV; ACC, REQ, INV and CXL join with B31 and B33 (above)
+      t1: [U-DRV, U-REQ] # 02 §12.2: U-REQ through RQ1 (B31); ACC and CXL join with B33, INV with B32's invite
       t2: [U-DRV] # no request or booking on T2 (02 §12.1): strangers reach trips through search_trips only
-  public.trip_stops: # 02 §6.3.4: the trip's participants (B31 adds the pending requesters, without owners)
+  public.trip_stops: # 02 §6.3.4: the trip's participants; a requester reads none (B31 round 2: legs and seq place pickups)
     rls: required
     rows:
-      t1_stops: "trip_id = 'a2800000-0000-4000-8000-000000000001'"
+      t1_ends: "trip_id = 'a2800000-0000-4000-8000-000000000001' and kind in ('origin', 'destination')"
+      t1_pickup: "trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'pickup'" # B31's planted pickup
       t2_stops: "trip_id = 'a2800000-0000-4000-8000-000000000002'"
     select:
-      t1_stops: [U-DRV] # 02 §12.2 ◐ DRV; ACC, REQ and INV join with B31 and B33; never CXL (02 §6.3.4)
+      t1_ends: [U-DRV] # 02 §12.2 ◐ said REQ too; B31 round 2 (fail closed): the ends reach a requester through get_trip (1c); ACC with B33
+      t1_pickup: [U-DRV] # never a requester: other stops reach it as areas through get_trip (only the two ends as points; 08 V-9)
       t2_stops: [U-DRV]
     columns:
       owner_id: { select: [] } # names come only from get_trip (02 §6.3.4, 08 V-4): ◐ for every reader
       created_at: { select: [] } # outside the column grant of 02 §6.3.4
       updated_at: { select: [] }
+  # B15 slice (02 §6.4.2; 03 §3.7, §4.3): drafted by Claude from 02 §6.4.2 "RLS: enabled, no policy. Grants:
+  # none" and its inventory line "server only". Its route line and stop points are L class (08 §20.7).
+  private.route_quotes: # 02 §6.4.2: system only; trip-quote writes through svc.store_route_quote
+    rls: required
+    policies: none
+    grants: none # committing RPCs read it inside their own call (private.check_publish_quote)
+    rows:
+      any_row: 'true'
+    select:
+      any_row: []
+  # B31 part 1a (02 §6.4.3, §12.2 row "ride_requests (RQ1)"; 08 §6.3): drafted by Claude from 02 §12.2. IV1, the
+  # invite of U-INV, joins with B32 (an invite needs its passenger pin, which comes with B32).
+  public.ride_requests: # 02 §6.4.3: the passenger and the driver of the request, unless a block separates them (round 2)
+    rls: required
+    rows:
+      rq1: "id = 'a3100000-0000-4000-8000-000000000001'"
+    select:
+      rq1: [U-DRV, U-REQ] # 02 §12.2 ✅ DRV, REQ; no staff branch (DM-9)
 # Realtime topics (B12; 02 §7.2, 08 §6.8): one SELECT branch per prefix in the policy realtime_select on
 # realtime.messages, and the INSERT branches of realtime_insert (live: only, B38a). `select` names who receives
 # and `insert` who may send from a client; security/matrix-coverage.ts fails when a prefix of the policies is
-# missing here, or the reverse. The cells are proven by supabase/tests/database/12-realtime.test.sql and the
-# integration suite (pnpm int:test). Drafted by Claude from 02 §7.2 and 08 §6.8 (the student delegated).
+# missing here, or the reverse. The cells are proven by supabase/tests/database/12-realtime.test.sql (user:),
+# 20-trip-read.test.sql (trip:, B28) and the integration suite (pnpm int:test, both prefixes; PT-RT-01).
+# Drafted by Claude from 02 §7.2 and 08 §6.8 (the student delegated; trip:'s receivers wait for doc item 15).
 topics:
   'user:': # B12: user:<uid>, notification.created and account.changed (02 §7.2)
     select: [self] # the member whose uid is the topic's, in any account state; no staff branch (04 PV-5)
+    insert: [] # nobody: the database sends through private.broadcast (08 §6.8)
+  'trip:': # B28 part 2b: trip:<trip_id>, trip.updated {trip_id, edit_seq, route_version} (02 §7.2)
+    select: [driver] # the trip's participants (rls_trip_participant), in any account state as user:; the driver alone until B33 adds the car. Suggested; waits for the student (doc item 15)
     insert: [] # nobody: the database sends through private.broadcast (08 §6.8)

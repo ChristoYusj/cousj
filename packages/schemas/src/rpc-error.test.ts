@@ -35,6 +35,22 @@ describe('parseRpcError', () => {
     });
   });
 
+  it('reads quote_expired, the raise of private.check_publish_quote (B15)', () => {
+    // 20261128140000_b15_route_quotes.sql: an expired publish quote (03 §3.7).
+    expect(
+      parseRpcError({
+        code: 'PT409',
+        message: 'quote_expired',
+        details: '{"field" : "p_route_quote_id"}',
+        hint: 'errors.quote_expired',
+      }),
+    ).toStrictEqual({
+      code: 'quote_expired',
+      params: { field: 'p_route_quote_id' },
+      hint: 'errors.quote_expired',
+    });
+  });
+
   it('reads a raise without a detail: no parameters', () => {
     // 20261112090000_b09_identity_roles_hooks.sql: raise ... 'PT404', message = 'not_found'.
     const expected = { code: 'not_found', params: {}, hint: 'errors.not_found' };
@@ -164,18 +180,27 @@ describe('RPC_ERROR_CODES', () => {
     expect([...RPC_ERROR_CODES].sort()).toEqual([
       'account_inactive',
       'already_has_role',
+      'booking_conflict',
       'driver_attestation_required',
+      'duplicate_request',
       'forbidden',
+      'horizon_exceeded',
       'idempotency_key_reused',
       'invalid_input',
       'invalid_state',
       'last_admin',
+      'live_consent_required',
       'not_found',
+      'pin_out_of_area',
+      'promise_impossible',
+      'quote_expired',
       'rate_limited',
       'reason_required',
       'reauth_required',
       'self_action_forbidden',
       'target_not_active',
+      'too_late',
+      'trip_full',
     ]);
   });
 });

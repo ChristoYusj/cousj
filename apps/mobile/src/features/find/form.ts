@@ -1,0 +1,65 @@
+// The "Where to?" form's state (05 M22, S0-68, S0-90; B30): the passenger's choices so far, held in memory by
+// the find screens. A new campus keeps the point (05 M22 Accept), the day and the time; a new direction
+// clears the time, since "Arrive at {{campus}} by" becomes "Leave {{campus}} at". Search runs once the
+// campus, the point, the day and the time are set. The days and instants are Beirut's (the publish feature's helpers).
+import type { TripDirection } from '../../ui';
+import { beirutDate, beirutInstant, type LocalDate } from '../publish';
+
+/** 05 M22 and 07 §5.2: before 12:00 in Beirut a search goes to the campus, from noon it leaves it. */
+const NOON = '12:00';
+
+export interface FindForm {
+  /** The `campuses.id` chosen; null until one is (the campus step). */
+  campusId: string | null;
+  direction: TripDirection;
+  /** The pickup or drop-off point, as its label; null until M17 sets it (B27). */
+  place: string | null;
+  day: LocalDate;
+  /** "HH:MM", Beirut: the time to arrive by (to the campus) or to leave at (from it). */
+  time: string | null;
+}
+
+export type FindFormAction =
+  | { type: 'campus'; campusId: string }
+  | { type: 'direction'; direction: TripDirection }
+  | { type: 'place'; place: string }
+  | { type: 'day'; day: LocalDate }
+  | { type: 'time'; time: string };
+
+/** Today in Beirut, the direction of the hour, and the campus and point the caller already has. */
+export function initialFindForm(
+  now: Date,
+  campusId: string | null = null,
+  place: string | null = null,
+): FindForm {
+  const today = beirutDate(now);
+  return {
+    campusId,
+    direction: now < beirutInstant(today, NOON) ? 'to_campus' : 'from_campus',
+    place,
+    day: today,
+    time: null,
+  };
+}
+
+export function findFormReducer(form: FindForm, action: FindFormAction): FindForm {
+  switch (action.type) {
+    case 'campus':
+      return { ...form, campusId: action.campusId };
+    case 'direction':
+      return action.direction === form.direction
+        ? form
+        : { ...form, direction: action.direction, time: null };
+    case 'place':
+      return { ...form, place: action.place };
+    case 'day':
+      return { ...form, day: action.day };
+    case 'time':
+      return { ...form, time: action.time };
+  }
+}
+
+/** M22's Search: a campus, a point and a time (the day always has one). */
+export function canSearch(form: FindForm): boolean {
+  return form.campusId !== null && form.place !== null && form.time !== null;
+}

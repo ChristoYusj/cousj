@@ -290,6 +290,55 @@ All notable changes to CoUSJ are recorded here. The format follows
   two facts, Confirm), laid out as their boards draw them. `AttestationItem` gains `dense`: the box first,
   a 36 dp row, a 48 dp touch area. Pure screens fed by props: no server call and no navigation guard yet.
   Not drawn yet: the terms box's bottom fade, the brand font and the boards' two glyphs for M08's facts.
+- B15 (slice, the route quotes publish_trip needs): `private.route_quotes` (immutable, no client access, its
+  FK to `trips`), `svc.store_route_quote` for publish quotes (the service only; a shape check that refuses
+  any traffic value or price) and `private.check_publish_quote` (the caller's own quote, same pin, campus and
+  direction, else `quote_expired` once expired). The `trip-quote` Edge Function and OSRM are still to come.
+- B28 (part 2a, publishing a trip): `publish_trip` for a one-off trip to or from one campus, with 03 §4.2's
+  checks (the campus, the caller's quote, the pin's area, seats and texts, the lead, horizon, local window and
+  promise, the driver's own overlap, 10 a day, the current live-location consent), idempotent; the trip and its
+  two stops come from the quote; `trip.publish` in the audit trail. A placeholder live-location notice on the
+  local stack only.
+- B28 (part 2b, reading a trip): `get_trip` gives the driver the trip page (times, seats, the encoded route, every
+  live stop at its exact point, the driver's name and mark), any other active member `not_found` and an
+  inactive caller `account_inactive` (suggested, waiting for the student);
+  `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
+  database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
+  live stop at its exact point, the driver's name and mark) and anyone else `not_found`;
+  `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
+  database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
+- B30 (part 1a, the search's database part): `search_trips` finds the trips to or from one campus a
+  passenger can ask to join (E1–E8 and E11: requestable, same campus and direction, ±30 min, a free seat, a
+  route within 3 km, not one's own, not blocked either way, an active driver; the pin inside Lebanon and
+  1–100 km from the campus), ranked by the detour estimate, then the time fit, at most 20, 60 per 10 minutes
+  and 400 a day; each row has no driver id and only the trip's two ends. `get_my_recent_campuses` gives up to
+  three campuses the caller chose. New settings: `match.detour_bucket_s`, `match.max_results`,
+  `limits.search_per_10min`, `limits.search_per_day`, `visibility.stops_before_acceptance` and
+  `visibility.departure_pin_before_acceptance`.
+- B30 (part 1b, the stops a searcher sees): `search_trips` now returns each pickup or drop-off between the
+  two ends as `visibility.stops_before_acceptance` says: an area by default (the student's Q33: the cell the stop
+  falls in, about 410 m in a busy town and 820 m elsewhere, drawn as a 500 m or 1,000 m circle whose centre lies
+  26 m outside the cell, so never on a pin; the stops of one cell counted together; the nearest public place's
+  locality), the nearest public place within 1 km or a 500 m grid point (`snapped`), or the point
+  (`exact`); never the passenger's name, label or times.
+- B31 (part 1a, the seat request's table): `ride_requests`, read by its passenger and driver only. A pending
+  request links the requester to the trip row (no stop row; `get_trip` gives it the ends from part 1c), unless either
+  side blocks the other or the requester is not an active member; and it links the two members to each other's
+  profile and card, unless a block, an inactive viewer or a banned or deleting subject. Suspension and ban close
+  pending requests with RQ-6 (B40). No RPC writes it yet (part 1b).
+- B31 (part 1b, asking for a seat): `create_ride_request` asks for a seat on a visible, scheduled trip from a pickup
+  pin with an optional note (the pin rounded, the texts normalised, 5 pending and 20 a day), refusing a late, full,
+  duplicate or clashing request and the driver's own trip (`own_trip`), and tells the driver (a push);
+  `withdraw_ride_request` takes a pending request back and tells the driver in-app. The search no longer shows a
+  trip the member has already asked for, while that request is pending or accepted (04 E9).
+- B31 (part 1c, the request reads): `get_trip` gives a pending requester the trip with its two ends, the other
+  stops as a searcher sees them (no stop's legs, order or ETAs), its own request and the estimated pickup, and the
+  driver the count of pending requests;
+  `get_ride_request` gives a request to its two members; `list_ride_requests` the boxes to answer, sent and the
+  last 7 days' history, 50 rows a box, no row across a block; in the boxes and in get_trip a suspended, banned or deleting member shows no
+  name or mark. `get_my_recent_campuses` also counts the campuses of the member's own requests.
+- B31 (part 1d, the request expiry): the minute job `trip-tick` expires the pending requests past their expiry and
+  tells the passenger (a push); one `job_runs` row a tick, a failing sub-step recorded without stopping the others.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
@@ -346,6 +395,26 @@ All notable changes to CoUSJ are recorded here. The format follows
   answer with error codes. Waiting for the student, so not built: the rows' leading marks (the tokens have
   no `history` icon name and no 36 dp mark size). 07 §5.2 and 04 §4.5 now say that "All campuses" lists
   every campus, and 05 M18 that the promise is `≥` the departure plus the drive.
+- B28 (part 1, the publish form and its fields): the publish form state (`features/publish/form.ts`: a
+  new campus or direction clears the times; M16's Next only when the step is complete and draft.ts finds
+  no fault), the Beirut days (`when.ts`: today and the next 7 days, the instant of a Beirut date and
+  time across the clock changes), `DateChips` (one radio
+  group of chips) and `TimeField` (a read-only field that opens the phone's own time picker, 24 hours, in
+  Asia/Beirut). New dependency: `@react-native-community/datetimepicker` 9.1.0 (native; ADR 0012).
+- B28 (part 2, the first publish screens), fed by props (no server call, no map yet): M16, route and
+  time (the driver's `RouteCard` with the car mark and 05's empty prompts, an empty campus row while no
+  campus is chosen that opens the `CampusPicker`, the day chips, the time fields of the direction, the
+  usual drive to a campus, draft.ts's faults in 05's copy under their field, Next off until the step is
+  complete and clean), and M19, the Seats row (3 by default) and Next, each under the step's top bar ("1
+  of 3", "2 of 3"; Android's small bar, the iPhone's round back button and centred title).
+- B30 (part 2, "Where to?"), fed by props (no server call yet): M22, the `CampusPicker` until a campus is
+  chosen, then on the same page the passenger's `RouteCard`, the day chips, "Arrive at {{campus}} by"
+  or "Leave {{campus}} at", and Search, off until the campus, the point and the time are set; the
+  passenger's empty point row is named by its caption.
+- B30 (part 3, the results), fed by props (no server call, no map yet): M23's list, the count heading,
+  each result a `TripCard` in the server's order, the card opening the trip and the driver row the
+  person card, the empty line naming the window and the campus, the error state, and Post my request
+  in the bar; `EmptyState` gains a spoken form for its line.
 - B25 (part 2 of the inbox, the screen M43; a pure screen, no server call): Today, then Earlier, in
   Beirut days; each row's words rendered on the phone from its type's key and its ctx, for the four
   types the copy draft words (a seat request, the hour-before reminder, a driver's change, an accepted
@@ -624,6 +693,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   the `Avatar` initials keep their 100 % size on the circle's own line height, so they are never cut to
   "K…". Both caps are a design change, kept by the student's answer of Wed 9 Dec 2026 (decisions log, Tue 1 Dec
   2026).
+- B28 (found by the pre-push checks of the publish screens): the console's error sentence reads a code whose
+  sentence names a value (`{{minutes}}`) as `errors.unknown` with the reference, since the console is given
+  the code and no details: it never shows a raw placeholder. The test sorts every `errors.*` key: its own
+  sentence, a case key or a sentence that needs a value.
 
 ### Security
 

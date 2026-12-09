@@ -126,13 +126,18 @@ select 'a1300000-0000-4000-8000-000000000001', p.user_id, 'request.created', 'pu
 
 -- B28 (02 §12.1): U-DRV drives T1, to CST tomorrow at 07:30 Beirut time with 3 seats, and T2, to CSM in two
 -- days at 07:30, each with its two stops: the driver's start (a public corner, the Kaslik fixture place, never a
--- home) and the campus's reference point. Nobody has requested or booked either yet (B31, B33 add the links).
+-- home) and the campus's reference point. B31 adds U-REQ's request RQ1 below; B33 the bookings.
+-- B30 part 1a: each route is the straight line from the corner to the campus's point, 20.3 km and 22 min as
+-- Q0's, so search_trips has a corridor to match (04 E6, E7).
 insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label,
-  departure_at, latest_arrival_at, planned_arrival_at, window_end_at, seats_total, route_version)
+  departure_at, latest_arrival_at, planned_arrival_at, window_end_at, seats_total, route_line, route_distance_m,
+  route_duration_s, route_version)
 select t.id, d.day, p.user_id, c.id, 'to_campus', 'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik',
   (d.day + time '07:30') at time zone 'Asia/Beirut', (d.day + t.by) at time zone 'Asia/Beirut',
   (d.day + time '07:52') at time zone 'Asia/Beirut', (d.day + t.by + interval '30 minutes') at time zone 'Asia/Beirut',
-  t.seats, 1
+  t.seats,
+  extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
+  20300, 1320, 1
 from (values ('a2800000-0000-4000-8000-000000000001'::uuid, 'CST', 1, time '07:55', 3::smallint),
              ('a2800000-0000-4000-8000-000000000002'::uuid, 'CSM', 2, time '08:00', 3::smallint))
   as t (id, campus, days, by, seats)
@@ -145,6 +150,47 @@ from public.trips as t where t.id::text like 'a2800000-%'
 union all
 select t.id, 1, 'destination', null, c.location, c.short_name, t.planned_arrival_at
 from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id::text like 'a2800000-%';
+
+-- B31 part 1a (02 §12.1): RQ1, U-REQ's pending request on T1 from a public corner (Jounieh's highway exit, never
+-- a home), expiring at least(departure − 15 min, now + 12 h) (03 DL-11). And a planted pickup on T1, removed
+-- (so T1's live stops stay its two ends), that a requester never reads: a requester reads no stop row directly,
+-- the ends reach it through get_trip (B31 part 1a, round 2; decisions log).
+insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, scope, pickup_point, pickup_label,
+  status, expires_at)
+select 'a3100000-0000-4000-8000-000000000001', 'request', t.id, p.user_id, t.driver_id, 'occurrence',
+  'SRID=4326;POINT(35.6176 33.9708)', 'Jounieh highway exit', 'pending',
+  least(t.departure_at - interval '15 minutes', now() + interval '12 hours')
+from public.trips as t join tests.personas as p on p.code = 'U-REQ'
+where t.id = 'a2800000-0000-4000-8000-000000000001';
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, planned_eta_at, status)
+select 'a2800000-0000-4000-8000-000000000001', 1, 'pickup', p.user_id, 'SRID=4326;POINT(35.6176 33.9708)',
+  'Jounieh highway exit', null, 'removed'
+from tests.personas as p where p.code = 'U-ACC';
+
+-- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
+-- the owner, as svc.store_route_quote would write it; nobody but the server reads it.
+insert into private.route_quotes (id, mode, requested_by, inputs_hash, stops, route_line, distance_m, duration_s,
+  detour_m, detour_s, provider, base_distance_m, base_duration_s, expires_at)
+select 'a1500000-0000-4000-8000-000000000001', 'publish', p.user_id, repeat('a', 64),
+  jsonb_build_array(
+    jsonb_build_object('seq', 0, 'kind', 'origin', 'point', '[35.6267, 33.9817]'::jsonb, 'label', 'Kaslik',
+      'eta_at', now() + interval '1 day'),
+    jsonb_build_object('seq', 1, 'kind', 'destination',
+      'point', jsonb_build_array(extensions.st_x(c.location::extensions.geometry), extensions.st_y(c.location::extensions.geometry)),
+      'label', c.short_name, 'eta_at', now() + interval '1 day 22 minutes')),
+  extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
+  20300, 1320, 0, 0, 'osrm', 20300, 1320, now() + interval '10 minutes'
+from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
+
+-- B28 part 2a (03 §4.2 step 11; the student, Sat 28 Nov 2026): publishing needs the current live-location
+-- consent, so the fixtures publish a live_location@v2 notice, a PLACEHOLDER text (the real one is the
+-- student's, doc item 7), and U-DRV grants it.
+insert into public.legal_documents (kind, version, title, body_md, published_at) values
+  ('live_location_notice', 'live_location@v2', 'PLACEHOLDER live-location notice',
+   'PLACEHOLDER: not the real text. The fixture notice for publishing trips.', now() - interval '30 days')
+on conflict (kind, version) do nothing;
+insert into public.consents (user_id, purpose, action, text_version)
+select p.user_id, 'live_location', 'grant', 'live_location@v2' from tests.personas as p where p.code = 'U-DRV';
 
 -- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
 -- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with

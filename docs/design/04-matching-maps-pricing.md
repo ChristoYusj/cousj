@@ -58,6 +58,7 @@
 | PV-3 | Traffic-provider results are never persisted (Mapbox Product Terms §2.10.1 forbids it anyway [V]); only a usage row without coordinates or durations is stored |
 | PV-4 | Only stop and pin coordinates rounded to 3 decimals (≈ 110 m) are sent to the traffic provider, never the car's live position (critic pass), with no user identifier; calls are made server-side with our key |
 | PV-5 | Admins and moderators never see a live position (no staff branch on live topics, research 09 §3.2) |
+| PV-6 | *(added Tue 8 Dec 2026, B30 part 1b, the student's Q33 of Tue 8 Dec 2026 and its council)* Before acceptance a searcher sees another rider's pickup or drop-off only as an area (08 V-9 as amended): the cell it falls in, 0.0037° × 0.0045° in a busy town (at least 410 m a side) or 0.0074° × 0.0090° elsewhere (at least 820 m), which always holds a 200 m disc; a centre 26 m outside the cell, never on a pin; a radius of 500 m or 1,000 m; a size that no clock, setting or member row changes, only a migration that makes cells coarser, at most once a month. The driver and the riders of the same car see the exact pickups (V-4) |
 
 ### 1.3 Server components owned or used by this section
 | Component | Kind | Caller | Does |
@@ -76,12 +77,12 @@ Same model as section 03 §1.3 (`PTxxx`, stable `message`, i18n `hint`).
 
 | Code | HTTP | Raised by | Meaning |
 |---|---|---|---|
-| `pin_out_of_area` | 400 | `search_trips`, `create_passenger_request`, `trip-quote` | Outside Lebanon's bounding box or not 1–100 km from the campus (`trip.pin_distance_km`) |
+| `pin_out_of_area` | 400 | `search_trips`, `create_passenger_request`, `trip-quote`, `publish_trip` (*Amended Sat 28 Nov 2026 (B28 part 2a, review round 1; decisions log)*) | Outside Lebanon's bounding box or not 1–100 km from the campus (`trip.pin_distance_km`) |
 | `pin_off_road` | 400 | `trip-quote` | OSRM `nearest` snaps the pin more than `route.max_snap_m` (500 m) away |
 | `route_unavailable` | 503 | `trip-quote` (`publish`, `edit` only, after the fallback of §3.7 also failed) | "Routing is temporarily unavailable" with a retry |
 | `route_too_short` | 400 | `trip-quote` (`publish`) | Base route below `route.min_distance_m` (1,000 m) |
 | `live_not_open_yet` | 409 | `start_live_session` | Before `departure_at − 15 min`; `detail.opens_at` |
-| `live_consent_required` | 409 | `start_live_session`, `publish_trip` (every trip, either direction; S0-58) | No current `live_location` consent (`live_location@v2` or later; one standing consent, S0-58) |
+| `live_consent_required` | 409 | `start_live_session`, `publish_trip` (every trip, either direction; S0-58) | No current `live_location` consent (`live_location@v2` or later; one standing consent, S0-58). *Amended Sat 28 Nov 2026 (B28 part 2a, review round 1; decisions log): the current version exactly (`private.consent_version('live_location')`, through `private.has_consent`), the student's answer of the same day* |
 | `live_precise_required` | 409 | app-side check before `start_live_session` | Only approximate location was granted |
 | `fuel_price_invalid` | 400 | `admin_enter_fuel_price`, the fetch job | A hard check failed (§7.7.1) |
 | `traffic_budget_exhausted` | — | `traffic-provider` (logged, never shown) | Monthly or daily cap reached; the free model is used silently |
@@ -108,7 +109,7 @@ Section 03 §4.4 specifies `search_trips`; this is the complete filter list it m
 | # | Rule | SQL |
 |---|---|---|
 | E1 | Published, requestable | `t.status = 'scheduled' and t.departure_at > now() + setting 'request.expiry_before_departure'` (15 min, DL-11; student answer, 28 Sep 2026: was 60 min) |
-| E2 | Same campus and direction, the campus open | `t.campus_id = p_campus_id and t.direction = p_direction`, and `campuses.active` for `p_campus_id` (else `invalid_input`, `field: campus_id`): closing a campus is configuration (S0-30), so a closed campus returns nothing. A trip to another campus is never a candidate, even when its route passes the pin (CSM, CSH and CIS lie within about 300 m on Rue de Damas) |
+| E2 | Same campus and direction, the campus open | `t.campus_id = p_campus_id and t.direction = p_direction`, and `campuses.active` for `p_campus_id` (else ~~`invalid_input`~~ `not_found`, `field: campus_id`; *amended Sat 28 Nov 2026, B30 part 1a: 03 §4.4 and §1.3 own the code, as publish_trip, 03 DL-18*): closing a campus is configuration (S0-30), so a closed campus returns nothing. A trip to another campus is never a candidate, even when its route passes the pin (CSM, CSH and CIS lie within about 300 m on Rue de Damas) |
 | E3 | Time fit | `abs(extract(epoch from Δt)) <= 60 * setting 'match.time_window_min'` (30) |
 | E4 | Inside the horizon | `needed_at` within `[now, now + setting 'trip.publish_horizon']` (7 days), else `horizon_exceeded` |
 | E5 | A free seat | `t.seats_booked < t.seats_total` |
@@ -121,7 +122,7 @@ Section 03 §4.4 specifies `search_trips`; this is the complete filter list it m
 
 - **Why 3,000 m:** campuses such as CST sit on a hill with few access roads; OSRM measured road factors of 2.57–2.64 for short hops to CST (Dora, Baabda) [V, research 04 §3.3], so a tight straight-line corridor would miss trips that are cheap in real driving. The exact detour (§2.3) decides; each extra candidate costs only one OSRM matrix row.
 - **Order and size:** section 03's cheap estimate `est_detour_s = 2 × ST_Distance(route_line, pin) × 1.4 ÷ 8.33 m/s`, then `|Δt|`; at most `p_limit` rows, **default and maximum 20** (the section 08 V-1 cap holds even for a direct call; `search-trips` refines the first 10 of them). Critic pass: the earlier "30, ≤ 50" contradicted 02 §7.1, 03 §4.4 and 08 V-1.
-- **Extra outputs this section needs:** `route_fraction = ST_LineLocatePoint(route_line::geometry, pin::geometry)` (the insertion hint and the degraded-mode ordering) and, per stop, `leg_duration_s`, `leg_distance_m`, `planned_eta_at` and `promised_at`, with `owner_id` and `booking_id` stripped (section 02 DM-6).
+- **Extra outputs this section needs:** `route_fraction = ST_LineLocatePoint(route_line::geometry, pin::geometry)` (the insertion hint and the degraded-mode ordering) and, per stop, `leg_duration_s`, `leg_distance_m`, `planned_eta_at` and `promised_at`, with `owner_id` and `booking_id` stripped (section 02 DM-6). *Amended Sat 28 Nov 2026 (B30 part 1a, review round 1; decisions log): the per-stop legs and times never reach the search row (the stops are the two ends and areas, S0-95); `refine` reads them, with the real points, through `svc.get_trip_for_quote` with the service key (03 §4.4), and the row carries only `route_fraction`.*
 
 ### 2.3 Refinement: the best-insertion detour (`trip-quote`, mode `refine`, batch)
 `search-trips` makes **one** `refine` call for its first `match.refine_top_n` (10) candidates (section 03: 4 s budget; on timeout the estimates stay). For each candidate:
@@ -160,16 +161,18 @@ Response:
 { "mode": "refined",
   "results": [ {
     "trip_id": "…", "route_version": 3,
-    "driver": { "full_name": "…", "verified": true },
+    "driver": { "first_name": "…", "last_name": "…", "verified": true },
     "departure_at": "…", "latest_arrival_at": "…", "time_delta_s": -600,
     "detour_s": 214, "detour_m": 1830, "detour_min_display": 6,
     "insert_after_seq": 1, "stop_eta_at": "…", "campus_eta_at": "…", "breaks_promise": false,
     "seats_left": 2,
     "price": { "seen_minor": 165, "currency": "USD", "lbp_display": 147000, "drops_if_others_join": true },
     "reliability": { "late_cancellations": 0, "no_shows": 0, "late_arrivals": 1 },
-    "route_line": { "type": "LineString", "coordinates": [[35.6195, 33.9790], [35.6012, 33.9540]] },
-    "stops": [ { "seq": 0, "kind": "origin", "lat": 33.9790, "lng": 35.6195, "label": "Jounieh – Kaslik" } ] } ] }
+    "route": "<encoded polyline, precision 5>",
+    "stops": [ { "seq": 0, "kind": "origin", "label": "Jounieh – Kaslik", "point": { "lat": 33.9790, "lng": 35.6195 } },
+                { "kind": "pickup", "centre": { "lat": 33.9561, "lng": 35.6044 }, "radius_m": 250, "count": 1 } ] } ] }
 ```
+- *Amended Sat 28 Nov 2026 (B30 part 1a; decisions log): one name set.* The `search_trips` row (03 §4.4, as built) carries `route` (the encoded polyline, precision 5, as `get_trip`; never GeoJSON), `driver {first_name, last_name, verified}` (the app joins the two names; no driver id), `est_detour_s`, `time_delta_s`, `route_fraction` and `est_pickup_eta_at`; the stops are the two ends exact and each pickup or drop-off as an area (08 V-9, S0-95; part 1b). `search-trips` adds `detour_s`, `detour_m`, `stop_eta_at` and the other refine fields above; 05 M26's `prospect_preview.extra_detour_s` is this `detour_s`, and its `pickup_eta_at` this `stop_eta_at`. A row `refine` did not reach keeps `est_pickup_eta_at` (`departure_at + route_fraction × route_duration_s`, to the campus) as its pickup estimate, and `search-trips` returns the time window it searched (`match.time_window_min`).
 - `price` appears only with `features.pricing` (X3); `reliability` with X4; the car with X1.
 - **The passenger's card** (07 §5.5 TripCard; amended Thu 8 Oct 2026, S0-58): a to-campus card leads with the pickup range of §5.6.1, computed from `stop_eta_at` (no `promised_at` exists before acceptance), and "by HH:MM" from `latest_arrival_at` (amended Sat 10 Oct 2026, S0-64: the card shows that time under a small "Arrives by" label instead of "by HH:MM", 07 §5.5; the field is unchanged); it shows **no detour** and no car. The list stays ranked by the detour (§2.4), the driver's screens keep it (§2.6, §2.7), and the trip page M26 keeps the car, so `detour_s`, `detour_min_display` and the car stay in the response.
 - `mode = "estimates_only"` when OSRM or `refine` failed (§2.9).
@@ -222,7 +225,7 @@ Indexes (section 02 creates them; listed so the plan can be checked): `trips usi
 ### 2.10 Acceptance checks (matching)
 - **pgTAP on `search_trips`** (fixture: 12 synthetic trips around the Jounieh highway and the Metn with hand-built route lines): each of E1–E11 has a positive and a negative case (a trip departing in 14 min is absent, one in 16 min present; the ±30 min boundaries at 1,800 s and 1,801 s; a full trip absent; a blocked driver absent in both block directions; a suspended driver absent; the caller's own trip absent; a duplicate request absent).
 - **Deno unit tests for `refine`** with a fake OSRM (a fixed matrix): the §2.3 winner rule and its ties, the hard cap, `null` cells, bucket ranking (detours of 130 s and 230 s share bucket 2 and are ordered by `|Δt|`; a 110 s detour, bucket 1, ranks above both whatever its `|Δt|`), deterministic order, both batch forms.
-- **Campus cases (pgTAP, added for the campus update of 2 Oct 2026):** the fixture adds trips to CSM and CLS. A CST search never returns the CSM trip, even with a pin on its route; a search for a campus with `active = false` raises `invalid_input`; a pin 0.5 km from CSM is `pin_out_of_area` for CSM but valid for CST; a pin in Saida is valid for CLS; the 1–100 km check is always measured from the chosen campus's own point, never from CST.
+- **Campus cases (pgTAP, added for the campus update of 2 Oct 2026):** the fixture adds trips to CSM and CLS. A CST search never returns the CSM trip, even with a pin on its route; a search for a campus with `active = false` raises ~~`invalid_input`~~ `not_found` (*amended Sat 28 Nov 2026, B30 part 1a: 03 §4.4*); a pin 0.5 km from CSM is `pin_out_of_area` for CSM but valid for CST; a pin in Saida is valid for CLS; the 1–100 km check is always measured from the chosen campus's own point, never from CST.
 - **Integration against the real OSRM** (the CI service container of §3.9): a pin at the Kaslik highway exit ranks a Jounieh → CST trip above a Baabda → CST trip; a pin in Saida finds a Saida → CLS trip; detours within ± 20 % of a manual `route` call through the same points.
 - **Maestro** `search-and-request.yaml`: persona Maya drops a pin, sees ranked cards with detour and time fit, requests the first one.
 - **Privacy:** no search output contains `owner_id`, `booking_id` or a passenger name (pgTAP on the JSON keys); the driver's Verified mark appears only as the boolean `verified`, with no date, reason or event key (03 T-VER-10; identity rules, 2 Oct 2026).

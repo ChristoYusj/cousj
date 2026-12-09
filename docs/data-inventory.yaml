@@ -2125,7 +2125,7 @@ entries:
     purpose: the stop id (02 §6.3.4)
     sensitivity: M
     source: system
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2136,7 +2136,7 @@ entries:
     purpose: the trip the stop belongs to
     sensitivity: M
     source: system
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2147,7 +2147,7 @@ entries:
     purpose: 'the stop order, 0 to 5'
     sensitivity: M
     source: derived
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2158,7 +2158,7 @@ entries:
     purpose: 'origin, pickup, drop-off or destination'
     sensitivity: M
     source: system
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2184,7 +2184,7 @@ entries:
       [
         self (the driver),
         the car (B33),
-        requesters without owners (B31),
+        'get_trip: the two ends to a requester, without legs or order (B31 part 1c)',
         search_trips without owners,
       ]
     legal_basis: membership
@@ -2201,7 +2201,7 @@ entries:
       [
         self (the driver),
         the car (B33),
-        requesters without owners (B31),
+        'get_trip: the two ends to a requester, without legs or order (B31 part 1c)',
         search_trips without owners,
       ]
     legal_basis: membership
@@ -2214,7 +2214,7 @@ entries:
     purpose: the ETA on the current route
     sensitivity: M
     source: derived
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2225,7 +2225,7 @@ entries:
     purpose: "a pickup's promised time, never moved earlier (03 DL-2)"
     sensitivity: M
     source: derived
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2236,7 +2236,7 @@ entries:
     purpose: the distance from the previous stop
     sensitivity: M
     source: derived
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2247,7 +2247,7 @@ entries:
     purpose: the duration from the previous stop
     sensitivity: M
     source: derived
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2258,7 +2258,7 @@ entries:
     purpose: 'pending, done or removed (kept for the timeline)'
     sensitivity: M
     source: system
-    visible_to: [self (the driver), the car (B33), requesters without owners (B31)]
+    visible_to: [self (the driver), the car (B33)]
     legal_basis: membership
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -2285,4 +2285,438 @@ entries:
     retention: with the trip; deleted at its 12-month pseudonymisation (02 §6.3.4)
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
     on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; the owner set null)'
+    tag: Core
+  - table: private.route_quotes
+    column: id
+    purpose: the quote, named by the committing RPC (p_route_quote_id)
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: trip_id
+    purpose: the trip it was computed on; null for a publish quote
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: route_version
+    purpose: "the trip's route_version at quote time (route_changed when it moved)"
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: mode
+    purpose: publish, insert, edit, invite or recompute (03 §4.3)
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: requested_by
+    purpose: the member who asked; only that member may use the quote
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: inputs_hash
+    purpose: sha256 of the inputs, to reuse a quote within its 10 minutes
+    sensitivity: M
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: stops
+    purpose: "the ordered stops with their points, labels and ETAs: the driver's pin among them"
+    sensitivity: L
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: route_line
+    purpose: the OSRM route line through the stops
+    sensitivity: L
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: distance_m
+    purpose: the route distance
+    sensitivity: M
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: duration_s
+    purpose: the free-flow route duration (the promise check, 03 §4.2 step 6)
+    sensitivity: M
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: detour_m
+    purpose: the added distance (0 for a publish quote)
+    sensitivity: M
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: detour_s
+    purpose: the added duration (0 for a publish quote)
+    sensitivity: M
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: campus_eta_at
+    purpose: the ETA at the campus
+    sensitivity: M
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: breaks_promise
+    purpose: whether the campus ETA passes the latest arrival
+    sensitivity: M
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: late_by_s
+    purpose: by how much the promise is broken
+    sensitivity: M
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: shifts
+    purpose: "each existing stop's shift in seconds (ids and seconds, no point)"
+    sensitivity: M
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: provider
+    purpose: osrm or fallback; a traffic-provider result is never stored (04 PV-3)
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: base_distance_m
+    purpose: "the driver-only route's distance (pricing, Impact USJ)"
+    sensitivity: M
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: base_duration_s
+    purpose: "the driver-only route's duration"
+    sensitivity: M
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: direct_distance_m
+    purpose: "the passenger's own pin to campus distance (insert and invite quotes)"
+    sensitivity: M
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: osrm_dataset_version
+    purpose: the OSRM dataset the quote was computed on
+    sensitivity: X
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: estimated
+    purpose: whether the fallback estimate was used instead of OSRM
+    sensitivity: M
+    source: derived
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: created_at
+    purpose: when the quote was computed
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  - table: private.route_quotes
+    column: expires_at
+    purpose: created_at + route.quote_ttl (10 min); quote_expired after it
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: deleted 1 day after it was made (02 §6.4.2)
+    retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
+    on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
+    tag: Core
+  # B31 part 1a (02 §6.4.3, §10.1; 08 §20.4): the pre-acceptance exchange, L (the pickup) + M; the two members only.
+  # The driver reads the exact pickup, label and note before accepting: suggested, waits for the student (doc item 20).
+  - table: public.ride_requests
+    column: id
+    purpose: the request id (02 §6.4.3)
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: kind
+    purpose: 'a request from the passenger, or an invite from the driver (from B32)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: trip_id
+    purpose: the trip the seat is asked on
+    sensitivity: M
+    source: member
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: passenger_id
+    purpose: the member who asks for the seat
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.ride_requests
+    column: driver_id
+    purpose: a copy of the trip's driver (the ride context's index)
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.ride_requests
+    column: scope
+    purpose: this occurrence or every week (weekly from B37)
+    sensitivity: M
+    source: member
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: pickup_point
+    purpose: the passenger's exact pickup point
+    sensitivity: L
+    source: member
+    visible_to:
+      [self (the passenger), "the trip's driver (exact, before accepting; suggested, doc item 20)"]
+    legal_basis: membership
+    retention: 'nulled 30 days after the trip ends (02 §6.4.3, §10.1)'
+    retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): nulled 30 days after the trip ends'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: pickup_label
+    purpose: 'the place or locality of the pickup, never an address'
+    sensitivity: M
+    source: member
+    visible_to:
+      [self (the passenger), "the trip's driver (exact, before accepting; suggested, doc item 20)"]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: note
+    purpose: "the passenger's optional note to the driver (200 characters, plain text)"
+    sensitivity: M
+    source: member
+    visible_to:
+      [self (the passenger), "the trip's driver (exact, before accepting; suggested, doc item 20)"]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: status
+    purpose: 'pending, accepted, declined, withdrawn, expired or cancelled (03 §3.4)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: closed_reason
+    purpose: 'why a closed request closed, a code (e.g. expiry, trip_cancelled)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: expires_at
+    purpose: 'least(departure − 15 min, created + 12 h) (03 DL-11)'
+    sensitivity: M
+    source: derived
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: decided_at
+    purpose: when the request closed
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: created_at
+    purpose: when the request was made
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
+    tag: Core
+  - table: public.ride_requests
+    column: updated_at
+    purpose: when the row last changed
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
+    on_account_deletion: 'kept until the 30-day deletion; a pending one is withdrawn first (03 §3.18, 08 §20.4)'
     tag: Core

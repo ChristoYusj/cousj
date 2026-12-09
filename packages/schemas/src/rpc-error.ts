@@ -15,18 +15,27 @@ import { z } from 'zod';
 export const RPC_ERROR_CODES = [
   'account_inactive',
   'already_has_role',
+  'booking_conflict',
   'driver_attestation_required',
+  'duplicate_request',
   'forbidden',
+  'horizon_exceeded',
   'idempotency_key_reused',
   'invalid_input',
   'invalid_state',
   'last_admin',
+  'live_consent_required',
   'not_found',
+  'pin_out_of_area',
+  'promise_impossible',
+  'quote_expired',
   'rate_limited',
   'reason_required',
   'reauth_required',
   'self_action_forbidden',
   'target_not_active',
+  'too_late',
+  'trip_full',
 ] as const;
 
 export type RpcErrorCode = (typeof RPC_ERROR_CODES)[number];

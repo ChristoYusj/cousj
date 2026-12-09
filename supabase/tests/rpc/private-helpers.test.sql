@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(185);
+select plan(227);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -167,6 +167,42 @@ select ok(not has_function_privilege('service_role', 'private.is_verified(uuid)'
 select ok(not has_function_privilege('anon', 'private.status_transition()', 'execute'), 'anon may not execute private.status_transition()');
 select ok(not has_function_privilege('authenticated', 'private.status_transition()', 'execute'), 'authenticated may not execute private.status_transition()');
 select ok(not has_function_privilege('service_role', 'private.status_transition()', 'execute'), 'service_role may not execute private.status_transition()');
+select ok(not has_function_privilege('anon', 'private.invalid_input(text, text)', 'execute'), 'anon may not execute private.invalid_input(text, text)');
+select ok(not has_function_privilege('authenticated', 'private.invalid_input(text, text)', 'execute'), 'authenticated may not execute private.invalid_input(text, text)');
+select ok(not has_function_privilege('service_role', 'private.invalid_input(text, text)', 'execute'), 'service_role may not execute private.invalid_input(text, text)');
+select ok(not has_function_privilege('anon', 'private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)', 'execute'), 'anon may not execute private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)', 'execute'), 'authenticated may not execute private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)', 'execute'), 'service_role may not execute private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.has_consent(uuid, consent_purpose, text)', 'execute'), 'anon may not execute private.has_consent(uuid, consent_purpose, text)');
+select ok(not has_function_privilege('authenticated', 'private.has_consent(uuid, consent_purpose, text)', 'execute'), 'authenticated may not execute private.has_consent(uuid, consent_purpose, text)');
+select ok(not has_function_privilege('service_role', 'private.has_consent(uuid, consent_purpose, text)', 'execute'), 'service_role may not execute private.has_consent(uuid, consent_purpose, text)');
+select ok(not has_function_privilege('anon', 'private.person(uuid, uuid)', 'execute'), 'anon may not execute private.person(uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.person(uuid, uuid)', 'execute'), 'authenticated may not execute private.person(uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.person(uuid, uuid)', 'execute'), 'service_role may not execute private.person(uuid, uuid)');
+select ok(not has_function_privilege('anon', 'private.request_trip(uuid)', 'execute'), 'anon may not execute private.request_trip(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.request_trip(uuid)', 'execute'), 'authenticated may not execute private.request_trip(uuid)');
+select ok(not has_function_privilege('service_role', 'private.request_trip(uuid)', 'execute'), 'service_role may not execute private.request_trip(uuid)');
+select ok(not has_function_privilege('anon', 'private.job_expire_requests(timestamp with time zone)', 'execute'), 'anon may not execute private.job_expire_requests(timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.job_expire_requests(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_expire_requests(timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.job_expire_requests(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_expire_requests(timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.job_trip_tick(timestamp with time zone)', 'execute'), 'anon may not execute private.job_trip_tick(timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.job_trip_tick(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_trip_tick(timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.job_trip_tick(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_trip_tick(timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.clean_text(text, boolean)', 'execute'), 'anon may not execute private.clean_text(text, boolean)');
+select ok(not has_function_privilege('authenticated', 'private.clean_text(text, boolean)', 'execute'), 'authenticated may not execute private.clean_text(text, boolean)');
+select ok(not has_function_privilege('service_role', 'private.clean_text(text, boolean)', 'execute'), 'service_role may not execute private.clean_text(text, boolean)');
+select ok(not has_function_privilege('anon', 'private.publish_horizon_end(timestamp with time zone)', 'execute'), 'anon may not execute private.publish_horizon_end(timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.publish_horizon_end(timestamp with time zone)', 'execute'), 'authenticated may not execute private.publish_horizon_end(timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.publish_horizon_end(timestamp with time zone)', 'execute'), 'service_role may not execute private.publish_horizon_end(timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.topic_uuid(text)', 'execute'), 'anon may not execute private.topic_uuid(text)');
+select ok(not has_function_privilege('authenticated', 'private.topic_uuid(text)', 'execute'), 'authenticated may not execute private.topic_uuid(text)');
+select ok(not has_function_privilege('service_role', 'private.topic_uuid(text)', 'execute'), 'service_role may not execute private.topic_uuid(text)');
+select ok(not has_function_privilege('anon', 'private.check_pin_area(geography, geography)', 'execute'), 'anon may not execute private.check_pin_area(geography, geography)');
+select ok(not has_function_privilege('authenticated', 'private.check_pin_area(geography, geography)', 'execute'), 'authenticated may not execute private.check_pin_area(geography, geography)');
+select ok(not has_function_privilege('service_role', 'private.check_pin_area(geography, geography)', 'execute'), 'service_role may not execute private.check_pin_area(geography, geography)');
+select ok(not has_function_privilege('anon', 'private.stop_view(uuid, text)', 'execute'), 'anon may not execute private.stop_view(uuid, text)');
+select ok(not has_function_privilege('authenticated', 'private.stop_view(uuid, text)', 'execute'), 'authenticated may not execute private.stop_view(uuid, text)');
+select ok(not has_function_privilege('service_role', 'private.stop_view(uuid, text)', 'execute'), 'service_role may not execute private.stop_view(uuid, text)');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');
@@ -182,6 +218,12 @@ select ok(not has_function_privilege('service_role', 'private.rls_trip_participa
 select ok(has_function_privilege('authenticated', 'private.rls_trip_linked(uuid)', 'execute'), 'authenticated may execute private.rls_trip_linked(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_trip_linked(uuid)', 'execute'), 'anon may not execute private.rls_trip_linked(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_trip_linked(uuid)', 'execute'), 'service_role may not execute private.rls_trip_linked(uuid)');
+select ok(has_function_privilege('authenticated', 'private.rls_trip_requester(uuid)', 'execute'), 'authenticated may execute private.rls_trip_requester(uuid)');
+select ok(not has_function_privilege('anon', 'private.rls_trip_requester(uuid)', 'execute'), 'anon may not execute private.rls_trip_requester(uuid)');
+select ok(not has_function_privilege('service_role', 'private.rls_trip_requester(uuid)', 'execute'), 'service_role may not execute private.rls_trip_requester(uuid)');
+select ok(has_function_privilege('authenticated', 'private.rls_trip_topic(text)', 'execute'), 'authenticated may execute private.rls_trip_topic(text)');
+select ok(not has_function_privilege('anon', 'private.rls_trip_topic(text)', 'execute'), 'anon may not execute private.rls_trip_topic(text)');
+select ok(not has_function_privilege('service_role', 'private.rls_trip_topic(text)', 'execute'), 'service_role may not execute private.rls_trip_topic(text)');
 select ok(has_function_privilege('supabase_auth_admin', 'private.hook_before_user_created(jsonb)', 'execute'), 'supabase_auth_admin may execute private.hook_before_user_created(jsonb)');
 select ok(not has_function_privilege('anon', 'private.hook_before_user_created(jsonb)', 'execute'), 'anon may not execute private.hook_before_user_created(jsonb)');
 select ok(not has_function_privilege('authenticated', 'private.hook_before_user_created(jsonb)', 'execute'), 'authenticated may not execute private.hook_before_user_created(jsonb)');
