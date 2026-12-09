@@ -189,7 +189,7 @@ steps:
     notes: "needs the student's Firebase project cousj-nonprod and the EAS push credentials: the real provider wiring, Done-when (3) the clip and the lock-screen screenshot, and (4) p95 on the phone"
   B15:
     status: in-progress
-    notes: 'part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); OSRM, route_cache, the trip-quote Edge Function and the ETA model to come'
+    notes: 'part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 3b: packages/net (safeFetch, 08 §15.5) and _shared/traffic-provider.ts (none only); the ETA model (part 3a) and route_cache (part 4a) on their own branches; OSRM, the trip-quote Edge Function and route-retry to come'
   B18:
     status: in-progress
   B18a:
