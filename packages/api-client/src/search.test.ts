@@ -153,11 +153,13 @@ describe('searchTrips', () => {
     const elsewhere = { ...row, campus_id: '0d000000-0000-4000-8000-000000000002' };
     const leaving = {
       ...row,
+      // Its own trip: the parser takes the row, so only the wrapper's direction check can refuse it.
+      trip_id: '30000000-0000-4000-8000-000000000002',
       direction: 'from_campus',
       latest_arrival_at: null,
       est_pickup_eta_at: null,
     };
-    for (const data of [[elsewhere], [row, leaving]]) {
+    for (const data of [[elsewhere], [leaving], [row, leaving]]) {
       expect(await searchTrips(rpcClient(ok(data)).client, query, signal)).toEqual({
         data: null,
         error: unknownError,
