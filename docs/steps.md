@@ -66,7 +66,7 @@ when their trigger fires.
 | B25 | App shell, notifications inbox and push registration | 2 | in-progress | | | parts merged: the inbox reads (#127), the deep-link parser and notification routes (#130), the notification row (#144), the inbox page parsing, typed calls and data hooks (#157, #171, #174); the tabs, inbox screen and push registration to come |
 | B26 | Profile basics, help and about | 2 | in-progress | | | the own profile, faculties and the person card database merged (#128); the legal texts' Markdown reader (lib/markdown-lite.ts) built ahead of M66 (#161); the own profile's typed calls (getMyProfile, updateMyProfile) (#169) and data hooks (#175); the person card and faculty list typed reads (getPersonCard, listFaculties) (#177) and hooks (#178); open: the screens M15, M35, M44, M64, M66, M66b, M67, their RPC calls and routes |
 | B27 | Pin picker and location consent | 2 | planned | | | |
-| B28 | Publish a one-day trip | 2 | in-progress | | | part merged: the trips and trip_stops tables (#129); publish_trip, the read and the screens to come |
+| B28 | Publish a one-day trip | 2 | in-progress | | | part merged: the trips and trip_stops tables (#129); publish_trip (one-off), get_trip, svc.get_trip_for_quote and the trip: topic (batch 1 of the merge train); the screens to come |
 | B29 | Repeating trips | 2 | planned | | | |
 | B30 | Find: search and ranked results | 2 | in-progress | | | part merged: the trip card and the Beirut time helpers (#141); search_trips, the stop view and the screens to come |
 | B31 | Trip detail and the request sheet | 2 | in-progress | | | part merged: the trip sheet and the request sheet (#145); the request database and screens to come |
