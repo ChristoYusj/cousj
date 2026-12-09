@@ -479,6 +479,9 @@ private:
     - private.copy_series_route(uuid, uuid)
     - private.materialise_series(uuid, timestamp with time zone)
     - private.job_materialise_series(timestamp with time zone)
+    # B29 part 1c, 03 §4.2 step 7 (drafted by Claude from 03 §1.1's internal family): a repeat's date, read by
+    # publish_trip.
+    - private.repeat_date(jsonb, text)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)

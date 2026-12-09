@@ -412,7 +412,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   occurrence a series a date, and `private.rls_series_member` (the driver until B37's standing bookings). Part 1b:
   `private.job_materialise_series` (hourly at :05) makes each weekday inside the 7-day horizon, skips holidays
   (RU-HOL), the driver's skips and their own overlapping trips (`private.user_has_overlap`), keeps 07:30 across
-  DST, is idempotent, and tells the driver in-app. `publish_trip`'s repeat and the series RPCs are still to come.
+  DST, is idempotent, and tells the driver in-app. Part 1c: `publish_trip` takes a weekly repeat (`p_repeat`:
+  weekdays, local times, dates, holidays), checks it, saves the series and makes its dates inside the horizon at
+  once; one publish for the daily limit. The series RPCs are still to come.
 - B23 (part b1, the holiday calendar): `public.holidays` (02 §6.2.3; members read every row, no client write)
   with the reference days of USJ's 2026-27 calendar in `supabase/seed.sql` (All Saints' Day to Eid al-Fitr,
   the Christmas and New Year break day by day, Eid "to be confirmed"), and `private.is_holiday`, where a

@@ -251,7 +251,7 @@ select is((select jsonb_array_length(r #> '{ok,trip_ids}') from workday), 1, 'wi
 select is((select ts.skip_holidays from public.trip_series as ts
     where ts.id = (select (r #>> '{ok,series_id}')::uuid from workday)), false, 'and the series keeps false');
 create temp table later as select pg_temp.rcall(pg_temp.rep(jsonb_build_object('local_departure_time', '18:00',
-  'local_latest_arrival_time', '18:45', 'starts_on', pg_temp.day(30))), '{"p_route_quote_id": "''a1500000-0000-4000-8000-000000000001''"}', true) as r;
+  'local_latest_arrival_time', '18:45', 'starts_on', pg_temp.day(30)), '{ends_on}'), '{}', true) as r;
 select is((select row(jsonb_array_length(r #> '{ok,trip_ids}'), r #>> '{ok,first_departure_at}')::text from later),
   '(0,)', 'a series starting in 30 days makes nothing yet');
 select is((select row(ts.status, ts.materialised_through)::text from public.trip_series as ts
@@ -384,13 +384,15 @@ create temp table openended as select pg_temp.rcall(pg_temp.rep(jsonb_build_obje
 select is((select ts.ends_on from public.trip_series as ts
     where ts.id = (select (r #>> '{ok,series_id}')::uuid from openended)), null, 'an open-ended series has no ends_on');
 select is((select jsonb_array_length(r #> '{ok,trip_ids}') from openended),
-  (select count(*)::int from generate_series(1, 7) as n where pg_temp.at(n, '13:30') <= now() + interval '168 hours'),
-  'it makes every date inside the horizon: from tomorrow, to seven days on when 13:30 then is inside the 168 h');
+  (select count(*)::int from generate_series(1, 7) as n where n <> 6 and pg_temp.at(n, '13:30') <= now() + interval '168 hours'),
+  'it makes every date inside the horizon but the holiday: from tomorrow, to seven days on when 13:30 then is inside the 168 h');
 
--- 8. The steps before the repeat still come first (03 §4.2's order).
+-- 8. The steps before and after the repeat keep their order (03 §4.2). The kept series above used the day's
+-- ten publishes (limits.trips_per_day), so the counter starts again.
+delete from private.rate_limit_counters where subject = pg_temp.uid('U-DRV')::text;
 select is(pg_temp.rtry('{"weekdays": [8]}', '{}', '{"p_seats": "5"}'), 'invalid_input seats_1_to_4',
   'the seats are checked before the repeat (step 5)');
-select is(pg_temp.rtry('{"weekdays": [8]}', '{}', '{"p_route_quote_id": "gen_random_uuid()"}'), 'quote_expired',
+select is(pg_temp.rtry('{"weekdays": [8]}', '{}', '{"p_route_quote_id": "gen_random_uuid()"}'), 'invalid_input quote_unknown',
   'the quote before the repeat (step 3)');
 select is(pg_temp.rtry('{}', '{}', '{"p_price_mode": "''free''"}'), 'invalid_input not_available',
   'X3 is still refused with a repeat (step 10)');
