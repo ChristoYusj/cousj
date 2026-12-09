@@ -45,7 +45,8 @@ const OPENS_BEFORE_MS = 60 * 60_000;
 
 /**
  * Whether the chips show (05 M42, S0-120 Q2): on trip day, from T−60 until arrival. The clock is the
- * caller's `now`; whether the ride has arrived is the trip's state.
+ * caller's `now`; whether the ride has arrived is the trip's state, and the caller passes `arrived: true` for
+ * a trip that is over by any other end (completed, cancelled, no-show), or the chips stay until read-only.
  */
 export function quickRepliesOpen(trip: {
   departureAt: Date;
