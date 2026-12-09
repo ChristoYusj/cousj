@@ -481,6 +481,9 @@ private:
     - private.rls_trip_driver(uuid)
     - private.rls_trip_participant(uuid)
     - private.rls_trip_linked(uuid)
+    # B29 part 1a, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family): the series link, the driver
+    # only until B37 (standing bookings) re-creates it (BUILD-STEPS §0).
+    - private.rls_series_member(uuid)
     # B28 part 2b, 02 §5.1, §7.2 (drafted by Claude from 02 §5.1's RLS-helper family): the trip: branch of
     # realtime_select, which runs as the joining member (topic_uuid itself is the owner's).
     - private.rls_trip_topic(text)

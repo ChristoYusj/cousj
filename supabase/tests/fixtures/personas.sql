@@ -151,6 +151,18 @@ union all
 select t.id, 1, 'destination', null, c.location, c.short_name, t.planned_arrival_at
 from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id::text like 'a2800000-%';
 
+-- B29 part 1a (02 §12.1): U-DRV's series S1, to CST every weekday at 07:30, at CST by 07:55, 3 seats, from the
+-- Kaslik corner, started today; its occurrences come with the materialisation job (part 1b). One skipped date, a
+-- Monday the reference seed does not use. U-ACC's standing booking SB1 comes with series_bookings (B37).
+insert into public.trip_series (id, driver_id, campus_id, direction, home_pin, home_label, weekdays,
+  local_departure_time, local_latest_arrival_time, seats_total, starts_on)
+select 'a2900000-0000-4000-8000-000000000001', p.user_id, c.id, 'to_campus', 'SRID=4326;POINT(35.6267 33.9817)',
+  'Kaslik', '{1,2,3,4,5}', '07:30', '07:55', 3, (now() at time zone 'Asia/Beirut')::date
+from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
+insert into public.trip_series_exceptions (series_id, local_date, kind, created_by)
+select 'a2900000-0000-4000-8000-000000000001', '2027-07-05', 'skip', p.user_id
+from tests.personas as p where p.code = 'U-DRV';
+
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it.
 insert into private.route_quotes (id, mode, requested_by, inputs_hash, stops, route_line, distance_m, duration_s,
