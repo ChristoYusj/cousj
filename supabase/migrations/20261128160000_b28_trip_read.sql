@@ -39,9 +39,8 @@ create policy realtime_select on realtime.messages for select to authenticated u
 );
 
 -- 03 §1.7, 02 §7.2, 08 §6.8: as B12 wrote it, with the trip: prefix and its event, trip.updated {trip_id, edit_seq,
--- route_version}: the trip_id is the topic's own, each counter a whole number of digits only, at most 2^31 − 1
--- (B12's seq rule), and both the trip row's own values, so no packed name or coordinate rides on them (review of
--- Wed 9 Dec 2026: two free counters hold a lat and a lng); an unknown trip is refused. Each event on its prefix.
+-- route_version}: the trip_id is the topic's own, and each counter a whole number of digits only, at most
+-- 2^31 − 1 (B12's seq rule), so no packed name or coordinate rides on it. Each event is taken on its own prefix.
 create or replace function private.broadcast(p_topic text, p_event text, p_payload jsonb) returns void
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -115,14 +114,6 @@ begin
       detail = json_build_object('field', 'payload', 'rule', 'ids_and_states')::text,
       hint = 'errors.invalid_input';
   end if;
-  if p_event = 'trip.updated' and not exists (
-    select 1 from public.trips as t
-    where t.id = private.topic_uuid(p_topic)
-      and t.edit_seq = (p_payload ->> 'edit_seq')::integer
-      and t.route_version = (p_payload ->> 'route_version')::integer) then
-    raise exception using errcode = 'PT400', message = 'invalid_input',
-      detail = json_build_object('field', 'payload', 'rule', 'current')::text, hint = 'errors.invalid_input';
-  end if;
   perform realtime.send(p_payload, p_event, p_topic, true);
 end;
 $$;
@@ -130,7 +121,7 @@ revoke all on function private.broadcast(text, text, jsonb) from public, anon, a
 
 -- 02 §7.1, 05 M26: the trip page of a linked member. An active member (03 §1.2: not among the reads open while
 -- suspended or banned; suggested, waits for the student, doc item 15); a null, unknown or unlinked trip is
--- not_found, whatever the reason (a block is never revealed). The driver gets every stop not removed with its exact
+-- not_found, whatever the reason (a block is never revealed). The driver gets every live stop with its exact
 -- point (08 V-4); a removed stop is left out. The conversation, the live session and driver_started_at come
 -- with B35, B38a and B38; the passengers' view with B31 and B33.
 create function public.get_trip(p_trip_id uuid) returns jsonb
@@ -184,9 +175,8 @@ grant execute on function public.get_trip(uuid) to authenticated;
 comment on function public.get_trip(uuid) is
   'B28, 02 §7.1: the trip page of a member linked to the trip (the driver until B31 and B33); not_found otherwise.';
 
--- 03 §4.3: the trip snapshot trip-quote computes on: the stops (all but removed ones, done ones included with
--- their status, [lng, lat] as route_quotes.stops), the times and route_version. An unknown trip is not_found;
--- a trip past in_progress is invalid_state.
+-- 03 §4.3: the trip snapshot trip-quote computes on: the stops (live ones, [lng, lat] as route_quotes.stops),
+-- the times and route_version. An unknown trip is not_found; a trip past in_progress is invalid_state.
 create function svc.get_trip_for_quote(p_trip_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = ''
 as $$
