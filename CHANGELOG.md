@@ -234,6 +234,17 @@ All notable changes to CoUSJ are recorded here. The format follows
   group elsewhere); the script then fails with one line that names the command and the limit. The two
   docker runs of the Semgrep gate use it first, 15 minutes each, never below the static job's own limit;
   their containers are named and removed by force at the limit.
+- B26 (part 1, the profile screens): `ProfileScreen` (M15) and `EditProfileScreen` (M44) in
+  `features/profile`, pure screens fed by props: the full name with the Verified check only when
+  `verified` is true and nothing in its place otherwise, the faculty only when the member added it, the
+  name and e-mail read-only, no role anywhere; Sign out is a prop. `ListRow` gains two forms the boards
+  draw: `overline` (a label over the value) and `destructive` (red, no chevron). The test helpers gain
+  `spokenTexts`. The Profile tab keeps B25's shell until M15's Sign out can be confirmed (07 ConfirmSheet).
+- B26 (the person card): `PersonCardScreen` (M35) in `features/profile`, a pure screen fed by props: the
+  full name, "Verified" and its line as one focus stop only when `verified` is true and nothing in their
+  place otherwise, "Signed in with a USJ account" as plain text for every member, the faculty only when
+  the member added it, this trip's weekly day for a series, no role; Report and Block side by side,
+  Report alone for a prospect.
 - B08b (part 1b, the error texts): `lib/errors.ts` turns a parsed RPC error or one of the app's own codes
   into its `errors.*` key and parameters (a code the build has never seen reads as `errors.unknown` with its
   caller's reference); every code of the server's catalogue has its `errors.<code>` string, eleven of them
@@ -477,6 +488,14 @@ All notable changes to CoUSJ are recorded here. The format follows
   BR-10.2), and carries its parsed URL and host; any other link, raw HTML, an image, an autolink or an
   unclosed marker stays text, written as it came. A 100,000-character text is read in linear time. No
   screen uses it yet: M66's renderer and route come with M66.
+- B26 (M66, the legal document viewer): `/legal/charter`, `/legal/privacy_notice` and `/legal/licences`
+  (`apps/mobile/src/app/(public)/legal/[doc].tsx`, 05 §3.2) open `LegalDocumentRoute`; any other kind is M68.
+  Signed in, it reads `get_legal_document` under a 10 s abort and shows the title, "Version · date" (Beirut)
+  and the body; loading is S-LOAD, a failure S-ERR with Try again, `not_found` M68. With no session it calls
+  nothing (02 DM-2) and shows M68 until the bundled copy exists. `LegalMarkdown`
+  (`src/features/legal/components/`) draws the parsed text as plain React Native text, no WebView: headers,
+  body, bullets, bold, and https links that ask first, naming the host, and open the system browser only on
+  Open (08 BR-10.2).
 - B24, the environment ribbon (part P2): `EnvRibbon` (05 §4.7, 07 §5.9 UI-9), the full-width bar of every
   build whose `APP_ENV` is not production: "STAGING · fictitious data" in labelMedium, `onEnvRibbon` on
   `envRibbon`, at least `envRibbonHeight` (24 dp) and growing with the text, one element named "Staging

@@ -1,15 +1,18 @@
 // ListRow (05 §4.6): a whole-row press target, 56 dp with one line and 72 with two, whose one accessible
 // name is its visible text (WCAG 2.5.3), with a chevron at the end. Queried by role and name.
+import { tokens } from '@cousj/design-tokens';
 import { icons, type AppIconName } from '@cousj/design-tokens/icons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, screen, within } from '@testing-library/react-native';
-import { renderWithI18n } from '../test/render';
+import { StyleSheet, type TextStyle } from 'react-native';
+import { renderWithI18n, visibleTexts } from '../test/render';
 import { expectTouchTarget, touchTarget } from '../test/touch-target';
 import { IconTile } from './IconTile';
 import { ListRow } from './ListRow';
 
 const TITLE = 'Privacy notice';
 const LINE = 'What CoUSJ keeps and for how long';
+const SIGN_OUT = 'Sign out';
 const LONG = 'Marie-Joëlle Abou Jaoudé El Khoury Sfeir';
 
 const glyph = (name: AppIconName) =>
@@ -92,5 +95,28 @@ describe('ListRow (05 §4.6)', () => {
     await renderWithI18n(<ListRow title={LONG} onPress={jest.fn()} />);
     expect(screen.getByRole('button', { name: LONG })).toBeOnTheScreen();
     expect(screen.getByText(LONG).props.numberOfLines).toBe(2);
+  });
+
+  // A field shown as a row (M44's Home on the S11-Profile board): the label small and muted over the value.
+  it('overline: a small muted label over the title, read first, 72 dp', async () => {
+    await renderWithI18n(<ListRow overline="Home" title={LINE} onPress={jest.fn()} />);
+    const row = screen.getByRole('button', { name: `Home, ${LINE}` });
+    expect(touchTarget(row).height).toBe(72);
+    const label = StyleSheet.flatten(screen.getByText('Home').props.style as TextStyle);
+    const title = StyleSheet.flatten(screen.getByText(LINE).props.style as TextStyle);
+    expect(label.color).toBe(tokens.color.sys.onSurfaceVariant);
+    expect(title.color).toBe(tokens.color.sys.onSurface);
+    expect(Number(label.fontSize)).toBeLessThan(Number(title.fontSize));
+    const order = visibleTexts();
+    expect(order.indexOf('Home')).toBe(order.indexOf(LINE) - 1);
+  });
+
+  // M15's Sign out on the S11-Profile board: the icon and the label in red, no chevron.
+  it('destructive: the title in the error colour and no chevron', async () => {
+    await renderWithI18n(<ListRow title={SIGN_OUT} destructive onPress={jest.fn()} />);
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeOnTheScreen();
+    expect(screen.getByText('Sign out')).toHaveStyle({ color: tokens.color.sys.error });
+    const hidden = { includeHiddenElements: true };
+    expect(screen.queryByText(glyph('chevron.next'), hidden)).toBeNull();
   });
 });

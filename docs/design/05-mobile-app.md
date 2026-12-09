@@ -1203,6 +1203,7 @@ All wallet screens show the TEST MODE banner (§4.7) and suffix amounts with "(t
 #### M66 · Legal document viewer · Core
 - **Route** `app/(public)/legal/[doc].tsx` (`charter`, `privacy_notice`, `licences`) · **Reads** `get_legal_document(doc)` (version, published date, body) rendered with `markdownLite` (no WebView; links open in the system browser, https only).
 - *Amended Sat 28 Nov 2026 (B24; the student's answer Q84 b):* before sign-in M66 shows the copy of the text bundled in the app; after sign-in it may read `get_legal_document(doc)`, the current published version. anon never calls it: the server gives the texts to signed-in members only (42501 for anon, 02 DM-2).
+- *As built Thu 3 Dec 2026 (B26; decisions log):* the renderer is `features/legal/components/LegalMarkdown.tsx`; a link asks first in the system dialog, naming its host, and opens the system browser only on Open (08 BR-10.2). Until the bundled copy exists (answer sheet item 7), M66 with no session shows M68 and calls nothing; `not_found` is M68 too.
 
 #### M67 · Help & contact · Core
 - **Amended (S0-125, Fri 16 Oct 2026)** the FAQ first (each question expands in place), then a bottom bar: **Contact support** (filled) and "Report a problem with the app" (text button).
@@ -1767,7 +1768,7 @@ Applies to every Core screen and to each extra before its gate (APP-CONCEPT §2 
 | 2.5.2 Pointer cancellation | actions fire on release (`onPress`) | default |
 | 2.5.3 Label in name | accessible names start with the visible text | RNTL assertions |
 | **2.5.7 Dragging movements** | pin placement by tap-to-centre, the pin's four move actions (2.1.1) and lists; task sheets have a visible Close button; the three-height sheet (§4.9) and the Home card change height by a button; no drag-only control anywhere | Maestro `pin-01` places a pin and `map-01` changes every sheet's height without `swipe` |
-| **2.5.8 Target size (minimum)** | 48 × 48 dp minimum (44 pt iOS) for every target, `hitSlop` for small icons; stars in M48 are 48 dp | primitive tests |
+| **2.5.8 Target size (minimum)** | 48 × 48 dp minimum (44 pt iOS) for every target, `hitSlop` for small icons; stars in M48 are 48 dp. *As built Thu 3 Dec 2026 (B26; decisions log), waits for the student's answer:* a link inside running text (M66's legal texts) is one body line tall, not 48 dp, as WCAG 2.5.8's inline exception allows; every standalone link and control keeps 48 dp | primitive tests |
 | 3.2.6 Consistent help | **Help** in the same place on every error card and on M02/M04/M09; Settings → Help & contact | review |
 | 3.3.1 Error identification | field errors in text next to the field, announced | RNTL |
 | 3.3.3 Error suggestion | errors say how to fix ("07:52 or later") | copy review |
