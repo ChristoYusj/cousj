@@ -155,6 +155,37 @@ describe('useSearchTrips', () => {
     expect(result.current.query).toEqual({ status: 'ready', trips: [] });
   });
 
+  it('never shows an answered search under the next one: it is loading', async () => {
+    for (const first of [ok([row(cst)]), RATE_LIMITED]) {
+      calls.length = 0;
+      const { result, rerender, unmount } = await renderHook(
+        ({ s }: { s: SearchTripsQuery }) => useSearchTrips(s),
+        { initialProps: { s: search } },
+      );
+      await answer(await nextCall(1), first);
+      expect(result.current.query.status).not.toBe('loading');
+      await rerender({ s: { ...search, campusId: csm } });
+      await nextCall(2);
+      expect(result.current.query).toEqual({ status: 'loading' });
+      await unmount();
+    }
+  });
+
+  it('going back to an earlier search reads it again and shows loading, never its old answer', async () => {
+    const { result, rerender } = await renderHook(
+      ({ s }: { s: SearchTripsQuery }) => useSearchTrips(s),
+      { initialProps: { s: search } },
+    );
+    await answer(await nextCall(1), ok([row(cst)]));
+    await rerender({ s: { ...search, campusId: csm } });
+    await nextCall(2);
+    await rerender({ s: search });
+    const third = await nextCall(3);
+    expect(result.current.query).toEqual({ status: 'loading' });
+    await answer(third, RATE_LIMITED);
+    expect(result.current.query).toMatchObject({ status: 'error', retrying: false });
+  });
+
   it("shows the server's error, and retry keeps it, retrying, until the new answer", async () => {
     const { result } = await renderHook(() => useSearchTrips(search));
     await answer(await nextCall(1), RATE_LIMITED);
