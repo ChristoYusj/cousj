@@ -1324,7 +1324,7 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
     expect(steps[0]?.['run']).toBe(
       'node tools/checks/migrations-immutable.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"',
     );
-    // Wed 9 Dec 2026: on the nightly's call (no pull request), main against itself, an empty range that passes.
+    // Wed 9 Dec 2026: on the nightly's call (no pull request), the run's branch (main on the schedule) against itself, an empty range.
     expect(steps[0]?.['env']).toEqual({
       BASE_REF: '${{ github.base_ref || github.ref_name }}',
       HEAD_SHA: '${{ github.event.pull_request.head.sha || github.sha }}',
@@ -1425,7 +1425,7 @@ describe('the B08b schemas package', () => {
 // Wed 9 Dec 2026: the student turned off "require branches to be up to date" on main's ruleset, so a BEHIND pull
 // request with ci-ok green merges without a new run. Two pull requests can each be green on an older main and break
 // main together. The compensating guard: the nightly calls pr-checks.yml itself, so static, unit and db run on main
-// every night from the one definition, and a red nightly is a P0 (CLAUDE.md, "Stop when").
+// every night from the one definition, and a red nightly on main stops the line like a P0 (CLAUDE.md, "Stop when").
 describe('the nightly runs the pull request suite on main (branches need not be up to date)', () => {
   type Job = {
     uses?: string;

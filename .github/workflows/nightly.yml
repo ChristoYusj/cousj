@@ -2,7 +2,7 @@
 # gitleaks over the whole history, osv-scanner on the lockfile and zizmor on every workflow. B21 adds
 # `changed`, `nightly-android-e2e`, `console-e2e` and `log-grep`. 00:00 UTC is the staging host's
 # up time on option (a), Oracle (09 §5.1). Wed 9 Dec 2026: `pr-suite` runs the pull request suite on main, since
-# main no longer requires branches to be up to date (design 09 §2.9). A red nightly stops the line like a P0 (CLAUDE.md).
+# main no longer requires branches to be up to date (design 09 §2.9). A red nightly on main stops the line like a P0 (CLAUDE.md).
 name: nightly
 
 on:
