@@ -1,9 +1,21 @@
 // The merge gate's own wiring (B02a review): ci-ok cannot pass by being skipped, it needs every other
 // job, and a change to any file of the gate is labelled security-critical.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, matchesGlob, posix } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join, matchesGlob, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { LOCAL_CLIENT_SECRET } from '../keycloak/realm.ts';
 import config from '../vitest.config.ts';
@@ -43,9 +55,9 @@ const PINNED: [path: string, name: string, body: string][] = [
     'idp:test',
     'pnpm --filter @cousj/tools exec vitest run --config vitest.idp.config.ts',
   ],
-  // B01b flaky lane (#100): half the cores, so each Jest worker exits inside Jest's 500 ms force-exit window on
-  // Windows (the student's choice, Mon 16 Nov 2026).
-  ['apps/mobile/package.json', 'test', 'jest --ci --coverage --maxWorkers=50%'],
+  // B01b flaky lane (#100): the worker count lives in apps/mobile/jest.config.js (50% of the cores in CI, 2 on a PC
+  // plus a memory limit) and is pinned by tools/checks/jest-config.test.ts, so the script carries no --maxWorkers.
+  ['apps/mobile/package.json', 'test', 'jest --ci --coverage'],
   // B01b review round 2: every other script that a workflow runs, directly or through another script.
   ['package.json', 'lint', 'eslint . --max-warnings 0'],
   ['package.json', 'format:check', 'prettier --check .'],
@@ -1228,10 +1240,218 @@ describe('the B13b Edge Functions in CI (design 09 §2, §5.2, §5.11; 01 §4 ro
 // The hook runs the same checks with one package at a time. CI's unit job is unchanged: it runs `pnpm test` on a
 // runner that does nothing else.
 describe('the pre-push hook', () => {
+  // A git hook runs these tests with GIT_DIR, GIT_INDEX_FILE and the like set for the real repo; the throwaway
+  // repos below must not inherit them, or git acts on the real repo instead.
+  const saved: Record<string, string | undefined> = {};
+  beforeAll(() => {
+    for (const key of Object.keys(process.env).filter((k) => k.startsWith('GIT_'))) {
+      saved[key] = process.env[key];
+      Reflect.deleteProperty(process.env, key);
+    }
+  });
+  afterAll(() => {
+    Object.assign(process.env, saved);
+  });
   const lines = repoFile('.githooks/pre-push').trimEnd().split('\n');
 
-  it('ends with pnpm verify:fast, one workspace package at a time', () => {
-    expect(lines.at(-1)).toBe('pnpm_config_workspace_concurrency=1 pnpm verify:fast');
+  it('runs pnpm verify:fast, one workspace package at a time, when the scope is not narrower', () => {
+    expect(lines).toContain('    pnpm_config_workspace_concurrency=1 pnpm verify:fast');
+  });
+
+  it('skips lint, typecheck and tests for a documentation-only push and says so in one line', () => {
+    const hook = lines.join('\n');
+    expect(hook).toContain('node tools/checks/push-scope.ts "$base"');
+    expect(hook).toContain(
+      'pre-push: documentation only, so lint, typecheck and the tests of the apps and other packages are skipped',
+    );
+  });
+
+  it('runs the tests of the changed packages only, with lint and typecheck as ever', () => {
+    const hook = lines.join('\n');
+    expect(hook).toContain(
+      "pnpm lint && pnpm typecheck && pnpm --filter '...[$base]' --filter '!cousj' --filter ./tools --filter @cousj/design-tokens --if-present test",
+    );
+  });
+
+  it('leaves out the root package, whose test script runs every suite', () => {
+    const root = JSON.parse(repoFile('package.json')) as { name: string };
+    expect(root.name).toBe('cousj');
+    expect(lines.join('\n')).toContain(`--filter '!${root.name}'`);
+  });
+
+  it('still runs the tools and design-tokens tests for a documentation-only push (they read live .md files)', () => {
+    expect(lines.join('\n')).toContain(
+      'pnpm --filter ./tools --filter @cousj/design-tokens --if-present test && $rest',
+    );
+    const named = (dir: string): string =>
+      (JSON.parse(repoFile(`${dir}/package.json`)) as { name: string }).name;
+    expect(named('tools')).toBe('@cousj/tools');
+    expect(named('packages/design-tokens')).toBe('@cousj/design-tokens');
+  });
+
+  it('falls back to every check when one push updates refs with different bases', () => {
+    const hook = lines.join('\n');
+    expect(hook).toContain('mixed=1');
+    expect(hook).toContain('if [ "$mixed" -eq 0 ] && [ -n "$base" ] &&');
+  });
+
+  // Runs the real hook in a throwaway repo with a stub `pnpm` that logs its arguments.
+  const git = (cwd: string, ...args: string[]): string =>
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@example.com',
+        '-c',
+        'commit.gpgsign=false',
+        ...args,
+      ],
+      { cwd, encoding: 'utf8' },
+    ).trim();
+  const zero = '0'.repeat(40);
+  const runHook = (
+    setup: (dir: string, commit: (file: string) => string, base: string) => string,
+  ): { status: number; log: string[] } => {
+    const dir = mkdtempSync(join(tmpdir(), 'pre-push-'));
+    try {
+      git(dir, 'init', '-q');
+      mkdirSync(join(dir, 'tools/checks/lib'), { recursive: true });
+      for (const f of ['push-scope.ts', 'lib/repo.ts']) {
+        copyFileSync(
+          fileURLToPath(new URL(`../checks/${f}`, import.meta.url)),
+          join(dir, 'tools/checks', f),
+        );
+      }
+      writeFileSync(join(dir, '.gitignore'), 'bin/\nlog.txt\n');
+      git(dir, 'add', '-A');
+      git(dir, 'commit', '-q', '-m', 'base');
+      const base = git(dir, 'rev-parse', 'HEAD');
+      mkdirSync(join(dir, 'bin'));
+      writeFileSync(join(dir, 'bin/pnpm'), '#!/bin/sh\necho "$*" >> "$STUB_LOG"\n');
+      chmodSync(join(dir, 'bin/pnpm'), 0o755);
+      const commit = (file: string): string => {
+        mkdirSync(join(dir, file, '..'), { recursive: true });
+        writeFileSync(join(dir, file), `${file}\n${String(Math.random())}\n`);
+        git(dir, 'add', '-A');
+        git(dir, 'commit', '-q', '-m', file);
+        return git(dir, 'rev-parse', 'HEAD');
+      };
+      const input = setup(dir, commit, base);
+      const hook = fileURLToPath(new URL('../../.githooks/pre-push', import.meta.url));
+      const logFile = join(dir, 'log.txt');
+      writeFileSync(logFile, '');
+      let status = 0;
+      try {
+        execFileSync('sh', [hook, 'origin', 'url'], {
+          cwd: dir,
+          input,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          env: {
+            ...process.env,
+            PATH: `${join(dir, 'bin')}${delimiter}${process.env['PATH'] ?? ''}`,
+            STUB_LOG: logFile,
+          },
+        });
+      } catch (error) {
+        status = (error as { status: number }).status;
+      }
+      return { status, log: readFileSync(logFile, 'utf8').split('\n').filter(Boolean) };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const withOrigin = (dir: string, base: string): void => {
+    git(dir, 'update-ref', 'refs/remotes/origin/main', base);
+  };
+
+  it('runs, for a documentation-only push, the tools and design-tokens tests and no lint', () => {
+    const { status, log } = runHook((dir, commit, base) => {
+      withOrigin(dir, base);
+      return `refs/heads/b ${commit('README.md')} refs/heads/b ${zero}\n`;
+    });
+    expect(status).toBe(0);
+    expect(log).toEqual([
+      '--filter ./tools --filter @cousj/design-tokens --if-present test',
+      'docs:check',
+      'env:check',
+      'profile-guard',
+      'tokens:check',
+      'i18n:check',
+    ]);
+  }, 30_000);
+
+  it('runs lint, typecheck and the changed packages tests for a package-only push', () => {
+    const { status, log } = runHook((dir, commit, base) => {
+      withOrigin(dir, base);
+      return `refs/heads/b ${commit('apps/mobile/src/a.ts')} refs/heads/b ${zero}\n`;
+    });
+    expect(status).toBe(0);
+    expect(log).toEqual([
+      'lint',
+      'typecheck',
+      expect.stringMatching(
+        /^--filter \.\.\.\[[0-9a-f]{40}\] --filter !cousj --filter \.\/tools --filter @cousj\/design-tokens --if-present test$/,
+      ),
+      'docs:check',
+      'env:check',
+      'profile-guard',
+      'tokens:check',
+      'i18n:check',
+    ]);
+  }, 30_000);
+
+  it('runs verify:fast when a gate file changed, even if the pushed push-scope.ts says docs', () => {
+    const { status, log } = runHook((dir, commit, base) => {
+      withOrigin(dir, base);
+      // The pushed copy is rigged to answer docs: the hook itself must not trust it for gate files.
+      writeFileSync(join(dir, 'tools/checks/push-scope.ts'), "console.log('docs');\n");
+      return `refs/heads/b ${commit('README.md')} refs/heads/b ${zero}\n`;
+    });
+    expect(status).toBe(0);
+    expect(log).toEqual(['verify:fast']);
+  }, 30_000);
+
+  it('runs verify:fast when one push updates refs with different bases', () => {
+    const { status, log } = runHook((dir, commit, base) => {
+      withOrigin(dir, base);
+      const first = commit('README.md');
+      const head = commit('docs/a.md');
+      return `refs/heads/a ${head} refs/heads/a ${zero}\nrefs/heads/b ${head} refs/heads/b ${first}\n`;
+    });
+    expect(status).toBe(0);
+    expect(log).toEqual(['verify:fast']);
+  }, 30_000);
+
+  it('runs verify:fast when origin/main is missing', () => {
+    const { status, log } = runHook(
+      (_dir, commit) => `refs/heads/b ${commit('README.md')} refs/heads/b ${zero}\n`,
+    );
+    expect(status).toBe(0);
+    expect(log).toEqual(['verify:fast']);
+  }, 30_000);
+
+  it('refuses a push to main and a tag push', () => {
+    for (const ref of ['refs/heads/main', 'refs/tags/x']) {
+      const { status, log } = runHook(
+        (_dir, commit) => `refs/heads/b ${commit('README.md')} ${ref} ${zero}\n`,
+      );
+      expect(status).toBe(1);
+      expect(log).toEqual([]);
+    }
+  }, 30_000);
+
+  it('keeps every guard: the main and tag block, the secrets scan and the profile, tokens and i18n checks', () => {
+    const hook = lines.join('\n');
+    expect(hook).toContain('refs/heads/main)');
+    expect(hook).toContain('refs/tags/*)');
+    expect(hook).toContain('pnpm profile-guard && pnpm tokens:check && pnpm i18n:check');
+    expect(
+      (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> }).scripts[
+        'verify:fast'
+      ],
+    ).toContain('pnpm profile-guard');
   });
 });
 

@@ -7,6 +7,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
+  local Jest workers, and safe auto-merge for non-critical PRs.
 - B01a: the repository rails: the pnpm workspace with the release-age and build-script policies,
   shared TypeScript, ESLint and Prettier configs, the Git hooks (secrets and personal data, commit
   messages, no push to `main` or tags), the Claude Code deny rules, the licence and policy files, the
