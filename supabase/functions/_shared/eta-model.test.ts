@@ -141,6 +141,8 @@ Deno.test('a window it cannot read the way the SQL model does fails closed, wher
     { ...sat, start: '08:00', end: '07:00' },
     { ...sat, start: '24:00', end: '24:00' },
     { ...sat, factor: 3.5 },
+    { ...sat, factor: 1.004999999999 },
+    { ...sat, factor: 1.0049999999999997 },
   ])
     assert.throws(() => todFactor(at, withWindow(bad)), /invalid_state/, JSON.stringify(bad));
   assert.equal(todFactor(at, withWindow(sat)), 1.8);
@@ -152,4 +154,10 @@ Deno.test('a window it cannot read the way the SQL model does fails closed, wher
     },
   };
   assert.equal(todFactor(new Date('2026-10-06T23:59:59+03:00'), midnight), 1.3);
+  const otherwise = (f: number): EtaSettings => ({
+    ...settings([]),
+    factors: { windows: [], otherwise: f },
+  });
+  assert.throws(() => todFactor(at, otherwise(1.0049999999999997)), /invalid_state/);
+  assert.equal(todFactor(at, otherwise(1.1)), 1.1);
 });

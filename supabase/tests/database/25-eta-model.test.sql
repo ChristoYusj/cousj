@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(45);
+select plan(51);
 set local search_path = "$user", public, extensions;
 
 -- The error of a statement as 'SQLSTATE message detail', or 'ok'; it always rolls back.
@@ -117,6 +117,11 @@ select is(pg_temp.table_with('{"days": [6], "start": "08:00", "end": "07:00", "f
   'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'a start after its end');
 select is(pg_temp.table_with('{"days": [6], "start": "07:00", "end": "08:00", "factor": 3.5}'),
   'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'a bad factor in a window the instant does not reach');
+select is(pg_temp.table_with('{"days": [6], "start": "07:00", "end": "08:00", "factor": 1.004999999999}'),
+  'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'a factor with more than two decimals (06 §9; review round 2)');
+select is(pg_temp.error_of($q$update public.app_settings set value = '{"windows": [], "otherwise": 1.0049999999999997}'
+    where key = 'eta.tod_factors'; select private.tod_factor('2026-10-06 07:20+03')$q$),
+  'PT409 invalid_state {"setting" : "eta.tod_factors"}', 'and so does an otherwise factor');
 update public.app_settings set value = '{"windows": [{"days": [2], "start": "23:00", "end": "24:00", "factor": 1.30}]}'
   where key = 'eta.tod_factors';
 select is(pg_temp.error_of($$select private.tod_factor('2026-10-06 07:20+03')$$),
@@ -135,6 +140,18 @@ select is(pg_temp.error_of($$select private.plan_stop_times('[60]', now(), array
   'PT400 invalid_input {"field" : "kinds", "rule" : "one_per_leg"}', 'a kind per leg');
 select is(pg_temp.error_of($$select private.plan_stop_times('[60]', now(), array['destination'], array[]::timestamptz[])$$),
   'PT400 invalid_input {"field" : "promised", "rule" : "one_per_leg"}', 'a promise (or null) per leg');
+select is(pg_temp.error_of($$select private.plan_stop_times('[600, 600]', now(), array['pickup', 'destination'],
+    '[0:1]={"2026-10-06 09:00+03",NULL}'::timestamptz[])$$),
+  'PT400 invalid_input {"field" : "promised", "rule" : "one_per_leg"}', 'promises that do not start at 1 (review round 2)');
+select is(pg_temp.error_of($$select private.plan_stop_times('[600, 600]', now(), array['pickup', 'destination'],
+    array[['2026-10-06 09:00+03'::timestamptz, null]])$$),
+  'PT400 invalid_input {"field" : "promised", "rule" : "one_per_leg"}', 'promises in two dimensions');
+select is(pg_temp.error_of($$select private.plan_stop_times('[600]', now(), '[0:0]={destination}'::text[],
+    array[null::timestamptz])$$),
+  'PT400 invalid_input {"field" : "kinds", "rule" : "one_per_leg"}', 'kinds that do not start at 1');
+select is(pg_temp.error_of($$select private.plan_stop_times('[600, 600]', now(), array[['pickup', 'destination']],
+    array[null, null]::timestamptz[])$$),
+  'PT400 invalid_input {"field" : "kinds", "rule" : "one_per_leg"}', 'kinds in two dimensions');
 select is(pg_temp.error_of($$select private.plan_stop_times('[-1]', now(), array['destination'], array[null::timestamptz])$$),
   'PT400 invalid_input {"field" : "legs", "rule" : "seconds"}', 'a negative leg');
 select is(pg_temp.error_of($$select private.plan_stop_times('[1.5]', now(), array['destination'], array[null::timestamptz])$$),
