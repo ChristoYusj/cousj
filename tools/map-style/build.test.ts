@@ -119,6 +119,21 @@ describe('variant D (07 §6.3)', () => {
       broken.layers = broken.layers.filter((l) => l.id !== id);
       expect(() => applyVariantD(broken, colours), id).toThrow(`no layer ${id} in the upstream`);
     }
+    // the ids 07 §6.3 names inside a pattern row (`highway-name-*`, `poi_*`, `water_name_*`) are asserted too
+    for (const id of [
+      'waterway_line_label',
+      'water_name_point_label',
+      'water_name_line_label',
+      'highway-name-path',
+      'highway-name-minor',
+      'highway-name-major',
+      'poi_r1',
+      'poi_r7',
+    ]) {
+      const broken = structuredClone(upstream);
+      broken.layers = broken.layers.filter((l) => l.id !== id);
+      expect(() => applyVariantD(broken, colours), id).toThrow(`no layer ${id} in the upstream`);
+    }
     const noNames = structuredClone(upstream);
     noNames.layers = noNames.layers.filter((l) => !l.id.startsWith('highway-name'));
     expect(() => applyVariantD(noNames, colours)).toThrow('no layer matches /highway-name/');
