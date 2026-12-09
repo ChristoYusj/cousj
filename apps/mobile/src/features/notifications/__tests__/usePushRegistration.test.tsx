@@ -5,6 +5,8 @@ import { renderHook } from '@testing-library/react-native';
 import type { PushRegistrar } from '../../../lib/push';
 import { usePushRegistration } from '../usePushRegistration';
 
+// The hook's default registrar is the app's; every test here hands it a fake.
+jest.mock('../../../lib/push-native', () => ({ appPushRegistrar: () => undefined }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => `t:${key}` }) }));
 
 function fakeRegistrar() {
