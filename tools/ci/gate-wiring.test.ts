@@ -100,6 +100,8 @@ const PINNED: [path: string, name: string, body: string][] = [
   // B13b: the db job and verify run `pnpm functions:test`; `pnpm test` reaches the push package's tests.
   ['package.json', 'functions:test', 'node tools/ci/functions-test.ts'],
   ['packages/push/package.json', 'test', 'vitest run'],
+  // B15 part 3b: `pnpm test` reaches @cousj/net's tests, safeFetch (08 §15.5).
+  ['packages/net/package.json', 'test', 'vitest run'],
   // B08b: `pnpm test` reaches the schemas package's tests, with its coverage floor (09 §4.12).
   ['packages/schemas/package.json', 'test', 'vitest run --coverage'],
   ['apps/console/package.json', 'test', 'vitest run --coverage'],

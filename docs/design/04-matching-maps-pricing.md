@@ -394,6 +394,8 @@ export interface TrafficProvider {
 - **Used as a ratio:** `traffic_ratio = clamp(totalDurationS / osrm_total_s(the same rounded coordinates), traffic.ratio_min 0.8, traffic.ratio_max 4.0)`; the hint times are `t_depart + Σ leg_duration_s × traffic_ratio` (+ dwell). Our own geometry and legs stay the stored truth; the provider's number is used once and dropped.
 - **Mapbox call:** `GET https://api.mapbox.com/directions/v5/mapbox/driving-traffic/{lng,lat;…}?depart_at=<local ISO>&overview=false&steps=false&access_token=<secret>`, without `depart_at` for "now" [V, Directions docs]. Timeout 3 s, no retry. The token is restricted to what Directions needs, lives only in the Edge Function secret `MAPBOX_TOKEN`, never in the app bundle, and is rotated at handover.
 
+*As built, Wed 9 Dec 2026 (B15 part 3b; decisions log):* `_shared/traffic-provider.ts` holds this interface and `noneProvider` only; `trafficProvider(setting)` returns it for every value, `mapbox` and `tomtom` included, until an adapter is built (X2), so a provider not built yet falls back to the free model silently, never as an error. An adapter calls out through `@cousj/net`'s `safeFetch` (08 §15.5): the origins its function may reach, HTTPS except an internal origin the function lists (OSRM's `http://osrm:5000` on the Docker network, loopback, `host.docker.internal`, a `.test` name), no redirect, 5 s, 1 MiB and the expected content type; a refusal names its reason and the host, never the path or the query, where the Mapbox token is.
+
 #### 3.6.3 When it is called (each call follows a person's action, Mapbox §1.9)
 | Purpose | The action | Coordinates sent | `depart_at` | Max frequency | Result used for |
 |---|---|---|---|---|---|

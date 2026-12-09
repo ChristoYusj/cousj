@@ -4,7 +4,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SafeFetchError, safeFetch, type SafeFetchOptions } from './index.ts';
+import { SafeFetchError, safeFetch } from './index.ts';
 
 const MAPBOX = 'https://api.mapbox.test';
 const OSRM = 'http://osrm:5000';
@@ -136,7 +136,7 @@ describe('safeFetch: where it may call (08 §15.5)', () => {
     expect(error.message).toBe('safeFetch refused the call (host): evil.test');
     expect(error.host).toBe('evil.test');
     expect(`${error.message} ${error.stack ?? ''}`).not.toContain(TOKEN);
-    expect(`${error.message}`).not.toContain('/a/b');
+    expect(error.message).not.toContain('/a/b');
   });
 });
 
@@ -312,7 +312,3 @@ describe('safeFetch against a real server on 127.0.0.1', () => {
     ).toBe('timeout');
   });
 });
-
-// The options type is part of the contract the functions use.
-const _typecheck: SafeFetchOptions = { allow: [MAPBOX] };
-void _typecheck;

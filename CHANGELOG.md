@@ -618,6 +618,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   changes or the pickup range, a late risk as a red line with the clock, the note as a quote; Decline
   beside Accept in the bar (`ActionBar` gains an outlined action at its start); a late risk asks "Accept
   anyway?" in the `ConfirmSheet` first. The map, the price and the stale and closed states come later.
+- B15 (part 3b, outbound calls): `@cousj/net`'s `safeFetch` (08 §15.5): an origin allowlist per call, HTTPS
+  except a listed internal origin (OSRM on the Docker network), no redirect, a 5 s timeout, a 1 MiB cap, the
+  expected content type only, and errors that never carry the path or the query; `_shared/traffic-provider.ts`
+  with 04 §3.6.2's interface and `none` only.
 
 ### Changed
 
