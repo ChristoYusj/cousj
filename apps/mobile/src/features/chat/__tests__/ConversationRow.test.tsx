@@ -10,6 +10,10 @@ import { renderWithI18n } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { ConversationRow, type ConversationRowProps } from '../index';
 
+// The shell's TabsLayout reads the boot gate (B25 part 3 review round 1), whose cache is AsyncStorage.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 // The shell registers push at each boot (B25): a registrar that does nothing here (test/push-stub.ts).
 jest.mock(
   '../../../lib/push-native',
