@@ -490,6 +490,35 @@ rpcs:
       publish_stops_not_origin_then_destination: invalid_input
       a_stop_point_not_a_lng_lat_pair: invalid_input
       route_line_not_a_geojson_linestring_of_2_to_10000_points: invalid_input
+  # B15 part 4a (02 §6.2.4, 04 §3.3.5): drafted by Claude from 02's grants ("none: svc.store_route, private
+  # readers"); the reader is svc.read_route, since trip-quote calls in as service_role and reaches svc only. The
+  # rules rows are proven by the hand-written supabase/tests/database/33-route-cache.test.sql.
+  svc.store_route:
+    call: >-
+      svc.store_route('{"key": "1111111111111111111111111111111111111111111111111111111111111111",
+      "route_line": {"type": "LineString", "coordinates": [[35.6267, 33.9817], [35.5635, 33.8654]]},
+      "distance_m": 20300, "duration_s": 1320, "legs": [{"distance_m": 20300, "duration_s": 1320}]}')
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501' # every member: no usage on schema svc (03 §1.1)
+    rules:
+      not_a_json_object: invalid_input
+      an_unknown_key: invalid_input # a traffic value is never stored (02 §6.2.4 source, 04 PV-3)
+      a_key_not_64_hex: invalid_input
+      a_distance_or_duration_not_a_positive_integer: invalid_input
+      legs_not_a_list_of_1_to_50_whole_distance_and_duration_pairs: invalid_input
+      route_line_not_a_geojson_linestring_of_2_to_10000_points: invalid_input
+      a_pinned_row_is_never_overwritten: unchanged
+  svc.read_route:
+    call: "svc.read_route('1111111111111111111111111111111111111111111111111111111111111111')"
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501'
+    rules:
+      a_missing_or_malformed_key: null # no row: trip-quote asks OSRM
+      a_hit_touches_last_used_at: last_used_at = now()
 private:
   # Internal helpers (02 §5.1): the owner only, for SECURITY DEFINER RPCs, hooks and jobs.
   owner_only:
