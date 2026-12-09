@@ -503,6 +503,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   notFound state, for M68, so a blocked member is never named; an id that is not a UUID is notFound with no
   call; a read is aborted when the id changes or the screen goes, and its answer dropped.
   `useFaculties()` reads `list_faculties` once per mount, with retry. No screen uses them yet.
+- B26 (the support contact, for M67's Contact support): `parsePublicConfig` reads the public setting
+  `support.contact_email` as `supportEmail`: one plain address or null (missing, empty, or any value that
+  could add a recipient or a header to the `mailto:` link), never a reason to refuse the rest of the config.
 - B24 (the boot gate in the root layout, 05 §3.1): `_layout.tsx` wraps the Stack in `BootProvider` and mounts
   `BootRedirect`, which sends update required to `/update-required`, restricted to `/restricted`, a first run to
   `/charter` and signed out to `/welcome`; an active member stays where Home sends them (the About stub until the
