@@ -41,7 +41,9 @@ create table public.trip_series (
   ended_at timestamptz,
   constraint trip_series_home_pin_chk check (status = 'ended' or home_pin is not null),
   constraint trip_series_promise_chk check ((direction = 'to_campus') = (local_latest_arrival_time is not null)),
-  constraint trip_series_promise_span_chk check (local_latest_arrival_time > local_departure_time
+  -- Review (second model): at least a minute, as trips_promise_span_chk's 60 s (02 §6.3.3), so every
+  -- occurrence of a valid series is a valid trip.
+  constraint trip_series_promise_span_chk check (local_latest_arrival_time - local_departure_time >= interval '1 minute'
     and local_latest_arrival_time <= '22:59'
     and local_latest_arrival_time - local_departure_time <= interval '3 hours'),
   constraint trip_series_ends_on_chk check (ends_on >= starts_on),

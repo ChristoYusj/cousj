@@ -727,7 +727,7 @@ create policy profile_private_select on public.profile_private for select to aut
 | `home_label` | text | no | — | `is_clean_text(home_label, 120)` (nearest place or locality) |
 | `weekdays` | smallint[] | no | — | `private.weekdays_ok(weekdays)` (ISO, 1 = Monday) |
 | `local_departure_time` | time | no | — | CHECK `between '05:00' and '22:59'` (section 03 DL-6) |
-| `local_latest_arrival_time` | time | yes | null | CHECK `(direction = 'to_campus') = (local_latest_arrival_time is not null)`; CHECK `local_latest_arrival_time > local_departure_time and local_latest_arrival_time <= '22:59' and local_latest_arrival_time - local_departure_time <= interval '3 hours'` (DL-6: no local trip time in the DST-affected 23:00–00:59 band) |
+| `local_latest_arrival_time` | time | yes | null | CHECK `(direction = 'to_campus') = (local_latest_arrival_time is not null)`; CHECK `local_latest_arrival_time - local_departure_time >= interval '1 minute' and local_latest_arrival_time <= '22:59' and local_latest_arrival_time - local_departure_time <= interval '3 hours'` (DL-6: no local trip time in the DST-affected 23:00–00:59 band; *as built Wed 9 Dec 2026, B29 part 1a: at least a minute, was `>`, so each occurrence meets `trips`' 60 s span*) |
 | `tz` | text | no | `'Asia/Beirut'` | CHECK `= 'Asia/Beirut'` in v1 |
 | `seats_total` | smallint | no | — | `between 1 and 4` |
 | `price_mode` | price_mode | no | `'auto'` | **X3** |

@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(73);
+select plan(74);
 set local search_path = "$user", public, extensions;
 
 -- name type [not null] [default …], in column order (09-member-places' helper).
@@ -295,6 +295,8 @@ insert into public.trip_series_exceptions (series_id, local_date, kind)
 values ('a2900000-0000-4000-8000-000000000003', '2027-07-14', 'holiday_override');
 select is(pg_temp.call('U-DRV', $$select count(*)::int from public.trip_series_exceptions$$), '{"ok": 1}',
   'the exceptions'' policy reads through the helper: the driver sees the exception of the series left');
+select is(pg_temp.call('U-ACC', $$select count(*)::int from public.trip_series_exceptions$$), '{"ok": 0}',
+  'and another member sees none of it (review: the count alone would pass with a policy of true)');
 
 select * from finish();
 rollback;
