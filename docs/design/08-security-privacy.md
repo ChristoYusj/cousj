@@ -817,7 +817,7 @@ rollback;
 - **Splinter** (the SQL behind Supabase's advisors, run against the local stack after `supabase db reset`) [V, splinter repo]: 0 ERROR; every WARN either fixed or listed with a reason in `security/splinter-allow.yaml`.
 
 ### 7.6 CI gate
-Job `db` on every PR: `supabase start` → `supabase db reset` → `supabase test db` → Splinter → coverage checks → the HTTP suite. It is a **required status check** on `main`; the student cannot merge a red run, and Claude never merges. Target runtime under 6 minutes [PLAN G2].
+Job `db` on every PR: `supabase start` → `supabase db reset` → `supabase test db` → Splinter → coverage checks → the HTTP suite. It is a **required status check** on `main`; the student cannot merge a red run, and Claude never merges (*amended since 9 Dec 2026: Claude merges every PR itself under `CLAUDE.md` step 10*). Target runtime under 6 minutes [PLAN G2].
 
 
 ---
