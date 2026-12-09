@@ -218,7 +218,7 @@ rollback to savepoint driver_suspended;
 
 -- 6. private.broadcast's trip.updated (02 §7.2; BUILD-STEPS B28): ids and counters only, on its own prefix.
 select is(pg_temp.send('trip:a2800000-0000-4000-8000-000000000001', 'trip.updated',
-  '{"trip_id": "a2800000-0000-4000-8000-000000000001", "edit_seq": 1, "route_version": 1}'), 'ok',
+  '{"trip_id": "a2800000-0000-4000-8000-000000000001", "edit_seq": 1, "route_version": 2}'), 'ok',
   'trip.updated with its id and the row''s own counters');
 -- Review of Wed 9 Dec 2026: two counters within 2^31 − 1 can carry a lat and a lng (here at 6 decimals), so each must be
 -- the trip row's own value, and the trip must exist.

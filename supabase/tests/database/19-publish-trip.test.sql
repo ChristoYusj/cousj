@@ -454,28 +454,28 @@ select is((select row(private.has_consent(pg_temp.uid('U-DRV'), 'live_location',
   '(t,f,f,f)', 'has_consent: the latest row grants that exact version; a null version is never consented');
 
 -- 14b. The caller's own seats (03 §4.2 step 8, DL-18, person level; the batch 4 critique): U-DRV holds a confirmed seat
--- on U-ACC's trip B (day 4, 07:30, planned 07:52, written as the owner); the exclusions see one driver's trips and
+-- on U-ACC's trip B (day 5, 11:30, planned 11:52, written as the owner); the exclusions see one driver's trips and
 -- one passenger's seats, so only step 8 can refuse U-DRV a trip of their own in that window.
 insert into public.trips (occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
   planned_arrival_at, latest_arrival_at, window_end_at, seats_total, status)
-values ((pg_temp.at(4, '07:30') at time zone 'Asia/Beirut')::date, pg_temp.uid('U-ACC'),
+values ((pg_temp.at(5, '11:30') at time zone 'Asia/Beirut')::date, pg_temp.uid('U-ACC'),
   (select c.id from public.campuses as c where c.code = 'CST'), 'to_campus', 'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik',
-  pg_temp.at(4, '07:30'), pg_temp.at(4, '07:52'), pg_temp.at(4, '08:15'), pg_temp.at(4, '08:45'), 3, 'scheduled');
+  pg_temp.at(5, '11:30'), pg_temp.at(5, '11:52'), pg_temp.at(5, '12:15'), pg_temp.at(5, '12:45'), 3, 'scheduled');
 insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
   confirmed_at, edit_seq_seen)
 select t.id, pg_temp.uid('U-DRV'), t.driver_id, 'confirmed', 'Jounieh highway exit', t.departure_at, t.window_end_at, now(),
   t.edit_seq
-from public.trips as t where t.driver_id = pg_temp.uid('U-ACC') and t.departure_at = pg_temp.at(4, '07:30');
+from public.trips as t where t.driver_id = pg_temp.uid('U-ACC') and t.departure_at = pg_temp.at(5, '11:30');
 create temp table seat as select pg_temp.call('U-DRV',
-  pg_temp.pub('{"p_departure_at": "pg_temp.at(4, ''07:40'')", "p_latest_arrival_at": "pg_temp.at(4, ''08:45'')"}')) as r;
+  pg_temp.pub('{"p_departure_at": "pg_temp.at(5, ''11:40'')", "p_latest_arrival_at": "pg_temp.at(5, ''12:45'')"}')) as r;
 select is((select pg_temp.out(r) from seat), 'booking_conflict', 'a trip inside the drive of a trip the caller holds a seat on is refused');
 select is((select r #>> '{detail,trip_id}' from seat),
-  (select t.id::text from public.trips as t where t.driver_id = pg_temp.uid('U-ACC') and t.departure_at = pg_temp.at(4, '07:30')),
+  (select t.id::text from public.trips as t where t.driver_id = pg_temp.uid('U-ACC') and t.departure_at = pg_temp.at(5, '11:30')),
   'naming the trip the seat is on');
-select is(pg_temp.try('{"p_departure_at": "pg_temp.at(4, ''08:30'')", "p_latest_arrival_at": "pg_temp.at(4, ''09:35'')"}'), 'ok',
-  'a trip whose 30 min pad starts after that drive ends (07:52) is accepted');
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(5, ''12:30'')", "p_latest_arrival_at": "pg_temp.at(5, ''13:35'')"}'), 'ok',
+  'a trip whose 30 min pad starts after that drive ends (11:52) is accepted');
 update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now() where passenger_id = pg_temp.uid('U-DRV');
-select is(pg_temp.try('{"p_departure_at": "pg_temp.at(4, ''07:40'')", "p_latest_arrival_at": "pg_temp.at(4, ''08:45'')"}'), 'ok',
+select is(pg_temp.try('{"p_departure_at": "pg_temp.at(5, ''11:40'')", "p_latest_arrival_at": "pg_temp.at(5, ''12:45'')"}'), 'ok',
   'a cancelled seat holds no window');
 
 -- 15. The daily limit (03 §4.2 step 9; limits.trips_per_day): one counter a Beirut day for every campus; a
