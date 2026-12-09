@@ -354,6 +354,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B33 (part 2c, declining a request): the driver declines a pending request and the passenger is told; an expired
   request expires instead, and an unavailable passenger's request is cancelled. A request once accepted can no longer
   be declined or withdrawn.
+- B33 (batch 4 critique): `publish_trip` step 8 also reads the caller's live seats (a confirmed or boarded booking), so a
+  passenger cannot publish a trip over a drive they hold a seat on (03 §4.2 step 8, DL-18); re-created in
+  `20261129000000_b33_publish_overlap.sql`.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
