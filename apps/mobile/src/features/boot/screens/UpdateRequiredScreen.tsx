@@ -18,8 +18,10 @@ const LOGO_HEIGHT = (LOGO_WIDTH * 408) / 1024; // the picture's own height over 
 export type UpdateRequiredScreenProps =
   | {
       kind: 'update';
-      /** Opens the store page, or the latest test build in staging. */
+      /** Called when Update is pressed; the caller decides what it does (a store link, or the boot again). */
       onUpdate: () => void;
+      /** True while the boot Update started runs again: Update is busy and disabled. */
+      retrying?: boolean;
     }
   | {
       kind: 'maintenance';
@@ -70,6 +72,7 @@ export function UpdateRequiredScreen(props: UpdateRequiredScreenProps) {
             icon="export"
             label={t('update.required.action')}
             onPress={props.onUpdate}
+            loading={props.retrying ?? false}
             testID="update.action"
           />
         ) : (
