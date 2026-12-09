@@ -706,3 +706,75 @@ describe('part 3 review round 1: sign-out with no token held', () => {
     expect(calls.map(({ name }) => name)).toEqual(['unregister_push_token']);
   });
 });
+
+// Sonnet critique (the different-model rule of Wed 9 Dec 2026): a registration whose outcome is unknown (a
+// timeout, a lost answer, a malformed answer) may have landed on the server; sign-out must remove it too.
+
+// What supabase-js gives back when the answer never came (it never rejects): `network` once settled.
+const LOST: Answer = {
+  data: null,
+  error: { message: 'TypeError: Network request failed' },
+  status: 0,
+};
+
+describe('Sonnet critique: sign-out removes a token whose registration may have landed', () => {
+  it('unregisters a new token whose registration was lost on the way, as well as the one held', async () => {
+    const { port, emitToken } = fakePort();
+    let registers = 0;
+    const firstOkThenLost = () => {
+      registers += 1;
+      return registers === 1
+        ? Promise.resolve({ data: { registered: true }, error: null, status: 200 })
+        : Promise.resolve(LOST);
+    };
+    const { client, calls } = fakeClient({ register_push_token: firstOkThenLost });
+    const registrar = createPushRegistrar({ port, client, ...base });
+    await registrar.register();
+    registrar.watch();
+    emitToken(NEW_TOKEN);
+    await settled();
+    await registrar.unregister();
+    const removed = calls
+      .filter(({ name }) => name === 'unregister_push_token')
+      .map(({ args }) => (args as { p_token: string }).p_token);
+    expect(removed.sort()).toEqual([TOKEN, NEW_TOKEN].sort());
+  });
+
+  it('unregisters a token whose registration answer was lost, even with no token from the phone at sign-out', async () => {
+    const { port, state } = fakePort();
+    const lost = () => Promise.resolve(LOST);
+    const { client, calls } = fakeClient({ register_push_token: lost });
+    const registrar = createPushRegistrar({ port, client, ...base });
+    expect((await registrar.register()).kind).toBe('failed');
+    state.tokenFails = true;
+    await registrar.unregister();
+    expect(calls.map(({ name, args }) => ({ name, args }))).toContainEqual({
+      name: 'unregister_push_token',
+      args: { p_token: TOKEN },
+    });
+    // Sent once: a second sign-out has nothing left to remove.
+    await registrar.unregister();
+    expect(calls.filter(({ name }) => name === 'unregister_push_token')).toHaveLength(1);
+  });
+
+  it('removes nothing the server clearly refused (it holds no such token)', async () => {
+    const { port, state } = fakePort();
+    const refused = () =>
+      Promise.resolve({
+        data: null,
+        error: {
+          code: '22023',
+          message: 'invalid_input',
+          details: null,
+          hint: 'errors.invalid_input',
+        },
+        status: 400,
+      });
+    const { client, calls } = fakeClient({ register_push_token: refused });
+    const registrar = createPushRegistrar({ port, client, ...base });
+    await registrar.register();
+    state.tokenFails = true;
+    await registrar.unregister();
+    expect(calls.map(({ name }) => name)).toEqual(['register_push_token']);
+  });
+});
