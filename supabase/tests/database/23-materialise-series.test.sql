@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(52);
+select plan(56);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.at(p_local text) returns timestamptz
@@ -85,7 +85,7 @@ select is((select count(*)::int from public.trips as t join public.trip_series a
 select is((select array_agg(distinct concat_ws(' ', st.seq, st.kind, st.label, st.owner_id = pg_temp.uid('U-DRV'),
     to_char(st.planned_eta_at at time zone 'Asia/Beirut', 'HH24:MI'), st.leg_distance_m, st.status))
   from public.trip_stops as st join public.trips as t on t.id = st.trip_id where t.series_id = pg_temp.s1()),
-  array['0 origin Kaslik true 07:30 pending', '1 destination CST 07:52 20300 pending'],
+  array['0 origin Kaslik t 07:30 pending', '1 destination CST Mar Roukoz 07:52 20300 pending'],
   'two stops each: the driver''s pin at 07:30, the campus at 07:52');
 select is((select count(*)::int from public.trip_stops as st join public.trips as t on t.id = st.trip_id
   join public.campuses as c on c.id = t.campus_id
@@ -105,9 +105,15 @@ select is(private.job_materialise_series(pg_temp.at('2027-06-28 05:00')), 0, 'th
 select is(pg_temp.occ(pg_temp.s1()), array['2027-06-28 07:30', '2027-06-29 07:30', '2027-07-01 07:30', '2027-07-02 07:30'],
   'the same rows');
 select is(pg_temp.inbox('trip.materialised') + pg_temp.inbox('series.holiday_skipped'), 5, 'and no new notification');
+-- Review: a date already made is passed over before the overlap check, or the occurrence conflicts with itself.
+select is(pg_temp.exc(pg_temp.s1()), array['2027-06-30 holiday_skip', '2027-07-05 skip'],
+  'and no new exception: a date already made is no conflict with itself');
+select is(pg_temp.inbox('series.conflict_skipped'), 0, 'so no conflict is told');
 -- Three days on, the horizon ends Thu 8 Jul at 05:00: Tue 6 and Wed 7 join; Mon 5 stays skipped.
 select is(private.job_materialise_series(pg_temp.at('2027-07-01 05:00')), 2, 'three days on, two more');
-select is(pg_temp.occ(pg_temp.s1())[5:6], array['2027-07-06 07:30', '2027-07-07 07:30'], 'Tue 6 and Wed 7 Jul');
+select is((pg_temp.occ(pg_temp.s1()))[5:6], array['2027-07-06 07:30', '2027-07-07 07:30'], 'Tue 6 and Wed 7 Jul');
+select is(pg_temp.exc(pg_temp.s1()), array['2027-06-30 holiday_skip', '2027-07-05 skip'],
+  'the dates already made are passed over');
 select is((select s.materialised_through from public.trip_series as s where s.id = pg_temp.s1()), date '2027-07-07',
   'materialised_through moves on');
 delete from public.trips where series_id = pg_temp.s1();
@@ -117,7 +123,7 @@ update public.trip_series set materialised_through = null where id = pg_temp.s1(
 -- 4. The lead (DL-16): an occurrence leaving within trip.publish_min_lead (30 min) is not made.
 savepoint lead;
 select is(private.job_materialise_series(pg_temp.at('2027-06-28 07:01')), 3, 'at 07:01 Monday''s 07:30 is too close');
-select is(pg_temp.occ(pg_temp.s1())[1], '2027-06-29 07:30', 'the first occurrence is Tuesday''s');
+select is((pg_temp.occ(pg_temp.s1()))[1], '2027-06-29 07:30', 'the first occurrence is Tuesday''s');
 rollback to savepoint lead;
 
 -- 5. The driver's own trip (03 §3.2): an overlapping live trip skips the date as conflict_skip.
@@ -162,9 +168,9 @@ select is(private.job_materialise_series(pg_temp.at('2027-06-28 05:00')), 0, 'no
 rollback to savepoint paused_future;
 savepoint ends_on;
 update public.trip_series set ends_on = '2027-07-01' where id = pg_temp.s1();
-select is(pg_temp.occ(pg_temp.s1()) || array[private.job_materialise_series(pg_temp.at('2027-06-28 05:00'))::text]
-  || pg_temp.occ(pg_temp.s1()), array['3', '2027-06-28 07:30', '2027-06-29 07:30', '2027-07-01 07:30'],
-  'ends_on Thu 1 Jul is the last date made');
+select is(private.job_materialise_series(pg_temp.at('2027-06-28 05:00')), 3, 'with ends_on Thu 1 Jul, three are made');
+select is(pg_temp.occ(pg_temp.s1()), array['2027-06-28 07:30', '2027-06-29 07:30', '2027-07-01 07:30'],
+  'ends_on is the last date made');
 update public.trip_series set ends_on = '2027-07-04' where id = pg_temp.s1();
 select is(private.job_materialise_series(pg_temp.at('2027-07-05 05:00')), 0, 'once ends_on has passed nothing is made');
 select is((select s.status || ' ' || (s.ended_at = pg_temp.at('2027-07-05 05:00'))::text from public.trip_series as s
