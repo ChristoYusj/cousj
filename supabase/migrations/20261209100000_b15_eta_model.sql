@@ -6,7 +6,8 @@
 
 -- The factor table (04 §3.4's seeds, which the calibration replaces): windows of [start, end) in Beirut time per
 -- ISO day (1 Monday … 7 Sunday), and `otherwise` for every hour no window covers (Saturday outside 10:00-20:00,
--- Sundays, holidays, nights). Factors have two decimals, 1.00-3.00 (06 §9); the console validates the shape.
+-- Sundays, holidays, nights). Factors have two decimals, 1.00-3.00 (06 §9); the console validates the shape, and
+-- the model refuses any other.
 insert into public.app_settings (key, value, value_schema, visibility, editable, setting_group, phase, description_key)
 values
   ('eta.tod_factors', $json${"windows": [
@@ -27,7 +28,10 @@ values
 
 -- The factor at an instant. The day class is the Beirut date's ISO day, or Sunday on an all-campus public or USJ
 -- holiday (04 §3.4: "Sunday, public and USJ holidays"); a closure, or one campus's holiday, leaves the roads as
--- they are. A factor table it cannot read fails closed (invalid_state), never as free flow.
+-- they are. The whole table is read on every call, in the shape of 06 §9 (bounds "HH:MM", an end of "24:00",
+-- start before end, days 1-7, every factor 1.00-3.00), and the first window that holds wins, as in the TypeScript
+-- twin; a table that is not in that shape fails closed (invalid_state), never as free flow, so the two models can
+-- never read one table two ways. Times are compared as seconds of the day, never as text.
 create function private.tod_factor(p_at timestamptz) returns numeric
 language plpgsql stable set search_path = ''
 as $$
@@ -35,9 +39,12 @@ declare
   v_table jsonb;
   v_local timestamp;
   v_day integer;
-  v_time text;
+  v_second integer;
   v_window jsonb;
-  v_factor jsonb;
+  v_start integer;
+  v_end integer;
+  v_ok boolean;
+  v_hit jsonb;
 begin
   if p_at is null then
     return null;
@@ -51,27 +58,45 @@ begin
   ) then
     v_day := 7;
   end if;
-  v_time := to_char(v_local, 'HH24:MI:SS');
-  if jsonb_typeof(v_table -> 'windows') is distinct from 'array' then
-    v_factor := null;
-  else
-    v_factor := v_table -> 'otherwise';
+  v_second := floor(extract(epoch from v_local::time))::integer;
+  v_ok := jsonb_typeof(v_table -> 'windows') is not distinct from 'array'
+    and jsonb_typeof(v_table -> 'otherwise') is not distinct from 'number';
+  if v_ok then
+    v_ok := (v_table ->> 'otherwise')::numeric between 1 and 3;
+  end if;
+  if v_ok then
     for v_window in select w from jsonb_array_elements(v_table -> 'windows') as w loop
-      if jsonb_typeof(v_window -> 'days') = 'array' and v_window -> 'days' @> to_jsonb(v_day)
-          and v_time >= (v_window ->> 'start') and v_time < (v_window ->> 'end') then
-        v_factor := v_window -> 'factor';
+      if jsonb_typeof(v_window) is distinct from 'object' or jsonb_typeof(v_window -> 'days') is distinct from 'array'
+          or jsonb_typeof(v_window -> 'start') is distinct from 'string'
+          or jsonb_typeof(v_window -> 'end') is distinct from 'string'
+          or jsonb_typeof(v_window -> 'factor') is distinct from 'number'
+          or (v_window ->> 'start') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          or (v_window ->> 'end') !~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$' then
+        v_ok := false;
         exit;
+      end if;
+      v_start := left(v_window ->> 'start', 2)::integer * 3600 + right(v_window ->> 'start', 2)::integer * 60;
+      v_end := left(v_window ->> 'end', 2)::integer * 3600 + right(v_window ->> 'end', 2)::integer * 60;
+      if v_start >= v_end or (v_window ->> 'factor')::numeric not between 1 and 3 or exists (
+        select 1 from jsonb_array_elements(v_window -> 'days') as d
+        where case when jsonb_typeof(d) = 'number' then (d #>> '{}')::numeric not in (1, 2, 3, 4, 5, 6, 7) else true end
+      ) then
+        v_ok := false;
+        exit;
+      end if;
+      if v_hit is null and v_window -> 'days' @> to_jsonb(v_day) and v_second >= v_start and v_second < v_end then
+        v_hit := v_window -> 'factor';
       end if;
     end loop;
   end if;
-  if jsonb_typeof(v_factor) is distinct from 'number' or (v_factor #>> '{}')::numeric not between 1 and 3 then
+  if v_ok is not true then -- a null is no answer: fail closed
     raise exception using
       errcode = 'PT409',
       message = 'invalid_state',
       detail = json_build_object('setting', 'eta.tod_factors')::text,
       hint = 'errors.invalid_state';
   end if;
-  return round((v_factor #>> '{}')::numeric, 2);
+  return round((coalesce(v_hit, v_table -> 'otherwise') #>> '{}')::numeric, 2);
 end;
 $$;
 
@@ -147,7 +172,7 @@ begin
   end loop;
   v_dwell := (private.setting('trip.pickup_dwell_s') #>> '{}')::integer;
   for i in 1 .. v_n loop
-    v_at := private.eta_leg_end(v_t, (p_legs ->> (i - 1))::integer);
+    v_at := private.eta_leg_end(v_t, ((p_legs -> (i - 1)) #>> '{}')::numeric::integer); -- 1200.0 is 1,200 s
     if p_promised[i] is not null then
       v_at := greatest(v_at, p_promised[i]); -- the driver waits, never earlier (03 §3.7, DL-2)
     end if;

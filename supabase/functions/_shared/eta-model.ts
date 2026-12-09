@@ -67,10 +67,15 @@ export function beirutDay(at: Date): { date: string; isoDay: number; time: strin
   };
 }
 
-/** "HH:MM" as seconds of the day, or NaN. */
-function secondOf(hhmm: unknown): number {
-  const m = typeof hhmm === 'string' ? /^(\d{2}):(\d{2})$/.exec(hhmm) : null;
-  return m === null ? Number.NaN : Number(m[1]) * 3600 + Number(m[2]) * 60;
+const START = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const END = /^(?:([01]\d|2[0-3]):([0-5]\d)|(24):(00))$/;
+
+/** "HH:MM" as seconds of the day, or null when it is not in that shape. */
+function secondOf(hhmm: unknown, shape: RegExp): number | null {
+  const m = typeof hhmm === 'string' ? shape.exec(hhmm) : null;
+  if (m === null) return null;
+  const [h, min] = m.slice(1).filter((x) => x !== undefined);
+  return Number(h) * 3600 + Number(min) * 60;
 }
 
 function brokenTable(): never {
@@ -83,18 +88,34 @@ function hundredths(factor: unknown): number {
   return Math.round(Number((factor * 100).toPrecision(12)));
 }
 
+const isDay = (d: unknown): boolean =>
+  typeof d === 'number' && Number.isInteger(d) && d >= 1 && d <= 7;
+
+/**
+ * The whole table is read on every call, in the shape of 06 §9, as private.tod_factor reads it: bounds "HH:MM",
+ * an end of "24:00", start before end, days 1–7, every factor 1.00–3.00. The first window that holds wins; any
+ * other shape fails closed, so the two models never read one table two ways.
+ */
 function factorHundredths(at: Date, s: EtaSettings): number {
   const l = local(at);
   const day = s.isHoliday(l.date) ? 7 : l.isoDay;
-  if (!Array.isArray(s.factors.windows)) brokenTable();
-  const hit = s.factors.windows.find(
-    (w) =>
-      Array.isArray(w.days) &&
-      w.days.includes(day) &&
-      l.second >= secondOf(w.start) &&
-      l.second < secondOf(w.end),
-  );
-  return hundredths(hit === undefined ? s.factors.otherwise : hit.factor);
+  const table: unknown = s.factors;
+  if (typeof table !== 'object' || table === null) brokenTable();
+  const { windows, otherwise } = table as { windows?: unknown; otherwise?: unknown };
+  if (!Array.isArray(windows)) brokenTable();
+  const fallback = hundredths(otherwise);
+  let hit: number | null = null;
+  for (const w of windows as unknown[]) {
+    if (typeof w !== 'object' || w === null) brokenTable();
+    const { days, start, end, factor } = w as Record<string, unknown>;
+    const from = secondOf(start, START);
+    const to = secondOf(end, END);
+    if (!Array.isArray(days) || !days.every(isDay) || from === null || to === null || from >= to)
+      brokenTable();
+    const f = hundredths(factor);
+    if (hit === null && days.includes(day) && l.second >= from && l.second < to) hit = f;
+  }
+  return hit ?? fallback;
 }
 
 /** The time-of-day factor at an instant (04 §3.4). */
