@@ -3067,3 +3067,269 @@ entries:
     retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
     on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
     tag: Core
+  # B35 part 1a (02 §6.5, §10.1; 08 §20.4 :1444, §20.7 :1483): the 1:1 chat of a booking, P (02 §6.5.1 and §6.5.2
+  # class both tables P, every column with it, as bookings follow their table's class); its two members only.
+  - table: public.conversations
+    column: id
+    purpose: 'the conversation id (02 §6.5.1)'
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: 'kept until purge_after (the thread follows its booking; 03 §3.18)'
+    tag: Core
+  - table: public.conversations
+    column: trip_id
+    purpose: 'the trip the booking is on'
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: 'kept until purge_after (the thread follows its booking; 03 §3.18)'
+    tag: Core
+  - table: public.conversations
+    column: booking_id
+    purpose: 'the booking the thread belongs to, one thread per booking'
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: 'kept until purge_after (the thread follows its booking; 03 §3.18)'
+    tag: Core
+  - table: public.conversations
+    column: driver_id
+    purpose: "the trip's driver, a member of the thread"
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.conversations
+    column: passenger_id
+    purpose: "the booking's passenger, a member of the thread"
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.conversations
+    column: opened_at
+    purpose: 'when the thread opened (the booking confirmed)'
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: 'kept until purge_after (the thread follows its booking; 03 §3.18)'
+    tag: Core
+  - table: public.conversations
+    column: read_only_at
+    purpose: 'from when nobody can write (trip end + 24 h, a cancellation + 2 h, a block: now)'
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: 'kept until purge_after (the thread follows its booking; 03 §3.18)'
+    tag: Core
+  - table: public.conversations
+    column: purge_after
+    purpose: 'when the thread and its messages are deleted (trip end + 30 days)'
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: 'kept until purge_after (the thread follows its booking; 03 §3.18)'
+    tag: Core
+  - table: public.conversations
+    column: closed_reason
+    purpose: 'why the thread closed early: booking_cancelled, blocked or moderation'
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: 'kept until purge_after (the thread follows its booking; 03 §3.18)'
+    tag: Core
+  - table: public.conversations
+    column: legal_hold
+    purpose: 'whether an open report or dispute keeps the thread past purge_after (03 §3.15)'
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: 'kept until purge_after (the thread follows its booking; 03 §3.18)'
+    tag: Core
+  - table: public.conversations
+    column: last_message_at
+    purpose: 'when the latest message was sent, for the list order'
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: 'kept until purge_after (the thread follows its booking; 03 §3.18)'
+    tag: Core
+  - table: public.conversations
+    column: driver_read_at
+    purpose: "the driver's read marker"
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: 'kept until purge_after (the thread follows its booking; 03 §3.18)'
+    tag: Core
+  - table: public.conversations
+    column: passenger_read_at
+    purpose: "the passenger's read marker"
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: 'kept until purge_after (the thread follows its booking; 03 §3.18)'
+    tag: Core
+  - table: public.conversations
+    column: created_at
+    purpose: 'when the row was written'
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: 'kept until purge_after (the thread follows its booking; 03 §3.18)'
+    tag: Core
+  - table: public.conversations
+    column: updated_at
+    purpose: 'when the row last changed'
+    sensitivity: P
+    source: system
+    visible_to: [the two members (driver and passenger)]
+    legal_basis: membership
+    retention: 'read-only at trip end + 24 h; deleted with its messages at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: 'kept until purge_after (the thread follows its booking; 03 §3.18)'
+    tag: Core
+  - table: public.messages
+    column: id
+    purpose: 'the message id, in send order (02 §6.5.2)'
+    sensitivity: P
+    source: system
+    visible_to: [the two members of the conversation; moderators only through a report's evidence]
+    legal_basis: membership
+    retention: 'read-only with its conversation at trip end + 24 h; deleted with it at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: "the member's own messages are deleted (sender_id on delete cascade, 02 §6.5.2); the other member's kept until purge_after"
+    tag: Core
+  - table: public.messages
+    column: conversation_id
+    purpose: 'the thread the message is in'
+    sensitivity: P
+    source: system
+    visible_to: [the two members of the conversation; moderators only through a report's evidence]
+    legal_basis: membership
+    retention: 'read-only with its conversation at trip end + 24 h; deleted with it at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: "the member's own messages are deleted (sender_id on delete cascade, 02 §6.5.2); the other member's kept until purge_after"
+    tag: Core
+  - table: public.messages
+    column: sender_id
+    purpose: 'the member who sent it; null for a system line'
+    sensitivity: P
+    source: system
+    visible_to: [the two members of the conversation; moderators only through a report's evidence]
+    legal_basis: membership
+    retention: 'read-only with its conversation at trip end + 24 h; deleted with it at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: "the member's own messages are deleted (sender_id on delete cascade, 02 §6.5.2); the other member's kept until purge_after"
+    tag: Core
+  - table: public.messages
+    column: kind
+    purpose: 'text, quick_reply or system'
+    sensitivity: P
+    source: system
+    visible_to: [the two members of the conversation; moderators only through a report's evidence]
+    legal_basis: membership
+    retention: 'read-only with its conversation at trip end + 24 h; deleted with it at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: "the member's own messages are deleted (sender_id on delete cascade, 02 §6.5.2); the other member's kept until purge_after"
+    tag: Core
+  - table: public.messages
+    column: body
+    purpose: "the message text (a quick reply's is its code)"
+    sensitivity: P
+    source: member
+    visible_to: [the two members of the conversation; moderators only through a report's evidence]
+    legal_basis: membership
+    retention: 'read-only with its conversation at trip end + 24 h; deleted with it at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: "the member's own messages are deleted (sender_id on delete cascade, 02 §6.5.2); the other member's kept until purge_after"
+    tag: Core
+  - table: public.messages
+    column: quick_reply_code
+    purpose: 'the quick reply chosen, from the fixed list of 02 §6.5.2'
+    sensitivity: P
+    source: member
+    visible_to: [the two members of the conversation; moderators only through a report's evidence]
+    legal_basis: membership
+    retention: 'read-only with its conversation at trip end + 24 h; deleted with it at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: "the member's own messages are deleted (sender_id on delete cascade, 02 §6.5.2); the other member's kept until purge_after"
+    tag: Core
+  - table: public.messages
+    column: client_msg_id
+    purpose: "the sender's idempotency key for an offline retry"
+    sensitivity: P
+    source: member
+    visible_to: [the two members of the conversation; moderators only through a report's evidence]
+    legal_basis: membership
+    retention: 'read-only with its conversation at trip end + 24 h; deleted with it at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: "the member's own messages are deleted (sender_id on delete cascade, 02 §6.5.2); the other member's kept until purge_after"
+    tag: Core
+  - table: public.messages
+    column: hidden_at
+    purpose: 'when a moderator removed it (B42 overwrites the body)'
+    sensitivity: P
+    source: system
+    visible_to: [the two members of the conversation; moderators only through a report's evidence]
+    legal_basis: membership
+    retention: 'read-only with its conversation at trip end + 24 h; deleted with it at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: "the member's own messages are deleted (sender_id on delete cascade, 02 §6.5.2); the other member's kept until purge_after"
+    tag: Core
+  - table: public.messages
+    column: created_at
+    purpose: 'when it was sent'
+    sensitivity: P
+    source: system
+    visible_to: [the two members of the conversation; moderators only through a report's evidence]
+    legal_basis: membership
+    retention: 'read-only with its conversation at trip end + 24 h; deleted with it at purge_after (trip end + 30 days) unless legal_hold (an open report or dispute); a held thread 30 days after its last report closes (02 §6.5.1, §10.1; 03 §3.15; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its chat sub-step job_retention_chat (08 §20.7; B43)'
+    on_account_deletion: "the member's own messages are deleted (sender_id on delete cascade, 02 §6.5.2); the other member's kept until purge_after"
+    tag: Core

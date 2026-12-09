@@ -2,7 +2,7 @@
 -- persona is the one of packages/test-fixtures/personas.json with the same code (tools/security/personas.test.ts
 -- is the drift test); its account id is its Keycloak `sub`. A generated test file (security/rls-gen.ts) sets
 -- cousj_fixtures and includes this file inside its own transaction, so everything here rolls back with it.
--- The rows exist for the tables of B03, B09, B11a, B11b, B13a, B28, B31 and B33; each later step adds its fixture rows of 02 §12.1
+-- The rows exist for the tables of B03, B09, B11a, B11b, B13a, B28, B31, B33 and B35; each later step adds its fixture rows of 02 §12.1
 -- (V1, C1 …) with its tables. U-BAN's banned_subjects row arrives with that table (B40).
 --
 -- pg_prove runs every .sql file under supabase/tests, this one too: run on its own, it loads nothing and
@@ -196,6 +196,39 @@ from public.trips as t join tests.personas as p on p.code = 'U-BLK' where t.id =
 update public.bookings as b set pickup_stop_id = s.id
 from public.trip_stops as s where s.booking_id = b.id and b.id::text like 'a3300000-%';
 update public.trips set seats_booked = 1, route_version = 2 where id = 'a2800000-0000-4000-8000-000000000001';
+
+-- B35 part 1a (02 §12.1, §6.5.1, §6.5.2): the conversations. B1's insert opened C1 (U-DRV and U-ACC) through the
+-- booking trigger; its id is set to the house id before any message. Ccx (U-CXL's seat, cancelled 1 h ago) is still
+-- writable for one more hour (cancel + chat.read_only_after_cancel); Cblk (U-BLK's seat on T2) was closed by
+-- U-DRV's block, read-only since then (02 §6.5.1 "a block sets it to now", 03 §3.15). Both purge 30 days after the
+-- booking's window. Written as the owner; fictitious English text only. C0 waits for T0 (B38).
+update public.conversations set id = 'a3500000-0000-4000-8000-000000000001'
+where booking_id = 'a3300000-0000-4000-8000-000000000001';
+insert into public.conversations (id, trip_id, booking_id, driver_id, passenger_id, opened_at, read_only_at, purge_after,
+  closed_reason)
+select v.id::uuid, b.trip_id, b.id, b.driver_id, b.passenger_id, b.confirmed_at, v.read_only_at,
+  b.window_end_at + interval '30 days', v.reason
+from (values ('a3500000-0000-4000-8000-000000000002', 'a3300000-0000-4000-8000-000000000002',
+              (select cancelled_at + interval '2 hours' from public.bookings where id = 'a3300000-0000-4000-8000-000000000002'),
+              'booking_cancelled'),
+             ('a3500000-0000-4000-8000-000000000003', 'a3300000-0000-4000-8000-000000000003', now() - interval '1 second',
+              'blocked')) as v (id, booking, read_only_at, reason)
+join public.bookings as b on b.id = v.booking::uuid;
+insert into public.messages (conversation_id, sender_id, kind, body, quick_reply_code, created_at)
+select v.conv::uuid, p.user_id, v.kind::public.message_kind, v.body, v.code_qr, now() - v.ago::interval
+from (values
+  ('a3500000-0000-4000-8000-000000000001', 'U-DRV', 'text', 'Hi, I will be at the roundabout at 07:41.', null, '3 hours'),
+  ('a3500000-0000-4000-8000-000000000001', 'U-ACC', 'text', 'Great, see you there.', null, '2 hours'),
+  ('a3500000-0000-4000-8000-000000000001', 'U-ACC', 'quick_reply', 'running_5_late', 'running_5_late', '1 hour'),
+  ('a3500000-0000-4000-8000-000000000002', 'U-CXL', 'text', 'Sorry, my class moved, I cancelled.', null, '50 minutes'),
+  ('a3500000-0000-4000-8000-000000000002', 'U-DRV', 'text', 'No problem, next time.', null, '45 minutes'),
+  ('a3500000-0000-4000-8000-000000000003', 'U-BLK', 'text', 'Hello, where is the pickup?', null, '40 hours'),
+  ('a3500000-0000-4000-8000-000000000003', 'U-DRV', 'text', 'At the highway exit.', null, '39 hours')
+) as v (conv, code, kind, body, code_qr, ago)
+join tests.personas as p on p.code = v.code;
+update public.conversations as c set last_message_at = m.last
+from (select conversation_id, max(created_at) as last from public.messages group by conversation_id) as m
+where m.conversation_id = c.id;
 
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it.
