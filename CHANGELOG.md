@@ -548,6 +548,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   tabs exist), and unreachable moves nowhere (M01's splash comes with B08b). `/restricted` (#165) and
   `/charter` (#170) have their routes; `/update-required` and `/welcome` do not yet, so on a phone those two states
   show M68 "This page isn't available" until their route files land; the layout test stands blanks in for them.
+- B15 (part 3a, the ETA model): `private.plan_stop_times` and its twin `_shared/eta-model.ts` (04 §3.4): free-flow
+  legs scaled by the time-of-day factor read in Asia/Beirut at each leg's start, long legs cut into 15-minute
+  slices, a pickup never before its promise, the dwell at each passenger stop; the settings `eta.tod_factors`
+  and `eta.long_leg_slice_s`; the golden cases ETA-1 to ETA-8 in one fixture, run in pgTAP and Deno.
 
 ### Changed
 

@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(34);
+select plan(35);
 set local search_path = "$user", public, extensions;
 
 -- The error of a statement as 'SQLSTATE message detail', or 'ok'; it always rolls back.
@@ -113,6 +113,8 @@ select is(pg_temp.error_of($$select private.plan_stop_times('[1.5]', now(), arra
   'PT400 invalid_input {"field" : "legs", "rule" : "seconds"}', 'a leg that is not whole seconds');
 select is(pg_temp.error_of($$select private.plan_stop_times('["60"]', now(), array['destination'], array[null::timestamptz])$$),
   'PT400 invalid_input {"field" : "legs", "rule" : "seconds"}', 'a leg that is not a number');
+select is(pg_temp.error_of($$select private.plan_stop_times('[86401]', now(), array['destination'], array[null::timestamptz])$$),
+  'PT400 invalid_input {"field" : "legs", "rule" : "seconds"}', 'a leg longer than a day (86,400 s)');
 select is(pg_temp.error_of($$select private.plan_stop_times('[60]', now(), array['origin'], array[null::timestamptz])$$),
   'PT400 invalid_input {"field" : "kinds", "rule" : "stop_kind"}', 'the origin is not a stop after a leg');
 select is(pg_temp.error_of($$select private.plan_stop_times('[60]', now(), array['destination'], array[now()])$$),

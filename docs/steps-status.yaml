@@ -189,7 +189,7 @@ steps:
     notes: "needs the student's Firebase project cousj-nonprod and the EAS push credentials: the real provider wiring, Done-when (3) the clip and the lock-screen screenshot, and (4) p95 on the phone"
   B15:
     status: in-progress
-    notes: 'part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); OSRM, route_cache, the trip-quote Edge Function and the ETA model to come'
+    notes: 'part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 3a: the ETA model (private.plan_stop_times and its helpers, the eta.* settings, _shared/eta-model.ts, the golden ETA-1 to ETA-8 in pgTAP and Deno); OSRM, route_cache, packages/net, the traffic adapter, route-retry and the trip-quote Edge Function to come'
   B18:
     status: in-progress
   B18a:

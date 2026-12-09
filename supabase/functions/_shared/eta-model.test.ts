@@ -89,10 +89,35 @@ Deno.test('refuses inputs that do not describe a trip', () => {
   assert.throws(() => planStopTimes([60], at, ['destination'], [], s), /promised/);
   assert.throws(() => planStopTimes([-1], at, ['destination'], [null], s), /leg/);
   assert.throws(() => planStopTimes([1.5], at, ['destination'], [null], s), /leg/);
+  assert.throws(() => planStopTimes([86_401], at, ['destination'], [null], s), /leg/);
   assert.throws(() => planStopTimes([60], at, ['origin' as StopKind], [null], s), /kind/);
   assert.throws(() => planStopTimes([60], at, ['destination'], [at], s), /pickup/);
   assert.throws(
     () => planStopTimes([60], new Date(Number.NaN), ['destination'], [null], s),
     /departure/,
+  );
+});
+
+Deno.test('a factor table or a slice it cannot read fails closed, never as free flow', () => {
+  const at = new Date('2026-10-06T07:20:00+03:00');
+  const broken = (factors: unknown): EtaSettings => ({
+    ...settings([]),
+    factors: factors as TodFactors,
+  });
+  assert.throws(() => todFactor(at, broken({ windows: [], otherwise: 'fast' })), /invalid_state/);
+  assert.throws(() => todFactor(at, broken({ otherwise: 1.05 })), /invalid_state/);
+  const noFactor = {
+    windows: [{ days: [2], start: '07:00', end: '08:00', factor: null }],
+    otherwise: 1.05,
+  };
+  assert.throws(() => todFactor(at, broken(noFactor)), /invalid_state/);
+  const tooBig = {
+    windows: [{ days: [2], start: '07:00', end: '08:00', factor: 9 }],
+    otherwise: 1.05,
+  };
+  assert.throws(() => todFactor(at, broken(tooBig)), /invalid_state/);
+  assert.throws(
+    () => planStopTimes([3600], at, ['destination'], [null], { ...settings([]), sliceS: 0 }),
+    /invalid_state/,
   );
 });

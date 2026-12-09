@@ -444,7 +444,8 @@ select is(
   (select array_agg(s.key order by s.key) from public.app_settings as s
    where s.visibility = 'staff' and s.key not like 'fixture.%'),
   array['arrival.too_early_floor_s', 'arrival.too_early_leg_factor', 'chat.max_per_minute', 'chat.purge_after_trip',
-    'chat.read_only_after_cancel', 'chat.read_only_after_trip', 'invite.max_detour_growth_s', 'invite.max_pending_per_trip',
+    'chat.read_only_after_cancel', 'chat.read_only_after_trip', 'eta.long_leg_slice_s', 'eta.tod_factors',
+    'invite.max_detour_growth_s', 'invite.max_pending_per_trip',
     'limits.consents_per_day', 'limits.exports_per_day', 'limits.push_tokens_per_day', 'limits.reports_per_day',
     'limits.search_per_10min', 'limits.search_per_day', 'limits.trips_per_day',
     'match.corridor_radius_m', 'match.detour_bucket_s',

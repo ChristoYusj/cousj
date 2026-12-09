@@ -54,7 +54,8 @@ export function checkCase(c: EtaCase): void {
     ['promised', c.promised],
     ['expected', c.expected],
   ] as const)
-    if (list.length !== n) throw new Error(`${c.id}: ${name} has ${list.length} items, legs ${n}`);
+    if (list.length !== n)
+      throw new Error(`${c.id}: ${name} has ${String(list.length)} items, legs ${String(n)}`);
 }
 
 function setSettings(settings: Record<string, unknown>): string[] {

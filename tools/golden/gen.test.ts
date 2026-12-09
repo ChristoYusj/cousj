@@ -13,6 +13,8 @@ import {
 import type { EtaCase } from './gen.ts';
 
 const fixture = readEtaFixture();
+const first = fixture.cases[0];
+if (first === undefined) throw new Error('the golden fixture has no case');
 
 describe('the golden ETA fixture (04 §3.8)', () => {
   it('holds every case of 04 §3.8, ETA-1 to ETA-8, with the default settings of 04 §3.4', () => {
@@ -23,10 +25,17 @@ describe('the golden ETA fixture (04 §3.8)', () => {
   });
 
   it('gives each case one kind, one promise and one expected time per leg', () => {
-    for (const c of fixture.cases) expect(() => checkCase(c), c.id).not.toThrow();
-    const bad: EtaCase = { ...fixture.cases[0]!, id: 'X', expected: [] };
-    expect(() => checkCase(bad)).toThrow('X: expected has 0 items, legs 1');
-    expect(() => checkCase({ ...bad, legs: [] })).toThrow('X: no leg');
+    for (const c of fixture.cases)
+      expect(() => {
+        checkCase(c);
+      }, c.id).not.toThrow();
+    const bad: EtaCase = { ...first, id: 'X', expected: [] };
+    expect(() => {
+      checkCase(bad);
+    }).toThrow('X: expected has 0 items, legs 1');
+    expect(() => {
+      checkCase({ ...bad, legs: [] });
+    }).toThrow('X: no leg');
   });
 });
 
@@ -60,7 +69,7 @@ describe('the generated pgTAP (09 §9.4)', () => {
   });
 
   it('refuses a fixture that uses an id twice', () => {
-    const twice = { ...fixture, cases: [fixture.cases[0]!, fixture.cases[0]!] };
+    const twice = { ...fixture, cases: [first, first] };
     expect(() => generateEta(twice)).toThrow('ETA-1: the id is used twice');
   });
 
