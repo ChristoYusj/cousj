@@ -1252,7 +1252,8 @@ describe('rule (5), round 2 of the retro lane (B01b)', () => {
 // B27 (08 L-2, PT-LIVE-06; 05 §1's banned list): foreground location only. No call in the app may ask for
 // background location or start the OS's geofencing, however it is reached; a planted call turns lint red.
 describe('the location guard: no background location, no geofencing (08 L-2; B27)', () => {
-  const FILES = ['apps/mobile/src/features/fixture.tsx', 'apps/mobile/src/app/fixture.tsx'];
+  // A feature file (the UI rails' block) and a config plugin outside src/ (appRules' block only; round 1)
+  const FILES = ['apps/mobile/src/features/fixture.tsx', 'apps/mobile/plugins/fixture.ts'];
   const eslint = new ESLint({
     cwd: repoRoot,
     overrideConfig: { files: FILES, ...tseslint.configs.disableTypeChecked },
@@ -1280,6 +1281,11 @@ describe('the location guard: no background location, no geofencing (08 L-2; B27
     ],
     ['a computed key', "void Location['startGeofencingAsync']('t', []);"],
     ['a template key', 'void Location[`requestBackgroundPermissionsAsync`]();'],
+    // Review round 1: expo-location's hook form of the same request
+    [
+      'the permissions hook',
+      "import { useBackgroundPermissions } from 'expo-location';\nexport const useAsk = () => useBackgroundPermissions()[1];",
+    ],
   ] as const;
 
   it.each(FILES)('refuses every planted call in %s', async (file) => {
