@@ -69,9 +69,19 @@ begin
       perform private.invalid_input('legs', 'legs');
     end if;
   end loop;
-  -- The route line: a GeoJSON LineString (OSRM's geometries=geojson, 04 §3.3.2 step 4) of 2 to 10,000 points.
+  -- The route line: a GeoJSON LineString (OSRM's geometries=geojson, 04 §3.3.2 step 4) of 2 to 10,000 points,
+  -- with only `type` and `coordinates`, each position two JSON numbers. PostGIS would read null, true or a text
+  -- as a number and honour a crs member, so these are refused before it reads the line (review round 1, RC-1).
   begin
-    if jsonb_typeof(p_route -> 'route_line') = 'object' and p_route #>> '{route_line,type}' = 'LineString' then
+    if (case when jsonb_typeof(p_route -> 'route_line') is distinct from 'object' then false
+      when (select array_agg(k order by k) from jsonb_object_keys(p_route -> 'route_line') as k)
+        is distinct from array['coordinates', 'type'] then false
+      when p_route #>> '{route_line,type}' is distinct from 'LineString' then false
+      when jsonb_typeof(p_route #> '{route_line,coordinates}') is distinct from 'array' then false
+      when jsonb_path_exists(p_route #> '{route_line,coordinates}',
+        'strict $[*] ? (@.type() != "array" || @.size() != 2)') then false
+      else not jsonb_path_exists(p_route #> '{route_line,coordinates}', 'strict $[*][*] ? (@.type() != "number")')
+      end) then
       v_line := extensions.st_setsrid(extensions.st_geomfromgeojson((p_route -> 'route_line')::text), 4326);
     end if;
   exception when others then
