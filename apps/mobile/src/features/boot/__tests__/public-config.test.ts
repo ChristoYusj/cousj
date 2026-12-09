@@ -32,6 +32,7 @@ describe('readPublicConfig', () => {
       provider: 'keycloak',
       minVersion: { android: '0.0.0', ios: '0.0.0' },
       maintenance: false,
+      supportEmail: null,
     });
     expect(BOOT_TIMEOUT_MS).toBe(10_000);
     expect(calls.map((call) => call.name)).toEqual(['get_public_config']);

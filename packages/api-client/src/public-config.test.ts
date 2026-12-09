@@ -33,6 +33,7 @@ describe('getPublicConfig', () => {
       provider: 'keycloak',
       minVersion: { android: '0.0.0', ios: '0.0.0' },
       maintenance: false,
+      supportEmail: null,
     });
     expect(calls.map((call) => call.name)).toEqual(['get_public_config']);
   });
