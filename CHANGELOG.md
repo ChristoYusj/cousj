@@ -566,6 +566,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   the same members as the rest of their row; `private.mark_verified` sets a member's ✓ Verified mark once, owner only.
 - B38 (part 1b, the reliability marks): `reliability_events` records late cancellations and no-shows; each member
   reads only their own marks (others will see counts), never who settled one, and no client writes them.
+- B38 (part 1c, the trip-day timeline): `arrival_events`, an append-only record of each trip-day tap with coarse
+  evidence buckets and never a position, read by the driver, the booking's passenger and, for trip-level events,
+  the trip's passengers.
 
 ### Changed
 

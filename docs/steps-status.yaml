@@ -230,7 +230,7 @@ steps:
     notes: 'part merged: the Trips list, its rows and the weekly line (#146); edit and cancel wait for their matrix cells'
   B38:
     status: in-progress
-    notes: 'parts built: the trip-day columns and private.mark_verified (1a), reliability_events (1b); the arrival and dispute tables, the RPCs and the jobs follow'
+    notes: 'parts built: the trip-day columns and private.mark_verified (1a), reliability_events (1b), arrival_events (1c); the dispute table, the RPCs and the jobs follow'
   B62:
     notes: 'moved to B38a (S0-58); nothing is built under this id'
   B63:
