@@ -225,7 +225,7 @@ begin
     end if;
     select k into v_key from jsonb_object_keys(p_repeat) as k where k <> all (c_repeat_keys) order by k limit 1;
     if v_key is not null then
-      perform private.invalid_input('repeat.' || v_key, 'unknown_key');
+      perform private.invalid_input('repeat.' || left(v_key, 40), 'unknown_key'); -- review: never the whole key
     end if;
     v_val := p_repeat -> 'weekdays';
     if coalesce(jsonb_typeof(v_val), 'null') = 'null' then
@@ -264,8 +264,10 @@ begin
         raise exception using errcode = 'PT400', message = 'promise_impossible',
           detail = json_build_object('field', 'repeat.local_latest_arrival_time',
             'minutes', ceil(v_drive_s / 60.0)::integer,
-            'earliest', to_char(make_interval(secs => (extract(epoch from v_dep_time)
-              + ceil(v_drive_s / 60.0) * 60)::double precision), 'HH24:MI'))::text,
+            -- Review round 1: past the window's end no promise is possible, so no earliest is named.
+            'earliest', case when extract(epoch from v_dep_time) + ceil(v_drive_s / 60.0) * 60
+                <= extract(epoch from v_end) then to_char(make_interval(secs => (extract(epoch from v_dep_time)
+              + ceil(v_drive_s / 60.0) * 60)::double precision), 'HH24:MI') end)::text,
           hint = 'errors.promise_impossible';
       end if;
       if v_gap_s > v_span_s then
@@ -300,9 +302,13 @@ begin
   -- drive shifted to the departure. The other trip's stored window_end_at already holds its own 30 min, so
   -- comparing with it would count the margin twice, and only when the later trip is published second (review
   -- of Wed 9 Dec 2026); the exclusion below stays the backstop. The driver's own bookings join with B33. A
-  -- series checks each date as it makes it (03 §3.2, private.materialise_series).
+  -- series checks each date as it makes it (03 §3.2, private.materialise_series). Review round 1 (B29 part 1c):
+  -- both paths take the driver's lock here, before step 9's rate-limit row, so publish_trip's lock order is
+  -- always the driver's lock, the counter row, then (a series) the new series row; materialise_series takes the
+  -- lock again, which changes nothing. In the old order a series held the counter row and waited for the lock
+  -- while a one-off held the lock and waited for the row: a deadlock (40P01).
+  perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', v_uid));
   if p_repeat is null then
-    perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', v_uid));
     v_leg_s := greatest(0, extract(epoch from (v_quote.stops -> -1 ->> 'eta_at')::timestamptz
       - (v_quote.stops -> 0 ->> 'eta_at')::timestamptz))::integer;
     v_planned := p_departure_at + make_interval(secs => v_leg_s);
@@ -363,7 +369,13 @@ begin
     exception when check_violation then
       perform private.invalid_input('trip_series', 'check');
     end;
-    v_made := private.materialise_series(v_series_id, v_now);
+    begin
+      v_made := private.materialise_series(v_series_id, v_now);
+    exception when check_violation then
+      -- Review round 1: no input is known to reach a trips CHECK here (the series' own CHECKs hold the same
+      -- bounds), but its message would hold the row (the pin's EWKB), so only the field and the rule go out.
+      perform private.invalid_input('trip_series', 'check');
+    end;
     select min(t.departure_at) into v_first from public.trips as t where t.id = any (v_made);
     perform private.audit(v_uid, 'trip.publish', 'trip_series', v_series_id::text,
       jsonb_build_object('campus_id', v_campus.id, 'direction', v_direction), null);
