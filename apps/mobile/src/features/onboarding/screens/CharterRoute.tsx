@@ -76,7 +76,12 @@ export function CharterRoute() {
     const failure = errorText(texts.error, REF);
     return (
       <View testID="charter-route-error" style={frame}>
-        <ErrorState text={t(failure.key, failure.params)} onRetry={retry} retrying={retrying} />
+        <ErrorState
+          text={t(failure.key, failure.params)}
+          onRetry={retry}
+          retrying={retrying}
+          onHelp={() => router.push('/help')}
+        />
       </View>
     );
   }

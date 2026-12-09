@@ -2,7 +2,7 @@
 // forms. With nothing loaded yet, the EmptyState form: the alert tile in navy, the caller's line ("Something
 // went wrong. Your trips didn't load."), an outlined "Try again" with the refresh icon, busy while the retry
 // runs, and "Get help" as a text button at the bottom, the same place on every error (WCAG 3.2.6). "Get
-// help" shows only when the caller passes onHelp: no dead link while there is no help screen. The state
+// help" opens M67, so every caller passes onHelp (B26; 05 §4.1's note of Fri 27 Nov 2026). The state
 // fills the height it is given, so "Get help" sits at its end. With data loaded earlier (`loaded`), the
 // data stays and this is the acting error StatusStrip above it: "Couldn't refresh." with "Try again" at its
 // end, the whole strip the button, no "Get help"; while the retry runs the strip is busy and disabled.
@@ -27,8 +27,8 @@ export type ErrorStateProps = ErrorBase &
         loaded?: false;
         /** The mapped message, already translated. */
         text: string;
-        /** Opens the help; with none, no "Get help" is drawn. */
-        onHelp?: () => void;
+        /** Opens the help (M67): "Get help" is on every error with nothing loaded. */
+        onHelp: () => void;
         /** True while the retry runs: "Try again" is busy and disabled. */
         retrying?: boolean;
       }
@@ -73,16 +73,14 @@ export function ErrorState(props: ErrorStateProps) {
           testID={`${testID}-retry`}
         />
       </StateForm>
-      {onHelp === undefined ? null : (
-        <View testID={`${testID}-foot`} style={{ alignItems: 'center' }}>
-          <AppButton
-            variant="text"
-            label={t('common.getHelp')}
-            onPress={onHelp}
-            testID={`${testID}-help`}
-          />
-        </View>
-      )}
+      <View testID={`${testID}-foot`} style={{ alignItems: 'center' }}>
+        <AppButton
+          variant="text"
+          label={t('common.getHelp')}
+          onPress={onHelp}
+          testID={`${testID}-help`}
+        />
+      </View>
     </View>
   );
 }

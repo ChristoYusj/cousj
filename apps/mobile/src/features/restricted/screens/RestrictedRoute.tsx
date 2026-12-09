@@ -1,10 +1,10 @@
 // M09's route (05 §5 M09, §3.2 `restricted.tsx`): what the route file re-exports. It reads the account state
 // (queries.ts) and gives the pure RestrictedScreen its state and its four actions. While the read runs, the
-// loading placeholder (05 §4.1 S-LOAD); a failed read, the error state with Try again (S-ERR; no Get help
-// until M67 exists, 05 §4.1 as amended). A running suspension or a ban shows M09; `active` (the suspension
+// loading placeholder (05 §4.1 S-LOAD); a failed read, the error state with Try again and Get help, which
+// opens M67 (S-ERR, 05 §4.1 as amended; B26). A running suspension or a ban shows M09; `active` (the suspension
 // ended) goes back to the index, where the boot flow decides. The reason code stays undefined until B40
 // brings it (05 M09, as built). The rows open 05 §3.2's paths: /privacy/export (M60), /privacy/delete (M61)
-// and /help (M67), which land on M68 until B43 and B26 build them. Sign out is 05 §6.1's step 3, the local
+// and /help (M67); the first two land on M68 until B43 builds them. Sign out is 05 §6.1's step 3, the local
 // sign-out (queries.ts's signOutHere), then the index; B08b's signOut takes its place when it merges.
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -71,6 +71,7 @@ export function RestrictedRoute() {
           text={t(message.key, message.params)}
           onRetry={retry}
           retrying={read.retrying}
+          onHelp={() => router.push('/help')}
           testID="restricted.error"
         />
       </View>

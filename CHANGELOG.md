@@ -512,6 +512,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   code (environment, platform, short commit) and nothing about the member; while the address loads Contact
   support is busy, and with none (unset, not one plain address, a failed read, or 10 s without an answer) one
   line says the contact is not available. Back goes back, or to the start after a deep link.
+- B26 (Get help on every error): `ErrorState` needs `onHelp` in its form with nothing loaded, so "Get help" is
+  at the bottom of every S-ERR card (05 §4.1's note of Fri 27 Nov 2026); the charter, the restricted page and
+  the inbox open M67 from it.
 - B24 (the boot gate in the root layout, 05 §3.1): `_layout.tsx` wraps the Stack in `BootProvider` and mounts
   `BootRedirect`, which sends update required to `/update-required`, restricted to `/restricted`, a first run to
   `/charter` and signed out to `/welcome`; an active member stays where Home sends them (the About stub until the
