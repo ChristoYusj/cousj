@@ -1,0 +1,240 @@
+// The search's data hooks (B30; 05 §2: a screen calls hooks, the hooks call the api-client; 05 M22, M23).
+// useSearchTrips(search) reads search_trips once per search under 05 §4.4's 10 s: the rows are a snapshot, read
+// again only by retry() (05 §10's "manual refresh only"). The state names the search it belongs to, so another
+// search's rows or error are never shown under this one; a read left behind (another search, the screen gone)
+// is aborted and its answer dropped. useRecentCampuses() reads get_my_recent_campuses once per mount.
+// lib/supabase is a fake client; the persona and ids are fixtures.
+import type { RecentCampusesClient, SearchTripsClient, SearchTripsQuery } from '@cousj/api-client';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
+import {
+  SEARCH_READ_TIMEOUT_MS,
+  useRecentCampuses,
+  useSearchTrips,
+  type RecentCampusesQuery,
+  type SearchTripsState,
+} from '../search-queries';
+
+type Answer = { data: unknown; error: unknown; status: number };
+
+interface Call {
+  name: string;
+  args: unknown;
+  signal: AbortSignal;
+  answer: (value: Answer) => void;
+  fail: (reason: unknown) => void;
+}
+
+/** Every call the hooks made, in order; each waits until the test answers it. */
+const calls: Call[] = [];
+
+const mockClient: SearchTripsClient & RecentCampusesClient = {
+  rpc: (name: string, args?: unknown) => ({
+    abortSignal: (signal: AbortSignal) =>
+      new Promise<Answer>((resolve, reject) => {
+        calls.push({ name, args, signal, answer: resolve, fail: reject });
+      }),
+  }),
+};
+
+jest.mock('../../../lib/supabase', () => ({ getSupabase: () => mockClient }));
+
+const cst = '0d000000-0000-4000-8000-000000000001';
+const csm = '0d000000-0000-4000-8000-000000000002';
+const tripId = '30000000-0000-4000-8000-000000000001';
+
+const search: SearchTripsQuery = {
+  direction: 'to_campus',
+  campusId: cst,
+  pin: { lat: 33.9561, lng: 35.6044 },
+  localDate: '2026-12-14',
+  localTime: '08:00',
+};
+
+const row = (campusId: string) => ({
+  trip_id: tripId,
+  route_version: 1,
+  direction: 'to_campus',
+  campus_id: campusId,
+  departure_at: '2026-12-14T07:20:00+02:00',
+  latest_arrival_at: '2026-12-14T08:00:00+02:00',
+  seats_left: 2,
+  home_label: 'Jounieh – Kaslik',
+  route: 'wyzmEssnyE_@?',
+  driver: { first_name: 'Maya', last_name: 'Khoury', verified: true },
+  est_detour_s: 214,
+  time_delta_s: -600,
+  route_fraction: 0.4213,
+  est_pickup_eta_at: '2026-12-14T07:35:00+02:00',
+  stops: [
+    { seq: 0, kind: 'origin', label: 'Jounieh – Kaslik', point: { lat: 33.979, lng: 35.6195 } },
+    { seq: 1, kind: 'destination', label: 'CST Mar Roukoz', point: { lat: 33.8712, lng: 35.5634 } },
+  ],
+});
+
+const ok = (data: unknown): Answer => ({ data, error: null, status: 200 });
+const RATE_LIMITED: Answer = {
+  data: null,
+  error: { code: 'PT429', message: 'rate_limited', details: null, hint: 'errors.rate_limited' },
+  status: 429,
+};
+const ABORTED: Answer = { data: null, error: { message: 'AbortError' }, status: 0 };
+
+async function nextCall(count: number): Promise<Call> {
+  await waitFor(() => expect(calls).toHaveLength(count));
+  const call = calls[count - 1];
+  if (call === undefined) throw new Error(`no call ${count}`);
+  return call;
+}
+
+async function answer(call: Call, value: Answer): Promise<void> {
+  await act(() => {
+    call.answer(value);
+  });
+}
+
+beforeEach(() => {
+  calls.length = 0;
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe('useSearchTrips', () => {
+  it('reads search_trips once with the search, and gives the rows in the server order', async () => {
+    const { result } = await renderHook(() => useSearchTrips(search));
+    expect(result.current.query).toEqual({ status: 'loading' });
+    const call = await nextCall(1);
+    expect(call.name).toBe('search_trips');
+    expect(call.args).toEqual({
+      p_direction: 'to_campus',
+      p_campus_id: cst,
+      p_pin_lat: 33.9561,
+      p_pin_lng: 35.6044,
+      p_local_date: '2026-12-14',
+      p_local_time: '08:00',
+    });
+    await answer(call, ok([row(cst)]));
+    const query = result.current.query as Extract<SearchTripsState, { status: 'ready' }>;
+    expect(query.status).toBe('ready');
+    expect(query.trips.map((t) => t.tripId)).toEqual([tripId]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('reads no result as ready with an empty list', async () => {
+    const { result } = await renderHook(() => useSearchTrips(search));
+    await answer(await nextCall(1), ok([]));
+    expect(result.current.query).toEqual({ status: 'ready', trips: [] });
+  });
+
+  it('does not read again when the screen renders the same search as a new object', async () => {
+    const { rerender } = await renderHook(({ s }: { s: SearchTripsQuery }) => useSearchTrips(s), {
+      initialProps: { s: search },
+    });
+    await answer(await nextCall(1), ok([]));
+    await rerender({ s: { ...search, pin: { ...search.pin } } });
+    await act(async () => {});
+    expect(calls).toHaveLength(1);
+  });
+
+  it("aborts a left-behind search and never shows its rows under the new one's", async () => {
+    const { result, rerender } = await renderHook(
+      ({ s }: { s: SearchTripsQuery }) => useSearchTrips(s),
+      {
+        initialProps: { s: search },
+      },
+    );
+    const first = await nextCall(1);
+    await rerender({ s: { ...search, campusId: csm } });
+    const second = await nextCall(2);
+    expect(first.signal.aborted).toBe(true);
+    expect(second.signal.aborted).toBe(false);
+    await answer(first, ok([row(cst)]));
+    expect(result.current.query).toEqual({ status: 'loading' });
+    await answer(second, ok([]));
+    expect(result.current.query).toEqual({ status: 'ready', trips: [] });
+  });
+
+  it("shows the server's error, and retry keeps it, retrying, until the new answer", async () => {
+    const { result } = await renderHook(() => useSearchTrips(search));
+    await answer(await nextCall(1), RATE_LIMITED);
+    expect(result.current.query).toEqual({
+      status: 'error',
+      error: { code: 'rate_limited', params: {}, hint: 'errors.rate_limited' },
+      retrying: false,
+    });
+    await act(() => result.current.retry());
+    expect(result.current.query).toMatchObject({ status: 'error', retrying: true });
+    await answer(await nextCall(2), ok([row(cst)]));
+    expect(result.current.query.status).toBe('ready');
+  });
+
+  it('gives up after 10 s as timeout', async () => {
+    jest.useFakeTimers();
+    const { result } = await renderHook(() => useSearchTrips(search));
+    const call = await nextCall(1);
+    await act(() => {
+      jest.advanceTimersByTime(SEARCH_READ_TIMEOUT_MS - 1);
+    });
+    expect(call.signal.aborted).toBe(false);
+    await act(() => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(call.signal.aborted).toBe(true);
+    await answer(call, ABORTED);
+    expect(result.current.query).toMatchObject({ status: 'error', error: { code: 'timeout' } });
+  });
+
+  it('keeps nothing of a call that rejected', async () => {
+    const { result } = await renderHook(() => useSearchTrips(search));
+    const call = await nextCall(1);
+    await act(() => {
+      call.fail(new Error('Maya Khoury 33.9561'));
+    });
+    expect(result.current.query).toEqual({
+      status: 'error',
+      error: { code: 'unknown', params: {} },
+      retrying: false,
+    });
+  });
+
+  it('aborts the read when the screen goes', async () => {
+    const { unmount } = await renderHook(() => useSearchTrips(search));
+    const call = await nextCall(1);
+    await unmount();
+    expect(call.signal.aborted).toBe(true);
+  });
+});
+
+describe('useRecentCampuses', () => {
+  it('reads get_my_recent_campuses once per mount, in the server order', async () => {
+    const { result } = await renderHook(() => useRecentCampuses());
+    expect(result.current.query).toEqual<RecentCampusesQuery>({ status: 'loading' });
+    const call = await nextCall(1);
+    expect(call.name).toBe('get_my_recent_campuses');
+    await answer(
+      call,
+      ok([
+        { campus_id: csm, last_chosen_at: '2026-12-08T09:00:00+02:00' },
+        { campus_id: cst, last_chosen_at: '2026-12-01T09:00:00+02:00' },
+      ]),
+    );
+    expect(result.current.query).toEqual({
+      status: 'ready',
+      campuses: [
+        { campusId: csm, lastChosenAt: '2026-12-08T09:00:00+02:00' },
+        { campusId: cst, lastChosenAt: '2026-12-01T09:00:00+02:00' },
+      ],
+    });
+  });
+
+  it('shows an error, and retry reads again', async () => {
+    const { result } = await renderHook(() => useRecentCampuses());
+    await answer(await nextCall(1), RATE_LIMITED);
+    expect(result.current.query).toMatchObject({ status: 'error', retrying: false });
+    await act(() => result.current.retry());
+    expect(result.current.query).toMatchObject({ status: 'error', retrying: true });
+    await answer(await nextCall(2), ok([]));
+    expect(result.current.query).toEqual({ status: 'ready', campuses: [] });
+  });
+});
