@@ -69,7 +69,7 @@ describe('locationOnMapOpen', () => {
     });
     const first = locationOnMapOpen(p);
     const second = locationOnMapOpen(p);
-    await Promise.resolve();
+    for (let i = 0; i < 20 && !calls.includes('request'); i += 1) await Promise.resolve();
     release(true);
     await expect(Promise.all([first, second])).resolves.toEqual(['granted', 'granted']);
     expect(calls.filter((c) => c === 'request')).toHaveLength(1);

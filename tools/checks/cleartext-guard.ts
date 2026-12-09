@@ -84,9 +84,15 @@ function androidManifest(config: unknown): Manifest | undefined {
     ?.manifest?.manifest;
 }
 
-// 08 §16.2's permission list, as far as the steps so far need it: location, notifications and the
-// foreground service join with their steps (review round 1).
-export const ALLOWED_PERMISSIONS = new Set(['android.permission.INTERNET']);
+// 08 §16.2's permission list, as far as the steps so far need it: notifications and the foreground service
+// join with their steps (review round 1). Foreground location, fine and coarse, joined with B14b: MapLibre's
+// own manifest asks for both, and the app asks the member the first time a map opens (Q8b, the student's
+// answer of Wed 9 Dec 2026). Background location never joins (08 L-2).
+export const ALLOWED_PERMISSIONS = new Set([
+  'android.permission.INTERNET',
+  'android.permission.ACCESS_FINE_LOCATION',
+  'android.permission.ACCESS_COARSE_LOCATION',
+]);
 
 /**
  * Every permission the Android manifest asks for that 08 §16.2 does not list. Expo's template adds a few

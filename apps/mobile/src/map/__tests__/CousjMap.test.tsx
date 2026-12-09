@@ -6,6 +6,9 @@ import { CousjMap } from '../CousjMap';
 import type { MapLocationPorts } from '../map-location';
 import type { MapUrls } from '../map-style';
 
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 jest.mock('@maplibre/maplibre-react-native', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
   return {
@@ -22,6 +25,8 @@ const URLS: MapUrls = {
   spriteUrl: 'https://tiles.example.test/sprites/liberty',
 };
 const CENTER = { lat: 33.8655, lng: 35.5635 };
+// The map is hidden from screen readers on purpose (its StopList twin speaks), so queries include it.
+const HIDDEN = { includeHiddenElements: true };
 const CREDIT = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap';
 
 function fakePorts(granted: boolean, asked = false) {
@@ -59,14 +64,14 @@ describe('CousjMap', () => {
 
   it('shows the member where they are when location is allowed', async () => {
     await open(true);
-    expect(screen.getByTestId('maplibre-user-location')).toBeOnTheScreen();
+    expect(screen.getByTestId('maplibre-user-location', HIDDEN)).toBeOnTheScreen();
   });
 
   it('with location refused, shows the map, no position, and a tap places the pin by hand', async () => {
     const { onPress } = await open(false);
-    expect(screen.getByTestId('maplibre-map')).toBeOnTheScreen();
-    expect(screen.queryByTestId('maplibre-user-location')).toBeNull();
-    fireEvent(screen.getByTestId('maplibre-map'), 'press', {
+    expect(screen.getByTestId('maplibre-map', HIDDEN)).toBeOnTheScreen();
+    expect(screen.queryByTestId('maplibre-user-location', HIDDEN)).toBeNull();
+    await fireEvent(screen.getByTestId('maplibre-map', HIDDEN), 'press', {
       nativeEvent: { lngLat: [35.56789, 33.87654], point: [10, 10] },
     });
     expect(onPress).toHaveBeenCalledWith({ lat: 33.87654, lng: 35.56789 });
@@ -74,8 +79,9 @@ describe('CousjMap', () => {
 
   it('gives the resolved style, hides itself from screen readers and draws our own credit', async () => {
     await open(false);
-    const map = screen.getByTestId('maplibre-map');
+    const map = screen.getByTestId('maplibre-map', HIDDEN);
     expect(map).toHaveProp('accessible', false);
+    expect(map).toHaveProp('importantForAccessibility', 'no-hide-descendants');
     expect(map).toHaveProp('attribution', false);
     expect(map).toHaveProp('logo', false);
     expect(JSON.stringify(map.props.mapStyle)).toContain(URLS.tilesUrl);
@@ -91,7 +97,7 @@ describe('CousjMap', () => {
         locationPorts={fake.ports}
       />,
     );
-    expect(screen.queryByTestId('maplibre-map')).toBeNull();
+    expect(screen.queryByTestId('maplibre-map', HIDDEN)).toBeNull();
     expect(fake.calls).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 // One configuration for the four build profiles, driven by APP_ENV (design 05 §18.2, 01 §7.3). Only the
-// plugins of the packages installed so far: maps, location, notifications and the rest join with their
-// steps. No over-the-air updates in any profile.
+// plugins of the packages installed so far: notifications and the rest join with their steps; the map came
+// with B14b. No over-the-air updates in any profile.
 import { execFileSync } from 'node:child_process';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { z } from 'zod';
@@ -60,6 +60,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       tinted: `${ICON}ios-tinted.png`,
     },
     supportsTablet: false,
+    // Location while the app is in use only, asked the first time a map opens (Q8b; 08 §16.2, L-2): no
+    // "always" key and no background mode, which native-guard refuses.
+    infoPlist: {
+      NSLocationWhenInUseUsageDescription:
+        'CoUSJ shows where you are on the map while you use the app, to help you place your pickup point.',
+    },
     // HTTPS and the Keychain are the operating system's own encryption (ADR 0006).
     config: { usesNonExemptEncryption: false },
     // The Required Reason APIs of the linked packages: Apple does not read the manifests that Expo's
@@ -134,6 +140,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         resizeMode: 'contain',
       },
     ],
+    // MapLibre React Native 11.4.0 (ADR 0012): its library manifest brings foreground location, fine and
+    // coarse (Q8b); its default location engine, no Google Play Services.
+    '@maplibre/maplibre-react-native',
     // Cleartext: the development build's LAN exception; none in any other profile (01 §5.2.4).
     ['./plugins/with-dev-cleartext', { development: ENV === 'development' }],
   ],

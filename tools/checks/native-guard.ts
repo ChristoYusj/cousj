@@ -151,6 +151,23 @@ export function iosProblems(
       `${env}: Info.plist asks for App Tracking Transparency (NSUserTrackingUsageDescription)`,
     );
   }
+  // Location in use only, never always nor in the background (08 L-2; B14b, Q8b)
+  for (const key of [
+    'NSLocationAlwaysAndWhenInUseUsageDescription',
+    'NSLocationAlwaysUsageDescription',
+  ]) {
+    if (key in info) {
+      problems.push(
+        `${env}: Info.plist asks for location always (${key}), not only in use (08 L-2)`,
+      );
+    }
+  }
+  const modes = info['UIBackgroundModes'];
+  if (Array.isArray(modes) && modes.includes('location')) {
+    problems.push(
+      `${env}: Info.plist runs location in the background (UIBackgroundModes location; 08 L-2)`,
+    );
+  }
   if (privacyManifest === null) {
     problems.push(`${env}: no PrivacyInfo.xcprivacy was generated (05 §18.2)`);
     return problems;

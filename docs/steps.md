@@ -46,7 +46,7 @@ when their trigger fires.
 | B13c | Push credentials and the phone check | 1 | planned | | | needs the student's Firebase project cousj-nonprod and the EAS push credentials: the real provider wiring, Done-when (3) the clip and the lock-screen screenshot, and (4) p95 on the phone |
 | B14 | Map foundation | 1 | in-progress | | | split into B14a and B14b (09 §1.3) |
 | B14a | Map tiles and style pipeline | 1 | in-progress | | | part 1, the cousj-light style build (tools/map-style/, built by node with the tools tests as its check); open: tiles:build, glyphs and sprite, and gl-style-validate, each waiting for the student on its download or dependency (decisions log, Wed 9 Dec 2026) |
-| B14b | Map in the app | 1 | in-progress | | | part 1, the map controls and the attribution plate; part 2, the stop list (src/ui, plain React Native); open: the MapLibre map (RouteMap, the markers, the settings, S-UI-2) in a development build, and the reference screenshots |
+| B14b | Map in the app | 1 | in-progress | | | part 1, the map controls and the attribution plate; part 2, the stop list (src/ui, plain React Native); part 3, MapLibre 11.4.0 (ADR 0015), CousjMap and location asked on map open (Q8b); open: RouteMap with the markers, the settings, S-UI-2 in a development build, and the reference screenshots |
 | B15 | Routing and the ETA baseline | 1 | planned | | | |
 | B16 | Staging host and stack | 1 | planned | | | split into B16a and B16b and B16c (09 §1.3) |
 | B16a | Host scripts and production compose | 1 | planned | | | |
