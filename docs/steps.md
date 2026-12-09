@@ -76,7 +76,7 @@ when their trigger fires.
 | B35 | One-to-one chat | 2 | in-progress | | | parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); the chat database waits for its matrix cells |
 | B36 | My trips, edits and cancellations | 2 | in-progress | | | part merged: the Trips list, its rows and the weekly line (#146); edit and cancel wait for their matrix cells |
 | B37 | Weekly bookings ("every Monday") | 2 | planned | | | |
-| B38 | Trip day: Navigate, no-shows, arrival taps and contests (recorded, no money) | 2 | planned | | | |
+| B38 | Trip day: Navigate, no-shows, arrival taps and contests (recorded, no money) | 2 | in-progress | | | part built: the Navigate URL builders (04 §4.4.2); the trip-day database waits for its matrix cells |
 | B38a | Live sessions and sharing (moved from B62, Thu 8 Oct 2026, S0-58) | 2 | planned | | | |
 | B38b | Live ETAs and the pickup range (moved from B63, Thu 8 Oct 2026, S0-58) | 2 | planned | | | |
 | B38c | Arrival detection and late-arrival marks (moved from B65, Thu 8 Oct 2026, S0-58) | 2 | planned | | | |

@@ -523,6 +523,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   closed", and back to the index when the suspension has ended. Download my data, Delete my account and
   Help & contact open `/privacy/export`, `/privacy/delete` and `/help` (M68 until those pages are built);
   Sign out signs out on this phone, then goes to the index. No reason is shown until B40.
+- B38 (part 1, the Navigate URL builders of 04 §4.4.2): Google Maps' universal URL with every remaining
+  stop it takes (9 waypoints in the app, 3 in a browser, cut after the limit so no stop is skipped), Waze
+  and Android's `geo:` intent with the next stop; coordinates only, never a member's name.
 - B31: the PersonRow, SectionHeader and Divider primitives (07 §5.13): the full name with the Verified
   check only when earned, one 48 dp button to the person card; no role and no faculty.
 - B18b (part 1, the shared components of 06 §8.2): the console's `StatusBadge` (five tones from the token
