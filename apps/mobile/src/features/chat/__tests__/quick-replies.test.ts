@@ -1,7 +1,7 @@
 // The quick replies of 05 §13.4: a code shared with the server, a set per side of the ride, and words the
 // recipient's app writes for the sender's side ("I'm at the pickup point" from the driver).
 import en from '@cousj/i18n/en.json';
-import { quickReplyKey, quickReplySet } from '../quick-replies';
+import { quickRepliesOpen, quickReplyKey, quickReplySet } from '../quick-replies';
 
 const catalogue: Record<string, string> = en;
 
@@ -40,5 +40,35 @@ describe('quick replies (05 §13.4)', () => {
         .filter((key) => catalogue[key] === undefined),
     );
     expect(missing).toEqual([]);
+  });
+});
+
+// B35, the conversation screen: the chips show only on trip day, from T−60 until arrival (05 M42, S0-120 Q2).
+describe('quickRepliesOpen (05 M42, S0-120)', () => {
+  const departureAt = new Date('2026-10-12T04:30:00Z'); // Mon 12 Oct, 07:30 in Beirut
+  const at = (iso: string) => new Date(iso);
+
+  it('is closed before T−60', () => {
+    expect(quickRepliesOpen({ departureAt, arrived: false, now: at('2026-10-12T03:29:59Z') })).toBe(
+      false,
+    );
+  });
+
+  it('opens at T−60 exactly', () => {
+    expect(quickRepliesOpen({ departureAt, arrived: false, now: at('2026-10-12T03:30:00Z') })).toBe(
+      true,
+    );
+  });
+
+  it('stays open after departure until the arrival', () => {
+    expect(quickRepliesOpen({ departureAt, arrived: false, now: at('2026-10-12T05:10:00Z') })).toBe(
+      true,
+    );
+  });
+
+  it('closes once the ride has arrived', () => {
+    expect(quickRepliesOpen({ departureAt, arrived: true, now: at('2026-10-12T05:10:00Z') })).toBe(
+      false,
+    );
   });
 });
