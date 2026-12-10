@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(97);
+select plan(103);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -228,6 +228,20 @@ select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "co
 select is(pg_temp.store(pg_temp.quote(jsonb_build_object('route_line', jsonb_build_object('type', 'LineString',
   'coordinates', (select jsonb_agg(jsonb_build_array(35.5 + i * 0.00001, 33.9)) from generate_series(1, 10001) as i))))),
   'PT400 invalid_input route_line/linestring', 'it has at most 10,000 points');
+-- PostGIS's GeoJSON reader turns a coordinate that is not a number into one (null and "abc" become 0, true 1,
+-- "35.6" 35.6) and honours a crs member; publish_trip copies this line into the trip, so each is refused first.
+select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "coordinates": [[null, 33.9], [35.5, 33.8]]}}')),
+  'PT400 invalid_input route_line/linestring', 'a null coordinate is refused (JSON.stringify writes NaN as null)');
+select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "coordinates": [[true, 33.9], [35.5, 33.8]]}}')),
+  'PT400 invalid_input route_line/linestring', 'a boolean coordinate is refused');
+select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "coordinates": [["abc", 33.9], [35.5, 33.8]]}}')),
+  'PT400 invalid_input route_line/linestring', 'a coordinate that is a text is refused');
+select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "coordinates": [["35.6", "33.9"], ["35.5", "33.8"]]}}')),
+  'PT400 invalid_input route_line/linestring', 'a number written as a text is refused');
+select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "crs": {"type": "name", "properties": {"name": "EPSG:3857"}}, "coordinates": [[35.6, 33.9], [35.5, 33.8]]}}')),
+  'PT400 invalid_input route_line/linestring', 'a crs member is refused (the line is WGS 84 only)');
+select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "bbox": [35.5, 33.8, 35.6, 33.9], "coordinates": [[35.6, 33.9], [35.5, 33.8]]}}')),
+  'PT400 invalid_input route_line/linestring', 'a member other than type and coordinates is refused');
 select is(pg_temp.store(pg_temp.quote('{"breaks_promise": "yes"}')), 'PT400 invalid_input breaks_promise/boolean',
   'breaks_promise is a JSON boolean');
 select is((select count(*)::int from private.route_quotes), 5, 'a refused quote stores nothing (the fixture Q0 and four)');

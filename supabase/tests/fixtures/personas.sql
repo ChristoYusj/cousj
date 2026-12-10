@@ -191,6 +191,13 @@ insert into public.legal_documents (kind, version, title, body_md, published_at)
 on conflict (kind, version) do nothing;
 insert into public.consents (user_id, purpose, action, text_version)
 select p.user_id, 'live_location', 'grant', 'live_location@v2' from tests.personas as p where p.code = 'U-DRV';
+-- B15 part 4a (02 §6.2.4): one cached route, the Kaslik corner to CST, as svc.store_route writes it. Nobody but
+-- the server reads it.
+insert into private.route_cache (key, route_line, distance_m, duration_s, legs, source)
+select repeat('e', 64),
+  extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
+  20300, 1320, '[{"distance_m": 20300, "duration_s": 1320}]', 'osrm'
+from public.campuses as c where c.code = 'CST';
 
 -- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
 -- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with

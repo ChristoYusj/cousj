@@ -1,9 +1,10 @@
-// The root layout (05 §3, §3.1; M01): the theme (07 §11.1), the i18n provider, the boot gate and one stack, with
-// no header (each screen draws its own title). At boot it reads the build's values once with the env parser
-// (B08b): a bad or missing value shows M01's problem state in place of every route, never a crash and never a
-// value. BootProvider makes the app's client (getSupabase()) in its own effect, so its onAuthStateChange
-// listener is on before auth-js's initialize() ends (review R4-1); BootRedirect sends each boot state to its
-// route. The tabs are (app)/(tabs) (B25); the link listeners come with their step.
+// The root layout (05 §3, §3.1; M01): the theme (07 §11.1), the i18n provider, the boot gate, the sheets' host
+// (ADR 0013: a ConfirmSheet is drawn there, inside the theme and the i18n) and one stack, with no header (each
+// screen draws its own title). At boot it reads the build's values once with the env parser (B08b): a bad or
+// missing value shows M01's problem state in place of every route, never a crash and never a value.
+// BootProvider makes the app's client (getSupabase()) in its own effect, so its onAuthStateChange listener is on
+// before auth-js's initialize() ends (review R4-1); BootRedirect sends each boot state to its route. The tabs
+// are (app)/(tabs) (B25); the link listeners come with their step.
 import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
@@ -12,6 +13,7 @@ import { BootProvider, BootRedirect, BuildProblemScreen } from '../features/boot
 import { readBuildEnv } from '../lib/build-env';
 import { appI18n } from '../lib/i18n';
 import { AppThemeProvider } from '../theme/AppThemeProvider';
+import { SheetHost } from '../ui';
 
 export default function RootLayout() {
   const [build] = useState(() => readBuildEnv(Constants.expoConfig?.extra));
@@ -21,7 +23,9 @@ export default function RootLayout() {
         {build.ok ? (
           <BootProvider>
             <BootRedirect />
-            <Stack screenOptions={{ headerShown: false }} />
+            <SheetHost>
+              <Stack screenOptions={{ headerShown: false }} />
+            </SheetHost>
           </BootProvider>
         ) : (
           <BuildProblemScreen />
