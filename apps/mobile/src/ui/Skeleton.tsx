@@ -4,7 +4,10 @@
 // TripRow: a white card, the 44 dp row tile and three bars (the place, the time, the person) in the
 // `skeleton` colour, all hidden from the screen reader. "Loading <screen title>" is said once per sentence,
 // politely (05 §14, 4.1.3; as StatusStrip): the placeholder is a polite live region on Android and one
-// queued announcement on iOS, said again only when the screen title changes. It is static in this part,
+// queued announcement on iOS, said again only when the screen title changes. A screen that is no list of
+// trips takes its own form (05 §4.1 S-LOAD: "shaped like the final layout"): `profile` is M15's, the centred
+// header (the round avatar, the name, Edit profile) and then one-line rows, each its icon and its label, on
+// the page with no card (the S11-Profile board; B26). It is static in this part,
 // which is also 07's reduced-motion form; the pulse to `skeletonHighlight` comes with the first animated
 // piece.
 import { tokens } from '@cousj/design-tokens';
@@ -31,15 +34,28 @@ const BARS = [
 /** TripRow's row: 07 §5.5's "at least 72 dp" (layout.listRowTwoLine), less the card's padding. */
 const ROW_MIN = tokens.layout.listRowTwoLine - 2 * tokens.layout.cardPadding;
 
+/** M15's bars, in dp: the name under the avatar, and a row's label. No token holds a bar's size. */
+const PROFILE_NAME = { width: 160, height: 16 } as const;
+const PROFILE_ROW = { width: 160, height: 14 } as const;
+/** The outlined Edit profile button's width, in dp; its height is size.buttonMd. */
+const PROFILE_BUTTON_WIDTH = 120;
+
 export interface SkeletonProps {
   /** The screen's title, already translated ("Trips"): it is said as "Loading Trips". */
   screen: string;
   /** How many placeholder rows to draw. */
   rows: number;
+  /** The final layout's form: a list of trips (the default), or M15's header and rows. */
+  layout?: 'tripRows' | 'profile';
   testID?: string;
 }
 
-export function Skeleton({ screen, rows, testID = 'skeleton' }: SkeletonProps) {
+export function Skeleton({
+  screen,
+  rows,
+  layout = 'tripRows',
+  testID = 'skeleton',
+}: SkeletonProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const [shown, setShown] = useState(false);
@@ -58,6 +74,71 @@ export function Skeleton({ screen, rows, testID = 'skeleton' }: SkeletonProps) {
 
   if (!shown) return null;
   const shape = { backgroundColor: theme.colors.skeleton };
+  const bar = (size: { width: number; height: number }) => (
+    <View
+      testID={`${testID}-bar`}
+      style={{ ...shape, ...size, maxWidth: '100%', borderRadius: theme.radius.full }}
+    />
+  );
+  if (layout === 'profile') {
+    return (
+      <View testID={testID} accessible accessibilityLabel={label} accessibilityLiveRegion="polite">
+        <View {...hiddenFromAccessibility}>
+          <View
+            style={{
+              alignItems: 'center',
+              gap: theme.space['2'],
+              paddingVertical: theme.space['4'],
+            }}
+          >
+            <View
+              testID={`${testID}-avatar`}
+              style={{
+                ...shape,
+                width: theme.size.avatarLg,
+                height: theme.size.avatarLg,
+                borderRadius: theme.radius.full,
+              }}
+            />
+            {bar(PROFILE_NAME)}
+            <View
+              testID={`${testID}-button`}
+              style={{
+                ...shape,
+                marginTop: theme.space['2'],
+                width: PROFILE_BUTTON_WIDTH,
+                height: theme.size.buttonMd,
+                borderRadius: theme.radius.full,
+              }}
+            />
+          </View>
+          {Array.from({ length: rows }, (_, row) => (
+            <View
+              key={row}
+              testID={`${testID}-row`}
+              style={{
+                minHeight: tokens.layout.listRowOneLine,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: theme.space['4'],
+              }}
+            >
+              <View
+                testID={`${testID}-icon`}
+                style={{
+                  ...shape,
+                  width: theme.size.iconMd,
+                  height: theme.size.iconMd,
+                  borderRadius: theme.radius.xs,
+                }}
+              />
+              {bar(PROFILE_ROW)}
+            </View>
+          ))}
+        </View>
+      </View>
+    );
+  }
   return (
     <View testID={testID} accessible accessibilityLabel={label} accessibilityLiveRegion="polite">
       {/* 8 between the cards, as between the trips of one day (07 §5.5, S0-71). */}

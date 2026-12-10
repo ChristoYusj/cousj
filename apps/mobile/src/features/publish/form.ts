@@ -1,0 +1,110 @@
+// The publish form's state (05 M16, with M18 on it since S0-100, and M19; B28): the driver's choices so far,
+// held in memory by the publish screens (05 M16's `PublishDraftContext`). A reducer changes it: a new campus
+// or direction clears the times (05 M16 Accept), the day and the point stay. The time rules are draft.ts's;
+// this module turns the Beirut day and the "HH:MM" fields into its instants and says when M16 may go on.
+import type { TripDirection } from '../../ui';
+import { validateDraftTimes, type DraftTimeIssue, type PublishRules } from './draft';
+import { beirutDate, beirutInstant, type LocalDate } from './when';
+
+/** M19's stepper starts at 3 (05 M19). */
+export const SEATS_DEFAULT = 3;
+/** 07 §5.2 and 05: before 12:00 in Beirut a new trip goes to the campus, from noon it leaves it. */
+const NOON = '12:00';
+
+export interface PublishForm {
+  /** The `campuses.id` chosen; null until one is. */
+  campusId: string | null;
+  direction: TripDirection;
+  /** The driver's point, as its label; null until M17 sets it (B27). */
+  place: string | null;
+  day: LocalDate;
+  /** "HH:MM", Beirut. */
+  leaveAt: string | null;
+  /** The promise of a trip to the campus, "HH:MM", Beirut. */
+  arriveBy: string | null;
+  seats: number;
+}
+
+export type PublishFormAction =
+  | { type: 'campus'; campusId: string }
+  | { type: 'direction'; direction: TripDirection }
+  | { type: 'place'; place: string }
+  | { type: 'day'; day: LocalDate }
+  | { type: 'leaveAt'; time: string }
+  | { type: 'arriveBy'; time: string }
+  | { type: 'seats'; seats: number };
+
+export function initialPublishForm(now: Date, campusId: string | null): PublishForm {
+  const today = beirutDate(now);
+  return {
+    campusId,
+    direction: now < beirutInstant(today, NOON) ? 'to_campus' : 'from_campus',
+    place: null,
+    day: today,
+    leaveAt: null,
+    arriveBy: null,
+    seats: SEATS_DEFAULT,
+  };
+}
+
+const withoutTimes = (form: PublishForm): PublishForm => ({
+  ...form,
+  leaveAt: null,
+  arriveBy: null,
+});
+
+export function publishFormReducer(form: PublishForm, action: PublishFormAction): PublishForm {
+  switch (action.type) {
+    case 'campus':
+      return action.campusId === form.campusId
+        ? form
+        : withoutTimes({ ...form, campusId: action.campusId });
+    case 'direction':
+      return action.direction === form.direction
+        ? form
+        : withoutTimes({ ...form, direction: action.direction });
+    case 'place':
+      return { ...form, place: action.place };
+    case 'day':
+      return { ...form, day: action.day };
+    case 'leaveAt':
+      return { ...form, leaveAt: action.time };
+    case 'arriveBy':
+      return { ...form, arriveBy: action.time };
+    case 'seats':
+      return { ...form, seats: action.seats };
+  }
+}
+
+/** draft.ts's faults of the chosen times; none before the departure is chosen. */
+export function routeStepIssues(
+  form: PublishForm,
+  now: Date,
+  rules: PublishRules,
+  usualDurationS?: number,
+): DraftTimeIssue[] {
+  if (form.leaveAt === null) return [];
+  const toCampus = form.direction === 'to_campus';
+  return validateDraftTimes(
+    {
+      direction: form.direction,
+      departureAt: beirutInstant(form.day, form.leaveAt),
+      latestArrivalAt:
+        toCampus && form.arriveBy !== null ? beirutInstant(form.day, form.arriveBy) : undefined,
+      usualDurationS,
+    },
+    now,
+    rules,
+  );
+}
+
+/** M16's Next: a campus, a point, a departure and, to the campus, a promise, with no field in error. */
+export function canLeaveRouteStep(form: PublishForm, issues: readonly DraftTimeIssue[]): boolean {
+  return (
+    form.campusId !== null &&
+    form.place !== null &&
+    form.leaveAt !== null &&
+    (form.direction === 'from_campus' || form.arriveBy !== null) &&
+    issues.length === 0
+  );
+}
