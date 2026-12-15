@@ -453,6 +453,20 @@ rpcs:
       U-BAN: account_inactive
       svc: '42501'
     others: account_inactive
+  search_passenger_requests: # B32 part 2, 03 §4.4, 08 V-3: the driver of a scheduled trip; proven by 41-pin-search
+    call: "public.search_passenger_requests('a2800000-0000-4000-8000-000000000001')"
+    allow: [U-DRV] # T1's driver: R1 and R2 as areas, never R3 (02 §12.2)
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # a trip the caller does not drive is never revealed
+    rules:
+      a_trip_not_scheduled: invalid_state
+      past_the_invite_cut_off: an empty list
+      the_limits_of_08_14_2: rate_limited
   # B31 part 1c (02 §7.1; 05 M29, M13's requests boxes): the request reads, proven by
   # supabase/tests/database/25-request-reads.test.sql. An inactive member gets account_inactive (suggested; waits for
   # the student, doc item 20 (d)); the history shows the other member's name for 7 days (doc item 20 (c), waiting).
@@ -722,6 +736,7 @@ private:
     - private.person(uuid, uuid)
     - private.request_trip(uuid)
     - private.passenger_request_json(passenger_requests) # B32 part 1: the owner's view of its pin
+    - private.point_area(geography) # B32 part 2: 08 V-9's area of one point
     # B31 part 1d (03 §3.4 RQ-5, §6 trip-tick; drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron
     # (owner)"): the request expiry and the minute tick that runs it.
     - private.job_expire_requests(timestamp with time zone)
