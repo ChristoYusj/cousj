@@ -17,6 +17,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   as the search shows them).
 - B30: the typed search reads (`searchTrips`, `getMyRecentCampuses`, parsed by `@cousj/schemas`; the row reads
   `route` today and `route_parts` after B33 part 2d) and the find feature's search and recent-campus hooks.
+- B30: `get_home()`, Home's read (05 M11): the caller's first name, the next occurrence within 7 days (My trips'
+  row: a trip driven or a seat held, ahead or under way) and the counts of requests and invites to answer and
+  unseen trip edits, none across a block. Contests and ratings join with B38 and X4.
+- The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
+  once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
   local Jest workers, and safe auto-merge for non-critical PRs.
 - B01a: the repository rails: the pnpm workspace with the release-age and build-script policies,
@@ -329,9 +334,6 @@ All notable changes to CoUSJ are recorded here. The format follows
   inactive caller `account_inactive` (suggested, waiting for the student);
   `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
   database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
-  live stop at its exact point, the driver's name and mark) and anyone else `not_found`;
-  `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
-  database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
 - B30 (part 1a, the search's database part): `search_trips` finds the trips to or from one campus a
   passenger can ask to join (E1–E8 and E11: requestable, same campus and direction, ±30 min, a free seat, a
   route within 3 km, not one's own, not blocked either way, an active driver; the pin inside Lebanon and
@@ -364,6 +366,34 @@ All notable changes to CoUSJ are recorded here. The format follows
   name or mark. `get_my_recent_campuses` also counts the campuses of the member's own requests.
 - B31 (part 1d, the request expiry): the minute job `trip-tick` expires the pending requests past their expiry and
   tells the passenger (a push); one `job_runs` row a tick, a failing sub-step recorded without stopping the others.
+- B33 (part 1a, the bookings table): `bookings`, one seat on one trip, read by its passenger and driver only, and
+  by neither while a block separates them, with one live seat per member and trip and no two live bookings of one
+  member at once; its status edges; a pickup or drop-off names its booking; an accepted request names its booking.
+  The fixtures gain U-ACC's booking on T1, U-CXL's cancelled one and U-BLK's cancelled one on T2. Accepting a
+  request comes in later parts.
+- B33 (part 2a, the insert quote): the quote service also stores a driver's insert quote for a pending request (the
+  trip's stops in order plus the new pickup or drop-off, the legs and the shifts) and shows its detour and times on the
+  request; the check the accept will run refuses another request's quote, a changed route, a mismatched stop and an
+  expired quote.
+- B33 (part 2b, accepting a request): the driver accepts a pending request with its insert quote. The passenger gets
+  a confirmed seat and a stop on the route (a pickup promised at its time, or a drop-off), the trip one seat less
+  and a new route; the passenger's other pending requests for the same outing are withdrawn and their drivers told;
+  a passenger whose pickup moves more than 5 minutes later may cancel for free and is told, and no promised pickup
+  ever moves earlier. An expired request expires, an unavailable passenger's request is cancelled; a full trip, a
+  clash with the passenger's other plans, a stale or wrong quote and an unacknowledged late arrival are refused.
+  For now (doc item 19 (f)), only the driver sees the route once a rider is on it, the trip leaves search, and a
+  requester gets no estimated pickup on it.
+- B33 (part 2c, declining a request): the driver declines a pending request and the passenger is told; an expired
+  request expires instead, and an unavailable passenger's request is cancelled. A request once accepted can no longer
+  be declined or withdrawn.
+- B36 (part 1, cancellations): a passenger cancels a seat (`cancel_booking`; late under 2 h unless the trip was
+  edited or the grace runs, with an explicit confirmation), the driver removes a passenger (`remove_passenger`) or
+  cancels a trip not yet started (`cancel_trip`; late under 12 h with a booked passenger, with a confirmation and a
+  reason), and the app reads the terms first (`get_cancel_terms`). Each cancel frees the seat and the stop, marks the
+  route for a recompute, tells the other side, and records one confirmed late-cancel mark when late. No money moves.
+- B36 (part 2, the Trips tab's read): `list_my_trips` returns the member's own trips in a range of departures (at
+  most 31 days), as driver and as passenger, soonest first, with the All, Driving and Riding filter. A cancellation
+  still ahead stays listed for 24 h, a past trip for 30 days; a seat across a block is left out.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
@@ -648,6 +678,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
   `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
   wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
+- B38 (part 1a, the trip-day columns): trips and bookings get the times of the trip day (boarding, start, arrival,
+  completion, at the pickup, boarded, absent, the driver reported as a no-show) and who marked the arrival, read by
+  the same members as the rest of their row; `private.mark_verified` sets a member's ✓ Verified mark once, owner only.
+- B38 (part 1b, the reliability marks): `reliability_events` records late cancellations and no-shows; each member
+  reads only their own marks (others will see counts), never who settled one, and no client writes them.
 
 ### Changed
 

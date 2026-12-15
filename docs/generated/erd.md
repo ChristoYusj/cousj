@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-25 tables in the schemas `public`, `private`, `svc` and `wallet`, 26 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+27 tables in the schemas `public`, `private`, `svc` and `wallet`, 37 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -110,6 +110,7 @@ erDiagram
     bool estimated
     timestamptz created_at
     timestamptz expires_at
+    uuid subject_request_id "nullable"
   }
   private_session_sso {
     uuid session_id PK
@@ -143,6 +144,40 @@ erDiagram
     uuid blocker_id PK, FK
     uuid blocked_id PK, FK
     timestamptz created_at
+  }
+  public_bookings {
+    uuid id PK
+    uuid trip_id FK
+    uuid passenger_id FK "nullable"
+    uuid driver_id FK "nullable"
+    uuid ride_request_id FK, UK "nullable"
+    booking_status status
+    booking_status status_before_dispute "nullable"
+    uuid pickup_stop_id FK "nullable"
+    text pickup_label
+    int4 pickup_offset_s "nullable"
+    timestamptz window_start_at
+    timestamptz window_end_at
+    timestamptz confirmed_at
+    int4 edit_seq_seen
+    timestamptz free_cancel_until "nullable"
+    timestamptz cancelled_at "nullable"
+    int4 leg_duration_s "nullable"
+    payment_mode payment_mode
+    bpchar currency
+    jsonb rules_snapshot
+    timestamptz created_at
+    timestamptz updated_at
+    timestamptz at_pickup_at "nullable"
+    timestamptz boarded_at "nullable"
+    timestamptz completed_at "nullable"
+    arrival_source arrival_source "nullable"
+    timestamptz absent_marked_at "nullable"
+    timestamptz driver_no_show_reported_at "nullable"
+    cancel_reason cancel_reason_code "nullable"
+    text cancel_reason_text "nullable"
+    int4 cancel_lead_s "nullable"
+    bool late_cancel "nullable"
   }
   public_campuses {
     uuid id PK
@@ -242,6 +277,22 @@ erDiagram
     timestamptz created_at
     timestamptz last_seen_at
   }
+  public_reliability_events {
+    int8 id PK
+    uuid user_id FK
+    trip_role role
+    reliability_kind kind
+    uuid trip_id FK
+    uuid booking_id FK "nullable"
+    int4 lead_s "nullable"
+    int2 minutes_late "nullable"
+    text reason_text "nullable"
+    reliability_status status
+    timestamptz contest_until "nullable"
+    timestamptz resolved_at "nullable"
+    uuid resolved_by FK "nullable"
+    timestamptz created_at
+  }
   public_ride_requests {
     uuid id PK
     ride_request_kind kind
@@ -258,6 +309,13 @@ erDiagram
     timestamptz decided_at "nullable"
     timestamptz created_at
     timestamptz updated_at
+    uuid booking_id FK, UK "nullable"
+    uuid latest_quote_id "nullable"
+    int4 detour_m "nullable"
+    int4 detour_s "nullable"
+    timestamptz pickup_eta_at "nullable"
+    timestamptz campus_eta_at "nullable"
+    bool breaks_promise
   }
   public_trip_stops {
     uuid id PK
@@ -274,6 +332,7 @@ erDiagram
     stop_status status
     timestamptz created_at
     timestamptz updated_at
+    uuid booking_id FK, UK "nullable"
   }
   public_trips {
     uuid id PK
@@ -304,6 +363,16 @@ erDiagram
     payment_mode payment_mode
     timestamptz created_at
     timestamptz updated_at
+    timestamptz boarding_at "nullable"
+    timestamptz started_at "nullable"
+    timestamptz arrived_at "nullable"
+    timestamptz completed_at "nullable"
+    arrival_source arrival_source "nullable"
+    timestamptz cancelled_at "nullable"
+    actor_kind cancelled_by "nullable"
+    cancel_reason cancel_reason_code "nullable"
+    text cancel_reason_text "nullable"
+    bool late_cancel "nullable"
   }
   public_user_roles {
     uuid user_id PK, FK
@@ -320,6 +389,11 @@ erDiagram
   public_profiles ||--o{ public_attestations : "attestations_user_id_fkey"
   public_profiles ||--o{ public_blocks : "blocks_blocked_id_fkey"
   public_profiles ||--o{ public_blocks : "blocks_blocker_id_fkey"
+  public_profiles |o--o{ public_bookings : "bookings_driver_id_fkey"
+  public_profiles |o--o{ public_bookings : "bookings_passenger_id_fkey"
+  public_trip_stops |o--o{ public_bookings : "bookings_pickup_stop_id_fkey"
+  public_ride_requests |o--o| public_bookings : "bookings_ride_request_id_fkey"
+  public_trips ||--o{ public_bookings : "bookings_trip_id_fkey"
   public_campuses |o--o{ public_faculties : "faculties_campus_id_fkey"
   public_profiles |o--o{ public_legal_documents : "legal_documents_created_by_fkey"
   public_profiles ||--o{ public_notifications : "notifications_user_id_fkey"
@@ -329,9 +403,15 @@ erDiagram
   public_campuses |o--o{ public_profiles : "profiles_home_campus_id_fkey"
   auth_users ||--o| public_profiles : "profiles_id_fkey"
   public_profiles ||--o{ public_push_tokens : "push_tokens_user_id_fkey"
+  public_bookings |o--o{ public_reliability_events : "reliability_events_booking_id_fkey"
+  public_profiles |o--o{ public_reliability_events : "reliability_events_resolved_by_fkey"
+  public_trips ||--o{ public_reliability_events : "reliability_events_trip_id_fkey"
+  public_profiles ||--o{ public_reliability_events : "reliability_events_user_id_fkey"
+  public_bookings |o--o| public_ride_requests : "ride_requests_booking_id_fkey"
   public_profiles |o--o{ public_ride_requests : "ride_requests_driver_id_fkey"
   public_profiles |o--o{ public_ride_requests : "ride_requests_passenger_id_fkey"
   public_trips ||--o{ public_ride_requests : "ride_requests_trip_id_fkey"
+  public_bookings |o--o| public_trip_stops : "trip_stops_booking_id_fkey"
   public_profiles |o--o{ public_trip_stops : "trip_stops_owner_id_fkey"
   public_trips ||--o{ public_trip_stops : "trip_stops_trip_id_fkey"
   public_campuses ||--o{ public_trips : "trips_campus_id_fkey"

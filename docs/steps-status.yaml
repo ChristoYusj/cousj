@@ -233,10 +233,10 @@ steps:
     notes: 'parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); built: the conversation screen M42 with typed props (the header, the read-only banner, the trip-day quick replies, the announcer); the chat database waits for its matrix cells'
   B36:
     status: in-progress
-    notes: 'part merged: the Trips list, its rows and the weekly line (#146); edit and cancel wait for their matrix cells'
+    notes: 'part merged: the Trips list, its rows and the weekly line (#146); part 1 built: the cancel RPCs and get_cancel_terms; part 2 built: list_my_trips; the edits and the screens follow'
   B38:
     status: in-progress
-    notes: 'part built: the Navigate URL builders (04 §4.4.2); the trip-day database waits for its matrix cells'
+    notes: 'parts built: the Navigate URL builders (04 §4.4.2); the trip-day columns of trips and bookings and private.mark_verified (1a); reliability_events (1b); the arrival and dispute tables, the RPCs and the jobs follow'
   B62:
     notes: 'moved to B38a (S0-58); nothing is built under this id'
   B63:
