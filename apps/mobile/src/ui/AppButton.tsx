@@ -40,6 +40,11 @@ export interface AppButtonProps {
   disabled?: boolean;
   /** The label stays, a spinner replaces the icon, and the button is busy and disabled. */
   loading?: boolean;
+  /**
+   * The name a screen reader says, when the visible label needs its context ("Unblock" in a row of
+   * members). It must contain the visible label (WCAG 2.5.3); without it the label is the name.
+   */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
   testID?: string;
 }
@@ -52,6 +57,7 @@ export function AppButton({
   icon,
   disabled = false,
   loading = false,
+  accessibilityLabel,
   accessibilityHint,
   testID = 'app-button',
 }: AppButtonProps) {
@@ -99,7 +105,7 @@ export function AppButton({
           disabled={inactive}
           rippleColor={withAlpha(theme.colors[look.ink], RIPPLE)}
           accessibilityRole="button"
-          accessibilityLabel={label}
+          accessibilityLabel={accessibilityLabel ?? label}
           accessibilityHint={accessibilityHint}
           accessibilityState={{ disabled: inactive, busy: loading }}
           style={[{ borderRadius: theme.radius.full }, content]}
