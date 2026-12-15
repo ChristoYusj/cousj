@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from './ui/Button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from './ui/Dialog';
 import { Input, Textarea } from './ui/Field';
+import { useReturnFocus } from './ui/useReturnFocus';
 
 export const REASON_MIN = 10;
 export const REASON_MAX = 500;
@@ -40,6 +41,8 @@ export function ReasonDialog({ open, onOpenChange, ...props }: ReasonDialogProps
   // While the mutation runs the dialog stays open (Esc, the overlay and Cancel do nothing), so a reopening
   // cannot make a second request id for the same decision (06 §5.5; review round 1). The id is kept for the
   // dialog's life, as §5.5 asks: a retry after an error replays the same request, even with an edited reason.
+  // Focus goes back to the opener on close (06 §8.3; review round 2): captured here, since the form mounts late.
+  const returnFocus = useReturnFocus(open);
   return (
     <Dialog
       open={open}
@@ -48,7 +51,7 @@ export function ReasonDialog({ open, onOpenChange, ...props }: ReasonDialogProps
       }}
     >
       {/* Mounted only while open, so each opening starts empty with a new request id. */}
-      {open ? <ReasonForm {...props} /> : null}
+      {open ? <ReasonForm {...props} onCloseAutoFocus={returnFocus} /> : null}
     </Dialog>
   );
 }
@@ -62,7 +65,10 @@ function ReasonForm({
   allowUserMessage = false,
   confirmWord,
   pending = false,
-}: Omit<ReasonDialogProps, 'open' | 'onOpenChange'>) {
+  onCloseAutoFocus,
+}: Omit<ReasonDialogProps, 'open' | 'onOpenChange'> & {
+  onCloseAutoFocus: (event: Event) => void;
+}) {
   const { t } = useTranslation();
   const [clientRequestId] = useState(() => crypto.randomUUID());
   const [reason, setReason] = useState('');
@@ -79,7 +85,7 @@ function ReasonForm({
   const canConfirm = reasonOk && messageOk && wordOk && !pending;
 
   return (
-    <DialogContent>
+    <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
       <DialogTitle>{title}</DialogTitle>
       {consequence === undefined ? (
         <DialogDescription className="sr-only">{t('console.reason.description')}</DialogDescription>
