@@ -119,3 +119,13 @@ export {
   type MyProfileUpdate,
   type UpdateMyProfileClient,
 } from './src/my-profile.ts';
+// B93: the push switches (M65) and the member feature flags (05 §4.5).
+export type { MemberFlags, NotificationPreferences } from '@cousj/schemas';
+export {
+  getMemberFlags,
+  getNotificationPreferences,
+  setNotificationPreferences,
+  type MemberFlagsClient,
+  type NotificationPreferencesClient,
+  type SetNotificationPreferencesClient,
+} from './src/notification-preferences.ts';
