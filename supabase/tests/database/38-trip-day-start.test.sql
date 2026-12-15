@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(71);
+select plan(79);
 set local search_path = "$user", public, extensions;
 
 -- T1, its stops, bookings and request, moved so that T1 departs at p_dep (as the owner).
@@ -169,6 +169,14 @@ update public.trips set departure_at = now() + interval '5 minutes', window_end_
 where id = 'a2800000-0000-4000-8000-000000000002';
 select matches(pg_temp.run_as('U-DRV', $$select public.start_trip('a2800000-0000-4000-8000-000000000002')$$),
   '^PT409:invalid_state$', 'a lapsed trip: invalid_state');
+-- And a scheduled one with no live seat (round 1, medium 1): T2 back to scheduled, 5 minutes away.
+select pg_temp.move_t1(now() + interval '1 day'); -- out of T2's way (one driver, no overlap)
+select pg_temp.reset('update public.trips set status = ''scheduled'' where id = ''a2800000-0000-4000-8000-000000000002''');
+select matches(pg_temp.run_as('U-DRV', $$select public.start_trip('a2800000-0000-4000-8000-000000000002')$$),
+  '^PT409:invalid_state$', 'a scheduled trip with no live seat: invalid_state');
+select is((select status::text from public.trips where id = 'a2800000-0000-4000-8000-000000000002'), 'scheduled',
+  'and it stays scheduled');
+select pg_temp.reset('update public.trips set status = ''lapsed'' where id = ''a2800000-0000-4000-8000-000000000002''');
 
 -- 4. signal_at_pickup (« I'm here », 03 §3.11 step 1). T1 back to scheduled, departing in 2 minutes: B1's pickup
 -- (promised at the departure + 11 min) is 13 minutes away, so its T−15 has passed.
@@ -203,7 +211,8 @@ select is((select count(*)::int from public.arrival_events where booking_id = 'a
 select is(pg_temp.run_as('U-DRV', $$select public.signal_at_pickup('a3300000-0000-4000-8000-000000000001',
     'c1000000-0000-4000-8000-000000000002')$$), 'ok', 'a second tap (a new event id) is accepted');
 select is((select count(*)::int from public.arrival_events where booking_id = 'a3300000-0000-4000-8000-000000000001'
-    and kind = 'at_pickup' and client_event_id is not null), 2, 'and recorded (beside the fixture''s AE2)');
+    and kind = 'at_pickup' and client_event_id is not null), 1,
+  'but stores nothing more: one signal per booking (security review, low 1)');
 select is((select count(*)::int from public.notifications where user_id = pg_temp.uid('U-ACC') and type = 'driver.at_pickup'),
   1, 'but the passenger is told once');
 
@@ -224,7 +233,24 @@ select is((select count(*)::int from public.arrival_events where booking_id = 'a
     and kind = 'boarded'), 1, 'and changes nothing (already boarded)');
 select matches(pg_temp.run_as('U-DRV', $$select public.signal_at_pickup('a3300000-0000-4000-8000-000000000001',
     'c1000000-0000-4000-8000-000000000009')$$), '^PT409:invalid_state$', '« I''m here » on a boarded seat: invalid_state');
+select is(pg_temp.run_as('U-ACC', $$select public.mark_boarded('a3300000-0000-4000-8000-000000000001',
+    'c2000000-0000-4000-8000-000000000001')$$), 'ok', 'a replay of the passenger''s own boarding is accepted');
+select is(pg_temp.run_as('U-DRV', $$select public.mark_boarded('a3300000-0000-4000-8000-000000000001',
+    'c1000000-0000-4000-8000-000000000001')$$), 'ok',
+  'an id already stored by another tap on the booking is a replay, not a raw unique violation (round 1, low 2)');
+select is((select count(*)::int from public.arrival_events where booking_id = 'a3300000-0000-4000-8000-000000000001'
+    and client_event_id is not null), 2, 'still one at_pickup and one boarded event');
 select is((pg_temp.t1()).seats_booked, 1::smallint, 'a boarded seat is still a live seat');
+
+-- Too early to board on a boarding trip (round 1, medium 1): T1 10 minutes away boards, B1's pickup is 21 away.
+select pg_temp.reset('update public.bookings set status = ''confirmed'', boarded_at = null where id = ''a3300000-0000-4000-8000-000000000001''');
+select pg_temp.reset('update public.trips set status = ''scheduled'', boarding_at = null where id = ''a2800000-0000-4000-8000-000000000001''');
+select pg_temp.move_t1(now() + interval '10 minutes');
+select matches(pg_temp.run_as('U-ACC', $$select public.mark_boarded('a3300000-0000-4000-8000-000000000001',
+    'c2000000-0000-4000-8000-000000000004')$$), '^PT409:too_early$', 'boarding, but B1''s pickup − 15 min not reached: too_early');
+select is((pg_temp.detail_as('U-ACC', $$select public.mark_boarded('a3300000-0000-4000-8000-000000000001',
+    'c2000000-0000-4000-8000-000000000004')$$) ->> 'opens_at')::timestamptz,
+  (pg_temp.t1()).departure_at + interval '11 minutes' - interval '15 minutes', 'its detail.opens_at');
 
 -- Too early to board: T1 an hour away.
 select pg_temp.reset('update public.bookings set status = ''confirmed'', boarded_at = null where id = ''a3300000-0000-4000-8000-000000000001''');
