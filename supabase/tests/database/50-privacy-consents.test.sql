@@ -93,10 +93,10 @@ select is(pg_temp.entry('U-NEW', 'charter') ->> 'current_version', 'charter@v1',
 
 -- A grant then a withdrawal (record_consent): the latest row wins, and the withdrawal keeps the version it closes.
 select is(pg_temp.run_as('U-UNR', $$select public.record_consent('notifications', 'notifications@v1', 'grant') ->> 'recorded'$$),
-  '"true"'::jsonb, 'set-up: U-UNR grants notifications');
+  'true'::jsonb, 'set-up: U-UNR grants notifications');
 select is(pg_temp.entry('U-UNR', 'notifications') ->> 'state', 'granted', 'listed as granted');
 select is(pg_temp.run_as('U-UNR', $$select public.record_consent('notifications', 'notifications@v1', 'withdraw') ->> 'recorded'$$),
-  '"true"'::jsonb, 'set-up: U-UNR withdraws it');
+  'true'::jsonb, 'set-up: U-UNR withdraws it');
 select is(pg_temp.entry('U-UNR', 'notifications') - 'at',
   '{"purpose": "notifications", "state": "withdrawn", "version": "notifications@v1", "current_version": "notifications@v1", "up_to_date": false}'::jsonb,
   'listed as withdrawn, with the version it closed; a withdrawn consent is never up to date');
