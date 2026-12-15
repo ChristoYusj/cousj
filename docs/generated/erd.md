@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-26 tables in the schemas `public`, `private`, `svc` and `wallet`, 33 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+27 tables in the schemas `public`, `private`, `svc` and `wallet`, 34 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -191,6 +191,17 @@ erDiagram
     text source
     timestamptz created_at
   }
+  public_data_exports {
+    uuid id PK
+    uuid user_id FK
+    export_status status
+    text object_path "nullable"
+    timestamptz requested_at
+    timestamptz ready_at "nullable"
+    timestamptz expires_at "nullable"
+    timestamptz next_allowed_at
+    text error_code "nullable"
+  }
   public_faculties {
     text code PK
     text name
@@ -358,6 +369,7 @@ erDiagram
   public_trip_stops |o--o{ public_bookings : "bookings_pickup_stop_id_fkey"
   public_ride_requests |o--o| public_bookings : "bookings_ride_request_id_fkey"
   public_trips ||--o{ public_bookings : "bookings_trip_id_fkey"
+  public_profiles ||--o{ public_data_exports : "data_exports_user_id_fkey"
   public_campuses |o--o{ public_faculties : "faculties_campus_id_fkey"
   public_profiles |o--o{ public_legal_documents : "legal_documents_created_by_fkey"
   public_profiles ||--o{ public_notifications : "notifications_user_id_fkey"
