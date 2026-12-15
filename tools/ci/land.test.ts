@@ -603,6 +603,20 @@ describe('land.yml wiring', () => {
     expect(steps.indexOf(guards as Step)).toBeLessThan(steps.indexOf(merge as Step));
   });
 
+  // B16b (ADR 0019): a merge made with this job's token starts no push workflow, but a repository_dispatch it
+  // sends does start one. The dispatch carries no commit: deploy-staging deploys main's head.
+  it('starts deploy-staging after a merge, with no new permission and no payload', () => {
+    const merge = steps.find((step) => step.id === 'merge');
+    const dispatch = steps.find((step) => step.id === 'deploy');
+    expect(dispatch?.if).toBeUndefined();
+    expect(dispatch?.run).toBe('gh api "repos/$GH_REPO/dispatches" -f event_type=deploy-staging');
+    expect(dispatch?.env).toEqual({
+      GH_REPO: '${{ github.repository }}',
+      GH_TOKEN: '${{ github.token }}',
+    });
+    expect(steps.indexOf(merge as Step)).toBeLessThan(steps.indexOf(dispatch as Step));
+  });
+
   it('never merges through the REST merge endpoint', () => {
     expect(text).not.toMatch(/\/merge\b|gh api[^\n]*-X\s*PUT/);
   });

@@ -1,7 +1,8 @@
 // deploy-staging (design 01 §5.4.5, 09 §5.7; B16b; ADR 0019): main's head goes to the staging host after every
 // change to main, until the rc.1 tag (the student's choice of Tue 15 Dec 2026). The workflow holds the only
 // key that reaches the host, so it must run no repository code, deploy only a commit of main, and follow a
-// landing made by the `land` workflow too (a merge with land's own token starts no push workflow).
+// landing made by the `land` workflow too (a merge with land's own token starts no push workflow, so land
+// sends a repository_dispatch, which that token may start; workflow_run would need a zizmor suppression).
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -49,18 +50,19 @@ const step = (id: string): Step => {
 };
 
 describe('when it runs', () => {
-  it('follows a push to main, a successful landing, and a manual dispatch', () => {
+  it('follows a push to main, a landing (land dispatches it), and a manual dispatch', () => {
     const on = workflow().on;
-    expect(Object.keys(on).sort()).toEqual(['push', 'workflow_dispatch', 'workflow_run']);
+    expect(Object.keys(on).sort()).toEqual(['push', 'repository_dispatch', 'workflow_dispatch']);
     expect(on['push']).toEqual({ branches: ['main'] });
-    expect(on['workflow_run']).toEqual({
-      workflows: ['land'],
-      types: ['completed'],
-      branches: ['main'],
-    });
-    expect(job().if?.replace(/\s+/g, ' ')).toContain(
-      "github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'",
-    );
+    expect(on['repository_dispatch']).toEqual({ types: ['deploy-staging'] });
+  });
+
+  it('needs no zizmor suppression: no workflow_run or pull_request_target trigger', () => {
+    expect(text()).not.toMatch(/workflow_run|pull_request_target|zizmor: ignore/);
+  });
+
+  it('stays off until the student turns it on for the ready host (no approval prompt per merge before B16c)', () => {
+    expect(job().if?.replace(/\s+/g, ' ')).toMatch(/^vars\.STAGING_DEPLOY == 'on' && /);
   });
 
   it('runs one deploy at a time and never cancels one halfway', () => {
@@ -84,9 +86,8 @@ describe('what it may touch', () => {
     expect(text()).not.toMatch(/actions\/checkout/);
   });
 
-  it("never deploys the event's head SHA of a workflow_run (that is the commit before the landing)", () => {
-    expect(text()).not.toContain('workflow_run.head_sha');
-    expect(text()).not.toContain('workflow_run.head_commit');
+  it("never takes a commit from a repository_dispatch's payload: a landing deploys main's head", () => {
+    expect(text()).not.toContain('client_payload');
   });
 
   it('passes secrets and inputs through the environment, never into the script text', () => {
@@ -144,7 +145,7 @@ describe('the commit it deploys (the step run for real, with a stub gh)', () => 
 
   it("deploys the pushed commit on a push, and main's head after a landing or a bare dispatch", () => {
     expect(resolve({ EVENT: 'push' }).sha).toBe(PUSHED);
-    expect(resolve({ EVENT: 'workflow_run' }).sha).toBe(MAIN);
+    expect(resolve({ EVENT: 'repository_dispatch' }).sha).toBe(MAIN);
     expect(resolve({ EVENT: 'workflow_dispatch' }).sha).toBe(MAIN);
   });
 
