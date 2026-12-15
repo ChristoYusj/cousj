@@ -749,6 +749,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B08b (M01, #208): the root layout draws M01's splash while the first boot runs ("Starting…" after 3 s) and
+  the unreachable state ("We can't reach CoUSJ right now.", Try again, Get help) over any guarded route, so a
+  member never sits on the tabs while the server does not answer; the routes under it are hidden from screen
+  readers, and help and the legal pages stay reachable.
 - B15 (the route quotes, #200): `svc.store_route_quote` reads the route line only when it has the members
   `type` and `coordinates` alone and every position is two JSON numbers. PostGIS took null and "abc" as 0, true
   as 1 and "35.6" as 35.6, and honoured a `crs` member; `publish_trip` copies the line into the trip, so a NaN

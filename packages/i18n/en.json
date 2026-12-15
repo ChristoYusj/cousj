@@ -35,6 +35,7 @@
   "auth.welcome.headline": "Carpool with the USJ community",
   "auth.welcome.membersOnly": "Only USJ members can see and offer rides.",
   "auth.welcome.offline.reason": "Sign-in needs an internet connection.",
+  "boot.starting": "Starting…",
   "boot.unreachable.message": "We can't reach CoUSJ right now.",
   "common.close": "Close",
   "common.continue": "Continue",
