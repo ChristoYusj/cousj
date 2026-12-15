@@ -839,6 +839,7 @@ create policy trips_select on public.trips for select to authenticated using (
   driver_id = (select auth.uid()) or private.rls_trip_linked(id));
 ```
 - **Grants:** `select` on every column **except** `cap_total_minor` and `energy_cost_lbp` (the hidden ceiling and its input; admins read them through `admin_preview_seat_share`).
+- *As built Tue 1 Dec 2026 (B33 part 2b review round 1; decisions log): interim, fail closed; waits for the student (doc item 19 (f)):* `route_line` is not granted either, since after an accept it runs through every rider's exact pickup (08 V-4, V-9); the driver reads it through `get_trip`, a requester gets none.
 - **Retention:** `home_pin` and `route_line` nulled 30 days after the trip ends (labels and distances kept for statistics); after 12 months `driver_id` is set null (pseudonymised) and the row stays for Impact USJ.
 - **Inventory:** the offer, matching, history, Impact USJ · **L** (home-side pin, route) + **M** (the driver) · the car and its requesters; strangers through the capped search · membership.
 
@@ -952,6 +953,7 @@ create policy passenger_requests_select on public.passenger_requests for select 
 | `expires_at` | timestamptz | no | — | `created_at + route.quote_ttl` (10 min) |
 
 - **Indexes:** `(trip_id, created_at desc)`; `(requested_by, inputs_hash)`. **RLS:** enabled, no policy. **Grants:** none. **Retention:** deleted after 1 day. **Inventory:** matching computation · **L** · server only · membership.
+- *As built Sat 28 Nov 2026 (B33 part 2a; decisions log):* an `insert` quote's `stops` carry, beside the keys above, each existing stop's `stop_id` (a lower-case uuid) and, on every stop after the start, both `leg_distance_m` and `leg_duration_s` (the start has none) (applying the quote writes the legs, section 03 §3.7, 04 §3.3.3); the new stop has no `stop_id` and no `promised_at` (set at acceptance). `subject_request_id` names the pending request it prices, and storing the quote writes that request's `latest_quote_id`, detour, ETAs and `breaks_promise` (§6.4.3).
 
 #### 6.4.3 `ride_requests` (public, Core)
 **Purpose:** a passenger → trip **request** or a driver → passenger **invite** (`kind`), with an optional note (200 characters) and an expiry (APP-CONCEPT §2 "Matching"; section 03 §3.4).
@@ -1069,11 +1071,13 @@ create policy bookings_select on public.bookings for select to authenticated usi
 - **Grants:** `select` on all columns.
 - **Retention:** after 12 months `passenger_id` and `driver_id` are set null; distances and amounts stay (Impact USJ; money follows §10.3).
 - **Inventory:** the seat agreement, penalties, settlement · **M** · the two members · membership (+ legal for amounts from X6).
+- *As built Sat 28 Nov 2026 (B33 part 1a; decisions log):* this part's Core columns only (`series_booking_id` comes with B37; the cancellation reasons, `cancel_lead_s` and `late_cancel` with B36; the trip-day columns with B38; `late_by_s` with B38c; the X3 columns with X3), `booking_status` without `awaiting_funds` until X6-DB, so the keys and the exclusion read `status in ('confirmed', 'boarded')`. Two CHECKs are added: `pickup_label` follows the stop's `is_clean_text(…, 120)`, and `window_end_at > window_start_at` (the exclusion's range, as `trips_window_chk`).
+- *As built Sat 28 Nov 2026 (B33 part 1a, review round 2; DM-7; waits for the student, doc item 21 (j)):* `bookings_select` also excludes a block, either way, as B31 made `ride_requests_select`: each branch needs the other member null or outside `private.rls_block_set()`, so after a block neither member reads their shared bookings, past ones included. Whether a passenger keeps reading their own past booking after blocking is the student's; built B31-consistent meanwhile.
 
 ### 6.5 Chat
 
 #### 6.5.1 `conversations` (public, Core)
-**Purpose:** the 1:1 driver ↔ passenger thread of one booking. It opens when the booking is confirmed, is read-only 24 h after the trip (2 h after a cancellation) and is deleted 30 days after the trip unless under report (APP-CONCEPT §2; section 03 §3.15). Group chat (X7) will add `kind = 'trip_group'` and `conversation_members`, designed with X7.
+**Purpose:** the 1:1 driver ↔ passenger thread of one booking. It opens when the booking is confirmed, is read-only 24 h after the trip (2 h after a cancellation) and is deleted 30 days after the trip unless under report (APP-CONCEPT §2; section 03 §3.15). Group chat (X7) will add `kind = 'trip_group'` and `conversation_members`, designed with X7. *Designed Tue 15 Dec 2026 (B89, the X7 design pass): `docs/design/review-log.md` X7-3 (the group beside each 1:1 chat, the roster table, per-pair block filtering, the topic rotation).*
 
 | Column | Type | Null | Default | Constraint / note |
 |---|---|---|---|---|
@@ -1490,6 +1494,7 @@ create policy vehicles_select on public.vehicles for select to authenticated usi
 ```
 - **Grants:** `select (id, owner_id, vehicle_model_id, model_year, colour, plate_hint, seats_max, review_status, is_default, archived_at, created_at, updated_at)`; the owner reads `plate` and `declared_l_per_100km` through `list_my_vehicles()`.
 - **Retention:** archived vehicles deleted 12 months after `archived_at` (trips keep `vehicle_id = null`). **Inventory:** recognition at pickup, consumption for pricing · **M** (model, colour, plate hint) + **P** (full plate) · the owner; ride context; the plate to the car only · membership.
+- *Amended Tue 15 Dec 2026 (B56, the X1 design pass, `docs/design/review-log.md` X1-1 to X1-7):* the plate is stored normalised (`^[A-Z][0-9]{1,6}$`, the RPC strips spaces) and masked as "•• " and the last two digits; before confirmation others see model and colour only; the client grant narrows to `id, owner_id, vehicle_model_id, model_year, colour`, and the policy hides archived cars from non-owners; at most three active cars (`limit_reached`); `seats_max` counts passenger seats and keeps its default (no seat field on M47); a category fallback points at that category's default `vehicle_models` row. `search_trips` returns `has_photo` for the driver and no car (X1-11).
 
 #### 6.11.3 `fuel_prices` (public, X3, status-only updates)
 **Purpose:** the official 95/98/diesel price per 20 L, read from IPT, cross-checked, approved by an admin (research 11 §1.6; section 04 §7.7.1).
@@ -1957,6 +1962,7 @@ create policy realtime_insert on realtime.messages for insert to authenticated w
 - **`storage.objects` has no policy for `anon` or `authenticated`**, so no client can list, read or write an object directly (section 08 §6.9). Every object operation is done by an Edge Function with the service role after an authorisation check through `svc.*`:
   - `media-upload` (X1): JWT verified, a `multipart/form-data` body with one file part that has a filename (WAFs treat it as a file upload, 01 §7.4), JPEG only by magic bytes (amended Wed 7 Oct 2026, ADD-SEC, ADD-SEC-RECON: PNG dropped, the app sends JPEG only, 01 §11), ≤ 2 MB and ≤ 2048 px, re-encoded (EXIF and GPS dropped), written to the caller's own folder, the previous object deleted, then `svc.set_avatar(uid, path)` updates `profiles.avatar_path`;
   - `get-media-url` (X1): returns a 10-minute signed URL only to the owner or a member for whom `private.in_ride_context(caller, owner)` is true (and to a moderator handling an open report on the owner, audited);
+  - *Amended Tue 15 Dec 2026 (B56, `docs/design/review-log.md` X1-8 and X1-9):* `media-upload` caps 1024 px a side and refuses progressive and CMYK JPEGs; `get-media-url` gains a search branch (`trip_id`) and answers `not_found` to a blocked pair, a suspended caller or a suspended owner; DTOs carry `has_photo` only, and `avatar_path` leaves the client grant of `profiles`.
   - `export-my-data` (Core): writes the zip and returns a 15-minute signed URL to its owner;
   - `fuel-price-fetch` (X3): writes the fetched page snapshot; the console gets a signed URL from an admin RPC.
 - Tests (section 08 PT-STO-01..03): listing a bucket, fetching another member's photo without a signed URL, and uploading a JPEG with GPS EXIF then checking the stored file has none.
@@ -2087,6 +2093,8 @@ Section 08 §7 owns the harness (`security/rls-matrix.yaml` → `security/rls-ge
 
 **Verified in the fixtures (identity rules, Fri 2 Oct 2026; §5.5, S0-35; a stored milestone since S0-38):** `personas.sql` inserts the past rows as section 03's transitions would leave them, then calls `private.mark_verified` for each qualifying completion, oldest first, at its instant: U-DRV, U-ACC, U-PAST and U-SUS have the mark (no confirmed no-show or sanction removes it); every other persona has `verified_at` null, having no completed trip (U-REQ Jad Tannous, the new member the tests and the demo use, and U-INV, U-PIN, U-UNR, U-BLK, U-CXL, U-NEW, U-BAN, MOD, ADM). The added rows change no cell of §12.2: B3 and B4 are each the only booking of their trip, so they create no new co-passenger link, and U-ACC and U-PAST were already in U-DRV's ride context.
 
+- *As built Sat 28 Nov 2026 (B33 part 1a, review round 2; DM-7; decisions log):* T2 is no longer without a booking: `personas.sql` adds U-BLK's booking on T2, confirmed 2 days ago and `cancelled_by_driver` 2 h ago, booked before U-DRV blocked U-BLK, so that across the block neither member reads it (§6.4.5 as built). It is cancelled, so T2 still has no live booking and no request, and no cell of §12.2 changes.
+
 ### 12.2 Direct SELECT expectations (✅ row returned · ❌ no row or permission denied · ◐ row returned, restricted columns denied)
 | Table (fixture row) | anon | DRV | ACC | REQ | INV | PIN | UNR | BLK | SUS | PAST | CXL | NEW | BAN | MOD | ADM |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -2184,13 +2192,13 @@ alter default privileges for role postgres in schema public, private revoke exec
 | Core-DB-4 | safety | `reports`, `moderation_actions`, `private.banned_subjects` (`blocks` already exists from P1-DB-2; the block RPCs come here); then section 03's T-VER-6 (no moderation action clears the Verified milestone; S0-38, build step B40) | Core-DB-3 |
 | Core-DB-5 | reliability, the trip-day timeline and live location | `reliability_events`, `disputes`, `arrival_events`; `private.mark_verified` (§5.5, S0-38) with the first completion transitions (BK-6 and TR-8 in build step B38; BK-14 when `admin_resolve_dispute` ships in B42) and section 03's T-VER tests as its §8.10 schedules them; then (S0-58) `trips.driver_started_at`, `live_sessions`, `live_end_reason`, `private.rls_can_watch_live` / `rls_can_send_live` and the `live:` Realtime branch in build step B38a, and `arrival_source` value `geofence`, `arrival_flag`, `late_status`, `reliability_kind` value `late_arrival`, `dispute_subject` value `late_arrival`, `trips.late_status/late_by_s` and `bookings.late_by_s` in B38c | Core-DB-2 |
 | Core-DB-6 | privacy | `data_exports`, the `exports` bucket, the retention job and its sub-steps | all Core |
-| X1-DB | photo and car | `vehicle_models` (+ CSV seed), `vehicles`, the `avatars` bucket, `profiles.avatar_path`, `trips/trip_series.vehicle_id` | Core |
+| X1-DB | photo and car | `vehicle_models` (+ CSV seed), `vehicles`, the `avatars` bucket, `profiles.avatar_path`, `trips/trip_series.vehicle_id` (*designed Tue 15 Dec 2026 (B56, the X1 design pass): `docs/design/review-log.md` X1-1 to X1-10*) | Core |
 | X2-DB | traffic provider (amended Thu 8 Oct 2026, S0-58: live location and late arrival moved to Core-DB-5) | `private.traffic_api_usage` | Core, X1 |
 | X3-DB | pricing and Impact USJ | `fuel_prices`, `electricity_prices`, `fx_rates`, `pricing_settings`, `impact_records`, `private.impact_totals`, the pricing columns on `trips`, `trip_series`, `ride_requests`, `bookings`, `route_quotes`, `vehicles.review_*`, `profile_private.commute_counterfactual`, the `fuel-snapshots` bucket | X1 |
 | X4-DB | ratings | `ratings`, `profile_private.rating_avg/rating_count`, `report_source` value `rating` | Core |
 | X5-DB | Urgence | the `urgence.numbers` settings row, `report_source` value `urgence` | P1 |
 | X6-DB | wallet | schema `wallet` and its eight v1 tables (`wallet_recon_exceptions` is go-live only), `booking_status` value `awaiting_funds`, `dispute_subject` value `payment`, `series_bookings.consecutive_unfunded` | X3 |
-| X7-DB | comforts | `saved_searches`, `notification_preferences`, `conversation_members`, `instant_booking` columns (designed with X7) | Core |
+| X7-DB | comforts | `saved_searches`, `notification_preferences`, `conversation_members`, `instant_booking` columns (designed with X7; *designed Tue 15 Dec 2026 (B89, the X7 design pass): `docs/design/review-log.md` X7-1 to X7-4, the columns, keys and policies each step builds*) | Core |
 
 ### 13.4 Checks on every migration PR (the CI `db` job, section 08 §7.6)
 1. `supabase db reset` from zero, reference seed included.
