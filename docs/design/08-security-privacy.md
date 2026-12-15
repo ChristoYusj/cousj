@@ -1212,7 +1212,7 @@ PT-RATE-01 (61 searches in 10 min → the 61st is 429 with `retry_after_s`), PT-
 ### 16.3 Console response headers
 ```
 Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'nonce-<per-request uuid>'; img-src 'self' data: https://<api-host>;
-  connect-src https://<api-host> https://<errors-host>; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none';
+  connect-src https://<api-host>; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none';
   frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests
 Strict-Transport-Security: max-age=31536000; includeSubDomains
 X-Content-Type-Options: nosniff

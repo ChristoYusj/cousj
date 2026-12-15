@@ -66,3 +66,5 @@ and 86 FR 16482.
   the final build carry the same reasons.
 - Every feature PR that collects data adds its row to `NSPrivacyCollectedDataTypes` as well as to
   `docs/data-inventory.yaml`.
+
+_Correction, Tue 15 Dec 2026 (the student's decision of that day):_ there is no error-tracking service (no Sentry, no GlitchTip), so the app declares no CrashData or OtherDiagnosticData and ships no Sentry SDK; the two lines above that name them no longer apply.
