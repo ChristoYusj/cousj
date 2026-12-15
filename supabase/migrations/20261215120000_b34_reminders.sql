@@ -26,7 +26,8 @@ begin
     from public.bookings as b
     join public.trips as t on t.id = b.trip_id
     left join public.trip_stops as s on s.id = b.pickup_stop_id
-    cross join lateral (select case when t.direction = 'to_campus' then coalesce(s.promised_at, t.departure_at)
+    -- To a campus with its pickup stop gone there is no pickup time: no reminder, rather than one at the departure.
+    cross join lateral (select case when t.direction = 'to_campus' then s.promised_at
       else t.departure_at end as pickup_at) as p
     cross join (values (60), (15)) as m (mins)
     left join public.profiles as d on d.id = t.driver_id
@@ -34,6 +35,7 @@ begin
       and t.status in ('scheduled', 'boarding', 'in_progress')
       -- The pickup is within the trip's span (03: at most 3 h after the departure); the index reads the departure.
       and t.departure_at > p_now - interval '4 hours' and t.departure_at <= p_now + interval '60 minutes'
+      and p.pickup_at is not null
       and p.pickup_at - make_interval(mins => m.mins) > p_now - interval '10 minutes'
       and p.pickup_at - make_interval(mins => m.mins) <= p_now
     union all
@@ -43,6 +45,8 @@ begin
     from public.trips as t
     cross join (values (60), (15)) as m (mins)
     where t.status in ('scheduled', 'boarding') and t.driver_id is not null
+      -- The departure is within the next hour, so the index reads it; the exact window follows.
+      and t.departure_at > p_now and t.departure_at <= p_now + interval '60 minutes'
       and t.departure_at - make_interval(mins => m.mins) > p_now - interval '10 minutes'
       and t.departure_at - make_interval(mins => m.mins) <= p_now
       and exists (select 1 from public.bookings as b where b.trip_id = t.id and b.status = 'confirmed')
