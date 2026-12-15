@@ -3,7 +3,7 @@
 // "Signing you in…" and completes the sign-in once with the URL's own parameters. Signed in, it goes where the
 // gate's new state lands (the path is unguarded, so the gate would leave it there); refused or broken, it goes
 // back to M02. The codes are fictitious.
-import { screen, waitFor } from '@testing-library/react-native';
+import { act, screen, waitFor } from '@testing-library/react-native';
 import type { BootState } from '../../boot/boot-machine';
 import { renderWithI18n } from '../../../test/render';
 import { CallbackRoute } from '../screens/CallbackRoute';
@@ -34,11 +34,29 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ replace: mockReplace }),
 }));
 
-let mockBoot: BootState | null = null;
-jest.mock('../../boot', () => ({
-  ...jest.requireActual<object>('../../boot'),
-  useBoot: () => ({ state: mockBoot, retry: jest.fn() }),
-}));
+// The gate's state, which a test changes as the SIGNED_IN run would: the route re-renders with it.
+const mockGate = {
+  state: null as BootState | null,
+  listeners: new Set<() => void>(),
+  set(next: BootState) {
+    mockGate.state = next;
+    for (const listener of mockGate.listeners) listener();
+  },
+};
+jest.mock('../../boot', () => {
+  const { useSyncExternalStore } = jest.requireActual<typeof import('react')>('react');
+  const subscribe = (listener: () => void) => {
+    mockGate.listeners.add(listener);
+    return () => mockGate.listeners.delete(listener);
+  };
+  return {
+    ...jest.requireActual<object>('../../boot'),
+    useBoot: () => ({
+      state: useSyncExternalStore(subscribe, () => mockGate.state),
+      retry: jest.fn(),
+    }),
+  };
+});
 
 const signedOut: BootState = {
   kind: 'signedOut',
@@ -48,7 +66,7 @@ const signedOut: BootState = {
 };
 
 beforeEach(() => {
-  mockBoot = signedOut;
+  mockGate.state = signedOut;
   mockReplace.mockClear();
   mockAuth.exchangeCodeForSession.mockClear();
 });
@@ -56,15 +74,17 @@ beforeEach(() => {
 describe('CallbackRoute: M03 completes the sign-in (05 §6.1 step 5)', () => {
   it('shows "Signing you in…", exchanges the code once, then goes where the new boot state lands', async () => {
     mockParams = { code: 'fixture-code-cb-1' };
-    const view = await renderWithI18n(<CallbackRoute />);
+    await renderWithI18n(<CallbackRoute />);
     expect(screen.getByText('Signing you in…')).toBeOnTheScreen();
     await waitFor(() =>
       expect(mockAuth.exchangeCodeForSession).toHaveBeenCalledWith('fixture-code-cb-1'),
     );
     // The gate still says signed out until SIGNED_IN's run answers: the route waits.
     expect(mockReplace).not.toHaveBeenCalled();
-    mockBoot = { kind: 'needsOnboarding', offline: false };
-    await view.rerender(<CallbackRoute />);
+    await act(async () => {
+      mockGate.set({ kind: 'needsOnboarding', offline: false });
+      await Promise.resolve();
+    });
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/charter'));
     expect(mockAuth.exchangeCodeForSession).toHaveBeenCalledTimes(1);
   });

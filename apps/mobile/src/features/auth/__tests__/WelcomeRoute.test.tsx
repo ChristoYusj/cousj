@@ -186,7 +186,7 @@ describe('WelcomeRoute: M02 wired to the sign-in (05 §6.1)', () => {
       const listen = jest
         .spyOn(AppState, 'addEventListener')
         .mockImplementation((_type, handler) => {
-          change = handler as (status: AppStateStatus) => void;
+          change = handler;
           return { remove: jest.fn() };
         });
       await renderWithI18n(<WelcomeRoute />);
