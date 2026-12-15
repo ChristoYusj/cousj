@@ -801,6 +801,149 @@ export type Database = {
           },
         ];
       };
+      trip_series: {
+        Row: {
+          campus_id: string;
+          created_at: string;
+          direction: Database['public']['Enums']['trip_direction'];
+          driver_id: string;
+          edit_seq: number;
+          ended_at: string | null;
+          ends_on: string | null;
+          home_label: string;
+          home_pin: unknown;
+          id: string;
+          local_departure_time: string;
+          local_latest_arrival_time: string | null;
+          materialised_through: string | null;
+          notes: string | null;
+          paused_until: string | null;
+          route_distance_m: number | null;
+          route_duration_s: number | null;
+          route_line: unknown;
+          seats_total: number;
+          skip_holidays: boolean;
+          starts_on: string;
+          status: Database['public']['Enums']['series_status'];
+          tz: string;
+          updated_at: string;
+          weekdays: number[];
+        };
+        ComputedFields: never;
+        Insert: {
+          campus_id: string;
+          created_at?: string;
+          direction: Database['public']['Enums']['trip_direction'];
+          driver_id: string;
+          edit_seq?: number;
+          ended_at?: string | null;
+          ends_on?: string | null;
+          home_label: string;
+          home_pin?: unknown;
+          id?: string;
+          local_departure_time: string;
+          local_latest_arrival_time?: string | null;
+          materialised_through?: string | null;
+          notes?: string | null;
+          paused_until?: string | null;
+          route_distance_m?: number | null;
+          route_duration_s?: number | null;
+          route_line?: unknown;
+          seats_total: number;
+          skip_holidays?: boolean;
+          starts_on: string;
+          status?: Database['public']['Enums']['series_status'];
+          tz?: string;
+          updated_at?: string;
+          weekdays: number[];
+        };
+        Update: {
+          campus_id?: string;
+          created_at?: string;
+          direction?: Database['public']['Enums']['trip_direction'];
+          driver_id?: string;
+          edit_seq?: number;
+          ended_at?: string | null;
+          ends_on?: string | null;
+          home_label?: string;
+          home_pin?: unknown;
+          id?: string;
+          local_departure_time?: string;
+          local_latest_arrival_time?: string | null;
+          materialised_through?: string | null;
+          notes?: string | null;
+          paused_until?: string | null;
+          route_distance_m?: number | null;
+          route_duration_s?: number | null;
+          route_line?: unknown;
+          seats_total?: number;
+          skip_holidays?: boolean;
+          starts_on?: string;
+          status?: Database['public']['Enums']['series_status'];
+          tz?: string;
+          updated_at?: string;
+          weekdays?: number[];
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_series_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_series_driver_id_fkey';
+            columns: ['driver_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      trip_series_exceptions: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          kind: Database['public']['Enums']['series_exception_kind'];
+          local_date: string;
+          series_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind: Database['public']['Enums']['series_exception_kind'];
+          local_date: string;
+          series_id: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind?: Database['public']['Enums']['series_exception_kind'];
+          local_date?: string;
+          series_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_series_exceptions_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_series_exceptions_series_id_fkey';
+            columns: ['series_id'];
+            isOneToOne: false;
+            referencedRelation: 'trip_series';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       trip_stops: {
         Row: {
           booking_id: string | null;
@@ -885,6 +1028,7 @@ export type Database = {
           campus_id: string;
           created_at: string;
           departure_at: string;
+          detached: boolean;
           direction: Database['public']['Enums']['trip_direction'];
           driver_id: string | null;
           edit_seq: number;
@@ -905,6 +1049,7 @@ export type Database = {
           route_version: number;
           seats_booked: number;
           seats_total: number;
+          series_id: string | null;
           status: Database['public']['Enums']['trip_status'];
           updated_at: string;
           window_end_at: string;
@@ -916,6 +1061,7 @@ export type Database = {
           campus_id: string;
           created_at?: string;
           departure_at: string;
+          detached?: boolean;
           direction: Database['public']['Enums']['trip_direction'];
           driver_id?: string | null;
           edit_seq?: number;
@@ -936,6 +1082,7 @@ export type Database = {
           route_version?: number;
           seats_booked?: number;
           seats_total: number;
+          series_id?: string | null;
           status?: Database['public']['Enums']['trip_status'];
           updated_at?: string;
           window_end_at: string;
@@ -946,6 +1093,7 @@ export type Database = {
           campus_id?: string;
           created_at?: string;
           departure_at?: string;
+          detached?: boolean;
           direction?: Database['public']['Enums']['trip_direction'];
           driver_id?: string | null;
           edit_seq?: number;
@@ -966,6 +1114,7 @@ export type Database = {
           route_version?: number;
           seats_booked?: number;
           seats_total?: number;
+          series_id?: string | null;
           status?: Database['public']['Enums']['trip_status'];
           updated_at?: string;
           window_end_at?: string;
@@ -983,6 +1132,13 @@ export type Database = {
             columns: ['driver_id'];
             isOneToOne: false;
             referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trips_series_id_fkey';
+            columns: ['series_id'];
+            isOneToOne: false;
+            referencedRelation: 'trip_series';
             referencedColumns: ['id'];
           },
         ];
@@ -1194,6 +1350,8 @@ export type Database = {
       ride_request_status:
         'pending' | 'accepted' | 'declined' | 'withdrawn' | 'expired' | 'cancelled';
       route_status: 'ready' | 'estimated' | 'stale';
+      series_exception_kind: 'skip' | 'holiday_skip' | 'holiday_override' | 'conflict_skip';
+      series_status: 'active' | 'paused' | 'ended';
       setting_visibility: 'public' | 'member' | 'staff';
       staff_role: 'moderator' | 'admin';
       stop_kind: 'origin' | 'pickup' | 'dropoff' | 'destination';
@@ -1355,6 +1513,8 @@ export const Constants = {
       ride_request_kind: ['request', 'invite'],
       ride_request_status: ['pending', 'accepted', 'declined', 'withdrawn', 'expired', 'cancelled'],
       route_status: ['ready', 'estimated', 'stale'],
+      series_exception_kind: ['skip', 'holiday_skip', 'holiday_override', 'conflict_skip'],
+      series_status: ['active', 'paused', 'ended'],
       setting_visibility: ['public', 'member', 'staff'],
       staff_role: ['moderator', 'admin'],
       stop_kind: ['origin', 'pickup', 'dropoff', 'destination'],
