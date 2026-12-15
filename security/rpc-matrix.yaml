@@ -319,6 +319,26 @@ rpcs:
   # to?" recent campuses. The call is a search to CST tomorrow by 08:00 from a pin near the Kaslik corner. The
   # rules rows and the persona-specific results (U-BLK never gets T1, the CST and CSM rows of 02 §12.1) are proven
   # by supabase/tests/database/21-search-trips.test.sql and 22-recent-campuses.test.sql.
+  begin_trip_quote: # B15 part 3c; 03 §4.3: the trip-quote Edge Function calls it with the member's own token
+    call: >-
+      public.begin_trip_quote('publish', (select c.id from public.campuses as c where c.code = 'CST'), 'to_campus',
+      33.92353, 35.59512)
+    # Every active member, as search_trips (03 §4.3: publish = a driver; publish_trip checks the attestation).
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # 03 §1.2: an active member (onboarding_incomplete)
+      U-SUS: account_inactive # 02 §12.1
+      U-BAN: account_inactive # 02 §12.1
+      svc: '42501'
+    others: account_inactive
+    rules:
+      mode_other_than_publish: invalid_input # the other modes come with their steps
+      campus_closed_missing_or_null: not_found # DL-18
+      direction_not_to_or_from_campus: invalid_input
+      pin_not_lat_lng: invalid_input
+      pin_outside_lebanon_or_not_1_to_100_km: pin_out_of_area # 04 E11
+      more_than_limits_quotes_per_min_a_minute: rate_limited # 03 §4.3
   search_trips:
     call: >-
       public.search_trips('to_campus', (select c.id from public.campuses as c where c.code = 'CST'), 33.97, 35.60,
@@ -519,6 +539,18 @@ rpcs:
     rules:
       a_missing_or_malformed_key: null # no row: trip-quote asks OSRM
       a_hit_touches_last_used_at: last_used_at = now()
+  svc.quote_context: # B15 part 3c; 03 §4.3: trip-quote's read with the service key, after begin_trip_quote
+    call: >-
+      svc.quote_context((select c.id from public.campuses as c where c.code = 'CST'), 33.92353, 35.59512,
+      now() + interval '1 day')
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501'
+    rules:
+      campus_closed_missing_or_null: not_found
+      pin_not_lat_lng: invalid_input
+      departure_missing_or_infinite: invalid_input
 private:
   # Internal helpers (02 §5.1): the owner only, for SECURITY DEFINER RPCs, hooks and jobs.
   owner_only:
