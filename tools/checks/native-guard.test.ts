@@ -497,6 +497,23 @@ describe('the iOS declarations in app.config.ts (05 §18.2; research 13; ADR 000
   }, 180_000);
 });
 
+// Tue 15 Dec 2026: the app is linked to the Expo project @cousj/cousj (owner cousj), so EAS builds from Actions find
+// it. Neither value is a secret; the access token stays outside the repository.
+describe('the Expo project link in app.config.ts (hand-over, 15 Dec 2026)', () => {
+  it.each(['development', 'staging'])(
+    '%s: owner cousj and the project id',
+    (env) => {
+      const config = introspect(env) as {
+        owner?: string;
+        extra?: { eas?: { projectId?: string } };
+      };
+      expect(config.owner).toBe('cousj');
+      expect(config.extra?.eas?.projectId).toBe('4f07cd67-1253-4597-a119-b313c1df8ba3');
+    },
+    180_000,
+  );
+});
+
 describe('gradleMerge: the Gradle run behind the merged-manifest check (B04d)', () => {
   const dir = join('cache', 'staging');
 

@@ -7,6 +7,7 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B02a: the app is linked to the Expo project `@cousj/cousj` (`owner` and `extra.eas.projectId` in `app.config.ts`).
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
   local Jest workers, and safe auto-merge for non-critical PRs.
 - B01a: the repository rails: the pnpm workspace with the release-age and build-script policies,
@@ -594,8 +595,8 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
   and expo-device 57.0.2. 08 §16.2 is amended with the student's yes: the guards allow exactly `INTERNET`,
   `POST_NOTIFICATIONS` and Firebase Cloud Messaging's `WAKE_LOCK`, `ACCESS_NETWORK_STATE` and c2dm `RECEIVE`;
   `app.config.ts` removes `RECEIVE_BOOT_COMPLETED` and ShortcutBadger's twenty badge permissions. The iOS
-  privacy manifest declares the `DeviceID`, and the build reads the EAS project id from
-  `EXPO_PUBLIC_EAS_PROJECT_ID`.
+  privacy manifest declares the `DeviceID`, and push tokens belong to the EAS project that `app.config.ts`
+  names (`extra.eas.projectId`, the public id of @cousj/cousj).
 - B25 (push registration, part 3, the app side): `lib/push-native.ts` is the PushPort over expo-notifications
   (no token on a simulator; iOS is never asked for the badge) and the app's one registrar; the signed-in shell
   registers at each boot (`usePushRegistration`), and both interim sign-outs unregister the token first (05

@@ -40,9 +40,10 @@ Messaging and Apple's push service are free. No paid service is added.
    `development` otherwise) and no background mode. The privacy manifest declares `DeviceID` (linked, not
    tracking, App Functionality), as ADR 0006 planned "with push". Both packages' Required Reason APIs
    (UserDefaults CA92.1; SystemBootTime 35F9.1) are already in the union.
-4. **The project id** is `EXPO_PUBLIC_EAS_PROJECT_ID`, read by `app.config.ts` into `extra.eas.projectId`:
-   public, set by the student's build, never committed. `env:check` reads only `EXPO_PUBLIC_*` names in the
-   app's example, so the public prefix keeps the check as it is. Without it, the app registers no token.
+4. **The project id** is `extra.eas.projectId` in `app.config.ts`, the public id of the Expo project
+   @cousj/cousj (owner `cousj`), written there since Tue 15 Dec 2026 (the hand-over: not a secret). The first
+   draft read it from `EXPO_PUBLIC_EAS_PROJECT_ID`; that name is gone. Without an id (none in a build), the
+   app registers no token.
 
 ## Consequences
 

@@ -7,6 +7,8 @@ import { z } from 'zod';
 
 const ENV = z.enum(['development', 'e2e', 'staging', 'production']).parse(process.env.APP_ENV);
 
+const EAS_PROJECT_ID = '4f07cd67-1253-4597-a119-b313c1df8ba3';
+
 // lb.edu.usj.cousj is USJ's, built only in USJ's store accounts (01 §7.3).
 const ID = {
   development: 'app.cousj.dev',
@@ -21,12 +23,6 @@ const BRAND = './assets/brand/';
 const ICON = `${BRAND}icon/${{ development: 'development', e2e: 'test', staging: 'test', production: 'production' }[ENV]}/`;
 // color.ref.neutral.90 behind the development icon, color.ref.neutral.100 otherwise (tools/brand/brand.ts)
 const ICON_BACKGROUND = ENV === 'development' ? '#E3E1EC' : '#FFFFFF';
-
-// The EAS project push tokens belong to (05 §10.2; ADR 0014): public, set by the student's build, never in the
-// repository. Without it the app registers no push token and the inbox still works.
-const EAS_PROJECT_ID: unknown = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
-const PROJECT_ID =
-  typeof EAS_PROJECT_ID === 'string' && EAS_PROJECT_ID !== '' ? EAS_PROJECT_ID : null;
 
 /** The commit the build is made from, for the About stub (M66b). */
 function commit(): string | null {
@@ -48,6 +44,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     production: 'CoUSJ',
   }[ENV],
   slug: 'cousj',
+  // The Expo project @cousj/cousj, so EAS builds from GitHub Actions find it. Neither value is a secret.
+  owner: 'cousj',
   scheme: {
     development: 'cousj-dev',
     e2e: 'cousj-dev',
@@ -181,9 +179,5 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Cleartext: the development build's LAN exception; none in any other profile (01 §5.2.4).
     ['./plugins/with-dev-cleartext', { development: ENV === 'development' }],
   ],
-  extra: {
-    appEnv: ENV,
-    commit: commit(),
-    ...(PROJECT_ID === null ? {} : { eas: { projectId: PROJECT_ID } }),
-  },
+  extra: { appEnv: ENV, commit: commit(), eas: { projectId: EAS_PROJECT_ID } },
 });
