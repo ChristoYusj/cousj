@@ -17,8 +17,9 @@ const quote = (id: string): PublishQuote => ({
   route: null,
 });
 const got = (id: string) => ({ quote: quote(id), error: null });
+const FIRST = '2026-12-15T05:25:00Z';
 const published = {
-  data: { seriesId: null, tripIds: [TRIP], firstDepartureAt: '2026-12-15T05:25:00Z' },
+  data: { seriesId: null, tripIds: [TRIP], firstDepartureAt: FIRST },
   error: null,
 };
 const refused = (code: string, params: Record<string, unknown> = {}) => ({
@@ -51,20 +52,32 @@ describe('usePublishFlow', () => {
     const d = deps();
     const { result } = await start(d);
     expect(d.publish).toHaveBeenCalledWith('q1', KEY, expect.any(AbortSignal));
-    expect(result.current.state).toEqual({ step: 'published', tripId: TRIP });
+    expect(result.current.state).toEqual({
+      step: 'published',
+      tripId: TRIP,
+      firstDepartureAt: FIRST,
+    });
   });
 
-  it('hands back the first date of a weekly trip, or no trip when its series made none yet (B29)', async () => {
+  it('hands back the first date of a weekly trip and its departure, or none when its series made none yet (B29)', async () => {
     const series = { ...published.data, seriesId: 'series-1' };
     const weekly = await start(
       deps({ publish: jest.fn().mockResolvedValue({ data: series, error: null }) }),
     );
-    expect(weekly.result.current.state).toEqual({ step: 'published', tripId: TRIP });
+    expect(weekly.result.current.state).toEqual({
+      step: 'published',
+      tripId: TRIP,
+      firstDepartureAt: FIRST,
+    });
     const none = { seriesId: 'series-1', tripIds: [], firstDepartureAt: null };
     const empty = await start(
       deps({ publish: jest.fn().mockResolvedValue({ data: none, error: null }) }),
     );
-    expect(empty.result.current.state).toEqual({ step: 'published', tripId: null });
+    expect(empty.result.current.state).toEqual({
+      step: 'published',
+      tripId: null,
+      firstDepartureAt: null,
+    });
   });
 
   it('opens the consent on live_consent_required, and publishes again after the grant, with the same key', async () => {
@@ -81,7 +94,11 @@ describe('usePublishFlow', () => {
     expect(d.publish).toHaveBeenCalledTimes(2);
     expect(jest.mocked(d.publish).mock.calls[1]?.[1]).toBe(KEY);
     expect(d.newKey).toHaveBeenCalledTimes(1);
-    expect(result.current.state).toEqual({ step: 'published', tripId: TRIP });
+    expect(result.current.state).toEqual({
+      step: 'published',
+      tripId: TRIP,
+      firstDepartureAt: FIRST,
+    });
   });
 
   it('publishes nothing and records nothing after Not now', async () => {
@@ -193,7 +210,11 @@ describe('usePublishFlow', () => {
     });
     await act(() => result.current.publish());
     expect(jest.mocked(d.publish).mock.calls.map((call) => call[1])).toEqual([KEY, KEY]);
-    expect(result.current.state).toEqual({ step: 'published', tripId: TRIP });
+    expect(result.current.state).toEqual({
+      step: 'published',
+      tripId: TRIP,
+      firstDepartureAt: FIRST,
+    });
   });
 
   it('ignores Not now while the grant is being recorded', async () => {
@@ -223,6 +244,10 @@ describe('usePublishFlow', () => {
       answer(granted as Awaited<ReturnType<PublishFlowDeps['grant']>>);
       await accepting;
     });
-    expect(result.current.state).toEqual({ step: 'published', tripId: TRIP });
+    expect(result.current.state).toEqual({
+      step: 'published',
+      tripId: TRIP,
+      firstDepartureAt: FIRST,
+    });
   });
 });

@@ -344,7 +344,7 @@ describe('publishWeeklyTrip', () => {
     });
   });
 
-  it('refuses an answer that is not a weekly publish: no series, or more dates than the horizon holds', async () => {
+  it('refuses an answer that is not a weekly publish: no series', async () => {
     expect(
       await publishWeeklyTrip(
         rpcClient(ok(published)).client,
@@ -352,10 +352,17 @@ describe('publishWeeklyTrip', () => {
         new AbortController().signal,
       ),
     ).toEqual({ data: null, error: unknownError });
+  });
+
+  // Review round 1: how many dates a new series makes is the server's horizon setting, not the app's guess.
+  it('takes as many dates as the horizon made', async () => {
     const three = { ...series, trip_ids: [TRIP, DRIVER, QUOTE] };
-    expect(
-      await publishWeeklyTrip(rpcClient(ok(three)).client, weekly, new AbortController().signal),
-    ).toEqual({ data: null, error: unknownError });
+    const result = await publishWeeklyTrip(
+      rpcClient(ok(three)).client,
+      weekly,
+      new AbortController().signal,
+    );
+    expect(result.data?.tripIds).toEqual([TRIP, DRIVER, QUOTE]);
   });
 
   it("returns the server's refusal with its values", async () => {

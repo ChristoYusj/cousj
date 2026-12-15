@@ -12,6 +12,7 @@ import type { Campus, LegalDocument } from '@cousj/api-client';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { createElement, Fragment, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import { putPinResult, takePinResult } from '../../../lib/pin-result';
+import { formatDate, formatWeekday } from '../../../lib/time';
 import { renderWithI18n } from '../../../test/render';
 import { initialPublishForm, type PublishForm } from '../form';
 import { PublishDraftProvider, usePublishDraft } from '../PublishDraftProvider';
@@ -99,6 +100,7 @@ jest.mock('expo-router', () => ({
 const IDEMPOTENCY = '7f9c2b1e-4a3d-4e5f-8a6b-9c0d1e2f3a4b';
 const TRIP_ID = '3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f';
 const QUOTE_ID = '5e4d3c2b-1a09-4f8e-8d7c-6b5a4e3d2c1b';
+const SERIES_ID = '6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d';
 const mockCampus: Campus = {
   id: '0b5a3c1e-7d2f-4e8a-9c6b-1f2e3d4c5b6a',
   code: 'CST',
@@ -343,6 +345,90 @@ describe('M20 wired', () => {
     await fireEvent.press(publish());
     expect(await screen.findByText(/Something went wrong/)).toBeOnTheScreen();
     expect(sent()).toEqual([]);
+  });
+});
+
+describe('M20 wired, a weekly trip (B29)', () => {
+  it('publishes the repeat: the chosen weekday from that day at the typed times, no one-off time', async () => {
+    mockRespond = () =>
+      Promise.resolve(
+        ok({ series_id: SERIES_ID, trip_ids: [TRIP_ID], first_departure_at: DEPARTURE }),
+      );
+    await renderIn(<PublishReviewRoute />, filled({ weekly: true }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/publish/done'));
+    const weekday = new Date(`${DAY}T12:00:00Z`).getUTCDay() || 7;
+    expect(sent()).toEqual([
+      {
+        name: 'publish_trip',
+        args: {
+          p_direction: 'to_campus',
+          p_campus_id: mockCampus.id,
+          p_pin_lat: 33.97512,
+          p_pin_lng: 35.61234,
+          p_pin_label: 'Zouk Mosbeh, main road',
+          p_repeat: {
+            weekdays: [weekday],
+            local_departure_time: '07:30',
+            local_latest_arrival_time: '08:10',
+            starts_on: DAY,
+          },
+          p_seats: 3,
+          p_route_quote_id: QUOTE_ID,
+          p_client_request_id: IDEMPOTENCY,
+        },
+      },
+    ]);
+  });
+});
+
+describe('M21 wired, a weekly trip (B29)', () => {
+  const NEXT_WEEK = new Date(new Date(DEPARTURE).getTime() + 7 * 24 * 3600_000).toISOString();
+  async function publishWeekly(answer: object) {
+    mockRespond = () => Promise.resolve(ok(answer));
+    await renderIn(
+      <>
+        <PublishReviewRoute />
+        <PublishDoneRoute />
+      </>,
+      filled({ weekly: true }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Publish' }));
+    await screen.findByText('Your trip is published');
+  }
+  const weekdayName = formatWeekday(new Date(DEPARTURE), 'long');
+
+  it('names the first date the series made, and Done opens it', async () => {
+    await publishWeekly({
+      series_id: SERIES_ID,
+      trip_ids: [TRIP_ID],
+      first_departure_at: DEPARTURE,
+    });
+    const date = formatDate(new Date(DEPARTURE));
+    expect(
+      screen.getByText(`${date}, then every ${weekdayName} · To CST Mar Roukoz`),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    expect(mockReplace).toHaveBeenLastCalledWith(`/trip/${TRIP_ID}`);
+  });
+
+  it('names next week when the chosen day was skipped (a holiday, a clash), never the skipped day', async () => {
+    await publishWeekly({
+      series_id: SERIES_ID,
+      trip_ids: [TRIP_ID],
+      first_departure_at: NEXT_WEEK,
+    });
+    const date = formatDate(new Date(NEXT_WEEK));
+    expect(
+      screen.getByText(`${date}, then every ${weekdayName} · To CST Mar Roukoz`),
+    ).toBeOnTheScreen();
+  });
+
+  it('names the weekday alone when the series made no date yet, and Done opens the Trips tab', async () => {
+    await publishWeekly({ series_id: SERIES_ID, trip_ids: [], first_departure_at: null });
+    expect(screen.getByText(`Every ${weekdayName} · To CST Mar Roukoz`)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    expect(mockReplace).toHaveBeenLastCalledWith('/trips');
   });
 });
 
