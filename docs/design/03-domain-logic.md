@@ -220,6 +220,7 @@ Suspended or banned members may still call: the privacy-centre reads, `get_delet
 | `reliability.window` | 12 months | — | §3.13 |
 | `moderation.suspend_days` / `moderation.ban_requires_admin` | [7, 30] / true | — | §3.17 |
 | `limits.trips_per_day` / `limits.reports_per_day` / `limits.exports_per_day` | 10 / 10 / 1 | — | rate limits |
+| `limits.quotes_per_min` | 30 | — | `trip-quote` (§4.3; added Tue 15 Dec 2026, B15 part 3c) |
 | `wallet.enabled` | false | true | kill switch §3.19 |
 | `wallet.legal.max_balance_minor` / `wallet.legal.max_inflow_month_minor` | 300000 / 1000000 (US$3,000 / US$10,000, BD 13790 Art. 35) [V, 10 §1.3] | — | read-only |
 | `wallet.max_balance_minor` / `wallet.max_inflow_month_minor` | = legal | — | limits |
@@ -971,7 +972,7 @@ Format of each entry: **inputs** (PostgREST JSON body; coordinates always as `la
 
 #### Edge Function `trip-quote`
 - **Input:** `{mode, trip_id?, request_id?, passenger_request_id?, point?: {lat, lng}, direction?, campus_id?, departure_at?, patch?}`; modes `publish`, `insert` (a request), `invite` (an invite and its acceptance re-quote), `edit`, `recompute` (stored, 02 `route_quotes.mode`), and `refine` and `pin` (not stored; `pin` checks one point for the pin picker, section 05 M17: `pin_out_of_area`, then OSRM `nearest` → `pin_off_road`; it returns the snapped point, `snap_m`, the nearest curated `places` label and the drive time to the chosen campus). `publish` and `pin` need `campus_id` (and `publish` a `direction`); every other mode takes the campus from the trip, so a quote is always for one campus.
-- **Auth (JWT verified):** `publish` = a driver; `insert` / `invite` = the trip's driver, or the requester or invitee of the linked request; `edit` = the trip's driver; `recompute` = the service (called by pg_net with a service token); `refine` and `pin` = any active member.
+- **Auth (JWT verified):** `publish` = a driver; `insert` / `invite` = the trip's driver, or the requester or invitee of the linked request; `edit` = the trip's driver; `recompute` = the service (called by pg_net with a service token); `refine` and `pin` = any active member. *(Amended Tue 15 Dec 2026, B15 part 3c: `publish` = any active member; `publish_trip` checks the attestation.)*
 - **Steps:** load the trip snapshot through `svc.get_trip_for_quote(trip_id)` (stops, `route_version`, times); call OSRM (3 s timeout per call) and the traffic adapter; run §3.7; store the result through `svc.store_route_quote(jsonb)` (not for `refine`); return `{quote_id, route_version, detour_s, detour_m, new_stop_eta_at, campus_eta_at, breaks_promise, late_by_s, shifts: [...], estimated, expires_at, price_preview_minor (X3)}`.
 - **Limits:** 30 quotes per minute per member (`rate_limited`). **Privacy:** it never logs a coordinate (research 09 §3.5), and OSRM is reached only on the private Docker network with its access log off (01 AR-6, §4 row 17; amended Wed 7 Oct 2026, ADD-SEC-RECON: there is no OSRM proxy).
 

@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(44);
+select plan(47);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -128,6 +128,8 @@ select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.b(pg_temp.cid('CST'), p_lat 
   'invalid_input pin lat_lng', 'a NaN latitude');
 select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.b(pg_temp.cid('CST'), p_lat => 48.85, p_lng => 2.35))),
   'pin_out_of_area pin outside_lebanon', 'a pin outside Lebanon (E11)');
+select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.b(pg_temp.cid('CLN'), p_lat => 34.700004, p_lng => 35.6))), 'ok',
+  'the pin is rounded to 5 decimals before E11 (34.700004 is 34.70000, on Lebanon''s edge)');
 select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.b(pg_temp.cid('CST'), p_lat => 33.8656, p_lng => 35.5637))),
   'pin_out_of_area pin too_close', 'a pin under 1 km from the campus (E11)');
 select is((pg_temp.call('U-DRV', pg_temp.b(pg_temp.cid('CST'), p_lat => 48.85, p_lng => 2.35))) ->> 'hint',
@@ -183,9 +185,10 @@ insert into public.holidays (local_date, kind, campus_id, name, confirmed) value
   ('2026-12-18', 'closure', pg_temp.cid('CST'), 'Fixture closure', true),
   ('2026-12-19', 'public', null, 'Fixture two days after', true),
   ('2026-12-20', 'public', null, 'Fixture three days after', true),
-  ('2026-12-15', 'public', null, 'Fixture two days before', true);
+  ('2026-12-15', 'public', null, 'Fixture two days before', true),
+  ('2026-12-18', 'public', pg_temp.cid('CSM'), 'Fixture one campus''s holiday', true);
 select is((pg_temp.ctx(pg_temp.cid('CST'))) #> '{ok,holidays}', '["2026-12-16", "2026-12-17", "2026-12-19"]'::jsonb,
-  'the window''s all-campus public and USJ days, an unconfirmed one included, never a closure');
+  'the window''s all-campus public and USJ days, an unconfirmed one included, never a closure or one campus''s day');
 select is((pg_temp.ctx(pg_temp.cid('CST'), p_at => '2026-12-17 23:30+00')) #> '{ok,holidays}',
   '["2026-12-17", "2026-12-19", "2026-12-20"]'::jsonb,
   'the window follows the Beirut day (Fri 18 at 01:30: Thu 17 to Sun 20), not UTC''s (Wed 16 to Sat 19)');
@@ -205,6 +208,14 @@ insert into public.places (name, kind, location, locality, district, active) val
   ('Fixture near place', 'meeting_point', st_setsrid(st_makepoint(35.6000, 33.9300), 4326)::geography, 'Fixture Near', 'Metn', true);
 select is((pg_temp.ctx(pg_temp.cid('CST'))) #>> '{ok,home_label}', 'Fixture Near',
   'an active place within 5 km gives its locality; an inactive one is skipped');
+insert into public.places (name, kind, location, locality, district, campus_id) values
+  ('Fixture gate', 'campus_gate', st_setsrid(st_makepoint(35.5951, 33.9235), 4326)::geography, 'Fixture Gate', 'Metn',
+   pg_temp.cid('CST'));
+select is((pg_temp.ctx(pg_temp.cid('CST'))) #>> '{ok,home_label}', 'Fixture Near',
+  'a campus gate is never a driver end''s label, however near');
+delete from public.places where name in ('Fixture near place', 'Fixture far place');
+select is((pg_temp.ctx(pg_temp.cid('CST'))) #>> '{ok,home_label}', 'Lebanon',
+  'nor its district (a gate alone near the pin gives Lebanon)');
 
 -- 10. svc.quote_context's refusals.
 select is(pg_temp.out(pg_temp.ctx('00000000-0000-4000-8000-000000000000')), 'not_found campus_id',
