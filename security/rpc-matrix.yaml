@@ -744,6 +744,10 @@ private:
     # B35 part 1b, 02 §7.2, 03 §4.8 (drafted by Claude from 02 §5.1's internal-helper family): the trigger that sends
     # message.created {message_id} on conversation:<id> when a message is written.
     - private.broadcast_message_created()
+    # B35 part 2b, 03 §4.8, 05 M14, M42 (drafted by Claude from 02 §5.1's internal-helper family): who may read chat
+    # (active or suspended), and one thread as its member sees it.
+    - private.assert_chat_reader(uuid)
+    - private.conversation_view(uuid, public.conversations)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)

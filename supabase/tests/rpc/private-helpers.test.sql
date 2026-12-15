@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(269);
+select plan(275);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -239,6 +239,12 @@ select ok(not has_function_privilege('service_role', 'private.close_conversation
 select ok(not has_function_privilege('anon', 'private.broadcast_message_created()', 'execute'), 'anon may not execute private.broadcast_message_created()');
 select ok(not has_function_privilege('authenticated', 'private.broadcast_message_created()', 'execute'), 'authenticated may not execute private.broadcast_message_created()');
 select ok(not has_function_privilege('service_role', 'private.broadcast_message_created()', 'execute'), 'service_role may not execute private.broadcast_message_created()');
+select ok(not has_function_privilege('anon', 'private.assert_chat_reader(uuid)', 'execute'), 'anon may not execute private.assert_chat_reader(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.assert_chat_reader(uuid)', 'execute'), 'authenticated may not execute private.assert_chat_reader(uuid)');
+select ok(not has_function_privilege('service_role', 'private.assert_chat_reader(uuid)', 'execute'), 'service_role may not execute private.assert_chat_reader(uuid)');
+select ok(not has_function_privilege('anon', 'private.conversation_view(uuid, public.conversations)', 'execute'), 'anon may not execute private.conversation_view(uuid, public.conversations)');
+select ok(not has_function_privilege('authenticated', 'private.conversation_view(uuid, public.conversations)', 'execute'), 'authenticated may not execute private.conversation_view(uuid, public.conversations)');
+select ok(not has_function_privilege('service_role', 'private.conversation_view(uuid, public.conversations)', 'execute'), 'service_role may not execute private.conversation_view(uuid, public.conversations)');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');

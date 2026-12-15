@@ -1168,12 +1168,21 @@ export type Database = {
       get_ride_request: { Args: { p_request_id: string }; Returns: Json };
       get_trip: { Args: { p_trip_id: string }; Returns: Json };
       get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_conversations: { Args: Record<PropertyKey, never>; Returns: Json };
       list_faculties: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_messages: {
+        Args: { p_after?: number; p_before?: number; p_conversation_id: string; p_limit?: number };
+        Returns: Json;
+      };
       list_notifications: {
         Args: { p_after?: string; p_before?: string; p_limit?: number };
         Returns: Json;
       };
       list_ride_requests: { Args: { p_box: string }; Returns: Json };
+      mark_conversation_read: {
+        Args: { p_conversation_id: string; p_last_message_id: number };
+        Returns: Json;
+      };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
       publish_trip: {
         Args: {
