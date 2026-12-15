@@ -14,8 +14,13 @@ const EAS_PROJECT_ID = '4f07cd67-1253-4597-a119-b313c1df8ba3';
 // variable GOOGLE_SERVICES_JSON, a local build a path outside the repository. Without it the build still
 // configures, and push registration then fails quietly (lib/push.ts: no_token). e2e sends no push, and production is
 // USJ's to build.
+const googleServicesJson: unknown = process.env.GOOGLE_SERVICES_JSON; // typed `any` by expo-modules-core
 const GOOGLE_SERVICES_FILE =
-  ENV === 'development' || ENV === 'staging' ? process.env.GOOGLE_SERVICES_JSON : undefined;
+  (ENV === 'development' || ENV === 'staging') &&
+  typeof googleServicesJson === 'string' &&
+  googleServicesJson !== ''
+    ? googleServicesJson
+    : undefined;
 
 // lb.edu.usj.cousj is USJ's, built only in USJ's store accounts (01 §7.3).
 const ID = {
@@ -117,7 +122,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: ID,
-    ...(GOOGLE_SERVICES_FILE ? { googleServicesFile: GOOGLE_SERVICES_FILE } : {}),
+    ...(GOOGLE_SERVICES_FILE === undefined ? {} : { googleServicesFile: GOOGLE_SERVICES_FILE }),
     adaptiveIcon: {
       foregroundImage: `${ICON}android-foreground.png`,
       monochromeImage: `${ICON}android-monochrome.png`,
