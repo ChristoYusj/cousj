@@ -3,15 +3,13 @@ import { getEnv, parseEnv, type AppEnv } from './env';
 const valid = {
   EXPO_PUBLIC_SUPABASE_URL: 'https://api.cousj-staging.example.test',
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_0000000000000000',
-  EXPO_PUBLIC_GLITCHTIP_DSN: '',
 };
 
 describe('parseEnv: the public build-time values (05 §18.2, 01 §6.2)', () => {
-  it('accepts the three values, with no crash-report DSN', () => {
+  it('accepts the two values, and nothing else (no crash-report DSN: no error tracking, B17)', () => {
     expect(parseEnv(valid, 'staging')).toEqual({
       supabaseUrl: 'https://api.cousj-staging.example.test',
       supabasePublishableKey: 'sb_publishable_0000000000000000',
-      glitchtipDsn: undefined,
     });
   });
 
@@ -39,17 +37,9 @@ describe('parseEnv: the public build-time values (05 §18.2, 01 §6.2)', () => {
     ).toThrow(/EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
   });
 
-  it('takes an https crash-report DSN when one is set', () => {
-    const dsn = 'https://key@glitchtip.example.test/1';
-    expect(parseEnv({ ...valid, EXPO_PUBLIC_GLITCHTIP_DSN: dsn }, 'staging').glitchtipDsn).toBe(
-      dsn,
-    );
-    expect(() =>
-      parseEnv(
-        { ...valid, EXPO_PUBLIC_GLITCHTIP_DSN: 'http://key@glitchtip.example.test/1' },
-        'staging',
-      ),
-    ).toThrow(/EXPO_PUBLIC_GLITCHTIP_DSN/);
+  it('reads no crash-report DSN: a GlitchTip variable left in a build is ignored (B17)', () => {
+    const left = { ...valid, EXPO_PUBLIC_GLITCHTIP_DSN: 'https://key@glitchtip.example.test/1' };
+    expect(parseEnv(left, 'staging')).toEqual(parseEnv(valid, 'staging'));
   });
 });
 
@@ -57,17 +47,15 @@ describe('getEnv: the values of this build', () => {
   it('reads the EXPO_PUBLIC_* values Expo inlines from process.env', () => {
     process.env.EXPO_PUBLIC_SUPABASE_URL = valid.EXPO_PUBLIC_SUPABASE_URL;
     process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = valid.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-    process.env.EXPO_PUBLIC_GLITCHTIP_DSN = '';
     expect(getEnv('staging').supabaseUrl).toBe(valid.EXPO_PUBLIC_SUPABASE_URL);
   });
 });
 
 describe('review round 1 (Codex)', () => {
-  it('refuses credentials in the server URL and a password in the crash-report DSN (finding 4)', () => {
+  it('refuses credentials in the server URL (finding 4)', () => {
     for (const override of [
       { EXPO_PUBLIC_SUPABASE_URL: 'https://user:secret@api.example.test' },
       { EXPO_PUBLIC_SUPABASE_URL: 'https://user@api.example.test' },
-      { EXPO_PUBLIC_GLITCHTIP_DSN: 'https://public:secret@glitchtip.example.test/1' },
     ]) {
       expect(() => parseEnv({ ...valid, ...override }, 'staging')).toThrow(/EXPO_PUBLIC_/);
     }
@@ -79,7 +67,6 @@ describe('review round 1 (council)', () => {
     ['EXPO_PUBLIC_SUPABASE_URL', 'api.cousj-staging.example.test'],
     ['EXPO_PUBLIC_SUPABASE_URL', ''],
     ['EXPO_PUBLIC_SUPABASE_URL', 'https://api.cousj-staging.example.test:99999'],
-    ['EXPO_PUBLIC_GLITCHTIP_DSN', 'https://publickey@glitchtip.example.test:654321/1'],
   ])('names %s and never prints a malformed value (%s)', (name, value) => {
     let message = '';
     try {

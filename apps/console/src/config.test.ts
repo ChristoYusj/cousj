@@ -8,17 +8,15 @@ const LOCAL: RawEnv = {
   VITE_API_URL: 'http://127.0.0.1:54321',
   VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_0000000000000000',
   VITE_APP_ENV: 'local',
-  VITE_GLITCHTIP_DSN: '',
   VITE_IDP_END_SESSION_URLS: '',
 };
 
 describe('parseConfig (design 06 §7.2)', () => {
-  it('accepts the local values, with no GlitchTip DSN and no end-session URL', () => {
+  it('accepts the local values, with no end-session URL and no error-tracking DSN (B17)', () => {
     expect(parseConfig(LOCAL)).toEqual({
       apiUrl: 'http://127.0.0.1:54321',
       publishableKey: 'sb_publishable_0000000000000000',
       appEnv: 'local',
-      glitchtipDsn: undefined,
       idpEndSessionUrls: {},
     });
   });
@@ -33,11 +31,10 @@ describe('parseConfig (design 06 §7.2)', () => {
       ...LOCAL,
       VITE_API_URL: 'https://api.cousj-staging.test',
       VITE_APP_ENV: 'staging',
-      VITE_GLITCHTIP_DSN: 'https://public@errors.cousj-staging.test/2',
       VITE_IDP_END_SESSION_URLS: JSON.stringify(urls),
     });
     expect(config.appEnv).toBe('staging');
-    expect(config.glitchtipDsn).toBe('https://public@errors.cousj-staging.test/2');
+    expect(config).not.toHaveProperty('glitchtipDsn');
     expect(config.idpEndSessionUrls).toEqual(urls);
   });
 
@@ -51,7 +48,6 @@ describe('parseConfig (design 06 §7.2)', () => {
       { VITE_SUPABASE_PUBLISHABLE_KEY: '' },
       'VITE_SUPABASE_PUBLISHABLE_KEY',
     ],
-    ['a DSN that is no URL', { VITE_GLITCHTIP_DSN: 'dsn' }, 'VITE_GLITCHTIP_DSN'],
     [
       'end-session URLs that are no JSON',
       { VITE_IDP_END_SESSION_URLS: '{' },

@@ -154,14 +154,12 @@ describe('checkExceptions', () => {
     ]);
   });
 
-  it('holds the two first entries, @sentry/cli and the Semgrep image (S0-152)', () => {
+  it('holds the Semgrep image first (S0-152), and no @sentry/cli since there is no error tracking (B17)', () => {
     const doc = parse(read('security/licence-exceptions.yaml')) as { exceptions: Exception[] };
     expect(checkExceptions(doc, '2026-10-18')).toEqual([]);
-    // The first two entries; B03a added splinter after them.
-    expect(doc.exceptions.slice(0, 2).map((exception) => exception.package)).toEqual([
-      '@sentry/cli',
-      'docker.io/semgrep/semgrep',
-    ]);
+    // S0-152's @sentry/cli entry left with Sentry (the student, 15 Dec 2026); B03a added splinter.
+    expect(doc.exceptions[0]?.package).toBe('docker.io/semgrep/semgrep');
+    expect(doc.exceptions.map((exception) => exception.package)).not.toContain('@sentry/cli');
   });
 });
 
