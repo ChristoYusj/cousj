@@ -228,16 +228,19 @@ select 'a3800000-0000-4000-8000-0000000000d1', 'passenger_no_show', b.trip_id, b
 from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000001';
 
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
--- the owner, as svc.store_route_quote would write it; nobody but the server reads it.
+-- the owner, as svc.store_route_quote would write it; nobody but the server reads it. It is for the departure
+-- the publish tests send, in three days at 07:30 Beirut time: publish_trip refuses a quote made for another
+-- departure (B28 quote-departure check).
 insert into private.route_quotes (id, mode, requested_by, inputs_hash, stops, route_line, distance_m, duration_s,
   detour_m, detour_s, provider, base_distance_m, base_duration_s, expires_at)
 select 'a1500000-0000-4000-8000-000000000001', 'publish', p.user_id, repeat('a', 64),
   jsonb_build_array(
     jsonb_build_object('seq', 0, 'kind', 'origin', 'point', '[35.6267, 33.9817]'::jsonb, 'label', 'Kaslik',
-      'eta_at', now() + interval '1 day'),
+      'eta_at', ((now() at time zone 'Asia/Beirut')::date + 3 + time '07:30') at time zone 'Asia/Beirut'),
     jsonb_build_object('seq', 1, 'kind', 'destination',
       'point', jsonb_build_array(extensions.st_x(c.location::extensions.geometry), extensions.st_y(c.location::extensions.geometry)),
-      'label', c.short_name, 'eta_at', now() + interval '1 day 22 minutes')),
+      'label', c.short_name,
+      'eta_at', ((now() at time zone 'Asia/Beirut')::date + 3 + time '07:52') at time zone 'Asia/Beirut')),
   extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
   20300, 1320, 0, 0, 'osrm', 20300, 1320, now() + interval '10 minutes'
 from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';

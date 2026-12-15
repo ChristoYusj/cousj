@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-27 tables in the schemas `public`, `private`, `svc` and `wallet`, 37 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+29 tables in the schemas `public`, `private`, `svc` and `wallet`, 45 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -131,6 +131,20 @@ erDiagram
     text reason "nullable"
     timestamptz updated_at
   }
+  public_arrival_events {
+    int8 id PK
+    uuid trip_id FK
+    uuid booking_id FK "nullable"
+    text kind
+    text source
+    uuid actor_id "nullable"
+    uuid client_event_id "nullable"
+    timestamptz client_ts "nullable"
+    timestamptz received_at
+    timestamptz effective_ts
+    arrival_flag[] flags
+    jsonb evidence
+  }
   public_attestations {
     uuid id PK
     uuid user_id FK
@@ -174,10 +188,6 @@ erDiagram
     arrival_source arrival_source "nullable"
     timestamptz absent_marked_at "nullable"
     timestamptz driver_no_show_reported_at "nullable"
-    cancel_reason cancel_reason_code "nullable"
-    text cancel_reason_text "nullable"
-    int4 cancel_lead_s "nullable"
-    bool late_cancel "nullable"
   }
   public_campuses {
     uuid id PK
@@ -200,6 +210,27 @@ erDiagram
     text text_version
     text source
     timestamptz created_at
+  }
+  public_disputes {
+    uuid id PK
+    dispute_subject subject
+    uuid trip_id FK
+    uuid booking_id FK "nullable"
+    int8 reliability_event_id FK "nullable"
+    uuid opened_by FK "nullable"
+    dispute_opener opened_role
+    uuid against_user_id FK "nullable"
+    text reason_code "nullable"
+    text note "nullable"
+    timestamptz window_ends_at
+    dispute_status status
+    dispute_decision decision "nullable"
+    jsonb decision_detail
+    uuid resolved_by FK "nullable"
+    timestamptz resolved_at "nullable"
+    text resolution_reason "nullable"
+    timestamptz opened_at
+    timestamptz updated_at
   }
   public_faculties {
     text code PK
@@ -368,11 +399,6 @@ erDiagram
     timestamptz arrived_at "nullable"
     timestamptz completed_at "nullable"
     arrival_source arrival_source "nullable"
-    timestamptz cancelled_at "nullable"
-    actor_kind cancelled_by "nullable"
-    cancel_reason cancel_reason_code "nullable"
-    text cancel_reason_text "nullable"
-    bool late_cancel "nullable"
   }
   public_user_roles {
     uuid user_id PK, FK
@@ -386,6 +412,8 @@ erDiagram
   public_trips |o--o{ private_route_quotes : "route_quotes_trip_id_fkey"
   public_profiles ||--o{ private_session_sso : "session_sso_user_id_fkey"
   public_profiles |o--o{ public_app_settings : "app_settings_updated_by_fkey"
+  public_bookings |o--o{ public_arrival_events : "arrival_events_booking_id_fkey"
+  public_trips ||--o{ public_arrival_events : "arrival_events_trip_id_fkey"
   public_profiles ||--o{ public_attestations : "attestations_user_id_fkey"
   public_profiles ||--o{ public_blocks : "blocks_blocked_id_fkey"
   public_profiles ||--o{ public_blocks : "blocks_blocker_id_fkey"
@@ -394,6 +422,12 @@ erDiagram
   public_trip_stops |o--o{ public_bookings : "bookings_pickup_stop_id_fkey"
   public_ride_requests |o--o| public_bookings : "bookings_ride_request_id_fkey"
   public_trips ||--o{ public_bookings : "bookings_trip_id_fkey"
+  public_profiles |o--o{ public_disputes : "disputes_against_user_id_fkey"
+  public_bookings |o--o{ public_disputes : "disputes_booking_id_fkey"
+  public_profiles |o--o{ public_disputes : "disputes_opened_by_fkey"
+  public_reliability_events |o--o{ public_disputes : "disputes_reliability_event_id_fkey"
+  public_profiles |o--o{ public_disputes : "disputes_resolved_by_fkey"
+  public_trips ||--o{ public_disputes : "disputes_trip_id_fkey"
   public_campuses |o--o{ public_faculties : "faculties_campus_id_fkey"
   public_profiles |o--o{ public_legal_documents : "legal_documents_created_by_fkey"
   public_profiles ||--o{ public_notifications : "notifications_user_id_fkey"
