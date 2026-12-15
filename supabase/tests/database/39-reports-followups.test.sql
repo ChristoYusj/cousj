@@ -127,7 +127,7 @@ select is(pg_temp.out(pg_temp.report('U-ACC', 'message',
   'a suspended member reports a message of its own thread');
 create temp table rs as select pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'discrimination', 'chat',
   null, true) as v;
-select is((select row(x.conversation_id is not null, c.legal_hold)::text
+select is((select row(x.conversation_id is not null and jsonb_array_length(x.evidence -> 'messages') > 0, c.legal_hold)::text
   from rs, pg_temp.row_of(rs.v) as x join public.conversations as c on c.id = x.conversation_id), '(t,t)',
   'a suspended member reports with the conversation frozen as evidence and held');
 select is(pg_temp.out(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-UNR')::text, p_keep => false)), 'not_found',
@@ -142,7 +142,7 @@ select is(pg_temp.out(pg_temp.report('U-SUS', 'trip',
 -- The suspension's end does not matter: account_status says suspended until a job clears it.
 update public.profile_private set suspended_until = now() - interval '1 day' where user_id = pg_temp.uid('U-ACC');
 select is(pg_temp.out(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'harassment', p_keep => false)), 'ok',
-  'a suspension past its end, not yet cleared, reports too');
+  'a suspension past its end, not yet cleared, reports too (also true before: is_active_member allows it)');
 
 -- 4. A banned member is refused, whatever the target (the subject rule's twin, 02 §5.3).
 update public.profile_private set account_status = 'banned', suspended_until = null where user_id = pg_temp.uid('U-ACC');

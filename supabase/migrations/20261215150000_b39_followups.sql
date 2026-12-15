@@ -1,7 +1,8 @@
 -- B39 follow-ups (decided by Claude, decisions log; the student's card of 15 Dec; design 02 §4, §5.3, 03 §4.9, 08 §13.2):
 -- (a) a SUSPENDED member may report: a report is a safety act, and the member most likely to need one may be the one
 --     a moderator just suspended. A banned or deleting member stays refused (a deleting one at the door, 03 §1.2; a
---     banned one finds no ride context, as before). The subject rule is unchanged: a suspended member can be reported.
+--     banned one by can_report itself, which
+--     answers false for it). The subject rule is unchanged: a suspended member can be reported.
 -- (c) report_category gains `charter`, so "Didn't respect the charter" (05 M62) stops being filed as `other`.
 -- Nothing else changes: the audit code report.create stays, list_my_reports stays without an outcome category.
 
