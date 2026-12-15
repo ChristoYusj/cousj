@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(53);
+select plan(54);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -244,6 +244,13 @@ select is(pg_temp.call('U-CXL', $s$select public.get_last_trip_change('a3300000-
       select t.id, 2, t.driver_id, 'member', '{"notes": ["Old note", null]}' from public.trips as t
       where t.id = 'a2800000-0000-4000-8000-000000000001'$s$) -> 'ok',
   'null'::jsonb, 'a cancelled seat reads no later change');
+
+select is(pg_temp.call('U-DRV', $s$select public.update_trip('a2800000-0000-4000-8000-000000000001', 1,
+      '{"notes": "Leaving from the Kaslik corner"}')$s$,
+    $p$select to_jsonb(c.created_at > b.confirmed_at) from public.trip_changes as c, public.bookings as b
+       where c.trip_id = 'a2800000-0000-4000-8000-000000000001' and b.id = 'a3300000-0000-4000-8000-000000000001'$p$,
+    $s$update public.bookings set confirmed_at = now() where id = 'a3300000-0000-4000-8000-000000000001'$s$) -> 'probe',
+  'true'::jsonb, 'a change is later than a seat confirmed while the edit waited for the trip (round 2)');
 
 -- 9. The table: append-only, no client write (02 §6.3.5, DM-12).
 select ok(not has_table_privilege('authenticated', 'public.trip_changes', 'insert, update, delete'),
