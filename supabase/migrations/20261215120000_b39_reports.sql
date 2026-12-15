@@ -325,7 +325,10 @@ begin
     -- A message the caller can read in its own thread (02 §5.4), written by the other member, not removed.
     select * into v_message from public.messages as m where m.id = p_target_id::bigint;
     if not found or v_message.sender_id is null or v_message.sender_id = v_uid or v_message.hidden_at is not null
-      or not private.report_conversation_member(v_uid, v_message.conversation_id) then
+      or not private.report_conversation_member(v_uid, v_message.conversation_id)
+      -- Round 2 (L2): the member path's subject rule (02 §5.3): a banned or deleting sender is out of every context.
+      or exists (select 1 from public.profile_private as pp
+                 where pp.user_id = v_message.sender_id and pp.account_status in ('banned', 'deleting')) then
       raise exception using errcode = 'PT404', message = 'not_found',
         detail = json_build_object('field', 'target_id')::text, hint = 'errors.not_found';
     end if;
@@ -351,7 +354,7 @@ begin
     and (p_target_kind <> 'message' or r.message_id = v_message.id)
     -- Review round 1 (L2): a repeat that adds the reporter's yes to the conversation is not identical to a report
     -- that left it out, since the held thread is what the snapshot and the legal hold need.
-    and (not v_include or r.conversation_id is not null)
+    and (v_conv is null or r.conversation_id is not null)
   order by r.created_at, r.id limit 1;
   if v_id is not null then
     return private.idem_finish(v_uid, p_client_request_id, jsonb_build_object('report_id', v_id));

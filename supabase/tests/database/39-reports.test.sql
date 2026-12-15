@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(89);
+select plan(92);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -260,6 +260,13 @@ select is(pg_temp.out(pg_temp.report('U-DRV', 'trip', 'a2800000-0000-4000-8000-0
   'not_found', 'the driver cannot report its own trip');
 select is(pg_temp.out(pg_temp.report('U-BLK', 'trip', 'a2800000-0000-4000-8000-000000000002', p_keep => false)),
   'ok', 'U-BLK, who holds a seat on T2, may report it though U-DRV blocked it (the student, 15 Dec: a block never stops a report)');
+-- Round 2 (L1): a prospect has no thread, so repeating a trip report with the yes to the conversation dedupes.
+create temp table r4b as select pg_temp.report('U-UNR', 'trip', 'a2800000-0000-4000-8000-000000000002', 'spam', 'trip',
+  p_incl => true) as v;
+select is((select pg_temp.report('U-UNR', 'trip', 'a2800000-0000-4000-8000-000000000002', 'spam', 'trip', p_incl => true,
+    p_keep => false) #>> '{ok,report_id}' = r4b.v #>> '{ok,report_id}' from r4b), true,
+  'a prospect repeating a trip report with the conversation yes returns the same report (no thread to add)');
+select is((select y.conversation_id from r4b, pg_temp.row_of(r4b.v) as y), null, 'and it holds no conversation');
 update public.trips set status = 'cancelled' where id = 'a2800000-0000-4000-8000-000000000002';
 select is(pg_temp.out(pg_temp.report('U-PIN', 'trip', 'a2800000-0000-4000-8000-000000000002', p_keep => false)),
   'not_found', 'a cancelled trip is in no search: an unlinked member cannot report it');
@@ -268,7 +275,7 @@ select is(pg_temp.out(pg_temp.report('U-CXL', 'trip', 'a2800000-0000-4000-8000-0
 select is(pg_temp.out(pg_temp.report('U-UNR', 'trip', gen_random_uuid()::text, p_keep => false)), 'not_found',
   'an unknown trip: not_found');
 
--- 8. A message: the message alone, or with up to 10 before and 10 after it; never one's own, never across a block.
+-- 8. A message: the message alone, or with up to 10 before and 10 after it; never one's own; a block does not stop it.
 insert into public.messages (conversation_id, sender_id, kind, body, created_at)
 select 'a3500000-0000-4000-8000-000000000001', case when g % 2 = 0 then pg_temp.uid('U-DRV') else pg_temp.uid('U-ACC') end,
   'text', 'Line ' || g, now() - interval '50 minutes' + make_interval(secs => g)
@@ -305,6 +312,12 @@ select is(pg_temp.out(pg_temp.report('U-DRV', 'message',
   'U-DRV may report U-BLK''s message across its own block (Cblk)');
 select is(pg_temp.out(pg_temp.report('U-UNR', 'message', (select id::text from msg), p_keep => false)), 'not_found',
   'a stranger cannot report a message of C1');
+-- Round 2 (L2): a banned sender's message is out of every context, as the member path says (02 §5.3).
+update public.profile_private set account_status = 'banned' where user_id = pg_temp.uid('U-DRV');
+select is(pg_temp.out(pg_temp.report('U-ACC', 'message',
+    (select id::text from public.messages where body = 'Line 14'), p_keep => false)), 'not_found',
+  'a banned sender''s message: not_found, as the banned member is');
+update public.profile_private set account_status = 'active' where user_id = pg_temp.uid('U-DRV');
 select is(pg_temp.out(pg_temp.report('U-ACC', 'message', 'not-a-number', p_keep => false)), 'invalid_input',
   'a message id must be a number');
 
