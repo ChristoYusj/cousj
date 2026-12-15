@@ -49,6 +49,25 @@ describe('resolveMapStyle', () => {
     }
   });
 
+  // B14b part B: the self-hosted tiles are one PMTiles archive (04 §4.1, 01 §9.3), so `map.tiles_url` is
+  // `pmtiles://https://tiles.<domain>/lebanon-<date>.pmtiles`; only the tiles may take that form.
+  it('takes a pmtiles:// tiles URL over https, and only for the tiles', () => {
+    const archive = 'pmtiles://https://tiles.example.test/lebanon-20261214.pmtiles';
+    const resolved = resolveMapStyle(style, { ...URLS, tilesUrl: archive });
+    expect(resolved.sources.openmaptiles).toMatchObject({ url: archive });
+    for (const bad of [
+      'pmtiles://file:///sdcard/x.pmtiles',
+      'pmtiles://javascript:alert(1)',
+      'pmtiles://',
+      'pmtiles://https://',
+      'pmtiles://pmtiles://https://tiles.example.test/x.pmtiles',
+    ]) {
+      expect(() => resolveMapStyle(style, { ...URLS, tilesUrl: bad })).toThrow('map_config');
+    }
+    expect(() => resolveMapStyle(style, { ...URLS, glyphsUrl: archive })).toThrow('map_config');
+    expect(() => resolveMapStyle(style, { ...URLS, spriteUrl: archive })).toThrow('map_config');
+  });
+
   it('sets each URL as a value only, whatever it holds', () => {
     const resolved = resolveMapStyle(style, {
       ...URLS,
