@@ -7,6 +7,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B30: Home's "Where to?" card at rest (M11, `WhereToCard`): Where to? opens M22 and Offer a ride the publish
+  flow. The map, the bell, the next ride and the attention line come later (B14b, the inbox, get_home).
 - B30: "Where to?" (M22) and the results (M23) wired to the server: the campuses and recent campuses, the point from
   the pin picker, one search per Search, the loading rows; the find session keeps the rows for the trip page and is
   dropped on sign-out. Post my request (M24) waits for B32, so the results draw no bar until then.
