@@ -1,0 +1,98 @@
+// M26's sheet for the trip's driver (05 M26, S0-67, S0-110; B28 part 4): the title (the day and the campus, as
+// the passenger's sheet has it), a strip for a cancelled or completed trip, the driver's time line ("Leaves
+// 07:30 · at CST by 08:10", read as one sentence; from a campus "Leaves CST 17:30"), the passengers' header
+// with the seats left ("Passengers · 1 seat left", "Passengers · Full"), and the requests waiting as a row
+// that opens the Requests tab (05 M26: the driver's Requests). Fed by props; calls no server. The passengers'
+// rows come with B33's bookings; Edit trip and Cancel trip with B36; Find passengers with M28 (B32); the map,
+// the three heights and the stop list with B14b.
+import type { DriverTrip } from '@cousj/api-client';
+import { tokens } from '@cousj/design-tokens';
+import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { formatTime } from '../../../lib/time';
+import { useAppTheme } from '../../../theme/theme';
+import { AppText, ListRow, SectionHeader, StatusStrip } from '../../../ui';
+import { tripDay } from '../trip-day';
+
+export interface DriverTripSheetProps {
+  trip: DriverTrip;
+  /** The caller's clock, for "Today" and "Tomorrow". */
+  now: Date;
+  /** Opens the requests waiting (the Requests tab). */
+  onRequests: () => void;
+}
+
+export function DriverTripSheet({ trip, now, onRequests }: DriverTripSheetProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const departure = new Date(trip.departureAt);
+  const campus = trip.campus.shortName;
+  const campusCode = trip.campus.code;
+  const titleOf = (date: string) =>
+    trip.direction === 'to_campus'
+      ? t('trip.title.to', { date, campus })
+      : t('trip.title.from', { date, campus });
+  const time = formatTime(departure);
+  const line =
+    trip.direction === 'to_campus' && trip.latestArrivalAt !== null
+      ? {
+          text: t('trip.driver.line.to', {
+            time,
+            campusCode,
+            promise: formatTime(new Date(trip.latestArrivalAt)),
+          }),
+          spoken: t('trip.driver.line.to.a11y', {
+            time,
+            campusCode,
+            promise: formatTime(new Date(trip.latestArrivalAt)),
+          }),
+        }
+      : {
+          text: t('trip.leavesCampus', { campusCode, time }),
+          spoken: t('trip.leavesCampus.a11y', { campus: campusCode, time }),
+        };
+  const state =
+    trip.status === 'cancelled'
+      ? t('trip.state.cancelled')
+      : trip.status === 'completed'
+        ? t('trip.state.completed')
+        : null;
+  return (
+    <View testID="trip.driver.sheet" style={{ backgroundColor: theme.colors.surface }}>
+      <View
+        style={{
+          paddingHorizontal: tokens.layout.gutter,
+          paddingTop: theme.space['2'],
+          gap: theme.space['3'],
+        }}
+      >
+        <AppText
+          role="cardTitle"
+          accessibilityRole="header"
+          accessibilityLabel={titleOf(tripDay(t, departure, now, true))}
+        >
+          {titleOf(tripDay(t, departure, now))}
+        </AppText>
+        {state === null ? null : <StatusStrip kind="neutral" icon="time" text={state} />}
+        <AppText role="body" accessibilityLabel={line.spoken}>
+          {line.text}
+        </AppText>
+      </View>
+      <SectionHeader
+        title={
+          trip.seatsLeft === 0
+            ? t('trip.driver.passengers.full')
+            : t('trip.driver.passengers', { count: trip.seatsLeft })
+        }
+        testID="trip.driver.passengers"
+      />
+      {trip.pendingRequestsCount > 0 ? (
+        <ListRow
+          title={t('trip.driver.requests', { count: trip.pendingRequestsCount })}
+          onPress={onRequests}
+          testID="trip.driver.requests"
+        />
+      ) : null}
+    </View>
+  );
+}

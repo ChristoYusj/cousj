@@ -72,12 +72,15 @@ describe('DriverTripSheet (M26, the driver)', () => {
     expect(screen.getByText('Leaves CST 17:30')).toBeOnTheScreen();
   });
 
-  it('says how many seats are left, and when the car is full', async () => {
-    const { rerender } = await renderWithI18n(
+  it('says how many seats are left', async () => {
+    await renderWithI18n(
       <DriverTripSheet trip={trip({ seatsLeft: 1 })} now={NOW} onRequests={jest.fn()} />,
     );
     expect(screen.getByRole('header', { name: 'Passengers · 1 seat left' })).toBeOnTheScreen();
-    await rerender(
+  });
+
+  it('says when the car is full', async () => {
+    await renderWithI18n(
       <DriverTripSheet
         trip={trip({ seatsLeft: 0, isFull: true })}
         now={NOW}
@@ -105,12 +108,15 @@ describe('DriverTripSheet (M26, the driver)', () => {
     expect(screen.queryByRole('button', { name: /request/ })).toBeNull();
   });
 
-  it('marks a cancelled trip and a completed one', async () => {
-    const { rerender } = await renderWithI18n(
+  it('marks a cancelled trip', async () => {
+    await renderWithI18n(
       <DriverTripSheet trip={trip({ status: 'cancelled' })} now={NOW} onRequests={jest.fn()} />,
     );
     expect(screen.getByText('Cancelled')).toBeOnTheScreen();
-    await rerender(
+  });
+
+  it('marks a completed trip', async () => {
+    await renderWithI18n(
       <DriverTripSheet trip={trip({ status: 'completed' })} now={NOW} onRequests={jest.fn()} />,
     );
     expect(screen.getByText('Completed')).toBeOnTheScreen();
