@@ -515,6 +515,49 @@ describe('the Expo project link in app.config.ts (hand-over, 15 Dec 2026)', () =
   );
 });
 
+// B13c (prep): Android push needs the Firebase app's google-services.json in the build. It is not a secret, but the
+// repository is public and the file names the student's Firebase project, so it stays out of git (.gitignore): EAS
+// hands its path in the file variable GOOGLE_SERVICES_JSON, and a local build reads a path outside the repository.
+// Only the two Android apps of cousj-nonprod (01 §10.3: app.cousj.dev, app.cousj.staging) take it; e2e sends no
+// push, and production (lb.edu.usj.cousj) is never built by us.
+describe('the Firebase file for Android push in app.config.ts (B13c)', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'b13c-')), 'google-services.json');
+  writeFileSync(file, JSON.stringify({ project_info: { project_id: 'fixture-project' } }));
+
+  const googleServicesFile = (env: string, path: string | undefined): unknown => {
+    const before = process.env['GOOGLE_SERVICES_JSON'];
+    if (path === undefined) delete process.env['GOOGLE_SERVICES_JSON'];
+    else process.env['GOOGLE_SERVICES_JSON'] = path;
+    try {
+      return (introspect(env) as { android?: { googleServicesFile?: unknown } }).android
+        ?.googleServicesFile;
+    } finally {
+      if (before === undefined) delete process.env['GOOGLE_SERVICES_JSON'];
+      else process.env['GOOGLE_SERVICES_JSON'] = before;
+    }
+  };
+
+  it.each(['development', 'staging'])(
+    '%s: takes the file EAS names in GOOGLE_SERVICES_JSON',
+    (env) => {
+      expect(googleServicesFile(env, file)).toBe(file);
+    },
+    180_000,
+  );
+
+  it.each(['e2e', 'production'])(
+    '%s: never takes one, even when the variable is set',
+    (env) => {
+      expect(googleServicesFile(env, file)).toBeUndefined();
+    },
+    180_000,
+  );
+
+  it('staging without the variable: no file, so the build still configures (push then stays off)', () => {
+    expect(googleServicesFile('staging', undefined)).toBeUndefined();
+  }, 180_000);
+});
+
 describe('gradleMerge: the Gradle run behind the merged-manifest check (B04d)', () => {
   const dir = join('cache', 'staging');
   // Wed 16 Dec 2026 (B02a): repo.maven.apache.org answered 429 to the shared runners. Every run reads Maven Central
