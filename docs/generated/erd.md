@@ -168,6 +168,12 @@ erDiagram
     jsonb rules_snapshot
     timestamptz created_at
     timestamptz updated_at
+    timestamptz at_pickup_at "nullable"
+    timestamptz boarded_at "nullable"
+    timestamptz completed_at "nullable"
+    arrival_source arrival_source "nullable"
+    timestamptz absent_marked_at "nullable"
+    timestamptz driver_no_show_reported_at "nullable"
   }
   public_campuses {
     uuid id PK
@@ -337,6 +343,11 @@ erDiagram
     payment_mode payment_mode
     timestamptz created_at
     timestamptz updated_at
+    timestamptz boarding_at "nullable"
+    timestamptz started_at "nullable"
+    timestamptz arrived_at "nullable"
+    timestamptz completed_at "nullable"
+    arrival_source arrival_source "nullable"
   }
   public_user_roles {
     uuid user_id PK, FK
