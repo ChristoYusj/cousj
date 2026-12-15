@@ -100,8 +100,8 @@ $$;
 -- 1. The table and its enums (02 §4, §6.7.2): RLS, one select policy, the reporter's column grant, no client write.
 select has_table('public', 'reports', 'public.reports exists');
 select enum_has_labels('public', 'report_category', array['harassment', 'inappropriate_message', 'unsafe_driving',
-  'asked_for_cash_or_fare', 'fake_identity', 'discrimination', 'spam', 'low_rating_followup', 'payment', 'other'],
-  'report_category (02 §4)');
+  'asked_for_cash_or_fare', 'fake_identity', 'discrimination', 'spam', 'low_rating_followup', 'payment', 'charter',
+  'other'], 'report_category (02 §4, and charter from the B39 follow-ups)');
 select enum_has_labels('public', 'report_source', array['profile', 'chat', 'trip', 'rating', 'urgence'],
   'report_source (02 §4)');
 select enum_has_labels('public', 'report_status', array['open', 'in_review', 'escalated', 'actioned', 'dismissed'],
