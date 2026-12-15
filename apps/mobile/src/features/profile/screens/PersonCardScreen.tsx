@@ -22,7 +22,8 @@ export interface PersonCardScreenProps {
   faculty: string | null;
   /** The context trip's weekday when it belongs to a weekly series ("Monday"); null for a one-off trip. */
   weeklyDays: string | null;
-  onReport: () => void;
+  /** Report (B39); left out where Report does not exist yet, and then no action row is drawn. */
+  onReport?: () => void;
   /** Left out for a prospect, who has nothing to block yet (05 M35). */
   onBlock?: () => void;
 }
@@ -73,36 +74,40 @@ export function PersonCardScreen({
           <Line icon="repeat" text={t('person.drivesThisTrip', { days: weeklyDays })} />
         )}
       </View>
-      <View
-        testID="person-actions"
-        style={{
-          flexDirection: 'row',
-          gap: theme.space['2'],
-          paddingHorizontal: tokens.layout.gutter,
-          paddingTop: theme.space['4'],
-        }}
-      >
-        <View style={{ flex: 1 }}>
-          <AppButton
-            label={t('person.actions.report')}
-            icon="report"
-            variant="secondary"
-            onPress={onReport}
-            testID="person-report"
-          />
+      {onReport === undefined && onBlock === undefined ? null : (
+        <View
+          testID="person-actions"
+          style={{
+            flexDirection: 'row',
+            gap: theme.space['2'],
+            paddingHorizontal: tokens.layout.gutter,
+            paddingTop: theme.space['4'],
+          }}
+        >
+          {onReport === undefined ? null : (
+            <View style={{ flex: 1 }}>
+              <AppButton
+                label={t('person.actions.report')}
+                icon="report"
+                variant="secondary"
+                onPress={onReport}
+                testID="person-report"
+              />
+            </View>
+          )}
+          {onBlock === undefined ? null : (
+            <View style={{ flex: 1 }}>
+              <AppButton
+                label={t('person.actions.block')}
+                icon="block"
+                variant="secondary"
+                onPress={onBlock}
+                testID="person-block"
+              />
+            </View>
+          )}
         </View>
-        {onBlock === undefined ? null : (
-          <View style={{ flex: 1 }}>
-            <AppButton
-              label={t('person.actions.block')}
-              icon="block"
-              variant="secondary"
-              onPress={onBlock}
-              testID="person-block"
-            />
-          </View>
-        )}
-      </View>
+      )}
     </View>
   );
 }

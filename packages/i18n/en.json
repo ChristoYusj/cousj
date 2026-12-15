@@ -350,6 +350,7 @@
   "trip.state.requestPending": "Request pending",
   "trip.title.from": "{{date}} · From {{campus}}",
   "trip.title.to": "{{date}} · To {{campus}}",
+  "trip.unavailable": "This trip is no longer available.",
   "trips.filter.all": "All",
   "trips.filter.driving": "Driving",
   "trips.filter.riding": "Riding",
