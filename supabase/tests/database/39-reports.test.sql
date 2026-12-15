@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(78);
+select plan(85);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -354,10 +354,10 @@ select is(pg_temp.read_as('U-ACC', $q$select count(*)::text from jsonb_array_ele
   where e ->> 'id' = 'a3900000-0000-4000-8000-000000000001'$q$), '1', 'U-ACC''s list holds RP1 (02 §12.1)');
 select is(pg_temp.read_as('U-ACC', $q$select count(*)::text from jsonb_array_elements(public.list_my_reports()) as e
   where (e ->> 'id')::uuid not in (select id from public.reports)$q$), '0', 'every listed id is one of its own rows');
-select is(pg_temp.read_as('U-UNR', $q$select jsonb_array_length(public.list_my_reports())::text$q$), '0',
-  'U-UNR filed nothing: an empty list');
-select is(pg_temp.read_as('U-DRV', $q$select count(*)::text from jsonb_array_elements(public.list_my_reports()) as e
-  where e ->> 'id' in (select x.v #>> '{ok,report_id}' from r1 as x)$q$), '0',
+select is(pg_temp.read_as('U-PIN', $q$select jsonb_array_length(public.list_my_reports())::text$q$), '0',
+  'U-PIN filed nothing: an empty list');
+select is(pg_temp.read_as('U-DRV', format($q$select count(*)::text from jsonb_array_elements(public.list_my_reports()) as e
+  where e ->> 'id' = %L$q$, (select v #>> '{ok,report_id}' from r1))), '0',
   'U-DRV, the reported member, never sees the report on him');
 select is(pg_temp.read_as('U-ACC', 'select evidence::text from public.reports limit 1'), '42501',
   'the reporter cannot read the evidence');
