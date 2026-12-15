@@ -442,6 +442,86 @@ export type Database = {
           },
         ];
       };
+      passenger_requests: {
+        Row: {
+          campus_id: string;
+          created_at: string;
+          direction: Database['public']['Enums']['trip_direction'];
+          expires_at: string;
+          id: string;
+          local_date: string;
+          local_time: string;
+          matched_booking_id: string | null;
+          needed_at: string;
+          note: string | null;
+          passenger_id: string;
+          pin: unknown;
+          pin_label: string;
+          status: Database['public']['Enums']['passenger_request_status'];
+          time_kind: Database['public']['Enums']['time_kind'];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          campus_id: string;
+          created_at?: string;
+          direction: Database['public']['Enums']['trip_direction'];
+          expires_at: string;
+          id?: string;
+          local_date: string;
+          local_time: string;
+          matched_booking_id?: string | null;
+          needed_at: string;
+          note?: string | null;
+          passenger_id: string;
+          pin: unknown;
+          pin_label: string;
+          status?: Database['public']['Enums']['passenger_request_status'];
+          time_kind: Database['public']['Enums']['time_kind'];
+          updated_at?: string;
+        };
+        Update: {
+          campus_id?: string;
+          created_at?: string;
+          direction?: Database['public']['Enums']['trip_direction'];
+          expires_at?: string;
+          id?: string;
+          local_date?: string;
+          local_time?: string;
+          matched_booking_id?: string | null;
+          needed_at?: string;
+          note?: string | null;
+          passenger_id?: string;
+          pin?: unknown;
+          pin_label?: string;
+          status?: Database['public']['Enums']['passenger_request_status'];
+          time_kind?: Database['public']['Enums']['time_kind'];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'passenger_requests_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'passenger_requests_matched_booking_id_fkey';
+            columns: ['matched_booking_id'];
+            isOneToOne: false;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'passenger_requests_passenger_id_fkey';
+            columns: ['passenger_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       places: {
         Row: {
           active: boolean;
@@ -1004,7 +1084,22 @@ export type Database = {
         Args: { p_has_insurance: boolean; p_has_licence: boolean; p_version: string };
         Returns: Json;
       };
+      cancel_passenger_request: { Args: { p_passenger_request_id: string }; Returns: Json };
       confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
+      create_passenger_request: {
+        Args: {
+          p_campus_id: string;
+          p_client_request_id?: string;
+          p_direction: string;
+          p_local_date: string;
+          p_local_time: string;
+          p_note?: string;
+          p_pin_label: string;
+          p_pin_lat: number;
+          p_pin_lng: number;
+        };
+        Returns: Json;
+      };
       create_ride_request: {
         Args: {
           p_client_request_id?: string;
@@ -1027,12 +1122,14 @@ export type Database = {
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_recent_campuses: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_passenger_request: { Args: { p_passenger_request_id: string }; Returns: Json };
       get_person_card: { Args: { p_user_id: string }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
       get_ride_request: { Args: { p_request_id: string }; Returns: Json };
       get_trip: { Args: { p_trip_id: string }; Returns: Json };
       get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
       list_faculties: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_my_passenger_requests: { Args: Record<PropertyKey, never>; Returns: Json };
       list_notifications: {
         Args: { p_after?: string; p_before?: string; p_limit?: number };
         Returns: Json;
@@ -1127,6 +1224,7 @@ export type Database = {
         'charter' | 'privacy_notice' | 'live_location_notice' | 'wallet_terms' | 'licences';
       member_badge: 'student' | 'teacher' | 'psg';
       outbox_status: 'pending' | 'sending' | 'sent' | 'failed' | 'dead' | 'cancelled';
+      passenger_request_status: 'open' | 'matched' | 'cancelled' | 'expired';
       payment_mode: 'none';
       place_kind: 'landmark' | 'highway_exit' | 'meeting_point' | 'campus_gate';
       push_provider: 'expo' | 'fcm' | 'apns';
@@ -1139,6 +1237,7 @@ export type Database = {
       staff_role: 'moderator' | 'admin';
       stop_kind: 'origin' | 'pickup' | 'dropoff' | 'destination';
       stop_status: 'pending' | 'done' | 'removed';
+      time_kind: 'arrive_by' | 'depart_at';
       trip_direction: 'to_campus' | 'from_campus';
       trip_status:
         'scheduled' | 'boarding' | 'in_progress' | 'arrived' | 'completed' | 'cancelled' | 'lapsed';
@@ -1288,6 +1387,7 @@ export const Constants = {
       ],
       member_badge: ['student', 'teacher', 'psg'],
       outbox_status: ['pending', 'sending', 'sent', 'failed', 'dead', 'cancelled'],
+      passenger_request_status: ['open', 'matched', 'cancelled', 'expired'],
       payment_mode: ['none'],
       place_kind: ['landmark', 'highway_exit', 'meeting_point', 'campus_gate'],
       push_provider: ['expo', 'fcm', 'apns'],
@@ -1299,6 +1399,7 @@ export const Constants = {
       staff_role: ['moderator', 'admin'],
       stop_kind: ['origin', 'pickup', 'dropoff', 'destination'],
       stop_status: ['pending', 'done', 'removed'],
+      time_kind: ['arrive_by', 'depart_at'],
       trip_direction: ['to_campus', 'from_campus'],
       trip_status: [
         'scheduled',

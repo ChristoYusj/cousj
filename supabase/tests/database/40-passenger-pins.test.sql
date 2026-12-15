@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(62);
+select plan(63);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -161,17 +161,15 @@ select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.post_sql(p_days => -2))), 'h
   'a day in the past');
 select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.post_sql(p_days => 60))), 'horizon_exceeded local_date horizon',
   'a day past the publish horizon');
--- A needed time 10 minutes ahead would be born expired (its expiry is 15 min before it): too_late. Only when that
--- minute is today and inside the local window; at night the case cannot be built, and is skipped, not passed.
-select case when ((now() + interval '10 minutes') at time zone 'Asia/Beirut')::time between '05:00' and '22:59'
-         and ((now() + interval '10 minutes') at time zone 'Asia/Beirut')::date = (now() at time zone 'Asia/Beirut')::date
-  then is(pg_temp.call('U-UNR', format($s$select public.create_passenger_request(p_direction => 'to_campus',
-      p_campus_id => %L, p_pin_lat => 33.9235, p_pin_lng => 35.5951, p_pin_label => 'Jal el Dib roundabout',
-      p_local_date => %L::date, p_local_time => %L::time)$s$, pg_temp.campus('CST'),
-      ((now() + interval '10 minutes') at time zone 'Asia/Beirut')::date,
-      to_char((now() + interval '10 minutes') at time zone 'Asia/Beirut', 'HH24:MI'))) ->> 'message',
-    'too_late', 'a pin needed within 15 minutes is too_late (DL-11)')
-  else skip('no minute 10 min ahead is inside today''s local window', 1) end;
+-- A needed time whose expiry (request.expiry_before_departure before it) has passed is born expired: too_late,
+-- with closed_at (DL-11). Built at any hour by raising the setting past two days (this file never commits, so the
+-- registry's deferred cross-key rule never runs); the default case at the boundary is the time window's above.
+update public.app_settings set value = '5760' where key = 'request.expiry_before_departure';
+select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.post_sql())), 'too_late',
+  'a pin whose expiry has already passed is too_late (DL-11)');
+select is((pg_temp.call('U-UNR', pg_temp.post_sql()) #>> '{detail,closed_at}')::timestamptz,
+  (pg_temp.day(2) + time '08:00') at time zone 'Asia/Beirut' - interval '5760 minutes', 'closed_at is that expiry');
+update public.app_settings set value = '15' where key = 'request.expiry_before_departure';
 select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.post_sql(p_time => '22:59:59.9'))), 'ok',
   'the minute counts, not the seconds: 22:59:59.9 is 22:59');
 
