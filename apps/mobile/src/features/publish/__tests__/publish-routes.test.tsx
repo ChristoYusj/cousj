@@ -1,0 +1,348 @@
+// The publish pages wired to the server (05 M16, M19, M20, M21, M38; S0-100, S0-103; B28 part 2b). One draft
+// (PublishDraftProvider, memory only, 05 M16 Purpose) runs through the pages: M16 takes the campus passed in the
+// link once the active campuses have it, opens M17 with the purpose, direction and campus, and takes the point
+// M17 hands back when the page is shown again; M19's Next goes to the review; the review asks a fresh quote,
+// sends publish_trip with the quote, the form and one key, and moves to M21; live_consent_required opens M38,
+// whose Share my location records the notice shown and publishes again with the same key;
+// driver_attestation_required opens M08; another refusal is a snackbar with its sentence. M21's Done opens the
+// trip's page (M26) and Add the return trip starts M16 again from the campus to the same point, the time
+// empty. The Supabase client is a fake that answers as postgrest-js does; the quote, the campus list and the
+// notice are fakes; the persona's point and the campus are fixtures. Queried by role and name.
+import type { Campus, LegalDocument } from '@cousj/api-client';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { createElement, Fragment, useImperativeHandle, type ReactNode, type Ref } from 'react';
+import { putPinResult } from '../../../lib/pin-result';
+import { renderWithI18n } from '../../../test/render';
+import { initialPublishForm, type PublishForm } from '../form';
+import { PublishDraftProvider, usePublishDraft } from '../PublishDraftProvider';
+import type { PublishQuoter } from '../quote';
+import { PublishDoneRoute } from '../screens/PublishDoneRoute';
+import { PublishReviewRoute } from '../screens/PublishReviewRoute';
+import { PublishRouteRoute } from '../screens/PublishRouteRoute';
+import { PublishSeatsRoute } from '../screens/PublishSeatsRoute';
+
+type Answer = { data: unknown; error: unknown; status: number };
+type Call = { name: string; args: unknown; signal: AbortSignal };
+
+const mockCalls: Call[] = [];
+let mockRespond: (call: Call) => Promise<Answer>;
+const mockPush = jest.fn<undefined, [unknown]>();
+const mockReplace = jest.fn<undefined, [unknown]>();
+const mockBack = jest.fn<undefined, []>();
+let mockParams: Record<string, string> = {};
+let mockNotice: { status: 'ready'; document: LegalDocument } | { status: 'loading' };
+
+function MockBottomSheetModal({ ref, children }: { ref?: Ref<unknown>; children?: ReactNode }) {
+  useImperativeHandle(ref, () => ({ present: jest.fn(), dismiss: jest.fn() }));
+  return createElement(Fragment, null, children);
+}
+// The legal feature's index also holds M66's route, which reaches the boot's cache: not used here.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('@gorhom/bottom-sheet', () => ({
+  ...jest.requireActual<Record<string, unknown>>('@gorhom/bottom-sheet/mock'),
+  BottomSheetModal: MockBottomSheetModal,
+}));
+jest.mock('../../../lib/supabase', () => ({
+  getSupabase: () => ({
+    rpc: (name: string, args?: unknown) => ({
+      abortSignal: (signal: AbortSignal) => {
+        const call = { name, args, signal };
+        mockCalls.push(call);
+        return mockRespond(call);
+      },
+    }),
+  }),
+}));
+jest.mock('../../legal', () => ({
+  ...jest.requireActual<object>('../../legal'),
+  useLegalDocument: () => ({ query: mockNotice, retry: jest.fn() }),
+}));
+jest.mock('../../campuses', () => ({
+  useActiveCampuses: () => ({
+    query: { status: 'ready', campuses: [mockCampus] },
+    retry: jest.fn(),
+  }),
+}));
+jest.mock('expo-crypto', () => ({
+  ...jest.requireActual<object>('expo-crypto'),
+  randomUUID: () => '7f9c2b1e-4a3d-4e5f-8a6b-9c0d1e2f3a4b',
+}));
+// The real expo-router (the theme uses it), with a router whose moves the tests read; a focus effect runs
+// as the page is drawn.
+jest.mock('expo-router', () => ({
+  ...jest.requireActual<object>('expo-router'),
+  useRouter: () => ({
+    push: mockPush,
+    replace: mockReplace,
+    back: mockBack,
+    canGoBack: () => true,
+  }),
+  useLocalSearchParams: () => mockParams,
+  useFocusEffect: (effect: () => void) => {
+    jest.requireActual<typeof import('react')>('react').useEffect(effect, [effect]);
+  },
+}));
+
+const IDEMPOTENCY = '7f9c2b1e-4a3d-4e5f-8a6b-9c0d1e2f3a4b';
+const TRIP_ID = '3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f';
+const QUOTE_ID = '5e4d3c2b-1a09-4f8e-8d7c-6b5a4e3d2c1b';
+const mockCampus: Campus = {
+  id: '0b5a3c1e-7d2f-4e8a-9c6b-1f2e3d4c5b6a',
+  code: 'CST',
+  name: 'Campus des sciences et technologies',
+  short_name: 'CST Mar Roukoz',
+  aliases: ['Mar Roukoz'],
+  address: 'Mkalles, Mar Roukoz',
+  sort: 1,
+};
+const NOTICE: LegalDocument = {
+  kind: 'live_location_notice',
+  version: 'live_location@v2',
+  title: 'Live location',
+  bodyMd: 'To offer rides, you share your live location while you drive.',
+  publishedAt: '2026-12-01T08:00:00Z',
+};
+
+// Tomorrow 07:30 to the campus by 08:10, Beirut (UTC+2 in December).
+const TOMORROW = new Date(Date.now() + 24 * 3600_000);
+const DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Beirut' }).format(TOMORROW);
+const filled = (patch: Partial<PublishForm> = {}): PublishForm => ({
+  ...initialPublishForm(new Date(), mockCampus.id),
+  direction: 'to_campus',
+  place: { label: 'Zouk Mosbeh, main road', lat: 33.97512, lng: 35.61234 },
+  day: DAY,
+  leaveAt: '07:30',
+  arriveBy: '08:10',
+  ...patch,
+});
+const DEPARTURE = new Date(`${DAY}T07:30:00+02:00`).toISOString();
+
+const quoter = jest.fn<ReturnType<PublishQuoter>, Parameters<PublishQuoter>>();
+const ok = (data: unknown): Answer => ({ data, error: null, status: 200 });
+const raised = (code: string, status: number, detail: object = {}): Answer => ({
+  data: null,
+  error: { code: `PT${String(status)}`, message: code, details: JSON.stringify(detail) },
+  status,
+});
+const published = ok({ series_id: null, trip_ids: [TRIP_ID], first_departure_at: DEPARTURE });
+
+/** What the probe saw of the draft, for the return trip. */
+let seen: PublishForm | null = null;
+function DraftProbe() {
+  const { form } = usePublishDraft();
+  seen = form;
+  return null;
+}
+
+function renderIn(page: ReactNode, initialForm?: PublishForm) {
+  return renderWithI18n(
+    <PublishDraftProvider quoter={quoter} initialForm={initialForm}>
+      {page}
+      <DraftProbe />
+    </PublishDraftProvider>,
+  );
+}
+
+const sent = () => mockCalls.map(({ name, args }) => ({ name, args }));
+
+beforeEach(() => {
+  mockCalls.length = 0;
+  mockRespond = () => Promise.resolve(published);
+  mockPush.mockClear();
+  mockReplace.mockClear();
+  mockBack.mockClear();
+  mockParams = {};
+  mockNotice = { status: 'ready', document: NOTICE };
+  seen = null;
+  quoter.mockReset();
+  quoter.mockResolvedValue({
+    data: {
+      quoteId: QUOTE_ID,
+      durationS: 22 * 60,
+      expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      route: null,
+    },
+    error: null,
+  });
+});
+
+describe('M16 wired', () => {
+  it('takes the campus of the link once the active campuses have it', async () => {
+    mockParams = { campus: mockCampus.id };
+    await renderIn(<PublishRouteRoute />);
+    await waitFor(() => expect(seen?.campusId).toBe(mockCampus.id));
+  });
+
+  it('ignores a campus of the link that is not an active one', async () => {
+    mockParams = { campus: '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a' };
+    await renderIn(<PublishRouteRoute />);
+    expect(seen?.campusId).toBeNull();
+  });
+
+  it('opens M17 with the purpose, the direction and the campus', async () => {
+    await renderIn(<PublishRouteRoute />, filled({ place: null }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Where do you start? Choose the point' }),
+    );
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/pin',
+      params: { purpose: 'departure', direction: 'to_campus', campus: mockCampus.id },
+    });
+  });
+
+  it('takes the point M17 handed back when the page is shown again', async () => {
+    putPinResult('departure', { lat: 33.975123, lng: 35.612344, label: 'Zouk Mosbeh, main road' });
+    await renderIn(<PublishRouteRoute />, filled({ place: null }));
+    expect(seen?.place).toEqual({ label: 'Zouk Mosbeh, main road', lat: 33.97512, lng: 35.61234 });
+  });
+
+  it('asks a quote for the campus, the direction, the point and the departure', async () => {
+    await renderIn(<PublishRouteRoute />, filled());
+    await waitFor(() => expect(quoter).toHaveBeenCalledTimes(1), { timeout: 2000 });
+    expect(quoter.mock.calls[0]?.[0]).toEqual({
+      campusId: mockCampus.id,
+      direction: 'to_campus',
+      point: { lat: 33.97512, lng: 35.61234 },
+      departureAt: new Date(DEPARTURE),
+    });
+  });
+
+  it('goes to M19 with Next', async () => {
+    await renderIn(<PublishRouteRoute />, filled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled(), {
+      timeout: 2000,
+    });
+    await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(mockPush).toHaveBeenCalledWith('/publish/seats');
+  });
+});
+
+describe('M19 wired', () => {
+  it('goes to the review with Next', async () => {
+    await renderIn(<PublishSeatsRoute />, filled());
+    await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(mockPush).toHaveBeenCalledWith('/publish/review');
+  });
+});
+
+describe('M20 wired', () => {
+  const publish = () => screen.getByRole('button', { name: 'Publish' });
+
+  it('publishes the form with the quote and one key, then shows M21', async () => {
+    await renderIn(<PublishReviewRoute />, filled());
+    await fireEvent.press(publish());
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/publish/done'));
+    expect(sent()).toEqual([
+      {
+        name: 'publish_trip',
+        args: {
+          p_direction: 'to_campus',
+          p_campus_id: mockCampus.id,
+          p_pin_lat: 33.97512,
+          p_pin_lng: 35.61234,
+          p_pin_label: 'Zouk Mosbeh, main road',
+          p_departure_at: DEPARTURE,
+          p_latest_arrival_at: new Date(`${DAY}T08:10:00+02:00`).toISOString(),
+          p_seats: 3,
+          p_route_quote_id: QUOTE_ID,
+          p_client_request_id: IDEMPOTENCY,
+        },
+      },
+    ]);
+  });
+
+  it('opens M38 on live_consent_required; Share my location records the notice and publishes again', async () => {
+    mockRespond = ({ name }) =>
+      Promise.resolve(
+        name === 'record_consent'
+          ? ok({ purpose: 'live_location', action: 'grant', recorded: true })
+          : mockCalls.filter((call) => call.name === 'publish_trip').length === 1
+            ? raised('live_consent_required', 409)
+            : published,
+      );
+    await renderIn(<PublishReviewRoute />, filled());
+    await fireEvent.press(publish());
+    await screen.findByText(NOTICE.bodyMd);
+    await fireEvent.press(screen.getByRole('button', { name: 'Share my location' }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/publish/done'));
+    expect(sent().map(({ name }) => name)).toEqual([
+      'publish_trip',
+      'record_consent',
+      'publish_trip',
+    ]);
+    expect(sent()[1]?.args).toEqual({
+      p_purpose: 'live_location',
+      p_text_version: 'live_location@v2',
+      p_action: 'grant',
+    });
+    const keys = mockCalls
+      .filter((call) => call.name === 'publish_trip')
+      .map((call) => (call.args as { p_client_request_id: string }).p_client_request_id);
+    expect(keys).toEqual([IDEMPOTENCY, IDEMPOTENCY]);
+  });
+
+  it('records nothing and publishes nothing more with Not now', async () => {
+    mockRespond = () => Promise.resolve(raised('live_consent_required', 409));
+    await renderIn(<PublishReviewRoute />, filled());
+    await fireEvent.press(publish());
+    await screen.findByText(NOTICE.bodyMd);
+    await fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
+    expect(sent().map(({ name }) => name)).toEqual(['publish_trip']);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('opens M08 on driver_attestation_required', async () => {
+    mockRespond = () => Promise.resolve(raised('driver_attestation_required', 409));
+    await renderIn(<PublishReviewRoute />, filled());
+    await fireEvent.press(publish());
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/driver'));
+  });
+
+  it('shows another refusal as a snackbar with its sentence', async () => {
+    mockRespond = () => Promise.resolve(raised('booking_conflict', 409));
+    await renderIn(<PublishReviewRoute />, filled());
+    await fireEvent.press(publish());
+    expect(
+      await screen.findByText('This clashes with another trip or ride at the same time.'),
+    ).toBeOnTheScreen();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('shows an error when no quote can be had, and sends nothing', async () => {
+    quoter.mockResolvedValue({ data: null, error: { code: 'unknown', params: {}, hint: null } });
+    await renderIn(<PublishReviewRoute />, filled());
+    await fireEvent.press(publish());
+    expect(await screen.findByText(/Something went wrong/)).toBeOnTheScreen();
+    expect(sent()).toEqual([]);
+  });
+});
+
+describe('M21 wired', () => {
+  async function publishThenDone() {
+    await renderIn(
+      <>
+        <PublishReviewRoute />
+        <PublishDoneRoute />
+      </>,
+      filled(),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Publish' }));
+    await screen.findByText('Your trip is published');
+  }
+
+  it("opens the trip's page with Done", async () => {
+    await publishThenDone();
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    expect(mockReplace).toHaveBeenLastCalledWith(`/trip/${TRIP_ID}`);
+  });
+
+  it('starts M16 again for the trip back, the time empty', async () => {
+    await publishThenDone();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add the return trip' }));
+    expect(mockReplace).toHaveBeenLastCalledWith('/publish');
+    await act(() => Promise.resolve());
+    expect(seen).toEqual({ ...filled(), direction: 'from_campus', leaveAt: null, arriveBy: null });
+  });
+});
