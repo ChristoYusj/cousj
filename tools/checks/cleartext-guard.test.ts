@@ -253,7 +253,19 @@ describe('B14b: foreground location joins the list (08 §16.2, Q8b)', () => {
     expect([...ALLOWED_PERMISSIONS].sort()).toEqual([
       'android.permission.ACCESS_COARSE_LOCATION',
       'android.permission.ACCESS_FINE_LOCATION',
+      'android.permission.ACCESS_NETWORK_STATE',
       'android.permission.INTERNET',
+    ]);
+  });
+
+  // The student's answer of Tue 15 Dec 2026 (option A): MapLibre's connectivity check needs the network
+  // state; its Wi-Fi state is removed in app.config.ts and stays refused here.
+  it('accepts the network state MapLibre needs and refuses its Wi-Fi state', () => {
+    expect(
+      permissionProblems('production', manifest(['INTERNET', 'ACCESS_NETWORK_STATE'])),
+    ).toEqual([]);
+    expect(permissionProblems('production', manifest(['ACCESS_WIFI_STATE']))).toEqual([
+      'production: the Android manifest asks for android.permission.ACCESS_WIFI_STATE, which 08 §16.2 does not list',
     ]);
   });
 });
