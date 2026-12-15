@@ -4,7 +4,15 @@
 // B36 part 4b wires the list: list_my_trips for Upcoming (the next 31 days) and Past (the last 30), the chips
 // asking the server for their side, a row opening its trip (M26), and Try again after a failed read. The
 // Supabase client is a fake that answers as postgrest-js does; queried by role and name.
-import { cleanup, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { router } from 'expo-router';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderRouter,
+  screen,
+  waitFor,
+} from 'expo-router/testing-library';
 import { View } from 'react-native';
 import { TestRootLayout } from '../../../test/TestRootLayout';
 import { TabStack } from '../../shell';
@@ -131,6 +139,19 @@ describe('TripsScreen (M12) wired to list_my_trips', () => {
     await Promise.resolve(rendered);
     await fireEvent.press(await screen.findByRole('radio', { name: 'Riding' }));
     await waitFor(() => expect(mockCalls.some((c) => c.args.p_role === 'riding')).toBe(true));
+  });
+
+  it('reads again when the tab comes back into view, as after publishing a trip (review round 1)', async () => {
+    const rendered = renderTrips();
+    await Promise.resolve(rendered);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Offer a ride' }));
+    expect(rendered.getPathname()).toBe('/publish');
+    mockRespond = answerUpcoming([drive]);
+    await act(async () => {
+      router.back();
+      await Promise.resolve();
+    });
+    expect(await screen.findByRole('button', { name: /From CST Mar Roukoz/ })).toBeOnTheScreen();
   });
 
   it('shows the failure with Try again, then the rows', async () => {
