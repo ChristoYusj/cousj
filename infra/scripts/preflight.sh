@@ -88,7 +88,7 @@ line_no=0
 while IFS= read -r line || [[ -n "$line" ]]; do
   line_no=$((line_no + 1))
   line="${line%$'\r'}"
-  [[ -z "$line" || "$line" =~ ^[[:space:]]*# || "$line" =~ ^[A-Z][A-Z0-9_]*= ]] ||
+  [[ "$line" =~ ^[[:space:]]*$ || "$line" =~ ^[[:space:]]*# || "$line" =~ ^[A-Z][A-Z0-9_]*= ]] ||
     refuse "line $line_no of the environment file is not NAME=value"
 done <"$ENV_FILE"
 

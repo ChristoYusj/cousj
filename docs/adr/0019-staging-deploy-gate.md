@@ -40,7 +40,8 @@ approval click. Merges now also come from the `land` workflow, whose token start
    (`tools/ci/gate-wiring.test.ts`), so the dispatch from `land` replaced it. Anyone who may send a
    `repository_dispatch` can already push branches; the most it does is redeploy `main`'s head.
 7. **The environment's required reviewer** stays until B16c's first deploy; then the student removes it
-   (their choice of Tue 15 Dec 2026) and puts it back at rc.1. Release keeps its reviewer.
+   (their choice of Tue 15 Dec 2026) and puts it back at rc.1. Release keeps its reviewer. The
+   environment's branch rule (`main` only, item 4) stays throughout.
 8. **`staging-e2e`** (the nightly reset key, 09 §5.7) is made with its first user, the staging demo reset
    (B23), not here: nothing uses it yet.
 
