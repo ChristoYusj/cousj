@@ -721,3 +721,122 @@ describe('the trip: topic, live (B28; 02 §7.2; 08 §6.8, PT-RT-01 trip part)', 
     await maya.removeChannel(other.channel);
   });
 });
+
+/**
+ * B35 part 1b: a confirmed booking for the passenger on a planted trip of the driver, which opens its conversation
+ * through the booking trigger; both members are marked onboarded for the test (conversation membership asks for
+ * an active member) and put back after. Returns the conversation's id and the undo.
+ */
+function plantConversation(
+  driverId: string,
+  passengerId: string,
+): { conversationId: string; undo: () => void } {
+  const tripId = randomUUID();
+  const bookingId = randomUUID();
+  plantTrip(tripId, driverId);
+  const out = execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+    input: `create temp table onboarded_now as
+      with u as (update public.profile_private set onboarded_at = now()
+        where user_id in ('${driverId}', '${passengerId}') and onboarded_at is null returning user_id)
+      select user_id from u;
+    insert into public.bookings (id, trip_id, passenger_id, driver_id, status, pickup_label, window_start_at,
+      window_end_at, edit_seq_seen)
+    select '${bookingId}', t.id, '${passengerId}', t.driver_id, 'confirmed', 'Kaslik', t.departure_at, t.window_end_at, 1
+    from public.trips as t where t.id = '${tripId}';
+    select coalesce(string_agg(user_id::text, ','), '') from onboarded_now;
+    select id from public.conversations where booking_id = '${bookingId}';\n`,
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const [onboarded = '', conversationId = ''] = out.trim().split('\n');
+  return {
+    conversationId,
+    undo: () => {
+      const reset = onboarded
+        .split(',')
+        .filter((id) => UUID.test(id))
+        .map((id) => `'${id}'`);
+      execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+        input: `delete from realtime.messages where topic = 'conversation:${conversationId}';
+        delete from public.bookings where id = '${bookingId}';
+        delete from public.blocks where blocker_id in ('${driverId}', '${passengerId}')
+          and blocked_id in ('${driverId}', '${passengerId}');
+        ${reset.length > 0 ? `update public.profile_private set onboarded_at = null where user_id in (${reset.join(', ')});` : ''}\n`,
+        stdio: ['pipe', 'ignore', 'pipe'],
+      });
+      removeTrip(tripId);
+    },
+  };
+}
+
+/** Writes a message as the owner: the messages trigger broadcasts message.created on its topic. */
+function writeMessage(conversationId: string, senderId: string, body: string): string {
+  return execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+    input: `insert into public.messages (conversation_id, sender_id, kind, body)
+      values ('${conversationId}', '${senderId}', 'text', '${body}') returning id;\n`,
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+  }).trim();
+}
+
+describe('the conversation: topic, live (B35; 02 §7.2; 08 §6.8 :650, PT-RT-01 and PT-RT-03 conversation part)', () => {
+  it('both members receive message.created with the id alone; the body never travels', async () => {
+    const { conversationId, undo } = plantConversation(karimId, mayaId);
+    onTestFinished(undo);
+    expect(conversationId).toMatch(UUID);
+    const driver = await join(karim, `conversation:${conversationId}`);
+    const passenger = await join(maya, `conversation:${conversationId}`);
+    const messageId = writeMessage(conversationId, mayaId, 'A fictitious line for the topic test.');
+    await until(
+      () => driver.received.length === 1 && passenger.received.length === 1,
+      'the message.created broadcast',
+    );
+    for (const member of [driver, passenger]) {
+      expect(member.received[0]?.event).toBe('message.created');
+      // Realtime adds its own message id to the payload it delivers; the body is never in it.
+      expect(member.received[0]?.payload).toMatchObject({ message_id: Number(messageId) });
+      expect(JSON.stringify(member.received[0]?.payload)).not.toContain('fictitious');
+    }
+    expect(
+      frames.filter(
+        (frame) => frame.direction === 'in' && frame.text?.includes('fictitious line') === true,
+      ),
+    ).toHaveLength(0);
+    await karim.removeChannel(driver.channel);
+    await maya.removeChannel(passenger.channel);
+  });
+
+  it('a member who is not in the thread is refused and receives none; a block refuses a new join at once', async () => {
+    const { conversationId, undo } = plantConversation(karimId, mayaId);
+    onTestFinished(undo);
+    // A thread whose passenger is gone (a deleted account sets it null) is the driver's alone.
+    execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+      input: `update public.conversations set passenger_id = null where id = '${conversationId}';\n`,
+      stdio: ['pipe', 'ignore', 'pipe'],
+    });
+    await expect(join(maya, `conversation:${conversationId}`)).rejects.toThrow(
+      /^CHANNEL_ERROR: .*Unauthorized/,
+    );
+    const other = await join(maya, `user:${mayaId}`);
+    const driver = await join(karim, `conversation:${conversationId}`);
+    writeMessage(conversationId, karimId, 'Another fictitious line.');
+    await until(() => driver.received.length === 1, 'the driver receives it');
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(other.received).toHaveLength(0);
+    await karim.removeChannel(driver.channel);
+    await maya.removeChannel(other.channel);
+
+    // Back to two members, then the passenger blocks the driver: neither may join (02 :1098, PT-RT-03).
+    execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+      input: `update public.conversations set passenger_id = '${mayaId}' where id = '${conversationId}';
+      insert into public.blocks (blocker_id, blocked_id) values ('${mayaId}', '${karimId}');\n`,
+      stdio: ['pipe', 'ignore', 'pipe'],
+    });
+    await expect(join(karim, `conversation:${conversationId}`)).rejects.toThrow(
+      /^CHANNEL_ERROR: .*Unauthorized/,
+    );
+    await expect(join(maya, `conversation:${conversationId}`)).rejects.toThrow(
+      /^CHANNEL_ERROR: .*Unauthorized/,
+    );
+  });
+});
