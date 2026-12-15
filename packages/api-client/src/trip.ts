@@ -87,10 +87,16 @@ export async function publishTrip(
     p_client_request_id: input.clientRequestId,
   };
   const answer = await client.rpc('publish_trip', args).abortSignal(signal);
-  // A one-off publish creates exactly one trip and no series; any other answer is a fault.
+  // A one-off publish creates exactly one trip and no series, at the departure sent; any other answer is a fault.
   return settle(answer, signal, (data) => {
     const trip = parsePublishedTrip(data);
-    return trip !== null && trip.seriesId === null && trip.tripIds.length === 1 ? trip : null;
+    // The server echoes the departure sent (03 §4.2), so an answer for another departure is not this publish's.
+    return trip !== null &&
+      trip.seriesId === null &&
+      trip.tripIds.length === 1 &&
+      Date.parse(trip.firstDepartureAt) === input.departureAt.getTime()
+      ? trip
+      : null;
   });
 }
 

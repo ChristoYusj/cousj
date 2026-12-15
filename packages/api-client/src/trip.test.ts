@@ -255,11 +255,20 @@ describe('publishTrip', () => {
     }
   });
 
-  it('refuses an answer that does not name exactly the one trip of a one-off publish', async () => {
+  it('refuses an answer that is not this one-off publish: one trip, no series, the departure sent', async () => {
     const two = { ...published, trip_ids: [TRIP, DRIVER] };
     expect(
       await publishTrip(rpcClient(ok(two)).client, input, new AbortController().signal),
     ).toEqual({ data: null, error: unknownError });
+    const later = { ...published, first_departure_at: '2026-12-16T06:30:00+00:00' };
+    expect(
+      await publishTrip(rpcClient(ok(later)).client, input, new AbortController().signal),
+    ).toEqual({ data: null, error: unknownError });
+    // The same instant written with another offset is the same departure.
+    const beirut = { ...published, first_departure_at: '2026-12-16T07:30:00+02:00' };
+    expect(
+      (await publishTrip(rpcClient(ok(beirut)).client, input, new AbortController().signal)).error,
+    ).toBeNull();
     const series = { ...published, series_id: QUOTE };
     expect(
       await publishTrip(rpcClient(ok(series)).client, input, new AbortController().signal),
@@ -328,6 +337,18 @@ describe('listCampuses', () => {
   it('is unknown on a malformed list, and timeout once the caller aborts', async () => {
     const signal = new AbortController().signal;
     expect(await listCampuses(realClient(serve([{ ...row, id: 'cst' }])), signal)).toEqual({
+      data: null,
+      error: unknownError,
+    });
+    // A refusal from the table read settles as an RPC's does: a body that is not one of ours is `unknown`.
+    const expired = (): Promise<Response> =>
+      Promise.resolve(
+        new Response(JSON.stringify({ code: 'PGRST301', message: 'JWT expired' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    expect(await listCampuses(realClient(expired), signal)).toEqual({
       data: null,
       error: unknownError,
     });
