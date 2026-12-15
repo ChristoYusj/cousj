@@ -103,6 +103,17 @@ describe('the pin and the tip', () => {
 describe('the peek', () => {
   const ready = { status: 'ready', label: 'Kaslik', driveS: 1310, snapM: 12 } as const;
 
+  it('reads nothing at peek before the first check ends', async () => {
+    await renderWithI18n(<PinPickerScreen {...props({ check: { status: 'checking' } })} />);
+    expect(screen.getByTestId('pin-peek').props.accessible).toBe(false);
+  });
+
+  it('opens the sheet at the height the route gives (full with a screen reader)', async () => {
+    await renderWithI18n(<PinPickerScreen {...props({ sheetOpensAt: 2 })} />);
+    expect(screen.getByRole('button', { name: 'Show less' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+  });
+
   it('names the place and the drive time to the campus, and reads them as one sentence', async () => {
     await renderWithI18n(<PinPickerScreen {...props({ check: ready })} />);
     expect(screen.getByText('Near Kaslik')).toBeOnTheScreen();
@@ -197,7 +208,7 @@ describe('the map', () => {
     await renderWithI18n(<PinPickerScreen {...props()} />);
     await fireEvent.press(screen.getByRole('button', { name: 'Zoom in' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Zoom out' }));
-    expect(mockZoomTo).toHaveBeenCalledTimes(2);
+    expect(mockZoomTo.mock.calls.map(([zoom]) => zoom as number)).toEqual([16, 15]);
     const sheet = draw.mock.contexts.at(-1) as { props: { onChange: (index: number) => void } };
     await act(() => sheet.props.onChange(2));
     expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();

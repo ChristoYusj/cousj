@@ -81,6 +81,14 @@ describe('AppBottomSheet', () => {
     expect(screen.getByTestId('app-bottom-sheet-bar')).toContainElement(
       screen.getByTestId('the-bar'),
     );
+    // Drawn after the sheet in the same layer, so it is above the sheet in z-order
+    const layer = screen.getByTestId('app-bottom-sheet').children as {
+      props: { testID?: string };
+    }[];
+    const order = layer.map((child) => child.props.testID);
+    expect(order.indexOf('app-bottom-sheet-bar')).toBeGreaterThan(
+      order.indexOf('app-bottom-sheet-content'),
+    );
   });
 
   it('steps peek → half → full → peek with the handle, a 48 dp button named for what it does', async () => {
