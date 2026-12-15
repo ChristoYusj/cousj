@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(31);
+select plan(38);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -110,6 +110,34 @@ where id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.reminders('U-CXL'), '', 'U-CXL''s cancelled seat on T1 got no reminder');
 select is(private.job_enqueue_reminders((select dep2 from k) - interval '60 minutes'), 0,
   'T2, whose one booking the driver cancelled: no reminder for its driver');
+
+-- 9b. The window's lower edge, a missing pickup stop, and the trip's states (round 1 of the lane review).
+-- The pickup moves 1 min later (P = pk + 6 min), so its T−15 is due at P − 15.
+update public.trip_stops set promised_at = promised_at + interval '1 minute' where booking_id = 'a3300000-0000-4000-8000-000000000001';
+select is(private.job_enqueue_reminders((select pk from k) + interval '6 minutes' - interval '15 minutes' - interval '1 second'), 0,
+  'one second before its T−15: nothing');
+select is(private.job_enqueue_reminders((select pk from k) + interval '6 minutes' - interval '15 minutes' + interval '10 minutes'), 0,
+  'exactly 10 min after it was due: too late, skipped (the window is open at its lower edge)');
+select is(private.job_enqueue_reminders((select pk from k) + interval '6 minutes' - interval '15 minutes' + interval '9 minutes 59 seconds'), 1,
+  '9 min 59 s after it was due: sent');
+-- A booking to the campus whose pickup stop is gone has no pickup time: no reminder, rather than one at the departure.
+create temp table stop as select b.pickup_stop_id as id from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000001';
+update public.bookings set pickup_stop_id = null where id = 'a3300000-0000-4000-8000-000000000001';
+select is(private.job_enqueue_reminders((select dep from k) - interval '15 minutes'), 0,
+  'to the campus with no pickup stop: no reminder keyed to the departure');
+update public.bookings set pickup_stop_id = (select s.id from stop as s) where id = 'a3300000-0000-4000-8000-000000000001';
+-- Boarding: the driver is still reminded (their sent T−15 is removed to send it again).
+update public.trips set status = 'boarding' where id = 'a2800000-0000-4000-8000-000000000001';
+delete from public.notifications where user_id = pg_temp.uid('U-DRV') and type = 'reminder.t15';
+select is(private.job_enqueue_reminders((select dep from k) - interval '15 minutes'), 1, 'a boarding trip: the driver''s T−15 is sent');
+-- In progress: a passenger still waiting is reminded, the driver (already driving) is not.
+update public.trips set status = 'in_progress' where id = 'a2800000-0000-4000-8000-000000000001';
+delete from public.notifications where type = 'reminder.t15'
+  and user_id in (pg_temp.uid('U-DRV'), pg_temp.uid('U-ACC'));
+select is(private.job_enqueue_reminders((select dep from k) - interval '15 minutes'), 0, 'a trip in progress: no driver reminder');
+select is(private.job_enqueue_reminders((select pk from k) + interval '6 minutes' - interval '15 minutes'), 1,
+  'a trip in progress: the waiting passenger''s T−15 is sent');
+update public.trip_stops set promised_at = promised_at - interval '1 minute' where booking_id = 'a3300000-0000-4000-8000-000000000001';
 
 -- 10. The minute tick runs it (03 §6): one job_runs row, its rows counted, no error. The pickup moves 30 min later.
 update public.trip_stops set promised_at = promised_at + interval '30 minutes' where booking_id = 'a3300000-0000-4000-8000-000000000001';
