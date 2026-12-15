@@ -101,6 +101,8 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `COUSJ_DATA_DIR` | Environment and hostnames (design 01 §7.1) the host's state folder (01 §5.4.2): /opt/cousj/data; the stack's volumes live under it, never in a release |
 | `COMPOSE_PROFILES` | staging sets (01 §5.4.4): full, lean or PC; production never includes idp-dev, mockwallet or waf (profile-guard) |
 | `PUBLIC_BASE_DOMAIN` | the free DuckDNS name (options a/b) or <pc>.<tailnet>.ts.net (option c); never a bought domain |
+| `ACME_EMAIL` | Let's Encrypt contact (the project account address) |
+| `CADDY_IDP_SITE` | on (staging, with the idp-dev profile) \| off (production): Caddy serves the idp site only when on |
 | `KEYCLOAK_ENABLED` | Identity (design 01 §8; 08 §5) |
 | `KEYCLOAK_CLIENT_ID` | — |
 | `KEYCLOAK_SECRET` | secret |
@@ -120,6 +122,10 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `EXPO_PUSH_URL` | Expo's push API base; empty sends nothing (B13b) |
 | `INTERNAL_FUNCTIONS_SECRET` | secret; 32+ random bytes, also stored in Vault for pg_net callers |
 | `OPS_HEALTH_TOKEN` | secret; the watchdog probe sends it to ops-health |
+| `TRUSTED_PROXY_CIDRS` | Edge and WAF (design 01 §7.2, §7.4) the only sources whose X-Forwarded-For Caddy believes; never 0.0.0.0/0 or ::/0 |
+| `EDGE_RATE_AUTH_PER_MIN` | — |
+| `EDGE_RATE_REALTIME_PER_MIN` | new WebSocket connections per client IP a minute on /realtime/v1 (Caddy, B16a) |
+| `EDGE_RATE_API_PER_MIN` | — |
 
 ## `infra/watchdog/.env.example`
 
