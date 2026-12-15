@@ -222,7 +222,14 @@ select is((select concat_ws(',', outside #>> '{detail,field}', near #>> '{detail
   'each names the field pin, as publish_trip and 03 §1.3 do (round 1)');
 select is(pg_temp.try('U-REQ', '{"p_trip_id": "''a2800000-0000-4000-8000-000000000001''"}'), 'duplicate_request',
   'U-REQ, whose RQ1 on T1 is pending, cannot ask again');
-update public.ride_requests set status = 'accepted' where id = 'a3100000-0000-4000-8000-000000000001';
+-- Since B33 an accepted request names its booking (ride_requests_booking_chk): U-REQ's, here cancelled since.
+insert into public.bookings (id, trip_id, passenger_id, driver_id, ride_request_id, status, pickup_label, window_start_at,
+  window_end_at, edit_seq_seen, cancelled_at)
+select 'a3300000-0000-4000-8000-0000000000f1', t.id, pg_temp.uid('U-REQ'), t.driver_id, 'a3100000-0000-4000-8000-000000000001',
+  'cancelled_by_passenger', 'Jounieh highway exit', t.departure_at, t.window_end_at, 1, now()
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
+update public.ride_requests set status = 'accepted', booking_id = 'a3300000-0000-4000-8000-0000000000f1'
+where id = 'a3100000-0000-4000-8000-000000000001';
 select is(pg_temp.try('U-REQ', '{"p_trip_id": "''a2800000-0000-4000-8000-000000000001''"}'), 'duplicate_request',
   'nor once it is accepted (03 §4.5 step 7)');
 
@@ -318,9 +325,14 @@ from public.trips as t, (values ('declined'), ('expired'), ('cancelled')) as s (
 where t.id = 'a2800000-0000-4000-8000-000000000002';
 select is(pg_temp.finds('U-PAST', 'a2800000-0000-4000-8000-000000000002'), 'found',
   'nor a declined, an expired or a cancelled one: U-PAST still finds T2');
+-- Since B33 part 2b (interim, doc item 19 (f)) a trip with a pickup or drop-off ever written is in nobody's search,
+-- and the fixtures give T1 B1's pickup: T1 is read as B30 wrote it (its stops with a booking deleted, version 1),
+-- so that only E9 can hide it. The control is U-PAST, with no request or seat on T1.
+delete from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and booking_id is not null;
+update public.trips set route_version = 1 where id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.finds('U-REQ', 'a2800000-0000-4000-8000-000000000001'), 'absent',
   'U-REQ, whose RQ1 on T1 is accepted (section 7), does not find T1 (04 E9)');
-select is(pg_temp.finds('U-ACC', 'a2800000-0000-4000-8000-000000000001'), 'found', 'which U-ACC finds');
+select is(pg_temp.finds('U-PAST', 'a2800000-0000-4000-8000-000000000001'), 'found', 'which U-PAST finds');
 
 select * from finish();
 rollback;

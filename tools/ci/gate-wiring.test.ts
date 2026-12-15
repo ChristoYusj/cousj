@@ -50,6 +50,7 @@ const PINNED: [path: string, name: string, body: string][] = [
   ['package.json', 'cleartext-guard', 'node tools/checks/cleartext-guard.ts'],
   ['package.json', 'native-guard', 'node tools/checks/native-guard.ts'],
   ['package.json', 'profile-guard', 'node tools/checks/profile-guard.ts'],
+  ['package.json', 'compose-guard', 'node tools/checks/compose-guard.ts'],
   [
     'package.json',
     'idp:test',
@@ -70,6 +71,7 @@ const PINNED: [path: string, name: string, body: string][] = [
   ['package.json', 'docs:pdf', 'node tools/docs/pdf.ts'],
   ['package.json', 'env:check', 'node tools/checks/env-check.ts'],
   ['package.json', 'i18n:check', 'node tools/checks/i18n.ts'],
+  ['package.json', 'migrations-order', 'node tools/checks/migrations-order.ts'],
   ['package.json', 'tokens:check', 'node packages/design-tokens/scripts/build.ts --check'],
   ['package.json', 'test', 'pnpm -r --if-present test'],
   [
@@ -699,12 +701,13 @@ describe('the B03a db job, its static checks and the local stack', () => {
     expect(workflow.jobs['db']?.['timeout-minutes']).toBeLessThanOrEqual(25);
   });
 
-  it.each(['node tools/checks/sql-conventions.ts', 'node tools/checks/stack-parity.ts'])(
-    'runs %s in static',
-    (command) => {
-      expect(runs('static').some((run) => run.includes(command))).toBe(true);
-    },
-  );
+  it.each([
+    'node tools/checks/sql-conventions.ts',
+    'node tools/checks/stack-parity.ts',
+    'pnpm compose-guard',
+  ])('runs %s in static', (command) => {
+    expect(runs('static').some((run) => run.includes(command))).toBe(true);
+  });
 
   it('has the commands of design 01 §5.2.5', () => {
     expect(scripts['dev:up']).toContain('supabase start -x vector,logflare');
@@ -1381,6 +1384,7 @@ describe('the pre-push hook', () => {
       'profile-guard',
       'tokens:check',
       'i18n:check',
+      'migrations-order',
     ]);
   }, 30_000);
 
@@ -1401,6 +1405,7 @@ describe('the pre-push hook', () => {
       'profile-guard',
       'tokens:check',
       'i18n:check',
+      'migrations-order',
     ]);
   }, 30_000);
 
@@ -1448,7 +1453,9 @@ describe('the pre-push hook', () => {
     const hook = lines.join('\n');
     expect(hook).toContain('refs/heads/main)');
     expect(hook).toContain('refs/tags/*)');
-    expect(hook).toContain('pnpm profile-guard && pnpm tokens:check && pnpm i18n:check');
+    expect(hook).toContain(
+      'pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm migrations-order',
+    );
     expect(
       (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> }).scripts[
         'verify:fast'
@@ -1597,6 +1604,71 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
   });
 
   it.each(['tools/checks/migrations-immutable.ts', 'tools/checks/migrations-immutable.test.ts'])(
+    'labels %s security-critical (.github/labeler.yml)',
+    (path) => {
+      const labeler = parse(repoFile('.github/labeler.yml')) as Record<
+        string,
+        { 'changed-files': { 'any-glob-to-any-file': string[] }[] }[]
+      >;
+      const globs = (labeler['security-critical'] ?? []).flatMap((rule) =>
+        rule['changed-files'].flatMap((entry) => entry['any-glob-to-any-file']),
+      );
+      expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
+    },
+  );
+});
+
+// Tue 15 Dec 2026 (the migration-order check): two files with one migration version, or a new file older than a merged
+// one, are skipped or refused by `supabase db push`. The check runs in static, pnpm verify, pnpm verify:fast and the
+// pre-push hook, and a change to it is security-critical like migrations-immutable.
+describe('the migrations-order check in static, pnpm verify and pnpm verify:fast', () => {
+  const whole =
+    (
+      parse(repoFile('.github/workflows/pr-checks.yml')) as {
+        jobs: Record<string, { steps: Record<string, unknown>[] }>;
+      }
+    ).jobs['static']?.steps ?? [];
+  const runs = whole.map((step) => (typeof step['run'] === 'string' ? step['run'] : ''));
+  const scripts = (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> })
+    .scripts;
+  const verify = scripts['verify']?.split(' && ') ?? [];
+
+  it('static: one step that can fail, with the base branch as fetched and the PR head SHA through env', () => {
+    const steps = whole.filter((_step, index) => (runs[index] ?? '').includes('migrations-order'));
+    expect(steps).toHaveLength(1);
+    expect(steps[0]?.['run']).toBe(
+      'node tools/checks/migrations-order.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"',
+    );
+    expect(steps[0]?.['env']).toEqual({
+      BASE_REF: '${{ github.base_ref || github.ref_name }}',
+      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.sha }}',
+    });
+    expect(steps[0]).not.toHaveProperty('if');
+    expect(steps[0]).not.toHaveProperty('continue-on-error');
+  });
+
+  it('static: runs right after migrations-immutable', () => {
+    const immutable = runs.findIndex((run) => run.includes('migrations-immutable'));
+    const order = runs.findIndex((run) => run.includes('migrations-order'));
+    expect(immutable).toBeGreaterThanOrEqual(0);
+    expect(order).toBe(immutable + 1);
+  });
+
+  it('pnpm verify and pnpm verify:fast run it with no argument', () => {
+    expect(verify).toContain('node tools/checks/migrations-order.ts');
+    expect(verify.indexOf('node tools/checks/migrations-order.ts')).toBe(
+      verify.indexOf('node tools/checks/migrations-immutable.ts') + 1,
+    );
+    expect(scripts['verify:fast']?.split(' && ')).toContain('pnpm migrations-order');
+  });
+
+  it('names the base by its full refname by default, which no tag or branch can shadow', () => {
+    const tool = repoFile('tools/checks/migrations-order.ts');
+    expect(tool).toContain('checkOrder(repoRoot, base ?? DEFAULT_BASE, head)');
+    expect(tool).not.toContain("'origin/main'");
+  });
+
+  it.each(['tools/checks/migrations-order.ts', 'tools/checks/migrations-order.test.ts'])(
     'labels %s security-critical (.github/labeler.yml)',
     (path) => {
       const labeler = parse(repoFile('.github/labeler.yml')) as Record<
