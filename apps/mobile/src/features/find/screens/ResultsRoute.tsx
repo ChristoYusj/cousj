@@ -1,0 +1,95 @@
+// M23, the results, wired (05 M23, S0-94; B30): what the `(app)/find/results` route shows. It reads the search M22
+// asked (the find session) once, through useSearchTrips: one search_trips call, read again only by Try again
+// (05 §10). The rows stay in the server's order; each is kept in the find session, so the trip (M26) and its
+// driver's card (M35) open from the row by the trip id. The window shown is the server's time fit, the asked time
+// ± 30 min (03 §4.4). With no search (the app restarted on this page) it goes back to M22. Not built here, waiting:
+// the map and its three-height sheet (B14b, B27), and Post my request (M24, B32): the bar is not drawn until then.
+import type { SearchTrip } from '@cousj/api-client';
+import { Redirect, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { errorText } from '../../../lib/errors';
+import { useAppTheme } from '../../../theme/theme';
+import { beirutInstant } from '../../publish';
+import { useSearchTrips } from '../search-queries';
+import { currentSearch, rememberResults, type FindSearch } from '../session';
+import { FindTopBar } from '../components/FindTopBar';
+import {
+  SearchResultsScreen,
+  type SearchResult,
+  type SearchResultsState,
+} from './SearchResultsScreen';
+
+const REF = 'M23';
+/** 03 §4.4: the time fit, ± 30 min around the asked time. */
+const FIT_MS = 30 * 60 * 1000;
+
+export function ResultsRoute() {
+  // The search this page shows: the one asked when it opened, kept while it is open.
+  const [search] = useState(currentSearch);
+  if (search === null) return <Redirect href="/find" />;
+  return <Results search={search} />;
+}
+
+function Results({ search }: { search: FindSearch }) {
+  const router = useRouter();
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const { query, retry } = useSearchTrips(search.query);
+
+  useEffect(() => {
+    if (query.status === 'ready') rememberResults(search, query.trips);
+  }, [query, search]);
+
+  const asked = beirutInstant(search.query.localDate, search.query.localTime);
+  let state: SearchResultsState;
+  if (query.status === 'loading') {
+    state = { status: 'loading' };
+  } else if (query.status === 'error') {
+    const shown = errorText(query.error, REF);
+    state = { status: 'error', message: t(shown.key, shown.params), retrying: query.retrying };
+  } else {
+    state = { status: 'ready', results: query.trips.map(toResult) };
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <FindTopBar onBack={() => router.back()} />
+      <View style={{ flex: 1 }}>
+        <SearchResultsScreen
+          campus={search.campus}
+          direction={search.query.direction}
+          timeWindow={{
+            from: new Date(asked.getTime() - FIT_MS),
+            to: new Date(asked.getTime() + FIT_MS),
+          }}
+          state={state}
+          onOpenTrip={(tripId) => router.push({ pathname: '/trip/[tripId]', params: { tripId } })}
+          onOpenDriver={(tripId) =>
+            router.push({ pathname: '/trip/[tripId]', params: { tripId, show: 'driver' } })
+          }
+          onRetry={retry}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** A search row as the card shows it. To a campus with no pickup estimate (a trip with no route duration), the
+ * pickup is the departure: the earliest it can be. */
+function toResult(trip: SearchTrip): SearchResult {
+  const driver = {
+    name: `${trip.driver.firstName} ${trip.driver.lastName}`,
+    verified: trip.driver.verified,
+  };
+  const times: SearchResult['times'] =
+    trip.direction === 'to_campus' && trip.latestArrivalAt !== null
+      ? {
+          direction: 'to_campus',
+          pickupEtaAt: new Date(trip.estPickupEtaAt ?? trip.departureAt),
+          latestArrivalAt: new Date(trip.latestArrivalAt),
+        }
+      : { direction: 'from_campus', departsAt: new Date(trip.departureAt) };
+  return { tripId: trip.tripId, driver, seatsLeft: trip.seatsLeft, times };
+}
