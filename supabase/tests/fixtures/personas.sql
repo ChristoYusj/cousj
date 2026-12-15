@@ -2,7 +2,7 @@
 -- persona is the one of packages/test-fixtures/personas.json with the same code (tools/security/personas.test.ts
 -- is the drift test); its account id is its Keycloak `sub`. A generated test file (security/rls-gen.ts) sets
 -- cousj_fixtures and includes this file inside its own transaction, so everything here rolls back with it.
--- The rows exist for the tables of B03, B09, B11a, B11b, B13a, B28, B31 and B33; each later step adds its fixture rows of 02 §12.1
+-- The rows exist for the tables of B03, B09, B11a, B11b, B13a, B28, B31, B33 and B43; each later step adds its fixture rows of 02 §12.1
 -- (V1, C1 …) with its tables. U-BAN's banned_subjects row arrives with that table (B40).
 --
 -- pg_prove runs every .sql file under supabase/tests, this one too: run on its own, it loads nothing and
@@ -255,6 +255,21 @@ select repeat('e', 64),
   extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
   20300, 1320, '[{"distance_m": 20300, "duration_s": 1320}]', 'osrm'
 from public.campuses as c where c.code = 'CST';
+
+-- B43 part b (02 §6.1.10): U-DRV's export of three days ago, built, handed out and expired since; U-PAST's two
+-- exports of two days ago that never finished (one requested, one building), long past the 15-minute build time.
+-- No persona has an export in the last 24 hours, so each may request one.
+insert into public.data_exports (id, user_id, status, object_path, requested_at, ready_at, expires_at, next_allowed_at)
+select 'e4300000-0000-4000-8000-000000000001', p.user_id, 'expired',
+  p.user_id::text || '/e4300000-0000-4000-8000-000000000001.zip', now() - interval '3 days',
+  now() - interval '3 days', now() - interval '2 days', now() - interval '2 days'
+from tests.personas as p where p.code = 'U-DRV';
+insert into public.data_exports (id, user_id, status, requested_at, next_allowed_at)
+select x.id::uuid, p.user_id, x.status::public.export_status, now() - interval '2 days', now() - interval '1 day'
+from tests.personas as p,
+  (values ('e4300000-0000-4000-8000-000000000002', 'requested'),
+    ('e4300000-0000-4000-8000-000000000003', 'building')) as x (id, status)
+where p.code = 'U-PAST';
 
 -- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
 -- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with

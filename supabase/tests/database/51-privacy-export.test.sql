@@ -1,0 +1,343 @@
+-- B43 part b (03 §4.10; 05 M60; 08 §20.10; 02 §6.1.10; 01 §11): the data export's database side. The member
+-- asks (request_data_export) and reads the state (get_data_export); export-my-data, with the service key, builds
+-- the file from svc.export_account and closes it with svc.export_mark_ready or svc.export_mark_failed. Who may
+-- execute them is the generated matrix (supabase/tests/rpc/); this file proves the behaviour and the `rules` rows
+-- of security/rpc-matrix.yaml, and that the export holds the member's own data only. Fictitious people only (the
+-- personas of 08 §7.1); everything rolls back.
+begin;
+\set cousj_fixtures true
+\ir ../fixtures/personas.sql
+select plan(67);
+set local search_path = "$user", public, extensions;
+
+-- A persona's account id.
+create function pg_temp.uid(p_code text) returns uuid
+language sql stable as $$
+  select p.user_id from tests.personas as p where p.code = p_code
+$$;
+
+-- Runs one statement as a persona (or svc): its result as jsonb, or {state, message, detail, hint} when it
+-- raises. The caller is the owner again afterwards.
+create function pg_temp.run_as(p_code text, p_sql text) returns jsonb
+language plpgsql
+as $$
+declare
+  v jsonb;
+  v_state text;
+  v_message text;
+  v_detail text;
+  v_hint text;
+begin
+  begin
+    perform tests.authenticate_as(p_code);
+    execute p_sql into v;
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail,
+      v_hint = pg_exception_hint;
+    v := jsonb_build_object('state', v_state, 'message', v_message,
+      'detail', case when v_detail ~ '^\s*\{' then v_detail::jsonb else to_jsonb(nullif(v_detail, '')) end,
+      'hint', nullif(v_hint, ''));
+  end;
+  perform pg_catalog.set_config('role', 'postgres', true);
+  perform pg_catalog.set_config('request.jwt.claims', '', true);
+  return v;
+end;
+$$;
+
+create function pg_temp.request(p_code text) returns jsonb
+language sql as $$
+  select pg_temp.run_as(p_code, 'select public.request_data_export()')
+$$;
+create function pg_temp.state(p_code text) returns jsonb
+language sql as $$
+  select pg_temp.run_as(p_code, 'select public.get_data_export()')
+$$;
+create function pg_temp.svc(p_sql text) returns jsonb
+language sql as $$
+  select pg_temp.run_as('svc', p_sql)
+$$;
+create function pg_temp.keys(p jsonb) returns text[]
+language sql immutable as $$
+  select array_agg(k order by k) from jsonb_object_keys(p) as k
+$$;
+-- Every key anywhere in a JSON value, so a test can say a column never appears in the export.
+create function pg_temp.all_keys(p jsonb) returns text[]
+language sql immutable as $$
+  with recursive walk (v) as (
+    select p
+    union all
+    select c.v from walk as w,
+      lateral (select e.value from jsonb_each(case when jsonb_typeof(w.v) = 'object' then w.v else '{}' end) as e
+        union all
+        select a.value from jsonb_array_elements(case when jsonb_typeof(w.v) = 'array' then w.v else '[]' end) as a)
+      as c (v))
+  select coalesce(array_agg(distinct k), '{}') from walk,
+    lateral jsonb_object_keys(case when jsonb_typeof(walk.v) = 'object' then walk.v else '{}' end) as k
+$$;
+create function pg_temp.export_id(p jsonb) returns uuid
+language sql immutable as $$
+  select (p ->> 'export_id')::uuid
+$$;
+
+-- The bucket (01 §11): private, 20 MB, zip files only; and no client policy on storage.objects (02 §7.3).
+select is(
+  (select jsonb_build_object('public', b.public, 'size', b.file_size_limit, 'mime', b.allowed_mime_types)
+   from storage.buckets as b where b.id = 'exports'),
+  '{"public": false, "size": 20971520, "mime": ["application/zip"]}'::jsonb,
+  'the exports bucket is private, holds at most 20 MB, zip files only');
+select is(
+  (select count(*)::int from pg_policies as p
+   where p.schemaname = 'storage' and p.tablename = 'objects'
+     and p.roles && array['public', 'anon', 'authenticated']::name[]),
+  0, 'no member or anonymous policy on storage.objects: a member reads an export only through its signed URL');
+
+-- No export yet: nothing to show, and one may be asked now.
+select is(pg_temp.state('U-UNR'), '{"export": null, "next_allowed_at": null}'::jsonb,
+  'a member with no export: none, and nothing to wait for');
+
+-- The request (03 §4.10): a row, the audit entry, the state as M60 shows it.
+select pg_temp.request('U-UNR') as v \gset first_
+select is(pg_temp.keys(:'first_v'::jsonb), array['export_id', 'next_allowed_at', 'requested_at', 'status'],
+  'request_data_export returns the export id, its state, when it was asked and when the next may be');
+select is(:'first_v'::jsonb ->> 'status', 'preparing', 'a new export is preparing');
+select is(
+  (select jsonb_build_object('user', e.user_id = pg_temp.uid('U-UNR'), 'status', e.status, 'path', e.object_path,
+     'gap_s', extract(epoch from e.next_allowed_at - e.requested_at)::int)
+   from public.data_exports as e where e.id = pg_temp.export_id(:'first_v'::jsonb)),
+  jsonb_build_object('user', true, 'status', 'requested', 'path', null, 'gap_s', 86400),
+  'the row is the caller''s, requested, with no file yet, and the next allowed 24 hours later');
+select is((:'first_v'::jsonb ->> 'next_allowed_at')::timestamptz,
+  (select e.next_allowed_at from public.data_exports as e where e.id = pg_temp.export_id(:'first_v'::jsonb)),
+  'the answer says when the next export may be asked');
+select is(
+  (select jsonb_build_object('actor', a.actor_id = pg_temp.uid('U-UNR'), 'kind', a.actor_kind, 'diff', a.diff)
+   from private.audit_log as a
+   where a.action = 'export.requested' and a.entity = 'data_export'
+     and a.entity_id = :'first_v'::jsonb ->> 'export_id'),
+  '{"actor": true, "kind": "member", "diff": {}}'::jsonb,
+  'the request is audited, export.requested by the member (08 §20.10)');
+
+-- rule a_second_request_within_24_hours: rate_limited, with how long to wait.
+select is(pg_temp.request('U-UNR') - 'detail',
+  '{"state": "PT429", "message": "rate_limited", "hint": "errors.rate_limited"}'::jsonb,
+  'a second export within 24 hours is rate_limited');
+select is(pg_temp.request('U-UNR') -> 'detail' -> 'limit', '1'::jsonb, 'with the limit, one a day');
+select ok((pg_temp.request('U-UNR') -> 'detail' ->> 'retry_after_s')::int between 86000 and 86400,
+  'and the seconds until the next one may be asked');
+
+-- The state while it is built.
+select is(pg_temp.state('U-UNR') -> 'export',
+  jsonb_build_object('export_id', :'first_v'::jsonb ->> 'export_id', 'status', 'preparing',
+    'requested_at', :'first_v'::jsonb -> 'requested_at', 'ready_at', null, 'expires_at', null),
+  'get_data_export shows the latest export, preparing');
+select is(pg_temp.state('U-UNR') -> 'next_allowed_at', :'first_v'::jsonb -> 'next_allowed_at',
+  'and when the next may be asked');
+select is(
+  pg_temp.run_as('U-UNR', format('select public.get_data_export(%L)', :'first_v'::jsonb ->> 'export_id')) -> 'export' ->> 'status',
+  'preparing', 'the same export when named');
+
+-- rule another_members_export: not_found, as an id that does not exist.
+select is(
+  pg_temp.run_as('U-REQ', format('select public.get_data_export(%L)', :'first_v'::jsonb ->> 'export_id')) ->> 'message',
+  'not_found', 'another member''s export is not_found');
+select is(pg_temp.run_as('U-REQ', $$select public.get_data_export(gen_random_uuid())$$) ->> 'message',
+  'not_found', 'like an export that does not exist');
+
+-- The build: svc.export_account takes the export, never a member, and builds it once.
+select pg_temp.svc(format('select svc.export_account(%L)', :'first_v'::jsonb ->> 'export_id')) as v \gset built_
+select is(pg_temp.keys(:'built_v'::jsonb), array['data', 'export_id', 'user_id'],
+  'svc.export_account returns the export, its member and the data');
+select is((:'built_v'::jsonb ->> 'user_id')::uuid, pg_temp.uid('U-UNR'), 'the member who asked');
+select is((select e.status::text from public.data_exports as e where e.id = pg_temp.export_id(:'first_v'::jsonb)),
+  'building', 'the export is now building');
+select is(pg_temp.state('U-UNR') -> 'export' ->> 'status', 'preparing', 'which the member still sees as preparing');
+-- rule not_requested: invalid_state (built once).
+select is(pg_temp.svc(format('select svc.export_account(%L)', :'first_v'::jsonb ->> 'export_id')) ->> 'message',
+  'invalid_state', 'an export already building is not built twice');
+-- rule unknown_export: not_found.
+select is(pg_temp.svc($$select svc.export_account(gen_random_uuid())$$) ->> 'message', 'not_found',
+  'an export nobody asked for is not_found');
+
+-- What the data holds (08 §20.10; the inventory's visible_to: what the member may see of their own rows).
+select is(pg_temp.keys(:'built_v'::jsonb -> 'data'),
+  array['account', 'attestations', 'blocks', 'bookings', 'consents', 'format', 'generated_at', 'notifications',
+    'requests', 'roles', 'staff_access', 'trips'],
+  'the data holds the account, attestations, consents, roles, blocks, trips, requests, bookings, notifications and staff access');
+select is(:'built_v'::jsonb -> 'data' ->> 'format', 'cousj-export/1', 'with its format version');
+select is(:'built_v'::jsonb -> 'data' -> 'account' ->> 'first_name',
+  (select p.first_name from public.profiles as p where p.id = pg_temp.uid('U-UNR')), 'the profile''s own name');
+select is(:'built_v'::jsonb -> 'data' -> 'account' ->> 'email',
+  (select l.email from private.identity_links as l where l.user_id = pg_temp.uid('U-UNR')),
+  'the USJ e-mail the member signed in with');
+select ok(not (pg_temp.all_keys(:'built_v'::jsonb -> 'data')
+    && array['badge', 'badge_source', 'tid', 'oid', 'issuer', 'token', 'is_demo', 'granted_by']),
+  'nothing the inventory keeps from the member: no role badge, no tenant or object id, no push token');
+select is(jsonb_array_length(:'built_v'::jsonb -> 'data' -> 'consents'),
+  (select count(*)::int from public.consents as c where c.user_id = pg_temp.uid('U-UNR')),
+  'every consent row of the member');
+select is(jsonb_array_length(:'built_v'::jsonb -> 'data' -> 'attestations'),
+  (select count(*)::int from public.attestations as a where a.user_id = pg_temp.uid('U-UNR')),
+  'every attestation of the member');
+
+-- The ready file (01 §11): only the member's own path, then the notification (03 §4.10: export.ready in-app).
+select is(
+  pg_temp.svc(format('select svc.export_mark_ready(%L, %L)', :'first_v'::jsonb ->> 'export_id',
+    pg_temp.uid('U-REQ')::text || '/' || (:'first_v'::jsonb ->> 'export_id') || '.zip')) ->> 'message',
+  'invalid_input', 'a path under another member''s folder is refused');
+select is(
+  pg_temp.svc(format('select svc.export_mark_ready(%L, %L)', :'first_v'::jsonb ->> 'export_id',
+    pg_temp.uid('U-UNR')::text || '/other.zip')) -> 'detail',
+  '{"field": "object_path", "rule": "export_path"}'::jsonb,
+  'and so is any path but <member>/<export>.zip');
+select pg_temp.svc(format('select svc.export_mark_ready(%L, %L)', :'first_v'::jsonb ->> 'export_id',
+  pg_temp.uid('U-UNR')::text || '/' || (:'first_v'::jsonb ->> 'export_id') || '.zip')) as v \gset ready_
+select is(pg_temp.keys(:'ready_v'::jsonb), array['expires_at', 'export_id', 'object_path', 'user_id'],
+  'svc.export_mark_ready returns the file''s path, its member and when it expires');
+select is(
+  (select jsonb_build_object('status', e.status, 'life_s', extract(epoch from e.expires_at - e.ready_at)::int,
+     'path', e.object_path)
+   from public.data_exports as e where e.id = pg_temp.export_id(:'first_v'::jsonb)),
+  jsonb_build_object('status', 'ready', 'life_s', 86400,
+    'path', pg_temp.uid('U-UNR')::text || '/' || (:'first_v'::jsonb ->> 'export_id') || '.zip'),
+  'the export is ready for 24 hours');
+select is(
+  (select jsonb_build_object('type', n.type, 'ctx', n.ctx) from public.notifications as n
+   where n.user_id = pg_temp.uid('U-UNR') and n.type = 'export.ready'),
+  jsonb_build_object('type', 'export.ready', 'ctx', jsonb_build_object('export_id', :'first_v'::jsonb ->> 'export_id')),
+  'the member is told the file is ready (export.ready)');
+select is(pg_temp.state('U-UNR') -> 'export' ->> 'status', 'ready', 'the member sees it ready');
+select is((pg_temp.state('U-UNR') -> 'export' ->> 'expires_at')::timestamptz,
+  (:'ready_v'::jsonb ->> 'expires_at')::timestamptz, 'with when it expires');
+-- rule not_building: invalid_state.
+select is(
+  pg_temp.svc(format('select svc.export_mark_ready(%L, %L)', :'first_v'::jsonb ->> 'export_id',
+    :'ready_v'::jsonb ->> 'object_path')) ->> 'message',
+  'invalid_state', 'a ready export is not marked ready again');
+-- rule ready_expired_or_failed: invalid_state.
+select is(
+  pg_temp.svc(format('select svc.export_mark_failed(%L, %L)', :'first_v'::jsonb ->> 'export_id', 'build_failed')) ->> 'message',
+  'invalid_state', 'nor marked failed');
+
+-- Past its 24 hours the file is expired, even before the retention job deletes it.
+update public.data_exports set ready_at = now() - interval '25 hours', expires_at = now() - interval '1 hour'
+where id = pg_temp.export_id(:'first_v'::jsonb);
+select is(pg_temp.state('U-UNR') -> 'export' ->> 'status', 'expired', 'past expires_at the export shows expired');
+
+-- A failed export does not count against the day (rule a_third_failed_request_the_same_day caps the retries).
+select pg_temp.request('U-INV') as v \gset fail1_
+select is(
+  pg_temp.svc(format('select svc.export_mark_failed(%L, %L)', :'fail1_v'::jsonb ->> 'export_id', 'Build Failed!')) -> 'detail',
+  '{"field": "error_code", "rule": "code"}'::jsonb, 'an error that is not a code is refused');
+select is(
+  pg_temp.svc(format('select svc.export_mark_failed(%L, %L)', :'fail1_v'::jsonb ->> 'export_id', 'build_failed')),
+  jsonb_build_object('export_id', :'fail1_v'::jsonb ->> 'export_id', 'status', 'failed'),
+  'svc.export_mark_failed closes the export as failed');
+select is(pg_temp.state('U-INV') -> 'export' ->> 'status', 'failed', 'the member sees it failed');
+select is(pg_temp.state('U-INV') -> 'next_allowed_at', 'null'::jsonb, 'and may ask again at once');
+select pg_temp.request('U-INV') as v \gset fail2_
+select is(:'fail2_v'::jsonb ->> 'status', 'preparing', 'a failed export does not count: a second one is asked');
+select is(pg_temp.svc(format('select svc.export_mark_failed(%L, %L)', :'fail2_v'::jsonb ->> 'export_id', 'too_large')) ->> 'status',
+  'failed', 'set-up: the second fails too');
+select pg_temp.request('U-INV') as v \gset fail3_
+select is(:'fail3_v'::jsonb ->> 'status', 'preparing', 'a third after a second failure');
+select is(pg_temp.svc(format('select svc.export_mark_failed(%L, %L)', :'fail3_v'::jsonb ->> 'export_id', 'too_large')) ->> 'status',
+  'failed', 'set-up: and the third');
+select is(pg_temp.request('U-INV') - 'hint',
+  '{"state": "PT429", "message": "rate_limited", "detail": {"limit": 3, "retry_after_s": null}}'::jsonb
+    || jsonb_build_object('detail', jsonb_build_object('limit', 3, 'retry_after_s',
+      pg_temp.request('U-INV') -> 'detail' -> 'retry_after_s')),
+  'but the attempts of a day are capped at the limit plus two, three, even when all failed');
+
+-- An export left unfinished past the build time (15 minutes) is failed: the member is not kept waiting a day.
+insert into public.data_exports (user_id, status, requested_at, next_allowed_at)
+values (pg_temp.uid('U-BLK'), 'building', now() - interval '20 minutes', now() + interval '23 hours 40 minutes');
+select is(pg_temp.state('U-BLK') -> 'export' ->> 'status', 'failed', 'an export building for 20 minutes shows failed');
+select is(pg_temp.state('U-BLK') -> 'next_allowed_at', 'null'::jsonb, 'and does not hold back the next one');
+select is(pg_temp.request('U-BLK') ->> 'status', 'preparing', 'which the member may ask at once');
+select is(
+  (select e.error_code from public.data_exports as e
+   where e.user_id = pg_temp.uid('U-BLK') and e.requested_at < now() - interval '15 minutes'),
+  'timeout', 'the stale one is closed as failed, timeout');
+
+-- Whose data: the member's own rows, never another member's personal data (08 §20.10).
+create function pg_temp.export_of(p_code text) returns jsonb
+language sql as $$
+  select pg_temp.svc(format('select svc.export_account(%L)', pg_temp.request(p_code) ->> 'export_id')) -> 'data'
+$$;
+insert into public.notifications (user_id, type, ctx, dedupe_key, created_at)
+select pg_temp.uid('U-DRV'), 'request.created', '{}', 'fixture:old', now() - interval '100 days';
+select pg_temp.export_of('U-DRV') as v \gset drv_
+select is(
+  (select array_agg(t ->> 'trip_id' order by t ->> 'trip_id') from jsonb_array_elements(:'drv_v'::jsonb -> 'trips') as t),
+  array['a2800000-0000-4000-8000-000000000001', 'a2800000-0000-4000-8000-000000000002'],
+  'the driver''s export holds the trips they drive');
+select is(
+  (select array_agg(s ->> 'kind' order by (s ->> 'seq')::int) from jsonb_array_elements(:'drv_v'::jsonb -> 'trips') as t,
+     jsonb_array_elements(t -> 'stops') as s where t ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001'),
+  array['origin', 'destination'], 'with their own start and the campus, never a passenger''s pickup');
+select ok(strpos(:'drv_v'::jsonb::text, 'Zouk Mosbeh') = 0 and strpos(:'drv_v'::jsonb::text, pg_temp.uid('U-ACC')::text) = 0,
+  'no passenger''s pickup place or account id is in the driver''s export');
+select is(
+  (select array_agg(n ->> 'type') from jsonb_array_elements(:'drv_v'::jsonb -> 'notifications') as n),
+  array['request.created'], 'the notifications of the last 90 days only (03 §4.10)');
+select is(:'drv_v'::jsonb -> 'requests', '[]'::jsonb, 'requests as a passenger only: none for the driver');
+
+select pg_temp.export_of('U-ACC') as v \gset acc_
+select is(
+  (select jsonb_build_object('id', b ->> 'booking_id', 'status', b ->> 'status', 'pickup', b ->> 'pickup_label',
+     'campus', b -> 'trip' ->> 'campus_code')
+   from jsonb_array_elements(:'acc_v'::jsonb -> 'bookings') as b),
+  '{"id": "a3300000-0000-4000-8000-000000000001", "status": "confirmed", "pickup": "Zouk Mosbeh roundabout", "campus": "CST"}'::jsonb,
+  'the passenger''s export holds their booking, its pickup and the trip''s campus');
+select ok(strpos(:'acc_v'::jsonb::text, pg_temp.uid('U-DRV')::text) = 0
+    and strpos(:'acc_v'::jsonb::text, (select t.home_label from public.trips as t
+      where t.id = 'a2800000-0000-4000-8000-000000000001')) = 0,
+  'and not the driver''s account id or start');
+
+select is(
+  (select jsonb_build_object('id', r ->> 'request_id', 'status', r ->> 'status', 'pickup', r ->> 'pickup_label')
+   from jsonb_array_elements(pg_temp.export_of('U-REQ') -> 'requests') as r),
+  '{"id": "a3100000-0000-4000-8000-000000000001", "status": "pending", "pickup": "Jounieh highway exit"}'::jsonb,
+  'the requester''s export holds their request');
+
+-- Who accessed my data (08 §20.10): the time, the staff role, the action and the reason, never who.
+select ok(private.audit(pg_temp.uid('ADM'), 'role.grant', 'user', pg_temp.uid('U-PIN')::text, '{"role": "moderator"}',
+  'fixture check of the access list') is not null, 'set-up: an admin acts on U-PIN''s account');
+select pg_temp.export_of('U-PIN') as v \gset pin_
+select is(
+  (select jsonb_agg(a - 'at') from jsonb_array_elements(:'pin_v'::jsonb -> 'staff_access') as a),
+  '[{"role": "admin", "action": "role.grant", "reason": "fixture check of the access list"}]'::jsonb,
+  'staff actions on the member''s account list the role, the action and the reason');
+select ok(strpos(:'pin_v'::jsonb::text, pg_temp.uid('ADM')::text) = 0, 'never the staff member''s id');
+
+-- Every table that holds a member's rows (a foreign key to the member, or a user_id) is in the export or left
+-- out on purpose: a new one fails here until its step decides (08 §20.10).
+select is(
+  (select array_agg(t order by t) from (
+     select c.conrelid::regclass::text as t from pg_constraint as c
+     where c.contype = 'f' and c.confrelid in ('public.profiles'::regclass, 'auth.users'::regclass)
+       and c.connamespace in ('public'::regnamespace, 'private'::regnamespace)
+     union
+     select a.attrelid::regclass::text from pg_attribute as a join pg_class as k on k.oid = a.attrelid
+     where k.relkind = 'r' and k.relnamespace in ('public'::regnamespace, 'private'::regnamespace)
+       and a.attname = 'user_id' and not a.attisdropped) as x),
+  (select array_agg(t order by t) from unnest(array[
+     -- in the export
+     'profiles', 'profile_private', 'private.identity_links', 'user_roles', 'attestations', 'consents', 'blocks',
+     'trips', 'trip_stops', 'ride_requests', 'bookings', 'notifications',
+     -- left out: the staff author of a setting or a text; the export's own bookkeeping; replay keys, sign-in
+     -- sessions and push tokens, which the inventory shows to the system only
+     'app_settings', 'legal_documents', 'data_exports', 'private.idempotency_keys', 'private.session_sso',
+     'push_tokens']) as t),
+  'every table that holds a member''s rows is in the export or left out on purpose');
+
+-- rule account_deleting: account_inactive, for the member's calls and for the build.
+select pg_temp.request('U-CXL') as v \gset cxl_
+update public.profile_private set account_status = 'deleting' where user_id = pg_temp.uid('U-CXL');
+select is(pg_temp.request('U-CXL') ->> 'message', 'account_inactive', 'a deleting account asks no export');
+select is(pg_temp.state('U-CXL') ->> 'message', 'account_inactive', 'nor reads one');
+select is(pg_temp.svc(format('select svc.export_account(%L)', :'cxl_v'::jsonb ->> 'export_id')) ->> 'message',
+  'account_inactive', 'and an export of an account being deleted is not built');
+
+select * from finish();
+rollback;
