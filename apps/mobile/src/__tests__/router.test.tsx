@@ -38,10 +38,20 @@ jest.mock('../lib/buildInfo', () => ({
   getBuildInfo: () => ({ version: '1.0.0', build: '7', commit: 'abc1234', environment: 'test' }),
 }));
 // The root layout's boot gate makes the app's client (05 §3.1): here the boot fakes' client of an active
-// member, so the gate keeps every path these tests open (boot-layout.test.tsx checks the gate itself).
+// member, so the gate keeps every path these tests open (boot-layout.test.tsx checks the gate itself). Since B36
+// part 4b, M12 reads list_my_trips: this member has no trip, so /trips shows its empty line.
 jest.mock('../lib/supabase', () => ({
   ...jest.requireActual<object>('../lib/supabase'),
-  getSupabase: () => mockBoot().client,
+  getSupabase: () => {
+    const client = mockBoot().client;
+    return {
+      ...client,
+      rpc: (name: string) =>
+        name === 'list_my_trips'
+          ? { abortSignal: () => Promise.resolve({ data: [], error: null, status: 200 }) }
+          : client.rpc(name as 'get_my_account_state'),
+    };
+  },
 }));
 let mockSession = present;
 const mockBoot = () => fakeBootClient(mockSession, online());
