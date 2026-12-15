@@ -36,10 +36,13 @@ begin
   if p_local_date is null then
     perform private.invalid_input('local_date', 'required');
   end if;
+  if not isfinite(p_local_date) then
+    perform private.invalid_input('local_date', 'outside_series'); -- review round 1: isodow of infinity is null
+  end if;
   if not (extract(isodow from p_local_date)::smallint = any (p_series.weekdays)) then
     perform private.invalid_input('local_date', 'not_a_series_day');
   end if;
-  if p_local_date < (p_now at time zone p_series.tz)::date or p_local_date < p_series.starts_on
+  if not isfinite(p_local_date) or p_local_date < (p_now at time zone p_series.tz)::date or p_local_date < p_series.starts_on
     or p_local_date > coalesce(p_series.ends_on, 'infinity'::date) then
     perform private.invalid_input('local_date', 'outside_series');
   end if;
@@ -127,6 +130,10 @@ begin
       from public.trip_series_exceptions as x
       where x.series_id = v.id and x.kind in ('skip', 'holiday_skip', 'conflict_skip')
         and x.local_date >= (now() at time zone v.tz)::date
+        -- Review round 1: only the dates of the current rule (a weekday it still has; a holiday skip while it skips
+        -- holidays).
+        and extract(isodow from x.local_date)::smallint = any (v.weekdays)
+        and (x.kind <> 'holiday_skip' or v.skip_holidays)
         and not exists (select 1 from public.trips as t where t.series_id = v.id and t.occurrence_date = x.local_date
           and t.status in ('scheduled', 'boarding', 'in_progress', 'arrived', 'completed'))), '[]'::jsonb));
 end;
@@ -163,6 +170,9 @@ begin
   perform private.series_state(v, array['active']);
   if coalesce(p_cancel_materialised, false) then
     perform private.invalid_input('cancel_materialised', 'not_available'); -- part 2b, with B36's cancel
+  end if;
+  if p_until is not null and not isfinite(p_until) then
+    perform private.invalid_input('until', 'date'); -- review round 1
   end if;
   if p_until is not null and p_until <= (v_now at time zone v.tz)::date then
     perform private.invalid_input('until', 'after_today');
@@ -275,6 +285,7 @@ declare
   v_response jsonb;
   v public.trip_series;
   v_made uuid[] := '{}';
+  v_restored boolean;
 begin
   perform private.assert_driver(v_uid);
   v_response := private.idem_begin(v_uid, 'restore_series_date', p_client_request_id,
@@ -287,17 +298,19 @@ begin
   perform private.check_series_date(v, p_local_date, v_now);
   delete from public.trip_series_exceptions as x
   where x.series_id = v.id and x.local_date = p_local_date and x.kind = 'skip';
-  if not found then
-    if v.skip_holidays and private.is_holiday(p_local_date, v.campus_id)
-      and not exists (select 1 from public.trip_series_exceptions as x
-        where x.series_id = v.id and x.local_date = p_local_date and x.kind = 'holiday_override') then
-      insert into public.trip_series_exceptions (series_id, local_date, kind, created_by)
-      values (v.id, p_local_date, 'holiday_override', v_uid);
-      delete from public.trip_series_exceptions as x
-      where x.series_id = v.id and x.local_date = p_local_date and x.kind = 'holiday_skip';
-    else
-      perform private.invalid_input('local_date', 'nothing_to_restore');
-    end if;
+  v_restored := found;
+  -- Review round 1: a holiday the driver had also skipped is the driver's again too.
+  if v.skip_holidays and private.is_holiday(p_local_date, v.campus_id)
+    and not exists (select 1 from public.trip_series_exceptions as x
+      where x.series_id = v.id and x.local_date = p_local_date and x.kind = 'holiday_override') then
+    insert into public.trip_series_exceptions (series_id, local_date, kind, created_by)
+    values (v.id, p_local_date, 'holiday_override', v_uid);
+    delete from public.trip_series_exceptions as x
+    where x.series_id = v.id and x.local_date = p_local_date and x.kind = 'holiday_skip';
+    v_restored := true;
+  end if;
+  if not v_restored then
+    perform private.invalid_input('local_date', 'nothing_to_restore');
   end if;
   if v.status = 'active' then
     v_made := private.materialise_series(v.id, v_now);
@@ -318,7 +331,9 @@ comment on function public.restore_series_date(uuid, date, uuid) is
 -- T-CAMP-10: invalid_input). The pin (a new quote) and p_apply_to_materialised (B36's update_trip on each made
 -- date) are part 2b: invalid_input (<field>, not_available) until then, as are price_mode, price_cap_minor (X3),
 -- vehicle_id (X1) and instant_booking (X7) until their extras. edit_seq + 1; an active series makes any new date
--- inside the horizon at once (a new weekday). Removing a weekday ends its standing bookings with B37 (SB-4).
+-- inside the horizon at once (a new weekday). Dates already made keep the old rule until part 2b applies a change
+-- to them (a removed weekday, an earlier ends_on, new times). Removing a weekday ends its standing bookings with
+-- B37 (SB-4). limits.trip_edits_per_day comes with B36's update_trip, which adds the setting.
 -- Returns {series_id, edit_seq, trip_ids}.
 create function public.update_trip_series(p_series_id uuid, p_expected_edit_seq integer, p_patch jsonb,
   p_apply_to_materialised boolean default false, p_route_quote_id uuid default null,
@@ -362,7 +377,7 @@ begin
   perform private.series_state(v, array['active', 'paused']);
   if p_expected_edit_seq is distinct from v.edit_seq then
     raise exception using errcode = 'PT409', message = 'version_conflict',
-      detail = json_build_object('field', 'edit_seq', 'current', v.edit_seq)::text, hint = 'errors.version_conflict';
+      detail = json_build_object('edit_seq', v.edit_seq)::text, hint = 'errors.version_conflict'; -- 03 §1.3
   end if;
 
   -- The patch: an object of the known keys, at least one.
