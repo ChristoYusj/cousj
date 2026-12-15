@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(20);
+select plan(22);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -109,6 +109,15 @@ select is((select (r #>> '{detail,departure_at}')::timestamptz = pg_temp.at(3, '
   true, 'and its departure');
 update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now() where id = (select id from s8);
 select is(pg_temp.out(pg_temp.pub()), 'ok', 'a cancelled seat at that time does not clash');
+-- Only the caller's own seats count (round 2): another member's live seat on that trip leaves the publish alone.
+select pg_temp.seat('U-REQ', (select id from p8));
+select is(pg_temp.out(pg_temp.pub()), 'ok', 'U-REQ''s live seat on that trip is not U-DRV''s: no clash');
+-- A seat on a trip that is no longer live does not count (round 2).
+create temp table px as select pg_temp.trip('U-ACC', pg_temp.at(3, '07:45')) as id;
+create temp table sx as select pg_temp.seat('U-DRV', (select id from px)) as id;
+update public.trips set status = 'lapsed' where id = (select id from px);
+select is(pg_temp.out(pg_temp.pub()), 'ok', 'a seat left on a lapsed 07:45 trip: no clash');
+update public.bookings set status = 'cancelled_by_system', cancelled_at = now() where id = (select id from sx);
 create temp table p21 as select pg_temp.trip('U-INV', pg_temp.at(3, '08:21')) as id;
 create temp table s21 as select pg_temp.seat('U-DRV', (select id from p21)) as id;
 select is(pg_temp.out(pg_temp.pub()), 'booking_conflict ' || (select id from p21)::text,
