@@ -561,3 +561,10 @@ grant execute on function public.interrupt_trip(uuid, text, text, uuid) to authe
 
 -- 03 §6: auto-close every 5 minutes at offset 2 (UTC; the job computes nothing from the session time zone).
 select cron.schedule('auto-close', '2-59/5 * * * *', 'select private.job_auto_close(now())');
+
+comment on function public.report_arrival(uuid, uuid[], text, uuid, timestamptz, jsonb, boolean) is
+  'B38, 03 §4.7 TR-6 BK-6: the driver''s « Arrived » (null list) or « Dropped off » (a list), from the departure; an early tap needs p_confirm_early.';
+comment on function public.confirm_arrival(uuid, uuid, timestamptz) is
+  'B38, 03 §4.7 BK-6: the passenger''s « I''ve arrived safely », from the departure; one confirmation per seat.';
+comment on function public.interrupt_trip(uuid, text, text, uuid) is
+  'B38, 03 §4.7 TR-7: the driver ends a running trip; other is a late cancel, the three others go to staff as disputes.';
