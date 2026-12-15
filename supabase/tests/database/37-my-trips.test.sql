@@ -162,7 +162,7 @@ select is((select concat_ws(' ', (r ->> 'pickup_eta_at')::timestamptz = s.planne
       (r ->> 'promised_pickup_at')::timestamptz = s.promised_at)
     from pg_temp.pick(pg_temp.list('U-ACC', now(), now() + interval '7 days'), 'a2800000-0000-4000-8000-000000000001') as r,
       public.trip_stops as s where s.booking_id = 'a3300000-0000-4000-8000-000000000001'),
-  'true true', 'the pickup''s planned and promised times, for the range (S0-58); never its point');
+  't t', 'the pickup''s planned and promised times, for the range (S0-58); never its point');
 select is(pg_temp.pick(pg_temp.list('U-ACC', now(), now() + interval '7 days', 'all',
     $s$update public.trips set edit_seq = edit_seq + 1 where id = 'a2800000-0000-4000-8000-000000000001'$s$),
     'a2800000-0000-4000-8000-000000000001') -> 'changed',

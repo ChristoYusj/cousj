@@ -1,0 +1,81 @@
+-- B36 part 2 (05 M12, §7.2 ['myTrips', range, role]; 07 §5.5 TripRow, §5.7; S0-69, S0-71, S0-106; 02 §7.1): the
+-- Trips tab's read. The caller's own trips whose departure falls in [p_from, p_to), as driver (the trips they drive)
+-- and as passenger (their seat on a trip, one row a trip), soonest first. A cancellation still ahead shows for 24 h
+-- after it is made (05 M12 Accept: "cancelled occurrences stay visible for 24 h"); once its departure has passed it
+-- stays with Past, which keeps the last 30 days (M12 Shows). A row carries a TripRow's data: the trip's times, the
+-- campus, the state, the counts a driver sees, and the driver of a ride with the pickup's planned and promised times
+-- (S0-58), never a place or a reason text. Across a block a seat is left out, as bookings_select (DM-7), and a
+-- request across a block is not counted, as the Requests tab. The range is at most 31 days, so a page is bounded.
+-- `weekly` is false until B29 and B37 give trips and seats their series.
+create function public.list_my_trips(p_from timestamptz, p_to timestamptz, p_role text default 'all')
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  v_uid constant uuid := (select auth.uid());
+  v_now constant timestamptz := now();
+begin
+  perform private.assert_active_member(v_uid);
+  if p_from is null or p_to is null or p_to <= p_from or p_to - p_from > interval '31 days' then
+    perform private.invalid_input('range', 'up_to_31_days');
+  end if;
+  if p_role is null or p_role not in ('all', 'driving', 'riding') then
+    perform private.invalid_input('role', 'one_of');
+  end if;
+  return coalesce((
+    select jsonb_agg(x.v order by x.departure_at, x.trip_id)
+    from (
+      -- The trips the caller drives.
+      select t.departure_at, t.id as trip_id, jsonb_build_object(
+          'side', 'driving', 'trip_id', t.id, 'booking_id', null,
+          'departs_at', t.departure_at, 'latest_arrival_at', t.latest_arrival_at, 'direction', t.direction,
+          'campus', jsonb_build_object('id', c.id, 'code', c.code, 'short_name', c.short_name),
+          'status', t.status, 'trip_status', t.status,
+          'passengers', t.seats_booked, 'seats_left', t.seats_total - t.seats_booked, 'seats_total', t.seats_total,
+          'pending_requests', (
+            select count(*) from public.ride_requests as r
+            where r.trip_id = t.id and r.kind = 'request' and r.status = 'pending' and r.expires_at > v_now
+              and not private.is_blocked_between(v_uid, r.passenger_id)),
+          'weekly', false, 'changed', false,
+          'cancel_reason_code', t.cancel_reason_code, 'late_cancel', t.late_cancel,
+          'driver', null, 'pickup_eta_at', null, 'promised_pickup_at', null) as v
+      from public.trips as t
+      join public.campuses as c on c.id = t.campus_id
+      where p_role in ('all', 'driving')
+        and t.driver_id = v_uid
+        and t.departure_at >= p_from and t.departure_at < p_to
+        and t.departure_at >= v_now - interval '30 days'
+        and (t.status <> 'cancelled' or t.departure_at < v_now or t.cancelled_at > v_now - interval '24 hours')
+      union all
+      -- The caller's seats: on each trip the live one, or else the latest.
+      select t.departure_at, t.id, jsonb_build_object(
+          'side', 'riding', 'trip_id', t.id, 'booking_id', b.id,
+          'departs_at', t.departure_at, 'latest_arrival_at', t.latest_arrival_at, 'direction', t.direction,
+          'campus', jsonb_build_object('id', c.id, 'code', c.code, 'short_name', c.short_name),
+          'status', b.status, 'trip_status', t.status,
+          'passengers', null, 'seats_left', null, 'seats_total', null, 'pending_requests', null,
+          'weekly', false, 'changed', b.status = 'confirmed' and b.edit_seq_seen < t.edit_seq,
+          'cancel_reason_code', b.cancel_reason_code, 'late_cancel', b.late_cancel,
+          'driver', private.person(v_uid, t.driver_id),
+          'pickup_eta_at', s.planned_eta_at, 'promised_pickup_at', s.promised_at)
+      from (
+        select distinct on (b.trip_id) b.*
+        from public.bookings as b
+        where p_role in ('all', 'riding') and b.passenger_id = v_uid
+        order by b.trip_id, (b.status::text not like 'cancelled%') desc, b.created_at desc, b.id) as b
+      join public.trips as t on t.id = b.trip_id
+      join public.campuses as c on c.id = t.campus_id
+      left join public.trip_stops as s on s.id = b.pickup_stop_id and s.status <> 'removed'
+        and b.status::text not like 'cancelled%'
+      where t.departure_at >= p_from and t.departure_at < p_to
+        and t.departure_at >= v_now - interval '30 days'
+        and (b.status::text not like 'cancelled%' or t.departure_at < v_now
+          or b.cancelled_at > v_now - interval '24 hours')
+        and not private.is_blocked_between(v_uid, t.driver_id)
+    ) as x), '[]');
+end;
+$$;
+revoke all on function public.list_my_trips(timestamptz, timestamptz, text) from public, anon, service_role;
+grant execute on function public.list_my_trips(timestamptz, timestamptz, text) to authenticated;
+comment on function public.list_my_trips(timestamptz, timestamptz, text) is
+  'B36, 05 M12: the caller''s trips as driver and as passenger departing in a range of at most 31 days, soonest first.';
