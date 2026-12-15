@@ -5,7 +5,7 @@
 -- and keeps their seat. The departure, the latest arrival and the pin need an edit quote: part 3b adds them to
 -- private.update_trip_core, with the request expiry recompute and the pickup promises (§3.8 steps 3, 4 and 5).
 
--- 03 §4.2's rate limit (`rate_limited`, limits.trip_edits_per_day); 03 names no value: 20 a Beirut day, a staff row.
+-- 03 §4.2's rate limit (`rate_limited`, limits.trip_edits_per_day); 03 names no value: 20 in any 24 h, a staff row.
 insert into public.app_settings (key, value, value_schema, visibility, editable, setting_group, phase, description_key)
 values ('limits.trip_edits_per_day', '20', '{"type":"integer","minimum":1}', 'staff', true, 'limits', 'Core',
   'settings.limits.trip_edits_per_day.help');
@@ -148,8 +148,10 @@ begin
     edit_seq = v_seq, updated_at = p_now
   where t.id = p_trip_id
   returning * into v_trip;
+  -- The wall clock, not p_now: a seat confirmed while this edit waited for the trip's lock is older than the change,
+  -- so its passenger reads it (get_last_trip_change; review round 2).
   insert into public.trip_changes (trip_id, edit_seq, changed_by, actor, fields, created_at)
-  values (p_trip_id, v_seq, p_driver, 'member', v_fields, p_now);
+  values (p_trip_id, v_seq, p_driver, 'member', v_fields, clock_timestamp());
   perform private.audit(p_driver, 'trip.edit', 'trip', p_trip_id::text,
     jsonb_build_object('edit_seq', v_seq, 'changed', v_changed));
 
