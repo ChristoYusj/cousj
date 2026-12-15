@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(139);
+select plan(143);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -339,6 +339,20 @@ select is((select st_distance(st_startpoint(st_linefromencodedpolyline(v4.straig
     and st_distance(st_endpoint(st_linefromencodedpolyline(v4.straight -> 'route_parts' ->> -1, 5))::geography, c.location) < 2
   from v4, public.campuses as c where c.code = 'CST'), true,
   'the parts run in the trip''s order: the first from the start, the last to the campus');
+-- Round 1 of the lane review: the 25 m margin holds (within the buffer's polygon and the polyline's rounding), and
+-- the corridor is tested on the cut line, not on the whole line alone. With a corridor narrower than the circle, a
+-- pin on the hidden line at the circle's centre finds nothing, while a pin on the visible line still finds the trip.
+select cmp_ok((select st_distance(pg_temp.parts(v4.straight), c4.centre) from v4, c4), '>=',
+  (select c4.radius_m + 15::float8 from c4), 'the parts keep the 25 m margin outside the circle (less polygon and rounding)');
+select pg_temp.via(false);
+select pg_temp.set('match.corridor_radius_m', '200');
+select cmp_ok((select c4.radius_m from c4), '>', 200, 'the fixture: the circle is wider than that corridor');
+select is((select pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00', st_y(c4.centre::geometry), st_x(c4.centre::geometry))))
+    @> array['a2800000-0000-4000-8000-000000000001'] from c4), false,
+  'a pin on the hidden line, at the circle''s centre, is outside the corridor of the cut line: not found');
+select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00', 33.9817, 35.6267))) @> array['a2800000-0000-4000-8000-000000000001'],
+  true, 'a pin on the visible line, at the start, finds it');
+select pg_temp.set('match.corridor_radius_m', '3000');
 -- A removed pickup has no circle any more, so its trip stays out of search (fail closed; nothing removes a stop yet).
 update public.trip_stops set status = 'removed' where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'pickup';
 select is((select jsonb_typeof(x) || ' ' || (pg_temp.ids(x) @> array['a2800000-0000-4000-8000-000000000001'])::text
