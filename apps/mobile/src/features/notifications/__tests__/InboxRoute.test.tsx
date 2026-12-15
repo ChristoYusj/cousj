@@ -270,4 +270,24 @@ describe('InboxRoute (M43)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     expect(mockRouter.replace).toHaveBeenCalledWith('/');
   });
+
+  it('loads the older page at the end of the list, before the last row held (lane review, 15 Dec 2026)', async () => {
+    const first = '00000000-0000-4000-8000-000000000011';
+    const second = '00000000-0000-4000-8000-000000000012';
+    mockReplies['list_notifications'] = [
+      ok({ notifications: [row(first, { member_name: 'Maya Khoury' })], has_more: true }),
+      NO_NETWORK,
+      page([row(second, { member_name: 'Karim Haddad' })]),
+    ];
+    mockReplies['mark_notifications_read'] = [ok({ marked: 1 })];
+    await renderWithI18n(<InboxRoute />);
+    await screen.findByText('Maya Khoury', { exact: false });
+    await fireEvent(screen.getByTestId('inbox.list'), 'onEndReached');
+    // The older page failed: the rows stay, and Try again asks for it again.
+    await fireEvent.press(await screen.findByRole('button', { name: 'Try again' }));
+    await screen.findByText('Karim Haddad', { exact: false });
+    expect(screen.getByText('Maya Khoury', { exact: false })).toBeOnTheScreen();
+    const lists = named('list_notifications').map((call) => call.args as { p_before?: string });
+    expect(lists.map((args) => args.p_before)).toEqual([undefined, first, first]);
+  });
 });

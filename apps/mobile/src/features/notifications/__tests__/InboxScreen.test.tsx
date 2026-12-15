@@ -332,4 +332,59 @@ describe('InboxScreen (05 M43)', () => {
       jest.useRealTimers();
     }
   });
+
+  describe('older pages (lane review, 15 Dec 2026: older rows were out of reach)', () => {
+    const rows = () => [
+      row('request.created', { member_name: 'Maya Khoury', ...toCst }, at('2026-10-12T04:00:00Z')),
+    ];
+    const older = (
+      over: Partial<
+        NonNullable<Extract<InboxScreenProps['state'], { kind: 'ready' }>['older']>
+      > = {},
+    ) => ({
+      hasMore: true,
+      loading: false,
+      errorText: null,
+      onLoad: jest.fn(),
+      ...over,
+    });
+
+    it('asks for the older page when the list nears its end and more remain', async () => {
+      const more = older();
+      await show({ kind: 'ready', notifications: rows(), older: more });
+      await fireEvent(screen.getByTestId('inbox.list'), 'onEndReached');
+      expect(more.onLoad).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for nothing when no older rows remain, while one loads, or after it failed', async () => {
+      for (const over of [
+        { hasMore: false },
+        { loading: true },
+        { errorText: 'Something went wrong.' },
+      ]) {
+        const more = older(over);
+        const view = await show({ kind: 'ready', notifications: rows(), older: more });
+        await fireEvent(screen.getByTestId('inbox.list'), 'onEndReached');
+        expect(more.onLoad).not.toHaveBeenCalled();
+        await view.unmount();
+      }
+    });
+
+    it('shows a placeholder row under the rows while the older page loads', async () => {
+      await show({ kind: 'ready', notifications: rows(), older: older({ loading: true }) });
+      expect(screen.getByTestId('inbox.older.loading')).toBeOnTheScreen();
+    });
+
+    it('shows a failed older page under the rows, with Try again and Get help', async () => {
+      const more = older({ errorText: 'Something went wrong.' });
+      const onHelp = jest.fn();
+      await show({ kind: 'ready', notifications: rows(), older: more }, { onHelp });
+      expect(screen.getByText('Maya Khoury', { exact: false })).toBeOnTheScreen();
+      expect(screen.getByText('Something went wrong.')).toBeOnTheScreen();
+      await fireEvent.press(button('Try again'));
+      expect(more.onLoad).toHaveBeenCalledTimes(1);
+      await fireEvent.press(button('Get help'));
+      expect(onHelp).toHaveBeenCalledTimes(1);
+    });
+  });
 });
