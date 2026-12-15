@@ -57,10 +57,18 @@ function props(state: RequestsScreenProps['state'], busyId?: string): RequestsSc
     onRemoveRideRequest: jest.fn(),
     onFindRide: jest.fn(),
     onRetry: jest.fn(),
+    onHelp: jest.fn(),
   };
 }
 
 describe('RequestsScreen: loading, error and empty (05 M13 States, §4.1)', () => {
+  it('a failed first load has Get help, which calls onHelp (B26)', async () => {
+    const p = props({ status: 'error' });
+    await renderWithI18n(<RequestsScreen {...p} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(p.onHelp).toHaveBeenCalledTimes(1);
+  });
+
   afterEach(() => jest.useRealTimers());
 
   it('loads with skeleton rows, said as "Loading Requests" after 300 ms', async () => {

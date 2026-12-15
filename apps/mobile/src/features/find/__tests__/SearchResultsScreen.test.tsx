@@ -45,6 +45,7 @@ const handlers = {
   onOpenDriver: jest.fn(),
   onPostRequest: jest.fn(),
   onRetry: jest.fn(),
+  onHelp: jest.fn(),
 };
 
 function show(patch: Partial<SearchResultsScreenProps> = {}) {
@@ -187,5 +188,11 @@ describe('SearchResultsScreen (M23)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(handlers.onRetry).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Post my request' })).toBeOnTheScreen();
+  });
+
+  it('a failed search has Get help, which calls onHelp (B26)', async () => {
+    await show({ state: { status: 'error', message: 'Something went wrong.' } });
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(handlers.onHelp).toHaveBeenCalledTimes(1);
   });
 });
