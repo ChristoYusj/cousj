@@ -7,24 +7,33 @@ insert into public.app_settings (key, value, value_schema, visibility, editable,
 values ('moderation.denylist', '[]', '{"type":"array","items":{"type":"string"}}', 'staff', true, 'moderation', 'Core',
   'settings.moderation.denylist.help');
 
--- Does the text hold a listed term as whole words? The text and each term go through the same steps: lowercased;
--- accents folded (NFD, combining marks dropped: "crétin" and "cretin" are one word); invisible characters dropped
--- (soft hyphen, zero-width space and joiners, word joiner, byte-order mark: review round 1, F1); every run of
--- characters that are not letters or digits made one space. So case, accents, punctuation and spacing do not matter,
--- a phrase matches across them, Arabizi digits count as letters, and a blank term matches nothing. Owner only.
+-- Does the text hold a listed term as whole words? The text and each term are folded the same way, in one expression:
+-- look-alike letter forms made plain (NFKD: full-width and mathematical letters, ligatures; review round 2, F6), then
+-- lowercased (after NFKD, so a mathematical capital lowercases too); combining marks dropped (accents: "crétin" and
+-- "cretin" are one word, F2; also the combining blocks beyond U+0300-036F and the Arabic vowel marks and tatweel, F6);
+-- invisible characters dropped (soft hyphen, zero-width space and joiners, direction marks, word joiner and its
+-- block, byte-order mark, F1; variation selectors, tag characters, Hangul fillers, the Arabic letter mark, F6); then
+-- every run of characters that are not letters or digits made one space. So case, accents, letter forms, punctuation
+-- and spacing do not matter, a phrase matches across them, Arabizi digits count as letters, and a blank term matches
+-- nothing. Owner only.
 create function private.community_rules_hit(p_text text) returns boolean
 language sql stable security definer set search_path = ''
 as $$
-  select coalesce(p_text, '') <> '' and exists (
-    select 1
-    from (select ' ' || btrim(regexp_replace(regexp_replace(regexp_replace(normalize(lower(p_text), nfd),
-        '[\u0300-\u036f]', '', 'g'), '[\u00ad\u180e\u200b-\u200f\u2060-\u2064\ufeff]', '', 'g'),
-        '[^[:alnum:]]+', ' ', 'g')) || ' ' as t) as x
-    cross join jsonb_array_elements_text(coalesce(private.setting('moderation.denylist'), '[]'::jsonb)) as d (term)
-    cross join lateral (select btrim(regexp_replace(regexp_replace(regexp_replace(normalize(lower(d.term), nfd),
-        '[\u0300-\u036f]', '', 'g'), '[\u00ad\u180e\u200b-\u200f\u2060-\u2064\ufeff]', '', 'g'),
-        '[^[:alnum:]]+', ' ', 'g')) as n) as y
-    where y.n <> '' and strpos(x.t, ' ' || y.n || ' ') > 0)
+  with f (k, n) as (
+    select s.k, btrim(regexp_replace(regexp_replace(lower(normalize(s.v, nfkd)),
+        '[\u00ad\u0300-\u036f\u0483-\u0489\u0610-\u061a\u061c\u0640\u064b-\u065f\u0670\u06d6-\u06dc'
+        '\u06df-\u06e4\u06e7\u06e8\u06ea-\u06ed\u115f\u1160\u17b4\u17b5\u180b-\u180f\u1ab0-\u1aff'
+        '\u1dc0-\u1dff\u200b-\u200f\u202a-\u202e\u20d0-\u20ff\u2060-\u206f\u3164\ufe00-\ufe0f\ufe20-\ufe2f'
+        '\ufeff\uffa0\U000e0000-\U000e007f\U000e0100-\U000e01ef]', '', 'g'),
+        '[^[:alnum:]]+', ' ', 'g'))
+    from (select 0, coalesce(p_text, '')
+      union all
+      select 1, d.term
+      from jsonb_array_elements_text(coalesce(private.setting('moderation.denylist'), '[]'::jsonb)) as d (term)) as s (k, v)
+  )
+  select exists (
+    select 1 from f as x join f as y on x.k = 0 and y.k = 1
+    where y.n <> '' and strpos(' ' || x.n || ' ', ' ' || y.n || ' ') > 0)
 $$;
 revoke all on function private.community_rules_hit(text) from public, anon, authenticated, service_role;
 
