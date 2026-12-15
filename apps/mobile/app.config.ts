@@ -9,6 +9,14 @@ const ENV = z.enum(['development', 'e2e', 'staging', 'production']).parse(proces
 
 const EAS_PROJECT_ID = '4f07cd67-1253-4597-a119-b313c1df8ba3';
 
+// B13c: Android push needs the Firebase app's google-services.json (01 §10.3: cousj-nonprod's app.cousj.dev and
+// app.cousj.staging). It stays out of git (.gitignore; the repository is public): EAS hands its path in the file
+// variable GOOGLE_SERVICES_JSON, a local build a path outside the repository. Without it the build still
+// configures, and push registration then fails quietly (lib/push.ts: no_token). e2e sends no push, and production is
+// USJ's to build.
+const GOOGLE_SERVICES_FILE =
+  ENV === 'development' || ENV === 'staging' ? process.env.GOOGLE_SERVICES_JSON : undefined;
+
 // lb.edu.usj.cousj is USJ's, built only in USJ's store accounts (01 §7.3).
 const ID = {
   development: 'app.cousj.dev',
@@ -109,6 +117,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: ID,
+    ...(GOOGLE_SERVICES_FILE ? { googleServicesFile: GOOGLE_SERVICES_FILE } : {}),
     adaptiveIcon: {
       foregroundImage: `${ICON}android-foreground.png`,
       monochromeImage: `${ICON}android-monochrome.png`,
