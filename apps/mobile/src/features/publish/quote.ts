@@ -108,7 +108,14 @@ export function usePublishQuote(
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), QUOTE_LIMIT_MS);
       setHeld({ key: currentKey, state: LOADING });
-      const outcome = (async (): Promise<QuoteOutcome> => {
+      // The entry is set before the ask starts, so a quoter that throws at once still clears it (round 2).
+      const entry = {
+        key: currentKey,
+        controller,
+        outcome: Promise.resolve<QuoteOutcome>({ quote: null, error: UNKNOWN }),
+      };
+      running.current = entry;
+      entry.outcome = (async (): Promise<QuoteOutcome> => {
         let answer: QuoteOutcome;
         try {
           const result = await quote(current, controller.signal);
@@ -122,7 +129,7 @@ export function usePublishQuote(
           clearTimeout(timer);
         }
         if (mine !== serial.current) return { quote: null, error: UNKNOWN };
-        running.current = null;
+        if (running.current === entry) running.current = null;
         setHeld({
           key: currentKey,
           state:
@@ -132,8 +139,7 @@ export function usePublishQuote(
         });
         return answer;
       })();
-      running.current = { key: currentKey, controller, outcome };
-      return outcome;
+      return entry.outcome;
     },
     [drop],
   );
