@@ -1,0 +1,78 @@
+# The cloud merge path (the student's fallback of Mon 14 Dec 2026). The cloud sessions cannot reach GitHub's
+# GraphQL API, which `gh pr merge` needs, so the owner's comment `/land <head SHA>` on a pull request asks this
+# workflow to squash-merge it. It is the approved path, not a way around the rule that no session merges
+# through the REST API (.claude/settings.json): the merge happens here, only after tools/ci/land.ts has checked
+# every guard on that exact head commit (the pull request open, ready and based on main, its branch in this
+# repository and not opened by a bot; the head unchanged;
+# ci-ok green in the newest pr-checks run; the e2e and ios-lane lanes when labelled; the critique record when
+# security-critical), and with --match-head-commit, so a later push makes GitHub refuse it. The ruleset on main
+# still applies to the merge. An issue_comment run uses main's workflow and main's code: no step checks out or
+# runs the pull request's code. A merge made with this job's token starts no push workflow, so a workflow that
+# must follow a landing listens to this one's completion (workflow_run, workflows: [land]).
+name: land
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  land:
+    # Only an owner's `/land ...` comment on a pull request starts the job; land.ts checks the exact form.
+    if: >-
+      github.event.issue.pull_request &&
+      github.event.comment.author_association == 'OWNER' &&
+      startsWith(github.event.comment.body, '/land ')
+    # On the job, not the workflow: every comment starts a run, and a skipped one must not cancel a waiting landing.
+    concurrency:
+      group: land-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # the squash merge
+      pull-requests: write # the merge, and the comment that explains a refusal
+      actions: read # the pr-checks and labeler runs, and the ci-ok job
+      checks: read # the e2e-smoke check runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: The guards, on the commented head commit
+        id: guards
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci/land.ts
+
+      - name: Squash-merge that head commit only
+        id: merge
+        working-directory: ${{ runner.temp }}
+        env:
+          PR_NUMBER: ${{ github.event.issue.number }}
+          HEAD_SHA: ${{ steps.guards.outputs.sha }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr merge "$PR_NUMBER" --squash --match-head-commit "$HEAD_SHA"
+
+      - name: Say that GitHub refused the merge
+        if: failure() && steps.merge.outcome == 'failure'
+        working-directory: ${{ runner.temp }}
+        env:
+          PR_NUMBER: ${{ github.event.issue.number }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+            -f body="\`/land\`: every guard held, but GitHub refused the merge (the ruleset, a moved head, or a workflow file this token may not merge). Run: $RUN_URL"
