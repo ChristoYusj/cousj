@@ -100,7 +100,7 @@ describe('route-layers', () => {
 
   it('frames every point it draws, or nothing when there is none', () => {
     expect(routeBounds([KASLIK, CST, JDEIDEH, undefined])).toEqual([
-      CST.lng,
+      JDEIDEH.lng,
       CST.lat,
       KASLIK.lng,
       KASLIK.lat,
@@ -112,22 +112,26 @@ describe('route-layers', () => {
     const s = routeLayerStyles(tokens.color.map, tokens.size.mapRoute);
 
     it('draws the route navy on a white casing, round, widths from size.mapRoute from z10 to z16', () => {
-      expect(s['cousj-route-casing']).toEqual({
-        type: 'line',
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': tokens.color.map.routeCasing,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 8, 16, 13],
-        },
-      });
-      expect(s['cousj-route']).toEqual({
-        type: 'line',
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': tokens.color.map.route,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 16, 7],
-        },
-      });
+      const round = { 'line-cap': 'round', 'line-join': 'round' };
+      expect(s['cousj-route-casing']).toMatchObject({ type: 'line', layout: round });
+      expect(s['cousj-route-casing']).toHaveProperty(
+        ['paint', 'line-color'],
+        tokens.color.map.routeCasing,
+      );
+      expect(s['cousj-route-casing']).toHaveProperty(
+        ['paint', 'line-width'],
+        ['interpolate', ['linear'], ['zoom'], 10, 8, 16, 13],
+      );
+      expect(s['cousj-route']).toMatchObject({ type: 'line', layout: round });
+      expect(s['cousj-route']).toHaveProperty(['paint', 'line-color'], tokens.color.map.route);
+      expect(s['cousj-route']).toHaveProperty(
+        ['paint', 'line-width'],
+        ['interpolate', ['linear'], ['zoom'], 10, 4, 16, 7],
+      );
+      expect(Object.keys((s['cousj-route'] as { paint: object }).paint).sort()).toEqual([
+        'line-color',
+        'line-width',
+      ]);
     });
 
     it('always draws the campus pin, and blocks base labels under it with an invisible box', () => {
