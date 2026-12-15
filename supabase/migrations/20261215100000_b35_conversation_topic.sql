@@ -3,7 +3,7 @@
 -- purged, unless a block separates them (private.rls_conversation_topic, the trip: branch's form of B28 part 2b);
 -- private.broadcast learns message.created {message_id}, the id of a message of the topic's own conversation; and a
 -- trigger on public.messages sends it, so no message text sits in realtime.messages (02 :1125). No client sends on
--- this topic (realtime_insert is unchanged).
+-- this topic (realtime.messages has no INSERT policy until B38a's live: branch).
 
 -- 02 §5.1, §7.2: the conversation: branch's question about the caller. An RLS helper wraps topic_uuid, so
 -- authenticated executes only private.rls_* (02 T-FN-2); a malformed topic reads nothing.
