@@ -78,6 +78,8 @@ const PINNED: [path: string, name: string, body: string][] = [
     'node tools/expo.ts staging export --platform android --output-dir ../../node_modules/.cache/mobile-export',
   ],
   ['package.json', 'console:build', 'pnpm --filter @cousj/console build'],
+  // B18b: db runs the console end to end on the stack it started.
+  ['package.json', 'e2e:console', 'node tools/e2e-console.ts'],
   ['package.json', 'db:reset', 'supabase db reset'],
   ['package.json', 'db:test', 'supabase test db'],
   [
@@ -1797,5 +1799,58 @@ describe('the nightly runs the pull request suite on main (branches need not be 
     });
     const deep = (nightly.jobs['security-deep']?.steps ?? []).map((s) => s.run ?? '');
     expect(deep.some((run) => run.startsWith('gitleaks git ') && run.includes('--all'))).toBe(true);
+  });
+});
+
+// B18b (design 06 §7.3, §13.3; 09 §5.2): console-e2e runs in db, on the stack db started (C3), after the sign-in
+// tests; pull requests in Chromium, the nightly's call in all three browsers; only the nightly saves the browsers.
+describe('the B18b console-e2e steps in db', () => {
+  const db = (
+    parse(repoFile('.github/workflows/pr-checks.yml')) as {
+      jobs: Record<
+        string,
+        {
+          steps: {
+            name?: string;
+            run?: string;
+            uses?: string;
+            if?: string;
+            env?: Record<string, string>;
+            with?: Record<string, string>;
+          }[];
+        }
+      >;
+    }
+  ).jobs['db'];
+  const steps = db?.steps ?? [];
+  const index = (text: string): number =>
+    steps.findIndex((step) => (step.run ?? '').includes(text));
+
+  it('runs pnpm e2e:console after the stack, Keycloak and the sign-in tests', () => {
+    const e2e = index('pnpm e2e:console');
+    expect(e2e).toBeGreaterThan(index('supabase start'));
+    expect(e2e).toBeGreaterThan(index('pnpm idp:test'));
+    expect(steps[e2e]).not.toHaveProperty('continue-on-error');
+    expect(steps[e2e]).not.toHaveProperty('if');
+  });
+
+  it('runs Chromium on a pull request and all three browsers on the nightly call', () => {
+    const e2e = steps[index('pnpm e2e:console')];
+    expect(e2e?.env?.['CONSOLE_E2E_BROWSERS']).toBe(
+      "${{ github.event_name == 'pull_request' && 'chromium' || 'chromium,firefox,webkit' }}",
+    );
+  });
+
+  it('saves the browser cache only outside pull requests', () => {
+    const saves = steps.filter((step) => (step.uses ?? '').startsWith('actions/cache/save@'));
+    expect(saves.length).toBe(1);
+    expect(saves[0]?.if).toBe("github.event_name != 'pull_request'");
+    expect(
+      steps.some(
+        (step) =>
+          (step.uses ?? '').startsWith('actions/cache@') &&
+          step.with?.['path'] === '~/.cache/ms-playwright',
+      ),
+    ).toBe(false);
   });
 });

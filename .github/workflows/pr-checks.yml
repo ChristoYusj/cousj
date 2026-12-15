@@ -8,7 +8,8 @@
 # i18n check to `static`; B04b added cleartext-guard to `static`, and the app's Jest tests and Android bundle
 # to `unit`; B07 added the `idp` job (the Keycloak realm and its claim test); B08a added the Supabase stack to it;
 # B18 added the console's build to `unit`; the audit of Mon 23 Nov 2026 (M8) added migrations-immutable to
-# `static`; C3 (Fri 27 Nov 2026) folded the `idp` and `canary` jobs into `db`, so one job starts the stack.
+# `static`; C3 (Fri 27 Nov 2026) folded the `idp` and `canary` jobs into `db`, so one job starts the stack; B18b
+# folded console-e2e into `db` the same way (Tue 15 Dec 2026).
 # Wed 9 Dec 2026: main no longer requires branches to be up to date (the student's yes), so nightly.yml calls this
 # workflow on main (workflow_call): `static`, `unit` and `db` run there from this one definition, on each night that
 # main moved since the last green run (nightly.yml's gate).
@@ -275,6 +276,39 @@ jobs:
       # already up for the integration suite. pnpm verify runs them last, on the same stack.
       - name: Claim and sign-in tests (pnpm idp:test)
         run: pnpm idp:test
+
+      # console-e2e (design 06 §7.3, §13.3; 09 §5.2; B18b), folded into db since it needs the stack and only db may
+      # start it (C3): the built console behind Caddy on :8088, Playwright with axe and a CSP listener. Pull
+      # requests run Chromium; the nightly's call runs Chromium, Firefox and WebKit. The browsers are restored
+      # from the cache the nightly saves (keyed on the Playwright version); a pull request saves none.
+      - name: Playwright's version
+        id: playwright
+        working-directory: apps/console
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Playwright's browsers, restored
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Playwright's browsers and their system libraries
+        working-directory: apps/console
+        env:
+          BROWSERS: ${{ github.event_name == 'pull_request' && 'chromium' || 'chromium firefox webkit' }}
+        run: pnpm exec playwright install --with-deps $BROWSERS
+
+      - name: Console end to end (pnpm e2e:console)
+        env:
+          CONSOLE_E2E_BROWSERS: ${{ github.event_name == 'pull_request' && 'chromium' || 'chromium,firefox,webkit' }}
+        run: pnpm e2e:console
+
+      - name: Playwright's browsers, saved (the nightly only)
+        if: github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
       - name: Keycloak and GoTrue logs
         if: failure() || cancelled()

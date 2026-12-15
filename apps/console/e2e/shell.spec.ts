@@ -25,7 +25,10 @@ test('a deep link is served by the single-page fallback and shows Page not found
 
 test('under 1024 px the Menu button opens the sections; above it they show', async ({ page }) => {
   await page.goto('/');
-  const nav = page.getByRole('navigation', { name: en('console.shell.navigation') });
+  const nav = page.getByRole('navigation', {
+    name: en('console.shell.navigation'),
+    includeHidden: true,
+  });
   const menu = page.getByRole('button', { name: en('console.shell.menu') });
   const width = page.viewportSize()?.width ?? 0;
   if (width >= 1024) {
@@ -62,10 +65,11 @@ test('nothing is kept in browser storage and no cookie is set (06 R-5, §2)', as
 }) => {
   await page.goto('/');
   await expect(page.getByRole('banner')).toBeVisible();
-  const storage = await page.evaluate(() => ({
-    local: Object.keys(window.localStorage),
-    session: Object.keys(window.sessionStorage),
-  }));
-  expect(storage).toEqual({ local: [], session: [] });
-  expect(await context.cookies()).toEqual([]);
+  // Playwright's own view of the origin: its cookies and its localStorage.
+  const state = await context.storageState();
+  expect(state.cookies).toEqual([]);
+  expect(state.origins.flatMap((origin) => origin.localStorage)).toEqual([]);
+  // sessionStorage is not in it, so the spec reads the keys itself, only to prove there are none.
+  const session = await page.evaluate(() => Object.keys(window.sessionStorage));
+  expect(session).toEqual([]);
 });
