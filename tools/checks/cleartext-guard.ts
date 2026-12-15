@@ -87,11 +87,14 @@ function androidManifest(config: unknown): Manifest | undefined {
 // 08 §16.2's permission list, as far as the steps so far need it: notifications and the foreground service
 // join with their steps (review round 1). Foreground location, fine and coarse, joined with B14b: MapLibre's
 // own manifest asks for both, and the app asks the member the first time a map opens (Q8b, the student's
-// answer of Wed 9 Dec 2026). Background location never joins (08 L-2).
+// answer of Wed 9 Dec 2026). Background location never joins (08 L-2). The network state joined with B14b
+// too (the student's answer of Tue 15 Dec 2026, option A): MapLibre's connectivity check reads it; its
+// Wi-Fi state does not join and app.config.ts removes it.
 export const ALLOWED_PERMISSIONS = new Set([
   'android.permission.INTERNET',
   'android.permission.ACCESS_FINE_LOCATION',
   'android.permission.ACCESS_COARSE_LOCATION',
+  'android.permission.ACCESS_NETWORK_STATE',
 ]);
 
 /**
