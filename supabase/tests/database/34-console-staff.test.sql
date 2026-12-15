@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(44);
+select plan(49);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -124,6 +124,11 @@ select is(
   pg_temp.run_as('U-UNR', 'select public.admin_whoami()') -> 'roles', '[]'::jsonb, 'a member holds no role');
 select is(pg_temp.audits('console.access_denied', pg_temp.uid('U-UNR')), 1::bigint, 'the member is audited as denied');
 select is(
+  pg_temp.run_as('U-UNR', 'select public.admin_whoami()') -> 'roles', '[]'::jsonb, 'a second call answers the same');
+select is(
+  pg_temp.audits('console.access_denied', pg_temp.uid('U-UNR')), 1::bigint,
+  'a second call within 10 minutes writes no second row (review round 1)');
+select is(
   (select a.entity || ':' || a.entity_id from private.audit_log as a
    where a.action = 'console.access_denied' and a.actor_id = pg_temp.uid('U-UNR')),
   'user:' || pg_temp.uid('U-UNR'),
@@ -142,6 +147,19 @@ select is(
    where a.action = 'console.access_denied' and a.actor_id = pg_temp.uid('U-SUS')),
   '{"cause": "account_inactive"}'::jsonb,
   'the suspended moderator is audited as denied: account inactive');
+-- An admin-only member who is not in good standing (not onboarded): the admin role does not let them in
+-- either (review round 1, finding 3).
+insert into public.user_roles (user_id, role, granted_by, reason)
+values (pg_temp.uid('U-NEW'), 'admin', pg_temp.uid('ADM'), 'administration duty, before onboarding');
+select is(
+  pg_temp.run_as('U-NEW', 'select public.admin_whoami()') -> 'roles', '["admin"]'::jsonb,
+  'an admin who is not in good standing reads the role held');
+select is(
+  (select a.diff from private.audit_log as a
+   where a.action = 'console.access_denied' and a.actor_id = pg_temp.uid('U-NEW')),
+  '{"cause": "account_inactive"}'::jsonb,
+  'that admin is audited as denied: account inactive');
+select is(pg_temp.staff('U-NEW', 'admin') ->> 'message', 'forbidden', 'that admin holds no admin power');
 -- A verified TOTP factor counts as enrolled; an unverified one does not.
 insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
 values ('f0000000-0000-4000-8000-000000000001', pg_temp.uid('MOD'), 'CoUSJ console', 'totp', 'unverified', now(), now());

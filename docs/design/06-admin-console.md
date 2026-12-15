@@ -231,7 +231,7 @@ createClient(cfg.apiUrl, cfg.publishableKey, { auth: {
 | IdP returns an error (`error` in the callback URL) | "Sign-in was cancelled or failed. Try again." (`auth.callback_failed`) | none (no user) |
 | Code verifier missing (callback opened in another tab) | "Start the sign-in again from this tab." (`auth.verifier_missing`) | none |
 | Not staff | §4.2 step 5 | `console.access_denied` |
-| Staff but restricted | §4.2 step 5 | `console.access_denied` (`detail.reason = 'account_inactive'`) |
+| Staff but restricted | §4.2 step 5 | `console.access_denied` (`diff.cause = 'account_inactive'`; a member with no role: `not_staff`; at most one row per member per 10 minutes; amended Tue 15 Dec 2026, B19: `cause`, since `reason` is the audit row's own column) |
 | A `VITE_*` value missing or invalid, or `get_public_config()` unreachable | Full-page "Console configuration error" (or "Service unavailable, retry") with no detail | none |
 
 ---
