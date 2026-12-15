@@ -30,8 +30,12 @@ function chatsQuery(result: RpcResult<readonly Conversation[]>): ChatsQuery {
     : { status: 'error', error: result.error, retrying: false };
 }
 
-/** The caller's chats, and a way to read them again. */
-export function useChats(): { query: ChatsQuery; retry: () => void } {
+/**
+ * The caller's chats, a way to read them again after an error (`retry`), and `refresh`, which reads again
+ * without touching what is shown (a tab stays mounted while the member is elsewhere, so M14 asks for it
+ * whenever it comes back into focus: "a conversation appears the moment the booking is accepted", 05 M14).
+ */
+export function useChats(): { query: ChatsQuery; retry: () => void; refresh: () => void } {
   const [query, setQuery] = useState<ChatsQuery>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -57,5 +61,7 @@ export function useChats(): { query: ChatsQuery; retry: () => void } {
     setAttempt((count) => count + 1);
   }, []);
 
-  return { query, retry };
+  const refresh = useCallback(() => setAttempt((count) => count + 1), []);
+
+  return { query, retry, refresh };
 }

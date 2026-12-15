@@ -2,10 +2,11 @@
 // holds: useChats() reads list_conversations and ChatsList draws Active then Past, or the empty line of
 // S0-119, or the placeholder and the error. The page is the shell's (TabShell: the scroll view that lets
 // iOS's large title collapse, the white `surface`), with the list inside it; TabShell itself takes no
-// children, so its few lines are kept here. A tap opens the thread at M42's route (05 §3.2,
+// children, so its few lines are kept here. The rows run the full width (they pad themselves); the empty,
+// loading and error states take TabShell's padding in ChatsList. The tab reads again when it regains focus. A tap opens the thread at M42's route (05 §3.2,
 // `(app)/chat/[conversationId]`, which part 3c adds).
-import { Stack, useRouter, type Href } from 'expo-router';
-import { useMemo } from 'react';
+import { Stack, useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useCallback, useMemo, useRef } from 'react';
 import { ScrollView } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { errorText } from '../../../lib/errors';
@@ -21,7 +22,17 @@ export function ChatsScreen() {
   const theme = useAppTheme();
   const router = useRouter();
   const { t } = useTranslation();
-  const { query, retry } = useChats();
+  const { query, retry, refresh } = useChats();
+
+  // The tab stays mounted while another is in front: read again each time it comes back (not on the first
+  // focus, which the mount's own read covers).
+  const first = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (first.current) first.current = false;
+      else refresh();
+    }, [refresh]),
+  );
 
   const state = useMemo<ChatsListState>(() => {
     if (query.status === 'loading') return { kind: 'loading' };
@@ -41,8 +52,6 @@ export function ChatsScreen() {
         style={{ backgroundColor: theme.colors.surface }}
         contentContainerStyle={{
           flexGrow: 1,
-          paddingTop: theme.space['9'] + theme.space['3'],
-          paddingHorizontal: theme.space['4'],
           paddingBottom: theme.space['4'],
         }}
       >
