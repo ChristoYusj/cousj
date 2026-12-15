@@ -5,7 +5,7 @@
 import en from '@cousj/i18n/en.json';
 import { cleanup, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { consoleI18n } from '../i18n';
 import { ErrorMessage } from './ErrorMessage';
 
@@ -22,14 +22,41 @@ function renderError(props: { code: string; supportId?: string }): HTMLElement {
 
 const unknownText = consoleI18n.t('errors.unknown', { ref: REF });
 
-// Every code of the catalogue that reads as its own sentence, with no value to fill in.
-const OWN_SENTENCE = Object.keys(en).filter(
-  (key) =>
-    key.startsWith('errors.') &&
-    !['errors.unknown', 'errors.edge_blocked', 'errors.edge_blocked.no_id'].includes(key),
+const CATALOGUE: Record<string, string> = en;
+
+// The keys with tests of their own below: the unknown code, and edge_blocked with its support ID.
+const SPECIAL = ['errors.unknown', 'errors.edge_blocked'];
+const ERROR_KEYS = Object.keys(CATALOGUE).filter(
+  (key) => key.startsWith('errors.') && !SPECIAL.includes(key),
 );
 
+// A case's sentence (`errors.<code>.<case>`, 05 §4.4) is not a code: a part of it before a dot is a code
+// with its own sentence.
+function isCaseKey(key: string): boolean {
+  const parts = key.slice('errors.'.length).split('.');
+  return parts.some((_, end) => end > 0 && `errors.${parts.slice(0, end).join('.')}` in CATALOGUE);
+}
+
+// A sentence that names a value (`{{minutes}}`): the app fills it from the error's details (05 §4.4), which
+// the console is not given.
+function needsValue(key: string): boolean {
+  return (CATALOGUE[key] ?? '').includes('{{');
+}
+
+// A test-only sentence with a value, so that case is checked even while the catalogue has none.
+const PLANTED = 'errors.test_only_needs_a_value';
+
+// Every code of the catalogue that reads as its own sentence, with no value to fill in.
+const OWN_SENTENCE = ERROR_KEYS.filter((key) => !isCaseKey(key) && !needsValue(key));
+// Every case key, and every code whose sentence needs a value: each reads as unknown.
+const CASES = ERROR_KEYS.filter(isCaseKey);
+const NEEDS_VALUE = [...ERROR_KEYS.filter((key) => !isCaseKey(key) && needsValue(key)), PLANTED];
+
 describe('ErrorMessage (design 06 §8.2)', () => {
+  beforeAll(() => {
+    consoleI18n.addResource('en', 'translation', PLANTED, 'Leave at {{time}} or later');
+  });
+
   afterEach(() => {
     cleanup();
   });
@@ -62,6 +89,19 @@ describe('ErrorMessage (design 06 §8.2)', () => {
       expect(renderError({ code }).textContent).toBe(unknownText);
     },
   );
+
+  it.each(NEEDS_VALUE)(
+    'reads %s, whose sentence needs a value the console is not given, as unknown: never a raw placeholder',
+    (key) => {
+      const text = renderError({ code: key.slice('errors.'.length) }).textContent;
+      expect(text).toBe(unknownText);
+      expect(text).not.toContain('{{');
+    },
+  );
+
+  it.each(CASES)('reads the case key %s as an unknown code, as the app does', (key) => {
+    expect(renderError({ code: key.slice('errors.'.length) }).textContent).toBe(unknownText);
+  });
 
   // A case's sentence (`errors.<code>.<case>`) is not a code: the app's errorText reads it as unknown too.
   it('reads the case key edge_blocked.no_id as an unknown code, as the app does', () => {

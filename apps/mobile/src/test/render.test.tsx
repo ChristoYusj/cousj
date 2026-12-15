@@ -1,7 +1,7 @@
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 import { render } from '@testing-library/react-native';
 import { cousjTheme, useAppTheme } from '../theme/theme';
-import { renderWithI18n, visibleTexts } from './render';
+import { renderWithI18n, spokenTexts, visibleTexts } from './render';
 
 const OUTER = 'Outer words';
 const INNER = 'Inner words';
@@ -15,6 +15,21 @@ describe('visibleTexts: every string on screen (review round 1)', () => {
       </Text>,
     );
     expect(visibleTexts()).toEqual([OUTER, INNER]);
+  });
+});
+
+describe('spokenTexts: the strings a screen reader reaches (B26)', () => {
+  it('leaves out a text hidden from the screen reader', async () => {
+    await render(
+      <View>
+        <Text>{OUTER}</Text>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text>{INNER}</Text>
+        </View>
+      </View>,
+    );
+    expect(visibleTexts()).toEqual([OUTER, INNER]);
+    expect(spokenTexts()).toEqual([OUTER]);
   });
 });
 

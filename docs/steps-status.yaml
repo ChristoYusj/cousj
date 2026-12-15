@@ -189,7 +189,7 @@ steps:
     notes: "needs the student's Firebase project cousj-nonprod and the EAS push credentials: the real provider wiring, Done-when (3) the clip and the lock-screen screenshot, and (4) p95 on the phone"
   B15:
     status: in-progress
-    notes: 'part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 3a: the ETA model (private.plan_stop_times and its helpers, the eta.* settings, _shared/eta-model.ts, the golden ETA-1 to ETA-8 in pgTAP and Deno); OSRM, route_cache, packages/net, the traffic adapter, route-retry and the trip-quote Edge Function to come'
+    notes: 'part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 4a: private.route_cache, svc.store_route and svc.read_route; part 3b: @cousj/net (safeFetch) and the traffic adapter (none); part 3a: the ETA model (private.plan_stop_times and its helpers, the eta.* settings, _shared/eta-model.ts, the golden ETA-1 to ETA-8 in pgTAP and Deno); OSRM, the trip-quote Edge Function and route-retry to come'
   B18:
     status: in-progress
   B18a:
@@ -213,6 +213,9 @@ steps:
   B26:
     status: in-progress
     notes: "the own profile, faculties and the person card database merged (#128); the legal texts' Markdown reader (lib/markdown-lite.ts) built ahead of M66 (#161); the own profile's typed calls (getMyProfile, updateMyProfile) (#169) and data hooks (#175); the person card and faculty list typed reads (getPersonCard, listFaculties) (#177) and hooks (#178); open: the screens M15, M35, M44, M64, M66, M66b, M67, their RPC calls and routes"
+  B27:
+    status: in-progress
+    notes: 'part built: the location guard, a lint rule that refuses requestBackgroundPermissionsAsync, useBackgroundPermissions and startGeofencingAsync in every app TypeScript file (08 L-2); the pin picker M17 waits for the map (B14b) and its database reads'
   B28:
     status: in-progress
     notes: 'part merged: the trips and trip_stops tables (#129); publish_trip (one-off), get_trip, svc.get_trip_for_quote and the trip: topic (batch 1 of the merge train); the screens to come'
@@ -222,12 +225,18 @@ steps:
   B31:
     status: in-progress
     notes: 'part merged: the trip sheet and the request sheet (#145); the request database and screens to come'
+  B34:
+    status: in-progress
+    notes: 'part merged: each push names its Android channel (notify-dispatch sends channelId); the reminder and trip jobs wait for B33'
   B35:
     status: in-progress
-    notes: 'parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); the chat database waits for its matrix cells'
+    notes: 'parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); built: the conversation screen M42 with typed props (the header, the read-only banner, the trip-day quick replies, the announcer); the chat database waits for its matrix cells'
   B36:
     status: in-progress
     notes: 'part merged: the Trips list, its rows and the weekly line (#146); edit and cancel wait for their matrix cells'
+  B38:
+    status: in-progress
+    notes: 'part built: the Navigate URL builders (04 §4.4.2); the trip-day database waits for its matrix cells'
   B62:
     notes: 'moved to B38a (S0-58); nothing is built under this id'
   B63:
