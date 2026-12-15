@@ -7,6 +7,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B30: the typed search reads (`searchTrips`, `getMyRecentCampuses`, parsed by `@cousj/schemas`; the row reads
+  `route` today and `route_parts` after B33 part 2d) and the find feature's search and recent-campus hooks.
 - B18b part 2: the console's shadcn/ui base (button, dialog, sheet, fields), the shared `ReasonDialog`,
   `DetailSheet`, `Toaster` and `MoneyText`, and the start-up read of `get_public_config()`; the R-1 bundle
   check refuses real-shaped secret keys (ADR 0018).
