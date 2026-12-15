@@ -26,7 +26,8 @@ describe('parseNotificationPreferences', () => {
   });
 
   it('is null when a switch is missing or not a boolean, or the answer is not an object', () => {
-    const { wallet: _wallet, ...missing } = answer;
+    const missing: Partial<typeof answer> = { ...answer };
+    delete missing.wallet;
     for (const bad of [
       null,
       [],
