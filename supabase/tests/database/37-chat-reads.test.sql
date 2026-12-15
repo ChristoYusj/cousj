@@ -82,7 +82,7 @@ select is((select pg_temp.item('U-DRV', 'a3500000-0000-4000-8000-000000000001') 
 select ok((select pg_temp.item('U-DRV', 'a3500000-0000-4000-8000-000000000001') #>> '{trip,campus,short_name}') is not null,
   'with the campus short name (05 M14 trip line)');
 select is((select (pg_temp.item('U-DRV', 'a3500000-0000-4000-8000-000000000001') -> 'last_message') - 'at'),
-  '{"kind": "quick_reply", "is_mine": false, "excerpt": "running_5_late", "quick_reply_code": "running_5_late"}'::jsonb,
+  '{"kind": "quick_reply", "is_mine": false, "removed": false, "excerpt": "running_5_late", "quick_reply_code": "running_5_late"}'::jsonb,
   'the last message: U-ACC''s quick reply, not mine');
 select is((select (pg_temp.item('U-DRV', 'a3500000-0000-4000-8000-000000000001') ->> 'unread_count')::int), 2,
   'U-DRV has 2 unread in C1 (U-ACC''s two)');

@@ -18,7 +18,8 @@ $$;
 revoke all on function private.assert_chat_reader(uuid) from public, anon, authenticated, service_role;
 
 -- One thread as the caller sees it (05 M14's row and M42's header): the other member (02 §7.1's person, null for a
--- deleted, banned or suspended account), the trip (B31's form), the last message, the unread count, the state, the
+-- deleted, banned or suspended account), the trip (B31's form), the last message (removed or not), the unread count
+-- (removed messages are not unread), the state, the
 -- window, and the other member's read marker (the read mark of M42). Owner only.
 create function private.conversation_view(p_viewer uuid, p_conv public.conversations) returns jsonb
 language sql stable security definer set search_path = ''
@@ -30,12 +31,13 @@ as $$
       case when p_conv.driver_id = p_viewer then p_conv.passenger_id else p_conv.driver_id end),
     'trip', private.request_trip(p_conv.trip_id),
     'last_message', (
-      select jsonb_build_object('kind', m.kind, 'excerpt', left(m.body, 120), 'quick_reply_code', m.quick_reply_code,
+      select jsonb_build_object('kind', m.kind, 'excerpt', case when m.hidden_at is null then left(m.body, 120) end,
+        'quick_reply_code', case when m.hidden_at is null then m.quick_reply_code end, 'removed', m.hidden_at is not null,
         'at', m.created_at, 'is_mine', m.sender_id is not distinct from p_viewer)
       from public.messages as m where m.conversation_id = p_conv.id order by m.id desc limit 1),
     'unread_count', (
       select count(*) from public.messages as m
-      where m.conversation_id = p_conv.id and m.sender_id is distinct from p_viewer
+      where m.conversation_id = p_conv.id and m.sender_id is distinct from p_viewer and m.hidden_at is null
         and m.created_at > coalesce(case when p_conv.driver_id = p_viewer then p_conv.driver_read_at
           else p_conv.passenger_read_at end, '-infinity'::timestamptz)),
     'state', case when now() >= p_conv.read_only_at or p_conv.closed_reason in ('blocked', 'moderation')
@@ -43,7 +45,11 @@ as $$
     'opened_at', p_conv.opened_at,
     'read_only_at', p_conv.read_only_at,
     'purge_after', p_conv.purge_after,
-    'other_read_at', case when p_conv.driver_id = p_viewer then p_conv.passenger_read_at else p_conv.driver_read_at end)
+    -- The other member's read marker goes with their person: none for a banned, suspended or deleting account
+    -- (review round 2, L1).
+    'other_read_at', case when private.person(p_viewer,
+        case when p_conv.driver_id = p_viewer then p_conv.passenger_id else p_conv.driver_id end) is not null
+      then case when p_conv.driver_id = p_viewer then p_conv.passenger_read_at else p_conv.driver_read_at end end)
 $$;
 revoke all on function private.conversation_view(uuid, public.conversations) from public, anon, authenticated, service_role;
 
@@ -101,7 +107,10 @@ begin
   select jsonb_agg(x.v order by x.id desc) filter (where x.n <= p_limit), count(*) into v_rows, v_count
   from (
     select m.id, row_number() over (order by case when p_after is not null then m.id else -m.id end) as n,
-      jsonb_build_object('id', m.id, 'kind', m.kind, 'body', m.body, 'quick_reply_code', m.quick_reply_code,
+      -- A message a moderator removed (hidden_at, 03 §3.15) carries no body or code: the app shows its own string
+      -- (review round 2, L2).
+      jsonb_build_object('id', m.id, 'kind', m.kind, 'body', case when m.hidden_at is null then m.body end,
+      'quick_reply_code', case when m.hidden_at is null then m.quick_reply_code end, 'removed', m.hidden_at is not null,
       'created_at', m.created_at, 'is_mine', m.sender_id is not distinct from v_uid,
       'client_msg_id', case when m.sender_id = v_uid then m.client_msg_id end) as v
     from public.messages as m
