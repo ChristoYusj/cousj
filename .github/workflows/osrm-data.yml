@@ -1,0 +1,52 @@
+# The Lebanon routing graph (B15; design 01 §9.1, 04 §3.1): Geofabrik's Lebanon extract, refused unless it
+# matches Geofabrik's MD5 file, built by osrm-extract (car profile), osrm-partition and osrm-customize in the
+# OSRM image pinned by digest (tools/osrm/sources.json), with no network and no capability; then served once on
+# the runner's loopback for the golden routes and the campus snaps. The graph is kept as an artefact named
+# after the extract's date; the staging host takes it from a run on main (B16), never from a pull request's.
+# Monthly on the 1st at 01:00 UTC (03:00 in Beirut in winter), on a dispatch, and on a pull request that
+# changes the build. Reads the repository only and holds no secret.
+name: osrm-data
+
+on:
+  schedule:
+    - cron: '0 1 1 * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/osrm/**'
+      - '.github/workflows/osrm-data.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: osrm-data-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Build the graph (MD5-checked extract, pinned image, offline)
+        id: build
+        run: node tools/osrm/build.ts --out "$RUNNER_TEMP/osrm"
+
+      - name: Golden routes and campus snaps (01 §9.1)
+        run: node tools/osrm/build.ts --check-latest "$RUNNER_TEMP/osrm"
+
+      - name: Keep the graph
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: osrm-lebanon-${{ steps.build.outputs.date }}
+          path: ${{ steps.build.outputs.dir }}
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 35 }}
