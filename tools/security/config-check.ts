@@ -124,7 +124,14 @@ export function parseToml(text: string, unreadable: string[] = []): Toml {
     if (pending === '' && line === '') continue;
     const header = pending === '' ? /^\[([^\]]+)\]$/.exec(line) : null;
     if (header) {
-      section = (header[1] ?? '').trim();
+      // TOML allows spaces around a header's dots; a quoted or array-table header is reported instead.
+      const name = header[1] ?? '';
+      if (/^\s*[A-Za-z0-9_-]+(\s*\.\s*[A-Za-z0-9_-]+)*\s*$/.test(name)) {
+        section = name.replace(/\s+/g, '');
+      } else {
+        section = line;
+        unreadable.push(`section ${line}`);
+      }
       out[section] ??= {};
       continue;
     }
@@ -164,8 +171,11 @@ export function localAuthFindings(text: string): string[] {
   const auth = toml['auth'] ?? {};
   const where = 'supabase/config.toml';
   const findings: string[] = [];
-  for (const line of unreadable.filter((entry) => /^\[auth[.\]]/.test(entry))) {
-    findings.push(`${where}: ${line.replace('] ', '] cannot be read: ')}`);
+  for (const line of unreadable) {
+    if (/^section \[\[?\s*auth\b/.test(line)) findings.push(`${where}: ${line} cannot be read`);
+    else if (/^\[auth[.\]]/.test(line)) {
+      findings.push(`${where}: ${line.replace('] ', '] cannot be read: ')}`);
+    }
   }
   const providers = Object.keys(toml)
     .filter((section) => section.startsWith('auth.external.'))
@@ -248,8 +258,10 @@ function serviceEnv(text: string, service: string): Record<string, string> {
   if (tagged(env)) out[NOT_PLAIN] = 'true';
   if (isMap(env)) {
     for (const pair of env.items) {
-      if (isAlias(pair.value) || (isScalar(pair.key) && pair.key.value === '<<'))
+      if (tagged(pair.value) || (isScalar(pair.value) && pair.value.tag !== undefined)) {
         out[NOT_PLAIN] = 'true';
+      }
+      if (isScalar(pair.key) && pair.key.value === '<<') out[NOT_PLAIN] = 'true';
       if (!isScalar(pair.key)) continue;
       const value: unknown = isScalar(pair.value) ? pair.value.value : '';
       out[String(pair.key.value)] =
@@ -321,6 +333,18 @@ export function deployedAuthFindings(env: Record<string, string>): string[] {
     const name = `GOTRUE_HOOK_${hook.toUpperCase()}`;
     if (env[`${name}_ENABLED`] !== 'true' || env[`${name}_URI`] !== uri) {
       findings.push(`${where}: ${name} must be on with ${uri}`);
+    }
+  }
+  // GoTrue must read the very .env names preflight.sh checks, with no default but off or empty, so no value
+  // here can bypass it.
+  for (const [name, source] of [
+    ['GOTRUE_EXTERNAL_KEYCLOAK_ENABLED', 'KEYCLOAK_ENABLED'],
+    ['GOTRUE_EXTERNAL_AZURE_ENABLED', 'AZURE_ENABLED'],
+    ['GOTRUE_URI_ALLOW_LIST', 'ADDITIONAL_REDIRECT_URLS'],
+    ['GOTRUE_JWT_EXP', 'JWT_EXPIRY'],
+  ] as const) {
+    if (!new RegExp(`^\\$\\{${source}(:-false|:-|:\\?[^}]*)?\\}$`).test(env[name] ?? '')) {
+      findings.push(`${where}: ${name} must come from \${${source}} (preflight checks it)`);
     }
   }
   if (!(env['GOTRUE_SESSIONS_TIMEBOX'] ?? '').startsWith('${GOTRUE_SESSIONS_TIMEBOX')) {

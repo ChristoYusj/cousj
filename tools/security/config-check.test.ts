@@ -243,6 +243,8 @@ const UPSTREAM_AUTH = `services:
     image: supabase/gotrue
     environment:
       GOTRUE_DISABLE_SIGNUP: \${DISABLE_SIGNUP}
+      GOTRUE_URI_ALLOW_LIST: \${ADDITIONAL_REDIRECT_URLS}
+      GOTRUE_JWT_EXP: \${JWT_EXPIRY}
       GOTRUE_EXTERNAL_EMAIL_ENABLED: \${ENABLE_EMAIL_SIGNUP}
       GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: \${ENABLE_ANONYMOUS_USERS}
       GOTRUE_MAILER_AUTOCONFIRM: \${ENABLE_EMAIL_AUTOCONFIRM}
@@ -344,6 +346,23 @@ describe('deployedAuthFindings: the staging and production auth service (08 §5.
     expect(deployedAuthFindings(env)).toContain(
       'compose auth: the environment must be a plain map (no !override, !reset, alias or merge key)',
     );
+  });
+
+  // Security review (note): the auth service reads the .env names preflight.sh checks, not other values.
+  it('refuses an auth service cut off from the .env values preflight checks', () => {
+    const env = {
+      ...composeAuthEnv(UPSTREAM_AUTH, OVERRIDE_AUTH),
+      GOTRUE_URI_ALLOW_LIST: 'cousj-staging://**',
+      GOTRUE_JWT_EXP: '86400',
+      GOTRUE_EXTERNAL_AZURE_ENABLED: '${AZURE_ENABLED:-true}',
+      GOTRUE_EXTERNAL_KEYCLOAK_ENABLED: 'true',
+    };
+    expect(deployedAuthFindings(env)).toEqual([
+      'compose auth: GOTRUE_EXTERNAL_KEYCLOAK_ENABLED must come from ${KEYCLOAK_ENABLED} (preflight checks it)',
+      'compose auth: GOTRUE_EXTERNAL_AZURE_ENABLED must come from ${AZURE_ENABLED} (preflight checks it)',
+      'compose auth: GOTRUE_URI_ALLOW_LIST must come from ${ADDITIONAL_REDIRECT_URLS} (preflight checks it)',
+      'compose auth: GOTRUE_JWT_EXP must come from ${JWT_EXPIRY} (preflight checks it)',
+    ]);
   });
 
   it('passes the committed compose files', () => {

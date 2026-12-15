@@ -90,6 +90,7 @@ function stagingEnv(overrides: Record<string, string> = {}): Record<string, stri
     AUTH_ALLOWED_EMAIL_DOMAINS: 'demo.usj.test',
     GOTRUE_SESSIONS_TIMEBOX: '720h',
     KEYCLOAK_ENABLED: 'true',
+    AZURE_ENABLED: 'false',
     KEYCLOAK_CLIENT_ID: 'cousj-supabase',
     KEYCLOAK_ISSUER_URL: `https://idp.${DOMAIN}/realms/usj-dev`,
     KC_DB_URL: 'jdbc:postgresql://db:5432/keycloak',

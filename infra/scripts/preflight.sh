@@ -136,6 +136,8 @@ other_than "$providers" 'keycloak|azure' && refuse 'AUTH_ALLOWED_PROVIDERS may h
 has "$providers" "$(env_get AUTH_PROVIDER)" || refuse 'AUTH_PROVIDER must be one of AUTH_ALLOWED_PROVIDERS'
 for p in keycloak azure; do
   upper="${p^^}"
+  # GoTrue reads 1, t and TRUE as true too: only true, false or empty (off) pass, so the rules below hold.
+  [[ "$(env_get "${upper}_ENABLED")" =~ ^(true|false|)$ ]] || refuse "${upper}_ENABLED must be true or false"
   if has "$providers" "$p"; then [[ "$(env_get "${upper}_ENABLED")" == true ]]; else [[ "$(env_get "${upper}_ENABLED")" != true ]]; fi ||
     refuse "${upper}_ENABLED must be true exactly when AUTH_ALLOWED_PROVIDERS holds $p"
 done
