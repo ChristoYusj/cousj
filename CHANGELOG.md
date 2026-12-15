@@ -634,6 +634,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
   `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
   wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
+- B15 (part 3c, trip-quote's database side, 03 §4.3): `public.begin_trip_quote`, the member's own call before a
+  quote (an active member, the mode, an active campus, the direction, the pin inside the area, 30 a minute; it
+  answers only the caller's id), and `svc.quote_context`, the function's read of the campus end, the settings, the
+  holidays around the departure and the label of the driver's end; the settings `route.max_snap_m`,
+  `route.min_distance_m`, `route.simplify_tolerance_m`, `route.osrm_dataset_version` and `limits.quotes_per_min`.
 - B15 (part 3a, the ETA model): `private.plan_stop_times` and its twin `_shared/eta-model.ts` (04 §3.4): free-flow
   legs scaled by the time-of-day factor read in Asia/Beirut at each leg's start, long legs cut into 15-minute
   slices, a pickup never before its promise, the dwell at each passenger stop; the settings `eta.tod_factors`

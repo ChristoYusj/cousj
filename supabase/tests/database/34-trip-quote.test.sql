@@ -186,8 +186,9 @@ insert into public.holidays (local_date, kind, campus_id, name, confirmed) value
   ('2026-12-15', 'public', null, 'Fixture two days before', true);
 select is((pg_temp.ctx(pg_temp.cid('CST'))) #> '{ok,holidays}', '["2026-12-16", "2026-12-17", "2026-12-19"]'::jsonb,
   'the window''s all-campus public and USJ days, an unconfirmed one included, never a closure');
-select is((pg_temp.ctx(pg_temp.cid('CST'), p_at => '2026-12-16 23:30+00')) #> '{ok,holidays}',
-  '["2026-12-17", "2026-12-19"]'::jsonb, 'the window starts from the Beirut day (Thu 17 at 01:30), not UTC''s');
+select is((pg_temp.ctx(pg_temp.cid('CST'), p_at => '2026-12-17 23:30+00')) #> '{ok,holidays}',
+  '["2026-12-17", "2026-12-19", "2026-12-20"]'::jsonb,
+  'the window follows the Beirut day (Fri 18 at 01:30: Thu 17 to Sun 20), not UTC''s (Wed 16 to Sat 19)');
 delete from public.holidays;
 select is((pg_temp.ctx(pg_temp.cid('CST'))) #> '{ok,holidays}', '[]'::jsonb, 'an empty list, never null');
 
@@ -201,7 +202,7 @@ select is((pg_temp.ctx(pg_temp.cid('CST'))) #>> '{ok,home_label}', 'Kesrouan',
   'a place 5 to 20 km away gives its district');
 insert into public.places (name, kind, location, locality, district, active) values
   ('Fixture near closed', 'landmark', st_setsrid(st_makepoint(35.5952, 33.9236), 4326)::geography, 'Fixture Closed', 'Metn', false),
-  ('Fixture near place', 'meeting_point', st_setsrid(st_makepoint(35.6000, 33.9300), 4326)::geography, 'Fixture Near', 'Metn');
+  ('Fixture near place', 'meeting_point', st_setsrid(st_makepoint(35.6000, 33.9300), 4326)::geography, 'Fixture Near', 'Metn', true);
 select is((pg_temp.ctx(pg_temp.cid('CST'))) #>> '{ok,home_label}', 'Fixture Near',
   'an active place within 5 km gives its locality; an inactive one is skipped');
 

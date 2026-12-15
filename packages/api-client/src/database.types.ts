@@ -903,6 +903,16 @@ export type Database = {
         Args: { p_has_insurance: boolean; p_has_licence: boolean; p_version: string };
         Returns: Json;
       };
+      begin_trip_quote: {
+        Args: {
+          p_campus_id: string;
+          p_direction: string;
+          p_mode: string;
+          p_pin_lat: number;
+          p_pin_lng: number;
+        };
+        Returns: Json;
+      };
       confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
       create_ride_request: {
         Args: {

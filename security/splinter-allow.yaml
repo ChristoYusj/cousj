@@ -71,6 +71,9 @@ allow:
     cache_key: authenticated_security_definer_function_executable_public_search_trips_p_direction text, p_campus_id uuid, p_pin_lat double precision, p_pin_lng double precision, p_local_date date, p_local_time time without time zone, p_limit integer
     reason: by design (02 §7.1, DM-6; 03 §4.4; 08 V-1, V-2, V-5, V-6, V-9), a stranger's trips are found only through this SECURITY DEFINER read since trips are readable only by linked members; an active caller, at most 20 rows, 60 per 10 minutes and 400 a day, no driver id and only the trip's two ends, proved by 21-search-trips and the generated matrix (B30)
   - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_begin_trip_quote_p_mode text, p_campus_id uuid, p_direction text, p_pin_lat double precision, p_pin_lng double precision
+    reason: by design (03 §4.3), the trip-quote function's call with the member's own token, so the token is checked by PostgREST and the caller is auth.uid(); an active caller, a known mode, an active campus, a pin inside E11's area and limits.quotes_per_min a minute; it answers only the caller's own id, proved by 34-trip-quote and the generated matrix (B15)
+  - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_get_my_recent_campuses_
     reason: by design (02 §7.1), the "Where to?" recent campuses are derived from the caller's own rows only (its trips as driver until B29, B31, B32 and B37), an active caller, at most 3 active campus ids with a date, proved by 22-recent-campuses and the generated matrix (B30)
   - name: authenticated_security_definer_function_executable

@@ -47,7 +47,7 @@ when their trigger fires.
 | B14 | Map foundation | 1 | planned | | | split into B14a and B14b (09 §1.3) |
 | B14a | Map tiles and style pipeline | 1 | planned | | | |
 | B14b | Map in the app | 1 | planned | | | |
-| B15 | Routing and the ETA baseline | 1 | in-progress | | | part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 4a: private.route_cache, svc.store_route and svc.read_route; part 3b: @cousj/net (safeFetch) and the traffic adapter (none); part 3a: the ETA model (private.plan_stop_times and its helpers, the eta.* settings, _shared/eta-model.ts, the golden ETA-1 to ETA-8 in pgTAP and Deno); OSRM, the trip-quote Edge Function and route-retry to come |
+| B15 | Routing and the ETA baseline | 1 | in-progress | | | part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 4a: private.route_cache, svc.store_route and svc.read_route; part 3b: @cousj/net (safeFetch) and the traffic adapter (none); part 3a: the ETA model (private.plan_stop_times and its helpers, the eta.* settings, _shared/eta-model.ts, the golden ETA-1 to ETA-8 in pgTAP and Deno); part 3c: trip-quote's database side (public.begin_trip_quote, svc.quote_context and five settings); OSRM, the trip-quote Edge Function and route-retry to come |
 | B16 | Staging host and stack | 1 | planned | | | split into B16a and B16b and B16c (09 §1.3) |
 | B16a | Host scripts and production compose | 1 | planned | | | |
 | B16b | Deploy workflow, preflight and the approval gate | 1 | planned | | | |

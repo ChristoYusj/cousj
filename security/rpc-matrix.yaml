@@ -540,9 +540,10 @@ rpcs:
       a_missing_or_malformed_key: null # no row: trip-quote asks OSRM
       a_hit_touches_last_used_at: last_used_at = now()
   svc.quote_context: # B15 part 3c; 03 §4.3: trip-quote's read with the service key, after begin_trip_quote
+    # The campus comes through get_trip_for_quote, since the service role reads no table.
     call: >-
-      svc.quote_context((select c.id from public.campuses as c where c.code = 'CST'), 33.92353, 35.59512,
-      now() + interval '1 day')
+      svc.quote_context((svc.get_trip_for_quote('a2800000-0000-4000-8000-000000000001') ->> 'campus_id')::uuid,
+      33.92353, 35.59512, now() + interval '1 day')
     allow: [svc]
     deny:
       anon: '42501'
