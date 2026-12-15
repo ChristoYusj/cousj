@@ -3,13 +3,11 @@
 The record of each extra's design pass (design 09 §10.1, §10.8): a re-check of the extra's F2 boards (07 UI-12,
 §12.6 item 4) against the core as built, the DR checks of 07 §12.5 on what the pass changes, the boards it draws,
 and the decisions that bind the extra's steps. A decision here amends the design it names; that design carries a
-dated pointer line. Newest pass first.
+dated pointer line. One section per pass, in the order the passes run.
 
 ## X7 · Comforts (B89), Tue 15 Dec 2026
 
-**Signed:** Claude (Opus), Tue 15 Dec 2026, under the hand-over of Tue 15 Dec 2026 (design questions are Claude's,
-logged; the big calls had the other model's opinion first: Sonnet, see "Second opinion" below). The student can
-reopen any decision below; until then B90 to B96 build to it.
+**Signed:** Claude (Opus), Tue 15 Dec 2026, under the student's delegation of the same day (product, design and technical calls are Claude's, each logged, the big ones after the other model's opinion: Sonnet, see "Second opinion" below; the student keeps personal data beyond the design, scope and legal texts). Nothing here adds a kind of personal data the design does not already name: the saved ride's pin is 08 §23 X7's own row, and its label is the same kind as a ride request's pickup label; the group's audience is 08 §23 X7's "accepted passengers + driver". The student can reopen any decision below; until then B90 to B96 build to it.
 
 **Against:** `main` at `eed267b` (B33's bookings merged). The core is still being built (B28 to B38 in progress):
 where an X7 step needs a core screen that is not merged yet, it builds on that screen's merged version and the
@@ -33,8 +31,7 @@ this pass** (07 §12.6 item 4, S0-161: they had no artboard): M69 and M70, Andro
   push, never a "new request" for a seat already booked.
 - The accept part is B33's accept body moved into one private function with the actor as a parameter (the driver
   for `accept_ride_request`, null for instant booking): the same seat lock (§1.8), guards, promise check and hold
-  (B84, with X6), so the race test still gives one seat. With a null actor the driver-only `not_found` and the
-  active-driver check become "the trip's driver is active"; the audit row is `actor_kind = 'system'`, reason
+  (B84, with X6), so the race test still gives one seat. With a null actor the driver-only `not_found` does not apply, and a new check stands in for the caller being the driver: the trip's driver is an active member (a suspended driver's trip takes no instant booking). 03 §4.4's inputs gain `p_route_quote_id` with B90. The audit row is `actor_kind = 'system'`, reason
   `instant_booking` (b03c's `private.audit` already writes a null actor as the system).
 - Instant only when nothing else moves: the late-risk acknowledgement is the driver's alone, so a quote that needs it
   falls back to a pending request, and so does a quote that changes any other booking's promised pickup (no
@@ -70,10 +67,9 @@ this pass** (07 §12.6 item 4, S0-161: they had no artboard): M69 and M70, Andro
   group, listed in M14 beside the 1:1 rows.
 - Data: `conversations.kind` (`direct` default, or `trip_group`); a `trip_group` row has no `booking_id`, no
   `passenger_id` and null `driver_read_at` and `passenger_read_at` (checks tie them to `kind = 'direct'`), one per
-  trip (`unique (trip_id) where kind = 'trip_group'`), and a `topic_key` (uuid) for its Realtime topic. New
+  trip (`unique (trip_id) where kind = 'trip_group'`), and a `topic_key` (uuid) for its Realtime topic; B92's forward migration drops the not-null on `booking_id` and `passenger_id` for that. New
   `public.conversation_members` (`conversation_id`, `member_id`, `joined_at`, `left_at`, `read_at`; primary key on
-  the pair; an index on `(member_id, left_at)`) holds a group's roster. `private.rls_conversation_member` learns the
-  group case (a current row of the roster).
+  the pair; an index on `(member_id, left_at)`) holds a group's roster. `private.rls_conversation_member` splits: the 1:1 case as today (the two columns, the block check per pair), the group case a current row of the roster.
 - Who: the driver and every passenger whose booking is `confirmed` or `boarded` (and `completed`, for the read-only
   period). The group opens with the first confirmed booking. One trigger on `bookings` status changes keeps the
   roster, so every path that ends a booking (cancel, removal, no-show, block, auto-close, a dispute's outcome, a
@@ -88,8 +84,7 @@ this pass** (07 §12.6 item 4, S0-161: they had no artboard): M69 and M70, Andro
   ways), neither gets a push for the other's messages, and the group is never closed by a block (the 1:1 rule of
   closing the whole conversation does not carry over). A block between a passenger and the driver ends that booking,
   so the passenger leaves the group as above.
-- Rules otherwise as 1:1: 03 §3.15's content rules, quick replies, read-only 7 days after the trip (S0-126), deleted
-  30 days after, `legal_hold` while a report on it is open. A report's evidence snapshot on a group holds the
+- Rules otherwise as 1:1: 03 §3.15's content rules, quick replies, read-only after the trip by the same setting `chat.read_only_after_trip` (7 days since S0-126; 02 §6.5.1 and 03 §1.6 still say 24 h, which the chat step corrects), deleted 30 days after, `legal_hold` while a report on it is open. A report's evidence snapshot on a group holds the
   reported message and the messages around it, not the whole group; moderators reach no more of it than that.
 - Push: `message.new` to every current member but the sender and anyone either side of a block with them, collapsed
   per (conversation, recipient) at most once per 5 minutes (03 §3.20's dedupe key already fits); the generic text
@@ -106,10 +101,9 @@ this pass** (07 §12.6 item 4, S0-161: they had no artboard): M69 and M70, Andro
   `request.created`, `invite.*`, `booking.instant_created`; trip changes = `request.accepted`, `request.declined`,
   `request.expired`, `request.cancelled`, `trip.edited`, `trip.route_changed`, `trip.cancelled`, `trip.started`,
   `booking.cancelled_by_passenger`, `booking.removed_by_driver`, `series_booking.ended`, `driver.at_pickup`,
-  `arrival.recorded`, `contest.resolved`, `late_arrival.marked` (to passengers); reminders = `reminder.t60`,
-  `reminder.t15`, `trip.holiday_prompt`, `rating.requested`; messages = `message.new`; saved rides =
+  `arrival.recorded`, `contest.resolved`, `late_arrival.marked` (to passengers); reminders = `reminder.t60`, `reminder.t15`, `rating.requested`; messages = `message.new`; saved rides =
   `saved_search.match`; wallet = `wallet.*`. Never muted: every `push.action_needed` event (`noshow.marked`,
-  `driver_no_show.reported`, `late_arrival.marked` to the driver, `contest.opened`, the funds prompts), every
+  `driver_no_show.reported`, `late_arrival.marked` to the driver, `contest.opened`, `trip.holiday_prompt`, the funds prompts), every
   `push.account` event, `trip.security_cancelled`, and staff pushes (06). A new event type joins a switch or the
   never-muted list in the step that adds it (B34's catalogue test is the reminder).
 - Data (02, new, `public.notification_preferences`): `member_id` (primary key, cascade), one boolean column per
@@ -121,8 +115,7 @@ this pass** (07 §12.6 item 4, S0-161: they had no artboard): M69 and M70, Andro
 **X7-5 · Place-name search (B94; M17; 08 §23 X7).**
 - The floating search bar over the map with results in a card under it (S0-133, P1, the board); 05 M17's older
   "inside the full sheet" line is superseded.
-- `search_places(p_query)` (authenticated, rate-limited like the other read RPCs): `places` of kind `landmark`,
-  `meeting_point` and a new `locality` (B94 adds the enum value, forward-only), never a campus or a gate as the point;
+- `search_places(p_query)` (authenticated, rate-limited like the other read RPCs): `places` of kind `landmark`, `meeting_point`, `highway_exit` and a new `locality` (B94 adds the enum value, forward-only); never a `campus_gate` and never a campus as the point. A locality row has its own name in `name`, its wider area in `locality`, and the `district` its boundary falls in (one of the nine of 02);
   at least 2 characters; matched on `private.search_key` (accents and case folded) with the existing trigram index;
   at most 8 results, each a label and its area, never an address.
 - The localities are curated rows we seed from our own OpenStreetMap extract (the one the tiles and OSRM already
@@ -135,8 +128,7 @@ this pass** (07 §12.6 item 4, S0-161: they had no artboard): M69 and M70, Andro
   (`LargeSecureStore`'s AES-GCM, a key in SecureStore), written on each successful read of the member's trips,
   only for booked trips departing in the next 24 h; cleared on sign-out, on the trip's completion or cancellation,
   and 24 h after its departure. The chat queue of those trips becomes durable.
-- Shows: the trip line, the pickup label and time, the promise, the other people's full names, the car (with X1),
-  and the first quick replies; a banner says it was saved at <time> and may be out of date.
+- Shows, for a passenger: the trip line, the pickup label and time, the promise, the driver's full name, the car (only with X1; the row is absent otherwise), and the first quick replies to the driver. For a driver: the trip line, the departure, and each booked passenger's full name, pickup label and time. A banner says when it was saved and that it may be out of date. The board draws the passenger's card.
 
 **X7-7 · Admin stats (B95; 06 §9.14, CON-X7).** As 06 §9.14: numbers only, totals by role only, any count of 1 to 4
 shown as "< 5", the role split hidden for a campus under 5 active members; `admin_stats(p_from, p_to,
