@@ -1,0 +1,162 @@
+// ReasonDialog (design 06 §8.2, §5.4, §5.5, §13.2): a reason of 10 to 500 characters after trim with a
+// counter, an optional message to the member of at most 300, quick-pick templates that stay editable, an
+// optional typed confirmation, and a client_request_id made when the dialog opens and kept on retry.
+// Queried by role and name (09 §4.10).
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { I18nextProvider } from 'react-i18next';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { consoleI18n } from '../i18n';
+import { ReasonDialog, type ReasonDialogProps, type ReasonResult } from './ReasonDialog';
+
+afterEach(cleanup);
+
+const t = consoleI18n.t.bind(consoleI18n);
+const GOOD = 'Asked the passenger for cash twice';
+
+function open(props: Partial<ReasonDialogProps> = {}) {
+  const onConfirm = vi.fn<(result: ReasonResult) => void>();
+  const view = render(
+    <I18nextProvider i18n={consoleI18n}>
+      <ReasonDialog
+        open
+        onOpenChange={() => {}}
+        title="Warn this member"
+        confirmLabel="Warn"
+        onConfirm={onConfirm}
+        {...props}
+      />
+    </I18nextProvider>,
+  );
+  return { onConfirm, view };
+}
+
+const reasonBox = () => screen.getByRole('textbox', { name: t('console.reason.label') });
+const confirm = () => screen.getByRole('button', { name: 'Warn' });
+
+describe('ReasonDialog', () => {
+  it('is a labelled modal dialog', () => {
+    open();
+    expect(screen.getByRole('dialog', { name: 'Warn this member' })).toBeTruthy();
+  });
+
+  it('keeps Confirm disabled until the trimmed reason has 10 characters', () => {
+    open();
+    fireEvent.change(reasonBox(), { target: { value: '   123456789   ' } });
+    expect(confirm()).toHaveProperty('disabled', true);
+    fireEvent.change(reasonBox(), { target: { value: ' 1234567890 ' } });
+    expect(confirm()).toHaveProperty('disabled', false);
+  });
+
+  it('refuses a reason over 500 characters and shows the counter', () => {
+    open();
+    fireEvent.change(reasonBox(), { target: { value: 'x'.repeat(501) } });
+    expect(confirm()).toHaveProperty('disabled', true);
+    expect(screen.getByText(t('console.reason.counter', { count: 501, max: 500 }))).toBeTruthy();
+  });
+
+  it('sends the trimmed reason, no member message and the request id', () => {
+    const { onConfirm } = open();
+    fireEvent.change(reasonBox(), { target: { value: `  ${GOOD}  ` } });
+    fireEvent.click(confirm());
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    const result = onConfirm.mock.calls[0]![0];
+    expect(result.reason).toBe(GOOD);
+    expect(result.userMessage).toBeNull();
+    expect(result.clientRequestId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+  });
+
+  it('keeps one request id across retries while it stays open', () => {
+    const { onConfirm } = open();
+    fireEvent.change(reasonBox(), { target: { value: GOOD } });
+    fireEvent.click(confirm());
+    fireEvent.click(confirm());
+    expect(onConfirm.mock.calls[0]![0].clientRequestId).toBe(
+      onConfirm.mock.calls[1]![0].clientRequestId,
+    );
+  });
+
+  it('makes a new request id when it opens again', () => {
+    const { onConfirm, view } = open();
+    fireEvent.change(reasonBox(), { target: { value: GOOD } });
+    fireEvent.click(confirm());
+    const first = onConfirm.mock.calls[0]![0].clientRequestId;
+    const rerender = (isOpen: boolean) =>
+      view.rerender(
+        <I18nextProvider i18n={consoleI18n}>
+          <ReasonDialog
+            open={isOpen}
+            onOpenChange={() => {}}
+            title="Warn this member"
+            confirmLabel="Warn"
+            onConfirm={onConfirm}
+          />
+        </I18nextProvider>,
+      );
+    rerender(false);
+    rerender(true);
+    fireEvent.change(reasonBox(), { target: { value: GOOD } });
+    fireEvent.click(confirm());
+    expect(onConfirm.mock.calls[1]![0].clientRequestId).not.toBe(first);
+  });
+
+  it('offers the message to the member when asked, up to 300 characters', () => {
+    const { onConfirm } = open({ allowUserMessage: true });
+    const message = screen.getByRole('textbox', { name: t('console.reason.userMessage') });
+    fireEvent.change(reasonBox(), { target: { value: GOOD } });
+    fireEvent.change(message, { target: { value: 'y'.repeat(301) } });
+    expect(confirm()).toHaveProperty('disabled', true);
+    fireEvent.change(message, { target: { value: '  Please pay only in the app.  ' } });
+    fireEvent.click(confirm());
+    expect(onConfirm.mock.calls[0]![0].userMessage).toBe('Please pay only in the app.');
+  });
+
+  it('has no member message box unless asked', () => {
+    open();
+    expect(screen.queryByRole('textbox', { name: t('console.reason.userMessage') })).toBeNull();
+  });
+
+  it('fills the reason from a template, which stays editable', () => {
+    open({ templates: ['A template reason that is long enough'] });
+    fireEvent.click(screen.getByRole('button', { name: 'A template reason that is long enough' }));
+    expect(reasonBox()).toHaveProperty('value', 'A template reason that is long enough');
+    fireEvent.change(reasonBox(), { target: { value: 'A template reason, edited by hand' } });
+    expect(reasonBox()).toHaveProperty('value', 'A template reason, edited by hand');
+  });
+
+  it('asks for the typed confirmation word before Confirm', () => {
+    open({ confirmWord: 'BAN' });
+    fireEvent.change(reasonBox(), { target: { value: GOOD } });
+    expect(confirm()).toHaveProperty('disabled', true);
+    const word = screen.getByRole('textbox', {
+      name: t('console.reason.typeToConfirm', { word: 'BAN' }),
+    });
+    fireEvent.change(word, { target: { value: 'ban' } });
+    expect(confirm()).toHaveProperty('disabled', true);
+    fireEvent.change(word, { target: { value: 'BAN' } });
+    expect(confirm()).toHaveProperty('disabled', false);
+  });
+
+  it('disables Confirm while the mutation is pending (06 §5.5)', () => {
+    open({ pending: true });
+    fireEvent.change(reasonBox(), { target: { value: GOOD } });
+    expect(confirm()).toHaveProperty('disabled', true);
+  });
+
+  it('shows the consequence summary', () => {
+    open({ consequence: <p>2 trips will be cancelled</p> });
+    expect(screen.getByText('2 trips will be cancelled')).toBeTruthy();
+  });
+
+  it('turns off autocomplete and turns on spellcheck in the text boxes (06 §5.4)', () => {
+    open({ allowUserMessage: true });
+    for (const box of [
+      reasonBox(),
+      screen.getByRole('textbox', { name: t('console.reason.userMessage') }),
+    ]) {
+      expect(box.getAttribute('autocomplete')).toBe('off');
+      expect(box.getAttribute('spellcheck')).toBe('true');
+    }
+  });
+});
