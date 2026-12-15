@@ -12,17 +12,24 @@ export interface FindForm {
   /** The `campuses.id` chosen; null until one is (the campus step). */
   campusId: string | null;
   direction: TripDirection;
-  /** The pickup or drop-off point, as its label; null until M17 sets it (B27). */
-  place: string | null;
+  /** The pickup or drop-off point M17 handed back (lib/pin-result.ts), its label and where it is; null until set. */
+  place: FindPlace | null;
   day: LocalDate;
   /** "HH:MM", Beirut: the time to arrive by (to the campus) or to leave at (from it). */
   time: string | null;
 }
 
+/** A point and its label, as M17 confirms it. Personal data: kept in memory only, never logged. */
+export interface FindPlace {
+  label: string;
+  lat: number;
+  lng: number;
+}
+
 export type FindFormAction =
   | { type: 'campus'; campusId: string }
   | { type: 'direction'; direction: TripDirection }
-  | { type: 'place'; place: string }
+  | { type: 'place'; place: FindPlace }
   | { type: 'day'; day: LocalDate }
   | { type: 'time'; time: string };
 
@@ -30,7 +37,7 @@ export type FindFormAction =
 export function initialFindForm(
   now: Date,
   campusId: string | null = null,
-  place: string | null = null,
+  place: FindPlace | null = null,
 ): FindForm {
   const today = beirutDate(now);
   return {
