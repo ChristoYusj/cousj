@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(43);
+select plan(48);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -161,7 +161,7 @@ update public.passenger_requests set direction = 'to_campus', time_kind = 'arriv
 -- The day: the same time a day later is another day.
 update public.passenger_requests set local_date = local_date + 1, needed_at = needed_at + interval '1 day',
   expires_at = expires_at + interval '1 day' where id = pg_temp.k('r2');
-select is(pg_temp.ids('U-DRV', pg_temp.k('t1')), array[pg_temp.k('r1')::text], 'another day is out');
+select is(pg_temp.ids('U-DRV', pg_temp.k('t1')), array[pg_temp.k('r1')::text], 'another day (and so another time) is out');
 update public.passenger_requests set local_date = local_date - 1, needed_at = needed_at - interval '1 day',
   expires_at = expires_at - interval '1 day' where id = pg_temp.k('r2');
 -- The corridor: 3 km from T1's line (Broummana, inland).
@@ -240,6 +240,50 @@ select is(private.point_area('SRID=4326;POINT(35.4500 33.6500)') - 'locality',
   'a quiet point''s area is stop_view''s circle');
 select is((private.point_area('SRID=4326;POINT(35.4500 33.6500)') ->> 'radius_m')::int, 1000, 'a quiet cell''s radius is 1,000 m');
 
+
+-- Round 2: the order's last two keys. R2 posted an hour earlier ranks first at an equal bucket and time; at an equal
+-- created_at the smaller id goes first, here a pin inserted after R1 and R2 with an id below theirs.
+update public.passenger_requests set created_at = created_at - interval '1 hour' where id = pg_temp.k('r2');
+select is(pg_temp.ids('U-DRV', pg_temp.k('t1')), array[pg_temp.k('r2')::text, pg_temp.k('r1')::text],
+  'at an equal bucket and time, the older pin first');
+update public.passenger_requests set created_at = created_at + interval '1 hour' where id = pg_temp.k('r2');
+insert into public.passenger_requests (id, passenger_id, campus_id, direction, pin, pin_label, time_kind, local_date,
+  local_time, needed_at, expires_at, created_at)
+select 'a3200000-0000-4000-8000-000000000000', pg_temp.uid('U-UNR'), p.campus_id, p.direction, p.pin, p.pin_label,
+  p.time_kind, p.local_date, p.local_time, p.needed_at, p.expires_at, p.created_at
+from public.passenger_requests as p where p.id = pg_temp.k('r2');
+select is((pg_temp.ids('U-DRV', pg_temp.k('t1')))[1], 'a3200000-0000-4000-8000-000000000000',
+  'at an equal created_at too, the smaller id first');
+delete from public.passenger_requests where id = 'a3200000-0000-4000-8000-000000000000';
+
+-- From a campus the time fit reads the departure: U-DRV's trip from CST tomorrow at 17:30, back along T1's line, and
+-- U-UNR's pin at R2's corner, leave at 17:45.
+insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
+  planned_arrival_at, window_end_at, seats_total, route_line, route_distance_m, route_duration_s, route_version)
+select 'a2800000-0000-4000-8000-0000000000f1', t.occurrence_date, t.driver_id, t.campus_id, 'from_campus', t.home_pin,
+  t.home_label, (t.occurrence_date + time '17:30') at time zone 'Asia/Beirut',
+  (t.occurrence_date + time '17:52') at time zone 'Asia/Beirut', (t.occurrence_date + time '18:30') at time zone 'Asia/Beirut',
+  3, t.route_line, t.route_distance_m, t.route_duration_s, 1
+from public.trips as t where t.id = pg_temp.k('t1');
+insert into public.passenger_requests (passenger_id, campus_id, direction, pin, pin_label, time_kind, local_date,
+  local_time, needed_at, expires_at)
+select pg_temp.uid('U-UNR'), p.campus_id, 'from_campus', p.pin, p.pin_label, 'depart_at', p.local_date, time '17:45',
+  (p.local_date + time '17:45') at time zone 'Asia/Beirut', (p.local_date + time '17:30') at time zone 'Asia/Beirut'
+from public.passenger_requests as p where p.id = pg_temp.k('r2');
+select is((pg_temp.search('U-DRV', 'a2800000-0000-4000-8000-0000000000f1') #>> '{ok,0,time_delta_s}')::int, 900,
+  'a from-campus trip finds a from-campus pin, its time fit against the departure (17:45 − 17:30)');
+delete from public.passenger_requests where passenger_id = pg_temp.uid('U-UNR');
+
+-- The cut-off itself, on T1: the invite cut-off moved to just before now still finds R1 and R2, to just after it finds
+-- none (trip.publish_min_lead raised first: the registry keeps it above the cut-off).
+update public.app_settings set value = '100000' where key = 'trip.publish_min_lead';
+update public.app_settings set value = to_jsonb(floor(extract(epoch from (select departure_at from public.trips
+  where id = pg_temp.k('t1')) - now()) / 60)::int) where key = 'request.expiry_before_departure';
+select is(array_length(pg_temp.ids('U-DRV', pg_temp.k('t1')), 1), 2, 'with the cut-off still ahead, R1 and R2');
+update public.app_settings set value = to_jsonb(ceil(extract(epoch from (select departure_at from public.trips
+  where id = pg_temp.k('t1')) - now()) / 60)::int) where key = 'request.expiry_before_departure';
+select is(pg_temp.search('U-DRV', pg_temp.k('t1')) -> 'ok', '[]'::jsonb, 'once it has passed, no pin at all (DL-11)');
+update public.app_settings set value = '15' where key = 'request.expiry_before_departure';
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- The trip: scheduled, before the invite cut-off. A cancelled trip is invalid_state; past the cut-off, nothing.
