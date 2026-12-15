@@ -446,6 +446,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B28 (part 3d, the publish routes): `(app)/publish` (M16, M19, M20, M21) on one draft in memory, wired to
   `publish_trip` and `record_consent`; M21 replaces the stack, so back never reaches a second Publish; Done
   opens the trip and Add the return trip starts M16 from the campus. The quote waits for B15's client.
+- B29 (part 3, "Every week" on M16): the `AppSwitch` row joins `src/ui`; the switch repeats the chosen day's
+  weekday from that day (`publishWeeklyTrip`, `publish_trip` with `p_repeat`); M20 reads "Tue 15 Dec, then
+  every Tuesday"; M21 names the first date the series made (next week's when a holiday or a clash skipped the
+  day, the weekday alone when none was made yet, then Done opens the Trips tab); the return trip keeps the choice.
 - B30 (part 2, "Where to?"), fed by props (no server call yet): M22, the `CampusPicker` until a campus is
   chosen, then on the same page the passenger's `RouteCard`, the day chips, "Arrive at {{campus}} by"
   or "Leave {{campus}} at", and Search, off until the campus, the point and the time are set; the
