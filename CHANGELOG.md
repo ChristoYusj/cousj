@@ -708,6 +708,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   last green run (lighter option; its `gate` job, `tools/ci/nightly-gate.ts`): at most about 20 min a
   night, nothing on nights with no merge after a green nightly.
 
+- B17: no error-tracking service (the student, 15 Dec 2026). The app and the console read no GlitchTip DSN, the
+  `.env.example` files and the host's variables name none, the `@sentry/cli` licence exception is gone, and
+  designs 01, 06, 08 and 09 no longer plan GlitchTip, its `observability` profile or the `errors.*` host.
+
 ### Fixed
 
 - B15 (the route quotes, #200): `svc.store_route_quote` reads the route line only when it has the members
