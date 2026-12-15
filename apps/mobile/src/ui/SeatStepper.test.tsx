@@ -95,4 +95,14 @@ describe('SeatStepper (07 §5.2)', () => {
     await renderWithI18n(<SeatStepper label={long} value={2} onChange={jest.fn()} />);
     expect(screen.getByRole('adjustable', { name: long })).toBeOnTheScreen();
   });
+  it('stops at a floor above 1 when one is given: the seats already booked (05 M30; B36)', async () => {
+    const onChange = jest.fn();
+    await renderWithI18n(<SeatStepper label={LABEL} value={2} min={2} onChange={onChange} />);
+    expect(stepper()).toHaveAccessibilityValue({ min: 2, max: 4, now: 2, text: '2 seats' });
+    expect(fewer()).toBeDisabled();
+    await fireEvent(stepper(), 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    expect(onChange).not.toHaveBeenCalled();
+    await fireEvent.press(more());
+    expect(onChange).toHaveBeenCalledWith(3);
+  });
 });

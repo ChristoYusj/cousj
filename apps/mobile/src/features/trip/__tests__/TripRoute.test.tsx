@@ -4,7 +4,8 @@
 // trip the member may not see) and for an id that is not a UUID (no call). Another failure is an ErrorState
 // with Try again. The requests row opens the Requests tab; PassengerTrip's onChanged reads the trip again; the
 // link's `show=driver` reaches it. The Supabase client is a fake that answers as postgrest-js does;
-// PassengerTrip is a probe (B31's own tests cover it). Queried by role and name.
+// PassengerTrip is a probe (B31's own tests cover it). Queried by role and name. B36 part 4c: the driver's
+// Edit trip row opens M30, and the page reads the trip again when it comes back into view (after M30).
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderWithI18n } from '../../../test/render';
 import { TripRoute } from '../screens/TripRoute';
@@ -17,6 +18,7 @@ let mockRespond: (call: Call) => Promise<Answer>;
 const mockPush = jest.fn<undefined, [unknown]>();
 let mockParams: Record<string, string> = {};
 const mockPassenger = jest.fn<null, [Record<string, unknown>]>(() => null);
+let mockFocus: (() => void) | undefined;
 
 jest.mock('../../../lib/supabase', () => ({
   getSupabase: () => ({
@@ -36,6 +38,10 @@ jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
   useRouter: () => ({ push: mockPush, back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,
+  // The page reads the trip again when it comes back into view: the tests focus it by hand.
+  useFocusEffect: (effect: () => void) => {
+    mockFocus = effect;
+  },
 }));
 
 const TRIP = '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f';
@@ -117,6 +123,7 @@ beforeEach(() => {
   mockPush.mockClear();
   mockPassenger.mockClear();
   mockParams = { tripId: TRIP };
+  mockFocus = undefined;
 });
 
 describe('TripRoute (M26 wired)', () => {
@@ -177,5 +184,25 @@ describe('TripRoute (M26 wired)', () => {
     await fireEvent.press(retry);
     expect(await screen.findByText(/^Leaves \d\d:\d\d · at CST by \d\d:\d\d$/)).toBeOnTheScreen();
     expect(mockCalls).toHaveLength(2);
+  });
+
+  describe("the driver's Edit trip (B36 part 4c)", () => {
+    it('opens Edit trip (M30) from its row', async () => {
+      await renderWithI18n(<TripRoute />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Edit trip' }));
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: '/trip/[tripId]/edit',
+        params: { tripId: TRIP },
+      });
+    });
+
+    it('reads the trip again when the page comes back into view, not on its first focus', async () => {
+      await renderWithI18n(<TripRoute />);
+      await screen.findByRole('button', { name: 'Edit trip' });
+      await act(() => mockFocus?.());
+      expect(mockCalls).toHaveLength(1);
+      await act(() => mockFocus?.());
+      await waitFor(() => expect(mockCalls).toHaveLength(2));
+    });
   });
 });
