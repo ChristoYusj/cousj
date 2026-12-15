@@ -411,6 +411,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   Past for the last 30, filtered by Driving or Riding, each with its state (Open, On the way, Changed · review, You
   cancelled, and the rest of the status table); a trip still running stays in Upcoming, and the tab reads again when
   it comes back into view.
+- B36 (part 4c-1, Edit trip): the driver's trip page has Edit trip while the trip is scheduled; the page changes the
+  seats (never below the seats booked) and the note, shows the time and the start as they are, says how many
+  passengers will be told, and reloads the trip when another edit was made meanwhile.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
