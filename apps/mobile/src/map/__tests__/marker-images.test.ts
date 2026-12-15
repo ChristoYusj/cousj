@@ -1,0 +1,33 @@
+// The marker images the route map registers (07 §6.4 "Marker images"; B14b part E): each id the layers name has
+// a PNG at @1x, @2x and @3x, so Metro picks the one for the phone's density.
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { MARKER_IMAGES } from '../marker-images';
+import { MARKER_IMAGE } from '../route-layers';
+
+const DIR = join(__dirname, '../../../assets/map/markers');
+
+describe('MARKER_IMAGES', () => {
+  it('holds exactly the images the layers name', () => {
+    expect(Object.keys(MARKER_IMAGES).sort()).toEqual(
+      [
+        MARKER_IMAGE.departure,
+        MARKER_IMAGE.mine,
+        MARKER_IMAGE.campus,
+        MARKER_IMAGE.campusBlock,
+      ].sort(),
+    );
+  });
+
+  it.each(Object.keys(MARKER_IMAGES))('has %s at @1x, @2x and @3x, each a PNG', (id) => {
+    for (const suffix of ['', '@2x', '@3x']) {
+      const path = join(DIR, `${id}${suffix}.png`);
+      expect(existsSync(path)).toBe(true);
+      expect(readFileSync(path).subarray(1, 4).toString('ascii')).toBe('PNG');
+    }
+  });
+
+  it('gives each image a Metro asset, which resolves the density variant', () => {
+    for (const image of Object.values(MARKER_IMAGES)) expect(image).toBeDefined();
+  });
+});
