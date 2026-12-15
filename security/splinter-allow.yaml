@@ -91,3 +91,9 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_decline_ride_request_p_request_id uuid, p_client_request_id uuid
     reason: by design (03 §1.1, §4.5 RQ-3; 02 DM-1), the driver declines a pending request through this SECURITY DEFINER RPC since ride_requests has no client write; the caller is an active auth.uid() and the request's trip's driver, else not_found, proved by 29-decline and the generated matrix (B33)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_notification_preferences_
+    reason: by design (X7-4 of docs/design/review-log.md; 05 M65), the member reads its own push switches, since notification_preferences has no policy and no grant; the caller is auth.uid() and the call takes no member id, proved by supabase/tests/database/93-notification-preferences.test.sql and the generated matrix (B93)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_set_notification_preferences_p_requests boolean, p_trip_changes boolean, p_reminders boolean, p_messages boolean, p_saved_rides boolean, p_wallet boolean
+    reason: the same template for the member's own push switches (X7-4; 05 M65), for an active auth.uid() only, six booleans and no member id, refused while features.notification_preferences is off, proved by the same pgTAP file (B93)

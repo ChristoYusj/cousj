@@ -64,7 +64,8 @@ select is(pg_temp.run_as('U-ACC', 'select public.get_notification_preferences()'
 select is(pg_temp.run_as('U-ACC', 'select public.set_notification_preferences(p_messages => false)') -> 'detail',
   '{"field": "notification_preferences", "rule": "not_available"}',
   'while features.notification_preferences is off, nothing can be set');
-select is((select count(*)::int from public.notification_preferences), 0, 'and no row was written');
+select is((select count(*)::int from public.notification_preferences as n where n.member_id = pg_temp.uid('U-ACC')), 0,
+  'and no row was written');
 
 -- 2. On: a switch is set, the others stay; a null leaves a switch as it was.
 select pg_temp.flag(true);

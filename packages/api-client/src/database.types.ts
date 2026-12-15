@@ -400,6 +400,48 @@ export type Database = {
           },
         ];
       };
+      notification_preferences: {
+        Row: {
+          member_id: string;
+          messages: boolean;
+          reminders: boolean;
+          requests: boolean;
+          saved_rides: boolean;
+          trip_changes: boolean;
+          updated_at: string;
+          wallet: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          member_id: string;
+          messages?: boolean;
+          reminders?: boolean;
+          requests?: boolean;
+          saved_rides?: boolean;
+          trip_changes?: boolean;
+          updated_at?: string;
+          wallet?: boolean;
+        };
+        Update: {
+          member_id?: string;
+          messages?: boolean;
+          reminders?: boolean;
+          requests?: boolean;
+          saved_rides?: boolean;
+          trip_changes?: boolean;
+          updated_at?: string;
+          wallet?: boolean;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'notification_preferences_member_id_fkey';
+            columns: ['member_id'];
+            isOneToOne: true;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       notifications: {
         Row: {
           created_at: string;
@@ -1027,6 +1069,7 @@ export type Database = {
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_recent_campuses: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_notification_preferences: { Args: Record<PropertyKey, never>; Returns: Json };
       get_person_card: { Args: { p_user_id: string }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
       get_ride_request: { Args: { p_request_id: string }; Returns: Json };
@@ -1081,6 +1124,17 @@ export type Database = {
           p_local_time: string;
           p_pin_lat: number;
           p_pin_lng: number;
+        };
+        Returns: Json;
+      };
+      set_notification_preferences: {
+        Args: {
+          p_messages?: boolean;
+          p_reminders?: boolean;
+          p_requests?: boolean;
+          p_saved_rides?: boolean;
+          p_trip_changes?: boolean;
+          p_wallet?: boolean;
         };
         Returns: Json;
       };
