@@ -71,8 +71,8 @@ describe('the marker set', () => {
     expect(hex(at(pickup, 21 + 9, 21))).toBe(tokenColour('color.map.pinMine'));
     const campus = file('mk-campus.png');
     expect(hex(at(campus, 21 + 9, 21))).toBe(tokenColour('color.map.pinCampus'));
-    // a white glyph on the head: the centre of the person and the school are white
-    expect(hex(at(pickup, 21, 21))).toBe('#FFFFFF');
+    // a white glyph on the head: the person's head and the school's cap are white
+    expect(hex(at(pickup, 21, 18))).toBe('#FFFFFF');
     expect(hex(at(campus, 21, 21))).toBe('#FFFFFF');
     // and the start's car glyph, whose body is on its centre
     expect(hex(at(start, 20, 21))).toBe('#FFFFFF');
