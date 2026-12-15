@@ -182,7 +182,7 @@
 | `expo-location` | 57.0.20 | just-in-time position; the driver's live task (S0-58) | Core |
 | `expo-task-manager` | SDK 57 | the driver's live-location task (Core since S0-58) | Core |
 | `expo-notifications`, `expo-device` | 57.0.21, … | push token, channels, badge, responses | Core |
-| `@react-native-community/datetimepicker` | SDK 57 set | date and time pickers | Core |
+| `@react-native-community/datetimepicker` | SDK 57 set | date and time pickers *(Sat 28 Nov 2026, B28: 9.1.0, Expo SDK 57's pin, ADR 0012; 07 §5.2's 9.2.1 was npm's latest on 27 Sep 2026)* | Core |
 | `react-hook-form` + `@hookform/resolvers` + `zod` | …, …, 4.6.x | forms with the shared zod schemas | Core |
 | `date-fns` 4 + `@date-fns/tz` | 4.x | Asia/Beirut display arithmetic | Core |
 | `i18next` + `react-i18next` + `expo-localization` | 26.4.x, 17.0.x, SDK 57 | i18n | Core |
@@ -1203,6 +1203,7 @@ All wallet screens show the TEST MODE banner (§4.7) and suffix amounts with "(t
 #### M66 · Legal document viewer · Core
 - **Route** `app/(public)/legal/[doc].tsx` (`charter`, `privacy_notice`, `licences`) · **Reads** `get_legal_document(doc)` (version, published date, body) rendered with `markdownLite` (no WebView; links open in the system browser, https only).
 - *Amended Sat 28 Nov 2026 (B24; the student's answer Q84 b):* before sign-in M66 shows the copy of the text bundled in the app; after sign-in it may read `get_legal_document(doc)`, the current published version. anon never calls it: the server gives the texts to signed-in members only (42501 for anon, 02 DM-2).
+- *As built Thu 3 Dec 2026 (B26; decisions log):* the renderer is `features/legal/components/LegalMarkdown.tsx`; a link asks first in the system dialog, naming its host, and opens the system browser only on Open (08 BR-10.2). Until the bundled copy exists (answer sheet item 7), M66 with no session shows M68 and calls nothing; `not_found` is M68 too.
 
 #### M67 · Help & contact · Core
 - **Amended (S0-125, Fri 16 Oct 2026)** the FAQ first (each question expands in place), then a bottom bar: **Contact support** (filled) and "Report a problem with the app" (text button).
@@ -1528,7 +1529,7 @@ Never asked at launch, in onboarding, on Home (Home's map is framed from the mem
 
 ### 10.2 Notifications (Core)
 
-1. Create the Android channels **before** asking (Android 13 shows the prompt only after a channel exists) [V] https://docs.expo.dev/versions/latest/sdk/notifications/ : `trip_updates` (high), `requests` (high), `reminders` (high), `messages` (high), `account` (default), `wallet` (default, X6), `live_location` (low, the foreground-service notice of the core live task, S0-58).
+1. Create the Android channels **before** asking (Android 13 shows the prompt only after a channel exists) [V] https://docs.expo.dev/versions/latest/sdk/notifications/ : `trip_updates` (high), `requests` (high), `reminders` (high), `messages` (high), `account` (default), `wallet` (default, X6), `live_location` (low, the foreground-service notice of the core live task, S0-58). *Amended Wed 9 Dec 2026 (B34, as built): each push names its channel as Expo's `channelId`, by its generic key (`pushChannel` in `supabase/functions/_shared/push-text.ts`): `push.request` and `push.invite` → `requests`; `push.trip_update`, `push.action_needed` and `push.rating` → `trip_updates`; `push.reminder_60` and `push.reminder_15` → `reminders`; `push.message` → `messages`; `push.account` and `push.staff` → `account`; `push.wallet` → `wallet`.*
 2. Ask at M07, or just in time after the first publish or request if still undetermined ("Get notified when Karim Haddad answers?"). Never more than once per 7 days after a "Not now".
 3. Granted → `getExpoPushTokenAsync({ projectId })` → `register_push_token({ token, provider: 'expo', platform, install_id, app_version })`; re-register at each boot and on `addPushTokenListener`. *Amended Fri 13 Nov 2026 (B13a review round 1): the RPC is 03 §4.1's, `register_push_token(p_token, p_platform, p_app_version)`: every token is an Expo token (02 `push_provider` defaults to `expo`) and the row is keyed by the token, not an install id. A re-registration of the member's own token is not counted by the daily limit (08 §14).*
 4. Denied → the inbox and badges still work; M64 shows the state and **Open settings**; Home shows a dismissible banner at most once a week when there are upcoming trips.
@@ -1767,7 +1768,7 @@ Applies to every Core screen and to each extra before its gate (APP-CONCEPT §2 
 | 2.5.2 Pointer cancellation | actions fire on release (`onPress`) | default |
 | 2.5.3 Label in name | accessible names start with the visible text | RNTL assertions |
 | **2.5.7 Dragging movements** | pin placement by tap-to-centre, the pin's four move actions (2.1.1) and lists; task sheets have a visible Close button; the three-height sheet (§4.9) and the Home card change height by a button; no drag-only control anywhere | Maestro `pin-01` places a pin and `map-01` changes every sheet's height without `swipe` |
-| **2.5.8 Target size (minimum)** | 48 × 48 dp minimum (44 pt iOS) for every target, `hitSlop` for small icons; stars in M48 are 48 dp | primitive tests |
+| **2.5.8 Target size (minimum)** | 48 × 48 dp minimum (44 pt iOS) for every target, `hitSlop` for small icons; stars in M48 are 48 dp. *As built Thu 3 Dec 2026 (B26; decisions log), waits for the student's answer:* a link inside running text (M66's legal texts) is one body line tall, not 48 dp, as WCAG 2.5.8's inline exception allows; every standalone link and control keeps 48 dp | primitive tests |
 | 3.2.6 Consistent help | **Help** in the same place on every error card and on M02/M04/M09; Settings → Help & contact | review |
 | 3.3.1 Error identification | field errors in text next to the field, announced | RNTL |
 | 3.3.3 Error suggestion | errors say how to fix ("07:52 or later") | copy review |

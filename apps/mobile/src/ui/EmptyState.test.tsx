@@ -79,6 +79,18 @@ describe('EmptyState: the tile and the one line (07 §5.11, S0-59)', () => {
     expect(screen.getByText(NO_TRIPS).props.numberOfLines).toBeUndefined();
     expect(words()).toEqual([NO_TRIPS]);
   });
+
+  // M23 (B30): the line "07:30 – 08:30" has a spoken form in the copy draft, "between 07:30 and 08:30".
+  it('reads its line by the spoken form when one is given, and by its words otherwise', async () => {
+    const shown = 'No driver matches yet for 07:30 – 08:30 to CXA North Hill.';
+    const said = 'No driver matches yet between 07:30 and 08:30 to CXA North Hill.';
+    await renderWithI18n(<EmptyState icon="action.find" text={shown} textA11y={said} />);
+    expect(screen.getByText(shown)).toHaveProp('accessibilityLabel', said);
+    expect(screen.getByLabelText(said)).toBeOnTheScreen();
+    await screen.unmount();
+    await renderWithI18n(<EmptyState icon="tab.trips" text={NO_TRIPS} />);
+    expect(screen.getByText(NO_TRIPS).props.accessibilityLabel).toBeUndefined();
+  });
 });
 
 describe('EmptyState: its actions (07 §5.11, §5.1)', () => {

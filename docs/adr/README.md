@@ -22,7 +22,9 @@ An ADR is required for:
 | [0008](0008-sign-in-dependencies.md)              | The sign-in plumbing's dependencies (supabase-js through `@cousj/api-client`, expo-crypto, expo-secure-store, async-storage; S256 PKCE on Hermes) | accepted, Wed 11 Nov 2026 | B08a                   |
 | [0009](0009-console-dependencies.md)              | The console's first dependencies (React Router 7 beside the app's React 19.2.3)                                                                   | accepted, Wed 11 Nov 2026 | B18                    |
 | [0010](0010-ui-dependencies.md)                   | The UI dependencies: React Native Paper 5.15.3 pinned exactly and `@expo/vector-icons` at Expo's pin                                              | accepted, Wed 11 Nov 2026 | B05b                   |
+| [0012](0012-time-picker.md)                       | The time picker: `@react-native-community/datetimepicker` 9.1.0 at Expo's pin (native)                                                            | accepted, Sat 28 Nov 2026 | B28                    |
 | [0011](0011-tab-bar.md)                           | The tab bar: `NativeTabs` (`unstable-native-tabs`) on iOS, the JS tabs with Paper's `BottomNavigation.Bar` on Android                             | accepted, Sat 28 Nov 2026 | B25                    |
+| [0013](0013-bottom-sheet.md)                      | The bottom sheet library, `@gorhom/bottom-sheet` 5.2 (JavaScript only; the `ConfirmSheet` first)                                                  | accepted, Sat 28 Nov 2026 | B33                    |
 
 ## Named by the design, not written yet
 

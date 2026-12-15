@@ -2,6 +2,8 @@
 // rows with captions joined by a dotted line, and a 48 dp swap button that flips the direction and says the
 // new order. Queried by role and name; the rows' 64 dp and the swap's 48 dp checked on the styles.
 import { tokens } from '@cousj/design-tokens';
+import { icons } from '@cousj/design-tokens/icons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
@@ -162,5 +164,151 @@ describe('RouteCard (07 §5.2)', () => {
     await renderWithI18n(<Card />, { pseudo: true });
     expect(words()[0]).toMatch(/^\[Ƒŕóɱ · þíçķúþ þóíñţ~+\]$/);
     expect(names()[2]).toMatch(/^\[Šŵáþ ţĥé ðíŕéçţíóñ: ƒŕóɱ CST Mar Roukoz~+\]$/);
+  });
+});
+
+// The driver's card on M16 (S0-100; 05 M16; the S7-Route boards): "From · your start" and "To · where you're
+// heading", the driver's own end a navy circle with the car glyph, and 05's prompt while the point is empty.
+describe('RouteCard for the driver (05 M16, S0-100)', () => {
+  let announce: jest.SpyInstance;
+  beforeEach(() => {
+    announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+    announce.mockClear();
+    handlers.onPressPlace.mockClear();
+    handlers.onPressCampus.mockClear();
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  function DriverCard({
+    place = null,
+    campus = CAMPUS,
+  }: {
+    place?: string | null;
+    campus?: string | null;
+  }) {
+    const [direction, setDirection] = useState<TripDirection>('to_campus');
+    return (
+      <RouteCard
+        forDriver
+        direction={direction}
+        campus={campus}
+        place={place}
+        onChangeDirection={setDirection}
+        {...handlers}
+      />
+    );
+  }
+  /** The character MaterialCommunityIcons draws for an icon of the semantic map. */
+  const glyph = (name: keyof typeof icons) =>
+    String.fromCodePoint(
+      (MaterialCommunityIcons.glyphMap as Record<string, number>)[icons[name].mdi ?? ''] ?? 0,
+    );
+
+  it("names the driver's start and where the driver is heading", async () => {
+    await renderWithI18n(<DriverCard place="Zouk Mosbeh, main road" />);
+    expect(words()).toEqual(['From · your start', 'Zouk Mosbeh, main road', 'To · campus', CAMPUS]);
+    expect(names()[0]).toBe('From Zouk Mosbeh, main road. Change the point');
+    await fireEvent.press(
+      screen.getByRole('button', { name: `Swap the direction: from ${CAMPUS}` }),
+    );
+    expect(words()).toEqual([
+      'From · campus',
+      CAMPUS,
+      "To · where you're heading",
+      'Zouk Mosbeh, main road',
+    ]);
+    expect(names()[1]).toBe('To Zouk Mosbeh, main road. Change the point');
+  });
+
+  it("shows 05's prompt for an empty point, in either direction", async () => {
+    await renderWithI18n(<DriverCard />);
+    expect(words()).toEqual(['From · your start', 'Where do you start?', 'To · campus', CAMPUS]);
+    expect(names()[0]).toBe('Where do you start? Choose the point');
+    await fireEvent.press(
+      screen.getByRole('button', { name: `Swap the direction: from ${CAMPUS}` }),
+    );
+    expect(words()).toEqual([
+      'From · campus',
+      CAMPUS,
+      "To · where you're heading",
+      'Where are you heading?',
+    ]);
+    expect(names()[1]).toBe('Where are you heading? Choose the point');
+  });
+
+  // The review: the empty point's prompt is not a place, so the swap says the direction alone.
+  it('says the new direction without a place when the point is empty', async () => {
+    await renderWithI18n(<DriverCard />);
+    await fireEvent.press(
+      screen.getByRole('button', { name: `Swap the direction: from ${CAMPUS}` }),
+    );
+    expect(announce.mock.calls).toEqual([[`From ${CAMPUS}`, { queue: true }]]);
+    await fireEvent.press(screen.getByRole('button', { name: `Swap the direction: to ${CAMPUS}` }));
+    expect(announce.mock.calls[1]).toEqual([`To ${CAMPUS}`, { queue: true }]);
+  });
+
+  it("draws the driver's end as a navy circle with the car glyph, not the teal dot", async () => {
+    await renderWithI18n(<DriverCard place="Zouk Mosbeh, main road" />);
+    const mark = screen.getByTestId('route-card-driver-mark', { includeHiddenElements: true });
+    expect(mark).toHaveStyle({ backgroundColor: sys.primary, borderRadius: tokens.radius.full });
+    expect(mark).toHaveTextContent(glyph('pin.driver'));
+    expect(
+      screen.queryByTestId('route-card-point-mark', { includeHiddenElements: true }),
+    ).toBeNull();
+  });
+
+  it("draws a passenger's end as the teal dot, not the car (the check above can fail)", async () => {
+    await renderWithI18n(<Card />);
+    expect(
+      screen.getByTestId('route-card-point-mark', { includeHiddenElements: true }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.queryByTestId('route-card-driver-mark', { includeHiddenElements: true }),
+    ).toBeNull();
+  });
+
+  // 05 M16: the campus row stays on the card while empty and opens the campus list. Its prompt ("Which
+  // campus?") has no key yet (waiting), so the row shows its caption alone and is named by it; with no
+  // campus there is no direction to swap to, so the swap button waits too.
+  it('keeps an empty campus row that opens the campus list, named by its caption', async () => {
+    await renderWithI18n(<DriverCard campus={null} />);
+    expect(words()).toEqual(['From · your start', 'Where do you start?', 'To · campus']);
+    expect(names()).toEqual(['Where do you start? Choose the point', 'To · campus']);
+    await fireEvent.press(screen.getByRole('button', { name: 'To · campus' }));
+    expect(handlers.onPressCampus).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The passenger's card on M22 (05 M22, S0-68; B30) before M17 has set the point: the copy draft has no
+// prompt for it (waiting), so the row shows its caption alone and is named by it, as M16's empty campus row.
+describe('RouteCard for the passenger with no point yet (05 M22)', () => {
+  beforeEach(() => {
+    handlers.onPressPlace.mockClear();
+    handlers.onPressCampus.mockClear();
+  });
+
+  function EmptyPoint() {
+    const [direction, setDirection] = useState<TripDirection>('to_campus');
+    return (
+      <RouteCard
+        direction={direction}
+        campus={CAMPUS}
+        place={null}
+        onChangeDirection={setDirection}
+        {...handlers}
+      />
+    );
+  }
+
+  it('names the empty point row by its caption, in either direction, and opens the point', async () => {
+    await renderWithI18n(<EmptyPoint />);
+    expect(words()).toEqual(['From · pickup point', 'To · campus', CAMPUS]);
+    expect(names()[0]).toBe('From · pickup point');
+    await fireEvent.press(screen.getByRole('button', { name: 'From · pickup point' }));
+    expect(handlers.onPressPlace).toHaveBeenCalledTimes(1);
+    await fireEvent.press(
+      screen.getByRole('button', { name: `Swap the direction: from ${CAMPUS}` }),
+    );
+    expect(names()[1]).toBe('To · drop-off point');
   });
 });
