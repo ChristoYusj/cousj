@@ -43,6 +43,7 @@ const KEYS = {
   invalid_state: tk('errors.invalid_state'),
   last_admin: tk('errors.last_admin'),
   live_consent_required: tk('errors.live_consent_required'),
+  mfa_required: tk('errors.mfa_required'),
   not_found: tk('errors.not_found'),
   pin_out_of_area: tk('errors.pin_out_of_area'),
   promise_impossible: tk('errors.promise_impossible'),
