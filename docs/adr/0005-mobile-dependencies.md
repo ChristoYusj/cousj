@@ -108,6 +108,11 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
      install script, its files byte-identical to tag v7.1.2, and no provenance on either version.
      Development tooling only, never the app. The override and the exclusion go once 7.1.2 is older than
      7 days and every user's range resolves to it without the override.
+   - `semver` (GHSA-rfgr-cjwv-66j6, medium, CVSS 6.2, published Tue 15 Dec 2026), from Tue 15 Dec 2026:
+     `semver@7.8.5: 7.8.6` and `semver@6.3.1: 6.3.2`: react-native 0.86.3, @react-native/codegen 0.86.3 and
+     istanbul-lib-instrument 5.2.1 pin the affected versions exactly, so `pnpm update` alone left them; the
+     other users' ranges move with it. Both fixes are the same lines' patches, published Mon 2 Nov 2026 (past
+     the 7-day rule, no exclusion needed). The overrides go once those packages ask for the fixed versions.
    - `ws` (GHSA-37g9-w4hg-h9qr) and `terser` (GHSA-6jpm-p5cq-9q44), from Tue 1 Dec 2026: no override, since
      every user's range admits the fix; the lockfile moves ws 7.5.13 to 7.5.14 (React Native, Metro, its
      dev middleware and react-devtools-core ask for ^7), ws 8.22.0 to 8.23.0 (Expo's CLI and jsdom; 8.23.1
