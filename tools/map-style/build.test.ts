@@ -5,6 +5,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from '../checks/lib/repo.ts';
 import {
@@ -200,6 +202,19 @@ describe('the built style (07 §6.2, §6.6)', () => {
     for (const l of built.layers)
       if (l.type !== 'background') expect(Object.keys(built.sources), l.id).toContain(l.source);
     expect(built.layers).toHaveLength(108);
+  });
+
+  it('passes gl-style-validate, the committed file and the build alike (07 §6.2, §6.6)', () => {
+    expect(validateStyleMin(built as unknown as StyleSpecification)).toEqual([]);
+    const committed = json(OUTPUT) as StyleSpecification;
+    expect(validateStyleMin(committed)).toEqual([]);
+  });
+
+  it('gl-style-validate catches a broken style, so the check above can fail', () => {
+    const broken = structuredClone(built) as unknown as { layers: Record<string, unknown>[] };
+    broken.layers[1] = { ...broken.layers[1], type: 'no-such-type' };
+    const errors = validateStyleMin(broken as unknown as StyleSpecification);
+    expect(errors.map((e) => e.message).join('\n')).toMatch(/no-such-type/);
   });
 
   it('does not change its input', () => {
