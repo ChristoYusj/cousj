@@ -54,6 +54,24 @@ language sql immutable as $$
   select case when p ? 'ok' then 'ok'
     else concat_ws(' ', p ->> 'message', p #>> '{detail,field}', p #>> '{detail,rule}', p #>> '{detail,state}') end
 $$;
+-- p_sql as p_code after p_setup (an owner statement), all rolled back: a state the transition rules never undo.
+create function pg_temp.after(p_setup text, p_code text, p_sql text) returns jsonb
+language plpgsql as $$
+declare
+  v jsonb;
+  v_detail text;
+begin
+  begin
+    execute p_setup;
+    v := pg_temp.call(p_code, p_sql);
+    raise exception using errcode = 'P0098', message = 'rollback', detail = v::text;
+  exception when sqlstate 'P0098' then
+    get stacked diagnostics v_detail = pg_exception_detail;
+    v := v_detail::jsonb;
+  end;
+  return v;
+end;
+$$;
 -- begin_insert_quote's call text; RQ1 by default (U-REQ's pending request on U-DRV's T1).
 create function pg_temp.b(p_request uuid default 'a3100000-0000-4000-8000-000000000001') returns text
 language sql immutable as $$ select format('select public.begin_insert_quote(%L::uuid)', p_request) $$;
@@ -89,19 +107,16 @@ select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.b())), 'not_found request_id
 delete from public.blocks where blocker_id = pg_temp.uid('U-REQ');
 
 -- 4. The request pending, the trip open with a free seat.
-update public.ride_requests set status = 'declined', closed_reason = null
-where id = 'a3100000-0000-4000-8000-000000000001';
-select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.b())), 'invalid_state declined',
+select is(pg_temp.out(pg_temp.after('update public.ride_requests set status = ''declined'' '
+    || 'where id = ''a3100000-0000-4000-8000-000000000001''', 'U-DRV', pg_temp.b())), 'invalid_state declined',
   'a request no longer pending is invalid_state');
-update public.ride_requests set status = 'pending' where id = 'a3100000-0000-4000-8000-000000000001';
-update public.trips set status = 'cancelled' where id = 'a2800000-0000-4000-8000-000000000001';
-select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.b())), 'invalid_state trip cancelled',
+select is(pg_temp.out(pg_temp.after('update public.trips set status = ''cancelled'' '
+    || 'where id = ''a2800000-0000-4000-8000-000000000001''', 'U-DRV', pg_temp.b())), 'invalid_state trip cancelled',
   'a trip no longer scheduled is invalid_state, as accept answers');
-update public.trips set status = 'scheduled' where id = 'a2800000-0000-4000-8000-000000000001';
-update public.trips set seats_total = 1 where id = 'a2800000-0000-4000-8000-000000000001';
-select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.b())), 'trip_full', 'a full trip has no room to quote');
-select is((pg_temp.call('U-DRV', pg_temp.b())) ->> 'state', 'PT409', 'trip_full is a 409');
-update public.trips set seats_total = 3 where id = 'a2800000-0000-4000-8000-000000000001';
+create temp table full_trip as select pg_temp.after('update public.trips set seats_total = 1 '
+  || 'where id = ''a2800000-0000-4000-8000-000000000001''', 'U-DRV', pg_temp.b()) as r;
+select is((select pg_temp.out(r) from full_trip), 'trip_full', 'a full trip has no room to quote');
+select is((select r ->> 'state' from full_trip), 'PT409', 'trip_full is a 409');
 
 -- 5. The limit: the same 30 a minute as publish quotes, one counter (03 §4.3).
 select pg_temp.set('limits.quotes_per_min', '1');
@@ -134,7 +149,7 @@ select is((select (v ->> 'departure_at')::timestamptz = t.departure_at
   'its departure and its promise');
 select is((select string_agg(concat_ws(':', s ->> 'seq', s ->> 'kind', s ->> 'label',
     (s ->> 'promised_at') is not null), ' ' order by (s ->> 'seq')::int) from c, jsonb_array_elements(v -> 'stops') as s),
-  '0:origin:Kaslik:false 1:pickup:Zouk Mosbeh roundabout:true 2:destination:CST Mar Roukoz:false',
+  '0:origin:Kaslik:f 1:pickup:Zouk Mosbeh roundabout:t 2:destination:CST Mar Roukoz:f',
   'the live stops in order, with the pickup''s promise; the removed pickup is left out');
 select is((select bool_and(s.id::text = e ->> 'id' and (e ->> 'planned_eta_at')::timestamptz = s.planned_eta_at
     and (e -> 'leg_duration_s') = coalesce(to_jsonb(s.leg_duration_s), 'null'::jsonb))
@@ -153,13 +168,14 @@ select is((select jsonb_build_object('campus', v -> 'campus' -> 'label', 'snap',
 -- 8. The same request rules as begin_insert_quote, for the service.
 select is(pg_temp.out(pg_temp.ctx('00000000-0000-4000-8000-000000000000')), 'not_found request_id',
   'a missing request is not_found');
-update public.ride_requests set status = 'withdrawn', closed_reason = null
-where id = 'a3100000-0000-4000-8000-000000000001';
-select is(pg_temp.out(pg_temp.ctx()), 'invalid_state withdrawn', 'a request no longer pending is invalid_state');
-update public.ride_requests set status = 'pending' where id = 'a3100000-0000-4000-8000-000000000001';
-update public.trips set status = 'boarding' where id = 'a2800000-0000-4000-8000-000000000001';
-select is(pg_temp.out(pg_temp.ctx()), 'invalid_state trip boarding', 'a trip no longer scheduled is invalid_state');
-update public.trips set status = 'scheduled' where id = 'a2800000-0000-4000-8000-000000000001';
+select is(pg_temp.out(pg_temp.after('update public.ride_requests set status = ''withdrawn'' '
+    || 'where id = ''a3100000-0000-4000-8000-000000000001''', 'svc',
+    'select svc.insert_quote_context(''a3100000-0000-4000-8000-000000000001'')')), 'invalid_state withdrawn',
+  'a request no longer pending is invalid_state');
+select is(pg_temp.out(pg_temp.after('update public.trips set status = ''boarding'' '
+    || 'where id = ''a2800000-0000-4000-8000-000000000001''', 'svc',
+    'select svc.insert_quote_context(''a3100000-0000-4000-8000-000000000001'')')), 'invalid_state trip boarding',
+  'a trip no longer scheduled is invalid_state');
 select is((pg_temp.call('U-DRV', 'select svc.insert_quote_context(''a3100000-0000-4000-8000-000000000001'')')) ->> 'state',
   '42501', 'a member cannot call it');
 
