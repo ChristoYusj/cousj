@@ -2,7 +2,7 @@
 // the page's order, each with the latest row's state, version and time and the purpose's current version. A
 // malformed answer is null, never a partial list.
 import { describe, expect, it } from 'vitest';
-import { parseConsents } from './consents.ts';
+import { parseConsentChange, parseConsents } from './consents.ts';
 
 const charter = {
   purpose: 'charter',
@@ -82,5 +82,26 @@ describe('parseConsents', () => {
       parseConsents([{ ...charter, current_version: 'charter@v1', up_to_date: true }])?.[0]
         ?.upToDate,
     ).toBe(true);
+  });
+});
+
+// record_consent()'s answer (B24, 03 §4.1; B43 M59's withdrawals): the purpose, the action and whether a row
+// was recorded (false: unchanged, a repeat).
+describe('parseConsentChange', () => {
+  it('reads the purpose, the action and whether a row was recorded', () => {
+    expect(
+      parseConsentChange({ purpose: 'live_location', action: 'withdraw', recorded: true }),
+    ).toEqual({ purpose: 'live_location', action: 'withdraw', recorded: true });
+  });
+
+  it('refuses a purpose record_consent does not take, an unknown action or a missing field', () => {
+    expect(
+      parseConsentChange({ purpose: 'charter', action: 'withdraw', recorded: true }),
+    ).toBeNull();
+    expect(
+      parseConsentChange({ purpose: 'notifications', action: 'stop', recorded: true }),
+    ).toBeNull();
+    expect(parseConsentChange({ purpose: 'notifications', action: 'grant' })).toBeNull();
+    expect(parseConsentChange(null)).toBeNull();
   });
 });

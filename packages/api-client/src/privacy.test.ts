@@ -2,7 +2,12 @@
 // list_my_consents(), M59's list. One call under the caller's abort signal; a server error comes back parsed
 // (03 §1.3), a malformed answer is the `unknown` error.
 import { describe, expect, it } from 'vitest';
-import { listMyConsents, type ConsentsClient } from '../index.ts';
+import {
+  listMyConsents,
+  recordConsent,
+  type ConsentChangeClient,
+  type ConsentsClient,
+} from '../index.ts';
 
 const entry = {
   purpose: 'notifications',
@@ -63,5 +68,63 @@ describe('listMyConsents', () => {
       data: null,
       error: { code: 'unknown', params: {}, hint: null },
     });
+  });
+});
+
+// record_consent (B24, 03 §4.1), as M59 withdraws a consent: the version is the one the grant named.
+describe('recordConsent', () => {
+  it('sends the purpose, the version and the action, and parses the answer', async () => {
+    const calls: { name: string; args: unknown }[] = [];
+    const fake: ConsentChangeClient = {
+      rpc(name, args) {
+        calls.push({ name, args });
+        return {
+          abortSignal: () =>
+            Promise.resolve({
+              data: { purpose: 'location_pin', action: 'withdraw', recorded: true },
+              error: null,
+              status: 200,
+            }),
+        };
+      },
+    };
+    const result = await recordConsent(
+      fake,
+      { purpose: 'location_pin', version: 'location_pin@v1', action: 'withdraw' },
+      new AbortController().signal,
+    );
+    expect(calls).toEqual([
+      {
+        name: 'record_consent',
+        args: {
+          p_purpose: 'location_pin',
+          p_text_version: 'location_pin@v1',
+          p_action: 'withdraw',
+        },
+      },
+    ]);
+    expect(result).toEqual({
+      data: { purpose: 'location_pin', action: 'withdraw', recorded: true },
+      error: null,
+    });
+  });
+
+  it('an answer for another purpose or action is a fault, never taken for it', async () => {
+    const fake: ConsentChangeClient = {
+      rpc: () => ({
+        abortSignal: () =>
+          Promise.resolve({
+            data: { purpose: 'notifications', action: 'withdraw', recorded: true },
+            error: null,
+            status: 200,
+          }),
+      }),
+    };
+    const result = await recordConsent(
+      fake,
+      { purpose: 'live_location', version: 'live_location@v2', action: 'withdraw' },
+      new AbortController().signal,
+    );
+    expect(result.error).toEqual({ code: 'unknown', params: {}, hint: null });
   });
 });
