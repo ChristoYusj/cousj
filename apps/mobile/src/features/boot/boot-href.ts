@@ -5,7 +5,7 @@
 // guard only: authorisation is always the server's (RLS and the RPCs' caller checks).
 import type { BootState } from './boot-machine';
 
-/** The route a state lands on; null for unreachable, which M01's splash draws over any route (B08b). */
+/** The route a state lands on; null for unreachable, which BootCover draws over any guarded route (#208). */
 export function bootHref(state: BootState): string | null {
   switch (state.kind) {
     case 'signedOut':
@@ -25,8 +25,8 @@ export function bootHref(state: BootState): string | null {
 
 const within = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 
-/** auth/callback and (public): no guard (05 §3.1). */
-const unguarded = (path: string) =>
+/** auth/callback and (public): no guard (05 §3.1), so no boot state redirects or covers them. */
+export const isUnguarded = (path: string) =>
   path === '/auth/callback' ||
   path.startsWith('/legal/') ||
   path === '/help' ||
@@ -37,7 +37,7 @@ const STATE_PAGES = ['/welcome', '/update-required', '/restricted', '/charter', 
 
 /** True when `state` may stay on `path` (05 §3.1's guards). */
 export function isAllowed(state: BootState, path: string): boolean {
-  if (unguarded(path)) return true;
+  if (isUnguarded(path)) return true;
   switch (state.kind) {
     case 'signedOut':
       return path === '/welcome';

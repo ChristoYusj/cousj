@@ -66,14 +66,20 @@ function fakes(
       return Promise.resolve();
     }),
   };
+  // M01's retry() (useBoot): the boot gate's re-run when supabase-js emitted no SIGNED_OUT (#209).
+  const rerunBoot = jest.fn(() => {
+    order.push('boot');
+    return Promise.resolve(null);
+  });
   const deps = (endSession: string | null): SignOutDeps =>
     ({
       client,
       store,
       storageKey: KEY,
+      rerunBoot,
       endSession: endSession === null ? null : { browser, url: endSession, redirectTo: SIGNED_OUT },
     }) as unknown as SignOutDeps;
-  return { order, stored, browser, client, store, deps };
+  return { order, stored, browser, client, store, rerunBoot, deps };
 }
 
 describe('signOut, Microsoft Entra (production): in the app only', () => {
@@ -98,6 +104,38 @@ describe('signOut, Microsoft Entra (production): in the app only', () => {
     expect(store.removeItem).toHaveBeenCalledWith(`${KEY}-flows-code-verifier`);
     expect(store.removeItem).toHaveBeenCalledWith(`${KEY}-flow-abc-code-verifier`);
     expect([...stored.keys()]).toEqual([]);
+  });
+
+  it('runs the boot gate again after its own removal, since no SIGNED_OUT fires then (#209)', async () => {
+    const { order, rerunBoot, deps } = fakes({ error: new FetchFailure('fetch failed') });
+    await signOut(deps(null));
+    expect(rerunBoot).toHaveBeenCalledTimes(1);
+    expect(order.at(-1)).toBe('boot');
+  });
+
+  it('a signOut that throws: the boot gate runs again too (#209)', async () => {
+    const { rerunBoot, deps } = fakes({ rejects: new Error('lock timed out') });
+    await signOut(deps(null));
+    expect(rerunBoot).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the re-run to SIGNED_OUT when supabase-js ended the session itself (#209)', async () => {
+    const { rerunBoot, deps } = fakes();
+    await signOut(deps(null));
+    expect(rerunBoot).not.toHaveBeenCalled();
+  });
+
+  it('a re-run that fails or throws does not fail Sign out: the session is already gone (#209)', async () => {
+    const rejecting = fakes({ error: new FetchFailure('fetch failed') });
+    rejecting.rerunBoot.mockImplementationOnce(() => Promise.reject(new Error('boot failed')));
+    await expect(signOut(rejecting.deps(null))).resolves.toBeUndefined();
+    expect(rejecting.stored.size).toBe(0);
+    const throwing = fakes({ error: new FetchFailure('fetch failed') });
+    throwing.rerunBoot.mockImplementationOnce(() => {
+      throw new Error('boot threw');
+    });
+    await expect(signOut(throwing.deps(null))).resolves.toBeUndefined();
+    expect(throwing.stored.size).toBe(0);
   });
 
   it('still ends the session when closing the channels fails', async () => {
@@ -150,6 +188,7 @@ describe('signOut, the test login server (Keycloak): the app, then Keycloak’s 
       `remove ${KEY}-code-verifier`,
       `remove ${KEY}-flow-abc-code-verifier`,
       `remove ${KEY}-flows-code-verifier`,
+      'boot',
       `browser ${LOGOUT} -> ${SIGNED_OUT}`,
     ]);
     expect(stored.size).toBe(0);
