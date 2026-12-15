@@ -207,12 +207,14 @@ describe('preflight.sh (01 §5.4.4)', () => {
     const { status, out } = host(
       stagingEnv({
         BAN_HASH_KEY: '',
+        OPS_HEALTH_TOKEN: '', // B16a part 4, round 1: smoke.sh needs it, and ops-health answers nothing without it
         KEYCLOAK_SECRET: 'cousj-local-dev',
         POSTGRES_PASSWORD: 'your-super-secret-and-long-postgres-password',
       }),
     ).run('preflight.sh');
     expect(status).toBe(1);
     expect(out).toContain('BAN_HASH_KEY is empty');
+    expect(out).toContain('OPS_HEALTH_TOKEN is empty');
     expect(out).toContain('KEYCLOAK_SECRET still holds a default value');
     expect(out).toContain('POSTGRES_PASSWORD still holds a default value');
     expect(out).not.toContain('cousj-local-dev');

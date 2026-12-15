@@ -159,6 +159,16 @@ Deno.test('with no token configured, or a short one, nothing is answered', async
   }
 });
 
+Deno.test(
+  'HEAD answers like GET without a body; the header name is matched in any case',
+  async () => {
+    const head = await handler().serve(get({ 'X-OPS-TOKEN': TOKEN }, 'HEAD'));
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get('cache-control'), 'no-store');
+    await head.body?.cancel();
+  },
+);
+
 Deno.test('only GET and HEAD', async () => {
   const response = await handler().serve(get({ 'x-ops-token': TOKEN }, 'POST'));
   assert.equal(response.status, 405);
