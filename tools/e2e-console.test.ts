@@ -5,7 +5,7 @@ import { caddyImage, caddyRunArgs, localStack } from './e2e-console.ts';
 describe('localStack', () => {
   it('keeps only the API URL and the publishable key from `supabase status -o env`', () => {
     const status = [
-      'ANON_KEY="a"',
+      'DB_URL="postgresql://127.0.0.1:54322/postgres"',
       'API_URL="http://127.0.0.1:54321"',
       'PUBLISHABLE_KEY="sb_publishable_local"',
       'SECRET_KEY="never-read"',
