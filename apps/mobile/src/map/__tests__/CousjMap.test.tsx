@@ -14,7 +14,7 @@ jest.mock('@maplibre/maplibre-react-native', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
   return {
     Map: (props: Record<string, unknown>) => <View testID="maplibre-map" {...props} />,
-    Camera: () => null,
+    Camera: (props: Record<string, unknown>) => <View testID="maplibre-camera" {...props} />,
     UserLocation: () => <View testID="maplibre-user-location" />,
     LocationManager: { requestPermissions: jest.fn() },
   };
@@ -160,6 +160,33 @@ describe('CousjMap', () => {
     expect(map).not.toHaveProp('compass', false);
     expect(JSON.stringify(map.props.mapStyle)).toContain(URLS.tilesUrl);
     expect(screen.getByText(CREDIT)).toBeOnTheScreen();
+  });
+
+  it('opens on its centre, or frames the bounds a screen gives, inside its padding (B14b part D)', async () => {
+    const ports = fakePorts(false).ports;
+    const view = await renderWithI18n(
+      <CousjMap center={CENTER} zoom={12} urls={URLS} locationPorts={ports} />,
+    );
+    expect(screen.getByTestId('maplibre-camera', HIDDEN)).toHaveProp('initialViewState', {
+      center: [CENTER.lng, CENTER.lat],
+      zoom: 12,
+    });
+    await view.unmount();
+    const bounds = [35.5632, 33.8653, 35.6178, 33.9822] as const;
+    const padding = { top: 64, right: 48, bottom: 200, left: 48 };
+    await renderWithI18n(
+      <CousjMap
+        center={CENTER}
+        bounds={bounds}
+        padding={padding}
+        urls={URLS}
+        locationPorts={ports}
+      />,
+    );
+    expect(screen.getByTestId('maplibre-camera', HIDDEN)).toHaveProp('initialViewState', {
+      bounds: [...bounds],
+      padding,
+    });
   });
 
   it('shows no map, only the credit, when the config holds a bad URL (fails closed)', async () => {
