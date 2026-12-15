@@ -7,6 +7,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B31: the trip page for a passenger (M26): a trip of the results with Request a seat, which opens M27 in a sheet
+  and sends the searched point and the note once per tap (an idempotency key kept across a retry); a pending
+  request with Withdraw request; the driver row opens the person card (M35) with no Report until B39; a trip no read
+  knows is "no longer available". `ModalSheet` holds a screen in a modal sheet.
 - B30: "Where to?" (M22) and the results (M23) wired to the server: the campuses and recent campuses, the point from
   the pin picker, one search per Search, the loading rows; the find session keeps the rows for the trip page and is
   dropped on sign-out. Post my request (M24) waits for B32, so the results draw no bar until then.
