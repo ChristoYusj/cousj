@@ -151,6 +151,7 @@ describe('the build steps', () => {
       '--force',
     ]);
     expect(() => planetilerArgs(sources, '/work', '2026-12-14')).toThrow('date');
+    expect(() => planetilerArgs(sources, '/work/a,readonly', '20261214')).toThrow('comma');
   });
 
   it('extracts every glyph range of each font, and nothing else', () => {
@@ -334,6 +335,8 @@ describe('buildTiles, end to end with fakes', () => {
       }),
     ).rejects.toThrow('is outside the archive bounds');
     const third = outDir();
+    // a good archive left by an earlier run the same day does not pass for this run's
+    writeFileSync(join(third, 'lebanon-20261214.pmtiles'), pmtilesHeader(...LEBANON));
     await expect(
       buildTiles({ out: third, sources: pinned, fetch, run: () => undefined, campuses }),
     ).rejects.toThrow('Planetiler wrote no lebanon-20261214.pmtiles');

@@ -3,13 +3,25 @@
 // with the Noto Sans glyphs and OpenFreeMap's `ofm_f384` sprite that the `cousj-light` style asks for. The folder
 // it writes is what a host serves under `tiles.<domain>/` (01 §5.4.2): the archive, `fonts/<fontstack>/<range>.pbf`
 // and `sprites/ofm_f384/ofm*.{json,png}`, plus `sources/`, Planetiler's download cache, which is not served.
-// Every download is checked before it is used (tools/tiles/sources.json): glyphs and sprite by SHA-256, the extract
-// by Geofabrik's MD5 file, Planetiler by image digest. The archive is refused unless its bounds hold every campus.
-// Usage: node tools/tiles/build.ts [--out <folder>]   (default .tiles/ at the repository root; needs Docker)
+// Every input this tool fetches is checked before it is used (tools/tiles/sources.json): glyphs and sprite by SHA-256,
+// the extract by Geofabrik's MD5 file (same origin, so it catches corruption, not a forged host), Planetiler by image
+// digest. Planetiler's own reference downloads (water, lakes, Natural Earth) change upstream and are not pinned. The archive is refused unless its bounds hold every campus.
+// Usage: node tools/tiles/build.ts [--out <folder>]   (default .tiles/ at the repository root; needs Docker; --out is
+//        read from the current folder)
 //        node tools/tiles/build.ts --settings <https origin> [--date <yyyymmdd>]   (prints the map.* values)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { repoRoot } from '../checks/lib/repo.ts';
 import { extractZip } from '../ci/fetch-tool.ts';
@@ -138,6 +150,9 @@ export function md5Of(text: string): string {
 /** `docker run` for Planetiler: by digest, one bind mount, a fixed argument list (no shell). */
 export function planetilerArgs(sources: Sources, out: string, date: string): string[] {
   if (!DATE.test(date)) throw new Error(`the date ${date} is not yyyymmdd`);
+  // --mount splits its value on commas, so a comma in the folder would add mount options of its own.
+  if (out.includes(','))
+    throw new Error(`the output folder ${out} holds a comma, which --mount cannot take`);
   return [
     'run',
     '--rm',
@@ -252,10 +267,20 @@ export async function buildTiles(
     writeAtomic(join(out, 'sprites', sources.sprite.folder, name), bytes);
   }
 
-  run(planetilerArgs(sources, out, date));
   const archive = join(out, `lebanon-${date}.pmtiles`);
+  const args = planetilerArgs(sources, out, date);
+  // An archive left by an earlier run the same day must not pass for this run's.
+  rmSync(archive, { force: true });
+  run(args);
   if (!existsSync(archive)) throw new Error(`Planetiler wrote no lebanon-${date}.pmtiles`);
-  const problems = checkPmtilesHeader(readFileSync(archive).subarray(0, 127), campuses);
+  const head = Buffer.alloc(127);
+  const fd = openSync(archive, 'r');
+  try {
+    readSync(fd, head, 0, 127, 0);
+  } finally {
+    closeSync(fd);
+  }
+  const problems = checkPmtilesHeader(head, campuses);
   if (problems.length > 0) throw new Error(problems.join('; '));
   return { date, archive };
 }
@@ -265,7 +290,10 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const option = (name: string): string | undefined => {
     const at = args.indexOf(name);
-    return at < 0 ? undefined : args[at + 1];
+    if (at < 0) return undefined;
+    const value = args[at + 1];
+    if (value === undefined || value.startsWith('--')) throw new Error(`${name} needs a value`);
+    return value;
   };
   const origin = option('--settings');
   if (origin !== undefined) {
@@ -273,11 +301,12 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(settingsFor(origin, date), null, 2));
     return;
   }
-  const out = resolve(repoRoot, option('--out') ?? DEFAULT_OUT);
+  const out = resolve(option('--out') ?? join(repoRoot, DEFAULT_OUT));
   const { date, archive } = await buildTiles({
     out,
     sources: readSources(),
-    fetch: (url) => globalThis.fetch(url, { redirect: 'follow' }),
+    fetch: (url) =>
+      globalThis.fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10 * 60 * 1000) }),
     run: (dockerArgs) => execFileSync('docker', dockerArgs, { stdio: 'inherit' }),
     campuses: campusPoints(),
   });

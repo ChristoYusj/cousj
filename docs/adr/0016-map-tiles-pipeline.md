@@ -29,8 +29,9 @@ its dependency.
    the folder a host serves (`.tiles/` by default, ignored by git): `lebanon-<date>.pmtiles`,
    `fonts/<fontstack>/<range>.pbf` and `sprites/ofm_f384/`, plus Planetiler's download cache in `sources/`.
    `--settings https://tiles.<domain> --date <yyyymmdd>` prints the four `map.*` values for that host.
-2. **Every input is checked before it is used** (`tools/tiles/sources.json`): the glyphs and the sprite by a
-   SHA-256 recomputed on Tue 15 Dec 2026, the extract by Geofabrik's MD5 (it changes daily, so it is not pinned),
+2. **Every input the tool fetches is checked before it is used** (`tools/tiles/sources.json`): the glyphs and the sprite by a
+   SHA-256 recomputed on Tue 15 Dec 2026, the extract by Geofabrik's MD5 (it changes daily, so it is not pinned; the MD5 comes from the same host, so it
+   catches a corrupt download, not a forged host),
    Planetiler by digest. Docker runs it with one bind mount and a fixed argument list (no shell). The archive is
    named after the extract's date (Geofabrik's `Last-Modified`) and refused unless it is PMTiles v3 and its
    bounds hold every campus of `docs/design/campuses.json` (a build check only; the app reads the table).
