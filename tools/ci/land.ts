@@ -5,7 +5,8 @@
 // commit: the pull request is open, ready and based on main, and its head is still the commented SHA (the head
 // the critique ran on); the newest pr-checks run of this pull request on that SHA has completed with ci-ok green,
 // and no run on it is still going (S0-148); with the `e2e` label, the newest e2e-smoke check run of GitHub
-// Actions on it is green; with `ios-lane` (the Codemagic lane reports to no GitHub check), an owner comment line
+// Actions on it is green (its own job, or `e2e-smoke / <job>` when it calls a workflow); the newest labeler run
+// on it has passed, so the labels read are final; with `ios-lane` (the Codemagic lane reports to no GitHub check), an owner comment line
 // says `ios-lane: green` with the SHA; with `security-critical`, an owner comment line carries `Critique:` and
 // the SHA (the review record). Otherwise it comments the reasons and nothing is merged. The ruleset on main still
 // applies to the merge itself (ci-ok required, up to date, resolved threads), and the merge step passes
@@ -39,9 +40,11 @@ export interface Facts {
   };
   /** This pull request's pr-checks runs on the commented SHA. */
   runs: Run[];
+  /** This pull request's labeler runs on the commented SHA: the labels count once the newest has passed. */
+  labeler: Run[];
   /** The ci-ok job of the newest of those runs. */
   ciOk: { status: string; conclusion: string | null } | undefined;
-  /** The e2e-smoke check runs of GitHub Actions on the commented SHA. */
+  /** The e2e-smoke check runs of GitHub Actions on the commented SHA (`e2e-smoke / <job>` when it calls a workflow). */
   e2e: { status: string; conclusion: string | null; startedAt: string }[];
   comments: { association: string; body: string }[];
 }
@@ -83,6 +86,16 @@ export function decide(sha: string, facts: Facts): string[] {
     reasons.push(
       `ci-ok is ${facts.ciOk.conclusion ?? facts.ciOk.status} in the newest pr-checks run on ${sha}`,
     );
+  }
+
+  const labeler = newest(facts.labeler);
+  const why = ': its labels decide the guards';
+  if (labeler === undefined) {
+    reasons.push(`the labeler has not run on ${sha}${why}`);
+  } else if (labeler.status !== 'completed') {
+    reasons.push(`the labeler is still ${labeler.status} on ${sha}${why}`);
+  } else if (labeler.conclusion !== 'success') {
+    reasons.push(`the labeler ended ${labeler.conclusion ?? 'with no conclusion'} on ${sha}${why}`);
   }
 
   if (pr.labels.includes('e2e')) {
@@ -127,6 +140,7 @@ interface ApiRun {
 }
 
 interface ApiCheckRun {
+  name: string;
   status: string;
   conclusion: string | null;
   started_at: string | null;
@@ -135,21 +149,26 @@ interface ApiCheckRun {
 
 /** Everything the guards read, from the REST API (GraphQL is refused from the cloud sessions). */
 async function gather(api: Api, repo: string, number: number, sha: string): Promise<Facts> {
+  // This pull request's runs of one workflow on the SHA (a fork's runs name no pull request: none count).
+  const runsOf = async (workflow: string): Promise<Run[]> => {
+    const listed = (await api(
+      'GET',
+      `/repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&event=pull_request&per_page=100`,
+    )) as { workflow_runs: ApiRun[] };
+    return listed.workflow_runs
+      .filter((run) => run.pull_requests.some((pr) => pr.number === number))
+      .map((run) => ({
+        id: run.id,
+        status: run.status,
+        conclusion: run.conclusion,
+        createdAt: run.created_at,
+      }));
+  };
+  // The labeler first, then the labels: a label it added before it finished is read.
+  const labeler = await runsOf('labeler.yml');
   const pull = (await api('GET', `/repos/${repo}/pulls/${String(number)}`)) as ApiPull;
   const labels = pull.labels.map((label) => label.name);
-
-  const listed = (await api(
-    'GET',
-    `/repos/${repo}/actions/workflows/pr-checks.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`,
-  )) as { workflow_runs: ApiRun[] };
-  const runs: Run[] = listed.workflow_runs
-    .filter((run) => run.pull_requests.some((pr) => pr.number === number))
-    .map((run) => ({
-      id: run.id,
-      status: run.status,
-      conclusion: run.conclusion,
-      createdAt: run.created_at,
-    }));
+  const runs = await runsOf('pr-checks.yml');
   const last = newest(runs);
   let ciOk: Facts['ciOk'];
   if (last !== undefined) {
@@ -161,19 +180,22 @@ async function gather(api: Api, repo: string, number: number, sha: string): Prom
     ciOk = job === undefined ? undefined : { status: job.status, conclusion: job.conclusion };
   }
 
-  let e2e: Facts['e2e'] = [];
-  if (labels.includes('e2e')) {
+  const e2e: Facts['e2e'] = [];
+  for (let page = 1; labels.includes('e2e') && page <= 50; page += 1) {
     const { check_runs } = (await api(
       'GET',
-      `/repos/${repo}/commits/${sha}/check-runs?check_name=e2e-smoke&filter=all&per_page=100`,
+      `/repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100&page=${String(page)}`,
     )) as { check_runs: ApiCheckRun[] };
-    e2e = check_runs
+    const smoke = check_runs
+      .filter((run) => run.name === 'e2e-smoke' || run.name.startsWith('e2e-smoke / '))
       .filter((run) => run.app?.slug === 'github-actions')
       .map((run) => ({
         status: run.status,
         conclusion: run.conclusion,
         startedAt: run.started_at ?? '',
       }));
+    e2e.push(...smoke);
+    if (check_runs.length < 100) break;
   }
 
   // Pages of 100 until a short page (--paginate can stop after the first page).
@@ -200,6 +222,7 @@ async function gather(api: Api, repo: string, number: number, sha: string): Prom
       labels,
     },
     runs,
+    labeler,
     ciOk,
     e2e,
     comments,

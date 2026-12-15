@@ -14,6 +14,9 @@ const facts = (over: Partial<Facts> = {}): Facts => ({
   pr: { state: 'open', draft: false, merged: false, base: 'main', head: SHA, labels: [] },
   runs: [{ id: 1, status: 'completed', conclusion: 'success', createdAt: '2026-12-15T10:00:00Z' }],
   ciOk: { status: 'completed', conclusion: 'success' },
+  labeler: [
+    { id: 2, status: 'completed', conclusion: 'success', createdAt: '2026-12-15T10:00:00Z' },
+  ],
   e2e: [],
   comments: [],
   ...over,
@@ -176,6 +179,26 @@ describe('decide: every guard on the commented head commit', () => {
     });
   });
 
+  it('refuses until the labeler has finished on the head: a label it adds must count', () => {
+    expect(decide(SHA, facts({ labeler: [] }))).toEqual([
+      `the labeler has not run on ${SHA}: its labels decide the guards`,
+    ]);
+    const running = facts({
+      labeler: [{ id: 3, status: 'queued', conclusion: null, createdAt: '2026-12-15T11:00:00Z' }],
+    });
+    expect(decide(SHA, running)).toEqual([
+      `the labeler is still queued on ${SHA}: its labels decide the guards`,
+    ]);
+    const failed = facts({
+      labeler: [
+        { id: 3, status: 'completed', conclusion: 'failure', createdAt: '2026-12-15T11:00:00Z' },
+      ],
+    });
+    expect(decide(SHA, failed)).toEqual([
+      `the labeler ended failure on ${SHA}: its labels decide the guards`,
+    ]);
+  });
+
   it('lists every failing guard at once', () => {
     const all = facts({
       pr: { ...facts().pr, draft: true, labels: ['security-critical', 'e2e'] },
@@ -211,6 +234,25 @@ function fakeApi(over: Record<string, unknown> = {}): { api: Api; writes: [strin
             id: 12,
             status: 'completed',
             conclusion: 'success',
+            created_at: '2026-12-15T11:00:00Z',
+            pull_requests: [{ number: 8 }],
+          },
+        ],
+      },
+    [`GET /repos/o/r/actions/workflows/labeler.yml/runs?head_sha=${SHA}&event=pull_request&per_page=100`]:
+      {
+        workflow_runs: [
+          {
+            id: 21,
+            status: 'completed',
+            conclusion: 'success',
+            created_at: '2026-12-15T10:00:00Z',
+            pull_requests: [{ number: 7 }],
+          },
+          {
+            id: 22,
+            status: 'in_progress',
+            conclusion: null,
             created_at: '2026-12-15T11:00:00Z',
             pull_requests: [{ number: 8 }],
           },
@@ -270,7 +312,7 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
     expect(writes).toHaveLength(1);
   });
 
-  it('reads the e2e-smoke check runs of GitHub Actions only', async () => {
+  it("reads the e2e-smoke check runs of GitHub Actions only, a called workflow's jobs included", async () => {
     const pr = {
       state: 'open',
       draft: false,
@@ -281,15 +323,24 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
     };
     const { api } = fakeApi({
       'GET /repos/o/r/pulls/7': pr,
-      [`GET /repos/o/r/commits/${SHA}/check-runs?check_name=e2e-smoke&filter=all&per_page=100`]: {
+      [`GET /repos/o/r/commits/${SHA}/check-runs?filter=all&per_page=100&page=1`]: {
         check_runs: [
           {
+            name: 'e2e-smoke',
             status: 'completed',
             conclusion: 'success',
             started_at: '2026-12-15T12:00:00Z',
             app: { slug: 'someone-else' },
           },
           {
+            name: 'e2e-smoke-extra',
+            status: 'completed',
+            conclusion: 'success',
+            started_at: '2026-12-15T12:00:00Z',
+            app: { slug: 'github-actions' },
+          },
+          {
+            name: 'e2e-smoke / android',
             status: 'completed',
             conclusion: 'failure',
             started_at: '2026-12-15T11:00:00Z',
@@ -373,10 +424,17 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
         head: { sha: SHA },
         labels: [{ name: 'e2e' }, { name: 'security-critical' }],
       },
-      [`GET /repos/o/r/commits/${SHA}/check-runs?check_name=e2e-smoke&filter=all&per_page=100`]: {
+      [`GET /repos/o/r/commits/${SHA}/check-runs?filter=all&per_page=100&page=1`]: {
         check_runs: [
-          { status: 'completed', conclusion: 'success', started_at: null, app: null },
           {
+            name: 'e2e-smoke',
+            status: 'completed',
+            conclusion: 'success',
+            started_at: null,
+            app: null,
+          },
+          {
+            name: 'e2e-smoke',
             status: 'completed',
             conclusion: 'success',
             started_at: null,
@@ -409,8 +467,16 @@ describe('land.yml wiring', () => {
   interface Workflow {
     on: Record<string, { types?: string[] }>;
     permissions: Record<string, string>;
-    concurrency: { group: string; 'cancel-in-progress': boolean };
-    jobs: Record<string, { if: string; permissions: Record<string, string>; steps: Step[] }>;
+    concurrency?: unknown;
+    jobs: Record<
+      string,
+      {
+        if: string;
+        concurrency: { group: string; 'cancel-in-progress': boolean };
+        permissions: Record<string, string>;
+        steps: Step[];
+      }
+    >;
   }
   const text = readFileSync(
     fileURLToPath(new URL('../../.github/workflows/land.yml', import.meta.url)),
@@ -441,8 +507,9 @@ describe('land.yml wiring', () => {
     });
   });
 
-  it('lands one pull request at a time and never cancels a landing', () => {
-    expect(workflow.concurrency).toEqual({
+  it('queues landings per pull request on the job, so a skipped comment run never cancels one', () => {
+    expect(workflow.concurrency).toBeUndefined();
+    expect(job?.concurrency).toEqual({
       group: 'land-${{ github.event.issue.number }}',
       'cancel-in-progress': false,
     });

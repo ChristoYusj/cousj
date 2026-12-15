@@ -16,10 +16,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: land-${{ github.event.issue.number }}
-  cancel-in-progress: false
-
 jobs:
   land:
     # Only an owner's `/land ...` comment on a pull request starts the job; land.ts checks the exact form.
@@ -27,12 +23,16 @@ jobs:
       github.event.issue.pull_request &&
       github.event.comment.author_association == 'OWNER' &&
       startsWith(github.event.comment.body, '/land ')
+    # On the job, not the workflow: every comment starts a run, and a skipped one must not cancel a waiting landing.
+    concurrency:
+      group: land-${{ github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write # the squash merge
       pull-requests: write # the merge, and the comment that explains a refusal
-      actions: read # the pr-checks runs and their ci-ok job
+      actions: read # the pr-checks and labeler runs, and the ci-ok job
       checks: read # the e2e-smoke check runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
