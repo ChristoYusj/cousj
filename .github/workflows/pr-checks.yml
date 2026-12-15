@@ -303,6 +303,7 @@ jobs:
           CONSOLE_E2E_BROWSERS: ${{ github.event_name == 'pull_request' && 'chromium' || 'chromium,firefox,webkit' }}
         run: pnpm e2e:console
 
+      # A key that already exists is not saved again (a warning, not a failure): a new Playwright version makes a new one.
       - name: Playwright's browsers, saved (the nightly only)
         if: github.event_name != 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
