@@ -219,6 +219,9 @@ steps:
   B28:
     status: in-progress
     notes: 'part merged: the trips and trip_stops tables (#129); publish_trip (one-off), get_trip, svc.get_trip_for_quote and the trip: topic (batch 1 of the merge train); the screens to come'
+  B29:
+    status: in-progress
+    notes: "part 1 (database): the trip_series and trip_series_exceptions tables, trips.series_id and detached, the hourly materialisation job and publish_trip's weekly repeat; the series RPCs, dst-reanchor and the screens to come"
   B30:
     status: in-progress
     notes: 'part merged: the trip card and the Beirut time helpers (#141); search_trips, the stop view and the screens to come'

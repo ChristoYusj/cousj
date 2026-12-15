@@ -7,6 +7,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
+  once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
   local Jest workers, and safe auto-merge for non-critical PRs.
 - B01a: the repository rails: the pnpm workspace with the release-age and build-script policies,
@@ -371,6 +373,14 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B33 (part 2c, declining a request): the driver declines a pending request and the passenger is told; an expired
   request expires instead, and an unavailable passenger's request is cancelled. A request once accepted can no longer
   be declined or withdrawn.
+- B29 (part 1, weekly trips in the database): `public.trip_series` and `public.trip_series_exceptions` (the
+  driver reads them, no client write; local times kept out of 23:00–00:59), `trips.series_id` and `detached` with
+  one occurrence a series a date, and `private.rls_series_member` (the driver until B37's standing bookings). The
+  hourly `materialise-series` job makes each weekday inside the 7-day horizon, skips holidays, the driver's skips
+  and any time the driver already drives or rides, keeps 07:30 across the DST change, is idempotent and tells the
+  driver in-app; a driver who may no longer drive, a closed campus or a withdrawn live-location consent makes
+  nothing. `publish_trip` takes a weekly repeat (`p_repeat`) and makes its dates inside the horizon at once. The
+  series RPCs and the screens are still to come.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
