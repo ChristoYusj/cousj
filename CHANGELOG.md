@@ -633,6 +633,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Changed
 
+- Process: CLAUDE.md slimmed for the cloud project (its hard, database, security, app and console rules kept word
+  for word but for the matrix cells, automatic staging deploys and the merge rule); design 09 and `CONTRIBUTING.md`
+  become background on process; the repository is public (APP-CONCEPT §2, design 09).
 - ESLint 10; the shared ESLint module is `packages/config/eslint.js`, so ESLint 10 never takes it as a
   folder's (empty) config; `@types/node` stays on the Node 24 line.
 - S0-163: the lean step loop. A step's evidence is in its step record

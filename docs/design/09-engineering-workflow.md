@@ -107,7 +107,7 @@
 
 ## 0. What this section decides
 
-1. **One private GitHub monorepo `cousj` at `C:\dev\cousj`**, outside the home-directory git repo; pnpm workspaces, Node 24 LTS, TypeScript ~6.0 (the Expo SDK 57 template's pin), Apache-2.0.
+1. **One public GitHub monorepo `cousj` at `C:\dev\cousj`**, outside the home-directory git repo; pnpm workspaces, Node 24 LTS, TypeScript ~6.0 (the Expo SDK 57 template's pin), Apache-2.0.
 2. **One step = one PR.** Claude writes the tests first, then the code, runs the full local regression and opens the PR with the real output. The student checks it on the phone and merges (squash). Claude never merges and never pushes to `main`: a ruleset, a pre-push hook and Claude Code deny rules enforce it independently. *Amended Tue 10 Nov 2026 (S0-163): still one step = one PR. The real output goes in the step record (§2.10), and the PR is opened last, once passes 1 to 4 are done locally. Claude merges since S0-148 (§2.9).* *Amended since 9 Dec 2026: Claude merges every PR itself under `CLAUDE.md` step 10.*
 3. **The quality rule is a Definition of Done checklist** (§3) run through a pass loop (build → self-review → verify → document), repeated until every item is ticked with evidence. A PR stays a draft until then. *Amended Tue 10 Nov 2026 (S0-163): no PR is opened as a draft. The items are ticked in the step record, and the PR is opened only when the record is complete.*
 4. **Tests per layer:** Vitest (pure TypeScript, console, integration), Jest via `jest-expo` + React Native Testing Library (mobile), pgTAP through `supabase test db` with the basejump helpers (schema, the persona matrix, RPCs, jobs), Deno tests (Edge Functions), Maestro (Android emulator and phone; iOS simulator), Playwright + axe (console), k6 (load).
@@ -173,7 +173,7 @@ APP-CONCEPT §1: *"Everything is built sequentially and surgically, in as many p
 
 | Item | Decision |
 |---|---|
-| Remote | Private GitHub repository `cousj` on the student's personal GitHub account, private until the results (APP-CONCEPT §2 Licence) |
+| Remote | Public GitHub repository `cousj` on the student's personal GitHub account (APP-CONCEPT §2 Licence) |
 | Local path | `C:\dev\cousj`. The Desktop project folder sits inside a git repository rooted at `C:/Users/christopheryazigi` [V, PLAN §2.3 V1], so the repo must live elsewhere. B01 checks that `git rev-parse --show-toplevel` prints `C:/dev/cousj`. (Section 01 §5.2.1 suggests the WSL file system instead; see Open questions OQ-1) |
 | Git identity | Repo-local `user.name` and `user.email` set to the student's personal GitHub no-reply address (the global git e-mail is the student's USJ address [V, PLAN §2.3 V2]) |
 | Signing | SSH commit signing with the student's key; GitHub signs squash merges itself |
@@ -1154,7 +1154,7 @@ Estimates are [I]; B02, B06 and B21 measure the real figures, and the TD's CI ch
 - **Alerts:** the student reads the GitHub and Codemagic usage pages at the Sunday review. Above 70 % of the month's quota by mid-month: the nightly Android lane runs every other night, `android-compat` every other week, and the iOS lane only weekly and at gates.
 - *Amended Wed 9 Dec 2026 (§2.9):* the nightly's `pr-suite` runs only when `main` moved since the last green run (lighter option; its `gate` job, §5.3): at most about 20 min a night, nothing on nights with no merge after a green nightly (at most about 600 minutes a month), the price of merging a PR that is behind `main` without a new run. The gate itself takes about a minute a night.
 - **Without GitHub Pro** (the Student Pack still pending) the quota is 2,000 minutes [V]: the nightly lane every other night from the start, and `android-compat` every other week.
-- Standard runners are free on public repositories [V], but the repository stays private until the results (APP-CONCEPT §2).
+- Standard runners are free on public repositories [V], and the repository is public (APP-CONCEPT §2), so they cost nothing.
 
 ### 5.11 CI hardening
 
