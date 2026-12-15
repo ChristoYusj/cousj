@@ -62,7 +62,7 @@ describe('the osrm compose service (01 §5.4.4, 04 §3.1)', () => {
     expect(osrm.healthcheck?.test?.join(' ')).toContain('/dev/tcp/127.0.0.1/5000');
   });
 
-  it("gives the functions OSRM's internal origin (trip-quote reads OSRM_URL)", () => {
+  it("gives the functions OSRM's internal origin as OSRM_URL (trip-quote's setting)", () => {
     expect(compose.services['functions']?.environment?.['OSRM_URL']).toBe('http://osrm:5000');
   });
 });
