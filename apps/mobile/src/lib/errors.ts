@@ -21,7 +21,7 @@ export const CLIENT_ERROR_CODES = [
 
 export type ClientErrorCode = (typeof CLIENT_ERROR_CODES)[number];
 
-/** What errorText reads: a parsed RPC error, or or a client code with its values. */
+/** What errorText reads: a parsed RPC error, or a client code with its values. */
 export interface AppError {
   code: RpcError['code'] | ClientErrorCode;
   params?: Record<string, unknown>;
