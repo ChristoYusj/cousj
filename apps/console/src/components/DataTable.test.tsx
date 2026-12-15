@@ -104,7 +104,7 @@ describe('DataTable', () => {
       expect.objectContaining({ cursor: 'k-2', limit: 25 }),
     );
     expect(
-      (screen.getByRole('button', { name: t('console.table.next') }) as HTMLButtonElement).disabled,
+      screen.getByRole<HTMLButtonElement>('button', { name: t('console.table.next') }).disabled,
     ).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: t('console.table.previous') }));
     await screen.findByText('Report 1');
