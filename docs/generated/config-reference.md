@@ -99,6 +99,7 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `PROXY_DOMAIN` | Domain name for the proxy (must point to your server) |
 | `CERTBOT_EMAIL` | Email for Let's Encrypt certificate notifications (nginx only, Caddy uses PROXY_DOMAIN). This should be a valid email, not a placeholder (otherwise Certbot may fail to start). |
 | `APP_ENV` | Environment and hostnames (design 01 §7.1) staging \| production (local and ci are set by the tooling) |
+| `COUSJ_RELEASE` | Left empty: deploy.sh's compose calls set it to the commit they run, which ops-health reports (B16a) |
 | `COUSJ_DATA_DIR` | the host's state folder (01 §5.4.2): /opt/cousj/data; the stack's volumes live under it, never in a release |
 | `COMPOSE_PROFILES` | staging sets (01 §5.4.4): full, lean or PC; production never includes idp-dev, mockwallet or waf (profile-guard) |
 | `PUBLIC_BASE_DOMAIN` | the free DuckDNS name (options a/b) or <pc>.<tailnet>.ts.net (option c); never a bought domain |
@@ -148,4 +149,7 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | --- | --- |
 | `EXPO_ACCESS_TOKEN` | Expo push service, enhanced security (notify-dispatch, push-receipts; B13) |
 | `EXPO_PUSH_URL` | Expo push API base URL (notify-dispatch, push-receipts; B13b): no default, so nothing reaches a real host until it is set (the fake Expo Push server in tests, Expo's own in B13c) |
+| `APP_ENV` | ops-health's environment name and the commit it reports (01 §14.5; B16a): local runs may leave them empty |
+| `COUSJ_RELEASE` | — |
+| `OPS_HEALTH_TOKEN` | Header token the watchdog probe sends to ops-health (01 §14.5; B16a); 32 characters or more |
 | `INTERNAL_FUNCTIONS_SECRET` | Shared secret for internal function calls and pg_net callers |

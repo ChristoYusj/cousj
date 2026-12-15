@@ -7,6 +7,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B16a part 4: `ops-health`, the watchdog's status endpoint behind its header token, with `svc.ops_health`;
+  `smoke.sh` checks that it reports the deployed commit.
 - B16a part 1: the staging stack: the upstream Supabase compose vendored unedited with our override (every
   image pinned by digest, ports on 127.0.0.1 but Caddy's 80 and 443), the Caddy edge with per-IP rate limits
   and filtered logs, the host scripts (`deploy.sh` with its rollback, `preflight.sh`, `smoke.sh`,
