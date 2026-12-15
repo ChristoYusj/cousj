@@ -16,3 +16,4 @@ export {
   BootUnreachableScreen,
   type BootUnreachableScreenProps,
 } from './screens/BootUnreachableScreen';
+export type { BootState } from './boot-machine';

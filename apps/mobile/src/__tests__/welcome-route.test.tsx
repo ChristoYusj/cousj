@@ -11,6 +11,11 @@ import { config, fakeBootClient, none, ok } from '../features/boot/__tests__/boo
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
+// The build's scheme (app.config.ts): the callback is `cousj-dev://auth/callback` in a development build.
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: { expoConfig: { scheme: 'cousj-dev', extra: { appEnv: 'development' } } },
+}));
 jest.mock('../lib/buildInfo', () => ({
   getBuildInfo: () => ({ version: '1.0.0', build: '7', commit: 'abc1234', environment: 'test' }),
 }));
