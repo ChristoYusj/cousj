@@ -2,8 +2,10 @@
 -- main thread, Tue 15 Dec 2026): relation 'passenger' for a member holding a seat on the trip in any status but a
 -- cancelled one (02 §5.3's rls_trip_passenger list, without X6's awaiting_funds), unless a block separates them
 -- from the driver. After acceptance a passenger sees every stop exactly with its rider's name (V-4), so the route
--- line, which runs through those stops, is given whole; doc item 19 (f) is about members outside the car and is
--- untouched. A seat cancelled less than 24 h ago (02 §5.3's linked branch) has no relation in §7.1 and stays
+-- line, which runs through those stops, is given too; doc item 19 (f) is about members outside the car and is
+-- untouched. Fail closed (review round 1): a rider the caller may not see (DM-7: a block either way, or a
+-- suspended, banned or deleting account, as private.person hides them) has no stop on the page, and then no
+-- route either, since the line runs through that rider's exact stop. A seat cancelled less than 24 h ago (02 §5.3's linked branch) has no relation in §7.1 and stays
 -- not_found. The driver's and the requester's branches are unchanged. No table, column or grant is changed;
 -- rls_trip_participant and rls_trip_linked are not widened (B33 part 1b's), so no other read changes.
 
@@ -84,7 +86,7 @@ begin
   -- rider's full name and mark, so the route line through them shows nothing more and is given whole; the
   -- co-riders; the caller's own seat with its pickup's planned and promised times (the pickup range, 03 §3.7).
   -- Another rider is shown only where private.person shows one (DM-7: not across a block, nor suspended, banned
-  -- or deleting); such a rider's stop is left out too. The conversation, the live session and driver_started_at
+  -- or deleting); such a rider's stop is left out too, and the route with it (it runs through that stop). The conversation, the live session and driver_started_at
   -- come with B35, B38a and B38.
   if v_booking.id is not null then
     select * into v_pickup from public.trip_stops as s where s.id = v_booking.pickup_stop_id;
@@ -101,7 +103,11 @@ begin
       'edit_seq', v.edit_seq,
       'route_version', v.route_version,
       'notes', v.notes,
-      'route', extensions.st_asencodedpolyline(v.route_line::extensions.geometry, 5),
+      'route', case when not exists (
+          select 1 from public.trip_stops as h
+          where h.trip_id = v.id and h.kind in ('pickup', 'dropoff') and h.status <> 'removed'
+            and private.person(v_uid, h.owner_id) is null)
+        then extensions.st_asencodedpolyline(v.route_line::extensions.geometry, 5) end,
       'driver', private.person(v_uid, v.driver_id),
       'stops', coalesce((
         select jsonb_agg(jsonb_build_object(
