@@ -370,6 +370,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   clash with the passenger's other plans, a stale or wrong quote and an unacknowledged late arrival are refused.
   For now (doc item 19 (f)), only the driver sees the route once a rider is on it, the trip leaves search, and a
   requester gets no estimated pickup on it.
+- B32 (part 2, finding pins): a driver sees the open pins along a scheduled trip, as approximate areas with the passenger's name, the needed time and the note; never the exact point.
 - B32 (part 1, request pins): a passenger posts a request pin for one campus, one direction and one time, sees its open pins and removes one; a pin closes 15 minutes before its time. Drivers find pins in part 2.
 - B33 (part 2c, declining a request): the driver declines a pending request and the passenger is told; an expired
   request expires instead, and an unavailable passenger's request is cancelled. A request once accepted can no longer
