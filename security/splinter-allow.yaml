@@ -91,3 +91,6 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_decline_ride_request_p_request_id uuid, p_client_request_id uuid
     reason: by design (03 §1.1, §4.5 RQ-3; 02 DM-1), the driver declines a pending request through this SECURITY DEFINER RPC since ride_requests has no client write; the caller is an active auth.uid() and the request's trip's driver, else not_found, proved by 29-decline and the generated matrix (B33)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_send_message_p_conversation_id uuid, p_body text, p_quick_reply text, p_client_msg_id uuid
+    reason: by design (03 §4.8; 02 DM-1), a member writes in their own thread only through this SECURITY DEFINER RPC; anyone else, or anyone a block separates, gets not_found, proved by 36-send-message and the generated matrix (B35)

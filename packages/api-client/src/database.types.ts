@@ -1220,6 +1220,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      send_message: {
+        Args: {
+          p_body?: string;
+          p_client_msg_id?: string;
+          p_conversation_id: string;
+          p_quick_reply?: string;
+        };
+        Returns: Json;
+      };
       unregister_push_token: { Args: { p_token: string }; Returns: Json };
       update_my_preferences: {
         Args: { p_accept_invites: boolean; p_locale: string };
