@@ -3,7 +3,8 @@
 // over the trip (S0-67, S0-110). The sheet reads the server's terms each time it opens; Cancel trip sends
 // cancel_trip with the reason and the acknowledgement of the terms shown (ackLate = counts_as_late), then closes
 // and the trip is read again (its Cancelled strip shows). A refusal stays in the sheet; when the terms changed
-// under it (late_fee_not_acknowledged, reason_required) they are read again.
+// under it (late_fee_not_acknowledged: the cancel became late since they were read) they are read again, so the
+// late line and the reason show.
 import type { DriverTrip } from '@cousj/api-client';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -16,11 +17,8 @@ import { DriverCancelSheet } from './DriverCancelSheet';
 import { DriverTripSheet } from './DriverTripSheet';
 
 const REF = 'M31';
-/** The refusals that mean the terms shown are no longer the server's. */
-const TERMS_CHANGED: ReadonlySet<string> = new Set([
-  'late_fee_not_acknowledged',
-  'reason_required',
-]);
+/** The refusal that means the terms shown are no longer the server's (cancel_trip, B36 part 1). */
+const TERMS_CHANGED = 'late_fee_not_acknowledged';
 
 export interface DriverTripPageProps {
   trip: DriverTrip;
@@ -54,7 +52,7 @@ export function DriverTripPage({ trip, now, onChanged }: DriverTripPageProps) {
           return;
         }
         setRefusal(errorText(result.error, REF));
-        if (TERMS_CHANGED.has(result.error.code)) terms.refetch();
+        if (result.error.code === TERMS_CHANGED) terms.refetch();
       });
   };
 
