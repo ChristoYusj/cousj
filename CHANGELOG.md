@@ -680,6 +680,12 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Changed
 
+- B14b (part 3, the map; security-critical): MapLibre React Native 11.4.0 pinned exactly (ADR 0015);
+  `CousjMap`, map style D with its tiles, glyphs and sprite filled from the config, hidden from screen
+  readers, with our own credit; location asked once, the first time the pin picker's map opens, after an
+  in-app explainer and Continue (Q8b; 05 §10.1; 08 BR-07.1), never on Home or at app start, and the map
+  still works when it is refused; `native-guard` and `cleartext-guard` allow fine and coarse location only, and
+  `native-guard` refuses an iOS "always" key or a `location` background mode (08 §16.2, L-2).
 - B02a: CI caches (the pnpm store, Gradle, Jest) are restored on every run but saved only by runs on `main`
   (the nightly, a manual dispatch or a push), so pull request runs no longer fill the 10 GB Actions cache.
 - Process: CLAUDE.md slimmed for the cloud project (its hard, database, security, app and console rules kept word
