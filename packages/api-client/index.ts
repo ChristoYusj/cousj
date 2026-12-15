@@ -59,6 +59,36 @@ export {
   type NotificationPageQuery,
   type UnreadCountsClient,
 } from './src/inbox.ts';
+// B35: the chat's calls and the conversation: topic.
+export type {
+  ChatPerson,
+  ChatThreadTrip,
+  Conversation,
+  ConversationRead,
+  LastMessage,
+  Message,
+  MessageKind,
+  MessagePage,
+  QuickReplyCode,
+  SentMessage,
+} from '@cousj/schemas';
+export { QUICK_REPLY_CODES } from '@cousj/schemas';
+export {
+  listConversations,
+  listMessages,
+  markConversationRead,
+  sendMessage,
+  subscribeConversation,
+  type ConversationChannel,
+  type ConversationListClient,
+  type ConversationReadClient,
+  type ConversationTopicClient,
+  type ConversationTopicHandlers,
+  type MessageContent,
+  type MessageListClient,
+  type MessagePageQuery,
+  type SendMessageClient,
+} from './src/chat.ts';
 export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts';
 export type { TransportError, TransportErrorCode } from './src/transport-error.ts';
 export * from './src/profile-reads.ts';
