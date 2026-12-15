@@ -7,6 +7,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B16a part 5: the config check's Supabase Auth rules (08 §5.3): `config.toml` and the compose auth service in
+  CI, the host `.env` in `preflight.sh`, the live `/auth/v1/settings` in `smoke.sh` after each deploy.
 - B16a part 4: `ops-health`, the watchdog's status endpoint behind its header token, with `svc.ops_health`;
   `smoke.sh` checks that it reports the deployed commit.
 - B16a part 1: the staging stack: the upstream Supabase compose vendored unedited with our override (every

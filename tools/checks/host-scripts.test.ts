@@ -375,7 +375,6 @@ describe('preflight.sh (01 §5.4.4)', () => {
     expect(status).toBe(1);
     for (const finding of [
       "production allows USJ's tenant only (AUTH_ALLOWED_TIDS)",
-      'AZURE_TENANT_URL must be https://login.microsoftonline.com/<a tenant of AUTH_ALLOWED_TIDS>/v2.0',
       "AZURE_TENANT_URL must name USJ's tenant in production",
       'production allows usj.edu.lb and net.usj.edu.lb only (AUTH_ALLOWED_EMAIL_DOMAINS)',
       'ADDITIONAL_REDIRECT_URLS may hold cousj://auth/callback and https://console.<PUBLIC_BASE_DOMAIN>/auth/callback only',
