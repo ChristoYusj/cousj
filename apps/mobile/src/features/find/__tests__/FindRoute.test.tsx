@@ -14,6 +14,14 @@ const mockBack = jest.fn<undefined, []>();
 let mockParams: Record<string, string> = {};
 let mockFocus: (() => void) | null = null;
 
+// The find session listens for a sign-out on the app's client: a client with only that.
+jest.mock('../../../lib/supabase', () => ({
+  getSupabase: () => ({
+    auth: {
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: jest.fn() } } }),
+    },
+  }),
+}));
 jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
   useRouter: () => ({
@@ -120,6 +128,23 @@ describe('FindRoute (M22 wired)', () => {
     expect(search?.query.localTime).toBe('07:55');
     expect(search?.campus).toEqual({ shortName: 'CXA North Hill', code: 'CXA' });
     expect(search?.place.label).toBe(POINT.label);
+  });
+
+  // Review (Tue 15 Dec 2026): a double tap on Search is one search (search_trips is rate-limited, 08 §14.2).
+  it('opens the results once for a double tap on Search, and again after coming back', async () => {
+    mockParams = { campus: CXA };
+    await renderWithI18n(<FindRoute />);
+    putPinResult('pickup', POINT);
+    putPinResult('dropoff', POINT);
+    await act(() => mockFocus?.());
+    await setTime('2026-12-16T05:55:00Z');
+    const search = screen.getByRole('button', { name: 'Search' });
+    await fireEvent.press(search);
+    await fireEvent.press(search);
+    expect(mockPush.mock.calls).toEqual([['/find/results']]);
+    await act(() => mockFocus?.());
+    await fireEvent.press(search);
+    expect(mockPush.mock.calls).toEqual([['/find/results'], ['/find/results']]);
   });
 
   it('shows the error with Try again when the campuses cannot be read', async () => {
