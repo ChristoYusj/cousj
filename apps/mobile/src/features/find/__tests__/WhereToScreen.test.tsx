@@ -31,7 +31,8 @@ const CAMPUSES: CampusOption[] = [
     sort: 1,
   },
 ];
-const PLACE = 'Zouk Mosbeh, main road';
+// The point M17 handed back (lib/pin-result.ts): its label and where it is.
+const PLACE = { label: 'Zouk Mosbeh, main road', lat: 33.96512, lng: 35.61234 };
 const handlers = { onPressPlace: jest.fn(), onSearch: jest.fn() };
 
 function Screen({ initial }: { initial: FindForm }) {
@@ -92,7 +93,7 @@ describe('WhereToScreen (M22)', () => {
   it("to the campus: the passenger's route card, then the time to arrive by", async () => {
     await renderWithI18n(<Screen initial={ready()} />);
     await fireEvent.press(
-      screen.getByRole('button', { name: `From ${PLACE}. Change the pickup point` }),
+      screen.getByRole('button', { name: `From ${PLACE.label}. Change the pickup point` }),
     );
     expect(handlers.onPressPlace).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Arrive at CXA North Hill by' })).toBeOnTheScreen();
@@ -151,7 +152,7 @@ describe('WhereToScreen (M22)', () => {
     expect(value?.text).toBe('');
     expect(screen.queryByRole('button', { name: 'Arrive at CXA North Hill by' })).toBeNull();
     expect(
-      screen.getByRole('button', { name: `To ${PLACE}. Change the drop-off point` }),
+      screen.getByRole('button', { name: `To ${PLACE.label}. Change the drop-off point` }),
     ).toBeOnTheScreen();
     expect(search()).toBeDisabled();
   });
@@ -172,7 +173,7 @@ describe('WhereToScreen (M22)', () => {
       screen.getByRole('button', { name: 'To CXB Old Port. Change the campus' }),
     ).toBeOnTheScreen();
     expect(
-      screen.getByRole('button', { name: `From ${PLACE}. Change the pickup point` }),
+      screen.getByRole('button', { name: `From ${PLACE.label}. Change the pickup point` }),
     ).toBeOnTheScreen();
     expect(search()).toBeEnabled();
   });
