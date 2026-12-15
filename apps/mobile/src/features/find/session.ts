@@ -2,8 +2,10 @@
 // reads, and the rows M23 showed, which M26 and M35 read for a trip the member has not asked to join yet (get_trip
 // answers not_found to a prospect, and search_trips sends no driver id: 03 §4.4 as built, "M35 opens from the
 // cached row by the trip id"). It is personal data (the pin) and other members' names: kept in memory only, never
-// stored or logged, replaced by each new search and dropped by forgetFind.
+// stored or logged, replaced by each new search, and dropped when the member signs out or another account signs in
+// (review, Tue 15 Dec 2026), so another member on the same phone never reads it.
 import type { SearchTrip, SearchTripsQuery } from '@cousj/api-client';
+import { getSupabase } from '../../lib/supabase';
 import type { FindPlace } from './form';
 
 /** One search, as M22 asked it. */
@@ -24,9 +26,20 @@ export interface Prospect {
 
 let current: FindSearch | null = null;
 const shown = new Map<string, Prospect>();
+let listening = false;
+
+/** From the first search on, a sign-out or a new sign-in drops the session. */
+function forgetOnAccountChange(): void {
+  if (listening) return;
+  listening = true;
+  getSupabase().auth.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') forgetFind();
+  });
+}
 
 /** M22's Search: this search replaces the last one, and the last one's rows. */
 export function startSearch(search: FindSearch): void {
+  forgetOnAccountChange();
   current = { ...search, place: { ...search.place } };
   shown.clear();
 }
@@ -49,7 +62,7 @@ export function prospectTrip(tripId: string): Prospect | null {
   return shown.get(tripId.toLowerCase()) ?? null;
 }
 
-/** Drops the search and its rows (on sign-out). */
+/** Drops the search and its rows. */
 export function forgetFind(): void {
   current = null;
   shown.clear();

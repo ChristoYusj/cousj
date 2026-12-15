@@ -50,7 +50,8 @@ function Results({ search }: { search: FindSearch }) {
     const shown = errorText(query.error, REF);
     state = { status: 'error', message: t(shown.key, shown.params), retrying: query.retrying };
   } else {
-    state = { status: 'ready', results: query.trips.map(toResult) };
+    const results = query.trips.map(toResult).filter((row) => row !== null);
+    state = { status: 'ready', results };
   }
 
   return (
@@ -76,20 +77,31 @@ function Results({ search }: { search: FindSearch }) {
   );
 }
 
-/** A search row as the card shows it. To a campus with no pickup estimate (a trip with no route duration), the
- * pickup is the departure: the earliest it can be. */
-function toResult(trip: SearchTrip): SearchResult {
+/** A search row as the card shows it, in the asked direction; a to-campus row with no promise is dropped (03
+ * §4.4: it cannot happen). With no pickup estimate (a trip with no route duration), the pickup is the departure:
+ * the earliest it can be. */
+function toResult(trip: SearchTrip): SearchResult | null {
   const driver = {
     name: `${trip.driver.firstName} ${trip.driver.lastName}`,
     verified: trip.driver.verified,
   };
-  const times: SearchResult['times'] =
-    trip.direction === 'to_campus' && trip.latestArrivalAt !== null
-      ? {
-          direction: 'to_campus',
-          pickupEtaAt: new Date(trip.estPickupEtaAt ?? trip.departureAt),
-          latestArrivalAt: new Date(trip.latestArrivalAt),
-        }
-      : { direction: 'from_campus', departsAt: new Date(trip.departureAt) };
-  return { tripId: trip.tripId, driver, seatsLeft: trip.seatsLeft, times };
+  if (trip.direction === 'from_campus') {
+    return {
+      tripId: trip.tripId,
+      driver,
+      seatsLeft: trip.seatsLeft,
+      times: { direction: 'from_campus', departsAt: new Date(trip.departureAt) },
+    };
+  }
+  if (trip.latestArrivalAt === null) return null;
+  return {
+    tripId: trip.tripId,
+    driver,
+    seatsLeft: trip.seatsLeft,
+    times: {
+      direction: 'to_campus',
+      pickupEtaAt: new Date(trip.estPickupEtaAt ?? trip.departureAt),
+      latestArrivalAt: new Date(trip.latestArrivalAt),
+    },
+  };
 }
