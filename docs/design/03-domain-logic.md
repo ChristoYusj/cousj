@@ -214,7 +214,7 @@ Suspended or banned members may still call: the privacy-centre reads, `get_delet
 | `arrival.too_early_floor_s` / `arrival.too_early_leg_factor` | 300 / 0.5 | — | §3.9 |
 | `series.max_unfunded_renewals` | 2 | — | §3.6 |
 | `series.renewal_funds_deadline` | 12 h before departure | — | §3.6 |
-| `chat.read_only_after_trip` / `chat.read_only_after_cancel` / `chat.purge_after_trip` | 24 h / 2 h / 30 days | — | §3.15 |
+| `chat.read_only_after_trip` / `chat.read_only_after_cancel` / `chat.purge_after_trip` | 24 h / 2 h / 30 days (*as built Tue 15 Dec 2026, B35 part 1a: 168 h, a week, after S0-126; maxima 720 h / 168 h / 365 days*) | — | §3.15 |
 | `chat.max_chars` / `chat.max_per_minute` | 1000 / 30 | — | send_message |
 | `ratings.window` / `ratings.min_for_average` / `ratings.prompt_after_arrival` | 7 days / 3 / 30 min | — | §3.14 |
 | `reliability.window` | 12 months | — | §3.13 |

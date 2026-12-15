@@ -125,9 +125,20 @@ as $$
 $$;
 revoke all on function private.in_ride_context(uuid, uuid) from public, anon, authenticated, service_role;
 
+-- S0-126 (the student, Fri 16 Oct 2026; 03 §3.15 :687): a chat stays writable for a week after the trip, so
+-- chat.read_only_after_trip becomes 168 hours (B11b seeded 03 §1.6's older 24). Review round 2 (low): each duration the
+-- triggers below read gets a maximum, so a staff edit cannot overflow inside an accept or a cancel.
+update public.app_settings set value = '168',
+  value_schema = '{"type":"integer","unit":"hours","minimum":1,"maximum":720}'
+where key = 'chat.read_only_after_trip';
+update public.app_settings set value_schema = '{"type":"integer","unit":"hours","minimum":1,"maximum":168}'
+where key = 'chat.read_only_after_cancel';
+update public.app_settings set value_schema = '{"type":"integer","unit":"days","minimum":1,"maximum":365}'
+where key = 'chat.purge_after_trip';
+
 -- 03 §3.15 "opened at acceptance" (03 §3.13; 02 :1098): a booking confirmed opens its thread, in the same
 -- transaction as the accept (an AFTER INSERT trigger rather than a line in accept_ride_request; conflict 6). Its end
--- is 02 §10.1's trip end, here the booking's window (the trip's at confirmation): read-only 24 h after it, purged
+-- is 02 §10.1's trip end, here the booking's window (the trip's at confirmation): read-only a week after it, purged
 -- 30 days after it (conflict 7; B38's TR-6 and TR-8 re-fix both at arrival). It cannot raise inside accept: the
 -- window is not null, the two settings are read-only, and a second insert for one booking does nothing.
 create function private.open_conversation() returns trigger

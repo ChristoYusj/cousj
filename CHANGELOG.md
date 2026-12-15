@@ -376,7 +376,7 @@ All notable changes to CoUSJ are recorded here. The format follows
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
 - B35 (part 1a, the chat tables): `conversations`, the 1:1 thread of one booking, and `messages`, text or a quick
   reply from a fixed list, read by the thread's two members only and by neither while a block separates them. A
-  confirmed booking opens its thread, read-only 24 h after the trip's window and deleted 30 days after it; a
+  confirmed booking opens its thread, read-only a week after the trip's window (S0-126) and deleted 30 days after it; a
   cancellation makes it read-only 2 h later. Two members with a thread see each other's profile and card. The
   fixtures gain C1, Ccx and Cblk with their messages. Sending and reading come in later parts.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone

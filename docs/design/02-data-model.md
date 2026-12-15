@@ -1087,7 +1087,7 @@ create policy bookings_select on public.bookings for select to authenticated usi
 | `driver_id` | uuid | yes | — | FK → `profiles(id)` (set null) |
 | `passenger_id` | uuid | yes | — | FK → `profiles(id)` (set null) |
 | `opened_at` | timestamptz | no | now() | |
-| `read_only_at` | timestamptz | no | — | `arrived_at + chat.read_only_after_trip` (24 h), or cancellation + `chat.read_only_after_cancel` (2 h); a block sets it to now |
+| `read_only_at` | timestamptz | no | — | `arrived_at + chat.read_only_after_trip` (24 h; a week since S0-126, as built in B35), or cancellation + `chat.read_only_after_cancel` (2 h); a block sets it to now |
 | `purge_after` | timestamptz | no | — | trip end + `chat.purge_after_trip` (30 days); fixed at completion (section 03 TR-8) |
 | `closed_reason` | text | yes | null | `in ('booking_cancelled','blocked','moderation')` |
 | `legal_hold` | boolean | no | false | true while a report on it is `open`, `in_review` or `escalated` (maintained by the report and moderation functions) |
