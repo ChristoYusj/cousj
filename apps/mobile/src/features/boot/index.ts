@@ -17,3 +17,4 @@ export {
   type BootUnreachableScreenProps,
 } from './screens/BootUnreachableScreen';
 export type { BootState } from './boot-machine';
+export { BOOT_TIMEOUT_MS } from './public-config';

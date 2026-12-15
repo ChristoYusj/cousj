@@ -180,6 +180,19 @@ describe('WelcomeRoute: M02 wired to the sign-in (05 §6.1)', () => {
       expect(screen.queryByText("You're offline.")).toBeNull();
     });
 
+    it('signed in, but the gate still says signed out 10 s later: S-ERR with Try again, never stuck on the splash', async () => {
+      mockOpen.mockResolvedValue({ type: 'success', url: `${REDIRECT}?code=fixture-code-2` });
+      await renderWithI18n(<WelcomeRoute />);
+      await fireEvent.press(button());
+      expect(await screen.findByText('Signing you in…')).toBeOnTheScreen();
+      await act(async () => {
+        jest.advanceTimersByTime(10_000);
+        await Promise.resolve();
+      });
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeOnTheScreen();
+      expect(screen.getByText(/contact help with code M02/)).toBeOnTheScreen();
+    });
+
     it('the gate found no network (no provider): the page asks the gate again every 10 s and on return to the front', async () => {
       mockBoot = signedOut({ provider: null, offline: true });
       let change: ((status: AppStateStatus) => void) | undefined;

@@ -21,9 +21,16 @@ const mockAuth = {
 };
 jest.mock('../../../lib/supabase', () => ({ getSupabase: () => ({ auth: mockAuth }) }));
 
+const mockScheme = { value: 'cousj-dev' as string | undefined };
 jest.mock('expo-constants', () => ({
   __esModule: true,
-  default: { expoConfig: { scheme: 'cousj-dev', extra: { appEnv: 'development' } } },
+  default: {
+    get expoConfig() {
+      // Read at import too, before this file's own lines have run.
+      const known = mockScheme as typeof mockScheme | undefined;
+      return { scheme: known === undefined ? 'cousj-dev' : known.value, extra: {} };
+    },
+  },
 }));
 
 let mockParams: Record<string, string | string[]> = {};
@@ -66,6 +73,7 @@ const signedOut: BootState = {
 };
 
 beforeEach(() => {
+  mockScheme.value = 'cousj-dev';
   mockGate.state = signedOut;
   mockReplace.mockClear();
   mockAuth.exchangeCodeForSession.mockClear();
@@ -98,8 +106,9 @@ describe('CallbackRoute: M03 completes the sign-in (05 §6.1 step 5)', () => {
 
   it('a callback with no code, or two codes, goes back to M02 without an exchange', async () => {
     mockParams = {};
-    await renderWithI18n(<CallbackRoute />);
+    const first = await renderWithI18n(<CallbackRoute />);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/welcome'));
+    await first.unmount();
     mockReplace.mockClear();
     mockParams = { code: ['fixture-a', 'fixture-b'] };
     await renderWithI18n(<CallbackRoute />);
@@ -112,5 +121,35 @@ describe('CallbackRoute: M03 completes the sign-in (05 §6.1 step 5)', () => {
     await renderWithI18n(<CallbackRoute />);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/welcome'));
     expect(mockAuth.exchangeCodeForSession).not.toHaveBeenCalled();
+  });
+
+  it('a build with no scheme goes back to M02 without an exchange', async () => {
+    mockScheme.value = undefined;
+    mockParams = { code: 'fixture-code-cb-2' };
+    await renderWithI18n(<CallbackRoute />);
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/welcome'));
+    expect(mockAuth.exchangeCodeForSession).not.toHaveBeenCalled();
+  });
+
+  describe('with fake timers', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('signed in, but the gate still says signed out 10 s later: back to M02, never stuck on the splash', async () => {
+      mockParams = { code: 'fixture-code-cb-3' };
+      await renderWithI18n(<CallbackRoute />);
+      await waitFor(() =>
+        expect(mockAuth.exchangeCodeForSession).toHaveBeenCalledWith('fixture-code-cb-3'),
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(mockReplace).not.toHaveBeenCalled();
+      await act(async () => {
+        jest.advanceTimersByTime(10_000);
+        await Promise.resolve();
+      });
+      expect(mockReplace).toHaveBeenCalledWith('/welcome');
+    });
   });
 });
