@@ -2,10 +2,11 @@
 // "the USJ logo with a car on top" as quick concepts. The USJ logo is USJ's public file, unaltered, read from the
 // design scratch folder outside the repo (07 §2.2: no USJ logo file is committed); this sheet is a local preview only.
 // node concepts.mjs -> <scratch>/preview/logo-concepts.html
+import { homedir } from 'node:os';
 import { writeFileSync } from 'node:fs';
 import { palettes, iconSvg, roadToCampus, roadC, NAVY, SKY, WHITE } from './marks.mjs';
 
-const SCR = 'C:/Users/christopheryazigi/AppData/Local/cousj-design';
+const SCR = process.env.COUSJ_SCRATCH || `${homedir().replace(/\\/g, '/')}/AppData/Local/cousj-design`;
 const LOGO = `file:///${SCR}/upload/usj-logo-white-en.png`;   // 602 x 260, white on transparent
 const OUT = `${SCR}/preview/logo-concepts.html`;
 

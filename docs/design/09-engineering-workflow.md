@@ -175,7 +175,7 @@ APP-CONCEPT §1: *"Everything is built sequentially and surgically, in as many p
 | Item | Decision |
 |---|---|
 | Remote | Public GitHub repository `cousj` on the student's personal GitHub account (APP-CONCEPT §2 Licence) |
-| Local path | `C:\dev\cousj`. The Desktop project folder sits inside a git repository rooted at `C:/Users/christopheryazigi` [V, PLAN §2.3 V1], so the repo must live elsewhere. B01 checks that `git rev-parse --show-toplevel` prints `C:/dev/cousj`. (Section 01 §5.2.1 suggests the WSL file system instead; see Open questions OQ-1) |
+| Local path | `C:\dev\cousj`. The Desktop project folder sits inside a git repository rooted at the Windows home folder (`<home>`) [V, PLAN §2.3 V1], so the repo must live elsewhere. B01 checks that `git rev-parse --show-toplevel` prints `C:/dev/cousj`. (Section 01 §5.2.1 suggests the WSL file system instead; see Open questions OQ-1) |
 | Git identity | Repo-local `user.name` and `user.email` set to the student's personal GitHub no-reply address (the global git e-mail is the student's USJ address [V, PLAN §2.3 V2]) |
 | Signing | SSH commit signing with the student's key; GitHub signs squash merges itself |
 | Licence | `LICENSE` Apache-2.0 from B01; `NOTICE` lists third-party attributions (OpenStreetMap ODbL, ADEME Licence Ouverte, EPA public domain, fonts, icons) |

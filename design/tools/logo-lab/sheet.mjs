@@ -1,8 +1,10 @@
 // Quick contact sheet for iterating on the glyphs: node sheet.mjs -> <scratch>/preview/logo-sheet.html
+import { homedir } from 'node:os';
 import { writeFileSync } from 'node:fs';
 import { DIRECTIONS, palettes, iconSvg, converge } from './marks.mjs';
 
-const OUT = 'C:/Users/christopheryazigi/AppData/Local/cousj-design/preview/logo-sheet.html';
+const SCR = process.env.COUSJ_SCRATCH || `${homedir().replace(/\\/g, '/')}/AppData/Local/cousj-design`;
+const OUT = `${SCR}/preview/logo-sheet.html`;
 const today = { key: 't', name: 'Converge (today)', fn: converge, scale: 0.86 };
 const rows = [today, ...DIRECTIONS].map((d) => `
 <div style="display: flex; align-items: center; gap: 28px; padding: 20px 0; border-bottom: 1px solid #E3E4EC">

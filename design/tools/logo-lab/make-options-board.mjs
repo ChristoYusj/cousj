@@ -1,6 +1,7 @@
 // Round 1 options board (Wed 7 Oct 2026, S0-50; superseded by make-board.mjs after S0-51). Now writes a local
 // preview source only: node make-options-board.mjs -> <scratch>/preview/S2-Logo-options.src.html (static, no runtime JS),
 // plus one SVG per direction in design/brand/directions/ (the iOS light icon, full bleed, for the record).
+import { homedir } from 'node:os';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,8 @@ import { DIRECTIONS, palettes, iconSvg, converge, roadPin, ROAD, NAVY, SKY, WHIT
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DESIGN = join(here, '..', '..');
-const SRC = 'C:/Users/christopheryazigi/AppData/Local/cousj-design/preview/S2-Logo-options.src.html';
+const SCR = process.env.COUSJ_SCRATCH || `${homedir().replace(/\\/g, '/')}/AppData/Local/cousj-design`;
+const SRC = `${SCR}/preview/S2-Logo-options.src.html`;
 const DIRS = join(DESIGN, 'brand', 'directions');
 const H = Number(process.env.BOARD_H || 3000);
 

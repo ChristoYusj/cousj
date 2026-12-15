@@ -181,9 +181,9 @@ Local paths are on this machine; web pages were fetched on Tue 6 Oct 2026 unless
 6. inDrive Lebanon, "From" / "To": https://indrive.com/en-lb/city-rides
 7. Transit 6.0 ETA cards: https://alternativeto.net/news/2025/8/transit-6-0-launches-with-new-typeface-refreshed-design-neon-dark-mode-and-new-eta-cards
 8. Apple Wallet pass design (transit icon between origin and destination): https://developer.apple.com/library/archive/documentation/UserExperience/Conceptual/PassKit_PG/Creating.html
-9. Apple HIG, SF Symbols and Right to left: C:/Users/christopheryazigi/.claude/skills/apple-design/references/hig/sf-symbols.md, right-to-left.md
-10. Apple HIG, Typography (17 pt default, 11 pt minimum, the Large table): C:/Users/christopheryazigi/.claude/skills/apple-design/references/hig/typography.md
-11. Apple HIG, Lists and tables: C:/Users/christopheryazigi/.claude/skills/apple-design/references/hig/lists-and-tables.md
+9. Apple HIG, SF Symbols and Right to left: <home>/.claude/skills/apple-design/references/hig/sf-symbols.md, right-to-left.md
+10. Apple HIG, Typography (17 pt default, 11 pt minimum, the Large table): <home>/.claude/skills/apple-design/references/hig/typography.md
+11. Apple HIG, Lists and tables: <home>/.claude/skills/apple-design/references/hig/lists-and-tables.md
 12. Poparide listing: https://www.poparide.com/en-us/travel/from/houston-tx
 13. Hitch lane page: https://www.hitch.com/lanes/dallas-to-austin
 14. Uber Help, vehicle options / ETAs / identify your driver: https://help.uber.com/h/53d5ef29-0fa5-4252-a48c-43ff244ce6ce · https://help.uber.com/riders/article/how-do-etas-work?nodeId=6a4dbe13-0a86-4d11-a0ab-cc88f8171fb8 · https://help.uber.com/h/02746faf-1bc6-4d3f-8ba2-ab35f36d7191
@@ -200,12 +200,12 @@ Local paths are on this machine; web pages were fetched on Tue 6 Oct 2026 unless
 25. Transit critique 2026: https://ixd.prattsi.org/2026/02/design-critique-transit/
 26. Moovit first screens: https://screensdesign.com/apps/moovit-bus-transit-tracker/
 27. BlaBlaCar identity 2026: https://newsroom.blablacar.com/?p=6466 · https://iphonesoft.fr/2026/02/17/blablacar-offre-nouvelle-interface-true-blue-ios
-28. Apple HIG, Launching / Branding / Onboarding: C:/Users/christopheryazigi/.claude/skills/apple-design/references/hig/launching.md, branding.md, onboarding.md
+28. Apple HIG, Launching / Branding / Onboarding: <home>/.claude/skills/apple-design/references/hig/launching.md, branding.md, onboarding.md
 29. Nielsen Norman Group, mobile-app onboarding: https://www.nngroup.com/articles/mobile-app-onboarding/
 30. Material Design, onboarding: https://m1.material.io/growth-communications/onboarding.html
 31. Corporate Memphis: https://notes.jim-nielsen.com/n/2021-05-28-1225/ · https://www.obieg.pl/en/314-corporate-memphis-a-visual-guide-for-the-global-individual
 32. AI-slop tells: https://www.925studios.co/blog/ai-slop-design-tells · https://www.superdesign.dev/blog/why-ai-design-looks-generic · https://cdn.jsdelivr.net/npm/pixelslop@0.3.8/dist/skill/resources/ai-slop-patterns.md · https://mikareyes.com/ai/how-to-fix-ai-looking-graphic-design-and-posters
-33. Project files: C:/Users/christopheryazigi/Desktop/USJ-Covoiturage/design/07-ui-design-system.md (§2.2, §3.3, §4, §5.1, §7.3, §12.4), ui-design/docs/design/brand-inputs.md, screen-inventory.md, ui-design/design/brand/illustrations/hero-commute.svg, ui-design/design/tools/map-lab/render.mjs
+33. Project files: <home>/Desktop/USJ-Covoiturage/design/07-ui-design-system.md (§2.2, §3.3, §4, §5.1, §7.3, §12.4), ui-design/docs/design/brand-inputs.md, screen-inventory.md, ui-design/design/brand/illustrations/hero-commute.svg, ui-design/design/tools/map-lab/render.mjs
 34. Uber 2018 identity: https://www.dezeen.com/2018/09/14/uber-rebrand-wolff-olins-black-white-wordmark-logo-typography/ · https://www.wolffolins.com/case-study/uber
 35. Lyft logo history: https://1000logos.net/lyft-logo/
 36. Bolt: https://apps.apple.com/us/app/bolt-request-a-ride/id675033630 · https://news.err.ee/917419/taxify-announces-rebrand-as-bolt
@@ -218,12 +218,12 @@ Local paths are on this machine; web pages were fetched on Tue 6 Oct 2026 unless
 43. USJ logo pages: https://www.usj.edu.lb/universite/logo.php?lang=2 · https://www.usj.edu.lb/fr/universite/logo
 44. University logo policies: https://www.uu.nl/en/organisation/corporate-identity/guidelines-for-logo-use-in-software-and-apps-on-products-start-ups-and-spin-offs · http://www.salus.edu/_files/pdf/Use-of-University-Trademarks-Logos.pdf
 45. App Store Review Guidelines 4.1 / 5.2.1 and Google Play impersonation: https://developer.apple.com/app-store/review/guidelines/ · https://support.google.com/googleplay/android-developer/answer/9888374
-46. Apple HIG, App icons: C:/Users/christopheryazigi/.claude/skills/apple-design/references/hig/app-icons.md
-47. Apple HIG, Buttons: C:/Users/christopheryazigi/.claude/skills/apple-design/references/hig/buttons.md
+46. Apple HIG, App icons: <home>/.claude/skills/apple-design/references/hig/app-icons.md
+47. Apple HIG, Buttons: <home>/.claude/skills/apple-design/references/hig/buttons.md
 48. Material 3 type scale (Flutter TextTheme: labelLarge 14/20, titleMedium 16/24, "button is labelLarge"): https://api.flutter.dev/flutter/material/TextTheme-class.html
 49. Material Components Android, common buttons (label `textAppearanceLabelLarge`, icon colours): https://raw.githubusercontent.com/material-components/material-components-android/master/docs/components/CommonButton.md
 50. AndroidX Compose Material 3 sources (`textStyleFor`: medium → titleMedium; `ButtonMediumTokens.ContainerHeight` 56 dp, `IconSize` 24 dp): https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Button.kt · …/tokens/ButtonMediumTokens.kt
 51. Material Components Android, navigation bar colours: https://raw.githubusercontent.com/material-components/material-components-android/master/docs/components/BottomNavigation.md
-52. Apple HIG, Color / Tab bars / Toolbars: C:/Users/christopheryazigi/.claude/skills/apple-design/references/hig/color.md, tab-bars.md, toolbars.md
-53. ui-ux-pro-max data: C:/Users/christopheryazigi/.claude/skills/ui-ux-pro-max/data/products.csv (row 96), ux-guidelines.csv (rows 22, 37, 40, 114, 116), references/pro-rules.md
-54. Canvas boards: C:/Users/christopheryazigi/Desktop/USJ-Covoiturage/ui-design/design/canvas-src/Foundations-Icons.src.html, S2-Map.src.html (colour counts by grep, Tue 6 Oct 2026)
+52. Apple HIG, Color / Tab bars / Toolbars: <home>/.claude/skills/apple-design/references/hig/color.md, tab-bars.md, toolbars.md
+53. ui-ux-pro-max data: <home>/.claude/skills/ui-ux-pro-max/data/products.csv (row 96), ux-guidelines.csv (rows 22, 37, 40, 114, 116), references/pro-rules.md
+54. Canvas boards: <home>/Desktop/USJ-Covoiturage/ui-design/design/canvas-src/Foundations-Icons.src.html, S2-Map.src.html (colour counts by grep, Tue 6 Oct 2026)

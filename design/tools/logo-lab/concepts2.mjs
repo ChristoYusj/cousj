@@ -2,9 +2,10 @@
 // logo with the 150-years mark). USJ's own colours only: navy, white, the banyan taupe, a touch of the anniversary
 // burgundy; no cyan. The letters are USJ's public logo files, unaltered, read from the scratch folder outside the repo
 // (07 §2.2); this sheet is a local preview. node concepts2.mjs -> <scratch>/preview/logo-u3.html
+import { homedir } from 'node:os';
 import { writeFileSync } from 'node:fs';
 
-const SCR = 'C:/Users/christopheryazigi/AppData/Local/cousj-design';
+const SCR = process.env.COUSJ_SCRATCH || `${homedir().replace(/\\/g, '/')}/AppData/Local/cousj-design`;
 const OUT = `${SCR}/preview/logo-u3.html`;
 const NAVY = '#212D6A', TAUPE = '#A49484', RED = '#AB1D38', WHITE = '#FFFFFF';
 
