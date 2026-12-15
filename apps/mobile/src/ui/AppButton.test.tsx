@@ -196,4 +196,12 @@ describe('AppButton: states (07 §5.1)', () => {
     await renderWithI18n(<AppButton label={LABEL} accessibilityHint={HINT} onPress={jest.fn()} />);
     expect(screen.getByRole('button', { name: LABEL })).toHaveProp('accessibilityHint', HINT);
   });
+  it('takes a spoken name in place of its label, the label still drawn (05 M31 A11y; B36)', async () => {
+    const spoken = 'Cancel trip: 2 passengers will be notified and fully refunded.';
+    await renderWithI18n(
+      <AppButton label={LABEL} accessibilityLabel={spoken} onPress={jest.fn()} />,
+    );
+    expect(screen.getByRole('button', { name: spoken })).toBeOnTheScreen();
+    expect(screen.getByText(LABEL)).toBeOnTheScreen();
+  });
 });

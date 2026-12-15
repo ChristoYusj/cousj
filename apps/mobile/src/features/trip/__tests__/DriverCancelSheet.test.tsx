@@ -1,0 +1,171 @@
+// M31 for the driver (05 M31, S0-67, S0-111; B36 part 4c): a confirmation sheet over the trip, "Cancel your
+// trip?", how many passengers will be notified and fully refunded (the server's passengers_affected), and on a
+// late cancel the late line and a required reason (Car problem, Illness, Emergency, Schedule change, Other) with
+// an optional text of at most 140 characters. Cancel trip (filled red, its name repeating the consequence) over
+// Keep my trip. The terms are the server's: until they come, and when they could not be read, Cancel trip
+// cannot run (the failure has Try again). Fed by props; the page sends the cancel.
+import type { CancelTerms } from '@cousj/api-client';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { createElement, Fragment, useImperativeHandle, type ReactNode, type Ref } from 'react';
+import { renderWithI18n } from '../../../test/render';
+import { DriverCancelSheet, type DriverCancelSheetProps } from '../screens/DriverCancelSheet';
+
+// The library's modal draws its children in place (the ConfirmSheet tests cover the sheet itself).
+function MockBottomSheetModal({ ref, children }: { ref?: Ref<unknown>; children?: ReactNode }) {
+  useImperativeHandle(ref, () => ({ present: jest.fn(), dismiss: jest.fn() }));
+  return createElement(Fragment, null, children);
+}
+jest.mock('@gorhom/bottom-sheet', () => ({
+  ...jest.requireActual<Record<string, unknown>>('@gorhom/bottom-sheet/mock'),
+  BottomSheetModal: MockBottomSheetModal,
+}));
+
+const free: CancelTerms = {
+  free: true,
+  reason: 'window',
+  countsAsLate: false,
+  feeMinor: null,
+  reasonRequired: false,
+  passengersAffected: 2,
+};
+const late: CancelTerms = {
+  free: false,
+  reason: 'late',
+  countsAsLate: true,
+  feeMinor: null,
+  reasonRequired: true,
+  passengersAffected: 1,
+};
+
+function props(patch: Partial<DriverCancelSheetProps> = {}): DriverCancelSheetProps {
+  return {
+    visible: true,
+    terms: { status: 'ready', terms: free },
+    submitting: false,
+    onConfirm: jest.fn(),
+    onKeep: jest.fn(),
+    onRetry: jest.fn(),
+    ...patch,
+  };
+}
+
+const REFUND_2 = '2 passengers will be notified and fully refunded.';
+const LATE = 'This counts as a late cancellation on your record.';
+
+describe('DriverCancelSheet (M31, the driver)', () => {
+  it('asks "Cancel your trip?" and says who is refunded, from the server\'s terms', async () => {
+    await renderWithI18n(<DriverCancelSheet {...props()} />);
+    expect(screen.getByRole('header', { name: 'Cancel your trip?' })).toBeOnTheScreen();
+    expect(screen.getByText(REFUND_2)).toBeOnTheScreen();
+    expect(screen.queryByText(LATE)).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
+  });
+
+  it('says so when no passenger has a seat, and when one has', async () => {
+    const { rerender } = await renderWithI18n(
+      <DriverCancelSheet
+        {...props({ terms: { status: 'ready', terms: { ...free, passengersAffected: 0 } } })}
+      />,
+    );
+    expect(screen.getByText('No passenger has a seat on this trip.')).toBeOnTheScreen();
+    await rerender(
+      <DriverCancelSheet
+        {...props({ terms: { status: 'ready', terms: { ...free, passengersAffected: 1 } } })}
+      />,
+    );
+    expect(screen.getByText('1 passenger will be notified and fully refunded.')).toBeOnTheScreen();
+  });
+
+  it('cancels a free trip with no reason, the button naming the consequence', async () => {
+    const p = props();
+    await renderWithI18n(<DriverCancelSheet {...p} />);
+    await fireEvent.press(screen.getByRole('button', { name: `Cancel trip: ${REFUND_2}` }));
+    expect(p.onConfirm).toHaveBeenCalledWith({ reasonCode: null, reasonText: '' });
+  });
+
+  it('keeps the trip with Keep my trip', async () => {
+    const p = props();
+    await renderWithI18n(<DriverCancelSheet {...p} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Keep my trip' }));
+    expect(p.onKeep).toHaveBeenCalledTimes(1);
+    expect(p.onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('on a late cancel, shows the late line and needs a reason before it can cancel', async () => {
+    const p = props({ terms: { status: 'ready', terms: late } });
+    await renderWithI18n(<DriverCancelSheet {...p} />);
+    expect(screen.getByText(LATE)).toBeOnTheScreen();
+    const confirm = screen.getByRole('button', {
+      name: `Cancel trip: 1 passenger will be notified and fully refunded. ${LATE}`,
+    });
+    expect(confirm).toBeDisabled();
+    expect(screen.getByRole('radiogroup', { name: 'Reason' })).toBeOnTheScreen();
+    expect(screen.getAllByRole('radio').map((r) => r.props.accessibilityLabel as string)).toEqual([
+      'Car problem',
+      'Illness',
+      'Emergency',
+      'Schedule change',
+      'Other',
+    ]);
+    await fireEvent.press(confirm);
+    expect(p.onConfirm).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Illness' }));
+    expect(screen.getByRole('radio', { name: 'Illness' })).toBeChecked();
+    await fireEvent.changeText(
+      screen.getByLabelText('Add a few words (optional)'),
+      '  Fever since this morning.  ',
+    );
+    await fireEvent.press(confirm);
+    expect(p.onConfirm).toHaveBeenCalledWith({
+      reasonCode: 'illness',
+      reasonText: 'Fever since this morning.',
+    });
+  });
+
+  it('keeps the reason text to 140 characters', async () => {
+    await renderWithI18n(
+      <DriverCancelSheet {...props({ terms: { status: 'ready', terms: late } })} />,
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText('Add a few words (optional)'),
+      'x'.repeat(160),
+    );
+    expect(screen.getByLabelText('Add a few words (optional)')).toHaveDisplayValue('x'.repeat(140));
+  });
+
+  it('starts again with no reason each time it opens', async () => {
+    const p = props({ terms: { status: 'ready', terms: late } });
+    const { rerender } = await renderWithI18n(<DriverCancelSheet {...p} />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Other' }));
+    await rerender(<DriverCancelSheet {...p} visible={false} />);
+    await rerender(<DriverCancelSheet {...p} visible />);
+    expect(screen.getByRole('radio', { name: 'Other' })).not.toBeChecked();
+  });
+
+  it('cannot cancel before the terms come', async () => {
+    const p = props({ terms: { status: 'loading' } });
+    await renderWithI18n(<DriverCancelSheet {...p} />);
+    const confirm = screen.getByRole('button', { name: /^Cancel trip/ });
+    expect(confirm).toBeDisabled();
+    expect(screen.queryByText(REFUND_2)).toBeNull();
+  });
+
+  it('shows terms that could not be read as a failure with Try again, and cannot cancel', async () => {
+    const p = props({ terms: { status: 'error', error: { code: 'network', params: {} } } });
+    await renderWithI18n(<DriverCancelSheet {...p} />);
+    expect(screen.getByRole('button', { name: /^Cancel trip/ })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: /Try again/ }));
+    expect(p.onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a refused cancel, and is busy while the cancel runs', async () => {
+    await renderWithI18n(
+      <DriverCancelSheet {...props({ submitting: true, error: 'Something went wrong.' })} />,
+    );
+    expect(screen.getByText('Something went wrong.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /^Cancel trip/ })).toHaveAccessibilityState({
+      busy: true,
+    });
+    expect(screen.getByRole('button', { name: 'Keep my trip' })).toBeDisabled();
+  });
+});
