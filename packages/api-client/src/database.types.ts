@@ -526,6 +526,83 @@ export type Database = {
           },
         ];
       };
+      ride_requests: {
+        Row: {
+          closed_reason: string | null;
+          created_at: string;
+          decided_at: string | null;
+          driver_id: string | null;
+          expires_at: string;
+          id: string;
+          kind: Database['public']['Enums']['ride_request_kind'];
+          note: string | null;
+          passenger_id: string | null;
+          pickup_label: string;
+          pickup_point: unknown;
+          scope: Database['public']['Enums']['request_scope'];
+          status: Database['public']['Enums']['ride_request_status'];
+          trip_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          closed_reason?: string | null;
+          created_at?: string;
+          decided_at?: string | null;
+          driver_id?: string | null;
+          expires_at: string;
+          id?: string;
+          kind: Database['public']['Enums']['ride_request_kind'];
+          note?: string | null;
+          passenger_id?: string | null;
+          pickup_label: string;
+          pickup_point?: unknown;
+          scope?: Database['public']['Enums']['request_scope'];
+          status?: Database['public']['Enums']['ride_request_status'];
+          trip_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          closed_reason?: string | null;
+          created_at?: string;
+          decided_at?: string | null;
+          driver_id?: string | null;
+          expires_at?: string;
+          id?: string;
+          kind?: Database['public']['Enums']['ride_request_kind'];
+          note?: string | null;
+          passenger_id?: string | null;
+          pickup_label?: string;
+          pickup_point?: unknown;
+          scope?: Database['public']['Enums']['request_scope'];
+          status?: Database['public']['Enums']['ride_request_status'];
+          trip_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'ride_requests_driver_id_fkey';
+            columns: ['driver_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'ride_requests_passenger_id_fkey';
+            columns: ['passenger_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'ride_requests_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       trip_stops: {
         Row: {
           created_at: string;
@@ -769,18 +846,57 @@ export type Database = {
         Returns: Json;
       };
       confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
+      create_ride_request: {
+        Args: {
+          p_client_request_id?: string;
+          p_expected_price_minor?: number;
+          p_note?: string;
+          p_passenger_request_id?: string;
+          p_pickup_label: string;
+          p_pickup_lat: number;
+          p_pickup_lng: number;
+          p_scope?: string;
+          p_trip_id: string;
+        };
+        Returns: Json;
+      };
       get_legal_document: { Args: { p_kind: string }; Returns: Json };
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_my_recent_campuses: { Args: Record<PropertyKey, never>; Returns: Json };
       get_person_card: { Args: { p_user_id: string }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_ride_request: { Args: { p_request_id: string }; Returns: Json };
+      get_trip: { Args: { p_trip_id: string }; Returns: Json };
       get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
       list_faculties: { Args: Record<PropertyKey, never>; Returns: Json };
       list_notifications: {
         Args: { p_after?: string; p_before?: string; p_limit?: number };
         Returns: Json;
       };
+      list_ride_requests: { Args: { p_box: string }; Returns: Json };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
+      publish_trip: {
+        Args: {
+          p_campus_id: string;
+          p_client_request_id?: string;
+          p_departure_at?: string;
+          p_direction: string;
+          p_instant_booking?: boolean;
+          p_latest_arrival_at?: string;
+          p_notes?: string;
+          p_pin_label?: string;
+          p_pin_lat: number;
+          p_pin_lng: number;
+          p_price_cap_minor?: number;
+          p_price_mode?: string;
+          p_repeat?: Json;
+          p_route_quote_id?: string;
+          p_seats?: number;
+          p_vehicle_id?: string;
+        };
+        Returns: Json;
+      };
       record_consent: {
         Args: { p_action: string; p_purpose: string; p_text_version: string };
         Returns: Json;
@@ -793,6 +909,18 @@ export type Database = {
         };
         Returns: Json;
       };
+      search_trips: {
+        Args: {
+          p_campus_id: string;
+          p_direction: string;
+          p_limit?: number;
+          p_local_date: string;
+          p_local_time: string;
+          p_pin_lat: number;
+          p_pin_lng: number;
+        };
+        Returns: Json;
+      };
       unregister_push_token: { Args: { p_token: string }; Returns: Json };
       update_my_preferences: {
         Args: { p_accept_invites: boolean; p_locale: string };
@@ -800,6 +928,10 @@ export type Database = {
       };
       update_my_profile: {
         Args: { p_faculty_code: string; p_home_campus_id: string };
+        Returns: Json;
+      };
+      withdraw_ride_request: {
+        Args: { p_client_request_id?: string; p_request_id: string };
         Returns: Json;
       };
     };
@@ -825,6 +957,10 @@ export type Database = {
       payment_mode: 'none';
       place_kind: 'landmark' | 'highway_exit' | 'meeting_point' | 'campus_gate';
       push_provider: 'expo' | 'fcm' | 'apns';
+      request_scope: 'occurrence' | 'weekly';
+      ride_request_kind: 'request' | 'invite';
+      ride_request_status:
+        'pending' | 'accepted' | 'declined' | 'withdrawn' | 'expired' | 'cancelled';
       route_status: 'ready' | 'estimated' | 'stale';
       setting_visibility: 'public' | 'member' | 'staff';
       staff_role: 'moderator' | 'admin';
@@ -971,6 +1107,9 @@ export const Constants = {
       payment_mode: ['none'],
       place_kind: ['landmark', 'highway_exit', 'meeting_point', 'campus_gate'],
       push_provider: ['expo', 'fcm', 'apns'],
+      request_scope: ['occurrence', 'weekly'],
+      ride_request_kind: ['request', 'invite'],
+      ride_request_status: ['pending', 'accepted', 'declined', 'withdrawn', 'expired', 'cancelled'],
       route_status: ['ready', 'estimated', 'stale'],
       setting_visibility: ['public', 'member', 'staff'],
       staff_role: ['moderator', 'admin'],

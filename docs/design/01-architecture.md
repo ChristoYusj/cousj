@@ -239,7 +239,7 @@ Every row that crosses a network is TLS. "Docker net" means a private bridge net
 | Error tracking | Off (empty DSN) | Off | GlitchTip on `errors.*` in the full profile only (option a); off (empty DSN) in the lean profile (only if Azure) and on the PC | GlitchTip (or STI's own) |
 | Lives until | — | — | At least Sun 28 Feb 2027 (after judging), on whichever free option still runs (§5.6.3) | Adoption onwards |
 
-**Promotion path:** feature branch → PR (CI green: lint, types, unit, pgTAP, integration, security scans) → **the student merges** → the student approves the manual `deploy-staging` run → nightly Android E2E and weekly iOS simulator lane against staging → release tag `vX.Y.Z` → the production deployment is **USJ's own act**, following the deployment guide. Claude never merges, never pushes to `main`, and never starts a deployment.
+**Promotion path:** feature branch → PR (CI green: lint, types, unit, pgTAP, integration, security scans) → **the student merges** → the student approves the manual `deploy-staging` run → nightly Android E2E and weekly iOS simulator lane against staging → release tag `vX.Y.Z` → the production deployment is **USJ's own act**, following the deployment guide. Claude never merges, never pushes to `main`, and never starts a deployment. *Amended since 9 Dec 2026: Claude merges every PR itself under `CLAUDE.md` step 10.*
 
 ### 5.2 Local development (Windows 11 + WSL2 + Docker)
 
