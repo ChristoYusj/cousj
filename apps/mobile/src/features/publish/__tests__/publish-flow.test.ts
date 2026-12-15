@@ -65,7 +65,7 @@ describe('usePublishFlow', () => {
     await act(() => result.current.accept('live_location@v2'));
     expect(d.grant).toHaveBeenCalledWith('live_location@v2', expect.any(AbortSignal));
     expect(d.publish).toHaveBeenCalledTimes(2);
-    expect((d.publish as jest.Mock).mock.calls[1]?.[1]).toBe(KEY);
+    expect(jest.mocked(d.publish).mock.calls[1]?.[1]).toBe(KEY);
     expect(d.newKey).toHaveBeenCalledTimes(1);
     expect(result.current.state).toEqual({ step: 'published', tripId: TRIP });
   });
@@ -73,7 +73,9 @@ describe('usePublishFlow', () => {
   it('publishes nothing and records nothing after Not now', async () => {
     const d = deps({ publish: jest.fn().mockResolvedValue(refused('live_consent_required')) });
     const { result } = await start(d);
-    await act(async () => result.current.notNow());
+    await act(() => {
+      result.current.notNow();
+    });
     expect(result.current.state).toEqual({ step: 'idle' });
     expect(d.grant).not.toHaveBeenCalled();
     expect(d.publish).toHaveBeenCalledTimes(1);
@@ -112,10 +114,7 @@ describe('usePublishFlow', () => {
     });
     const { result } = await start(d);
     expect(fresh).toHaveBeenNthCalledWith(2, { force: true });
-    expect((d.publish as jest.Mock).mock.calls.map((call: unknown[]) => call[0])).toEqual([
-      'q1',
-      'q2',
-    ]);
+    expect(jest.mocked(d.publish).mock.calls.map((call) => call[0])).toEqual(['q1', 'q2']);
     expect(result.current.state).toEqual({
       step: 'failed',
       error: { code: 'quote_expired', params: {} },
@@ -133,24 +132,24 @@ describe('usePublishFlow', () => {
   });
 
   it('holds any other refusal as its error, and a second Publish while one runs does nothing', async () => {
-    let answer: (value: unknown) => void = () => undefined;
+    let answer: (value: Awaited<ReturnType<PublishFlowDeps['publish']>>) => void = () => undefined;
     const d = deps({
       publish: jest.fn(
         () =>
-          new Promise((resolve) => {
+          new Promise<Awaited<ReturnType<PublishFlowDeps['publish']>>>((resolve) => {
             answer = resolve;
           }),
       ),
     });
     const { result } = await renderHook(() => usePublishFlow(d));
     let first: Promise<void> = Promise.resolve();
-    await act(async () => {
+    await act(() => {
       first = result.current.publish();
     });
     expect(result.current.state).toEqual({ step: 'publishing' });
     await act(() => result.current.publish());
     await act(async () => {
-      answer(refused('booking_conflict'));
+      answer(refused('booking_conflict') as Awaited<ReturnType<PublishFlowDeps['publish']>>);
       await first;
     });
     expect(d.publish).toHaveBeenCalledTimes(1);

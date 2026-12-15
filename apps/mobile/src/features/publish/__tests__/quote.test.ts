@@ -3,7 +3,14 @@
 // of quiet, under a 10 s limit. An older answer never replaces a newer request's; a request left behind is
 // aborted. `fresh()` hands Publish a quote that has not expired, asking again when it has.
 import { act, renderHook } from '@testing-library/react-native';
-import { usePublishQuote, type PublishQuote, type PublishQuoteRequest } from '../quote';
+import {
+  usePublishQuote,
+  type PublishQuote,
+  type PublishQuoter,
+  type PublishQuoteRequest,
+} from '../quote';
+
+const mockQuoter = () => jest.fn<ReturnType<PublishQuoter>, Parameters<PublishQuoter>>();
 
 const NOW = new Date('2026-12-14T06:00:00Z');
 const quote = (id: string, expiresAt = '2026-12-14T06:10:00Z'): PublishQuote => ({
@@ -34,14 +41,14 @@ describe('usePublishQuote', () => {
   afterEach(() => jest.useRealTimers());
 
   it('asks nothing until the campus, the direction and the point are known', async () => {
-    const quoter = jest.fn();
+    const quoter = mockQuoter();
     await renderHook(() => usePublishQuote(quoter, null));
     await act(() => jest.advanceTimersByTimeAsync(1000));
     expect(quoter).not.toHaveBeenCalled();
   });
 
   it('asks once after 500 ms of quiet and holds the answer', async () => {
-    const quoter = jest.fn().mockResolvedValue({ data: quote('q1'), error: null });
+    const quoter = mockQuoter().mockResolvedValue({ data: quote('q1'), error: null });
     const { result } = await renderHook(() => usePublishQuote(quoter, request));
     await act(() => jest.advanceTimersByTimeAsync(499));
     expect(quoter).not.toHaveBeenCalled();
@@ -53,8 +60,7 @@ describe('usePublishQuote', () => {
 
   it("never shows an older request's answer over a newer one, and aborts the older", async () => {
     const first = deferred<{ data: PublishQuote; error: null }>();
-    const quoter = jest
-      .fn()
+    const quoter = mockQuoter()
       .mockReturnValueOnce(first.promise)
       .mockResolvedValueOnce({ data: quote('q2'), error: null });
     const { result, rerender } = await renderHook(
@@ -62,26 +68,32 @@ describe('usePublishQuote', () => {
       { initialProps: request },
     );
     await act(() => jest.advanceTimersByTimeAsync(500));
-    const firstSignal = quoter.mock.calls[0]?.[1] as AbortSignal;
+    const firstSignal = quoter.mock.calls[0]?.[1];
     const later = { ...request, departureAt: new Date('2026-12-15T05:25:00Z') };
     await rerender(later);
     await act(() => jest.advanceTimersByTimeAsync(500));
-    expect(firstSignal.aborted).toBe(true);
-    await act(async () => first.resolve({ data: quote('q1'), error: null }));
+    expect(firstSignal?.aborted).toBe(true);
+    await act(() => {
+      first.resolve({ data: quote('q1'), error: null });
+    });
     expect(result.current.state).toEqual({ status: 'ready', quote: quote('q2') });
   });
 
   it('holds the error of a refused quote', async () => {
-    const error = { code: 'pin_out_of_area', params: { rule: 'too_far' }, hint: null };
-    const quoter = jest.fn().mockResolvedValue({ data: null, error });
+    const error = {
+      code: 'pin_out_of_area' as const,
+      params: { rule: 'too_far' },
+      hint: null,
+    };
+    const quoter = mockQuoter().mockResolvedValue({ data: null, error });
     const { result } = await renderHook(() => usePublishQuote(quoter, request));
     await act(() => jest.advanceTimersByTimeAsync(500));
     expect(result.current.state).toEqual({ status: 'error', error });
   });
 
   it('gives up after 10 s as timeout', async () => {
-    const quoter = jest.fn(
-      (_request: PublishQuoteRequest, signal: AbortSignal) =>
+    const quoter = mockQuoter().mockImplementation(
+      (_request, signal) =>
         new Promise((resolve) => {
           signal.addEventListener('abort', () =>
             resolve({
@@ -97,8 +109,7 @@ describe('usePublishQuote', () => {
   });
 
   it('hands Publish the quote it holds while it is valid, and asks again once it has expired', async () => {
-    const quoter = jest
-      .fn()
+    const quoter = mockQuoter()
       .mockResolvedValueOnce({ data: quote('q1', '2026-12-14T06:01:00Z'), error: null })
       .mockResolvedValueOnce({ data: quote('q2'), error: null });
     const { result } = await renderHook(() => usePublishQuote(quoter, request));
