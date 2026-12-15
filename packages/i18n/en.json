@@ -135,7 +135,7 @@
   "notifications.empty": "No notifications yet.",
   "notifications.invite.accepted.title": "{{name}} accepted your invite",
   "notifications.reminder.t60.body.from": "Leaves {{campusCode}} {{time}} with {{driver}}",
-  "notifications.reminder.t60.body.to": "Pickup {{from}} ⁠– ⁠{{to}} with {{driver}}",
+  "notifications.reminder.t60.body.to": "Pickup {{from}}\u2009\u2060–\u2009\u2060{{to}} with {{driver}}",
   "notifications.reminder.t60.body.to.a11y": "Pickup between {{from}} and {{to}} with {{driver}}",
   "notifications.reminder.t60.title": "Your ride is in an hour",
   "notifications.request.created.title": "{{name}} asks for a seat",
