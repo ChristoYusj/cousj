@@ -563,3 +563,64 @@ describe('mergedManifest: pin, run Gradle, read what it merged (B04d review)', (
     }
   });
 });
+
+// Q8b (the student's answer of Wed 9 Dec 2026, relayed by the Orchestrator): MapLibre's own manifest asks for
+// foreground location, fine and coarse, which 08 §16.2 lists ("requested just in time"); nothing else joins.
+describe('B14b: the foreground location MapLibre brings (08 §16.2, Q8b)', () => {
+  const location =
+    '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />';
+
+  it('accepts fine and coarse location in the merged release manifest and in the source sets', () => {
+    expect(mergedManifestProblems('staging', merged(location))).toEqual([]);
+    expect(
+      androidProblems('production', [
+        manifest('android:usesCleartextTraffic="false"', [
+          'INTERNET',
+          'ACCESS_FINE_LOCATION',
+          'ACCESS_COARSE_LOCATION',
+        ]),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('still refuses background location and any other new permission beside them', () => {
+    const extra = `${location}
+  <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+  <uses-permission android:name="android.permission.CAMERA" />`;
+    expect(mergedManifestProblems('staging', merged(extra))).toEqual(
+      [
+        'ACCESS_BACKGROUND_LOCATION',
+        'FOREGROUND_SERVICE_LOCATION',
+        'ACCESS_MEDIA_LOCATION',
+        'CAMERA',
+      ].map(
+        (p) =>
+          `staging: the merged release manifest asks for android.permission.${p}, which 08 §16.2 does not list`,
+      ),
+    );
+  });
+
+  it('refuses an Info.plist that asks for location always or runs location in the background (08 L-2)', () => {
+    const info = plist(
+      '<key>NSLocationWhenInUseUsageDescription</key><string>x</string>' +
+        '<key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>x</string>' +
+        '<key>NSLocationAlwaysUsageDescription</key><string>x</string>' +
+        '<key>UIBackgroundModes</key><array><string>remote-notification</string><string>location</string></array>',
+    );
+    expect(iosProblems('production', info, privacy)).toEqual([
+      'production: Info.plist asks for location always (NSLocationAlwaysAndWhenInUseUsageDescription), not only in use (08 L-2)',
+      'production: Info.plist asks for location always (NSLocationAlwaysUsageDescription), not only in use (08 L-2)',
+      'production: Info.plist runs location in the background (UIBackgroundModes location; 08 L-2)',
+    ]);
+  });
+
+  it('accepts location in use only, with other background modes', () => {
+    const info = plist(
+      '<key>NSLocationWhenInUseUsageDescription</key><string>x</string>' +
+        '<key>UIBackgroundModes</key><array><string>remote-notification</string></array>',
+    );
+    expect(iosProblems('production', info, privacy)).toEqual([]);
+  });
+});

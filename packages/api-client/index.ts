@@ -23,6 +23,7 @@ export type {
   LegalAcceptance,
   LegalDocument,
   LegalDocumentKind,
+  MapConfig,
   PublicConfig,
   RpcError,
 } from '@cousj/schemas';
@@ -61,6 +62,8 @@ export {
   type UnreadCountsClient,
 } from './src/inbox.ts';
 export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts';
+// B14b part C: the map's tile, glyph and sprite URLs, or the OpenFreeMap fallback.
+export { getMapConfig } from './src/map-config.ts';
 export type { TransportError, TransportErrorCode } from './src/transport-error.ts';
 export * from './src/profile-reads.ts';
 // B28: the publish write, the driver's trip page and the live-location grant.
