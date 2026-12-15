@@ -458,6 +458,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B28 (part 3d, the publish routes): `(app)/publish` (M16, M19, M20, M21) on one draft in memory, wired to
   `publish_trip` and `record_consent`; M21 replaces the stack, so back never reaches a second Publish; Done
   opens the trip and Add the return trip starts M16 from the campus. The quote waits for B15's client.
+- B28 (part 4, the trip page and the way in): `(app)/trip/[tripId]` reads `get_trip`; the driver sees M26's
+  sheet (the day and campus, the time line and promise, the seats left, the requests waiting), anyone else B31's
+  passenger page. My trips' empty state now offers Find a ride and Offer a ride.
 - B30 (part 2, "Where to?"), fed by props (no server call yet): M22, the `CampusPicker` until a campus is
   chosen, then on the same page the passenger's `RouteCard`, the day chips, "Arrive at {{campus}} by"
   or "Leave {{campus}} at", and Search, off until the campus, the point and the time are set; the
