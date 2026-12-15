@@ -59,8 +59,12 @@ export interface SearchTrip {
   latestArrivalAt: string | null;
   seatsLeft: number;
   homeLabel: string;
-  /** The encoded polyline, precision 5 (as get_trip). */
-  route: string;
+  /**
+   * The route as encoded polylines, precision 5, in the trip's order: one part, the whole line (`route`, as
+   * get_trip), or, once B33 part 2d cuts each rider's stop circle out (`route_parts`), one per piece. Each part
+   * is drawn as its own line.
+   */
+  routeParts: readonly string[];
   /** The driver's full name and the earned mark, a boolean only (S0-35); no id. */
   driver: { firstName: string; lastName: string; verified: boolean };
   estDetourS: number;
@@ -139,7 +143,8 @@ const row = z
     latest_arrival_at: timestamp.nullable(),
     seats_left: z.int().positive(),
     home_label: text,
-    route: text,
+    route: text.optional(),
+    route_parts: z.array(text).min(1).optional(),
     driver: z.object({ first_name: text, last_name: text, verified: z.boolean() }),
     est_detour_s: z.int().min(0),
     time_delta_s: z.int(),
@@ -148,6 +153,8 @@ const row = z
     stops: z.array(z.unknown()).min(2),
   })
   // To a campus the trip has its promise; from it, neither the promise nor a pickup estimate (03 §4.4).
+  // Exactly one form of the route (B33 part 2d moves `route` to `route_parts`).
+  .refine((r) => (r.route === undefined) !== (r.route_parts === undefined))
   .refine((r) =>
     r.direction === 'to_campus'
       ? r.latest_arrival_at !== null
@@ -177,7 +184,7 @@ export function parseSearchTrips(answer: unknown): readonly SearchTrip[] | null 
       latestArrivalAt: r.latest_arrival_at,
       seatsLeft: r.seats_left,
       homeLabel: r.home_label,
-      route: r.route,
+      routeParts: r.route_parts ?? [r.route as string],
       driver: {
         firstName: r.driver.first_name,
         lastName: r.driver.last_name,

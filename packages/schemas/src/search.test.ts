@@ -67,7 +67,7 @@ const parsedTo = {
   latestArrivalAt: '2026-12-14T08:00:00+02:00',
   seatsLeft: 2,
   homeLabel: 'Jounieh – Kaslik',
-  route: 'wyzmEssnyE_@?',
+  routeParts: ['wyzmEssnyE_@?'],
   driver: { firstName: 'Maya', lastName: 'Khoury', verified: true },
   estDetourS: 214,
   timeDeltaS: -600,
@@ -243,6 +243,29 @@ describe('parseSearchTrips', () => {
     expect(parseSearchTrips([{ ...toRow, campus_id: 'CST' }])).toBeNull();
     expect(parseSearchTrips([{ ...toRow, route: '' }])).toBeNull();
     expect(parseSearchTrips([{ ...toRow, departure_at: '2026-12-14T07:20:00' }])).toBeNull();
+  });
+
+  /** The row as B33 part 2d sends it: no `route` key. */
+  function withoutRoute(row: Record<string, unknown>): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'route'));
+  }
+
+  // B33 part 2d (doc item 19 (f), the route cut) replaces `route` with `route_parts`: the line minus each rider's
+  // stop circle, one or more encoded polylines in the trip's order. Until it lands the server sends `route`.
+  it('reads the cut route as its parts, in order, and the whole route as one part', () => {
+    const cutRow = withoutRoute(toRow);
+    const cut = parseSearchTrips([{ ...cutRow, route_parts: ['wyzmEs', 'snyE_@?'] }]);
+    expect(cut?.[0]?.routeParts).toEqual(['wyzmEs', 'snyE_@?']);
+    expect(parseSearchTrips([toRow])?.[0]?.routeParts).toEqual(['wyzmEssnyE_@?']);
+  });
+
+  it('refuses a row with no route, both forms, no part or an empty part', () => {
+    const cutRow = withoutRoute(toRow);
+    expect(parseSearchTrips([cutRow])).toBeNull();
+    expect(parseSearchTrips([{ ...toRow, route_parts: ['wyzmEs'] }])).toBeNull();
+    expect(parseSearchTrips([{ ...cutRow, route_parts: [] }])).toBeNull();
+    expect(parseSearchTrips([{ ...cutRow, route_parts: ['wyzmEs', ''] }])).toBeNull();
+    expect(parseSearchTrips([{ ...cutRow, route_parts: 'wyzmEs' }])).toBeNull();
   });
 
   it('refuses more than 20 rows (08 V-1) and the same trip twice', () => {
