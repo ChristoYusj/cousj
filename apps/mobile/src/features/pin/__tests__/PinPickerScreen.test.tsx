@@ -1,0 +1,248 @@
+// M17 Pin picker (05 M17, §4.9; 07 PinPlacer; S0-92, S0-93, S0-100; B27): the map moves under a fixed centre
+// pin; a tap recentres it; the sheet shows the place and the drive time, the privacy tip and "Use my location";
+// "Confirm this point" stays in the bar below the sheet. The screen draws what its route gives it.
+import BottomSheet from '@gorhom/bottom-sheet';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { renderWithI18n, visibleTexts } from '../../../test/render';
+import { PinPickerScreen, type PinPickerScreenProps } from '../screens/PinPickerScreen';
+
+const mockEaseTo = jest.fn();
+const mockZoomTo = jest.fn();
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('@maplibre/maplibre-react-native', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const { useImperativeHandle } = jest.requireActual<typeof import('react')>('react');
+  return {
+    Map: (props: Record<string, unknown>) => <View testID="maplibre-map" {...props} />,
+    Camera: ({ ref }: { ref?: import('react').Ref<unknown> }) => {
+      useImperativeHandle(ref, () => ({ easeTo: mockEaseTo, zoomTo: mockZoomTo }));
+      return <View testID="maplibre-camera" />;
+    },
+    UserLocation: () => <View testID="maplibre-user-location" />,
+    LocationManager: { requestPermissions: jest.fn() },
+  };
+});
+
+const HIDDEN = { includeHiddenElements: true };
+const URLS = {
+  tilesUrl: 'https://tiles.example.test/planet',
+  glyphsUrl: 'https://tiles.example.test/fonts',
+  spriteUrl: 'https://tiles.example.test/sprites/liberty',
+};
+const DEPARTURE_HINT =
+  'Choose a nearby corner or landmark rather than your front door. People searching for your trip see this exact point.';
+const PICKUP_HINT =
+  'Choose a nearby corner or landmark rather than your front door. Your driver and passengers see this exact point; people searching for this trip see only an approximate area around it.';
+
+function props(over: Partial<PinPickerScreenProps> = {}): PinPickerScreenProps {
+  return {
+    purpose: 'departure',
+    direction: 'to_campus',
+    campusName: 'CST',
+    center: { lat: 33.98, lng: 35.62 },
+    mapUrls: URLS,
+    check: { status: 'idle' },
+    tip: 'open',
+    onDismissTip: jest.fn(),
+    onOpenTip: jest.fn(),
+    onUseMyLocation: jest.fn(),
+    onCenterChange: jest.fn(),
+    onConfirm: jest.fn(),
+    onBack: jest.fn(),
+    ...over,
+  };
+}
+
+beforeEach(() => {
+  mockEaseTo.mockClear();
+  mockZoomTo.mockClear();
+});
+
+describe('the pin and the tip', () => {
+  it("places a driver's point with the navy car circle and the departure tip, open with Got it", async () => {
+    const onDismissTip = jest.fn();
+    await renderWithI18n(<PinPickerScreen {...props({ onDismissTip })} />);
+    expect(screen.getByTestId('pin-placer-driver', HIDDEN)).toBeOnTheScreen();
+    expect(screen.queryByTestId('pin-placer-mine', HIDDEN)).toBeNull();
+    expect(screen.getByText(DEPARTURE_HINT)).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Got it' }));
+    expect(onDismissTip).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the driver's circle and tip for a from-campus destination too", async () => {
+    await renderWithI18n(
+      <PinPickerScreen {...props({ purpose: 'destination', direction: 'from_campus' })} />,
+    );
+    expect(screen.getByTestId('pin-placer-driver', HIDDEN)).toBeOnTheScreen();
+    expect(screen.getByText(DEPARTURE_HINT)).toBeOnTheScreen();
+  });
+
+  it.each(['pickup', 'dropoff'] as const)(
+    "places a passenger's %s point with the teal teardrop and the search tip",
+    async (purpose) => {
+      await renderWithI18n(<PinPickerScreen {...props({ purpose })} />);
+      expect(screen.getByTestId('pin-placer-mine', HIDDEN)).toBeOnTheScreen();
+      expect(screen.getByText(PICKUP_HINT)).toBeOnTheScreen();
+    },
+  );
+
+  it('after the first opens, the tip is an "About this point" row that opens it again', async () => {
+    const onOpenTip = jest.fn();
+    await renderWithI18n(<PinPickerScreen {...props({ tip: 'row', onOpenTip })} />);
+    expect(screen.queryByText(DEPARTURE_HINT)).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: /About this point/ }));
+    expect(onOpenTip).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the peek', () => {
+  const ready = { status: 'ready', label: 'Kaslik', driveS: 1310, snapM: 12 } as const;
+
+  it('names the place and the drive time to the campus, and reads them as one sentence', async () => {
+    await renderWithI18n(<PinPickerScreen {...props({ check: ready })} />);
+    expect(screen.getByText('Near Kaslik')).toBeOnTheScreen();
+    expect(screen.getByText('22 min to CST')).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('Selected point: near Kaslik, 22 minutes to CST'),
+    ).toBeOnTheScreen();
+  });
+
+  it('gives the drive time from the campus on a from-campus trip', async () => {
+    await renderWithI18n(
+      <PinPickerScreen
+        {...props({ purpose: 'dropoff', direction: 'from_campus', check: ready })}
+      />,
+    );
+    expect(screen.getByText('22 min from CST')).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('Selected point: near Kaslik, 22 minutes from CST'),
+    ).toBeOnTheScreen();
+  });
+
+  it('leaves the drive time out when the check had none', async () => {
+    await renderWithI18n(<PinPickerScreen {...props({ check: { ...ready, driveS: null } })} />);
+    expect(screen.getByText('Near Kaslik')).toBeOnTheScreen();
+    expect(screen.queryByText(/min to CST/)).toBeNull();
+    expect(screen.getByLabelText('Selected point: near Kaslik')).toBeOnTheScreen();
+  });
+
+  it('says when the point moves to the nearest road, past 50 m only', async () => {
+    await renderWithI18n(<PinPickerScreen {...props({ check: { ...ready, snapM: 60 } })} />);
+    expect(screen.getByText("We'll use the nearest road point (60 m away).")).toBeOnTheScreen();
+    screen.unmount();
+    await renderWithI18n(<PinPickerScreen {...props({ check: { ...ready, snapM: 50 } })} />);
+    expect(screen.queryByText(/nearest road point/)).toBeNull();
+  });
+
+  it('never shows a coordinate', async () => {
+    await renderWithI18n(<PinPickerScreen {...props({ check: ready })} />);
+    expect(visibleTexts().join(' ')).not.toMatch(/\d+\.\d{3,}/);
+  });
+});
+
+describe('confirming', () => {
+  it('confirms from the bar', async () => {
+    const onConfirm = jest.fn();
+    await renderWithI18n(
+      <PinPickerScreen
+        {...props({
+          check: { status: 'ready', label: 'Kaslik', driveS: 600, snapM: 0 },
+          onConfirm,
+        })}
+      />,
+    );
+    fireEvent.press(screen.getByRole('button', { name: 'Confirm this point' }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('is busy while the point is checked', async () => {
+    await renderWithI18n(<PinPickerScreen {...props({ check: { status: 'checking' } })} />);
+    expect(screen.getByRole('button', { name: 'Confirm this point' })).toBeBusy();
+  });
+
+  it('shows a refused point at the top of the sheet and cannot confirm it', async () => {
+    const message = 'This point is outside the area CoUSJ serves for now.';
+    await renderWithI18n(<PinPickerScreen {...props({ check: { status: 'error', message } })} />);
+    expect(screen.getByText(message)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Confirm this point' })).toBeDisabled();
+  });
+});
+
+describe('the map', () => {
+  it('recentres on a tapped point, and reports where the map rests', async () => {
+    const onCenterChange = jest.fn();
+    await renderWithI18n(<PinPickerScreen {...props({ onCenterChange })} />);
+    const map = screen.getByTestId('maplibre-map', HIDDEN);
+    fireEvent(map, 'press', { nativeEvent: { lngLat: [35.63, 33.99] } });
+    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [35.63, 33.99] }));
+    fireEvent(map, 'regionDidChange', {
+      nativeEvent: { center: [35.63, 33.99], zoom: 15, userInteraction: false },
+    });
+    expect(onCenterChange).toHaveBeenCalledWith({ lat: 33.99, lng: 35.63 });
+  });
+
+  it('centres on a point the route gives (Use my location)', async () => {
+    const view = await renderWithI18n(<PinPickerScreen {...props()} />);
+    expect(mockEaseTo).not.toHaveBeenCalled();
+    view.rerender(<PinPickerScreen {...props({ focus: { lat: 33.9, lng: 35.6, seq: 1 } })} />);
+    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [35.6, 33.9] }));
+  });
+
+  it('zooms with the + and − buttons, hidden at full height', async () => {
+    await renderWithI18n(<PinPickerScreen {...props()} />);
+    fireEvent.press(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(mockZoomTo).toHaveBeenCalledTimes(2);
+    fireEvent(screen.UNSAFE_getByType(BottomSheet), 'change', 2);
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+  });
+
+  it('goes back with the round back button', async () => {
+    const onBack = jest.fn();
+    await renderWithI18n(<PinPickerScreen {...props({ onBack })} />);
+    fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Use my location', () => {
+  it('asks the route, and is busy while the position is read', async () => {
+    const onUseMyLocation = jest.fn();
+    const view = await renderWithI18n(<PinPickerScreen {...props({ onUseMyLocation })} />);
+    fireEvent.press(screen.getByRole('button', { name: 'Use my location' }));
+    expect(onUseMyLocation).toHaveBeenCalledTimes(1);
+    view.rerender(<PinPickerScreen {...props({ onUseMyLocation, locating: true })} />);
+    expect(screen.getByRole('button', { name: 'Use my location' })).toBeDisabled();
+  });
+
+  it('says when the phone gave only an approximate position', async () => {
+    await renderWithI18n(<PinPickerScreen {...props({ locationNotice: 'approximate' })} />);
+    expect(
+      screen.getByText('Approximate location: move the pin to the exact corner.'),
+    ).toBeOnTheScreen();
+  });
+
+  it('with location off, says the map still works and offers the settings', async () => {
+    const onOpenSettings = jest.fn();
+    const onCloseNotice = jest.fn();
+    await renderWithI18n(
+      <PinPickerScreen {...props({ locationNotice: 'off', onOpenSettings, onCloseNotice })} />,
+    );
+    expect(
+      screen.getByText(
+        'Location is off for CoUSJ. You can still tap the map or pick a common spot.',
+      ),
+    ).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Open settings' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    expect(onCloseNotice).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks to turn on location services when they are off', async () => {
+    await renderWithI18n(<PinPickerScreen {...props({ locationNotice: 'servicesOff' })} />);
+    expect(screen.getByText('Turn on location services')).toBeOnTheScreen();
+  });
+});
