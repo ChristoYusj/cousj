@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(51);
+select plan(55);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -208,6 +208,33 @@ select is(pg_temp.err(pg_temp.call('U-BLK', format('select public.mark_conversat
   'not_found', 'Cblk, the blocked member: not_found (F4)');
 select is(pg_temp.err(pg_temp.call('U-DRV', format('select public.mark_conversation_read(%L, null)',
   'a3500000-0000-4000-8000-000000000001'))), 'not_found', 'a null message id: not_found (F4)');
+
+-- 8. Review round 2 (Sonnet). L1: the other member's read marker goes with their person (null when banned, suspended
+-- or deleting). L2: a message a moderator removed (03 §3.15, 02 §6.5.2 hidden_at) shows as removed, with no body
+-- or code (the app shows its own i18n string), and is not unread. N2: a thread with no message.
+savepoint r2;
+update public.conversations set driver_read_at = now() where id = 'a3500000-0000-4000-8000-000000000001';
+update public.profile_private set account_status = 'banned' where user_id = pg_temp.uid('U-DRV');
+select is((select jsonb_build_array(e -> 'other_member', e -> 'other_read_at') from pg_temp.item('U-ACC', 'a3500000-0000-4000-8000-000000000001') as e),
+  '[null, null]'::jsonb, 'the other member banned: no person and no read marker (L1)');
+rollback to savepoint r2;
+update public.messages set hidden_at = now() where conversation_id = 'a3500000-0000-4000-8000-000000000001'
+  and sender_id = pg_temp.uid('U-DRV');
+update public.messages set hidden_at = now() where id = (select max(id) from public.messages
+  where conversation_id = 'a3500000-0000-4000-8000-000000000001');
+select is((select jsonb_agg(jsonb_build_array(m -> 'removed', m -> 'body', m -> 'quick_reply_code') order by (m ->> 'id')::bigint)
+  from jsonb_array_elements(pg_temp.msgs('U-ACC', 'a3500000-0000-4000-8000-000000000001') #> '{ok,messages}') as m),
+  '[[true, null, null], [false, "Great, see you there.", null], [true, null, null]]'::jsonb,
+  'removed messages: flagged, with no body or code (L2)');
+select is((select jsonb_build_array(e #> '{last_message,removed}', e #> '{last_message,excerpt}', e #> '{last_message,quick_reply_code}',
+    e -> 'unread_count') from pg_temp.item('U-ACC', 'a3500000-0000-4000-8000-000000000001') as e),
+  '[true, null, null, 0]'::jsonb, 'the list row: the last message removed, no excerpt, and a removed message is not unread (L2)');
+rollback to savepoint r2;
+delete from public.messages where conversation_id = 'a3500000-0000-4000-8000-000000000002';
+select is((select jsonb_build_array(r #> '{ok,messages}', r #> '{ok,has_more}', r #> '{ok,conversation,last_message}',
+    r #> '{ok,conversation,unread_count}') from pg_temp.msgs('U-DRV', 'a3500000-0000-4000-8000-000000000002') as r),
+  '[[], false, null, 0]'::jsonb, 'a thread with no message: empty, nothing more, no last message, 0 unread (N2)');
+rollback to savepoint r2;
 
 select * from finish();
 rollback;
