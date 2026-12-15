@@ -229,6 +229,11 @@ const CONSOLE: [string, string][] = [
   ['--chart-3', 'color.sys.light.secondary'],
   ['--chart-4', 'color.ext.warning'],
   ['--chart-5', 'color.map.myLocation'],
+  // B18b part 4 (Q44): the console's own success (teal) and warning (amber) variables, from the ext tokens.
+  ['--success', 'color.ext.success'],
+  ['--success-foreground', 'color.ext.onSuccess'],
+  ['--warning', 'color.ext.warning'],
+  ['--warning-foreground', 'color.ext.onWarning'],
 ];
 
 // 07 §3.2.4: our overlay colours on the map, by name.
