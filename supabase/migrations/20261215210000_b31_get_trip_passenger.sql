@@ -2,7 +2,7 @@
 -- main thread, Tue 15 Dec 2026): relation 'passenger' for a member holding a seat on the trip in any status but a
 -- cancelled one (02 §5.3's rls_trip_passenger list, without X6's awaiting_funds), unless a block separates them
 -- from the driver. After acceptance a passenger sees every stop exactly with its rider's name (V-4), so the route
--- line, which runs through those stops, is given whole; doc item 19 (f) is about members outside the car and is
+-- line, which runs through those stops, is given too; doc item 19 (f) is about members outside the car and is
 -- untouched. Fail closed (review round 1): a rider the caller may not see (DM-7: a block either way, or a
 -- suspended, banned or deleting account, as private.person hides them) has no stop on the page, and then no
 -- route either, since the line runs through that rider's exact stop. A seat cancelled less than 24 h ago (02 §5.3's linked branch) has no relation in §7.1 and stays
