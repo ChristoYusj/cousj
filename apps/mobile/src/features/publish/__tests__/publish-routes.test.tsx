@@ -128,11 +128,12 @@ const raised = (code: string, status: number, detail: object = {}): Answer => ({
 });
 const published = ok({ series_id: null, trip_ids: [TRIP_ID], first_departure_at: DEPARTURE });
 
-/** What the probe saw of the draft, for the return trip. */
-let seen: PublishForm | null = null;
+/** Each draft the probe saw, for the return trip. */
+const probe = jest.fn<undefined, [PublishForm]>();
+const seen = () => probe.mock.lastCall?.[0] ?? null;
 function DraftProbe() {
   const { form } = usePublishDraft();
-  seen = form;
+  probe(form);
   return null;
 }
 
@@ -155,7 +156,7 @@ beforeEach(() => {
   mockBack.mockClear();
   mockParams = {};
   mockNotice = { status: 'ready', document: NOTICE };
-  seen = null;
+  probe.mockClear();
   quoter.mockReset();
   quoter.mockResolvedValue({
     data: {
@@ -172,13 +173,13 @@ describe('M16 wired', () => {
   it('takes the campus of the link once the active campuses have it', async () => {
     mockParams = { campus: mockCampus.id };
     await renderIn(<PublishRouteRoute />);
-    await waitFor(() => expect(seen?.campusId).toBe(mockCampus.id));
+    await waitFor(() => expect(seen()?.campusId).toBe(mockCampus.id));
   });
 
   it('ignores a campus of the link that is not an active one', async () => {
     mockParams = { campus: '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a' };
     await renderIn(<PublishRouteRoute />);
-    expect(seen?.campusId).toBeNull();
+    expect(seen()?.campusId).toBeNull();
   });
 
   it('opens M17 with the purpose, the direction and the campus', async () => {
@@ -195,7 +196,11 @@ describe('M16 wired', () => {
   it('takes the point M17 handed back when the page is shown again', async () => {
     putPinResult('departure', { lat: 33.975123, lng: 35.612344, label: 'Zouk Mosbeh, main road' });
     await renderIn(<PublishRouteRoute />, filled({ place: null }));
-    expect(seen?.place).toEqual({ label: 'Zouk Mosbeh, main road', lat: 33.97512, lng: 35.61234 });
+    expect(seen()?.place).toEqual({
+      label: 'Zouk Mosbeh, main road',
+      lat: 33.97512,
+      lng: 35.61234,
+    });
   });
 
   it('asks a quote for the campus, the direction, the point and the departure', async () => {
@@ -343,6 +348,11 @@ describe('M21 wired', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Add the return trip' }));
     expect(mockReplace).toHaveBeenLastCalledWith('/publish');
     await act(() => Promise.resolve());
-    expect(seen).toEqual({ ...filled(), direction: 'from_campus', leaveAt: null, arriveBy: null });
+    expect(seen()).toEqual({
+      ...filled(),
+      direction: 'from_campus',
+      leaveAt: null,
+      arriveBy: null,
+    });
   });
 });
