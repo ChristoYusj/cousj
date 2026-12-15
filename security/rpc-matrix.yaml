@@ -572,6 +572,32 @@ rpcs:
     rules:
       a_missing_or_malformed_key: null # no row: trip-quote asks OSRM
       a_hit_touches_last_used_at: last_used_at = now()
+  # B93, the database part (X7-4 of docs/design/review-log.md; 03 §3.20; 05 M65; 08 §6.3): drafted by Claude from
+  # those rows and from B26's own-preference rows (get_my_profile, update_my_preferences). The caller's own switches
+  # only: the calls take no member id. The read passes like the own reads; the write needs an active member and,
+  # while features.notification_preferences is off, sets nothing. The rules rows are proven by
+  # supabase/tests/database/93-notification-preferences.test.sql.
+  get_notification_preferences: # 05 M65: the six switches, all on without a row
+    call: 'public.get_notification_preferences()'
+    allow: [members] # U-NEW, U-SUS and U-BAN included, as the other own reads (03 §1.2 assert_not_deleted)
+    deny:
+      anon: '42501'
+      svc: '42501' # 03 §1.1: service_role calls svc.* only
+    others: not_found
+    rules:
+      account_deleting: account_inactive
+  set_notification_preferences: # 05 M65: a null switch is left as it was
+    call: 'public.set_notification_preferences()'
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM] # every active member
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found
+    rules:
+      a_switch_set_while_the_flag_is_off: invalid_input # {field: notification_preferences, rule: not_available}
 private:
   # Internal helpers (02 §5.1): the owner only, for SECURITY DEFINER RPCs, hooks and jobs.
   owner_only:
@@ -685,6 +711,10 @@ private:
     # B30 part 1b, 08 V-9 (drafted by Claude from 02 §5.1's internal-helper family): the pickups and drop-offs a
     # member outside the car sees, as search_trips returns them.
     - private.stop_view(uuid, text)
+    # B93, X7-4 (drafted by Claude from 02 §5.1's internal-helper family): the switch of an event type and the
+    # mute check private.emit runs before it queues a push.
+    - private.notification_switch(text)
+    - private.push_muted(uuid, text, text)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)

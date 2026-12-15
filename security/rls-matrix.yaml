@@ -220,6 +220,16 @@ tables:
       any_row: 'true'
     select:
       any_row: []
+  # B93 (X7-4 of docs/design/review-log.md; 08 §6.3): drafted by Claude. The member reads and sets the switches only
+  # through get_notification_preferences and set_notification_preferences; private.emit reads them as the owner.
+  public.notification_preferences: # never readable directly, like push_tokens
+    rls: required
+    policies: none
+    grants: none
+    rows:
+      any_row: 'true'
+    select:
+      any_row: []
   # B28 part 1 (02 §6.3.3, §6.3.4, §5.3, §12.1, §12.2 rows "trips (T1)" and "trip_stops (T1)"; 08 §6.3): each cell
   # drafted by Claude from the cited row of 02 §12.2 and the table's RLS line of 02 §6.3. The links that let
   # other personas read T1 come with their tables (02 §12.1): B31 the pending request RQ1 (U-REQ) and invite

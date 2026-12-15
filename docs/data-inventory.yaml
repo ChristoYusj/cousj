@@ -1809,6 +1809,96 @@ entries:
     retention_job: private.job_retention_notifications
     on_account_deletion: delete
     tag: P1
+  # B93 (X7-4 of docs/design/review-log.md): the member's push switches, read and set only through
+  # get_notification_preferences and set_notification_preferences; the inbox row is never switched off.
+  - table: public.notification_preferences
+    column: member_id
+    purpose: the member whose switches they are (the primary key)
+    sensitivity: P
+    source: system
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime; no row means every switch on
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: X7
+  - table: public.notification_preferences
+    column: requests
+    purpose: push for new seat requests, invites and instant bookings (05 M65)
+    sensitivity: P
+    source: member
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime; no row means every switch on
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: X7
+  - table: public.notification_preferences
+    column: trip_changes
+    purpose: push for changes to a trip the member drives or rides (05 M65)
+    sensitivity: P
+    source: member
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime; no row means every switch on
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: X7
+  - table: public.notification_preferences
+    column: reminders
+    purpose: push for the 60 and 15 minute reminders and the rating prompt (05 M65)
+    sensitivity: P
+    source: member
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime; no row means every switch on
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: X7
+  - table: public.notification_preferences
+    column: messages
+    purpose: push for new chat messages (05 M65)
+    sensitivity: P
+    source: member
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime; no row means every switch on
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: X7
+  - table: public.notification_preferences
+    column: saved_rides
+    purpose: push for saved-ride alerts (05 M65)
+    sensitivity: P
+    source: member
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime; no row means every switch on
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: X7
+  - table: public.notification_preferences
+    column: wallet
+    purpose: push for wallet events (05 M65; X6)
+    sensitivity: P
+    source: member
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime; no row means every switch on
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: X7
+  - table: public.notification_preferences
+    column: updated_at
+    purpose: the last change of a switch
+    sensitivity: P
+    source: system
+    visible_to: [self]
+    legal_basis: membership
+    retention: account lifetime; no row means every switch on
+    retention_job: svc.delete_account (the cascade from auth.users through profiles, Core)
+    on_account_deletion: delete
+    tag: X7
   # B28 part 1 (02 §5.3, §6.3.3, §6.3.4, §7.1): "linked members" are rls_trip_linked's (B31 the pending requesters
   # and invitees, B33 the car and a passenger cancelled under 24 h ago); search_trips returns only the fields of
   # 02 §7.1, its stops without owners; a stop's owner reaches the car through get_trip only (08 V-4).
