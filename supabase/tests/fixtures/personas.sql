@@ -218,6 +218,15 @@ from (values ('a3300000-0000-4000-8000-000000000001', 'at_pickup', interval '11 
   as v (booking_id, kind, after)
 cross join public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
 
+-- B38 part 1d (02 §6.8.2): DP1, the matrix's dispute, planted on T1 (the writers come with B38's RPCs): U-ACC
+-- contests a "no-show" on B1, against U-DRV, open for 24 h. B1 itself stays confirmed: the booking's state is the
+-- RPC's (BK-12), not the table's, and no other fixture reads it.
+insert into public.disputes (id, subject, trip_id, booking_id, opened_by, opened_role, against_user_id, reason_code,
+  window_ends_at)
+select 'a3800000-0000-4000-8000-0000000000d1', 'passenger_no_show', b.trip_id, b.id, b.passenger_id, 'passenger',
+  b.driver_id, 'i_was_there', now() + interval '1 day'
+from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000001';
+
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it.
 insert into private.route_quotes (id, mode, requested_by, inputs_hash, stops, route_line, distance_m, duration_s,

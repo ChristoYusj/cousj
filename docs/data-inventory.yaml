@@ -3546,6 +3546,334 @@ entries:
     retention_job: 'private.job_retention_trip_events (B43)'
     on_account_deletion: 'kept; actor_id has no FK and points to nobody once the profile is gone (02 §6 deletion)'
     tag: Core
+  - table: public.disputes
+    column: id
+    purpose: "the dispute's key"
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: subject
+    purpose: 'what is contested: a no-show, conflicting claims or an interrupted trip (late arrival B38c, payment X6)'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: trip_id
+    purpose: 'the trip it is about'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: booking_id
+    purpose: 'the booking it is about; null for a trip-level subject'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: reliability_event_id
+    purpose: 'the mark it freezes, if any'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: opened_by
+    purpose: 'the member who opened it; null when the system did'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'set null (pseudonymised; 02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: opened_role
+    purpose: 'passenger, driver or system'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: against_user_id
+    purpose: 'the member it is against'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'set null (pseudonymised; 02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: reason_code
+    purpose: "the contester's reason, from a fixed list"
+    sensitivity: S
+    source: member
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: note
+    purpose: "the contester's optional free text (at most 500 characters)"
+    sensitivity: S
+    source: member
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: window_ends_at
+    purpose: 'the end of the 24 h contest window'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: status
+    purpose: 'open, decided or withdrawn'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: decision
+    purpose: "staff's decision"
+    sensitivity: S
+    source: admin
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: decision_detail
+    purpose: 'amounts of a split decision (X6); empty in the core'
+    sensitivity: S
+    source: admin
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: resolved_by
+    purpose: 'the staff member who decided (not granted to members)'
+    sensitivity: S
+    source: admin
+    visible_to: [staff (through admin_get_dispute, from B42)]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'set null (pseudonymised; 02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: resolved_at
+    purpose: 'when staff decided'
+    sensitivity: S
+    source: admin
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: resolution_reason
+    purpose: "staff's internal reason (not granted to members)"
+    sensitivity: S
+    source: admin
+    visible_to: [staff (through admin_get_dispute, from B42)]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: opened_at
+    purpose: 'when it was opened'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
+  - table: public.disputes
+    column: updated_at
+    purpose: 'when it last changed'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the opener,
+        the member it is against,
+        the booking's passenger and driver,
+        the trip's participants (trip-level disputes),
+        'staff (through admin_get_dispute, from B42)',
+      ]
+    legal_basis: membership
+    retention: '12 months after resolved_at (08 §20.4)'
+    retention_job: 'private.job_retention_reliability (B43)'
+    on_account_deletion: 'kept until its retention ends; the people in it are set null (02 §6 deletion)'
+    tag: Core
   - table: public.ride_requests
     column: booking_id
     purpose: 'the booking an accepted request made'

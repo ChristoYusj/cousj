@@ -398,6 +398,116 @@ export type Database = {
         };
         Relationships: [];
       };
+      disputes: {
+        Row: {
+          against_user_id: string | null;
+          booking_id: string | null;
+          decision: Database['public']['Enums']['dispute_decision'] | null;
+          decision_detail: NonNullable<Json>;
+          id: string;
+          note: string | null;
+          opened_at: string;
+          opened_by: string | null;
+          opened_role: Database['public']['Enums']['dispute_opener'];
+          reason_code: string | null;
+          reliability_event_id: number | null;
+          resolution_reason: string | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          status: Database['public']['Enums']['dispute_status'];
+          subject: Database['public']['Enums']['dispute_subject'];
+          trip_id: string;
+          updated_at: string;
+          window_ends_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          against_user_id?: string | null;
+          booking_id?: string | null;
+          decision?: Database['public']['Enums']['dispute_decision'] | null;
+          decision_detail?: NonNullable<Json>;
+          id?: string;
+          note?: string | null;
+          opened_at?: string;
+          opened_by?: string | null;
+          opened_role: Database['public']['Enums']['dispute_opener'];
+          reason_code?: string | null;
+          reliability_event_id?: number | null;
+          resolution_reason?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: Database['public']['Enums']['dispute_status'];
+          subject: Database['public']['Enums']['dispute_subject'];
+          trip_id: string;
+          updated_at?: string;
+          window_ends_at: string;
+        };
+        Update: {
+          against_user_id?: string | null;
+          booking_id?: string | null;
+          decision?: Database['public']['Enums']['dispute_decision'] | null;
+          decision_detail?: NonNullable<Json>;
+          id?: string;
+          note?: string | null;
+          opened_at?: string;
+          opened_by?: string | null;
+          opened_role?: Database['public']['Enums']['dispute_opener'];
+          reason_code?: string | null;
+          reliability_event_id?: number | null;
+          resolution_reason?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: Database['public']['Enums']['dispute_status'];
+          subject?: Database['public']['Enums']['dispute_subject'];
+          trip_id?: string;
+          updated_at?: string;
+          window_ends_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'disputes_against_user_id_fkey';
+            columns: ['against_user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'disputes_booking_id_fkey';
+            columns: ['booking_id'];
+            isOneToOne: false;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'disputes_opened_by_fkey';
+            columns: ['opened_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'disputes_reliability_event_id_fkey';
+            columns: ['reliability_event_id'];
+            isOneToOne: false;
+            referencedRelation: 'reliability_events';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'disputes_resolved_by_fkey';
+            columns: ['resolved_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'disputes_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       faculties: {
         Row: {
           active: boolean;
@@ -1299,6 +1409,11 @@ export type Database = {
         | 'notifications'
         | 'wallet_terms';
       device_platform: 'android' | 'ios';
+      dispute_decision: 'uphold' | 'void' | 'passenger_absent' | 'driver_absent' | 'both_void';
+      dispute_opener: 'passenger' | 'driver' | 'system';
+      dispute_status: 'open' | 'decided' | 'withdrawn';
+      dispute_subject:
+        'passenger_no_show' | 'driver_no_show' | 'conflicting_no_show' | 'interrupted_trip';
       faculty_kind: 'faculty' | 'school' | 'institute' | 'service';
       legal_document_kind:
         'charter' | 'privacy_notice' | 'live_location_notice' | 'wallet_terms' | 'licences';
@@ -1460,6 +1575,15 @@ export const Constants = {
         'wallet_terms',
       ],
       device_platform: ['android', 'ios'],
+      dispute_decision: ['uphold', 'void', 'passenger_absent', 'driver_absent', 'both_void'],
+      dispute_opener: ['passenger', 'driver', 'system'],
+      dispute_status: ['open', 'decided', 'withdrawn'],
+      dispute_subject: [
+        'passenger_no_show',
+        'driver_no_show',
+        'conflicting_no_show',
+        'interrupted_trip',
+      ],
       faculty_kind: ['faculty', 'school', 'institute', 'service'],
       legal_document_kind: [
         'charter',

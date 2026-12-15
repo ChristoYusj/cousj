@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(44);
+select plan(49);
 set local search_path = "$user", public, extensions;
 
 -- 1. The enums (02 §4), narrowed to what the core writes before B38c and X6.

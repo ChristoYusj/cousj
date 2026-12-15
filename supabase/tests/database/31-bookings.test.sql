@@ -220,6 +220,8 @@ select is(pg_temp.state(format('insert into public.trip_stops (trip_id, seq, kin
 select set_config('cousj.retention_job', 'on', true);
 delete from public.arrival_events where booking_id = 'a3300000-0000-4000-8000-000000000001';
 select set_config('cousj.retention_job', '', true);
+-- B38 part 1d: and B1's dispute (DP1, restrict too).
+delete from public.disputes where booking_id = 'a3300000-0000-4000-8000-000000000001';
 select is(pg_temp.state2('delete from public.bookings where id = ''a3300000-0000-4000-8000-000000000001''',
   'do $d$ begin if exists (select 1 from public.trip_stops where booking_id = ''a3300000-0000-4000-8000-000000000001'') '
   || 'then raise exception using errcode = ''P0002''; end if; end $d$'), 'ok', 'a booking''s stop goes with it (cascade)');
