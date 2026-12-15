@@ -10,7 +10,7 @@ TODO(docs): STI's WAF or ADC; TLS ending there on STI's HARICA certificate (the 
 
 ## 14.2 The sheet
 
-TODO(docs): hostnames and paths; methods `GET`, `HEAD`, `POST`, `OPTIONS`; content types (JSON; the photo as `multipart/form-data` with a filename; the Sentry envelope on `errors.*`; `.pmtiles` and `.pbf` with HTTP `Range`); body, header and URL limits; WebSocket rules (the pinned protocol version and its frame types, idle timeout ≥ 60 s, the 25 s heartbeat, no caching); the scoped exclusions (CRS 931130 on the console's `redirect_to`); the exemptions (the wallet partner's webhooks by HMAC and address allow-list, the uptime probe, k6); no bot defence, JavaScript challenge or CAPTCHA on `api.*`; the JSON 403 block page with a support ID.
+TODO(docs): hostnames and paths; methods `GET`, `HEAD`, `POST`, `OPTIONS`; content types (JSON; the photo as `multipart/form-data` with a filename; `.pmtiles` and `.pbf` with HTTP `Range`); body, header and URL limits; WebSocket rules (the pinned protocol version and its frame types, idle timeout ≥ 60 s, the 25 s heartbeat, no caching); the scoped exclusions (CRS 931130 on the console's `redirect_to`); the exemptions (the wallet partner's webhooks by HMAC and address allow-list, the uptime probe, k6); no bot defence, JavaScript challenge or CAPTCHA on `api.*`; the JSON 403 block page with a support ID.
 
 ## 14.3 The client-IP chain
 

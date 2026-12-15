@@ -13,6 +13,7 @@
 **Verified as a milestone, Fri 2 Oct 2026 (S0-38):** the student clarified S0-35: "✓ Verified" is a milestone, like Instagram's check, not a score. It shows once a member has completed one ride, or one drive in which at least one passenger rode, and it stays for good: no-shows, late cancellations, late arrivals, reports, warnings, suspensions, bans and lifts never remove it. It is stored once (02's `profiles.verified_at`, set by the first qualifying completion and never cleared; 02 owns the name) instead of being derived at read time. So the member detail's Verified block (§9.5) shows the date it was earned or "No completed trip yet", and `admin_get_user` carries `verified` and the staff-only date `verified_on` in place of `verified_detail` and its `removed_*` keys (§10, New names); a sanction no longer touches the mark (§9.3), §1.1 and the evidence-snapshot note (§9.3) follow, the §9.5 acceptance shows Léa Azar keeping the mark after her confirmed no-show and Jad Tannous without it, and OQ-C11 is withdrawn. The identity-rules line above stays as the record of S0-35.
 **Addendum, Wed 7 Oct 2026 (ADD-AUTH, ADD-SEC):** the Sign-out button also ends the IdP session through its end-session endpoint (§4.4; `VITE_IDP_END_SESSION_URLS`); the first admin is bootstrapped by `tid` + `oid`, never by e-mail (§5.7); §6.2's note on `wss://` is corrected (01 never listed it; 08 §16.3 now copies this section's block, which owns the console CSP); behind a WAF (01 §7.4) a response that is not JSON, or is `text/html`, shows the client error `edge_blocked` (§8.2), with a unit test. Verifier pass of the same day: `consoleAuthStorage` drops the provider tokens (§4.3, 08 §5.7); §4.4 records Keycloak's logout confirmation page; ZAP runs weekly and before every gate and release tag (§7.3, §13.4; 09 §5.4); the report photo uses `get-media-url`'s 10-minute URL (§9.3); RQ-6 is closed (§19); Precedence names the addendum.
 **Live location in the core, Thu 8 Oct 2026 (S0-58):** the student moved live location, arrival detection and the late-arrival marks from the extra X2 into the core, so the build tags above give X2 the traffic provider only. The late-arrival contests (C04, §9.4), the geofence used for arrival (C07, §9.7), the late-arrival and arrival rule groups (C09, §9.9), the live-location switch and the demo timing profile (C10, §9.10) are Core, built in CON-8 (BUILD-STEPS B45, was B66; §14); CON-X2 keeps the traffic settings and the quota tile (§9.2, §9.10). `features.live_location` is the core privacy kill switch, ON from B38a; there is no new flag. The late-arrival refunds stay X6. Staff still never see a position (§1.1).
+**No error-tracking service, Tue 15 Dec 2026 (the student):** CoUSJ has no error-tracking service: no Sentry, no GlitchTip, no `@sentry/*` SDK, no `VITE_GLITCHTIP_DSN` and no `ERRORS_ORIGIN`. Changed here: AC-5, the stack table (the error-tracking row is removed), the CSP (`connect-src` is the API origin only), the no-analytics bullet, the configuration bullet, `ErrorMessage` and CON-1.
 
 ---
 
@@ -32,7 +33,7 @@
 | AC-2 | The session lives **in memory only**. A reload or a new tab means signing in again, which is one click while the IdP session is alive | The brief's "no tokens in localStorage" goal, taken to its strict form; staff sessions should be short anyway |
 | AC-3 | **App-level TOTP MFA is required for every staff action by default**, checked server-side through the JWT `aal` claim; the requirement is a database setting that only the database owner can turn off | We cannot assume USJ has Entra Conditional Access (it needs an Entra ID P1 licence per covered user [V]); Keycloak in the demo has no MFA unless configured. Fail-closed |
 | AC-4 | The console uses **no Realtime**. Queues refresh by polling every 60 s while the tab is visible | Smaller attack surface; no private-channel policies for staff |
-| AC-5 | Configuration follows section 01's classes: **build-time public `VITE_*` values** (API URL, publishable key, `APP_ENV`, GlitchTip DSN; 01 class C1) and the **runtime public config** from `get_public_config()` (auth provider, environment banner, wallet mode; 01 class C4). No secret is ever in the build | One configuration model for the app and the console; the staging demo can switch the IdP (Keycloak ↔ our Entra test directory) without a rebuild |
+| AC-5 | Configuration follows section 01's classes: **build-time public `VITE_*` values** (API URL, publishable key, `APP_ENV`; 01 class C1) and the **runtime public config** from `get_public_config()` (auth provider, environment banner, wallet mode; 01 class C4). No secret is ever in the build | One configuration model for the app and the console; the staging demo can switch the IdP (Keycloak ↔ our Entra test directory) without a rebuild |
 | AC-6 | The CSP has **no `'unsafe-inline'`**. Runtime-injected `<style>` elements (Radix scroll lock) get a per-request nonce set by Caddy | ZAP flags `unsafe-inline` styles; Radix Dialog/Select inject a `<style>` through react-remove-scroll [V] |
 | AC-7 | Moderators never browse chats. A report carries an **evidence snapshot** taken when it was filed; the full reported conversation is readable only through a report-scoped RPC that needs a reason and writes an audit row | Research 05 AC-13 (moderator curiosity); APP-CONCEPT retention (chats kept only when under report) |
 | AC-8 | A suspension or ban **cancels the member's future trip occurrences and bookings that depart inside the sanction period** as system cancellations (no reliability mark, full refund). A trip already in progress finishes normally | A suspended driver must not carry passengers; a mark would leak the sanction onto ride cards |
@@ -133,7 +134,6 @@ A page exists in the code only once its build step has merged (§14). Inside a p
 | Dates | date-fns + `@date-fns/tz` [I] | Only inside `DateTime` and `DateInput` |
 | i18n | i18next + react-i18next, locale `en` only | Same library as the mobile app |
 | API | `@supabase/supabase-js` v2 through `packages/api-client` (`admin.*` functions, typed from `supabase gen types`) | The console never calls `supabase.rpc` directly from a page |
-| Error tracking | `@sentry/react` sending to our GlitchTip project `console` (section 01 §14.3) | With 01's scrubbing rules (`sendDefaultPii: false`, `beforeSend` strips `request.data`, query strings, e-mail and IP; `user = { id }` only). **Banned integrations:** Session Replay and User Feedback (they record the DOM or inject styles). Empty DSN locally |
 | Tests | Vitest + React Testing Library; Playwright + `@axe-core/playwright` | §13 |
 
 *Amended Wed 11 Nov 2026 (B18, ADR 0009):* the scaffold pins React 19.2.3, the app's version under Expo SDK 57, and React Router 7.18 (React Router 8 needs React 19.2.7, and the workspace keeps one React). The theme imports `@cousj/design-tokens/tokens.css` directly in `src/index.css` instead of a generated copy in `src/theme/` (§3.2). Until our own Semgrep rules exist, R-2, R-5 and R-6 are ESLint rules on `apps/console/src` (`packages/config/eslint.js`, `consoleRules`), with tests in `tools/ci/eslint-config.test.ts`.
@@ -365,7 +365,7 @@ grant execute on function public.admin_dismiss_report(uuid, text) to authenticat
 		Cross-Origin-Opener-Policy "same-origin"
 		Cross-Origin-Resource-Policy "same-origin"
 		X-Robots-Tag "noindex, nofollow"
-		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'nonce-{http.request.uuid}'; img-src 'self' data: {$API_ORIGIN}; font-src 'self'; connect-src {$API_ORIGIN} {$ERRORS_ORIGIN}; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; {$CSP_UPGRADE:upgrade-insecure-requests}"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'nonce-{http.request.uuid}'; img-src 'self' data: {$API_ORIGIN}; font-src 'self'; connect-src {$API_ORIGIN}; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; {$CSP_UPGRADE:upgrade-insecure-requests}"
 		-Server
 	}
 	@html path /index.html
@@ -380,7 +380,7 @@ grant execute on function public.admin_dismiss_report(uuid, text) to authenticat
 - This block lives in section 01's template `infra/caddy/Caddyfile.tmpl`; the headers on every site (01 §7.2) are a subset of these.
 - **No `wss://` (amended Wed 7 Oct 2026, ADD-SEC-RECON; the earlier text wrongly said that 01 lists it):** 01 §7.2 and this block both leave `wss://api.<domain>` out of `connect-src`, and 08 §16.3, which had it, now copies this block; this section owns the console CSP; the console uses no Realtime (AC-4), so it is left out (RQ-6). `'self'` is not needed in `connect-src` either (the console fetches nothing from its own origin).
 - In CI and the local prod-like run (plain `http://localhost:8088` against an `http://127.0.0.1:54321` API), `CSP_UPGRADE` is set to an empty string, because `upgrade-insecure-requests` would rewrite the API calls to `https`. Browsers ignore HSTS on plain HTTP, so that header can stay. Staging and production leave `CSP_UPGRADE` unset (the default applies).
-- `connect-src` lists only the API origin and the GlitchTip ingest origin (`errors.<domain>`, `ERRORS_ORIGIN`, empty locally): no third party. The IdP redirect is a navigation and needs no CSP entry.
+- `connect-src` lists only the API origin: no third party. The IdP redirect is a navigation and needs no CSP entry.
 - `img-src data:` is needed for the TOTP QR code (SVG returned by Supabase, shown as a data URL [V]); the API origin is needed for Storage signed URLs (X1 photos).
 - **Style nonce (AC-6):**
   1. `vite.config.ts` sets `html: { cspNonce: 'CSP_NONCE' }`; Vite then puts `nonce="CSP_NONCE"` on its tags and emits a `<meta property="csp-nonce" nonce="CSP_NONCE">` tag [V; exact attribute to confirm in CON-1, I].
@@ -401,7 +401,7 @@ grant execute on function public.admin_dismiss_report(uuid, text) to authenticat
 - Search terms, filters and user ids for search stay in component state, never in the URL query (R-5). Detail routes carry a UUID only (`/users/:id`), which is not personal data on its own.
 - The TanStack Query cache is cleared on sign-out, idle timeout and role loss.
 - `Cache-Control: no-store` on `index.html`; API responses are already `no-store` for authenticated calls [I, confirm in CON-1].
-- No analytics. Error events go to GlitchTip with section 01 §14.3's scrubbing; in addition, the console's `beforeSend` drops the `extra` and `contexts` of any event raised inside a page that displays member text (reports, contests, users), so no report text or name can travel in an error payload.
+- No analytics and no error-tracking service (section 01 §14.3): nothing the console holds, including report text and names, is sent to a third party or to any error collector.
 
 ### 6.5 Rate limits on staff reads
 | RPC | Limit | Error |
@@ -428,7 +428,7 @@ Counters use the same mechanism as the app's limits (03 `limits.*`).
 - Optional production hardening, STI's choice: restrict the console site block to USJ networks or VPN with Caddy `remote_ip` matchers. Off by default (see Open questions).
 
 ### 7.2 Build and deploy
-- **Configuration (AC-5):** `apps/console/.env.example` lists only public build-time values (section 01 class C1): `VITE_API_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_APP_ENV` (`local` · `staging` · `production`), `VITE_GLITCHTIP_DSN` (empty locally). 01's `env:check` refuses any `VITE_` name containing `SECRET`, `PRIVATE`, `SERVICE_ROLE`, `PASSWORD` or `KEY` (except `PUBLISHABLE_KEY`). `src/config.ts` validates them with zod at start-up.
+- **Configuration (AC-5):** `apps/console/.env.example` lists only public build-time values (section 01 class C1): `VITE_API_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_APP_ENV` (`local` · `staging` · `production`). 01's `env:check` refuses any `VITE_` name containing `SECRET`, `PRIVATE`, `SERVICE_ROLE`, `PASSWORD` or `KEY` (except `PUBLISHABLE_KEY`). `src/config.ts` validates them with zod at start-up.
 - **Runtime public config:** at start-up, before sign-in, the console calls `get_public_config()` (section 01 class C4) for `auth.provider`, `app.environment_label` and `wallet.provider`, as the app does.
 - **Build:** `pnpm --filter console build` runs `vite build`, then `node scripts/inject-nonce.mjs`, then two assertions: (a) `dist/index.html` has no inline `<script>` without `src`; (b) no forbidden string (R-1) in `dist/**`. Because the values are baked in, one build is made per environment.
 - **Deploy:** section 01 §5.4.5's `deploy-staging` workflow builds the console on the runner and `deploy.sh` copies it to Caddy's root; nothing console-specific is added except a check that `VITE_API_URL`'s origin equals the `API_ORIGIN` used in the console site block. Production (STI) uses the same script from source.
@@ -467,7 +467,7 @@ Counters use the same mechanism as the app's limits (03 `limits.*`).
 | `DateTime` | Asia/Beirut, format `Mon 12 Oct 2026, 07:30`, relative age in queues ("3 h ago"), "Beirut" label in tooltips |
 | `AuditTrail` | Last 20 audit rows for one entity (`admin_entity_audit`) |
 | `Toaster` | `@radix-ui/react-toast`, `role="status"`, 6 s, never used for errors that need action |
-| `ErrorMessage` | Maps the RPC `message` code to `errors.<code>`; unknown codes show "Something went wrong (reference <request id>)"; a response that is not JSON, or is `text/html` (a WAF block page, 01 §7.4), shows `edge_blocked`: "Blocked by USJ network security. Support ID: <id>", with no retry loop, and the GlitchTip event carries the status, host and support ID, never the body (added Wed 7 Oct 2026, ADD-SEC) |
+| `ErrorMessage` | Maps the RPC `message` code to `errors.<code>`; unknown codes show "Something went wrong (reference <request id>)"; a response that is not JSON, or is `text/html` (a WAF block page, 01 §7.4), shows `edge_blocked`: "Blocked by USJ network security. Support ID: <id>", with no retry loop, and the block is never logged with its body (added Wed 7 Oct 2026, ADD-SEC) |
 
 ### 8.3 Accessibility and compatibility
 - WCAG 2.2 AA as the target (the app's standard, APP-CONCEPT §2): keyboard-only operation of every action dialog, visible focus, labels on every input, colour contrast from the tokens checked in CI (axe), `lang="en"`.
@@ -1075,7 +1075,7 @@ Each step starts only when its dependency (another section's step) has merged.
 
 | Step | Content | Depends on | Tag |
 |---|---|---|---|
-| **CON-1 Scaffold and hosting** | `apps/console` with Vite, React, shadcn/ui, tokens, shell, shared components (§8.2 except settings form), `VITE_*` config and `get_public_config()`, the console site block in 01's Caddyfile template, nonce pipeline, GlitchTip wiring, `console-*` CI jobs, the console part of 01's `deploy-staging` | CI and staging foundations (P1, section 01) | P1 |
+| **CON-1 Scaffold and hosting** | `apps/console` with Vite, React, shadcn/ui, tokens, shell, shared components (§8.2 except settings form), `VITE_*` config and `get_public_config()`, the console site block in 01's Caddyfile template, nonce pipeline, `console-*` CI jobs, the console part of 01's `deploy-staging` | CI and staging foundations (P1, section 01) | P1 |
 | **CON-2 Sign-in and MFA** | §4 in full, `admin_whoami`, `admin_session_start`, `private.require_staff`, `/no-access`, idle and absolute timeouts; spike S-CON-1 (MFA after OIDC sign-in) | Sign-in step, `user_roles` (P1) | P1 |
 | **CON-3 Audit log** | `admin_list_audit`, `admin_entity_audit`, `AuditTrail`, the audit catalogue test (§17) | `audit_log` (P1) | P1 |
 | **CON-4 Reports and moderation** | §9.3, sanctions and their effects, staff notifications for reports | Report and block step (Core) | Core |

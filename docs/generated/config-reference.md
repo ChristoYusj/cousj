@@ -13,7 +13,6 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `VITE_API_URL` | — |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | — |
 | `VITE_APP_ENV` | local \| staging \| production |
-| `VITE_GLITCHTIP_DSN` | Empty locally |
 | `VITE_IDP_END_SESSION_URLS` | The identity providers' end-session URLs for console sign-out (06 §4.4; B19) |
 
 ## `apps/mobile/.env.example`
@@ -22,7 +21,6 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | --- | --- |
 | `EXPO_PUBLIC_SUPABASE_URL` | — |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | — |
-| `EXPO_PUBLIC_GLITCHTIP_DSN` | — |
 
 ## `infra/compose/.env.example`
 
@@ -130,10 +128,6 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `MOCKWALLET_WEBHOOK_SECRET` | secret; extra X6 |
 | `WALLET_PROVIDER` | mock |
 | `WALLET_ALLOW_MOCK` | false in production |
-| `GLITCHTIP_SECRET_KEY` | secret |
-| `GLITCHTIP_DB_PASSWORD` | secret |
-| `GLITCHTIP_DOMAIN` | https://errors.<domain> |
-| `GLITCHTIP_RETENTION_DAYS` | 30 |
 | `RESTIC_REPOSITORY` | — |
 | `RESTIC_PASSWORD` | secret; keep an offline copy in the password manager |
 | `AZURE_ACCOUNT_NAME` | — |

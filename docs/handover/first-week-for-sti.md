@@ -15,7 +15,7 @@ TODO(docs): the "first week for STI" list of TD chapter 16.
 
 | When                             | What                                                                                                 | Runbook                                                                       |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Daily                            | Read the watchdog and GlitchTip alerts; check `backup_ok`                                            | 01 §14.4–§14.6                                                                |
+| Daily                            | Read the watchdog alerts; check `backup_ok`                                                          | 01 §14.4–§14.6                                                                |
 | Weekly                           | `restic check`; the Trivy results; disk use                                                          | restore, RB-PATCH, RB-DISK                                                    |
 | Monthly                          | Restore drill [I]; OSRM refresh; OS patching; audit-log review (AG 09)                               | restore, RB-OSRM-REFRESH, RB-PATCH                                            |
 | Quarterly                        | Tiles refresh; review of dependency and stack upgrades                                               | RB-TILES-REFRESH, RB-UPGRADE-STACK                                            |
