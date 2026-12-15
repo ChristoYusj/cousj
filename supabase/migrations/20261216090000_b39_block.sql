@@ -142,6 +142,10 @@ revoke all on function private.check_block_target(uuid, uuid) from public, anon,
 -- caller, who acted, gets nothing (private.emit's rule). One audit row for the block and one per cancelled booking.
 -- Returns {blocked, cancelled_bookings, cancelled_requests}. Invites and pins (B32), series and standing bookings
 -- (B29, B37) and live topics (B38a) do not exist yet: those steps re-create this function to end them too.
+-- Review round 1 (M1, 08 AZ-9): bookings and ride_requests are readable by their members once an unblock lifts the block
+-- hiding them, so their reason columns never say 'safety_block' or 'blocked': the booking's cancel_reason_code stays null
+-- and the request closes as 'party_inactive'. The truth stays in the staff-only audit rows (booking.block_cancel,
+-- block.create). conversations.closed_reason is not granted to members, so it keeps 'blocked'.
 create function public.block_user(p_user_id uuid, p_client_request_id uuid default null) returns jsonb
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -209,7 +213,7 @@ begin
       and ((r.passenger_id = v_uid and r.driver_id = p_user_id) or (r.passenger_id = p_user_id and r.driver_id = v_uid))
     order by r.id
   loop
-    perform private.cancel_request(v_req.id, 'blocked', v_now);
+    perform private.cancel_request(v_req.id, 'party_inactive', v_now);
     v_requests := v_requests + 1;
     -- 03 RQ-6: request.cancelled in-app to the passenger when the passenger is the other member (a driver's to-answer
     -- box simply loses the row). Written as private.emit writes it, without the push the catalogue gives a trip
@@ -236,7 +240,7 @@ begin
     select s.booking_id from private.block_shared_bookings(v_uid, p_user_id, v_now) as s order by s.booking_id
   loop
     select t.* into v_trip from public.trips as t join public.bookings as b on b.trip_id = t.id where b.id = v_id;
-    perform private.end_booking(v_id, 'cancelled_by_system', 'safety_block', null, false, v_now);
+    perform private.end_booking(v_id, 'cancelled_by_system', null::public.cancel_reason, null, false, v_now);
     v_bookings := v_bookings + 1;
     perform private.emit('booking.cancelled_by_system', p_user_id,
       jsonb_build_object('booking_id', v_id, 'trip_id', v_trip.id, 'campus_id', v_trip.campus_id,
