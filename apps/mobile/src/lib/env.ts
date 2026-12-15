@@ -24,13 +24,18 @@ export interface Env {
   supabaseUrl: string;
   supabasePublishableKey: string;
   glitchtipDsn: string | undefined;
+  /** Keycloak's end-session endpoint: set on the test server only, never in production (B08b). */
+  idpEndSessionUrl: string | undefined;
 }
 
 type Name =
   'EXPO_PUBLIC_SUPABASE_URL' | 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY' | 'EXPO_PUBLIC_GLITCHTIP_DSN';
 
 // The inputs are unknown: expo-modules-core types every process.env value as `any`, and zod checks them.
-export function parseEnv(source: Record<Name, unknown>, appEnv: AppEnv): Env {
+export function parseEnv(
+  source: Record<Name, unknown> & { EXPO_PUBLIC_IDP_END_SESSION_URL?: unknown },
+  appEnv: AppEnv,
+): Env {
   // The profile comes from app.config.ts' `extra`, untyped: a value outside the four is refused here.
   const profile = z.enum(['development', 'e2e', 'staging', 'production']).safeParse(appEnv);
   const schema = z.object({
@@ -47,6 +52,19 @@ export function parseEnv(source: Record<Name, unknown>, appEnv: AppEnv): Env {
       z.undefined(),
       z.url({ protocol: /^https$/ }).refine((value) => withoutCredentials(value, true)),
     ]),
+    // The student's rule of Sat 28 Nov 2026: Sign out also opens the test server's logout page. Only
+    // Keycloak has one here, so the production build (Entra) must not name one. No query of its own: the
+    // app adds client_id and the way back (features/auth/sign-in.ts endSessionFor).
+    EXPO_PUBLIC_IDP_END_SESSION_URL: z
+      .union([
+        z.literal(''),
+        z.undefined(),
+        z
+          .url({ protocol: profile.data === 'development' ? /^https?$/ : /^https$/ })
+          .refine((value) => withoutCredentials(value) && new URL(value).search === '')
+          .refine(() => profile.data !== 'production'),
+      ])
+      .optional(),
   });
   const parsed = schema.safeParse(source);
   if (!profile.success || !parsed.success) {
@@ -64,6 +82,7 @@ export function parseEnv(source: Record<Name, unknown>, appEnv: AppEnv): Env {
     supabaseUrl: parsed.data.EXPO_PUBLIC_SUPABASE_URL,
     supabasePublishableKey: parsed.data.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     glitchtipDsn: parsed.data.EXPO_PUBLIC_GLITCHTIP_DSN || undefined,
+    idpEndSessionUrl: parsed.data.EXPO_PUBLIC_IDP_END_SESSION_URL || undefined,
   };
 }
 
@@ -74,6 +93,7 @@ export function getEnv(appEnv: AppEnv): Env {
       EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
       EXPO_PUBLIC_GLITCHTIP_DSN: process.env.EXPO_PUBLIC_GLITCHTIP_DSN,
+      EXPO_PUBLIC_IDP_END_SESSION_URL: process.env.EXPO_PUBLIC_IDP_END_SESSION_URL,
     },
     appEnv,
   );
