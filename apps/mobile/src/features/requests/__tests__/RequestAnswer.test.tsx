@@ -62,6 +62,7 @@ function nth<T>(list: readonly T[], i: number): T {
 }
 
 const ok = (quote: InsertQuote): RpcResult<InsertQuote> => ({ data: quote, error: null });
+const STALE = 'This trip changed while you were looking. Here is the latest version.';
 const button = (name: string) => screen.getByRole('button', { name });
 
 async function open(
@@ -141,9 +142,7 @@ describe('M29 with the insert quote (B33)', () => {
       });
       await fireEvent.press(button('Accept'));
       expect(asks).toHaveLength(2);
-      expect(
-        screen.getByText('This trip changed while you were looking. Here is the latest version.'),
-      ).toBeOnTheScreen();
+      expect(screen.getByText(STALE)).toBeOnTheScreen();
       await act(() => {
         nth(asks, 1).answer(ok({ ...QUOTE, quoteId: 'q-2', detourS: 240 }));
       });
@@ -153,7 +152,7 @@ describe('M29 with the insert quote (B33)', () => {
     },
   );
 
-  it('leaves any other refusal of the accept to the caller, and sends once while it runs', async () => {
+  it('shows any other refusal of the accept until the next Accept, and sends once while it runs', async () => {
     let finish: (e: AppError | null) => void = () => undefined;
     const accept = jest.fn<Promise<AppError | null>, [AcceptWithQuote]>(
       () => new Promise<AppError | null>((resolve) => (finish = resolve)),
@@ -169,8 +168,55 @@ describe('M29 with the insert quote (B33)', () => {
       finish({ code: 'invalid_state', params: {} });
     });
     expect(asks).toHaveLength(1);
-    expect(
-      screen.queryByText('This trip changed while you were looking. Here is the latest version.'),
-    ).toBeNull();
+    expect(screen.queryByText(STALE)).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "This can't be done any more. Refresh and try again.",
+    );
+    await fireEvent.press(button('Accept'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('reads an accept port that throws as unknown, never as done', async () => {
+    const accept = jest.fn<Promise<AppError | null>, [AcceptWithQuote]>(() =>
+      Promise.reject(new Error('boom')),
+    );
+    const { asks } = await open(accept);
+    await act(() => {
+      nth(asks, 0).answer(ok(QUOTE));
+    });
+    await fireEvent.press(button('Accept'));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Something went wrong. Try again, or contact help with code M29-accept.',
+    );
+    expect(button('Accept')).toBeEnabled();
+  });
+
+  it('a stale accept answer after the screen has gone asks for nothing', async () => {
+    let finish: (e: AppError | null) => void = () => undefined;
+    const accept = jest.fn<Promise<AppError | null>, [AcceptWithQuote]>(
+      () => new Promise<AppError | null>((resolve) => (finish = resolve)),
+    );
+    const view = await open(accept);
+    await act(() => {
+      nth(view.asks, 0).answer(ok(QUOTE));
+    });
+    await fireEvent.press(button('Accept'));
+    await screen.unmount();
+    await act(() => {
+      finish({ code: 'route_changed', params: {} });
+    });
+    expect(view.asks).toHaveLength(1);
+  });
+
+  it('announces the quote’s state and the stale line to a screen reader', async () => {
+    await open();
+    expect(screen.getByTestId('request-detail-quote-state')).toHaveProp(
+      'accessibilityLiveRegion',
+      'polite',
+    );
+    expect(screen.getByTestId('request-detail-stale')).toHaveProp(
+      'accessibilityLiveRegion',
+      'polite',
+    );
   });
 });

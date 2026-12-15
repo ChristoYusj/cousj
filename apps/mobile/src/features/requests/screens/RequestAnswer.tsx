@@ -4,8 +4,8 @@
 // quote's id with accept_ride_request, `ackLateRisk` only after "Accept anyway"; while the quote is not in,
 // Accept waits. S-STALE (05 §4.4): accept's route_changed or quote_expired is not shown as an error: a new quote
 // is asked for, a line says the trip changed, and the driver answers again on the new numbers. The server alone
-// judges a quote's expiry (a phone's clock may be off). Any other refusal of the accept, or an accept port that
-// throws, is the caller's to show.
+// judges a quote's expiry (a phone's clock may be off). Any other refusal of the accept shows as a red line
+// above the bar until the next Accept; an accept port that throws is `unknown` (review round 1).
 // The accept is a port: get_ride_request and accept_ride_request's client come with their route (decisions
 // log, B33), and so does the quoter, which the route gives as @cousj/api-client's quoteInsert on the app's
 // client (`(id, signal) => quoteInsert(getSupabase(), id, signal)`), keeping the Supabase client out of this
@@ -31,6 +31,7 @@ export interface RequestAnswerProps {
   quoter: InsertQuoter;
 }
 
+const UNKNOWN: AppError = { code: 'unknown', params: {} };
 const STALE_CODES: ReadonlySet<AppError['code']> = new Set(['route_changed', 'quote_expired']);
 
 export function RequestAnswer({
@@ -43,6 +44,7 @@ export function RequestAnswer({
   const { state, retry, requote } = useInsertQuote(quoter, request.id);
   const [accepting, setAccepting] = useState(false);
   const [stale, setStale] = useState(false);
+  const [refused, setRefused] = useState<AppError | null>(null);
   const sending = useRef(false);
 
   const onAccept = useCallback(
@@ -51,18 +53,21 @@ export function RequestAnswer({
       const { quote } = state;
       sending.current = true;
       setAccepting(true);
+      setRefused(null);
       void (async () => {
         let error: AppError | null;
         try {
           error = await accept({ routeQuoteId: quote.quoteId, ackLateRisk });
         } catch {
-          error = null;
+          error = UNKNOWN;
         }
         sending.current = false;
         setAccepting(false);
         if (error !== null && STALE_CODES.has(error.code)) {
           setStale(true);
           requote();
+        } else if (error !== null) {
+          setRefused(error);
         }
       })();
     },
@@ -84,6 +89,7 @@ export function RequestAnswer({
     <RequestDetailScreen
       detail={detail}
       stale={stale}
+      acceptError={refused ?? undefined}
       onRetryQuote={retry}
       busy={accepting ? 'accept' : declining ? 'decline' : undefined}
       onAccept={onAccept}

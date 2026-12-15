@@ -2,7 +2,7 @@
 // hook asks once for the request it is given, under 05 §4.4's 10 s limit (the ask is then aborted, which the
 // client answers as `timeout`). A quote belongs to its request: when the request changes, or the screen goes,
 // the ask that runs is aborted and its answer ignored. retry() asks again after an error; requote() always asks
-// again, for S-STALE (accept's route_changed or quote_expired, or a quote that expired on screen). A quoter
+// again, for S-STALE (accept's route_changed or quote_expired); once the screen has gone neither asks. A quoter
 // that throws is `unknown`. The quoter is a port: RequestAnswer passes @cousj/api-client's quoteInsert, the
 // tests a fake. quotedDetail() writes the quote's numbers into what M29 shows.
 import type { InsertQuote, ReadError, RpcResult } from '@cousj/api-client';
@@ -44,6 +44,8 @@ export function useInsertQuote(
   });
   /** The ask on its way; an answer whose controller is no longer this one is dropped. */
   const running = useRef<AbortController | null>(null);
+  /** Off once the screen has gone: a late requote() then asks nothing (review round 1). */
+  const mounted = useRef(false);
 
   const drop = useCallback(() => {
     running.current?.abort();
@@ -52,6 +54,7 @@ export function useInsertQuote(
 
   const ask = useCallback(() => {
     drop();
+    if (!mounted.current) return;
     const { quoter: quote, requestId: id } = latest.current;
     const controller = new AbortController();
     running.current = controller;
@@ -77,8 +80,12 @@ export function useInsertQuote(
   }, [drop]);
 
   useEffect(() => {
+    mounted.current = true;
     ask();
-    return drop;
+    return () => {
+      mounted.current = false;
+      drop();
+    };
   }, [requestId, ask, drop]);
 
   const retry = useCallback(() => {

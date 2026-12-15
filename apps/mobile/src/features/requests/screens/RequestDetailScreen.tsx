@@ -33,8 +33,9 @@ import type { RequestDetail, RequestToQuote } from '../types';
 export type QuotePending = { status: 'loading' } | { status: 'error'; error: AppError };
 export type AwaitingQuote = RequestToQuote & { pending: QuotePending };
 
-/** The reference `errors.unknown` shows for a refused insert quote. */
+/** The references `errors.unknown` shows for a refused insert quote and a refused accept. */
 const QUOTE_REF = 'M29-quote';
+const ACCEPT_REF = 'M29-accept';
 
 export interface RequestDetailScreenProps {
   detail: RequestDetail | AwaitingQuote;
@@ -42,6 +43,8 @@ export interface RequestDetailScreenProps {
   onRetryQuote?: () => void;
   /** The trip changed while the driver looked (S-STALE): the numbers shown are new. */
   stale?: boolean;
+  /** Why the last Accept was refused, shown until the next one. */
+  acceptError?: AppError;
   /** The answer being sent: its button is busy and the other disabled. */
   busy?: 'accept' | 'decline';
   /** `ackLateRisk` is true only after "Accept anyway" (03 §4.5 `p_ack_late_risk`). */
@@ -59,6 +62,8 @@ function Line(props: {
   text: string;
   label?: string;
   late?: boolean;
+  /** A refusal: read out when it appears (review round 1). */
+  alert?: boolean;
   testID?: string;
 }) {
   const theme = useAppTheme();
@@ -75,6 +80,7 @@ function Line(props: {
       <AppText
         role="secondary"
         accessibilityLabel={props.label}
+        accessibilityRole={props.alert === true ? 'alert' : undefined}
         style={{ color: ink, flexShrink: 1, fontVariant: ['tabular-nums'] }}
       >
         {props.text}
@@ -87,6 +93,7 @@ export function RequestDetailScreen({
   detail,
   onRetryQuote,
   stale = false,
+  acceptError,
   busy,
   onAccept,
   onDecline,
@@ -204,7 +211,10 @@ export function RequestDetailScreen({
               </AppText>
             </View>
           </View>
-          {stale ? <Line icon="status.info" text={t('request.detail.stale')} /> : null}
+          {/* The quote's state changes while the driver looks: a reader hears it (review round 1). */}
+          <View accessibilityLiveRegion="polite" testID="request-detail-stale">
+            {stale ? <Line icon="status.info" text={t('request.detail.stale')} /> : null}
+          </View>
           {lines.map((line) => (
             <Line
               key={line.icon}
@@ -212,31 +222,43 @@ export function RequestDetailScreen({
               testID={line.late === true ? 'request-detail-late-icon' : undefined}
             />
           ))}
-          {pending?.status === 'loading' ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['3'] }}>
-              <AppProgress />
-              <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
-                {t('request.detail.quoting')}
-              </AppText>
-            </View>
-          ) : null}
-          {pending?.status === 'error'
-            ? (() => {
-                const { key, params } = errorText(pending.error, QUOTE_REF);
-                return (
-                  <View style={{ alignItems: 'flex-start', gap: theme.space['1'] }}>
-                    <Line icon="status.error" late text={t(key, params)} />
-                    {onRetryQuote === undefined ? null : (
-                      <AppButton
-                        variant="text"
-                        label={t('common.tryAgain')}
-                        onPress={onRetryQuote}
-                      />
-                    )}
-                  </View>
-                );
-              })()
-            : null}
+          <View
+            accessibilityLiveRegion="polite"
+            testID="request-detail-quote-state"
+            style={{ gap: theme.space['3'] }}
+          >
+            {pending?.status === 'loading' ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['3'] }}>
+                <AppProgress />
+                <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
+                  {t('request.detail.quoting')}
+                </AppText>
+              </View>
+            ) : null}
+            {pending?.status === 'error'
+              ? (() => {
+                  const { key, params } = errorText(pending.error, QUOTE_REF);
+                  return (
+                    <View style={{ alignItems: 'flex-start', gap: theme.space['1'] }}>
+                      <Line icon="status.error" late alert text={t(key, params)} />
+                      {onRetryQuote === undefined ? null : (
+                        <AppButton
+                          variant="text"
+                          label={t('common.tryAgain')}
+                          onPress={onRetryQuote}
+                        />
+                      )}
+                    </View>
+                  );
+                })()
+              : null}
+            {acceptError === undefined
+              ? null
+              : (() => {
+                  const { key, params } = errorText(acceptError, ACCEPT_REF);
+                  return <Line icon="status.error" late alert text={t(key, params)} />;
+                })()}
+          </View>
           {detail.note === undefined ? null : (
             <View
               style={{
