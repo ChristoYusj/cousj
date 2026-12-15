@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(85);
+select plan(87);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -220,6 +220,16 @@ select is((select row(a.actor_id = pg_temp.uid('U-ACC'), a.action, a.entity, a.d
   where a.entity_id = r1.v #>> '{ok,report_id}'), '(t,report.create,report,"{""target_kind"": ""member""}")',
   'one audit row, with no note, category or target');
 
+-- 5b. Round 1 (L2): a repeat that adds the yes to the conversation is a new report, one that already holds it is not.
+create temp table r1b as select pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'unsafe_driving', 'profile') as v;
+create temp table r1c as select pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'unsafe_driving', 'profile',
+  p_incl => true) as v;
+select is((select row(pg_temp.out(r1b.v), pg_temp.out(r1c.v), r1b.v #>> '{ok,report_id}' <> r1c.v #>> '{ok,report_id}',
+    (select y.conversation_id is not null from pg_temp.row_of(r1c.v) as y),
+    (pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'unsafe_driving', 'profile', p_incl => true,
+      p_keep => false)) #>> '{ok,report_id}' = r1c.v #>> '{ok,report_id}')::text from r1b, r1c),
+  '(ok,ok,t,t,t)', 'the same report with the conversation added is a new one, and then dedupes onto it');
+
 -- 6. Without the conversation: no messages, no hold. U-REQ reports U-DRV (RQ1); U-DRV reports U-REQ, with its note.
 update public.ride_requests set note = 'Can you wait two minutes?' where id = 'a3100000-0000-4000-8000-000000000001';
 create temp table r2 as select pg_temp.report('U-REQ', 'member', pg_temp.uid('U-DRV')::text) as v;
@@ -232,6 +242,8 @@ select is((select row(pg_temp.out(r3.v), x.evidence ->> 'request_note', x.eviden
   'U-DRV reports U-REQ: the target''s request note, as the driver saw it');
 
 -- 7. A trip: one the caller could see in search (T2, scheduled, U-DRV active), or a linked one; never its own.
+update public.profiles set faculty_code = (select f.code from public.faculties as f order by f.code limit 1)
+  where id = pg_temp.uid('U-DRV');
 create temp table r4 as select pg_temp.report('U-UNR', 'trip', 'a2800000-0000-4000-8000-000000000002', 'other', 'trip') as v;
 select is((select row(pg_temp.out(r4.v), x.target_kind, x.trip_id, x.target_user_id = pg_temp.uid('U-DRV'),
     x.evidence #>> '{trip,direction}', x.evidence #> '{trip,stops}' = jsonb_build_array(
@@ -242,6 +254,8 @@ select is((select row(pg_temp.out(r4.v), x.target_kind, x.trip_id, x.target_user
   'U-UNR reports T2 seen in search: the trip and its driver, the stops as role labels');
 select is((select (x.evidence -> 'trip') ?& array['trip_id', 'direction', 'departure_at', 'status', 'stops', 'notes']
   from r4, pg_temp.row_of(r4.v) as x), true, 'the trip block holds its note too (a prospect reports a trip note)');
+select is((select x.evidence #> '{target,faculty}' from r4, pg_temp.row_of(r4.v) as x), 'null'::jsonb,
+  'a prospect reporting a trip captures no faculty: the person card it never saw showed none (round 1, L3b)');
 select is(pg_temp.out(pg_temp.report('U-DRV', 'trip', 'a2800000-0000-4000-8000-000000000001', p_keep => false)),
   'not_found', 'the driver cannot report its own trip');
 select is(pg_temp.out(pg_temp.report('U-BLK', 'trip', 'a2800000-0000-4000-8000-000000000002', p_keep => false)),

@@ -313,6 +313,9 @@ begin
     and r.target_user_id is not distinct from v_target
     and (p_target_kind <> 'trip' or r.trip_id = v_trip)
     and (p_target_kind <> 'message' or r.message_id = v_message.id)
+    -- Review round 1 (L2): a repeat that adds the reporter's yes to the conversation is not identical to a report
+    -- that left it out, since the held thread is what the snapshot and the legal hold need.
+    and (not v_include or r.conversation_id is not null)
   order by r.created_at, r.id limit 1;
   if v_id is not null then
     return private.idem_finish(v_uid, p_client_request_id, jsonb_build_object('report_id', v_id));
@@ -347,7 +350,9 @@ begin
     'schema', 1,
     'captured_at', v_now,
     'target', (select jsonb_build_object('user_id', p.id, 'display_name', p.first_name || ' ' || p.last_name,
-        'faculty', (select f.name from public.faculties as f where f.code = p.faculty_code))
+        -- Review round 1 (L3b): the faculty is on the person card, which a prospect reporting a trip never saw (05 M35).
+        'faculty', case when p_target_kind <> 'trip' or v_booking is not null or v_request_note is not null
+          then (select f.name from public.faculties as f where f.code = p.faculty_code) end)
       from public.profiles as p where p.id = v_target),
     'trip', case when v_trip is not null then private.report_trip_block(v_trip) end,
     'messages', v_messages,
