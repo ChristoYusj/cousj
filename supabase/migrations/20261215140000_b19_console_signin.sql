@@ -7,6 +7,8 @@
 -- nothing about anyone else, and audits console.access_denied for a member who may not enter.
 -- admin_session_start: a staff session starts (audited console.session_start).
 -- admin_grant_role and admin_revoke_role gain the MFA check through require_staff (B09 left it for B19).
+-- audit_catalogue is replaced whole: main's list when this lands (B33's booking.create included) plus the two
+-- console actions; 34-console-staff checks that every earlier entry survives unchanged.
 
 create or replace function private.audit_catalogue() returns jsonb
 language sql immutable set search_path = ''
@@ -18,6 +20,7 @@ as $$
     "consent.grant": {"fields": ["purpose"], "reason": false},
     "consent.withdraw": {"fields": ["purpose"], "reason": false},
     "trip.publish": {"fields": ["campus_id", "direction"], "reason": false},
+    "booking.create": {"fields": ["trip_id"], "reason": false},
     "console.access_denied": {"fields": ["cause"], "reason": false},
     "console.session_start": {"fields": [], "reason": false}
   }'::jsonb
