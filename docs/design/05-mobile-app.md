@@ -1222,6 +1222,7 @@ All wallet screens show the TEST MODE banner (§4.7) and suffix amounts with "(t
 | *Amended (S0-133)* | M71 kept (the student's choice) | top bar: stacked initials, "<Day>'s ride · N people", the trip line; sender names over incoming bubbles; listed in M14 Chats beside the 1:1 rows; read-only with the 1:1 rule (S0-126). Place-name search (M17): a floating search bar at the top of the map with results in a card under it (P1). |
 | Place-name search | inside M17 (full sheet height) | `search_places(q)` over curated `places` + OSM localities; results are labels, not addresses; never a campus as the point |
 | Instant booking | M19 switch, M27 "Book now" | the request is accepted atomically if seats remain (server) |
+| *Amended Tue 15 Dec 2026 (B89, the X7 design pass)* | M17, M19, M27, M65, M69, M70, M71 | `docs/design/review-log.md` X7-1 to X7-6 settle what the boards left open: instant booking in one call that falls back to a pending request; Saved rides' data, daily cap and generic push; the group chat beside each 1:1 chat, full names over bubbles, per-pair blocks; M65's switches by event type, all on by default; the floating place search over curated places only (the "inside M17 (full sheet height)" line above is superseded by S0-133); M69 and M70 drawn. |
 | Per-type notifications | M65 | switches stored server-side (`notification_preferences`), honoured by the outbox |
 
 ---

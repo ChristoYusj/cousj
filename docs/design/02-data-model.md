@@ -1077,7 +1077,7 @@ create policy bookings_select on public.bookings for select to authenticated usi
 ### 6.5 Chat
 
 #### 6.5.1 `conversations` (public, Core)
-**Purpose:** the 1:1 driver ↔ passenger thread of one booking. It opens when the booking is confirmed, is read-only 24 h after the trip (2 h after a cancellation) and is deleted 30 days after the trip unless under report (APP-CONCEPT §2; section 03 §3.15). Group chat (X7) will add `kind = 'trip_group'` and `conversation_members`, designed with X7.
+**Purpose:** the 1:1 driver ↔ passenger thread of one booking. It opens when the booking is confirmed, is read-only 24 h after the trip (2 h after a cancellation) and is deleted 30 days after the trip unless under report (APP-CONCEPT §2; section 03 §3.15). Group chat (X7) will add `kind = 'trip_group'` and `conversation_members`, designed with X7. *Designed Tue 15 Dec 2026 (B89, the X7 design pass): `docs/design/review-log.md` X7-3 (the group beside each 1:1 chat, the roster table, per-pair block filtering, the topic rotation).*
 
 | Column | Type | Null | Default | Constraint / note |
 |---|---|---|---|---|
@@ -2196,7 +2196,7 @@ alter default privileges for role postgres in schema public, private revoke exec
 | X4-DB | ratings | `ratings`, `profile_private.rating_avg/rating_count`, `report_source` value `rating` | Core |
 | X5-DB | Urgence | the `urgence.numbers` settings row, `report_source` value `urgence` | P1 |
 | X6-DB | wallet | schema `wallet` and its eight v1 tables (`wallet_recon_exceptions` is go-live only), `booking_status` value `awaiting_funds`, `dispute_subject` value `payment`, `series_bookings.consecutive_unfunded` | X3 |
-| X7-DB | comforts | `saved_searches`, `notification_preferences`, `conversation_members`, `instant_booking` columns (designed with X7) | Core |
+| X7-DB | comforts | `saved_searches`, `notification_preferences`, `conversation_members`, `instant_booking` columns (designed with X7; *designed Tue 15 Dec 2026 (B89, the X7 design pass): `docs/design/review-log.md` X7-1 to X7-4, the columns, keys and policies each step builds*) | Core |
 
 ### 13.4 Checks on every migration PR (the CI `db` job, section 08 §7.6)
 1. `supabase db reset` from zero, reference seed included.
