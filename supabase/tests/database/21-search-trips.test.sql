@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(143);
+select plan(148);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -653,6 +653,42 @@ select pg_temp.set('limits.search_per_10min', '60');
 select pg_temp.set('limits.search_per_day', '2');
 select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.q('CST', 1, '08:00'), true)), 'rate_limited',
   'the third in the Beirut day is rate_limited by the daily limit');
+
+-- Lane round 2 (doc item 19 (f)): a trip home is cut the same around a rider's drop-off, and every rider stop
+-- with no circle (a removed drop-off, a stop with no point) keeps its trip out (fail closed). Trip 46, from CST on
+-- day 6 at 17:00, its line through U-REQ's drop-off at version 2 (the booking cancelled so no window clashes).
+select pg_temp.mk(46, 'U-UNR', 'CST', 'from_campus', pg_temp.at(6, '17:00'), null, (select st_makeline(array[
+    c.location::geometry, 'SRID=4326;POINT(35.6012 33.9540)'::geometry, st_setsrid(st_makepoint(35.6267, 33.9817), 4326)])::geography
+  from public.campuses as c where c.code = 'CST'));
+update public.trips set route_version = 2 where id = pg_temp.tid(46)::uuid;
+with b as (
+  insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+    edit_seq_seen, cancelled_at)
+  select t.id, pg_temp.uid('U-REQ'), t.driver_id, 'cancelled_by_passenger', 'Fixture drop-off corner', t.departure_at,
+    t.window_end_at + interval '1 hour', 1, now() from public.trips as t where t.id = pg_temp.tid(46)::uuid
+  returning id)
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, booking_id)
+select pg_temp.tid(46)::uuid, 2, 'dropoff', pg_temp.uid('U-REQ'), 'SRID=4326;POINT(35.6012 33.9540)',
+  'Fixture drop-off corner', b.id from b;
+create temp table c46 as
+  select st_setsrid(st_makepoint((a.x #>> '{centre,lng}')::float8, (a.x #>> '{centre,lat}')::float8), 4326)::geography
+    as centre, (a.x ->> 'radius_m')::int as radius_m
+  from jsonb_array_elements(private.stop_view(pg_temp.tid(46)::uuid, 'area')) as a (x);
+create function pg_temp.r46() returns jsonb
+language sql as $$
+  select r.x from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 6, '17:00', p_direction => 'from_campus'))) as r (x)
+  where r.x ->> 'trip_id' = pg_temp.tid(46)
+$$;
+create temp table r46 as select pg_temp.r46() as v;
+select is((select count(*)::int from c46), 1, 'the fixture: one drop-off circle on the trip home');
+select isnt((select v from r46), null, 'a trip home with a rider''s drop-off is in search');
+select cmp_ok((select st_distance(pg_temp.parts(r46.v), c46.centre) from r46, c46), '>=',
+  (select c46.radius_m + 15::float8 from c46), 'its returned line stays outside the drop-off''s circle, with the margin');
+update public.trip_stops set point = null where trip_id = pg_temp.tid(46)::uuid and kind = 'dropoff';
+select is(pg_temp.r46(), null, 'a drop-off with no point has no circle: its trip stays out of search');
+update public.trip_stops set point = 'SRID=4326;POINT(35.6012 33.9540)', status = 'removed'
+where trip_id = pg_temp.tid(46)::uuid and kind = 'dropoff';
+select is(pg_temp.r46(), null, 'a removed drop-off: its trip stays out of search');
 
 select * from finish();
 rollback;
