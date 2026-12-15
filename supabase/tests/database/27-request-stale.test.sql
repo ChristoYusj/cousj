@@ -1,13 +1,15 @@
 -- B31, issue #202: a pending request past its expires_at that the minute tick (job_expire_requests) has not
 -- closed yet (design 03 §3.4 RQ-5, §1.8 RC-7). The reads already treat it as gone (expires_at > now()); the writes
--- must too: create_ride_request expires it inline (with request.expired) before its duplicate check, the pending
--- cap ignores it, search_trips' E9 does not hide the trip, and withdraw_ride_request commits the expiry and
--- returns status expired (a returned outcome, 03 §1.4) instead of writing withdrawn. Fictitious people and
--- public corners only; everything rolls back.
+-- must too: create_ride_request expires it inline before its duplicate check, the pending cap ignores it,
+-- search_trips' E9 does not hide the trip, and withdraw_ride_request commits the expiry and returns status
+-- expired (a returned outcome, 03 §1.4) instead of writing withdrawn. The helper sends request.expired as the
+-- job does, but private.emit never tells the caller about its own call (03 §3.20): in these two RPCs the
+-- passenger is the caller, so it learns the outcome from the answer, and the tick, finding the row closed,
+-- sends nothing later. Fictitious people and public corners only; everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(23);
+select plan(26);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -94,13 +96,14 @@ select is(pg_temp.call('U-UNR', 'select public.list_ride_requests(''sent'')') ->
 create temp table c1 as select pg_temp.call('U-UNR', pg_temp.req('a2800000-0000-4000-8000-000000000002'), true) as r;
 select is((select pg_temp.out(r) from c1), 'ok', 'U-UNR asks again for a seat on T2: no duplicate_request');
 select is(pg_temp.row_((select id from s1)), '(expired,expiry,t)', 'the stale request is expired inline, closed_reason expiry (RQ-5)');
-select is(pg_temp.notices('U-UNR', 'request.expired', (select id from s1)), 1, 'and the passenger gets request.expired');
+select is(pg_temp.notices('U-UNR', 'request.expired', (select id from s1)), 0,
+  'the passenger, who is the caller, gets no request.expired about its own call (private.emit, 03 §3.20)');
 select is((select count(*)::int from private.notification_outbox as o
-  where o.dedupe_key = 'request.expired:' || (select id from s1)::text), 1, 'pushed, as the job pushes it (03 §3.20)');
+  where o.dedupe_key = 'request.expired:' || (select id from s1)::text), 0, 'and no push');
 select is((select row(r.status, r.passenger_id = pg_temp.uid('U-UNR'))::text from public.ride_requests as r
   where r.id = (select (c.r #>> '{ok,request_id}')::uuid from c1 as c)), '(pending,t)', 'the new request is pending');
 select is(private.job_expire_requests(now()), 0, 'the next tick finds nothing left to expire on that pair');
-select is(pg_temp.notices('U-UNR', 'request.expired', (select id from s1)), 1, 'and sends no second notice');
+select is(pg_temp.notices('U-UNR', 'request.expired', (select id from s1)), 0, 'nor a late notice about a row already closed');
 
 -- 2. search_trips' E9 (#202, third bullet): a stale pending request does not hide the trip it was on.
 create temp table s2 as select pg_temp.stale('U-PAST') as id;
@@ -142,7 +145,8 @@ create temp table w4 as select pg_temp.call('U-CXL', format('select public.withd
 select is((select row(r #>> '{ok,request_id}' = (select id::text from s4), r #>> '{ok,status}')::text from w4), '(t,expired)',
   'withdrawing a stale request returns status expired, not withdrawn');
 select is(pg_temp.row_((select id from s4)), '(expired,expiry,t)', 'the row is expired, closed_reason expiry');
-select is(pg_temp.notices('U-CXL', 'request.expired', (select id from s4)), 1, 'the passenger gets request.expired');
+select is(pg_temp.notices('U-CXL', 'request.expired', (select id from s4)), 0,
+  'the passenger, who is the caller, learns it from the answer, not a notice');
 select is(pg_temp.notices('U-DRV', 'request.withdrawn', (select id from s4)), 0, 'the driver gets no request.withdrawn');
 select is(pg_temp.call('U-CXL', format('select public.withdraw_ride_request(%L, %L)',
   (select id from s4), 'c3100000-0000-4000-8000-0000000002a1'), true), (select r from w4),
@@ -151,9 +155,18 @@ select is((select row(r ->> 'message', r #>> '{detail,state}')::text from (selec
   format('select public.withdraw_ride_request(%L)', (select id from s4))) as r) as x), '(invalid_state,expired)',
   'a new attempt: invalid_state, the row is expired');
 select is(private.job_expire_requests(now()), 1, 'the tick then expires only U-PAST''s stale row on T2');
-select is(pg_temp.notices('U-CXL', 'request.expired', (select id from s4)), 1, 'and sends U-CXL no second notice');
+select is(pg_temp.notices('U-CXL', 'request.expired', (select id from s4)) + pg_temp.notices('U-DRV', 'request.withdrawn',
+  (select id from s4)), 0, 'and no late notice about U-CXL''s closed row');
 
--- 5. A live pending request is withdrawn as before (RQ-4), and nothing is expired early.
+-- 5. The helper outside a member's call (as the job, or B33's accept by the driver): the passenger is told.
+create temp table s5 as select pg_temp.stale('U-CXL') as id;
+select is(row(private.expire_request((select id from s5), now()), private.expire_request((select id from s5), now()))::text,
+  '(t,f)', 'private.expire_request expires the row once');
+select is(pg_temp.notices('U-CXL', 'request.expired', (select id from s5)), 1, 'and the passenger gets request.expired once');
+select is(private.expire_request((select (c.r #>> '{ok,request_id}')::uuid from c1 as c), now()), false,
+  'a pending request whose expiry is ahead is left alone');
+
+-- 6. A live pending request is withdrawn as before (RQ-4), and nothing is expired early.
 select is(pg_temp.out(pg_temp.call('U-PAST', format('select public.withdraw_ride_request(%L)',
   (select (r #>> '{ok,request_id}')::uuid from live)), true)), 'ok', 'U-PAST withdraws its live request on the other trip');
 select is(pg_temp.row_((select (r #>> '{ok,request_id}')::uuid from live)), '(withdrawn,,t)', 'withdrawn, no closed_reason');

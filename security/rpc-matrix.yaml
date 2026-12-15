@@ -608,6 +608,9 @@ private:
     # (owner)"): the request expiry and the minute tick that runs it.
     - private.job_expire_requests(timestamp with time zone)
     - private.job_trip_tick(timestamp with time zone)
+    # B31, issue #202 (03 §3.4 RQ-5, §1.8 RC-7; drafted by Claude from 03 §1.1 "Internal"): the inline expiry of one
+    # stale pending request, run by create_ride_request and withdraw_ride_request.
+    - private.expire_request(uuid, timestamp with time zone)
     # B28 part 2a, review round 1 (08 §15.2, 03 §4.2 step 6; drafted by Claude): the free-text normalisation
     # and the publish horizon.
     - private.clean_text(text, boolean)
