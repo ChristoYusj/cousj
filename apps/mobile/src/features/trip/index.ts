@@ -21,3 +21,5 @@ export {
 // B28: the driver's sheet and M26's route, which hands every other relation to PassengerTrip.
 export { DriverTripSheet, type DriverTripSheetProps } from './screens/DriverTripSheet';
 export { TripRoute } from './screens/TripRoute';
+// B36 part 4c: M30's page.
+export { EditTripRoute } from './screens/EditTripRoute';
