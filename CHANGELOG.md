@@ -630,6 +630,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
   `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
   wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
+- B24 (How CoUSJ works, 05 M11 S0-88): once M06's Continue went through and the boot run lets the member
+  home, Home opens with the "How CoUSJ works" sheet up, in `MandatorySheet` (`src/ui`), a modal sheet only its
+  own button closes (the scrim, back and a swipe down do nothing); Got it closes it for good. The screen behind
+  is hidden from the screen reader while it is up and focus moves to its title. The request is kept in memory:
+  nothing is written to the phone (05 §7.6 is unchanged).
 
 ### Changed
 
