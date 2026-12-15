@@ -226,6 +226,7 @@
   "report.alsoBlock": "Also block {{name}}",
   "report.category.askedForCash": "Asked for cash or more money",
   "report.category.charter": "Didn't respect the charter",
+  "report.category.discrimination": "Discrimination",
   "report.category.fakeProfile": "Fake or impersonated profile",
   "report.category.harassment": "Harassment or threats",
   "report.category.inappropriateMessages": "Inappropriate messages",

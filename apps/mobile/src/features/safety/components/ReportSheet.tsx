@@ -22,8 +22,8 @@ import {
   StatusStrip,
   ToggleChip,
 } from '../../../ui';
-import { CATEGORY_LABEL, PAYMENT_CATEGORY, PICKABLE_CATEGORIES } from '../categories';
-import type { ReportCategory, ReportSendStatus, ReportSubmission } from '../types';
+import { PAYMENT_ROW, PICKABLE_ROWS, type ReportCategoryRow } from '../categories';
+import type { ReportSendStatus, ReportSubmission } from '../types';
 
 /** The note's limit (05 M62; 03 `create_report` `p_note` ≤ 1000). */
 export const REPORT_NOTE_MAX = 1000;
@@ -69,7 +69,7 @@ export function ReportSheet({
 }: ReportSheetProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
-  const [category, setCategory] = useState<ReportCategory | null>(null);
+  const [picked, setPicked] = useState<ReportCategoryRow | null>(null);
   const [note, setNote] = useState('');
   const [alsoBlock, setAlsoBlock] = useState(false);
   const sending = status === 'sending';
@@ -90,10 +90,10 @@ export function ReportSheet({
     />
   );
 
-  if (category === null) {
-    const rows: ReportCategory[] = showPaymentCategory
-      ? [...PICKABLE_CATEGORIES.slice(0, -1), PAYMENT_CATEGORY, 'other']
-      : [...PICKABLE_CATEGORIES];
+  if (picked === null) {
+    const rows = showPaymentCategory
+      ? [...PICKABLE_ROWS.slice(0, -1), PAYMENT_ROW, ...PICKABLE_ROWS.slice(-1)]
+      : PICKABLE_ROWS;
     return (
       <View testID="report-sheet" style={page}>
         <Heading text={t('report.title', { name: subjectName })} />
@@ -103,12 +103,12 @@ export function ReportSheet({
         <View style={{ marginHorizontal: -tokens.layout.gutter }}>
           {rows.map((row) => (
             <ListRow
-              key={row}
-              title={t(CATEGORY_LABEL[row])}
+              key={row.key}
+              title={t(row.label)}
               onPress={() => {
-                setCategory(row);
+                setPicked(row);
               }}
-              testID={`report-category-${row}`}
+              testID={`report-category-${row.key}`}
             />
           ))}
         </View>
@@ -120,7 +120,7 @@ export function ReportSheet({
   const submit = () => {
     const trimmed = note.trim();
     onSubmit({
-      category,
+      category: picked.category,
       note: trimmed === '' ? null : trimmed,
       alsoBlock: canBlock && alsoBlock,
     });
@@ -134,13 +134,13 @@ export function ReportSheet({
           accessibilityLabel={t('common.back.a11y')}
           disabled={sending}
           onPress={() => {
-            setCategory(null);
+            setPicked(null);
             setNote('');
             setAlsoBlock(false);
           }}
           testID="report-back"
         />
-        <Heading text={t(CATEGORY_LABEL[category])} />
+        <Heading text={t(picked.label)} />
       </View>
       <View>
         {/* AppTextField's own counter shows at every length, so the limit is kept here and the counter drawn

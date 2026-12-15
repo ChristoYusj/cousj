@@ -74,6 +74,12 @@ describe('MyReportsScreen (M62b)', () => {
               createdAt: '2026-10-05T04:25:00Z',
             },
             { id: 'c', category: 'payment', status: 'open', createdAt: '2026-10-05T04:25:00Z' },
+            {
+              id: 'd',
+              category: 'discrimination',
+              status: 'open',
+              createdAt: '2026-10-05T04:25:00Z',
+            },
           ],
         })}
       />,
@@ -81,6 +87,9 @@ describe('MyReportsScreen (M62b)', () => {
     expect(screen.getByText('Spam')).toBeOnTheScreen();
     expect(screen.getByText('Rating follow-up')).toBeOnTheScreen();
     expect(screen.getByText('Payment problem')).toBeOnTheScreen();
+    // A discrimination report reads as such, never as the charter row's label.
+    expect(screen.getByText('Discrimination')).toBeOnTheScreen();
+    expect(screen.queryByText("Didn't respect the charter")).toBeNull();
   });
 
   it('loads with skeleton rows, said as "Loading My reports" after 300 ms', async () => {

@@ -15,7 +15,8 @@ const CATEGORIES = [
   ['Harassment or threats', 'harassment'],
   ['Inappropriate messages', 'inappropriate_message'],
   ['Asked for cash or more money', 'asked_for_cash_or_fare'],
-  ["Didn't respect the charter", 'discrimination'],
+  // 02 has no charter value: the row is filed as `other`, never as an allegation the member did not make.
+  ["Didn't respect the charter", 'other'],
   ['Fake or impersonated profile', 'fake_identity'],
   ['Other', 'other'],
 ] as const satisfies readonly (readonly [string, ReportCategory])[];
@@ -116,6 +117,13 @@ describe('ReportSheet, step 2 (S11-Safety F3)', () => {
     await fireEvent.press(send());
     expect(p.onSubmit).toHaveBeenCalledTimes(1);
     expect(p.onSubmit).toHaveBeenCalledWith({ category, note: null, alsoBlock: false });
+  });
+
+  it('"Didn\'t respect the charter" keeps its own title on step 2, though it is filed as other', async () => {
+    await renderWithI18n(<ReportSheet {...props()} />);
+    await openStep2("Didn't respect the charter");
+    expect(screen.getByRole('header', { name: "Didn't respect the charter" })).toBeOnTheScreen();
+    expect(screen.queryByRole('header', { name: 'Other' })).toBeNull();
   });
 
   it('Payment problem sends the category payment', async () => {
