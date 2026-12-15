@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(31);
+select plan(43);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -53,6 +53,25 @@ create function pg_temp.ids(p_code text, p_trip uuid) returns text[]
 language sql as $$
   select coalesce(array_agg(e ->> 'passenger_request_id' order by o), '{}')
   from jsonb_array_elements(pg_temp.search(p_code, p_trip) -> 'ok') with ordinality as x (e, o)
+$$;
+
+
+-- stop_view's area for T1's one live pickup (B1's) moved to p_point, then rolled back.
+create function pg_temp.stop_area(p_point text) returns jsonb
+language plpgsql as $$
+declare
+  v jsonb;
+begin
+  begin
+    update public.trip_stops set point = p_point::extensions.geography
+    where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'pickup' and status <> 'removed';
+    v := private.stop_view('a2800000-0000-4000-8000-000000000001', 'area');
+    raise exception using errcode = 'P0099', message = 'rollback', detail = v::text;
+  exception when sqlstate 'P0099' then
+    get stacked diagnostics v = pg_exception_detail;
+  end;
+  return v;
+end;
 $$;
 
 create temp table k (name text primary key, v uuid) on commit drop;
@@ -165,6 +184,64 @@ select is(pg_temp.ids('U-DRV', pg_temp.k('t1')), array[pg_temp.k('r1')::text], '
 delete from public.ride_requests where passenger_id = pg_temp.uid('U-PIN') and trip_id = pg_temp.k('t1');
 
 -- ---------------------------------------------------------------------------------------------------------------
+-- Round 1: the filters the first set left untested, each with a pin that passes every other filter.
+-- The campus: a CSM pin on T1's line, the same day and time, is never offered to T1 (to CST; DL-18, T-CAMP-5).
+insert into public.passenger_requests (passenger_id, campus_id, direction, pin, pin_label, time_kind, local_date,
+  local_time, needed_at, expires_at)
+select pg_temp.uid('U-UNR'), c.id, 'to_campus', p.pin, 'Jal el Dib roundabout', 'arrive_by', p.local_date, p.local_time,
+  p.needed_at, p.expires_at
+from public.passenger_requests as p join public.campuses as c on c.code = 'CSM' where p.id = pg_temp.k('r2');
+select is(pg_temp.ids('U-DRV', pg_temp.k('t1')), array[pg_temp.k('r1')::text, pg_temp.k('r2')::text],
+  'a pin for another campus on the trip''s own line is never offered');
+-- The same pin for CST is (U-UNR), so the campus filter alone kept it out.
+update public.passenger_requests set campus_id = (select id from public.campuses where code = 'CST')
+where passenger_id = pg_temp.uid('U-UNR');
+select is(array_length(pg_temp.ids('U-DRV', pg_temp.k('t1')), 1), 3, 'and the same pin for CST is offered');
+delete from public.passenger_requests where passenger_id = pg_temp.uid('U-UNR');
+-- The driver's own pin on its own line.
+insert into public.passenger_requests (passenger_id, campus_id, direction, pin, pin_label, time_kind, local_date,
+  local_time, needed_at, expires_at)
+select pg_temp.uid('U-DRV'), p.campus_id, p.direction, p.pin, p.pin_label, p.time_kind, p.local_date, p.local_time,
+  p.needed_at, p.expires_at
+from public.passenger_requests as p where p.id = pg_temp.k('r2');
+select is(pg_temp.ids('U-DRV', pg_temp.k('t1')), array[pg_temp.k('r1')::text, pg_temp.k('r2')::text],
+  'the driver''s own pin is never offered to itself');
+delete from public.passenger_requests where passenger_id = pg_temp.uid('U-DRV');
+-- A passenger already riding: U-PIN with a confirmed seat on T1, then an accepted request on it.
+insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+  edit_seq_seen)
+select t.id, pg_temp.uid('U-PIN'), t.driver_id, 'confirmed', 'Jal el Dib roundabout', t.departure_at, t.window_end_at, 1
+from public.trips as t where t.id = pg_temp.k('t1');
+select is(pg_temp.ids('U-DRV', pg_temp.k('t1')), array[pg_temp.k('r1')::text], 'a passenger with a live seat on the trip is out');
+update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now()
+where passenger_id = pg_temp.uid('U-PIN') and trip_id = pg_temp.k('t1');
+select is(pg_temp.ids('U-DRV', pg_temp.k('t1')), array[pg_temp.k('r1')::text, pg_temp.k('r2')::text],
+  'a cancelled seat links nothing');
+insert into public.ride_requests (kind, trip_id, passenger_id, driver_id, scope, pickup_point, pickup_label, status,
+  expires_at, booking_id, decided_at)
+select 'request', t.id, pg_temp.uid('U-PIN'), t.driver_id, 'occurrence', 'SRID=4326;POINT(35.5951 33.9235)',
+  'Jal el Dib roundabout', 'accepted', least(t.departure_at - interval '15 minutes', now() + interval '12 hours'),
+  (select b.id from public.bookings as b where b.passenger_id = pg_temp.uid('U-PIN') and b.trip_id = t.id), now()
+from public.trips as t where t.id = pg_temp.k('t1');
+select is(pg_temp.ids('U-DRV', pg_temp.k('t1')), array[pg_temp.k('r1')::text], 'an accepted request on the trip is out');
+delete from public.ride_requests where passenger_id = pg_temp.uid('U-PIN') and trip_id = pg_temp.k('t1');
+delete from public.bookings where passenger_id = pg_temp.uid('U-PIN') and trip_id = pg_temp.k('t1');
+
+-- The area: the same circle stop_view gives a stop at the same point (V-9), in a busy cell (R2, Jal el Dib) and a
+-- quiet one (a CLS corner near Saida, outside the Saida box), with the radii 500 and 1000.
+select is(private.point_area('SRID=4326;POINT(35.5951 33.9235)') - 'locality',
+  (select jsonb_build_object('centre', e -> 'centre', 'radius_m', e -> 'radius_m')
+   from jsonb_array_elements(pg_temp.stop_area('SRID=4326;POINT(35.5951 33.9235)')) as e),
+  'a busy point''s area is stop_view''s circle');
+select is((private.point_area('SRID=4326;POINT(35.5951 33.9235)') ->> 'radius_m')::int, 500, 'a busy cell''s radius is 500 m');
+select is(private.point_area('SRID=4326;POINT(35.4500 33.6500)') - 'locality',
+  (select jsonb_build_object('centre', e -> 'centre', 'radius_m', e -> 'radius_m')
+   from jsonb_array_elements(pg_temp.stop_area('SRID=4326;POINT(35.4500 33.6500)')) as e),
+  'a quiet point''s area is stop_view''s circle');
+select is((private.point_area('SRID=4326;POINT(35.4500 33.6500)') ->> 'radius_m')::int, 1000, 'a quiet cell''s radius is 1,000 m');
+
+
+-- ---------------------------------------------------------------------------------------------------------------
 -- The trip: scheduled, before the invite cut-off. A cancelled trip is invalid_state; past the cut-off, nothing.
 update public.trips set departure_at = now() + interval '10 minutes', latest_arrival_at = now() + interval '35 minutes',
   planned_arrival_at = now() + interval '32 minutes', window_end_at = now() + interval '65 minutes'
@@ -189,6 +266,11 @@ begin
 end;
 $$;
 select is(pg_temp.search('U-DRV', pg_temp.k('t1')) ->> 'message', 'rate_limited', 'the third search in 10 minutes is rate_limited');
+-- The daily limit alone: the 10-minute one raised, the day's set to the two searches already counted.
+update public.app_settings set value = '1000' where key = 'limits.pin_search_per_10min';
+select is(pg_temp.search('U-DRV', pg_temp.k('t1')) ->> 'message', null, 'with the 10-minute limit raised, the third passes');
+update public.app_settings set value = '2' where key = 'limits.pin_search_per_day';
+select is(pg_temp.search('U-DRV', pg_temp.k('t1')) ->> 'message', 'rate_limited', 'and the day''s limit stops it on its own');
 
 select * from finish();
 rollback;
