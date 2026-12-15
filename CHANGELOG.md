@@ -7,6 +7,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B30: "Where to?" (M22) and the results (M23) wired to the server: the campuses and recent campuses, the point from
+  the pin picker, one search per Search, the loading rows; the find session keeps the rows for the trip page and is
+  dropped on sign-out. Post my request (M24) waits for B32, so the results draw no bar until then.
 - B31: the typed request calls (`createRideRequest`, `withdrawRideRequest`, idempotent by the caller's key) and
   `getTrip`'s requester page (`parseRequesterTrip`: the caller's own request, the trip's ends, the other riders' stops
   as the search shows them).
