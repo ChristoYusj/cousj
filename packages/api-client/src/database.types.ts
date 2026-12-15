@@ -442,6 +442,86 @@ export type Database = {
           },
         ];
       };
+      passenger_requests: {
+        Row: {
+          campus_id: string;
+          created_at: string;
+          direction: Database['public']['Enums']['trip_direction'];
+          expires_at: string;
+          id: string;
+          local_date: string;
+          local_time: string;
+          matched_booking_id: string | null;
+          needed_at: string;
+          note: string | null;
+          passenger_id: string;
+          pin: unknown;
+          pin_label: string;
+          status: Database['public']['Enums']['passenger_request_status'];
+          time_kind: Database['public']['Enums']['time_kind'];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          campus_id: string;
+          created_at?: string;
+          direction: Database['public']['Enums']['trip_direction'];
+          expires_at: string;
+          id?: string;
+          local_date: string;
+          local_time: string;
+          matched_booking_id?: string | null;
+          needed_at: string;
+          note?: string | null;
+          passenger_id: string;
+          pin: unknown;
+          pin_label: string;
+          status?: Database['public']['Enums']['passenger_request_status'];
+          time_kind: Database['public']['Enums']['time_kind'];
+          updated_at?: string;
+        };
+        Update: {
+          campus_id?: string;
+          created_at?: string;
+          direction?: Database['public']['Enums']['trip_direction'];
+          expires_at?: string;
+          id?: string;
+          local_date?: string;
+          local_time?: string;
+          matched_booking_id?: string | null;
+          needed_at?: string;
+          note?: string | null;
+          passenger_id?: string;
+          pin?: unknown;
+          pin_label?: string;
+          status?: Database['public']['Enums']['passenger_request_status'];
+          time_kind?: Database['public']['Enums']['time_kind'];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'passenger_requests_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'passenger_requests_matched_booking_id_fkey';
+            columns: ['matched_booking_id'];
+            isOneToOne: false;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'passenger_requests_passenger_id_fkey';
+            columns: ['passenger_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       places: {
         Row: {
           active: boolean;
@@ -971,9 +1051,65 @@ export type Database = {
       };
     };
     Views: {
-      [_ in never]: never;
+      pg_all_foreign_keys: {
+        Row: {
+          fk_columns: unknown[] | null;
+          fk_constraint_name: unknown;
+          fk_schema_name: unknown;
+          fk_table_name: unknown;
+          fk_table_oid: unknown;
+          is_deferrable: boolean | null;
+          is_deferred: boolean | null;
+          match_type: string | null;
+          on_delete: string | null;
+          on_update: string | null;
+          pk_columns: unknown[] | null;
+          pk_constraint_name: unknown;
+          pk_index_name: unknown;
+          pk_schema_name: unknown;
+          pk_table_name: unknown;
+          pk_table_oid: unknown;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
+      tap_funky: {
+        Row: {
+          args: string | null;
+          is_definer: boolean | null;
+          is_strict: boolean | null;
+          is_visible: boolean | null;
+          kind: unknown;
+          langoid: unknown;
+          name: unknown;
+          oid: unknown;
+          owner: unknown;
+          returns: string | null;
+          returns_set: boolean | null;
+          schema: unknown;
+          volatility: string | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
     };
     Functions: {
+      _cleanup: { Args: Record<PropertyKey, never>; Returns: boolean };
+      _contract_on: { Args: { '': string }; Returns: unknown };
+      _currtest: { Args: Record<PropertyKey, never>; Returns: number };
+      _db_privs: { Args: Record<PropertyKey, never>; Returns: unknown[] };
+      _extensions: { Args: Record<PropertyKey, never>; Returns: unknown[] };
+      _get: { Args: { '': string }; Returns: number };
+      _get_latest: { Args: { '': string }; Returns: number[] };
+      _get_note: { Args: { '': string }; Returns: string };
+      _is_verbose: { Args: Record<PropertyKey, never>; Returns: boolean };
+      _prokind: { Args: { p_oid: unknown }; Returns: unknown };
+      _query: { Args: { '': string }; Returns: string };
+      _refine_vol: { Args: { '': string }; Returns: string };
+      _retval: { Args: { '': string }; Returns: string };
+      _table_privs: { Args: Record<PropertyKey, never>; Returns: unknown[] };
+      _temptypes: { Args: { '': string }; Returns: string };
+      _todo: { Args: Record<PropertyKey, never>; Returns: string };
       accept_legal_document: { Args: { p_kind: string; p_version: string }; Returns: Json };
       accept_ride_request: {
         Args: {
@@ -1004,7 +1140,50 @@ export type Database = {
         Args: { p_has_insurance: boolean; p_has_licence: boolean; p_version: string };
         Returns: Json;
       };
+      cancel_passenger_request: { Args: { p_passenger_request_id: string }; Returns: Json };
+      col_is_null:
+        | {
+            Args: {
+              column_name: unknown;
+              description?: string;
+              schema_name: unknown;
+              table_name: unknown;
+            };
+            Returns: string;
+          }
+        | {
+            Args: { column_name: unknown; description?: string; table_name: unknown };
+            Returns: string;
+          };
+      col_not_null:
+        | {
+            Args: {
+              column_name: unknown;
+              description?: string;
+              schema_name: unknown;
+              table_name: unknown;
+            };
+            Returns: string;
+          }
+        | {
+            Args: { column_name: unknown; description?: string; table_name: unknown };
+            Returns: string;
+          };
       confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
+      create_passenger_request: {
+        Args: {
+          p_campus_id: string;
+          p_client_request_id?: string;
+          p_direction: string;
+          p_local_date: string;
+          p_local_time: string;
+          p_note?: string;
+          p_pin_label: string;
+          p_pin_lat: number;
+          p_pin_lng: number;
+        };
+        Returns: Json;
+      };
       create_ride_request: {
         Args: {
           p_client_request_id?: string;
@@ -1023,22 +1202,61 @@ export type Database = {
         Args: { p_client_request_id?: string; p_request_id: string };
         Returns: Json;
       };
+      diag:
+        | {
+            Args: { msg: unknown };
+            Returns: {
+              error: true;
+            } & 'Could not choose the best candidate function between: public.diag(msg => text), public.diag(msg => anyelement). Try renaming the parameters or the function itself in the database so function overloading can be resolved';
+          }
+        | {
+            Args: { msg: string };
+            Returns: {
+              error: true;
+            } & 'Could not choose the best candidate function between: public.diag(msg => text), public.diag(msg => anyelement). Try renaming the parameters or the function itself in the database so function overloading can be resolved';
+          };
+      diag_test_name: { Args: { '': string }; Returns: string };
+      do_tap:
+        | { Args: Record<PropertyKey, never>; Returns: string[] }
+        | { Args: { '': string }; Returns: string[] };
+      fail:
+        | { Args: Record<PropertyKey, never>; Returns: string }
+        | { Args: { '': string }; Returns: string };
+      findfuncs: { Args: { '': string }; Returns: string[] };
+      finish: { Args: { exception_on_failure?: boolean }; Returns: string[] };
+      format_type_string: { Args: { '': string }; Returns: string };
       get_legal_document: { Args: { p_kind: string }; Returns: Json };
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_recent_campuses: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_passenger_request: { Args: { p_passenger_request_id: string }; Returns: Json };
       get_person_card: { Args: { p_user_id: string }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
       get_ride_request: { Args: { p_request_id: string }; Returns: Json };
       get_trip: { Args: { p_trip_id: string }; Returns: Json };
       get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
+      has_unique: { Args: { '': string }; Returns: string };
+      in_todo: { Args: Record<PropertyKey, never>; Returns: boolean };
+      is_empty: { Args: { '': string }; Returns: string };
+      isnt_empty: { Args: { '': string }; Returns: string };
       list_faculties: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_my_passenger_requests: { Args: Record<PropertyKey, never>; Returns: Json };
       list_notifications: {
         Args: { p_after?: string; p_before?: string; p_limit?: number };
         Returns: Json;
       };
       list_ride_requests: { Args: { p_box: string }; Returns: Json };
+      lives_ok: { Args: { '': string }; Returns: string };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
+      no_plan: { Args: Record<PropertyKey, never>; Returns: boolean[] };
+      num_failed: { Args: Record<PropertyKey, never>; Returns: number };
+      os_name: { Args: Record<PropertyKey, never>; Returns: string };
+      pass:
+        | { Args: Record<PropertyKey, never>; Returns: string }
+        | { Args: { '': string }; Returns: string };
+      pg_version: { Args: Record<PropertyKey, never>; Returns: string };
+      pg_version_num: { Args: Record<PropertyKey, never>; Returns: number };
+      pgtap_version: { Args: Record<PropertyKey, never>; Returns: number };
       publish_trip: {
         Args: {
           p_campus_id: string;
@@ -1072,6 +1290,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      runtests:
+        | { Args: Record<PropertyKey, never>; Returns: string[] }
+        | { Args: { '': string }; Returns: string[] };
+      search_passenger_requests: { Args: { p_trip_id: string }; Returns: Json };
       search_trips: {
         Args: {
           p_campus_id: string;
@@ -1084,6 +1306,19 @@ export type Database = {
         };
         Returns: Json;
       };
+      skip:
+        | { Args: { '': string }; Returns: string }
+        | { Args: { how_many: number; why: string }; Returns: string };
+      throws_ok: { Args: { '': string }; Returns: string };
+      todo:
+        | { Args: { how_many: number }; Returns: boolean[] }
+        | { Args: { how_many: number; why: string }; Returns: boolean[] }
+        | { Args: { why: string }; Returns: boolean[] }
+        | { Args: { how_many: number; why: string }; Returns: boolean[] };
+      todo_end: { Args: Record<PropertyKey, never>; Returns: boolean[] };
+      todo_start:
+        | { Args: Record<PropertyKey, never>; Returns: boolean[] }
+        | { Args: { '': string }; Returns: boolean[] };
       unregister_push_token: { Args: { p_token: string }; Returns: Json };
       update_my_preferences: {
         Args: { p_accept_invites: boolean; p_locale: string };
@@ -1127,6 +1362,7 @@ export type Database = {
         'charter' | 'privacy_notice' | 'live_location_notice' | 'wallet_terms' | 'licences';
       member_badge: 'student' | 'teacher' | 'psg';
       outbox_status: 'pending' | 'sending' | 'sent' | 'failed' | 'dead' | 'cancelled';
+      passenger_request_status: 'open' | 'matched' | 'cancelled' | 'expired';
       payment_mode: 'none';
       place_kind: 'landmark' | 'highway_exit' | 'meeting_point' | 'campus_gate';
       push_provider: 'expo' | 'fcm' | 'apns';
@@ -1139,12 +1375,15 @@ export type Database = {
       staff_role: 'moderator' | 'admin';
       stop_kind: 'origin' | 'pickup' | 'dropoff' | 'destination';
       stop_status: 'pending' | 'done' | 'removed';
+      time_kind: 'arrive_by' | 'depart_at';
       trip_direction: 'to_campus' | 'from_campus';
       trip_status:
         'scheduled' | 'boarding' | 'in_progress' | 'arrived' | 'completed' | 'cancelled' | 'lapsed';
     };
     CompositeTypes: {
-      [_ in never]: never;
+      _time_trial_type: {
+        a_time: number | null;
+      };
     };
   };
 };
@@ -1288,6 +1527,7 @@ export const Constants = {
       ],
       member_badge: ['student', 'teacher', 'psg'],
       outbox_status: ['pending', 'sending', 'sent', 'failed', 'dead', 'cancelled'],
+      passenger_request_status: ['open', 'matched', 'cancelled', 'expired'],
       payment_mode: ['none'],
       place_kind: ['landmark', 'highway_exit', 'meeting_point', 'campus_gate'],
       push_provider: ['expo', 'fcm', 'apns'],
@@ -1299,6 +1539,7 @@ export const Constants = {
       staff_role: ['moderator', 'admin'],
       stop_kind: ['origin', 'pickup', 'dropoff', 'destination'],
       stop_status: ['pending', 'done', 'removed'],
+      time_kind: ['arrive_by', 'depart_at'],
       trip_direction: ['to_campus', 'from_campus'],
       trip_status: [
         'scheduled',
