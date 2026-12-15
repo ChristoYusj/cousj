@@ -24,11 +24,18 @@ const words = () => visibleTexts().filter((text) => !/^\p{Co}+$/u.test(text));
 function renderScreen(state: LegalDocumentState, options: { pseudo?: boolean } = {}) {
   const onBack = jest.fn();
   const onRetry = jest.fn();
+  const onHelp = jest.fn();
   const rendered = renderWithI18n(
-    <LegalDocumentScreen name="Privacy notice" state={state} onBack={onBack} onRetry={onRetry} />,
+    <LegalDocumentScreen
+      name="Privacy notice"
+      state={state}
+      onBack={onBack}
+      onRetry={onRetry}
+      onHelp={onHelp}
+    />,
     options,
   );
-  return { onBack, onRetry, rendered };
+  return { onBack, onRetry, onHelp, rendered };
 }
 
 describe('LegalDocumentScreen: M66', () => {
@@ -79,6 +86,13 @@ describe('LegalDocumentScreen: M66', () => {
     expect(screen.getByText('No connection. Check your network and try again.')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('on a failed load, Get help calls onHelp (B26)', async () => {
+    const { onHelp, rendered } = renderScreen({ status: 'error', text: 'No connection.' });
+    await rendered;
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(onHelp).toHaveBeenCalledTimes(1);
   });
 
   it('shows no hard-coded text under the pseudo-locale (05 §13.2)', async () => {

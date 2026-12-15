@@ -29,7 +29,12 @@ jest.mock('../../../lib/supabase', () => ({
 }));
 
 const mockParams: { doc?: string | string[] } = {};
-const mockRouter = { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() };
+const mockRouter = {
+  back: jest.fn(),
+  canGoBack: jest.fn(() => true),
+  replace: jest.fn(),
+  push: jest.fn(),
+};
 
 jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
@@ -129,6 +134,20 @@ describe('LegalDocumentRoute: M66', () => {
     });
     await renderWithI18n(<LegalDocumentRoute />);
     expect(await screen.findByText(NOT_AVAILABLE)).toBeOnTheScreen();
+  });
+
+  it('Get help under S-ERR pushes /help, keeping the viewer underneath (B26)', async () => {
+    jest.useFakeTimers();
+    answers('hang');
+    await renderWithI18n(<LegalDocumentRoute />);
+    await waitFor(() => expect(signals).toHaveLength(1));
+    await act(() => {
+      jest.advanceTimersByTime(LEGAL_TIMEOUT_MS);
+    });
+    expect(await screen.findByText(OFFLINE)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(mockRouter.push).toHaveBeenCalledTimes(1);
+    expect(mockRouter.push).toHaveBeenCalledWith('/help');
   });
 
   it('aborts after 10 s, shows S-ERR, and Try again reads again', async () => {
