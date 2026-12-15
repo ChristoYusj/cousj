@@ -1,5 +1,6 @@
-// B28's typed calls (03 §4.2, §4.1; 05 M20, M21, M26, M38; 09 §2.6): publish_trip for a one-off trip,
-// get_trip for the driver's own trip page and record_consent for M38's live-location grant. Each answer goes
+// B28's typed calls (03 §4.2, §4.1; 05 M16, M20, M21, M26, M38; 09 §2.6): the active campuses for M16's picker,
+// publish_trip for a one-off trip, get_trip for the driver's own trip page and record_consent for M38's
+// live-location grant. Each answer goes
 // through @cousj/schemas and settles as the first run's calls do (first-run-reads.ts): the server's parsed
 // error (03 §1.3), a fault on the way (`timeout`, `network`, `edge_blocked`), or the `unknown` error on a
 // malformed answer, which keeps nothing the server sent. The caller owns the time limit and passes its abort
@@ -7,15 +8,18 @@
 // the route, the stops and any price (CLAUDE.md, extra 3), and the car, the cost share, instant booking and
 // the repeat come with B57, B71, B90 and B29. The point is personal data: never log the input.
 import {
+  parseCampuses,
   parseConsentRecord,
   parseDriverTrip,
   parsePublishedTrip,
+  type Campus,
   type ConsentPurpose,
   type ConsentRecord,
   type DriverTrip,
   type PublishedTrip,
   type TripDirectionValue,
 } from '@cousj/schemas';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.types.ts';
 import { settle, type RpcResult } from './first-run-reads.ts';
 
@@ -114,4 +118,37 @@ export async function recordConsent(
     .rpc('record_consent', { p_purpose: purpose, p_text_version: textVersion, p_action: 'grant' })
     .abortSignal(signal);
   return settle(answer, signal, (data) => parseConsentRecord(data, purpose, 'grant'));
+}
+
+/** The columns the picker reads (05 M22 Reads), never the location or the geofence. */
+const CAMPUS_COLUMNS = 'id,code,name,short_name,aliases,address,sort';
+
+/** The part of a client listCampuses uses; a SupabaseClient typed with the generated Database has it. */
+export interface CampusesClient {
+  from(table: 'campuses'): {
+    select(columns: typeof CAMPUS_COLUMNS): {
+      eq(
+        column: 'active',
+        value: true,
+      ): {
+        order(column: 'sort'): { abortSignal(signal: AbortSignal): Pending };
+      };
+    };
+  };
+}
+
+/** The active campuses, by `sort` (campuses_select lets every signed-in member read them, 02 §6.14). */
+export async function listCampuses(
+  client: SupabaseClient<Database> | CampusesClient,
+  signal: AbortSignal,
+): Promise<RpcResult<Campus[]>> {
+  // The real client is named beside the narrow one: matching the query builder's generics against
+  // CampusesClient alone is too deep for TypeScript at a call site (TS2589). Both are called the same way.
+  const answer = await client
+    .from('campuses')
+    .select(CAMPUS_COLUMNS)
+    .eq('active', true)
+    .order('sort')
+    .abortSignal(signal);
+  return settle(answer, signal, parseCampuses);
 }

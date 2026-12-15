@@ -4,8 +4,8 @@
 // pinned Realtime protocol version and hand each refreshed token to the socket (01 §12, §7.4; 05 §8; PLAN
 // trap F14; tested in src/realtime.test.ts); the typed RPC wrappers come with their steps: B08b starts them
 // with getPublicConfig, whose answer @cousj/schemas parses; B24 adds the first run's two reads and three writes;
-// B26 adds the member's own profile (getMyProfile, updateMyProfile); B28 the publish write, the driver's trip
-// page and the live-location grant (publishTrip, getTrip, recordConsent).
+// B26 adds the member's own profile (getMyProfile, updateMyProfile); B28 the active campuses, the publish write,
+// the driver's trip page and the live-location grant (listCampuses, publishTrip, getTrip, recordConsent).
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 export type {
@@ -65,6 +65,7 @@ export type { TransportError, TransportErrorCode } from './src/transport-error.t
 export * from './src/profile-reads.ts';
 // B28: the publish write, the driver's trip page and the live-location grant.
 export type {
+  Campus,
   ConsentPurpose,
   ConsentRecord,
   DriverTrip,
@@ -76,8 +77,10 @@ export type {
 } from '@cousj/schemas';
 export {
   getTrip,
+  listCampuses,
   publishTrip,
   recordConsent,
+  type CampusesClient,
   type ConsentClient,
   type PublishTripClient,
   type PublishTripInput,
