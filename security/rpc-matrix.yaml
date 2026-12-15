@@ -583,6 +583,49 @@ rpcs:
     rules:
       not_open: invalid_state
       a_system_dispute: forbidden # nobody opened it
+  # B38 part 2c (03 §3.1 TR-6..TR-8, §3.5 BK-6, §3.9, §4.7; drafted by Claude from 03 §4.7's callers): the arrival
+  # taps and the interrupt. T1 departs tomorrow and is scheduled, so its driver gets the time guard (report_arrival)
+  # or the state guard (interrupt_trip), and B1's passenger the time guard (confirm_arrival). The rules rows are proven
+  # by supabase/tests/database/40-arrival.test.sql.
+  report_arrival: # 03 §4.7: the trip's driver, from the departure; a suspended driver may still finish a trip
+    call: "public.report_arrival('a2800000-0000-4000-8000-000000000001', null, 'driver_tap',
+      'c6000000-0000-4000-8000-0000000000aa', null)"
+    allow: []
+    deny:
+      anon: '42501'
+      svc: '42501'
+      U-DRV: too_early # T1 departs tomorrow (detail.opens_at)
+    others: not_found # B1's passenger included; assert_not_deleted lets U-NEW, U-SUS and U-BAN reach the trip check
+    rules:
+      no_client_event_id_a_source_other_than_driver_tap_or_evidence_off_the_whitelist: invalid_input # geofence: B38c
+      an_empty_list_or_a_booking_of_another_trip: invalid_input
+      too_early_after_the_departure_without_p_confirm_early: confirm_early_required # nothing stored
+      trip_not_in_progress: invalid_state # an arrived trip included
+      replay_of_the_same_client_event_id: ok # the current state, nothing stored
+  confirm_arrival: # 03 §4.7: the booking's passenger, « I've arrived safely », from the departure
+    call: "public.confirm_arrival('a3300000-0000-4000-8000-000000000001', 'c7000000-0000-4000-8000-0000000000aa', null)"
+    allow: []
+    deny:
+      anon: '42501'
+      svc: '42501'
+      U-ACC: too_early # T1 departs tomorrow (detail.opens_at)
+    others: not_found # the driver included
+    rules:
+      no_client_event_id: invalid_input
+      booking_not_confirmed_boarded_or_completed_or_trip_not_running_or_arrived: invalid_state
+      a_second_confirmation: ok # returned as it is, nothing stored
+  interrupt_trip: # 03 §4.7 TR-7: the trip's driver, while it runs; a suspended driver may still end a trip
+    call: "public.interrupt_trip('a2800000-0000-4000-8000-000000000001', 'breakdown', null,
+      'c8000000-0000-4000-8000-0000000000aa')"
+    allow: []
+    deny:
+      anon: '42501'
+      svc: '42501'
+      U-DRV: invalid_state # T1 is scheduled, not in progress
+    others: not_found
+    rules:
+      no_client_event_id_a_reason_outside_the_four_or_a_note_over_500: invalid_input
+      replay_of_the_same_client_event_id: ok
   # B33 part 2c (03 §1.3, §1.4, §3.4 RQ-3, RQ-5, RQ-6, §4.5): the driver declines a pending request. The rules rows
   # are proven by supabase/tests/database/29-decline.test.sql. Who may call it: suggested; waits for the student
   # (doc item 21). No reason code is taken: it would sit where the passenger reads it (waits for the student).
@@ -893,6 +936,12 @@ private:
     - private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)
     - private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)
     - private.job_close_contest_windows(timestamp with time zone)
+    # B38 part 2c, 03 §3.1 TR-6, TR-8, §3.5 BK-6, §6 auto-close and trip-tick (drafted by Claude from 02 §5.1's
+    # internal-helper family): a booking's completion, a trip's arrival, and the two jobs.
+    - private.complete_booking(uuid, arrival_source, timestamp with time zone)
+    - private.arrive_trip(uuid, arrival_source, timestamp with time zone)
+    - private.job_auto_close(timestamp with time zone)
+    - private.job_complete_trips(timestamp with time zone)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
