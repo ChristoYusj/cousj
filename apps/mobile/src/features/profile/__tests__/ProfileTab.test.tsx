@@ -5,6 +5,7 @@
 // stack; the hook and the sign-out are fakes. Fictitious personas only.
 import type { MyProfile } from '@cousj/schemas';
 import { act, cleanup, fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
+import { isHiddenFromAccessibility } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { nativeHeader } from '../../../test/native-header';
 import { TestRootLayout } from '../../../test/TestRootLayout';
@@ -45,12 +46,19 @@ const ROUTES = {
   'x/_layout': TabStack,
   'x/index': ProfileTab,
   'profile/edit': Stub,
+  'profile/blocked': Stub,
+  'profile/reports': Stub,
+  privacy: Stub,
+  settings: Stub,
+  help: Stub,
+  'legal/charter': Stub,
 };
 
 async function open() {
   const rendered = renderRouter(ROUTES, { initialUrl: '/x' });
   await Promise.resolve(rendered);
-  return rendered;
+  // The helpers sit on the promise, not on what it resolves to: hand back one that reads the path.
+  return { getPathname: () => rendered.getPathname() };
 }
 
 beforeEach(() => {
@@ -140,6 +148,16 @@ describe('ProfileTab: Sign out (Q85)', () => {
     expect(mockSignOut).not.toHaveBeenCalled();
   });
 
+  it('hides the profile behind the sheet from the screen reader while it is open, and no longer after', async () => {
+    await open();
+    const hidden = { includeHiddenElements: true } as const;
+    expect(isHiddenFromAccessibility(screen.getByTestId('profile', hidden))).toBe(false);
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
+    expect(isHiddenFromAccessibility(screen.getByTestId('profile', hidden))).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(isHiddenFromAccessibility(screen.getByTestId('profile', hidden))).toBe(false);
+  });
+
   it('Cancel closes the sheet and signs nothing out', async () => {
     await open();
     await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
@@ -153,12 +171,15 @@ describe('ProfileTab: Sign out (Q85)', () => {
     mockSignOut = jest.fn(() => new Promise<void>((resolve) => (done = resolve)));
     const rendered = await open();
     await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
-    const sheet = screen.getByTestId('confirm-sheet');
+    const sheet = screen.getByTestId('sign-out-sheet');
     await fireEvent.press(within(sheet).getByRole('button', { name: 'Sign out' }));
     expect(mockSignOut).toHaveBeenCalledTimes(1);
     expect(within(sheet).getByRole('button', { name: 'Sign out' })).toBeBusy();
     expect(rendered.getPathname()).toBe('/x');
-    await act(async () => done());
+    await act(() => {
+      done();
+      return Promise.resolve();
+    });
     expect(rendered.getPathname()).toBe('/');
   });
 });

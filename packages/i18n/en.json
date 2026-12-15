@@ -199,6 +199,8 @@
   "profile.row.settings": "Settings",
   "profile.section.app": "App",
   "profile.section.privacySafety": "Privacy and safety",
+  "profile.signOut.body": "You'll need to sign in with your USJ account to use CoUSJ again.",
+  "profile.signOut.title": "Sign out of CoUSJ?",
   "publish.seats.label": "Seats",
   "publish.step": "{{step}} of {{total}}",
   "publish.time.latestArrival.label": "At {{campus}} by",
