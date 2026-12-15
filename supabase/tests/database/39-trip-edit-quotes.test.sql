@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(36);
+select plan(37);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -241,6 +241,18 @@ select is((select (pg_temp.call('U-ACC', $s$select public.get_last_trip_change('
   true, 'with their pickup''s time now (05 M32)');
 select is(pg_temp.upd(format('{"latest_arrival_at": "%s"}', pg_temp.dep('35 minutes')), pg_temp.quote()), 'ok',
   'a later promise needs a quote and passes');
+
+-- Review round 1: the lead and the departure's window bind a new departure only; a pin moved 10 minutes before the
+-- departure, at any hour, passes.
+select is(pg_temp.upd('{"pin": {"lat": 33.98440, "lng": 35.62670, "label": "Kaslik"}}',
+    $s$update public.trips set departure_at = now() + interval '10 minutes',
+        occurrence_date = ((now() + interval '10 minutes') at time zone 'Asia/Beirut')::date,
+        latest_arrival_at = now() + interval '45 minutes', planned_arrival_at = now() + interval '32 minutes',
+        window_end_at = now() + interval '75 minutes'
+      where id = 'a2800000-0000-4000-8000-000000000001';
+      update public.trip_stops as s set planned_eta_at = now() + interval '10 minutes' + make_interval(mins => 11 * s.seq)
+      where s.trip_id = 'a2800000-0000-4000-8000-000000000001';$s$ || pg_temp.quote(p_pin => 'POINT(35.6267 33.9844)')),
+  'ok', 'a pin alone is not held to the departure''s lead');
 
 select * from finish();
 rollback;

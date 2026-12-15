@@ -255,28 +255,32 @@ begin
       end if;
     end if;
 
-    -- 03 §3.8: the lead is trip.min_lead (not the publish lead), the horizon and the Beirut window as publish_trip's.
-    v_lead := (private.setting('trip.min_lead') #>> '{}')::integer;
-    if v_dep < p_now + make_interval(mins => v_lead) then
-      raise exception using errcode = 'PT400', message = 'horizon_exceeded',
-        detail = json_build_object('field', 'departure_at', 'rule', 'min_lead', 'minutes', v_lead,
-          'earliest', p_now + make_interval(mins => v_lead))::text,
-        hint = 'errors.horizon_exceeded';
-    end if;
-    if v_dep > private.publish_horizon_end(p_now) then
-      raise exception using errcode = 'PT400', message = 'horizon_exceeded',
-        detail = json_build_object('field', 'departure_at', 'rule', 'horizon',
-          'days', (private.setting('trip.publish_horizon') #>> '{}')::integer,
-          'latest', private.publish_horizon_end(p_now))::text,
-        hint = 'errors.horizon_exceeded';
-    end if;
-    v_start := (private.setting('trip.local_time_window') ->> 'start')::time;
+    -- 03 §3.8's table: a new departure meets the lead (trip.min_lead, not the publish lead), the horizon and the
+    -- Beirut window as publish_trip's; a new departure or promise, the promise's span and window. A pin alone leaves
+    -- the times as they were checked (review round 1).
     v_end := (private.setting('trip.local_time_window') ->> 'end')::time;
     v_local := v_dep at time zone 'Asia/Beirut';
-    if v_local::time < v_start or date_trunc('minute', v_local)::time > v_end then
-      perform private.invalid_input('departure_at', 'local_time_window');
+    if p_patch ? 'departure_at' then
+      v_lead := (private.setting('trip.min_lead') #>> '{}')::integer;
+      if v_dep < p_now + make_interval(mins => v_lead) then
+        raise exception using errcode = 'PT400', message = 'horizon_exceeded',
+          detail = json_build_object('field', 'departure_at', 'rule', 'min_lead', 'minutes', v_lead,
+            'earliest', p_now + make_interval(mins => v_lead))::text,
+          hint = 'errors.horizon_exceeded';
+      end if;
+      if v_dep > private.publish_horizon_end(p_now) then
+        raise exception using errcode = 'PT400', message = 'horizon_exceeded',
+          detail = json_build_object('field', 'departure_at', 'rule', 'horizon',
+            'days', (private.setting('trip.publish_horizon') #>> '{}')::integer,
+            'latest', private.publish_horizon_end(p_now))::text,
+          hint = 'errors.horizon_exceeded';
+      end if;
+      v_start := (private.setting('trip.local_time_window') ->> 'start')::time;
+      if v_local::time < v_start or date_trunc('minute', v_local)::time > v_end then
+        perform private.invalid_input('departure_at', 'local_time_window');
+      end if;
     end if;
-    if v_to then
+    if v_to and p_patch ?| array['departure_at', 'latest_arrival_at'] then
       v_span_s := least((private.setting('trip.max_promise_span') #>> '{}')::integer * 3600, 10800);
       if v_latest > v_dep + make_interval(secs => v_span_s) then
         perform private.invalid_input('latest_arrival_at', 'max_promise_span');
@@ -313,7 +317,9 @@ begin
       end if;
     end if;
 
-    -- DL-18: the driver's own other plans (another trip it drives, a seat it holds) meet the new window.
+    -- DL-18: the driver's own other plans (another trip it drives, a seat it holds) meet the new window, under the
+    -- driver's lock (03 §1.8 level 4, after the trip), as publish_trip and accept_ride_request take it.
+    perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', p_driver));
     v_window_end := coalesce(v_latest, v_arrival, v_dep + interval '2 hours') + interval '30 minutes';
     if private.user_has_overlap(p_driver, v_dep, v_window_end, p_trip_id) then
       raise exception using errcode = 'PT409', message = 'booking_conflict',
@@ -379,6 +385,43 @@ begin
       perform private.invalid_input('patch', 'check');
   end;
 
+  -- §3.8 steps 2 and 3, in 03 §1.8's order: the pending requests (5), the live seats (6), then the stops (7), each
+  -- set locked in id order. A pending request's expiry follows the new departure (DL-11); one it puts in the past
+  -- expires now and its passenger is told so, not of the edit. Each other member is told once: the fields' names,
+  -- never their values. The seats keep their window copies (03 §3.8, as accept_ride_request notes).
+  v_ctx := jsonb_build_object('trip_id', p_trip_id, 'campus_id', v_trip.campus_id, 'direction', v_trip.direction,
+    'edit_seq', v_seq, 'changed', v_changed);
+  for v in
+    select r.id, r.passenger_id, r.created_at from public.ride_requests as r
+    where r.trip_id = p_trip_id and r.status = 'pending' and r.expires_at > p_now
+    order by r.id for update
+  loop
+    if v_quoted then
+      update public.ride_requests as r set expires_at = least(
+          v_trip.departure_at - make_interval(mins => (private.setting('request.expiry_before_departure') #>> '{}')::integer),
+          v.created_at + make_interval(hours => (private.setting('request.ttl') #>> '{}')::integer))
+      where r.id = v.id;
+      if exists (select 1 from public.ride_requests as r where r.id = v.id and r.expires_at <= p_now) then
+        perform private.expire_request(v.id, p_now);
+        continue;
+      end if;
+    end if;
+    if v.passenger_id is not null and not v.passenger_id = any (v_told) then
+      v_told := v_told || v.passenger_id;
+    end if;
+  end loop;
+  perform 1 from public.bookings as b
+  where b.trip_id = p_trip_id and b.status in ('confirmed', 'boarded')
+  order by b.id for update;
+  for v_uid in
+    update public.bookings as b set free_cancel_until = v_trip.departure_at, updated_at = p_now
+    where b.trip_id = p_trip_id and b.status in ('confirmed', 'boarded') -- X6-DB adds awaiting_funds
+    returning b.passenger_id
+  loop
+    if v_uid is not null and not v_uid = any (v_told) then
+      v_told := v_told || v_uid;
+    end if;
+  end loop;
   -- §3.8 step 4 (03 §1.8 level 7): the pickups (drop-offs from the campus) of live seats that the quote moves past
   -- route.shift_notify_threshold_s, either way, recorded by booking (DL-3); then every live stop takes the quote's
   -- time and legs, every pickup is promised again at its new time, and the driver's end takes the pin and its label.
@@ -413,39 +456,6 @@ begin
   perform private.audit(p_driver, 'trip.edit', 'trip', p_trip_id::text,
     jsonb_build_object('edit_seq', v_seq, 'changed', v_changed));
 
-  -- §3.8 steps 2 and 3, in 03 §1.8's order: the pending requests (5), then the live seats (6). A pending request's
-  -- expiry follows the new departure (DL-11); one it puts in the past expires now and its passenger is told so,
-  -- not of the edit. Each other member is told once: the fields' names, never their values.
-  v_ctx := jsonb_build_object('trip_id', p_trip_id, 'campus_id', v_trip.campus_id, 'direction', v_trip.direction,
-    'edit_seq', v_seq, 'changed', v_changed);
-  for v in
-    select r.id, r.passenger_id, r.created_at from public.ride_requests as r
-    where r.trip_id = p_trip_id and r.status = 'pending' and r.expires_at > p_now
-    order by r.id for update
-  loop
-    if v_quoted then
-      update public.ride_requests as r set expires_at = least(
-          v_trip.departure_at - make_interval(mins => (private.setting('request.expiry_before_departure') #>> '{}')::integer),
-          v.created_at + make_interval(hours => (private.setting('request.ttl') #>> '{}')::integer))
-      where r.id = v.id;
-      if exists (select 1 from public.ride_requests as r where r.id = v.id and r.expires_at <= p_now) then
-        perform private.expire_request(v.id, p_now);
-        continue;
-      end if;
-    end if;
-    if v.passenger_id is not null and not v.passenger_id = any (v_told) then
-      v_told := v_told || v.passenger_id;
-    end if;
-  end loop;
-  for v_uid in
-    update public.bookings as b set free_cancel_until = v_trip.departure_at, updated_at = p_now
-    where b.trip_id = p_trip_id and b.status in ('confirmed', 'boarded') -- X6-DB adds awaiting_funds
-    returning b.passenger_id
-  loop
-    if v_uid is not null and not v_uid = any (v_told) then
-      v_told := v_told || v_uid;
-    end if;
-  end loop;
   foreach v_uid in array v_told loop
     perform private.emit('trip.edited', v_uid, v_ctx,
       'trip.edited:' || coalesce(p_operation, p_trip_id::text || ':' || v_seq::text) || ':' || v_uid::text);
