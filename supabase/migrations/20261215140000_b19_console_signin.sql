@@ -44,8 +44,9 @@ revoke all on function private.require_staff(public.staff_role) from public, ano
 
 -- 06 §4.2 step 4: {user_id, display_name, roles, account_status, aal, mfa: {required, enrolled}, environment,
 -- wallet_provider, flags}. roles are the rows the caller holds; the console enters only when require_staff
--- would pass, which the server checks again on every call. A member who may not enter is audited once per
--- call as console.access_denied, with the cause (not_staff, account_inactive; 06 §4.6) and no other data.
+-- would pass, which the server checks again on every call. A member who may not enter is audited as
+-- console.access_denied, at most once per 10 minutes, with the cause (not_staff, account_inactive; 06 §4.6)
+-- and no other data.
 create function public.admin_whoami() returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -62,7 +63,12 @@ begin
   select p.first_name || ' ' || p.last_name into v_name from public.profiles as p where p.id = v_uid;
   select coalesce(jsonb_agg(r.role order by r.role), '[]'::jsonb) into v_roles
   from public.user_roles as r where r.user_id = v_uid;
-  if not private.has_role(v_uid, 'moderator') then
+  -- At most one denied row per member per 10 minutes, so a loop of calls cannot grow the append-only trail
+  -- (review round 1, finding 2).
+  if not private.has_role(v_uid, 'moderator') and not exists (
+    select 1 from private.audit_log as a
+    where a.actor_id = v_uid and a.action = 'console.access_denied' and a.at > now() - interval '10 minutes'
+  ) then
     perform private.audit(
       v_uid, 'console.access_denied', 'user', v_uid::text,
       jsonb_build_object('cause', case when v_roles = '[]'::jsonb then 'not_staff' else 'account_inactive' end));
