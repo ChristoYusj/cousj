@@ -13,25 +13,20 @@ export interface Config {
   apiUrl: string;
   publishableKey: string;
   appEnv: AppEnv;
-  glitchtipDsn: string | undefined;
   /** The IdP end-session URL per `auth.provider` value, for sign-out (06 §4.4; B19). */
   idpEndSessionUrls: { keycloak?: string | undefined; azure?: string | undefined };
 }
 
 export type RawEnv = Record<
-  | 'VITE_API_URL'
-  | 'VITE_SUPABASE_PUBLISHABLE_KEY'
-  | 'VITE_APP_ENV'
-  | 'VITE_GLITCHTIP_DSN'
-  | 'VITE_IDP_END_SESSION_URLS',
+  'VITE_API_URL' | 'VITE_SUPABASE_PUBLISHABLE_KEY' | 'VITE_APP_ENV' | 'VITE_IDP_END_SESSION_URLS',
   string | undefined
 >;
 
-/** A URL with no password in it (and no user name, unless allowed: a DSN carries its public key there). */
-function withoutCredentials(value: string, allowUser = false): boolean {
+/** A URL with no user name or password in it. */
+function withoutCredentials(value: string): boolean {
   try {
     const url = new URL(value);
-    return (allowUser || url.username === '') && url.password === '';
+    return url.username === '' && url.password === '';
   } catch {
     return false;
   }
@@ -63,12 +58,6 @@ export function parseConfig(source: RawEnv): Config {
     // The publishable key only: a secret key or a legacy JWT must never reach the bundle (R-1).
     VITE_SUPABASE_PUBLISHABLE_KEY: z.string().regex(/^sb_publishable_[A-Za-z0-9_-]+$/),
     VITE_APP_ENV: z.enum(['local', 'staging', 'production']),
-    // Empty locally (06 §7.2).
-    VITE_GLITCHTIP_DSN: z.union([
-      z.literal(''),
-      z.undefined(),
-      z.url({ protocol: /^https$/ }).refine((value) => withoutCredentials(value, true)),
-    ]),
     VITE_IDP_END_SESSION_URLS: endSessionUrls,
   });
   const parsed = schema.safeParse(source);
@@ -82,7 +71,6 @@ export function parseConfig(source: RawEnv): Config {
     apiUrl: parsed.data.VITE_API_URL,
     publishableKey: parsed.data.VITE_SUPABASE_PUBLISHABLE_KEY,
     appEnv: parsed.data.VITE_APP_ENV,
-    glitchtipDsn: parsed.data.VITE_GLITCHTIP_DSN || undefined,
     idpEndSessionUrls: parsed.data.VITE_IDP_END_SESSION_URLS,
   };
 }
@@ -93,7 +81,6 @@ export function readEnv(): RawEnv {
     VITE_API_URL: import.meta.env.VITE_API_URL,
     VITE_SUPABASE_PUBLISHABLE_KEY: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     VITE_APP_ENV: import.meta.env.VITE_APP_ENV,
-    VITE_GLITCHTIP_DSN: import.meta.env.VITE_GLITCHTIP_DSN,
     VITE_IDP_END_SESSION_URLS: import.meta.env.VITE_IDP_END_SESSION_URLS,
   };
 }

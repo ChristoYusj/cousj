@@ -3,8 +3,8 @@
 // `errors.unknown` with the caller's reference and nothing the server sent, and so does a code whose
 // sentence needs a value the console is not given. `edge_blocked` (a WAF's block, 01 §7.4) shows the support
 // ID, or no ID when the block page gave none or gave one that is not an ID, and no Retry. Deciding that an
-// answer is a block page (not JSON, or text/html) belongs to the console's fetch layer, and the GlitchTip
-// event to its error reporting; both come with their steps.
+// answer is a block page (not JSON, or text/html) belongs to the console's fetch layer, which comes with
+// its step. There is no error-tracking service (B17).
 import { tk } from '@cousj/i18n';
 import { useTranslation } from 'react-i18next';
 

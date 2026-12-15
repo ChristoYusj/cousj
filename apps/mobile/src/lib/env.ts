@@ -11,10 +11,10 @@ export type AppEnv = 'development' | 'e2e' | 'staging' | 'production';
  * A URL with no user name or password in it (review round 1). zod runs a refinement even after the URL
  * check failed, so this never throws: a value that is not a URL is simply refused, and named, not printed.
  */
-function withoutCredentials(value: string, allowUser = false): boolean {
+function withoutCredentials(value: string): boolean {
   try {
     const url = new URL(value);
-    return (allowUser || url.username === '') && url.password === '';
+    return url.username === '' && url.password === '';
   } catch {
     return false;
   }
@@ -23,11 +23,9 @@ function withoutCredentials(value: string, allowUser = false): boolean {
 export interface Env {
   supabaseUrl: string;
   supabasePublishableKey: string;
-  glitchtipDsn: string | undefined;
 }
 
-type Name =
-  'EXPO_PUBLIC_SUPABASE_URL' | 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY' | 'EXPO_PUBLIC_GLITCHTIP_DSN';
+type Name = 'EXPO_PUBLIC_SUPABASE_URL' | 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY';
 
 // The inputs are unknown: expo-modules-core types every process.env value as `any`, and zod checks them.
 export function parseEnv(source: Record<Name, unknown>, appEnv: AppEnv): Env {
@@ -40,13 +38,6 @@ export function parseEnv(source: Record<Name, unknown>, appEnv: AppEnv): Env {
       .refine(withoutCredentials),
     // The publishable key only: a secret key must never reach the app.
     EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().regex(/^sb_publishable_[A-Za-z0-9_-]+$/),
-    // Crash reports are off in the development and e2e builds (05 §18.1), so the DSN may be empty. A DSN
-    // carries its public key as the user name; a password there would be a secret.
-    EXPO_PUBLIC_GLITCHTIP_DSN: z.union([
-      z.literal(''),
-      z.undefined(),
-      z.url({ protocol: /^https$/ }).refine((value) => withoutCredentials(value, true)),
-    ]),
   });
   const parsed = schema.safeParse(source);
   if (!profile.success || !parsed.success) {
@@ -63,7 +54,6 @@ export function parseEnv(source: Record<Name, unknown>, appEnv: AppEnv): Env {
   return {
     supabaseUrl: parsed.data.EXPO_PUBLIC_SUPABASE_URL,
     supabasePublishableKey: parsed.data.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-    glitchtipDsn: parsed.data.EXPO_PUBLIC_GLITCHTIP_DSN || undefined,
   };
 }
 
@@ -73,7 +63,6 @@ export function getEnv(appEnv: AppEnv): Env {
     {
       EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-      EXPO_PUBLIC_GLITCHTIP_DSN: process.env.EXPO_PUBLIC_GLITCHTIP_DSN,
     },
     appEnv,
   );

@@ -4,11 +4,6 @@
 # match, and fails once its review date (YYYY-MM-DD) has passed. Entries that are not npm packages (the
 # container images) are recorded here too, so every licence decision lives in one file.
 exceptions:
-  - package: '@sentry/cli'
-    licence: FSL-1.1-MIT
-    why: a build-time binary that uploads source maps to our GlitchTip; it is not in the JavaScript bundle, and each release becomes MIT two years after it is published (design 09 A3)
-    where: build time only (the release workflow), never in the app or console bundles
-    review: '2027-04-18'
   - package: docker.io/semgrep/semgrep
     licence: LGPL-2.1-only for the Semgrep engine; the image also holds the proprietary semgrep-core-proprietary
     why: the official Semgrep image, pinned by digest (tools/ci/versions.json); the gate runs only the LGPL engine, never the proprietary binary (S0-151)

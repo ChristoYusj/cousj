@@ -1,6 +1,6 @@
 // The console's entry (design 06 §3.2): validate the build-time values, hand the style nonce to get-nonce,
 // then mount the router. get_public_config() (06 §7.2, 01 class C4) is called here once the RPC and
-// @cousj/api-client exist (B08); GlitchTip is wired with its step.
+// @cousj/api-client exist (B08). No error-tracking service is wired (B17).
 import '@fontsource-variable/inter';
 import './index.css';
 import { StrictMode } from 'react';
