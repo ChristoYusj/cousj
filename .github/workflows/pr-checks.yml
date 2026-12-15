@@ -125,6 +125,14 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: node tools/checks/migrations-immutable.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"
 
+      # Migration versions are unique and only grow: a duplicate, or a new file older than the newest on the base,
+      # is skipped or refused by supabase db push (design 02 §13.1, 09 §6.2). Same base and head as the step above.
+      - name: Migration versions unique and in order (design 09 §5.2, §6.2)
+        env:
+          BASE_REF: ${{ github.base_ref || github.ref_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node tools/checks/migrations-order.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"
+
       - name: CI tools by version, SHA-256 checked (design 09 §5.11)
         run: node tools/ci/fetch-tool.ts gitleaks actionlint zizmor osv-scanner
 

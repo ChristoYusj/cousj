@@ -30,6 +30,9 @@ function appConstant(name: string, declaration: RegExp): string {
 }
 const SCOPES = appConstant('SIGN_IN_SCOPES', /export const SIGN_IN_SCOPES = '([^']+)'/);
 const PROMPT = appConstant('SIGN_IN_PROMPT', /export const SIGN_IN_PROMPT = '([^']+)'/);
+const CLIENT_ID = appConstant('KEYCLOAK_CLIENT_ID', /export const KEYCLOAK_CLIENT_ID = '([^']+)'/);
+// The development build's way back from Keycloak's logout page (the realm allows it).
+const SIGNED_OUT = `cousj-dev://${appConstant('SIGN_OUT_REDIRECT_PATH', /export const SIGN_OUT_REDIRECT_PATH = '([^']+)'/)}`;
 
 /** The local stack's publishable key, from the CLI (a local default, never printed). */
 function publishableKey(): string {
@@ -280,6 +283,37 @@ describe("the test realm's always-ask browser flow, live (Q85 A; 08 §5.7)", () 
     expect(shape(login.status, html)).toContain(
       'You are already authenticated as different user &#39;rita.hamdan&#39; in this session. Please sign out first.',
     );
+  });
+
+  it("the app's Sign out on the test server (Sat 28 Nov 2026): after the app-only sign-out, the logout page with the app's client and way back; one confirm tap returns to the app, and a second persona signs in as themselves", async () => {
+    const jar: Jar = new Map();
+    expect(await signIn(jar, first)).toBe(first.oid);
+
+    // The URL the app opens (features/auth/sign-in.ts endSessionFor): no id_token_hint, the app holds none.
+    const logoutUrl = new URL(`${ISSUER}/protocol/openid-connect/logout`);
+    logoutUrl.searchParams.set('client_id', CLIENT_ID);
+    logoutUrl.searchParams.set('post_logout_redirect_uri', SIGNED_OUT);
+    const logout = await visit(jar, logoutUrl);
+    const html = await logout.text();
+    expect(logout.status, shape(logout.status, html)).toBe(200);
+    expect(shape(logout.status, html)).toContain('Do you want to log out?');
+    const confirm = /<form[^>]*action="([^"]*logout-confirm[^"]*)"/
+      .exec(html)?.[1]
+      ?.replaceAll('&amp;', '&');
+    const sessionCode = /name="session_code"[^>]*value="([^"]+)"/.exec(html)?.[1];
+    if (confirm === undefined || sessionCode === undefined)
+      throw new Error(`no confirmation form (${shape(logout.status, html)})`);
+    const done = await visit(
+      jar,
+      new URL(confirm, ISSUER),
+      new URLSearchParams({ session_code: sessionCode, confirmLogout: 'Logout' }),
+    );
+    // Back to the app's scheme, which ends the auth session on the phone.
+    expect(done.status, shape(done.status, await done.clone().text())).toBe(302);
+    expect(done.headers.get('location')?.startsWith(SIGNED_OUT)).toBe(true);
+    expect(jar.has('KEYCLOAK_IDENTITY')).toBe(false);
+
+    expect(await signIn(jar, second)).toBe(second.oid);
   });
 
   it.each([
