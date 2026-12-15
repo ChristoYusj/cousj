@@ -1000,6 +1000,8 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_session_start: { Args: Record<PropertyKey, never>; Returns: Json };
+      admin_whoami: { Args: Record<PropertyKey, never>; Returns: Json };
       attest_driver: {
         Args: { p_has_insurance: boolean; p_has_licence: boolean; p_version: string };
         Returns: Json;
