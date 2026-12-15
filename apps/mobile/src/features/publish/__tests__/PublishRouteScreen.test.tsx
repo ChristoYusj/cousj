@@ -55,7 +55,7 @@ function Screen({ initial, drive = 22 * 60 }: { initial: PublishForm; drive?: nu
 }
 const toCampus = (patch: Partial<PublishForm> = {}): PublishForm => ({
   ...initialPublishForm(NOW, 'id-CXA'),
-  place: PLACE,
+  place: { label: PLACE, lat: 33.95, lng: 35.62 },
   ...patch,
 });
 const next = () => screen.getByRole('button', { name: 'Next' });
