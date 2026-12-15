@@ -12,3 +12,4 @@ export { bootHref, isAllowed } from './boot-href';
 export { Splash, type SplashProps } from './components/Splash';
 export { BuildProblemScreen } from './screens/BuildProblemScreen';
 export type { BootState } from './boot-machine';
+export { BOOT_TIMEOUT_MS } from './public-config';

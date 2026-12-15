@@ -8,7 +8,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { getSupabase } from '../../../lib/supabase';
-import { bootHref, useBoot } from '../../boot';
+import { BOOT_TIMEOUT_MS, bootHref, useBoot } from '../../boot';
 import { completeCallback } from '../sign-in';
 import { signInBuild } from '../sign-in-build';
 import { SigningInScreen } from './SigningInScreen';
@@ -35,6 +35,7 @@ export function CallbackRoute() {
   const [signedIn, setSignedIn] = useState(false);
   const started = useRef(false);
 
+  // Once per mount: the route completes the link it opened with. Failed, it leaves for M02 (unmounting).
   useEffect(() => {
     if (started.current) return;
     started.current = true;
@@ -50,12 +51,20 @@ export function CallbackRoute() {
     });
   }, [params, router]);
 
-  // The gate re-runs on SIGNED_IN; until its answer is in (still signed out, or reading), the route waits.
+  // The gate re-runs on SIGNED_IN; until its answer is in (still signed out, or reading), the route waits,
+  // up to the gate's own limit: still signed out then, it goes back to M02 rather than keep the splash up.
+  // Unreachable has no route: M01's view draws over every route (issue #208).
+  const waiting = signedIn && (state === null || state.kind === 'signedOut');
   useEffect(() => {
-    if (!signedIn || state === null || state.kind === 'signedOut') return;
+    if (!signedIn || waiting || state === null) return;
     const href = bootHref(state);
     if (href !== null) router.replace(href);
-  }, [signedIn, state, router]);
+  }, [signedIn, waiting, state, router]);
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setTimeout(() => router.replace('/welcome'), BOOT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, router]);
 
   return <SigningInScreen />;
 }

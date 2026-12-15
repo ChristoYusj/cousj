@@ -7,11 +7,12 @@
 // "Signing you in…" shows until the gate, re-run on SIGNED_IN, moves on. The app has no connection listener,
 // so offline the page checks again every 10 s and when the app comes back to the front: an attempt's offline
 // clears (the button works again), and the gate's own offline (no provider known) asks the gate again.
+// Signed in but the gate still signed out after its 10 s limit: S-ERR, never a splash with no way out.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { getSupabase } from '../../../lib/supabase';
-import { useBoot, type BootState } from '../../boot';
+import { BOOT_TIMEOUT_MS, useBoot, type BootState } from '../../boot';
 import { signIn } from '../sign-in';
 import { signInBuild } from '../sign-in-build';
 import { SigningInScreen } from './SigningInScreen';
@@ -62,6 +63,18 @@ export function WelcomeRoute() {
       subscription.remove();
     };
   }, [offline, recheck]);
+
+  // Signed in, the gate re-runs on SIGNED_IN and moves the member on. If it still says signed out once its
+  // own limit has passed, the page says so (S-ERR with Try again) rather than keep the splash up for good.
+  const stillSignedOut = shown.kind === 'signedIn' && known?.kind === 'signedOut';
+  useEffect(() => {
+    if (!stillSignedOut) return undefined;
+    const timer = setTimeout(
+      () => setAttempt(welcomeStateFor({ code: 'unknown' }, REF)),
+      BOOT_TIMEOUT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [stillSignedOut]);
 
   const onSignIn = useCallback(() => {
     const provider = known?.kind === 'signedOut' ? known.provider : null;
