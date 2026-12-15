@@ -147,6 +147,41 @@ describe('Skeleton (07 §5.11 "Loading"; 05 §4.1 S-LOAD)', () => {
     expect(bars()[2]).toHaveStyle({ width: 80, height: 12 });
   });
 
+  // 05 §4.1 S-LOAD: "shaped like the final layout". M15 is a centred header, then one-line rows (S11-Profile).
+  it('in the profile form, shapes M15: the round avatar, the name, Edit profile, then one-line rows', async () => {
+    await renderWithI18n(<Skeleton screen="Profile" rows={4} layout="profile" />);
+    await pass(300);
+    expect(screen.getByLabelText('Loading Profile')).toBeOnTheScreen();
+    expect(tiles()).toEqual([]);
+    expect(screen.getByTestId(`${ID}-avatar`, hidden)).toHaveStyle({
+      width: tokens.size.avatarLg,
+      height: tokens.size.avatarLg,
+      borderRadius: tokens.radius.full,
+    });
+    expect(screen.getByTestId(`${ID}-button`, hidden)).toHaveStyle({
+      height: tokens.size.buttonMd,
+      borderRadius: tokens.radius.full,
+    });
+    const rows = screen.getAllByTestId(`${ID}-row`, hidden);
+    expect(rows).toHaveLength(4);
+    for (const row of rows) {
+      expect(row).toHaveStyle({ minHeight: tokens.layout.listRowOneLine });
+    }
+    expect(screen.getAllByTestId(`${ID}-icon`, hidden)).toHaveLength(4);
+    const shapes = [
+      ...screen.getAllByTestId(`${ID}-avatar`, hidden),
+      ...screen.getAllByTestId(`${ID}-button`, hidden),
+      ...screen.getAllByTestId(`${ID}-icon`, hidden),
+      ...bars(),
+    ];
+    expect(bars()).toHaveLength(5);
+    for (const shape of shapes) {
+      expect(shape).toHaveStyle({ backgroundColor: tokens.color.ext.skeleton });
+      expect(isHiddenFromAccessibility(shape)).toBe(true);
+    }
+    expect(visibleTexts()).toEqual([]);
+  });
+
   it('Android: a polite live region named "Loading Trips" once it shows, with no announcement call', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     await renderWithI18n(<Skeleton screen="Trips" rows={3} />);

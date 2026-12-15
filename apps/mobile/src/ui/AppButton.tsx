@@ -5,6 +5,8 @@
 // and the button grows. Loading keeps the label, puts a 16 dp spinner in place of the icon and makes the
 // button busy and disabled. A 2 dp primary ring shows while it has keyboard or switch focus. Emergency is not
 // a variant: it is an icon button (S0-113b). Press feedback is Paper's ripple (07 §3.8): nothing animates.
+// destructiveText is the text button in the `error` ink: a card's red text Withdraw or Remove my request
+// (05 M13, S0-99, S0-107; decisions log, B33).
 import type { AppIconName } from '@cousj/design-tokens/icons';
 import { useState } from 'react';
 import { View, type ViewStyle } from 'react-native';
@@ -15,7 +17,8 @@ import { AppText, type TextRole } from './AppText';
 import { withAlpha } from './colour';
 import { RIPPLE, hiddenFromAccessibility } from './state';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'text' | 'destructive';
+export type ButtonVariant =
+  'primary' | 'secondary' | 'tertiary' | 'text' | 'destructive' | 'destructiveText';
 export type ButtonSize = 'md' | 'lg';
 
 /** The fill and the ink of each variant, as Paper's Button paints its mode (07 §5.1's table). */
@@ -25,6 +28,7 @@ const LOOK: Record<ButtonVariant, { fill: IconColour | 'transparent'; ink: IconC
   tertiary: { fill: 'surface', ink: 'primary' }, // outlined, on a white fill as drawn
   text: { fill: 'transparent', ink: 'link' }, // text, ext.link ink
   destructive: { fill: 'error', ink: 'onError' }, // contained, error colours
+  destructiveText: { fill: 'transparent', ink: 'error' }, // text, in the error ink
 };
 
 export interface AppButtonProps {
@@ -56,8 +60,8 @@ export function AppButton({
   const inactive = disabled || loading;
   const look = LOOK[variant];
   const ink = inactive ? theme.colors.onSurfaceDisabled : theme.colors[look.ink];
-  const role: TextRole =
-    variant === 'text' ? 'buttonText' : size === 'lg' ? 'buttonLarge' : 'button';
+  const textual = variant === 'text' || variant === 'destructiveText';
+  const role: TextRole = textual ? 'buttonText' : size === 'lg' ? 'buttonLarge' : 'button';
   const fill =
     look.fill === 'transparent'
       ? 'transparent'
@@ -79,7 +83,7 @@ export function AppButton({
     justifyContent: 'center',
     gap: theme.space['2'],
     paddingVertical: theme.space['2'],
-    paddingHorizontal: variant === 'text' ? theme.space['3'] : theme.space['6'],
+    paddingHorizontal: textual ? theme.space['3'] : theme.space['6'],
   };
   const spinner = theme.space['4']; // 16 dp (07 §5.1)
   const ring = theme.size.focusRing;

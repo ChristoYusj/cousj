@@ -1,8 +1,142 @@
-// M15 Profile, the shell (05 §3.3, B25): the large title only; the header and the rows come with B26.
+// M15, the Profile tab's content (05 M15 as amended by S0-124 and S0-81; the S11-Profile board; a11y
+// annotations M15): a centred header (the avatar, the full name with the Verified check only when earned,
+// read as one text "Maya Khoury, Verified", the faculty only when the member added it, an outlined Edit
+// profile), then the rows grouped under their headers, and Sign out alone at the end: a row with the logout
+// icon and the label in red, no fill and no chevron, as the S11-Profile board draws it. No role
+// (S0-19, S0-37) and no "New" tag (S0-35). "Your rides" holds only extras (My cars X1, Ratings X4, Wallet
+// X6, Your impact X3), all off, so the group is not drawn yet. The large title "Profile" is the tab's top
+// bar. Not yet routed: ProfileTab shows B25's shell until Sign out's confirmation sheet exists (ProfileTab.tsx).
+import { tokens } from '@cousj/design-tokens';
+import type { AppIconName } from '@cousj/design-tokens/icons';
+import { ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { TabShell } from '../../shell';
+import { useAppTheme } from '../../../theme/theme';
+import { AppButton, AppIcon, AppText, Avatar, ListRow, VerifiedBadge } from '../../../ui';
 
-export function ProfileScreen() {
+export type ProfileDestination =
+  | 'editProfile'
+  | 'privacyCentre'
+  | 'blockedMembers'
+  | 'myReports'
+  | 'settings'
+  | 'help'
+  | 'charter';
+
+export interface ProfileScreenProps {
+  fullName: string;
+  /** `get_my_profile`'s boolean `verified`, the same one others see (S0-35, S0-38). */
+  verified: boolean;
+  /** The faculty the member added, as its label; null when none. */
+  faculty: string | null;
+  onOpen: (destination: ProfileDestination) => void;
+  /** App-only sign-out (Q85, option A): the route confirms and signs out. */
+  onSignOut: () => void;
+}
+
+interface Row {
+  destination: ProfileDestination;
+  title: string;
+  icon?: AppIconName;
+}
+
+export function ProfileScreen({
+  fullName,
+  verified,
+  faculty,
+  onOpen,
+  onSignOut,
+}: ProfileScreenProps) {
+  const theme = useAppTheme();
   const { t } = useTranslation();
-  return <TabShell title={t('profile.title')} screen="profile" page="surface" />;
+  const groups: { title: string; rows: Row[] }[] = [
+    {
+      title: t('profile.section.privacySafety'),
+      rows: [
+        { destination: 'privacyCentre', title: t('profile.row.privacyCentre'), icon: 'privacy' },
+        { destination: 'blockedMembers', title: t('profile.row.blocked'), icon: 'block' },
+        { destination: 'myReports', title: t('profile.row.reports'), icon: 'report' },
+      ],
+    },
+    {
+      title: t('profile.section.app'),
+      rows: [
+        { destination: 'settings', title: t('profile.row.settings'), icon: 'settings' },
+        { destination: 'help', title: t('common.helpAndContact'), icon: 'help' },
+        // No icon in 07 §4 means "a legal document" yet: the row waits for one (decisions log, B26).
+        { destination: 'charter', title: t('legal.charter.title') },
+      ],
+    },
+  ];
+  return (
+    <ScrollView contentContainerStyle={{ paddingBottom: theme.space['6'] }}>
+      <View
+        style={{
+          alignItems: 'center',
+          gap: theme.space['2'],
+          paddingVertical: theme.space['4'],
+          paddingHorizontal: tokens.layout.gutter,
+        }}
+      >
+        <Avatar name={fullName} size="lg" />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['1'] }}>
+          <AppText
+            role="cardTitle"
+            accessibilityLabel={verified ? `${fullName}, ${t('common.verified')}` : fullName}
+            style={{ color: theme.colors.onSurface, textAlign: 'center', flexShrink: 1 }}
+          >
+            {fullName}
+          </AppText>
+          <VerifiedBadge verified={verified} variant="inline" decorative />
+        </View>
+        {faculty === null ? null : (
+          <AppText
+            role="secondary"
+            style={{ color: theme.colors.onSurfaceVariant, textAlign: 'center' }}
+          >
+            {faculty}
+          </AppText>
+        )}
+        <View style={{ marginTop: theme.space['2'] }}>
+          <AppButton
+            label={t('profile.edit')}
+            variant="tertiary"
+            onPress={() => onOpen('editProfile')}
+            testID="profile-edit"
+          />
+        </View>
+      </View>
+      {groups.map((group) => (
+        <View key={group.title} style={{ paddingTop: theme.space['2'] }}>
+          <AppText
+            role="sectionTitle"
+            style={{
+              color: theme.colors.onSurfaceVariant,
+              paddingHorizontal: tokens.layout.gutter,
+              paddingVertical: theme.space['2'],
+            }}
+          >
+            {group.title}
+          </AppText>
+          {group.rows.map((row) => (
+            <ListRow
+              key={row.destination}
+              title={row.title}
+              leading={row.icon === undefined ? undefined : <AppIcon name={row.icon} />}
+              onPress={() => onOpen(row.destination)}
+              testID={`profile-row-${row.destination}`}
+            />
+          ))}
+        </View>
+      ))}
+      <View style={{ paddingTop: theme.space['3'] }}>
+        <ListRow
+          title={t('common.signOut')}
+          leading={<AppIcon name="logout" color="error" />}
+          destructive
+          onPress={onSignOut}
+          testID="profile-sign-out"
+        />
+      </View>
+    </ScrollView>
+  );
 }
