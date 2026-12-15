@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(30);
+select plan(36);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -128,18 +128,36 @@ select is((select row(r #>> '{ok,relation}', r #>> '{ok,co_riders,0,first_name}'
 
 -- 5. DM-7: a co-rider shown as a person only where private.person shows one. A block between the two (DL-9 cancels
 -- their future seats; this is the past or the instant before), or a suspended co-rider: no name, no stop.
+-- The route runs through every live stop (review round 1): bent here through U-PIN's exact pickup, so it is given
+-- only while every rider is shown.
+update public.trips set route_line = st_makeline(array[st_setsrid(st_makepoint(35.6267, 33.9817), 4326),
+    st_setsrid(st_makepoint(35.6106, 33.9532), 4326), st_setsrid(st_makepoint(35.6176, 33.9708), 4326),
+    (select c.location::geometry from public.campuses as c where c.code = 'CST')])::geography
+where id = 'a2800000-0000-4000-8000-000000000001';
+select is((pg_temp.t1('U-ACC') #>> '{ok,route}'),
+  (select st_asencodedpolyline(t.route_line::geometry, 5) from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001'),
+  'every rider shown: the route through both pickups');
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-ACC'), pg_temp.uid('U-PIN'));
 select is((select row(r #> '{ok,co_riders}', jsonb_array_length(r #> '{ok,stops}'),
     jsonb_path_exists(r -> 'ok', '$.stops[*] ? (@.label == "Jounieh highway exit")'))::text
     from (select pg_temp.t1('U-ACC') as r) as x), '([],3,f)', 'across a block: no co-rider and no stop of theirs');
-select is((select row(r #> '{ok,co_riders}', jsonb_array_length(r #> '{ok,stops}'))::text
-    from (select pg_temp.t1('U-PIN') as r) as x), '([],3)', 'either way');
+select is((pg_temp.t1('U-ACC') #> '{ok,route}'), 'null'::jsonb,
+  'and no route, which would trace their exact pickup (DM-7; review round 1)');
+select is((select row(r #> '{ok,co_riders}', jsonb_array_length(r #> '{ok,stops}'), r #> '{ok,route}')::text
+    from (select pg_temp.t1('U-PIN') as r) as x), '([],3,null)', 'either way');
 delete from public.blocks where blocker_id = pg_temp.uid('U-ACC') and blocked_id = pg_temp.uid('U-PIN');
 update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '1 day'
 where user_id = pg_temp.uid('U-PIN');
-select is((select row(r #> '{ok,co_riders}', jsonb_array_length(r #> '{ok,stops}'))::text
-    from (select pg_temp.t1('U-ACC') as r) as x), '([],3)', 'a suspended co-rider: no name and no stop');
+select is((select row(r #> '{ok,co_riders}', jsonb_array_length(r #> '{ok,stops}'), r #> '{ok,route}')::text
+    from (select pg_temp.t1('U-ACC') as r) as x), '([],3,null)', 'a suspended co-rider: no name, no stop, no route');
 update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-PIN');
+select ok((pg_temp.t1('U-ACC') #>> '{ok,route}') is not null, 'the route again once both are shown');
+-- A suspended driver: hidden as every member read hides them, the page still served (as the requester's).
+update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '1 day'
+where user_id = pg_temp.uid('U-DRV');
+select is((select row(r #>> '{ok,relation}', r #> '{ok,driver}')::text from (select pg_temp.t1('U-ACC') as r) as x),
+  '(passenger,null)', 'a suspended driver: driver null');
+update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-DRV');
 
 -- 6. Past seats keep the page (02 §5.3's statuses); a cancelled one does not (no relation in 02 §7.1). Each status
 -- is set inside a savepoint, since check_transition allows no way back.
@@ -150,6 +168,12 @@ select is((select row(r #>> '{ok,relation}', r #>> '{ok,my_booking,status}', r #
 rollback to savepoint s6;
 update public.bookings set status = 'no_show' where id = 'a3300000-0000-4000-8000-000000000001';
 select is((pg_temp.t1('U-ACC') #>> '{ok,relation}'), 'passenger', 'so does a no-show');
+rollback to savepoint s6;
+update public.bookings set status = 'boarded' where id = 'a3300000-0000-4000-8000-000000000001';
+select is((pg_temp.t1('U-ACC') #>> '{ok,my_booking,status}'), 'boarded', 'a boarded seat');
+rollback to savepoint s6;
+update public.bookings set status = 'driver_no_show' where id = 'a3300000-0000-4000-8000-000000000001';
+select is((pg_temp.t1('U-ACC') #>> '{ok,my_booking,status}'), 'driver_no_show', 'a driver no-show');
 rollback to savepoint s6;
 update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now()
 where id = 'a3300000-0000-4000-8000-000000000001';
