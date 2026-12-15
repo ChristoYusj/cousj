@@ -688,6 +688,15 @@ private:
     # B23 part b1, 03 §3.2 (drafted by Claude from 02 §5.1's internal-helper family): whether a date is a
     # holiday or a closure of the campus, read by the series job and cancel_trip's late rule.
     - private.is_holiday(date, uuid)
+    # B29 part 1b, 03 §3.2, §6 (drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron
+    # (owner)"): the occurrence's stops and route, one series' materialisation (the job's and publish_trip's)
+    # and the hourly job; the overlap is B33's private.user_has_overlap.
+    - private.copy_series_route(uuid, uuid)
+    - private.materialise_series(uuid, timestamp with time zone)
+    - private.job_materialise_series(timestamp with time zone)
+    # B29 part 1c, 03 §4.2 step 7 (drafted by Claude from 03 §1.1's internal family): a repeat's date, read by
+    # publish_trip.
+    - private.repeat_date(jsonb, text)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
@@ -700,6 +709,9 @@ private:
     # B31 part 1a, 02 §5.3 (drafted by Claude): a pending request or invite of the caller on the trip, its driver not
     # in the caller's block set (DM-7).
     - private.rls_trip_requester(uuid)
+    # B29 part 1a, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family): the series link, the driver
+    # only until B37 (standing bookings) re-creates it (BUILD-STEPS §0).
+    - private.rls_series_member(uuid)
     # B28 part 2b, 02 §5.1, §7.2 (drafted by Claude from 02 §5.1's RLS-helper family): the trip: branch of
     # realtime_select, which runs as the joining member (topic_uuid itself is the owner's).
     - private.rls_trip_topic(text)
