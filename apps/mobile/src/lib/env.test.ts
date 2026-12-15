@@ -120,3 +120,46 @@ describe('the build profile is checked with the values (B08b; audit GEMA-16)', (
     },
   );
 });
+
+describe("EXPO_PUBLIC_IDP_END_SESSION_URL: the test login server's logout page (B08b; Sat 28 Nov 2026)", () => {
+  const END =
+    'https://idp.cousj-staging.example.test/realms/usj-dev/protocol/openid-connect/logout';
+  const name = 'EXPO_PUBLIC_IDP_END_SESSION_URL';
+
+  it('is optional, and taken when set', () => {
+    expect(parseEnv(valid, 'staging').idpEndSessionUrl).toBeUndefined();
+    expect(parseEnv({ ...valid, [name]: '' }, 'staging').idpEndSessionUrl).toBeUndefined();
+    expect(parseEnv({ ...valid, [name]: END }, 'staging').idpEndSessionUrl).toBe(END);
+  });
+
+  it('allows plain HTTP to the LAN Keycloak in the development build only', () => {
+    const lan =
+      'http://idp.192.168.1.20.sslip.io:8080/realms/usj-dev/protocol/openid-connect/logout';
+    expect(parseEnv({ ...valid, [name]: lan }, 'development').idpEndSessionUrl).toBe(lan);
+    expect(() => parseEnv({ ...valid, [name]: lan }, 'e2e')).toThrow(new RegExp(name));
+  });
+
+  it('is refused in the production build, where Sign out stays in the app (Entra)', () => {
+    expect(() => parseEnv({ ...valid, [name]: END }, 'production')).toThrow(new RegExp(name));
+    expect(parseEnv({ ...valid, [name]: '' }, 'production').idpEndSessionUrl).toBeUndefined();
+  });
+
+  it('refuses credentials and a query of its own, and never prints the value', () => {
+    for (const bad of ['https://user:secret@idp.example.test/logout', `${END}?client_id=x`]) {
+      let message = '';
+      try {
+        parseEnv({ ...valid, [name]: bad }, 'staging');
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toMatch(new RegExp(name));
+      expect(message).not.toContain(bad);
+    }
+  });
+
+  it('is read from process.env by getEnv', () => {
+    process.env.EXPO_PUBLIC_IDP_END_SESSION_URL = END;
+    expect(getEnv('staging').idpEndSessionUrl).toBe(END);
+    delete process.env.EXPO_PUBLIC_IDP_END_SESSION_URL;
+  });
+});
