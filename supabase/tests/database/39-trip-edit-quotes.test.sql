@@ -147,7 +147,7 @@ select is(pg_temp.upd(format('{"departure_at": "%s"}', pg_temp.dep('-10 minutes'
     || $s$; update public.trips set status = 'boarding' where id = 'a2800000-0000-4000-8000-000000000001'$s$),
   'invalid_state departure_at', 'the departure only moves while scheduled');
 select is(pg_temp.upd(format('{"departure_at": "%s", "latest_arrival_at": "%s"}', pg_temp.dep('1 day 15 minutes'),
-    pg_temp.dep('1 day 40 minutes')), pg_temp.quote('1 day 15 minutes')), 'booking_conflict',
+    pg_temp.dep('1 day 40 minutes')), pg_temp.quote('1 day 15 minutes')), 'booking_conflict departure_at',
   'onto the driver''s own other trip (T2)');
 
 -- 3. The promise (03 §3.8 step 5).

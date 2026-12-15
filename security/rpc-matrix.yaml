@@ -827,6 +827,9 @@ private:
     - private.late_not_acknowledged()
     # B36 part 3a (03 §3.8, §4.2 update_trip): the edit itself, shared with B29's series edits (L15).
     - private.update_trip_core(uuid, uuid, jsonb, uuid, boolean, text, timestamp with time zone)
+    # B36 part 3b (03 §3.7, §3.8): the edit quote's check and a patch's instant.
+    - private.check_edit_quote(uuid, trips, uuid, timestamp with time zone, geography, timestamp with time zone)
+    - private.patch_instant(jsonb, text)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
