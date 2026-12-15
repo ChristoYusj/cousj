@@ -1,0 +1,173 @@
+// DataTable (design 06 §8.2): one server page at a time, by keyset (the server's `next_cursor`, `limit` 25 or
+// 50). The rows are shown in the server's order: no client-side sort (a page is not the whole list). Loading
+// shows a busy skeleton, an empty page the caller's sentence, a failure a generic sentence with Retry (the
+// server's detail is never shown). The pages already seen keep their cursors, so Previous goes back without
+// asking for the list again. The table scrolls inside its own box under 768 px (06 §8.1).
+import { useQuery, type QueryKey } from '@tanstack/react-query';
+import { useId, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from './ui/Button';
+
+export const PAGE_SIZES = [25, 50] as const;
+export type PageSize = (typeof PAGE_SIZES)[number];
+
+export interface PageRequest {
+  cursor: string | null;
+  limit: PageSize;
+  signal: AbortSignal;
+}
+
+export interface DataTablePage<Row> {
+  rows: Row[];
+  nextCursor: string | null;
+}
+
+export interface DataTableColumn<Row> {
+  id: string;
+  header: string;
+  cell: (row: Row) => ReactNode;
+}
+
+export interface DataTableProps<Row> {
+  caption: string;
+  /** The list's key; the page size and the cursor are added to it. */
+  queryKey: QueryKey;
+  columns: readonly DataTableColumn<Row>[];
+  rowKey: (row: Row) => string;
+  fetchPage: (request: PageRequest) => Promise<DataTablePage<Row>>;
+  emptyText: string;
+}
+
+const SKELETON_ROWS = 5;
+
+export function DataTable<Row>({
+  caption,
+  queryKey,
+  columns,
+  rowKey,
+  fetchPage,
+  emptyText,
+}: DataTableProps<Row>) {
+  const { t } = useTranslation();
+  const sizeId = useId();
+  const [limit, setLimit] = useState<PageSize>(25);
+  // cursors[i] is the cursor of page i; page 0 has none.
+  const [cursors, setCursors] = useState<(string | null)[]>([null]);
+  const [page, setPage] = useState(0);
+  const cursor = cursors[page] ?? null;
+  const query = useQuery({
+    queryKey: [...queryKey, limit, cursor],
+    queryFn: ({ signal }) => fetchPage({ cursor, limit, signal }),
+  });
+  const nextCursor = query.data?.nextCursor ?? null;
+
+  return (
+    <div className="grid gap-3">
+      <div className="overflow-x-auto">
+        <table aria-busy={query.isPending} className="w-full border-collapse text-sm">
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr className="border-b border-border">
+              {columns.map((column) => (
+                <th key={column.id} scope="col" className="px-3 py-2 text-start font-semibold">
+                  {column.header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {query.isPending
+              ? Array.from({ length: SKELETON_ROWS }, (_, index) => (
+                  <tr key={index} aria-hidden="true" className="border-b border-border">
+                    {columns.map((column) => (
+                      <td key={column.id} className="px-3 py-2">
+                        <span className="block h-4 animate-pulse rounded bg-muted" />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              : null}
+            {query.isSuccess && query.data.rows.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={columns.length}
+                  className="px-3 py-6 text-center text-muted-foreground"
+                >
+                  {emptyText}
+                </td>
+              </tr>
+            ) : null}
+            {query.isSuccess
+              ? query.data.rows.map((row) => (
+                  <tr key={rowKey(row)} className="border-b border-border">
+                    {columns.map((column) => (
+                      <td key={column.id} className="px-3 py-2">
+                        {column.cell(row)}
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              : null}
+          </tbody>
+        </table>
+      </div>
+      {query.isPending ? (
+        <p role="status" className="sr-only">
+          {t('console.table.loading')}
+        </p>
+      ) : null}
+      {query.isError ? (
+        <div role="alert" className="flex items-center gap-3 text-destructive">
+          <span>{t('console.table.error')}</span>
+          <Button
+            variant="outline"
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+          >
+            {t('console.table.retry')}
+          </Button>
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <label htmlFor={sizeId} className="text-sm">
+          {t('console.table.pageSize')}
+        </label>
+        <select
+          id={sizeId}
+          className="min-h-12 rounded-md border border-input bg-card px-3 text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          value={limit}
+          onChange={(event) => {
+            setLimit(Number(event.target.value) === 50 ? 50 : 25);
+            setCursors([null]);
+            setPage(0);
+          }}
+        >
+          {PAGE_SIZES.map((size) => (
+            <option key={size} value={size}>
+              {size}
+            </option>
+          ))}
+        </select>
+        <Button
+          variant="outline"
+          disabled={page === 0}
+          onClick={() => {
+            setPage((current) => Math.max(0, current - 1));
+          }}
+        >
+          {t('console.table.previous')}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={nextCursor === null}
+          onClick={() => {
+            setCursors((known) => [...known.slice(0, page + 1), nextCursor]);
+            setPage((current) => current + 1);
+          }}
+        >
+          {t('console.table.next')}
+        </Button>
+      </div>
+    </div>
+  );
+}
