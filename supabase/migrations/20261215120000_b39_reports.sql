@@ -159,6 +159,12 @@ as $$
         select 1 from public.conversations as c
         where (c.driver_id = p_viewer and c.passenger_id = p_subject)
            or (c.passenger_id = p_viewer and c.driver_id = p_subject))
+      -- B39 part 1 round 2 (M2): a block either way proves a shared history (block_user needs one), so a block's own
+      -- cancel of the pair's last pending request never takes the right to report away.
+      or exists (
+        select 1 from public.blocks as bl
+        where (bl.blocker_id = p_viewer and bl.blocked_id = p_subject)
+           or (bl.blocker_id = p_subject and bl.blocked_id = p_viewer))
   end
 $$;
 revoke all on function private.report_context(uuid, uuid) from public, anon, authenticated, service_role;
@@ -188,6 +194,10 @@ as $$
       and (exists (select 1 from public.bookings as b where b.trip_id = t.id and b.passenger_id = p_viewer)
         or exists (select 1 from public.ride_requests as r
                    where r.trip_id = t.id and r.passenger_id = p_viewer and r.status = 'pending')
+        -- Round 2 (M2): the same proof of history as report_context's, a block either way with the trip's driver.
+        or exists (select 1 from public.blocks as bl
+                   where (bl.blocker_id = p_viewer and bl.blocked_id = t.driver_id)
+                      or (bl.blocker_id = t.driver_id and bl.blocked_id = p_viewer))
         or (t.status = 'scheduled' and private.is_active_member(t.driver_id)
           and not private.is_blocked_between(p_viewer, t.driver_id)))), false)
 $$;

@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(92);
+select plan(95);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -328,12 +328,23 @@ select is(pg_temp.out(pg_temp.report('U-BLK', 'member', pg_temp.uid('U-DRV')::te
   'U-BLK, blocked by U-DRV, may still report U-DRV (the student, 15 Dec)');
 select is(pg_temp.out(pg_temp.report('U-DRV', 'member', pg_temp.uid('U-BLK')::text, p_keep => false)), 'ok',
   'U-DRV, who blocked U-BLK, may report U-BLK too');
--- A block changes nobody's answer: U-PIN has no history with U-DRV, and a block between them stays not_found.
-insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-PIN'), pg_temp.uid('U-DRV'));
+-- A member with no history is not_found, block or no block (nobody can block without a history, so a block row
+-- is itself the proof of one).
 select is(pg_temp.out(pg_temp.report('U-PIN', 'member', pg_temp.uid('U-DRV')::text, p_keep => false)), 'not_found',
-  'no history is not_found with a block as it is without one: the block is never revealed');
+  'no history: not_found');
 select is(pg_temp.out(pg_temp.report('U-DRV', 'member', pg_temp.uid('U-PIN')::text, p_keep => false)), 'not_found',
   'the same the other way round');
+-- Round 2 (M2): U-REQ's only history with U-DRV is RQ1; the block's own RQ-6 cancel ends it, and the report stays open.
+update public.ride_requests set status = 'cancelled', closed_reason = 'party_inactive', decided_at = now()
+  where id = 'a3100000-0000-4000-8000-000000000001';
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ'));
+select is(pg_temp.out(pg_temp.report('U-REQ', 'member', pg_temp.uid('U-DRV')::text, 'harassment', p_keep => false)), 'ok',
+  'a request-only pair: the passenger reports the driver after the block cancelled the request');
+select is(pg_temp.out(pg_temp.report('U-DRV', 'member', pg_temp.uid('U-REQ')::text, 'harassment', p_keep => false)), 'ok',
+  'and the blocker reports the passenger');
+select is(pg_temp.out(pg_temp.report('U-REQ', 'trip',
+    (select trip_id::text from public.ride_requests where id = 'a3100000-0000-4000-8000-000000000001'),
+    'other', 'trip', p_keep => false)), 'ok', 'and the passenger reports the trip it had requested');
 select is(pg_temp.out(pg_temp.report('U-DRV', 'member', pg_temp.uid('U-DRV')::text, p_keep => false)), 'not_found',
   'nobody reports itself');
 select is(pg_temp.out(pg_temp.report('MOD', 'member', pg_temp.uid('U-DRV')::text, p_keep => false)), 'not_found',
