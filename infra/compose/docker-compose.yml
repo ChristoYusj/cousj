@@ -1,0 +1,15 @@
+# The staging and production stack (design 01 §5.4.4; B16a). Run from a release checkout with the host's
+# environment file, never from a .env in the repository:
+#   docker compose --env-file /opt/cousj/.env -f infra/compose/docker-compose.yml up -d --wait
+# The host's COMPOSE_PROFILES picks the services (the staging sets are in 01 §5.4.4 and ADR 0014).
+#
+# Upstream's self-host compose is vendored, unedited, in infra/supabase-docker/ (its VERSION names the
+# commit). Compose merges our override, docker-compose.cousj.yml, over it: our settings, our profiles,
+# 127.0.0.1-only ports and the pinned images. Relative paths in both resolve from infra/supabase-docker/.
+# Every image is pinned by digest and listed in images.lock (tools/checks/compose-guard.ts checks both).
+name: cousj
+
+include:
+  - path:
+      - ../supabase-docker/docker-compose.yml
+      - docker-compose.cousj.yml

@@ -1,0 +1,177 @@
+# The edge of the staging and production stack (design 01 §7.2; 06 §6.2; B16a). Caddy reads this file as it
+# is: every {$NAME} is filled from the container's environment when Caddy starts (names in
+# infra/compose/.env.example), so no file is rendered and no value is written to disk.
+# PUBLIC_HOST_MODE=subdomains only: the single-name layout of the PC host (01 §7.1, option c) is not built,
+# since staging runs on the cloud VM of ADR 0014; preflight refuses `single` until it is.
+# tools/checks/caddyfile.test.ts holds the rules this file must keep.
+{
+	email {$ACME_EMAIL}
+	# No admin API: a configuration change is a container restart from a reviewed release.
+	admin off
+	servers {
+		# The client-IP chain (01 §7.2): no proxy is trusted unless TRUSTED_PROXY_CIDRS names one, so
+		# {client_ip} is the TCP peer; with one, X-Forwarded-For is read from the right (strict).
+		trusted_proxies static {$TRUSTED_PROXY_CIDRS}
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
+		# Slow headers and slow bodies are closed (08 PT-EDGE-01); 60 s still fits a 2 MB photo at 0.3 Mbit/s.
+		timeouts {
+			read_header 10s
+			read_body 60s
+		}
+		# HTTP/3 off: no Alt-Svc that a WAF in front may not carry (01 §7.4).
+		protocols h1 h2
+	}
+	order rate_limit before basic_auth
+}
+
+# Headers on every site (01 §7.2).
+(headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "geolocation=(), camera=(), microphone=()"
+		-Server
+	}
+}
+
+# The access log without personal data (01 §7.2, AR-7): addresses masked, no query string, no credentials.
+(access_log) {
+	log {
+		output file /data/logs/access.log {
+			roll_size 10MiB
+			roll_keep 10
+			roll_keep_for 336h
+		}
+		format filter {
+			request>remote_ip ip_mask 16 32
+			request>client_ip ip_mask 16 32
+			request>uri query {
+				delete *
+			}
+			request>headers>Authorization delete
+			request>headers>Apikey delete
+			request>headers>Cookie delete
+			request>headers>X-Ops-Token delete
+			request>headers>Sb-Forwarded-For delete
+			request>headers>X-Forwarded-For delete
+			resp_headers>Set-Cookie delete
+		}
+	}
+}
+
+# The API: Envoy, then Auth, PostgREST, Realtime, Storage and the Edge Functions (01 §7.1).
+api.{$PUBLIC_BASE_DOMAIN} {
+	import headers
+	import access_log
+
+	# Per-client limits on the full client address (01 §7.2); the log masks it, the bucket does not.
+	rate_limit {
+		zone auth {
+			match {
+				path /auth/v1/*
+			}
+			key {client_ip}
+			events {$EDGE_RATE_AUTH_PER_MIN}
+			window 1m
+		}
+		zone realtime {
+			match {
+				path /realtime/v1/*
+			}
+			key {client_ip}
+			events {$EDGE_RATE_REALTIME_PER_MIN}
+			window 1m
+		}
+		zone api {
+			key {client_ip}
+			events {$EDGE_RATE_API_PER_MIN}
+			window 1m
+		}
+	}
+
+	# Body limits (01 §7.2, §7.4): 6 MB outside, 64 KiB for JSON calls; the photo upload keeps the 6 MB.
+	request_body {
+		max_size 6MB
+	}
+	@json_calls {
+		path /rest/v1/* /functions/v1/*
+		not path /functions/v1/media-upload
+	}
+	request_body @json_calls {
+		max_size 64KiB
+	}
+
+	# The keyless health URL (01 §7.2): 200 only when Caddy, Envoy and Auth answer; no personal data.
+	@healthz {
+		path /healthz
+		method GET HEAD
+	}
+	handle @healthz {
+		rewrite * /auth/v1/health
+		reverse_proxy api-gw:8000 {
+			header_up apikey {$SUPABASE_PUBLISHABLE_KEY}
+			header_up Sb-Forwarded-For {client_ip}
+			header_down Cache-Control "no-store"
+		}
+	}
+
+	# Only the API's own prefixes are public; Studio, /pg and /analytics never are (01 §5.4.3, §7.2).
+	@api path /auth/v1/* /rest/v1/* /realtime/v1/* /storage/v1/* /functions/v1/*
+	handle @api {
+		reverse_proxy api-gw:8000 {
+			# Replaces any value the client sent: only Caddy writes it (01 §7.2, PT-RATE-05).
+			header_up Sb-Forwarded-For {client_ip}
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}
+
+# The admin console: its own origin and the CSP of 06 §6.2 (no wss://, no third party). Its files arrive
+# with B18c; until then the folder is empty and the site answers 404.
+console.{$PUBLIC_BASE_DOMAIN} {
+	import access_log
+	root * /srv/console
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "geolocation=(), camera=(), microphone=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		X-Robots-Tag "noindex, nofollow"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'nonce-{http.request.uuid}'; img-src 'self' data: https://api.{$PUBLIC_BASE_DOMAIN}; font-src 'self'; connect-src https://api.{$PUBLIC_BASE_DOMAIN}; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests"
+		-Server
+	}
+	@html path /index.html
+	header @html Cache-Control "no-store"
+	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+	try_files {path} /index.html
+	templates @html
+	file_server
+}
+
+# Map tiles, style, glyphs and sprites (01 §9.3); the files arrive with B14a.
+tiles.{$PUBLIC_BASE_DOMAIN} {
+	import headers
+	import access_log
+	root * /srv/tiles
+	header Access-Control-Allow-Origin "*"
+	file_server
+}
+
+# Public pages: privacy notice, charter, account deletion (01 §7.1); the files arrive with B43.
+www.{$PUBLIC_BASE_DOMAIN} {
+	import headers
+	import access_log
+	root * /srv/www
+	file_server
+}
+
+# The identity provider: staging only (sites/idp.on.caddy), nothing in production (sites/idp.off.caddy).
+import sites/idp.{$CADDY_IDP_SITE}.caddy
