@@ -9,7 +9,6 @@ describe('localStack', () => {
       'API_URL="http://127.0.0.1:54321"',
       'PUBLISHABLE_KEY="sb_publishable_local"',
       'SECRET_KEY="never-read"',
-      'SERVICE_ROLE_KEY="never-read"',
     ].join('\n');
     expect(localStack(status)).toEqual({
       apiUrl: 'http://127.0.0.1:54321',
