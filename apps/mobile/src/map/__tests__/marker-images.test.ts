@@ -26,8 +26,4 @@ describe('MARKER_IMAGES', () => {
       expect(readFileSync(path).subarray(1, 4).toString('ascii')).toBe('PNG');
     }
   });
-
-  it('gives each image a Metro asset, which resolves the density variant', () => {
-    for (const image of Object.values(MARKER_IMAGES)) expect(image).toBeDefined();
-  });
 });

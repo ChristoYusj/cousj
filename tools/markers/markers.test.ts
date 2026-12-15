@@ -80,12 +80,18 @@ describe('the marker set', () => {
 
   it('puts each teardrop tip PIN_TIP_OFFSET dp above the image bottom, with the shadow below it', () => {
     expect(PIN_TIP_OFFSET).toBe(7);
-    const pickup = file('mk-pickup@3x.png');
-    const tip = (52 - PIN_TIP_OFFSET) * 3;
-    // the white stroke closes the tip; the pixel just above it is opaque, the row a stroke below it is not solid
-    expect(at(pickup, 21 * 3, tip - 6)[3]).toBe(255);
-    expect(at(pickup, 21 * 3, pickup.height - 1)[3]).toBeLessThan(40);
-    expect(at(pickup, 21 * 3, tip + 9)[3]).toBeGreaterThan(0);
+    for (const name of ['mk-pickup@3x.png', 'mk-campus@3x.png']) {
+      const image = file(name);
+      // the lowest solid row of the centre column is the white stroke's round end, about half the 2.5 dp stroke below
+      // the tip line (the image bottom less PIN_TIP_OFFSET) (a pin drawn 1 dp too high or low moves it 3 px)
+      let lowest = -1;
+      for (let y = 0; y < image.height; y++) if ((at(image, 21 * 3, y)[3] ?? 0) >= 128) lowest = y;
+      const tipLine = image.height - PIN_TIP_OFFSET * 3;
+      expect(lowest).toBeGreaterThanOrEqual(tipLine + 1);
+      expect(lowest).toBeLessThanOrEqual(tipLine + 5);
+      // and the shadow still shows under it
+      expect(at(image, 21 * 3, lowest + 4)[3]).toBeGreaterThan(0);
+    }
   });
 
   it('is self-contained, and every colour in it comes from the tokens', () => {

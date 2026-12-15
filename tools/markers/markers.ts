@@ -42,12 +42,15 @@ const MDI = {
   school: 'M12,3L1,9L12,15L21,10.09V17H23V9M5,13.18V17.18L12,21L19,17.18V13.18L12,17L5,13.18Z',
 } as const;
 
+/** A number in an SVG attribute. */
+const n = (value: number): string => String(value);
+
 const WHITE = tokenColour('color.ref.neutral.100');
 const SHADOW = tokenColour('color.sys.light.onPrimaryContainer');
 
 /** The two-layer soft shadow of map-lab's `shadowed` (canvas blur b is a Gaussian of b / 2). */
 const SHADOW_FILTER = (w: number, h: number): string =>
-  `<filter id="shadow" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB">` +
+  `<filter id="shadow" filterUnits="userSpaceOnUse" x="0" y="0" width="${n(w)}" height="${n(h)}" color-interpolation-filters="sRGB">` +
   '<feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b1"/><feOffset in="b1" dy="2" result="o1"/>' +
   `<feFlood flood-color="${SHADOW}" flood-opacity="0.16"/><feComposite in2="o1" operator="in" result="s1"/>` +
   '<feGaussianBlur in="SourceAlpha" stdDeviation="0.75" result="b2"/><feOffset in="b2" dy="0.75" result="o2"/>' +
@@ -55,10 +58,10 @@ const SHADOW_FILTER = (w: number, h: number): string =>
   '<feMerge><feMergeNode in="s1"/><feMergeNode in="s2"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
 
 const glyph = (d: string, cx: number, cy: number, size: number): string =>
-  `<path transform="translate(${cx - size / 2} ${cy - size / 2}) scale(${size / 24})" fill="${WHITE}" d="${d}"/>`;
+  `<path transform="translate(${n(cx - size / 2)} ${n(cy - size / 2)}) scale(${n(size / 24)})" fill="${WHITE}" d="${d}"/>`;
 
 const svg = (w: number, h: number, body: string): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${n(w)}" height="${n(h)}" viewBox="0 0 ${n(w)} ${n(h)}">${body}</svg>`;
 
 /** The marker's size in dp, margin included. */
 export function markerSize(id: MarkerId): { width: number; height: number } {
@@ -77,9 +80,9 @@ function teardrop(fill: string, glyphPath: string, glyphSize: number): string {
     width,
     height,
     `<defs>${SHADOW_FILTER(width, height)}</defs>` +
-      `<g filter="url(#shadow)"><g transform="translate(${MARGIN} ${MARGIN})">${shape}</g></g>` +
-      `<g transform="translate(${MARGIN} ${MARGIN})"><path d="${TEAR}" fill="${fill}" stroke="${WHITE}" ` +
-      `stroke-width="${RING}" stroke-linejoin="round"/>${glyph(glyphPath, 15, 15.5, glyphSize)}</g>`,
+      `<g filter="url(#shadow)"><g transform="translate(${n(MARGIN)} ${n(MARGIN)})">${shape}</g></g>` +
+      `<g transform="translate(${n(MARGIN)} ${n(MARGIN)})"><path d="${TEAR}" fill="${fill}" stroke="${WHITE}" ` +
+      `stroke-width="${n(RING)}" stroke-linejoin="round"/>${glyph(glyphPath, 15, 15.5, glyphSize)}</g>`,
   );
 }
 
@@ -93,8 +96,8 @@ export function markerSvg(id: MarkerId): string {
         width,
         height,
         `<defs>${SHADOW_FILTER(width, height)}</defs>` +
-          `<circle cx="${c}" cy="${c}" r="${START_DIAMETER / 2}" fill="${WHITE}" filter="url(#shadow)"/>` +
-          `<circle cx="${c}" cy="${c}" r="${START_DIAMETER / 2 - RING}" fill="${tokenColour('color.map.pinDriver')}"/>` +
+          `<circle cx="${n(c)}" cy="${n(c)}" r="${n(START_DIAMETER / 2)}" fill="${WHITE}" filter="url(#shadow)"/>` +
+          `<circle cx="${n(c)}" cy="${n(c)}" r="${n(START_DIAMETER / 2 - RING)}" fill="${tokenColour('color.map.pinDriver')}"/>` +
           glyph(MDI.car, c, c, 16),
       );
     }
@@ -103,12 +106,12 @@ export function markerSvg(id: MarkerId): string {
     case 'mk-campus':
       return teardrop(tokenColour('color.map.pinCampus'), MDI.school, 17);
     case 'mk-campus-block':
-      return svg(width, height, `<rect width="${width}" height="${height}" fill="none"/>`);
+      return svg(width, height, `<rect width="${n(width)}" height="${n(height)}" fill="none"/>`);
   }
 }
 
 const fileName = (id: MarkerId, scale: (typeof SCALES)[number]): string =>
-  `${id}${scale === 1 ? '' : `@${scale}x`}.png`;
+  `${id}${scale === 1 ? '' : `@${n(scale)}x`}.png`;
 
 /** Every file the generator makes, relative to MARKERS_DIR, rendered now. */
 export function markerFiles(): { path: string; png: Buffer }[] {
