@@ -11,7 +11,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(69);
+select plan(71);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -385,6 +385,14 @@ select is(pg_temp.out(pg_temp.call('U-SUS', format('select public.unblock_user(%
 select is(pg_temp.out(pg_temp.call('U-DRV', 'select public.unblock_user(null)')), 'invalid_input',
   'a null target');
 select is(pg_temp.t2_found('U-ACC'), true, 'after the unblock, U-ACC finds T2 again (visibility only)');
+
+-- Round 2 (M2): a request-only pair. U-DRV blocks U-REQ, which cancels RQ1, the pair's only history; the block row
+-- itself is the proof of history, so U-REQ may block back (and report: 39-reports).
+select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.blk(pg_temp.uid('U-REQ')::text),
+    'select to_jsonb(count(*)) from public.ride_requests where id = ''a3100000-0000-4000-8000-000000000001'' and status = ''cancelled''',
+    true)), 'ok', 'U-DRV blocks U-REQ: RQ1 is cancelled');
+select is(pg_temp.out(pg_temp.call('U-REQ', pg_temp.blk(pg_temp.uid('U-DRV')::text), 'select null::jsonb', false)), 'ok',
+  'a request-only pair: U-REQ may block back after RQ1 was cancelled (the block row is the history)');
 
 select * from finish();
 rollback;
