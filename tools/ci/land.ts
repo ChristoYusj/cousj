@@ -5,7 +5,7 @@
 // commit: the pull request is open, ready and based on main, and its head is still the commented SHA (the head
 // the critique ran on); the newest pr-checks run of this pull request on that SHA has completed with ci-ok green,
 // and no run on it is still going (S0-148); with the `e2e` label, the newest e2e-smoke check run of GitHub
-// Actions on it is green (its own job, or `e2e-smoke / <job>` when it calls a workflow); the newest labeler run
+// Actions is green for each check of that name (its own job, or each `e2e-smoke / <job>` of a called workflow); the newest labeler run
 // on it has passed, so the labels read are final; with `ios-lane` (the Codemagic lane reports to no GitHub check), an owner comment line
 // says `ios-lane: green` with the SHA; with `security-critical`, an owner comment line carries `Critique:` and
 // the SHA (the review record). Otherwise it comments the reasons and nothing is merged. The ruleset on main still
@@ -45,7 +45,7 @@ export interface Facts {
   /** The ci-ok job of the newest of those runs. */
   ciOk: { status: string; conclusion: string | null } | undefined;
   /** The e2e-smoke check runs of GitHub Actions on the commented SHA (`e2e-smoke / <job>` when it calls a workflow). */
-  e2e: { status: string; conclusion: string | null; startedAt: string }[];
+  e2e: { id: number; name: string; status: string; conclusion: string | null }[];
   comments: { association: string; body: string }[];
 }
 
@@ -99,11 +99,18 @@ export function decide(sha: string, facts: Facts): string[] {
   }
 
   if (pr.labels.includes('e2e')) {
-    const smoke = [...facts.e2e].sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
-    if (smoke === undefined) {
+    // Each check by name (a called workflow reports one per job), its newest run by id: every one green.
+    const latest = new Map<string, Facts['e2e'][number]>();
+    for (const run of facts.e2e) {
+      if ((latest.get(run.name)?.id ?? -1) < run.id) latest.set(run.name, run);
+    }
+    if (latest.size === 0) {
       reasons.push(`the e2e label needs a green e2e-smoke check on ${sha}, and none ran`);
-    } else if (smoke.status !== 'completed' || smoke.conclusion !== 'success') {
-      reasons.push(`e2e-smoke is ${smoke.conclusion ?? smoke.status} in its newest run on ${sha}`);
+    }
+    for (const [name, run] of [...latest].sort(([a], [b]) => a.localeCompare(b))) {
+      if (run.status !== 'completed' || run.conclusion !== 'success') {
+        reasons.push(`${name} is ${run.conclusion ?? run.status} in its newest run on ${sha}`);
+      }
     }
   }
   if (pr.labels.includes('ios-lane') && !ownerRecord(facts.comments, 'ios-lane: green', sha)) {
@@ -140,10 +147,10 @@ interface ApiRun {
 }
 
 interface ApiCheckRun {
+  id: number;
   name: string;
   status: string;
   conclusion: string | null;
-  started_at: string | null;
   app: { slug: string } | null;
 }
 
@@ -190,9 +197,10 @@ async function gather(api: Api, repo: string, number: number, sha: string): Prom
       .filter((run) => run.name === 'e2e-smoke' || run.name.startsWith('e2e-smoke / '))
       .filter((run) => run.app?.slug === 'github-actions')
       .map((run) => ({
+        id: run.id,
+        name: run.name,
         status: run.status,
         conclusion: run.conclusion,
-        startedAt: run.started_at ?? '',
       }));
     e2e.push(...smoke);
     if (check_runs.length < 100) break;

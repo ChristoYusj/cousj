@@ -109,7 +109,14 @@ describe('decide: every guard on the commented head commit', () => {
     const labelled = (e2e: Facts['e2e']): Facts =>
       facts({ pr: { ...facts().pr, labels: ['e2e'] }, e2e });
 
-    it('needs the newest e2e-smoke check run by GitHub Actions green on the head', () => {
+    const run = (
+      id: number,
+      name: string,
+      status: string,
+      conclusion: string | null,
+    ): Facts['e2e'][number] => ({ id, name, status, conclusion });
+
+    it('needs the newest run of each e2e-smoke check by GitHub Actions green on the head', () => {
       expect(decide(SHA, labelled([]))).toEqual([
         `the e2e label needs a green e2e-smoke check on ${SHA}, and none ran`,
       ]);
@@ -117,8 +124,8 @@ describe('decide: every guard on the commented head commit', () => {
         decide(
           SHA,
           labelled([
-            { status: 'completed', conclusion: 'success', startedAt: '2026-12-15T09:00:00Z' },
-            { status: 'completed', conclusion: 'failure', startedAt: '2026-12-15T10:00:00Z' },
+            run(2, 'e2e-smoke', 'completed', 'failure'),
+            run(1, 'e2e-smoke', 'completed', 'success'),
           ]),
         ),
       ).toEqual([`e2e-smoke is failure in its newest run on ${SHA}`]);
@@ -126,15 +133,38 @@ describe('decide: every guard on the commented head commit', () => {
         decide(
           SHA,
           labelled([
-            { status: 'in_progress', conclusion: null, startedAt: '2026-12-15T10:00:00Z' },
+            run(1, 'e2e-smoke', 'completed', 'success'),
+            run(2, 'e2e-smoke', 'queued', null),
           ]),
         ),
-      ).toEqual([`e2e-smoke is in_progress in its newest run on ${SHA}`]);
+      ).toEqual([`e2e-smoke is queued in its newest run on ${SHA}`]);
       expect(
         decide(
           SHA,
           labelled([
-            { status: 'completed', conclusion: 'success', startedAt: '2026-12-15T10:00:00Z' },
+            run(1, 'e2e-smoke', 'completed', 'failure'),
+            run(2, 'e2e-smoke', 'completed', 'success'),
+          ]),
+        ),
+      ).toEqual([]);
+    });
+
+    it('needs every job of a called e2e-smoke workflow green, not only the newest one', () => {
+      expect(
+        decide(
+          SHA,
+          labelled([
+            run(1, 'e2e-smoke / build', 'completed', 'failure'),
+            run(2, 'e2e-smoke / run', 'completed', 'success'),
+          ]),
+        ),
+      ).toEqual([`e2e-smoke / build is failure in its newest run on ${SHA}`]);
+      expect(
+        decide(
+          SHA,
+          labelled([
+            run(1, 'e2e-smoke / build', 'completed', 'success'),
+            run(2, 'e2e-smoke / run', 'completed', 'success'),
           ]),
         ),
       ).toEqual([]);
@@ -326,31 +356,31 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
       [`GET /repos/o/r/commits/${SHA}/check-runs?filter=all&per_page=100&page=1`]: {
         check_runs: [
           {
+            id: 31,
             name: 'e2e-smoke',
             status: 'completed',
             conclusion: 'success',
-            started_at: '2026-12-15T12:00:00Z',
             app: { slug: 'someone-else' },
           },
           {
+            id: 32,
             name: 'e2e-smoke-extra',
             status: 'completed',
-            conclusion: 'success',
-            started_at: '2026-12-15T12:00:00Z',
+            conclusion: 'failure',
             app: { slug: 'github-actions' },
           },
           {
+            id: 30,
             name: 'e2e-smoke / android',
             status: 'completed',
             conclusion: 'failure',
-            started_at: '2026-12-15T11:00:00Z',
             app: { slug: 'github-actions' },
           },
         ],
       },
     });
     expect(await land(env, api)).toEqual({
-      refused: [`e2e-smoke is failure in its newest run on ${SHA}`],
+      refused: [`e2e-smoke / android is failure in its newest run on ${SHA}`],
     });
   });
 
@@ -414,7 +444,7 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
     });
   });
 
-  it('reads an empty comment body and a check run with no app or start time as nothing', async () => {
+  it('reads an empty comment body as nothing and skips a check run with no app', async () => {
     const { api } = fakeApi({
       'GET /repos/o/r/pulls/7': {
         state: 'open',
@@ -426,18 +456,12 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
       },
       [`GET /repos/o/r/commits/${SHA}/check-runs?filter=all&per_page=100&page=1`]: {
         check_runs: [
+          { id: 41, name: 'e2e-smoke', status: 'completed', conclusion: 'failure', app: null },
           {
+            id: 40,
             name: 'e2e-smoke',
             status: 'completed',
             conclusion: 'success',
-            started_at: null,
-            app: null,
-          },
-          {
-            name: 'e2e-smoke',
-            status: 'completed',
-            conclusion: 'success',
-            started_at: null,
             app: { slug: 'github-actions' },
           },
         ],
