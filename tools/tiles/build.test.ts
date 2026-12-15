@@ -99,14 +99,13 @@ describe('the pinned sources (01 §9.3)', () => {
   });
 
   it('refuses a pin that is not one', () => {
-    const bad = structuredClone(sources) as unknown as Record<string, Record<string, unknown>>;
-    bad['planetiler']!['digest'] = 'latest';
-    bad['planetiler']!['version'] = '1';
-    bad['osm']!['url'] = 'http://download.geofabrik.de/asia/lebanon-latest.osm.pbf';
-    bad['glyphs']!['sha256'] = 'abc';
-    bad['glyphs']!['fontstacks'] = ['../etc'];
-    bad['sprite']!['files'] = { '../ofm.json': 'x' };
-    bad['sprite']!['folder'] = 'a/b';
+    const bad = structuredClone(sources) as unknown as Record<string, unknown>;
+    Object.assign(bad, {
+      planetiler: { ...sources.planetiler, digest: 'latest', version: '1' },
+      osm: { ...sources.osm, url: 'http://download.geofabrik.de/asia/lebanon-latest.osm.pbf' },
+      glyphs: { ...sources.glyphs, sha256: 'abc', fontstacks: ['../etc'] },
+      sprite: { ...sources.sprite, files: { '../ofm.json': 'x' }, folder: 'a/b' },
+    });
     expect(checkSources(bad)).toEqual([
       'planetiler.digest must be sha256:<64 hex>',
       'planetiler.version must be x.y.z',
@@ -220,7 +219,7 @@ describe('buildTiles, end to end with fakes', () => {
       asked.push(url);
       const answer = (body: Uint8Array | string, lastModified?: string) =>
         Promise.resolve(
-          new Response(body, {
+          new Response(typeof body === 'string' ? body : Buffer.from(body), {
             status: 200,
             headers: lastModified === undefined ? {} : { 'last-modified': lastModified },
           }),

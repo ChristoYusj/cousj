@@ -191,7 +191,7 @@ steps:
     status: in-progress
   B14a:
     status: in-progress
-    notes: 'part 1, the cousj-light style build (tools/map-style/, built by node with the tools tests as its check); open: tiles:build, glyphs and sprite, and gl-style-validate, each waiting for the student on its download or dependency (decisions log, Wed 9 Dec 2026)'
+    notes: 'part 1, the cousj-light style build (tools/map-style/, built by node with the tools tests as its check); part 2, pnpm tiles:build (tools/tiles/build.ts, ADR 0016: Planetiler 0.11.2 by digest, the MD5-checked Geofabrik extract, the Noto Sans glyphs and the ofm_f384 sprite by SHA-256, the archive refused unless it holds every campus) and gl-style-validate as a tools test; open: the first real Lebanon run, on a network that reaches Geofabrik and planetiler.onthegomap.com'
   B15:
     status: in-progress
     notes: 'part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 4a: private.route_cache, svc.store_route and svc.read_route; OSRM, the trip-quote Edge Function, route-retry and the ETA model to come'

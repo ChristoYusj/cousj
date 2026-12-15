@@ -605,6 +605,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   OpenFreeMap Liberty: map style D's overrides with every colour from the map tokens, the hill shade, 3D
   buildings and area hatching removed, names in English, POIs with a Latin name only, and no host in the
   bundled style (the app fills the tiles, glyphs and sprite from config). NOTICE names the style's licences.
+- B14a (part 2, the map files): `pnpm tiles:build` (`tools/tiles/build.ts`, ADR 0016) writes what a host serves
+  under `tiles.<domain>/`: `lebanon-<date>.pmtiles` from Planetiler 0.11.2 (by digest) on Geofabrik's Lebanon
+  extract (checked by its MD5), the Noto Sans glyphs and OpenFreeMap's `ofm_f384` sprite (each by SHA-256); an
+  archive whose bounds miss a campus is refused. `--settings` prints the host's four `map.*` values. The style
+  now passes `gl-style-validate` (`@maplibre/maplibre-gl-style-spec` 26.11.0) in the tools tests.
 - B33 part 1 (the Requests cards, M13): `ToAnswerCard`, `SentCard` and `HistoryCard` in
   `src/features/requests`, fed by typed rows. A To answer card is one button that opens the request, with
   the full name, the check when earned, the day and, to a campus, the stop's effect or the pickup, and a
