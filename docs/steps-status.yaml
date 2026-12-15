@@ -230,7 +230,7 @@ steps:
     notes: 'part merged: each push names its Android channel (notify-dispatch sends channelId); the reminder and trip jobs wait for B33'
   B35:
     status: in-progress
-    notes: 'parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); built: the conversation screen M42 with typed props (the header, the read-only banner, the trip-day quick replies, the announcer); the chat database waits for its matrix cells'
+    notes: 'parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); built: the conversation screen M42 with typed props (the header, the read-only banner, the trip-day quick replies, the announcer); built on step/b35-chat-db and step/b35-chat-topic: part 1a (the chat tables, their access, the booking triggers) and part 1b (the conversation: topic); part 2 (send, read, list) and the wiring of M42 next'
   B36:
     status: in-progress
     notes: 'part merged: the Trips list, its rows and the weekly line (#146); edit and cancel wait for their matrix cells'
