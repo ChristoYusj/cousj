@@ -6,7 +6,6 @@
 // card comes with B14b, the bell with the inbox (B25), the next ride's skeleton, offline strip and trip-day line
 // with S0-88's states and B38.
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
 import { View } from 'react-native';
 import { useAppTheme } from '../../../theme/theme';
 import { WhereToCard } from '../../../ui';
@@ -29,8 +28,8 @@ export function HomeScreen({ now: fixed }: HomeScreenProps = {}) {
   const theme = useAppTheme();
   const router = useRouter();
   const query = useHome();
-  const [now] = useState(() => fixed ?? new Date());
   const home = query.status === 'ready' ? query.home : null;
+  const now = fixed ?? (query.status === 'ready' ? query.readAt : new Date());
   const next = home?.next ?? null;
   return (
     <View

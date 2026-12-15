@@ -9,7 +9,10 @@ import { getSupabase } from '../../lib/supabase';
 const READ_TIMEOUT_MS = 10_000;
 
 export type HomeQuery =
-  { status: 'loading' } | { status: 'error' } | { status: 'ready'; home: Home };
+  | { status: 'loading' }
+  | { status: 'error' }
+  // readAt: when the answer came, Home's clock for "Today" and "Tomorrow" (a tab left open overnight).
+  | { status: 'ready'; home: Home; readAt: Date };
 
 export function useHome(): HomeQuery {
   const [query, setQuery] = useState<HomeQuery>({ status: 'loading' });
@@ -21,7 +24,9 @@ export function useHome(): HomeQuery {
       void getHome(getSupabase(), controller.signal)
         .then(
           (result): HomeQuery =>
-            result.error === null ? { status: 'ready', home: result.data } : { status: 'error' },
+            result.error === null
+              ? { status: 'ready', home: result.data, readAt: new Date() }
+              : { status: 'error' },
           (): HomeQuery => ({ status: 'error' }),
         )
         .then((next) => {
