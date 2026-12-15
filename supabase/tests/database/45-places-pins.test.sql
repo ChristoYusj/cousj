@@ -106,10 +106,14 @@ values ('Fixture gate, CST', 'campus_gate', 'SRID=4326;POINT(35.5660 33.8650)', 
        ('Fixture gate, CSM', 'campus_gate', 'SRID=4326;POINT(35.5100 33.8800)', 'Beirut', 'Beirut', pg_temp.campus('CSM'));
 insert into public.places (name, kind, location, locality, district)
 values ('Fixture Antelias square', 'landmark', 'SRID=4326;POINT(35.5850 33.9140)', 'Antelias', 'Metn'),
-       ('Fixture Abou Samra corner', 'landmark', 'SRID=4326;POINT(35.8440 34.4360)', 'Tripoli', 'Tripoli');
+       ('Fixture Abou Samra corner', 'landmark', 'SRID=4326;POINT(35.8440 34.4360)', 'Tripoli', 'Tripoli'),
+       ('Fixture Beirut buoy', 'landmark', 'SRID=4326;POINT(35.0500 33.8900)', 'Beirut', 'Beirut');
+insert into public.places (name, kind, location, locality, district, active)
+values ('Fixture Dbayeh retired exit', 'highway_exit', 'SRID=4326;POINT(35.5900 33.9400)', 'Dbayeh', 'Metn', false);
 -- From CST: Antelias 5.7 km, Kaslik 14.2, Abou Samra 68.4. From CLN: Abou Samra 4.1, Kaslik 50.2, Antelias 58.6.
+-- The buoy (lng 35.05) is west of Lebanon's box though within 100 km; the retired Dbayeh exit is within range.
 select is(pg_temp.names('U-UNR', 'CST'), 'Fixture Abou Samra corner|Fixture Antelias square|Fixture corner, Kaslik',
-  'by name; no campus gate, its own or another''s (a point is never a campus, S0-30)');
+  'by name; no campus gate, its own or another''s (S0-30), nothing outside Lebanon''s box, no retired place');
 update public.app_settings set value = '{"min": 1, "max": 55}' where key = 'trip.pin_distance_km';
 select is(pg_temp.names('U-UNR', 'CST'), 'Fixture Antelias square|Fixture corner, Kaslik',
   'CST, 1 to 55 km: Abou Samra (68 km) is left out');
