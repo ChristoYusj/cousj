@@ -2,7 +2,9 @@
 // 50). The rows are shown in the server's order: no client-side sort (a page is not the whole list). Loading
 // shows a busy skeleton, an empty page the caller's sentence, a failure a generic sentence with Retry (the
 // server's detail is never shown). The pages already seen keep their cursors, so Previous goes back without
-// asking for the list again. The table scrolls inside its own box under 768 px (06 §8.1).
+// asking for the list again; a new list (another queryKey: a filter changed) or another page size starts again
+// from the first page, so no cursor is sent for a list it did not come from (review round 1). The table
+// scrolls inside its own box under 768 px (06 §8.1).
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -51,9 +53,11 @@ export function DataTable<Row>({
   const { t } = useTranslation();
   const sizeId = useId();
   const [limit, setLimit] = useState<PageSize>(25);
-  // cursors[i] is the cursor of page i; page 0 has none.
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
-  const [page, setPage] = useState(0);
+  // cursors[i] is the cursor of page i; page 0 has none. They belong to one list: `list` names it.
+  const list = JSON.stringify(queryKey);
+  const [paging, setPaging] = useState({ list, cursors: [null] as (string | null)[], page: 0 });
+  if (paging.list !== list) setPaging({ list, cursors: [null], page: 0 });
+  const { cursors, page } = paging.list === list ? paging : { cursors: [null], page: 0 };
   const cursor = cursors[page] ?? null;
   const query = useQuery({
     queryKey: [...queryKey, limit, cursor],
@@ -111,11 +115,10 @@ export function DataTable<Row>({
           </tbody>
         </table>
       </div>
-      {query.isPending ? (
-        <p role="status" className="sr-only">
-          {t('console.table.loading')}
-        </p>
-      ) : null}
+      {/* Always mounted, so a screen reader hears the change of text (review round 1). */}
+      <p role="status" className="sr-only">
+        {query.isPending ? t('console.table.loading') : ''}
+      </p>
       {query.isError ? (
         <div role="alert" className="flex items-center gap-3 text-destructive">
           <span>{t('console.table.error')}</span>
@@ -138,8 +141,7 @@ export function DataTable<Row>({
           value={limit}
           onChange={(event) => {
             setLimit(Number(event.target.value) === 50 ? 50 : 25);
-            setCursors([null]);
-            setPage(0);
+            setPaging({ list, cursors: [null], page: 0 });
           }}
         >
           {PAGE_SIZES.map((size) => (
@@ -152,7 +154,7 @@ export function DataTable<Row>({
           variant="outline"
           disabled={page === 0}
           onClick={() => {
-            setPage((current) => Math.max(0, current - 1));
+            setPaging((current) => ({ ...current, page: Math.max(0, current.page - 1) }));
           }}
         >
           {t('console.table.previous')}
@@ -161,8 +163,11 @@ export function DataTable<Row>({
           variant="outline"
           disabled={nextCursor === null}
           onClick={() => {
-            setCursors((known) => [...known.slice(0, page + 1), nextCursor]);
-            setPage((current) => current + 1);
+            setPaging((current) => ({
+              ...current,
+              cursors: [...current.cursors.slice(0, current.page + 1), nextCursor],
+              page: current.page + 1,
+            }));
           }}
         >
           {t('console.table.next')}
