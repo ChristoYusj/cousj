@@ -115,6 +115,7 @@
   "errors.target_not_active": "Roles can only be given to active members.",
   "errors.timeout": "No connection. Check your network and try again.",
   "errors.too_late": "The time to do this has passed.",
+  "errors.too_early": "It's too early for this. Try again closer to the time.",
   "errors.trip_full": "No seats left on this trip.",
   "errors.unknown": "Something went wrong. Try again, or contact help with code {{ref}}.",
   "home.howItWorks.step1.body": "Choose your campus to see the drivers already going there, or offer the trip you make.",

@@ -55,6 +55,7 @@ const KEYS = {
   seat_unavailable: tk('errors.seat_unavailable'),
   self_action_forbidden: tk('errors.self_action_forbidden'),
   target_not_active: tk('errors.target_not_active'),
+  too_early: tk('errors.too_early'),
   too_late: tk('errors.too_late'),
   trip_full: tk('errors.trip_full'),
   not_eligible: tk('errors.not_eligible'),
