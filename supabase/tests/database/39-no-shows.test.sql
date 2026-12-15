@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(101);
+select plan(111);
 set local search_path = "$user", public, extensions;
 
 -- T1, its stops, bookings and request, moved so that T1 departs at p_dep (as the owner).
@@ -327,6 +327,51 @@ values ('a2800000-0000-4000-8000-000000000001', 'a3300000-0000-4000-8000-0000000
   pg_temp.uid('U-DRV'));
 select matches(pg_temp.run_as('U-ACC', $$select public.report_driver_no_show('a3300000-0000-4000-8000-000000000001',
     'c5000000-0000-4000-8000-000000000011')$$), '^PT409:invalid_state$', 'after an arrived event: invalid_state');
+
+-- 12. The guards round 1 found untested: the order of too_early and the conflict, a waiting mark whose window has
+-- passed, the trip-status guard, and a withdrawal after the window.
+delete from public.disputes where booking_id = 'a3300000-0000-4000-8000-000000000001';
+delete from public.reliability_events where booking_id = 'a3300000-0000-4000-8000-000000000001';
+select pg_temp.reset($$delete from public.arrival_events where booking_id = 'a3300000-0000-4000-8000-000000000001'
+  and kind = 'arrived'$$);
+select pg_temp.reset($$update public.bookings set status = 'driver_no_show', status_before_dispute = null
+  where id = 'a3300000-0000-4000-8000-000000000001'$$);
+insert into public.reliability_events (user_id, role, kind, trip_id, booking_id, status, contest_until)
+values (pg_temp.uid('U-DRV'), 'driver', 'no_show', 'a2800000-0000-4000-8000-000000000001',
+  'a3300000-0000-4000-8000-000000000001', 'pending', now() + interval '1 day');
+select pg_temp.move_t1(now() - interval '10 minutes');
+select matches(pg_temp.run_as('U-DRV', $$select public.mark_absent('a3300000-0000-4000-8000-000000000001',
+    'c3000000-0000-4000-8000-000000000012')$$), '^PT409:too_early$',
+  '« Absent » on a driver_no_show seat before the pickup + 5 min: too_early (before the conflict)');
+select pg_temp.move_t1(now() - interval '30 minutes');
+update public.reliability_events set contest_until = now() - interval '1 minute' where booking_id = 'a3300000-0000-4000-8000-000000000001';
+select matches(pg_temp.run_as('U-DRV', $$select public.mark_absent('a3300000-0000-4000-8000-000000000001',
+    'c3000000-0000-4000-8000-000000000013')$$), '^PT409:invalid_state$',
+  'the waiting mark''s window has passed (the job not run yet): no conflict, invalid_state');
+select is((select count(*)::int from public.disputes where booking_id = 'a3300000-0000-4000-8000-000000000001'), 0, 'and no dispute opens');
+
+delete from public.reliability_events where booking_id = 'a3300000-0000-4000-8000-000000000001';
+select pg_temp.reset($$update public.bookings set status = 'confirmed' where id = 'a3300000-0000-4000-8000-000000000001'$$);
+select pg_temp.reset($$update public.trips set status = 'arrived' where id = 'a2800000-0000-4000-8000-000000000001'$$);
+select is(pg_temp.detail_as('U-DRV', $$select public.mark_absent('a3300000-0000-4000-8000-000000000001',
+    'c3000000-0000-4000-8000-000000000014')$$) ->> 'field', 'trip', '« Absent » once the trip has arrived: the trip guard');
+select is(pg_temp.detail_as('U-ACC', $$select public.report_driver_no_show('a3300000-0000-4000-8000-000000000001',
+    'c5000000-0000-4000-8000-000000000014')$$) ->> 'field', 'trip', 'nor reported: the trip guard');
+select pg_temp.reset($$update public.trips set status = 'in_progress' where id = 'a2800000-0000-4000-8000-000000000001'$$);
+
+select pg_temp.reset($$update public.bookings set status = 'no_show' where id = 'a3300000-0000-4000-8000-000000000001'$$);
+insert into public.reliability_events (user_id, role, kind, trip_id, booking_id, status, contest_until)
+values (pg_temp.uid('U-ACC'), 'passenger', 'no_show', 'a2800000-0000-4000-8000-000000000001',
+  'a3300000-0000-4000-8000-000000000001', 'pending', now() + interval '1 day');
+select is(pg_temp.run_as('U-ACC', $$select public.open_contest('a3300000-0000-4000-8000-000000000001',
+    'passenger_no_show', 'other', null, 'c4000000-0000-4000-8000-000000000012')$$), 'ok', 'U-ACC contests again');
+update public.reliability_events set contest_until = now() - interval '1 minute' where booking_id = 'a3300000-0000-4000-8000-000000000001';
+select is(pg_temp.run_as('U-ACC', format($$select public.withdraw_contest(%L)$$,
+    (select id from public.disputes where booking_id = 'a3300000-0000-4000-8000-000000000001' and status = 'open'))), 'ok',
+  'and withdraws it after the window');
+select is((pg_temp.re1('passenger')).status::text, 'confirmed', 'the mark is confirmed at once');
+select is((pg_temp.re1('passenger')).resolved_at, now(), 'resolved_at is the withdrawal');
+select is((pg_temp.b1()).status::text, 'no_show', 'B1 goes back to no_show');
 
 select * from finish();
 rollback;
