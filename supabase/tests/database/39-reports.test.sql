@@ -260,7 +260,7 @@ select is(pg_temp.out(pg_temp.report('U-DRV', 'trip', 'a2800000-0000-4000-8000-0
   'not_found', 'the driver cannot report its own trip');
 select is(pg_temp.out(pg_temp.report('U-BLK', 'trip', 'a2800000-0000-4000-8000-000000000002', p_keep => false)),
   'not_found', 'U-BLK cannot report a trip of U-DRV, who blocked it (the block is never revealed)');
-update public.trips set status = 'cancelled' where id = 'a2800000-0000-4000-8000-000000000002';
+update public.trips set status = 'cancelled', cancelled_at = now() where id = 'a2800000-0000-4000-8000-000000000002';
 select is(pg_temp.out(pg_temp.report('U-PIN', 'trip', 'a2800000-0000-4000-8000-000000000002', p_keep => false)),
   'not_found', 'a cancelled trip is in no search: an unlinked member cannot report it');
 select is(pg_temp.out(pg_temp.report('U-CXL', 'trip', 'a2800000-0000-4000-8000-000000000001', p_keep => false)),

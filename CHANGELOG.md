@@ -371,6 +371,11 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B33 (part 2c, declining a request): the driver declines a pending request and the passenger is told; an expired
   request expires instead, and an unavailable passenger's request is cancelled. A request once accepted can no longer
   be declined or withdrawn.
+- B36 (part 1, cancellations): a passenger cancels a seat (`cancel_booking`; late under 2 h unless the trip was
+  edited or the grace runs, with an explicit confirmation), the driver removes a passenger (`remove_passenger`) or
+  cancels a trip not yet started (`cancel_trip`; late under 12 h with a booked passenger, with a confirmation and a
+  reason), and the app reads the terms first (`get_cancel_terms`). Each cancel frees the seat and the stop, marks the
+  route for a recompute, tells the other side, and records one confirmed late-cancel mark when late. No money moves.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
@@ -652,6 +657,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
   `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
   wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
+- B38 (part 1a, the trip-day columns): trips and bookings get the times of the trip day (boarding, start, arrival,
+  completion, at the pickup, boarded, absent, the driver reported as a no-show) and who marked the arrival, read by
+  the same members as the rest of their row; `private.mark_verified` sets a member's ✓ Verified mark once, owner only.
+- B38 (part 1b, the reliability marks): `reliability_events` records late cancellations and no-shows; each member
+  reads only their own marks (others will see counts), never who settled one, and no client writes them.
 
 ### Changed
 

@@ -244,6 +244,13 @@ select 'a3900000-0000-4000-8000-000000000001', a.user_id, 'member', d.user_id, '
   'in_review', m.user_id
 from tests.personas as a, tests.personas as d, tests.personas as m
 where a.code = 'U-ACC' and d.code = 'U-DRV' and m.code = 'MOD';
+-- B38 part 1b (02 §6.8.1): RE1, U-CXL's confirmed late cancellation of their seat on T1 (bx), stamped at the
+-- cancellation. Planted for the matrix: bx was cancelled hours before departure, which BK-9 would not count as late,
+-- so lead_s is a fixed 90 minutes, under 03 BK-9's 2 h, as a real late cancel's would be (review round 1, F1); whether a cancellation is late
+-- is the cancel function's rule (B36), not the table's. A late cancel never touches the Verified mark (S0-38).
+insert into public.reliability_events (user_id, role, kind, trip_id, booking_id, lead_s, status, created_at)
+select b.passenger_id, 'passenger', 'late_cancel', b.trip_id, b.id, 5400, 'confirmed', b.cancelled_at
+from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000002';
 
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it.

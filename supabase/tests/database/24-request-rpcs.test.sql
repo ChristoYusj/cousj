@@ -21,10 +21,10 @@ declare
   v uuid;
 begin
   insert into public.trips (occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
-    latest_arrival_at, window_end_at, seats_total, status)
+    latest_arrival_at, window_end_at, seats_total, status, cancelled_at)
   values ((p_dep at time zone 'Asia/Beirut')::date, pg_temp.uid(p_driver), (select id from public.campuses where code = 'CSM'),
     'to_campus', 'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik', p_dep, p_dep + interval '40 minutes',
-    p_dep + interval '70 minutes', 3, p_status::public.trip_status)
+    p_dep + interval '70 minutes', 3, p_status::public.trip_status, case when p_status = 'cancelled' then now() end)
   returning id into v;
   return v;
 end;
