@@ -2,6 +2,7 @@
 // an error state with Retry, and no client-side sort of a server page. Queried by role and name (09 §4.10).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { consoleI18n } from '../i18n';
@@ -30,22 +31,32 @@ function rows(from: number, count: number): Row[] {
 
 type Fetch = (request: PageRequest) => Promise<DataTablePage<Row>>;
 
+function table(fetchPage: Fetch, queryKey: unknown[] = ['reports']) {
+  return (
+    <DataTable
+      caption={CAPTION}
+      queryKey={queryKey}
+      columns={COLUMNS}
+      rowKey={(row) => row.id}
+      fetchPage={fetchPage}
+      emptyText={EMPTY}
+    />
+  );
+}
+
 function renderTable(fetchPage: Fetch) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const wrap = (node: ReactNode) => (
     <QueryClientProvider client={client}>
-      <I18nextProvider i18n={consoleI18n}>
-        <DataTable
-          caption={CAPTION}
-          queryKey={['reports']}
-          columns={COLUMNS}
-          rowKey={(row) => row.id}
-          fetchPage={fetchPage}
-          emptyText={EMPTY}
-        />
-      </I18nextProvider>
-    </QueryClientProvider>,
+      <I18nextProvider i18n={consoleI18n}>{node}</I18nextProvider>
+    </QueryClientProvider>
   );
+  const view = render(wrap(table(fetchPage)));
+  return {
+    rerenderWithKey: (queryKey: unknown[]) => {
+      view.rerender(wrap(table(fetchPage, queryKey)));
+    },
+  };
 }
 
 const bodyRows = () =>
@@ -129,6 +140,41 @@ describe('DataTable', () => {
         expect.objectContaining({ cursor: null, limit: 50 }),
       );
     });
+  });
+
+  it('starts again from the first page when the list changes (a new filter; review round 1)', async () => {
+    const fetchPage = vi.fn<Fetch>().mockResolvedValue({ rows: rows(1, 1), nextCursor: 'k-1' });
+    const view = renderTable(fetchPage);
+    await screen.findByText('Report 1');
+    fireEvent.click(screen.getByRole('button', { name: t('console.table.next') }));
+    await waitFor(() => {
+      expect(fetchPage).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'k-1' }));
+    });
+    view.rerenderWithKey(['reports', { campus: 'c-2' }]);
+    await waitFor(() => {
+      expect(fetchPage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ cursor: null, limit: 25 }),
+      );
+    });
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: t('console.table.previous') }).disabled,
+    ).toBe(true);
+  });
+
+  it('keeps one live status region, mounted before the list loads (review round 1)', async () => {
+    let resolve: (page: DataTablePage<Row>) => void = () => {};
+    renderTable(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe(t('console.table.loading'));
+    resolve({ rows: rows(1, 1), nextCursor: null });
+    await screen.findByText('Report 1');
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toBe('');
   });
 
   it('says so when the page is empty', async () => {
