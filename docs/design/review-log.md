@@ -215,12 +215,17 @@ because the drafts showed plates that were not the sentinel `X` (screen-map). **
 - 05 says "after acceptance", 02 "from confirmation", 08 "accepted": in the core, accepting a request creates the
   confirmed booking, so they are one moment. The full plate goes only through `get_trip_vehicle(p_trip_id)`: to the
   trip's driver and to each passenger whose booking is confirmed or boarded, from that moment to the trip's end
-  + 1 h. Every other member in the ride context gets the masked form.
-- No client role gets a column grant on `plate`; the owner reads it through `list_my_vehicles()`. Ride-context reads
-  carry model, year, colour, `plate_hint` and `seats_max`; `review_status`, `review_reasons` and the declared
-  consumption (X3) never leave the owner and the console.
-- A blocked pair (either way) or a suspended or banned caller gets `not_found`. The X5 share card keeps the masked
-  plate (03 §7.1 as written).
+  + 1 h. Before that, a member in the ride context sees model and colour only (05 P4, the form that shows less;
+  02's and 08's masked plate before acceptance is dropped).
+- No client role gets a column grant on `plate` or `plate_hint`; the owner reads them through `list_my_vehicles()`.
+  The client grant on `vehicles` narrows to `id, owner_id, vehicle_model_id, model_year, colour`; `review_status`,
+  `review_reasons`, the declared consumption (X3) and the bookkeeping columns never leave the owner and the console;
+  the select policy hides archived cars from everyone but their owner.
+- A blocked pair (either way), a suspended or banned caller, or a suspended or banned owner gets `not_found`
+  (APP-CONCEPT: such a member is hidden from others).
+- The Emergency share text (05 P4 and its share text) and the X5 share card follow the same rule: the full plate to
+  a confirmed passenger inside the window, the masked form otherwise. This amends 03 §7.1's `get_trip_share_card`
+  (masked always): a passenger in trouble needs the plate a helper can look for.
 
 **X1-3 · Up to three cars (B57a; 05 M46, S0-129).** 05 and the student's S0-129 say three; 02 and 03 set no cap.
 `upsert_vehicle` refuses a fourth active car with a new code `limit_reached` (params `{max: 3}`), with its
@@ -236,17 +241,17 @@ medium, large, SUV, van × fuel): `small_city`, `compact`, `family_sedan`, `comp
 `hybrid`, `electric`. Picking a category points the car at that category's `is_category_default` row, so a car always
 references a `vehicle_models` row and `vehicles` has no category column.
 
-**X1-6 · Seats (B57a; 02, 03 §3.1 step 5).** `seats_max` counts passenger seats (1 to 4, 02's default 4 stands).
-`publish_trip` and the trip edit check `p_seats ≤ seats_max`; 03's "≤ the vehicle's seats − 1" is fixed. An edit of
-the car never drops `seats_max` below the booked seats of an upcoming trip that uses it (`vehicle_in_use`).
+**X1-6 · Seats (B57a; 02, 03 §3.1 step 5, 05 M47).** `seats_max` counts passenger seats. M47 has no seats field, so
+v1 cars keep 02's default 4 and `upsert_vehicle` takes no seat count: the trip's own seats (M19, 1 to 4) are the
+limit, and 03's "≤ the vehicle's seats − 1" is dropped. A seats field on M47 would be a later UX change.
 
 **X1-7 · The car RPCs (B57a; new contracts in 03).**
 - `search_vehicle_models(p_q text, p_year int)`: at least 2 characters, trigram match, at most 20 rows; an alias
   answers with its twin's figures.
 - `list_my_vehicles()`: the caller's active cars, with the full plate.
-- `upsert_vehicle(p_id uuid or null, p_vehicle_model_id bigint or null, p_category or null (exactly one of the
-  two), p_model_year, p_colour, p_plate, p_seats_max, p_is_default, p_client_request_id)`: the year inside the
-  model's range; the first car becomes the default; returns the owner's row.
+- `upsert_vehicle(p_id uuid or null, p_vehicle_model_id bigint or null, p_fallback_category or null (exactly one
+  of the two; 05 M47's names), p_model_year, p_colour, p_plate, p_is_default, p_client_request_id)`: the year
+  inside the model's range; the first car becomes the default; returns the owner's row.
 - `delete_vehicle(p_id)`: archives (`archived_at`); refuses with a new code `vehicle_in_use` (params
   `{departure_at}`) while an upcoming or running trip, or an active series, uses it. Archived cars are hidden and
   purged 12 months later (02 as written).
@@ -255,7 +260,8 @@ the car never drops `seats_max` below the booked seats of an upcoming trip that 
   else `invalid_input('vehicle_id', 'not_found')`. While the flag is off, today's `not_available` answer and its test
   stay as they are. A trip may have no car (a required car is X3's rule).
 - Every new RPC follows 03 §1.1 (definer, empty search path, caller check, revoke from public and anon) and gets
-  its rows in the RLS and RPC matrices. The cells follow this design, so they are Claude's (hand-over §2).
+  its rows in the RLS and RPC matrices. The cells follow this design, so they are Claude's (hand-over §2). The two
+  new codes join 03 §1.2's table in B57a.
 
 **X1-8 · The photo pipeline (B58a, B58b; 01 §11, 02 media-upload, 05 §10.3).**
 - App: square crop, 512 × 512 JPEG at 0.8 with `expo-image-manipulator` (EXIF dropped), one multipart part
@@ -271,9 +277,12 @@ the car never drops `seats_max` below the booked seats of an upcoming trip that 
   then).
 - A test uploads a JPEG that carries EXIF GPS and proves the stored object has no APP1 segment (08 PT-STO-03).
 
-**X1-9 · Reading a photo (B58a; 02, 08 §6.9).** `get-media-url(kind 'avatar', member_id)` answers the member
-themself, a member for whom `private.in_ride_context(caller, member)` holds, or a moderator on an open report about
-the member (audited, B59). A blocked pair, a suspended caller or anyone else gets `not_found`. The answer is
+**X1-9 · Reading a photo (B58a; 02, 08 §6.4, §6.9).** `get-media-url(kind 'avatar', member_id, trip_id?)` answers
+the member themself; a member for whom `private.in_ride_context(caller, member)` holds; with `trip_id`, a caller to
+whom `search_trips` could return that trip of the member's (the same visibility check, in one private helper both
+use: search is not a ride context on the server, 08 §6.4, so it needs its own branch); or a moderator on an open
+report about the member (audited, B59). A blocked pair, a suspended caller, a suspended or banned owner, or anyone
+else gets `not_found`. The answer is
 `{url (signed, 10 min), expires_at, cache_key}`. DTOs (`get_my_profile`, `get_person_card`, the trip's driver and
 co-riders) gain `has_photo boolean` only; `avatar_path` leaves 02's client grant list and 02's "avatar signed-URL
 handle" becomes `has_photo`.
@@ -289,9 +298,10 @@ signed live at most 10 minutes.
 - The car: M26's driver row (model and colour; the plate per X1-2 for a confirmed passenger), M35 (as the board),
   M36's peek (05; its board draws none, built per 05), the share card. Never on a TripCard or a search row (03 as
   written).
-- The photo: `Avatar` shows it wherever a person shows in a ride context (M26 driver and co-riders, M35, M36, the
-  chat header M42, the requests M13), initials otherwise. Search rows carry no photo: APP-CONCEPT wins over 02's
-  person-card handle wording on search.
+- The photo: `Avatar` shows it wherever APP-CONCEPT's ride contexts show a person: search results (the driver on
+  the TripCard, 05 M23, with `has_photo` on the row and X1-9's search branch), requests and invites (M13), the trip
+  page (M26 driver and co-riders, M35, M36) and chat (M42); initials otherwise. The car is on the trip page and
+  never on a search row (03, S0-58), so 02's `search_trips` line loses "car model/colour, plate_hint".
 
 **X1-12 · One flag.** `features.vehicles` gates both the car and the photo; it is turned on only after B57 and B58
 both pass G-X1 (B60).
@@ -310,12 +320,16 @@ functions' logs for them.
 
 **X1-16 · Libraries (approved Mon 14 Dec 2026).** `expo-image`, `expo-image-picker`, `expo-image-manipulator` at
 SDK 57's versions, the CAMERA permission (asked only on "Take a photo"; denied → the library only, 05 §10.3), and
-`jpeg-js` for Deno: one ADR for X1's media stack, a licence line and a $0 cost row each. imgproxy is not added.
+`jpeg-js` as the Deno JPEG library: one ADR for X1's media stack, a licence line and a $0 cost row each. imgproxy is
+not added. The student approved these on Mon 14 Dec 2026 (the decisions-log rows for 10 to 15 Dec record it). The
+CAMERA permission changes 08's permission list and the manifest guard's list: B58b adds exactly that one
+permission to both, as a critical change.
 
 **X1-17 · Order.** B57a (cars, database, security-critical) → B57b (M46, M47, M19's car row, the car on M26 and
 M35) → B58a (photo, database and functions, security-critical) → B58b (M45, photos in `Avatar`) → B59 (console,
 after the console base) → B60. One migration PR in flight at a time. 08 is not edited by this pass (an 08 change is
-a critical review): X1-1, X1-8, X1-9 and X1-15's 08 lines go in with B57a and B58a, which are critical anyway.
+a critical review): X1-1, X1-2, X1-8, X1-9 and X1-15's 08 lines go in with B57a and B58a, and X1-16's with B58b,
+which are critical anyway.
 
 ### DR checks on what the pass changes
 
@@ -332,6 +346,10 @@ a critical review): X1-1, X1-8, X1-9 and X1-15's 08 lines go in with B57a and B5
 - DR-11: plain English; "My model isn't listed".
 - DR-12: Help stays in Profile; X1 adds `limit_reached` and `vehicle_in_use` with their strings.
 - DR-13: the plate and the photo stay in ride contexts (X1-2, X1-9, X1-11); no photo or car in a push.
+
+Review round (Sonnet, the same day) led to: the photo on search rows (APP-CONCEPT), model and colour only before
+acceptance (05 P4), the full plate in a confirmed passenger's share text, suspended owners hidden, the narrower
+vehicle grant, no seat count on the car, 05's parameter name, and the CAMERA line of 08 planned in B58b.
 - DR-14: no estimate or wallet frame on these screens.
 
 ### Second opinion
@@ -345,6 +363,7 @@ Sonnet 5.5, on the first draft (the same day), checked against `main`. Taken:
 - X1-1: the two-digit mask kept, the CHECK on the normalised form, 08's example fixed.
 - X1-2 and X1-9: blocked and suspended callers; `review_status` kept out of ride context.
 - X1-6 and X1-7: a car edit never below booked seats; a car on a running trip cannot be deleted.
-- X1-11: no photo on search rows. X1-12: one flag, on after both parts. X1-15: the logging test.
-Not taken: the full plate on a confirmed passenger's share text (the share card keeps the mask, as 03 has it: less
-shown, and the passenger already sees the plate in the app).
+- X1-2: the full plate on a confirmed passenger's share text (after the review round; it was first not taken).
+- X1-12: one flag, on after both parts. X1-15: the logging test.
+Not taken: no photo on search rows. The review round showed APP-CONCEPT lists search results among the ride contexts
+where the photo shows, so X1-9 gives search its own branch instead.

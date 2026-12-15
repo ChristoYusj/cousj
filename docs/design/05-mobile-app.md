@@ -1541,7 +1541,7 @@ Never asked at launch, in onboarding, on Home (Home's map is framed from the mem
 
 System photo picker first (no permission needed on Android 13+ and with iOS PHPicker [I]); the camera permission is asked only on "Take a photo"; denied → library only, with S-PERM text.
 
-*Amended Tue 15 Dec 2026 (B56, `docs/design/review-log.md` X1-8 to X1-11): one 512 px photo, read through `get-media-url` when the DTO's `has_photo` is true, shown by `Avatar` in ride contexts only (never on a search row).*
+*Amended Tue 15 Dec 2026 (B56, `docs/design/review-log.md` X1-8 to X1-11): one 512 px photo, read through `get-media-url` when the DTO's `has_photo` is true, shown by `Avatar` in APP-CONCEPT's ride contexts, search results included (X1-9's search branch).*
 
 ### 10.4 Live location (Core; amended Thu 8 Oct 2026, S0-58: was X2)
 

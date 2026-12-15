@@ -1606,7 +1606,7 @@ pgTAP on the shared personas of 02 §12.1 (U-DRV Karim Haddad, U-ACC Maya Khoury
 | **X6** | §3.19, §4.11; `release-due`, `renewal-funds`, `topup-expiry`, `release-blocked-retry`, `wallet-invariants` (`wallet-reconcile` is go-live only, critic pass); the money columns of §3.5 | `wallet_journals`, `wallet_topups`, `wallet_provider_events` |
 | **X7** | instant booking (`request-ride`), saved-search alerts, group chat, per-type notification settings | — |
 
-*Amended Tue 15 Dec 2026 (B56, the X1 design pass): X1's RPC contracts are in `docs/design/review-log.md` X1-7 (`search_vehicle_models`, `list_my_vehicles`, `upsert_vehicle`, `delete_vehicle`, `get_trip_vehicle`, `p_vehicle_id` in publish and edit), with two new codes, `limit_reached` and `vehicle_in_use`; §3.1 step 5 reads `p_seats ≤ seats_max` (passenger seats, X1-6); removal of a photo per X1-10.*
+*Amended Tue 15 Dec 2026 (B56, the X1 design pass): X1's RPC contracts are in `docs/design/review-log.md` X1-7 (`search_vehicle_models`, `list_my_vehicles`, `upsert_vehicle`, `delete_vehicle`, `get_trip_vehicle`, `p_vehicle_id` in publish and edit), with two new codes, `limit_reached` and `vehicle_in_use`; §3.1 step 5's "≤ the vehicle's seats − 1" is dropped (X1-6); `get_trip_share_card` gives a confirmed passenger the full plate inside X1-2's window (05 P4); removal of a photo per X1-10.*
 
 ---
 
