@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(80);
+select plan(81);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -287,6 +287,20 @@ select is(pg_temp.check(null, 'a3100000-0000-4000-8000-0000000000a2'),
   'PT400 invalid_input p_route_quote_id/quote_unknown', 'a null quote');
 select is(pg_temp.check((select id from q2), 'a3100000-0000-4000-8000-0000000000a2', 'a2800000-0000-4000-8000-000000000002'),
   'PT400 invalid_input p_route_quote_id/quote_unknown', 'a quote of another trip');
+-- Only the trip's driver asks for an insert quote (issue #216, hardening): the same quote asked by its passenger.
+create function pg_temp.pax_quote() returns uuid
+language sql as $$
+  insert into private.route_quotes (trip_id, route_version, mode, subject_request_id, requested_by, inputs_hash, stops,
+    route_line, distance_m, duration_s, detour_m, detour_s, provider, expires_at)
+  select q.trip_id, q.route_version, 'insert', q.subject_request_id, (select p.user_id from tests.personas as p
+    where p.code = 'U-PIN'), repeat('4', 64), q.stops, q.route_line, q.distance_m, q.duration_s, q.detour_m, q.detour_s,
+    q.provider, q.expires_at
+  from private.route_quotes as q join q2 on q2.id = q.id
+  returning id
+$$;
+create temp table q_pax as select pg_temp.pax_quote() as id;
+select is(pg_temp.check((select id from q_pax), 'a3100000-0000-4000-8000-0000000000a2'),
+  'PT400 invalid_input p_route_quote_id/quote_unknown', 'a quote the passenger asked for is unknown (#216)');
 select is(pg_temp.check((select id from q2), 'a3100000-0000-4000-8000-0000000000a2', p_now => (select q.expires_at from private.route_quotes as q
     join q2 on q2.id = q.id)), 'PT409 quote_expired', 'at its expiry it is expired');
 select is(pg_temp.check((select id from q2), 'a3100000-0000-4000-8000-0000000000a2', p_now => null),
