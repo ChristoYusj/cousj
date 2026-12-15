@@ -216,6 +216,13 @@ from tests.personas as p join public.campuses as c on c.code = 'CST' where p.cod
 insert into public.trip_series_exceptions (series_id, local_date, kind, created_by)
 select 'a2900000-0000-4000-8000-000000000001', '2027-07-05', 'skip', p.user_id
 from tests.personas as p where p.code = 'U-DRV';
+-- B29 part 2a: U-DRV's series S2, from CST every Saturday at 13:00, 2 seats, paused with no end date, no base route
+-- (its occurrences would be 'estimated'); resume_trip_series' matrix row resumes it.
+insert into public.trip_series (id, driver_id, campus_id, direction, home_pin, home_label, weekdays,
+  local_departure_time, seats_total, starts_on, status)
+select 'a2900000-0000-4000-8000-000000000002', p.user_id, c.id, 'from_campus', 'SRID=4326;POINT(35.6267 33.9817)',
+  'Kaslik', '{6}', '13:00', 2, '2026-11-30', 'paused'
+from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
 
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it.

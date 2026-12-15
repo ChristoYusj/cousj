@@ -268,8 +268,10 @@ tables:
     rls: required
     rows:
       s1: "id = 'a2900000-0000-4000-8000-000000000001'" # S1: U-DRV to CST, weekdays at 07:30, 3 seats (02 §12.1)
+      s2: "id = 'a2900000-0000-4000-8000-000000000002'" # S2: U-DRV from CST, Saturdays at 13:00, paused (B29 part 2a)
     select:
       s1: [U-DRV] # 02 §12.2 ✅ DRV; ACC joins with B37 (SB1)
+      s2: [U-DRV] # the driver only, as S1
   public.trip_series_exceptions: # 02 §6.3.2: the series' members (private.rls_series_member)
     rls: required
     rows:

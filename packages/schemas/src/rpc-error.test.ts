@@ -204,6 +204,7 @@ describe('RPC_ERROR_CODES', () => {
       'target_not_active',
       'too_late',
       'trip_full',
+      'version_conflict',
     ]);
   });
 });

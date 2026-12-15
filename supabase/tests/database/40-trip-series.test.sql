@@ -278,7 +278,7 @@ select is((select p.polcmd::text from pg_catalog.pg_policy as p where p.polname 
   'trip_series_select is a select policy');
 
 -- 7. private.rls_series_member (02 §5.3): the series' driver; B37 adds the standing passengers.
-select is(pg_temp.call('U-DRV', $$select to_jsonb(private.rls_series_member('a2900000-0000-4000-8000-000000000002'))$$),
+select is(pg_temp.call('U-DRV', $$select to_jsonb(private.rls_series_member('a2900000-0000-4000-8000-0000000000ff'))$$),
   '{"ok": false}', 'an unknown series has no member');
 insert into public.trip_series (id, driver_id, campus_id, direction, home_pin, home_label, weekdays,
   local_departure_time, local_latest_arrival_time, seats_total, starts_on)

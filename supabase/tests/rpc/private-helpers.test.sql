@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(269);
+select plan(281);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -233,6 +233,18 @@ select ok(not has_function_privilege('service_role', 'private.is_holiday(date, u
 select ok(not has_function_privilege('anon', 'private.copy_series_route(uuid, uuid)', 'execute'), 'anon may not execute private.copy_series_route(uuid, uuid)');
 select ok(not has_function_privilege('authenticated', 'private.copy_series_route(uuid, uuid)', 'execute'), 'authenticated may not execute private.copy_series_route(uuid, uuid)');
 select ok(not has_function_privilege('service_role', 'private.copy_series_route(uuid, uuid)', 'execute'), 'service_role may not execute private.copy_series_route(uuid, uuid)');
+select ok(not has_function_privilege('anon', 'private.own_series(uuid, uuid)', 'execute'), 'anon may not execute private.own_series(uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.own_series(uuid, uuid)', 'execute'), 'authenticated may not execute private.own_series(uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.own_series(uuid, uuid)', 'execute'), 'service_role may not execute private.own_series(uuid, uuid)');
+select ok(not has_function_privilege('anon', 'private.check_series_date(trip_series, date, timestamp with time zone)', 'execute'), 'anon may not execute private.check_series_date(trip_series, date, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.check_series_date(trip_series, date, timestamp with time zone)', 'execute'), 'authenticated may not execute private.check_series_date(trip_series, date, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.check_series_date(trip_series, date, timestamp with time zone)', 'execute'), 'service_role may not execute private.check_series_date(trip_series, date, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.series_state(trip_series, text[])', 'execute'), 'anon may not execute private.series_state(trip_series, text[])');
+select ok(not has_function_privilege('authenticated', 'private.series_state(trip_series, text[])', 'execute'), 'authenticated may not execute private.series_state(trip_series, text[])');
+select ok(not has_function_privilege('service_role', 'private.series_state(trip_series, text[])', 'execute'), 'service_role may not execute private.series_state(trip_series, text[])');
+select ok(not has_function_privilege('anon', 'private.series_card(trip_series, timestamp with time zone)', 'execute'), 'anon may not execute private.series_card(trip_series, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.series_card(trip_series, timestamp with time zone)', 'execute'), 'authenticated may not execute private.series_card(trip_series, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.series_card(trip_series, timestamp with time zone)', 'execute'), 'service_role may not execute private.series_card(trip_series, timestamp with time zone)');
 select ok(not has_function_privilege('anon', 'private.materialise_series(uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.materialise_series(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.materialise_series(uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.materialise_series(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.materialise_series(uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.materialise_series(uuid, timestamp with time zone)');

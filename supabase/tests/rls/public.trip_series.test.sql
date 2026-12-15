@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(68);
+select plan(84);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.trip_series'::regclass), 'RLS is enabled on public.trip_series');
 select tests.check_select('anon', 'public.trip_series', 'true', false, 'anon reads no row of public.trip_series');
@@ -24,6 +24,22 @@ select tests.check_select('U-NEW', 'public.trip_series', 'id = ''a2900000-0000-4
 select tests.check_select('U-BAN', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000001''', false, 'U-BAN reads nothing of s1 of public.trip_series');
 select tests.check_select('MOD', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000001''', false, 'MOD reads nothing of s1 of public.trip_series');
 select tests.check_select('ADM', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000001''', false, 'ADM reads nothing of s1 of public.trip_series');
+select tests.selector_has_rows('public.trip_series', array['id = ''a2900000-0000-4000-8000-000000000002'''], 's2 of public.trip_series matches a fixture row for at least one persona (F3)');
+select tests.persona_has_rows('public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', true, 'U-DRV owns a fixture row of s2 of public.trip_series, so its read is not "0 of 0" (pass 2)');
+select tests.check_select('U-DRV', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', true, 'U-DRV reads s2 of public.trip_series');
+select tests.check_select('U-ACC', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', false, 'U-ACC reads nothing of s2 of public.trip_series');
+select tests.check_select('U-REQ', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', false, 'U-REQ reads nothing of s2 of public.trip_series');
+select tests.check_select('U-INV', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', false, 'U-INV reads nothing of s2 of public.trip_series');
+select tests.check_select('U-PIN', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', false, 'U-PIN reads nothing of s2 of public.trip_series');
+select tests.check_select('U-UNR', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', false, 'U-UNR reads nothing of s2 of public.trip_series');
+select tests.check_select('U-BLK', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', false, 'U-BLK reads nothing of s2 of public.trip_series');
+select tests.check_select('U-SUS', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', false, 'U-SUS reads nothing of s2 of public.trip_series');
+select tests.check_select('U-PAST', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', false, 'U-PAST reads nothing of s2 of public.trip_series');
+select tests.check_select('U-CXL', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', false, 'U-CXL reads nothing of s2 of public.trip_series');
+select tests.check_select('U-NEW', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', false, 'U-NEW reads nothing of s2 of public.trip_series');
+select tests.check_select('U-BAN', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', false, 'U-BAN reads nothing of s2 of public.trip_series');
+select tests.check_select('MOD', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', false, 'MOD reads nothing of s2 of public.trip_series');
+select tests.check_select('ADM', 'public.trip_series', 'id = ''a2900000-0000-4000-8000-000000000002''', false, 'ADM reads nothing of s2 of public.trip_series');
 select ok(tests.no_write_privilege('public.trip_series'), 'anon, authenticated and service_role hold no write privilege on public.trip_series, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'public.trip_series')), '^42501:', 'anon may not insert on public.trip_series');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'public.trip_series')), '^42501:', 'U-DRV may not insert on public.trip_series');
