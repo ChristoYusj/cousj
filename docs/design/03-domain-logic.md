@@ -219,6 +219,7 @@ Suspended or banned members may still call: the privacy-centre reads, `get_delet
 | `ratings.window` / `ratings.min_for_average` / `ratings.prompt_after_arrival` | 7 days / 3 / 30 min | — | §3.14 |
 | `reliability.window` | 12 months | — | §3.13 |
 | `moderation.suspend_days` / `moderation.ban_requires_admin` | [7, 30] / true | — | §3.17 |
+| `moderation.denylist` (staff, editable; *as built, B35 part 2c*) | [] | — | 08 §9.4, send_message |
 | `limits.trips_per_day` / `limits.reports_per_day` / `limits.exports_per_day` | 10 / 10 / 1 | — | rate limits |
 | `limits.quotes_per_min` | 30 | — | `trip-quote` (§4.3; added Tue 15 Dec 2026, B15 part 3c) |
 | `wallet.enabled` | false | true | kill switch §3.19 |
@@ -1181,6 +1182,7 @@ return private.idem_finish(v_uid, p_client_request_id,
 - **Auth:** a participant; `assert_active_member` (a suspended member reads only).
 - **Validation:** `now < read_only_at` and not blocked (`invalid_state`, `detail.reason` = `read_only` or `blocked`; *as built Tue 15 Dec 2026, B35 part 2a: a thread a block hides answers `not_found`, and one closed by moderation or by a lifted block answers `read_only` alone, 08 AZ-9; decisions log*); the body 1–1000 characters after trimming; the quick-reply code valid for the sender's role (§3.15); ≤ 30 messages per minute per conversation per sender and ≤ 300 a day (`rate_limited`).
 - **Effects:** insert the message (`kind` = `text` or `quick_reply`), rendered as plain text by the app; the driver's `at_pickup` quick reply also runs `signal_at_pickup`; a keyword filter (FR/EN) opens an `auto_flag` report and never blocks silently (research 04 §5.4); a Realtime broadcast to the conversation topic (trigger).
+- **Notes as built (B35 part 2c, Tue 15 Dec 2026):** the keyword filter is 08 §9.4's `moderation.denylist`: a text line holding a listed term is refused with `invalid_input` (`field: body`, `rule: community_rules`), visibly, and nothing is stored; the hit counter and the `auto_flag` report after three hits in 24 h come with B39's reports table (decisions log).
 - **Idempotency:** `unique (conversation_id, sender_id, client_msg_id)`.
 - **Notifications:** `message.new` (push `push.message`, collapsed per conversation; `dedupe_key = 'msg:' ‖ conversation ‖ ':' ‖ recipient ‖ ':' ‖ floor(epoch / 300)`).
 
