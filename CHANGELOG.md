@@ -381,6 +381,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   driver in-app; a driver who may no longer drive, a closed campus or a withdrawn live-location consent makes
   nothing. `publish_trip` takes a weekly repeat (`p_repeat`) and makes its dates inside the horizon at once. The
   series RPCs and the screens are still to come.
+- B29 (part 2a, the driver's weekly trips): `list_my_series` and `get_trip_series` (the driver's cards, next
+  dates and skips), `pause_trip_series` and `resume_trip_series`, `skip_series_date` and `restore_series_date`
+  (a holiday too), and `update_trip_series` (days, times, seats, notes, end date; a stale version is refused with
+  `version_conflict`). Ending a series and changes to dates already made are still to come.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
