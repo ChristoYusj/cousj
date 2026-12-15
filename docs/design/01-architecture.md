@@ -803,7 +803,7 @@ Payloads carry generic text keys only (for example "You have a new message") plu
 
 ### 10.3 Accounts and credentials per environment
 - **Expo:** one Expo project `cousj` under the project account (the app variants of §7.3 share it; `extra.eas.projectId`). Enhanced push security is turned **on**, so a request without `EXPO_ACCESS_TOKEN` is refused [V].
-- **Firebase:** one project `cousj-nonprod` with two Android apps (`app.cousj.dev`, `app.cousj.staging`). Its FCM V1 service-account key is uploaded to EAS credentials, never stored on our servers. `google-services.json` is not secret [I], but it is git-ignored, and a fixture copy exists for CI.
+- **Firebase:** one project `cousj-nonprod` with two Android apps (`app.cousj.dev`, `app.cousj.staging`). Its FCM V1 service-account key is uploaded to EAS credentials, never stored on our servers. `google-services.json` is not secret [I], but it is git-ignored, and a fixture copy exists for CI. *As built Tue 15 Dec 2026 (B13c prep):* `app.config.ts` takes the file's path from `GOOGLE_SERVICES_JSON` (an EAS file variable; a path outside the repository for a local build) in the development and staging profiles only; e2e and production never take one. No fixture copy is committed: the config test writes a throwaway one.
 - **Production:** USJ creates its own Expo organisation, Firebase project and Apple push key at adoption (PLAN Q-F5); nothing student-owned stays in the production path.
 - Push-token registration asks for `POST_NOTIFICATIONS` in context, not at first launch (Android 13+) [V, research 04 §6.2].
 
