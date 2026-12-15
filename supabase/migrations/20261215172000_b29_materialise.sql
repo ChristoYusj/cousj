@@ -50,7 +50,8 @@ revoke all on function private.copy_series_route(uuid, uuid) from public, anon, 
 -- overridden or skip_holidays is off; a date the driver already drives is recorded as conflict_skip. Only an
 -- active series makes dates (the job resumes a pause first, SE-3). Decided by Claude (B29 part 1b; decisions
 -- log): a series whose driver may not drive at p_now (not an active member, or no current driver attestation,
--- 03 §1.2) or whose campus is closed (DL-18) makes nothing and records nothing. Notifications are in-app (03
+-- 03 §1.2), whose campus is closed (DL-18) or who no longer holds the current live-location consent (B28)
+-- makes nothing and records nothing. Notifications are in-app (03
 -- §3.20): trip.materialised to the driver per occurrence, series.holiday_skipped and series.conflict_skipped
 -- once a date (the standing passengers join with B37); private.emit drops them when the driver is the caller,
 -- as at publish (SE-1). Errors propagate: the job isolates each series, publish_trip fails whole. Lock order:
@@ -81,7 +82,10 @@ begin
     or not exists (select 1 from public.attestations as a
       where a.user_id = v_series.driver_id and a.kind = 'driver_licence_insurance' and a.withdrawn_at is null
         and (a.valid_until is null or a.valid_until > p_now))
-    or not exists (select 1 from public.campuses as c where c.id = v_series.campus_id and c.active) then
+    or not exists (select 1 from public.campuses as c where c.id = v_series.campus_id and c.active)
+    -- Review round 1 (B29 rebuild): publish_trip's live-location consent (B28, the student's "Keep 8 Oct
+    -- rule"), asked again at each run, so a withdrawal or a newer notice stops new occurrences.
+    or not private.has_consent(v_series.driver_id, 'live_location', private.consent_version('live_location')) then
     return v_made;
   end if;
   -- publish_trip's lock: the overlap read and the insert see the driver's trips whole.
