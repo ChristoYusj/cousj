@@ -63,6 +63,8 @@ export interface SearchResultsScreenProps {
   /** Opens Post my request (M24, B32); without it the bar is not drawn. */
   onPostRequest?: () => void;
   onRetry: () => void;
+  /** Get help under the error: opens the help screen (M67). */
+  onHelp: () => void;
 }
 
 export function SearchResultsScreen({
@@ -74,6 +76,7 @@ export function SearchResultsScreen({
   onOpenDriver,
   onPostRequest,
   onRetry,
+  onHelp,
 }: SearchResultsScreenProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
@@ -101,7 +104,14 @@ export function SearchResultsScreen({
       />
     );
   } else if (state.status === 'error') {
-    body = <ErrorState text={state.message} onRetry={onRetry} retrying={state.retrying} />;
+    body = (
+      <ErrorState
+        text={state.message}
+        onRetry={onRetry}
+        onHelp={onHelp}
+        retrying={state.retrying}
+      />
+    );
   } else if (state.results.length === 0) {
     body = (
       <EmptyState

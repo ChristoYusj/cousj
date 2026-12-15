@@ -32,6 +32,8 @@ export interface RequestsScreenProps {
    */
   onFindRide?: () => void;
   onRetry: () => void;
+  /** Get help under the error: opens the help screen (M67). */
+  onHelp: () => void;
   /** The Sent item whose action is running: its button is busy and disabled. */
   busyId?: string;
 }
@@ -49,7 +51,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function RequestsScreen(props: RequestsScreenProps) {
-  const { state, onOpen, onWithdraw, onRemoveRideRequest, onFindRide, onRetry, busyId } = props;
+  const { state, onOpen, onWithdraw, onRemoveRideRequest, onFindRide, onRetry, onHelp, busyId } =
+    props;
   const theme = useAppTheme();
   const { t } = useTranslation();
   const page = {
@@ -74,6 +77,7 @@ export function RequestsScreen(props: RequestsScreenProps) {
         <ErrorState
           text={t('requests.error.loadFailed')}
           onRetry={onRetry}
+          onHelp={onHelp}
           retrying={state.retrying}
         />
       </View>
