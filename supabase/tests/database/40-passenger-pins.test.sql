@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(54);
+select plan(62);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -189,6 +189,10 @@ select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.post_sql(p_direction => 'fro
   'ok', 'the other direction is another need');
 select is(pg_temp.out(pg_temp.call('U-CXL', pg_temp.post_sql(p_days => 1, p_time => '08:00'))), 'ok',
   'a cancelled seat holds nothing');
+select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.post_sql(p_days => 1, p_time => '08:25'))), 'booking_conflict',
+  'exactly 30 min after the promise is still the same need (the bound is inclusive)');
+select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.post_sql(p_days => 2, p_time => '07:55'))), 'ok',
+  'the same time on another Beirut date is another need');
 -- From a campus the seat's departure counts: U-ACC also holds a seat on U-DRV's trip leaving CST tomorrow at 17:30.
 insert into public.trips (occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
   planned_arrival_at, window_end_at, seats_total)
@@ -217,6 +221,11 @@ select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.post_sql(p_days => 6))), 'ok
 select pg_temp.run('U-UNR', pg_temp.post_sql(p_days => 6));
 select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.post_sql(p_days => 6, p_time => '09:00'))), 'rate_limited pin.max_open_per_passenger',
   'the sixth open pin is refused, naming the setting (08 §9.1)');
+select pg_temp.run('U-UNR', format('select public.cancel_passenger_request(%L)',
+  (select id from public.passenger_requests where passenger_id = pg_temp.uid('U-UNR') and status = 'open'
+   order by created_at limit 1)));
+select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.post_sql(p_days => 6, p_time => '09:00'))), 'ok',
+  'a removed pin frees its slot: only open pins count');
 update public.app_settings set value = '3' where key = 'pin.max_created_per_day';
 select is(pg_temp.out(pg_temp.call('U-PAST', pg_temp.post_sql(p_days => 2))), 'ok', 'the daily cap counts creations');
 select pg_temp.run('U-PAST', pg_temp.post_sql(p_days => 2));
@@ -255,6 +264,13 @@ select is((select p.status::text from public.passenger_requests as p
 select is(pg_temp.out(pg_temp.call('U-PIN', format('select public.cancel_passenger_request(%L)',
     (select (r ->> 'passenger_request_id')::uuid from posted)))), 'invalid_state', 'a closed pin cannot be removed again');
 
+-- An open pin whose expiry has passed but that the tick has not reached yet is no longer listed.
+select is((select count(*)::int from jsonb_array_elements(pg_temp.call('U-INV', 'select public.list_my_passenger_requests()') -> 'ok')),
+  1, 'R1 is listed while open and ahead of its expiry');
+update public.passenger_requests set expires_at = now() - interval '1 minute', needed_at = needed_at
+where id = 'a3200000-0000-4000-8000-000000000001';
+select is((select count(*)::int from jsonb_array_elements(pg_temp.call('U-INV', 'select public.list_my_passenger_requests()') -> 'ok')),
+  0, 'and not once its expiry has passed, before the tick');
 select private.job_expire_requests((pg_temp.day(3) + time '08:14') at time zone 'Asia/Beirut');
 select is((select count(*)::int from public.passenger_requests
            where passenger_id = pg_temp.uid('U-PIN') and local_date = pg_temp.day(3) and status = 'expired'), 0,
@@ -265,6 +281,26 @@ select is((select count(*)::int from public.passenger_requests
   'the minute tick expires an open pin at its expires_at (PR-4)');
 select is((select count(*)::int from public.passenger_requests
            where passenger_id = pg_temp.uid('U-PIN') and status = 'cancelled'), 1, 'a cancelled pin stays cancelled');
+-- Closed pins past their expiry stay as they are: a cancelled one, and a matched one (its booking B1's).
+select pg_temp.run('U-PIN', pg_temp.post_sql(p_days => 3, p_time => '09:30'));
+select pg_temp.run('U-PIN', format('select public.cancel_passenger_request(%L)',
+  (select id from public.passenger_requests where passenger_id = pg_temp.uid('U-PIN') and local_time = '09:30')));
+update public.passenger_requests set status = 'matched', matched_booking_id = 'a3300000-0000-4000-8000-000000000001'
+where id = 'a3200000-0000-4000-8000-000000000002';
+select private.job_expire_requests((pg_temp.day(3) + time '09:20') at time zone 'Asia/Beirut');
+select is((select status::text from public.passenger_requests
+           where passenger_id = pg_temp.uid('U-PIN') and local_time = '09:30'), 'cancelled',
+  'the job leaves a cancelled pin past its expiry cancelled (PR-4 is open → expired only)');
+select is((select status::text from public.passenger_requests where id = 'a3200000-0000-4000-8000-000000000002'),
+  'matched', 'and a matched one matched');
+update public.passenger_requests set status = 'open', matched_booking_id = null
+where id = 'a3200000-0000-4000-8000-000000000002';
+
+-- Last, since a trip never goes back to scheduled: T1 boards and U-ACC's seat with it.
+update public.trips set status = 'boarding' where id = 'a2800000-0000-4000-8000-000000000001';
+update public.bookings set status = 'boarded' where id = 'a3300000-0000-4000-8000-000000000001';
+select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.post_sql(p_days => 1, p_time => '08:00'))), 'booking_conflict',
+  'a boarded seat on a boarding trip still holds the need');
 
 select * from finish();
 rollback;
