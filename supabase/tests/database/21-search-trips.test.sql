@@ -1,0 +1,529 @@
+-- B30 part 1a, search_trips (design 03 §1.5, §4.4; 04 §2.2, §2.4, §2.10, E1-E8 and E11; 02 §7.1, §12.1; 08 V-1,
+-- V-2, V-5, V-6, §14.2; 09 RU-MATCH, RU-CAMP, T-CAMP-1, T-ONB-1, T-VER-10): the checks in the plan's order, the
+-- filters E1-E8 and E11 (E9 joins with B31, E10 with B33), the cheap ranking, the V-1 cap of 20, the two rate
+-- limits, Beirut time with no session dependence, and the result row: no driver id, the two ends exact and
+-- the pickups and drop-offs through private.stop_view (part 1b, 23-stop-view). Who may call it is
+-- the generated matrix (supabase/tests/rpc/search_trips.test.sql); this file proves the rules. Fictitious
+-- people and public corners only; everything rolls back.
+begin;
+\set cousj_fixtures true
+\ir ../fixtures/personas.sql
+select plan(125);
+set local search_path = "$user", public, extensions;
+
+create function pg_temp.uid(p_code text) returns uuid
+language sql stable as $$
+  select p.user_id from tests.personas as p where p.code = p_code
+$$;
+
+create function pg_temp.cid(p_code text) returns uuid
+language sql stable as $$
+  select c.id from public.campuses as c where c.code = p_code
+$$;
+
+-- The instant of a Beirut wall-clock time p_days from today (03 §1.5).
+create function pg_temp.at(p_days int, p_time time) returns timestamptz
+language sql stable as $$
+  select ((now() at time zone 'Asia/Beirut')::date + p_days + p_time) at time zone 'Asia/Beirut'
+$$;
+
+-- Runs a statement as a persona: {"ok": result}, or {state, message, detail, hint}. p_keep false (the default)
+-- always rolls the call back, so a check leaves no rate-limit hit behind.
+create function pg_temp.call(p_code text, p_sql text, p_keep boolean default false) returns jsonb
+language plpgsql as $$
+declare
+  v jsonb;
+  v_state text;
+  v_message text;
+  v_detail text;
+  v_hint text;
+begin
+  begin
+    perform tests.authenticate_as(p_code);
+    execute p_sql into v;
+    v := jsonb_build_object('ok', v);
+    if not p_keep then
+      raise exception using errcode = 'P0099', message = 'rollback', detail = v::text;
+    end if;
+  exception
+    when sqlstate 'P0099' then
+      get stacked diagnostics v_detail = pg_exception_detail;
+      v := v_detail::jsonb;
+    when others then
+      get stacked diagnostics v_state = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail,
+        v_hint = pg_exception_hint;
+      v := jsonb_build_object('state', v_state, 'message', v_message,
+        'detail', case when v_detail ~ '^\s*\{' then v_detail::jsonb else to_jsonb(nullif(v_detail, '')) end,
+        'hint', nullif(v_hint, ''));
+  end;
+  perform pg_catalog.set_config('role', 'postgres', true);
+  perform pg_catalog.set_config('request.jwt.claims', '', true);
+  return v;
+end;
+$$;
+
+-- The outcome of a call as one word: 'ok', or the error's code and its detail's rule when it has one.
+create function pg_temp.out(p jsonb) returns text
+language sql immutable as $$
+  select case when p ? 'ok' then 'ok'
+    else concat_ws(' ', p ->> 'message', p #>> '{detail,field}', p #>> '{detail,rule}') end
+$$;
+
+-- The call of search_trips for a campus (by code, or by id), a Beirut day p_days from today and a local time,
+-- from a pin (lat, lng): by default the point on the Kaslik → CST line halfway along it, to the campus.
+create function pg_temp.q(p_campus text, p_days int, p_time text, p_lat float8 default 33.92353,
+  p_lng float8 default 35.59512, p_direction text default 'to_campus', p_limit int default null,
+  p_campus_id uuid default null) returns text
+language sql stable as $$
+  select format('select public.search_trips(%L::text, %L::uuid, %L::double precision, %L::double precision, '
+    || '%L::date, %L::time, %L::integer)',
+    p_direction, coalesce(p_campus_id, pg_temp.cid(p_campus)), p_lat, p_lng,
+    (now() at time zone 'Asia/Beirut')::date + p_days, p_time, p_limit)
+$$;
+
+-- What a persona's search returns, or its outcome when it fails.
+create function pg_temp.s(p_sql text, p_code text default 'U-ACC') returns jsonb
+language sql as $$
+  select coalesce(r -> 'ok', to_jsonb(pg_temp.out(r))) from (select pg_temp.call(p_code, p_sql) as r) as x
+$$;
+create function pg_temp.try(p_sql text, p_code text default 'U-ACC') returns text
+language sql as $$
+  select pg_temp.out(pg_temp.call(p_code, p_sql))
+$$;
+
+-- The trip ids of a result, in order.
+create function pg_temp.ids(p jsonb) returns text[]
+language sql immutable as $$
+  select coalesce(array_agg(r.x ->> 'trip_id' order by r.ord), '{}')
+  from jsonb_array_elements(case when jsonb_typeof(p) = 'array' then p else '[]' end) with ordinality as r (x, ord)
+$$;
+
+-- The id of the n-th trip this file creates.
+create function pg_temp.tid(p_n int) returns text
+language sql immutable as $$
+  select 'c3000000-0000-4000-8000-' || lpad(p_n::text, 12, '0')
+$$;
+
+-- Whether trip n is in a persona's result for that search.
+create function pg_temp.has(p_n int, p_sql text, p_code text default 'U-ACC') returns boolean
+language sql as $$
+  select pg_temp.tid(p_n) = any (pg_temp.ids(pg_temp.s(p_sql, p_code)))
+$$;
+
+-- The Kaslik → CST line (T1's route in the fixtures) and a north–south line 5 km long whose nearest point to
+-- the default pin is p_off metres east of it.
+create function pg_temp.l0() returns geography
+language sql stable as $$
+  select st_makeline(st_setsrid(st_makepoint(35.6267, 33.9817), 4326), c.location::geometry)::geography
+  from public.campuses as c where c.code = 'CST'
+$$;
+create function pg_temp.line(p_off float8) returns geography
+language sql immutable as $$
+  select st_makeline(st_project(x.q, 2500, 0)::geometry, st_project(x.q, 2500, pi())::geometry)::geography
+  from (select st_project('SRID=4326;POINT(35.59512 33.92353)'::geography, p_off, pi() / 2) as q) as x
+$$;
+
+-- A trip written as the owner: n, its driver, campus, direction, departure, promise and route; 3 seats.
+create function pg_temp.mk(p_n int, p_driver text, p_campus text, p_direction text, p_departure timestamptz,
+  p_latest timestamptz, p_line geography, p_booked smallint default 0, p_status text default 'scheduled')
+returns void
+language sql as $$
+  insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
+    latest_arrival_at, window_end_at, seats_total, seats_booked, status, route_line, route_duration_s, route_version)
+  values (pg_temp.tid(p_n)::uuid, (p_departure at time zone 'Asia/Beirut')::date, pg_temp.uid(p_driver),
+    pg_temp.cid(p_campus), p_direction::public.trip_direction, 'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik',
+    p_departure, p_latest, p_departure + interval '1 minute', 3, p_booked, p_status::public.trip_status, p_line,
+    1320, 1)
+$$;
+
+-- A setting's value, as the console would set it (owner write, validated by the settings registry).
+create function pg_temp.set(p_key text, p_value jsonb) returns void
+language sql as $$
+  update public.app_settings set value = p_value where key = p_key
+$$;
+
+-- 1. The function (03 §1.1, 02 §7.1: VOLATILE, it counts the rate limit).
+select function_returns('public', 'search_trips',
+  array['text', 'uuid', 'double precision', 'double precision', 'date', 'time without time zone', 'integer'], 'jsonb',
+  'search_trips(direction, campus, lat, lng, local date, local time, limit) returns jsonb');
+select is_definer('public', 'search_trips',
+  array['text', 'uuid', 'double precision', 'double precision', 'date', 'time without time zone', 'integer'],
+  'it is SECURITY DEFINER');
+select volatility_is('public', 'search_trips',
+  array['text', 'uuid', 'double precision', 'double precision', 'date', 'time without time zone', 'integer'],
+  'volatile', 'it is VOLATILE (02 §7.1)');
+select is((select p.proconfig from pg_catalog.pg_proc as p where p.oid = 'public.search_trips'::regproc),
+  array['search_path=""'], 'its search_path is empty');
+select is((select p.proconfig from pg_catalog.pg_proc as p where p.oid = 'private.check_pin_area'::regproc),
+  array['search_path=""'], 'the shared pin check has an empty search_path too');
+
+-- 2. The settings (04 §9, 08 §14.2, V-9; S0-95, S0-100).
+select is((select jsonb_object_agg(s.key, s.value) from public.app_settings as s where s.key in (
+    'match.detour_bucket_s', 'match.max_results', 'limits.search_per_10min', 'limits.search_per_day',
+    'visibility.stops_before_acceptance', 'visibility.departure_pin_before_acceptance')),
+  '{"match.detour_bucket_s": 120, "match.max_results": 20, "limits.search_per_10min": 60, "limits.search_per_day": 400,
+    "visibility.stops_before_acceptance": "area", "visibility.departure_pin_before_acceptance": "exact"}'::jsonb,
+  'the new defaults: a 120 s bucket, 20 results, 60 per 10 min, 400 a day, stops as areas, the start exact');
+select is((select string_agg(distinct s.visibility::text || ' ' || s.phase || ' ' || s.editable::text, ',') from public.app_settings as s
+    where s.key in ('match.detour_bucket_s', 'match.max_results', 'limits.search_per_10min', 'limits.search_per_day',
+      'visibility.stops_before_acceptance', 'visibility.departure_pin_before_acceptance')),
+  'staff Core true', 'all six are staff rows of the core, editable');
+select throws_ok($$update public.app_settings set value = '21' where key = 'match.max_results'$$, '23514', null,
+  'match.max_results is never above the V-1 cap of 20');
+select throws_ok($$update public.app_settings set value = '"hidden"' where key = 'visibility.stops_before_acceptance'$$,
+  '23514', null, 'the stops are exact, snapped or area only');
+select throws_ok($$update public.app_settings set value = '"snapped"' where key = 'visibility.departure_pin_before_acceptance'$$,
+  '23514', null, 'the start stays exact until part 1b brings the other mode (S0-100)');
+
+-- 3. The result row (02 §7.1, 04 §2.5; T-ONB-1, T-VER-10): T1 for U-ACC, to CST tomorrow by 08:00, from the
+-- pin halfway along its route. The driver has the earned mark here, to prove the boolean.
+update public.profiles set verified_at = now() where id = pg_temp.uid('U-DRV');
+create temp table r1 as
+  select r.x as v from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) as r (x)
+  where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001';
+create temp table t1 as select * from public.trips where id = 'a2800000-0000-4000-8000-000000000001';
+select is((select count(*)::int from r1), 1, 'T1 is found once');
+select is((select array_agg(k order by k) from r1, jsonb_object_keys(r1.v) as k),
+  array['campus_id', 'departure_at', 'direction', 'driver', 'est_detour_s', 'est_pickup_eta_at', 'home_label',
+    'latest_arrival_at', 'route', 'route_fraction', 'route_version', 'seats_left', 'stops', 'time_delta_s', 'trip_id'],
+  'the row''s keys, exactly: no driver id, owner, booking, role, badge, faculty, note or weekly rule');
+select is((select v -> 'driver' from r1), '{"first_name": "Karim", "last_name": "Haddad", "verified": true}'::jsonb,
+  'the driver: the full name and the verified boolean only (S0-35; no id, no date of the mark)');
+select is((select row(v ->> 'direction', v ->> 'campus_id', v ->> 'seats_left', v ->> 'home_label', v ->> 'route_version',
+    v ->> 'time_delta_s')::text from r1),
+  format('(to_campus,%s,3,Kaslik,1,-300)', pg_temp.cid('CST')), 'its direction, campus, seats left, label, version and -300 s');
+select is((select (v ->> 'departure_at')::timestamptz = t.departure_at and (v ->> 'latest_arrival_at')::timestamptz = t.latest_arrival_at
+  from r1, t1 as t), true, 'its departure and its promise');
+select is((select v ->> 'route' from r1), (select st_asencodedpolyline(t.route_line::geometry, 5) from t1 as t),
+  'the route is the encoded polyline, precision 5, as get_trip');
+select is((select (v ->> 'est_detour_s')::int from r1),
+  (select round(2 * st_distance(t.route_line, 'SRID=4326;POINT(35.59512 33.92353)'::geography) * 1.4 / 8.33)::int from t1 as t),
+  'est_detour_s = 2 × the distance to the route × 1.4 ÷ 8.33 m/s (03 §4.4)');
+select is((select (v ->> 'route_fraction')::numeric from r1),
+  (select round(st_linelocatepoint(t.route_line::geometry, 'SRID=4326;POINT(35.59512 33.92353)'::geometry)::numeric, 4)
+   from t1 as t), 'route_fraction is where the pin falls along the line (04 §2.2)');
+select is((select (v ->> 'est_pickup_eta_at')::timestamptz from r1),
+  (select t.departure_at + make_interval(secs => round(st_linelocatepoint(t.route_line::geometry,
+     'SRID=4326;POINT(35.59512 33.92353)'::geometry) * t.route_duration_s)) from t1 as t),
+  'to the campus, the estimated pickup is the departure plus that share of the drive');
+select is((select v -> 'stops' from r1), jsonb_build_array(
+    '{"seq": 0, "kind": "origin", "label": "Kaslik", "point": {"lat": 33.9817, "lng": 35.6267}}'::jsonb,
+    (select jsonb_build_object('seq', 1, 'kind', 'destination', 'label', c.short_name, 'point',
+       jsonb_build_object('lat', st_y(c.location::geometry), 'lng', st_x(c.location::geometry)))
+     from public.campuses as c where c.code = 'CST')),
+  'the two ends, exact: the driver''s start (departure_pin_before_acceptance exact, S0-100) and the campus');
+select is((select position(pg_temp.uid('U-DRV')::text in v::text) = 0 and not (v::text ~ '"(owner_id|booking_id|id|badge|faculty|role|verified_at|notes)"')
+  from r1), true, 'nothing in it holds the driver''s id, an owner, a booking, a badge, a faculty, a role or a note');
+select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) @> array['a2800000-0000-4000-8000-000000000002'], false,
+  'a CST search never returns T2, the CSM trip (T-CAMP-1)');
+
+-- 4. The stops (08 V-9, S0-95): a pickup on T1, written as the owner, comes back between the two ends as an area
+-- (part 1b; 23-stop-view proves the modes), never its owner, label or point.
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label)
+values ('a2800000-0000-4000-8000-000000000001', 2, 'pickup', pg_temp.uid('U-REQ'), 'SRID=4326;POINT(35.6012 33.9540)',
+  'Fixture pickup corner');
+create temp table r2 as
+  select r.x as v from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) as r (x)
+  where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001';
+select is((select string_agg(s.x ->> 'kind', ',' order by s.ord) from r2, jsonb_array_elements(r2.v -> 'stops') with ordinality as s (x, ord)),
+  'origin,pickup,destination', 'the pickup is between the two ends (part 1b)');
+select is((select array_agg(k order by k) from r2, jsonb_array_elements(r2.v -> 'stops') as s, jsonb_object_keys(s) as k
+    where s ->> 'kind' = 'pickup'), array['centre', 'count', 'kind', 'locality', 'radius_m'],
+  'as an area, under the default visibility.stops_before_acceptance = area');
+select is((select position('Fixture pickup corner' in v::text) = 0 and position(pg_temp.uid('U-REQ')::text in v::text) = 0
+    and not exists (select 1 from jsonb_array_elements(v -> 'stops') as s
+      where (s #>> '{centre,lng}')::float8 = 35.6012 and (s #>> '{centre,lat}')::float8 = 33.9540)
+    and position('35.6012' in v::text) = 0 and position('33.954' in v::text) = 0 from r2), true,
+  'never its label, its owner or its point, nor either of its numbers anywhere in the row');
+-- A removed end is left out (round 1): T1's campus stop marked removed, then put back.
+update public.trip_stops set status = 'removed' where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
+select is((select string_agg(s.x ->> 'kind', ',' order by s.ord)
+  from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) as r (x), jsonb_array_elements(r.x -> 'stops') with ordinality as s (x, ord)
+  where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001'), 'origin,pickup', 'a removed stop is never returned');
+delete from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, planned_eta_at)
+select t.id, 1, 'destination', null, c.location, c.short_name, t.planned_arrival_at
+from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id = 'a2800000-0000-4000-8000-000000000001';
+
+-- 5. E8 and V-5, V-6: not my own trip, not blocked either way, the driver active. Each trip is to CST on day 5,
+-- leaving 07:30 with the promise 07:55, so a search by 08:00 fits.
+select pg_temp.mk(51, 'U-BLK', 'CST', 'to_campus', pg_temp.at(5, '07:30'), pg_temp.at(5, '07:55'), pg_temp.l0());
+select pg_temp.mk(52, 'U-SUS', 'CST', 'to_campus', pg_temp.at(5, '07:30'), pg_temp.at(5, '07:55'), pg_temp.l0());
+select pg_temp.mk(53, 'U-BAN', 'CST', 'to_campus', pg_temp.at(5, '07:30'), pg_temp.at(5, '07:55'), pg_temp.l0());
+select pg_temp.mk(54, 'U-NEW', 'CST', 'to_campus', pg_temp.at(5, '07:30'), pg_temp.at(5, '07:55'), pg_temp.l0());
+select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00'), 'U-DRV')) @> array['a2800000-0000-4000-8000-000000000001'],
+  false, 'U-DRV never finds its own T1');
+select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00'), 'U-BLK')) @> array['a2800000-0000-4000-8000-000000000001'],
+  false, 'U-BLK, whom U-DRV blocked, never finds T1 (02 §12.1)');
+select is(pg_temp.has(51, pg_temp.q('CST', 5, '08:00'), 'U-DRV'), false, 'nor does U-DRV find U-BLK''s trip (the block, the other way)');
+select is(pg_temp.has(51, pg_temp.q('CST', 5, '08:00')), true, 'which U-ACC finds');
+select is(pg_temp.has(52, pg_temp.q('CST', 5, '08:00')), false, 'a suspended driver''s trip is not returned');
+select is(pg_temp.has(53, pg_temp.q('CST', 5, '08:00')), false, 'nor a banned driver''s');
+select is(pg_temp.has(54, pg_temp.q('CST', 5, '08:00')), false, 'nor that of a driver not onboarded');
+update public.profile_private set suspended_until = now() - interval '1 minute' where user_id = pg_temp.uid('U-SUS');
+select is(pg_temp.has(52, pg_temp.q('CST', 5, '08:00')), true, 'a suspension that has ended no longer hides the trip');
+update public.profile_private set suspended_until = now() + interval '7 days' where user_id = pg_temp.uid('U-SUS');
+
+-- 6. E1, E5, E6 and E7: requestable, a free seat, a route, the corridor (3,000 m).
+select pg_temp.mk(55, 'U-PIN', 'CST', 'to_campus', pg_temp.at(5, '07:30'), pg_temp.at(5, '07:55'), pg_temp.l0(), 3::smallint);
+select pg_temp.mk(56, 'U-CXL', 'CST', 'to_campus', pg_temp.at(5, '07:30'), pg_temp.at(5, '07:55'), pg_temp.l0(), 2::smallint);
+select pg_temp.mk(57, 'U-PAST', 'CST', 'to_campus', pg_temp.at(5, '07:30'), pg_temp.at(5, '07:55'), null);
+select pg_temp.mk(58, 'U-REQ', 'CST', 'to_campus', pg_temp.at(5, '07:30'), pg_temp.at(5, '07:55'), pg_temp.line(2999));
+select pg_temp.mk(59, 'U-INV', 'CST', 'to_campus', pg_temp.at(5, '07:30'), pg_temp.at(5, '07:55'), pg_temp.line(3001));
+select pg_temp.mk(60, 'U-UNR', 'CST', 'to_campus', pg_temp.at(5, '07:30'), pg_temp.at(5, '07:55'), pg_temp.l0(), 0::smallint, 'cancelled');
+select pg_temp.mk(61, 'MOD', 'CST', 'to_campus', pg_temp.at(5, '07:30'), pg_temp.at(5, '07:55'), pg_temp.l0(), 0::smallint, 'completed');
+select is(pg_temp.has(55, pg_temp.q('CST', 5, '08:00')), false, 'a full trip is not returned (E5)');
+select is(pg_temp.has(56, pg_temp.q('CST', 5, '08:00')), true, 'a trip with one seat left is');
+select is((select r.x -> 'driver' from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 5, '08:00'))) as r (x)
+    where r.x ->> 'trip_id' = pg_temp.tid(56)),
+  '{"first_name": "Hadi", "last_name": "Maalouf", "verified": false}'::jsonb,
+  'a driver without the mark: verified false, and nothing else (round 1)');
+select is(pg_temp.has(57, pg_temp.q('CST', 5, '08:00')), false, 'a trip with no route line is not (E6)');
+select is((select st_distance(pg_temp.line(2999), 'SRID=4326;POINT(35.59512 33.92353)'::geography) < 3000
+    and st_distance(pg_temp.line(3001), 'SRID=4326;POINT(35.59512 33.92353)'::geography) > 3000), true,
+  'the two test routes pass 2,999 m and 3,001 m from the pin');
+select is(pg_temp.has(58, pg_temp.q('CST', 5, '08:00')), true, 'a route 2,999 m from the pin is in the corridor (E7)');
+select is(pg_temp.has(59, pg_temp.q('CST', 5, '08:00')), false, 'one 3,001 m from it is not');
+select is(pg_temp.has(60, pg_temp.q('CST', 5, '08:00')), false, 'a cancelled trip is not returned (E1)');
+select is(pg_temp.has(61, pg_temp.q('CST', 5, '08:00')), false, 'nor a completed one');
+
+-- 7. E3, the time fit (±30 min, 1,800 s in and 1,801 s out): to the campus the promise against the arrive-by
+-- (day 3, by 08:00), from it the departure against the leave-at (day 4, at 17:00).
+select pg_temp.mk(31, 'U-PIN', 'CST', 'to_campus', pg_temp.at(3, '08:30') - interval '25 minutes', pg_temp.at(3, '08:30'), pg_temp.l0());
+select pg_temp.mk(32, 'U-CXL', 'CST', 'to_campus', pg_temp.at(3, '08:30:01') - interval '25 minutes', pg_temp.at(3, '08:30:01'), pg_temp.l0());
+select pg_temp.mk(33, 'U-PAST', 'CST', 'to_campus', pg_temp.at(3, '07:30') - interval '25 minutes', pg_temp.at(3, '07:30'), pg_temp.l0());
+select pg_temp.mk(34, 'U-INV', 'CST', 'to_campus', pg_temp.at(3, '07:29:59') - interval '25 minutes', pg_temp.at(3, '07:29:59'), pg_temp.l0());
+select pg_temp.mk(41, 'U-PIN', 'CST', 'from_campus', pg_temp.at(4, '17:30'), null, pg_temp.l0());
+select pg_temp.mk(42, 'U-CXL', 'CST', 'from_campus', pg_temp.at(4, '17:30:01'), null, pg_temp.l0());
+select pg_temp.mk(43, 'U-PAST', 'CST', 'from_campus', pg_temp.at(4, '16:30'), null, pg_temp.l0());
+select pg_temp.mk(44, 'U-INV', 'CST', 'from_campus', pg_temp.at(4, '16:29:59'), null, pg_temp.l0());
+select pg_temp.mk(35, 'U-REQ', 'CST', 'from_campus', pg_temp.at(3, '08:00'), null, pg_temp.l0());
+-- Round 1: a trip to the campus leaving at the leave-at itself, so only the direction (E2) keeps it out.
+select pg_temp.mk(45, 'U-REQ', 'CST', 'to_campus', pg_temp.at(4, '17:00'), pg_temp.at(4, '17:25'), pg_temp.l0());
+select is(pg_temp.has(31, pg_temp.q('CST', 3, '08:00')), true, 'to the campus: a promise 1,800 s after the arrive-by fits');
+select is(pg_temp.has(32, pg_temp.q('CST', 3, '08:00')), false, '1,801 s after it does not');
+select is(pg_temp.has(33, pg_temp.q('CST', 3, '08:00')), true, 'a promise 1,800 s before it fits');
+select is(pg_temp.has(34, pg_temp.q('CST', 3, '08:00')), false, '1,801 s before it does not');
+select is(pg_temp.has(41, pg_temp.q('CST', 4, '17:00', p_direction => 'from_campus')), true,
+  'from the campus: a departure 1,800 s after the leave-at fits');
+select is(pg_temp.has(42, pg_temp.q('CST', 4, '17:00', p_direction => 'from_campus')), false, '1,801 s after it does not');
+select is(pg_temp.has(43, pg_temp.q('CST', 4, '17:00', p_direction => 'from_campus')), true, 'a departure 1,800 s before it fits');
+select is(pg_temp.has(44, pg_temp.q('CST', 4, '17:00', p_direction => 'from_campus')), false, '1,801 s before it does not');
+select is((select string_agg(r.x ->> 'time_delta_s', ',' order by r.x ->> 'trip_id') from jsonb_array_elements(
+    pg_temp.s(pg_temp.q('CST', 3, '08:00'))) as r (x) where r.x ->> 'trip_id' in (pg_temp.tid(31), pg_temp.tid(33))),
+  '1800,-1800', 'time_delta_s is the promise minus the arrive-by, signed');
+select is(pg_temp.has(35, pg_temp.q('CST', 3, '08:00')), false,
+  'a trip from the campus has no promise, so an arrive-by never fits it (E3)');
+select is(pg_temp.has(45, pg_temp.q('CST', 4, '17:00', p_direction => 'from_campus')), false,
+  'a trip to the campus leaving at the leave-at is never in a search from it (E2, round 1)');
+select is((select row(r.x -> 'latest_arrival_at', r.x -> 'est_pickup_eta_at', r.x ->> 'direction')::text
+  from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 4, '17:00', p_direction => 'from_campus'))) as r (x)
+  where r.x ->> 'trip_id' = pg_temp.tid(41)), '(null,null,from_campus)',
+  'from the campus: no promise and no pickup estimate, both JSON null (round 1)');
+
+-- 8. E1, requestable: departure more than request.expiry_before_departure from now (03 DL-11). now() is the
+-- transaction's, so the cut-off is set to the whole minutes until day 3 at 12:00 and the two trips leave one
+-- minute after and one minute before it (the 16 and 14 minutes of 04 §2.10 at the default of 15).
+create temp table cut as
+  select floor(extract(epoch from pg_temp.at(3, '12:00') - now()) / 60)::int as m;
+select pg_temp.set('trip.publish_min_lead', to_jsonb((select m + 1 from cut)));
+select pg_temp.set('request.expiry_before_departure', to_jsonb((select m from cut)));
+select pg_temp.mk(36, 'U-REQ', 'CST', 'to_campus', now() + make_interval(mins => (select m + 1 from cut)),
+  now() + make_interval(mins => (select m + 26 from cut)), pg_temp.l0());
+select pg_temp.mk(37, 'U-UNR', 'CST', 'to_campus', now() + make_interval(mins => (select m - 1 from cut)),
+  now() + make_interval(mins => (select m + 24 from cut)), pg_temp.l0());
+select is(pg_temp.has(36, pg_temp.q('CST', 3, '12:25')), true, 'a trip leaving a minute after the cut-off is returned');
+select is(pg_temp.has(37, pg_temp.q('CST', 3, '12:25')), false, 'one leaving a minute before it is not');
+select pg_temp.set('request.expiry_before_departure', '15');
+select pg_temp.set('trip.publish_min_lead', '30');
+
+-- 9. E2 and T-CAMP-1, RU-CAMP (02 §12.1, 04 §2.10): one campus, never a neighbour on the same street; the pin
+-- (33.97, 35.60) lies within 3 km of both T1's and T2's routes.
+select pg_temp.mk(71, 'U-PIN', 'CSH', 'to_campus', pg_temp.at(5, '09:30'), pg_temp.at(5, '09:55'),
+  (select st_makeline(array[st_setsrid(st_makepoint(35.6267, 33.9817), 4326), m.location::geometry, h.location::geometry])::geography
+   from public.campuses as m, public.campuses as h where m.code = 'CSM' and h.code = 'CSH'));
+select is(pg_temp.has(71, pg_temp.q('CSM', 5, '10:00', 33.93216, 35.56935)), false,
+  'a CSH trip whose route passes through CSM is never in a CSM search');
+select is(pg_temp.has(71, pg_temp.q('CSH', 5, '10:00', 33.93216, 35.56935)), true, 'it is in the CSH search');
+select is((select row('a2800000-0000-4000-8000-000000000001' = any (x), 'a2800000-0000-4000-8000-000000000002' = any (x))::text
+  from (select pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00', 33.97, 35.60))) as x) as y), '(t,f)',
+  'for CST at T1''s time: T1, never T2');
+select is((select row('a2800000-0000-4000-8000-000000000001' = any (x), 'a2800000-0000-4000-8000-000000000002' = any (x))::text
+  from (select pg_temp.ids(pg_temp.s(pg_temp.q('CSM', 2, '08:00', 33.97, 35.60))) as x) as y), '(f,t)',
+  'for CSM at T2''s time: T2, never T1');
+select is(pg_temp.ids(pg_temp.s(pg_temp.q('CSM', 1, '08:00', 33.97, 35.60))) && array['a2800000-0000-4000-8000-000000000001',
+  'a2800000-0000-4000-8000-000000000002'], false, 'for CSM at T1''s time: neither');
+
+-- 10. The campus and the pin (03 DL-18, 04 E11; the closed campus is not_found, 03 §4.4).
+select is(pg_temp.try(pg_temp.q('FXTC', 1, '08:00')), 'not_found campus_id', 'a closed campus (FXTC) is not_found');
+select is(pg_temp.try(pg_temp.q(null, 1, '08:00', p_campus_id => 'c3000000-0000-4000-8000-0000000000ff')),
+  'not_found campus_id', 'an unknown campus is not_found');
+select is(pg_temp.try(pg_temp.q(null, 1, '08:00')), 'not_found campus_id', 'a null campus is not_found');
+select is(pg_temp.call('U-ACC', pg_temp.q('FXTC', 1, '08:00')) - 'state' - 'message',
+  '{"detail": {"field": "campus_id"}, "hint": "errors.not_found"}'::jsonb, 'with the field and its hint only');
+select is(pg_temp.try(pg_temp.q('CSM', 1, '08:00', 33.88713, 35.51200)), 'pin_out_of_area pin too_close',
+  'a pin 0.5 km from CSM is too close for CSM (RU-CAMP)');
+select is(pg_temp.try(pg_temp.q('CST', 1, '08:00', 33.88713, 35.51200)), 'ok', 'and valid for CST, measured from CST''s own point');
+select is(pg_temp.call('U-ACC', pg_temp.q('CSM', 1, '08:00', 33.88713, 35.51200)) -> 'detail',
+  '{"field": "pin", "rule": "too_close"}'::jsonb, 'the detail never holds a coordinate (03 §1.3)');
+-- Review (cloud lane, Tue 8 Dec 2026): 04 §2.10's southern case, a pin in Saida is valid for CLS; it lies 1 to
+-- 100 km from CLS's own point, and a pin 500 m from that point is too close.
+select is((select st_distance(st_setsrid(st_makepoint(35.37500, 33.56000), 4326)::geography, c.location) between 1000 and 100000
+  from public.campuses as c where c.code = 'CLS'), true, 'the Saida pin lies 1 to 100 km from CLS');
+select is(pg_temp.try(pg_temp.q('CLS', 1, '08:00', 33.56000, 35.37500)), 'ok', 'a pin in Saida is valid for CLS (04 §2.10)');
+select is((select pg_temp.try(pg_temp.q('CLS', 1, '08:00', round(st_y(p)::numeric, 5)::float8, round(st_x(p)::numeric, 5)::float8))
+  from (select st_project(c.location, 500, 0)::geometry as p from public.campuses as c where c.code = 'CLS') as x),
+  'pin_out_of_area pin too_close', 'and a pin 500 m from CLS is too close, measured from CLS''s own point');
+select is(pg_temp.try(pg_temp.q('CSM', 1, '08:00', 33.00, 35.50)), 'pin_out_of_area pin outside_lebanon',
+  'a pin outside Lebanon''s box');
+select is(pg_temp.try(pg_temp.q('CSM', 1, '08:00', 34.69, 36.60)), 'pin_out_of_area pin too_far',
+  'a pin more than 100 km from the campus');
+-- Round 1, the edges: pins p_m metres north-east of CST, rounded to 5 decimals as search_trips rounds them,
+-- then the four sides of Lebanon's box.
+create function pg_temp.ne(p_m float8) returns geometry
+language sql stable as $$
+  select st_setsrid(st_makepoint(round(st_x(p)::numeric, 5)::float8, round(st_y(p)::numeric, 5)::float8), 4326)
+  from (select st_project(c.location, p_m, pi() / 4)::geometry as p from public.campuses as c where c.code = 'CST') as x
+$$;
+create function pg_temp.at_cst(p_m float8) returns text
+language sql as $$
+  select pg_temp.try(pg_temp.q('CST', 1, '08:00', st_y(pg_temp.ne(p_m)), st_x(pg_temp.ne(p_m))))
+$$;
+select is((select array_agg(abs(st_distance(pg_temp.ne(m)::geography, c.location) - m) < 5 order by m)
+  from public.campuses as c, unnest(array[990, 1010, 99900, 100100]::float8[]) as m where c.code = 'CST'),
+  array[true, true, true, true], 'the four edge pins lie 990 m, 1,010 m, 99.9 km and 100.1 km from CST, within 5 m');
+select is(pg_temp.at_cst(990), 'pin_out_of_area pin too_close', '990 m from the campus is too close');
+select is(pg_temp.at_cst(1010), 'ok', '1,010 m is inside the area');
+select is(pg_temp.at_cst(99900), 'ok', '99.9 km is inside it');
+select is(pg_temp.at_cst(100100), 'pin_out_of_area pin too_far', '100.1 km is too far');
+select is(array[pg_temp.try(pg_temp.q('CST', 1, '08:00', 34.69999, 35.6)), pg_temp.try(pg_temp.q('CST', 1, '08:00', 34.70001, 35.6)),
+    pg_temp.try(pg_temp.q('CST', 1, '08:00', 33.87, 35.10001)), pg_temp.try(pg_temp.q('CST', 1, '08:00', 33.87, 35.09999))],
+  array['ok', 'pin_out_of_area pin outside_lebanon', 'ok', 'pin_out_of_area pin outside_lebanon'],
+  'the box''s north and west edges: just inside, just outside');
+select is(array[pg_temp.try(pg_temp.q('CSM', 1, '08:00', 33.05001, 35.4)), pg_temp.try(pg_temp.q('CSM', 1, '08:00', 33.04999, 35.4)),
+    pg_temp.try(pg_temp.q('CLN', 1, '08:00', 34.4, 36.62999)), pg_temp.try(pg_temp.q('CLN', 1, '08:00', 34.4, 36.63001))],
+  array['ok', 'pin_out_of_area pin outside_lebanon', 'ok', 'pin_out_of_area pin outside_lebanon'],
+  'its south and east edges: just inside, just outside');
+
+-- 11. The other inputs (03 §4.4, DL-6).
+select is(pg_temp.try(pg_temp.q('CST', 1, '08:00', p_direction => 'campus')), 'invalid_input direction one_of',
+  'a direction other than to_campus or from_campus');
+select is(pg_temp.try(pg_temp.q('CST', 1, '08:00', p_direction => null)), 'invalid_input direction one_of', 'a null direction');
+select is(pg_temp.try(pg_temp.q('CST', 1, '08:00', 91, 35.6)), 'invalid_input pin lat_lng', 'a latitude above 90');
+select is(pg_temp.try(pg_temp.q('CST', 1, '08:00', 33.9, null)), 'invalid_input pin lat_lng', 'a null longitude');
+select is(pg_temp.try(pg_temp.q('CST', null, '08:00')), 'invalid_input local_date required', 'a null date');
+select is(pg_temp.try(pg_temp.q('CST', 1, null)), 'invalid_input local_time required', 'a null time');
+select is(pg_temp.try(pg_temp.q('CST', 1, '04:59')), 'invalid_input local_time local_time_window', 'a time before 05:00');
+select is(pg_temp.try(pg_temp.q('CST', 1, '23:00')), 'invalid_input local_time local_time_window', 'a time after 22:59');
+select is(row(pg_temp.try(pg_temp.q('CST', 1, '05:00')), pg_temp.try(pg_temp.q('CST', 1, '22:59')))::text, '(ok,ok)',
+  '05:00 and 22:59 are inside the window');
+
+-- 12. E4, the horizon: the needed time in [now, now + 7 × 24 h] (04 §2.2), Beirut time (03 §1.5).
+select is(pg_temp.try(pg_temp.q('CST', -1, '08:00')), 'horizon_exceeded local_date past', 'yesterday is in the past');
+select is(pg_temp.try(pg_temp.q('CST', 8, '08:00')), 'horizon_exceeded local_date horizon', 'eight days ahead is past the horizon');
+select is(pg_temp.try(pg_temp.q('CST', 6, '08:00')), 'ok', 'six days ahead is inside it');
+select is((select (r -> 'detail') - 'latest'::text from pg_temp.call('U-ACC', pg_temp.q('CST', 8, '08:00')) as r),
+  '{"field": "local_date", "rule": "horizon", "days": 7}'::jsonb, 'with the horizon''s days');
+-- Round 2: a date past the timestamp range is refused as past the horizon, never a raw 22008; a date far back as past.
+select is(pg_temp.try(format('select public.search_trips(''to_campus'', %L::uuid, 33.92353, 35.59512, date ''300000-01-01'', time ''08:00'')',
+  pg_temp.cid('CST'))), 'horizon_exceeded local_date horizon', 'the year 300000 is past the horizon');
+select is(pg_temp.try(format('select public.search_trips(''to_campus'', %L::uuid, 33.92353, 35.59512, date ''4713-01-01 BC'', time ''08:00'')',
+  pg_temp.cid('CST'))), 'horizon_exceeded local_date past', 'a date thousands of years back is refused as past on the day (a defensive case: the old code refused it too)');
+
+-- 13. The V-1 cap (04 §2.2, 08 V-1): 1 to 20 rows, 20 by default, never more.
+select is(pg_temp.try(pg_temp.q('CST', 1, '08:00', p_limit => 0)), 'invalid_input limit 1_to_20', 'a limit of 0');
+select is(pg_temp.try(pg_temp.q('CST', 1, '08:00', p_limit => 21)), 'invalid_input limit 1_to_20', 'a limit of 21');
+select is(pg_temp.try(pg_temp.q('CST', 1, '08:00', p_limit => 20)), 'ok', 'a limit of 20');
+select is(pg_temp.s(pg_temp.q('CST', 1, '08:00', p_limit => 1)) -> 0 ->> 'trip_id', 'a2800000-0000-4000-8000-000000000001',
+  'a limit of 1 is accepted and gives T1 (round 1)');
+
+-- 14. The order of the checks (the plan's order, 03 §4.4): the first failure wins.
+select is(pg_temp.try(pg_temp.q('FXTC', 1, '08:00', p_direction => 'campus')), 'not_found campus_id',
+  'the campus before the direction');
+select is(pg_temp.try(pg_temp.q('CST', 1, '08:00', 91, 35.6, 'campus')), 'invalid_input direction one_of',
+  'the direction before the pin');
+select is(pg_temp.try(pg_temp.q('FXTC', 1, '08:00'), 'U-SUS'), 'account_inactive', 'the caller before the campus');
+select is(pg_temp.try(pg_temp.q('CSM', null, '08:00', 33.00, 35.50)), 'pin_out_of_area pin outside_lebanon',
+  'the pin''s area before the date');
+select is(pg_temp.try(pg_temp.q('CST', -1, '08:00', p_limit => 0)), 'horizon_exceeded local_date past',
+  'the horizon before the limit');
+
+-- 15. The cap and RU-MATCH (04 §2.4, 03 §4.4): 25 matches give 20 rows, ordered by est_detour_s, |Δt|,
+-- departure, id. Day 6: U-INV's 25 trips to CST by 08:00, two minutes apart; the 20 that leave last are on T1's
+-- line and the 5 that leave first 1,000 m off it (round 1), so the cap must keep the best 20, not the earliest.
+select pg_temp.mk(k, 'U-INV', 'CST', 'to_campus', pg_temp.at(6, '07:00') - make_interval(mins => 2 * (k - 101)),
+  pg_temp.at(6, '08:00'), case when k <= 120 then pg_temp.l0() else pg_temp.line(1000) end)
+from generate_series(101, 125) as k;
+select is(cardinality(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 6, '08:00')))), 20, '25 matches give 20 rows');
+select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 6, '08:00'))),
+  (select array_agg(pg_temp.tid(k) order by k desc) from generate_series(101, 120) as k),
+  'the 20 best, the five larger detours cut; among equals the earliest departure first');
+select is(cardinality(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 6, '08:00', p_limit => 5)))), 5, 'a limit of 5 gives 5 rows');
+select pg_temp.set('match.max_results', '3');
+select is(cardinality(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 6, '08:00')))), 3, 'match.max_results lowers the cap');
+select pg_temp.set('match.max_results', '20');
+
+-- Day 6, by 14:00: 201 is 1,000 m off the pin and on time; the others 200 m off: 204 and 205 300 s late leaving
+-- together (the id decides), 203 600 s early leaving first and 202 600 s late leaving last (round 1: a signed
+-- Δt would put 203 first).
+select pg_temp.mk(201, 'U-PIN', 'CST', 'to_campus', pg_temp.at(6, '13:30'), pg_temp.at(6, '14:00'), pg_temp.line(1000));
+select pg_temp.mk(202, 'U-CXL', 'CST', 'to_campus', pg_temp.at(6, '13:40'), pg_temp.at(6, '14:10'), pg_temp.line(200));
+select pg_temp.mk(203, 'U-UNR', 'CST', 'to_campus', pg_temp.at(6, '13:20'), pg_temp.at(6, '13:50'), pg_temp.line(200));
+select pg_temp.mk(204, 'U-REQ', 'CST', 'to_campus', pg_temp.at(6, '13:25'), pg_temp.at(6, '14:05'), pg_temp.line(200));
+select pg_temp.mk(205, 'U-PAST', 'CST', 'to_campus', pg_temp.at(6, '13:25'), pg_temp.at(6, '14:05'), pg_temp.line(200));
+select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 6, '14:00'))),
+  array[pg_temp.tid(204), pg_temp.tid(205), pg_temp.tid(203), pg_temp.tid(202), pg_temp.tid(201)],
+  'RU-MATCH: the detour estimate, then |Δt|, then the departure, then the id');
+select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 6, '14:00', p_limit => 3))),
+  array[pg_temp.tid(204), pg_temp.tid(205), pg_temp.tid(203)], 'a limit of 3 keeps the three best (round 1)');
+select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 6, '14:00', p_limit => 2))),
+  array[pg_temp.tid(204), pg_temp.tid(205)], 'a limit of 2: |Δt| decides, not the signed Δt or the departure (round 2)');
+select is(pg_temp.s(pg_temp.q('CST', 6, '14:00')), pg_temp.s(pg_temp.q('CST', 6, '14:00')), 'the same search twice gives the same rows');
+select is((select count(distinct r.x -> 'est_detour_s')::int from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 6, '14:00'))) as r (x)
+  where r.x ->> 'trip_id' <> pg_temp.tid(201)), 1, 'the four routes 200 m off share one estimate');
+
+-- 16. No session dependence (03 §1.5): the same search under another session zone.
+create temp table tz_base as select pg_temp.s(pg_temp.q('CST', 1, '08:00')) as v;
+set local timezone = 'America/New_York';
+create temp table tz_ny as select pg_temp.s(pg_temp.q('CST', 1, '08:00')) as v;
+reset timezone;
+create function pg_temp.norm(p jsonb) returns jsonb
+language sql stable as $$
+  select jsonb_agg(jsonb_build_object('id', r.x -> 'trip_id', 'dt', r.x -> 'time_delta_s',
+    'dep', (r.x ->> 'departure_at')::timestamptz, 'by', (r.x ->> 'latest_arrival_at')::timestamptz,
+    'eta', (r.x ->> 'est_pickup_eta_at')::timestamptz) order by r.ord)
+  from jsonb_array_elements(p) with ordinality as r (x, ord)
+$$;
+select is((select pg_temp.ids(v) @> array['a2800000-0000-4000-8000-000000000001'] from tz_ny), true,
+  'under America/New_York the Beirut 08:00 still finds T1');
+select is((select pg_temp.norm(v) from tz_ny), (select pg_temp.norm(v) from tz_base),
+  'with the same rows, deltas and instants');
+
+-- 17. The two rate limits (08 §14.2): limits.search_per_10min and limits.search_per_day, U-UNR's calls kept.
+-- A refused call rolls its hits back.
+create function pg_temp.hits() returns text
+language sql stable as $$
+  select coalesce(string_agg(c.action || '=' || c.hits, ' ' order by c.action), 'none')
+  from private.rate_limit_counters as c where c.subject = pg_temp.uid('U-UNR')::text and c.action like 'search_trips@%'
+$$;
+delete from private.rate_limit_counters where subject = pg_temp.uid('U-UNR')::text;
+select pg_temp.set('limits.search_per_10min', '2');
+select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.q('CST', 1, '08:00'), true)), 'ok', 'the first search');
+select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.q('CST', 1, '08:00'), true)), 'ok', 'the second search');
+select is(pg_temp.hits(), 'search_trips@600=2 search_trips@86400=2', 'two hits on each counter');
+select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.q('CST', 1, '08:00'), true)), 'rate_limited',
+  'the third in 10 minutes is rate_limited');
+select is((select row(r #>> '{detail,limit}', (r #>> '{detail,retry_after_s}')::int between 1 and 600, r ->> 'hint')::text
+  from pg_temp.call('U-UNR', pg_temp.q('CST', 1, '08:00'), true) as r), '(2,t,errors.rate_limited)',
+  'with the limit and the seconds to wait');
+select is(pg_temp.hits(), 'search_trips@600=2 search_trips@86400=2', 'a refused call leaves both counters as they were');
+select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.q('CST', 1, '08:00', p_direction => 'campus'), true)),
+  'invalid_input direction one_of', 'an invalid search');
+select is(pg_temp.hits(), 'search_trips@600=2 search_trips@86400=2', 'is not counted');
+select pg_temp.set('limits.search_per_10min', '60');
+select pg_temp.set('limits.search_per_day', '2');
+select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.q('CST', 1, '08:00'), true)), 'rate_limited',
+  'the third in the Beirut day is rate_limited by the daily limit');
+
+select * from finish();
+rollback;

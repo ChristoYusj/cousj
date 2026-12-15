@@ -26,6 +26,7 @@ export {
 export { Card, type CardProps } from './Card';
 export { ChatBubble, type ChatBubbleProps, type MessageState } from './ChatBubble';
 export { CHAT_MAX, ChatComposer, type ChatComposerProps } from './ChatComposer';
+export { ConfirmSheet, type ConfirmSheetProps, type SheetAction } from './ConfirmSheet';
 export { COUNT_MAX, CountBadge, type CountBadgeProps } from './CountBadge';
 export { DateChips, type DateChipsProps } from './DateChips';
 export { EmptyState, type EmptyStateProps, type StateAction } from './EmptyState';
@@ -41,6 +42,7 @@ export { PermissionState, type PermissionKind, type PermissionStateProps } from 
 export { QuickReplies, type QuickRepliesProps, type QuickReply } from './QuickReplies';
 export { RouteCard, type RouteCardProps, type TripDirection } from './RouteCard';
 export { SEATS_MAX, SEATS_MIN, SeatStepper, type SeatStepperProps } from './SeatStepper';
+export { SheetHost } from './SheetHost';
 export { Skeleton, type SkeletonProps } from './Skeleton';
 export { StatusChip, type StatusChipProps, type StatusInk, type StatusVisual } from './StatusChip';
 export {
@@ -51,8 +53,9 @@ export {
 } from './StatusStrip';
 export { StopList, type StopEntry, type StopListProps, type StopStatus } from './StopList';
 export { NO_COUNTS, type TabCounts, type TabIcon } from './tab-spec';
+export { TimeField, type TimeFieldProps } from './TimeField';
 export { ToggleChip, type ToggleChipProps } from './ToggleChip';
-export { TripCard, type TripCardProps } from './TripCard';
+export { breakAfterHyphens, STACK_AT, TripCard, type TripCardProps } from './TripCard';
 export { TripRow, type TripRowProps } from './TripRow';
 export { VerifiedBadge, type VerifiedBadgeProps } from './VerifiedBadge';
 export { Divider, type DividerProps } from './Divider';

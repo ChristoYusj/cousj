@@ -30,7 +30,8 @@ When two sources disagree, the higher one wins. Tell the student and propose the
 ## The step loop: how every change is made
 
 The student approved this loop on Fri 27 Nov 2026 (decisions log). It is frozen until the submission: a change to
-it is a council decision and needs the student's yes.
+it is a council decision and needs the student's yes (the decision needs the student's yes; the merge of the PR that
+carries it out follows step 10).
 
 **The order of work.** First close what is open, in this order: the finished security fix, this rules change, the
 cheaper `pr-checks` (one stack start per run, no restart when a label is added), the docs clean-up. Then the app:
@@ -98,7 +99,7 @@ the manual-tasks doc and something else is built.
    still not clean, stop and ask. No security fix is merged unreviewed. "Misuse" means an attacker or our own
    mistake, not someone hiding things inside our own repository.
 
-7. Check locally, after a rebase on `main`: `pnpm verify:fast` (the pre-push hook runs it), the tests of the files
+7. Check locally, after a rebase on `main`: `pnpm verify:fast` (the hook runs it, or a narrower scope for docs-only or package-only pushes), the tests of the files
    changed, and the fast checks of `pnpm verify` that need no Docker (`pnpm format:check`, no-skipped-tests,
    migrations-immutable, licences, sql-conventions, stack-parity, rpc-coverage, `pnpm rls:gen --check`). A
    database, Edge Function or sign-in change also runs its own suites on the local stack (`pnpm db:test`,
@@ -122,18 +123,26 @@ the manual-tasks doc and something else is built.
    carries `security-critical` and was not reviewed as critical, do the missing round and `/security-review`
    before any merge. Make the same check again after any later push: a push can add a `security-critical` path,
    and the labeler only adds labels.
-10. Merge by hand (squash, `gh pr merge <n> --squash`) when the review is clean, every finding is proven and fixed
-    or recorded, and the newest `pr-checks` run on the head commit has completed with `ci-ok` green (S0-148). No
-    auto-merge is used. A step that needs a lane that runs only on GitHub (`e2e`, `ios-lane`) is merged only once
-    that lane is green: those runs are not part of `ci-ok`. Claude merges without asking and tells the student in
-    one line after. The exceptions wait for the student's yes, asked in the Questions tab and grouped once a day,
-    while other work goes on: sign-in, live location, the wallet and prices, the staging host and deploys, the
-    checks and the rules themselves, anything that makes a check weaker, any change of scope, and any pull request
-    that carries out a decision of step 2's list the student has not answered. A step is done only once its PR is
-    merged. The student approves the staging deploy when the backend, console or infra changed. Dependabot's
-    security-update PRs and the grouped dependency pass follow the same review, CI and merge rules (S0-150). At
-    every big checkpoint (a milestone, the core loop working), a quick audit realigns the plan, the docs and the
-    open work.
+10. Merge (squash only, by hand or by the safe auto-merge below, `gh pr merge <n> --squash`) when the review is clean, every finding is proven and fixed
+    or recorded, and the newest `pr-checks` run on the head commit has completed with `ci-ok` green (S0-148). Auto-merge is allowed only after a clean different-model critique: Claude may arm `gh pr merge --auto --squash --match-head-commit <sha>` on a PR that is not critical (not labelled `security-critical` and not changing the rules, hooks, checks, workflows or `.claude/settings.json`), needs no `e2e` or `ios-lane` lane and carries out no decision the student has not answered (student's choice, 9 Dec 2026). Everything except waiting for `ci-ok` must hold before arming (step 7's local checks green, step 8's paperwork done, the labels checked after the `label` job ran on that head commit). Before any new push Claude runs `gh pr merge --disable-auto`, and re-arms only after a fresh critique. Never arm a Dependabot PR or any PR another account may push to; if the head changes while armed, disarm and re-critique. Critical PRs are merged by hand after their full review. A step that needs a lane that runs only on GitHub (`e2e`, `ios-lane`) is merged only once
+    that lane is green: those runs are not part of `ci-ok`. Since Wed 9 Dec 2026 Claude merges every pull request
+    itself, without asking, and tells the student in one line after (the student, Wed 9 Dec 2026: "I don't want you
+    to stop at each merge and hold everything."). The merge also needs a clean critique by an independent reviewer
+    of a different model: Fable, Opus, Sonnet or Codex, a model other than the one that wrote the diff. The reviewer
+    model and verdict are recorded on the PR (the template's Critique line, or a PR comment if the critique ran later). Clean
+    means no open high or medium finding, and each fix is proven by a test or a re-run. If no such reviewer is
+    available, the pull request waits for one, not for the student. For a critical change this critique adds to the two
+    review rounds and `/security-review` of step 6; it replaces neither. A pull request that changes the rules,
+    hooks, checks, workflows or `.claude/settings.json` is critical: it gets the two review rounds and
+    `/security-review` plus the different-model critique, and it merges without the student (the student's choice of
+    Wed 9 Dec 2026, so the old wait for the student is dropped on purpose). One exception: a pull request that carries out
+    a decision the student has not answered on any of these items of step 2's list waits for the student's answer: a new
+    paid dependency or account, money or billing, secrets, legal, cutting scope, the staging host and deploys. A
+    question that qualifies for the doc's "Decided for you" list does not wait. A pull request that makes a check weaker
+    is refused, not held (hard rules below). A step is done only once its PR is merged. The student approves the staging
+    deploy when the backend, console or infra changed. Dependabot's security-update PRs and the grouped dependency pass
+    follow the same review, CI and merge rules (S0-150). At every big checkpoint (a milestone, the core loop working), a
+    quick audit realigns the plan, the docs and the open work.
 
 ## Hard rules: refuse and ask if a request conflicts with one
 
@@ -220,18 +229,18 @@ the manual-tasks doc and something else is built.
 
 ## Commands
 
-| Command                                                                 | Use                                                                                                                                |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev:up`, `pnpm dev:down`, `pnpm dev:doctor`                       | start or stop the local stack (CLI + Keycloak + OSRM + tiles); check the setup                                                     |
-| `pnpm mobile:dev`, `pnpm mobile:bundle`, `pnpm android:device`          | Expo dev server (APP_ENV=development, --localhost); the Android bundle check; install the development build on the connected phone |
-| `pnpm db:reset`, `pnpm demo:reset --target local`                       | reset the local database and demo data (`demo:reset` from B23)                                                                     |
-| `pnpm verify:fast`                                                      | lint, typecheck, unit tests, docs and env checks (before every push; the hook runs it)                                             |
-| `pnpm verify`                                                           | the whole CI suite, locally (with `PR_TITLE`): once per milestone on a free PC, and to debug a red `ci-ok`                         |
-| `pnpm db:test`, `pnpm int:test`, `pnpm functions:test`                  | pgTAP; integration; Deno                                                                                                           |
-| `pnpm e2e:android -- --suite <name>`, `pnpm e2e:console`                | Maestro on the running emulator or phone; Playwright (`e2e:console` from a later B18 part)                                         |
-| `pnpm rls:gen`, `pnpm golden:gen`, `pnpm db:types`, `pnpm tokens:build` | regenerate after changing their sources (`golden:gen` from B15)                                                                    |
-| `pnpm docs:gen`, `pnpm docs:check`                                      | regenerate and check the docs                                                                                                      |
-| `pnpm security:all`                                                     | every local security tool; report in `security/reports/<date>/` (from B50)                                                         |
+| Command                                                                 | Use                                                                                                                                              |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm dev:up`, `pnpm dev:down`, `pnpm dev:doctor`                       | start or stop the local stack (CLI + Keycloak + OSRM + tiles); check the setup                                                                   |
+| `pnpm mobile:dev`, `pnpm mobile:bundle`, `pnpm android:device`          | Expo dev server (APP_ENV=development, --localhost); the Android bundle check; install the development build on the connected phone               |
+| `pnpm db:reset`, `pnpm demo:reset --target local`                       | reset the local database and demo data (`demo:reset` from B23)                                                                                   |
+| `pnpm verify:fast`                                                      | lint, typecheck, unit tests, docs and env checks (before every push; the hook runs it, or a narrower scope for docs-only or package-only pushes) |
+| `pnpm verify`                                                           | the whole CI suite, locally (with `PR_TITLE`): once per milestone on a free PC, and to debug a red `ci-ok`                                       |
+| `pnpm db:test`, `pnpm int:test`, `pnpm functions:test`                  | pgTAP; integration; Deno                                                                                                                         |
+| `pnpm e2e:android -- --suite <name>`, `pnpm e2e:console`                | Maestro on the running emulator or phone; Playwright (`e2e:console` from a later B18 part)                                                       |
+| `pnpm rls:gen`, `pnpm golden:gen`, `pnpm db:types`, `pnpm tokens:build` | regenerate after changing their sources (`golden:gen` from B15)                                                                                  |
+| `pnpm docs:gen`, `pnpm docs:check`                                      | regenerate and check the docs                                                                                                                    |
+| `pnpm security:all`                                                     | every local security tool; report in `security/reports/<date>/` (from B50)                                                                       |
 
 ## Environment notes: Windows PC, no Mac
 
@@ -269,7 +278,7 @@ the manual-tasks doc and something else is built.
 
 For the first three, stopping means this piece of work waits and other work goes on; what needs the student goes
 in the Questions tab. For a P0 bug and a red nightly it is the other way round: other work waits until the fix is
-merged or, when its merge needs the student's yes (step 10), until its pull request is open with `ci-ok` green.
+merged.
 
 - the step card, the design and the code disagree on something that is the student's to decide (step 2); a
   technical disagreement is Claude's to settle, with the design fix in the same PR;

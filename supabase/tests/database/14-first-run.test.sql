@@ -286,9 +286,10 @@ select is(pg_temp.run_as('U-ACC', $$select public.record_consent('notifications'
 -- 08 §20.8: each text has a version and a new version re-asks, so a grant names the purpose's current
 -- version (private.consent_version): a constant for location_pin and notifications, the newest published
 -- legal_documents row for live_location (live_location_notice) and wallet_terms. Fixture text here: the
--- live-location notice, live_location@v2 (02 §6.1.8).
+-- live-location notice, live_location@v2 (02 §6.1.8), which the fixtures publish since B28 part 2a.
 insert into public.legal_documents (kind, version, title, body_md, published_at) values
-  ('live_location_notice', 'live_location@v2', 'Live location', 'The fixture notice.', now() - interval '1 day');
+  ('live_location_notice', 'live_location@v2', 'Live location', 'The fixture notice.', now() - interval '1 day')
+on conflict (kind, version) do nothing;
 select is(pg_temp.run_as('U-ACC', $$select public.record_consent('notifications', 'charter@v1', 'grant')$$),
   pg_temp.invalid('text_version', 'stale_version'), 'a version of another text is refused');
 select is(pg_temp.run_as('U-ACC', $$select public.record_consent('live_location', 'live_location@v99', 'grant')$$),

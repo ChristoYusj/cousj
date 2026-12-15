@@ -1,7 +1,8 @@
 -- B12 (design 01 §12; 02 §7.2; 03 §1.7; 08 §6.8, PT-RT-01 user part): the policy on realtime.messages and
 -- private.broadcast. Realtime authorises a join by reading realtime.messages as the joining member, with the
--- topic in the setting realtime.topic (realtime.topic()); this file reads the same way. Only the `user:` branch
--- exists: `trip:` comes in B28, `conversation:` in B35, `live:` in B38a, each as its own branch. Who may
+-- topic in the setting realtime.topic (realtime.topic()); this file reads the same way. The `user:` branch is
+-- this file's; `trip:` came in B28 (20-trip-read proves it), `conversation:` comes in B35 and `live:` in B38a,
+-- each as its own branch, so the refusals of a later prefix here use `conversation:`. Who may
 -- execute private.broadcast is the generated matrix (supabase/tests/rpc/private-helpers.test.sql). The live
 -- joins (a refused public join, the token refresh, the latency) are the integration suite (pnpm int:test).
 -- Fictitious people only (the personas of 08 §7.1); everything rolls back.
@@ -112,7 +113,7 @@ select is(
   'realtime.messages has one policy: realtime_select, SELECT, to authenticated (02 §7.2)');
 select ok((select p.qual from pg_catalog.pg_policies as p
     where p.schemaname = 'realtime' and p.tablename = 'messages' and p.policyname = 'realtime_select')
-    !~ '''(trip|conversation|live):', 'no branch of a later step yet (trip: B28, conversation: B35, live: B38a)');
+    !~ '''(conversation|live):', 'no branch of a later step yet (conversation: B35, live: B38a; trip: came in B28)');
 
 -- Who reads a user: topic: that user only (02 §7.2, 08 §6.8; PT-RT-01, the user part).
 select is(pg_temp.reads('U-DRV', 'user:' || pg_temp.uid('U-DRV')), '1', 'a member reads their own user: topic');
@@ -132,7 +133,7 @@ select is(pg_temp.reads('U-DRV', 'user:' || upper(pg_temp.uid('U-DRV')::text)), 
 select is(pg_temp.reads('U-DRV', 'USER:' || pg_temp.uid('U-DRV')), '0', 'an upper-case prefix is refused');
 select is(pg_temp.reads('U-DRV', 'user:' || pg_temp.uid('U-DRV') || ':x'), '0', 'a suffix is refused');
 select is(pg_temp.reads('U-DRV', 'user: ' || pg_temp.uid('U-DRV')), '0', 'a space is refused');
-select is(pg_temp.reads('U-DRV', 'trip:' || pg_temp.uid('U-DRV')), '0',
+select is(pg_temp.reads('U-DRV', 'conversation:' || pg_temp.uid('U-DRV')), '0',
   'another prefix with the member''s own id is refused');
 select is(pg_temp.reads('U-DRV', 'user:' || pg_temp.uid('U-DRV'), 'presence'), '0',
   'presence is refused on the own topic (08 §6.8: no presence policy)');
@@ -165,8 +166,8 @@ select is(pg_temp.error_of(format(
   '{"state": "none"}', 'account.changed with its status');
 
 select is(pg_temp.error_of(format(
-    $$select private.broadcast(%L, 'trip.updated', '{}')$$, 'trip:' || pg_temp.uid('U-DRV'))),
-  pg_temp.invalid('topic', 'prefix'), 'a prefix without its policy branch is refused (trip: comes in B28)');
+    $$select private.broadcast(%L, 'message.created', '{}')$$, 'conversation:' || pg_temp.uid('U-DRV'))),
+  pg_temp.invalid('topic', 'prefix'), 'a prefix without its policy branch is refused (conversation: comes in B35)');
 select is(pg_temp.error_of(format(
     $$select private.broadcast(%L, 'pos', '{}')$$, 'live:' || pg_temp.uid('U-DRV'))),
   pg_temp.invalid('topic', 'prefix'), 'live: is never sent by the database (02 §7.2)');

@@ -257,7 +257,8 @@ select is(pg_temp.state('update public.trip_stops set status = ''pending'' where
 select is(pg_temp.bool_as('U-DRV', 'select private.rls_trip_driver(''a2800000-0000-4000-8000-000000000001'')'), true,
   'rls_trip_driver: U-DRV drives T1');
 select ok(pg_temp.bool_as('U-DRV', 'select count(s.point) + count(s.label) + count(s.planned_eta_at) = 6 '
-  || 'from public.trip_stops as s where s.trip_id = ''a2800000-0000-4000-8000-000000000001'''),
+  || 'from public.trip_stops as s where s.trip_id = ''a2800000-0000-4000-8000-000000000001'' '
+  || 'and s.kind in (''origin'', ''destination'')'),
   'U-DRV selects point, label and planned_eta_at of T1''s two stops (the column grant, 02 §6.3.4)');
 select is(pg_temp.bool_as('U-ACC', 'select private.rls_trip_driver(''a2800000-0000-4000-8000-000000000001'')'), false,
   'rls_trip_driver: U-ACC does not');
