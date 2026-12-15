@@ -7,6 +7,8 @@
 // The base is the tip of the base branch, not the merge base: a branch that is behind main and picked a version
 // main has since used (or passed) fails here, and the fix is to merge main and renumber. Other files of the folder
 // (its README) never reach a database and are not checked.
+// Limit: the check relies on the ruleset's strict (up to date) policy on main. With it off, two open PRs could each
+// pass and then land in the wrong order, and a run on main itself (base = head) cannot see that.
 // Usage: node tools/checks/migrations-order.ts [base] [head]
 //   (default base: refs/remotes/origin/main; with no head, the working tree, so a file not yet committed counts).
 //   CI passes the base branch as fetched, by its full refname: git reads a short "origin/main" as a tag or a local
