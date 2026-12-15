@@ -203,13 +203,22 @@ describe('signOut on the real client (05 §6.1 Sign-out; 08 §5.7, Q85 A)', () =
       expect((await supabase.auth.getSession()).data.session).not.toBeNull();
       answer.status = status;
       answer.body = status === 200 ? {} : { msg: 'unavailable' };
+      const events: string[] = [];
+      const { data } = supabase.auth.onAuthStateChange((event) => events.push(event));
+      const rerunBoot = jest.fn(() => Promise.resolve(null));
 
       await signOut({
         client: supabase,
         store: storage,
         storageKey: SESSION_STORAGE_KEY,
         endSession: null,
+        rerunBoot,
       });
+      data.subscription.unsubscribe();
+
+      // supabase-js ended it and emitted SIGNED_OUT, whose re-run is the boot gate's own (#209).
+      expect(events).toContain('SIGNED_OUT');
+      expect(rerunBoot).not.toHaveBeenCalled();
 
       const logout = requests.filter((r) => r.url.includes('/auth/v1/logout'));
       expect(logout.map((r) => new URL(r.url).searchParams.get('scope'))).toEqual(['local']);
@@ -229,15 +238,27 @@ describe('signOut on the real client (05 §6.1 Sign-out; 08 §5.7, Q85 A)', () =
     expect(fakes.blobs.map.has(SESSION_STORAGE_KEY)).toBe(true);
     answer.status = 503;
     answer.body = { msg: 'unavailable' };
+    // The listener's first emit refreshes the expired token, which fails: auth-js warns on the console.
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const events: string[] = [];
+    const { data } = supabase.auth.onAuthStateChange((event) => events.push(event));
+    const rerunBoot = jest.fn(() => Promise.resolve(null));
 
     await signOut({
       client: supabase,
       store: storage,
       storageKey: SESSION_STORAGE_KEY,
       endSession: null,
+      rerunBoot,
     });
+    data.subscription.unsubscribe();
 
     expect(fakes.blobs.map.size).toBe(0);
     expect(fakes.keys.map.size).toBe(0);
+    // auth-js emitted no SIGNED_OUT for this removal, so signOut ran the boot gate itself (#209).
+    expect(events).not.toContain('SIGNED_OUT');
+    expect(rerunBoot).toHaveBeenCalledTimes(1);
+    expect((await supabase.auth.getSession()).data.session).toBeNull();
+    warn.mockRestore();
   });
 });
