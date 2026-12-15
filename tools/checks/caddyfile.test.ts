@@ -59,8 +59,26 @@ describe('the access log keeps no personal data (01 §7.2, AR-7)', () => {
     expect(log).toContain(rule);
   });
 
-  it('drops the whole query string (OAuth codes, coordinates)', () => {
-    expect(log).toMatch(/request>uri query \{\s*delete \*\s*\}/);
+  it('drops the whole query string (OAuth codes, the Realtime apikey, coordinates)', () => {
+    // Caddy's `query { delete * }` deletes only a parameter literally named "*" (caddy v2.11.9,
+    // modules/logging/filters.go), so a query filter is refused and the regexp filter is applied here.
+    expect(log).not.toMatch(/request>uri query/);
+    const rule = /request>uri regexp (\S+) (\S+)/.exec(log);
+    expect(rule).not.toBeNull();
+    const [, pattern, replacement] = rule ?? ['', '', ''];
+    for (const uri of [
+      '/auth/v1/callback?code=c0de&state=st4te',
+      '/realtime/v1/websocket?apikey=k3y&vsn=1.0.0',
+      '/rest/v1/trips?select=*&lat=33.9',
+    ]) {
+      const logged = uri.replace(new RegExp(pattern), replacement);
+      expect(logged).not.toMatch(/c0de|st4te|k3y|33\.9|=/);
+      expect(logged.startsWith(uri.split('?')[0] ?? '')).toBe(true);
+    }
+  });
+
+  it('drops the redirect target, which can carry the sign-in code', () => {
+    expect(log).toContain('resp_headers>Location delete');
   });
 
   it('is used by every site', () => {
@@ -146,6 +164,10 @@ describe('the identity provider site (01 §7.1, §7.2; 08 §5.1)', () => {
     const idp = site(code(idpOn), 'idp');
     expect(idp).toContain('@admin path /admin /admin/* /realms/master /realms/master/*');
     expect(idp).toContain('respond @admin 404');
+    // Sign-in attempts are limited per client IP at the edge too (Keycloak's brute-force lock is per user).
+    expect(idp).toMatch(
+      /rate_limit \{\s*zone idp \{\s*match \{\s*path \/realms\/usj-dev\/protocol\/\* \/realms\/usj-dev\/login-actions\/\*\s*\}\s*key \{client_ip\}\s*events \{\$EDGE_RATE_AUTH_PER_MIN\}\s*window 1m/,
+    );
     expect(idp).toContain('import headers');
   });
 });

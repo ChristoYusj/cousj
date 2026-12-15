@@ -246,6 +246,24 @@ describe('preflight.sh (01 §5.4.4)', () => {
     }
     expect(out).not.toContain(SECRET);
   });
+
+  it.each(['0.0.0.0/1', '::/1', '10.0.0.0/007', '10.0.0.0', 'anywhere', '2001:db8::/15'])(
+    'refuses %s in TRUSTED_PROXY_CIDRS (only /8 or narrower, /16 for IPv6)',
+    (cidr) => {
+      const { status, out } = host(stagingEnv({ TRUSTED_PROXY_CIDRS: `10.0.0.0/8 ${cidr}` })).run(
+        'preflight.sh',
+      );
+      expect(status).toBe(1);
+      expect(out).toContain('TRUSTED_PROXY_CIDRS must never trust every address');
+    },
+  );
+
+  it('accepts narrow proxy lists', () => {
+    const { status } = host(
+      stagingEnv({ TRUSTED_PROXY_CIDRS: '10.0.0.0/8 192.168.1.10/32 2001:db8::/32' }),
+    ).run('preflight.sh');
+    expect(status).toBe(0);
+  });
 });
 
 describe('deploy.sh (01 §5.4.5, 09 §5.7)', () => {
@@ -306,6 +324,213 @@ describe('deploy.sh (01 §5.4.5, 09 §5.7)', () => {
     expect(status).toBe(1);
     expect(existsSync(join(h.root, 'releases', side))).toBe(false);
     expect(existsSync(h.log)).toBe(false);
+  });
+});
+
+describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', () => {
+  const gitEnv = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'Test',
+    GIT_AUTHOR_EMAIL: 'test@example.test',
+    GIT_COMMITTER_NAME: 'Test',
+    GIT_COMMITTER_EMAIL: 'test@example.test',
+  };
+
+  /** An origin repository whose main holds a release with stub preflight and smoke scripts. */
+  function origin(): { dir: string; commit: (marker: string) => string } {
+    const dir = mkdtempSync(join(tmpdir(), 'cousj-origin-'));
+    const git = (...args: string[]): string =>
+      spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: gitEnv }).stdout.trim();
+    git('init', '--quiet', '--initial-branch=main');
+    const files: Record<string, string> = {
+      'infra/scripts/preflight.sh': '#!/usr/bin/env bash\nexit 0\n',
+      // Fails when this release's commit is listed in $COUSJ_ROOT/smoke-fails.
+      'infra/scripts/smoke.sh':
+        '#!/usr/bin/env bash\nrelease="$(basename "$(cd "$(dirname "$0")/../.." && pwd)")"\n' +
+        'echo "smoke $release" >> "$COUSJ_ROOT/calls.log"\n' +
+        '! grep -qx "$release" "$COUSJ_ROOT/smoke-fails" 2>/dev/null\n',
+      'infra/compose/docker-compose.yml': 'name: cousj\n',
+      'infra/supabase-docker/volumes/functions/main/index.ts': '// router\n',
+      'infra/realtime/tenant.json': read('infra/realtime/tenant.json'),
+      'supabase/migrations/20261201000000_b16a_stub.sql': 'select 1;\n',
+    };
+    for (const [path, body] of Object.entries(files)) {
+      mkdirSync(join(dir, path, '..'), { recursive: true });
+      writeFileSync(join(dir, path), body);
+      if (path.endsWith('.sh')) chmodSync(join(dir, path), 0o755);
+    }
+    return {
+      dir,
+      commit: (marker) => {
+        mkdirSync(join(dir, 'supabase/functions/hello'), { recursive: true });
+        writeFileSync(join(dir, 'supabase/functions/hello/version.txt'), marker);
+        git('add', '-A');
+        git('commit', '--quiet', '-m', marker);
+        return git('rev-parse', 'HEAD');
+      },
+    };
+  }
+
+  /** A host whose stub Docker logs its arguments and its standard input, and fails on a listed pattern. */
+  function deployHost(overrides: Record<string, string> = {}): Host {
+    const root = mkdtempSync(join(tmpdir(), 'cousj-deploy-'));
+    const h = host(
+      stagingEnv({
+        COUSJ_DATA_DIR: join(root, 'data'),
+        REALTIME_TENANT_MAX_CONCURRENT_USERS: '',
+        ...overrides,
+      }),
+      {
+        docker: [
+          'echo "docker $*" >> "$COUSJ_ROOT/calls.log"',
+          'cat >> "$COUSJ_ROOT/stdin.log"',
+          'if [[ -s "$COUSJ_ROOT/docker-fails" ]] && grep -qEf "$COUSJ_ROOT/docker-fails" <<<"$*"; then exit 1; fi',
+          'exit 0',
+        ].join('\n'),
+      },
+    );
+    return h;
+  }
+
+  it('deploys, then puts the previous release back when a step, a refused value or the smoke test fails', () => {
+    const repo = origin();
+    const a = repo.commit('A');
+    const b = repo.commit('B');
+    const h = deployHost();
+    const env = { COUSJ_REPO_URL: repo.dir };
+    const dataDir = (): string =>
+      readFileSync(join(h.root, '.env'), 'utf8').match(/^COUSJ_DATA_DIR=(.*)$/m)?.[1] ?? '';
+    const version = (): string =>
+      readFileSync(join(dataDir(), 'functions/hello/version.txt'), 'utf8');
+    const current = (): string =>
+      spawnSync('readlink', ['-f', join(h.root, 'current')], { encoding: 'utf8' }).stdout.trim();
+    const calls = (): string => readFileSync(h.log, 'utf8');
+
+    expect(h.run('deploy.sh', [a], env).status).toBe(0);
+    expect(current()).toBe(join(h.root, 'releases', a));
+    expect(version()).toBe('A');
+    expect(calls()).toContain(
+      `releases/${a}/infra/compose/docker-compose.yml restart realtime auth functions`,
+    );
+
+    // 1. `up` fails for B: A's functions and stack come back, and `current` stays on A.
+    writeFileSync(join(h.root, 'docker-fails'), `releases/${b}/.* up -d --wait --remove-orphans\n`);
+    writeFileSync(h.log, '');
+    let run = h.run('deploy.sh', [b], env);
+    expect(run.status).toBe(1);
+    expect(run.out).toContain(`rolling back to ${a}`);
+    expect(current()).toBe(join(h.root, 'releases', a));
+    expect(version()).toBe('A');
+    expect(calls()).toContain(
+      `releases/${a}/infra/compose/docker-compose.yml up -d --wait --remove-orphans`,
+    );
+    expect(calls()).toContain(`smoke ${a}`);
+
+    // 2. B's smoke test fails: the same rollback.
+    writeFileSync(join(h.root, 'docker-fails'), '');
+    writeFileSync(join(h.root, 'smoke-fails'), `${b}\n`);
+    run = h.run('deploy.sh', [b], env);
+    expect(run.status).toBe(1);
+    expect(run.out).toContain(`the smoke test failed for ${b}`);
+    expect(run.out).toContain(`rolling back to ${a}`);
+    expect(current()).toBe(join(h.root, 'releases', a));
+    expect(version()).toBe('A');
+
+    // 3. A value refused after the database was touched: the same rollback.
+    writeFileSync(join(h.root, 'smoke-fails'), '');
+    writeFileSync(
+      join(h.root, '.env'),
+      readFileSync(join(h.root, '.env'), 'utf8').replace(
+        /^AUTH_ALLOWED_PROVIDERS=.*$/m,
+        'AUTH_ALLOWED_PROVIDERS=github',
+      ),
+    );
+    run = h.run('deploy.sh', [b], env);
+    expect(run.status).toBe(1);
+    expect(run.out).toContain('AUTH_ALLOWED_PROVIDERS: keycloak and azure only');
+    expect(run.out).toContain(`rolling back to ${a}`);
+    expect(version()).toBe('A');
+
+    // The runs took a dump first (one a second at most, by name), readable by its owner alone.
+    const dumps = spawnSync('bash', ['-c', `stat -c '%a' "${h.root}"/backups/pre-deploy/*.dump`], {
+      encoding: 'utf8',
+    })
+      .stdout.trim()
+      .split('\n');
+    expect(dumps.length).toBeGreaterThan(0);
+    expect(new Set(dumps)).toEqual(new Set(['600']));
+  });
+
+  it('stops the stack, its data kept, when a first deploy fails', () => {
+    const repo = origin();
+    const a = repo.commit('A');
+    const h = deployHost();
+    writeFileSync(join(h.root, 'docker-fails'), 'up -d --wait --remove-orphans\n');
+    const run = h.run('deploy.sh', [a], { COUSJ_REPO_URL: repo.dir });
+    expect(run.status).toBe(1);
+    expect(run.out).toContain('no previous release: the stack is stopped, its data kept');
+    expect(readFileSync(h.log, 'utf8')).toMatch(/docker-compose\.yml down$/m);
+    expect(existsSync(join(h.root, 'current'))).toBe(false);
+  });
+
+  it('gives psql the secrets on its standard input, never on a command line', () => {
+    const repo = origin();
+    const a = repo.commit('A');
+    const h = deployHost();
+    expect(h.run('deploy.sh', [a], { COUSJ_REPO_URL: repo.dir }).status).toBe(0);
+    expect(readFileSync(h.log, 'utf8')).not.toContain(SECRET);
+    const stdin = readFileSync(join(h.root, 'stdin.log'), 'utf8');
+    for (const name of ['kc_password', 'fn_secret', 'ban_key']) {
+      expect(stdin).toMatch(new RegExp(`^\\\\set ${name} '${SECRET}-\\d+'$`, 'm'));
+    }
+    expect(stdin).toContain('set log_min_error_statement = panic;');
+  });
+
+  it('refuses a secret that could end its quotes, before psql runs', () => {
+    const repo = origin();
+    const a = repo.commit('A');
+    const h = deployHost({ BAN_HASH_KEY: "abc'; drop table x; --" });
+    const run = h.run('deploy.sh', [a], { COUSJ_REPO_URL: repo.dir });
+    expect(run.status).toBe(1);
+    expect(run.out).toContain('BAN_HASH_KEY must hold letters, digits and ._~+/=- only');
+    expect(readFileSync(join(h.root, 'stdin.log'), 'utf8')).not.toContain('drop table');
+  });
+});
+
+describe('host-audit.sh: published ports (01 §5.4.3)', () => {
+  const audit = (ports: string): string => {
+    const h = host(stagingEnv(), {
+      docker: `if [[ "$*" == *Ports* ]]; then printf '%b' '${ports}'; fi`,
+      sshd: 'exit 0',
+      systemctl: 'exit 0',
+    });
+    return h.run('host-audit.sh').out;
+  };
+
+  it("passes Caddy's 80 and 443 and loopback ports", () => {
+    expect(
+      audit(
+        'cousj-caddy-1\\t0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, 443/udp\\n' +
+          'cousj-studio-1\\t127.0.0.1:3000->3000/tcp\\ncousj-db-1\\t5432/tcp\\n',
+      ),
+    ).toContain('PASS docker: no public port but 80 and 443');
+  });
+
+  it("refuses a range, another container's 80, Caddy's UDP and a specific public address", () => {
+    const out = audit(
+      'cousj-evil-1\\t127.0.0.1:1->1/tcp, 0.0.0.0:80->80/tcp\\n' +
+        'cousj-meta-1\\t0.0.0.0:8080-8081->8080-8081/tcp\\n' +
+        'cousj-caddy-1\\t0.0.0.0:443->443/udp\\ncousj-rest-1\\t10.0.0.5:3000->3000/tcp\\n',
+    );
+    expect(out).toContain('FAIL docker: public ports:');
+    for (const bad of [
+      'cousj-evil-1 0.0.0.0:80->80/tcp',
+      'cousj-meta-1 0.0.0.0:8080-8081->8080-8081/tcp',
+      'cousj-caddy-1 0.0.0.0:443->443/udp',
+      'cousj-rest-1 10.0.0.5:3000->3000/tcp',
+    ]) {
+      expect(out).toContain(bad);
+    }
   });
 });
 

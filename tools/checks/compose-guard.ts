@@ -41,7 +41,14 @@ export interface Service {
   /** true when the override replaces upstream's ports (`!override`), so upstream's never publish. */
   portsReplaced: boolean;
   volumes: string[];
+  /** `privileged: true` and the namespace keys set to `host` (network_mode, pid, ipc, userns_mode). */
+  hostPowers: string[];
+  capAdd: string[];
 }
+
+const HOST_NAMESPACES = ['network_mode', 'pid', 'ipc', 'userns_mode'];
+/** The one extra capability allowed, and to whom: Caddy binds 80 and 443 as a non-root process. */
+const EDGE_CAPS = ['NET_BIND_SERVICE'];
 
 function parse(text: string): Document {
   // Compose's merge tags (!override, !reset) are unknown to the YAML library; the nodes keep their tag.
@@ -72,6 +79,11 @@ export function services(text: string): Map<string, Service> {
       ports: strings(ports),
       portsReplaced: isSeq(ports) && ports.tag === '!override',
       volumes: strings(map.get('volumes', true)),
+      hostPowers: [
+        ...(map.get('privileged') === true ? ['privileged: true'] : []),
+        ...HOST_NAMESPACES.filter((key) => map.get(key) === 'host').map((key) => `${key}: host`),
+      ],
+      capAdd: strings(map.get('cap_add', true)),
     });
   }
   return out;
@@ -139,10 +151,30 @@ export function checkStack(
     } else if (!lock.has(ours.image)) {
       findings.push(`${name}: image ${ours.image} is missing from ${LOCK}`);
     }
+    // Host-level powers count from either file: Compose merges them, so the override cannot hide one.
+    for (const power of [...(up?.hostPowers ?? []), ...ours.hostPowers]) {
+      findings.push(
+        power === 'privileged: true'
+          ? `${name}: privileged: true gives the container the host (01 §5.4.3)`
+          : `${name}: ${power} shares the host's namespace (01 §5.4.3)`,
+      );
+    }
+    for (const cap of [...(up?.capAdd ?? []), ...ours.capAdd]) {
+      if (!(name === EDGE_SERVICE && EDGE_CAPS.includes(cap))) {
+        findings.push(`${name}: cap_add ${cap} (only Caddy's NET_BIND_SERVICE is allowed)`);
+      }
+    }
+    for (const volume of [...(up?.volumes ?? []), ...ours.volumes]) {
+      if (/docker\.sock|DOCKER_SOCKET/.test(volume)) {
+        findings.push(`${name}: ${volume} mounts the Docker socket (01 §5.4.3)`);
+      }
+    }
     const ports = [...(ours.portsReplaced ? [] : (up?.ports ?? [])), ...ours.ports];
     for (const spec of ports) {
       const { host, published } = portBinding(spec);
-      const publicEdge = name === EDGE_SERVICE && EDGE_PORTS.includes(published);
+      // Caddy serves HTTP/1.1 and HTTP/2 over TCP only (Caddyfile.tmpl `protocols h1 h2`): no UDP port.
+      const publicEdge =
+        name === EDGE_SERVICE && EDGE_PORTS.includes(published) && !spec.endsWith('/udp');
       if (host !== '127.0.0.1' && !publicEdge) {
         findings.push(`${name}: port ${spec} is published beyond 127.0.0.1 (01 §5.4.3)`);
       }

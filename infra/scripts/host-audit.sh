@@ -29,9 +29,21 @@ check 'chrony keeps the time' systemctl is-active --quiet chrony
 check 'unattended-upgrades is on' systemctl is-enabled --quiet unattended-upgrades
 
 # Docker publishes ports past ufw: only Caddy's 80 and 443 may listen beyond 127.0.0.1.
-public_ports="$(docker ps --format '{{.Names}} {{.Ports}}' | tr ',' '\n' |
-  grep -E '(0\.0\.0\.0|\[::\]|:::):[0-9]+->' | grep -vE '^(cousj-caddy-1 )?\s*(0\.0\.0\.0|\[::\]|:::):(80|443)->' || true)"
-if [[ -z "$public_ports" ]]; then pass 'docker: no public port but 80 and 443'; else fail "docker: public ports: $(tr '\n' ' ' <<<"$public_ports")"; fi
+public_ports=''
+while IFS=$'\t' read -r name ports; do
+  IFS=',' read -ra segments <<<"$ports"
+  for segment in "${segments[@]}"; do
+    segment="${segment# }"
+    [[ "$segment" == *'->'* ]] || continue # exposed only, not published
+    published="${segment%%->*}"            # 0.0.0.0:80, [::]:443, 127.0.0.1:8000, 0.0.0.0:8080-8081
+    address="${published%:*}"
+    port="${published##*:}"
+    [[ "$address" == 127.0.0.1 || "$address" == '[::1]' ]] && continue
+    [[ "$name" == cousj-caddy-1 && "$port" =~ ^(80|443)$ && "$segment" == */tcp ]] && continue
+    public_ports+="$name $segment; "
+  done
+done < <(docker ps --format '{{.Names}}{{"\t"}}{{.Ports}}')
+if [[ -z "$public_ports" ]]; then pass 'docker: no public port but 80 and 443'; else fail "docker: public ports: $public_ports"; fi
 unrotated="$(docker ps -q | xargs -r docker inspect --format \
   '{{.Name}} {{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}}' |
   grep -v ' json-file 10m$' || true)"

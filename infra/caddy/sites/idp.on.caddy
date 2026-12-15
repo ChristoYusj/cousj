@@ -6,5 +6,16 @@ idp.{$PUBLIC_BASE_DOMAIN} {
 	# The admin console and the master realm are never public (01 §7.2, 08 §5.1).
 	@admin path /admin /admin/* /realms/master /realms/master/*
 	respond @admin 404
+	# Sign-in attempts per client IP, as on the api site (Keycloak's own brute-force lock is per user).
+	rate_limit {
+		zone idp {
+			match {
+				path /realms/usj-dev/protocol/* /realms/usj-dev/login-actions/*
+			}
+			key {client_ip}
+			events {$EDGE_RATE_AUTH_PER_MIN}
+			window 1m
+		}
+	}
 	reverse_proxy keycloak:8080
 }

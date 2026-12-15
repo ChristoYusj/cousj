@@ -40,6 +40,8 @@ services:
       ports: ['127.0.0.1:8000:8000'],
       portsReplaced: true,
       volumes: [],
+      hostPowers: [],
+      capAdd: [],
     });
   });
 });
@@ -177,6 +179,69 @@ services:
       `caddy: FROM ${pin('caddy:3')} is missing from ${LOCK}`,
     ]);
     expect(findings(undefined)).toEqual(['caddy: builds from ../caddy, which has no Dockerfile']);
+  });
+
+  it("refuses host-level powers: privileged, the host's namespaces, extra capabilities, the Docker socket", () => {
+    const up = services(`
+services:
+  api-gw:
+    image: envoyproxy/envoy:v1
+    privileged: true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+  db:
+    image: supabase/postgres:17
+`);
+    const ours = services(`
+services:
+  api-gw:
+    image: ${pin('envoyproxy/envoy:v1')}
+    profiles: [core]
+    network_mode: host
+    pid: host
+  db:
+    image: ${pin('supabase/postgres:17')}
+    profiles: [core]
+    cap_add: [SYS_ADMIN]
+    volumes:
+      - \${DOCKER_SOCKET_LOCATION}:/var/run/docker.sock
+  caddy:
+    build: ../caddy
+    profiles: [edge]
+    cap_add: [NET_BIND_SERVICE]
+`);
+    expect(checkStack(up, ours, lock, dockerfiles)).toEqual([
+      'api-gw: privileged: true gives the container the host (01 §5.4.3)',
+      "api-gw: network_mode: host shares the host's namespace (01 §5.4.3)",
+      "api-gw: pid: host shares the host's namespace (01 §5.4.3)",
+      'api-gw: /var/run/docker.sock:/var/run/docker.sock:ro mounts the Docker socket (01 §5.4.3)',
+      "db: cap_add SYS_ADMIN (only Caddy's NET_BIND_SERVICE is allowed)",
+      'db: ${DOCKER_SOCKET_LOCATION}:/var/run/docker.sock mounts the Docker socket (01 §5.4.3)',
+    ]);
+  });
+
+  it('refuses a UDP edge port and a long-syntax port, which the address rule cannot read', () => {
+    const ours = services(`
+services:
+  api-gw:
+    image: ${pin('envoyproxy/envoy:v1')}
+    profiles: [core]
+    ports: !override
+      - target: 8000
+        published: 8000
+  db:
+    image: ${pin('supabase/postgres:17')}
+    profiles: [core]
+  caddy:
+    build: ../caddy
+    profiles: [edge]
+    ports:
+      - 0.0.0.0:443:443/udp
+`);
+    expect(checkStack(upstream, ours, lock, dockerfiles)).toEqual([
+      'api-gw: port {"target":8000,"published":8000} is published beyond 127.0.0.1 (01 §5.4.3)',
+      'caddy: port 0.0.0.0:443:443/udp is published beyond 127.0.0.1 (01 §5.4.3)',
+    ]);
   });
 
   it('refuses a read-write mount of a release file', () => {

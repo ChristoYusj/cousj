@@ -117,8 +117,13 @@ done
 [[ -z "$(env_get OPENAI_API_KEY)" ]] || refuse 'OPENAI_API_KEY must stay empty (no data to an AI service)'
 
 # The client-IP chain trusts named proxies only (01 §7.2).
+# Each entry a CIDR of /8 or narrower (IPv6 /16 or narrower): a wide one lets clients set their own IP.
 for cidr in $(env_get TRUSTED_PROXY_CIDRS); do
-  [[ "$cidr" == 0.0.0.0/0 || "$cidr" == ::/0 ]] && refuse 'TRUSTED_PROXY_CIDRS must never trust every address'
+  if [[ "$cidr" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/(8|9|[12][0-9]|3[0-2])$ ||
+    "$cidr" =~ ^[0-9a-fA-F:]*:[0-9a-fA-F:]*/(1[6-9]|[2-9][0-9]|1[01][0-9]|12[0-8])$ ]]; then
+    continue
+  fi
+  refuse 'TRUSTED_PROXY_CIDRS must never trust every address (each entry a CIDR of /8 or narrower, /16 for IPv6)'
 done
 for name in EDGE_RATE_AUTH_PER_MIN EDGE_RATE_REALTIME_PER_MIN EDGE_RATE_API_PER_MIN; do
   value="$(env_get "$name")"
