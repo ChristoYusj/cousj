@@ -13,3 +13,5 @@ export * from './src/rpc-error.ts';
 export * from './src/my-profile.ts';
 export * from './src/profile-reads.ts';
 export * from './src/trip.ts';
+export * from './src/search.ts';
+export * from './src/ride-request.ts';

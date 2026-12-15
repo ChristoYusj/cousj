@@ -7,7 +7,8 @@ import { canSearch, findFormReducer, initialFindForm, type FindForm } from '../f
 const NOW = new Date('2026-10-12T06:41:00Z');
 const NOON = new Date('2026-10-12T09:00:00Z'); // 12:00 in Beirut
 const LATE_MORNING = new Date('2026-10-12T08:59:00Z'); // 11:59 in Beirut
-const PLACE = 'Zouk Mosbeh, main road';
+// The point M17 handed back (lib/pin-result.ts): its label and where it is.
+const PLACE = { label: 'Zouk Mosbeh, main road', lat: 33.96512, lng: 35.61234 };
 
 const filled = (patch: Partial<FindForm> = {}): FindForm => ({
   ...initialFindForm(NOW, 'id-CXA', PLACE),

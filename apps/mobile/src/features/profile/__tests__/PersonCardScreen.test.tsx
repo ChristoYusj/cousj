@@ -89,6 +89,15 @@ describe('PersonCardScreen (M35)', () => {
     expect(onBlock).toHaveBeenCalledTimes(1);
   });
 
+  // B31 (Tue 15 Dec 2026): the card opens from a trip before Report exists (B39); with neither action given, no
+  // button is drawn that does nothing.
+  it('draws no Report and no Block when neither action is given', async () => {
+    await renderWithI18n(<PersonCardScreen {...KARIM} onReport={undefined} onBlock={undefined} />);
+    expect(screen.queryByRole('button', { name: 'Report' })).toBeNull();
+    expect(screen.queryByTestId('person-actions')).toBeNull();
+    expect(screen.getByText('Signed in with a USJ account')).toBeOnTheScreen();
+  });
+
   // The S1-People board (S0-39, redrawn S0-60): two equal tonal pills side by side, each with its icon.
   it('Report and Block are two equal tonal buttons side by side, each with its icon', async () => {
     const [flag, cancel] = [await glyphOf('report'), await glyphOf('block')];

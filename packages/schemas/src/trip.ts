@@ -5,10 +5,10 @@
 // even if the server one day sends it. get_trip's requester page (B31) is not read here: its answer is null,
 // so it is never taken for the driver's. A malformed answer is null.
 import { z } from 'zod';
+import { TRIP_DIRECTIONS, type TripDirection } from './search.ts';
 
-/** One USJ campus and one direction per trip (03 DL-18). */
-export const TRIP_DIRECTIONS = ['to_campus', 'from_campus'] as const;
-export type TripDirectionValue = (typeof TRIP_DIRECTIONS)[number];
+/** One USJ campus and one direction per trip (03 DL-18): the search's list, one definition for both. */
+export type TripDirectionValue = TripDirection;
 
 /** The trip_status enum, in its order. */
 export const TRIP_STATUSES = [

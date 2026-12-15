@@ -7,6 +7,18 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B31: the trip page for a passenger (M26): a trip of the results with Request a seat, which opens M27 in a sheet
+  and sends the searched point and the note once per tap (an idempotency key kept across a retry); a pending
+  request with Withdraw request; the driver row opens the person card (M35) with no Report until B39; a trip no read
+  knows is "no longer available". `ModalSheet` holds a screen in a modal sheet.
+- B30: "Where to?" (M22) and the results (M23) wired to the server: the campuses and recent campuses, the point from
+  the pin picker, one search per Search, the loading rows; the find session keeps the rows for the trip page and is
+  dropped on sign-out. Post my request (M24) waits for B32, so the results draw no bar until then.
+- B31: the typed request calls (`createRideRequest`, `withdrawRideRequest`, idempotent by the caller's key) and
+  `getTrip`'s requester page (`parseRequesterTrip`: the caller's own request, the trip's ends, the other riders' stops
+  as the search shows them).
+- B30: the typed search reads (`searchTrips`, `getMyRecentCampuses`, parsed by `@cousj/schemas`; the row reads
+  `route` today and `route_parts` after B33 part 2d) and the find feature's search and recent-campus hooks.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
   local Jest workers, and safe auto-merge for non-critical PRs.
 - B01a: the repository rails: the pnpm workspace with the release-age and build-script policies,

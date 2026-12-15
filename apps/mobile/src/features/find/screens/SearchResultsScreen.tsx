@@ -5,11 +5,11 @@
 // its trip id; its driver row is a second target that opens the person card (M35) with the driver's id and
 // the trip's. With no result: the EmptyState line naming the asked window and the campus ("No driver matches
 // yet for 07:30 – 08:30 to CST Mar Roukoz."), read with "between". A failed search: the ErrorState with the
-// mapped message and Try again. Post my request (M24) is in the bar in every state. Fed by props; the
+// mapped message and Try again. While it runs, the loading rows (Skeleton). Post my request (M24) is in the bar in
+// every state once B32 gives it; until then the bar is not drawn. Fed by props; the
 // times are the read model's instants, formatted by lib/time.ts and TripCard.
 // Not built here, waiting (decisions log, Sat 28 Nov 2026): the map, the three-height sheet and its peek
-// (B27's sheet); the "Might be tight for the driver's promise" chip (a TripCard slot); the bar's icon; the
-// loading rows (Skeleton is TripRow-shaped); X7's "Alert me about new matches" (off). The empty tile holds
+// (B27's sheet); the "Might be tight for the driver's promise" chip (a TripCard slot); the bar's icon; X7's "Alert me about new matches" (off). The empty tile holds
 // the find glyph: the board's car-off glyph has no icon name.
 import { tokens } from '@cousj/design-tokens';
 import type { ReactNode } from 'react';
@@ -22,6 +22,7 @@ import {
   AppText,
   EmptyState,
   ErrorState,
+  Skeleton,
   TripCard,
   type TripDirection,
 } from '../../../ui';
@@ -29,8 +30,8 @@ import {
 /** One ranked row of `search-trips` (05 M23 Reads), as the screen reads it. */
 export interface SearchResult {
   tripId: string;
-  /** The driver's id, full name and `verified` (a boolean only, S0-35). */
-  driver: { id: string; name: string; verified: boolean };
+  /** The driver's full name and `verified` (a boolean only, S0-35); search_trips sends no driver id. */
+  driver: { name: string; verified: boolean };
   seatsLeft: number;
   /** To a campus the pickup ETA and the promise; from a campus the departure. */
   times:
@@ -39,6 +40,7 @@ export interface SearchResult {
 }
 
 export type SearchResultsState =
+  | { status: 'loading' }
   | { status: 'ready'; results: readonly SearchResult[] }
   | {
       status: 'error';
@@ -56,10 +58,10 @@ export interface SearchResultsScreenProps {
   state: SearchResultsState;
   /** Opens the trip (M26) in prospect mode. */
   onOpenTrip: (tripId: string) => void;
-  /** Opens the person card (M35) in the trip's context. */
-  onOpenDriver: (driverId: string, tripId: string) => void;
-  /** Opens Post my request (M24). */
-  onPostRequest: () => void;
+  /** Opens the person card (M35) of the trip's driver, by the trip (no driver id before a request). */
+  onOpenDriver: (tripId: string) => void;
+  /** Opens Post my request (M24, B32); without it the bar is not drawn. */
+  onPostRequest?: () => void;
   onRetry: () => void;
 }
 
@@ -88,7 +90,17 @@ export function SearchResultsScreen({
   };
 
   let body: ReactNode;
-  if (state.status === 'error') {
+  if (state.status === 'loading') {
+    body = (
+      <Skeleton
+        screen={
+          toCampus ? t('find.results.loading.to', shown) : t('find.results.loading.from', shown)
+        }
+        rows={3}
+        testID="results.loading"
+      />
+    );
+  } else if (state.status === 'error') {
     body = <ErrorState text={state.message} onRetry={onRetry} retrying={state.retrying} />;
   } else if (state.results.length === 0) {
     body = (
@@ -142,7 +154,7 @@ export function SearchResultsScreen({
               seatsLeft={result.seatsLeft}
               {...result.times}
               onPress={() => onOpenTrip(result.tripId)}
-              onDriverPress={() => onOpenDriver(result.driver.id, result.tripId)}
+              onDriverPress={() => onOpenDriver(result.tripId)}
               testID={`results.row.${index}`}
             />
           )}
@@ -151,10 +163,12 @@ export function SearchResultsScreen({
       ) : (
         <ScrollView contentContainerStyle={container}>{body}</ScrollView>
       )}
-      <ActionBar
-        primary={{ label: t('find.results.postRequest'), onPress: onPostRequest }}
-        testID="results.action"
-      />
+      {onPostRequest === undefined ? null : (
+        <ActionBar
+          primary={{ label: t('find.results.postRequest'), onPress: onPostRequest }}
+          testID="results.action"
+        />
+      )}
     </View>
   );
 }
