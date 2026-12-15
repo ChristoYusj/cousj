@@ -634,6 +634,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
   `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
   wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
+- B15 (pin mode, the pin picker's check, 03 §4.3, 04 §3.3.6): `trip-quote` mode `pin` checks one point for
+  the chosen campus (`begin_trip_quote` now takes `pin`), snaps it (`pin_off_road`), times the drive to or from
+  the campus without geometry (or the straight-line estimate) and offers up to three nearby curated places with
+  their drive times, through the new `svc.pin_context` and setting `pin.nearby_places_radius_m`; nothing stored.
 - B15 (part 3d, the `trip-quote` Edge Function, 03 §4.3): mode `publish` checks the member through
   `begin_trip_quote`, snaps and routes the pin with OSRM (2 s, one retry) or falls back to the straight-line
   estimate, plans the times with the ETA model and the holidays, and stores the quote; the errors `pin_off_road`
