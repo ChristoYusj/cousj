@@ -137,8 +137,8 @@ steps:
     status: in-progress
     notes: 'UD-READY signed Wed 11 Nov 2026; five parts (issue #73): 1 the theme, text roles, icons and lint rails (#78); 3 the action and input primitives (#81); 4 the display and list primitives (#85); open: 5 the strips, messages and states, then 2 the gallery (after B06)'
   B06:
-    status: blocked
-    notes: "built on the local branch step/b06-ios-lane (9 commits, the last of Wed 11 Nov 2026; issue #74), never pushed; parked by Claude: it needs the Codemagic account of the student's step 7, then a rebase on main and a fresh review"
+    status: in-progress
+    notes: 'built on the branch step/b06-ios-lane (9 commits, the last of Wed 11 Nov 2026; issue #74), now on GitHub; the Codemagic account is set up (15 Dec 2026); to do: a rebase on main, a fresh review, then the iOS simulator video'
   B07:
     status: done
     pr: 53
@@ -225,6 +225,9 @@ steps:
   B31:
     status: in-progress
     notes: 'part merged: the trip sheet and the request sheet (#145); the request database and screens to come'
+  B33:
+    status: in-progress
+    notes: 'parts merged: the Requests cards M13 and screen, the ConfirmSheet and M29 answering a request or an invite (#213); open: the bookings database with accept and decline (#205), the route cut (part 2d), hardening (part 4) and the three UI gaps of issue #212'
   B34:
     status: in-progress
     notes: 'part merged: each push names its Android channel (notify-dispatch sends channelId); the reminder and trip jobs wait for B33'

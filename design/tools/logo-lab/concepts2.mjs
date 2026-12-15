@@ -3,8 +3,10 @@
 // burgundy; no cyan. The letters are USJ's public logo files, unaltered, read from the scratch folder outside the repo
 // (07 §2.2); this sheet is a local preview. node concepts2.mjs -> <scratch>/preview/logo-u3.html
 import { writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
-const SCR = 'C:/Users/christopheryazigi/AppData/Local/cousj-design';
+const SCR = process.env.COUSJ_SCRATCH || join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
 const OUT = `${SCR}/preview/logo-u3.html`;
 const NAVY = '#212D6A', TAUPE = '#A49484', RED = '#AB1D38', WHITE = '#FFFFFF';
 

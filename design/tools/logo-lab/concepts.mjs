@@ -3,9 +3,11 @@
 // design scratch folder outside the repo (07 §2.2: no USJ logo file is committed); this sheet is a local preview only.
 // node concepts.mjs -> <scratch>/preview/logo-concepts.html
 import { writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { palettes, iconSvg, roadToCampus, roadC, NAVY, SKY, WHITE } from './marks.mjs';
 
-const SCR = 'C:/Users/christopheryazigi/AppData/Local/cousj-design';
+const SCR = process.env.COUSJ_SCRATCH || join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
 const LOGO = `file:///${SCR}/upload/usj-logo-white-en.png`;   // 602 x 260, white on transparent
 const OUT = `${SCR}/preview/logo-concepts.html`;
 
