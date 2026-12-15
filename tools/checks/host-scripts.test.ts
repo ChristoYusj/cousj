@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseEnvNames } from './env-check.ts';
 import { read, repoRoot } from './lib/repo.ts';
@@ -613,6 +613,8 @@ describe('dns-update.sh (01 §5.6.3)', () => {
 });
 
 describe('smoke.sh (01 §5.4.5)', () => {
+  // smoke.sh's release is the folder it runs from: here the repository itself.
+  const releaseName = basename(repoRoot);
   // A stub curl that answers like the healthy stack; `broken` names the paths that answer wrongly.
   const healthyCurl = (broken: string[] = []): string => `
 url="\${@: -1}"
@@ -623,6 +625,10 @@ case "$path" in
   /rest/v1/) printf 'HTTP/2 401\\r\\n\\r\\n' ;;
   /rest/v1/rpc/get_public_config) [[ "$*" == *"apikey: "* && "$*" == *"-X POST"* ]] && printf 'HTTP/2 200\\r\\n\\r\\n{}' || printf 'HTTP/2 401\\r\\n\\r\\n' ;;
   /functions/v1/push-receipts) printf 'HTTP/2 405\\r\\n\\r\\n{"code":"invalid_input"}' ;;
+  /functions/v1/ops-health)
+    if [[ "$*" == *"-H @-"* ]] && grep -q '^x-ops-token: .' ; then
+      printf 'HTTP/2 503\\r\\n\\r\\n{"ok":false,"env":"staging","version":"%s","checks":{"db":true}}' "\${OPS_VERSION:-${releaseName}}"
+    else printf 'HTTP/2 401\\r\\n\\r\\n{"error":"forbidden"}'; fi ;;
   /auth/v1/settings) printf 'HTTP/2 200\\r\\n\\r\\n{"external":{"email":false,"phone":false,"anonymous_users":false,"keycloak":true,"azure":false}}' ;;
   /realms/usj-dev/.well-known/openid-configuration) printf 'HTTP/2 200\\r\\n\\r\\n{"issuer":"https://idp.${DOMAIN}/realms/usj-dev"}' ;;
   *) printf 'HTTP/2 404\\r\\n\\r\\n' ;;
@@ -672,6 +678,41 @@ esac`;
     );
     expect(out).toContain('FAIL the functions runtime does not serve our functions');
     expect(out).toContain('smoke: 2 check(s) failed');
+  });
+
+  // B16a part 4: ops-health refuses a caller without the token, and with it reports this release and a
+  // database that answers. Its overall ok is not asked: a job that has not run yet on a new database is stale.
+  it('fails when ops-health answers without the token, or reports another release or no database', () => {
+    for (const [curl, line] of [
+      [
+        healthyCurl().replace(
+          /if \[\[ "\$\*" == \*"-H @-"\* \]\] && grep -q '\^x-ops-token: \.' ; then/,
+          'if true; then',
+        ),
+        'FAIL ops-health answers without its token',
+      ],
+      [
+        healthyCurl().replace('${OPS_VERSION:-', '${OPS_VERSION_UNSET:-old'),
+        'FAIL ops-health does not report this release with a database that answers',
+      ],
+      [
+        healthyCurl().replace('"checks":{"db":true}', '"checks":{"db":false}'),
+        'FAIL ops-health does not report this release with a database that answers',
+      ],
+    ] as const) {
+      const { status, out } = host(stagingEnv(), { curl, docker: healthyDocker }).run('smoke.sh');
+      expect(status).toBe(1);
+      expect(out).toContain(line);
+    }
+  });
+
+  it('sends the ops token on stdin, never on the command line, and prints no value', () => {
+    const h = host(stagingEnv(), { curl: healthyCurl(), docker: healthyDocker });
+    const { out } = h.run('smoke.sh');
+    expect(out).toContain('PASS ops-health refuses a call without its token');
+    expect(out).toContain('PASS ops-health reports this release and a database that answers');
+    expect(out).not.toContain(SECRET);
+    expect(read('infra/scripts/smoke.sh')).not.toMatch(/-H "x-ops-token/i);
   });
 });
 
