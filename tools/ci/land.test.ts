@@ -11,7 +11,16 @@ const OTHER = 'b'.repeat(40);
 
 const facts = (over: Partial<Facts> = {}): Facts => ({
   number: 7,
-  pr: { state: 'open', draft: false, merged: false, base: 'main', head: SHA, labels: [] },
+  pr: {
+    state: 'open',
+    draft: false,
+    merged: false,
+    base: 'main',
+    head: SHA,
+    labels: [],
+    sameRepo: true,
+    bot: false,
+  },
   runs: [{ id: 1, status: 'completed', conclusion: 'success', createdAt: '2026-12-15T10:00:00Z' }],
   ciOk: { status: 'completed', conclusion: 'success' },
   labeler: [
@@ -71,6 +80,18 @@ describe('decide: every guard on the commented head commit', () => {
     ]);
     expect(decide(SHA, facts({ pr: { ...facts().pr, base: 'release' } }))).toEqual([
       'the pull request is not based on main',
+    ]);
+  });
+
+  it('refuses a pull request from another repository, or with no head repository left', () => {
+    expect(decide(SHA, facts({ pr: { ...facts().pr, sameRepo: false } }))).toEqual([
+      'the head branch is not in this repository: another account can push to it, merge it by hand',
+    ]);
+  });
+
+  it('refuses a pull request opened by a bot (Dependabot and the like)', () => {
+    expect(decide(SHA, facts({ pr: { ...facts().pr, bot: true } }))).toEqual([
+      'a bot opened the pull request: merge it by hand',
     ]);
   });
 
@@ -246,8 +267,9 @@ function fakeApi(over: Record<string, unknown> = {}): { api: Api; writes: [strin
       state: 'open',
       draft: false,
       merged: false,
-      base: { ref: 'main' },
-      head: { sha: SHA },
+      base: { ref: 'main', repo: { full_name: 'o/r' } },
+      head: { sha: SHA, repo: { full_name: 'o/r' } },
+      user: { login: 'someone', type: 'User' },
       labels: [{ name: 'security-critical' }],
     },
     [`GET /repos/o/r/actions/workflows/pr-checks.yml/runs?head_sha=${SHA}&event=pull_request&per_page=100`]:
@@ -330,6 +352,19 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
     expect(writes).toEqual([]);
   });
 
+  it.each([
+    ['a fork', { head: { sha: SHA, repo: { full_name: 'x/r' } } }, 'not in this repository'],
+    ['a deleted fork', { head: { sha: SHA, repo: null } }, 'not in this repository'],
+    ['a bot type', { user: { login: 'helper', type: 'Bot' } }, 'a bot opened'],
+    ['a [bot] login', { user: { login: 'dependabot[bot]', type: 'User' } }, 'a bot opened'],
+  ])('reads %s from the pull request', async (_name, change, reason) => {
+    const { api } = fakeApi();
+    const pull = (await api('GET', '/repos/o/r/pulls/7')) as Record<string, unknown>;
+    const { api: changed } = fakeApi({ 'GET /repos/o/r/pulls/7': { ...pull, ...change } });
+    const result = await land(env, changed);
+    expect('refused' in result && result.refused.some((r) => r.includes(reason))).toBe(true);
+  });
+
   it('counts only the runs of this pull request', async () => {
     const { api, writes } = fakeApi({
       'GET /repos/o/r/actions/runs/11/jobs?filter=latest&per_page=100': {
@@ -347,8 +382,9 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
       state: 'open',
       draft: false,
       merged: false,
-      base: { ref: 'main' },
-      head: { sha: SHA },
+      base: { ref: 'main', repo: { full_name: 'o/r' } },
+      head: { sha: SHA, repo: { full_name: 'o/r' } },
+      user: { login: 'someone', type: 'User' },
       labels: [{ name: 'e2e' }],
     };
     const { api } = fakeApi({
@@ -450,8 +486,9 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
         state: 'open',
         draft: false,
         merged: false,
-        base: { ref: 'main' },
-        head: { sha: SHA },
+        base: { ref: 'main', repo: { full_name: 'o/r' } },
+        head: { sha: SHA, repo: { full_name: 'o/r' } },
+        user: { login: 'someone', type: 'User' },
         labels: [{ name: 'e2e' }, { name: 'security-critical' }],
       },
       [`GET /repos/o/r/commits/${SHA}/check-runs?filter=all&per_page=100&page=1`]: {

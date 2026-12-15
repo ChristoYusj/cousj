@@ -2,7 +2,8 @@
 # GraphQL API, which `gh pr merge` needs, so the owner's comment `/land <head SHA>` on a pull request asks this
 # workflow to squash-merge it. It is the approved path, not a way around the rule that no session merges
 # through the REST API (.claude/settings.json): the merge happens here, only after tools/ci/land.ts has checked
-# every guard on that exact head commit (the pull request open, ready and based on main; the head unchanged;
+# every guard on that exact head commit (the pull request open, ready and based on main, its branch in this
+# repository and not opened by a bot; the head unchanged;
 # ci-ok green in the newest pr-checks run; the e2e and ios-lane lanes when labelled; the critique record when
 # security-critical), and with --match-head-commit, so a later push makes GitHub refuse it. The ruleset on main
 # still applies to the merge. An issue_comment run uses main's workflow and main's code: no step checks out or

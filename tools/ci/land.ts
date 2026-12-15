@@ -2,8 +2,9 @@
 // `gh pr merge` needs, is refused from the cloud sessions, so the owner's comment `/land <head SHA>` asks this
 // workflow to squash-merge the pull request. It runs main's copy of this script, never the pull request's code,
 // and reads GitHub's REST API only. It lets the merge step go on only when every guard holds on that exact head
-// commit: the pull request is open, ready and based on main, and its head is still the commented SHA (the head
-// the critique ran on); the newest pr-checks run of this pull request on that SHA has completed with ci-ok green,
+// commit: the pull request is open, ready and based on main, its head branch is in this repository and no bot
+// opened it (a Dependabot PR, or one another account can push to, is merged by hand), and its head is still the
+// commented SHA (the head the critique ran on); the newest pr-checks run of this pull request on that SHA has completed with ci-ok green,
 // and no run on it is still going (S0-148); with the `e2e` label, the newest e2e-smoke check run of GitHub
 // Actions is green for each check of that name (its own job, or each `e2e-smoke / <job>` of a called workflow); the newest labeler run
 // on it has passed, so the labels read are final; with `ios-lane` (the Codemagic lane reports to no GitHub check), an owner comment line
@@ -37,6 +38,10 @@ export interface Facts {
     base: string;
     head: string;
     labels: string[];
+    /** The head branch lives in this repository (not a fork, which another account can push to). */
+    sameRepo: boolean;
+    /** A bot opened it (Dependabot and the like): never landed this way (CLAUDE.md's merge rule). */
+    bot: boolean;
   };
   /** This pull request's pr-checks runs on the commented SHA. */
   runs: Run[];
@@ -69,6 +74,12 @@ export function decide(sha: string, facts: Facts): string[] {
   else if (pr.state !== 'open') reasons.push('the pull request is not open');
   if (pr.draft) reasons.push('the pull request is a draft');
   if (pr.base !== 'main') reasons.push('the pull request is not based on main');
+  if (!pr.sameRepo) {
+    reasons.push(
+      'the head branch is not in this repository: another account can push to it, merge it by hand',
+    );
+  }
+  if (pr.bot) reasons.push('a bot opened the pull request: merge it by hand');
   if (pr.head !== sha) {
     reasons.push(
       `the head is now ${pr.head}, not ${sha}: check and critique the new head, then land it`,
@@ -133,9 +144,10 @@ interface ApiPull {
   state: string;
   draft: boolean;
   merged: boolean;
-  base: { ref: string };
-  head: { sha: string };
+  base: { ref: string; repo: { full_name: string } };
+  head: { sha: string; repo: { full_name: string } | null };
   labels: { name: string }[];
+  user: { login: string; type: string };
 }
 
 interface ApiRun {
@@ -228,6 +240,8 @@ async function gather(api: Api, repo: string, number: number, sha: string): Prom
       base: pull.base.ref,
       head: pull.head.sha,
       labels,
+      sameRepo: pull.head.repo?.full_name === pull.base.repo.full_name,
+      bot: pull.user.type === 'Bot' || pull.user.login.endsWith('[bot]'),
     },
     runs,
     labeler,
