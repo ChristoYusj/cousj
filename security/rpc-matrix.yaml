@@ -538,6 +538,24 @@ rpcs:
       neither_or_both_of_booking_and_trip: invalid_input
       the_trip_form_by_anyone_but_its_driver: not_found
       a_booking_or_trip_the_cancel_would_refuse: invalid_state # review round 1
+  # B36 part 2 (05 M12, §7.2 ['myTrips', range, role]; 02 §7.1's read pattern): the Trips tab. The cells follow
+  # list_ride_requests (B31): the caller's own rows only, an active member. Proven by 37-my-trips.test.sql.
+  list_my_trips: # the caller's own trips, as driver and as passenger, in a date range (05 M12)
+    call: "public.list_my_trips(now() - interval '1 day', now() + interval '7 days')"
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found
+    rules:
+      a_range_that_is_empty_reversed_or_over_31_days_or_a_role_outside_all_driving_riding: invalid_input
+      another_members_trip_or_booking: left out
+      a_booking_across_a_block: left out # as bookings_select (DM-7)
+      a_departure_older_than_30_days: left out
+      a_cancellation_ahead_older_than_24_h: left out # 05 M12 Accept
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
