@@ -9,6 +9,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 - B34: every event of the notification catalogue has an inbox title of its own (no more "Trip update" for a
   row without a name), with the trip on the second line, and the T−15 and drivers' reminders.
+- B30: Home's "Where to?" card at rest (M11, `WhereToCard`): Where to? opens M22 and Offer a ride the publish
+  flow. The map, the bell, the next ride and the attention line come later (B14b, the inbox, get_home).
 - B30: the typed search reads (`searchTrips`, `getMyRecentCampuses`, parsed by `@cousj/schemas`; the row reads
   `route` today and `route_parts` after B33 part 2d) and the find feature's search and recent-campus hooks.
 - B18b part 2: the console's shadcn/ui base (button, dialog, sheet, fields), the shared `ReasonDialog`,
