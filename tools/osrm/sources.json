@@ -1,0 +1,34 @@
+{
+  "$comment": "The pinned inputs and the checks of the Lebanon routing graph (B15; design 01 §9.1, 04 §3.1). The OSRM image is pinned by digest (the same line is in infra/compose/images.lock and the compose service; a test keeps the three equal). The extract changes daily, so it is not pinned: it is checked against the MD5 file Geofabrik publishes beside it (same origin, so it catches a corrupt download, not a forged host). The golden routes come from 01 §9.1 and 04 §3.1 (Kaslik exit and Dora to CST); every active campus of docs/design/campuses.json must snap within route.max_snap_m. Bump by hand in a PR.",
+  "osrm": {
+    "image": "ghcr.io/project-osrm/osrm-backend",
+    "version": "v26.11.0-debian",
+    "digest": "sha256:e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b",
+    "profile": "/opt/car.lua",
+    "licence": "BSD-2-Clause",
+    "source": "https://github.com/Project-OSRM/osrm-backend"
+  },
+  "osm": {
+    "url": "https://download.geofabrik.de/asia/lebanon-latest.osm.pbf",
+    "md5": "https://download.geofabrik.de/asia/lebanon-latest.osm.pbf.md5",
+    "maxBytes": 209715200,
+    "licence": "ODbL-1.0 (OpenStreetMap contributors)"
+  },
+  "maxSnapM": 500,
+  "golden": [
+    {
+      "name": "Kaslik exit to CST",
+      "from": [35.6195, 33.979],
+      "to": [35.562, 33.866],
+      "minM": 18270,
+      "maxM": 22330
+    },
+    {
+      "name": "Dora to CST",
+      "from": [35.548, 33.897],
+      "to": [35.562, 33.866],
+      "minM": 8000,
+      "maxM": 11000
+    }
+  ]
+}
