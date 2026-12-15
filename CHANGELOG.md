@@ -7,6 +7,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B15: the OSRM routing service (`osrm`, compose profile `routing`, no published port, log at `WARNING`) and the
+  `osrm-data` workflow that builds the Lebanon graph from Geofabrik's MD5-checked extract and checks the golden
+  routes; the functions get `OSRM_URL`.
 - B02a: `tools/checks/migrations-order.ts`, a check that migration versions are unique and only grow (a duplicate or
   an older new file fails in `static`, `pnpm verify`, `pnpm verify:fast` and the pre-push hook).
 - The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
