@@ -1,5 +1,14 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -87,6 +96,7 @@ describe('the download (Geofabrik, MD5-checked)', () => {
     expect(got.bytes.toString()).toBe('ok');
     expect(got.lastModified).toBeNull();
     expect(seen[0]?.redirect).toBe('error');
+    expect(seen[0]?.signal).toBeInstanceOf(AbortSignal);
   });
 });
 
@@ -133,6 +143,9 @@ describe('the build (extract, partition, customize, a trial load)', () => {
         // The pbf is in the work folder while the tools run, and gone before the trial load.
         const volume = args[args.indexOf('--volume') + 1] ?? '';
         const work = volume.slice(0, volume.lastIndexOf(':'));
+        // osrm-extract writes this one file owner-only (seen on v26.11.0).
+        if (args.includes('osrm-extract'))
+          writeFileSync(join(work, 'lebanon.osrm.fileIndex'), 'x', { mode: 0o700 });
         expect(existsSync(join(work, 'lebanon.osm.pbf'))).toBe(
           args.includes('--trial=1') ? false : true,
         );
@@ -144,6 +157,9 @@ describe('the build (extract, partition, customize, a trial load)', () => {
       ['osrm-routed', '--algorithm', 'mld', '--trial=1', '/data/lebanon.osrm'],
     ]);
     expect(readdirSync(out)).toEqual(['20261214']);
+    // The service runs as nobody: every file readable, the folder searchable.
+    expect(statSync(join(out, '20261214', 'lebanon.osrm.fileIndex')).mode & 0o777).toBe(0o644);
+    expect(statSync(join(out, '20261214')).mode & 0o777).toBe(0o755);
     expect(JSON.parse(readFileSync(join(out, '20261214', 'manifest.json'), 'utf8'))).toEqual({
       date: '20261214',
       extract: sources.osm.url,
@@ -332,6 +348,25 @@ describe('the check server (--check)', () => {
       }),
     ).rejects.toThrow(/connection refused/);
     expect(removed.at(-1)?.[0]).toBe('rm');
+
+    // A failed `docker run` (a busy port) can leave a created container: it is removed too, and a failed
+    // removal does not hide the first error.
+    const calls: string[] = [];
+    await expect(
+      check({
+        sources,
+        campuses: [],
+        dir: '/b',
+        user: '0:0',
+        run: (_c, args) => {
+          calls.push(args[0] ?? '');
+          throw new Error(args[0] === 'run' ? 'port is already allocated' : 'no such container');
+        },
+        fetch: never,
+        pause: () => Promise.resolve(),
+      }),
+    ).rejects.toThrow(/port is already allocated/);
+    expect(calls).toEqual(['run', 'rm']);
   });
 });
 

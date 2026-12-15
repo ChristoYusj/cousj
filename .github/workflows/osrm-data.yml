@@ -49,4 +49,5 @@ jobs:
           name: osrm-lebanon-${{ steps.build.outputs.date }}
           path: ${{ steps.build.outputs.dir }}
           if-no-files-found: error
-          retention-days: ${{ github.event_name == 'pull_request' && 3 || 35 }}
+          # Only main's graphs are kept a month; B16's deploy takes a graph from a successful run on main only.
+          retention-days: ${{ github.ref == 'refs/heads/main' && 35 || 3 }}

@@ -62,6 +62,9 @@ describe('the osrm-data workflow (01 §9.1)', () => {
     const upload = steps.at(-1);
     expect(upload?.with?.['path']).toBe('${{ steps.build.outputs.dir }}');
     expect(upload?.with?.['if-no-files-found']).toBe('error');
+    expect(upload?.with?.['retention-days']).toBe(
+      "${{ github.ref == 'refs/heads/main' && 35 || 3 }}",
+    );
     for (const job of jobs) expect(job['timeout-minutes']).toBeLessThanOrEqual(60);
   });
 });

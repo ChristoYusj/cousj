@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   appendFileSync,
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -68,7 +69,7 @@ export async function download(
   maxBytes: number,
 ): Promise<{ bytes: Buffer; lastModified: string | null }> {
   const host = new URL(url).host;
-  const response = await fetch(url, { redirect: 'error' });
+  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(600_000) });
   if (!response.ok) throw new Error(`HTTP ${String(response.status)} from ${host}`);
   const declared = Number(response.headers.get('content-length') ?? '0');
   if (declared > maxBytes) throw new Error(`${host}: over ${String(maxBytes)} bytes`);
@@ -162,6 +163,9 @@ export async function build(options: {
       licence: sources.osm.licence,
     };
     writeFileSync(join(work, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    // osrm-extract writes lebanon.osrm.fileIndex as 0700, and the service runs as nobody: every file 0644.
+    for (const file of readdirSync(work)) chmodSync(join(work, file), 0o644);
+    chmodSync(work, 0o755);
     renameSync(work, dir);
   } catch (error) {
     rmSync(work, { recursive: true, force: true });
@@ -279,8 +283,8 @@ export async function check(options: {
   const name = `osrm-check-${String(process.pid)}`;
   const port = 5999;
   const pause = options.pause ?? (() => new Promise<void>((done) => setTimeout(done, 1000)));
-  run('docker', serveArgs(imageRef(sources), dir, user, name, port));
   try {
+    run('docker', serveArgs(imageRef(sources), dir, user, name, port));
     const query: Query = async (path) =>
       (await fetch(`http://127.0.0.1:${String(port)}${path}`, { redirect: 'error' })).json();
     for (let attempt = 1; ; attempt += 1) {
@@ -294,7 +298,13 @@ export async function check(options: {
     }
     return await goldenCheck(sources, campuses, query);
   } finally {
-    run('docker', ['rm', '--force', name]);
+    // Also after a failed `docker run`, which can leave a created container behind; a cleanup error never
+    // hides the first one.
+    try {
+      run('docker', ['rm', '--force', name]);
+    } catch {
+      console.error(`osrm: could not remove the check server ${name}`);
+    }
   }
 }
 
