@@ -224,6 +224,21 @@ select 'a2900000-0000-4000-8000-000000000002', p.user_id, c.id, 'from_campus', '
   'Kaslik', '{6}', '13:00', 2, '2026-11-30', 'paused'
 from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
 
+-- B36 part 3a (02 §6.3.5): TC1, U-DRV's edit of T2's note (edit_seq 1 to 2), after U-BLK's seat on T2 was
+-- cancelled, so nobody was told. One trip_changes row, as update_trip writes it.
+update public.trips set notes = 'Fixture note', edit_seq = 2 where id = 'a2800000-0000-4000-8000-000000000002';
+insert into public.trip_changes (trip_id, edit_seq, changed_by, actor, fields)
+select t.id, 2, t.driver_id, 'member', '{"notes": [null, "Fixture note"]}'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002';
+
+-- B38 part 1b (02 §6.8.1): RE1, U-CXL's confirmed late cancellation of their seat on T1 (bx), stamped at the
+-- cancellation. Planted for the matrix: bx was cancelled hours before departure, which BK-9 would not count as late,
+-- so lead_s is a fixed 90 minutes, under 03 BK-9's 2 h, as a real late cancel's would be (review round 1, F1); whether a cancellation is late
+-- is the cancel function's rule (B36), not the table's. A late cancel never touches the Verified mark (S0-38).
+insert into public.reliability_events (user_id, role, kind, trip_id, booking_id, lead_s, status, created_at)
+select b.passenger_id, 'passenger', 'late_cancel', b.trip_id, b.id, 5400, 'confirmed', b.cancelled_at
+from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000002';
+
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it.
 insert into private.route_quotes (id, mode, requested_by, inputs_hash, stops, route_line, distance_m, duration_s,

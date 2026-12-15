@@ -42,6 +42,7 @@ const KEYS = {
   invalid_input: tk('errors.invalid_input'),
   invalid_state: tk('errors.invalid_state'),
   last_admin: tk('errors.last_admin'),
+  late_fee_not_acknowledged: tk('errors.late_fee_not_acknowledged'),
   late_risk_not_acknowledged: tk('errors.late_risk_not_acknowledged'),
   live_consent_required: tk('errors.live_consent_required'),
   not_found: tk('errors.not_found'),

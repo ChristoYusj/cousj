@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-29 tables in the schemas `public`, `private`, `svc` and `wallet`, 40 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+31 tables in the schemas `public`, `private`, `svc` and `wallet`, 45 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -168,6 +168,16 @@ erDiagram
     jsonb rules_snapshot
     timestamptz created_at
     timestamptz updated_at
+    timestamptz at_pickup_at "nullable"
+    timestamptz boarded_at "nullable"
+    timestamptz completed_at "nullable"
+    arrival_source arrival_source "nullable"
+    timestamptz absent_marked_at "nullable"
+    timestamptz driver_no_show_reported_at "nullable"
+    cancel_reason cancel_reason_code "nullable"
+    text cancel_reason_text "nullable"
+    int4 cancel_lead_s "nullable"
+    bool late_cancel "nullable"
   }
   public_campuses {
     uuid id PK
@@ -280,6 +290,22 @@ erDiagram
     timestamptz created_at
     timestamptz last_seen_at
   }
+  public_reliability_events {
+    int8 id PK
+    uuid user_id FK
+    trip_role role
+    reliability_kind kind
+    uuid trip_id FK
+    uuid booking_id FK "nullable"
+    int4 lead_s "nullable"
+    int2 minutes_late "nullable"
+    text reason_text "nullable"
+    reliability_status status
+    timestamptz contest_until "nullable"
+    timestamptz resolved_at "nullable"
+    uuid resolved_by FK "nullable"
+    timestamptz created_at
+  }
   public_ride_requests {
     uuid id PK
     ride_request_kind kind
@@ -303,6 +329,16 @@ erDiagram
     timestamptz pickup_eta_at "nullable"
     timestamptz campus_eta_at "nullable"
     bool breaks_promise
+  }
+  public_trip_changes {
+    int8 id PK
+    uuid trip_id FK, UK
+    int4 edit_seq UK
+    uuid changed_by "nullable"
+    actor_kind actor
+    jsonb fields
+    jsonb shifted_stops
+    timestamptz created_at
   }
   public_trip_series {
     uuid id PK
@@ -385,8 +421,18 @@ erDiagram
     payment_mode payment_mode
     timestamptz created_at
     timestamptz updated_at
+    timestamptz boarding_at "nullable"
+    timestamptz started_at "nullable"
+    timestamptz arrived_at "nullable"
+    timestamptz completed_at "nullable"
+    arrival_source arrival_source "nullable"
     uuid series_id FK "nullable"
     bool detached
+    timestamptz cancelled_at "nullable"
+    actor_kind cancelled_by "nullable"
+    cancel_reason cancel_reason_code "nullable"
+    text cancel_reason_text "nullable"
+    bool late_cancel "nullable"
   }
   public_user_roles {
     uuid user_id PK, FK
@@ -419,10 +465,15 @@ erDiagram
   public_campuses |o--o{ public_profiles : "profiles_home_campus_id_fkey"
   auth_users ||--o| public_profiles : "profiles_id_fkey"
   public_profiles ||--o{ public_push_tokens : "push_tokens_user_id_fkey"
+  public_bookings |o--o{ public_reliability_events : "reliability_events_booking_id_fkey"
+  public_profiles |o--o{ public_reliability_events : "reliability_events_resolved_by_fkey"
+  public_trips ||--o{ public_reliability_events : "reliability_events_trip_id_fkey"
+  public_profiles ||--o{ public_reliability_events : "reliability_events_user_id_fkey"
   public_bookings |o--o| public_ride_requests : "ride_requests_booking_id_fkey"
   public_profiles |o--o{ public_ride_requests : "ride_requests_driver_id_fkey"
   public_profiles |o--o{ public_ride_requests : "ride_requests_passenger_id_fkey"
   public_trips ||--o{ public_ride_requests : "ride_requests_trip_id_fkey"
+  public_trips ||--o{ public_trip_changes : "trip_changes_trip_id_fkey"
   public_campuses ||--o{ public_trip_series : "trip_series_campus_id_fkey"
   public_profiles ||--o{ public_trip_series : "trip_series_driver_id_fkey"
   public_profiles |o--o{ public_trip_series_exceptions : "trip_series_exceptions_created_by_fkey"

@@ -569,6 +569,131 @@ rpcs:
       the_passenger_inactive: status cancelled # as accept's unavailable; nobody told
       a_block_either_way: not_found # as every read of the request; nothing is cancelled (RQ-6 is the block's)
       same_key_other_arguments: idempotency_key_reused
+  # B36 part 1 (03 §1.3, §1.4, §1.8, §3.1 TR-5, §3.5 BK-9, BK-10, §3.13, §4.2, §4.6): the cancellations and their
+  # terms. The cells follow the design (03 §4.2, §4.6: the booking's passenger, the trip's driver; assert_not_deleted,
+  # so a suspended member may still cancel). The rules rows are proven by supabase/tests/database/36-cancel.test.sql.
+  cancel_booking: # 03 §4.6: the booking's passenger
+    call: "public.cancel_booking('a3300000-0000-4000-8000-000000000001')"
+    allow: [U-ACC] # B1, tomorrow 07:30: never late (BK-9's 2 h)
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found # the driver included; another member's booking is never revealed
+    rules:
+      unknown_booking_or_not_its_passenger: not_found
+      not_confirmed: invalid_state # boarded, completed, cancelled
+      trip_arrived_completed_cancelled_or_lapsed: invalid_state
+      scope_other_than_occurrence: invalid_input # weekly comes with B37
+      late_without_the_ack: late_fee_not_acknowledged # detail {fee_minor, counts_as_late}
+      late_unless_free_cancel_until_or_the_grace: late_fee_not_acknowledged # BK-9: free_cancel_until null counts as late
+      same_key_other_arguments: idempotency_key_reused
+  remove_passenger: # 03 §4.2: the driver of the booking's trip
+    call: "public.remove_passenger('a3300000-0000-4000-8000-000000000001', 'occurrence', 'other', null, true)"
+    allow: [U-DRV] # B1; acknowledged, so it passes whether or not T1 is inside the 12 h
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found # the passenger included
+    rules:
+      unknown_booking_or_not_its_trips_driver_or_a_block_either_way: not_found
+      not_confirmed: invalid_state
+      late_without_the_ack: late_fee_not_acknowledged
+      late_without_a_reason_code: invalid_input # 03 §4.2: a late cancel needs a code; the text stays optional
+      reason_code_outside_the_drivers_list_or_text_over_140: invalid_input
+      same_key_other_arguments: idempotency_key_reused
+  cancel_trip: # 03 §4.2: the trip's driver
+    call: "public.cancel_trip('a2800000-0000-4000-8000-000000000002')"
+    allow: [U-DRV] # T2, in two days with no live booking: never late
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found
+    rules:
+      unknown_trip_or_not_its_driver: not_found
+      not_scheduled_or_boarding: invalid_state # in_progress uses interrupt_trip (B38)
+      scope_other_than_occurrence: invalid_input # series_future comes with B29
+      late_without_the_ack: late_fee_not_acknowledged
+      late_without_a_reason_code: invalid_input
+      same_key_other_arguments: idempotency_key_reused
+  get_cancel_terms: # 03 §4.6 (read; 05 M31): the booking's passenger or driver, or the trip's driver
+    call: "public.get_cancel_terms('a3300000-0000-4000-8000-000000000001')"
+    allow: [U-ACC, U-DRV] # B1's passenger (cancel_booking's terms) and T1's driver (remove_passenger's)
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found
+    rules:
+      neither_or_both_of_booking_and_trip: invalid_input
+      the_trip_form_by_anyone_but_its_driver: not_found
+      a_booking_or_trip_the_cancel_would_refuse: invalid_state # review round 1
+  # B36 part 2 (05 M12, §7.2 ['myTrips', range, role]; 02 §7.1's read pattern): the Trips tab. The cells follow
+  # list_ride_requests (B31): the caller's own rows only, an active member. Proven by 37-my-trips.test.sql.
+  list_my_trips: # the caller's own trips, as driver and as passenger, in a date range (05 M12)
+    call: "public.list_my_trips(now() - interval '1 day', now() + interval '7 days')"
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found
+    rules:
+      a_range_that_is_empty_reversed_or_over_31_days_or_a_role_outside_all_driving_riding: invalid_input
+      another_members_trip_or_booking: left out
+      a_booking_across_a_block: left out # as bookings_select (DM-7)
+      a_departure_older_than_30_days: left out
+      a_cancellation_ahead_older_than_24_h: left out # 05 M12 Accept
+      a_seat_cancelled_by_a_block_or_another_members_sanction: reason reads other # 02 §7.1
+  # B36 part 3a (03 §1.3, §1.4, §3.8, §4.2 update_trip; 02 §6.3.5, §6.4.5; 05 M32): the driver edits the seats and
+  # the note of one occurrence; a passenger reads the trip's last change and keeps their seat. The cells follow 03
+  # (update_trip: assert_driver, the trip's driver) and cancel_booking (the booking's passenger). Proven by
+  # 38-trip-edits.test.sql. The quote-carrying fields (departure, latest arrival, pin) come with part 3b.
+  update_trip: # 03 §4.2: the trip's driver
+    call: >-
+      public.update_trip('a2800000-0000-4000-8000-000000000002', 2, '{"notes": "Matrix note"}')
+    allow: [U-DRV] # T2, edit_seq 2 since TC1
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # 03 §1.2 assert_driver: an active member first
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: driver_attestation_required # 03 §4.2 assert_driver, as publish_trip; a driver on another's trip: not_found
+    rules:
+      unknown_trip_or_another_drivers: not_found
+      edit_seq_not_the_one_shown: version_conflict
+      a_patch_that_is_not_a_non_empty_object_or_changes_nothing: invalid_input
+      a_key_outside_03_3_8_campus_and_direction_included: invalid_input # T-CAMP-10
+      departure_latest_arrival_pin_or_an_extras_key: invalid_input # not_available: part 3b, X1, X3, X7
+      scope_other_than_occurrence: invalid_input # series_future comes with B29
+      seats_outside_1_to_4_or_below_booked: invalid_input
+      seats_down_while_boarding_or_any_edit_after_boarding: invalid_state
+      notes_over_300: invalid_input
+      over_limits_trip_edits_per_day: rate_limited
+      same_key_other_arguments: idempotency_key_reused
+  acknowledge_trip_change: # 05 M32 "Keep my seat": the booking's passenger
+    call: "public.acknowledge_trip_change('a3300000-0000-4000-8000-000000000001', 1)"
+    allow: [U-ACC] # B1, T1 at edit_seq 1
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found
+    rules:
+      unknown_booking_or_not_its_passenger_or_across_a_block: not_found
+      a_seat_that_is_not_confirmed: invalid_state
+      an_edit_seq_outside_1_to_the_trips: invalid_input
+      an_older_edit_seq: keeps the newer one
+  get_last_trip_change: # 05 M32 (read): the booking's passenger or the trip's driver
+    call: "public.get_last_trip_change('a3300000-0000-4000-8000-000000000001')"
+    allow: [U-ACC, U-DRV] # B1 (T1 has no change: null)
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found
+    rules:
+      unknown_booking_or_neither_member_or_across_a_block: not_found
+      no_change_or_for_a_passenger_one_before_their_seat_or_a_seat_no_longer_live: 'null'
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
@@ -791,6 +916,23 @@ private:
     # B29 part 1c, 03 §4.2 step 7 (drafted by Claude from 03 §1.1's internal family): a repeat's date, read by
     # publish_trip.
     - private.repeat_date(jsonb, text)
+    # B38 part 1a, 02 §5.5 (design: "revoke execute … from public, anon, authenticated"; no private.rls_* wrapper,
+    # T-FN-2): the Verified milestone's writer, called only inside the completing transitions (03 DL-19).
+    - private.mark_verified(uuid, timestamp with time zone)
+    # B36 part 1 (03 §3.5, §3.7, §4.2, §4.6; drafted by Claude from 02 §5.1's internal-helper family): the cancels'
+    # shared steps, owner only. private.end_booking is also B39's block cancel (DL-9).
+    - private.release_booking(uuid) # also B38's no-shows (BK-7, BK-8)
+    - private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)
+    - private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone) # also B29's series cancels
+    - private.check_driver_reason(cancel_reason, text, boolean)
+    - private.check_cancel_scope(text)
+    - private.booking_rule(bookings, text)
+    - private.passenger_cancel_terms(bookings, trips, timestamp with time zone)
+    - private.driver_cancel_is_late(timestamp with time zone, integer, timestamp with time zone)
+    - private.not_found(text)
+    - private.late_not_acknowledged()
+    # B36 part 3a (03 §3.8, §4.2 update_trip): the edit itself, shared with B29's series edits (L15).
+    - private.update_trip_core(uuid, uuid, jsonb, uuid, boolean, text, timestamp with time zone)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
