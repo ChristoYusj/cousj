@@ -157,9 +157,13 @@ select is((select count(*)::int from realtime.messages as m
 select ok(not has_function_privilege('authenticated', 'private.broadcast_message_created()', 'execute')
   and not has_function_privilege('service_role', 'private.broadcast_message_created()', 'execute'),
   'the trigger function is the owner''s only');
--- The policies still give a member nothing to write: realtime_insert has no conversation: branch.
-select is((select count(*)::int from pg_policies where schemaname = 'realtime' and tablename = 'messages'
-  and cmd = 'INSERT' and qual is null and with_check like '%conversation%'), 0, 'no client send on conversation: (08 :650)');
+-- No client sends on the topic (08 :650): a member's own insert on conversation:<C1> is refused (review round 2).
+select is((pg_temp.call('U-DRV', $s$
+    with s as (select pg_catalog.set_config('realtime.topic', 'conversation:a3500000-0000-4000-8000-000000000001', true))
+    insert into realtime.messages (topic, extension, event, payload, private)
+    select 'conversation:a3500000-0000-4000-8000-000000000001', 'broadcast', 'message.created', '{"message_id": 1}', true
+    from s returning to_jsonb(true)$s$) ->> 'state'), '42501',
+  'a member''s own send on conversation:<C1> is refused (no client send, 08 :650)');
 
 select * from finish();
 rollback;

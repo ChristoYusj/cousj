@@ -817,14 +817,21 @@ describe('the conversation: topic, live (B35; 02 §7.2; 08 §6.8 :650, PT-RT-01 
     await expect(join(maya, `conversation:${conversationId}`)).rejects.toThrow(
       /^CHANNEL_ERROR: .*Unauthorized/,
     );
-    const other = await join(maya, `user:${mayaId}`);
     const driver = await join(karim, `conversation:${conversationId}`);
     writeMessage(conversationId, karimId, 'Another fictitious line.');
     await until(() => driver.received.length === 1, 'the driver receives it');
     await new Promise((resolve) => setTimeout(resolve, 1500));
-    expect(other.received).toHaveLength(0);
+    // Nothing of the thread reached the refused member's socket, on any topic.
+    expect(
+      frames.filter(
+        (frame) =>
+          frame.client === 'maya' &&
+          frame.direction === 'in' &&
+          frame.text?.includes(conversationId) === true &&
+          frame.event === 'broadcast',
+      ),
+    ).toHaveLength(0);
     await karim.removeChannel(driver.channel);
-    await maya.removeChannel(other.channel);
 
     // Back to two members, then the passenger blocks the driver: neither may join (02 :1098, PT-RT-03).
     execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
