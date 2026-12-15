@@ -46,7 +46,8 @@ const rows = z.array(z.object({ key: z.string(), value: z.unknown() }));
 export function parseMemberFlags(answer: unknown): MemberFlags | null {
   const parsed = rows.safeParse(answer);
   if (!parsed.success) return null;
-  const flags: Record<string, boolean> = {};
+  // No prototype, so a name the answer lacks (`constructor`, `toString`) reads undefined, never a function.
+  const flags = Object.create(null) as Record<string, boolean>;
   for (const { key, value } of parsed.data) {
     const name = FLAG_KEY.exec(key)?.[1];
     if (name !== undefined) flags[name] = value === true;

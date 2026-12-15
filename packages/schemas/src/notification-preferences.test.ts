@@ -58,6 +58,13 @@ describe('parseMemberFlags', () => {
     });
   });
 
+  it('answers undefined for a name the rows lack, an Object member name included', () => {
+    const flags = parseMemberFlags([{ key: 'features.wallet', value: true }]);
+    expect(flags?.['constructor']).toBeUndefined();
+    expect(flags?.['toString']).toBeUndefined();
+    expect(flags?.['wallet']).toBe(true);
+  });
+
   it('keeps no row that is not a feature flag', () => {
     expect(parseMemberFlags([{ key: 'urgence.numbers', value: true }])).toEqual({});
     expect(parseMemberFlags([])).toEqual({});
