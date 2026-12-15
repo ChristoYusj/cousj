@@ -16,7 +16,7 @@ const CAMPUS = { shortName: 'CXA North Hill', code: 'CXA' };
 const WINDOW = { from: new Date('2026-10-12T04:25:00Z'), to: new Date('2026-10-12T05:25:00Z') };
 const FIRST: SearchResult = {
   tripId: 'trip-1',
-  driver: { id: 'user-1', name: 'Maya Khoury', verified: true },
+  driver: { name: 'Maya Khoury', verified: true },
   seatsLeft: 2,
   times: {
     direction: 'to_campus',
@@ -27,7 +27,7 @@ const FIRST: SearchResult = {
 // Its pickup is earlier than the first's: the server ranked it second (a longer detour), and it stays so.
 const SECOND: SearchResult = {
   tripId: 'trip-2',
-  driver: { id: 'user-2', name: 'Rami Nassar', verified: false },
+  driver: { name: 'Rami Nassar', verified: false },
   seatsLeft: 1,
   times: {
     direction: 'to_campus',
@@ -116,16 +116,14 @@ describe('SearchResultsScreen (M23)', () => {
     expect(handlers.onOpenDriver).not.toHaveBeenCalled();
   });
 
-  it('opens the person card from the driver row, a second target, with the driver and the trip', async () => {
+  // search_trips sends no driver id (03 §4.4 as built): the person card opens from the row by its trip.
+  it('opens the person card from the driver row, a second target, with the trip', async () => {
     await show();
     await fireEvent.press(
       screen.getByRole('button', { name: 'Maya Khoury, Verified, 2 seats left' }),
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Rami Nassar, 1 seat left' }));
-    expect(handlers.onOpenDriver.mock.calls).toEqual([
-      ['user-1', 'trip-1'],
-      ['user-2', 'trip-2'],
-    ]);
+    expect(handlers.onOpenDriver.mock.calls).toEqual([['trip-1'], ['trip-2']]);
     expect(handlers.onOpenTrip).not.toHaveBeenCalled();
   });
 
@@ -146,6 +144,23 @@ describe('SearchResultsScreen (M23)', () => {
     };
     expect(data).toEqual([FIRST, SECOND]);
     expect(keyExtractor(SECOND, 1)).toBe('trip-2');
+  });
+
+  it('while the search runs: the loading rows, said as loading, and no card or empty line', async () => {
+    await show({ state: { status: 'loading' } });
+    // The Skeleton shows after its 300 ms (05 §4.5), said as "Loading drivers to CXA North Hill".
+    expect(
+      await screen.findByLabelText('Loading drivers to CXA North Hill', {}, { timeout: 1000 }),
+    ).toBeOnTheScreen();
+    expect(cardNames()).toEqual([]);
+    expect(screen.queryByText(/No driver matches yet/)).toBeNull();
+  });
+
+  // M24 (Post my request) comes with B32: until a screen gives the action, the bar is not drawn.
+  it('draws no bar when Post my request is not given', async () => {
+    await show({ onPostRequest: undefined });
+    expect(screen.queryByRole('button', { name: 'Post my request' })).toBeNull();
+    expect(cardNames()).toEqual([FIRST_CARD, SECOND_CARD]);
   });
 
   it('has Post my request in the bar, with results', async () => {
