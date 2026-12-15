@@ -8,10 +8,14 @@ import { renderWithI18n, spokenTexts } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { EditProfileScreen, type EditProfileScreenProps } from '../index';
 
-// The profile barrel also holds the routes, which reach the app's client and its AsyncStorage session store
-// (B24): AsyncStorage's own Jest stand-in, as the onboarding screens' suites take it. Nothing here calls it.
+// The feature's index also exports ProfileTab, whose shell reads the boot gate (its cache is AsyncStorage) and
+// registers push at each boot (B25): AsyncStorage's mock and a registrar that does nothing (test/push-stub.ts).
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock(
+  '../../../lib/push-native',
+  () => jest.requireActual<{ pushNativeStub: object }>('../../../test/push-stub').pushNativeStub,
 );
 
 const MAYA: EditProfileScreenProps = {
