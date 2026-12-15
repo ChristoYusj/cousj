@@ -7,6 +7,11 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B16a part 1: the staging stack: the upstream Supabase compose vendored unedited with our override (every
+  image pinned by digest, ports on 127.0.0.1 but Caddy's 80 and 443), the Caddy edge with per-IP rate limits
+  and filtered logs, the host scripts (`deploy.sh` with its rollback, `preflight.sh`, `smoke.sh`,
+  `host-audit.sh`, `dns-update.sh`, `gen-secrets.sh`), the `compose-guard` check, ADR 0017 and the host
+  runbook.
 - B27: `list_places` (the pin picker's Common spots for one campus) and `get_my_recent_pins` (up to 3 of the
   member's own recent points), with their matrix rows and tests.
 - B02a: `tools/checks/migrations-order.ts`, a check that migration versions are unique and only grow (a duplicate or
