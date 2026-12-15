@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(59);
+select plan(63);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -153,6 +153,8 @@ select has_column('public', 'trips', 'cancel_reason_code', 'trips.cancel_reason_
 select has_column('public', 'bookings', 'cancel_lead_s', 'bookings.cancel_lead_s (02 §6.4.5)');
 select ok(not has_function_privilege('authenticated', 'private.end_booking(uuid, public.booking_status, public.cancel_reason, text, boolean, timestamptz)', 'execute'),
   'private.end_booking is owner only');
+select ok(not has_function_privilege('authenticated', 'private.release_booking(uuid)', 'execute'),
+  'private.release_booking is owner only');
 select throws_ok($$update public.trips set status = 'cancelled' where id = 'a3600000-0000-4000-8000-000000000005'$$,
   '23514', null, 'a cancelled trip needs its cancelled_at (02 §6.3.3 CHECK)');
 
@@ -219,6 +221,11 @@ select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.cb('a3600000-0000-4000-8000-
 select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.cb('a3600000-0000-4000-8000-0000000000b3', true),
   'select null::jsonb', false, $s$update public.trips set status = 'in_progress' where id = 'a3600000-0000-4000-8000-000000000003'$s$)),
   'ok', 'a passenger not yet picked up may still cancel once the trip started (BK-9: not boarded, not arrived)');
+
+-- get_cancel_terms on B1 before 4. cancels it for good (03 §4.6).
+select is(pg_temp.call('U-ACC', pg_temp.terms('a3300000-0000-4000-8000-000000000001')) -> 'ok',
+  '{"free": true, "reason": "window", "counts_as_late": false, "fee_pct": null, "fee_minor": null,
+    "reason_required": false, "passengers_affected": null}'::jsonb, 'B1 for its passenger: free, outside the window');
 
 -- 4. Idempotency (03 §1.4).
 create temp table c4 as select pg_temp.call('U-ACC', pg_temp.cb('a3300000-0000-4000-8000-000000000001', false,
@@ -316,9 +323,6 @@ select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.ct('a2800000-0000-4000-8000-
   'ok', 'a suspended driver may still cancel (assert_not_deleted, 03 §4.2)');
 
 -- 7. get_cancel_terms (03 §4.6; 05 M31).
-select is(pg_temp.call('U-ACC', pg_temp.terms('a3300000-0000-4000-8000-000000000001')) -> 'ok',
-  '{"free": true, "reason": "window", "counts_as_late": false, "fee_pct": null, "fee_minor": null,
-    "reason_required": false, "passengers_affected": null}'::jsonb, 'B1 for its passenger: free, outside the window');
 select is(pg_temp.call('U-ACC', pg_temp.terms('a3600000-0000-4000-8000-0000000000b3')) -> 'ok',
   '{"free": false, "reason": "late", "counts_as_late": true, "fee_pct": null, "fee_minor": null,
     "reason_required": false, "passengers_affected": null}'::jsonb, 'B3 for its passenger: late');
@@ -337,6 +341,21 @@ select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.terms(null, 'a3600000-0000-4
 select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.terms(null, null))), 'invalid_input', 'neither a booking nor a trip');
 select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.terms('a3300000-0000-4000-8000-000000000001',
   'a2800000-0000-4000-8000-000000000001'))), 'invalid_input', 'both a booking and a trip');
+
+select is(pg_temp.out(pg_temp.call('U-CXL', pg_temp.terms('a3300000-0000-4000-8000-000000000002'))), 'invalid_state',
+  'no terms for a seat already cancelled (review round 1)');
+select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.terms(null, 'a3600000-0000-4000-8000-000000000005'),
+  'select null::jsonb', false, $s$update public.trips set status = 'in_progress' where id = 'a3600000-0000-4000-8000-000000000005'$s$)),
+  'invalid_state', 'no trip-cancel terms once the trip started');
+-- private.release_booking for B38's no-shows: a live seat gives back its seat and stop; a second call changes nothing.
+select is((select r -> 'probe' from (select pg_temp.call('U-DRV', 'select null::jsonb',
+  $p$select jsonb_build_object('stop', (select s.status from public.trip_stops as s
+      where s.booking_id = 'a3600000-0000-4000-8000-0000000000b3'), 'seats', t.seats_booked, 'version', t.route_version)
+    from public.trips as t where t.id = 'a3600000-0000-4000-8000-000000000003'$p$, false,
+  $s$select private.release_booking('a3600000-0000-4000-8000-0000000000b3');
+    update public.bookings set status = 'no_show' where id = 'a3600000-0000-4000-8000-0000000000b3';
+    select private.release_booking('a3600000-0000-4000-8000-0000000000b3')$s$) as r) as x),
+  '{"stop": "removed", "seats": 0, "version": 3}'::jsonb, 'release_booking frees a live seat once, never twice');
 
 select * from finish();
 rollback;

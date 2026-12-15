@@ -37,37 +37,51 @@ alter table public.bookings
   add column cancel_lead_s integer,
   add column late_cancel boolean;
 
--- 03 §3.5, §3.7: end one booking (into cancelled_by_passenger, cancelled_by_driver or cancelled_by_system) with its
--- reason, its lead and its late flag; an active one frees its seat and its stop (removed, route_version + 1, the
--- route 'stale' while the trip still runs, so the recompute follows; DL-2: no other pickup moves). The caller holds
--- the trip's lock and the booking's (03 §1.8 levels 3 and 6); this takes the stops (level 7). No fee, no mark, no
--- notice: the caller decides those. Shared by B36's cancels and B39's block (DL-9).
-create function private.end_booking(p_booking_id uuid, p_status public.booking_status, p_reason public.cancel_reason,
-  p_reason_text text, p_late boolean, p_now timestamptz) returns void
+-- 03 §3.5 (the seat counter), §3.7 "Removing a stop": a booking still active (confirmed or boarded) when this is
+-- called gives back its seat and its stop: the pending stop becomes removed, seats_booked - 1, route_version + 1, and
+-- the route 'stale' while the trip still runs, so B15's recompute follows. No other pickup moves (DL-2). Called
+-- before the booking leaves its active state, by the cancels (end_booking) and by B38's no-shows (BK-7, BK-8). The
+-- caller holds the trip's lock and the booking's (03 §1.8 levels 3 and 6); this takes the stops (level 7). A booking
+-- no longer active changes nothing.
+create function private.release_booking(p_booking_id uuid) returns void
 language plpgsql volatile set search_path = ''
 as $$
 declare
   v public.bookings;
-  v_trip public.trips;
+begin
+  select * into v from public.bookings as b where b.id = p_booking_id;
+  if not found or v.status not in ('confirmed', 'boarded') then
+    return;
+  end if;
+  update public.trip_stops as s set status = 'removed'
+  where s.booking_id = v.id and s.status = 'pending';
+  update public.trips as t set seats_booked = t.seats_booked - 1, route_version = t.route_version + 1,
+    route_status = case when t.status in ('scheduled', 'boarding', 'in_progress') then 'stale'::public.route_status
+      else t.route_status end
+  where t.id = v.trip_id;
+end;
+$$;
+revoke all on function private.release_booking(uuid) from public, anon, authenticated, service_role;
+
+-- 03 §3.5: end one active booking (into cancelled_by_passenger, cancelled_by_driver or cancelled_by_system) with its
+-- reason, its lead and its late flag, after giving back its seat and stop (private.release_booking). No fee, no
+-- mark, no notice: the caller decides those. The caller holds the trip's and the booking's locks. Shared by B36's
+-- cancels and B39's block (DL-9).
+create function private.end_booking(p_booking_id uuid, p_status public.booking_status, p_reason public.cancel_reason,
+  p_reason_text text, p_late boolean, p_now timestamptz) returns void
+language plpgsql volatile set search_path = ''
+as $$
 begin
   if p_status not in ('cancelled_by_passenger', 'cancelled_by_driver', 'cancelled_by_system') then
     perform private.invalid_input('status', 'cancelled_only');
   end if;
-  select * into v from public.bookings as b where b.id = p_booking_id;
-  select * into v_trip from public.trips as t where t.id = v.trip_id;
+  perform private.release_booking(p_booking_id);
   -- The transition trigger refuses anything but an active booking's way out (02 §9).
   update public.bookings as b set status = p_status, cancelled_at = p_now, cancel_reason_code = p_reason,
     cancel_reason_text = p_reason_text, late_cancel = p_late,
-    cancel_lead_s = floor(extract(epoch from v_trip.departure_at - p_now))::integer
-  where b.id = v.id;
-  if v.status in ('confirmed', 'boarded') then
-    update public.trip_stops as s set status = 'removed'
-    where s.booking_id = v.id and s.status = 'pending';
-    update public.trips as t set seats_booked = t.seats_booked - 1, route_version = t.route_version + 1,
-      route_status = case when t.status in ('scheduled', 'boarding', 'in_progress') then 'stale'::public.route_status
-        else t.route_status end
-    where t.id = v.trip_id;
-  end if;
+    cancel_lead_s = floor(extract(epoch from t.departure_at - p_now))::integer
+  from public.trips as t
+  where b.id = p_booking_id and t.id = b.trip_id;
 end;
 $$;
 revoke all on function private.end_booking(uuid, public.booking_status, public.cancel_reason, text, boolean, timestamptz)
@@ -463,6 +477,11 @@ begin
     if v.id is null or not (coalesce(v.passenger_id = v_uid, false) or v_driver) then
       perform private.not_found('booking_id');
     end if;
+    -- Terms only for what the cancel would accept (review round 1): a live seat on a running trip.
+    if v.status <> 'confirmed' or v_trip.status not in ('scheduled', 'boarding', 'in_progress') then
+      raise exception using errcode = 'PT409', message = 'invalid_state',
+        detail = json_build_object('state', v.status, 'trip_state', v_trip.status)::text, hint = 'errors.invalid_state';
+    end if;
     if v_driver then
       v_reason := case when private.driver_cancel_is_late(v_trip.departure_at,
         private.booking_rule(v, 'cancel.driver_late_before'), v_now) then 'late' else 'window' end;
@@ -474,6 +493,11 @@ begin
     select * into v_trip from public.trips as t where t.id = p_trip_id;
     if not found or v_trip.driver_id is distinct from v_uid then
       perform private.not_found('trip_id');
+    end if;
+    if v_trip.status not in ('scheduled', 'boarding') then
+      raise exception using errcode = 'PT409', message = 'invalid_state',
+        detail = json_build_object('state', v_trip.status, 'allowed', array['scheduled', 'boarding'])::text,
+        hint = 'errors.invalid_state';
     end if;
     v_driver := true;
     select count(*) into v_live from public.bookings as b

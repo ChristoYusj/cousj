@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(278);
+select plan(281);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -230,6 +230,9 @@ select ok(not has_function_privilege('service_role', 'private.stop_view(uuid, te
 select ok(not has_function_privilege('anon', 'private.mark_verified(uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.mark_verified(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.mark_verified(uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.mark_verified(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.mark_verified(uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.mark_verified(uuid, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.release_booking(uuid)', 'execute'), 'anon may not execute private.release_booking(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.release_booking(uuid)', 'execute'), 'authenticated may not execute private.release_booking(uuid)');
+select ok(not has_function_privilege('service_role', 'private.release_booking(uuid)', 'execute'), 'service_role may not execute private.release_booking(uuid)');
 select ok(not has_function_privilege('anon', 'private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'anon may not execute private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'authenticated may not execute private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'service_role may not execute private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)');
