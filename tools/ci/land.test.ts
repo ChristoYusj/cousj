@@ -350,7 +350,49 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
     await expect(land({ ...env, PR_NUMBER: '7; id' }, api)).rejects.toThrow('PR_NUMBER');
     await expect(land({ ...env, GH_REPO: 'o/r/../x' }, api)).rejects.toThrow('GH_REPO');
     await expect(land({ ...env, RUN_URL: '' }, api)).rejects.toThrow('RUN_URL');
+    await expect(land({}, api)).rejects.toThrow('PR_NUMBER');
+    await expect(land({ PR_NUMBER: '7' }, api)).rejects.toThrow('GH_REPO');
+    await expect(land({ PR_NUMBER: '7', GH_REPO: 'o/r' }, api)).rejects.toThrow('RUN_URL');
     expect(writes).toEqual([]);
+  });
+
+  it('treats a missing comment body as a malformed command', async () => {
+    const { api } = fakeApi();
+    expect(await land({ ...env, COMMENT_BODY: undefined }, api)).toEqual({
+      refused: ['the command must be exactly /land, one space and the 40-character head SHA'],
+    });
+  });
+
+  it('reads an empty comment body and a check run with no app or start time as nothing', async () => {
+    const { api } = fakeApi({
+      'GET /repos/o/r/pulls/7': {
+        state: 'open',
+        draft: false,
+        merged: false,
+        base: { ref: 'main' },
+        head: { sha: SHA },
+        labels: [{ name: 'e2e' }, { name: 'security-critical' }],
+      },
+      [`GET /repos/o/r/commits/${SHA}/check-runs?check_name=e2e-smoke&filter=all&per_page=100`]: {
+        check_runs: [
+          { status: 'completed', conclusion: 'success', started_at: null, app: null },
+          {
+            status: 'completed',
+            conclusion: 'success',
+            started_at: null,
+            app: { slug: 'github-actions' },
+          },
+        ],
+      },
+      'GET /repos/o/r/issues/7/comments?per_page=100&page=2': [
+        { author_association: 'OWNER', body: null },
+      ],
+    });
+    expect(await land(env, api)).toEqual({
+      refused: [
+        `the security-critical label needs an owner comment line with "Critique:" and ${SHA}`,
+      ],
+    });
   });
 });
 
