@@ -91,3 +91,9 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_decline_ride_request_p_request_id uuid, p_client_request_id uuid
     reason: by design (03 §1.1, §4.5 RQ-3; 02 DM-1), the driver declines a pending request through this SECURITY DEFINER RPC since ride_requests has no client write; the caller is an active auth.uid() and the request's trip's driver, else not_found, proved by 29-decline and the generated matrix (B33)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_create_report_p_target_kind text, p_target_id text, p_category text, p_source text, p_note text, p_include_conversation boolean, p_client_request_id uuid
+    reason: by design (03 §1.1, §4.9; 02 DM-1, §6.7.2), a member files a report through this SECURITY DEFINER RPC since reports and conversations have no client write and the evidence is server-built; the caller is a not-deleted auth.uid() in a ride context with the target, else not_found, proved by 39-reports and the generated matrix (B39)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_list_my_reports_
+    reason: by design (03 §4.9; 02 §6.7.2 Grants), the caller's own reports with the status columns only, read by reporter_id = auth.uid(); no argument names another member, proved by 39-reports and the generated matrix (B39)

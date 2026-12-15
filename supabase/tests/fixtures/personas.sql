@@ -2,7 +2,7 @@
 -- persona is the one of packages/test-fixtures/personas.json with the same code (tools/security/personas.test.ts
 -- is the drift test); its account id is its Keycloak `sub`. A generated test file (security/rls-gen.ts) sets
 -- cousj_fixtures and includes this file inside its own transaction, so everything here rolls back with it.
--- The rows exist for the tables of B03, B09, B11a, B11b, B13a, B28, B31, B33 and B35; each later step adds its fixture rows of 02 §12.1
+-- The rows exist for the tables of B03, B09, B11a, B11b, B13a, B28, B31, B33, B35 and B39; each later step adds its fixture rows of 02 §12.1
 -- (V1, C1 …) with its tables. U-BAN's banned_subjects row arrives with that table (B40).
 --
 -- pg_prove runs every .sql file under supabase/tests, this one too: run on its own, it loads nothing and
@@ -229,6 +229,21 @@ join tests.personas as p on p.code = v.code;
 update public.conversations as c set last_message_at = m.last
 from (select conversation_id, max(created_at) as last from public.messages group by conversation_id) as m
 where m.conversation_id = c.id;
+
+-- B39 part 2 (02 §12.1): RP1, U-ACC's report on U-DRV from C1 ("asked me for cash", the seeded report of 06 §9.3's
+-- acceptance), taken by MOD (in_review). Its evidence as create_report builds it (schema v1, role labels, no
+-- address). C1's legal hold is left as B35's fixtures have it. Written as the owner; fictitious text only.
+insert into public.reports (id, reporter_id, target_kind, target_user_id, trip_id, booking_id, conversation_id, category,
+  source, note, evidence, status, assigned_to)
+select 'a3900000-0000-4000-8000-000000000001', a.user_id, 'member', d.user_id, 'a2800000-0000-4000-8000-000000000001',
+  'a3300000-0000-4000-8000-000000000001', 'a3500000-0000-4000-8000-000000000001', 'asked_for_cash_or_fare', 'chat',
+  'The driver asked me for cash.',
+  jsonb_build_object('schema', 1, 'captured_at', now(),
+    'target', jsonb_build_object('user_id', d.user_id, 'display_name', 'Karim Haddad', 'faculty', null),
+    'trip', null, 'messages', '[]'::jsonb, 'request_note', null, 'photo_path', null, 'rating', null),
+  'in_review', m.user_id
+from tests.personas as a, tests.personas as d, tests.personas as m
+where a.code = 'U-ACC' and d.code = 'U-DRV' and m.code = 'MOD';
 
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it.

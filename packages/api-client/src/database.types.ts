@@ -774,6 +774,130 @@ export type Database = {
           },
         ];
       };
+      reports: {
+        Row: {
+          assigned_to: string | null;
+          booking_id: string | null;
+          category: Database['public']['Enums']['report_category'];
+          closed_at: string | null;
+          closed_by: string | null;
+          conversation_id: string | null;
+          created_at: string;
+          evidence: NonNullable<Json>;
+          id: string;
+          message_id: number | null;
+          note: string | null;
+          reporter_id: string | null;
+          resolution_reason: string | null;
+          source: Database['public']['Enums']['report_source'];
+          status: Database['public']['Enums']['report_status'];
+          target_kind: string;
+          target_user_id: string | null;
+          trip_id: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          assigned_to?: string | null;
+          booking_id?: string | null;
+          category: Database['public']['Enums']['report_category'];
+          closed_at?: string | null;
+          closed_by?: string | null;
+          conversation_id?: string | null;
+          created_at?: string;
+          evidence?: NonNullable<Json>;
+          id?: string;
+          message_id?: number | null;
+          note?: string | null;
+          reporter_id?: string | null;
+          resolution_reason?: string | null;
+          source: Database['public']['Enums']['report_source'];
+          status?: Database['public']['Enums']['report_status'];
+          target_kind: string;
+          target_user_id?: string | null;
+          trip_id?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          assigned_to?: string | null;
+          booking_id?: string | null;
+          category?: Database['public']['Enums']['report_category'];
+          closed_at?: string | null;
+          closed_by?: string | null;
+          conversation_id?: string | null;
+          created_at?: string;
+          evidence?: NonNullable<Json>;
+          id?: string;
+          message_id?: number | null;
+          note?: string | null;
+          reporter_id?: string | null;
+          resolution_reason?: string | null;
+          source?: Database['public']['Enums']['report_source'];
+          status?: Database['public']['Enums']['report_status'];
+          target_kind?: string;
+          target_user_id?: string | null;
+          trip_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'reports_assigned_to_fkey';
+            columns: ['assigned_to'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reports_booking_id_fkey';
+            columns: ['booking_id'];
+            isOneToOne: false;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reports_closed_by_fkey';
+            columns: ['closed_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reports_conversation_id_fkey';
+            columns: ['conversation_id'];
+            isOneToOne: false;
+            referencedRelation: 'conversations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reports_message_id_fkey';
+            columns: ['message_id'];
+            isOneToOne: false;
+            referencedRelation: 'messages';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reports_reporter_id_fkey';
+            columns: ['reporter_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reports_target_user_id_fkey';
+            columns: ['target_user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reports_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       ride_requests: {
         Row: {
           booking_id: string | null;
@@ -1141,6 +1265,18 @@ export type Database = {
         Returns: Json;
       };
       confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
+      create_report: {
+        Args: {
+          p_category: string;
+          p_client_request_id?: string;
+          p_include_conversation?: boolean;
+          p_note?: string;
+          p_source: string;
+          p_target_id: string;
+          p_target_kind: string;
+        };
+        Returns: Json;
+      };
       create_ride_request: {
         Args: {
           p_client_request_id?: string;
@@ -1169,6 +1305,7 @@ export type Database = {
       get_trip: { Args: { p_trip_id: string }; Returns: Json };
       get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
       list_faculties: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_my_reports: { Args: Record<PropertyKey, never>; Returns: Json };
       list_notifications: {
         Args: { p_after?: string; p_before?: string; p_limit?: number };
         Returns: Json;
@@ -1267,6 +1404,19 @@ export type Database = {
       payment_mode: 'none';
       place_kind: 'landmark' | 'highway_exit' | 'meeting_point' | 'campus_gate';
       push_provider: 'expo' | 'fcm' | 'apns';
+      report_category:
+        | 'harassment'
+        | 'inappropriate_message'
+        | 'unsafe_driving'
+        | 'asked_for_cash_or_fare'
+        | 'fake_identity'
+        | 'discrimination'
+        | 'spam'
+        | 'low_rating_followup'
+        | 'payment'
+        | 'other';
+      report_source: 'profile' | 'chat' | 'trip' | 'rating' | 'urgence';
+      report_status: 'open' | 'in_review' | 'escalated' | 'actioned' | 'dismissed';
       request_scope: 'occurrence' | 'weekly';
       ride_request_kind: 'request' | 'invite';
       ride_request_status:
@@ -1429,6 +1579,20 @@ export const Constants = {
       payment_mode: ['none'],
       place_kind: ['landmark', 'highway_exit', 'meeting_point', 'campus_gate'],
       push_provider: ['expo', 'fcm', 'apns'],
+      report_category: [
+        'harassment',
+        'inappropriate_message',
+        'unsafe_driving',
+        'asked_for_cash_or_fare',
+        'fake_identity',
+        'discrimination',
+        'spam',
+        'low_rating_followup',
+        'payment',
+        'other',
+      ],
+      report_source: ['profile', 'chat', 'trip', 'rating', 'urgence'],
+      report_status: ['open', 'in_review', 'escalated', 'actioned', 'dismissed'],
       request_scope: ['occurrence', 'weekly'],
       ride_request_kind: ['request', 'invite'],
       ride_request_status: ['pending', 'accepted', 'declined', 'withdrawn', 'expired', 'cancelled'],
