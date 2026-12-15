@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(275);
+select plan(278);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -245,6 +245,9 @@ select ok(not has_function_privilege('service_role', 'private.assert_chat_reader
 select ok(not has_function_privilege('anon', 'private.conversation_view(uuid, public.conversations)', 'execute'), 'anon may not execute private.conversation_view(uuid, public.conversations)');
 select ok(not has_function_privilege('authenticated', 'private.conversation_view(uuid, public.conversations)', 'execute'), 'authenticated may not execute private.conversation_view(uuid, public.conversations)');
 select ok(not has_function_privilege('service_role', 'private.conversation_view(uuid, public.conversations)', 'execute'), 'service_role may not execute private.conversation_view(uuid, public.conversations)');
+select ok(not has_function_privilege('anon', 'private.community_rules_hit(text)', 'execute'), 'anon may not execute private.community_rules_hit(text)');
+select ok(not has_function_privilege('authenticated', 'private.community_rules_hit(text)', 'execute'), 'authenticated may not execute private.community_rules_hit(text)');
+select ok(not has_function_privilege('service_role', 'private.community_rules_hit(text)', 'execute'), 'service_role may not execute private.community_rules_hit(text)');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');

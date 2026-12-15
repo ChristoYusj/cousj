@@ -1,0 +1,92 @@
+-- B35 part 2c, the community-rules filter (design 08 §9.4; 03 §4.8; BUILD-STEPS B35): send_message refuses a text
+-- line that holds a term of the staff-only setting moderation.denylist, with invalid_input (rule community_rules),
+-- and stores nothing. Terms match whole words, whatever the case, the accents' letters, the punctuation and the
+-- spacing; a quick reply is a fixed code and is not checked. The list ships empty: moderators fill it in.
+-- Fictitious, made-up terms only ("zzslur" and the like); everything rolls back.
+begin;
+\set cousj_fixtures true
+\ir ../fixtures/personas.sql
+select plan(15);
+set local search_path = "$user", public, extensions;
+
+create function pg_temp.uid(p_code text) returns uuid
+language sql stable as $$
+  select p.user_id from tests.personas as p where p.code = p_code
+$$;
+
+-- Calls send_message as a persona, then runs a probe as the owner: {ok, probe}, or {state, message, detail}.
+-- The call is rolled back unless p_keep.
+create function pg_temp.send(p_code text, p_conv text, p_body text, p_qr text default null, p_cmid uuid default null,
+  p_probe text default 'select null::jsonb', p_keep boolean default false) returns jsonb
+language plpgsql as $$
+declare
+  v jsonb;
+  v_probe jsonb;
+  v_state text;
+  v_message text;
+  v_detail text;
+begin
+  begin
+    perform tests.authenticate_as(p_code);
+    v := public.send_message(p_conv::uuid, p_body, p_qr, p_cmid);
+    perform pg_catalog.set_config('role', 'postgres', true);
+    perform pg_catalog.set_config('request.jwt.claims', '', true);
+    execute p_probe into v_probe;
+    v := jsonb_build_object('ok', v, 'probe', v_probe);
+    if not p_keep then
+      raise exception using errcode = 'P0099', message = 'rollback', detail = v::text;
+    end if;
+  exception
+    when sqlstate 'P0099' then
+      get stacked diagnostics v_detail = pg_exception_detail;
+      v := v_detail::jsonb;
+    when others then
+      get stacked diagnostics v_state = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail;
+      v := jsonb_build_object('state', v_state, 'message', v_message,
+        'detail', case when v_detail ~ '^\s*\{' then v_detail::jsonb else to_jsonb(nullif(v_detail, '')) end);
+  end;
+  perform pg_catalog.set_config('role', 'postgres', true);
+  perform pg_catalog.set_config('request.jwt.claims', '', true);
+  return v;
+end;
+$$;
+
+-- The error of a call: its message and, when there is one, its rule or reason ('ok' on success).
+create function pg_temp.err(p jsonb) returns text
+language sql immutable as $$
+  select case when p ? 'ok' then 'ok'
+    else concat_ws(' ', p ->> 'message', coalesce(p #>> '{detail,rule}', p #>> '{detail,reason}')) end
+$$;
+
+create function pg_temp.say(p_body text) returns text
+language sql as $$ select pg_temp.err(pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', p_body)) $$;
+
+-- 1. The setting (08 §9.4: a small admin-editable list): staff only, editable, an array of strings, empty by default.
+select is((select row(s.value, s.value_schema, s.visibility, s.editable, s.setting_group, s.phase)::text
+  from public.app_settings as s where s.key = 'moderation.denylist'),
+  row('[]'::jsonb, '{"type": "array", "items": {"type": "string"}}'::jsonb, 'staff'::public.setting_visibility, true,
+    'moderation'::text, 'Core'::text)::text,
+  'moderation.denylist: [], an array of strings, staff only, editable, Core');
+select is(pg_temp.say('Anything at all, zzslur included.'), 'ok', 'an empty list refuses nothing');
+select ok(not has_function_privilege('authenticated', 'private.community_rules_hit(text)', 'execute'),
+  'the matcher is owner only');
+
+-- 2. With a list (fictitious terms): a single word, a two-word phrase, an Arabizi-style term with a digit, an accented one.
+update public.app_settings set value = '["zzslur", "zz threat you", "m3zzz", "crétinzz", "  "]'::jsonb
+where key = 'moderation.denylist';
+select is(pg_temp.say('You are a zzslur.'), 'invalid_input community_rules', 'a listed word: refused, rule community_rules');
+select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'zzslur') #>> '{detail,field}')), 'body', 'on the field body');
+select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'zzslur') ->> 'state')), 'PT400', 'with PT400');
+select is(pg_temp.say('ZZSLUR!!'), 'invalid_input community_rules', 'whatever the case and the punctuation');
+select is(pg_temp.say('I will ZZ   threat, you.'), 'invalid_input community_rules', 'a phrase across spaces and punctuation');
+select is(pg_temp.say('yalla M3ZZZ'), 'invalid_input community_rules', 'a term with a digit (Arabizi)');
+select is(pg_temp.say('quel CRÉTINZZ'), 'invalid_input community_rules', 'an accented term, whatever the case');
+select is(pg_temp.say('zzslurry and pre-zzslurs are fine'), 'ok', 'only whole words match');
+select is(pg_temp.say('See you at 07:41.'), 'ok', 'an ordinary line is sent; a blank term matches nothing');
+select is(pg_temp.err(pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', null, 'running_5_late')), 'ok', 'a quick reply is not checked');
+select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'zzslur', null, null,
+    'select to_jsonb(count(*)) from public.messages') ? 'ok')), false, 'a refused line is not stored (the call fails)');
+select is((select count(*)::int from public.messages where body ilike '%zzslur%'), 0, 'and nothing holds it');
+
+select * from finish();
+rollback;
