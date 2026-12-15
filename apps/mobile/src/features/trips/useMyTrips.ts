@@ -2,9 +2,12 @@
 // @cousj/api-client, twice under 05 §4.4's 10 s: Upcoming, the next 31 days (the server's longest range), and
 // Past, the last 30 (M12 Shows). The chip's side is the server's filter. A trip still running stays in Upcoming
 // (splitMyTrips). A read left behind (another chip, the page gone) is aborted and its answer dropped; refetch()
-// reads again, and an error stays, retrying, until the new answer comes (07 ErrorState), as useTrip does.
+// reads again, and an error stays, retrying, until the new answer comes (07 ErrorState), as useTrip does. The tab
+// stays mounted, so it reads again each time it comes back into view (after a publish, a request or a cancel),
+// keeping the shown rows until the new answer (review round 1).
 import { listMyTrips, type MyTrip, type RpcResult } from '@cousj/api-client';
-import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppError } from '../../lib/errors';
 import { getSupabase } from '../../lib/supabase';
 import type { TripsFilter, TripsItem } from './screens/TripsList';
@@ -67,5 +70,13 @@ export function useMyTrips(filter: TripsFilter): { query: MyTripsQuery; refetch:
     );
     setAttempt((count) => count + 1);
   }, []);
+  // The first focus is the first read's; each later one reads again.
+  const focused = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focused.current) setAttempt((count) => count + 1);
+      focused.current = true;
+    }, []),
+  );
   return { query: state?.filter === filter ? state.query : { status: 'loading' }, refetch };
 }
