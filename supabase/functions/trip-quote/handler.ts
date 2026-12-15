@@ -1,5 +1,6 @@
-// trip-quote's HTTP shell (B15 part 3d; 03 §4.3): POST with the member's token. Mode `publish` only for now; the
-// other modes come with their steps. Order: the body's shape; public.begin_trip_quote with the member's own token
+// trip-quote's HTTP shell (B15 part 3d and pin mode; 03 §4.3): POST with the member's token. Modes `publish` and
+// `pin` (the pin picker's check, pin.ts: svc.pin_context instead of quote_context, nothing stored); the other modes
+// come with their steps. Order: the body's shape; public.begin_trip_quote with the member's own token
 // (PostgREST checks the token; the caller, the campus, the pin's area and the limit are checked in SQL);
 // svc.quote_context and, after the computation, svc.store_route_quote with the server's key; the answer. An error
 // is 03 §1.3's body {code, message, details, hint}, so the app reads it as an RPC's. The one log line holds the
@@ -7,6 +8,7 @@
 import { osrmClient, type Osrm } from '../_shared/osrm.ts';
 import { round5 } from '../_shared/geo.ts';
 import { publishQuote, QuoteError, type Direction, type QuoteContext } from './quote.ts';
+import { parsePin, pinCheck, type ParsedPin, type PinContext, type PinRouter } from './pin.ts';
 
 export interface TripQuoteConfig {
   supabaseUrl: string | undefined;
@@ -20,6 +22,8 @@ export interface TripQuoteOptions {
   config: TripQuoteConfig;
   fetch?: typeof fetch;
   osrm?: Osrm;
+  /** The pin check's OSRM calls; the same client as `osrm` by default. */
+  pinRouter?: PinRouter;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -53,6 +57,7 @@ const invalid = (field: string, rule: string): QuoteError =>
 const present = (v: string | undefined): v is string => v !== undefined && v !== '';
 
 interface Parsed {
+  mode: 'publish';
   campusId: string;
   direction: Direction;
   lat: number;
@@ -60,10 +65,11 @@ interface Parsed {
   departureAt: Date;
 }
 
-function parse(raw: unknown, now: number): Parsed {
+function parse(raw: unknown, now: number): Parsed | ParsedPin {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
     throw invalid('body', 'object');
   const body = raw as Record<string, unknown>;
+  if (body.mode === 'pin') return parsePin(body);
   const unknown = Object.keys(body)
     .filter((k) => !KEYS.has(k))
     .sort()[0];
@@ -93,6 +99,7 @@ function parse(raw: unknown, now: number): Parsed {
   if (departureAt.getTime() < now - DAY_MS || departureAt.getTime() > now + 31 * DAY_MS)
     throw invalid('departure_at', 'range');
   return {
+    mode: 'publish',
     campusId: body.campus_id.toLowerCase(),
     direction: body.direction,
     lat,
@@ -129,9 +136,9 @@ export function tripQuoteHandler(
   const now = options.now ?? Date.now;
   const log = options.log ?? ((line: string) => console.log(line));
   const { supabaseUrl, publicKey, serverKey, osrmUrl } = options.config;
-  const osrm =
-    options.osrm ??
-    osrmClient({ url: osrmUrl, ...(options.fetch ? { fetch: options.fetch } : {}) });
+  const client = osrmClient({ url: osrmUrl, ...(options.fetch ? { fetch: options.fetch } : {}) });
+  const osrm = options.osrm ?? client;
+  const pinRouter = options.pinRouter ?? client;
 
   async function svc<T>(name: string, args: Record<string, unknown>): Promise<T> {
     const response = await fetcher(`${supabaseUrl!.replace(/\/+$/, '')}/rest/v1/rpc/${name}`, {
@@ -190,7 +197,7 @@ export function tripQuoteHandler(
           method: 'POST',
           headers: { apikey: publicKey, authorization: auth, 'content-type': 'application/json' },
           body: JSON.stringify({
-            p_mode: 'publish',
+            p_mode: input.mode,
             p_campus_id: input.campusId,
             p_direction: input.direction,
             p_pin_lat: lat,
@@ -202,6 +209,21 @@ export function tripQuoteHandler(
       if (!begun.ok) return done(await passThrough(begun), 'refused');
       const requestedBy = ((await begun.json()) as { requested_by?: unknown }).requested_by;
       if (typeof requestedBy !== 'string' || !UUID.test(requestedBy)) throw new Fault('begin');
+
+      // 2p. The pin check (05 M17): its context with the server's key, the check, the answer; nothing stored.
+      if (input.mode === 'pin') {
+        const pinCtx = await svc<PinContext>('pin_context', {
+          p_campus_id: input.campusId,
+          p_pin_lat: lat,
+          p_pin_lng: lng,
+        });
+        const view = await pinCheck(
+          { direction: input.direction, point: [lng, lat] },
+          pinCtx,
+          pinRouter,
+        );
+        return done(json(200, view), view.estimated ? 'pin_ok_estimated' : 'pin_ok');
+      }
 
       // 2. The context, the computation and the store, with the server's key.
       const ctx = await svc<QuoteContext>('quote_context', {
