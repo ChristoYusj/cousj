@@ -9,3 +9,5 @@ export { UpdateRequiredRoute } from './screens/UpdateRequiredRoute';
 export { BootProvider, useBoot, type BootProviderProps, type BootValue } from './BootProvider';
 export { BootRedirect } from './BootRedirect';
 export { bootHref, isAllowed } from './boot-href';
+export { Splash, type SplashProps } from './components/Splash';
+export { BuildProblemScreen } from './screens/BuildProblemScreen';

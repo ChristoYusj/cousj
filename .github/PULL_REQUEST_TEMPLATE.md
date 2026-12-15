@@ -19,7 +19,7 @@ Closes #
 
 <!-- The size (small, normal or critical) and the paths that decide it. Each finding with its proof and what was done about it. For a critical change: both rounds, /security-review with the independent cross-check, and the lines of design 08 §23 and §23.1 that apply. For a normal change that ships a control of its step's row of design 08 §23: one line on how it is met. What comes after the PR is opened is a comment: an edit of this description starts pr-checks again. -->
 
-<!-- CLAUDE.md step 10 (since 9 Dec 2026): the independent critique's reviewer model (not the author's) and verdict, and any unanswered step 2 decision this PR carries out (or "none"). A critique that runs after the PR is opened goes in a comment. -->
+<!-- CLAUDE.md "Landing a pull request" (step 10 until 15 Dec 2026): the independent critique's reviewer model (not the author's) and verdict, and any unanswered student-only decision this PR carries out (or "none"). A critique that runs after the PR is opened goes in a comment. -->
 
 Critique:
 
