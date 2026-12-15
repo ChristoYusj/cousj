@@ -1181,6 +1181,8 @@ return private.idem_finish(v_uid, p_client_request_id,
 | `mark_conversation_read` | `p_conversation_id`, `p_last_message_id` | participant | Updates the member's read marker (the badge) |
 | `mark_notifications_read` | `p_ids uuid[]` (null = all) | own rows | `read_at = now()` |
 
+- **Notes as built (B35 part 2b, Tue 15 Dec 2026):** `mark_conversation_read` returns `{ read_at }`, moves the marker to the message's time and never back, and answers `not_found` for a thread the caller cannot read or a message of another thread; a suspended member may call it (a read). `list_conversations()` and `list_messages(p_conversation_id, p_before, p_after, p_limit)` are the reads of 05 M14 and M42; a removed message (`hidden_at`) comes with `removed: true` and no body.
+
 #### `submit_rating` (client RPC, X4)
 - **Inputs:** `p_booking_id`, `p_stars smallint` (1–5), `p_tags text[]` (≤ 4, from the ratee's list, §3.14), `p_client_request_id`.
 - **Auth:** the booking's driver or passenger.
