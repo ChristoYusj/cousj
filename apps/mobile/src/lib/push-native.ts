@@ -109,12 +109,29 @@ function tapOf(response: unknown): PushTap | null {
   return { key: identifier, data: notification?.request?.content?.data ?? null };
 }
 
-/** The taps on delivered pushes (05 §11 Tap; B25): the push's data is read by the shell, never logged. */
+/**
+ * The taps on delivered pushes (05 §11 Tap; B25): the push's data is read by the shell, never logged. One
+ * delivery is handed over once for the port's life (the app's run): the library keeps its last response, warm
+ * taps included, so a tap the listener opened would otherwise come back as the "launch" tap of a later sign-in
+ * (lane review, 15 Dec 2026). Each tap handed over is also cleared from the library.
+ */
 export function expoTapPort(): PushTapPort {
+  const handed = new Set<string>();
+  const hand = (tap: PushTap | null): PushTap | null => {
+    if (tap === null) return null;
+    try {
+      Notifications.clearLastNotificationResponse();
+    } catch {
+      // The library's own store; nothing else to do.
+    }
+    if (handed.has(tap.key)) return null;
+    handed.add(tap.key);
+    return tap;
+  };
   return {
     onTap(listener) {
       const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-        const tap = tapOf(response);
+        const tap = hand(tapOf(response));
         if (tap !== null) listener(tap);
       });
       return {
@@ -123,13 +140,11 @@ export function expoTapPort(): PushTapPort {
         },
       };
     },
-    async takeLaunchTap() {
+    takeLaunchTap() {
       try {
-        const tap = tapOf(await Notifications.getLastNotificationResponseAsync());
-        if (tap !== null) await Notifications.clearLastNotificationResponseAsync();
-        return tap;
+        return Promise.resolve(hand(tapOf(Notifications.getLastNotificationResponse())));
       } catch {
-        return null;
+        return Promise.resolve(null);
       }
     },
   };
