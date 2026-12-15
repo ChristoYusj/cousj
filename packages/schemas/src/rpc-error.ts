@@ -40,6 +40,7 @@ export const RPC_ERROR_CODES = [
   'target_not_active',
   'too_late',
   'trip_full',
+  'version_conflict',
 ] as const;
 
 export type RpcErrorCode = (typeof RPC_ERROR_CODES)[number];
