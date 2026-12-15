@@ -388,6 +388,25 @@ tables:
     columns:
       resolved_by: { select: [] } # design: 02 §6.8.2 Grants
       resolution_reason: { select: [] } # design: 02 §6.8.2 Grants (internal)
+  # B39 part 2 (02 §6.7.2, §12.1 RP1, §12.2 row "reports (RP1)"; 08 §13.2): drafted by Claude from 02 §12.2.
+  public.reports: # 02 §6.7.2: the reporter only, status columns only; the reported member never (08 §13.2)
+    rls: required
+    rows:
+      rp1: "id = 'a3900000-0000-4000-8000-000000000001'" # RP1: U-ACC's report on U-DRV from C1, assigned to MOD
+    select:
+      rp1: [U-ACC] # 02 §12.2 ◐ ACC; U-DRV (the reported member) and MOD/ADM (DM-9: admin_* RPCs) read nothing
+    columns: # 02 §6.7.2 Grants: (id, reporter_id, target_kind, category, source, status, created_at, closed_at)
+      target_user_id: { select: [] }
+      trip_id: { select: [] }
+      booking_id: { select: [] }
+      conversation_id: { select: [] }
+      message_id: { select: [] }
+      note: { select: [] }
+      evidence: { select: [] } # 02 §12.2 Notes: evidence and staff columns denied
+      assigned_to: { select: [] }
+      resolution_reason: { select: [] }
+      closed_by: { select: [] }
+      updated_at: { select: [] }
 # Realtime topics (B12; 02 §7.2, 08 §6.8): one SELECT branch per prefix in the policy realtime_select on
 # realtime.messages, and the INSERT branches of realtime_insert (live: only, B38a). `select` names who receives
 # and `insert` who may send from a client; security/matrix-coverage.ts fails when a prefix of the policies is

@@ -922,6 +922,35 @@ rpcs:
       a_cancelled_trip_or_seat_or_a_scheduled_trip_already_departed: left out
       an_occurrence_more_than_7_days_ahead: left out
       an_expired_request_or_invite: not counted
+  # B39 part 2 (03 §3.17, §4.9; 02 §6.7.2; 08 §6.6, §13.2; 06 §9.3): drafted by Claude from those rows. The call
+  # reports U-DRV as a member, so the members in a ride context with U-DRV may (02 §5.3: RQ1, C1, Ccx).
+  create_report: # 03 §4.9: not deleted; a ride context with the target (or a trip the caller could see in search)
+    call: "public.create_report('member', '5b000000-0000-4000-8000-000000000001', 'other', 'profile', null, false, null)"
+    allow: [U-ACC, U-REQ, U-CXL] # in U-DRV's ride context: C1, RQ1, Ccx (02 §5.3)
+    deny:
+      anon: '42501'
+      svc: '42501'
+    # U-DRV itself, U-BLK (blocked), U-SUS, U-BAN, U-NEW (not active: in_ride_context is false for them, 02 §5.3),
+    # MOD, ADM and the unlinked members: not_found, never revealing a block or a directory (03 §4.9)
+    others: not_found
+    rules:
+      no_ride_context_or_a_block_either_way: not_found
+      a_trip_not_linked_and_not_scheduled_with_an_active_driver: not_found
+      a_message_the_caller_wrote_or_cannot_read: not_found
+      the_11th_of_a_beirut_day: rate_limited # limits.reports_per_day
+      an_identical_open_report: the existing report_id
+      kind_category_or_source_outside_02s_enums_or_note_over_1000: invalid_input
+      rating_target_or_an_x4_x5_source_while_its_flag_is_off: invalid_input # not_available
+      same_key_other_arguments: idempotency_key_reused
+  list_my_reports: # 03 §4.9, 05 M63b: the caller's own reports, status columns only (02 §6.7.2 Grants)
+    call: 'public.list_my_reports()'
+    allow: [members] # not deleted (03 §1.2), suspended and banned members included
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found
+    rules:
+      account_deleting: account_inactive
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
@@ -1211,6 +1240,11 @@ private:
     - private.conversation_view(uuid, public.conversations)
     # B35 part 2c, 08 §9.4 (drafted by Claude): does a text hold a term of moderation.denylist.
     - private.community_rules_hit(text)
+    # B39 part 2, 02 §6.7.2, 06 §9.3 (drafted by Claude from 02 §5.1's internal-helper family): the evidence
+    # snapshot's trip block with role labels, the trip-report link, and the frozen-evidence trigger.
+    - private.report_trip_block(uuid)
+    - private.trip_reportable(uuid, uuid)
+    - private.reports_evidence_frozen()
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
