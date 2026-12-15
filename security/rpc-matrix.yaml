@@ -1244,6 +1244,8 @@ private:
     # snapshot's trip block with role labels, the trip-report link, and the frozen-evidence trigger.
     - private.report_trip_block(uuid)
     - private.trip_reportable(uuid, uuid)
+    - private.report_context(uuid, uuid)
+    - private.report_conversation_member(uuid, uuid)
     - private.reports_evidence_frozen()
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
