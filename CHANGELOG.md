@@ -709,6 +709,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B31 (issue #203): a member whose suspension is running is out of every ride context as a subject too, so the
+  other party of a pending request no longer reads their name through `profiles` or the person card.
 - B31 (issue #202): a pending request past its expiry that the minute tick has not closed yet is gone for the
   writes too, as it already was for the reads. `create_ride_request` expires it inline instead of answering
   `duplicate_request`, the pending cap no longer counts it, `search_trips` no longer hides its trip, and
