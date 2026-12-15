@@ -18,4 +18,12 @@ export {
 export { FIND_HORIZON_DAYS, WhereToScreen, type WhereToScreenProps } from './screens/WhereToScreen';
 export { FindRoute } from './screens/FindRoute';
 export { ResultsRoute } from './screens/ResultsRoute';
-export { forgetFind, prospectTrip, type FindSearch, type Prospect } from './session';
+export {
+  currentSearch,
+  forgetFind,
+  prospectTrip,
+  rememberResults,
+  startSearch,
+  type FindSearch,
+  type Prospect,
+} from './session';
