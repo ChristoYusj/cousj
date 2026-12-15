@@ -742,6 +742,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B08b (Sign out, #209): when supabase-js cannot end the session and `signOut` removes the stored session
+  itself, auth-js emits no `SIGNED_OUT`, so `signOut` now runs the boot gate again (`rerunBoot`, the
+  caller's `useBoot().retry`) and the app lands on Welcome with no restart.
 - B08b (M01, #208): the root layout draws M01's splash while the first boot runs ("Starting…" after 3 s) and
   the unreachable state ("We can't reach CoUSJ right now.", Try again, Get help) over any guarded route, so a
   member never sits on the tabs while the server does not answer; the routes under it are hidden from screen
