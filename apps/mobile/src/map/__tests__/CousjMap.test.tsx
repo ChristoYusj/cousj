@@ -173,7 +173,7 @@ describe('CousjMap', () => {
     });
     await view.unmount();
     const bounds = [35.5632, 33.8653, 35.6178, 33.9822] as const;
-    const padding = { top: 64, right: 48, bottom: 200, left: 48 };
+    const padding = { top: 64, bottom: 200 };
     await renderWithI18n(
       <CousjMap
         center={CENTER}

@@ -5,7 +5,7 @@ import { screen } from '@testing-library/react-native';
 import { renderWithI18n } from '../../test/render';
 import type { MapLocationPorts } from '../map-location';
 import type { MapUrls } from '../map-style';
-import { ROUTE_LAYER_IDS } from '../route-layers';
+import { ROUTE_LAYER_IDS, routeLayerStyles } from '../route-layers';
 import { RouteMap } from '../RouteMap';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -51,7 +51,10 @@ const CREDIT = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap';
 
 const layers = () =>
   screen.getAllByTestId(/^layer:/, HIDDEN).map((l) => String(l.props.testID).slice(6));
-const source = (id: string) => screen.getByTestId(`source:${id}`, HIDDEN);
+interface Drawn {
+  features: { properties: Record<string, unknown>; geometry: { coordinates: unknown[] } }[];
+}
+const data = (id: string) => screen.getByTestId(`source:${id}`, HIDDEN).props.data as Drawn;
 const layer = (id: string) => screen.getByTestId(`layer:${id}`, HIDDEN);
 
 describe('RouteMap', () => {
@@ -71,13 +74,14 @@ describe('RouteMap', () => {
       />,
     );
     expect(layers()).toEqual([...ROUTE_LAYER_IDS]);
-    expect(source('cousj-route').props.data.features[0].geometry.coordinates).toHaveLength(4);
-    expect(source('cousj-campus').props.data.features[0].properties).toEqual({ code: 'CST' });
-    expect(
-      source('cousj-markers').props.data.features.map(
-        (f: { properties: { kind: string } }) => f.properties.kind,
-      ),
-    ).toEqual(['departure', 'stop', 'stop', 'mine']);
+    expect(data('cousj-route').features.map((f) => f.geometry.coordinates.length)).toEqual([4]);
+    expect(data('cousj-campus').features.map((f) => f.properties)).toEqual([{ code: 'CST' }]);
+    expect(data('cousj-markers').features.map((f) => f.properties.kind)).toEqual([
+      'departure',
+      'stop',
+      'stop',
+      'mine',
+    ]);
   });
 
   it('gives each layer its paint and layout from the tokens', async () => {
@@ -89,13 +93,11 @@ describe('RouteMap', () => {
         campus={{ at: CST, code: 'CST' }}
       />,
     );
-    expect(layer('cousj-route')).toHaveProp('type', 'line');
-    expect(layer('cousj-route').props.paint['line-color']).toBe(tokens.color.map.route);
-    expect(layer('cousj-route-casing').props.paint['line-color']).toBe(
-      tokens.color.map.routeCasing,
-    );
-    expect(layer('cousj-my-pickup-pin').props.filter).toEqual(['==', ['get', 'kind'], 'mine']);
-    expect(layer('cousj-my-pickup-pin').props.layout['icon-anchor']).toBe('bottom');
+    const styles = routeLayerStyles(tokens.color.map, tokens.size.mapRoute);
+    for (const id of ROUTE_LAYER_IDS) {
+      const { props } = layer(id);
+      expect({ ...props, testID: undefined }).toEqual({ ...styles[id], testID: undefined });
+    }
   });
 
   it('keeps every layer mounted with nothing to draw, so a stop added later never changes the order', async () => {
@@ -108,12 +110,12 @@ describe('RouteMap', () => {
       />,
     );
     expect(layers()).toEqual([...ROUTE_LAYER_IDS]);
-    expect(source('cousj-route').props.data.features).toEqual([]);
-    expect(source('cousj-markers').props.data.features).toEqual([]);
+    expect(data('cousj-route').features).toEqual([]);
+    expect(data('cousj-markers').features).toEqual([]);
   });
 
   it('frames the route, the markers and the campus, inside the padding a screen gives for its sheet', async () => {
-    const padding = { top: 64, right: 48, bottom: 260, left: 48 };
+    const padding = { top: 64, bottom: 260 };
     await renderWithI18n(
       <RouteMap
         urls={URLS}
