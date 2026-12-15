@@ -7,6 +7,7 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B02a: the app is linked to the Expo project `@cousj/cousj` (`owner` and `extra.eas.projectId` in `app.config.ts`).
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
   local Jest workers, and safe auto-merge for non-critical PRs.
 - B01a: the repository rails: the pnpm workspace with the release-age and build-script policies,

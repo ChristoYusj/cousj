@@ -5,9 +5,8 @@ handed over to USJ.
 
 ## Reporting a vulnerability
 
-Please do not open a public issue. Report it privately to the project maintainer at:
-
-**Contact:** _to be set before the repository is made public (placeholder)._
+Please do not open a public issue. Report it privately with GitHub's private vulnerability reporting: on the
+repository's **Security** tab, choose **Report a vulnerability**. Only the maintainer sees the report.
 
 Include what you found, how to reproduce it, and what it affects. You will get an answer within five
 working days.

@@ -28,7 +28,7 @@ when their trigger fires.
 | B05 | UI foundations: tokens, theme and primitives | 1 | in-progress | | | split into B05a and B05b (09 §1.3) |
 | B05a | Token package | 1 | done | #71 | | |
 | B05b | Theme, primitives and gallery | 1 | in-progress | | | UD-READY signed Wed 11 Nov 2026; five parts (issue #73): 1 the theme, text roles, icons and lint rails (#78); 3 the action and input primitives (#81); 4 the display and list primitives (#85); open: 5 the strips, messages and states, then 2 the gallery (after B06) |
-| B06 | iOS simulator build lane | 1 | blocked | | | built on the local branch step/b06-ios-lane (9 commits, the last of Wed 11 Nov 2026; issue #74), never pushed; parked by Claude: it needs the Codemagic account of the student's step 7, then a rebase on main and a fresh review |
+| B06 | iOS simulator build lane | 1 | in-progress | | | built on the branch step/b06-ios-lane (9 commits, the last of Wed 11 Nov 2026; issue #74), now on GitHub; the Codemagic account is set up (15 Dec 2026); to do: a rebase on main, a fresh review, then the iOS simulator video |
 | B07 | Keycloak realm `usj-dev` | 1 | done | #53 | | |
 | B08 | Sign-in on Android | 1 | in-progress | | | split into B08a and B08b (09 §1.3) |
 | B08a | Sign-in plumbing | 1 | done | #76 | | |
@@ -71,7 +71,7 @@ when their trigger fires.
 | B30 | Find: search and ranked results | 2 | in-progress | | | part merged: the trip card and the Beirut time helpers (#141); search_trips, the stop view and the screens to come |
 | B31 | Trip detail and the request sheet | 2 | in-progress | | | part merged: the trip sheet and the request sheet (#145); the request database and screens to come |
 | B32 | Passenger pins and invites | 2 | planned | | | |
-| B33 | Requests and invites: accept, decline, stops and warnings | 2 | planned | | | |
+| B33 | Requests and invites: accept, decline, stops and warnings | 2 | in-progress | | | parts merged: the Requests cards M13 and screen, the ConfirmSheet and M29 answering a request or an invite (#213); open: the bookings database with accept and decline (#205), the route cut (part 2d), hardening (part 4) and the three UI gaps of issue #212 |
 | B34 | Reminders and the notification catalogue | 2 | in-progress | | | part merged: each push names its Android channel (notify-dispatch sends channelId); the reminder and trip jobs wait for B33 |
 | B35 | One-to-one chat | 2 | in-progress | | | parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143); built: the conversation screen M42 with typed props (the header, the read-only banner, the trip-day quick replies, the announcer); the chat database waits for its matrix cells |
 | B36 | My trips, edits and cancellations | 2 | in-progress | | | part merged: the Trips list, its rows and the weekly line (#146); edit and cancel wait for their matrix cells |

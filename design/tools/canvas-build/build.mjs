@@ -7,6 +7,7 @@
 //   src="asset:hero-commute"                                                         -> src="/_blob/<id>"
 import * as mdi from '@mdi/js';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +16,7 @@ const UI = join(here, '..', '..', '..');                 // ui-design/
 const SRC = join(UI, 'design', 'canvas-src');
 const OUT = join(UI, 'design', 'canvas', 'project');
 const SCRATCH = process.env.COUSJ_SCRATCH ||
-  'C:/Users/christopheryazigi/AppData/Local/cousj-design';
+  join(homedir(), 'AppData', 'Local', 'cousj-design');
 const preview = process.argv.includes('--preview');
 // --only Name1,Name2 builds just those boards (parallel workers never rewrite each other's files)
 const onlyArg = process.argv.indexOf('--only');
