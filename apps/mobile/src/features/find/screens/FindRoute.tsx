@@ -5,7 +5,7 @@
 // again it takes the confirmed point (lib/pin-result.ts), once. Search keeps the search in the find session and
 // pushes the results (M23); it runs only on Search, so a search is one search_trips call (08 §14.2's limits).
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useReducer, useState } from 'react';
+import { useCallback, useReducer, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { errorText } from '../../../lib/errors';
@@ -35,9 +35,13 @@ export function FindRoute() {
   const { query: campuses, retry } = useActiveCampuses();
   const { query: recent } = useRecentCampuses();
   const purpose: PinPurpose = form.direction === 'to_campus' ? 'pickup' : 'dropoff';
+  // One Search opens one results page: a second tap before M22 is focused again does nothing (search_trips is
+  // rate-limited, 08 §14.2; review, Tue 15 Dec 2026).
+  const leaving = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
+      leaving.current = false;
       const point = takePinResult(purpose);
       if (point !== null) {
         dispatch({ type: 'place', place: { label: point.label, lat: point.lat, lng: point.lng } });
@@ -62,9 +66,16 @@ export function FindRoute() {
     const list = campuses.campuses;
     const onSearch = () => {
       const campus = list.find((c) => c.id === form.campusId);
-      if (!canSearch(form) || campus === undefined || form.place === null || form.time === null) {
+      if (
+        leaving.current ||
+        !canSearch(form) ||
+        campus === undefined ||
+        form.place === null ||
+        form.time === null
+      ) {
         return;
       }
+      leaving.current = true;
       startSearch({
         query: {
           direction: form.direction,
