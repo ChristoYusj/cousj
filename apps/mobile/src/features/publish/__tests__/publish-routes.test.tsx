@@ -11,7 +11,7 @@
 import type { Campus, LegalDocument } from '@cousj/api-client';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { createElement, Fragment, useImperativeHandle, type ReactNode, type Ref } from 'react';
-import { putPinResult } from '../../../lib/pin-result';
+import { putPinResult, takePinResult } from '../../../lib/pin-result';
 import { renderWithI18n } from '../../../test/render';
 import { initialPublishForm, type PublishForm } from '../form';
 import { PublishDraftProvider, usePublishDraft } from '../PublishDraftProvider';
@@ -29,6 +29,9 @@ let mockRespond: (call: Call) => Promise<Answer>;
 const mockPush = jest.fn<undefined, [unknown]>();
 const mockReplace = jest.fn<undefined, [unknown]>();
 const mockBack = jest.fn<undefined, []>();
+const mockDismissAll = jest.fn<undefined, []>();
+/** Every move, in order. */
+const mockMoves: string[] = [];
 let mockParams: Record<string, string> = {};
 let mockNotice: { status: 'ready'; document: LegalDocument } | { status: 'loading' };
 
@@ -75,9 +78,17 @@ jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
   useRouter: () => ({
     push: mockPush,
-    replace: mockReplace,
+    replace: (to: unknown) => {
+      mockMoves.push(`replace ${String(to)}`);
+      mockReplace(to);
+    },
     back: mockBack,
     canGoBack: () => true,
+    canDismiss: () => true,
+    dismissAll: () => {
+      mockMoves.push('dismissAll');
+      mockDismissAll();
+    },
   }),
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: () => void) => {
@@ -154,6 +165,8 @@ beforeEach(() => {
   mockPush.mockClear();
   mockReplace.mockClear();
   mockBack.mockClear();
+  mockDismissAll.mockClear();
+  mockMoves.length = 0;
   mockParams = {};
   mockNotice = { status: 'ready', document: NOTICE };
   probe.mockClear();
@@ -191,6 +204,13 @@ describe('M16 wired', () => {
       pathname: '/pin',
       params: { purpose: 'departure', direction: 'to_campus', campus: mockCampus.id },
     });
+  });
+
+  it("drops a point handed back for the other direction's purpose", async () => {
+    putPinResult('destination', { lat: 33.9, lng: 35.6, label: 'Jounieh' });
+    await renderIn(<PublishRouteRoute />, filled({ place: null }));
+    expect(seen()?.place).toBeNull();
+    expect(takePinResult('destination')).toBeNull();
   });
 
   it('takes the point M17 handed back when the page is shown again', async () => {
@@ -235,10 +255,12 @@ describe('M19 wired', () => {
 describe('M20 wired', () => {
   const publish = () => screen.getByRole('button', { name: 'Publish' });
 
-  it('publishes the form with the quote and one key, then shows M21', async () => {
+  it('publishes the form with the quote and one key, then shows M21 alone in the stack', async () => {
     await renderIn(<PublishReviewRoute />, filled());
     await fireEvent.press(publish());
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/publish/done'));
+    // Review round 1: back from M21 leaves the flow, never to a review that could publish again.
+    expect(mockMoves).toEqual(['dismissAll', 'replace /publish/done']);
     expect(sent()).toEqual([
       {
         name: 'publish_trip',
