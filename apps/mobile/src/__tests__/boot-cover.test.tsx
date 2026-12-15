@@ -41,15 +41,14 @@ jest.mock('../lib/supabase', () => {
 });
 const { mockClient } = jest.requireMock<{ mockClient: MockClientState }>('../lib/supabase');
 
+const HOME = 'Home stand-in';
+const CONTINUE = 'Charter continue';
+
 /** Home's stand-in: a button a screen reader could reach, unless the cover hides it. */
 function Home() {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Home stand-in"
-      onPress={() => undefined}
-    >
-      <Text>Home stand-in</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={HOME} onPress={() => undefined}>
+      <Text>{HOME}</Text>
     </Pressable>
   );
 }
@@ -59,10 +58,10 @@ function Charter() {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Charter continue"
+      accessibilityLabel={CONTINUE}
       onPress={() => void retry()}
     >
-      <Text>Charter continue</Text>
+      <Text>{CONTINUE}</Text>
     </Pressable>
   );
 }
