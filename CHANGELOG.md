@@ -373,6 +373,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   be declined or withdrawn.
 - B33 (part 3a, your own seats): publishing a trip, or asking for a seat, is refused when you already hold a seat
   at that time, or (when asking) a seat for the same outing that day.
+- B33 (the request's quote numbers, issue #216): a request's detour, pickup and arrival estimates are no longer
+  readable from the table by its passenger, since they are measured over the other riders' stops; only an insert
+  quote the trip's driver asked for can be accepted.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
