@@ -105,8 +105,9 @@ describe('useRequestSeat', () => {
       new Promise((resolve) => call.signal.addEventListener('abort', () => resolve(created)));
     const { result, unmount } = await renderHook(() => useRequestSeat());
     let pending: Promise<unknown> = Promise.resolve();
-    await act(async () => {
+    await act(() => {
       pending = result.current.request({ tripId: TRIP, pickup: PICKUP, note: '' });
+      return Promise.resolve();
     });
     await unmount();
     expect(mockCalls[0]?.signal.aborted).toBe(true);

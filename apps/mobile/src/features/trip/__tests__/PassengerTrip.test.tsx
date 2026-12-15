@@ -1,0 +1,197 @@
+// M26 for a passenger, wired (05 M26, M27, M35; S0-95, S0-110; B31): the trip page of a member who is not its
+// driver. With get_trip's requester page it shows "Request pending" and Withdraw request; with none (get_trip
+// answers not_found to a prospect) it shows the trip M23 showed (the find session) and Request a seat, which opens
+// M27 in a sheet and sends create_ride_request with the searched point. After a send or a withdrawal the page asks
+// its route to read get_trip again (onChanged). The driver row opens M35 in a sheet. A trip neither read knows is
+// "no longer available". The writes are faked; the find session is the real one.
+import { fireEvent, screen } from '@testing-library/react-native';
+import type { RequesterTrip, SearchTrip } from '@cousj/api-client';
+import { renderWithI18n } from '../../../test/render';
+import { forgetFind, rememberResults, startSearch, currentSearch } from '../../find';
+import { PassengerTrip } from '../screens/PassengerTrip';
+
+jest.mock('../../../lib/supabase', () => ({
+  getSupabase: () => ({
+    auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: jest.fn() } } }) },
+  }),
+}));
+
+const mockRequest = jest.fn<Promise<unknown>, [unknown]>();
+const mockWithdraw = jest.fn<Promise<unknown>, [string]>();
+jest.mock('../request-mutations', () => ({
+  useRequestSeat: () => ({ submitting: false, request: mockRequest }),
+  useWithdrawRequest: () => ({ submitting: false, withdraw: mockWithdraw }),
+}));
+
+const TRIP = '7a1d0c3e-5b2f-4c1a-9e8d-1f2a3b4c5d6e';
+const CAMPUS = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+const REQUEST = '9f8e7d6c-5b4a-4f3e-8d2c-1b0a9f8e7d6c';
+const DRIVER = '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f';
+const NOW = new Date('2026-12-15T16:00:00Z');
+const PLACE = { label: 'Zouk Mosbeh, main road', lat: 33.96512, lng: 35.61234 };
+
+const row: SearchTrip = {
+  tripId: TRIP,
+  routeVersion: 1,
+  direction: 'to_campus',
+  campusId: CAMPUS,
+  departureAt: '2026-12-16T05:20:00+00:00',
+  latestArrivalAt: '2026-12-16T05:55:00+00:00',
+  seatsLeft: 2,
+  homeLabel: 'Jounieh',
+  routeParts: ['wyzmEssnyE_@?'],
+  driver: { firstName: 'Maya', lastName: 'Khoury', verified: true },
+  estDetourS: 240,
+  timeDeltaS: 0,
+  routeFraction: 0.4,
+  estPickupEtaAt: '2026-12-16T05:41:00+00:00',
+  stops: [],
+};
+
+const page: RequesterTrip = {
+  relation: 'requester',
+  id: TRIP,
+  status: 'scheduled',
+  isFull: false,
+  direction: 'to_campus',
+  campus: { id: CAMPUS, code: 'CXA', shortName: 'CXA North Hill' },
+  departureAt: '2026-12-16T05:20:00+00:00',
+  latestArrivalAt: '2026-12-16T05:55:00+00:00',
+  seatsLeft: 2,
+  editSeq: 0,
+  routeVersion: 1,
+  notes: null,
+  routeParts: ['wyzmEssnyE_@?'],
+  driver: { id: DRIVER, firstName: 'Maya', lastName: 'Khoury', verified: false },
+  ends: [
+    { kind: 'origin', label: 'Jounieh', point: null },
+    { kind: 'destination', label: 'CXA North Hill', point: null },
+  ],
+  stops: [],
+  myRequest: {
+    id: REQUEST,
+    pickupLabel: PLACE.label,
+    pickup: { lat: PLACE.lat, lng: PLACE.lng },
+    note: null,
+    expiresAt: '2026-12-16T05:05:00+00:00',
+  },
+  estPickupEtaAt: '2026-12-16T05:41:00+00:00',
+};
+
+function searched() {
+  startSearch({
+    query: {
+      direction: 'to_campus',
+      campusId: CAMPUS,
+      pin: { lat: PLACE.lat, lng: PLACE.lng },
+      localDate: '2026-12-16',
+      localTime: '07:55',
+    },
+    campus: { shortName: 'CXA North Hill', code: 'CXA' },
+    place: PLACE,
+  });
+  const search = currentSearch();
+  if (search === null) throw new Error('no search');
+  rememberResults(search, [row]);
+}
+
+describe('PassengerTrip (M26, a passenger)', () => {
+  beforeEach(() => {
+    forgetFind();
+    mockRequest.mockReset();
+    mockWithdraw.mockReset();
+  });
+
+  it('a prospect: the trip M23 showed, then M27 sends the request with the searched point', async () => {
+    searched();
+    const onChanged = jest.fn();
+    mockRequest.mockResolvedValue({ ok: true, requestId: REQUEST });
+    await renderWithI18n(
+      <PassengerTrip tripId={TRIP} page={null} onChanged={onChanged} now={NOW} />,
+    );
+    expect(screen.getByRole('header', { name: 'Tomorrow · To CXA North Hill' })).toBeOnTheScreen();
+    expect(screen.queryByText('Request pending')).toBeNull();
+    await fireEvent.press(screen.getByTestId('trip.action-primary'));
+    // M27: the pickup, the range and the minutes the stop adds (240 s: 4 min), then the note.
+    expect(screen.getByText(PLACE.label)).toBeOnTheScreen();
+    expect(screen.getByLabelText(/adds 4 min for the driver/)).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByTestId('trip.request.note'), '  By the pharmacy.  ');
+    await fireEvent.press(screen.getByTestId('trip.request.submit'));
+    expect(mockRequest.mock.calls).toEqual([
+      [{ tripId: TRIP, pickup: PLACE, note: 'By the pharmacy.' }],
+    ]);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("a prospect: a refused request shows the server's sentence in the sheet and nothing is read again", async () => {
+    searched();
+    const onChanged = jest.fn();
+    mockRequest.mockResolvedValue({ ok: false, error: { code: 'trip_full', params: {} } });
+    await renderWithI18n(
+      <PassengerTrip tripId={TRIP} page={null} onChanged={onChanged} now={NOW} />,
+    );
+    await fireEvent.press(screen.getByTestId('trip.action-primary'));
+    await fireEvent.press(screen.getByTestId('trip.request.submit'));
+    expect(await screen.findByText('No seats left on this trip.')).toBeOnTheScreen();
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it('a requester: Request pending, and Withdraw request takes it back, then reads again', async () => {
+    const onChanged = jest.fn();
+    mockWithdraw.mockResolvedValue({ ok: true, status: 'withdrawn' });
+    await renderWithI18n(
+      <PassengerTrip tripId={TRIP} page={page} onChanged={onChanged} now={NOW} />,
+    );
+    expect(screen.getByText('Request pending')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Withdraw request' }));
+    expect(mockWithdraw.mock.calls).toEqual([[REQUEST]]);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('a requester whose request had expired (#202): reads again too', async () => {
+    const onChanged = jest.fn();
+    mockWithdraw.mockResolvedValue({ ok: true, status: 'expired' });
+    await renderWithI18n(
+      <PassengerTrip tripId={TRIP} page={page} onChanged={onChanged} now={NOW} />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Withdraw request' }));
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the driver card from the driver row: the name, the mark, no role, no Report until B39', async () => {
+    searched();
+    await renderWithI18n(
+      <PassengerTrip tripId={TRIP} page={null} onChanged={jest.fn()} now={NOW} />,
+    );
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Maya Khoury, Verified, 2 seats left' }),
+    );
+    expect(screen.getByText('Signed in with a USJ account')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Report' })).toBeNull();
+  });
+
+  it('opens the driver card at once when asked (from M23)', async () => {
+    searched();
+    await renderWithI18n(
+      <PassengerTrip tripId={TRIP} page={null} onChanged={jest.fn()} now={NOW} showDriver />,
+    );
+    expect(screen.getByText('Signed in with a USJ account')).toBeOnTheScreen();
+  });
+
+  it('a trip neither read knows, or whose driver the server hides: no longer available', async () => {
+    await renderWithI18n(
+      <PassengerTrip tripId={TRIP} page={null} onChanged={jest.fn()} now={NOW} />,
+    );
+    expect(screen.getByText('This trip is no longer available.')).toBeOnTheScreen();
+    await screen.unmount();
+    await renderWithI18n(
+      <PassengerTrip
+        tripId={TRIP}
+        page={{ ...page, driver: null }}
+        onChanged={jest.fn()}
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText('This trip is no longer available.')).toBeOnTheScreen();
+  });
+});
