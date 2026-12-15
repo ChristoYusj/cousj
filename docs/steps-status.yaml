@@ -201,6 +201,9 @@ steps:
     notes: 'part 1: the shared StatusBadge, UserChip and DateTime; open, local only: Playwright, axe, the Caddy CSP, get_public_config(), shadcn/ui, the other shared components of 06 §8.2 and the amber --warning tokens (Q44); needs nothing from B16 or B17'
   B18c:
     notes: 'hosting; waits for B16c'
+  B19:
+    status: in-progress
+    notes: 'part 1, the database: private.require_staff (role in good standing and MFA, app.staff_mfa_required fails closed), admin_whoami, admin_session_start, the MFA check on the role RPCs; open: the sign-in, callback, MFA and no-access pages, the timeouts and consoleAuthStorage'
   B23:
     status: in-progress
     notes: 'part a1: the demo members; a2: the trips with their stops and the Verified marks; a3: demo:reset --target local; part b: holidays, faculties, legal texts v1, places and pinned routes (after B15); staging with B16'

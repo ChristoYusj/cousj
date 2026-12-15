@@ -7,6 +7,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B19 part 1: the console's staff gate in the database: `private.require_staff` (a staff role in good
+  standing and MFA), `admin_whoami`, `admin_session_start`, and the MFA check on the role RPCs.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
   local Jest workers, and safe auto-merge for non-critical PRs.
 - B01a: the repository rails: the pnpm workspace with the release-age and build-script policies,

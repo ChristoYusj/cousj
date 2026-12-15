@@ -57,7 +57,7 @@ when their trigger fires.
 | B18a | Console scaffold | 1 | done | #77 | | merged as "B18 part 1"; started out of order in its own lane (S0-166, Wed 11 Nov 2026); its record stays evidence/steps/b18/scaffold.md |
 | B18b | Local console setup | 1 | in-progress | | | part 1: the shared StatusBadge, UserChip and DateTime; open, local only: Playwright, axe, the Caddy CSP, get_public_config(), shadcn/ui, the other shared components of 06 §8.2 and the amber --warning tokens (Q44); needs nothing from B16 or B17 |
 | B18c | Console hosting | 1 | planned | | | hosting; waits for B16c |
-| B19 | Console sign-in and MFA | 1 | planned | | | |
+| B19 | Console sign-in and MFA | 1 | in-progress | | | part 1, the database: private.require_staff (role in good standing and MFA, app.staff_mfa_required fails closed), admin_whoami, admin_session_start, the MFA check on the role RPCs; open: the sign-in, callback, MFA and no-access pages, the timeouts and consoleAuthStorage |
 | B20 | Console audit log | 1 | planned | | | |
 | B21 | End-to-end lanes | 1 | planned | | | |
 | B22 | Foundations gate (G-F) | 1 | planned | | G-F | |
