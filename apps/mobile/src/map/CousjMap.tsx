@@ -5,7 +5,9 @@
 // Location (Q8b; 05 §10.1; 08 BR-07.1): only a map that needs the position (`askLocation`, the pin picker M17)
 // asks, once, the first time it opens, after our explainer and Continue; Home and the trip day never ask. Refused,
 // the map still works and a tap gives the point to place a pin by hand. A config URL that is not http(s) shows no
-// map (fails closed).
+// map (fails closed). Without `urls`, the map takes them from the public config (B14b part C, map-config.ts):
+// our own tiles, or OpenFreeMap when an admin chose that fallback; while they are read, and with no usable
+// config, it shows no map, only the credit, and asks nothing.
 import { Camera, Map, UserLocation, type PressEvent } from '@maplibre/maplibre-react-native';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { type NativeSyntheticEvent, StyleSheet, View } from 'react-native';
@@ -17,13 +19,15 @@ import { AppText } from '../ui/AppText';
 import { AttributionControl } from '../ui/AttributionControl';
 import { locationOnMapOpen, type MapLocationAccess, type MapLocationPorts } from './map-location';
 import { platformLocationPorts } from './map-location-ports';
+import { useMapUrls } from './map-config';
 import { type MapUrls, resolveMapStyle } from './map-style';
 
 export type LatLng = { lat: number; lng: number };
 
 export interface CousjMapProps {
   center: LatLng;
-  urls: MapUrls;
+  /** The tile, glyph and sprite URLs; left out, they come from the public config (`map.*`). */
+  urls?: MapUrls;
   zoom?: number;
   /** A tap on the map: the point, for placing a pin by hand. */
   onPress?: (point: LatLng) => void;
@@ -37,7 +41,8 @@ export interface CousjMapProps {
   testID?: string;
 }
 
-function safeStyle(urls: MapUrls) {
+function safeStyle(urls: MapUrls | null) {
+  if (urls === null) return null;
   try {
     return resolveMapStyle(style, urls);
   } catch {
@@ -47,7 +52,7 @@ function safeStyle(urls: MapUrls) {
 
 export function CousjMap({
   center,
-  urls,
+  urls: given,
   zoom = 13,
   onPress,
   askLocation = false,
@@ -57,9 +62,11 @@ export function CousjMap({
   testID = 'cousj-map',
 }: CousjMapProps) {
   const theme = useAppTheme();
+  const configured = useMapUrls(given === undefined);
+  const urls = given ?? configured;
   const mapStyle = useMemo(
     () => safeStyle(urls),
-    [urls.tilesUrl, urls.glyphsUrl, urls.spriteUrl], // eslint-disable-line react-hooks/exhaustive-deps
+    [urls?.tilesUrl, urls?.glyphsUrl, urls?.spriteUrl], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const { t } = useTranslation();
   const [access, setAccess] = useState<MapLocationAccess | null>(null);
