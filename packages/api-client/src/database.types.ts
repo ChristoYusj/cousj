@@ -1323,6 +1323,7 @@ export type Database = {
         Returns: Json;
       };
       list_ride_requests: { Args: { p_box: string }; Returns: Json };
+      mark_boarded: { Args: { p_booking_id: string; p_client_event_id: string }; Returns: Json };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
       publish_trip: {
         Args: {
@@ -1369,6 +1370,11 @@ export type Database = {
         };
         Returns: Json;
       };
+      signal_at_pickup: {
+        Args: { p_booking_id: string; p_client_event_id: string };
+        Returns: Json;
+      };
+      start_trip: { Args: { p_trip_id: string }; Returns: Json };
       unregister_push_token: { Args: { p_token: string }; Returns: Json };
       update_my_preferences: {
         Args: { p_accept_invites: boolean; p_locale: string };
