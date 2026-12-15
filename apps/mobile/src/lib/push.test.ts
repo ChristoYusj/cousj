@@ -860,3 +860,39 @@ describe('Sonnet critique: sign-out removes a token whose registration may have 
     }
   });
 });
+
+// Lane review (Sonnet, 15 Dec 2026): a registration still on its way when sign-out's 3 s end could land after
+// the unregister, leaving the signed-out member's token on the phone. Sign-out now aborts it at once, so it
+// settles as a fault on the way (it may have landed) and its token is unregistered inside the same 3 s.
+describe('lane review: sign-out aborts a registration on its way', () => {
+  it('aborts a slow registration at once and unregisters its token well inside 3 s', async () => {
+    jest.useFakeTimers();
+    try {
+      const { port } = fakePort();
+      const untilAborted = (signal: AbortSignal) =>
+        new Promise<Answer>((resolve) => {
+          signal.addEventListener('abort', () => {
+            resolve({ data: null, error: { message: 'AbortError: Aborted' }, status: 0 });
+          });
+        });
+      const { client, calls } = fakeClient({ register_push_token: untilAborted });
+      const registrar = createPushRegistrar({ port, client, ...base });
+      void registrar.register();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(calls.map(({ name }) => name)).toEqual(['register_push_token']);
+      let done = false;
+      void registrar.unregister().then(() => {
+        done = true;
+      });
+      await jest.advanceTimersByTimeAsync(0);
+      expect(calls[0]?.signal.aborted).toBe(true);
+      expect(done).toBe(true);
+      expect(calls.map(({ name, args }) => ({ name, args }))).toContainEqual({
+        name: 'unregister_push_token',
+        args: { p_token: TOKEN },
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

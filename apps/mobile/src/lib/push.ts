@@ -124,11 +124,16 @@ export function createPushRegistrar({
   let draining = false;
   let signingOut: Promise<void> | null = null;
   const onTheirWay = new Set<Promise<void>>();
+  // The abort of each registration on its way: sign-out aborts them at once, so a slow one settles as a fault
+  // on the way (it may have landed, so its token is unregistered) instead of landing after the unregister
+  // (lane review, 15 Dec 2026).
+  const aborts = new Set<AbortController>();
 
   async function send(token: string, version: string, mine: number): Promise<PushOutcome> {
     fetched += 1;
     const order = fetched;
     const controller = new AbortController();
+    aborts.add(controller);
     const timer = setTimeout(() => {
       controller.abort();
     }, PUSH_TIMEOUT_MS);
@@ -150,6 +155,7 @@ export function createPushRegistrar({
       return { kind: 'registered' };
     } finally {
       clearTimeout(timer);
+      aborts.delete(controller);
       onTheirWay.delete(tracked);
     }
   }
@@ -190,6 +196,7 @@ export function createPushRegistrar({
   async function signOut(): Promise<void> {
     session += 1;
     draining = true;
+    for (const registration of aborts) registration.abort();
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<void>((resolve) => {
