@@ -590,6 +590,12 @@ Deno.test(
       { insertCtx: Response.json(otherRequest) },
       { insertCtx: Response.json({ ...INSERT_CTX, stops: [] }) },
       { insertCtx: new Response('boom', { status: 500 }) },
+      {
+        insertCtx: Response.json(
+          { code: 'PGRST202', message: 'Could not find the function', details: null, hint: 'x' },
+          { status: 404 },
+        ),
+      },
       { beginInsert: Response.json({ requested_by: ME }) },
       {
         store: Response.json(

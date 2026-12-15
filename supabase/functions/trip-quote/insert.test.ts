@@ -398,3 +398,23 @@ Deno.test('readInsertContext refuses a shape the computation cannot trust', () =
     assert.throws(() => readInsertContext(c), Error, name);
   }
 });
+
+// Review round 1 (B15 part 5b): a fault that is not OSRM's rejects the quote, and the direct leg's own rejection is
+// handled, so it never surfaces as an unhandled rejection that would end the isolate.
+Deno.test(
+  'a fault in the OSRM client rejects the quote without an unhandled rejection',
+  async () => {
+    const faulty: Osrm = {
+      nearest: () => Promise.resolve(12),
+      route: () => Promise.reject(new TypeError('fixture fault')),
+    };
+    await assert.rejects(insertQuote(twoRiders(), faulty, ME), TypeError);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  },
+);
+
+Deno.test('readInsertContext refuses an empty stop label (the store would)', () => {
+  const c = JSON.parse(JSON.stringify(twoRiders())) as { stops: { label: string }[] };
+  c.stops[1]!.label = '';
+  assert.throws(() => readInsertContext(c), Error);
+});

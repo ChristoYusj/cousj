@@ -117,6 +117,7 @@ export function readInsertContext(raw: unknown): InsertContext {
       s.kind !== kind ||
       !isLngLat(s.point) ||
       typeof s.label !== 'string' ||
+      s.label === '' ||
       !orNull(s.planned_eta_at, isTime) ||
       !orNull(s.promised_at, isTime) ||
       (s.promised_at !== null && kind !== 'pickup') ||
@@ -181,6 +182,8 @@ export async function insertQuote(
         if (error instanceof OsrmError) return null;
         throw error;
       });
+    // Review round 1: awaited only after the positions, so a fault there must not leave this one unhandled.
+    direct.catch(() => undefined);
     const settled = await Promise.allSettled(positions.map((at) => osrm.route(sequence(at))));
     for (const [i, result] of settled.entries()) {
       if (result.status === 'fulfilled') {

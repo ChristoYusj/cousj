@@ -234,7 +234,12 @@ export function tripQuoteHandler(
     try {
       raw = await svc<unknown>('insert_quote_context', { p_request_id: requestId });
     } catch (error) {
-      if (error instanceof SvcRefusal && (error.status === 404 || error.status === 409))
+      // Only the function's own refusals (PT404, PT409), never PostgREST's (PGRST202 "no such function" is a 404).
+      if (
+        error instanceof SvcRefusal &&
+        (error.status === 404 || error.status === 409) &&
+        error.body.code === `PT${String(error.status)}`
+      )
         return done(json(error.status, error.body), 'refused');
       throw error;
     }
