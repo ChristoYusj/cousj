@@ -1090,6 +1090,7 @@ Format per screen: **Route** · i18n namespace · test-ID prefix; **Purpose**; *
 - **Accept** the stored object has no EXIF GPS; the photo appears only in ride contexts (P1).
 
 #### M46 · My cars · X1 and M47 · Car form · X1 (+X3)
+- *Amended Tue 15 Dec 2026 (B56, the X1 design pass, `docs/design/review-log.md` X1-1 to X1-5, X1-13):* the plate is one letter and up to 6 digits (the 7 below was [I]); the fallback categories are 04 §7.6's eight; twelve colour swatches from the tokens, each with its name; boards drawn from the built screens with `X` plates.
 - **Amended (S0-129, Fri 16 Oct 2026)** M46 opens from Edit profile's Car row (S0-124b, showing the default car) and from Profile's My cars row; rows: a car tile, "<model> <year>", "<colour> · <plate>", "Default" on the default car; "Add a car" (up to 3). M47 is one page with the Default car switch at the end and Save in a bottom bar.
 - **Routes** `app/(app)/profile/vehicles/index.tsx`, `[vehicleId].tsx` (`new` for create) · ns `vehicles` · `vehicles`
 - **Reads** `list_my_vehicles()`, `search_vehicle_models({ query, year })` (EPA/ADEME seed). **Writes** `upsert_vehicle({ id?, vehicle_model_id | fallback_category, year, colour_code, plate, is_default }, client_request_id)`, `delete_vehicle(id)`.
@@ -1539,6 +1540,8 @@ Never asked at launch, in onboarding, on Home (Home's map is framed from the mem
 ### 10.3 Photos and camera (X1)
 
 System photo picker first (no permission needed on Android 13+ and with iOS PHPicker [I]); the camera permission is asked only on "Take a photo"; denied → library only, with S-PERM text.
+
+*Amended Tue 15 Dec 2026 (B56, `docs/design/review-log.md` X1-8 to X1-11): one 512 px photo, read through `get-media-url` when the DTO's `has_photo` is true, shown by `Avatar` in ride contexts only (never on a search row).*
 
 ### 10.4 Live location (Core; amended Thu 8 Oct 2026, S0-58: was X2)
 

@@ -187,3 +187,164 @@ Sonnet 5.5, on the first draft (the same day), checked against `main`. Taken:
 - X7-5: `places.kind` has no `locality`; B94 adds it. The ODbL line for the seeded names.
 Not taken: preferences as one `jsonb` map (typed columns keep the DTO, the inventory and the matrix explicit; a new
 switch is a forward migration either way). Saved rides on by default stays, with the reason above.
+
+## X1 · Profile photo and car details (B56), Tue 15 Dec 2026
+
+**Signed:** Claude (Opus), Tue 15 Dec 2026, under the student's delegation of the same day (product, design and
+technical calls are Claude's, each logged, the big ones after the other model's opinion: Sonnet, see "Second
+opinion" below).
+
+**Against:** `main` at `8098bd0`. Nothing of X1 is built: no `vehicles` or `vehicle_models` table, no
+`profiles.avatar_path`, no bucket and no media function; `publish_trip` refuses any `p_vehicle_id` with
+`invalid_input('vehicle_id', 'not_available')`; `features.vehicles` is seeded false; the `Avatar` component draws
+initials only; the console has no pages yet. X1's RPCs are named in 02 and 03 but never specified.
+
+**Boards re-checked** (docs/design/screens): M45 (the photo sheet, Android), M35 (the car row "Toyota Yaris · Grey",
+no plate), M19 (no car row drawn), M26 and M36 (they draw no car). M46 and M47 have no board: they were held back
+because the drafts showed plates that were not the sentinel `X` (screen-map). **Drawn by this pass:** none (X1-13).
+
+### Decisions
+
+**X1-1 · The plate (B57a; 02 §6.11.2, 05 M47, 08).**
+- Stored normalised, `^[A-Z][0-9]{1,6}$`: the RPC strips spaces and upper-cases, then the CHECK runs on that form;
+  the app shows "B 123456". 05 M47's "up to 7 digits" is dropped (it was marked [I]; 02 cites research 05 §8.1).
+- The masked form stays the built `private.plate_hint`: "•• " and the last two digits. 08's example "••• 456"
+  shows more; the form that shows less wins, and B57a fixes 08's example. Seeds and fixtures use the letter `X`.
+
+**X1-2 · Who sees the plate (B57a; 02 §6.11.2, 05 P4, 08 AZ-10).**
+- 05 says "after acceptance", 02 "from confirmation", 08 "accepted": in the core, accepting a request creates the
+  confirmed booking, so they are one moment. The full plate goes only through `get_trip_vehicle(p_trip_id)`: to the
+  trip's driver and to each passenger whose booking is confirmed or boarded, from that moment to the trip's end
+  + 1 h. Every other member in the ride context gets the masked form.
+- No client role gets a column grant on `plate`; the owner reads it through `list_my_vehicles()`. Ride-context reads
+  carry model, year, colour, `plate_hint` and `seats_max`; `review_status`, `review_reasons` and the declared
+  consumption (X3) never leave the owner and the console.
+- A blocked pair (either way) or a suspended or banned caller gets `not_found`. The X5 share card keeps the masked
+  plate (03 §7.1 as written).
+
+**X1-3 · Up to three cars (B57a; 05 M46, S0-129).** 05 and the student's S0-129 say three; 02 and 03 set no cap.
+`upsert_vehicle` refuses a fourth active car with a new code `limit_reached` (params `{max: 3}`), with its
+`errors.limit_reached` string.
+
+**X1-4 · Colours (B57a, B57b; 02, 05 M47, 07).** 02's twelve values stand. 05 draws a swatch but no colour is
+defined anywhere: B57b adds twelve `vehicle.<colour>` swatch tokens to `packages/design-tokens` (colours only from
+tokens), `other` drawn as an outlined neutral swatch. The colour's name is always beside its swatch, so colour is
+never the only cue (07 DR-7).
+
+**X1-5 · "My model isn't listed" (B57a; 04 §7.6, 05 M47).** 04's eight categories win over 05's list (small,
+medium, large, SUV, van × fuel): `small_city`, `compact`, `family_sedan`, `compact_suv`, `pickup`, `large_suv`,
+`hybrid`, `electric`. Picking a category points the car at that category's `is_category_default` row, so a car always
+references a `vehicle_models` row and `vehicles` has no category column.
+
+**X1-6 · Seats (B57a; 02, 03 §3.1 step 5).** `seats_max` counts passenger seats (1 to 4, 02's default 4 stands).
+`publish_trip` and the trip edit check `p_seats ≤ seats_max`; 03's "≤ the vehicle's seats − 1" is fixed. An edit of
+the car never drops `seats_max` below the booked seats of an upcoming trip that uses it (`vehicle_in_use`).
+
+**X1-7 · The car RPCs (B57a; new contracts in 03).**
+- `search_vehicle_models(p_q text, p_year int)`: at least 2 characters, trigram match, at most 20 rows; an alias
+  answers with its twin's figures.
+- `list_my_vehicles()`: the caller's active cars, with the full plate.
+- `upsert_vehicle(p_id uuid or null, p_vehicle_model_id bigint or null, p_category or null (exactly one of the
+  two), p_model_year, p_colour, p_plate, p_seats_max, p_is_default, p_client_request_id)`: the year inside the
+  model's range; the first car becomes the default; returns the owner's row.
+- `delete_vehicle(p_id)`: archives (`archived_at`); refuses with a new code `vehicle_in_use` (params
+  `{departure_at}`) while an upcoming or running trip, or an active series, uses it. Archived cars are hidden and
+  purged 12 months later (02 as written).
+- `get_trip_vehicle(p_trip_id)`: X1-2.
+- `publish_trip` and the trip edit take `p_vehicle_id` once `features.vehicles` is on: the caller's own active car,
+  else `invalid_input('vehicle_id', 'not_found')`. While the flag is off, today's `not_available` answer and its test
+  stay as they are. A trip may have no car (a required car is X3's rule).
+- Every new RPC follows 03 §1.1 (definer, empty search path, caller check, revoke from public and anon) and gets
+  its rows in the RLS and RPC matrices. The cells follow this design, so they are Claude's (hand-over §2).
+
+**X1-8 · The photo pipeline (B58a, B58b; 01 §11, 02 media-upload, 05 §10.3).**
+- App: square crop, 512 × 512 JPEG at 0.8 with `expo-image-manipulator` (EXIF dropped), one multipart part
+  `avatar.jpg` (05 and 01 as written).
+- `media-upload` (user JWT, flag on, active member, a per-member rate limit as 08 AZ-12): `Content-Length` at most
+  2 MB, checked before the body is read; one part; JPEG by magic bytes; the SOF header read before any decoding:
+  baseline only (progressive and CMYK refused), at most 1024 px a side (02's 2048 tightened: the app sends 512).
+  Decoded and re-encoded with `jpeg-js` under a 64 MB memory cap, so no metadata survives; stored at
+  `avatars/<uid>/<random uuid>.jpg`; `svc.set_avatar(uid, path)` swaps the path, then the previous object is
+  deleted through the Storage API.
+- One stored size. imgproxy renditions are not used by X1: the 512 px object (about 50 KB) is served as is and
+  `expo-image` caches it under the path. B58a records whether the stack still needs imgproxy (01's rows stay until
+  then).
+- A test uploads a JPEG that carries EXIF GPS and proves the stored object has no APP1 segment (08 PT-STO-03).
+
+**X1-9 · Reading a photo (B58a; 02, 08 §6.9).** `get-media-url(kind 'avatar', member_id)` answers the member
+themself, a member for whom `private.in_ride_context(caller, member)` holds, or a moderator on an open report about
+the member (audited, B59). A blocked pair, a suspended caller or anyone else gets `not_found`. The answer is
+`{url (signed, 10 min), expires_at, cache_key}`. DTOs (`get_my_profile`, `get_person_card`, the trip's driver and
+co-riders) gain `has_photo boolean` only; `avatar_path` leaves 02's client grant list and 02's "avatar signed-URL
+handle" becomes `has_photo`.
+
+**X1-10 · Removing a photo (B58a; 03 admin_remove_content, 05 M45).** `remove_avatar()` and
+`admin_remove_content('profile_photo')` clear `avatar_path` at once (no new URL is issued) and queue the object's
+deletion, which a job does through the Storage API within minutes. A nightly sweep deletes any object no profile
+references and older than 1 h (sparing an upload in flight): a safety net, through the Storage API, never SQL on
+`storage.objects`. An account deletion queues the photo the same way; its cars go with it (cascade). URLs already
+signed live at most 10 minutes.
+
+**X1-11 · Where the car and the photo show (APP-CONCEPT: ride contexts only).**
+- The car: M26's driver row (model and colour; the plate per X1-2 for a confirmed passenger), M35 (as the board),
+  M36's peek (05; its board draws none, built per 05), the share card. Never on a TripCard or a search row (03 as
+  written).
+- The photo: `Avatar` shows it wherever a person shows in a ride context (M26 driver and co-riders, M35, M36, the
+  chat header M42, the requests M13), initials otherwise. Search rows carry no photo: APP-CONCEPT wins over 02's
+  person-card handle wording on search.
+
+**X1-12 · One flag.** `features.vehicles` gates both the car and the photo; it is turned on only after B57 and B58
+both pass G-X1 (B60).
+
+**X1-13 · Boards.** M46 and M47 are built from 05's text and 07's components; their boards are drawn from the built
+screens with `X` plates before G-X1 (S0-161), not now. M45 stands; "Remove photo" shows only when there is a photo.
+
+**X1-14 · The model seed (B57a; 04 §7.6).** The builder is `tools/data/build-vehicle-models.ts` (tools are Node
+TypeScript by rule, not the Python 04 names). The EPA (fueleconomy.gov) and ADEME (data.gouv.fr) downloads are not
+reachable from the cloud sessions yet: until the student allows those hosts, the builder and its tests run on small
+committed extracts, and the real seed waits. No consumption figure is typed by hand. The sources' licences are
+checked and recorded in B57a.
+
+**X1-15 · Logs.** No plate, photo path, signed URL or image byte in any log; B58a adds a test that reads the
+functions' logs for them.
+
+**X1-16 · Libraries (approved Mon 14 Dec 2026).** `expo-image`, `expo-image-picker`, `expo-image-manipulator` at
+SDK 57's versions, the CAMERA permission (asked only on "Take a photo"; denied → the library only, 05 §10.3), and
+`jpeg-js` for Deno: one ADR for X1's media stack, a licence line and a $0 cost row each. imgproxy is not added.
+
+**X1-17 · Order.** B57a (cars, database, security-critical) → B57b (M46, M47, M19's car row, the car on M26 and
+M35) → B58a (photo, database and functions, security-critical) → B58b (M45, photos in `Avatar`) → B59 (console,
+after the console base) → B60. One migration PR in flight at a time. 08 is not edited by this pass (an 08 change is
+a critical review): X1-1, X1-8, X1-9 and X1-15's 08 lines go in with B57a and B58a, which are critical anyway.
+
+### DR checks on what the pass changes
+
+- DR-1: M46's one primary action is "Add a car"; M47's is "Save"; M45 is a three-row sheet.
+- DR-2: list rows, the sheet, chips and swatches are 07's components; the twelve swatches are tokens (X1-4).
+- DR-3: M46 empty: one line and "Add a car"; the photo falls back to initials; errors follow S-ERR.
+- DR-4: a long model name wraps on M46 and M35; a plate never wraps (seven characters at most).
+- DR-5: checked on the built screens (S0-161).
+- DR-6: swatches are 48 dp targets named by the colour ("Grey"); M45's rows are 56 dp.
+- DR-7: a colour always shows its name (X1-4).
+- DR-8: MDI `car`, `camera`, `image`, `delete-outline`, as the boards.
+- DR-9: the crop has buttons as well as the pinch (2.5.7).
+- DR-10: M46 is a list.
+- DR-11: plain English; "My model isn't listed".
+- DR-12: Help stays in Profile; X1 adds `limit_reached` and `vehicle_in_use` with their strings.
+- DR-13: the plate and the photo stay in ride contexts (X1-2, X1-9, X1-11); no photo or car in a push.
+- DR-14: no estimate or wallet frame on these screens.
+
+### Second opinion
+
+Sonnet 5.5, on the first draft (the same day), checked against `main`. Taken:
+- X1-8: imgproxy left out; the SOF header read before decoding, a memory cap on `jpeg-js`, the server cap at
+  1024 px, progressive and CMYK refused, the EXIF test.
+- X1-9: `has_photo` only and `avatar_path` out of the client grant; the moderator's view.
+- X1-10: the old object deleted on a swap through the Storage API, a quick queued delete on removal, the sweep only
+  as a safety net and never by SQL; account deletion.
+- X1-1: the two-digit mask kept, the CHECK on the normalised form, 08's example fixed.
+- X1-2 and X1-9: blocked and suspended callers; `review_status` kept out of ride context.
+- X1-6 and X1-7: a car edit never below booked seats; a car on a running trip cannot be deleted.
+- X1-11: no photo on search rows. X1-12: one flag, on after both parts. X1-15: the logging test.
+Not taken: the full plate on a confirmed passenger's share text (the share card keeps the mask, as 03 has it: less
+shown, and the passenger already sees the plate in the app).
