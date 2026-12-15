@@ -38,9 +38,17 @@ const base: Conversation = {
   purgeAfter: '2027-01-16T08:00:00+00:00',
   otherReadAt: null,
 };
+const baseLast = {
+  kind: 'text',
+  excerpt: "I'll be at the bus stop",
+  quickReplyCode: null,
+  removed: false,
+  at: '2026-12-15T05:12:00+00:00',
+  mine: false,
+} as const;
 const withLast = (last: Partial<NonNullable<Conversation['lastMessage']>>): Conversation => ({
   ...base,
-  lastMessage: { ...base.lastMessage!, ...last },
+  lastMessage: { ...baseLast, ...last },
 });
 
 describe('chatSections (05 M14)', () => {
