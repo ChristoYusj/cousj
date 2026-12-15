@@ -151,5 +151,23 @@ describe('CallbackRoute: M03 completes the sign-in (05 §6.1 step 5)', () => {
       });
       expect(mockReplace).toHaveBeenCalledWith('/welcome');
     });
+
+    it('the gate moves on before 10 s: the member goes there and is not sent back to M02 later', async () => {
+      mockParams = { code: 'fixture-code-cb-4' };
+      await renderWithI18n(<CallbackRoute />);
+      await waitFor(() =>
+        expect(mockAuth.exchangeCodeForSession).toHaveBeenCalledWith('fixture-code-cb-4'),
+      );
+      await act(async () => {
+        jest.advanceTimersByTime(5_000);
+        mockGate.set({ kind: 'active', offline: false });
+        await Promise.resolve();
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(10_000);
+        await Promise.resolve();
+      });
+      expect(mockReplace.mock.calls).toEqual([['/']]);
+    });
   });
 });
