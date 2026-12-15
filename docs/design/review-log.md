@@ -324,8 +324,8 @@ functions' logs for them.
 **X1-16 · Libraries (approved Mon 14 Dec 2026).** `expo-image`, `expo-image-picker`, `expo-image-manipulator` at
 SDK 57's versions, the CAMERA permission (asked only on "Take a photo"; denied → the library only, 05 §10.3), and
 `jpeg-js` as the Deno JPEG library: one ADR for X1's media stack, a licence line and a $0 cost row each. imgproxy is
-not added. The student approved these on Mon 14 Dec 2026; that answer's decisions-log row comes with the rows for
-10 to 15 Dec that the main thread adds. The
+not added. The student approved these on Mon 14 Dec 2026 (decisions log, the `deps` row "Also approved, on the same
+terms"); `jpeg-js` is Claude's pick of "a Deno JPEG library" and gets its own ADR line, licence and $0 cost row. The
 CAMERA permission changes 08's permission list and the manifest guard's list: B58b adds exactly that one
 permission to both, as a critical change.
 
