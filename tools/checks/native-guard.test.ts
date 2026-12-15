@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BADGE_PERMISSIONS, introspect } from './cleartext-guard.ts';
 import { cmdArgs } from './lib/windows.ts';
 import {
@@ -521,8 +521,17 @@ describe('the Expo project link in app.config.ts (hand-over, 15 Dec 2026)', () =
 // Only the two Android apps of cousj-nonprod (01 §10.3: app.cousj.dev, app.cousj.staging) take it; e2e sends no
 // push, and production (lb.edu.usj.cousj) is never built by us.
 describe('the Firebase file for Android push in app.config.ts (B13c)', () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'b13c-')), 'google-services.json');
-  writeFileSync(file, JSON.stringify({ project_info: { project_id: 'fixture-project' } }));
+  // A throwaway file with a fixture project id, made and removed around this block only (lane review).
+  let dir = '';
+  let file = '';
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'b13c-'));
+    file = join(dir, 'google-services.json');
+    writeFileSync(file, JSON.stringify({ project_info: { project_id: 'fixture-project' } }));
+  });
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
 
   const googleServicesFile = (env: string, path: string | undefined): unknown => {
     const before = process.env['GOOGLE_SERVICES_JSON'];
