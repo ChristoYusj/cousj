@@ -38,8 +38,16 @@ type MutableStyle = {
   sprite?: unknown;
 };
 
+// The self-hosted tiles are one PMTiles archive (04 §4.1, 01 §9.3): `pmtiles://` then a URL that passes
+// `checked`. Only the tiles source may take that form; MapLibre Native reads it with HTTP range requests.
+const PMTILES = 'pmtiles://';
+
+function checkedTiles(url: string): string {
+  return url.startsWith(PMTILES) ? `${PMTILES}${checked(url.slice(PMTILES.length))}` : checked(url);
+}
+
 export function resolveMapStyle(style: unknown, urls: MapUrls): StyleSpecification {
-  const tiles = checked(urls.tilesUrl);
+  const tiles = checkedTiles(urls.tilesUrl);
   const glyphs = checked(urls.glyphsUrl);
   const sprite = checked(urls.spriteUrl);
   // The style is plain JSON, so a JSON round trip is a deep copy (Hermes may lack structuredClone)
