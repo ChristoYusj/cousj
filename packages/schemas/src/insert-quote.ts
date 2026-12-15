@@ -2,8 +2,8 @@
 // accepting one pending request, which M29 shows and later hands to accept_ride_request. Parsed before use; a
 // malformed answer is null. Unknown keys are dropped, and so are the shifts of the other passengers' stops, which
 // M29 does not show. The answer must hold together as the function builds it: the stops in order from the origin
-// to the destination with exactly one new stop (the only one without an id), and a broken promise late by at
-// least a second on a trip to the campus.
+// to the destination with exactly one new stop (the only one without an id), its time and the campus arrival
+// matching the stops' own, and a broken promise late by at least a second on a trip to the campus.
 import { z } from 'zod';
 
 export type InsertStopKind = 'origin' | 'pickup' | 'dropoff' | 'destination';
@@ -79,6 +79,18 @@ const schema = z
       !added.includes(0) &&
       !added.includes(last)
     );
+  })
+  // The times hold together as the function writes them (security review): a pickup is a trip to the campus,
+  // whose arrival is the last stop's time, a drop-off one from it with none; the new stop's time is its own.
+  .refine((d) => {
+    const same = (x: string, y: string) => Date.parse(x) === Date.parse(y);
+    const added = d.stops.find((s) => s.stop_id === null);
+    const last = d.stops[d.stops.length - 1];
+    if (added === undefined || last === undefined || !same(d.new_stop_eta_at, added.eta_at))
+      return false;
+    return added.kind === 'pickup'
+      ? d.campus_eta_at !== null && same(d.campus_eta_at, last.eta_at)
+      : d.campus_eta_at === null;
   });
 
 export function parseInsertQuote(answer: unknown): InsertQuote | null {
