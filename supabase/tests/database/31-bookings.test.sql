@@ -80,8 +80,9 @@ select columns_are('public', 'bookings', array['id', 'trip_id', 'passenger_id', 
   'status_before_dispute', 'pickup_stop_id', 'pickup_label', 'pickup_offset_s', 'window_start_at', 'window_end_at',
   'confirmed_at', 'edit_seq_seen', 'free_cancel_until', 'cancelled_at', 'leg_duration_s', 'payment_mode', 'currency',
   'rules_snapshot', 'created_at', 'updated_at', 'at_pickup_at', 'boarded_at', 'completed_at', 'arrival_source',
-  'absent_marked_at', 'driver_no_show_reported_at'],
-  'this part''s Core columns and B38 part 1a''s trip-day ones (34-trip-day-columns); B36, B37, B38c and X3 add theirs');
+  'absent_marked_at', 'driver_no_show_reported_at', 'cancel_reason_code', 'cancel_reason_text', 'cancel_lead_s',
+  'late_cancel'],
+  'this part''s Core columns, B38 part 1a''s trip-day ones (34-trip-day-columns) and B36''s cancellation ones (36-cancel); B37, B38c and X3 add theirs');
 select col_type_is('public', 'bookings', 'status', 'booking_status', 'status is a booking_status');
 select col_default_is('public', 'bookings', 'status', 'confirmed', 'a booking starts confirmed');
 select col_type_is('public', 'bookings', 'currency', 'character(3)', 'currency is char(3)');
