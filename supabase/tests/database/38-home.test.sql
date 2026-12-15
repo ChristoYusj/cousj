@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(24);
+select plan(31);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -105,6 +105,17 @@ select is(pg_temp.next(pg_temp.home('U-DRV', pg_temp.shift('a2800000-0000-4000-8
 select is(pg_temp.next(pg_temp.home('U-DRV', pg_temp.shift('a2800000-%', interval '8 days'))),
   '-', 'nothing within 7 days: no next occurrence');
 
+select is(pg_temp.home('U-DRV',
+    $s$update public.trips set status = 'cancelled', cancelled_at = now() where id = 'a2800000-0000-4000-8000-000000000001'$s$)
+    -> 'attention' ->> 'requests_to_answer', '0', 'a request on a cancelled trip no longer waits');
+select is(pg_temp.next(pg_temp.home('U-DRV', pg_temp.shift('a2800000-0000-4000-8000-000000000001',
+    (select now() - interval '10 minutes' - departure_at from public.trips where id = 'a2800000-0000-4000-8000-000000000001'),
+    $s$, status = 'boarding'$s$))), 'driving:01', 'a trip boarding stays the next occurrence');
+-- get_home reads My trips' rows by these keys: a change of their shape fails here first.
+select is((select array_agg(k order by k) from jsonb_object_keys(pg_temp.home('U-DRV') -> 'next_occurrence') as k
+    where k in ('departs_at', 'side', 'status', 'trip_id', 'trip_status')),
+  array['departs_at', 'side', 'status', 'trip_id', 'trip_status'], 'the row keys get_home reads are there');
+
 -- 3. The passenger: U-ACC's seat B1 on T1.
 select is(pg_temp.next(pg_temp.home('U-ACC')), 'riding:01', 'a held seat is the next occurrence');
 select is(pg_temp.home('U-ACC') -> 'next_occurrence' -> 'driver',
@@ -120,6 +131,11 @@ select is((select count(*)::int from jsonb_object_keys(pg_temp.home('U-ACC') -> 
 select is(pg_temp.home('U-ACC',
     $s$update public.trips set edit_seq = edit_seq + 1 where id = 'a2800000-0000-4000-8000-000000000001'$s$)
     -> 'attention' ->> 'trip_changes', '1', 'an edit of a booked trip the passenger has not seen waits for them');
+select is(pg_temp.next(pg_temp.home('U-ACC', pg_temp.shift('a2800000-0000-4000-8000-000000000001',
+    (select now() - interval '30 minutes' - departure_at from public.trips where id = 'a2800000-0000-4000-8000-000000000001'),
+    $s$, status = 'in_progress'$s$) || $u$; update public.bookings set status = 'boarded'
+       where id = 'a3300000-0000-4000-8000-000000000001'$u$)), 'riding:01',
+  'a boarded seat on a trip under way stays the next occurrence');
 select is(pg_temp.next(pg_temp.home('U-ACC',
     $s$update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now()
        where id = 'a3300000-0000-4000-8000-000000000001'$s$)),
@@ -133,12 +149,18 @@ select is(pg_temp.home('U-INV', pg_temp.invite('2 hours')) -> 'attention' ->> 'i
 select is(pg_temp.home('U-INV', pg_temp.invite('-1 minute')) -> 'attention' ->> 'invites', '0',
   'an expired invite does not');
 
+select is(pg_temp.home('U-INV', pg_temp.invite('2 hours') || format(
+    $s$; insert into public.blocks (blocker_id, blocked_id) values (%L, %L)$s$, pg_temp.uid('U-INV'),
+    pg_temp.uid('U-DRV'))) -> 'attention' ->> 'invites', '0', 'an invite across a block is not counted (DM-7)');
+
 -- 5. Blocks and strangers.
 select is(pg_temp.next(pg_temp.home('U-BLK')), '-', 'across a block a seat is left out, as bookings_select (DM-7)');
 select is(pg_temp.home('U-UNR') - 'first_name',
   '{"next_occurrence": null, "attention": {"requests_to_answer": 0, "invites": 0, "trip_changes": 0}}'::jsonb,
   'a stranger sees none of it');
 select is(pg_temp.home('U-SUS') ->> 'message', 'account_inactive', 'a suspended member is refused');
+select is(pg_temp.home('U-BAN') ->> 'message', 'account_inactive', 'a banned member is refused');
+select is(pg_temp.home('U-NEW') ->> 'message', 'account_inactive', 'a member still in first run is refused');
 
 select * from finish();
 rollback;
