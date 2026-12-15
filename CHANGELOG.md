@@ -626,6 +626,14 @@ All notable changes to CoUSJ are recorded here. The format follows
   OpenFreeMap Liberty: map style D's overrides with every colour from the map tokens, the hill shade, 3D
   buildings and area hatching removed, names in English, POIs with a Latin name only, and no host in the
   bundled style (the app fills the tiles, glyphs and sprite from config). NOTICE names the style's licences.
+- B14b (part 1, around the map; plain React Native, no map library yet): `MapControls`, the column of
+  48 dp round buttons (zoom in, zoom out, the whole route, my location) at elevation level 2, hidden at
+  the sheet's full height; `AttributionControl`, the always-visible credit "OpenFreeMap © OpenMapTiles
+  Data from OpenStreetMap" on its 82 % white plate, one link to the OpenStreetMap copyright page.
+- B14b (part 2, the stop list; plain React Native): `StopList`, the map's text twin (07 §5.4): one row per
+  stop read as one sentence in its visual order (P11), the approximate area with no name before acceptance
+  (S0-95), the short name after it and never "Verified", the teal You node and chip, the trip-day status
+  (Waiting, Picked up, Absent, Dropped), the campus, and the driver's promise last.
 - B14a (part 2, the map files): `pnpm tiles:build` (`tools/tiles/build.ts`, ADR 0016) writes what a host serves
   under `tiles.<domain>/`: `lebanon-<date>.pmtiles` from Planetiler 0.11.2 (by digest) on Geofabrik's Lebanon
   extract (checked by its MD5), the Noto Sans glyphs and OpenFreeMap's `ofm_f384` sprite (each by SHA-256); an
