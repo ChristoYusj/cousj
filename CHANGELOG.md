@@ -673,6 +673,13 @@ All notable changes to CoUSJ are recorded here. The format follows
   passenger's "driver didn't come" from 15 minutes after it end the seat and leave a no-show mark the other side can
   contest within 24 hours; opposite claims on one seat go straight to staff; a contest can be withdrawn, and a window
   that closes with no contest confirms the mark. No money moves.
+- B38 (part 2c, the arrival and the end of the trip): the driver's « Arrived » and « Dropped off », the passenger's
+  « I've arrived safely » and the auto-close two hours after the planned arrival complete the seats on board (each
+  passenger asked to confirm or contest) and arrive the trip; an arrival tapped earlier than the trip could get there
+  asks for a confirmation and is kept with a flag. A day after the arrival, with nothing left open, the trip
+  completes. The first completed ride, and the first drive in which someone rode, earn the Verified mark. The driver
+  can interrupt a running trip: a breakdown, accident or emergency goes to staff, any other reason counts as the
+  driver's late cancel. No money moves.
 
 ### Changed
 
