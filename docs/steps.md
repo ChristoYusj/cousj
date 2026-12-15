@@ -49,7 +49,7 @@ when their trigger fires.
 | B14b | Map in the app | 1 | planned | | | |
 | B15 | Routing and the ETA baseline | 1 | in-progress | | | part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 4a: private.route_cache, svc.store_route and svc.read_route; OSRM, the trip-quote Edge Function, route-retry and the ETA model to come |
 | B16 | Staging host and stack | 1 | planned | | | split into B16a and B16b and B16c (09 §1.3) |
-| B16a | Host scripts and production compose | 1 | planned | | | |
+| B16a | Host scripts and production compose | 1 | in-progress | | | part 1: the production compose (upstream self-host compose vendored at d65dacdb, our override with every image pinned), the Caddy edge with rate limits, the host scripts (deploy with rollback, preflight, smoke, host-audit, dns-update, gen-secrets), compose-guard and ADR 0017; the stack first boots on the real host at B16c; ops-health and the config check staging rules to come |
 | B16b | Deploy workflow, preflight and the approval gate | 1 | planned | | | |
 | B16c | First approved deploy and the phone sign-in | 1 | planned | | | |
 | B17 | Staging operations: errors, watchdog, backups | 1 | planned | | | |

@@ -98,12 +98,16 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `IMGPROXY_AUTO_WEBP` | Enable webp support |
 | `PROXY_DOMAIN` | Domain name for the proxy (must point to your server) |
 | `CERTBOT_EMAIL` | Email for Let's Encrypt certificate notifications (nginx only, Caddy uses PROXY_DOMAIN). This should be a valid email, not a placeholder (otherwise Certbot may fail to start). |
-| `COUSJ_DATA_DIR` | Environment and hostnames (design 01 §7.1) the host's state folder (01 §5.4.2): /opt/cousj/data; the stack's volumes live under it, never in a release |
+| `APP_ENV` | Environment and hostnames (design 01 §7.1) staging \| production (local and ci are set by the tooling) |
+| `COUSJ_DATA_DIR` | the host's state folder (01 §5.4.2): /opt/cousj/data; the stack's volumes live under it, never in a release |
 | `COMPOSE_PROFILES` | staging sets (01 §5.4.4): full, lean or PC; production never includes idp-dev, mockwallet or waf (profile-guard) |
 | `PUBLIC_BASE_DOMAIN` | the free DuckDNS name (options a/b) or <pc>.<tailnet>.ts.net (option c); never a bought domain |
+| `PUBLIC_HOST_MODE` | subdomains \| single (single only with the PC host; preflight refuses it in production) |
+| `DUCKDNS_TOKEN` | secret; options a/b only; used by dns-update.sh |
 | `ACME_EMAIL` | Let's Encrypt contact (the project account address) |
 | `CADDY_IDP_SITE` | on (staging, with the idp-dev profile) \| off (production): Caddy serves the idp site only when on |
-| `KEYCLOAK_ENABLED` | Identity (design 01 §8; 08 §5) |
+| `AUTH_PROVIDER` | Identity (design 01 §8; 08 §5) keycloak \| azure (production accepts azure only) |
+| `KEYCLOAK_ENABLED` | — |
 | `KEYCLOAK_CLIENT_ID` | — |
 | `KEYCLOAK_SECRET` | secret |
 | `KEYCLOAK_ISSUER_URL` | https://idp.<domain>/realms/usj-dev |
@@ -111,6 +115,9 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `AZURE_CLIENT_ID` | — |
 | `AZURE_SECRET` | secret |
 | `AZURE_TENANT_URL` | https://login.microsoftonline.com/<tenant-id> |
+| `AUTH_ALLOWED_PROVIDERS` | comma-separated providers the auth hooks accept (keycloak, azure), written to app.auth_allowed_providers (B09) |
+| `AUTH_ALLOWED_TIDS` | comma-separated tenant GUIDs, written to app.auth_allowed_tids |
+| `AUTH_ALLOWED_EMAIL_DOMAINS` | defence in depth only; never used for authorisation; written to app.auth_allowed_email_domains |
 | `GOTRUE_SESSIONS_TIMEBOX` | 720h: the 30-day forced re-SSO |
 | `KC_DB_URL` | idp-dev profile only; never set in production |
 | `KC_DB_USERNAME` | — |
@@ -118,9 +125,11 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `KC_BOOTSTRAP_ADMIN_USERNAME` | idp-dev profile only |
 | `KC_BOOTSTRAP_ADMIN_PASSWORD` | secret |
 | `RELEASE_COOKIE` | Upstream's compose reads it though its example lists none: Realtime's Erlang cookie (empty: Realtime makes one) |
+| `REALTIME_TENANT_MAX_CONCURRENT_USERS` | Realtime (design 01 §12) mapped to Realtime's TENANT_MAX_* limits |
 | `EXPO_ACCESS_TOKEN` | Services secret; Expo enhanced push security |
 | `EXPO_PUSH_URL` | Expo's push API base; empty sends nothing (B13b) |
 | `INTERNAL_FUNCTIONS_SECRET` | secret; 32+ random bytes, also stored in Vault for pg_net callers |
+| `BAN_HASH_KEY` | secret; 32+ random bytes, the Vault's ban_hash_key (08 §13.3), written there by deploy.sh |
 | `OPS_HEALTH_TOKEN` | secret; the watchdog probe sends it to ops-health |
 | `TRUSTED_PROXY_CIDRS` | Edge and WAF (design 01 §7.2, §7.4) the only sources whose X-Forwarded-For Caddy believes; never 0.0.0.0/0 or ::/0 |
 | `EDGE_RATE_AUTH_PER_MIN` | — |
