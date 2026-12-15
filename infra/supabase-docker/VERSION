@@ -1,0 +1,15 @@
+# The vendored Supabase self-host compose (design 01 §5.4.4). Never edited in place: a bump replaces the
+# whole directory from upstream, after infra/scripts/supabase-docker-diff.sh shows what changed.
+# Our settings live in infra/compose/docker-compose.cousj.yml, which Compose merges over this directory.
+upstream=https://github.com/supabase/supabase
+path=docker/
+commit=d65dacdb74d173f73839c98c09d74ddcc88a6502
+committed=2026-11-30
+licence=Apache-2.0
+# Left out on purpose: .env.example (it holds upstream's demo keys and passwords; our names-only copy is
+# infra/compose/.env.example), dev/ and tests/ (upstream's own development and test files), and the release
+# notes CHANGELOG.md, CONFIG.md and versions.md (documentation only; their image tags and millisecond
+# defaults read as phone numbers to gitleaks' rule of design 08 §22.3), and update.sh (upstream's in-place
+# updater: we never run it, since a bump replaces this directory after supabase-docker-diff.sh; Semgrep
+# cannot parse its line 323 and refuses the scan).
+excluded=.env.example dev tests CHANGELOG.md CONFIG.md versions.md update.sh
