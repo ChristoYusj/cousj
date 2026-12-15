@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(30);
+select plan(33);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -109,6 +109,9 @@ select is(pg_temp.sent('late_arrival.marked', 'b93:late'), '1 inbox, 1 push',
   'late_arrival.marked pushes while its push is action needed');
 select is(pg_temp.sent('moderation.warned', 'b93:warn'), '1 inbox, 1 push', 'an account notice always pushes');
 select is(pg_temp.sent('wallet.released', 'b93:wallet'), '1 inbox, 0 push', 'Wallet off: a wallet event is muted');
+select is(pg_temp.sent('request.created', 'b93:req-off'), '1 inbox, 0 push', 'Requests off: request.created is muted');
+select is(pg_temp.sent('message.new', 'b93:msg'), '1 inbox, 0 push',
+  'the same event again: still one inbox row and no push (the dedupe is unchanged)');
 
 -- 6. Every pushing event of the catalogue is placed: under a switch, or never muted (X7-4). Read from the catalogue
 -- itself, so a new pushing event without a place turns this red.
@@ -124,11 +127,20 @@ select is(
   '', 'every pushing event that may be muted is under a switch');
 select is(private.notification_switch('trip.security_cancelled'), null, 'the security cancel is under no switch');
 select is(
-  (select coalesce(string_agg(c.event || '=' || private.notification_switch(c.event), ',' order by c.event), '')
-   from catalogue as c where private.notification_switch(c.event) is not null
-     and private.notification_switch(c.event) not in ('requests', 'trip_changes', 'reminders', 'messages',
-       'saved_rides', 'wallet')),
-  '', 'a switch is one of the six');
+  (select string_agg(c.event || '=' || private.notification_switch(c.event), ',' order by c.event) from catalogue as c
+   where private.notification_switch(c.event) is not null),
+  'arrival.recorded=trip_changes,booking.cancelled_by_passenger=trip_changes,booking.removed_by_driver=trip_changes,'
+  || 'booking.renewed=trip_changes,contest.resolved=trip_changes,driver.at_pickup=trip_changes,invite.accepted=requests,'
+  || 'invite.created=requests,invite.declined=requests,invite.expired=requests,late_arrival.marked=trip_changes,'
+  || 'message.new=messages,rating.requested=reminders,reminder.t15=reminders,reminder.t60=reminders,'
+  || 'request.accepted=trip_changes,request.cancelled=trip_changes,request.created=requests,'
+  || 'request.declined=trip_changes,request.expired=trip_changes,saved_search.match=saved_rides,'
+  || 'series_booking.ended=trip_changes,trip.cancelled=trip_changes,trip.edited=trip_changes,'
+  || 'trip.route_changed=trip_changes,trip.started=trip_changes,wallet.disabled=wallet,wallet.hold_created=wallet,'
+  || 'wallet.refunded=wallet,wallet.release_blocked=wallet,wallet.released=wallet,wallet.topup_completed=wallet,'
+  || 'wallet.topup_failed=wallet,wallet.withdrawal_completed=wallet,wallet.withdrawal_failed=wallet',
+  'each catalogue event is under the switch X7-4 names');
+select is(private.notification_switch('booking.instant_created'), 'requests', 'B90''s instant booking is a request');
 
 -- 7. The flag off again: the stored switches are kept but ignored.
 select pg_temp.flag(false);
