@@ -1258,6 +1258,8 @@ The console uses the **same tokens** through generated CSS variables (shadcn's v
 | `--ring` | `primary` | `#232C69` |
 | `--radius` | `radius.md` | `16px` |
 | `--chart-1…5` | `primary`, `tertiary`, `secondary`, `warning`, `map.myLocation` | `#232C69`, `#1D6B45`, `#232C69`, `#7A5300`, `#0B57D0`; for the stats page (X7) |
+| `--success` / `--success-foreground` *(added Tue 15 Dec 2026, B18b part 4, Q44)* | `ext.success` / `ext.onSuccess` | `#007A74` / `#FFFFFF` |
+| `--warning` / `--warning-foreground` *(added Tue 15 Dec 2026, B18b part 4, Q44: the amber)* | `ext.warning` / `ext.onWarning` | `#7A5300` / `#FFFFFF` |
 
 *Corrected Tue 10 Nov 2026 (B05a):* the Value column is reprinted from `dist/tokens.css`, which `scripts/build.ts` writes from the token each row names (tokens v1.11; the tokens win, UI-5). Until then it held figures older than the tokens: `--background` `#FBFAFD`, `--secondary` `#F1E5D9` / `#261A10` and `--border` `#C7C5D0` (values from before tokens v1.1, when `surface` became white and `secondary` the USJ blue), `--radius` 0.75rem (`radius.md` is 16 since tokens v1.1), and no value for the popover and chart rows. **Open, for the student, before the console is built (B18):** with the row as written, the console's page (`--background`, the `surface` token) and its cards (`--card`, white) are both `#FFFFFF`; the app's page tone is the `background` token, `#F6F7FB` (§3.2.6). The generator follows the row; taking `background` for `--background` would be one line of `scripts/build.ts` and of its test.
 
