@@ -118,11 +118,11 @@ describe('EditProfileRoute: M44', () => {
   it('a refusal is a snackbar with its line, and the page stays', async () => {
     const refused: AppError = { code: 'invalid_input', params: {} };
     save.mockResolvedValue(null);
-    const { rerender } = await renderWithI18n(<EditProfileRoute />);
+    // The hook holds the refusal once Save answers null (a fake cannot change its own state).
+    mockSave = { busy: false, error: refused, save };
+    await renderWithI18n(<EditProfileRoute />);
     await fireEvent.press(screen.getByRole('radio', { name: 'School of Fixtures' }));
     await fireEvent.press(saveButton());
-    mockSave = { busy: false, error: refused, save };
-    await rerender(<EditProfileRoute />);
     expect(
       screen.getByText("Something here isn't valid. Check it and try again."),
     ).toBeOnTheScreen();
@@ -141,7 +141,7 @@ describe('EditProfileRoute: M44', () => {
   it('while the profile loads: the placeholder and no Save; a failed read is S-ERR with Try again', async () => {
     jest.useFakeTimers();
     mockProfile = { kind: 'loading' };
-    const { rerender } = await renderWithI18n(<EditProfileRoute />);
+    await renderWithI18n(<EditProfileRoute />);
     await act(async () => {
       jest.advanceTimersByTime(300);
       await Promise.resolve();
@@ -149,18 +149,20 @@ describe('EditProfileRoute: M44', () => {
     expect(screen.getByTestId('profile-edit-loading')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     mockProfile = { kind: 'error', error: { code: 'network', params: {} }, retrying: false };
-    await rerender(<EditProfileRoute />);
+    await screen.unmount();
+    await renderWithI18n(<EditProfileRoute />);
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(mockRetryProfile).toHaveBeenCalledTimes(1);
   });
 
   it('the faculties still loading or failed: no chip, Save disabled; Try again reads them again', async () => {
     mockFaculties = { status: 'loading' };
-    const { rerender } = await renderWithI18n(<EditProfileRoute />);
+    await renderWithI18n(<EditProfileRoute />);
     expect(screen.queryByRole('radio')).toBeNull();
     expect(saveButton()).toBeDisabled();
     mockFaculties = { status: 'error', error: { code: 'network', params: {} }, retrying: false };
-    await rerender(<EditProfileRoute />);
+    await screen.unmount();
+    await renderWithI18n(<EditProfileRoute />);
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(mockRetryFaculties).toHaveBeenCalledTimes(1);
   });

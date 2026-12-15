@@ -7,6 +7,12 @@ import { renderWithI18n } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { EditProfileScreen, type EditProfileScreenProps } from '../index';
 
+// The profile barrel also holds the routes, which reach the app's client and its AsyncStorage session store
+// (B24): AsyncStorage's own Jest stand-in, as the onboarding screens' suites take it. Nothing here calls it.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 const BASE: EditProfileScreenProps = {
   fullName: 'Maya Khoury',
   email: 'maya.khoury@net.demo.usj.test',

@@ -1,14 +1,14 @@
 // The Edit profile route file (05 §3.2: `(app)/profile/edit.tsx`, M44; B26): expo-router's SDK 57 helper
 // renders the real route file, which only re-exports the feature's screen. The two reads are a fake client.
-import { Slot } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import EditProfile from '../app/(app)/profile/edit';
+import { TestRootLayout } from '../test/TestRootLayout';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 
-const mockRpc = jest.fn();
+const mockRpc = jest.fn<{ abortSignal: () => Promise<unknown> }, [string, unknown]>();
 jest.mock('../lib/supabase', () => ({
   getSupabase: () => ({ rpc: (name: string, args: unknown) => mockRpc(name, args) }),
 }));
@@ -28,7 +28,7 @@ function Home() {
   return null;
 }
 const ROUTES = {
-  _layout: () => <Slot />,
+  _layout: TestRootLayout,
   index: Home,
   '(app)/profile/edit': EditProfile,
 };
