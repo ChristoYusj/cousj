@@ -255,6 +255,10 @@ where t.id = '${trip(tripN)}';`,
 // chain's own lock (the transaction advisory lock private.audit_log_chain takes before it links a row), so no audit
 // row written meanwhile can link to a row this deletes. No stop, booking or request may be left without its trip.
 function cleanUp(): void {
+  // A session a failed case left blocked on a lock outlives its docker client: end every race backend first, so
+  // no held lock stops the deletes below (round 1).
+  psql(`select pg_catalog.pg_terminate_backend(pid) from pg_catalog.pg_stat_activity
+    where application_name like 'b33-race-%' and pid <> pg_catalog.pg_backend_pid();`);
   psql(`
 begin;
 do $c$ begin
