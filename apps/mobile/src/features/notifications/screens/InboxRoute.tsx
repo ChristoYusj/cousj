@@ -4,8 +4,8 @@
 // sends it once the page has answered, or when the inbox closes first. A tapped row's notificationRoute answer
 // (05 §11) is navigated to; a row that leads to the inbox itself (a type the app does not know) leaves it as
 // it is; a row that leads nowhere valid shows M68 under the bar, whose Back (and Android's) returns to the rows. A failed read
-// is the error state with Try again and Get help (M67). Not yet: older pages
-// (loadOlder; the screen draws the newest page), the campus codes of the rows' second line (no campus read
+// is the error state with Try again and Get help (M67). Older pages load as the list nears its end (loadOlder);
+// a failed one shows under the rows with Try again (lane review, 15 Dec 2026). Not yet: the campus codes of the rows' second line (no campus read
 // exists yet: the line is left out, as for a campus not in the list), and the sheets M32 and M40 a route
 // may carry (B36, B39): the route alone opens.
 import { useRouter } from 'expo-router';
@@ -91,7 +91,21 @@ export function InboxRoute() {
       retrying: state.retrying,
     };
   } else {
-    screenState = rows === null ? { kind: 'loading' } : { kind: 'ready', notifications: rows };
+    if (rows === null || state.kind !== 'ready') {
+      screenState = { kind: 'loading' };
+    } else {
+      const olderError = state.olderError === null ? null : errorText(state.olderError, ref);
+      screenState = {
+        kind: 'ready',
+        notifications: rows,
+        older: {
+          hasMore: state.hasMore,
+          loading: state.loadingOlder,
+          errorText: olderError === null ? null : t(olderError.key, olderError.params),
+          onLoad: () => inbox.loadOlder(),
+        },
+      };
+    }
   }
 
   const open = (destination: LinkResult) => {
