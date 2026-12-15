@@ -32,7 +32,8 @@ begin
     perform private.invalid_input('p_route_quote_id', 'quote_unknown');
   end if;
   select * into v_trip from public.trips as t where t.id = p_trip_id;
-  -- Issue #216 (hardening): only the trip's driver asks for an insert quote; any other asker's is unknown.
+  -- Issue #216 (hardening): only the trip's driver asks for an insert quote; any other asker's is unknown. B32's
+  -- invites (03 §3.7: the passenger accepts on a fresh quote) make the asker depend on the request's kind.
   if v.requested_by is distinct from v_trip.driver_id then
     perform private.invalid_input('p_route_quote_id', 'quote_unknown');
   end if;
