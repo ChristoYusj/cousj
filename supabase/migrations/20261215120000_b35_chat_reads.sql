@@ -130,7 +130,7 @@ declare
 begin
   perform private.assert_chat_reader(v_uid);
   select * into v_conv from public.conversations as c where c.id = p_conversation_id for update;
-  if not found or not private.conversation_member(v_uid, v_conv.id) then
+  if not found or v_conv.purge_after <= now() or not private.conversation_member(v_uid, v_conv.id) then
     raise exception using errcode = 'PT404', message = 'not_found',
       detail = json_build_object('field', 'conversation_id')::text, hint = 'errors.not_found';
   end if;
