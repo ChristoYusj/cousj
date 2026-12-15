@@ -24,7 +24,8 @@ describe('useHome', () => {
   it('reads get_home and answers ready', async () => {
     mockGetHome.mockResolvedValue({ data: home, error: null });
     const { result } = await renderHook(() => useHome());
-    await waitFor(() => expect(result.current).toEqual({ status: 'ready', home }));
+    await waitFor(() => expect(result.current).toMatchObject({ status: 'ready', home }));
+    expect(result.current.status === 'ready' && result.current.readAt).toBeInstanceOf(Date);
     expect(mockGetHome).toHaveBeenCalledTimes(1);
   });
 

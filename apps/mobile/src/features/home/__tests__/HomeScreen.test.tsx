@@ -13,6 +13,7 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
 }));
 let mockQuery: HomeQuery = { status: 'loading' };
+const READ_AT = new Date('2026-12-15T16:00:00Z');
 jest.mock('../home-queries', () => ({ useHome: () => mockQuery }));
 
 const TRIP = '7a1d0c3e-5b2f-4c1a-9e8d-1f2a3b4c5d6e';
@@ -105,7 +106,7 @@ describe('HomeScreen (M11)', () => {
   });
 
   it('a booked seat: the title line, the card with no seats chip; it opens the trip, its driver row the card', async () => {
-    mockQuery = { status: 'ready', home: riding };
+    mockQuery = { status: 'ready', readAt: READ_AT, home: riding };
     await render();
     expect(screen.getByRole('header', { name: 'Tomorrow · To CST Mar Roukoz' })).toBeOnTheScreen();
     expect(screen.queryByTestId('home.nextRide.card-seats')).toBeNull();
@@ -117,9 +118,16 @@ describe('HomeScreen (M11)', () => {
     ]);
   });
 
+  it("names the day by the read's clock, so a tab left open overnight says Today", async () => {
+    mockQuery = { status: 'ready', readAt: new Date('2026-12-16T03:00:00Z'), home: riding };
+    await renderWithI18n(<HomeScreen />);
+    expect(screen.getByRole('header', { name: 'Today · To CST Mar Roukoz' })).toBeOnTheScreen();
+  });
+
   it('a seat whose driver the server hides draws no next ride', async () => {
     mockQuery = {
       status: 'ready',
+      readAt: READ_AT,
       home: {
         ...riding,
         next: riding.next === null ? null : { ...riding.next, driver: null },
@@ -130,7 +138,7 @@ describe('HomeScreen (M11)', () => {
   });
 
   it('a trip driven: Leaves, the passengers line, one button that opens the trip', async () => {
-    mockQuery = { status: 'ready', home: driving };
+    mockQuery = { status: 'ready', readAt: READ_AT, home: driving };
     await render();
     expect(screen.getByText('Leaves')).toBeOnTheScreen();
     expect(screen.queryByText('Arrives by')).toBeNull();
@@ -148,6 +156,7 @@ describe('HomeScreen (M11)', () => {
   it('one kind waiting: the line names it and opens its page', async () => {
     mockQuery = {
       status: 'ready',
+      readAt: READ_AT,
       home: { ...driving, next: null, attention: { ...none, requestsToAnswer: 2 } },
     };
     await render();
@@ -158,6 +167,7 @@ describe('HomeScreen (M11)', () => {
   it('several kinds: one line joined by " · ", then a list sheet whose rows open their pages', async () => {
     mockQuery = {
       status: 'ready',
+      readAt: READ_AT,
       home: {
         ...riding,
         next: null,
@@ -172,7 +182,7 @@ describe('HomeScreen (M11)', () => {
   });
 
   it('nothing waits: no line', async () => {
-    mockQuery = { status: 'ready', home: { ...riding, next: null } };
+    mockQuery = { status: 'ready', readAt: READ_AT, home: { ...riding, next: null } };
     await render();
     expect(screen.queryByTestId('home.attention')).toBeNull();
   });
