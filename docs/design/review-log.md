@@ -224,8 +224,11 @@ because the drafts showed plates that were not the sentinel `X` (screen-map). **
 - A blocked pair (either way), a suspended or banned caller, or a suspended or banned owner gets `not_found`
   (APP-CONCEPT: such a member is hidden from others).
 - The Emergency share text (05 P4 and its share text) and the X5 share card follow the same rule: the full plate to
-  a confirmed passenger inside the window, the masked form otherwise. This amends 03 §7.1's `get_trip_share_card`
-  (masked always): a passenger in trouble needs the plate a helper can look for.
+  a confirmed passenger inside the window, no plate otherwise. This amends 03 §7.1's `get_trip_share_card` (masked
+  always): a passenger in trouble needs the plate a helper can look for. The masked form (`plate_hint`) is left for
+  the console (B59), never a member's screen.
+- A suspended owner's car goes dark like the rest of the member; B57a tests what a confirmed passenger sees when
+  the driver is suspended before the trip ends, and records it.
 
 **X1-3 · Up to three cars (B57a; 05 M46, S0-129).** 05 and the student's S0-129 say three; 02 and 03 set no cap.
 `upsert_vehicle` refuses a fourth active car with a new code `limit_reached` (params `{max: 3}`), with its
@@ -282,7 +285,7 @@ the member themself; a member for whom `private.in_ride_context(caller, member)`
 whom `search_trips` could return that trip of the member's (the same visibility check, in one private helper both
 use: search is not a ride context on the server, 08 §6.4, so it needs its own branch); or a moderator on an open
 report about the member (audited, B59). A blocked pair, a suspended caller, a suspended or banned owner, or anyone
-else gets `not_found`. The answer is
+else gets `not_found`. The function is rate-limited per caller like `search_trips` (08 AZ-12). The answer is
 `{url (signed, 10 min), expires_at, cache_key}`. DTOs (`get_my_profile`, `get_person_card`, the trip's driver and
 co-riders) gain `has_photo boolean` only; `avatar_path` leaves 02's client grant list and 02's "avatar signed-URL
 handle" becomes `has_photo`.
@@ -321,7 +324,8 @@ functions' logs for them.
 **X1-16 · Libraries (approved Mon 14 Dec 2026).** `expo-image`, `expo-image-picker`, `expo-image-manipulator` at
 SDK 57's versions, the CAMERA permission (asked only on "Take a photo"; denied → the library only, 05 §10.3), and
 `jpeg-js` as the Deno JPEG library: one ADR for X1's media stack, a licence line and a $0 cost row each. imgproxy is
-not added. The student approved these on Mon 14 Dec 2026 (the decisions-log rows for 10 to 15 Dec record it). The
+not added. The student approved these on Mon 14 Dec 2026; that answer's decisions-log row comes with the rows for
+10 to 15 Dec that the main thread adds. The
 CAMERA permission changes 08's permission list and the manifest guard's list: B58b adds exactly that one
 permission to both, as a critical change.
 
@@ -329,7 +333,8 @@ permission to both, as a critical change.
 M35) → B58a (photo, database and functions, security-critical) → B58b (M45, photos in `Avatar`) → B59 (console,
 after the console base) → B60. One migration PR in flight at a time. 08 is not edited by this pass (an 08 change is
 a critical review): X1-1, X1-2, X1-8, X1-9 and X1-15's 08 lines go in with B57a and B58a, and X1-16's with B58b,
-which are critical anyway.
+which are critical anyway. B57a also rewrites the lines this pass only points at: 02's `vehicles` grant, its
+`search_trips` row and its pgTAP row for `get_trip_vehicle`, and 03 §7.1's share card row.
 
 ### DR checks on what the pass changes
 
@@ -347,10 +352,13 @@ which are critical anyway.
 - DR-12: Help stays in Profile; X1 adds `limit_reached` and `vehicle_in_use` with their strings.
 - DR-13: the plate and the photo stay in ride contexts (X1-2, X1-9, X1-11); no photo or car in a push.
 
+- DR-14: no estimate or wallet frame on these screens.
+
 Review round (Sonnet, the same day) led to: the photo on search rows (APP-CONCEPT), model and colour only before
 acceptance (05 P4), the full plate in a confirmed passenger's share text, suspended owners hidden, the narrower
-vehicle grant, no seat count on the car, 05's parameter name, and the CAMERA line of 08 planned in B58b.
-- DR-14: no estimate or wallet frame on these screens.
+vehicle grant, no seat count on the car, 05's parameter name, and the CAMERA line of 08 planned in B58b. A
+targeted check then led to: no plate at all outside the window, the rate limit on `get-media-url`, the lines B57a
+rewrites, and the suspended-driver test.
 
 ### Second opinion
 
