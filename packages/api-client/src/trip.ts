@@ -85,9 +85,6 @@ export interface PublishWeeklyTripInput extends Omit<
   };
 }
 
-/** The most dates a new series makes at once: today and the same weekday 7 days on (03 §3.2's horizon). */
-const SERIES_FIRST_DATES_MAX = 2;
-
 /** Publishes a weekly trip; the answer names its series and the dates made now, maybe none yet. */
 export async function publishWeeklyTrip(
   client: PublishTripClient,
@@ -114,9 +111,8 @@ export async function publishWeeklyTrip(
   const answer = await client.rpc('publish_trip', args).abortSignal(signal);
   return settle(answer, signal, (data) => {
     const trip = parsePublishedTrip(data);
-    return trip !== null && trip.seriesId !== null && trip.tripIds.length <= SERIES_FIRST_DATES_MAX
-      ? trip
-      : null;
+    // How many dates it made is the server's horizon (review round 1); the parser holds the shape.
+    return trip !== null && trip.seriesId !== null ? trip : null;
   });
 }
 

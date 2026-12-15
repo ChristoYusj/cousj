@@ -36,8 +36,11 @@ export type PublishFlowState =
   | { step: 'granting' }
   | { step: 'attestation' }
   | { step: 'failed'; error: AppError }
-  /** tripId is the first date made; null for a weekly trip whose series made none yet (B29). */
-  | { step: 'published'; tripId: string | null };
+  /**
+   * The first trip made and its departure; both null for a weekly trip whose series made none yet (B29), whose
+   * first date may also be after the chosen day (a holiday or a clash skipped it).
+   */
+  | { step: 'published'; tripId: string | null; firstDepartureAt: string | null };
 
 // A call that threw, or an answer with no trip: nothing of it is kept.
 const UNKNOWN: AppError = { code: 'unknown', params: {} };
@@ -113,7 +116,11 @@ export function usePublishFlow(deps: PublishFlowDeps): {
           set(
             tripId === undefined && result.data.seriesId === null
               ? { step: 'failed', error: UNKNOWN }
-              : { step: 'published', tripId: tripId ?? null },
+              : {
+                  step: 'published',
+                  tripId: tripId ?? null,
+                  firstDepartureAt: result.data.firstDepartureAt,
+                },
           );
           return;
         }
