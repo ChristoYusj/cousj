@@ -304,7 +304,9 @@ rpcs:
   # The rules rows are proven by supabase/tests/database/20-trip-read.test.sql.
   get_trip: # 02 §7.1: the members linked to the trip (rls_trip_linked): the driver, and from B31 a pending requester
     call: "public.get_trip('a2800000-0000-4000-8000-000000000001')"
-    allow: [U-DRV, U-REQ] # U-REQ through RQ1, the requester's view (B31 part 1c); B33 adds the car, B32 the invitee
+    # U-REQ through RQ1, the requester's view (B31 part 1c); U-ACC through B1, the passenger's view (02 §7.1, 08 V-4);
+    # B32 adds the invitee. U-CXL, whose seat on T1 was cancelled 1 h ago, gets no page (no relation in 02 §7.1).
+    allow: [U-DRV, U-ACC, U-REQ]
     deny:
       anon: '42501'
       U-NEW: account_inactive # 03 §1.2: get_trip is not in §1.2's list of reads open while suspended or banned
@@ -315,6 +317,8 @@ rpcs:
     rules:
       unknown_or_null_trip: not_found
       a_block_between_the_requester_and_the_driver: not_found # B31 part 1c
+      a_block_between_the_passenger_and_the_driver: not_found # as the requester's (DM-7)
+      a_cancelled_seat: not_found
   # B30 part 1a (02 §7.1, §12.1; 03 §1.2, §4.4; 04 §2.2; 08 V-1, V-2, V-5, V-6, §14.2): the search and the "Where
   # to?" recent campuses. The call is a search to CST tomorrow by 08:00 from a pin near the Kaslik corner. The
   # rules rows and the persona-specific results (U-BLK never gets T1, the CST and CSM rows of 02 §12.1) are proven
