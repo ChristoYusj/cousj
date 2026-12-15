@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(251);
+select plan(263);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -227,6 +227,18 @@ select ok(not has_function_privilege('service_role', 'private.check_pin_area(geo
 select ok(not has_function_privilege('anon', 'private.stop_view(uuid, text)', 'execute'), 'anon may not execute private.stop_view(uuid, text)');
 select ok(not has_function_privilege('authenticated', 'private.stop_view(uuid, text)', 'execute'), 'authenticated may not execute private.stop_view(uuid, text)');
 select ok(not has_function_privilege('service_role', 'private.stop_view(uuid, text)', 'execute'), 'service_role may not execute private.stop_view(uuid, text)');
+select ok(not has_function_privilege('anon', 'private.export_build_window()', 'execute'), 'anon may not execute private.export_build_window()');
+select ok(not has_function_privilege('authenticated', 'private.export_build_window()', 'execute'), 'authenticated may not execute private.export_build_window()');
+select ok(not has_function_privilege('service_role', 'private.export_build_window()', 'execute'), 'service_role may not execute private.export_build_window()');
+select ok(not has_function_privilege('anon', 'private.export_view(data_exports)', 'execute'), 'anon may not execute private.export_view(data_exports)');
+select ok(not has_function_privilege('authenticated', 'private.export_view(data_exports)', 'execute'), 'authenticated may not execute private.export_view(data_exports)');
+select ok(not has_function_privilege('service_role', 'private.export_view(data_exports)', 'execute'), 'service_role may not execute private.export_view(data_exports)');
+select ok(not has_function_privilege('anon', 'private.export_next_allowed(uuid)', 'execute'), 'anon may not execute private.export_next_allowed(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.export_next_allowed(uuid)', 'execute'), 'authenticated may not execute private.export_next_allowed(uuid)');
+select ok(not has_function_privilege('service_role', 'private.export_next_allowed(uuid)', 'execute'), 'service_role may not execute private.export_next_allowed(uuid)');
+select ok(not has_function_privilege('anon', 'private.export_data(uuid)', 'execute'), 'anon may not execute private.export_data(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.export_data(uuid)', 'execute'), 'authenticated may not execute private.export_data(uuid)');
+select ok(not has_function_privilege('service_role', 'private.export_data(uuid)', 'execute'), 'service_role may not execute private.export_data(uuid)');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');
