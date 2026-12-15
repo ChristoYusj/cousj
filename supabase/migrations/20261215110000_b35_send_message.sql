@@ -6,11 +6,14 @@
 -- signal_at_pickup from B38 on (decisions log).
 
 -- 02 §5.4, :397, :1098: the viewer is one of the two, and the other is not in the viewer's block set (either way).
--- A null counterpart (a deleted account) blocks nobody, so the remaining member keeps the thread.
+-- A null counterpart (a deleted account) blocks nobody, so the remaining member keeps the thread. A suspended viewer
+-- stays a member (03 §3.15); a banned or deleting one has nothing social (02 DM-8, 08 §6.7; review round 1).
 create or replace function private.conversation_member(p_viewer uuid, p_conv uuid) returns boolean
 language sql stable security definer set search_path = ''
 as $$
-  select coalesce(p_viewer is not null and exists (
+  select coalesce(p_viewer is not null and not exists (
+    select 1 from public.profile_private as pp
+    where pp.user_id = p_viewer and pp.account_status in ('banned', 'deleting')) and exists (
     select 1 from public.conversations as c
     where c.id = p_conv
       and ((c.driver_id = p_viewer and (c.passenger_id is null or not private.is_blocked_between(p_viewer, c.passenger_id)))
