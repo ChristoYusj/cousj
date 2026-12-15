@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(95);
+select plan(96);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -337,6 +337,8 @@ select is(pg_temp.out(pg_temp.report('U-DRV', 'member', pg_temp.uid('U-PIN')::te
 -- Round 2 (M2): U-REQ's only history with U-DRV is RQ1; the block's own RQ-6 cancel ends it, and the report stays open.
 update public.ride_requests set status = 'cancelled', closed_reason = 'party_inactive', decided_at = now()
   where id = 'a3100000-0000-4000-8000-000000000001';
+select is(pg_temp.out(pg_temp.report('U-REQ', 'member', pg_temp.uid('U-DRV')::text, 'harassment', p_keep => false)), 'ok',
+  'the same answer with the request cancelled and no block at all: a block is not what opens the door (08 AZ-9)');
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-DRV'), pg_temp.uid('U-REQ'));
 select is(pg_temp.out(pg_temp.report('U-REQ', 'member', pg_temp.uid('U-DRV')::text, 'harassment', p_keep => false)), 'ok',
   'a request-only pair: the passenger reports the driver after the block cancelled the request');
