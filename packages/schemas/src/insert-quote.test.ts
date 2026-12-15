@@ -109,6 +109,27 @@ describe('parseInsertQuote', () => {
     expect(parseInsertQuote({ ...answer, ...patch })).toBeNull();
   });
 
+  it.each([
+    [
+      'a pickup with no campus arrival',
+      { campus_eta_at: null, breaks_promise: false, late_by_s: null },
+    ],
+    [
+      'a drop-off with a campus arrival',
+      { stops: [ORIGIN, { ...NEW_STOP, kind: 'dropoff' }, CAMPUS] },
+    ],
+    ["a campus arrival that is not the last stop's", { campus_eta_at: '2026-12-21T05:59:00.000Z' }],
+    ["a new stop time that is not the new stop's", { new_stop_eta_at: '2026-12-21T05:32:00.000Z' }],
+  ])('refuses times that do not hold together: %s', (_name, patch) => {
+    expect(parseInsertQuote({ ...answer, ...patch })).toBeNull();
+  });
+
+  it('reads the same instant written with an offset', () => {
+    expect(
+      parseInsertQuote({ ...answer, campus_eta_at: '2026-12-21T07:58:00+02:00' }),
+    ).not.toBeNull();
+  });
+
   it.each(Object.keys(answer).filter((key) => key !== 'shifts'))(
     'refuses an answer without %s',
     (key) => {
