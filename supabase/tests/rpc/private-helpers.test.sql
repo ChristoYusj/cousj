@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(314);
+select plan(317);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -254,6 +254,9 @@ select ok(not has_function_privilege('service_role', 'private.reports_evidence_f
 select ok(not has_function_privilege('anon', 'private.block_shared_bookings(uuid, uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.block_shared_bookings(uuid, uuid, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.block_shared_bookings(uuid, uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.block_shared_bookings(uuid, uuid, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.block_shared_bookings(uuid, uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.block_shared_bookings(uuid, uuid, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.check_block_target(uuid, uuid)', 'execute'), 'anon may not execute private.check_block_target(uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.check_block_target(uuid, uuid)', 'execute'), 'authenticated may not execute private.check_block_target(uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.check_block_target(uuid, uuid)', 'execute'), 'service_role may not execute private.check_block_target(uuid, uuid)');
 select ok(not has_function_privilege('anon', 'private.mark_verified(uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.mark_verified(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.mark_verified(uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.mark_verified(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.mark_verified(uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.mark_verified(uuid, timestamp with time zone)');

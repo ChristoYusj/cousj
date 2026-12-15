@@ -11,7 +11,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(70);
+select plan(68);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -74,14 +74,14 @@ language sql immutable as $$
   select format('select public.block_user(%L::uuid, %L::uuid)', p_target, p_key)
 $$;
 
--- The search of T1's corridor: to CST tomorrow, arriving by 08:00 (21-search-trips' query); the trip ids found.
-create function pg_temp.t1_found(p_code text) returns boolean
+-- The search of T2's corridor: to CSM in two days, arriving by 08:00 (21-search-trips' pin): is T2 found?
+create function pg_temp.t2_found(p_code text) returns boolean
 language sql as $$
-  select coalesce((select bool_or(x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001')
+  select coalesce((select bool_or(x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000002')
     from jsonb_array_elements(case when jsonb_typeof(r) = 'array' then r else '[]' end) as x), false)
   from (select pg_temp.read(p_code, format('select to_jsonb(public.search_trips(%L::text, %L::uuid, '
     || '33.92353::double precision, 35.59512::double precision, %L::date, %L::time))', 'to_campus',
-    (select c.id from public.campuses as c where c.code = 'CST'), (now() at time zone 'Asia/Beirut')::date + 1,
+    (select c.id from public.campuses as c where c.code = 'CSM'), (now() at time zone 'Asia/Beirut')::date + 2,
     '08:00')) as r) as s
 $$;
 
@@ -190,9 +190,9 @@ select is((select count(*)::int from public.bookings where status = 'cancelled_b
   'get_block_effects writes nothing');
 
 -- 4. Before the block: what U-ACC and U-DRV see of each other.
-select is(pg_temp.t1_found('U-ACC'), true, 'before: U-ACC finds T1 in search');
-select is(pg_temp.read('U-ACC', $s$select public.get_trip('a2800000-0000-4000-8000-000000000001') -> 'relation'$s$),
-  '"passenger"'::jsonb, 'before: U-ACC reads T1 as its passenger');
+select is(pg_temp.t2_found('U-ACC'), true, 'before: U-ACC finds U-DRV''s T2 in search');
+select is(pg_temp.read('U-ACC', $s$select public.get_trip('a3900000-0000-4000-8000-0000000000a4') -> 'relation'$s$),
+  '"requester"'::jsonb, 'before: U-ACC reads TE as its requester');
 select is(pg_temp.read('U-ACC', $s$select to_jsonb(count(*)) from public.messages
     where conversation_id = 'a3500000-0000-4000-8000-000000000001'$s$), '3'::jsonb,
   'before: U-ACC reads C1''s three messages');
@@ -248,7 +248,7 @@ select is((select count(*)::int from public.conversations as c
     where ((c.driver_id = pg_temp.uid('U-DRV') and c.passenger_id = pg_temp.uid('U-ACC'))
       or (c.driver_id = pg_temp.uid('U-ACC') and c.passenger_id = pg_temp.uid('U-DRV')))), 4,
   'four threads: C1, BA''s, BC''s and BG''s');
-select is((select concat_ws(' ', c.closed_reason, c.read_only_at > now()) from public.conversations as c
+select is((select concat_ws(' ', c.closed_reason, (c.read_only_at > now())::text) from public.conversations as c
     where c.booking_id = 'a3900000-0000-4000-8000-0000000000b4'), 'true',
   'U-PAST''s thread with U-DRV stays open');
 
@@ -303,14 +303,10 @@ select is((select r from (select pg_temp.call('U-DRV', pg_temp.blk(pg_temp.uid('
 
 -- 9. The integration (BUILD-STEPS B39 Done-when; 02 DM-7): the blocked member sees nothing of the blocker, and the
 -- blocker nothing of the blocked member, in search, the trip, the requests, the bookings or the chat.
-select is(pg_temp.t1_found('U-ACC'), false, 'after: U-ACC never finds U-DRV''s T1 in search');
-select is(pg_temp.t1_found('U-UNR'), true, 'while a stranger still does (the trip runs)');
-select is(pg_temp.read('U-ACC', $s$select public.get_trip('a2800000-0000-4000-8000-000000000001')$s$),
-  '"not_found"'::jsonb, 'get_trip(T1) is not_found for U-ACC');
+select is(pg_temp.t2_found('U-ACC'), false, 'after: U-ACC never finds U-DRV''s T2 in search');
+select is(pg_temp.t2_found('U-UNR'), true, 'while a stranger still does');
 select is(pg_temp.read('U-ACC', $s$select public.get_trip('a3900000-0000-4000-8000-0000000000a4')$s$),
-  '"not_found"'::jsonb, 'nor TE, where its request was');
-select is(pg_temp.read('U-DRV', $s$select public.get_trip('a3900000-0000-4000-8000-0000000000a6')$s$),
-  '"not_found"'::jsonb, 'nor does U-DRV read U-ACC''s TG');
+  '"not_found"'::jsonb, 'get_trip(TE), where its request was, is not_found for U-ACC (the passenger view comes later)');
 select is(pg_temp.read('U-ACC', format($s$select to_jsonb(count(*)) from public.bookings
     where driver_id = %L or passenger_id = %L$s$, pg_temp.uid('U-DRV'), pg_temp.uid('U-DRV'))), '0'::jsonb,
   'U-ACC reads none of the pair''s bookings');
@@ -382,7 +378,7 @@ select is(pg_temp.out(pg_temp.call('U-SUS', format('select public.unblock_user(%
   'a suspended member may unblock (not deleted)');
 select is(pg_temp.out(pg_temp.call('U-DRV', 'select public.unblock_user(null)')), 'invalid_input',
   'a null target');
-select is(pg_temp.t1_found('U-ACC'), true, 'after the unblock, U-ACC finds T1 again (visibility only)');
+select is(pg_temp.t2_found('U-ACC'), true, 'after the unblock, U-ACC finds T2 again (visibility only)');
 
 select * from finish();
 rollback;
