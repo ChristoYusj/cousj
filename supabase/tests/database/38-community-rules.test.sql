@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(15);
+select plan(25);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -87,6 +87,35 @@ select is(pg_temp.err(pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-00000000000
 select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'zzslur', null, null,
     'select to_jsonb(count(*)) from public.messages') ? 'ok'), false, 'a refused line is not stored (the call fails)');
 select is((select count(*)::int from public.messages where body ilike '%zzslur%'), 0, 'and nothing holds it');
+
+-- 3. Review round 1 (Sonnet). F1: an invisible character inside a word (zero-width space or joiner, soft hyphen,
+-- word joiner, BOM) does not hide it. F2: accents fold both ways (a listed "crétinzz" refuses "cretinzz"; a listed
+-- plain term refuses its accented spelling). F5: the list is not readable by a member nor by get_public_config(); a
+-- non-member learns not_found and a read-only thread read_only before any filter; the database lowercases accents.
+select is(pg_temp.say(E'zz\u200Bslur'), 'invalid_input community_rules', 'a zero-width space inside the word (F1)');
+select is(pg_temp.say(E'z\u00ADzs\u200Dlur\u2060'), 'invalid_input community_rules', 'a soft hyphen, a joiner and a word joiner (F1)');
+select is(pg_temp.say(E'\uFEFFm3zzz'), 'invalid_input community_rules', 'a byte-order mark (F1)');
+select is(pg_temp.say('quel cretinzz'), 'invalid_input community_rules', 'a listed accented term refuses its plain spelling (F2)');
+update public.app_settings set value = '["zzslur", "eleve zz"]'::jsonb where key = 'moderation.denylist';
+select is(pg_temp.say('ÉLÈVE zz!'), 'invalid_input community_rules', 'a listed plain term refuses its accented spelling (F2)');
+select is(lower('É'), 'é', 'the database lowercases accented letters (the matcher''s locale)');
+create function pg_temp.member_rows() returns integer
+language plpgsql as $$
+declare
+  v integer;
+begin
+  perform tests.authenticate_as('U-ACC');
+  select count(*) into v from public.app_settings where key = 'moderation.denylist';
+  perform pg_catalog.set_config('role', 'postgres', true);
+  perform pg_catalog.set_config('request.jwt.claims', '', true);
+  return v;
+end;
+$$;
+select is(pg_temp.member_rows(), 0, 'a member reads no moderation.denylist row (F5)');
+select ok(not (public.get_public_config() ? 'moderation.denylist'), 'get_public_config() does not hold it (F5)');
+select is(pg_temp.err(pg_temp.send('U-UNR', 'a3500000-0000-4000-8000-000000000001', 'zzslur')), 'not_found', 'a non-member: not_found, not the filter (F5)');
+update public.conversations set read_only_at = now() - interval '1 second' where id = 'a3500000-0000-4000-8000-000000000001';
+select is(pg_temp.err(pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'zzslur')), 'invalid_state read_only', 'a read-only thread: read_only first (F5)');
 
 select * from finish();
 rollback;
