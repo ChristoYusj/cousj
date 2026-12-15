@@ -177,6 +177,17 @@ cross join lateral (select (now() at time zone 'Asia/Beirut')::date + 1 as day) 
 join tests.personas as p on p.code = v.code
 join public.campuses as c on c.code = 'CST';
 
+-- B32 part 3a (02 §12.1): IV1, U-DRV's pending invite to U-INV on T1, from R1. Until it is accepted it holds no
+-- point, and its label is R1's area locality, never the passenger's own label (S0-96); it expires at
+-- least(departure − 15 min, now + 12 h, R1's expiry) (03 DL-11).
+insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, scope, passenger_request_id, pickup_point,
+  pickup_label, status, expires_at)
+select 'a3100000-0000-4000-8000-000000000002', 'invite', t.id, p.passenger_id, t.driver_id, 'occurrence', p.id, null,
+  coalesce(private.point_area(p.pin) ->> 'locality', '—'), 'pending',
+  least(t.departure_at - interval '15 minutes', now() + interval '12 hours', p.expires_at)
+from public.trips as t join public.passenger_requests as p on p.id = 'a3200000-0000-4000-8000-000000000001'
+where t.id = 'a2800000-0000-4000-8000-000000000001';
+
 -- B33 part 1a (02 §12.1, §6.4.5): B1, U-ACC's confirmed seat on T1, picked up at a public corner (Zouk Mosbeh's
 -- roundabout, never a home) at seq 1 with its promised time, the campus moved to seq 2; T1 then has one seat
 -- booked and route version 2 (the insertion's bump, 03 §3.7). And U-CXL's seat on T1, cancelled by the passenger
@@ -247,6 +258,33 @@ select 'a1500000-0000-4000-8000-000000000002', t.id, 2, 'insert', 'a3100000-0000
       'label', c.short_name, 'eta_at', t.departure_at + interval '24 minutes', 'leg_distance_m', 17300, 'leg_duration_s', 540)),
   extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
   20900, 1440, 600, 120, t.departure_at + interval '24 minutes', 'osrm', 20300, 1320, now() + interval '10 minutes'
+from public.trips as t join public.campuses as c on c.id = t.campus_id
+join public.trip_stops as o on o.trip_id = t.id and o.kind = 'origin'
+join public.trip_stops as b on b.trip_id = t.id and b.kind = 'pickup' and b.status = 'pending'
+join public.trip_stops as d on d.trip_id = t.id and d.kind = 'destination'
+where t.id = 'a2800000-0000-4000-8000-000000000001';
+
+-- B32 part 3a (02 §6.4.2): QI2, U-DRV's invite quote for R2 on T1 at route version 2, 10 minutes valid, as part 4's
+-- trip-quote invite mode will store it: the live stops with their ids, R2's new pickup (Jal el Dib's roundabout)
+-- after B1's, then the campus; 90 s and 400 m of detour, the promise kept.
+insert into private.route_quotes (id, trip_id, route_version, mode, subject_passenger_request_id, requested_by,
+  inputs_hash, stops, route_line, distance_m, duration_s, detour_m, detour_s, campus_eta_at, provider, base_distance_m,
+  base_duration_s, expires_at)
+select 'a1500000-0000-4000-8000-000000000003', t.id, 2, 'invite', 'a3200000-0000-4000-8000-000000000002', t.driver_id,
+  repeat('3', 64),
+  jsonb_build_array(
+    jsonb_build_object('seq', 0, 'kind', 'origin', 'stop_id', o.id, 'point', '[35.6267, 33.9817]'::jsonb, 'label', 'Kaslik',
+      'eta_at', t.departure_at),
+    jsonb_build_object('seq', 1, 'kind', 'pickup', 'stop_id', b.id, 'point', '[35.6106, 33.9532]'::jsonb,
+      'label', 'Zouk Mosbeh roundabout', 'eta_at', t.departure_at + interval '11 minutes',
+      'promised_at', t.departure_at + interval '11 minutes', 'leg_distance_m', 3600, 'leg_duration_s', 660),
+    jsonb_build_object('seq', 2, 'kind', 'pickup', 'point', '[35.5951, 33.9235]'::jsonb, 'label', 'Jal el Dib roundabout',
+      'eta_at', t.departure_at + interval '16 minutes', 'leg_distance_m', 3700, 'leg_duration_s', 300),
+    jsonb_build_object('seq', 3, 'kind', 'destination', 'stop_id', d.id,
+      'point', jsonb_build_array(extensions.st_x(c.location::extensions.geometry), extensions.st_y(c.location::extensions.geometry)),
+      'label', c.short_name, 'eta_at', t.departure_at + interval '23 minutes', 'leg_distance_m', 13400, 'leg_duration_s', 450)),
+  extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
+  20700, 1410, 400, 90, t.departure_at + interval '23 minutes', 'osrm', 20300, 1320, now() + interval '10 minutes'
 from public.trips as t join public.campuses as c on c.id = t.campus_id
 join public.trip_stops as o on o.trip_id = t.id and o.kind = 'origin'
 join public.trip_stops as b on b.trip_id = t.id and b.kind = 'pickup' and b.status = 'pending'

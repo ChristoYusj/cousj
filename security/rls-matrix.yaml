@@ -63,11 +63,13 @@ tables:
       own_row: 'id = :uid'
       drv_row: "id = '5b000000-0000-4000-8000-000000000001'" # B31: U-DRV, whom U-REQ's pending RQ1 links
       req_row: "id = '5b000000-0000-4000-8000-000000000003'" # B31: U-REQ, linked to U-DRV by RQ1
-      unlinked: "id <> :uid and id not in ('5b000000-0000-4000-8000-000000000001', '5b000000-0000-4000-8000-000000000003')"
+      inv_row: "id = '5b000000-0000-4000-8000-000000000004'" # B32 part 3a: U-INV, linked to U-DRV by IV1
+      unlinked: "id <> :uid and id not in ('5b000000-0000-4000-8000-000000000001', '5b000000-0000-4000-8000-000000000003', '5b000000-0000-4000-8000-000000000004')"
     select:
       own_row: [members] # the "self" branch of private.rls_in_ride_context
-      drv_row: [U-DRV, U-REQ] # 02 §12.2 profiles (U-DRV); B31 branch (1), a pending request; B33 and B35 add more
+      drv_row: [U-DRV, U-REQ, U-INV] # 02 §12.2 profiles (U-DRV); B31 branch (1), a pending request, and B32's invite IV1; B33 and B35 add more
       req_row: [U-DRV, U-REQ] # branch (1) both ways (02 §5.3); drafted by Claude from 02 §12.2
+      inv_row: [U-DRV, U-INV] # B32 part 3a: branch (1) through the pending invite IV1, both ways (02 §5.3)
       unlinked: [] # no directory (DM-5)
     columns:
       badge: { select: [] } # console totals only, never granted (S0-19, S0-37)
@@ -230,7 +232,7 @@ tables:
       t1: "id = 'a2800000-0000-4000-8000-000000000001'" # T1: to CST, tomorrow 07:30, 3 seats (02 §12.1)
       t2: "id = 'a2800000-0000-4000-8000-000000000002'" # T2: to CSM, in two days 07:30; U-BLK's booking, cancelled by the driver (B33 1a round 2)
     select:
-      t1: [U-DRV, U-REQ] # 02 §12.2: U-REQ through RQ1 (B31); ACC and CXL join with B33, INV with B32's invite
+      t1: [U-DRV, U-REQ, U-INV] # 02 §12.2: U-REQ through RQ1 (B31), U-INV through IV1 (B32 part 3a); ACC and CXL join with B33
       t2: [U-DRV] # no request and no live booking on T2 (02 §12.1 as built): U-BLK's cancelled one is across the block (no link); strangers reach trips through search_trips only
     columns:
       # B33 part 2b review round 1 (08 V-4, V-9): the line runs through every rider's exact pickup, so no member
@@ -263,13 +265,15 @@ tables:
     select:
       any_row: []
   # B31 part 1a (02 §6.4.3, §12.2 row "ride_requests (RQ1)"; 08 §6.3): drafted by Claude from 02 §12.2. IV1, the
-  # invite of U-INV, joins with B32 (an invite needs its passenger pin, which comes with B32).
+  # invite of U-INV, joins with B32 part 3a (an invite needs its passenger pin): the same two-member rule.
   public.ride_requests: # 02 §6.4.3: the passenger and the driver of the request, unless a block separates them (round 2)
     rls: required
     rows:
       rq1: "id = 'a3100000-0000-4000-8000-000000000001'"
+      iv1: "id = 'a3100000-0000-4000-8000-000000000002'" # B32 part 3a: U-DRV's pending invite to U-INV on T1, from R1
     select:
       rq1: [U-DRV, U-REQ] # 02 §12.2 ✅ DRV, REQ; no staff branch (DM-9)
+      iv1: [U-DRV, U-INV] # its driver and its passenger (02 §6.4.3); drafted by Claude
     columns:
       # Issue #216 (B33, from #205's security review): an insert quote is computed over the trip's live stops, which
       # hold the other riders' exact pickups (08 V-4, V-9), so its numbers never reach a member from the table; the
@@ -280,19 +284,25 @@ tables:
       pickup_eta_at: { select: [] }
       campus_eta_at: { select: [] }
       breaks_promise: { select: [] }
+      invite_quote_id: { select: [] } # B32 part 3a: the invite's quote, like latest_quote_id (02 §6.4.3)
   # B32 part 1 (02 §6.4.1, §12.2 rows "passenger_requests (R1)" and "(R2, R3)"; 08 §6.3, V-3): drafted by Claude from
-  # 02 §12.2. U-DRV's cell on R1 (the inviting driver, through IV1) joins with part 3, with the invite's link; until
-  # then the owner alone reads a pin. Drivers find pins only as areas, through search_passenger_requests (S0-96).
-  public.passenger_requests: # 02 §6.4.1: the owner
+  # 02 §12.2. Drivers find pins only as areas, through search_passenger_requests (S0-96). Part 3a adds U-DRV's
+  # cell on R1, the inviting driver through IV1 (02 §6.4.1's second branch), and takes the point and the label out
+  # of the column grant: S0-96 releases the exact point only once the invite is accepted, so the inviting driver
+  # reads the row as ◐, and the owner reads its own point and label through the pin RPCs (fail closed).
+  public.passenger_requests: # 02 §6.4.1: the owner and a driver who invited from the pin (pending or accepted)
     rls: required
     rows:
       r1: "id = 'a3200000-0000-4000-8000-000000000001'" # R1: U-INV's pin, matching T1
       r2: "id = 'a3200000-0000-4000-8000-000000000002'" # R2: U-PIN's pin, matching T1, no link to U-DRV
       r3: "id = 'a3200000-0000-4000-8000-000000000003'" # R3: U-BLK's pin, matching T1; U-DRV blocked U-BLK
     select:
-      r1: [U-INV] # 02 §12.2 ✅ INV (DRV with part 3); no staff branch (DM-9)
+      r1: [U-DRV, U-INV] # 02 §12.2 ✅ DRV (through IV1, B32 part 3a), INV; no staff branch (DM-9)
       r2: [U-PIN] # 02 §12.2 ✅ PIN
       r3: [U-BLK] # 02 §12.2 ✅ BLK
+    columns:
+      pin: { select: [] } # B32 part 3a (S0-96, 08 V-3, V-4): the exact point only once an invite is accepted
+      pin_label: { select: [] } # typed by the passenger, it can name the place: as the point
   # B33 part 1a (02 §6.4.5, §12.2 row "bookings (B1)"): drafted by Claude from 02 §12.2. The trip, stop and profile
   # links of a booking (rls_trip_passenger, in_ride_context branch (3)) come with part 1b.
   public.bookings: # 02 §6.4.5: the passenger and the driver; co-passengers never read each other's bookings
