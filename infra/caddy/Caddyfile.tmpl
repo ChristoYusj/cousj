@@ -2,7 +2,7 @@
 # is: every {$NAME} is filled from the container's environment when Caddy starts (names in
 # infra/compose/.env.example), so no file is rendered and no value is written to disk.
 # PUBLIC_HOST_MODE=subdomains only: the single-name layout of the PC host (01 §7.1, option c) is not built,
-# since staging runs on the cloud VM of ADR 0014; preflight refuses `single` until it is.
+# since staging runs on the cloud VM of ADR 0017; preflight refuses `single` until it is.
 # tools/checks/caddyfile.test.ts holds the rules this file must keep.
 {
 	email {$ACME_EMAIL}

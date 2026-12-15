@@ -45,6 +45,14 @@ if [[ -z "$burners" ]]; then pass 'no load-generator process'; else fail "load g
 env_file="${COUSJ_ENV_FILE:-/opt/cousj/.env}"
 check 'the environment file is root:root 0600' bash -c "[[ \$(stat -c '%U:%G %a' '$env_file') == 'root:root 600' ]]"
 
+# The deploy user runs one root-owned script through sudo and nothing else (docs/runbooks/staging-host.md).
+bin_dir="${COUSJ_BIN_DIR:-/opt/cousj/bin}"
+writable="$(find "$bin_dir" \( ! -user root -o -perm /022 \) -print 2>/dev/null || echo "$bin_dir")"
+if [[ -z "$writable" ]]; then pass "$bin_dir is root's and no one else can write to it"; else fail "writable by others or not root's: $(tr '\n' ' ' <<<"$writable")"; fi
+check 'deploy is not in the docker group' bash -c '! id -nG deploy | tr " " "\n" | grep -qx docker'
+check 'sudo lets deploy run deploy.sh only' bash -c \
+  "[[ \$(sudo -l -U deploy 2>/dev/null | sed -n '/may run the following/,\$p' | tail -n +2 | tr -s ' ') == ' (root) NOPASSWD: $bin_dir/deploy.sh' ]]"
+
 if [[ "$failures" -gt 0 ]]; then
   printf 'host-audit: %d control(s) failed\n' "$failures"
   exit 1

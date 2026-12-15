@@ -1,4 +1,4 @@
-# Caddy with the caddy-ratelimit module (design 01 §7.2; ADR 0014), built from digest-pinned bases. The module
+# Caddy with the caddy-ratelimit module (design 01 §7.2; ADR 0017), built from digest-pinned bases. The module
 # is pinned to a commit (it has no recent tag); xcaddy checks it against the Go checksum database.
 FROM caddy:2.11.9-builder@sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb AS build
 RUN xcaddy build v2.11.9 \

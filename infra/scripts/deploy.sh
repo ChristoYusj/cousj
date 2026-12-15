@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # deploy.sh (design 01 §5.4.5, 09 §5.7; B16a): puts one commit of main on the staging (or production) host.
-# The deploy-staging workflow reaches it over SSH with a key that can run nothing else:
-#   command="/opt/cousj/bin/deploy.sh",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty
-# so the requested command arrives in SSH_ORIGINAL_COMMAND as "deploy <40-hex sha>". An administrator on the
-# host may run `deploy.sh <sha>` by hand.
+# The deploy-staging workflow reaches it over SSH as the `deploy` user, with a key that can run nothing else;
+# sudo runs it as root (it reads the root-only environment file and drives Docker) with a clean environment:
+#   command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty
+#   (sudoers: deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh; docs/runbooks/staging-host.md)
+# so the request arrives as one argument, "deploy <40-hex sha>". An administrator may run `deploy.sh <sha>`.
 #
 # Steps: fetch the commit and refuse it unless it is on main → preflight.sh → a pre-deploy dump → the
 # database (Keycloak's own database and role, the migrations, the settings, the Vault entries, the Realtime
@@ -21,7 +22,8 @@ REPO_URL="${COUSJ_REPO_URL:-https://github.com/ChristoYusj/cousj.git}"
 KEEP_RELEASES=5
 KEEP_DUMPS=5
 
-request="${SSH_ORIGINAL_COMMAND:-deploy ${1:-}}"
+request="${SSH_ORIGINAL_COMMAND:-${1:-}}"
+[[ "$request" =~ ^[0-9a-f]{40}$ ]] && request="deploy $request"
 [[ "$request" =~ ^deploy\ ([0-9a-f]{40})$ ]] || die 'usage: deploy.sh <40-character commit sha>'
 sha="${BASH_REMATCH[1]}"
 
@@ -30,7 +32,7 @@ flock -n 9 || die 'another deploy is running'
 
 app_env="$(env_get APP_ENV)"
 [[ "$app_env" == staging || "$app_env" == production ]] || die 'APP_ENV must be staging or production'
-# The single-name layout of the PC host (01 §7.1, option c) is not built (Caddyfile.tmpl, ADR 0014).
+# The single-name layout of the PC host (01 §7.1, option c) is not built (Caddyfile.tmpl, ADR 0017).
 [[ "$(env_get PUBLIC_HOST_MODE)" == subdomains ]] || die 'PUBLIC_HOST_MODE must be subdomains'
 
 # --- 1. The release: only a commit of main, fetched by its full sha over HTTPS (the repository is public) ---
@@ -96,7 +98,7 @@ SQL
 fi
 
 # The migrations, in version order, each in its own transaction with its row in the CLI's own table, so
-# the Supabase CLI reads the same history (01 §5.4.5; ADR 0014 says why not `supabase db push` here).
+# the Supabase CLI reads the same history (01 §5.4.5; ADR 0017 says why not `supabase db push` here).
 psql_as postgres <<'SQL'
 create schema if not exists supabase_migrations;
 create table if not exists supabase_migrations.schema_migrations (

@@ -261,6 +261,26 @@ describe('deploy.sh (01 §5.4.5, 09 §5.7)', () => {
     }
   });
 
+  it('takes the same request as one argument, the form the sudo line of the runbook passes', () => {
+    for (const request of [
+      `deploy ${sha}; rm -rf /`,
+      'deploy main',
+      `deploy  ${sha}`,
+      `${sha} x`,
+    ]) {
+      const h = host(stagingEnv());
+      const { status, out } = h.run('deploy.sh', [request]);
+      expect(status).toBe(1);
+      expect(out).toContain('usage: deploy.sh <40-character commit sha>');
+      expect(existsSync(h.log)).toBe(false);
+    }
+    const h = host(stagingEnv());
+    const missing = join(mkdtempSync(join(tmpdir(), 'cousj-none-')), 'absent.git');
+    const { status, out } = h.run('deploy.sh', [`deploy ${sha}`], { COUSJ_REPO_URL: missing });
+    expect(status).not.toBe(0);
+    expect(out).not.toContain('usage:');
+  });
+
   it('refuses a commit that is not on main, before preflight or Docker', () => {
     const origin = mkdtempSync(join(tmpdir(), 'cousj-origin-'));
     const git = (...args: string[]): string =>
