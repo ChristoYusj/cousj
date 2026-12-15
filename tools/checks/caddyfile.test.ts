@@ -1,0 +1,203 @@
+// The edge rules of design 01 §7.2 and 06 §6.2 that infra/caddy/Caddyfile.tmpl must keep (B16a). Caddy itself
+// validates the syntax (`caddy validate`, run in the PR); these tests pin what a later edit must not lose.
+import { describe, expect, it } from 'vitest';
+import { services } from './compose-guard.ts';
+import { read } from './lib/repo.ts';
+
+const caddyfile = read('infra/caddy/Caddyfile.tmpl');
+const idpOn = read('infra/caddy/sites/idp.on.caddy');
+const idpOff = read('infra/caddy/sites/idp.off.caddy');
+const code = (text: string): string =>
+  text
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line))
+    .join('\n');
+
+/** The body of the site block that opens with `label.{$PUBLIC_BASE_DOMAIN} {`. */
+function site(text: string, label: string): string {
+  const open = `${label}.{$PUBLIC_BASE_DOMAIN} {`;
+  const start = text.indexOf(open);
+  if (start < 0) return '';
+  let depth = 0;
+  for (let index = start + open.length - 1; index < text.length; index += 1) {
+    if (text[index] === '{') depth += 1;
+    if (text[index] === '}') depth -= 1;
+    if (depth === 0) return text.slice(start, index + 1);
+  }
+  return '';
+}
+
+describe('global options (01 §7.2)', () => {
+  const global = code(caddyfile).slice(0, code(caddyfile).indexOf('(headers)'));
+
+  it('trusts no proxy but the configured ones, reads X-Forwarded-For strictly, and has no admin API', () => {
+    expect(global).toContain('trusted_proxies static {$TRUSTED_PROXY_CIDRS}');
+    expect(global).toContain('trusted_proxies_strict');
+    expect(global).toContain('client_ip_headers X-Forwarded-For');
+    expect(global).toContain('admin off');
+  });
+
+  it('closes slow headers and bodies, and serves no HTTP/3 (08 PT-EDGE-01; 01 §7.4)', () => {
+    expect(global).toMatch(/read_header \d+s/);
+    expect(global).toMatch(/read_body \d+s/);
+    expect(global).toContain('protocols h1 h2');
+  });
+});
+
+describe('the access log keeps no personal data (01 §7.2, AR-7)', () => {
+  const log = code(caddyfile).slice(code(caddyfile).indexOf('(access_log)'));
+
+  it.each([
+    'request>remote_ip ip_mask 16 32',
+    'request>client_ip ip_mask 16 32',
+    'request>headers>Authorization delete',
+    'request>headers>Apikey delete',
+    'request>headers>Cookie delete',
+    'request>headers>X-Ops-Token delete',
+    'resp_headers>Set-Cookie delete',
+  ])('%s', (rule) => {
+    expect(log).toContain(rule);
+  });
+
+  it('drops the whole query string (OAuth codes, the Realtime apikey, coordinates)', () => {
+    // Caddy's `query { delete * }` deletes only a parameter literally named "*" (caddy v2.11.9,
+    // modules/logging/filters.go), so a query filter is refused and the regexp filter is applied here.
+    expect(log).not.toMatch(/request>uri query/);
+    const rule = /request>uri regexp (\S+) (\S+)/.exec(log);
+    expect(rule).not.toBeNull();
+    const [, pattern, replacement] = rule ?? ['', '', ''];
+    for (const uri of [
+      '/auth/v1/callback?code=c0de&state=st4te',
+      '/realtime/v1/websocket?apikey=k3y&vsn=1.0.0',
+      '/rest/v1/trips?select=*&lat=33.9',
+    ]) {
+      const logged = uri.replace(new RegExp(pattern), replacement);
+      expect(logged).not.toMatch(/c0de|st4te|k3y|33\.9|=/);
+      expect(logged.startsWith(uri.split('?')[0] ?? '')).toBe(true);
+    }
+  });
+
+  it('drops the redirect target, which can carry the sign-in code', () => {
+    expect(log).toContain('resp_headers>Location delete');
+  });
+
+  it("filters Caddy's own log (errors carry the whole request) with the same rules", () => {
+    const rules = (block: string): string[] =>
+      [...block.matchAll(/^\s*((?:request|resp_headers)>\S+ .+)$/gm)]
+        .map((m) => (m[1] ?? '').trim())
+        .sort();
+    const global = code(caddyfile).slice(0, code(caddyfile).indexOf('(headers)'));
+    expect(global).toMatch(/log default \{\s*output stderr\s*format filter \{/);
+    expect(rules(global)).toEqual(rules(log.slice(0, log.indexOf('\n}'))));
+    expect(rules(global).length).toBeGreaterThan(10);
+  });
+
+  it.each(['Proxy-Authorization', 'Referer'])('drops the %s request header', (name) => {
+    expect(log).toContain(`request>headers>${name} delete`);
+  });
+
+  it('is used by every site', () => {
+    for (const label of ['api', 'console', 'tiles', 'www']) {
+      expect(site(code(caddyfile), label)).toContain('import access_log');
+    }
+    expect(site(code(idpOn), 'idp')).toContain('import access_log');
+  });
+});
+
+describe('the api site (01 §7.2)', () => {
+  const api = site(code(caddyfile), 'api');
+
+  it('sends the security headers', () => {
+    expect(api).toContain('import headers');
+    expect(code(caddyfile)).toContain(
+      'Strict-Transport-Security "max-age=31536000; includeSubDomains"',
+    );
+    expect(code(caddyfile)).toContain('-Server');
+  });
+
+  it("serves only the API's own prefixes and answers 404 to everything else (Studio, /pg, /analytics)", () => {
+    expect(api).toContain(
+      '@api path /auth/v1/* /rest/v1/* /realtime/v1/* /storage/v1/* /functions/v1/*',
+    );
+    expect(api).toMatch(/handle \{\s*respond 404\s*\}/);
+    expect(api).not.toMatch(/\/pg|\/analytics|studio/);
+  });
+
+  it('writes Sb-Forwarded-For itself on every proxied request (client-IP chain, PT-RATE-05)', () => {
+    // Each proxy block up to its own closing brace (two tabs deep in its handle block).
+    const proxies = api
+      .split('reverse_proxy api-gw:8000 {')
+      .slice(1)
+      .map((block) => block.slice(0, block.indexOf('\n\t\t}')));
+    expect(proxies).toHaveLength(2);
+    for (const proxy of proxies) expect(proxy).toContain('header_up Sb-Forwarded-For {client_ip}');
+  });
+
+  it('limits auth, realtime and every API call per full client address', () => {
+    expect(api).toContain('events {$EDGE_RATE_AUTH_PER_MIN}');
+    expect(api).toContain('events {$EDGE_RATE_REALTIME_PER_MIN}');
+    expect(api).toContain('events {$EDGE_RATE_API_PER_MIN}');
+    expect(api.match(/key \{client_ip\}/g)).toHaveLength(3);
+  });
+
+  it('caps bodies at 6 MB, and JSON calls at 64 KiB except the photo upload', () => {
+    expect(api).toMatch(/request_body \{\s*max_size 6MB\s*\}/);
+    expect(api).toMatch(/not path \/functions\/v1\/media-upload/);
+    expect(api).toMatch(/request_body @json_calls \{\s*max_size 64KiB\s*\}/);
+  });
+
+  it('answers the keyless /healthz from Auth health, uncached (01 §7.2)', () => {
+    expect(api).toMatch(/@healthz \{\s*path \/healthz\s*method GET HEAD\s*\}/);
+    expect(api).toContain('rewrite * /auth/v1/health');
+    expect(api).toContain('header_up apikey {$SUPABASE_PUBLISHABLE_KEY}');
+    expect(api).toContain('header_down Cache-Control "no-store"');
+  });
+});
+
+describe('the console site (06 §6.2)', () => {
+  const console = site(code(caddyfile), 'console');
+  const csp = /Content-Security-Policy "([^"]*)"/.exec(console)?.[1] ?? '';
+
+  it('sends a CSP with no inline script, no eval, no WebSocket and no framing', () => {
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).not.toMatch(/unsafe-inline|unsafe-eval|wss:/);
+    expect(csp).toContain('connect-src https://api.{$PUBLIC_BASE_DOMAIN};');
+  });
+
+  it('is not indexed and sends HSTS', () => {
+    expect(console).toContain('X-Robots-Tag "noindex, nofollow"');
+    expect(console).toContain('Strict-Transport-Security');
+  });
+});
+
+describe('the identity provider site (01 §7.1, §7.2; 08 §5.1)', () => {
+  it('exists only when CADDY_IDP_SITE is on, and hides the admin console and the master realm', () => {
+    expect(code(caddyfile)).toContain('import sites/idp.{$CADDY_IDP_SITE}.caddy');
+    expect(code(idpOff).trim()).toBe('');
+    const idp = site(code(idpOn), 'idp');
+    expect(idp).toContain('@admin path /admin /admin/* /realms/master /realms/master/*');
+    expect(idp).toContain('respond @admin 404');
+    // Sign-in pages are limited per client IP at the edge too (Keycloak's brute-force lock is per user);
+    // GoTrue's own calls from the private network share no bucket with them.
+    expect(idp).toMatch(
+      /rate_limit \{\s*zone idp \{\s*match \{\s*path \/realms\/usj-dev\/protocol\/openid-connect\/auth \/realms\/usj-dev\/login-actions\/\*\s*not remote_ip private_ranges\s*\}\s*key \{client_ip\}\s*events \{\$EDGE_RATE_AUTH_PER_MIN\}\s*window 1m/,
+    );
+    expect(idp).toContain('import headers');
+  });
+});
+
+describe('the Caddy container gets every name the Caddyfile reads', () => {
+  it('lists each {$NAME} in its compose environment', () => {
+    const names = new Set(
+      [...code(`${caddyfile}\n${idpOn}`).matchAll(/\{\$([A-Z][A-Z0-9_]*)/g)].map(
+        (match) => match[1],
+      ),
+    );
+    const compose = read('infra/compose/docker-compose.cousj.yml');
+    const caddy = compose.slice(compose.indexOf('\n  caddy:'), compose.indexOf('\n  keycloak:'));
+    expect(services(compose).has('caddy')).toBe(true);
+    for (const name of names) expect(caddy).toContain(`      ${String(name)}: `);
+  });
+});
