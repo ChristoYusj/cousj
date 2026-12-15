@@ -923,6 +923,7 @@ create policy passenger_requests_select on public.passenger_requests for select 
 ```
 - **Grants:** `select` on all columns.
 - **Retention:** deleted 7 days after `needed_at` (section 08 §20.4). **Inventory:** demand signal, matching · **L** · the owner; matching drivers through the capped RPC · membership.
+- *As built Tue 15 Dec 2026 (B32 part 1; decisions log):* the policy has the owner's branch only until B32 part 3 adds `ride_requests.passenger_request_id`; the inviting driver's branch then comes without the `pin` and `pin_label` columns, since S0-96 releases the exact point only once the invite is accepted (08 V-3). Two CHECKs are added: `needed_at = (local_date + local_time) at time zone 'Asia/Beirut'` and `expires_at < needed_at`. The trigger is `private.touch_updated_at`. The 7-day deletion is B43's retention job.
 
 #### 6.4.2 `private.route_quotes` (private, Core, new)
 **Purpose:** the immutable, server-computed numbers between "look" and "commit": the new stop order, ETAs, detour, the time-promise check and (X3) the price seen (section 03 §3.7). Written by the quote Edge Function through `svc.store_route_quote`; applied only if `route_version` is unchanged and the quote has not expired.
