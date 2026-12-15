@@ -661,6 +661,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Changed
 
+- B02a: CI caches (the pnpm store, Gradle, Jest) are restored on every run but saved only by runs on `main`
+  (the nightly, a manual dispatch or a push), so pull request runs no longer fill the 10 GB Actions cache.
 - Process: CLAUDE.md slimmed for the cloud project (its hard, database, security, app and console rules kept word
   for word but for the matrix cells, automatic staging deploys and the merge rule); design 09 and `CONTRIBUTING.md`
   become background on process; the repository is public (APP-CONCEPT §2, design 09).
