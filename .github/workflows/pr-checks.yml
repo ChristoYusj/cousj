@@ -76,9 +76,12 @@ jobs:
         run: pnpm cleartext-guard
 
       # native-guard's Gradle merge (B04d) downloads Gradle and the Android build's libraries: cached, keyed on
-      # the Gradle pin (native-guard.ts) and the lockfile (B04d review round 2).
-      - name: Gradle's downloads, cached
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # the Gradle pin (native-guard.ts) and the lockfile (B04d review round 2). Tue 15 Dec 2026: the plain
+      # actions/cache saved a 1.3 GB copy on every pull request run that missed. Now every run restores (a pull
+      # request reads main's copy) and only a run on main saves, after native-guard, when its exact key was not hit.
+      - name: Gradle's downloads, restored
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/wrapper
@@ -92,6 +95,15 @@ jobs:
           # One Gradle run per profile: no daemon left behind (B04d review round 2).
           GRADLE_OPTS: '-Dorg.gradle.daemon=false'
         run: pnpm native-guard
+
+      - name: Gradle's downloads, saved (main only)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: gradle-${{ runner.os }}-${{ hashFiles('tools/checks/native-guard.ts', 'pnpm-lock.yaml') }}
 
       - name: stack-parity (design 01 §6.5)
         run: node tools/checks/stack-parity.ts
