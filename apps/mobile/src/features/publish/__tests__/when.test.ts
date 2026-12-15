@@ -1,7 +1,7 @@
 // The publish days in business time (05 M18 "today … +7 days"; 03 §1.6 `trip.publish_horizon`, DL-6): the
 // Beirut date of an instant, the days the chips offer, and the instant of a Beirut date and time, across the
 // two clock changes of 2026 (summer UTC+3 from Sun 29 Mar, winter UTC+2 from Sun 25 Oct).
-import { addDays, beirutDate, beirutInstant, publishDays } from '../when';
+import { addDays, beirutDate, beirutInstant, isoWeekday, publishDays } from '../when';
 
 describe('beirutDate', () => {
   it('is the Beirut date, not the UTC one: 22:30 UTC on 12 Oct is 13 Oct there', () => {
@@ -61,5 +61,18 @@ describe('beirutInstant', () => {
 
   it('reads 22:30 on Sat 24 Oct, the eve of winter time, at UTC+3', () => {
     expect(beirutInstant('2026-10-24', '22:30')).toEqual(new Date('2026-10-24T19:30:00Z'));
+  });
+});
+
+describe('isoWeekday (B29: the weekday a weekly trip repeats, 1 = Monday … 7 = Sunday)', () => {
+  it('is the weekday of the Beirut date, Monday to Sunday', () => {
+    expect(isoWeekday('2026-12-14')).toBe(1);
+    expect(isoWeekday('2026-12-16')).toBe(3);
+    expect(isoWeekday('2026-12-20')).toBe(7);
+  });
+
+  it('is the same across the clock change', () => {
+    expect(isoWeekday('2026-10-25')).toBe(7);
+    expect(isoWeekday('2027-03-28')).toBe(7);
   });
 });

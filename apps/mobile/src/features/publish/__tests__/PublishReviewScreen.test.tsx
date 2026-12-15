@@ -93,4 +93,11 @@ describe('PublishReviewScreen (M20)', () => {
     await fireEvent.press(publish);
     expect(handlers.onPublish).not.toHaveBeenCalled();
   });
+  it('says a weekly trip repeats from its day (B29: "Tue 15 Dec, then every Tuesday")', async () => {
+    await renderWithI18n(
+      <PublishReviewScreen form={{ ...toCampus, weekly: true }} campus={campus} {...handlers} />,
+    );
+    expect(screen.getByText('Tue 15 Dec, then every Tuesday')).toBeOnTheScreen();
+    expect(screen.queryByText('Tue 15 Dec')).toBeNull();
+  });
 });

@@ -54,6 +54,19 @@ describe('usePublishFlow', () => {
     expect(result.current.state).toEqual({ step: 'published', tripId: TRIP });
   });
 
+  it('hands back the first date of a weekly trip, or no trip when its series made none yet (B29)', async () => {
+    const series = { ...published.data, seriesId: 'series-1' };
+    const weekly = await start(
+      deps({ publish: jest.fn().mockResolvedValue({ data: series, error: null }) }),
+    );
+    expect(weekly.result.current.state).toEqual({ step: 'published', tripId: TRIP });
+    const none = { seriesId: 'series-1', tripIds: [], firstDepartureAt: null };
+    const empty = await start(
+      deps({ publish: jest.fn().mockResolvedValue({ data: none, error: null }) }),
+    );
+    expect(empty.result.current.state).toEqual({ step: 'published', tripId: null });
+  });
+
   it('opens the consent on live_consent_required, and publishes again after the grant, with the same key', async () => {
     const d = deps({
       publish: jest

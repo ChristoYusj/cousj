@@ -268,4 +268,18 @@ describe('PublishRouteScreen (M16)', () => {
     expect(screen.getByText('Usually 22 min at this hour')).toBeOnTheScreen();
     expect(next()).toBeDisabled();
   });
+  it('ends with the "Every week" switch, off, which repeats the chosen day (S0-101; B29)', async () => {
+    await renderWithI18n(<Screen initial={toCampus()} />);
+    const weekly = () => screen.getByRole('switch', { name: 'Every week' });
+    expect(weekly()).not.toBeChecked();
+    await fireEvent.press(weekly());
+    expect(weekly()).toBeChecked();
+    await fireEvent.press(weekly());
+    expect(weekly()).not.toBeChecked();
+  });
+
+  it('shows no "Every week" switch before a campus is chosen, with the times', async () => {
+    await renderWithI18n(<Screen initial={{ ...toCampus(), campusId: null }} />);
+    expect(screen.queryByRole('switch', { name: 'Every week' })).toBeNull();
+  });
 });

@@ -176,6 +176,25 @@ describe('canLeaveRouteStep (05 M16 Accept: Next is off until the step is comple
   });
 });
 
+describe('the weekly repeat (05 M16 "Every week", S0-101; B29)', () => {
+  it('starts off, and the switch turns it on and off', () => {
+    const form = filled();
+    expect(form.weekly).toBe(false);
+    const on = publishFormReducer(form, { type: 'weekly', weekly: true });
+    expect(on).toEqual({ ...form, weekly: true });
+    expect(publishFormReducer(on, { type: 'weekly', weekly: false })).toEqual(form);
+  });
+
+  it('stays when the campus, the direction or the day changes', () => {
+    const on = publishFormReducer(filled(), { type: 'weekly', weekly: true });
+    expect(publishFormReducer(on, { type: 'campus', campusId: 'cse' }).weekly).toBe(true);
+    expect(publishFormReducer(on, { type: 'direction', direction: 'from_campus' }).weekly).toBe(
+      true,
+    );
+    expect(publishFormReducer(on, { type: 'day', day: '2026-10-14' }).weekly).toBe(true);
+  });
+});
+
 describe('returnTripForm (05 M21 Add the return trip)', () => {
   it('leaves the same campus for the same point on the same day, with no time and the same seats', () => {
     const there = filled({ seats: 2 });
@@ -185,6 +204,11 @@ describe('returnTripForm (05 M21 Add the return trip)', () => {
       leaveAt: null,
       arriveBy: null,
     });
+  });
+
+  it('keeps the weekly choice (05 M21: the same day and weekly choice)', () => {
+    expect(returnTripForm(filled({ weekly: true })).weekly).toBe(true);
+    expect(returnTripForm(filled()).weekly).toBe(false);
   });
 
   it('is a new form the reducer can take whole', () => {

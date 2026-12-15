@@ -41,4 +41,17 @@ describe('PublishedScreen (M21)', () => {
     expect(screen.queryByRole('button', { name: 'Find passengers now' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add the return trip' })).toBeNull();
   });
+  it('names a weekly trip\'s day and its weekday (05 M21: "…, then every Monday"; B29)', async () => {
+    await renderWithI18n(<PublishedScreen {...trip} direction="to_campus" weekly {...handlers} />);
+    expect(
+      screen.getByText('Tue 15 Dec, then every Tuesday · To CST Mar Roukoz'),
+    ).toBeOnTheScreen();
+  });
+
+  it('names only the weekday when the series made no date yet (a holiday, a clash)', async () => {
+    await renderWithI18n(
+      <PublishedScreen {...trip} direction="from_campus" weekly dayMade={false} {...handlers} />,
+    );
+    expect(screen.getByText('Every Tuesday · From CST Mar Roukoz')).toBeOnTheScreen();
+  });
 });

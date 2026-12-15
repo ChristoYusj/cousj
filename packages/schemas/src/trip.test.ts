@@ -37,6 +37,35 @@ describe('parsePublishedTrip', () => {
       expect(parsePublishedTrip(bad)).toBeNull();
     }
   });
+
+  // B29: a weekly trip names its series and the dates it made now, maybe none (a holiday, a clash), then no
+  // departure.
+  const SERIES = '0b1c2d3e-4f5a-4b6c-8d7e-8f9a0b1c2d3e';
+  it('reads a weekly publish: the series, the dates made now and the first departure', () => {
+    const weekly = { ...answer, series_id: SERIES, trip_ids: [TRIP, CAMPUS] };
+    expect(parsePublishedTrip(weekly)).toEqual({
+      seriesId: SERIES,
+      tripIds: [TRIP, CAMPUS],
+      firstDepartureAt: '2026-12-16T05:30:00+00:00',
+    });
+    const none = { series_id: SERIES, trip_ids: [], first_departure_at: null };
+    expect(parsePublishedTrip(none)).toEqual({
+      seriesId: SERIES,
+      tripIds: [],
+      firstDepartureAt: null,
+    });
+  });
+
+  it('is null for a weekly answer whose trips and departure disagree, or a one-off with no departure', () => {
+    for (const bad of [
+      { series_id: SERIES, trip_ids: [TRIP], first_departure_at: null },
+      { series_id: SERIES, trip_ids: [], first_departure_at: answer.first_departure_at },
+      { ...answer, first_departure_at: null },
+      { ...answer, trip_ids: [TRIP, CAMPUS] },
+    ]) {
+      expect(parsePublishedTrip(bad)).toBeNull();
+    }
+  });
 });
 
 describe('parseConsentRecord', () => {

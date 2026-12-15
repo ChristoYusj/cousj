@@ -10,11 +10,13 @@ import {
   getTrip,
   listCampuses,
   publishTrip,
+  publishWeeklyTrip,
   recordConsent,
   type ConsentClient,
   type Database,
   type PublishTripClient,
   type PublishTripInput,
+  type PublishWeeklyTripInput,
   type RpcResult,
   type TripClient,
 } from '../index.ts';
@@ -273,6 +275,104 @@ describe('publishTrip', () => {
     expect(
       await publishTrip(rpcClient(ok(series)).client, input, new AbortController().signal),
     ).toEqual({ data: null, error: unknownError });
+  });
+});
+
+// B29: a weekly trip (05 M16's "Every week", S0-101) is publish_trip with p_repeat: one weekday, the two local
+// times and the first day, and no one-off time (03 §4.2 steps 6 and 7).
+const weekly: PublishWeeklyTripInput = {
+  direction: 'to_campus',
+  campusId: CAMPUS,
+  pin: { lat: 33.95123, lng: 35.62456, label: 'Zouk Mosbeh' },
+  repeat: { weekday: 3, startsOn: '2026-12-16', leaveAt: '07:30', arriveBy: '07:55' },
+  seats: 3,
+  routeQuoteId: QUOTE,
+  clientRequestId: IDEMPOTENCY,
+};
+const SERIES = '5e6f7a8b-9c0d-4e1f-8a2b-4c5d6e7f8a9b';
+const series = { ...published, series_id: SERIES };
+
+describe('publishWeeklyTrip', () => {
+  it('sends the repeat, one weekday and the local times, and no one-off time', async () => {
+    const { client, sent } = rpcClient(ok(series));
+    const result = await publishWeeklyTrip(client, weekly, new AbortController().signal);
+    expect(result).toEqual({
+      data: { seriesId: SERIES, tripIds: [TRIP], firstDepartureAt: published.first_departure_at },
+      error: null,
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.name).toBe('publish_trip');
+    expect(sent[0]?.args).toEqual({
+      p_direction: 'to_campus',
+      p_campus_id: CAMPUS,
+      p_pin_lat: 33.95123,
+      p_pin_lng: 35.62456,
+      p_pin_label: 'Zouk Mosbeh',
+      p_repeat: {
+        weekdays: [3],
+        local_departure_time: '07:30',
+        local_latest_arrival_time: '07:55',
+        starts_on: '2026-12-16',
+      },
+      p_seats: 3,
+      p_route_quote_id: QUOTE,
+      p_client_request_id: IDEMPOTENCY,
+    });
+  });
+
+  it('sends no promise for a weekly trip from the campus', async () => {
+    const { client, sent } = rpcClient(ok(series));
+    const from: PublishWeeklyTripInput = {
+      ...weekly,
+      direction: 'from_campus',
+      repeat: { ...weekly.repeat, arriveBy: null },
+    };
+    await publishWeeklyTrip(client, from, new AbortController().signal);
+    expect(sent[0]?.args).toMatchObject({ p_repeat: { local_departure_time: '07:30' } });
+    expect((sent[0]?.args as { p_repeat: object }).p_repeat).not.toHaveProperty(
+      'local_latest_arrival_time',
+    );
+  });
+
+  it('takes a series that made no date yet (a holiday, a clash): no trip, no departure', async () => {
+    const none = { series_id: SERIES, trip_ids: [], first_departure_at: null };
+    expect(
+      await publishWeeklyTrip(rpcClient(ok(none)).client, weekly, new AbortController().signal),
+    ).toEqual({
+      data: { seriesId: SERIES, tripIds: [], firstDepartureAt: null },
+      error: null,
+    });
+  });
+
+  it('refuses an answer that is not a weekly publish: no series, or more dates than the horizon holds', async () => {
+    expect(
+      await publishWeeklyTrip(
+        rpcClient(ok(published)).client,
+        weekly,
+        new AbortController().signal,
+      ),
+    ).toEqual({ data: null, error: unknownError });
+    const three = { ...series, trip_ids: [TRIP, DRIVER, QUOTE] };
+    expect(
+      await publishWeeklyTrip(rpcClient(ok(three)).client, weekly, new AbortController().signal),
+    ).toEqual({ data: null, error: unknownError });
+  });
+
+  it("returns the server's refusal with its values", async () => {
+    const refusal = raised('invalid_input', 400, {
+      field: 'repeat.starts_on',
+      rule: 'not_before_today',
+    });
+    expect(
+      await publishWeeklyTrip(rpcClient(refusal).client, weekly, new AbortController().signal),
+    ).toEqual({
+      data: null,
+      error: {
+        code: 'invalid_input',
+        params: { field: 'repeat.starts_on', rule: 'not_before_today' },
+        hint: 'errors.invalid_input',
+      },
+    });
   });
 });
 
