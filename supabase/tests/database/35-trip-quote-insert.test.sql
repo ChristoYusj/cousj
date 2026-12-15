@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(31);
+select plan(32);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -115,8 +115,8 @@ select is(pg_temp.out(pg_temp.after('update public.trips set status = ''cancelle
   'a trip no longer scheduled is invalid_state, as accept answers');
 create temp table full_trip as select pg_temp.after('update public.trips set seats_total = 1 '
   || 'where id = ''a2800000-0000-4000-8000-000000000001''', 'U-DRV', pg_temp.b()) as r;
-select is((select pg_temp.out(r) from full_trip), 'trip_full', 'a full trip has no room to quote');
-select is((select r ->> 'state' from full_trip), 'PT409', 'trip_full is a 409');
+select is((select pg_temp.out(r) from full_trip), 'seat_unavailable', 'a full trip has no room to quote, as accept answers');
+select is((select r ->> 'state' from full_trip), 'PT409', 'seat_unavailable is a 409');
 
 -- 5. The limit: the same 30 a minute as publish quotes, one counter (03 §4.3).
 select pg_temp.set('limits.quotes_per_min', '1');
@@ -176,6 +176,10 @@ select is(pg_temp.out(pg_temp.after('update public.trips set status = ''boarding
     || 'where id = ''a2800000-0000-4000-8000-000000000001''', 'svc',
     'select svc.insert_quote_context(''a3100000-0000-4000-8000-000000000001'')')), 'invalid_state trip boarding',
   'a trip no longer scheduled is invalid_state');
+select is(pg_temp.out(pg_temp.after('update public.trips set seats_total = 1 '
+    || 'where id = ''a2800000-0000-4000-8000-000000000001''', 'svc',
+    'select svc.insert_quote_context(''a3100000-0000-4000-8000-000000000001'')')), 'seat_unavailable',
+  'a full trip is seat_unavailable');
 select is((pg_temp.call('U-DRV', 'select svc.insert_quote_context(''a3100000-0000-4000-8000-000000000001'')')) ->> 'state',
   '42501', 'a member cannot call it');
 

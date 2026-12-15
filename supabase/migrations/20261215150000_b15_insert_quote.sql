@@ -3,12 +3,14 @@
 --  1. public.begin_insert_quote(p_request_id): the member's own call, made by the function with the member's
 --     token, so PostgREST checks the token and the caller is auth.uid(). The trip's driver only (#216: an insert
 --     quote's requester is the driver), never across a block (not_found, as every read of the request answers);
---     the request pending, the trip scheduled with a free seat; then the 30-a-minute limit that publish quotes
+--     the request pending, the trip scheduled with a free seat (seat_unavailable, as accept answers); then the
+--     30-a-minute limit that publish quotes
 --     count too. It answers only {requested_by, trip_id}.
 --  2. svc.insert_quote_context(p_request_id): the function's read with the service key, after (1): the trip, its
 --     live stops in order with their stored legs and promises, the request's own pin and label (the store
 --     compares the new stop with them to 1 m), and svc.quote_context's campus end, settings and holidays around
---     the departure. The same request and trip rules as (1), since the read comes in a later transaction.
+--     the departure. The same request, trip and seat rules as (1), since the read comes in a later transaction; the
+--     caller and the block are (1)'s, and the function uses the trip and request ids (1) checked.
 -- The draft version sorts after the trip-quote migration (20261215140000); the main thread renumbers at landing.
 
 create function public.begin_insert_quote(p_request_id uuid) returns jsonb
@@ -32,8 +34,8 @@ begin
     raise exception using errcode = 'PT404', message = 'not_found',
       detail = json_build_object('field', 'request_id')::text, hint = 'errors.not_found';
   end if;
-  -- 3. The request pending; the trip scheduled, with a free seat (accept keeps a request pending on a full trip,
-  -- and a sixth live stop would be refused by the store).
+  -- 3. The request pending; the trip scheduled, with a free seat (seat_unavailable, as accept answers; accept keeps
+  -- a request pending on a full trip, and the store takes at most six stops).
   if v.status <> 'pending' then
     raise exception using errcode = 'PT409', message = 'invalid_state',
       detail = json_build_object('state', v.status, 'allowed', array['pending'])::text, hint = 'errors.invalid_state';
@@ -44,7 +46,8 @@ begin
       hint = 'errors.invalid_state';
   end if;
   if v_trip.seats_booked >= v_trip.seats_total then
-    raise exception using errcode = 'PT409', message = 'trip_full', hint = 'errors.trip_full';
+    raise exception using errcode = 'PT409', message = 'seat_unavailable',
+      detail = json_build_object('trip_id', v_trip.id)::text, hint = 'errors.seat_unavailable';
   end if;
   -- 4. The limit (03 §4.3), the counter publish quotes use. Nothing after this raises.
   perform private.rl_hit('trip_quote', v_uid::text,
@@ -79,6 +82,10 @@ begin
     raise exception using errcode = 'PT409', message = 'invalid_state',
       detail = json_build_object('field', 'trip', 'state', v_trip.status, 'allowed', array['scheduled'])::text,
       hint = 'errors.invalid_state';
+  end if;
+  if v_trip.seats_booked >= v_trip.seats_total then
+    raise exception using errcode = 'PT409', message = 'seat_unavailable',
+      detail = json_build_object('trip_id', v_trip.id)::text, hint = 'errors.seat_unavailable';
   end if;
   -- The campus end, the settings and the holidays, as for a publish quote; the request's pin is the new stop.
   v_ctx := svc.quote_context(v_trip.campus_id, extensions.st_y(v.pickup_point::extensions.geometry),

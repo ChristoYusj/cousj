@@ -354,7 +354,7 @@ rpcs:
       not_the_trips_driver_or_blocked_either_way: not_found # 03 §1.3, as accept_ride_request
       request_not_pending: invalid_state
       trip_not_scheduled: invalid_state
-      trip_full: trip_full
+      trip_full: seat_unavailable # as accept_ride_request
       more_than_limits_quotes_per_min_a_minute: rate_limited # shared with begin_trip_quote
   search_trips:
     call: >-
@@ -632,6 +632,7 @@ rpcs:
       request_missing: not_found
       request_not_pending: invalid_state
       trip_not_scheduled: invalid_state
+      trip_full: seat_unavailable
 private:
   # Internal helpers (02 §5.1): the owner only, for SECURITY DEFINER RPCs, hooks and jobs.
   owner_only:
