@@ -22,7 +22,7 @@ const ICON = `${BRAND}icon/${{ development: 'development', e2e: 'test', staging:
 // color.ref.neutral.90 behind the development icon, color.ref.neutral.100 otherwise (tools/brand/brand.ts)
 const ICON_BACKGROUND = ENV === 'development' ? '#E3E1EC' : '#FFFFFF';
 
-// The EAS project push tokens belong to (05 §10.2; ADR 0012): public, set by the student's build, never in the
+// The EAS project push tokens belong to (05 §10.2; ADR 0014): public, set by the student's build, never in the
 // repository. Without it the app registers no push token and the inbox still works.
 const EAS_PROJECT_ID: unknown = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
 const PROJECT_ID =
@@ -172,7 +172,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         resizeMode: 'contain',
       },
     ],
-    // Push (B25; 05 §10.2; ADR 0012): the APNs entitlement, production for the builds a store or TestFlight
+    // Push (B25; 05 §10.2; ADR 0014): the APNs entitlement, production for the builds a store or TestFlight
     // carries; no background remote notifications. Its Android permissions are trimmed above.
     [
       'expo-notifications',

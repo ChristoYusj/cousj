@@ -1,4 +1,4 @@
-// The phone's side of push (B25; 05 §10.2; ADR 0012): the PushPort over expo-notifications and expo-device,
+// The phone's side of push (B25; 05 §10.2; ADR 0014): the PushPort over expo-notifications and expo-device,
 // the EAS project id the build was made for, and the app's one registrar, shared by the shell's registration
 // at each boot and sign-out's step 1, so sign-out unregisters the token boot registered.
 import Constants from 'expo-constants';
@@ -14,7 +14,7 @@ import {
 } from './push';
 import { getSupabase } from './supabase';
 
-/** Expo's push API, the library's own default, named so that it never registers the device itself (ADR 0012). */
+/** Expo's push API, the library's own default, named so that it never registers the device itself (ADR 0014). */
 const EXPO_API = 'https://exp.host/--/api/v2/';
 
 function toPermission(answer: { status: string; canAskAgain: boolean }): PushPermission {

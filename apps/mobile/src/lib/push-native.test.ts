@@ -1,4 +1,4 @@
-// The PushPort over expo-notifications and expo-device (B25 part 3; 05 §10.2; ADR 0012), and the app's one
+// The PushPort over expo-notifications and expo-device (B25 part 3; 05 §10.2; ADR 0014), and the app's one
 // registrar that boot and sign-out share. The native modules are fakes; the tokens are fixtures in Expo's format.
 import type { PushChannel } from './push';
 
@@ -170,7 +170,7 @@ describe('expoPushPort: the PushPort over expo-notifications', () => {
   });
 });
 
-describe('readProjectId: the EAS project the build was made for (ADR 0012)', () => {
+describe('readProjectId: the EAS project the build was made for (ADR 0014)', () => {
   it('reads extra.eas.projectId', () => {
     expect(readProjectId()).toBe('project-fixture');
   });

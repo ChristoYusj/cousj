@@ -468,7 +468,7 @@ describe('the iOS declarations in app.config.ts (05 §18.2; research 13; ADR 000
     });
   }, 180_000);
 
-  // B25 part 3, critical review round 2 (cross-checked): ADR 0012's push entitlement and "no background mode"
+  // B25 part 3, critical review round 2 (cross-checked): ADR 0014's push entitlement and "no background mode"
   // had no check. Apple's production push service in staging and production, its sandbox in development, no
   // other entitlement, and no background mode in any profile (08 L-2: foreground only).
   it('pushes through the production service in staging and production, the sandbox in development, with no background mode', () => {

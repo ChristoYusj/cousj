@@ -1,4 +1,4 @@
-# ADR 0012: push notifications, expo-notifications and expo-device (B25)
+# ADR 0014: push notifications, expo-notifications and expo-device (B25)
 
 - **Status:** accepted, Wed 9 Dec 2026 (the dependencies and their Android permissions: the student's yes, 9 Dec
   2026, via the Orchestrator chat; the rest Claude's, technical)
