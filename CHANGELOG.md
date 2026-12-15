@@ -414,6 +414,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B36 (part 4c-1, Edit trip): the driver's trip page has Edit trip while the trip is scheduled; the page changes the
   seats (never below the seats booked) and the note, shows the time and the start as they are, says how many
   passengers will be told, and reloads the trip when another edit was made meanwhile.
+- B36 (part 4c-2, Cancel trip): the driver's trip page has Cancel trip, in red, while the trip is scheduled or
+  boarding; the sheet shows the server's terms (how many passengers are notified and fully refunded, and on a late
+  cancel the late line and a required reason), and the trip shows Cancelled afterwards.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
