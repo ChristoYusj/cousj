@@ -16,6 +16,7 @@ const quote = (id: string): PublishQuote => ({
   expiresAt: '2026-12-14T06:10:00Z',
   route: null,
 });
+const got = (id: string) => ({ quote: quote(id), error: null });
 const published = {
   data: { seriesId: null, tripIds: [TRIP], firstDepartureAt: '2026-12-15T05:25:00Z' },
   error: null,
@@ -31,7 +32,7 @@ const granted = {
 
 function deps(overrides: Partial<PublishFlowDeps> = {}): PublishFlowDeps {
   return {
-    fresh: jest.fn().mockResolvedValue(quote('q1')),
+    fresh: jest.fn().mockResolvedValue(got('q1')),
     publish: jest.fn().mockResolvedValue(published),
     grant: jest.fn().mockResolvedValue(granted),
     newKey: jest.fn().mockReturnValue(KEY),
@@ -104,7 +105,7 @@ describe('usePublishFlow', () => {
   });
 
   it('asks a new quote on quote_expired and publishes again once', async () => {
-    const fresh = jest.fn().mockResolvedValueOnce(quote('q1')).mockResolvedValueOnce(quote('q2'));
+    const fresh = jest.fn().mockResolvedValueOnce(got('q1')).mockResolvedValueOnce(got('q2'));
     const d = deps({
       fresh,
       publish: jest
@@ -122,12 +123,17 @@ describe('usePublishFlow', () => {
   });
 
   it('fails with the quote error when no quote can be had, and sends nothing', async () => {
-    const d = deps({ fresh: jest.fn().mockResolvedValue(null) });
+    const d = deps({
+      fresh: jest.fn().mockResolvedValue({
+        quote: null,
+        error: { code: 'pin_out_of_area', params: { rule: 'too_far' } },
+      }),
+    });
     const { result } = await start(d);
     expect(d.publish).not.toHaveBeenCalled();
     expect(result.current.state).toEqual({
       step: 'failed',
-      error: { code: 'unknown', params: {} },
+      error: { code: 'pin_out_of_area', params: { rule: 'too_far' } },
     });
   });
 
@@ -157,5 +163,53 @@ describe('usePublishFlow', () => {
       step: 'failed',
       error: { code: 'booking_conflict', params: {} },
     });
+  });
+
+  // Review round 1 (B28 part 2b): a call that throws, and Not now while the grant runs.
+  it('fails as unknown when a call throws, and a later Publish keeps the key', async () => {
+    const d = deps({
+      publish: jest
+        .fn()
+        .mockRejectedValueOnce(new Error('client threw'))
+        .mockResolvedValue(published),
+    });
+    const { result } = await start(d);
+    expect(result.current.state).toEqual({
+      step: 'failed',
+      error: { code: 'unknown', params: {} },
+    });
+    await act(() => result.current.publish());
+    expect(jest.mocked(d.publish).mock.calls.map((call) => call[1])).toEqual([KEY, KEY]);
+    expect(result.current.state).toEqual({ step: 'published', tripId: TRIP });
+  });
+
+  it('ignores Not now while the grant is being recorded', async () => {
+    let answer: (value: Awaited<ReturnType<PublishFlowDeps['grant']>>) => void = () => undefined;
+    const d = deps({
+      publish: jest
+        .fn()
+        .mockResolvedValueOnce(refused('live_consent_required'))
+        .mockResolvedValue(published),
+      grant: jest.fn(
+        () =>
+          new Promise<Awaited<ReturnType<PublishFlowDeps['grant']>>>((resolve) => {
+            answer = resolve;
+          }),
+      ),
+    });
+    const { result } = await start(d);
+    let accepting: Promise<void> = Promise.resolve();
+    await act(() => {
+      accepting = result.current.accept('live_location@v2');
+    });
+    await act(() => {
+      result.current.notNow();
+    });
+    expect(result.current.state).toEqual({ step: 'granting' });
+    await act(async () => {
+      answer(granted as Awaited<ReturnType<PublishFlowDeps['grant']>>);
+      await accepting;
+    });
+    expect(result.current.state).toEqual({ step: 'published', tripId: TRIP });
   });
 });

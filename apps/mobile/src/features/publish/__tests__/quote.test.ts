@@ -6,6 +6,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import {
   usePublishQuote,
   type PublishQuote,
+  type QuoteOutcome,
   type PublishQuoter,
   type PublishQuoteRequest,
 } from '../quote';
@@ -114,17 +115,92 @@ describe('usePublishQuote', () => {
       .mockResolvedValueOnce({ data: quote('q2'), error: null });
     const { result } = await renderHook(() => usePublishQuote(quoter, request));
     await act(() => jest.advanceTimersByTimeAsync(500));
-    let fresh: PublishQuote | null = null;
+    let fresh: QuoteOutcome | null = null;
     await act(async () => {
       fresh = await result.current.fresh();
     });
-    expect(fresh).toEqual(quote('q1', '2026-12-14T06:01:00Z'));
+    expect(fresh).toEqual({ quote: quote('q1', '2026-12-14T06:01:00Z'), error: null });
     expect(quoter).toHaveBeenCalledTimes(1);
     await act(() => jest.advanceTimersByTimeAsync(60_000));
     await act(async () => {
       fresh = await result.current.fresh();
     });
-    expect(fresh).toEqual(quote('q2'));
+    expect(fresh).toEqual({ quote: quote('q2'), error: null });
     expect(quoter).toHaveBeenCalledTimes(2);
+  });
+
+  // Review round 1 (B28 part 2b): a held quote belongs to its request only.
+  it('never hands Publish the quote of an earlier request', async () => {
+    const quoter = mockQuoter()
+      .mockResolvedValueOnce({ data: quote('q1'), error: null })
+      .mockResolvedValueOnce({ data: quote('q2'), error: null });
+    const later = { ...request, point: { lat: 33.9, lng: 35.6 } };
+    const { result, rerender } = await renderHook(
+      ({ current }: { current: PublishQuoteRequest }) => usePublishQuote(quoter, current),
+      { initialProps: { current: request } },
+    );
+    await act(() => jest.advanceTimersByTimeAsync(500));
+    await rerender({ current: later });
+    expect(result.current.state).toEqual({ status: 'loading' });
+    let fresh: QuoteOutcome | null = null;
+    await act(async () => {
+      fresh = await result.current.fresh();
+    });
+    expect(fresh).toEqual({ quote: quote('q2'), error: null });
+    expect(quoter.mock.calls[1]?.[0]).toEqual(later);
+  });
+
+  it('drops the answer of an earlier request that comes after the request changed', async () => {
+    const first = deferred<{ data: PublishQuote; error: null }>();
+    const quoter = mockQuoter()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ data: quote('q2'), error: null });
+    const later = { ...request, point: { lat: 33.9, lng: 35.6 } };
+    const { result, rerender } = await renderHook(
+      ({ current }: { current: PublishQuoteRequest }) => usePublishQuote(quoter, current),
+      { initialProps: { current: request } },
+    );
+    await act(() => jest.advanceTimersByTimeAsync(500));
+    await rerender({ current: later });
+    expect(quoter.mock.calls[0]?.[1].aborted).toBe(true);
+    await act(() => {
+      first.resolve({ data: quote('q1'), error: null });
+    });
+    expect(result.current.state).toEqual({ status: 'loading' });
+    await act(() => jest.advanceTimersByTimeAsync(500));
+    expect(result.current.state).toEqual({ status: 'ready', quote: quote('q2') });
+  });
+
+  it('asks once when Publish comes inside the 500 ms of quiet', async () => {
+    const quoter = mockQuoter().mockResolvedValue({ data: quote('q1'), error: null });
+    const { result } = await renderHook(() => usePublishQuote(quoter, request));
+    let fresh: QuoteOutcome | null = null;
+    await act(async () => {
+      fresh = await result.current.fresh();
+    });
+    await act(() => jest.advanceTimersByTimeAsync(1000));
+    expect(fresh).toEqual({ quote: quote('q1'), error: null });
+    expect(quoter).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands Publish the quote's own error, and a quoter that throws is unknown", async () => {
+    const error = { code: 'pin_out_of_area' as const, params: { rule: 'too_far' }, hint: null };
+    const quoter = mockQuoter()
+      .mockResolvedValueOnce({ data: null, error })
+      .mockRejectedValueOnce(new Error('client threw'));
+    const { result } = await renderHook(() => usePublishQuote(quoter, request));
+    let fresh: QuoteOutcome | null = null;
+    await act(async () => {
+      fresh = await result.current.fresh();
+    });
+    expect(fresh).toEqual({ quote: null, error });
+    await act(async () => {
+      fresh = await result.current.fresh();
+    });
+    expect(fresh).toEqual({ quote: null, error: { code: 'unknown', params: {} } });
+    expect(result.current.state).toEqual({
+      status: 'error',
+      error: { code: 'unknown', params: {} },
+    });
   });
 });
