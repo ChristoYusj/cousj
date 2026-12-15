@@ -749,6 +749,7 @@ private:
     # shared steps, owner only. private.end_booking is also B39's block cancel (DL-9).
     - private.release_booking(uuid) # also B38's no-shows (BK-7, BK-8)
     - private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)
+    - private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone) # also B29's series cancels
     - private.check_driver_reason(cancel_reason, text, boolean)
     - private.check_cancel_scope(text)
     - private.booking_rule(bookings, text)

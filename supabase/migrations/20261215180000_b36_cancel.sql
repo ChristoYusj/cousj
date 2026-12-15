@@ -334,19 +334,21 @@ grant execute on function public.remove_passenger(uuid, text, public.cancel_reas
 comment on function public.remove_passenger(uuid, text, public.cancel_reason, text, boolean, uuid) is
   'B36, 03 §4.2 BK-10: the driver removes a passenger; late under 12 h needs the ack and a reason code.';
 
--- 03 §4.2, TR-5: the driver cancels a trip not yet started. Late = under 12 h with at least one live booking (the
--- holiday exemption comes with private.is_holiday, B23b). Every live booking becomes cancelled_by_driver
--- (trip_cancelled), pending requests are cancelled, passengers and requesters are told; a late cancel writes one
--- driver mark (booking_id null). Returns {cancelled_trip_ids, late, refunded_bookings}.
-create function public.cancel_trip(p_trip_id uuid, p_scope text default 'occurrence',
-  p_reason_code public.cancel_reason default null, p_reason_text text default null, p_ack_late boolean default false,
-  p_client_request_id uuid default null) returns jsonb
-language plpgsql volatile security definer set search_path = ''
+-- 03 TR-5 on one occurrence, for public.cancel_trip and B29's series cancels (end, pause, skip, series_future):
+-- p_driver's trip not yet started is cancelled. Late = under 12 h with at least one live booking (the holiday
+-- exemption comes with private.is_holiday, B23b). Every live booking becomes cancelled_by_driver (trip_cancelled),
+-- pending requests are cancelled, passengers and requesters are told; a late cancel needs p_ack_late and a reason
+-- code and writes one driver mark (booking_id null). The caller has checked p_driver is the caller and holds any
+-- series lock (03 §1.8 level 2); this takes the trip and the rest in §1.8's order. Returns {late,
+-- refunded_bookings}. DL-17's one push per recipient for a bulk call needs private.emit's operation key (B36's
+-- update_trip part); until then each occurrence notifies on its own.
+create function private.cancel_trip_core(p_trip_id uuid, p_driver uuid, p_reason_code public.cancel_reason,
+  p_reason_text text, p_ack_late boolean, p_now timestamptz) returns jsonb
+language plpgsql volatile set search_path = ''
 as $$
 declare
-  v_uid constant uuid := (select auth.uid());
-  v_now constant timestamptz := now();
-  v_response jsonb;
+  v_uid constant uuid := p_driver;
+  v_now constant timestamptz := p_now;
   v_trip public.trips;
   v_late boolean;
   v_live integer;
@@ -355,18 +357,6 @@ declare
   v_ctx jsonb;
   v_told uuid[] := '{}';
 begin
-  perform private.assert_not_deleted(v_uid);
-  v_response := private.idem_begin(v_uid, 'cancel_trip', p_client_request_id,
-    jsonb_build_object('trip_id', p_trip_id, 'scope', p_scope, 'reason_code', p_reason_code,
-      'reason_text', p_reason_text, 'ack_late', coalesce(p_ack_late, false)));
-  if v_response is not null then
-    return v_response;
-  end if;
-  perform private.check_cancel_scope(p_scope);
-
-  if not exists (select 1 from public.trips as t where t.id = p_trip_id and t.driver_id = v_uid) then
-    perform private.not_found('trip_id');
-  end if;
   -- 03 §1.8: the trip (3), its passengers in ascending id (4), the requests (5), the bookings (6).
   select * into v_trip from public.trips as t where t.id = p_trip_id for update;
   if v_trip.driver_id is distinct from v_uid then
@@ -434,8 +424,38 @@ begin
   perform private.broadcast('trip:' || v_trip.id::text, 'trip.updated',
     jsonb_build_object('trip_id', v_trip.id, 'edit_seq', v_trip.edit_seq,
       'route_version', (select t.route_version from public.trips as t where t.id = v_trip.id)));
+  return jsonb_build_object('late', v_late, 'refunded_bookings', v_live);
+end;
+$$;
+revoke all on function private.cancel_trip_core(uuid, uuid, public.cancel_reason, text, boolean, timestamptz)
+  from public, anon, authenticated, service_role;
+
+-- 03 §4.2: the driver cancels one trip not yet started (TR-5, private.cancel_trip_core). Returns
+-- {cancelled_trip_ids, late, refunded_bookings}. Idempotent by p_client_request_id.
+create function public.cancel_trip(p_trip_id uuid, p_scope text default 'occurrence',
+  p_reason_code public.cancel_reason default null, p_reason_text text default null, p_ack_late boolean default false,
+  p_client_request_id uuid default null) returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_uid constant uuid := (select auth.uid());
+  v_response jsonb;
+  v_core jsonb;
+begin
+  perform private.assert_not_deleted(v_uid);
+  v_response := private.idem_begin(v_uid, 'cancel_trip', p_client_request_id,
+    jsonb_build_object('trip_id', p_trip_id, 'scope', p_scope, 'reason_code', p_reason_code,
+      'reason_text', p_reason_text, 'ack_late', coalesce(p_ack_late, false)));
+  if v_response is not null then
+    return v_response;
+  end if;
+  perform private.check_cancel_scope(p_scope);
+  if not exists (select 1 from public.trips as t where t.id = p_trip_id and t.driver_id = v_uid) then
+    perform private.not_found('trip_id');
+  end if;
+  v_core := private.cancel_trip_core(p_trip_id, v_uid, p_reason_code, p_reason_text, p_ack_late, now());
   return private.idem_finish(v_uid, p_client_request_id, jsonb_build_object('cancelled_trip_ids',
-    jsonb_build_array(v_trip.id), 'late', v_late, 'refunded_bookings', v_live));
+    jsonb_build_array(p_trip_id)) || v_core);
 end;
 $$;
 revoke all on function public.cancel_trip(uuid, text, public.cancel_reason, text, boolean, uuid)

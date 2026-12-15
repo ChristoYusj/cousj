@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(64);
+select plan(65);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -153,6 +153,8 @@ select has_column('public', 'trips', 'cancel_reason_code', 'trips.cancel_reason_
 select has_column('public', 'bookings', 'cancel_lead_s', 'bookings.cancel_lead_s (02 §6.4.5)');
 select ok(not has_function_privilege('authenticated', 'private.end_booking(uuid, public.booking_status, public.cancel_reason, text, boolean, timestamptz)', 'execute'),
   'private.end_booking is owner only');
+select ok(not has_function_privilege('authenticated', 'private.cancel_trip_core(uuid, uuid, public.cancel_reason, text, boolean, timestamptz)', 'execute'),
+  'private.cancel_trip_core is owner only');
 select ok(not has_function_privilege('authenticated', 'private.release_booking(uuid)', 'execute'),
   'private.release_booking is owner only');
 select throws_ok($$update public.trips set status = 'cancelled' where id = 'a3600000-0000-4000-8000-000000000005'$$,

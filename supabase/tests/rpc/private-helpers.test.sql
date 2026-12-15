@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(281);
+select plan(284);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -236,6 +236,9 @@ select ok(not has_function_privilege('service_role', 'private.release_booking(uu
 select ok(not has_function_privilege('anon', 'private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'anon may not execute private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'authenticated may not execute private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'service_role may not execute private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'anon may not execute private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'authenticated may not execute private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'service_role may not execute private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone)');
 select ok(not has_function_privilege('anon', 'private.check_driver_reason(cancel_reason, text, boolean)', 'execute'), 'anon may not execute private.check_driver_reason(cancel_reason, text, boolean)');
 select ok(not has_function_privilege('authenticated', 'private.check_driver_reason(cancel_reason, text, boolean)', 'execute'), 'authenticated may not execute private.check_driver_reason(cancel_reason, text, boolean)');
 select ok(not has_function_privilege('service_role', 'private.check_driver_reason(cancel_reason, text, boolean)', 'execute'), 'service_role may not execute private.check_driver_reason(cancel_reason, text, boolean)');
