@@ -42,7 +42,7 @@ export interface MyTripsClient {
 
 export type MyTripsRole = 'all' | 'driving' | 'riding';
 
-/** The caller's trips departing in [from, to) (at most 31 days), soonest first. */
+/** The caller's trips departing in [from, to) (at most 31 days), soonest first. The caller passes valid dates. */
 export async function listMyTrips(
   client: MyTripsClient,
   query: { from: Date; to: Date; role: MyTripsRole },
@@ -137,7 +137,7 @@ export async function cancelTrip(
   });
 }
 
-/** What M30 may change (03 §4.2): the seats and the note now; the times and the pin with an edit quote. */
+/** What M30 may change (03 §4.2): the seats and the note, or the times and the pin with an edit quote; valid dates. */
 export interface TripPatch {
   seatsTotal?: number;
   /** The note, already trimmed; null clears it. */
