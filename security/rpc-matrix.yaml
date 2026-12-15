@@ -339,6 +339,23 @@ rpcs:
       pin_not_lat_lng: invalid_input
       pin_outside_lebanon_or_not_1_to_100_km: pin_out_of_area # 04 E11
       more_than_limits_quotes_per_min_a_minute: rate_limited # 03 §4.3
+  begin_insert_quote: # B15 part 5a; 03 §3.7, §4.3: trip-quote's insert mode calls it with the member's own token
+    call: public.begin_insert_quote('a3100000-0000-4000-8000-000000000001')
+    # The trip's driver only (#216: an insert quote's requester is the driver); everyone else is not_found.
+    allow: [U-DRV]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # 03 §1.2: an active member (onboarding_incomplete)
+      U-SUS: account_inactive # 02 §12.1
+      U-BAN: account_inactive # 02 §12.1
+      svc: '42501'
+    others: not_found
+    rules:
+      not_the_trips_driver_or_blocked_either_way: not_found # 03 §1.3, as accept_ride_request
+      request_not_pending: invalid_state
+      trip_not_scheduled: invalid_state
+      trip_full: trip_full
+      more_than_limits_quotes_per_min_a_minute: rate_limited # shared with begin_trip_quote
   search_trips:
     call: >-
       public.search_trips('to_campus', (select c.id from public.campuses as c where c.code = 'CST'), 33.97, 35.60,
@@ -605,6 +622,16 @@ rpcs:
       campus_closed_missing_or_null: not_found
       pin_not_lat_lng: invalid_input
       departure_missing_or_infinite: invalid_input
+  svc.insert_quote_context: # B15 part 5a; 03 §4.3: trip-quote's insert read with the service key
+    call: svc.insert_quote_context('a3100000-0000-4000-8000-000000000001')
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501'
+    rules:
+      request_missing: not_found
+      request_not_pending: invalid_state
+      trip_not_scheduled: invalid_state
 private:
   # Internal helpers (02 §5.1): the owner only, for SECURITY DEFINER RPCs, hooks and jobs.
   owner_only:
