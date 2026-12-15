@@ -1,0 +1,137 @@
+// ModalSheet (07 `AppBottomSheet`, the modal form; ADR 0013): a sheet from the bottom over a scrim, holding a
+// screen's own content (M27 "Request a seat" over M26, M35 the person card), drawn as ConfirmSheet draws its
+// surface: `@gorhom/bottom-sheet`'s BottomSheetModal in the SheetHost's provider, white, the top corners
+// `radius.xl`, a handle that is drawn only, the scrim never read. The content brings its own title and actions.
+// The scrim, back and a swipe down close it (onDismiss), except while `busy` (a write runs).
+import { tokens } from '@cousj/design-tokens';
+import {
+  BottomSheetBackdrop,
+  BottomSheetHandle,
+  BottomSheetModal,
+  BottomSheetView,
+  type BottomSheetBackdropProps,
+  type BottomSheetBackgroundProps,
+  type BottomSheetHandleProps,
+} from '@gorhom/bottom-sheet';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { BackHandler, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAppTheme } from '../theme/theme';
+import { hiddenFromAccessibility } from './state';
+
+function ModalLayer({ children }: { children?: ReactNode }) {
+  return (
+    <View accessibilityViewIsModal pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      {children}
+    </View>
+  );
+}
+
+function Background({ pointerEvents, style }: BottomSheetBackgroundProps) {
+  return <View pointerEvents={pointerEvents} style={style} {...hiddenFromAccessibility} />;
+}
+
+function Handle(props: BottomSheetHandleProps) {
+  const theme = useAppTheme();
+  return (
+    <View {...hiddenFromAccessibility}>
+      <BottomSheetHandle
+        {...props}
+        accessible={false}
+        indicatorStyle={{ backgroundColor: theme.colors.onSurfaceVariant }}
+      />
+    </View>
+  );
+}
+
+export interface ModalSheetProps {
+  visible: boolean;
+  /** The scrim, back and a swipe down; never while `busy`. */
+  onDismiss: () => void;
+  busy?: boolean;
+  children: ReactNode;
+  testID?: string;
+}
+
+export function ModalSheet({
+  visible,
+  onDismiss,
+  busy = false,
+  children,
+  testID = 'modal-sheet',
+}: ModalSheetProps) {
+  const theme = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const sheet = useRef<BottomSheetModal>(null);
+  const [mounted, setMounted] = useState(visible);
+  const latest = useRef({ visible, busy, onDismiss });
+  useEffect(() => {
+    latest.current = { visible, busy, onDismiss };
+  }, [visible, busy, onDismiss]);
+
+  if (visible && !mounted) setMounted(true);
+
+  useEffect(() => {
+    if (!mounted) return;
+    if (visible) sheet.current?.present();
+    else sheet.current?.dismiss();
+  }, [mounted, visible]);
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!latest.current.busy) latest.current.onDismiss();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [visible]);
+
+  const dismissed = useCallback(() => {
+    setMounted(false);
+    if (latest.current.visible) latest.current.onDismiss();
+  }, []);
+
+  const backdrop = useCallback(
+    (props: BottomSheetBackdropProps) => (
+      <View {...hiddenFromAccessibility} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+        <BottomSheetBackdrop
+          {...props}
+          accessible={false}
+          appearsOnIndex={0}
+          disappearsOnIndex={-1}
+          opacity={1}
+          pressBehavior={busy ? 'none' : 'close'}
+          style={[props.style, { backgroundColor: theme.colors.backdrop }]}
+        />
+      </View>
+    ),
+    [busy, theme.colors.backdrop],
+  );
+
+  if (!mounted) return null;
+  return (
+    <BottomSheetModal
+      ref={sheet}
+      onDismiss={dismissed}
+      enablePanDownToClose={!busy}
+      accessible={false}
+      accessibilityRole={null}
+      accessibilityLabel={null}
+      containerComponent={ModalLayer}
+      handleComponent={Handle}
+      backgroundComponent={Background}
+      backdropComponent={backdrop}
+      backgroundStyle={{
+        backgroundColor: theme.colors.surface,
+        borderTopStartRadius: theme.radius.xl,
+        borderTopEndRadius: theme.radius.xl,
+      }}
+    >
+      <BottomSheetView>
+        <View testID={testID} style={{ paddingBottom: insets.bottom + tokens.layout.gutter / 2 }}>
+          {children}
+        </View>
+      </BottomSheetView>
+    </BottomSheetModal>
+  );
+}
