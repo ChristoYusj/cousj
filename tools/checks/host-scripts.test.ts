@@ -417,6 +417,18 @@ describe('preflight.sh (01 §5.4.4)', () => {
     expect(out).toContain('ADDITIONAL_REDIRECT_URLS must hold cousj-staging://auth/callback');
   });
 
+  // Security review (medium 1): GoTrue reads 1, t and TRUE as true, so a switch is true or false, nothing else.
+  it('refuses a provider switch that is neither true nor false', () => {
+    for (const env of [
+      productionEnv({ KEYCLOAK_ENABLED: '1' }),
+      stagingEnv({ AZURE_ENABLED: 'TRUE' }),
+    ]) {
+      const { status, out } = host(env).run('preflight.sh');
+      expect(status).toBe(1);
+      expect(out).toMatch(/(KEYCLOAK|AZURE)_ENABLED must be true or false/);
+    }
+  });
+
   it('accepts narrow proxy lists', () => {
     const { status } = host(
       stagingEnv({ TRUSTED_PROXY_CIDRS: '10.0.0.0/8 192.168.1.10/32 2001:db8::/32' }),

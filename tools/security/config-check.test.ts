@@ -219,6 +219,18 @@ describe('localAuthFindings: supabase/config.toml, the local and CI profile (08 
     ).toEqual(['supabase/config.toml: [auth.external.apple] cannot be read: "enabled" = true']);
   });
 
+  // Security review (low 2): TOML allows spaces around a header's dots; an odd header is refused.
+  it('reads spaced section headers and refuses headers it cannot read', () => {
+    expect(
+      localAuthFindings(`${LOCAL_TOML}\n[ auth . external . github ]\nenabled = true\n`),
+    ).toEqual([
+      'supabase/config.toml: provider github is enabled (local and CI sign in with keycloak only)',
+    ]);
+    expect(localAuthFindings(`${LOCAL_TOML}\n[auth.external."github"]\nenabled = true\n`)).toEqual([
+      'supabase/config.toml: section [auth.external."github"] cannot be read',
+    ]);
+  });
+
   it('passes on the committed supabase/config.toml', () => {
     expect(localAuthFindings(readFileSync(join(repoRoot, 'supabase/config.toml'), 'utf8'))).toEqual(
       [],
@@ -316,6 +328,20 @@ describe('deployedAuthFindings: the staging and production auth service (08 §5.
       OVERRIDE_AUTH.replace("      GOTRUE_SMS_AUTOCONFIRM: 'false'\n", '      <<: *defaults\n'),
     );
     expect(deployedAuthFindings(merged)).toContain(
+      'compose auth: the environment must be a plain map (no !override, !reset, alias or merge key)',
+    );
+  });
+
+  // Security review (low 3): a tag on one value (`!reset 'false'` drops the key in Compose) is refused too.
+  it('refuses a tagged value in the auth environment', () => {
+    const env = composeAuthEnv(
+      UPSTREAM_AUTH,
+      OVERRIDE_AUTH.replace(
+        "GOTRUE_EXTERNAL_EMAIL_ENABLED: 'false'",
+        "GOTRUE_EXTERNAL_EMAIL_ENABLED: !reset 'false'",
+      ),
+    );
+    expect(deployedAuthFindings(env)).toContain(
       'compose auth: the environment must be a plain map (no !override, !reset, alias or merge key)',
     );
   });
