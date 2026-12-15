@@ -80,7 +80,6 @@ export {
   listCampuses,
   publishTrip,
   recordConsent,
-  type CampusesClient,
   type ConsentClient,
   type PublishTripClient,
   type PublishTripInput,

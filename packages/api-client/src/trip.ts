@@ -123,27 +123,14 @@ export async function recordConsent(
 /** The columns the picker reads (05 M22 Reads), never the location or the geofence. */
 const CAMPUS_COLUMNS = 'id,code,name,short_name,aliases,address,sort';
 
-/** The part of a client listCampuses uses; a SupabaseClient typed with the generated Database has it. */
-export interface CampusesClient {
-  from(table: 'campuses'): {
-    select(columns: typeof CAMPUS_COLUMNS): {
-      eq(
-        column: 'active',
-        value: true,
-      ): {
-        order(column: 'sort'): { abortSignal(signal: AbortSignal): Pending };
-      };
-    };
-  };
-}
-
-/** The active campuses, by `sort` (campuses_select lets every signed-in member read them, 02 §6.14). */
+/**
+ * The active campuses, by `sort` (campuses_select lets every signed-in member read them, 02 §6.14). A table read
+ * takes the real client: a narrow interface of the query builder is too deep for TypeScript to match (TS2589).
+ */
 export async function listCampuses(
-  client: SupabaseClient<Database> | CampusesClient,
+  client: SupabaseClient<Database>,
   signal: AbortSignal,
 ): Promise<RpcResult<Campus[]>> {
-  // The real client is named beside the narrow one: matching the query builder's generics against
-  // CampusesClient alone is too deep for TypeScript at a call site (TS2589). Both are called the same way.
   const answer = await client
     .from('campuses')
     .select(CAMPUS_COLUMNS)

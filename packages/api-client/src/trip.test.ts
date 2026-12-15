@@ -11,7 +11,6 @@ import {
   listCampuses,
   publishTrip,
   recordConsent,
-  type CampusesClient,
   type ConsentClient,
   type Database,
   type PublishTripClient,
@@ -298,76 +297,49 @@ describe('listCampuses', () => {
     sort: 1,
   };
 
-  function tableClient(answer: Answer) {
-    const steps: unknown[][] = [];
-    const client: CampusesClient = {
-      from: (table) => {
-        steps.push(['from', table]);
-        return {
-          select: (columns) => {
-            steps.push(['select', columns]);
-            return {
-              eq: (column, value) => {
-                steps.push(['eq', column, value]);
-                return {
-                  order: (column) => {
-                    steps.push(['order', column]);
-                    return {
-                      abortSignal: (signal) => {
-                        steps.push(['abortSignal', signal]);
-                        return answer();
-                      },
-                    };
-                  },
-                };
-              },
-            };
-          },
-        };
-      },
-    };
-    return { client, steps };
-  }
-
-  it("reads the active rows by sort, the picker's columns only, under the caller's signal", async () => {
-    const signal = new AbortController().signal;
-    const { client, steps } = tableClient(ok([row]));
-    expect(await listCampuses(client, signal)).toEqual({ data: [row], error: null });
-    expect(steps).toEqual([
-      ['from', 'campuses'],
-      ['select', 'id,code,name,short_name,aliases,address,sort'],
-      ['eq', 'active', true],
-      ['order', 'sort'],
-      ['abortSignal', signal],
-    ]);
-  });
-
-  it('is unknown on a malformed list', async () => {
-    const { client } = tableClient(ok([{ ...row, id: 'cst' }]));
-    expect(await listCampuses(client, new AbortController().signal)).toEqual({
-      data: null,
-      error: unknownError,
-    });
-  });
-
-  it('goes through the real client as one GET of the active rows', async () => {
-    const urls: string[] = [];
-    const server: Fetch = (request) => {
+  const serve =
+    (body: unknown, urls: string[] = []): Fetch =>
+    (request) => {
       urls.push(request instanceof Request ? request.url : request.toString());
       return Promise.resolve(
-        new Response(JSON.stringify([row]), {
+        new Response(JSON.stringify(body), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         }),
       );
     };
-    expect(await listCampuses(realClient(server), new AbortController().signal)).toEqual({
+
+  it("reads the active rows by sort, the picker's columns only", async () => {
+    const urls: string[] = [];
+    expect(
+      await listCampuses(realClient(serve([row], urls)), new AbortController().signal),
+    ).toEqual({
       data: [row],
       error: null,
     });
+    expect(urls).toHaveLength(1);
     const url = new URL(urls[0] ?? '');
     expect(url.pathname).toBe('/rest/v1/campuses');
+    expect(url.searchParams.get('select')).toBe('id,code,name,short_name,aliases,address,sort');
     expect(url.searchParams.get('active')).toBe('eq.true');
     expect(url.searchParams.get('order')).toBe('sort.asc');
+  });
+
+  it('is unknown on a malformed list, and timeout once the caller aborts', async () => {
+    const signal = new AbortController().signal;
+    expect(await listCampuses(realClient(serve([{ ...row, id: 'cst' }])), signal)).toEqual({
+      data: null,
+      error: unknownError,
+    });
+    // postgrest-js retries a failed GET with a back-off, so a read cut off by the network ends at the
+    // caller's time limit, as `timeout`.
+    const controller = new AbortController();
+    controller.abort();
+    const aborted: Fetch = () =>
+      Promise.reject(new DOMException('This operation was aborted', 'AbortError'));
+    expect(await listCampuses(realClient(aborted), controller.signal)).toEqual({
+      data: null,
+      error: { code: 'timeout', params: {}, hint: null, status: 0 },
+    });
   });
 });
