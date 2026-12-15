@@ -118,7 +118,6 @@
   "errors.timeout": "No connection. Check your network and try again.",
   "errors.too_late": "The time to do this has passed.",
   "errors.trip_full": "No seats left on this trip.",
-  "errors.version_conflict": "This trip changed while you were looking. Refresh and try again.",
   "errors.unknown": "Something went wrong. Try again, or contact help with code {{ref}}.",
   "home.howItWorks.step1.body": "Choose your campus to see the drivers already going there, or offer the trip you make.",
   "home.howItWorks.step1.title": "Find or offer",
