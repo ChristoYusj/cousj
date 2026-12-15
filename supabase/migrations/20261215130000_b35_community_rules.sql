@@ -7,18 +7,24 @@ insert into public.app_settings (key, value, value_schema, visibility, editable,
 values ('moderation.denylist', '[]', '{"type":"array","items":{"type":"string"}}', 'staff', true, 'moderation', 'Core',
   'settings.moderation.denylist.help');
 
--- Does the text hold a listed term as whole words? The text and each term are lowercased and every run of characters
--- that are not letters or digits becomes one space, so case, punctuation and spacing do not matter, a phrase matches
--- across them, and Arabizi digits count as letters; a blank term matches nothing. Owner only.
+-- Does the text hold a listed term as whole words? The text and each term go through the same steps: lowercased;
+-- accents folded (NFD, combining marks dropped: "crétin" and "cretin" are one word); invisible characters dropped
+-- (soft hyphen, zero-width space and joiners, word joiner, byte-order mark: review round 1, F1); every run of
+-- characters that are not letters or digits made one space. So case, accents, punctuation and spacing do not matter,
+-- a phrase matches across them, Arabizi digits count as letters, and a blank term matches nothing. Owner only.
 create function private.community_rules_hit(p_text text) returns boolean
 language sql stable security definer set search_path = ''
 as $$
   select coalesce(p_text, '') <> '' and exists (
     select 1
-    from jsonb_array_elements_text(coalesce(private.setting('moderation.denylist'), '[]'::jsonb)) as d (term)
-    cross join lateral (select btrim(regexp_replace(lower(d.term), '[^[:alnum:]]+', ' ', 'g')) as t) as n
-    where n.t <> ''
-      and strpos(' ' || btrim(regexp_replace(lower(p_text), '[^[:alnum:]]+', ' ', 'g')) || ' ', ' ' || n.t || ' ') > 0)
+    from (select ' ' || btrim(regexp_replace(regexp_replace(regexp_replace(normalize(lower(p_text), nfd),
+        '[\u0300-\u036f]', '', 'g'), '[\u00ad\u180e\u200b-\u200f\u2060-\u2064\ufeff]', '', 'g'),
+        '[^[:alnum:]]+', ' ', 'g')) || ' ' as t) as x
+    cross join jsonb_array_elements_text(coalesce(private.setting('moderation.denylist'), '[]'::jsonb)) as d (term)
+    cross join lateral (select btrim(regexp_replace(regexp_replace(regexp_replace(normalize(lower(d.term), nfd),
+        '[\u0300-\u036f]', '', 'g'), '[\u00ad\u180e\u200b-\u200f\u2060-\u2064\ufeff]', '', 'g'),
+        '[^[:alnum:]]+', ' ', 'g')) as n) as y
+    where y.n <> '' and strpos(x.t, ' ' || y.n || ' ') > 0)
 $$;
 revoke all on function private.community_rules_hit(text) from public, anon, authenticated, service_role;
 
