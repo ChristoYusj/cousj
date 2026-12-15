@@ -1245,14 +1245,27 @@ export type Database = {
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
       get_ride_request: { Args: { p_request_id: string }; Returns: Json };
       get_trip: { Args: { p_trip_id: string }; Returns: Json };
+      get_trip_series: { Args: { p_series_id: string }; Returns: Json };
       get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
       list_faculties: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_my_series: { Args: Record<PropertyKey, never>; Returns: Json };
       list_notifications: {
         Args: { p_after?: string; p_before?: string; p_limit?: number };
         Returns: Json;
       };
       list_ride_requests: { Args: { p_box: string }; Returns: Json };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
+      pause_trip_series: {
+        Args: {
+          p_ack_late?: boolean;
+          p_cancel_materialised?: boolean;
+          p_client_request_id?: string;
+          p_reason_text?: string;
+          p_series_id: string;
+          p_until?: string;
+        };
+        Returns: Json;
+      };
       publish_trip: {
         Args: {
           p_campus_id: string;
@@ -1286,6 +1299,14 @@ export type Database = {
         };
         Returns: Json;
       };
+      restore_series_date: {
+        Args: { p_client_request_id?: string; p_local_date: string; p_series_id: string };
+        Returns: Json;
+      };
+      resume_trip_series: {
+        Args: { p_client_request_id?: string; p_series_id: string };
+        Returns: Json;
+      };
       search_trips: {
         Args: {
           p_campus_id: string;
@@ -1298,6 +1319,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      skip_series_date: {
+        Args: { p_client_request_id?: string; p_local_date: string; p_series_id: string };
+        Returns: Json;
+      };
       unregister_push_token: { Args: { p_token: string }; Returns: Json };
       update_my_preferences: {
         Args: { p_accept_invites: boolean; p_locale: string };
@@ -1305,6 +1330,18 @@ export type Database = {
       };
       update_my_profile: {
         Args: { p_faculty_code: string; p_home_campus_id: string };
+        Returns: Json;
+      };
+      update_trip_series: {
+        Args: {
+          p_ack_late_risk?: boolean;
+          p_apply_to_materialised?: boolean;
+          p_client_request_id?: string;
+          p_expected_edit_seq: number;
+          p_patch: Json;
+          p_route_quote_id?: string;
+          p_series_id: string;
+        };
         Returns: Json;
       };
       withdraw_ride_request: {

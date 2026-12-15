@@ -91,3 +91,24 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_decline_ride_request_p_request_id uuid, p_client_request_id uuid
     reason: by design (03 §1.1, §4.5 RQ-3; 02 DM-1), the driver declines a pending request through this SECURITY DEFINER RPC since ride_requests has no client write; the caller is an active auth.uid() and the request's trip's driver, else not_found, proved by 29-decline and the generated matrix (B33)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_trip_series_p_series_id uuid
+    reason: by design (02 §7.1; 05 M30, M31), the driver's own series only, else not_found; the rule, its coming dates and skips, no pin and no line, proved by 43-series-rpcs and the generated matrix (B29)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_list_my_series_
+    reason: by design (02 §7.1; 05 M12), the caller's own active and paused series only, no pin and no line, proved by 43-series-rpcs and the generated matrix (B29)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_pause_trip_series_p_series_id uuid, p_until date, p_cancel_materialised boolean, p_reason_text text, p_ack_late boolean, p_client_request_id uuid
+    reason: by design (03 §1.1, §3.2 SE-2; 02 DM-1), the driver pauses its own series through this SECURITY DEFINER RPC since trip_series has no client write; another member's series is not_found, proved by 43-series-rpcs and the generated matrix (B29)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_restore_series_date_p_series_id uuid, p_local_date date, p_client_request_id uuid
+    reason: by design (03 §1.1, §4.10; 02 DM-1), the driver restores a date of its own series since trip_series_exceptions has no client write; assert_driver, else not_found, proved by 43-series-rpcs and the generated matrix (B29)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_resume_trip_series_p_series_id uuid, p_client_request_id uuid
+    reason: by design (03 §1.1, §3.2 SE-3; 02 DM-1), the driver resumes its own paused series with a current driver attestation, an open campus and the live-location consent, as a publish, proved by 43-series-rpcs and the generated matrix (B29)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_skip_series_date_p_series_id uuid, p_local_date date, p_client_request_id uuid
+    reason: by design (03 §1.1, §4.10; 02 DM-1), the driver skips a date of its own series since trip_series_exceptions has no client write; another member's series is not_found, proved by 43-series-rpcs and the generated matrix (B29)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_update_trip_series_p_series_id uuid, p_expected_edit_seq integer, p_patch jsonb, p_apply_to_materialised boolean, p_route_quote_id uuid, p_ack_late_risk boolean, p_client_request_id uuid
+    reason: by design (03 §1.1, §4.10; 02 DM-1), the driver changes its own series' rule with a current driver attestation and the expected edit_seq; the campus and direction never change, proved by 43-series-rpcs and the generated matrix (B29)
