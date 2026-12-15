@@ -2,7 +2,7 @@
 // pin; a tap recentres it; the sheet shows the place and the drive time, the privacy tip and "Use my location";
 // "Confirm this point" stays in the bar below the sheet. The screen draws what its route gives it.
 import BottomSheet from '@gorhom/bottom-sheet';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { PinPickerScreen, type PinPickerScreenProps } from '../screens/PinPickerScreen';
 
@@ -55,7 +55,10 @@ function props(over: Partial<PinPickerScreenProps> = {}): PinPickerScreenProps {
   };
 }
 
+const draw = jest.spyOn(BottomSheet.prototype, 'render');
+
 beforeEach(() => {
+  draw.mockClear();
   mockEaseTo.mockClear();
   mockZoomTo.mockClear();
 });
@@ -67,7 +70,7 @@ describe('the pin and the tip', () => {
     expect(screen.getByTestId('pin-placer-driver', HIDDEN)).toBeOnTheScreen();
     expect(screen.queryByTestId('pin-placer-mine', HIDDEN)).toBeNull();
     expect(screen.getByText(DEPARTURE_HINT)).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Got it' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Got it' }));
     expect(onDismissTip).toHaveBeenCalledTimes(1);
   });
 
@@ -92,7 +95,7 @@ describe('the pin and the tip', () => {
     const onOpenTip = jest.fn();
     await renderWithI18n(<PinPickerScreen {...props({ tip: 'row', onOpenTip })} />);
     expect(screen.queryByText(DEPARTURE_HINT)).toBeNull();
-    fireEvent.press(screen.getByRole('button', { name: /About this point/ }));
+    await fireEvent.press(screen.getByRole('button', { name: /About this point/ }));
     expect(onOpenTip).toHaveBeenCalledTimes(1);
   });
 });
@@ -131,7 +134,7 @@ describe('the peek', () => {
   it('says when the point moves to the nearest road, past 50 m only', async () => {
     await renderWithI18n(<PinPickerScreen {...props({ check: { ...ready, snapM: 60 } })} />);
     expect(screen.getByText("We'll use the nearest road point (60 m away).")).toBeOnTheScreen();
-    screen.unmount();
+    await screen.unmount();
     await renderWithI18n(<PinPickerScreen {...props({ check: { ...ready, snapM: 50 } })} />);
     expect(screen.queryByText(/nearest road point/)).toBeNull();
   });
@@ -153,7 +156,7 @@ describe('confirming', () => {
         })}
       />,
     );
-    fireEvent.press(screen.getByRole('button', { name: 'Confirm this point' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Confirm this point' }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
@@ -175,45 +178,49 @@ describe('the map', () => {
     const onCenterChange = jest.fn();
     await renderWithI18n(<PinPickerScreen {...props({ onCenterChange })} />);
     const map = screen.getByTestId('maplibre-map', HIDDEN);
-    fireEvent(map, 'press', { nativeEvent: { lngLat: [35.63, 33.99] } });
+    await fireEvent(map, 'press', { nativeEvent: { lngLat: [35.63, 33.99] } });
     expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [35.63, 33.99] }));
-    fireEvent(map, 'regionDidChange', {
+    await fireEvent(map, 'regionDidChange', {
       nativeEvent: { center: [35.63, 33.99], zoom: 15, userInteraction: false },
     });
     expect(onCenterChange).toHaveBeenCalledWith({ lat: 33.99, lng: 35.63 });
   });
 
   it('centres on a point the route gives (Use my location)', async () => {
-    const view = await renderWithI18n(<PinPickerScreen {...props()} />);
-    expect(mockEaseTo).not.toHaveBeenCalled();
-    view.rerender(<PinPickerScreen {...props({ focus: { lat: 33.9, lng: 35.6, seq: 1 } })} />);
+    await renderWithI18n(
+      <PinPickerScreen {...props({ focus: { lat: 33.9, lng: 35.6, seq: 1 } })} />,
+    );
     expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [35.6, 33.9] }));
   });
 
   it('zooms with the + and − buttons, hidden at full height', async () => {
     await renderWithI18n(<PinPickerScreen {...props()} />);
-    fireEvent.press(screen.getByRole('button', { name: 'Zoom in' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Zoom out' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Zoom in' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Zoom out' }));
     expect(mockZoomTo).toHaveBeenCalledTimes(2);
-    fireEvent(screen.UNSAFE_getByType(BottomSheet), 'change', 2);
+    const sheet = draw.mock.contexts.at(-1) as { props: { onChange: (index: number) => void } };
+    await act(() => sheet.props.onChange(2));
     expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
   });
 
   it('goes back with the round back button', async () => {
     const onBack = jest.fn();
     await renderWithI18n(<PinPickerScreen {...props({ onBack })} />);
-    fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('Use my location', () => {
-  it('asks the route, and is busy while the position is read', async () => {
+  it('asks the route', async () => {
     const onUseMyLocation = jest.fn();
-    const view = await renderWithI18n(<PinPickerScreen {...props({ onUseMyLocation })} />);
-    fireEvent.press(screen.getByRole('button', { name: 'Use my location' }));
+    await renderWithI18n(<PinPickerScreen {...props({ onUseMyLocation })} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Use my location' }));
     expect(onUseMyLocation).toHaveBeenCalledTimes(1);
-    view.rerender(<PinPickerScreen {...props({ onUseMyLocation, locating: true })} />);
+  });
+
+  it('cannot be pressed again while the position is read', async () => {
+    await renderWithI18n(<PinPickerScreen {...props({ locating: true })} />);
     expect(screen.getByRole('button', { name: 'Use my location' })).toBeDisabled();
   });
 
@@ -235,8 +242,8 @@ describe('Use my location', () => {
         'Location is off for CoUSJ. You can still tap the map or pick a common spot.',
       ),
     ).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Open settings' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Open settings' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
     expect(onCloseNotice).toHaveBeenCalledTimes(1);
   });

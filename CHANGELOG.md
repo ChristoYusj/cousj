@@ -7,6 +7,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B27 part 1: `AppBottomSheet`, the map screens' three-height sheet with its handle button and the ActionBar
+  pinned under it, and the M17 pin picker screen (fixed centre pin, tap to recentre, zoom, the privacy tip,
+  Use my location, Confirm this point); CousjMap gains a camera handle and its resting point.
 - The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
   once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped

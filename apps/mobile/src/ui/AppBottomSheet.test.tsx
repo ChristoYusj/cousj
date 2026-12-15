@@ -2,11 +2,24 @@
 // full) and the ActionBar pinned below it at every height. The handle is the button that steps the height (no
 // chevron, S0-93), so the sheet is resized with a single tap and never needs a drag (WCAG 2.5.7).
 import BottomSheet from '@gorhom/bottom-sheet';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 import { expectTouchTarget } from '../test/touch-target';
 import { renderWithI18n } from '../test/render';
 import { AppBottomSheet, sheetSnapPoints } from './AppBottomSheet';
+
+interface SheetProps {
+  index: number;
+  snapPoints: number[];
+  enableDynamicSizing: boolean;
+  onChange: (index: number) => void;
+}
+
+/** The props the sheet was last drawn with (Jest's sheet draws only its content). */
+function lastSheet(render: jest.SpyInstance): SheetProps {
+  const sheet = render.mock.contexts.at(-1) as { props: SheetProps };
+  return sheet.props;
+}
 
 describe('sheetSnapPoints', () => {
   // Android, as drawn on the S3-MapSheet board: an 800 dp screen, a 24 dp status bar, the 104 dp bar.
@@ -27,18 +40,28 @@ describe('sheetSnapPoints', () => {
   });
 });
 
+// Test content, not app copy
+const PEEK = 'Near Kaslik';
+const BAR = 'Confirm this point';
+const LIST = 'Use my location';
+const RECENT = 'Recent';
+
 describe('AppBottomSheet', () => {
   const snap = jest.spyOn(BottomSheet.prototype, 'snapToIndex');
-  beforeEach(() => snap.mockClear());
+  const draw = jest.spyOn(BottomSheet.prototype, 'render');
+  beforeEach(() => {
+    snap.mockClear();
+    draw.mockClear();
+  });
 
   async function renderSheet(onIndexChange = jest.fn()) {
     await renderWithI18n(
       <AppBottomSheet
-        peek={<Text>Near Kaslik</Text>}
-        bar={<Text testID="the-bar">Confirm this point</Text>}
+        peek={<Text>{PEEK}</Text>}
+        bar={<Text testID="the-bar">{BAR}</Text>}
         onIndexChange={onIndexChange}
       >
-        <Text>Use my location</Text>
+        <Text>{LIST}</Text>
       </AppBottomSheet>,
     );
     return onIndexChange;
@@ -46,8 +69,8 @@ describe('AppBottomSheet', () => {
 
   it('shows the peek, the lists and the bar', async () => {
     await renderSheet();
-    expect(screen.getByText('Near Kaslik')).toBeOnTheScreen();
-    expect(screen.getByText('Use my location')).toBeOnTheScreen();
+    expect(screen.getByText(PEEK)).toBeOnTheScreen();
+    expect(screen.getByText(LIST)).toBeOnTheScreen();
     expect(screen.getByTestId('the-bar')).toBeOnTheScreen();
   });
 
@@ -66,16 +89,16 @@ describe('AppBottomSheet', () => {
     expectTouchTarget(handle());
     expect(handle()).toHaveAccessibleName('Show more');
 
-    fireEvent.press(handle());
+    await fireEvent.press(handle());
     expect(snap).toHaveBeenLastCalledWith(1);
     expect(onIndexChange).toHaveBeenLastCalledWith(1, expect.any(Number));
     expect(handle()).toHaveAccessibleName('Show more');
 
-    fireEvent.press(handle());
+    await fireEvent.press(handle());
     expect(snap).toHaveBeenLastCalledWith(2);
     expect(handle()).toHaveAccessibleName('Show less');
 
-    fireEvent.press(handle());
+    await fireEvent.press(handle());
     expect(snap).toHaveBeenLastCalledWith(0);
     expect(onIndexChange).toHaveBeenLastCalledWith(0, expect.any(Number));
     expect(handle()).toHaveAccessibleName('Show more');
@@ -83,21 +106,21 @@ describe('AppBottomSheet', () => {
 
   it('reports the height a drag settles on, so the screen can hide its map buttons at full', async () => {
     const onIndexChange = await renderSheet();
-    const sheet = screen.UNSAFE_getByType(BottomSheet);
-    expect(sheet.props.enableDynamicSizing).toBe(false);
-    expect(sheet.props.snapPoints).toHaveLength(3);
-    fireEvent(sheet, 'change', 2);
-    expect(onIndexChange).toHaveBeenLastCalledWith(2, sheet.props.snapPoints[2]);
+    const sheet = lastSheet(draw);
+    expect(sheet.enableDynamicSizing).toBe(false);
+    expect(sheet.snapPoints).toHaveLength(3);
+    await act(() => sheet.onChange(2));
+    expect(onIndexChange).toHaveBeenLastCalledWith(2, sheet.snapPoints[2]);
     expect(screen.getByRole('button', { name: 'Show less' })).toBeOnTheScreen();
   });
 
   it('opens at the index the screen gives (full when the map cannot load)', async () => {
     await renderWithI18n(
       <AppBottomSheet peek={null} bar={null} initialIndex={2}>
-        <Text>Recent</Text>
+        <Text>{RECENT}</Text>
       </AppBottomSheet>,
     );
-    expect(screen.UNSAFE_getByType(BottomSheet).props.index).toBe(2);
+    expect(lastSheet(draw).index).toBe(2);
     expect(screen.getByRole('button', { name: 'Show less' })).toBeOnTheScreen();
   });
 });

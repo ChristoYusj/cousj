@@ -1,0 +1,313 @@
+// M17 Pin picker (05 M17, §4.9, §10.1; 07 PinPlacer, DepartureMarker; S0-92, S0-93, S0-100; B27): one point in
+// the member's area for one campus. The map moves under a fixed centre pin (the driver's navy car circle, or the
+// passenger's teal teardrop with its tip on the point); a tap on the map recentres it there, so no drag is ever
+// needed (WCAG 2.5.7), and + and − zoom it. The sheet (AppBottomSheet) shows at peek the place and the drive
+// time, read as one sentence ("Selected point: near Kaslik, 22 minutes to CST"); the privacy tip (open the
+// first 3 times with Got it, then an "About this point" row, which the route counts); a refused point at the
+// top; "Use my location". "Confirm this point" is the bar's. The map is hidden from screen readers, whose
+// path is Use my location, the place, then Confirm. No coordinate is ever shown. The route (B27 part 2) owns
+// the point check, the location flow and the hand-back; this screen only draws what it is given.
+// Pin centre: the pin sits at the map's own centre, so the point under it is the camera's centre with no
+// padding to reconcile; at half and full height the sheet covers it while the member uses the lists.
+import { tokens } from '@cousj/design-tokens';
+import { tk } from '@cousj/i18n';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { PinPurpose } from '../../../lib/pin-result';
+import { CousjMap, type CousjMapHandle, type LatLng, type MapUrls } from '../../../map';
+import { useAppTheme } from '../../../theme/theme';
+import { ActionBar } from '../../../ui/ActionBar';
+import { AppBottomSheet, type SheetIndex } from '../../../ui/AppBottomSheet';
+import { AppButton } from '../../../ui/AppButton';
+import { AppIcon } from '../../../ui/AppIcon';
+import { AppIconButton } from '../../../ui/AppIconButton';
+import { AppText } from '../../../ui/AppText';
+import { ListRow } from '../../../ui/ListRow';
+import { MapControls } from '../../../ui/MapControls';
+import { PermissionState } from '../../../ui/PermissionState';
+import { StatusStrip } from '../../../ui/StatusStrip';
+import { hiddenFromAccessibility } from '../../../ui/state';
+
+/** The driver's point marker (S0-100): a 28 dp navy circle with a 16 dp car. */
+const DEPARTURE_SIZE = 28;
+/** Past this, the peek says the point moves to the nearest road (05 M17 States). */
+const SNAP_NOTICE_M = 50;
+/** The attribution sits 8 dp above the sheet (07 §5.3); the map buttons 8 dp above its 24 dp row. */
+const ABOVE_SHEET = tokens.space['2'];
+const ABOVE_ATTRIBUTION = tokens.space['2'] + tokens.space['6'] + tokens.space['2'];
+/** Before the sheet reports its height: the 104 dp bar and a one-line peek under the handle row. */
+const FIRST_SHEET = 208;
+
+/** The check of the point under the pin (trip-quote's `pin` mode), as the route holds it. */
+export type PinCheck =
+  | { status: 'idle' }
+  | { status: 'checking' }
+  | {
+      status: 'ready';
+      /** The nearest curated place, or the locality. */
+      label: string;
+      /** The drive to (or from) the campus, when the check gave it. */
+      driveS: number | null;
+      /** How far the point moved to the nearest road. */
+      snapM: number;
+    }
+  /** A refused point (pin_off_road, pin_out_of_area) or a failed check, already in words. */
+  | { status: 'error'; message: string };
+
+/** What the location flow has to say (05 §10.1). */
+export type LocationNotice = 'approximate' | 'off' | 'servicesOff';
+
+export interface PinPickerScreenProps {
+  purpose: PinPurpose;
+  direction: 'to_campus' | 'from_campus';
+  /** The chosen campus's short name ("CST"). */
+  campusName: string;
+  /** Where the map opens. */
+  center: LatLng;
+  /** The map's URLs; left out, the public config gives them. */
+  mapUrls?: MapUrls;
+  check: PinCheck;
+  /** The privacy tip, open in full (the first 3 opens) or as the "About this point" row. */
+  tip: 'open' | 'row';
+  onDismissTip: () => void;
+  onOpenTip: () => void;
+  /** A point to centre on (Use my location); a new `seq` centres again. */
+  focus?: LatLng & { seq: number };
+  /** The map asks for the position when it opens (CousjMap's explainer, Q8b). */
+  askLocation?: boolean;
+  locating?: boolean;
+  locationNotice?: LocationNotice | null;
+  onUseMyLocation: () => void;
+  onOpenSettings?: () => void;
+  onCloseNotice?: () => void;
+  onCenterChange: (center: LatLng) => void;
+  confirming?: boolean;
+  onConfirm: () => void;
+  onBack: () => void;
+}
+
+const isDriverPoint = (purpose: PinPurpose) => purpose === 'departure' || purpose === 'destination';
+
+function PinPlacer({ driver }: { driver: boolean }) {
+  const theme = useAppTheme();
+  const height = tokens.size.pinHeight;
+  return (
+    <View
+      pointerEvents="none"
+      {...hiddenFromAccessibility}
+      style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}
+    >
+      {driver ? (
+        <View
+          testID="pin-placer-driver"
+          style={{
+            width: DEPARTURE_SIZE,
+            height: DEPARTURE_SIZE,
+            borderRadius: theme.radius.full,
+            backgroundColor: theme.colors.primary,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <AppIcon name="pin.driver" size="strip" color="onPrimary" />
+        </View>
+      ) : (
+        // The teardrop's tip is on the point: the glyph sits above the centre by its own height.
+        <View
+          testID="pin-placer-mine"
+          style={{ height, justifyContent: 'flex-end', transform: [{ translateY: -height / 2 }] }}
+        >
+          <AppIcon name="pickup" size="lg" color="success" />
+        </View>
+      )}
+    </View>
+  );
+}
+
+export function PinPickerScreen({
+  purpose,
+  direction,
+  campusName,
+  center,
+  mapUrls,
+  check,
+  tip,
+  onDismissTip,
+  onOpenTip,
+  focus,
+  askLocation = false,
+  locating = false,
+  locationNotice = null,
+  onUseMyLocation,
+  onOpenSettings,
+  onCloseNotice,
+  onCenterChange,
+  confirming = false,
+  onConfirm,
+  onBack,
+}: PinPickerScreenProps) {
+  const { t } = useTranslation();
+  const theme = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const map = useRef<CousjMapHandle>(null);
+  const [sheetIndex, setSheetIndex] = useState<SheetIndex>(0);
+  const [sheetHeight, setSheetHeight] = useState(FIRST_SHEET);
+  const driver = isDriverPoint(purpose);
+
+  // Use my location: centre on the point the route found, each time it gives a new one.
+  const focusSeq = focus?.seq;
+  useEffect(() => {
+    if (focus !== undefined) map.current?.easeTo({ lat: focus.lat, lng: focus.lng });
+  }, [focusSeq]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const hint = driver ? tk('pin.departure_hint') : tk('pin.search_pickup_hint');
+  const minutes =
+    check.status === 'ready' && check.driveS !== null
+      ? Math.max(1, Math.round(check.driveS / 60))
+      : null;
+  const towards = direction === 'to_campus' ? 'to' : 'from';
+  const place = check.status === 'ready' ? t('pin.peek.place', { place: check.label }) : null;
+  const drive =
+    minutes === null ? null : t(`pin.peek.driveTime.${towards}`, { minutes, campus: campusName });
+  const selected =
+    check.status !== 'ready'
+      ? undefined
+      : minutes === null
+        ? t('pin.selected.a11y', { place: check.label })
+        : t(`pin.selected.drive.${towards}.a11y`, {
+            place: check.label,
+            count: minutes,
+            campus: campusName,
+          });
+
+  const edge = theme.space['4'];
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <CousjMap
+        ref={map}
+        center={center}
+        zoom={15}
+        urls={mapUrls}
+        askLocation={askLocation}
+        attributionBottom={sheetHeight + ABOVE_SHEET}
+        onPress={(point) => map.current?.easeTo(point)}
+        onMoveEnd={onCenterChange}
+      />
+      <PinPlacer driver={driver} />
+      <View
+        style={{
+          position: 'absolute',
+          top: insets.top + theme.space['2'],
+          start: edge,
+          borderRadius: theme.radius.full,
+          backgroundColor: theme.colors.surface,
+        }}
+      >
+        <AppIconButton
+          icon="back"
+          accessibilityLabel={t('common.back.a11y')}
+          onPress={onBack}
+          color="onSurface"
+          outlined
+        />
+      </View>
+      <View
+        style={{
+          position: 'absolute',
+          end: edge,
+          bottom: sheetHeight + ABOVE_SHEET + ABOVE_ATTRIBUTION,
+        }}
+        pointerEvents="box-none"
+      >
+        <MapControls
+          hidden={sheetIndex === 2}
+          onZoomIn={() => map.current?.zoomBy(1)}
+          onZoomOut={() => map.current?.zoomBy(-1)}
+        />
+      </View>
+      <AppBottomSheet
+        onIndexChange={(index, height) => {
+          setSheetIndex(index);
+          setSheetHeight(height);
+        }}
+        peek={
+          <View
+            style={{
+              paddingHorizontal: edge,
+              paddingBottom: theme.space['3'],
+              gap: theme.space['2'],
+            }}
+          >
+            {check.status === 'error' && <StatusStrip kind="error" text={check.message} />}
+            <View accessible accessibilityLabel={selected} testID="pin-peek">
+              {/* While the first check runs, an empty line keeps the peek's height. */}
+              <AppText role="cardTitle">{place ?? ' '}</AppText>
+              {drive !== null && (
+                <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
+                  {drive}
+                </AppText>
+              )}
+            </View>
+            {check.status === 'ready' && check.snapM > SNAP_NOTICE_M && (
+              <AppText role="secondary">
+                {t('pin.snapped', { metres: Math.round(check.snapM) })}
+              </AppText>
+            )}
+          </View>
+        }
+        bar={
+          <ActionBar
+            testID="pin.action"
+            primary={{
+              label: t('pin.confirm'),
+              onPress: onConfirm,
+              disabled: check.status === 'error',
+              loading: confirming || check.status === 'checking',
+            }}
+          />
+        }
+      >
+        <View style={{ paddingHorizontal: edge, gap: theme.space['3'] }}>
+          {locationNotice === 'off' && onOpenSettings && onCloseNotice ? (
+            <PermissionState
+              kind="location"
+              onOpenSettings={onOpenSettings}
+              onClose={onCloseNotice}
+            />
+          ) : locationNotice === 'approximate' ? (
+            <StatusStrip kind="info" text={t('pin.location.approximate')} />
+          ) : locationNotice === 'servicesOff' ? (
+            <StatusStrip kind="warning" text={t('pin.location.servicesOff')} />
+          ) : null}
+          {tip === 'open' ? (
+            <View
+              style={{
+                gap: theme.space['2'],
+                padding: theme.space['3'],
+                borderRadius: theme.radius.md,
+                backgroundColor: theme.colors.surfaceVariant,
+              }}
+            >
+              <AppText role="body">{t(hint)}</AppText>
+              <View style={{ alignSelf: 'flex-end' }}>
+                <AppButton label={t('common.gotIt')} variant="text" onPress={onDismissTip} />
+              </View>
+            </View>
+          ) : (
+            <ListRow title={t('pin.about.title')} onPress={onOpenTip} testID="pin-about" />
+          )}
+          <AppButton
+            label={t('pin.useMyLocation')}
+            icon="locate"
+            variant="secondary"
+            onPress={onUseMyLocation}
+            disabled={locating}
+            testID="pin-use-my-location"
+          />
+        </View>
+      </AppBottomSheet>
+    </View>
+  );
+}

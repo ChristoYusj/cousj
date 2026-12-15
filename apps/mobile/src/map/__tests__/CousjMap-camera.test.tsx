@@ -54,7 +54,7 @@ async function renderMap(onMoveEnd = jest.fn()) {
 
 it('tells the screen where the map came to rest', async () => {
   const { onMoveEnd } = await renderMap();
-  fireEvent(screen.getByTestId('maplibre-map', HIDDEN), 'regionDidChange', {
+  await fireEvent(screen.getByTestId('maplibre-map', HIDDEN), 'regionDidChange', {
     nativeEvent: { center: [35.6189, 33.9811], zoom: 16, userInteraction: true },
   });
   expect(onMoveEnd).toHaveBeenCalledWith({ lat: 33.9811, lng: 35.6189 });
@@ -62,24 +62,24 @@ it('tells the screen where the map came to rest', async () => {
 
 it('centres the camera on a point, and steps the zoom from where it rests', async () => {
   const { handle } = await renderMap();
-  act(() => handle.current?.easeTo({ lat: 33.9, lng: 35.6 }));
+  await act(() => handle.current?.easeTo({ lat: 33.9, lng: 35.6 }));
   expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [35.6, 33.9] }));
 
-  act(() => handle.current?.zoomBy(1));
+  await act(() => handle.current?.zoomBy(1));
   expect(mockZoomTo).toHaveBeenLastCalledWith(16, expect.anything());
 
-  fireEvent(screen.getByTestId('maplibre-map', HIDDEN), 'regionDidChange', {
+  await fireEvent(screen.getByTestId('maplibre-map', HIDDEN), 'regionDidChange', {
     nativeEvent: { center: [35.6, 33.9], zoom: 12.4, userInteraction: true },
   });
-  act(() => handle.current?.zoomBy(-1));
+  await act(() => handle.current?.zoomBy(-1));
   expect(mockZoomTo).toHaveBeenLastCalledWith(11.4, expect.anything());
 });
 
 it('keeps the zoom inside the range the app allows (5 to 20)', async () => {
   const { handle } = await renderMap();
-  fireEvent(screen.getByTestId('maplibre-map', HIDDEN), 'regionDidChange', {
+  await fireEvent(screen.getByTestId('maplibre-map', HIDDEN), 'regionDidChange', {
     nativeEvent: { center: [35.6, 33.9], zoom: 19.6, userInteraction: true },
   });
-  act(() => handle.current?.zoomBy(1));
+  await act(() => handle.current?.zoomBy(1));
   expect(mockZoomTo).toHaveBeenLastCalledWith(20, expect.anything());
 });
