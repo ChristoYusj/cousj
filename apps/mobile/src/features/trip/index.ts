@@ -18,3 +18,6 @@ export {
   type RequestSeatResult,
   type WithdrawResult,
 } from './request-mutations';
+// B28: the driver's sheet and M26's route, which hands every other relation to PassengerTrip.
+export { DriverTripSheet, type DriverTripSheetProps } from './screens/DriverTripSheet';
+export { TripRoute } from './screens/TripRoute';

@@ -5,7 +5,7 @@
 // with Try again. The requests row opens the Requests tab; PassengerTrip's onChanged reads the trip again; the
 // link's `show=driver` reaches it. The Supabase client is a fake that answers as postgrest-js does;
 // PassengerTrip is a probe (B31's own tests cover it). Queried by role and name.
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderWithI18n } from '../../../test/render';
 import { TripRoute } from '../screens/TripRoute';
 
@@ -156,7 +156,9 @@ describe('TripRoute (M26 wired)', () => {
     await renderWithI18n(<TripRoute />);
     await waitFor(() => expect(lastPassenger()).toBeDefined());
     const onChanged = lastPassenger()?.['onChanged'] as () => void;
-    onChanged();
+    await act(() => {
+      onChanged();
+    });
     await waitFor(() => expect(mockCalls).toHaveLength(2));
   });
 
