@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(165);
+select plan(198);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.ride_requests'::regclass), 'RLS is enabled on public.ride_requests');
 select tests.check_select('anon', 'public.ride_requests', 'true', false, 'anon reads no row of public.ride_requests');
@@ -25,6 +25,23 @@ select tests.check_select('U-NEW', 'public.ride_requests', 'id = ''a3100000-0000
 select tests.check_select('U-BAN', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000001''', false, 'U-BAN reads nothing of rq1 of public.ride_requests');
 select tests.check_select('MOD', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000001''', false, 'MOD reads nothing of rq1 of public.ride_requests');
 select tests.check_select('ADM', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000001''', false, 'ADM reads nothing of rq1 of public.ride_requests');
+select tests.selector_has_rows('public.ride_requests', array['id = ''a3100000-0000-4000-8000-000000000002'''], 'iv1 of public.ride_requests matches a fixture row for at least one persona (F3)');
+select tests.persona_has_rows('public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', true, 'U-DRV owns a fixture row of iv1 of public.ride_requests, so its read is not "0 of 0" (pass 2)');
+select tests.check_select('U-DRV', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', true, 'U-DRV reads iv1 of public.ride_requests');
+select tests.check_select('U-ACC', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', false, 'U-ACC reads nothing of iv1 of public.ride_requests');
+select tests.check_select('U-REQ', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', false, 'U-REQ reads nothing of iv1 of public.ride_requests');
+select tests.persona_has_rows('public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', true, 'U-INV owns a fixture row of iv1 of public.ride_requests, so its read is not "0 of 0" (pass 2)');
+select tests.check_select('U-INV', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', true, 'U-INV reads iv1 of public.ride_requests');
+select tests.check_select('U-PIN', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', false, 'U-PIN reads nothing of iv1 of public.ride_requests');
+select tests.check_select('U-UNR', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', false, 'U-UNR reads nothing of iv1 of public.ride_requests');
+select tests.check_select('U-BLK', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', false, 'U-BLK reads nothing of iv1 of public.ride_requests');
+select tests.check_select('U-SUS', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', false, 'U-SUS reads nothing of iv1 of public.ride_requests');
+select tests.check_select('U-PAST', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', false, 'U-PAST reads nothing of iv1 of public.ride_requests');
+select tests.check_select('U-CXL', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', false, 'U-CXL reads nothing of iv1 of public.ride_requests');
+select tests.check_select('U-NEW', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', false, 'U-NEW reads nothing of iv1 of public.ride_requests');
+select tests.check_select('U-BAN', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', false, 'U-BAN reads nothing of iv1 of public.ride_requests');
+select tests.check_select('MOD', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', false, 'MOD reads nothing of iv1 of public.ride_requests');
+select tests.check_select('ADM', 'public.ride_requests', 'id = ''a3100000-0000-4000-8000-000000000002''', false, 'ADM reads nothing of iv1 of public.ride_requests');
 select matches(tests.call_as('anon', $$select latest_quote_id from public.ride_requests where false$$), '^42501:', 'anon may not select public.ride_requests.latest_quote_id');
 select matches(tests.call_as('U-DRV', $$select latest_quote_id from public.ride_requests where false$$), '^42501:', 'U-DRV may not select public.ride_requests.latest_quote_id');
 select matches(tests.call_as('U-ACC', $$select latest_quote_id from public.ride_requests where false$$), '^42501:', 'U-ACC may not select public.ride_requests.latest_quote_id');
@@ -121,6 +138,22 @@ select matches(tests.call_as('U-BAN', $$select breaks_promise from public.ride_r
 select matches(tests.call_as('MOD', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'MOD may not select public.ride_requests.breaks_promise');
 select matches(tests.call_as('ADM', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'ADM may not select public.ride_requests.breaks_promise');
 select matches(tests.call_as('svc', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'svc may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('anon', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'anon may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('U-DRV', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-DRV may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('U-ACC', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-ACC may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('U-REQ', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-REQ may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('U-INV', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-INV may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('U-PIN', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-PIN may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('U-UNR', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-UNR may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('U-BLK', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-BLK may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('U-SUS', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-SUS may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('U-PAST', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-PAST may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('U-CXL', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-CXL may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('U-NEW', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-NEW may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('U-BAN', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-BAN may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('MOD', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'MOD may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('ADM', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'ADM may not select public.ride_requests.invite_quote_id');
+select matches(tests.call_as('svc', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'svc may not select public.ride_requests.invite_quote_id');
 select ok(tests.no_write_privilege('public.ride_requests'), 'anon, authenticated and service_role hold no write privilege on public.ride_requests, truncate and column grants included (02 DM-1)');
 select matches(tests.call_as('anon', tests.write_sql('insert', 'public.ride_requests')), '^42501:', 'anon may not insert on public.ride_requests');
 select matches(tests.call_as('U-DRV', tests.write_sql('insert', 'public.ride_requests')), '^42501:', 'U-DRV may not insert on public.ride_requests');

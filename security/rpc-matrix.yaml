@@ -787,6 +787,29 @@ rpcs:
       a_trip_not_scheduled: invalid_state
       past_the_invite_cut_off: an empty list
       the_limits_of_08_14_2: rate_limited
+  create_invite: # B32 part 3a, 03 §4.5, 08 §9.2: the driver of a scheduled trip invites a matching pin's owner; proven by 42-invites
+    call: "public.create_invite('a2800000-0000-4000-8000-000000000001', 'a3200000-0000-4000-8000-000000000002', null, 'a1500000-0000-4000-8000-000000000003', false)"
+    allow: [U-DRV] # T1's driver invites U-PIN from R2 on QI2 (02 §12.1)
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: driver_attestation_required # assert_driver (03 §4.5 Auth): U-DRV alone holds the attestation
+    rules:
+      another_drivers_or_an_unknown_trip: not_found
+      an_unknown_own_blocked_closed_or_uninvitable_pin: not_found # 08 §9.2: no arbitrary member id
+      a_pin_of_another_campus_direction_day_time_corridor_or_detour: invalid_input # no_match (T-CAMP-5)
+      a_trip_not_scheduled: invalid_state
+      past_the_invite_cut_off_or_the_pins_expiry: too_late
+      a_full_trip: trip_full
+      a_pending_or_accepted_link: duplicate_request
+      a_decline_between_the_two_within_7_days: rate_limited
+      the_trips_pending_invites_or_the_daily_cap: rate_limited
+      a_quote_not_the_drivers_invite_quote_for_this_trip_and_pin: invalid_input # quote_unknown, quote_mismatch
+      a_stale_or_expired_quote: route_changed # or quote_expired
+      a_late_stop_without_ack: late_risk_not_acknowledged
   # B31 part 1c (02 §7.1; 05 M29, M13's requests boxes): the request reads, proven by
   # supabase/tests/database/25-request-reads.test.sql. An inactive member gets account_inactive (suggested; waits for
   # the student, doc item 20 (d)); the history shows the other member's name for 7 days (doc item 20 (c), waiting).
@@ -1624,6 +1647,9 @@ private:
     - private.request_trip(uuid)
     - private.passenger_request_json(passenger_requests) # B32 part 1b, A: the owner's view of its pin
     - private.point_area(geography) # B32 part 2: 08 V-9's area of one point
+    # B32 part 3a (03 §3.7 step 3, §4.5; 08 §9.2; drafted by Claude): what create_invite runs inside its own call.
+    - private.check_invite_quote(uuid, uuid, uuid, uuid, timestamp with time zone)
+    - private.decline_cooldown_until(uuid, uuid)
     # B31 part 1d (03 §3.4 RQ-5, §6 trip-tick; drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron
     # (owner)"): the request expiry and the minute tick that runs it.
     - private.job_expire_requests(timestamp with time zone)
@@ -1775,6 +1801,9 @@ private:
     # B29 part 1a, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family): the series link, the driver
     # only until B37 (standing bookings) re-creates it (BUILD-STEPS §0).
     - private.rls_series_member(uuid)
+    # B32 part 3a, 02 §6.4.1 (drafted by Claude): the caller sent a pending or accepted invite from the pin, its
+    # passenger not in the caller's block set (DM-7).
+    - private.rls_pin_inviter(uuid)
     # B28 part 2b, 02 §5.1, §7.2 (drafted by Claude from 02 §5.1's RLS-helper family): the trip: branch of
     # realtime_select, which runs as the joining member (topic_uuid itself is the owner's).
     - private.rls_trip_topic(text)
