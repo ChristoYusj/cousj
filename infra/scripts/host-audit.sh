@@ -30,12 +30,13 @@ check 'unattended-upgrades is on' systemctl is-enabled --quiet unattended-upgrad
 
 # Docker publishes ports past ufw: only Caddy's 80 and 443 may listen beyond 127.0.0.1.
 public_ports=''
+arrow='->' # a variable, so that Semgrep's bash parser does not read > as a redirection
 while IFS=$'\t' read -r name ports; do
   IFS=',' read -ra segments <<<"$ports"
   for segment in "${segments[@]}"; do
     segment="${segment# }"
     [[ "$segment" == *'->'* ]] || continue # exposed only, not published
-    published="${segment%%->*}"            # 0.0.0.0:80, [::]:443, 127.0.0.1:8000, 0.0.0.0:8080-8081
+    published="${segment%%"$arrow"*}"      # 0.0.0.0:80, [::]:443, 127.0.0.1:8000, 0.0.0.0:8080-8081
     address="${published%:*}"
     port="${published##*:}"
     [[ "$address" == 127.0.0.1 || "$address" == '[::1]' ]] && continue
