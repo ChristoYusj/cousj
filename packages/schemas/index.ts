@@ -15,3 +15,4 @@ export * from './src/profile-reads.ts';
 export * from './src/trip.ts';
 export * from './src/search.ts';
 export * from './src/ride-request.ts';
+export * from './src/my-trips.ts';
