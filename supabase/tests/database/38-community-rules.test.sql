@@ -75,8 +75,8 @@ select ok(not has_function_privilege('authenticated', 'private.community_rules_h
 update public.app_settings set value = '["zzslur", "zz threat you", "m3zzz", "crétinzz", "  "]'::jsonb
 where key = 'moderation.denylist';
 select is(pg_temp.say('You are a zzslur.'), 'invalid_input community_rules', 'a listed word: refused, rule community_rules');
-select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'zzslur') #>> '{detail,field}')), 'body', 'on the field body');
-select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'zzslur') ->> 'state')), 'PT400', 'with PT400');
+select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'zzslur') #>> '{detail,field}'), 'body', 'on the field body');
+select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'zzslur') ->> 'state'), 'PT400', 'with PT400');
 select is(pg_temp.say('ZZSLUR!!'), 'invalid_input community_rules', 'whatever the case and the punctuation');
 select is(pg_temp.say('I will ZZ   threat, you.'), 'invalid_input community_rules', 'a phrase across spaces and punctuation');
 select is(pg_temp.say('yalla M3ZZZ'), 'invalid_input community_rules', 'a term with a digit (Arabizi)');
@@ -85,7 +85,7 @@ select is(pg_temp.say('zzslurry and pre-zzslurs are fine'), 'ok', 'only whole wo
 select is(pg_temp.say('See you at 07:41.'), 'ok', 'an ordinary line is sent; a blank term matches nothing');
 select is(pg_temp.err(pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', null, 'running_5_late')), 'ok', 'a quick reply is not checked');
 select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'zzslur', null, null,
-    'select to_jsonb(count(*)) from public.messages') ? 'ok')), false, 'a refused line is not stored (the call fails)');
+    'select to_jsonb(count(*)) from public.messages') ? 'ok'), false, 'a refused line is not stored (the call fails)');
 select is((select count(*)::int from public.messages where body ilike '%zzslur%'), 0, 'and nothing holds it');
 
 select * from finish();

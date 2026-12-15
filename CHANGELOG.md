@@ -376,6 +376,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
+- B35 (part 2c, the community rules): a chat line holding a term of the moderators' word list
+  (`moderation.denylist`, empty as shipped) is refused with a visible error and not stored; whole words only,
+  whatever the case, the punctuation and the spacing.
 - B35 (part 2b, reading the chat): `list_conversations` gives the member's threads for the Chats tab, open ones
   first and newest first, each with the other member, the trip, the last message and the unread count;
   `list_messages` pages one thread, newest first, and fetches what came after a Realtime signal;
