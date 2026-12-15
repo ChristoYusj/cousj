@@ -25,6 +25,7 @@ An ADR is required for:
 | [0012](0012-time-picker.md)                       | The time picker: `@react-native-community/datetimepicker` 9.1.0 at Expo's pin (native)                                                            | accepted, Sat 28 Nov 2026 | B28                    |
 | [0011](0011-tab-bar.md)                           | The tab bar: `NativeTabs` (`unstable-native-tabs`) on iOS, the JS tabs with Paper's `BottomNavigation.Bar` on Android                             | accepted, Sat 28 Nov 2026 | B25                    |
 | [0013](0013-bottom-sheet.md)                      | The bottom sheet library, `@gorhom/bottom-sheet` 5.2 (JavaScript only; the `ConfirmSheet` first)                                                  | accepted, Sat 28 Nov 2026 | B33                    |
+| [0018](0018-console-ui-dependencies.md)           | The console's UI dependencies: shadcn/ui on Radix (dialog, toast), TanStack Query, lucide-react                                                   | accepted, Tue 15 Dec 2026 | B18b                   |
 
 ## Named by the design, not written yet
 

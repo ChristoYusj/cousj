@@ -7,6 +7,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B18b part 2: the console's shadcn/ui base (button, dialog, sheet, fields), the shared `ReasonDialog`,
+  `DetailSheet`, `Toaster` and `MoneyText`, and the start-up read of `get_public_config()`; the R-1 bundle
+  check refuses real-shaped secret keys (ADR 0018).
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
   local Jest workers, and safe auto-merge for non-critical PRs.
 - B01a: the repository rails: the pnpm workspace with the release-age and build-script policies,
