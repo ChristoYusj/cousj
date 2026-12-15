@@ -91,3 +91,12 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_decline_ride_request_p_request_id uuid, p_client_request_id uuid
     reason: by design (03 §1.1, §4.5 RQ-3; 02 DM-1), the driver declines a pending request through this SECURITY DEFINER RPC since ride_requests has no client write; the caller is an active auth.uid() and the request's trip's driver, else not_found, proved by 29-decline and the generated matrix (B33)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_report_arrival_p_trip_id uuid, p_booking_ids uuid[], p_source text, p_client_event_id uuid, p_client_ts timestamp with time zone, p_evidence jsonb, p_confirm_early boolean
+    reason: by design (03 §1.1, §4.7), the driver's « Arrived » and « Dropped off » go through this SECURITY DEFINER RPC, since bookings, trips and arrival_events have no client write (02 DM-1); only the trip's driver, from the departure, with buckets-only evidence, proved by supabase/tests/database/40-arrival.test.sql and the generated rpc/report_arrival test (B38 part 2c)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_confirm_arrival_p_booking_id uuid, p_client_event_id uuid, p_client_ts timestamp with time zone
+    reason: the same template for the passenger's « I've arrived safely » (03 §4.7); only the booking's passenger, from the departure, proved by the same pgTAP files (B38 part 2c)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_interrupt_trip_p_trip_id uuid, p_reason text, p_note text, p_client_event_id uuid
+    reason: the same template for the driver's interrupt of a running trip (03 §4.7 TR-7); only the trip's driver, while it is in progress, proved by the same pgTAP files (B38 part 2c)

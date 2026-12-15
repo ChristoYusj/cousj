@@ -1337,6 +1337,10 @@ export type Database = {
         Returns: Json;
       };
       confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
+      confirm_arrival: {
+        Args: { p_booking_id: string; p_client_event_id: string; p_client_ts?: string };
+        Returns: Json;
+      };
       create_ride_request: {
         Args: {
           p_client_request_id?: string;
@@ -1368,6 +1372,10 @@ export type Database = {
       get_ride_request: { Args: { p_request_id: string }; Returns: Json };
       get_trip: { Args: { p_trip_id: string }; Returns: Json };
       get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
+      interrupt_trip: {
+        Args: { p_client_event_id: string; p_note: string; p_reason: string; p_trip_id: string };
+        Returns: Json;
+      };
       list_faculties: { Args: Record<PropertyKey, never>; Returns: Json };
       list_notifications: {
         Args: { p_after?: string; p_before?: string; p_limit?: number };
@@ -1428,6 +1436,18 @@ export type Database = {
           p_reason_code?: Database['public']['Enums']['cancel_reason'];
           p_reason_text?: string;
           p_scope?: string;
+        };
+        Returns: Json;
+      };
+      report_arrival: {
+        Args: {
+          p_booking_ids: string[];
+          p_client_event_id: string;
+          p_client_ts: string;
+          p_confirm_early?: boolean;
+          p_evidence?: Json;
+          p_source: string;
+          p_trip_id: string;
         };
         Returns: Json;
       };

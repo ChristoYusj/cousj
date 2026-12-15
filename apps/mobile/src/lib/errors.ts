@@ -34,6 +34,7 @@ const KEYS = {
   account_inactive: tk('errors.account_inactive'),
   already_has_role: tk('errors.already_has_role'),
   booking_conflict: tk('errors.booking_conflict'),
+  confirm_early_required: tk('errors.confirm_early_required'),
   driver_attestation_required: tk('errors.driver_attestation_required'),
   duplicate_request: tk('errors.duplicate_request'),
   forbidden: tk('errors.forbidden'),
