@@ -86,6 +86,8 @@ export interface PinPickerScreenProps {
   confirming?: boolean;
   onConfirm: () => void;
   onBack: () => void;
+  /** The sheet's first height: full with a screen reader on, or when the map cannot load (05 §4.9, M17). */
+  sheetOpensAt?: SheetIndex;
 }
 
 const isDriverPoint = (purpose: PinPurpose) => purpose === 'departure' || purpose === 'destination';
@@ -147,12 +149,13 @@ export function PinPickerScreen({
   confirming = false,
   onConfirm,
   onBack,
+  sheetOpensAt = 0,
 }: PinPickerScreenProps) {
   const { t } = useTranslation();
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
   const map = useRef<CousjMapHandle>(null);
-  const [sheetIndex, setSheetIndex] = useState<SheetIndex>(0);
+  const [sheetIndex, setSheetIndex] = useState<SheetIndex>(sheetOpensAt);
   const [sheetHeight, setSheetHeight] = useState(FIRST_SHEET);
   const driver = isDriverPoint(purpose);
 
@@ -228,6 +231,7 @@ export function PinPickerScreen({
         />
       </View>
       <AppBottomSheet
+        initialIndex={sheetOpensAt}
         onIndexChange={(index, height) => {
           setSheetIndex(index);
           setSheetHeight(height);
@@ -241,7 +245,11 @@ export function PinPickerScreen({
             }}
           >
             {check.status === 'error' && <StatusStrip kind="error" text={check.message} />}
-            <View accessible accessibilityLabel={selected} testID="pin-peek">
+            <View
+              accessible={selected !== undefined}
+              accessibilityLabel={selected}
+              testID="pin-peek"
+            >
               {/* While the first check runs, an empty line keeps the peek's height. */}
               <AppText role="cardTitle">{place ?? ' '}</AppText>
               {drive !== null && (
