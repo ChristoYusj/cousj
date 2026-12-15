@@ -74,6 +74,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh api "repos/$GH_REPO/dispatches" -f event_type=deploy-staging
 
+      - name: Say that the merge went in but the deploy did not start
+        if: failure() && steps.deploy.outcome == 'failure'
+        working-directory: ${{ runner.temp }}
+        env:
+          PR_NUMBER: ${{ github.event.issue.number }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+            -f body="\`/land\`: merged, but the staging deploy did not start; run deploy-staging by hand (workflow_dispatch on main). Run: $RUN_URL"
+
       - name: Say that GitHub refused the merge
         if: failure() && steps.merge.outcome == 'failure'
         working-directory: ${{ runner.temp }}

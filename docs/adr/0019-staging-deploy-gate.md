@@ -30,7 +30,10 @@ approval click. Merges now also come from the `land` workflow, whose token start
 4. **One key, one command.** The `staging` environment holds `STAGING_SSH_KEY`, `STAGING_HOST` and
    `STAGING_KNOWN_HOSTS` (the host key, pinned; `StrictHostKeyChecking=yes`). The key's `authorized_keys`
    line forces `sudo -n /opt/cousj/bin/deploy.sh`, and sudo allows that one script
-   (`docs/runbooks/staging-host.md`).
+   (`docs/runbooks/staging-host.md`). The environment allows the branch `main` only, so a copy of the
+   workflow edited on another branch and dispatched there never gets these secrets; the job's
+   `github.ref == 'refs/heads/main'` condition only keeps main's copy from deploying on another ref.
+   A failed dispatch after a landing leaves a comment on the PR (merged, deploy not started).
 5. **One deploy at a time**, in order (`concurrency`, never cancelled halfway).
 6. **No zizmor suppression.** A `workflow_run` trigger on `land` was the first draft; zizmor flags it
    (`dangerous-triggers`), and the repository allows one inline zizmor suppression only

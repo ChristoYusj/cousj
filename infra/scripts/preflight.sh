@@ -82,13 +82,13 @@ declare -A DEFAULTS=(
   [b55878f7048a8d4572c1a51eb58a3806079b973531d68587b4fee929594233b1]=POOLER_TENANT_ID
   [34f201a38cd8450a191f016688d5649f25a541ec87ec36b783fabf1c081c1a87]=KEYCLOAK_SECRET
 )
-# Every line a comment, a blank or NAME=value: env_get reads only that shape, so a line with leading spaces
+# Every line a comment (indented or not), a blank or NAME=value: env_get reads only that shape, so a line with leading spaces
 # or `export ` would hide a setting from these checks while Compose may still read it.
 line_no=0
 while IFS= read -r line || [[ -n "$line" ]]; do
   line_no=$((line_no + 1))
   line="${line%$'\r'}"
-  [[ -z "$line" || "$line" =~ ^# || "$line" =~ ^[A-Z][A-Z0-9_]*= ]] ||
+  [[ -z "$line" || "$line" =~ ^[[:space:]]*# || "$line" =~ ^[A-Z][A-Z0-9_]*= ]] ||
     refuse "line $line_no of the environment file is not NAME=value"
 done <"$ENV_FILE"
 
