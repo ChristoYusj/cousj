@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(148);
+select plan(164);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.trip_stops'::regclass), 'RLS is enabled on public.trip_stops');
 select tests.check_select('anon', 'public.trip_stops', 'true', false, 'anon reads no row of public.trip_stops');
@@ -72,6 +72,22 @@ select matches(tests.call_as('U-BAN', $$select owner_id from public.trip_stops w
 select matches(tests.call_as('MOD', $$select owner_id from public.trip_stops where false$$), '^42501:', 'MOD may not select public.trip_stops.owner_id');
 select matches(tests.call_as('ADM', $$select owner_id from public.trip_stops where false$$), '^42501:', 'ADM may not select public.trip_stops.owner_id');
 select matches(tests.call_as('svc', $$select owner_id from public.trip_stops where false$$), '^42501:', 'svc may not select public.trip_stops.owner_id');
+select matches(tests.call_as('anon', $$select booking_id from public.trip_stops where false$$), '^42501:', 'anon may not select public.trip_stops.booking_id');
+select matches(tests.call_as('U-DRV', $$select booking_id from public.trip_stops where false$$), '^42501:', 'U-DRV may not select public.trip_stops.booking_id');
+select matches(tests.call_as('U-ACC', $$select booking_id from public.trip_stops where false$$), '^42501:', 'U-ACC may not select public.trip_stops.booking_id');
+select matches(tests.call_as('U-REQ', $$select booking_id from public.trip_stops where false$$), '^42501:', 'U-REQ may not select public.trip_stops.booking_id');
+select matches(tests.call_as('U-INV', $$select booking_id from public.trip_stops where false$$), '^42501:', 'U-INV may not select public.trip_stops.booking_id');
+select matches(tests.call_as('U-PIN', $$select booking_id from public.trip_stops where false$$), '^42501:', 'U-PIN may not select public.trip_stops.booking_id');
+select matches(tests.call_as('U-UNR', $$select booking_id from public.trip_stops where false$$), '^42501:', 'U-UNR may not select public.trip_stops.booking_id');
+select matches(tests.call_as('U-BLK', $$select booking_id from public.trip_stops where false$$), '^42501:', 'U-BLK may not select public.trip_stops.booking_id');
+select matches(tests.call_as('U-SUS', $$select booking_id from public.trip_stops where false$$), '^42501:', 'U-SUS may not select public.trip_stops.booking_id');
+select matches(tests.call_as('U-PAST', $$select booking_id from public.trip_stops where false$$), '^42501:', 'U-PAST may not select public.trip_stops.booking_id');
+select matches(tests.call_as('U-CXL', $$select booking_id from public.trip_stops where false$$), '^42501:', 'U-CXL may not select public.trip_stops.booking_id');
+select matches(tests.call_as('U-NEW', $$select booking_id from public.trip_stops where false$$), '^42501:', 'U-NEW may not select public.trip_stops.booking_id');
+select matches(tests.call_as('U-BAN', $$select booking_id from public.trip_stops where false$$), '^42501:', 'U-BAN may not select public.trip_stops.booking_id');
+select matches(tests.call_as('MOD', $$select booking_id from public.trip_stops where false$$), '^42501:', 'MOD may not select public.trip_stops.booking_id');
+select matches(tests.call_as('ADM', $$select booking_id from public.trip_stops where false$$), '^42501:', 'ADM may not select public.trip_stops.booking_id');
+select matches(tests.call_as('svc', $$select booking_id from public.trip_stops where false$$), '^42501:', 'svc may not select public.trip_stops.booking_id');
 select matches(tests.call_as('anon', $$select created_at from public.trip_stops where false$$), '^42501:', 'anon may not select public.trip_stops.created_at');
 select matches(tests.call_as('U-DRV', $$select created_at from public.trip_stops where false$$), '^42501:', 'U-DRV may not select public.trip_stops.created_at');
 select matches(tests.call_as('U-ACC', $$select created_at from public.trip_stops where false$$), '^42501:', 'U-ACC may not select public.trip_stops.created_at');
