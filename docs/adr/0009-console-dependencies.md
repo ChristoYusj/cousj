@@ -50,3 +50,5 @@ install script (`strictDepBuilds` passed unchanged).
 - No copyleft package ships; `node tools/checks/licences.ts` passes (566 packages shipped in the app or the
   console); the font is listed for review as a font licence, as 09 A3 allows.
 - The console and the app move React together; the console's React Router major follows.
+
+_Correction, Tue 15 Dec 2026 (B17):_ `@sentry/react` will not arrive: there is no error-tracking service (no Sentry, no GlitchTip; the student, 15 Dec 2026).
