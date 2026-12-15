@@ -2,7 +2,7 @@
 -- persona is the one of packages/test-fixtures/personas.json with the same code (tools/security/personas.test.ts
 -- is the drift test); its account id is its Keycloak `sub`. A generated test file (security/rls-gen.ts) sets
 -- cousj_fixtures and includes this file inside its own transaction, so everything here rolls back with it.
--- The rows exist for the tables of B03, B09, B11a, B11b, B13a and B28; each later step adds its fixture rows of 02 §12.1
+-- The rows exist for the tables of B03, B09, B11a, B11b, B13a, B28, B31 and B33; each later step adds its fixture rows of 02 §12.1
 -- (V1, C1 …) with its tables. U-BAN's banned_subjects row arrives with that table (B40).
 --
 -- pg_prove runs every .sql file under supabase/tests, this one too: run on its own, it loads nothing and
@@ -152,9 +152,9 @@ select t.id, 1, 'destination', null, c.location, c.short_name, t.planned_arrival
 from public.trips as t join public.campuses as c on c.id = t.campus_id where t.id::text like 'a2800000-%';
 
 -- B31 part 1a (02 §12.1): RQ1, U-REQ's pending request on T1 from a public corner (Jounieh's highway exit, never
--- a home), expiring at least(departure − 15 min, now + 12 h) (03 DL-11). And a planted pickup on T1, removed
--- (so T1's live stops stay its two ends), that a requester never reads: a requester reads no stop row directly,
--- the ends reach it through get_trip (B31 part 1a, round 2; decisions log).
+-- a home), expiring at least(departure − 15 min, now + 12 h) (03 DL-11). B31's planted removed pickup on T1, that a
+-- requester never reads (a requester reads no stop row directly; B31 part 1a, round 2), is U-CXL's since B33,
+-- written with its booking below.
 insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, scope, pickup_point, pickup_label,
   status, expires_at)
 select 'a3100000-0000-4000-8000-000000000001', 'request', t.id, p.user_id, t.driver_id, 'occurrence',
@@ -162,10 +162,40 @@ select 'a3100000-0000-4000-8000-000000000001', 'request', t.id, p.user_id, t.dri
   least(t.departure_at - interval '15 minutes', now() + interval '12 hours')
 from public.trips as t join tests.personas as p on p.code = 'U-REQ'
 where t.id = 'a2800000-0000-4000-8000-000000000001';
-insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, planned_eta_at, status)
-select 'a2800000-0000-4000-8000-000000000001', 1, 'pickup', p.user_id, 'SRID=4326;POINT(35.6176 33.9708)',
-  'Jounieh highway exit', null, 'removed'
-from tests.personas as p where p.code = 'U-ACC';
+
+-- B33 part 1a (02 §12.1, §6.4.5): B1, U-ACC's confirmed seat on T1, picked up at a public corner (Zouk Mosbeh's
+-- roundabout, never a home) at seq 1 with its promised time, the campus moved to seq 2; T1 then has one seat
+-- booked and route version 2 (the insertion's bump, 03 §3.7). And U-CXL's seat on T1, cancelled by the passenger
+-- 1 h ago, its pickup removed (B31's planted stop). The window is T1's, snapshotted at confirmation. Written as the
+-- owner in 03's order: the booking, its stop, then the booking's pickup_stop_id.
+insert into public.bookings (id, trip_id, passenger_id, driver_id, status, pickup_label, pickup_offset_s,
+  window_start_at, window_end_at, confirmed_at, edit_seq_seen, cancelled_at, leg_duration_s)
+select v.id::uuid, t.id, p.user_id, t.driver_id, v.status::public.booking_status, v.label, 660, t.departure_at,
+  t.window_end_at, now() - interval '1 day', t.edit_seq, v.cancelled_at, 660
+from (values ('a3300000-0000-4000-8000-000000000001', 'U-ACC', 'confirmed', 'Zouk Mosbeh roundabout', null::timestamptz),
+             ('a3300000-0000-4000-8000-000000000002', 'U-CXL', 'cancelled_by_passenger', 'Jounieh highway exit',
+              now() - interval '1 hour')) as v (id, code, status, label, cancelled_at)
+join tests.personas as p on p.code = v.code
+cross join public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
+update public.trip_stops set seq = 2 where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
+insert into public.trip_stops (trip_id, seq, kind, owner_id, booking_id, point, label, planned_eta_at, promised_at,
+  leg_distance_m, leg_duration_s, status)
+select b.trip_id, 1, 'pickup', b.passenger_id, b.id, v.point::extensions.geography, b.pickup_label, e.eta, e.eta, 7200,
+  660, v.status::public.stop_status
+from (values ('a3300000-0000-4000-8000-000000000001', 'SRID=4326;POINT(35.6106 33.9532)', 'pending'),
+             ('a3300000-0000-4000-8000-000000000002', 'SRID=4326;POINT(35.6176 33.9708)', 'removed')) as v (id, point, status)
+join public.bookings as b on b.id = v.id::uuid
+cross join lateral (select t.departure_at + interval '11 minutes' as eta from public.trips as t where t.id = b.trip_id) as e (eta);
+-- B33 part 1a round 2 (DM-7): U-BLK's seat on T2, booked before U-DRV blocked U-BLK and cancelled by the driver
+-- 2 h ago; across the block neither member reads it (02 §6.4.5 as built).
+insert into public.bookings (id, trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+  confirmed_at, edit_seq_seen, cancelled_at)
+select 'a3300000-0000-4000-8000-000000000003', t.id, p.user_id, t.driver_id, 'cancelled_by_driver', 'Jounieh highway exit',
+  t.departure_at, t.window_end_at, now() - interval '2 days', t.edit_seq, now() - interval '2 hours'
+from public.trips as t join tests.personas as p on p.code = 'U-BLK' where t.id = 'a2800000-0000-4000-8000-000000000002';
+update public.bookings as b set pickup_stop_id = s.id
+from public.trip_stops as s where s.booking_id = b.id and b.id::text like 'a3300000-%';
+update public.trips set seats_booked = 1, route_version = 2 where id = 'a2800000-0000-4000-8000-000000000001';
 
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it.
@@ -181,6 +211,33 @@ select 'a1500000-0000-4000-8000-000000000001', 'publish', p.user_id, repeat('a',
   extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
   20300, 1320, 0, 0, 'osrm', 20300, 1320, now() + interval '10 minutes'
 from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
+
+-- B33 part 1a (02 §6.4.2): Q1, U-DRV's insert quote for RQ1 on T1 at route version 2, 10 minutes valid: the
+-- start, RQ1's new pickup (the Jounieh highway exit, before B1's on the way), B1's pickup at its live ETA and
+-- promise (+11 min, so no shift) and the campus, the existing stops with their ids and every leg, as part 2a's
+-- svc.store_route_quote takes it. Written as the owner, as the store would write it.
+insert into private.route_quotes (id, trip_id, route_version, mode, subject_request_id, requested_by, inputs_hash, stops,
+  route_line, distance_m, duration_s, detour_m, detour_s, campus_eta_at, provider, base_distance_m, base_duration_s, expires_at)
+select 'a1500000-0000-4000-8000-000000000002', t.id, 2, 'insert', 'a3100000-0000-4000-8000-000000000001', t.driver_id,
+  repeat('1', 64),
+  jsonb_build_array(
+    jsonb_build_object('seq', 0, 'kind', 'origin', 'stop_id', o.id, 'point', '[35.6267, 33.9817]'::jsonb, 'label', 'Kaslik',
+      'eta_at', t.departure_at),
+    jsonb_build_object('seq', 1, 'kind', 'pickup', 'point', '[35.6176, 33.9708]'::jsonb, 'label', 'Jounieh highway exit',
+      'eta_at', t.departure_at + interval '4 minutes', 'leg_distance_m', 1500, 'leg_duration_s', 240),
+    jsonb_build_object('seq', 2, 'kind', 'pickup', 'stop_id', b.id, 'point', '[35.6106, 33.9532]'::jsonb,
+      'label', 'Zouk Mosbeh roundabout', 'eta_at', t.departure_at + interval '11 minutes',
+      'promised_at', t.departure_at + interval '11 minutes', 'leg_distance_m', 2100, 'leg_duration_s', 660),
+    jsonb_build_object('seq', 3, 'kind', 'destination', 'stop_id', d.id,
+      'point', jsonb_build_array(extensions.st_x(c.location::extensions.geometry), extensions.st_y(c.location::extensions.geometry)),
+      'label', c.short_name, 'eta_at', t.departure_at + interval '24 minutes', 'leg_distance_m', 17300, 'leg_duration_s', 540)),
+  extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
+  20900, 1440, 600, 120, t.departure_at + interval '24 minutes', 'osrm', 20300, 1320, now() + interval '10 minutes'
+from public.trips as t join public.campuses as c on c.id = t.campus_id
+join public.trip_stops as o on o.trip_id = t.id and o.kind = 'origin'
+join public.trip_stops as b on b.trip_id = t.id and b.kind = 'pickup' and b.status = 'pending'
+join public.trip_stops as d on d.trip_id = t.id and d.kind = 'destination'
+where t.id = 'a2800000-0000-4000-8000-000000000001';
 
 -- B28 part 2a (03 §4.2 step 11; the student, Sat 28 Nov 2026): publishing needs the current live-location
 -- consent, so the fixtures publish a live_location@v2 notice, a PLACEHOLDER text (the real one is the
