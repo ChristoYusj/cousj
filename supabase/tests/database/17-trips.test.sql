@@ -223,31 +223,45 @@ select is(pg_temp.move('cancelled', 33, 'scheduled'), 'PT409 invalid_state', 'ca
 select is(pg_temp.move('lapsed', 34, 'scheduled'), 'PT409 invalid_state', 'lapsed is terminal');
 select is(pg_temp.move('arrived', 35, 'in_progress'), 'PT409 invalid_state', 'arrived → in_progress is refused');
 
--- The stop CHECKs and keys (02 §6.3.4).
+-- The stop CHECKs and keys (02 §6.3.4). Since B33 a pickup or drop-off names its booking: each case below gets
+-- a fresh (cancelled) booking of U-UNR on T2, so it still fails for the reason it names.
+create function pg_temp.bk() returns uuid
+language sql as $$
+  insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+    edit_seq_seen, cancelled_at)
+  select t.id, pg_temp.uid('U-UNR'), t.driver_id, 'cancelled_by_passenger', 'Jounieh', t.departure_at, t.window_end_at, 1, now()
+  from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002'
+  returning id
+$$;
+select matches(pg_temp.state(format('insert into public.trip_stops (trip_id, seq, kind, label, booking_id) values '
+  || '(''a2800000-0000-4000-8000-000000000001'', 6, ''pickup'', ''Jounieh'', %L)', pg_temp.bk())), '^23514 .*trip_stops_seq_chk',
+  'a stop seq above 5 is refused');
+select matches(pg_temp.state(format('insert into public.trip_stops (trip_id, seq, kind, label, booking_id) values '
+  || '(''a2800000-0000-4000-8000-000000000001'', -1, ''pickup'', ''Jounieh'', %L)', pg_temp.bk())), '^23514 .*trip_stops_seq_chk',
+  'a negative stop seq is refused');
 select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
-  || '(''a2800000-0000-4000-8000-000000000001'', 6, ''pickup'', ''Jounieh'')'), '^23514 ', 'a stop seq above 5 is refused');
+  || '(''a2800000-0000-4000-8000-000000000001'', 3, ''origin'', ''Again'')'), '^23505 .*trip_stops_ends_key',
+  'a trip has one origin (at a free seq since B33 moved T1''s campus to seq 2)');
 select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
-  || '(''a2800000-0000-4000-8000-000000000001'', -1, ''pickup'', ''Jounieh'')'), '^23514 ', 'a negative stop seq is refused');
-select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
-  || '(''a2800000-0000-4000-8000-000000000001'', 2, ''origin'', ''Again'')'), '^23505 ', 'a trip has one origin');
-select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
-  || '(''a2800000-0000-4000-8000-000000000001'', 3, ''destination'', ''Again'')'), '^23505 ', 'a trip has one destination');
-select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
-  || '(''a2800000-0000-4000-8000-000000000001'', 1, ''pickup'', ''Jounieh'')'), '^23505 ',
-  'two pending stops cannot share a seq');
-select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label, promised_at) values '
-  || '(''a2800000-0000-4000-8000-000000000002'', 2, ''dropoff'', ''Jounieh'', now())'), '^23514 ',
+  || '(''a2800000-0000-4000-8000-000000000001'', 4, ''destination'', ''Again'')'), '^23505 .*trip_stops_ends_key',
+  'a trip has one destination');
+select matches(pg_temp.state(format('insert into public.trip_stops (trip_id, seq, kind, label, booking_id) values '
+  || '(''a2800000-0000-4000-8000-000000000001'', 1, ''pickup'', ''Jounieh'', %L)', pg_temp.bk())), '^23505 ',
+  'two pending stops cannot share a seq (B1''s pickup holds seq 1 since B33)');
+select matches(pg_temp.state(format('insert into public.trip_stops (trip_id, seq, kind, label, promised_at, booking_id) values '
+  || '(''a2800000-0000-4000-8000-000000000002'', 2, ''dropoff'', ''Jounieh'', now(), %L)', pg_temp.bk())), '^23514 .*trip_stops_promised_chk',
   'only a pickup carries a promised time');
-select matches(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
-  || '(''a2800000-0000-4000-8000-000000000002'', 2, ''dropoff'', '''')'), '^23514 ', 'an empty stop label is refused');
+select matches(pg_temp.state(format('insert into public.trip_stops (trip_id, seq, kind, label, booking_id) values '
+  || '(''a2800000-0000-4000-8000-000000000002'', 2, ''dropoff'', '''', %L)', pg_temp.bk())), '^23514 .*trip_stops_label_chk',
+  'an empty stop label is refused');
 select is(pg_temp.state('update public.trip_stops set status = ''done'' where trip_id = '
   || '''a2800000-0000-4000-8000-000000000001'' and kind = ''origin'''), 'ok', 'a stop: pending → done');
 select is(pg_temp.state('update public.trip_stops set status = ''pending'' where trip_id = '
   || '''a2800000-0000-4000-8000-000000000001'' and kind = ''origin'''), 'PT409 invalid_state', 'a done stop is terminal');
 select is(pg_temp.state('update public.trip_stops set status = ''removed'' where trip_id = '
   || '''a2800000-0000-4000-8000-000000000002'' and kind = ''destination'''), 'ok', 'a stop: pending → removed');
-select is(pg_temp.state('insert into public.trip_stops (trip_id, seq, kind, label) values '
-  || '(''a2800000-0000-4000-8000-000000000002'', 1, ''pickup'', ''Jounieh'')'), 'ok',
+select is(pg_temp.state(format('insert into public.trip_stops (trip_id, seq, kind, label, booking_id) values '
+  || '(''a2800000-0000-4000-8000-000000000002'', 1, ''pickup'', ''Jounieh'', %L)', pg_temp.bk())), 'ok',
   'a removed stop frees its seq for the renumbered list');
 select is(pg_temp.state('update public.trip_stops set status = ''pending'' where trip_id = '
   || '''a2800000-0000-4000-8000-000000000002'' and kind = ''destination'''), 'PT409 invalid_state',
