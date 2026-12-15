@@ -170,6 +170,16 @@ describe('parseDriverTrip', () => {
     });
   });
 
+  it('reads instants with microseconds or another offset, as Postgres may write them', () => {
+    const parsed = parseDriverTrip({
+      ...answer,
+      departure_at: '2026-12-16T07:30:00.123456+02:00',
+      stops: [{ ...stops[0], eta_at: '2026-12-16T05:30:00.5+00:00' }],
+    });
+    expect(parsed?.departureAt).toBe('2026-12-16T07:30:00.123456+02:00');
+    expect(parsed?.stops[0]?.etaAt).toBe('2026-12-16T05:30:00.5+00:00');
+  });
+
   it('drops the keys the screens do not use', () => {
     const parsed = parseDriverTrip({ ...answer, home_pin: { lat: 1, lng: 2 }, role: 'student' });
     expect(parsed).not.toBeNull();

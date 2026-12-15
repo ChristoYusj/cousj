@@ -267,6 +267,15 @@ describe('publishTrip', () => {
 });
 
 describe('getTrip', () => {
+  it('reads the page of the trip asked for, whatever the case of its id', async () => {
+    const result = await getTrip(
+      rpcClient(ok(driverTrip)).client,
+      TRIP.toUpperCase(),
+      new AbortController().signal,
+    );
+    expect(result.data?.id).toBe(TRIP);
+  });
+
   it('refuses the page of another trip than the one asked for', async () => {
     const other = { ...driverTrip, id: DRIVER };
     expect(await getTrip(rpcClient(ok(other)).client, TRIP, new AbortController().signal)).toEqual({

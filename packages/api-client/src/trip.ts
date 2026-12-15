@@ -46,7 +46,7 @@ export interface ConsentClient {
   ): { abortSignal(signal: AbortSignal): Pending };
 }
 
-/** What M16 to M20 collected (05 M20 Writes), for one one-off trip. */
+/** What M16 to M20 collected (05 M20 Writes), for one one-off trip. The caller passes valid instants. */
 export interface PublishTripInput {
   direction: TripDirectionValue;
   campusId: string;
@@ -99,7 +99,7 @@ export async function getTrip(
   const answer = await client.rpc('get_trip', { p_trip_id: tripId }).abortSignal(signal);
   return settle(answer, signal, (data) => {
     const trip = parseDriverTrip(data);
-    return trip !== null && trip.id === tripId ? trip : null;
+    return trip !== null && trip.id === tripId.toLowerCase() ? trip : null;
   });
 }
 
