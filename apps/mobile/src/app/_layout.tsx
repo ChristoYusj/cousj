@@ -3,9 +3,9 @@
 // screen draws its own title). At boot it reads the build's values once with the env parser (B08b): a bad or
 // missing value shows M01's problem state in place of every route, never a crash and never a value.
 // BootProvider makes the app's client (getSupabase()) in its own effect, so its onAuthStateChange listener is on
-// before auth-js's initialize() ends (review R4-1); BootRedirect sends each boot state to its route, and BootCover draws M01's splash and unreachable state over
-// the routes (#208). The tabs
-// are (app)/(tabs) (B25); the link listeners come with their step.
+// before auth-js's initialize() ends (review R4-1); BootRedirect sends each boot state to its route, and
+// BootCover draws M01's splash and unreachable state over the routes (#208). The tabs are (app)/(tabs) (B25);
+// the link listeners come with their step.
 import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
