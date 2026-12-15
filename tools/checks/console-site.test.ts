@@ -66,7 +66,9 @@ describe('the other console headers (06 §6.2)', () => {
 
   it('renders the nonce only into index.html, which is never cached; hashed assets are', () => {
     expect(site).toMatch(/@html path \/index\.html/);
-    expect(site).toContain('header @html Cache-Control "no-store"');
+    expect(site).toMatch(
+      /header \{\s*Cache-Control "no-store"\s*match \{\s*header Content-Type text\/html\*\s*\}\s*\}/,
+    );
     expect(site).toContain('templates @html');
     expect(site).toContain('header /assets/* Cache-Control "public, max-age=31536000, immutable"');
     expect(site).toContain('try_files {path} /index.html');

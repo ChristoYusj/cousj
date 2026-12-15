@@ -1,0 +1,12 @@
+# The console, built and served as staging serves it, on this machine (design 06 §7.1 "local (prod-like) and
+# CI"; B18b): http://localhost:8088, the shared site body of sites/console.caddy, and the local stack's API as
+# API_ORIGIN (http://127.0.0.1:54321). CSP_UPGRADE is set to empty, since upgrade-insecure-requests would turn
+# the API calls into https (06 §6.2). Started by `pnpm e2e:console` (tools/e2e-console.ts), never on a host.
+{
+	admin off
+	auto_https off
+}
+
+:8088 {
+	import sites/console.caddy {$API_ORIGIN}
+}

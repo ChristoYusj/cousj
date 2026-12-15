@@ -30,13 +30,15 @@ test('under 1024 px the Menu button opens the sections; above it they show', asy
   const width = page.viewportSize()?.width ?? 0;
   if (width >= 1024) {
     await expect(menu).toBeHidden();
-    await expect(nav).toBeAttached();
+    await expect(nav).toHaveCSS('display', 'block');
     return;
   }
   await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(nav).toHaveCSS('display', 'none');
   await menu.click();
   await expect(menu).toHaveAttribute('aria-expanded', 'true');
-  await expect(nav).toBeVisible();
+  // The sections arrive with their pages (B19 and later), so the open nav is still empty: shown, zero height.
+  await expect(nav).toHaveCSS('display', 'block');
   await expectAccessible(page);
 });
 
