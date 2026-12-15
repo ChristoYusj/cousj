@@ -181,4 +181,15 @@ describe('useChats (B35 3b)', () => {
     });
     expect(calls[2]?.signal.aborted).toBe(true);
   });
+
+  it('keeps the list when a refresh fails', async () => {
+    const { result } = await renderHook(() => useChats());
+    await settleCall(() => calls[0]?.answer(ok([rawThread])));
+    await waitFor(() => expect(result.current.query.status).toBe('ready'));
+    await act(() => {
+      result.current.refresh();
+    });
+    await settleCall(() => calls[1]?.answer({ data: null, error: { message: 'x' }, status: 0 }));
+    expect(result.current.query.status).toBe('ready');
+  });
 });

@@ -6,7 +6,7 @@
 // @cousj/api-client's; a client that throws reads as the `unknown` error.
 import { listConversations, type RpcResult } from '@cousj/api-client';
 import type { Conversation } from '@cousj/schemas';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppError } from '../../lib/errors';
 import { getSupabase } from '../../lib/supabase';
 
@@ -32,21 +32,29 @@ function chatsQuery(result: RpcResult<readonly Conversation[]>): ChatsQuery {
 
 /**
  * The caller's chats, a way to read them again after an error (`retry`), and `refresh`, which reads again
- * without touching what is shown (a tab stays mounted while the member is elsewhere, so M14 asks for it
+ * without touching what is shown (a failed refresh keeps the list) (a tab stays mounted while the member is elsewhere, so M14 asks for it
  * whenever it comes back into focus: "a conversation appears the moment the booking is accepted", 05 M14).
  */
 export function useChats(): { query: ChatsQuery; retry: () => void; refresh: () => void } {
   const [query, setQuery] = useState<ChatsQuery>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  // The next read is a refresh: a failure of it leaves a list that is shown as it is.
+  const refreshing = useRef(false);
 
   useEffect(() => {
+    const quiet = refreshing.current;
+    refreshing.current = false;
     let live = true;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), CHATS_READ_TIMEOUT_MS);
     void listConversations(getSupabase(), controller.signal)
       .then(chatsQuery, (): ChatsQuery => FAILED)
       .then((next) => {
-        if (live) setQuery(next);
+        if (live) {
+          setQuery((last) =>
+            quiet && last.status === 'ready' && next.status === 'error' ? last : next,
+          );
+        }
       })
       .finally(() => clearTimeout(timer));
     return () => {
@@ -61,7 +69,10 @@ export function useChats(): { query: ChatsQuery; retry: () => void; refresh: () 
     setAttempt((count) => count + 1);
   }, []);
 
-  const refresh = useCallback(() => setAttempt((count) => count + 1), []);
+  const refresh = useCallback(() => {
+    refreshing.current = true;
+    setAttempt((count) => count + 1);
+  }, []);
 
   return { query, retry, refresh };
 }
