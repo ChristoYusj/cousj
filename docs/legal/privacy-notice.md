@@ -31,7 +31,7 @@ What you give us in the app:
 - the messages you write in a ride's chat;
 - reports you make and members you block;
 - your answers to the first-run questions (18 or older, the charter, this notice) and, to offer rides, your statement that you hold a valid licence and insurance;
-- optionally, your faculty and your home campus.
+- optionally, your faculty and your home campus, and, where the app offers them, a photo and your car.
 
 What your phone sends while you use the app:
 
@@ -83,17 +83,18 @@ The demo wallet works in test mode only, with fictitious money. If USJ ever turn
 - Trips and bookings: their exact points are removed 30 days after the trip; after 12 months they are kept without your name.
 - Chats: read-only 7 days after the trip, deleted after 30 days unless a report holds them.
 - Requests you withdrew or that were declined or expired: 30 days.
+- A pickup point you posted for drivers to find: 7 days after the time you needed it.
 - Your inbox: 90 days.
 - Reports and sanctions: 12 months after they are closed or end.
 - Records of your consents: while your account exists, and 12 months after you withdraw one.
 
 ## 11. Security
 
-Connections to CoUSJ are encrypted. Each member can reach only the data the rules allow, and those rules are tested automatically before every change. Sign-in goes through USJ's own sign-in page; the app never sees your password.
+Connections to CoUSJ are encrypted. Each member can reach only the data the access rules allow, and those rules have their own automated tests. Sign-in goes through USJ's own sign-in page; the app never sees your password.
 
 ## 12. Hosting, service providers and transfers
 
-The service is hosted at [host and region]. Notifications go through Expo's push service and Google's or Apple's notification service; they carry only a short generic text and opaque ids, never a name or a message. Maps are served from our own server. [Any transfer outside Lebanon, with its safeguards.]
+The service is hosted at [host and region]. Notifications go through Expo's push service and Google's or Apple's notification service; they carry only a short generic text and opaque ids, never a name or a message. Maps are served from our own server. [Any other provider in use at deployment, such as a traffic service, and any transfer outside Lebanon, with its safeguards.]
 
 ## 13. Your rights
 
