@@ -381,6 +381,11 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B36 (part 2, the Trips tab's read): `list_my_trips` returns the member's own trips in a range of departures (at
   most 31 days), as driver and as passenger, soonest first, with the All, Driving and Riding filter. A cancellation
   still ahead stays listed for 24 h, a past trip for 30 days; a seat across a block is left out.
+- B36 (part 3a, trip edits without a quote): the driver changes the seats or the note of a trip (`update_trip`;
+  the seats only go up once boarding starts, never below the booked ones; `version_conflict` when the trip changed
+  meanwhile). Each edit is recorded (`trip_changes`), frees the passengers' cancellation until the departure and
+  tells the passengers and pending requesters. A passenger reads what changed (`get_last_trip_change`) and keeps
+  their seat (`acknowledge_trip_change`). The departure, the latest arrival and the pin follow with part 3b.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).

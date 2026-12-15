@@ -88,7 +88,8 @@ select is(pg_temp.upd('U-DRV', '{"notes": "x"}', 1, 'a2800000-0000-4000-8000-000
 select is(pg_temp.upd('U-DRV', '{"notes": "x"}', 1, 'a2800000-0000-4000-8000-0000000000ff'), 'not_found trip_id',
   'an unknown trip');
 select is(pg_temp.upd('U-UNR', '{"notes": "x"}', 1, 'a2800000-0000-4000-8000-000000000001', 'occurrence', format(
-    $s$insert into public.attestations (user_id, kind) values (%L, 'driver_licence_insurance')$s$, pg_temp.uid('U-UNR'))),
+    $s$insert into public.attestations (user_id, kind, text_version) values (%L, 'driver_licence_insurance',
+      'driver_licence_insurance@v1')$s$, pg_temp.uid('U-UNR'))),
   'not_found trip_id', 'another driver''s trip is not_found');
 select is(pg_temp.upd('U-ACC', '{"notes": "x"}'), 'driver_attestation_required',
   'a member who is not a driver (03 §4.2 assert_driver)');
@@ -187,8 +188,8 @@ select is(pg_temp.call('U-DRV', $s$with a as (select public.update_trip('a280000
     ->> 'message', 'rate_limited', 'over limits.trip_edits_per_day');
 select is(pg_temp.call('U-DRV', $s$with a as (select public.update_trip('a2800000-0000-4000-8000-000000000002', 2,
       '{"notes": "One"}', 'occurrence', null, false, 'f3600000-0000-4000-8000-000000000001') as v)
-    select public.update_trip('a2800000-0000-4000-8000-000000000002', 2, '{"notes": "One"}', 'occurrence', null, false,
-      'f3600000-0000-4000-8000-000000000001') = (select v from a) from a$s$) -> 'ok', 'true'::jsonb,
+    select to_jsonb(public.update_trip('a2800000-0000-4000-8000-000000000002', 2, '{"notes": "One"}', 'occurrence',
+      null, false, 'f3600000-0000-4000-8000-000000000001') = a.v) from a$s$) -> 'ok', 'true'::jsonb,
   'the same key replays the response');
 select is(pg_temp.call('U-DRV', $s$with a as (select public.update_trip('a2800000-0000-4000-8000-000000000002', 2,
       '{"notes": "One"}', 'occurrence', null, false, 'f3600000-0000-4000-8000-000000000001') as v)
