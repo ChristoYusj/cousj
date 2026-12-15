@@ -137,7 +137,8 @@ services:
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
       EXPO_PUSH_URL: ${EXPO_PUSH_URL:-}
       INTERNAL_FUNCTIONS_SECRET: ${INTERNAL_FUNCTIONS_SECRET:?}
-      # trip-quote's routing engine (04 §3.1), on the Docker network only. With the routing profile off the
+      # The routing engine's origin for trip-quote (04 §3.1; the function lands in its own B15 part), on the Docker
+      # network only. With the routing profile off the
       # name does not resolve, and every quote is the straight-line estimate of 04 §3.7.
       OSRM_URL: http://osrm:5000
     logging: *logging
@@ -161,7 +162,8 @@ services:
 
   osrm:
     # The routing engine (01 §9.1, 04 §3.1): the Lebanon graph, built with this same image (tools/osrm/sources.json)
-    # and unpacked under the host's state folder with `current` pointing at the extract's date. No published port: only the functions reach it, by name (04 PV-2, 01 §7.1). Its log
+    # and unpacked under the host's state folder with `current` pointing at the extract's date. Every file must be
+    # readable by `nobody` (osrm-extract writes lebanon.osrm.fileIndex as 0700; the build makes them 0644). No published port: only the functions reach it, by name (04 PV-2, 01 §7.1). Its log
     # stays at WARNING, since an INFO log writes every request URL and so every coordinate (tools/osrm tests).
     image: ghcr.io/project-osrm/osrm-backend:v26.11.0-debian@sha256:e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b
     profiles: [routing]
@@ -185,6 +187,7 @@ services:
     mem_limit: 1536m
     volumes:
       - ${COUSJ_DATA_DIR:?}/osrm/current:/data:ro,z
+    # The port opens only once the graph is loaded; ops-health's golden route checks the answers (01 §14.5).
     healthcheck:
       test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/5000']
       interval: 10s
