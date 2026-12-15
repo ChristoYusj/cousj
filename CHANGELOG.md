@@ -7,6 +7,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B31: the typed request calls (`createRideRequest`, `withdrawRideRequest`, idempotent by the caller's key) and
+  `getTrip`'s requester page (`parseRequesterTrip`: the caller's own request, the trip's ends, the other riders' stops
+  as the search shows them).
 - B30: the typed search reads (`searchTrips`, `getMyRecentCampuses`, parsed by `@cousj/schemas`; the row reads
   `route` today and `route_parts` after B33 part 2d) and the find feature's search and recent-campus hooks.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
