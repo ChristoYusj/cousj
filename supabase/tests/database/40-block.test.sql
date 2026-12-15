@@ -11,7 +11,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(68);
+select plan(69);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -208,10 +208,10 @@ select is((select jsonb_agg(jsonb_build_object('id', b.id, 'status', b.status, '
     'late', b.late_cancel, 'text', b.cancel_reason_text) order by b.id)
   from public.bookings as b where b.id in ('a3300000-0000-4000-8000-000000000001',
     'a3900000-0000-4000-8000-0000000000b1', 'a3900000-0000-4000-8000-0000000000b6')),
-  (select jsonb_agg(jsonb_build_object('id', x, 'status', 'cancelled_by_system', 'reason', 'safety_block',
+  (select jsonb_agg(jsonb_build_object('id', x, 'status', 'cancelled_by_system', 'reason', null,
     'late', false, 'text', null) order by x) from unnest(array['a3300000-0000-4000-8000-000000000001',
     'a3900000-0000-4000-8000-0000000000b1', 'a3900000-0000-4000-8000-0000000000b6']::uuid[]) as x),
-  'B1, BA and BG are cancelled_by_system, reason safety_block, never late (DL-9, BK-11)');
+  'B1, BA and BG are cancelled_by_system, no reason shown (M1), never late (DL-9, BK-11)');
 select is((select array_agg(s.status::text order by s.booking_id) from public.trip_stops as s
     where s.booking_id in ('a3300000-0000-4000-8000-000000000001', 'a3900000-0000-4000-8000-0000000000b1',
       'a3900000-0000-4000-8000-0000000000b6')), array['removed', 'removed', 'removed'],
@@ -236,9 +236,9 @@ select is((select jsonb_object_agg(b.id, b.status) from public.bookings as b whe
 select is((select jsonb_object_agg(r.id, jsonb_build_object('status', r.status, 'reason', r.closed_reason))
     from public.ride_requests as r where r.id in ('a3900000-0000-4000-8000-0000000000c4',
       'a3100000-0000-4000-8000-000000000001')),
-  '{"a3900000-0000-4000-8000-0000000000c4": {"status": "cancelled", "reason": "blocked"},
+  '{"a3900000-0000-4000-8000-0000000000c4": {"status": "cancelled", "reason": "party_inactive"},
     "a3100000-0000-4000-8000-000000000001": {"status": "pending", "reason": null}}'::jsonb,
-  'the pair''s pending request is cancelled with closed_reason blocked (RQ-6); U-REQ''s RQ1 stays pending');
+  'the pair''s pending request is cancelled with the neutral closed_reason party_inactive (RQ-6, round 1 M1); U-REQ''s RQ1 stays pending');
 select is((select count(*)::int from public.conversations as c
     where ((c.driver_id = pg_temp.uid('U-DRV') and c.passenger_id = pg_temp.uid('U-ACC'))
       or (c.driver_id = pg_temp.uid('U-ACC') and c.passenger_id = pg_temp.uid('U-DRV')))
@@ -374,6 +374,12 @@ select is((select r -> 'probe' from u1), '{"blocks": 0, "b1": "cancelled_by_syst
     "c1": "blocked true"}'::jsonb, 'the row is gone; the booking, the request and the thread stay as the block left them');
 select is(pg_temp.out(pg_temp.call('U-DRV', format('select public.unblock_user(%L)', pg_temp.uid('U-ACC')))), 'ok',
   'a second unblock is no error');
+-- Round 1 (M1, 08 AZ-9): once unblocked, the blocked member reads its own rows and finds no trace of a block.
+select is(pg_temp.read('U-ACC', $p$select jsonb_build_object(
+    'booking_reason', (select cancel_reason_code from public.bookings where id = 'a3300000-0000-4000-8000-000000000001'),
+    'request_reason', (select closed_reason from public.ride_requests where id = 'a3900000-0000-4000-8000-0000000000c4'))$p$),
+  '{"booking_reason": null, "request_reason": "party_inactive"}'::jsonb,
+  'after an unblock the blocked member''s booking and request carry no safety_block or blocked reason');
 select is(pg_temp.out(pg_temp.call('U-SUS', format('select public.unblock_user(%L)', pg_temp.uid('U-DRV')))), 'ok',
   'a suspended member may unblock (not deleted)');
 select is(pg_temp.out(pg_temp.call('U-DRV', 'select public.unblock_user(null)')), 'invalid_input',
