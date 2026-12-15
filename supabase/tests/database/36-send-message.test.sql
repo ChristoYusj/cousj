@@ -169,8 +169,8 @@ select ok((select count(*) from public.conversations where id = 'a3500000-0000-4
   and (select count(*) from public.messages where conversation_id = 'a3500000-0000-4000-8000-000000000001') >= 3,
   'suspended U-ACC still reads C1 and its messages');
 select pg_catalog.set_config('role', 'postgres', true);
-select is(pg_temp.err(pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'Hi')), 'account_inactive',
-  'and cannot write: account_inactive');
+select is(pg_temp.err(pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'Hi')), 'account_inactive suspended',
+  'and cannot write: account_inactive (reason suspended)');
 select is(pg_temp.err(pg_temp.send('U-DRV', 'a3500000-0000-4000-8000-000000000001', 'Are you there?')), 'ok',
   'the other member may still write to them');
 rollback to savepoint suspended;
