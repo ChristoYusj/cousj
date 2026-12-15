@@ -5,8 +5,8 @@
 # Rules this file keeps, checked by tools/checks/compose-guard.ts (01 §5.4.3):
 # - every published port binds 127.0.0.1, except Caddy's 80 and 443 (Docker-published ports bypass ufw);
 # - every image is pinned by digest and listed in images.lock; a built image's FROM lines are pinned too;
-# - every service has a profile: core services `core`, then pooler, studio, edge and idp-dev. The routing
-#   (OSRM, B15), backup (B17), mockwallet (X6) and waf (B50a) services arrive with their steps.
+# - every service has a profile: core services `core`, then pooler, studio, edge, routing (OSRM, B15) and
+#   idp-dev. The backup (B17), mockwallet (X6) and waf (B50a) services arrive with their steps.
 # - state lives under COUSJ_DATA_DIR (01 §5.4.2: /opt/cousj/data), never in the release checkout.
 
 # 01 §5.4.3: json-file, 10 MB x 5 files per container (about 14 days at staging volume).
@@ -137,6 +137,9 @@ services:
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
       EXPO_PUSH_URL: ${EXPO_PUSH_URL:-}
       INTERNAL_FUNCTIONS_SECRET: ${INTERNAL_FUNCTIONS_SECRET:?}
+      # trip-quote's routing engine (04 §3.1), on the Docker network only. With the routing profile off the
+      # name does not resolve, and every quote is the straight-line estimate of 04 §3.7.
+      OSRM_URL: http://osrm:5000
     logging: *logging
 
   db:
@@ -154,6 +157,40 @@ services:
     ports: !override
       - 127.0.0.1:${POSTGRES_PORT}:5432
       - 127.0.0.1:${POOLER_PROXY_PORT_TRANSACTION}:6543
+    logging: *logging
+
+  osrm:
+    # The routing engine (01 §9.1, 04 §3.1): the Lebanon graph, built with this same image (tools/osrm/sources.json)
+    # and unpacked under the host's state folder with `current` pointing at the extract's date. No published port: only the functions reach it, by name (04 PV-2, 01 §7.1). Its log
+    # stays at WARNING, since an INFO log writes every request URL and so every coordinate (tools/osrm tests).
+    image: ghcr.io/project-osrm/osrm-backend:v26.11.0-debian@sha256:e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b
+    profiles: [routing]
+    restart: unless-stopped
+    command:
+      - osrm-routed
+      - --algorithm
+      - mld
+      - --max-table-size
+      - '100'
+      - --max-viaroute-size
+      - '10'
+      - --verbosity
+      - WARNING
+      - /data/lebanon.osrm
+    user: '65534:65534'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    # 04 §3.1's budget (the measured figure comes with the first staging run).
+    mem_limit: 1536m
+    volumes:
+      - ${COUSJ_DATA_DIR:?}/osrm/current:/data:ro,z
+    healthcheck:
+      test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/5000']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
     logging: *logging
 
   keycloak:
