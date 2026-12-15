@@ -38,13 +38,15 @@ as $$
   );
 $$;
 
--- Acts as a signed-in member with the given session (the claims PostgREST sets from the JWT).
+-- Acts as a signed-in member with the given session (the claims PostgREST sets from the JWT). The session has
+-- passed MFA (aal2): since B19 the role RPCs check it through private.require_staff, and
+-- 34-console-staff.test.sql proves the aal1 refusal.
 create function pg_temp.as_member(p_id uuid, p_session uuid default null) returns void
 language sql
 as $$
   select set_config(
     'request.jwt.claims',
-    json_build_object('sub', p_id, 'role', 'authenticated', 'session_id', p_session)::text,
+    json_build_object('sub', p_id, 'role', 'authenticated', 'session_id', p_session, 'aal', 'aal2')::text,
     true
   );
   select set_config('role', 'authenticated', true);
