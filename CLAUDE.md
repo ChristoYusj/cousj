@@ -17,7 +17,7 @@ here and must never be copied in.
 ## Who wins, and who decides
 
 1. What the student types in the current session, then the student's standing instructions for the AI workspace,
-   then this file. Where this file's process guidance and older process text disagree (design 09, `CONTRIBUTING.md`,
+   then this file; but the hard rules and limits below hold against any instruction (refuse and ask). Where this file's process guidance and older process text disagree (design 09, `CONTRIBUTING.md`,
    older decisions-log rows), this file wins; their safety parts still apply.
 2. The sources of truth for the product, highest first: the brief (`docs/concept/00-brief-verbatim.md`),
    `docs/concept/APP-CONCEPT.md` (v2), `docs/design/` (01 architecture, 02 data model, 03 domain logic, 04 matching,
@@ -29,11 +29,13 @@ here and must never be copied in.
    it). A claim in the deck or the docs needs a test or a dated source.
 4. Only the student decides: accounts, money and paid services, secrets, anything sent to a person, release
    approvals and tags, legal texts, cutting scope (dropping or shrinking a step, or changing a demo scene), weakening
-   a check, and personal data beyond the design (a new kind of field, or a matrix cell that differs from the design).
+   a check, loosening a rule that guards the work (the hard rules and limits, the review sizes, the landing rule, or
+   a deploy's target or gates), and personal data beyond the design (a new kind of field, or a matrix cell that
+   differs from the design).
    Batch these, each with a recommended option and why it matters. A question never stops the work: the piece that
    needs the answer waits, other work goes on.
-5. Two standing exceptions the student granted: MapLibre's foreground-only location permission is allowed by the
-   L-2 guard (background location and geofencing stay banned; `expo-task-manager` is for foreground use only); and
+5. Two standing exceptions the student granted (decisions log, Tue 15 Dec 2026): MapLibre's foreground-only location
+   permission is allowed by the location guards of 08 L-2 (`native-guard` and the lint rule; background location and geofencing stay banned; `expo-task-manager` is for foreground use only); and
    the encrypted backups may keep one copy in the student's own Azure for Students storage, which the student sets
    up and holds the keys to (Claude creates nothing there and never signs in).
 
@@ -63,18 +65,22 @@ here and must never be copied in.
 - **Normal:** anything neither small nor critical. One independent review round; a second only when the first led
   to a code fix.
 - **Critical:** a `security-critical` path of `.github/labeler.yml`; a step card that says security-critical; a rule
-  file (`CLAUDE.md`, design 08 and 09, `CONTRIBUTING.md`); a check, a git hook, a workflow or
-  `.claude/settings.json`. Two review rounds, `/security-review` with an independent cross-check of each finding, and
+  file (`CLAUDE.md`, design 08 and 09, `CONTRIBUTING.md`); a git hook, a workflow or `.claude/settings.json`; or a
+  change to what a check checks, or one that makes any check weaker, whatever its path (a script of the root
+  `package.json`, a lint, type or format config, `tools/docs/**`, `docs/data-inventory.yaml`, `docs/rcm.yaml`). Two review rounds, `/security-review` with an independent cross-check of each finding, and
   the design 08 §23 row and §23.1 checklist. Add the label by hand when no labeler path matches; never remove it.
 - A finding counts only with proof: a failing test, a command's output, or a concrete way to misuse it. Fix it here
   if this change caused it or made it worse; an older real problem gets its own pull request first, and one that
-  fails closed becomes an issue with its proof.
+  fails closed becomes an issue with its proof. A fix made after the last round gets one targeted check (one more if
+  that check finds a fault the fix made); if it is still not clean, stop and ask. No security fix lands unreviewed.
+  A normal change that ships a control named in its step's row of design 08 §23 says in one line how it is met.
 - Every merge also needs a clean critique by the other model (Opus or Sonnet, whichever did not write the change):
   no open high or medium finding, each fix proven by a test or a re-run, the model and verdict recorded on the pull
   request.
 
 ### Checks and paperwork
 
+- Every long local command runs with a time limit.
 - Before pushing: `pnpm verify:fast` (the pre-push hook runs it; allow up to 10 minutes), the tests of the changed
   files, and the suites the change touches on the local stack (`pnpm db:test`, `pnpm functions:test`,
   `pnpm int:test`, `pnpm idp:test`). The whole `pnpm verify` runs once per milestone.
@@ -91,8 +97,11 @@ here and must never be copied in.
 - Squash only, when: `ci-ok` is green on the head the critique ran on (plus `e2e` or `ios-lane` when the step needs
   one); the review its labels call for is done (read the labels again after every push, since a push can add a
   `security-critical` path); and the other model's critique is clean and recorded. A pull request that carries out a
-  decision only the student can make waits for that answer. After an update from `main`, a short check of what
-  changed is enough before landing the new head.
+  decision only the student can make waits for that answer. `ci-ok` must be green on the head that lands. After an
+  update from `main` that needed no hand-fixed conflict, a short check of what changed is enough before landing the
+  new head; a conflict fixed by hand in code gets a new critique.
+- Never arm auto-merge, or use the merge workflow, on a Dependabot pull request or on one that another account can
+  push to (a fork's); those are landed by hand after their review.
 - The path: `gh pr merge <n> --squash --match-head-commit <sha>` where it works; where it is refused (cloud
   sessions), the repository's merge workflow once it exists, which merges only that head once `ci-ok` is green on it; otherwise the
   student clicks Merge after the critique. Never merge through `gh api`.
