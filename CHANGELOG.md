@@ -687,6 +687,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   `parseMapConfig` (`@cousj/schemas`) apart from the boot's config; `openfreemap` switches to OpenFreeMap's
   public set with no app update (07 §6.5, 04 §4.1); an unset or unreadable config draws no map and never falls
   back to a third-party host on its own (01 AR-6).
+- B14b (part 5, the route map): `RouteMap` draws a trip on `CousjMap`: the route navy on its white casing, the
+  trip's campus pin and the departure, numbered stops and my pickup as symbol layers in 07 §6.4's order, framed
+  on open inside the padding its screen gives. The marker images and the chips come with the next parts.
 - Process: CLAUDE.md slimmed for the cloud project (its hard, database, security, app and console rules kept word
   for word but for the matrix cells, automatic staging deploys and the merge rule); design 09 and `CONTRIBUTING.md`
   become background on process; the repository is public (APP-CONCEPT §2, design 09).

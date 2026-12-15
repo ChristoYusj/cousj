@@ -194,7 +194,7 @@ steps:
     notes: 'part 1, the cousj-light style build (tools/map-style/, built by node with the tools tests as its check); part 2, pnpm tiles:build (tools/tiles/build.ts, ADR 0016: Planetiler 0.11.2 by digest, the MD5-checked Geofabrik extract, the Noto Sans glyphs and the ofm_f384 sprite by SHA-256, the archive refused unless it holds every campus) and gl-style-validate as a tools test; open: the first real Lebanon run, on a network that reaches Geofabrik and planetiler.onthegomap.com'
   B14b:
     status: in-progress
-    notes: 'part 1, the map controls and the attribution plate; part 2, the stop list (src/ui, plain React Native); part 3, MapLibre 11.4.0 (ADR 0015), CousjMap and location asked when the pin picker first opens, after an explainer (Q8b); open: RouteMap with the markers, the settings, S-UI-2 in a development build, and the reference screenshots'
+    notes: 'part 1, the map controls and the attribution plate; part 2, the stop list (src/ui, plain React Native); part 3, MapLibre 11.4.0 (ADR 0015), CousjMap and location asked when the pin picker first opens, after an explainer (Q8b); part 4, the map settings; part 5, RouteMap with the route, campus and marker layers; open: the marker images, the chip images, S-UI-2 in a development build, and the reference screenshots'
   B15:
     status: in-progress
     notes: 'part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 4a: private.route_cache, svc.store_route and svc.read_route; OSRM, the trip-quote Edge Function, route-retry and the ETA model to come'
