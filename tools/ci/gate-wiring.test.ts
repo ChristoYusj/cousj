@@ -51,6 +51,7 @@ const PINNED: [path: string, name: string, body: string][] = [
   ['package.json', 'cleartext-guard', 'node tools/checks/cleartext-guard.ts'],
   ['package.json', 'native-guard', 'node tools/checks/native-guard.ts'],
   ['package.json', 'profile-guard', 'node tools/checks/profile-guard.ts'],
+  ['package.json', 'compose-guard', 'node tools/checks/compose-guard.ts'],
   [
     'package.json',
     'idp:test',
@@ -876,12 +877,13 @@ describe('the B03a db job, its static checks and the local stack', () => {
     expect(workflow.jobs['db']?.['timeout-minutes']).toBeLessThanOrEqual(25);
   });
 
-  it.each(['node tools/checks/sql-conventions.ts', 'node tools/checks/stack-parity.ts'])(
-    'runs %s in static',
-    (command) => {
-      expect(runs('static').some((run) => run.includes(command))).toBe(true);
-    },
-  );
+  it.each([
+    'node tools/checks/sql-conventions.ts',
+    'node tools/checks/stack-parity.ts',
+    'pnpm compose-guard',
+  ])('runs %s in static', (command) => {
+    expect(runs('static').some((run) => run.includes(command))).toBe(true);
+  });
 
   it('has the commands of design 01 §5.2.5', () => {
     expect(scripts['dev:up']).toContain('supabase start -x vector,logflare');
