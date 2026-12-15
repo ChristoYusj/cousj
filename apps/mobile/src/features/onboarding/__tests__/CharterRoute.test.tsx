@@ -51,7 +51,7 @@ jest.mock('../../boot', () => ({
 }));
 
 // Home's "How CoUSJ works" sheet (05 M11 S0-88): the request M06 makes once Continue went through.
-const mockShowIntro = jest.fn();
+const mockShowIntro = jest.fn<undefined, []>();
 jest.mock('../../home', () => ({ showHowItWorksOnce: () => mockShowIntro() }));
 
 const TITLE = 'Before you start';

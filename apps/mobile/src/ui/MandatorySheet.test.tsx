@@ -109,7 +109,7 @@ describe('MandatorySheet (05 M11 S0-88)', () => {
     const add = jest.spyOn(BackHandler, 'addEventListener');
     await show(true);
     const handler = add.mock.lastCall?.[1];
-    expect(handler?.()).toBe(true);
+    expect(handler?.({} as Parameters<NonNullable<typeof handler>>[0])).toBe(true);
     expect(mockSheet.dismiss).not.toHaveBeenCalled();
     add.mockRestore();
   });
@@ -119,7 +119,9 @@ describe('MandatorySheet (05 M11 S0-88)', () => {
     expect(lastProps().accessible).toBe(false);
     expect(lastProps().accessibilityRole).toBeNull();
     expect(lastProps().accessibilityLabel).toBeNull();
-    expect(isHiddenFromAccessibility(screen.getByTestId('mock-handle'))).toBe(true);
+    expect(
+      isHiddenFromAccessibility(screen.getByTestId('mock-handle', { includeHiddenElements: true })),
+    ).toBe(true);
     expect(isHiddenFromAccessibility(screen.getByText(CONTENT))).toBe(false);
   });
 
@@ -139,11 +141,7 @@ describe('MandatorySheet (05 M11 S0-88)', () => {
       const [visible, setVisible] = useState(true);
       return (
         <View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Hide"
-            onPress={() => setVisible(false)}
-          />
+          <Pressable testID="hide" onPress={() => setVisible(false)} />
           <MandatorySheet visible={visible} testID="mandatory">
             <Text>{CONTENT}</Text>
           </MandatorySheet>
@@ -151,7 +149,8 @@ describe('MandatorySheet (05 M11 S0-88)', () => {
       );
     }
     await renderWithI18n(<Harness />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Hide' }));
+    // The modal layer hides its siblings from the screen reader, so the control is found by its test ID.
+    await fireEvent.press(screen.getByTestId('hide', { includeHiddenElements: true }));
     expect(mockSheet.dismiss).toHaveBeenCalled();
   });
 });
