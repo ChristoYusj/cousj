@@ -403,6 +403,42 @@ rpcs:
       body_and_code: invalid_input # exactly one of a body and a quick reply; 1 to chat.max_chars after trimming
       code_of_other_side: invalid_input # 03 §3.15's set for the sender's side
       too_many: rate_limited # chat.max_per_minute per conversation per sender; 300 a day per sender (08 §9.3)
+  list_conversations: # B35 part 2b, 05 M14: the caller's own threads (37-chat-reads proves the rules)
+    call: 'public.list_conversations()'
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-SUS, U-PAST, U-CXL, MOD, ADM] # U-SUS reads (03 §4.8)
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found
+    rules:
+      a_thread_a_block_hides: left out
+      past_purge_after: left out
+      read_only: listed after the open ones, state read_only
+  list_messages: # B35 part 2b, 05 M42: a page of one of the caller's threads (37-chat-reads)
+    call: "public.list_messages('a3500000-0000-4000-8000-000000000001')"
+    allow: [U-DRV, U-ACC] # C1's two members
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # a thread that is not the caller's, or that a block hides
+    rules:
+      limit_outside_1_to_100: invalid_input
+  mark_conversation_read: # B35 part 2b, 03 §4.8: the caller's own read marker (37-chat-reads)
+    call: "public.mark_conversation_read('a3500000-0000-4000-8000-000000000001', (select max(m.id) from public.messages as m where m.conversation_id = 'a3500000-0000-4000-8000-000000000001'))"
+    allow: [U-DRV, U-ACC]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found
+    rules:
+      a_message_of_another_thread: not_found
+      an_older_message: accepted, the marker never moves back
   withdraw_ride_request: # 03 RQ-4: the creator of a pending request
     call: "public.withdraw_ride_request('a3100000-0000-4000-8000-000000000001')"
     allow: [U-REQ]
