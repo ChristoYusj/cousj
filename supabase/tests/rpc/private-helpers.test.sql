@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(272);
+select plan(278);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -239,6 +239,12 @@ select ok(not has_function_privilege('service_role', 'private.close_conversation
 select ok(not has_function_privilege('anon', 'private.report_trip_block(uuid)', 'execute'), 'anon may not execute private.report_trip_block(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.report_trip_block(uuid)', 'execute'), 'authenticated may not execute private.report_trip_block(uuid)');
 select ok(not has_function_privilege('service_role', 'private.report_trip_block(uuid)', 'execute'), 'service_role may not execute private.report_trip_block(uuid)');
+select ok(not has_function_privilege('anon', 'private.report_context(uuid, uuid)', 'execute'), 'anon may not execute private.report_context(uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.report_context(uuid, uuid)', 'execute'), 'authenticated may not execute private.report_context(uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.report_context(uuid, uuid)', 'execute'), 'service_role may not execute private.report_context(uuid, uuid)');
+select ok(not has_function_privilege('anon', 'private.report_conversation_member(uuid, uuid)', 'execute'), 'anon may not execute private.report_conversation_member(uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.report_conversation_member(uuid, uuid)', 'execute'), 'authenticated may not execute private.report_conversation_member(uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.report_conversation_member(uuid, uuid)', 'execute'), 'service_role may not execute private.report_conversation_member(uuid, uuid)');
 select ok(not has_function_privilege('anon', 'private.trip_reportable(uuid, uuid)', 'execute'), 'anon may not execute private.trip_reportable(uuid, uuid)');
 select ok(not has_function_privilege('authenticated', 'private.trip_reportable(uuid, uuid)', 'execute'), 'authenticated may not execute private.trip_reportable(uuid, uuid)');
 select ok(not has_function_privilege('service_role', 'private.trip_reportable(uuid, uuid)', 'execute'), 'service_role may not execute private.trip_reportable(uuid, uuid)');
