@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(77);
+select plan(79);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -287,6 +287,14 @@ where user_id = pg_temp.uid('U-ACC');
 -- member stays a member and reads the thread; send_message keeps them from writing (36-send-message).
 select ok(private.conversation_member(pg_temp.uid('U-ACC'), 'a3500000-0000-4000-8000-000000000001'),
   'a suspended member is still a member: they read, and send_message refuses them (03 §3.15)');
+-- Part 2a review round 1 (M): only suspension keeps the thread; a banned or deleting member has nothing social
+-- (02 DM-8; 08 §6.7), so neither reads it nor joins its topic.
+update public.profile_private set account_status = 'banned', suspended_until = null where user_id = pg_temp.uid('U-ACC');
+select ok(not private.conversation_member(pg_temp.uid('U-ACC'), 'a3500000-0000-4000-8000-000000000001'),
+  'a banned member is no member');
+update public.profile_private set account_status = 'deleting' where user_id = pg_temp.uid('U-ACC');
+select ok(not private.conversation_member(pg_temp.uid('U-ACC'), 'a3500000-0000-4000-8000-000000000001'),
+  'nor is a member whose account is being deleted');
 select ok(private.conversation_member(pg_temp.uid('U-DRV'), 'a3500000-0000-4000-8000-000000000001'),
   'while the other member keeps the thread');
 rollback to savepoint blk;
