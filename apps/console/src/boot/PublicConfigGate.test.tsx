@@ -21,8 +21,10 @@ const CONFIG: PublicConfig = {
   maintenance: false,
 };
 
+const PREFIX = 'provider: ';
+
 function Provider() {
-  return <p>provider: {usePublicConfig().provider}</p>;
+  return <p>{PREFIX + usePublicConfig().provider}</p>;
 }
 
 function renderGate(load: (signal: AbortSignal) => Promise<PublicConfig | null>) {

@@ -1,12 +1,18 @@
 // The console's entry (design 06 §3.2): validate the build-time values, hand the style nonce to get-nonce,
-// then mount the router. get_public_config() (06 §7.2, 01 class C4) is called here once the RPC and
-// @cousj/api-client exist (B08); GlitchTip is wired with its step.
+// read get_public_config() (06 §7.2, 01 class C4) before anything else, then mount the router. No error
+// tracking is wired: Sentry and GlitchTip are out of the project (decided Tue 15 Dec 2026).
 import '@fontsource-variable/inter';
 import './index.css';
+import { getPublicConfig } from '@cousj/api-client';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { createBrowserRouter, RouterProvider } from 'react-router';
+import { createConsoleClient } from './api/client';
+import { createQueryClient } from './api/query-client';
+import { PublicConfigGate } from './boot/PublicConfigGate';
+import { Toaster } from './components/Toaster';
 import { parseConfig, readEnv } from './config';
 import { consoleI18n } from './i18n';
 import { applyStyleNonce } from './nonce';
@@ -14,12 +20,20 @@ import { createRoutes } from './router';
 
 const config = parseConfig(readEnv());
 applyStyleNonce(document);
+const client = createConsoleClient(config);
+const queryClient = createQueryClient();
 const root = document.getElementById('root');
 if (root === null) throw new Error('index.html has no #root element');
 createRoot(root).render(
   <StrictMode>
-    <I18nextProvider i18n={consoleI18n}>
-      <RouterProvider router={createBrowserRouter(createRoutes(config.appEnv))} />
-    </I18nextProvider>
+    <QueryClientProvider client={queryClient}>
+      <I18nextProvider i18n={consoleI18n}>
+        <Toaster>
+          <PublicConfigGate load={(signal) => getPublicConfig(client, signal)}>
+            <RouterProvider router={createBrowserRouter(createRoutes(config.appEnv))} />
+          </PublicConfigGate>
+        </Toaster>
+      </I18nextProvider>
+    </QueryClientProvider>
   </StrictMode>,
 );

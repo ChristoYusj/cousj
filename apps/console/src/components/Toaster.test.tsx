@@ -14,11 +14,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const GO = 'Go';
+const MESSAGE = 'Report dismissed';
+
 function Trigger() {
   const toast = useToast();
   return (
-    <button type="button" onClick={() => toast('Report dismissed')}>
-      Go
+    <button type="button" onClick={() => toast(MESSAGE)}>
+      {GO}
     </button>
   );
 }
@@ -33,9 +36,13 @@ describe('Toaster', () => {
       </I18nextProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    // Radix announces the toast in its role="status" live region a frame later.
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
     expect(screen.getByRole('status').textContent).toContain('Report dismissed');
     act(() => {
-      vi.advanceTimersByTime(5_900);
+      vi.advanceTimersByTime(5_800);
     });
     expect(screen.queryByText('Report dismissed')).not.toBeNull();
     act(() => {

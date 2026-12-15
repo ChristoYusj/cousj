@@ -12,6 +12,17 @@ afterEach(cleanup);
 
 const t = consoleI18n.t.bind(consoleI18n);
 const GOOD = 'Asked the passenger for cash twice';
+const TITLE = 'Warn this member';
+const CONFIRM = 'Warn';
+const TEMPLATE = 'A template reason that is long enough';
+const CONSEQUENCE = '2 trips will be cancelled';
+
+/** The result of the n-th Confirm. */
+function result(mock: { mock: { calls: [ReasonResult][] } }, n = 0): ReasonResult {
+  const call = mock.mock.calls[n];
+  if (call === undefined) throw new Error(`no call ${String(n)}`);
+  return call[0];
+}
 
 function open(props: Partial<ReasonDialogProps> = {}) {
   const onConfirm = vi.fn<(result: ReasonResult) => void>();
@@ -20,8 +31,8 @@ function open(props: Partial<ReasonDialogProps> = {}) {
       <ReasonDialog
         open
         onOpenChange={() => {}}
-        title="Warn this member"
-        confirmLabel="Warn"
+        title={TITLE}
+        confirmLabel={CONFIRM}
         onConfirm={onConfirm}
         {...props}
       />
@@ -31,12 +42,12 @@ function open(props: Partial<ReasonDialogProps> = {}) {
 }
 
 const reasonBox = () => screen.getByRole('textbox', { name: t('console.reason.label') });
-const confirm = () => screen.getByRole('button', { name: 'Warn' });
+const confirm = () => screen.getByRole('button', { name: CONFIRM });
 
 describe('ReasonDialog', () => {
   it('is a labelled modal dialog', () => {
     open();
-    expect(screen.getByRole('dialog', { name: 'Warn this member' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: TITLE })).toBeTruthy();
   });
 
   it('keeps Confirm disabled until the trimmed reason has 10 characters', () => {
@@ -59,10 +70,10 @@ describe('ReasonDialog', () => {
     fireEvent.change(reasonBox(), { target: { value: `  ${GOOD}  ` } });
     fireEvent.click(confirm());
     expect(onConfirm).toHaveBeenCalledTimes(1);
-    const result = onConfirm.mock.calls[0]![0];
-    expect(result.reason).toBe(GOOD);
-    expect(result.userMessage).toBeNull();
-    expect(result.clientRequestId).toMatch(
+    const sent = result(onConfirm);
+    expect(sent.reason).toBe(GOOD);
+    expect(sent.userMessage).toBeNull();
+    expect(sent.clientRequestId).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
     );
   });
@@ -72,24 +83,22 @@ describe('ReasonDialog', () => {
     fireEvent.change(reasonBox(), { target: { value: GOOD } });
     fireEvent.click(confirm());
     fireEvent.click(confirm());
-    expect(onConfirm.mock.calls[0]![0].clientRequestId).toBe(
-      onConfirm.mock.calls[1]![0].clientRequestId,
-    );
+    expect(result(onConfirm, 0).clientRequestId).toBe(result(onConfirm, 1).clientRequestId);
   });
 
   it('makes a new request id when it opens again', () => {
     const { onConfirm, view } = open();
     fireEvent.change(reasonBox(), { target: { value: GOOD } });
     fireEvent.click(confirm());
-    const first = onConfirm.mock.calls[0]![0].clientRequestId;
+    const first = result(onConfirm).clientRequestId;
     const rerender = (isOpen: boolean) =>
       view.rerender(
         <I18nextProvider i18n={consoleI18n}>
           <ReasonDialog
             open={isOpen}
             onOpenChange={() => {}}
-            title="Warn this member"
-            confirmLabel="Warn"
+            title={TITLE}
+            confirmLabel={CONFIRM}
             onConfirm={onConfirm}
           />
         </I18nextProvider>,
@@ -98,7 +107,7 @@ describe('ReasonDialog', () => {
     rerender(true);
     fireEvent.change(reasonBox(), { target: { value: GOOD } });
     fireEvent.click(confirm());
-    expect(onConfirm.mock.calls[1]![0].clientRequestId).not.toBe(first);
+    expect(result(onConfirm, 1).clientRequestId).not.toBe(first);
   });
 
   it('offers the message to the member when asked, up to 300 characters', () => {
@@ -109,7 +118,7 @@ describe('ReasonDialog', () => {
     expect(confirm()).toHaveProperty('disabled', true);
     fireEvent.change(message, { target: { value: '  Please pay only in the app.  ' } });
     fireEvent.click(confirm());
-    expect(onConfirm.mock.calls[0]![0].userMessage).toBe('Please pay only in the app.');
+    expect(result(onConfirm).userMessage).toBe('Please pay only in the app.');
   });
 
   it('has no member message box unless asked', () => {
@@ -118,9 +127,9 @@ describe('ReasonDialog', () => {
   });
 
   it('fills the reason from a template, which stays editable', () => {
-    open({ templates: ['A template reason that is long enough'] });
-    fireEvent.click(screen.getByRole('button', { name: 'A template reason that is long enough' }));
-    expect(reasonBox()).toHaveProperty('value', 'A template reason that is long enough');
+    open({ templates: [TEMPLATE] });
+    fireEvent.click(screen.getByRole('button', { name: TEMPLATE }));
+    expect(reasonBox()).toHaveProperty('value', TEMPLATE);
     fireEvent.change(reasonBox(), { target: { value: 'A template reason, edited by hand' } });
     expect(reasonBox()).toHaveProperty('value', 'A template reason, edited by hand');
   });
@@ -145,8 +154,8 @@ describe('ReasonDialog', () => {
   });
 
   it('shows the consequence summary', () => {
-    open({ consequence: <p>2 trips will be cancelled</p> });
-    expect(screen.getByText('2 trips will be cancelled')).toBeTruthy();
+    open({ consequence: <p>{CONSEQUENCE}</p> });
+    expect(screen.getByText(CONSEQUENCE)).toBeTruthy();
   });
 
   it('turns off autocomplete and turns on spellcheck in the text boxes (06 §5.4)', () => {
