@@ -391,6 +391,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   15-minute lead for a new departure); a route that misses the promise needs a confirmation. Every pickup is
   promised again at its new time, the seats moved by more than 5 minutes are recorded, a moved pin is recorded as a
   distance only, and the pending requests' expiry follows the new departure. A passenger reads their pickup's new time.
+- B36 (part 3c, one push per change): an operation that tells one member about several trips at once (a series edit,
+  a bulk cancel) can now send that member one push, while the inbox still lists each trip.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
