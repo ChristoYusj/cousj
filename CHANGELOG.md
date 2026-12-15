@@ -7,6 +7,11 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B16a part 1: the staging stack: the upstream Supabase compose vendored unedited with our override (every
+  image pinned by digest, ports on 127.0.0.1 but Caddy's 80 and 443), the Caddy edge with per-IP rate limits
+  and filtered logs, the host scripts (`deploy.sh` with its rollback, `preflight.sh`, `smoke.sh`,
+  `host-audit.sh`, `dns-update.sh`, `gen-secrets.sh`), the `compose-guard` check, ADR 0017 and the host
+  runbook.
 - The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
   once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
