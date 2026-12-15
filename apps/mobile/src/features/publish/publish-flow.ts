@@ -10,13 +10,13 @@
 import type { ConsentRecord, PublishedTrip, RpcResult } from '@cousj/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppError } from '../../lib/errors';
-import type { PublishQuote } from './quote';
+import type { QuoteOutcome } from './quote';
 
 export const PUBLISH_LIMIT_MS = 10_000;
 
 export interface PublishFlowDeps {
-  /** A quote that has not expired; `force` asks a new one. Null when none can be had. */
-  fresh: (options?: { force?: boolean }) => Promise<PublishQuote | null>;
+  /** A quote that has not expired, or why there is none; `force` asks a new one. */
+  fresh: (options?: { force?: boolean }) => Promise<QuoteOutcome>;
   /** publish_trip for the form, with this quote and key. */
   publish: (
     quoteId: string,
@@ -38,7 +38,8 @@ export type PublishFlowState =
   | { step: 'failed'; error: AppError }
   | { step: 'published'; tripId: string };
 
-const NO_QUOTE: AppError = { code: 'unknown', params: {} };
+// A call that threw, or an answer with no trip: nothing of it is kept.
+const UNKNOWN: AppError = { code: 'unknown', params: {} };
 
 /** The error as the screens read it: the code and its values, nothing else of the answer. */
 function asAppError(error: { code: AppError['code']; params?: Record<string, unknown> }): AppError {
@@ -95,34 +96,39 @@ export function usePublishFlow(deps: PublishFlowDeps): {
     key.current ??= newKey();
     const clientRequestId = key.current;
     set({ step: 'publishing' });
-    let quote = await fresh();
-    for (let attempt = 0; ; attempt += 1) {
-      if (quote === null) {
-        set({ step: 'failed', error: NO_QUOTE });
+    try {
+      let got = await fresh();
+      for (let attempt = 0; ; attempt += 1) {
+        if (got.error !== null) {
+          set({ step: 'failed', error: asAppError(got.error) });
+          return;
+        }
+        const { quoteId } = got.quote;
+        const result = await limited((signal) => publish(quoteId, clientRequestId, signal));
+        if (!alive.current) return;
+        if (result.error === null) {
+          const [tripId] = result.data.tripIds;
+          key.current = null;
+          set(
+            tripId === undefined
+              ? { step: 'failed', error: UNKNOWN }
+              : { step: 'published', tripId },
+          );
+          return;
+        }
+        const { code } = result.error;
+        if (code === 'quote_expired' && attempt === 0) {
+          got = await fresh({ force: true });
+          continue;
+        }
+        if (code === 'live_consent_required') set({ step: 'consent' });
+        else if (code === 'driver_attestation_required') set({ step: 'attestation' });
+        else set({ step: 'failed', error: asAppError(result.error) });
         return;
       }
-      const { quoteId } = quote;
-      const result = await limited((signal) => publish(quoteId, clientRequestId, signal));
-      if (!alive.current) return;
-      if (result.error === null) {
-        const [tripId] = result.data.tripIds;
-        key.current = null;
-        set(
-          tripId === undefined
-            ? { step: 'failed', error: NO_QUOTE }
-            : { step: 'published', tripId },
-        );
-        return;
-      }
-      const { code } = result.error;
-      if (code === 'quote_expired' && attempt === 0) {
-        quote = await fresh({ force: true });
-        continue;
-      }
-      if (code === 'live_consent_required') set({ step: 'consent' });
-      else if (code === 'driver_attestation_required') set({ step: 'attestation' });
-      else set({ step: 'failed', error: asAppError(result.error) });
-      return;
+    } catch {
+      // A call that threw (review round 1): the key stays, so Publish again is the same publish.
+      set({ step: 'failed', error: UNKNOWN });
     }
   }, [limited, set]);
 
@@ -142,10 +148,16 @@ export function usePublishFlow(deps: PublishFlowDeps): {
       busy.current = true;
       try {
         set({ step: 'granting' });
-        const result = await limited((signal) => latest.current.grant(version, signal));
+        let refusal: AppError | null;
+        try {
+          const result = await limited((signal) => latest.current.grant(version, signal));
+          refusal = result.error === null ? null : asAppError(result.error);
+        } catch {
+          refusal = UNKNOWN;
+        }
         if (!alive.current) return;
-        if (result.error !== null) {
-          set({ step: 'consent', error: asAppError(result.error) });
+        if (refusal !== null) {
+          set({ step: 'consent', error: refusal });
           return;
         }
         await send();
@@ -156,8 +168,13 @@ export function usePublishFlow(deps: PublishFlowDeps): {
     [limited, send, set],
   );
 
-  const notNow = useCallback(() => set({ step: 'idle' }), [set]);
-  const reset = useCallback(() => set({ step: 'idle' }), [set]);
+  // Neither stops a call that runs: its outcome leads on (review round 1).
+  const notNow = useCallback(() => {
+    if (!busy.current) set({ step: 'idle' });
+  }, [set]);
+  const reset = useCallback(() => {
+    if (!busy.current) set({ step: 'idle' });
+  }, [set]);
 
   return { state, publish, accept, notNow, reset };
 }
