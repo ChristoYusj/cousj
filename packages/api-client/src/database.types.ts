@@ -139,6 +139,9 @@ export type Database = {
           arrival_source: Database['public']['Enums']['arrival_source'] | null;
           at_pickup_at: string | null;
           boarded_at: string | null;
+          cancel_lead_s: number | null;
+          cancel_reason_code: Database['public']['Enums']['cancel_reason'] | null;
+          cancel_reason_text: string | null;
           cancelled_at: string | null;
           completed_at: string | null;
           confirmed_at: string;
@@ -149,6 +152,7 @@ export type Database = {
           edit_seq_seen: number;
           free_cancel_until: string | null;
           id: string;
+          late_cancel: boolean | null;
           leg_duration_s: number | null;
           passenger_id: string | null;
           payment_mode: Database['public']['Enums']['payment_mode'];
@@ -170,6 +174,9 @@ export type Database = {
           arrival_source?: Database['public']['Enums']['arrival_source'] | null;
           at_pickup_at?: string | null;
           boarded_at?: string | null;
+          cancel_lead_s?: number | null;
+          cancel_reason_code?: Database['public']['Enums']['cancel_reason'] | null;
+          cancel_reason_text?: string | null;
           cancelled_at?: string | null;
           completed_at?: string | null;
           confirmed_at?: string;
@@ -180,6 +187,7 @@ export type Database = {
           edit_seq_seen: number;
           free_cancel_until?: string | null;
           id?: string;
+          late_cancel?: boolean | null;
           leg_duration_s?: number | null;
           passenger_id?: string | null;
           payment_mode?: Database['public']['Enums']['payment_mode'];
@@ -200,6 +208,9 @@ export type Database = {
           arrival_source?: Database['public']['Enums']['arrival_source'] | null;
           at_pickup_at?: string | null;
           boarded_at?: string | null;
+          cancel_lead_s?: number | null;
+          cancel_reason_code?: Database['public']['Enums']['cancel_reason'] | null;
+          cancel_reason_text?: string | null;
           cancelled_at?: string | null;
           completed_at?: string | null;
           confirmed_at?: string;
@@ -210,6 +221,7 @@ export type Database = {
           edit_seq_seen?: number;
           free_cancel_until?: string | null;
           id?: string;
+          late_cancel?: boolean | null;
           leg_duration_s?: number | null;
           passenger_id?: string | null;
           payment_mode?: Database['public']['Enums']['payment_mode'];
@@ -927,6 +939,10 @@ export type Database = {
           base_duration_s: number | null;
           boarding_at: string | null;
           campus_id: string;
+          cancel_reason_code: Database['public']['Enums']['cancel_reason'] | null;
+          cancel_reason_text: string | null;
+          cancelled_at: string | null;
+          cancelled_by: Database['public']['Enums']['actor_kind'] | null;
           completed_at: string | null;
           created_at: string;
           departure_at: string;
@@ -937,6 +953,7 @@ export type Database = {
           home_pin: unknown;
           id: string;
           is_full: boolean;
+          late_cancel: boolean | null;
           latest_arrival_at: string | null;
           notes: string | null;
           occurrence_date: string;
@@ -963,6 +980,10 @@ export type Database = {
           base_duration_s?: number | null;
           boarding_at?: string | null;
           campus_id: string;
+          cancel_reason_code?: Database['public']['Enums']['cancel_reason'] | null;
+          cancel_reason_text?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: Database['public']['Enums']['actor_kind'] | null;
           completed_at?: string | null;
           created_at?: string;
           departure_at: string;
@@ -973,6 +994,7 @@ export type Database = {
           home_pin?: unknown;
           id?: string;
           is_full?: never;
+          late_cancel?: boolean | null;
           latest_arrival_at?: string | null;
           notes?: string | null;
           occurrence_date: string;
@@ -998,6 +1020,10 @@ export type Database = {
           base_duration_s?: number | null;
           boarding_at?: string | null;
           campus_id?: string;
+          cancel_reason_code?: Database['public']['Enums']['cancel_reason'] | null;
+          cancel_reason_text?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: Database['public']['Enums']['actor_kind'] | null;
           completed_at?: string | null;
           created_at?: string;
           departure_at?: string;
@@ -1008,6 +1034,7 @@ export type Database = {
           home_pin?: unknown;
           id?: string;
           is_full?: never;
+          late_cancel?: boolean | null;
           latest_arrival_at?: string | null;
           notes?: string | null;
           occurrence_date?: string;
@@ -1118,6 +1145,26 @@ export type Database = {
         Args: { p_has_insurance: boolean; p_has_licence: boolean; p_version: string };
         Returns: Json;
       };
+      cancel_booking: {
+        Args: {
+          p_ack_late?: boolean;
+          p_booking_id: string;
+          p_client_request_id?: string;
+          p_scope?: string;
+        };
+        Returns: Json;
+      };
+      cancel_trip: {
+        Args: {
+          p_ack_late?: boolean;
+          p_client_request_id?: string;
+          p_reason_code?: Database['public']['Enums']['cancel_reason'];
+          p_reason_text?: string;
+          p_scope?: string;
+          p_trip_id: string;
+        };
+        Returns: Json;
+      };
       confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
       create_ride_request: {
         Args: {
@@ -1135,6 +1182,10 @@ export type Database = {
       };
       decline_ride_request: {
         Args: { p_client_request_id?: string; p_request_id: string };
+        Returns: Json;
+      };
+      get_cancel_terms: {
+        Args: { p_booking_id?: string; p_scope?: string; p_trip_id?: string };
         Returns: Json;
       };
       get_legal_document: { Args: { p_kind: string }; Returns: Json };
@@ -1186,6 +1237,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      remove_passenger: {
+        Args: {
+          p_ack_late?: boolean;
+          p_booking_id: string;
+          p_client_request_id?: string;
+          p_reason_code?: Database['public']['Enums']['cancel_reason'];
+          p_reason_text?: string;
+          p_scope?: string;
+        };
+        Returns: Json;
+      };
       search_trips: {
         Args: {
           p_campus_id: string;
@@ -1228,6 +1290,24 @@ export type Database = {
         | 'cancelled_by_passenger'
         | 'cancelled_by_driver'
         | 'cancelled_by_system';
+      cancel_reason:
+        | 'member_choice'
+        | 'schedule_change'
+        | 'car_problem'
+        | 'illness'
+        | 'emergency'
+        | 'other'
+        | 'trip_edited'
+        | 'trip_cancelled'
+        | 'holiday'
+        | 'safety_block'
+        | 'moderation'
+        | 'security_cancel'
+        | 'account_deleted'
+        | 'attestation_revoked'
+        | 'interrupted'
+        | 'renewal_unfunded'
+        | 'seat_unavailable';
       consent_action: 'grant' | 'withdraw';
       consent_purpose:
         | 'charter'
@@ -1386,6 +1466,25 @@ export const Constants = {
         'cancelled_by_passenger',
         'cancelled_by_driver',
         'cancelled_by_system',
+      ],
+      cancel_reason: [
+        'member_choice',
+        'schedule_change',
+        'car_problem',
+        'illness',
+        'emergency',
+        'other',
+        'trip_edited',
+        'trip_cancelled',
+        'holiday',
+        'safety_block',
+        'moderation',
+        'security_cancel',
+        'account_deleted',
+        'attestation_revoked',
+        'interrupted',
+        'renewal_unfunded',
+        'seat_unavailable',
       ],
       consent_action: ['grant', 'withdraw'],
       consent_purpose: [

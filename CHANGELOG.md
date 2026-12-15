@@ -371,6 +371,11 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B33 (part 2c, declining a request): the driver declines a pending request and the passenger is told; an expired
   request expires instead, and an unavailable passenger's request is cancelled. A request once accepted can no longer
   be declined or withdrawn.
+- B36 (part 1, cancellations): a passenger cancels a seat (`cancel_booking`; late under 2 h unless the trip was
+  edited or the grace runs, with an explicit confirmation), the driver removes a passenger (`remove_passenger`) or
+  cancels a trip not yet started (`cancel_trip`; late under 12 h with a booked passenger, with a confirmation and a
+  reason), and the app reads the terms first (`get_cancel_terms`). Each cancel frees the seat and the stop, marks the
+  route for a recompute, tells the other side, and records one confirmed late-cancel mark when late. No money moves.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
