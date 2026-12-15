@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(75);
+select plan(77);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -133,13 +133,22 @@ select ok(tests.no_write_privilege('public.conversations') and tests.no_write_pr
   and not has_table_privilege('anon', 'public.conversations', 'select')
   and not has_table_privilege('anon', 'public.messages', 'select'), 'no client write, and anon gets nothing (DM-1, DM-2)');
 
+-- S0-126 (the student, Fri 16 Oct 2026; 03 §3.15 :687): a chat stays writable for a week after the trip, not 24 h.
+-- Each duration the booking triggers read has a ceiling, so a staff edit cannot overflow inside an accept or a cancel.
+select is((select value #>> '{}' from public.app_settings where key = 'chat.read_only_after_trip'), '168',
+  'chat.read_only_after_trip is 168 hours, a week (S0-126)');
+select is((select string_agg(key || '=' || coalesce(value_schema ->> 'maximum', 'none'), ',' order by key)
+  from public.app_settings where key in ('chat.read_only_after_trip', 'chat.read_only_after_cancel', 'chat.purge_after_trip')),
+  'chat.purge_after_trip=365,chat.read_only_after_cancel=168,chat.read_only_after_trip=720',
+  'the three chat durations have a maximum');
+
 -- 2. The fixtures (02 §12.1): B1's insert opened C1 through the trigger, with B1's window.
 select is((select row(c.trip_id = b.trip_id, c.driver_id = b.driver_id, c.passenger_id = b.passenger_id,
-    c.read_only_at = b.window_end_at + interval '24 hours', c.purge_after = b.window_end_at + interval '30 days',
+    c.read_only_at = b.window_end_at + interval '7 days', c.purge_after = b.window_end_at + interval '30 days',
     c.closed_reason, c.legal_hold)::text
   from public.conversations as c join public.bookings as b on b.id = c.booking_id
   where c.id = 'a3500000-0000-4000-8000-000000000001'), '(t,t,t,t,t,,f)',
-  'C1: B1''s trip, driver and passenger, read-only at the window''s end + 24 h, purged 30 days after it');
+  'C1: B1''s trip, driver and passenger, read-only at the window''s end + 7 days, purged 30 days after it');
 select is((select count(*)::int from public.conversations), 3, 'three threads: C1, Ccx and Cblk (no C0 until T0, B38)');
 
 -- 3. Acceptance opens the thread (03 §3.15 "opened at acceptance"): accepting RQ1 with Q1 makes one conversation
@@ -152,7 +161,7 @@ create temp table acc1 as select pg_temp.accept('U-DRV', 'a3100000-0000-4000-800
     'n', (select count(*) from public.conversations as c join public.bookings as b on b.id = c.booking_id
       where b.ride_request_id = 'a3100000-0000-4000-8000-000000000001'),
     'row', (select row(c.trip_id = b.trip_id, c.driver_id = pg_temp.uid('U-DRV'), c.passenger_id = pg_temp.uid('U-REQ'),
-        c.read_only_at = b.window_end_at + interval '24 hours', c.purge_after = b.window_end_at + interval '30 days',
+        c.read_only_at = b.window_end_at + interval '7 days', c.purge_after = b.window_end_at + interval '30 days',
         c.closed_reason is null, not c.legal_hold, c.last_message_at is null)::text
       from public.conversations as c join public.bookings as b on b.id = c.booking_id
       where b.ride_request_id = 'a3100000-0000-4000-8000-000000000001'),
@@ -162,7 +171,7 @@ create temp table acc1 as select pg_temp.accept('U-DRV', 'a3100000-0000-4000-800
 select is((select pg_temp.out(v) from acc1), 'accepted', 'U-DRV accepts RQ1');
 select is((select (v #>> '{probe,n}')::int from acc1), 1, 'the accept opens exactly one conversation');
 select is((select v #>> '{probe,row}' from acc1), '(t,t,t,t,t,t,t,t)',
-  'with the booking''s trip, U-DRV and U-REQ, read-only at the window''s end + 24 h and purged 30 days after it');
+  'with the booking''s trip, U-DRV and U-REQ, read-only at the window''s end + 7 days and purged 30 days after it');
 select is((select v #>> '{probe,c1}' from acc1), 'true', 'and C1, the trip''s other thread, is unchanged');
 
 -- A booking inserted cancelled opens none; one inserted confirmed opens its own (the trigger's condition).
