@@ -40,7 +40,12 @@ jest.mock('expo-constants', () => ({
   __esModule: true,
   default: {
     get expoConfig() {
-      return { scheme: mockBuild.scheme, extra: { appEnv: mockBuild.appEnv } };
+      // Read at import too (expo-linking), before this file's own lines have run.
+      const build = (mockBuild as typeof mockBuild | undefined) ?? {
+        scheme: 'cousj-dev',
+        appEnv: 'development',
+      };
+      return { scheme: build.scheme, extra: { appEnv: build.appEnv } };
     },
   },
 }));
