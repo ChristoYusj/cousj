@@ -10,6 +10,12 @@ import { renderWithI18n } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { ConversationRow, type ConversationRowProps } from '../index';
 
+// The barrel also exports the Chats screen, whose hook reaches the client and its session store (AsyncStorage):
+// its own Jest stand-in, as the storage suites use (the native module is absent under Jest).
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 const { sys } = tokens.color;
 const ID = 'conversation-row';
 const hidden = { includeHiddenElements: true } as const;

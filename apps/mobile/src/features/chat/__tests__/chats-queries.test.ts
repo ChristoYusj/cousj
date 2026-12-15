@@ -63,6 +63,13 @@ const rawThread = {
   other_read_at: null,
 };
 
+/** Answers or fails a call inside act, as the state change needs. */
+async function settleCall(run: () => void): Promise<void> {
+  await act(() => {
+    run();
+  });
+}
+
 const ok = (data: unknown): Answer => ({ data, error: null, status: 200 });
 
 beforeEach(() => {
@@ -74,7 +81,7 @@ describe('useChats (B35 3b)', () => {
     const { result } = await renderHook(() => useChats());
     expect(result.current.query).toEqual({ status: 'loading' });
     expect(calls.map((call) => call.name)).toEqual(['list_conversations']);
-    await act(async () => calls[0]?.answer(ok([rawThread, { ...rawThread, id: ids.member }])));
+    await settleCall(() => calls[0]?.answer(ok([rawThread, { ...rawThread, id: ids.member }])));
     await waitFor(() => expect(result.current.query.status).toBe('ready'));
     const query = result.current.query;
     if (query.status !== 'ready') throw new Error('not ready');
@@ -85,7 +92,7 @@ describe('useChats (B35 3b)', () => {
 
   it('holds an empty list as ready with no threads', async () => {
     const { result } = await renderHook(() => useChats());
-    await act(async () => calls[0]?.answer(ok([])));
+    await settleCall(() => calls[0]?.answer(ok([])));
     await waitFor(() =>
       expect(result.current.query).toEqual({ status: 'ready', conversations: [] }),
     );
@@ -93,20 +100,22 @@ describe('useChats (B35 3b)', () => {
 
   it('reads an error as an error, then retry() reads again, keeps the error retrying, then shows the list', async () => {
     const { result } = await renderHook(() => useChats());
-    await act(async () =>
+    await settleCall(() =>
       calls[0]?.answer({ data: null, error: { code: 'PGRST301', message: 'x' }, status: 401 }),
     );
     await waitFor(() => expect(result.current.query.status).toBe('error'));
-    act(() => result.current.retry());
+    await act(() => {
+      result.current.retry();
+    });
     expect(result.current.query).toMatchObject({ status: 'error', retrying: true });
     expect(calls).toHaveLength(2);
-    await act(async () => calls[1]?.answer(ok([rawThread])));
+    await settleCall(() => calls[1]?.answer(ok([rawThread])));
     await waitFor(() => expect(result.current.query.status).toBe('ready'));
   });
 
   it('reads a client that throws as the unknown error', async () => {
     const { result } = await renderHook(() => useChats());
-    await act(async () => calls[0]?.fail(new Error('boom')));
+    await settleCall(() => calls[0]?.fail(new Error('boom')));
     await waitFor(() =>
       expect(result.current.query).toEqual({
         status: 'error',
@@ -121,11 +130,14 @@ describe('useChats (B35 3b)', () => {
     try {
       const { result } = await renderHook(() => useChats());
       expect(CHATS_READ_TIMEOUT_MS).toBe(10_000);
-      await act(async () => {
+      await act(() => {
         jest.advanceTimersByTime(CHATS_READ_TIMEOUT_MS);
       });
       expect(calls[0]?.signal.aborted).toBe(true);
-      await act(async () => calls[0]?.answer(ok([])));
+      // supabase-js answers an aborted call with status 0, which the api-client reads as the time limit.
+      await settleCall(() =>
+        calls[0]?.answer({ data: null, error: { message: 'AbortError' }, status: 0 }),
+      );
       await waitFor(() =>
         expect(result.current.query).toMatchObject({
           status: 'error',
@@ -139,9 +151,9 @@ describe('useChats (B35 3b)', () => {
 
   it('aborts the read in flight when the screen goes, and drops its answer', async () => {
     const { result, unmount } = await renderHook(() => useChats());
-    unmount();
+    await unmount();
     expect(calls[0]?.signal.aborted).toBe(true);
-    await act(async () => calls[0]?.answer(ok([rawThread])));
+    await settleCall(() => calls[0]?.answer(ok([rawThread])));
     expect(result.current.query).toEqual({ status: 'loading' });
   });
 });

@@ -37,9 +37,9 @@ describe('ChatsList (05 M14)', () => {
     await renderWithI18n(
       <ChatsList state={{ kind: 'ready', sections }} now={NOW} onOpen={onOpen} />,
     );
-    const headers = screen.getAllByRole('header').map((h) => h.props.children);
+    const headers = screen.getAllByRole('header').map((h) => h.props.children as string);
     expect(headers).toEqual(['Active', 'Past']);
-    expect(screen.getAllByTestId(/^chat-row-/)).toHaveLength(3);
+    expect(screen.getAllByTestId(/^chat-row-[a-z0-9]+$/)).toHaveLength(3);
     const first = screen.getByTestId('chat-row-a1');
     expect(first).toHaveAccessibleName(
       "Karim Haddad, Verified, 1 unread, I'll be at the bus stop, 07:12",
@@ -68,7 +68,7 @@ describe('ChatsList (05 M14)', () => {
       />,
     );
     expect(within(screen.getByTestId('chat-row-w')).getByText('Fri')).toBeTruthy();
-    expect(within(screen.getByTestId('chat-row-d')).getByText('20 Nov')).toBeTruthy();
+    expect(within(screen.getByTestId('chat-row-d')).getByText('Fri 20 Nov')).toBeTruthy();
   });
 
   it('shows the empty line with no Find a ride action while M22 has no route', async () => {
@@ -88,7 +88,7 @@ describe('ChatsList (05 M14)', () => {
       <ChatsList state={{ kind: 'loading' }} now={NOW} onOpen={() => undefined} />,
     );
     expect(screen.queryByTestId('chats.empty')).toBeNull();
-    expect(screen.queryAllByTestId(/^chat-row-/)).toHaveLength(0);
+    expect(screen.queryAllByTestId(/^chat-row-[a-z0-9]+$/)).toHaveLength(0);
     expect(screen.getByTestId('chats.loading')).toBeTruthy();
   });
 
