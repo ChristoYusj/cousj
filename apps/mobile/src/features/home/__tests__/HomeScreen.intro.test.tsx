@@ -3,12 +3,18 @@
 // reader (a11y-annotations P9), and focus moves to its title once it is open. The library's sheet is its own
 // mock: it draws its children, onChange is called as the library calls it once the sheet is open, and
 // dismiss ends with onDismiss.
-import { act, fireEvent, isHiddenFromAccessibility, screen } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  isHiddenFromAccessibility,
+  renderHook,
+  screen,
+} from '@testing-library/react-native';
 import { createElement, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import { renderWithI18n } from '../../../test/render';
 import { HomeScreen } from '../screens/HomeScreen';
-import { showHowItWorksOnce } from '../how-it-works-intro';
+import { showHowItWorksOnce, useHowItWorksIntro } from '../how-it-works-intro';
 
 // The sheet's last onChange, as the library got it.
 const mockOnChange = jest.fn<undefined, [((index: number) => void) | undefined]>();
@@ -35,6 +41,15 @@ jest.mock('@gorhom/bottom-sheet', () => ({
 
 const TITLE = 'How CoUSJ works';
 const GOT_IT = 'Got it';
+
+// The request is kept in memory for the app's life: each test starts with none.
+beforeEach(async () => {
+  const { result } = await renderHook(() => useHowItWorksIntro());
+  await act(async () => {
+    result.current.gotIt();
+    await Promise.resolve();
+  });
+});
 
 describe('Home: How CoUSJ works once, after the first run (05 M11, S0-88)', () => {
   it('a member who did not just finish the first run sees no sheet', async () => {

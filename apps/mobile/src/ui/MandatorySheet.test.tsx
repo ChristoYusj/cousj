@@ -24,6 +24,7 @@ interface MockModalProps {
   handleComponent?: Part;
   backgroundComponent?: Part;
   onChange?: (index: number) => void;
+  onDismiss?: () => void;
   enablePanDownToClose?: boolean;
   accessible?: boolean | null;
   accessibilityRole?: string | null;
@@ -134,6 +135,32 @@ describe('MandatorySheet (05 M11 S0-88)', () => {
       await Promise.resolve();
     });
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('shown again while it was closing: the library ending the old close presents it again, not unmounts it', async () => {
+    function Harness() {
+      const [visible, setVisible] = useState(true);
+      return (
+        <View>
+          <Pressable testID="toggle" onPress={() => setVisible((shown) => !shown)} />
+          <MandatorySheet visible={visible} testID="mandatory">
+            <Text>{CONTENT}</Text>
+          </MandatorySheet>
+        </View>
+      );
+    }
+    await renderWithI18n(<Harness />);
+    const toggle = () =>
+      fireEvent.press(screen.getByTestId('toggle', { includeHiddenElements: true }));
+    await toggle(); // hidden: dismiss starts its animation
+    await toggle(); // shown again before it ends
+    mockSheet.present.mockClear();
+    await act(async () => {
+      lastProps().onDismiss?.();
+      await Promise.resolve();
+    });
+    expect(screen.getByText(CONTENT)).toBeOnTheScreen();
+    expect(mockSheet.present).toHaveBeenCalledTimes(1);
   });
 
   it('dismisses when it stops being visible', async () => {

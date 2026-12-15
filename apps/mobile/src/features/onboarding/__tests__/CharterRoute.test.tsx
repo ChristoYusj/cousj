@@ -394,6 +394,22 @@ describe('CharterRoute: M06 Continue and Sign out (05 M06, §6.1 Sign-out)', () 
     expect(mockShowIntro).toHaveBeenCalledTimes(1);
   });
 
+  it('Continue whose boot run sends the member elsewhere (restricted) does not ask for How CoUSJ works', async () => {
+    mockRerun.mockImplementation(() =>
+      Promise.resolve<BootState>({ kind: 'restricted', status: 'suspended' }),
+    );
+    await renderWithI18n(<CharterRoute />);
+    await page();
+    await tickBoth();
+    await fireEvent.press(button(CONTINUE));
+    await waitFor(() => expect(mockRerun).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockShowIntro).not.toHaveBeenCalled();
+  });
+
   it('a refused Continue does not ask for How CoUSJ works', async () => {
     const answers = served();
     await renderWithI18n(<CharterRoute />);

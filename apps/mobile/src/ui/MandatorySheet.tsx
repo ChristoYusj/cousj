@@ -66,10 +66,10 @@ export function MandatorySheet({
   const insets = useSafeAreaInsets();
   const sheet = useRef<BottomSheetModal>(null);
   const [mounted, setMounted] = useState(visible);
-  const opened = useRef(onOpen);
+  const latest = useRef({ visible, onOpen });
   useEffect(() => {
-    opened.current = onOpen;
-  }, [onOpen]);
+    latest.current = { visible, onOpen };
+  }, [visible, onOpen]);
 
   if (visible && !mounted) setMounted(true);
 
@@ -85,6 +85,13 @@ export function MandatorySheet({
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
     return () => subscription.remove();
   }, [visible]);
+
+  // The library ended a close. Shown again while it was closing: present it again, so it is never left
+  // meant to be up but unmounted (the screen behind hidden, Got it out of reach).
+  const dismissed = useCallback(() => {
+    if (latest.current.visible) sheet.current?.present();
+    else setMounted(false);
+  }, []);
 
   const backdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
@@ -107,9 +114,9 @@ export function MandatorySheet({
   return (
     <BottomSheetModal
       ref={sheet}
-      onDismiss={() => setMounted(false)}
+      onDismiss={dismissed}
       onChange={(index) => {
-        if (index >= 0) opened.current?.();
+        if (index >= 0) latest.current.onOpen?.();
       }}
       enablePanDownToClose={false}
       accessible={false}

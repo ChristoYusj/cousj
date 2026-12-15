@@ -54,11 +54,18 @@ export function CharterRoute() {
   const [refused, setRefused] = useState(false);
 
   // A run that gives another state, or that a newer one superseded, leaves the gate to route.
-  const goHome = useCallback(() => {
-    void rerunBoot().then((next) => {
-      if (next !== null && isAllowed(next, '/')) router.replace('/');
-    });
-  }, [rerunBoot, router]);
+  // `arriving` runs only when the member does go home (Continue's "How CoUSJ works", 05 M11 S0-88).
+  const goHome = useCallback(
+    (arriving?: () => void) => {
+      void rerunBoot().then((next) => {
+        if (next !== null && isAllowed(next, '/')) {
+          arriving?.();
+          router.replace('/');
+        }
+      });
+    },
+    [rerunBoot, router],
+  );
 
   const onboarded = texts.status === 'onboarded';
   useEffect(() => {
@@ -103,8 +110,7 @@ export function CharterRoute() {
     void accept(awaiting, documents).then((result) => {
       if (result.ok) {
         // Home opens with "How CoUSJ works" up, once (05 M11 S0-88).
-        showHowItWorksOnce();
-        goHome();
+        goHome(showHowItWorksOnce);
         return;
       }
       setRefusal(errorText(result.error, REF));
