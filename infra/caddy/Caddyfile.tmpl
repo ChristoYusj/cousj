@@ -23,6 +23,27 @@
 		protocols h1 h2
 	}
 	order rate_limit before basic_auth
+	# Caddy's own log (an error such as a 502 carries the whole request): the access log's filter too.
+	log default {
+		output stderr
+		format filter {
+			request>remote_ip ip_mask 16 32
+			request>client_ip ip_mask 16 32
+			# Caddy's `query { delete * }` deletes only a parameter named "*", so the whole query goes:
+			# it can carry the sign-in code, its state and the Realtime apikey (01 §7.2).
+			request>uri regexp \?.*$ ?redacted
+			request>headers>Authorization delete
+			request>headers>Apikey delete
+			request>headers>Cookie delete
+			request>headers>Proxy-Authorization delete
+			request>headers>Referer delete
+			request>headers>X-Ops-Token delete
+			request>headers>Sb-Forwarded-For delete
+			request>headers>X-Forwarded-For delete
+			resp_headers>Set-Cookie delete
+			resp_headers>Location delete
+		}
+	}
 }
 
 # Headers on every site (01 §7.2).
@@ -53,6 +74,8 @@
 			request>headers>Authorization delete
 			request>headers>Apikey delete
 			request>headers>Cookie delete
+			request>headers>Proxy-Authorization delete
+			request>headers>Referer delete
 			request>headers>X-Ops-Token delete
 			request>headers>Sb-Forwarded-For delete
 			request>headers>X-Forwarded-For delete

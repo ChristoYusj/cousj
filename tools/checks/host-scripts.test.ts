@@ -258,6 +258,25 @@ describe('preflight.sh (01 §5.4.4)', () => {
     },
   );
 
+  it('refuses a psql-bound secret or the Keycloak role name with characters that could end their quotes', () => {
+    const { status, out } = host(
+      stagingEnv({
+        KC_DB_PASSWORD: "pa'ss word",
+        BAN_HASH_KEY: `${SECRET}\\x`,
+        KC_DB_USERNAME: 'Keycloak; drop',
+      }),
+    ).run('preflight.sh');
+    expect(status).toBe(1);
+    for (const finding of [
+      'KC_DB_PASSWORD must hold letters, digits and ._~+/=- only',
+      'BAN_HASH_KEY must hold letters, digits and ._~+/=- only',
+      'KC_DB_USERNAME must be a plain lower-case name',
+    ]) {
+      expect(out).toContain(finding);
+    }
+    expect(out).not.toContain(SECRET);
+  });
+
   it('accepts narrow proxy lists', () => {
     const { status } = host(
       stagingEnv({ TRUSTED_PROXY_CIDRS: '10.0.0.0/8 192.168.1.10/32 2001:db8::/32' }),
@@ -382,6 +401,7 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', () => {
       }),
       {
         docker: [
+          'if [[ "$*" == "compose version --short" ]]; then echo "${COMPOSE_STUB_VERSION:-2.30.1}"; exit 0; fi',
           'echo "docker $*" >> "$COUSJ_ROOT/calls.log"',
           'cat >> "$COUSJ_ROOT/stdin.log"',
           'if [[ -s "$COUSJ_ROOT/docker-fails" ]] && grep -qEf "$COUSJ_ROOT/docker-fails" <<<"$*"; then exit 1; fi',
@@ -408,6 +428,7 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', () => {
 
     expect(h.run('deploy.sh', [a], env).status).toBe(0);
     expect(current()).toBe(join(h.root, 'releases', a));
+    expect(calls()).toContain(`releases/${a}/infra/compose/docker-compose.yml exec -T db pg_dump`);
     expect(version()).toBe('A');
     expect(calls()).toContain(
       `releases/${a}/infra/compose/docker-compose.yml restart realtime auth functions`,
@@ -419,6 +440,12 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', () => {
     let run = h.run('deploy.sh', [b], env);
     expect(run.status).toBe(1);
     expect(run.out).toContain(`rolling back to ${a}`);
+    // The dump went through the running release A, before B touched the database container.
+    expect(
+      calls().indexOf(`releases/${a}/infra/compose/docker-compose.yml exec -T db pg_dump`),
+    ).toBeLessThan(
+      calls().indexOf(`releases/${b}/infra/compose/docker-compose.yml up -d --wait db`),
+    );
     expect(current()).toBe(join(h.root, 'releases', a));
     expect(version()).toBe('A');
     expect(calls()).toContain(
@@ -459,6 +486,19 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', () => {
       .split('\n');
     expect(dumps.length).toBeGreaterThan(0);
     expect(new Set(dumps)).toEqual(new Set(['600']));
+  });
+
+  it('refuses a Compose older than 2.24.4 before touching the stack', () => {
+    const repo = origin();
+    const a = repo.commit('A');
+    const h = deployHost();
+    const run = h.run('deploy.sh', [a], {
+      COUSJ_REPO_URL: repo.dir,
+      COMPOSE_STUB_VERSION: '2.24.3',
+    });
+    expect(run.status).toBe(1);
+    expect(run.out).toContain('docker compose 2.24.4 or later is needed');
+    expect(existsSync(h.log)).toBe(false);
   });
 
   it('stops the stack, its data kept, when a first deploy fails', () => {
@@ -581,6 +621,8 @@ for b in ${broken.map((path) => `'${path}'`).join(' ')}; do [[ "$path" == "$b" ]
 case "$path" in
   /healthz) printf 'HTTP/2 200\\r\\ncache-control: no-store\\r\\nstrict-transport-security: max-age=31536000\\r\\n\\r\\n{}' ;;
   /rest/v1/) printf 'HTTP/2 401\\r\\n\\r\\n' ;;
+  /rest/v1/rpc/get_public_config) [[ "$*" == *"apikey: "* && "$*" == *"-X POST"* ]] && printf 'HTTP/2 200\\r\\n\\r\\n{}' || printf 'HTTP/2 401\\r\\n\\r\\n' ;;
+  /functions/v1/push-receipts) printf 'HTTP/2 405\\r\\n\\r\\n{"code":"invalid_input"}' ;;
   /auth/v1/settings) printf 'HTTP/2 200\\r\\n\\r\\n{"external":{"email":false,"phone":false,"anonymous_users":false,"keycloak":true,"azure":false}}' ;;
   /realms/usj-dev/.well-known/openid-configuration) printf 'HTTP/2 200\\r\\n\\r\\n{"issuer":"https://idp.${DOMAIN}/realms/usj-dev"}' ;;
   *) printf 'HTTP/2 404\\r\\n\\r\\n' ;;
@@ -613,6 +655,23 @@ esac`;
     expect(out).toContain('FAIL idp /admin/ answers');
     expect(out).toContain('FAIL pg_net is open to members');
     expect(out).toContain('smoke: 3 check(s) failed');
+  });
+
+  it('fails when PostgREST or the functions runtime is down behind a healthy gateway', () => {
+    const h = host(stagingEnv(), {
+      curl: healthyCurl().replace(
+        /\/rest\/v1\/rpc[^\n]*\n[^\n]*push-receipts[^\n]*\n/,
+        "  /rest/v1/rpc/get_public_config) printf 'HTTP/2 503\\r\\n\\r\\n' ;;\n  /functions/v1/push-receipts) printf 'HTTP/2 502\\r\\n\\r\\n' ;;\n",
+      ),
+      docker: healthyDocker,
+    });
+    const { status, out } = h.run('smoke.sh');
+    expect(status).toBe(1);
+    expect(out).toContain(
+      'FAIL PostgREST does not answer get_public_config() with the publishable key',
+    );
+    expect(out).toContain('FAIL the functions runtime does not serve our functions');
+    expect(out).toContain('smoke: 2 check(s) failed');
   });
 });
 

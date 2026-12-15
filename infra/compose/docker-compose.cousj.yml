@@ -119,10 +119,11 @@ services:
   functions:
     image: supabase/edge-runtime:v1.79.2@sha256:24e7dcf98a5da18ee8bbb2f7ed9de8852bdc482a276d07a4a28312fc12b91deb
     profiles: [core]
-    # deploy.sh fills this folder from the release: upstream's router (volumes/functions/main) and our
+    # deploy.sh fills this folder from the release (read-only here, so one function cannot rewrite another;
+    # UNVERIFIED until B16c boots it): upstream's router (volumes/functions/main) and our
     # functions (supabase/functions).
     volumes:
-      - ${COUSJ_DATA_DIR:?}/functions:/home/deno/functions:z
+      - ${COUSJ_DATA_DIR:?}/functions:/home/deno/functions:ro,z
     environment:
       # Upstream's router checks a JWT for every function or for none. Ours all set verify_jwt = false in
       # supabase/config.toml and check their callers themselves (internal-auth, ops-health's token), so the

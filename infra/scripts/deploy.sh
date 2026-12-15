@@ -56,6 +56,13 @@ fetch_release() {
 }
 
 release="$(fetch_release)"
+# Compose's !override and !reset merge tags (docker-compose.cousj.yml) need Compose 2.24.4 or later: an
+# older one would merge upstream's public ports back in (the 2.24.4 floor is UNVERIFIED: no release note
+# found; this VM's Compose 5.7.1 renders the stack).
+compose_version="$(docker compose version --short)" || die 'docker compose is not installed'
+[[ "$(printf '%s\n' 2.24.4 "${compose_version#v}" | sort -V | head -n 1)" == 2.24.4 ]] ||
+  die 'docker compose 2.24.4 or later is needed (the !override and !reset merge tags)'
+
 previous=''
 if [[ -L "$COUSJ_ROOT/current" ]]; then previous="$(readlink -f "$COUSJ_ROOT/current")"; fi
 log "deploying $sha (APP_ENV=$app_env)"
@@ -130,14 +137,17 @@ on_exit() {
 trap on_exit EXIT
 
 # --- 3. The database ---
-compose "$release" up -d --wait db
-
-# A dump before every deploy, the first one included (a first deploy that failed may have left data).
+# A dump before every deploy, the first one included (a first deploy that failed may have left data). It
+# is taken through the running release, before the new one can change the database container.
+dumper="${previous:-$release}"
+compose "$dumper" up -d --wait db
 dump="$COUSJ_ROOT/backups/pre-deploy/$(date -u +%Y%m%dT%H%M%SZ)-$sha.dump"
 (
   umask 077
-  compose "$release" exec -T db pg_dump -U supabase_admin -d postgres -Fc >"$dump"
+  compose "$dumper" exec -T db pg_dump -U supabase_admin -d postgres -Fc >"$dump.partial"
 )
+mv "$dump.partial" "$dump"
+compose "$release" up -d --wait db
 # shellcheck disable=SC2012
 ls -1t "$COUSJ_ROOT/backups/pre-deploy/"*.dump 2>/dev/null | tail -n +$((KEEP_DUMPS + 1)) | xargs -r rm -f
 log 'pre-deploy dump written'
@@ -269,6 +279,12 @@ update _realtime.tenants set private_only = true,
   max_joins_per_second = :'joins'::int, max_bytes_per_second = :'bytes'::int,
   max_channels_per_client = :'channels'::int
   where external_id = 'realtime-dev';
+do $$
+begin
+  if not exists (select 1 from _realtime.tenants where external_id = 'realtime-dev' and private_only) then
+    raise exception 'the Realtime tenant realtime-dev is missing';
+  end if;
+end $$;
 SQL
 # Realtime and Auth read the tenant row and the settings when they connect; the functions runtime mounts
 # its folder by path when it starts, so it sees the staged folder only after a restart.
@@ -282,5 +298,6 @@ mv -T "$COUSJ_ROOT/current.next" "$COUSJ_ROOT/current"
 trap - EXIT
 # shellcheck disable=SC2012
 ls -1dt "$COUSJ_ROOT"/releases/*/ | tail -n +$((KEEP_RELEASES + 1)) |
-  while read -r old; do [[ "$(readlink -f "$old")" == "$(readlink -f "$COUSJ_ROOT/current")" ]] || rm -rf "$old"; done
+  while read -r old; do [[ "$(readlink -f "$old")" == "$(readlink -f "$COUSJ_ROOT/current")" ]] || rm -rf "$old"; done ||
+  log 'old releases were not all pruned'
 log "deployed $sha"

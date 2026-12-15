@@ -98,6 +98,14 @@ for name in INTERNAL_FUNCTIONS_SECRET BAN_HASH_KEY OPS_HEALTH_TOKEN KEYCLOAK_SEC
   value="$(env_get "$name")"
   [[ -z "$value" || "${#value}" -ge 32 ]] || refuse "$name is shorter than 32 characters"
 done
+# deploy.sh hands these to psql inside quotes, so they hold no quote, backslash or space (gen-secrets.sh's
+# hex and base64 qualify); checked here so a hand-typed value is refused before anything changes.
+for name in KC_DB_PASSWORD INTERNAL_FUNCTIONS_SECRET BAN_HASH_KEY; do
+  value="$(env_get "$name")"
+  [[ -z "$value" || "$value" =~ ^[A-Za-z0-9._~+/=-]+$ ]] || refuse "$name must hold letters, digits and ._~+/=- only"
+done
+kc_user="$(env_get KC_DB_USERNAME)"
+[[ -z "$kc_user" || "$kc_user" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || refuse 'KC_DB_USERNAME must be a plain lower-case name'
 
 # TLS everywhere, on the names PUBLIC_BASE_DOMAIN gives (01 §7.1).
 [[ "$(env_get SUPABASE_PUBLIC_URL)" == "https://api.$domain" ]] || refuse "SUPABASE_PUBLIC_URL must be https://api.<PUBLIC_BASE_DOMAIN>"

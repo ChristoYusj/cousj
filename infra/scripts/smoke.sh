@@ -59,6 +59,21 @@ else
   fail 'the REST API answers a call without a key'
 fi
 
+# Behind the gateway: PostgREST and the database answer the one call anon may make (02 DM-2), and the
+# functions runtime serves our code (an internal function refuses a GET with 405 before any secret check).
+rpc="$(request "api.$domain" /rest/v1/rpc/get_public_config -X POST -H "apikey: $key" \
+  -H 'Content-Type: application/json' --data '{}')"
+if [[ "$(status_of "$rpc")" == 200 ]]; then
+  pass 'PostgREST answers get_public_config() with the publishable key'
+else
+  fail 'PostgREST does not answer get_public_config() with the publishable key'
+fi
+if [[ "$(status_of "$(request "api.$domain" /functions/v1/push-receipts)")" == 405 ]]; then
+  pass 'the functions runtime serves our functions'
+else
+  fail 'the functions runtime does not serve our functions'
+fi
+
 settings="$(request "api.$domain" /auth/v1/settings -H "apikey: $key" | sed '1,/^\r*$/d')"
 if python3 -c '
 import json, sys

@@ -10,8 +10,8 @@
 
 1. **Packages.** `sudo apt-get update && sudo apt-get install -y ca-certificates curl git python3 postgresql-client
 fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's own apt
-   repository (docs.docker.com, "Install Docker Engine on Ubuntu"). `docker compose version` must be 2.20 or
-   later (`include:` with a list of paths).
+   repository (docs.docker.com, "Install Docker Engine on Ubuntu"). `docker compose version` must be 2.24.4 or
+   later (`include:` with a list of paths, the `!override` and `!reset` tags); `deploy.sh` refuses an older one (that floor is UNVERIFIED).
 2. **Users.** One administrator account (`admin`, in the `sudo` group) and one deploy account:
    `sudo adduser --disabled-password --gecos '' deploy`. `deploy` joins no group: not `sudo`, not `docker`.
 3. **SSH** (`/etc/ssh/sshd_config.d/10-cousj.conf`): `PasswordAuthentication no`,

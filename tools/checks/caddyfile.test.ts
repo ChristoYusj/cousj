@@ -81,6 +81,21 @@ describe('the access log keeps no personal data (01 §7.2, AR-7)', () => {
     expect(log).toContain('resp_headers>Location delete');
   });
 
+  it("filters Caddy's own log (errors carry the whole request) with the same rules", () => {
+    const rules = (block: string): string[] =>
+      [...block.matchAll(/^\s*((?:request|resp_headers)>\S+ .+)$/gm)]
+        .map((m) => (m[1] ?? '').trim())
+        .sort();
+    const global = code(caddyfile).slice(0, code(caddyfile).indexOf('(headers)'));
+    expect(global).toMatch(/log default \{\s*output stderr\s*format filter \{/);
+    expect(rules(global)).toEqual(rules(log.slice(0, log.indexOf('\n}'))));
+    expect(rules(global).length).toBeGreaterThan(10);
+  });
+
+  it.each(['Proxy-Authorization', 'Referer'])('drops the %s request header', (name) => {
+    expect(log).toContain(`request>headers>${name} delete`);
+  });
+
   it('is used by every site', () => {
     for (const label of ['api', 'console', 'tiles', 'www']) {
       expect(site(code(caddyfile), label)).toContain('import access_log');
@@ -164,9 +179,10 @@ describe('the identity provider site (01 §7.1, §7.2; 08 §5.1)', () => {
     const idp = site(code(idpOn), 'idp');
     expect(idp).toContain('@admin path /admin /admin/* /realms/master /realms/master/*');
     expect(idp).toContain('respond @admin 404');
-    // Sign-in attempts are limited per client IP at the edge too (Keycloak's brute-force lock is per user).
+    // Sign-in pages are limited per client IP at the edge too (Keycloak's brute-force lock is per user);
+    // GoTrue's own calls from the private network share no bucket with them.
     expect(idp).toMatch(
-      /rate_limit \{\s*zone idp \{\s*match \{\s*path \/realms\/usj-dev\/protocol\/\* \/realms\/usj-dev\/login-actions\/\*\s*\}\s*key \{client_ip\}\s*events \{\$EDGE_RATE_AUTH_PER_MIN\}\s*window 1m/,
+      /rate_limit \{\s*zone idp \{\s*match \{\s*path \/realms\/usj-dev\/protocol\/openid-connect\/auth \/realms\/usj-dev\/login-actions\/\*\s*not remote_ip private_ranges\s*\}\s*key \{client_ip\}\s*events \{\$EDGE_RATE_AUTH_PER_MIN\}\s*window 1m/,
     );
     expect(idp).toContain('import headers');
   });
