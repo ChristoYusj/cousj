@@ -417,6 +417,8 @@ deno_version = 2
 INTERNAL_FUNCTIONS_SECRET = "env(INTERNAL_FUNCTIONS_SECRET)"
 EXPO_PUSH_URL = "env(EXPO_PUSH_URL)"
 EXPO_ACCESS_TOKEN = "env(EXPO_ACCESS_TOKEN)"
+# trip-quote's routing engine on the Docker network (B15); unset, every quote is the straight-line estimate.
+OSRM_URL = "env(OSRM_URL)"
 
 # The internal functions take no user JWT: pg_net's wake carries the signed x-internal-auth header, which each
 # function checks before anything else (01 §4 row 16; B13b).
@@ -425,6 +427,11 @@ verify_jwt = false
 
 [functions.push-receipts]
 verify_jwt = false
+
+# trip-quote takes the member's own token: the gateway verifies it, and the function hands it to PostgREST
+# for public.begin_trip_quote (03 §4.3; B15).
+[functions.trip-quote]
+verify_jwt = true
 
 [analytics]
 enabled = true

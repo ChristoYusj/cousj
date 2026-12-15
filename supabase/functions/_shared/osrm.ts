@@ -1,0 +1,128 @@
+// The OSRM client of trip-quote (B15 part 3d; 04 §3.1, §3.3.2): `nearest` for the snap check and `route` for the
+// legs and the line, through @cousj/net's safeFetch (08 §15.5) to the one origin OSRM_URL names (the private
+// Docker network). Each call has a 2 s budget and one retry (04 §3.1). A fault says only what kind it was: never
+// the URL, whose path holds the coordinates (04 §3.1, PV-2), so nothing a caller logs can leak a point.
+import { SafeFetchError, safeFetch } from '../../../packages/net/src/index.ts';
+import type { LngLat } from './geo.ts';
+
+export class OsrmError extends Error {
+  /** `unavailable`: OSRM did not answer usefully (try the fallback); `no_route`: it answered that no road fits. */
+  readonly kind: 'unavailable' | 'no_route';
+  constructor(kind: 'unavailable' | 'no_route') {
+    super(`osrm: ${kind}`);
+    this.name = 'OsrmError';
+    this.kind = kind;
+  }
+}
+
+export interface OsrmRoute {
+  distanceM: number;
+  durationS: number;
+  legs: { distanceM: number; durationS: number }[];
+  line: LngLat[];
+}
+
+export interface Osrm {
+  /** The distance in metres from the point to the road OSRM snaps it to. */
+  nearest(point: LngLat): Promise<number>;
+  /** The driving route through the points, in order. */
+  route(points: LngLat[]): Promise<OsrmRoute>;
+}
+
+export interface OsrmOptions {
+  /** OSRM's origin, e.g. `http://osrm:5000`; unset means OSRM is not deployed, so every call is `unavailable`. */
+  url: string | undefined;
+  timeoutMs?: number;
+  fetch?: typeof globalThis.fetch;
+}
+
+const NO_ROUTE = new Set(['NoRoute', 'NoSegment', 'NoMatch']);
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const coords = (points: LngLat[]): string =>
+  points.map(([lng, lat]) => `${lng.toFixed(6)},${lat.toFixed(6)}`).join(';');
+
+function isLngLat(v: unknown): v is LngLat {
+  return (
+    Array.isArray(v) &&
+    v.length === 2 &&
+    typeof v[0] === 'number' &&
+    typeof v[1] === 'number' &&
+    Math.abs(v[0]) <= 180 &&
+    Math.abs(v[1]) <= 90
+  );
+}
+
+export function osrmClient(options: OsrmOptions): Osrm {
+  let origin: string | undefined;
+  try {
+    origin = options.url ? new URL(options.url).origin : undefined;
+  } catch {
+    origin = undefined;
+  }
+
+  async function get(path: string): Promise<Record<string, unknown>> {
+    if (origin === undefined) throw new OsrmError('unavailable');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await safeFetch(`${origin}${path}`, {
+          allow: [origin],
+          timeoutMs: options.timeoutMs ?? 2_000,
+          ...(options.fetch ? { fetch: options.fetch } : {}),
+        });
+        const body = response.json();
+        if (typeof body !== 'object' || body === null) throw new OsrmError('unavailable');
+        const code = (body as Record<string, unknown>).code;
+        if (typeof code === 'string' && NO_ROUTE.has(code)) throw new OsrmError('no_route');
+        if (response.status !== 200 || code !== 'Ok') throw new OsrmError('unavailable');
+        return body as Record<string, unknown>;
+      } catch (error) {
+        if (error instanceof OsrmError && error.kind === 'no_route') throw error;
+        if (!(error instanceof OsrmError) && !(error instanceof SafeFetchError)) throw error;
+      }
+    }
+    throw new OsrmError('unavailable');
+  }
+
+  return {
+    async nearest(point) {
+      const body = await get(`/nearest/v1/driving/${coords([point])}?number=1`);
+      const first = (body.waypoints as unknown[] | undefined)?.[0] as
+        Record<string, unknown> | undefined;
+      if (!first || !finite(first.distance)) throw new OsrmError('unavailable');
+      return first.distance;
+    },
+    async route(points) {
+      const body = await get(
+        `/route/v1/driving/${coords(points)}?overview=full&geometries=geojson&steps=false&annotations=false`,
+      );
+      const route = (body.routes as unknown[] | undefined)?.[0] as
+        Record<string, unknown> | undefined;
+      const geometry = route?.geometry as Record<string, unknown> | undefined;
+      const legs = route?.legs as Record<string, unknown>[] | undefined;
+      const line = geometry?.coordinates;
+      if (
+        !route ||
+        !finite(route.distance) ||
+        !finite(route.duration) ||
+        !Array.isArray(legs) ||
+        legs.length !== points.length - 1 ||
+        !legs.every((leg) => finite(leg.distance) && finite(leg.duration)) ||
+        geometry?.type !== 'LineString' ||
+        !Array.isArray(line) ||
+        line.length < 2 ||
+        !line.every(isLngLat)
+      ) {
+        throw new OsrmError('unavailable');
+      }
+      return {
+        distanceM: Math.round(route.distance),
+        durationS: Math.ceil(route.duration),
+        legs: legs.map((leg) => ({
+          distanceM: Math.round(leg.distance as number),
+          durationS: Math.ceil(leg.duration as number),
+        })),
+        line: line as LngLat[],
+      };
+    },
+  };
+}

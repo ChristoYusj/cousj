@@ -4,7 +4,7 @@
 // SUPABASE_SECRET_KEYS, which the Supabase CLI's edge runtime provides (seen on the local stack, B13b).
 import type { FunctionConfig } from './internal-handler.ts';
 
-function firstSecretKey(keys: string | undefined): string | undefined {
+export function firstSecretKey(keys: string | undefined): string | undefined {
   if (keys === undefined || keys === '') return undefined;
   try {
     return Object.values(JSON.parse(keys) as Record<string, unknown>).find(
