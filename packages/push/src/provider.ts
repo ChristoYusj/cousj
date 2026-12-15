@@ -13,6 +13,8 @@ export interface PushMessage {
   body: string;
   data: Record<string, string>;
   priority: 'default' | 'normal' | 'high';
+  /** The Android channel the app made for this kind of push (05 §10.2 step 1); iOS ignores it. */
+  channelId?: string;
 }
 
 /** An error ticket or receipt names Expo's code in `details.error` (DeviceNotRegistered, MessageRateExceeded…). */

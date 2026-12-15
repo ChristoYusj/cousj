@@ -288,6 +288,15 @@ tables:
       b1: [U-DRV, U-ACC] # 02 §12.2 ✅ DRV, ACC; no staff branch (DM-9)
       bx: [U-DRV, U-CXL] # its passenger keeps reading a cancelled booking (02 §6.4.5's policy has no status filter)
       bblk: [] # round 2 (DM-7): across a block neither member reads it, as ride_requests (B31). Suggested; waits for the student (doc item 21 (j))
+  private.route_cache: # B15 part 4a, 02 §6.2.4: system only; trip-quote reads and writes it through svc.read_route
+    # and svc.store_route (the design's default: RLS on, no policy, no grant)
+    rls: required
+    policies: none
+    grants: none
+    rows:
+      any_row: 'true'
+    select:
+      any_row: []
   # B35 part 1a (02 §6.5.1-§6.5.2, §12.2 "conversations, messages (C1)"; 08 §6.3, §7.2 :735-739): drafted by Claude.
   # Ccx and Cblk have no §12.2 row: from 02 :1098's policy. Decided for you (the Orchestrator's rule, Wed 9 Dec 2026).
   public.conversations: # the two members unless a block separates them; no staff branch (DM-9; 08 :581)
