@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select no_plan();
+select plan(101);
 set local search_path = "$user", public, extensions;
 
 -- T1, its stops, bookings and request, moved so that T1 departs at p_dep (as the owner).
@@ -95,11 +95,13 @@ select has_function('public', f, f || ' exists')
 from unnest(array['mark_absent', 'report_driver_no_show', 'open_contest', 'withdraw_contest']) as f;
 select has_function('private', f, f || ' exists')
 from unnest(array['open_dispute', 'conflicting_claim', 'job_close_contest_windows']) as f;
-select is((select bool_and(p.prosecdef and p.proconfig = array['search_path=""']) from pg_catalog.pg_proc as p
+select is((select bool_and(p.prosecdef = (n.nspname = 'public' or p.proname like 'job\_%')
+      and p.proconfig = array['search_path=""']) from pg_catalog.pg_proc as p
     join pg_catalog.pg_namespace as n on n.oid = p.pronamespace
     where (n.nspname, p.proname) in (('public', 'mark_absent'), ('public', 'report_driver_no_show'),
       ('public', 'open_contest'), ('public', 'withdraw_contest'), ('private', 'open_dispute'),
-      ('private', 'conflicting_claim'), ('private', 'job_close_contest_windows'))), true, 'all security definer with an empty search_path');
+      ('private', 'conflicting_claim'), ('private', 'job_close_contest_windows'))), true,
+  'the RPCs and the job are security definer, the inner steps run as their caller; all with an empty search_path');
 select is(has_function_privilege(r, f, 'execute'), false, r || ' may not execute ' || f)
 from unnest(array['anon', 'authenticated', 'service_role']) as r,
   unnest(array['private.conflicting_claim(uuid, text, uuid, uuid, timestamptz)',
@@ -281,6 +283,50 @@ select matches(pg_temp.run_as('U-DRV', $$select public.mark_absent('a3300000-000
     'c3000000-0000-4000-8000-000000000010')$$), '^PT409:invalid_state$', 'Absent on a boarded seat: invalid_state');
 select matches(pg_temp.run_as('U-ACC', $$select public.report_driver_no_show('a3300000-0000-4000-8000-000000000001',
     'c5000000-0000-4000-8000-000000000010')$$), '^PT409:invalid_state$', 'nor reported: invalid_state');
+
+
+-- 10. The driver's side (BK-12 mirror) on a fresh driver_no_show seat with a waiting mark.
+delete from public.disputes where booking_id = 'a3300000-0000-4000-8000-000000000001';
+delete from public.reliability_events where booking_id = 'a3300000-0000-4000-8000-000000000001';
+select pg_temp.reset($$update public.bookings set status = 'driver_no_show', status_before_dispute = null
+  where id = 'a3300000-0000-4000-8000-000000000001'$$);
+insert into public.reliability_events (user_id, role, kind, trip_id, booking_id, status, contest_until)
+values (pg_temp.uid('U-DRV'), 'driver', 'no_show', 'a2800000-0000-4000-8000-000000000001',
+  'a3300000-0000-4000-8000-000000000001', 'pending', now() - interval '1 minute');
+select matches(pg_temp.run_as('U-DRV', $$select public.open_contest('a3300000-0000-4000-8000-000000000001',
+    'driver_no_show', 'i_was_there', null, 'c6000000-0000-4000-8000-000000000001')$$), '^PT409:too_late$',
+  'past contest_until (the job not run yet): too_late');
+select is((pg_temp.detail_as('U-DRV', $$select public.open_contest('a3300000-0000-4000-8000-000000000001',
+    'driver_no_show', 'i_was_there', null, 'c6000000-0000-4000-8000-000000000001')$$) ->> 'closed_at')::timestamptz,
+  now() - interval '1 minute', 'its detail.closed_at is the window''s end');
+update public.reliability_events set contest_until = now() + interval '1 day'
+where booking_id = 'a3300000-0000-4000-8000-000000000001';
+select matches(pg_temp.run_as('U-DRV', format($$select public.open_contest('a3300000-0000-4000-8000-000000000001',
+    'driver_no_show', 'i_was_there', %L, 'c6000000-0000-4000-8000-000000000001')$$, repeat('a', 501))),
+  '^PT400:invalid_input$', 'a note over 500 characters: invalid_input');
+select matches(pg_temp.run_as('U-DRV', $$select public.open_contest('a3300000-0000-4000-8000-000000000001',
+    'late_arrival', 'road_closure', null, 'c6000000-0000-4000-8000-000000000001')$$), '^PT400:invalid_input$',
+  'late_arrival comes with B38c: invalid_input');
+select is(pg_temp.run_as('U-DRV', $$select public.open_contest('a3300000-0000-4000-8000-000000000001',
+    'driver_no_show', 'other_side_absent', null, 'c6000000-0000-4000-8000-000000000001')$$), 'ok',
+  'the driver contests "didn''t come"');
+select is((select count(*)::int from public.disputes where booking_id = 'a3300000-0000-4000-8000-000000000001'
+    and status = 'open' and subject = 'driver_no_show' and opened_role = 'driver'
+    and against_user_id = pg_temp.uid('U-ACC')), 1, 'against the passenger');
+select is((pg_temp.b1()).status_before_dispute::text, 'driver_no_show', 'B1 disputed from driver_no_show');
+select is(pg_temp.notes('U-ACC', 'contest.opened'), 2, 'U-ACC is told contest.opened (after section 8''s system dispute)');
+select matches(pg_temp.run_as('U-DRV', $$select public.open_contest('a3300000-0000-4000-8000-000000000001',
+    'driver_no_show', 'other', null, 'c6000000-0000-4000-8000-000000000001')$$), '^PT422:idempotency_key_reused$',
+  'the same request id with other arguments: idempotency_key_reused');
+
+-- 11. "Driver didn't come" once an arrival covers the seat (BK-8: no arrival event for this booking).
+select pg_temp.reset($$update public.bookings set status = 'confirmed', status_before_dispute = null,
+  driver_no_show_reported_at = null where id = 'a3300000-0000-4000-8000-000000000001'$$);
+insert into public.arrival_events (trip_id, booking_id, kind, source, actor_id)
+values ('a2800000-0000-4000-8000-000000000001', 'a3300000-0000-4000-8000-000000000001', 'arrived', 'driver_tap',
+  pg_temp.uid('U-DRV'));
+select matches(pg_temp.run_as('U-ACC', $$select public.report_driver_no_show('a3300000-0000-4000-8000-000000000001',
+    'c5000000-0000-4000-8000-000000000011')$$), '^PT409:invalid_state$', 'after an arrived event: invalid_state');
 
 select * from finish();
 rollback;

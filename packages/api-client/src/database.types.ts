@@ -1374,8 +1374,19 @@ export type Database = {
         Returns: Json;
       };
       list_ride_requests: { Args: { p_box: string }; Returns: Json };
+      mark_absent: { Args: { p_booking_id: string; p_client_event_id: string }; Returns: Json };
       mark_boarded: { Args: { p_booking_id: string; p_client_event_id: string }; Returns: Json };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
+      open_contest: {
+        Args: {
+          p_booking_id: string;
+          p_client_request_id: string;
+          p_note: string;
+          p_reason_code: string;
+          p_subject: string;
+        };
+        Returns: Json;
+      };
       publish_trip: {
         Args: {
           p_campus_id: string;
@@ -1420,6 +1431,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      report_driver_no_show: {
+        Args: { p_booking_id: string; p_client_event_id: string };
+        Returns: Json;
+      };
       search_trips: {
         Args: {
           p_campus_id: string;
@@ -1446,6 +1461,7 @@ export type Database = {
         Args: { p_faculty_code: string; p_home_campus_id: string };
         Returns: Json;
       };
+      withdraw_contest: { Args: { p_dispute_id: string }; Returns: Json };
       withdraw_ride_request: {
         Args: { p_client_request_id?: string; p_request_id: string };
         Returns: Json;

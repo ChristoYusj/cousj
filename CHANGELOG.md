@@ -669,6 +669,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   taken, in progress at the departure, lapsed with none and its pending requests expired), the driver's Start trip,
   « I'm here » (the passenger is told once) and the boarding mark, each tap kept on the trip-day timeline; a repeated
   tap changes nothing.
+- B38 (part 2b, the no-shows and the contests): the driver's « Absent » from 5 minutes after the pickup and the
+  passenger's "driver didn't come" from 15 minutes after it end the seat and leave a no-show mark the other side can
+  contest within 24 hours; opposite claims on one seat go straight to staff; a contest can be withdrawn, and a window
+  that closes with no contest confirms the mark. No money moves.
 
 ### Changed
 
