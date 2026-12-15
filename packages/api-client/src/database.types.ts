@@ -1027,6 +1027,7 @@ export type Database = {
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_recent_campuses: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_my_recent_pins: { Args: Record<PropertyKey, never>; Returns: Json };
       get_person_card: { Args: { p_user_id: string }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
       get_ride_request: { Args: { p_request_id: string }; Returns: Json };
@@ -1037,6 +1038,7 @@ export type Database = {
         Args: { p_after?: string; p_before?: string; p_limit?: number };
         Returns: Json;
       };
+      list_places: { Args: { p_campus_id: string }; Returns: Json };
       list_ride_requests: { Args: { p_box: string }; Returns: Json };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
       publish_trip: {
