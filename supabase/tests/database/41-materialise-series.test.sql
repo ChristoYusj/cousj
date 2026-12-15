@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(62);
+select plan(65);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.at(p_local text) returns timestamptz
@@ -228,10 +228,25 @@ savepoint attestation;
 update public.attestations set withdrawn_at = now() where user_id = pg_temp.uid('U-DRV') and kind = 'driver_licence_insurance';
 select is(pg_temp.run(pg_temp.at('2027-06-28 05:00')), '0 ok', 'nor one whose driver attestation is withdrawn');
 rollback to savepoint attestation;
+-- Review round 1 (B29 rebuild): the live-location consent publish_trip asks (B28, the student's "Keep 8 Oct
+-- rule") is asked again at each run: a withdrawn consent, or a newer notice not yet accepted, makes nothing.
+savepoint consent;
+insert into public.consents (user_id, purpose, action, text_version)
+select pg_temp.uid('U-DRV'), 'live_location', 'withdraw', 'live_location@v2';
+select is(pg_temp.run(pg_temp.at('2027-06-28 05:00')), '0 ok', 'nor one whose driver withdrew the live-location consent');
+rollback to savepoint consent;
 savepoint closed;
 update public.campuses set active = false where code = 'CST';
 select is(pg_temp.run(pg_temp.at('2027-06-28 05:00')), '0 ok', 'nor one to a closed campus');
 rollback to savepoint closed;
+
+-- Review round 1: nothing depends on the session's time zone (CLAUDE.md; 03 §1.5).
+savepoint session_zone;
+set local timezone = 'Pacific/Kiritimati';
+select is(private.job_materialise_series(pg_temp.at('2027-06-28 05:00')), 4, 'under a UTC+14 session, the same four');
+select is(pg_temp.occ(pg_temp.s1()), array['2027-06-28 07:30', '2027-06-29 07:30', '2027-07-01 07:30', '2027-07-02 07:30'],
+  'on the same dates at 07:30 Beirut time');
+rollback to savepoint session_zone;
 
 -- 9. DST (03 §1.5, DL-6; RU-DST's job part): Lebanon moves to UTC+3 on Sun 28 Mar 2027; every occurrence keeps
 -- 07:30 Beirut time, so the instant moves an hour.

@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(105);
+select plan(106);
 set local search_path = "$user", public, extensions;
 
 -- The reference holidays could fall inside the week these tests publish; each test names its own.
@@ -314,6 +314,7 @@ select is((select r #>> '{detail,field}' from (select pg_temp.rcall(pg_temp.rep(
 
 -- 7. The repeat's shape (03 §4.2 step 7).
 select is(pg_temp.out(pg_temp.rcall('[1]')), 'invalid_input object', 'a repeat that is not an object');
+select is(pg_temp.out(pg_temp.rcall('null')), 'invalid_input object', 'a JSON null repeat is not an object either');
 select is(pg_temp.rtry('{"every": 2}'), 'invalid_input unknown_key', 'a key the repeat does not know');
 select is((select r #>> '{detail,field}' from (select pg_temp.rcall(pg_temp.rep('{"every": 2}')) as r) as x),
   'repeat.every', 'the unknown key is named');
