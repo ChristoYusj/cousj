@@ -67,4 +67,20 @@ describe('parseConsents', () => {
     expect(parseConsents([{ ...charter, at: null }])).toBeNull();
     expect(parseConsents([{ ...pins, version: 'location_pin@v1' }])).toBeNull();
   });
+
+  // Review round 1: up_to_date holds only for a grant of the current version, as the server computes it.
+  it('refuses up_to_date on anything but a grant of the current version', () => {
+    expect(parseConsents([{ ...pins, up_to_date: true }])).toBeNull();
+    expect(
+      parseConsents([
+        { ...charter, state: 'withdrawn', current_version: 'charter@v1', up_to_date: true },
+      ]),
+    ).toBeNull();
+    expect(parseConsents([{ ...charter, up_to_date: true }])).toBeNull();
+    expect(parseConsents([{ ...charter, current_version: null, up_to_date: true }])).toBeNull();
+    expect(
+      parseConsents([{ ...charter, current_version: 'charter@v1', up_to_date: true }])?.[0]
+        ?.upToDate,
+    ).toBe(true);
+  });
 });
