@@ -230,11 +230,12 @@ describe.each(calls)('$name', (c) => {
 });
 
 describe('publishTrip', () => {
-  it('sends no promise for a trip from the campus, and the server is left to refuse one that is missing', async () => {
+  it('sends no promise for a trip from the campus', async () => {
     const { client, sent } = rpcClient(ok(published));
     const from: PublishTripInput = { ...input, direction: 'from_campus', latestArrivalAt: null };
     await publishTrip(client, from, new AbortController().signal);
-    expect(sent[0]?.args).toMatchObject({ p_direction: 'from_campus', p_latest_arrival_at: null });
+    expect(sent[0]?.args).toMatchObject({ p_direction: 'from_campus' });
+    expect(sent[0]?.args).not.toHaveProperty('p_latest_arrival_at');
   });
 
   it('sends nothing the server computes or a later step adds', async () => {
