@@ -43,8 +43,14 @@ create table public.trip_changes (
 );
 comment on table public.trip_changes is 'B36, 02 §6.3.5: one row per trip edit, append-only.';
 alter table public.trip_changes enable row level security;
+-- The driver reads the table; a passenger reads only their trip's changes made while their seat is live, through
+-- get_last_trip_change, so a note the driver replaced never reaches a later or former passenger (review round 1).
 create policy trip_changes_select on public.trip_changes for select to authenticated using (
-  private.rls_trip_participant(trip_id));
+  private.rls_trip_driver(trip_id));
+create trigger trip_changes_append_only before update or delete on public.trip_changes
+  for each row execute function private.forbid_update_delete();
+create trigger trip_changes_no_truncate before truncate on public.trip_changes
+  for each statement execute function private.forbid_update_delete();
 revoke all on table public.trip_changes from public, anon, authenticated, service_role;
 grant select on public.trip_changes to authenticated;
 
@@ -160,7 +166,7 @@ begin
   end loop;
   for v_uid in
     update public.bookings as b set free_cancel_until = v_trip.departure_at, updated_at = p_now
-    where b.trip_id = p_trip_id and b.status in ('confirmed', 'boarded')
+    where b.trip_id = p_trip_id and b.status in ('confirmed', 'boarded') -- X6-DB adds awaiting_funds
     returning b.passenger_id
   loop
     if v_uid is not null and not v_uid = any (v_told) then
@@ -231,6 +237,7 @@ comment on function public.update_trip(uuid, integer, jsonb, text, uuid, boolean
 
 -- 05 M32: the trip's last change, to the booking's passenger or the trip's driver (not across a block, DM-7), with
 -- each field's old and new value and whether the passenger has kept their seat since; null when the trip has none.
+-- A passenger sees it only while the seat is live and only for a change made after the seat was confirmed.
 create function public.get_last_trip_change(p_booking_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -250,6 +257,7 @@ begin
       'fields', (select jsonb_agg(jsonb_build_object('name', f.key, 'old', f.value -> 0, 'new', f.value -> 1)
         order by f.key) from jsonb_each(c.fields) as f))
     from public.trip_changes as c where c.trip_id = v.trip_id
+      and (v.driver_id = v_uid or (v.status in ('confirmed', 'boarded') and c.created_at > v.confirmed_at))
     order by c.edit_seq desc limit 1);
 end;
 $$;

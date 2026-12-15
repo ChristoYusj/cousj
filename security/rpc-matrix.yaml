@@ -605,7 +605,7 @@ rpcs:
     others: not_found
     rules:
       unknown_booking_or_neither_member_or_across_a_block: not_found
-      no_change: 'null'
+      no_change_or_for_a_passenger_one_before_their_seat_or_a_seat_no_longer_live: 'null'
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]

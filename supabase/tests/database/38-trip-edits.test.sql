@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(47);
+select plan(53);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -225,9 +225,36 @@ select is(pg_temp.call('U-ACC', $s$select public.acknowledge_trip_change('a33000
       pg_temp.uid('U-DRV'), pg_temp.uid('U-ACC'))) ->> 'message', 'not_found',
   'across a block the seat is not_found, as bookings_select (DM-7)');
 
--- 8. The table: append-only, no client write (02 §6.3.5, DM-12).
+-- 8. What a passenger reads of a change: only one made while their seat is live (review round 1).
+select is(pg_temp.call('U-ACC', $s$select public.get_last_trip_change('a3300000-0000-4000-8000-000000000001')$s$,
+    'select null::jsonb', $s$update public.trips set edit_seq = 2 where id = 'a2800000-0000-4000-8000-000000000001';
+      insert into public.trip_changes (trip_id, edit_seq, changed_by, actor, fields, created_at)
+      select t.id, 2, t.driver_id, 'member', '{"notes": ["Old note", null]}', now() - interval '2 days'
+      from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001'$s$) -> 'ok',
+  'null'::jsonb, 'a change made before the seat was confirmed stays with the driver');
+select is(pg_temp.call('U-DRV', $s$select public.get_last_trip_change('a3300000-0000-4000-8000-000000000001')$s$,
+    'select null::jsonb', $s$update public.trips set edit_seq = 2 where id = 'a2800000-0000-4000-8000-000000000001';
+      insert into public.trip_changes (trip_id, edit_seq, changed_by, actor, fields, created_at)
+      select t.id, 2, t.driver_id, 'member', '{"notes": ["Old note", null]}', now() - interval '2 days'
+      from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001'$s$) -> 'ok' -> 'edit_seq',
+  '2'::jsonb, 'which the driver still reads');
+select is(pg_temp.call('U-CXL', $s$select public.get_last_trip_change('a3300000-0000-4000-8000-000000000002')$s$,
+    'select null::jsonb', $s$update public.trips set edit_seq = 2 where id = 'a2800000-0000-4000-8000-000000000001';
+      insert into public.trip_changes (trip_id, edit_seq, changed_by, actor, fields)
+      select t.id, 2, t.driver_id, 'member', '{"notes": ["Old note", null]}' from public.trips as t
+      where t.id = 'a2800000-0000-4000-8000-000000000001'$s$) -> 'ok',
+  'null'::jsonb, 'a cancelled seat reads no later change');
+
+-- 9. The table: append-only, no client write (02 §6.3.5, DM-12).
 select ok(not has_table_privilege('authenticated', 'public.trip_changes', 'insert, update, delete'),
   'no client writes trip_changes');
+select is(pg_temp.call('U-DRV', 'select null::jsonb',
+    $p$update public.trip_changes set fields = '{"notes": [null, "Rewritten"]}' returning null::jsonb$p$) ->> 'message',
+  'forbidden', 'not even the owner rewrites a change (DM-12)');
+select is(pg_temp.call('U-DRV', 'select null::jsonb', 'delete from public.trip_changes returning null::jsonb') ->> 'message',
+  'forbidden', 'nor deletes one');
+select is(pg_temp.call('U-DRV', 'select null::jsonb', 'truncate public.trip_changes')
+    ->> 'message', 'forbidden', 'nor truncates the table');
 
 select * from finish();
 rollback;
