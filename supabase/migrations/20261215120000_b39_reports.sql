@@ -140,7 +140,7 @@ $$;
 
 -- The student's answer of Tue 15 Dec 2026 (02 §5.3, 03 §4.9): a report is a safety act, so a block, either way, never
 -- stops it. May p_viewer report p_subject? private.in_ride_context's rule without its block line: an active reporter, a
--- subject that is not banned or deleting, and a pending request or a conversation the two shared (every booking opens
+-- subject that is not banned or deleting, and a request (any state) or a conversation the two shared (every booking opens
 -- one). The answer is the same with or without a block, so it reveals none, and it never lists members (no directory).
 create function private.report_context(p_viewer uuid, p_subject uuid) returns boolean
 language sql stable security definer set search_path = ''
@@ -151,20 +151,15 @@ as $$
     when exists (select 1 from public.profile_private as t
                  where t.user_id = p_subject and t.account_status in ('banned', 'deleting')) then false
     else exists (
+      -- Any state (B39 part 1 round 2, M2): a block's own cancel of the pair's request, a decline, an expiry and a
+      -- withdrawal all leave the same history, so the answer never says which of them happened (08 AZ-9).
       select 1 from public.ride_requests as r
-      where r.status = 'pending'
-        and ((r.driver_id = p_viewer and r.passenger_id = p_subject)
+      where ((r.driver_id = p_viewer and r.passenger_id = p_subject)
           or (r.passenger_id = p_viewer and r.driver_id = p_subject)))
       or exists (
         select 1 from public.conversations as c
         where (c.driver_id = p_viewer and c.passenger_id = p_subject)
            or (c.passenger_id = p_viewer and c.driver_id = p_subject))
-      -- B39 part 1 round 2 (M2): a block either way proves a shared history (block_user needs one), so a block's own
-      -- cancel of the pair's last pending request never takes the right to report away.
-      or exists (
-        select 1 from public.blocks as bl
-        where (bl.blocker_id = p_viewer and bl.blocked_id = p_subject)
-           or (bl.blocker_id = p_subject and bl.blocked_id = p_viewer))
   end
 $$;
 revoke all on function private.report_context(uuid, uuid) from public, anon, authenticated, service_role;
@@ -193,11 +188,7 @@ as $$
                       where pp.user_id = t.driver_id and pp.account_status in ('banned', 'deleting'))
       and (exists (select 1 from public.bookings as b where b.trip_id = t.id and b.passenger_id = p_viewer)
         or exists (select 1 from public.ride_requests as r
-                   where r.trip_id = t.id and r.passenger_id = p_viewer and r.status = 'pending')
-        -- Round 2 (M2): the same proof of history as report_context's, a block either way with the trip's driver.
-        or exists (select 1 from public.blocks as bl
-                   where (bl.blocker_id = p_viewer and bl.blocked_id = t.driver_id)
-                      or (bl.blocker_id = t.driver_id and bl.blocked_id = p_viewer))
+                   where r.trip_id = t.id and r.passenger_id = p_viewer)
         or (t.status = 'scheduled' and private.is_active_member(t.driver_id)
           and not private.is_blocked_between(p_viewer, t.driver_id)))), false)
 $$;
