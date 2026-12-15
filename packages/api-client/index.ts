@@ -63,8 +63,19 @@ export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts
 export type { TransportError, TransportErrorCode } from './src/transport-error.ts';
 export * from './src/profile-reads.ts';
 // B43: the privacy centre's reads.
-export { listMyConsents, type ConsentsClient } from './src/privacy.ts';
-export type { Consent, ConsentPurpose } from '@cousj/schemas';
+export {
+  listMyConsents,
+  recordConsent,
+  type ConsentChangeClient,
+  type ConsentRequest,
+  type ConsentsClient,
+} from './src/privacy.ts';
+export type {
+  Consent,
+  ConsentChange,
+  ConsentPurpose,
+  OptionalConsentPurpose,
+} from '@cousj/schemas';
 export { CONSENT_PURPOSES } from '@cousj/schemas';
 
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */

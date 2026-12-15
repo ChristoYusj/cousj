@@ -68,3 +68,32 @@ export function parseConsents(answer: unknown): Consent[] | null {
   }
   return consents;
 }
+
+/** The purposes record_consent takes (the charter and the notice go through accept_legal_document). */
+export const OPTIONAL_CONSENT_PURPOSES = [
+  'location_pin',
+  'notifications',
+  'live_location',
+  'wallet_terms',
+] as const;
+
+export type OptionalConsentPurpose = (typeof OPTIONAL_CONSENT_PURPOSES)[number];
+
+/** record_consent()'s answer (B24, 03 §4.1): what was asked and whether a row was recorded. */
+export interface ConsentChange {
+  purpose: OptionalConsentPurpose;
+  action: 'grant' | 'withdraw';
+  /** False when nothing changed (a repeat). */
+  recorded: boolean;
+}
+
+const change = z.object({
+  purpose: z.enum(OPTIONAL_CONSENT_PURPOSES),
+  action: z.enum(['grant', 'withdraw']),
+  recorded: z.boolean(),
+});
+
+export function parseConsentChange(answer: unknown): ConsentChange | null {
+  const parsed = change.safeParse(answer);
+  return parsed.success ? parsed.data : null;
+}

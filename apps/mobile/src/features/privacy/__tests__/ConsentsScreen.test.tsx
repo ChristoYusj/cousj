@@ -7,7 +7,8 @@
 // themselves). Live location not given is asked when the member offers a ride: its row does nothing. Loading
 // and error states as 05 §4.1. The dates are Beirut dates; the people are fictitious.
 import type { Consent } from '@cousj/api-client';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { useState } from 'react';
 import { renderWithI18n } from '../../../test/render';
 import { ConsentsScreen, type ConsentsScreenProps } from '../screens/ConsentsScreen';
 
@@ -146,28 +147,33 @@ describe('ConsentsScreen (M59)', () => {
     expect(screen.queryByRole('header', { name: 'Stop sharing your live location?' })).toBeNull();
   });
 
-  it('while a withdrawal runs, its sheet is busy', async () => {
-    const { rerender } = await renderWithI18n(<ConsentsScreen {...props()} />);
+  it('while a withdrawal runs, its sheet is busy; once it has run, the sheet closes', async () => {
+    let setBusy: (busy: ConsentsScreenProps['busy']) => void = () => undefined;
+    function Harness() {
+      const [busy, set] = useState<ConsentsScreenProps['busy']>(null);
+      setBusy = set;
+      return <ConsentsScreen {...props({ busy })} />;
+    }
+    await renderWithI18n(<Harness />);
     await fireEvent.press(
       button('Live location sharing, Needed to offer rides · given Mon 12 Oct'),
     );
-    await fireEvent.press(button('Stop sharing'));
-    await rerender(<ConsentsScreen {...props({ busy: 'live_location' })} />);
+    await act(() => setBusy('live_location'));
     expect(screen.getByRole('button', { name: 'Stop sharing' })).toBeBusy();
+    await act(() => setBusy(null));
+    await waitFor(() =>
+      expect(screen.queryByRole('header', { name: 'Stop sharing your live location?' })).toBeNull(),
+    );
   });
 
-  it('shows the loading placeholder, then the error with Try again', async () => {
-    const p = props({ state: { status: 'loading' } });
-    const { rerender } = await renderWithI18n(<ConsentsScreen {...p} />);
-    expect(screen.getByLabelText('Loading Consents')).toBeOnTheScreen();
-    await rerender(
-      <ConsentsScreen
-        {...props({
-          state: { status: 'error', text: 'Check your connection.' },
-          onRetry: p.onRetry,
-        })}
-      />,
-    );
+  it('shows the loading placeholder', async () => {
+    await renderWithI18n(<ConsentsScreen {...props({ state: { status: 'loading' } })} />);
+    expect(await screen.findByLabelText('Loading Consents')).toBeOnTheScreen();
+  });
+
+  it('shows the error with Try again', async () => {
+    const p = props({ state: { status: 'error', text: 'Check your connection.' } });
+    await renderWithI18n(<ConsentsScreen {...p} />);
     expect(screen.getByText('Check your connection.')).toBeOnTheScreen();
     await fireEvent.press(button('Try again'));
     expect(p.onRetry).toHaveBeenCalledTimes(1);
