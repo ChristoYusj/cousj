@@ -1133,6 +1133,8 @@ On a `v*` tag created by the student, after approval in the `release` environmen
 | OSRM graph: the clipped extract for CI (04 §3.9), and the full Lebanon graph for `routing-smoke` (every campus, OQ-11) | PBF date (+ `clip` or `full`) | `compose-smoke` (clipped), `routing-smoke` (full) |
 | Docker images | not cached (a multi-GB cache restore is not faster than a pull [I]); digests pinned | `db`, `console-e2e`, `compose-smoke` |
 
+*Amended Tue 15 Dec 2026 (the repository's 10 GB cache quota, where each pull request run's own entries evicted main's): a pull request run only restores (`actions/cache/restore`, so it reads main's copy); a run on main that is a schedule, a manual dispatch or a push saves (`actions/cache/save`, after the step whose output it keeps, when the exact key was missed). The pnpm store is cached in `.github/actions/setup-pnpm` with these two actions, not `setup-node`'s cache. A cache added later follows the same rule; `tools/ci/gate-wiring.test.ts` checks every workflow and composite action for it.*
+
 ### 5.10 Minute budgets
 
 Estimates are [I]; B02, B06 and B21 measure the real figures, and the TD's CI chapter records them. 01 §5.3 estimated about 1,300 Linux minutes for its four jobs; the lanes this section adds (console E2E, the compatibility lane, the pseudo-locale run, Trivy, ZAP, the docs build) bring the total higher.
@@ -1204,7 +1206,7 @@ Staging is the same self-hosted stack as production (01 AR-1): it never pauses, 
 ### 6.2 Promotion rules
 
 1. **Code:** PR → `main`, merged by the student. Nothing reaches `main` any other way. *Amended since 9 Dec 2026: Claude merges per `CLAUDE.md` step 10; since Tue 15 Dec 2026 per its "Landing a pull request".*
-2. **Migrations** are forward-only and expand-then-contract (01 §5.4.5); a merged migration file never changes (`migrations-immutable.ts`). Path: local (`db:reset`) → CI (`db`, `compose-smoke`) → staging (`deploy-staging`, approved) → production (STI, following the DG). A failure stops the chain at that environment.
+2. **Migrations** are forward-only and expand-then-contract (01 §5.4.5); a merged migration file never changes (`migrations-immutable.ts`), and versions are unique and only grow (`migrations-order.ts`: a new file's version must be after the newest on the base branch). Path: local (`db:reset`) → CI (`db`, `compose-smoke`) → staging (`deploy-staging`, approved) → production (STI, following the DG). A failure stops the chain at that environment.
 3. **Rollback** is a new forward migration, or the pre-deploy dump that `deploy.sh` takes (01 §13.3). Staging data are fictitious; only the student resets staging.
 4. **Edge Functions and the console** deploy in the same `deploy-staging` run, after the migrations.
 5. **Mobile builds are not deployed:** `e2e` builds are CI artifacts; `staging` APKs are built at release tags (§7) and installed on the phone by the student; iOS simulator builds come from the lane; TestFlight only after AT-2. **No over-the-air updates** in any profile (05 §18.1; EAS Update code signing is a paid feature [V, research 05 §9.1]).
