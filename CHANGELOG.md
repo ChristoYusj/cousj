@@ -800,6 +800,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Security
 
+- B28 (03 §4.2 step 3): `publish_trip` refuses a route quote made for another departure (`invalid_input`
+  `quote_mismatch`), so a quiet-hour quote can no longer publish a rush-hour trip with too short a drive.
 - map-lab moves to maplibre-gl 6.4.1 (#43), which fixes GHSA-jrc7-96c5-q579 (critical, in the design tool
   only), and to puppeteer-core 25.16 with zod 4 (#68).
 - The advisories disclosed in late October 2026 (#60): decode-uri-component 0.5.1, node-forge 1.4.1 and
