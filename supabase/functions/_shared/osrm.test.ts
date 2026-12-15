@@ -1,0 +1,180 @@
+// osrm.ts (B15 part 3d; 04 §3.1, §3.3.2): the calls, the one retry, the two kinds of fault, and that a fault never
+// carries a coordinate. The fake OSRM listens on 127.0.0.1, the only host the functions' tests may reach.
+import assert from 'node:assert/strict';
+import { OsrmError, osrmClient } from './osrm.ts';
+
+type Reply = { status: number; body: unknown } | 'hang';
+
+async function withOsrm(
+  replies: Reply[],
+  run: (url: string, paths: string[]) => Promise<void>,
+): Promise<void> {
+  const paths: string[] = [];
+  const server = Deno.serve(
+    { hostname: '127.0.0.1', port: 0, onListen: () => {} },
+    async (request) => {
+      const u = new URL(request.url);
+      paths.push(u.pathname + u.search);
+      const reply = replies.shift() ?? { status: 500, body: { code: 'Error' } };
+      if (reply === 'hang') await new Promise((r) => setTimeout(r, 300));
+      const r = reply === 'hang' ? { status: 200, body: { code: 'Ok' } } : reply;
+      return Response.json(r.body, { status: r.status });
+    },
+  );
+  try {
+    await run(`http://127.0.0.1:${String(server.addr.port)}`, paths);
+  } finally {
+    await server.shutdown();
+  }
+}
+
+const routeBody = {
+  code: 'Ok',
+  routes: [
+    {
+      distance: 20_300.4,
+      duration: 1_199.2,
+      legs: [{ distance: 20_300.4, duration: 1_199.2 }],
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [35.59512, 33.92353],
+          [35.58, 33.9],
+          [35.5635, 33.8654],
+        ],
+      },
+    },
+  ],
+};
+
+Deno.test(
+  'nearest reads the snap distance; route reads the legs and the line, rounded up',
+  async () => {
+    await withOsrm(
+      [
+        { status: 200, body: { code: 'Ok', waypoints: [{ distance: 42.5 }] } },
+        { status: 200, body: routeBody },
+      ],
+      async (url, paths) => {
+        const osrm = osrmClient({ url });
+        assert.equal(await osrm.nearest([35.59512, 33.92353]), 42.5);
+        const route = await osrm.route([
+          [35.59512, 33.92353],
+          [35.5635, 33.8654],
+        ]);
+        assert.equal(route.distanceM, 20_300);
+        assert.equal(route.durationS, 1_200);
+        assert.deepEqual(route.legs, [{ distanceM: 20_300, durationS: 1_200 }]);
+        assert.equal(route.line.length, 3);
+        assert.equal(paths[0], '/nearest/v1/driving/35.595120,33.923530?number=1');
+        assert.match(
+          paths[1]!,
+          /^\/route\/v1\/driving\/35\.595120,33\.923530;35\.563500,33\.865400\?overview=full&geometries=geojson/,
+        );
+      },
+    );
+  },
+);
+
+Deno.test('a failed call is tried once more, then the fault is unavailable', async () => {
+  await withOsrm(
+    [
+      { status: 500, body: { code: 'Error' } },
+      { status: 200, body: routeBody },
+    ],
+    async (url) => {
+      const route = await osrmClient({ url }).route([
+        [35.59512, 33.92353],
+        [35.5635, 33.8654],
+      ]);
+      assert.equal(route.distanceM, 20_300);
+    },
+  );
+  await withOsrm(
+    [
+      { status: 500, body: {} },
+      { status: 502, body: {} },
+    ],
+    async (url, paths) => {
+      await assert.rejects(
+        osrmClient({ url }).nearest([35.59512, 33.92353]),
+        (e: unknown) =>
+          e instanceof OsrmError && e.kind === 'unavailable' && !/35\.|33\./.test(e.message),
+      );
+      assert.equal(paths.length, 2, 'two attempts, no more');
+    },
+  );
+});
+
+Deno.test('a timeout counts as unavailable', async () => {
+  await withOsrm(['hang', 'hang'], async (url) => {
+    await assert.rejects(
+      osrmClient({ url, timeoutMs: 50 }).nearest([35.59512, 33.92353]),
+      (e: unknown) => e instanceof OsrmError && e.kind === 'unavailable',
+    );
+  });
+});
+
+Deno.test('NoRoute and NoSegment are no_route, at once and without a retry', async () => {
+  for (const code of ['NoRoute', 'NoSegment']) {
+    await withOsrm([{ status: 400, body: { code } }], async (url, paths) => {
+      await assert.rejects(
+        osrmClient({ url }).route([
+          [35.59512, 33.92353],
+          [35.5635, 33.8654],
+        ]),
+        (e: unknown) => e instanceof OsrmError && e.kind === 'no_route',
+      );
+      assert.equal(paths.length, 1);
+    });
+  }
+});
+
+Deno.test('an answer of the wrong shape is unavailable', async () => {
+  const bad = [
+    { code: 'Ok', routes: [] },
+    { code: 'Ok', routes: [{ ...routeBody.routes[0], legs: [] }] },
+    {
+      code: 'Ok',
+      routes: [
+        {
+          ...routeBody.routes[0],
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [200, 0],
+              [0, 0],
+            ],
+          },
+        },
+      ],
+    },
+    { code: 'Ok', routes: [{ ...routeBody.routes[0], distance: -1 }] },
+  ];
+  for (const body of bad) {
+    await withOsrm(
+      [
+        { status: 200, body },
+        { status: 200, body },
+      ],
+      async (url) => {
+        await assert.rejects(
+          osrmClient({ url }).route([
+            [35.59512, 33.92353],
+            [35.5635, 33.8654],
+          ]),
+          (e: unknown) => e instanceof OsrmError && e.kind === 'unavailable',
+        );
+      },
+    );
+  }
+});
+
+Deno.test('no OSRM_URL, or a URL that is not one, is unavailable without a call', async () => {
+  for (const url of [undefined, '', 'not a url', 'http://osrm.example.com']) {
+    await assert.rejects(
+      osrmClient({ url }).nearest([35.59512, 33.92353]),
+      (e: unknown) => e instanceof OsrmError && e.kind === 'unavailable',
+    );
+  }
+});
