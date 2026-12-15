@@ -676,6 +676,15 @@ All notable changes to CoUSJ are recorded here. The format follows
   tabs exist), and unreachable moves nowhere (M01's splash comes with B08b). `/restricted` (#165) and
   `/charter` (#170) have their routes; `/update-required` and `/welcome` do not yet, so on a phone those two states
   show M68 "This page isn't available" until their route files land; the layout test stands blanks in for them.
+- B14a (part 1, the map style): `tools/map-style/build.ts` builds `cousj-light` (07 §6) from the pinned
+  OpenFreeMap Liberty: map style D's overrides with every colour from the map tokens, the hill shade, 3D
+  buildings and area hatching removed, names in English, POIs with a Latin name only, and no host in the
+  bundled style (the app fills the tiles, glyphs and sprite from config). NOTICE names the style's licences.
+- B14a (part 2, the map files): `pnpm tiles:build` (`tools/tiles/build.ts`, ADR 0016) writes what a host serves
+  under `tiles.<domain>/`: `lebanon-<date>.pmtiles` from Planetiler 0.11.2 (by digest) on Geofabrik's Lebanon
+  extract (checked by its MD5), the Noto Sans glyphs and OpenFreeMap's `ofm_f384` sprite (each by SHA-256); an
+  archive whose bounds miss a campus is refused. `--settings` prints the host's four `map.*` values. The style
+  now passes `gl-style-validate` (`@maplibre/maplibre-gl-style-spec` 26.11.0) in the tools tests.
 - B08b (part 2a, the sign-in screens): `expo-web-browser` 57.0.3 (the student's answer Q77, ADR 0008);
   the sign-in flow in the system browser's auth session (cancelled, refused, network and unknown as
   `errors.*` codes, one exchange per code); Sign out, which always clears the stored session and, on the
@@ -799,6 +808,13 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B08b (Sign out, #209): when supabase-js cannot end the session and `signOut` removes the stored session
+  itself, auth-js emits no `SIGNED_OUT`, so `signOut` now runs the boot gate again (`rerunBoot`, the
+  caller's `useBoot().retry`) and the app lands on Welcome with no restart.
+- B08b (M01, #208): the root layout draws M01's splash while the first boot runs ("Starting…" after 3 s) and
+  the unreachable state ("We can't reach CoUSJ right now.", Try again, Get help) over any guarded route, so a
+  member never sits on the tabs while the server does not answer; the routes under it are hidden from screen
+  readers, and help and the legal pages stay reachable.
 - B15 (the route quotes, #200): `svc.store_route_quote` reads the route line only when it has the members
   `type` and `coordinates` alone and every position is two JSON numbers. PostGIS took null and "abc" as 0, true
   as 1 and "35.6" as 35.6, and honoured a `crs` member; `publish_trip` copies the line into the trip, so a NaN
