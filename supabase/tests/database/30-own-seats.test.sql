@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(18);
+select plan(20);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -162,6 +162,15 @@ select is(pg_temp.out(pg_temp.ask('U-CXL', (select id from same_need))), 'ok',
   'U-CXL''s seat on T1, cancelled, is no need held: its request is made');
 select is(pg_temp.out(pg_temp.ask('U-ACC', 'a2800000-0000-4000-8000-000000000002')), 'ok',
   'a request on T2, to CSM in two days, another date: it is made');
+-- The need's date is Beirut's, not UTC's: 00:10 the day after T1 is still T1's date in UTC.
+create temp table after_midnight as select pg_temp.trip('U-UNR', pg_temp.at(2, '00:10')) as id;
+select is(pg_temp.out(pg_temp.ask('U-ACC', (select id from after_midnight))), 'ok',
+  'a request to a campus at 00:10 the next Beirut day is another need: it is made');
+-- The window check is half-open: a trip home leaving exactly when T1's window ends does not meet it.
+create temp table at_end as select pg_temp.trip('U-INV',
+  (select window_end_at from public.trips where id = 'a2800000-0000-4000-8000-000000000001'), 'from_campus') as id;
+select is(pg_temp.out(pg_temp.ask('U-ACC', (select id from at_end))), 'ok',
+  'a request home on a trip leaving where T1''s window ends (half-open): it is made');
 update public.bookings set status = 'boarded' where id = 'a3300000-0000-4000-8000-000000000001';
 select is(pg_temp.out(pg_temp.ask('U-ACC', (select id from same_need))), 'booking_conflict a2800000-0000-4000-8000-000000000001',
   'a boarded seat is held too');
