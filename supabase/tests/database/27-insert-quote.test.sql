@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(81);
+select plan(83);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -301,6 +301,11 @@ $$;
 create temp table q_pax as select pg_temp.pax_quote() as id;
 select is(pg_temp.check((select id from q_pax), 'a3100000-0000-4000-8000-0000000000a2'),
   'PT400 invalid_input p_route_quote_id/quote_unknown', 'a quote the passenger asked for is unknown (#216)');
+-- Every other column of the request stays readable from the table by its two members (#216, round 2).
+select is(pg_temp.run('select 1 / count(*)::int from (select id, kind, trip_id, passenger_id, driver_id, scope,
+    pickup_point, pickup_label, note, status, closed_reason, expires_at, decided_at, created_at, updated_at, booking_id
+    from public.ride_requests where id = ''a3100000-0000-4000-8000-000000000001'') as r', c), 'ok',
+  c || ' reads RQ1''s other sixteen columns') from unnest(array['U-REQ', 'U-DRV']) as c;
 select is(pg_temp.check((select id from q2), 'a3100000-0000-4000-8000-0000000000a2', p_now => (select q.expires_at from private.route_quotes as q
     join q2 on q2.id = q.id)), 'PT409 quote_expired', 'at its expiry it is expired');
 select is(pg_temp.check((select id from q2), 'a3100000-0000-4000-8000-0000000000a2', p_now => null),
