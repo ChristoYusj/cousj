@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(162);
+select plan(171);
 set local search_path = "$user", public, extensions;
 
 -- T1, its stops, bookings and request, moved so that T1 departs at p_dep (as the owner).
@@ -348,6 +348,17 @@ select is((select status::text from public.reliability_events where booking_id =
     and role = 'driver'), 'disputed', 'which freezes the driver''s mark');
 select is(pg_temp.events('a3300000-0000-4000-8000-000000000001', 'arrived'), 1, 'the claim is on the timeline');
 select is(pg_temp.verified('U-ACC'), null, 'T-VER-9: a disputed seat earns nothing');
+-- A driver_no_show seat whose mark is already decided is skipped (review round 2, nit 5).
+select pg_temp.fresh(now() - interval '30 minutes', 'in_progress', 'confirmed');
+select is(pg_temp.run_as('U-ACC', $$select public.report_driver_no_show('a3300000-0000-4000-8000-000000000001',
+    'c5000000-0000-4000-8000-000000000004')$$), 'ok', 'U-ACC reports that the driver did not come');
+update public.reliability_events set status = 'confirmed', resolved_at = now()
+where booking_id = 'a3300000-0000-4000-8000-000000000001' and role = 'driver';
+select is(pg_temp.result_as('U-DRV', $$select public.report_arrival('a2800000-0000-4000-8000-000000000001', null,
+    'driver_tap', 'c6000000-0000-4000-8000-00000000000b', null)$$) -> 'disputed_booking_ids', '[]'::jsonb,
+  'a decided driver mark: the seat is skipped, not disputed');
+select is((pg_temp.b1()).status::text, 'driver_no_show', 'B1 stays driver_no_show');
+select is(pg_temp.events('a3300000-0000-4000-8000-000000000001', 'arrived'), 0, 'with no arrived event');
 
 -- 6. The auto-close (03 §6 auto-close, TR-6 by the cron, T-ARR-6's auto-close part, T-VER-2).
 select pg_temp.fresh(now() - interval '30 minutes', 'in_progress', 'boarded');
@@ -445,6 +456,7 @@ select is(pg_temp.result_as('U-DRV', $$select public.interrupt_trip('a2800000-00
 select is((pg_temp.t1()).status::text, 'cancelled', 'TR-7: T1 is cancelled');
 select is((pg_temp.t1()).cancel_reason_code::text, 'interrupted', 'as interrupted');
 select is((pg_temp.t1()).cancelled_at, now(), 'now');
+select is((pg_temp.t1()).late_cancel, false, 'not a late cancel (no mark with these three reasons)');
 select is((pg_temp.b1()).status::text, 'disputed', 'B1 is disputed');
 select is((select count(*)::int from public.disputes where booking_id = 'a3300000-0000-4000-8000-000000000001'
     and subject = 'interrupted_trip' and opened_role = 'system' and opened_by is null
@@ -476,6 +488,7 @@ select is(pg_temp.result_as('U-DRV', $$select public.interrupt_trip('a2800000-00
 select is((pg_temp.b1()).status::text || '/' || (pg_temp.b1()).cancel_reason_code::text || '/'
     || (pg_temp.b1()).late_cancel::text, 'cancelled_by_driver/interrupted/true', 'by the driver, interrupted, late');
 select is((pg_temp.t1()).seats_booked, 0::smallint, 'their seats are given back');
+select is((pg_temp.t1()).late_cancel, true, 'T1 is a late cancel');
 select is((select count(*)::int from public.reliability_events where trip_id = 'a2800000-0000-4000-8000-000000000001'
     and id > (select last_mark from baseline) and user_id = pg_temp.uid('U-DRV') and role = 'driver'
     and kind = 'late_cancel' and booking_id is null and status = 'confirmed'), 1, 'one late_cancel mark on the driver');
@@ -486,6 +499,14 @@ select is((select count(*)::int from public.disputes where trip_id = 'a2800000-0
 select is((select status::text || '/' || closed_reason from public.ride_requests
     where id = 'a3100000-0000-4000-8000-000000000001'), 'cancelled/trip_cancelled',
   'the pending request RQ1 is cancelled with the trip (review round 1, low 3)');
+
+select pg_temp.fresh(now() - interval '30 minutes', 'in_progress', 'no_show');
+select is(pg_temp.run_as('U-DRV', $$select public.interrupt_trip('a2800000-0000-4000-8000-000000000001',
+    'other', null, 'c8000000-0000-4000-8000-000000000003')$$), 'ok', 'other, with nobody on board');
+select is((pg_temp.t1()).late_cancel, false,
+  'with no seat on board the trip is not a late cancel, as no mark is written (review round 2, nit 4)');
+select is((select count(*)::int from public.reliability_events where trip_id = 'a2800000-0000-4000-8000-000000000001'
+    and id > (select last_mark from baseline)), 0, 'and no mark');
 
 select * from finish();
 rollback;
