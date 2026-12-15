@@ -267,13 +267,13 @@ services:
 describe('the repository stack (B16a)', () => {
   it('keeps every rule', () => {
     const override = services(read(OVERRIDE));
+    const dockerfiles = new Map([['caddy', read('infra/caddy/Dockerfile')]]);
     expect(
-      checkStack(services(read(UPSTREAM)), override, lockLines(read(LOCK)), new Map()),
+      checkStack(services(read(UPSTREAM)), override, lockLines(read(LOCK)), dockerfiles),
     ).toEqual([]);
-    // Caddy, the one service built here, comes with B16a part 2.
-    expect([...override.keys()].filter((name) => override.get(name)?.build !== undefined)).toEqual(
-      [],
-    );
+    expect([...override.keys()].filter((name) => override.get(name)?.build !== undefined)).toEqual([
+      'caddy',
+    ]);
   });
 
   it('gives idp-dev to Keycloak alone and keeps Studio and Supavisor out of core', () => {
@@ -285,7 +285,7 @@ describe('the repository stack (B16a)', () => {
     expect(byProfile('idp-dev')).toEqual(['keycloak']);
     expect(byProfile('studio')).toEqual(['studio']);
     expect(byProfile('pooler')).toEqual(['supavisor']);
-    expect(byProfile('edge')).toEqual([]);
+    expect(byProfile('edge')).toEqual(['caddy']);
   });
 
   it("turns off the self-host router's JWT check only while every function opts out of it", () => {
