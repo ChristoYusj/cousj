@@ -304,6 +304,7 @@ describe('parseMessagePage', () => {
 
   it.each([
     ['a body over 1,000 code points', { ...text, body: 'a'.repeat(1001) }],
+    ['a body of 1,001 astral code points', { ...text, body: '😀'.repeat(1001) }],
     ['an empty body', { ...text, body: '' }],
     ['a removed message with a body', { ...removed, body: 'kept' }],
     [

@@ -11,6 +11,7 @@ import {
   markConversationRead,
   sendMessage,
   subscribeConversation,
+  type ConversationChannel,
   type ConversationListClient,
   type ConversationReadClient,
   type ConversationTopicClient,
@@ -311,43 +312,74 @@ describe('sendMessage', () => {
   });
 });
 
-/** A fake of the part of realtime-js subscribeConversation uses, with what the app sees. */
+/**
+ * A fake of the part of realtime-js subscribeConversation uses. As RealtimeClient does, it hands back the channel it
+ * still holds for a topic, and a channel stays held until its removal is let through (`finishRemovals`).
+ */
 function topicClient() {
-  let broadcast: ((message: { event: string; payload: unknown }) => void) | undefined;
-  let status: ((state: string, error?: Error) => void) | undefined;
-  const joined: { topic: string; options: unknown; event: string }[] = [];
-  const channel = {
-    on(
-      _type: 'broadcast',
-      filter: { event: string },
-      callback: (message: { event: string; payload: unknown }) => void,
-    ) {
-      joined.push({ topic: '', options: undefined, event: filter.event });
-      broadcast = callback;
-      return channel;
-    },
-    subscribe(callback: (state: string, error?: Error) => void) {
-      status = callback;
-      return channel;
-    },
-  };
-  const removeChannel = vi.fn(() => Promise.resolve('ok'));
+  interface FakeChannel extends ConversationChannel {
+    topic: string;
+    events: string[];
+    broadcast?: (message: { event: string; payload: unknown }) => void;
+    status?: (state: string, error?: Error) => void;
+  }
+  const held = new Map<string, FakeChannel>();
+  const made: FakeChannel[] = [];
   const topics: { topic: string; options: unknown }[] = [];
+  const waiting: (() => void)[] = [];
+  const removeChannel = vi.fn(
+    (channel: ConversationChannel) =>
+      new Promise<string>((resolve) => {
+        waiting.push(() => {
+          const fake = channel as FakeChannel;
+          if (held.get(fake.topic) === fake) held.delete(fake.topic);
+          resolve('ok');
+        });
+      }),
+  );
   const client: ConversationTopicClient = {
     channel(topic, options) {
       topics.push({ topic, options });
+      const existing = held.get(topic);
+      if (existing !== undefined) return existing;
+      const channel: FakeChannel = {
+        topic,
+        events: [],
+        on(_type, filter, callback) {
+          channel.events.push(filter.event);
+          channel.broadcast = callback;
+          return channel;
+        },
+        subscribe(callback) {
+          // realtime-js joins only a closed channel: a held one that already joined says nothing again.
+          if (channel.status === undefined) channel.status = callback;
+          return channel;
+        },
+      };
+      held.set(topic, channel);
+      made.push(channel);
       return channel;
     },
     removeChannel,
   };
+  const latest = () => made[made.length - 1];
   return {
     client,
     topics,
-    joined,
+    made,
     removeChannel,
-    send: (message: { event: string; payload: unknown }) => broadcast?.(message),
-    status: (state: string) => status?.(state),
+    send: (message: { event: string; payload: unknown }) => latest()?.broadcast?.(message),
+    status: (state: string) => latest()?.status?.(state),
+    async finishRemovals() {
+      await flush();
+      for (const done of waiting.splice(0)) done();
+      await flush();
+    },
   };
+}
+
+async function flush() {
+  for (let i = 0; i < 5; i += 1) await Promise.resolve();
 }
 
 describe('subscribeConversation', () => {
@@ -360,7 +392,7 @@ describe('subscribeConversation', () => {
     expect(fake.topics).toEqual([
       { topic: `conversation:${conversationId}`, options: { config: { private: true } } },
     ]);
-    expect(fake.joined.map(({ event }) => event)).toEqual(['message.created']);
+    expect(fake.made[0]?.events).toEqual(['message.created']);
   });
 
   it('hands on the id of a well-formed message.created, and drops anything else', () => {
@@ -384,7 +416,7 @@ describe('subscribeConversation', () => {
     expect(onStatus.mock.calls).toEqual([['joined'], ['lost'], ['joined'], ['lost'], ['lost']]);
   });
 
-  it('removes the channel on unsubscribe, after which nothing more is handed on', () => {
+  it('removes the channel once on unsubscribe, after which nothing more is handed on', async () => {
     const fake = topicClient();
     const onMessageCreated = vi.fn();
     const onStatus = vi.fn();
@@ -396,9 +428,61 @@ describe('subscribeConversation', () => {
     subscription?.unsubscribe();
     fake.send({ event: 'message.created', payload: { message_id: 1579 } });
     fake.status('CLOSED');
+    await fake.finishRemovals();
     expect(fake.removeChannel).toHaveBeenCalledTimes(1);
     expect(onMessageCreated).not.toHaveBeenCalled();
     expect(onStatus).not.toHaveBeenCalled();
+  });
+
+  it('joins a thread opened again only once the old channel is removed, on a fresh channel (round 1, F1)', async () => {
+    const fake = topicClient();
+    const first = subscribeConversation(fake.client, conversationId, {
+      onMessageCreated: vi.fn(),
+      onStatus: vi.fn(),
+    });
+    fake.status('SUBSCRIBED');
+    first?.unsubscribe();
+    const onMessageCreated = vi.fn();
+    const onStatus = vi.fn();
+    subscribeConversation(fake.client, conversationId, { onMessageCreated, onStatus });
+    await flush();
+    // The old channel is still closing: nothing joined yet, so the closing one is not handed back.
+    expect(fake.made).toHaveLength(1);
+    await fake.finishRemovals();
+    expect(fake.made).toHaveLength(2);
+    fake.status('SUBSCRIBED');
+    fake.send({ event: 'message.created', payload: { message_id: 1579 } });
+    expect(onStatus.mock.calls).toEqual([['joined']]);
+    expect(onMessageCreated.mock.calls).toEqual([[1579]]);
+  });
+
+  it('joins nothing when unsubscribed while waiting for the old removal', async () => {
+    const fake = topicClient();
+    subscribeConversation(fake.client, conversationId, {
+      onMessageCreated: vi.fn(),
+      onStatus: vi.fn(),
+    })?.unsubscribe();
+    subscribeConversation(fake.client, conversationId, {
+      onMessageCreated: vi.fn(),
+      onStatus: vi.fn(),
+    })?.unsubscribe();
+    await fake.finishRemovals();
+    expect(fake.made).toHaveLength(1);
+    expect(fake.removeChannel).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads as 'lost' when the client throws while joining", () => {
+    const onStatus = vi.fn();
+    const broken: ConversationTopicClient = {
+      channel() {
+        throw new Error('the socket is gone');
+      },
+      removeChannel: () => Promise.resolve('ok'),
+    };
+    expect(
+      subscribeConversation(broken, conversationId, { onMessageCreated: vi.fn(), onStatus }),
+    ).not.toBeNull();
+    expect(onStatus.mock.calls).toEqual([['lost']]);
   });
 
   it('joins nothing for an id that is not a UUID, so no other topic can be named', () => {
