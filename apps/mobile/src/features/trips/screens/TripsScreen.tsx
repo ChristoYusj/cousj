@@ -1,23 +1,78 @@
-// M12 My trips, the shell (05 §3.3, B25): the large title and 07 §5.11's Upcoming empty line, with Find a ride
-// (M22 "Where to?", B30) and Offer a ride (M16, B28) under it (05 M12 States).
-import { useRouter } from 'expo-router';
+// M12 My trips (05 M12, §3.3; B25, B28, B36 part 4b): the large title, then the list read from list_my_trips
+// (useMyTrips): the chips All · Driving · Riding, Upcoming and Past, each row opening its trip (M26). With no
+// trip at all, 07 §5.11's Upcoming empty line, with Find a ride (M22 "Where to?", B30) and Offer a ride (M16,
+// B28) under it (05 M12 States). A failed read is an ErrorState with Try again.
+import { Stack, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { errorText } from '../../../lib/errors';
+import { useAppTheme } from '../../../theme/theme';
+import { ErrorState } from '../../../ui';
 import { TabShell } from '../../shell';
+import { useMyTrips } from '../useMyTrips';
+import { TripsList, type TripsFilter } from './TripsList';
+
+const REF = 'M12';
 
 export function TripsScreen() {
   const { t } = useTranslation();
+  const theme = useAppTheme();
   const router = useRouter();
+  const [filter, setFilter] = useState<TripsFilter>('all');
+  const { query, refetch } = useMyTrips(filter);
+
+  if (
+    query.status === 'ready' &&
+    filter === 'all' &&
+    query.upcoming.length === 0 &&
+    query.past.length === 0
+  ) {
+    return (
+      <TabShell
+        title={t('trips.title')}
+        screen="trips"
+        page="background"
+        empty={{
+          icon: 'tab.trips',
+          text: t('trips.empty'),
+          primary: { label: t('common.findRide'), onPress: () => router.push('/find') },
+          secondary: { label: t('common.offerRide'), onPress: () => router.push('/publish') },
+        }}
+      />
+    );
+  }
+  const failure = query.status === 'error' ? errorText(query.error, REF) : null;
   return (
-    <TabShell
-      title={t('trips.title')}
-      screen="trips"
-      page="background"
-      empty={{
-        icon: 'tab.trips',
-        text: t('trips.empty'),
-        primary: { label: t('common.findRide'), onPress: () => router.push('/find') },
-        secondary: { label: t('common.offerRide'), onPress: () => router.push('/publish') },
-      }}
-    />
+    <>
+      <Stack.Screen options={{ title: t('trips.title') }} />
+      <View
+        testID="trips"
+        style={{
+          flex: 1,
+          backgroundColor: theme.colors.background,
+          paddingTop: theme.space['9'] + theme.space['3'],
+        }}
+      >
+        {query.status === 'error' && failure !== null ? (
+          <ErrorState
+            text={t(failure.key, failure.params)}
+            onRetry={refetch}
+            retrying={query.retrying}
+            testID="trips.error"
+          />
+        ) : (
+          <TripsList
+            filter={filter}
+            onFilterChange={setFilter}
+            upcoming={query.status === 'ready' ? query.upcoming : []}
+            past={query.status === 'ready' ? query.past : []}
+            now={new Date()}
+            loading={query.status === 'loading'}
+            onOpenTrip={(tripId) => router.push({ pathname: '/trip/[tripId]', params: { tripId } })}
+          />
+        )}
+      </View>
+    </>
   );
 }

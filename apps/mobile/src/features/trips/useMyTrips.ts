@@ -1,0 +1,71 @@
+// M12's read (05 M12 Reads, §7.2 ['myTrips', range, role]; B36 part 4b): list_my_trips through
+// @cousj/api-client, twice under 05 §4.4's 10 s: Upcoming, the next 31 days (the server's longest range), and
+// Past, the last 30 (M12 Shows). The chip's side is the server's filter. A trip still running stays in Upcoming
+// (splitMyTrips). A read left behind (another chip, the page gone) is aborted and its answer dropped; refetch()
+// reads again, and an error stays, retrying, until the new answer comes (07 ErrorState), as useTrip does.
+import { listMyTrips, type MyTrip, type RpcResult } from '@cousj/api-client';
+import { useCallback, useEffect, useState } from 'react';
+import type { AppError } from '../../lib/errors';
+import { getSupabase } from '../../lib/supabase';
+import type { TripsFilter, TripsItem } from './screens/TripsList';
+import { splitMyTrips } from './trip-items';
+
+export const MY_TRIPS_TIMEOUT_MS = 10_000;
+const DAY_MS = 86_400_000;
+const UPCOMING_DAYS = 31;
+const PAST_DAYS = 30;
+
+export type MyTripsQuery =
+  | { status: 'loading' }
+  | { status: 'error'; error: AppError; retrying: boolean }
+  | { status: 'ready'; upcoming: TripsItem[]; past: TripsItem[] };
+
+const FAILED: AppError = { code: 'unknown', params: {} };
+
+function settled(upcoming: RpcResult<MyTrip[]>, past: RpcResult<MyTrip[]>): MyTripsQuery {
+  if (upcoming.error !== null) return { status: 'error', error: upcoming.error, retrying: false };
+  if (past.error !== null) return { status: 'error', error: past.error, retrying: false };
+  return { status: 'ready', ...splitMyTrips(upcoming.data, past.data) };
+}
+
+export function useMyTrips(filter: TripsFilter): { query: MyTripsQuery; refetch: () => void } {
+  // The state names the chip it belongs to, so another side's rows are never shown under this one.
+  const [state, setState] = useState<{ filter: TripsFilter; query: MyTripsQuery } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), MY_TRIPS_TIMEOUT_MS);
+    const now = Date.now();
+    const client = getSupabase();
+    const read = (from: number, to: number) =>
+      listMyTrips(
+        client,
+        { from: new Date(from), to: new Date(to), role: filter },
+        controller.signal,
+      );
+    void Promise.all([read(now, now + UPCOMING_DAYS * DAY_MS), read(now - PAST_DAYS * DAY_MS, now)])
+      .then(
+        ([upcoming, past]) => settled(upcoming, past),
+        (): MyTripsQuery => ({ status: 'error', error: FAILED, retrying: false }),
+      )
+      .then((query) => {
+        if (live) setState({ filter, query });
+      })
+      .finally(() => clearTimeout(timer));
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [filter, attempt]);
+  const refetch = useCallback(() => {
+    setState((last) =>
+      last !== null && last.query.status === 'error'
+        ? { ...last, query: { ...last.query, retrying: true } }
+        : last,
+    );
+    setAttempt((count) => count + 1);
+  }, []);
+  return { query: state?.filter === filter ? state.query : { status: 'loading' }, refetch };
+}
