@@ -1,7 +1,7 @@
 // RouteMap (05 §4.4 RouteMap, §4.9; 07 §5.3, §6.4; B14b part D): CousjMap with the trip drawn on it, the
 // route line on its white casing, the trip's campus and the markers, as symbol layers in 07 §6.4's order.
 import { tokens } from '@cousj/design-tokens';
-import { screen } from '@testing-library/react-native';
+import { screen, within } from '@testing-library/react-native';
 import { renderWithI18n } from '../../test/render';
 import type { MapLocationPorts } from '../map-location';
 import type { MapUrls } from '../map-style';
@@ -81,6 +81,28 @@ describe('RouteMap', () => {
       'stop',
       'stop',
       'mine',
+    ]);
+  });
+
+  it('draws each layer from its own source (review round 1)', async () => {
+    await renderWithI18n(
+      <RouteMap
+        urls={URLS}
+        locationPorts={NEVER_ASKED}
+        route={null}
+        campus={{ at: CST, code: 'CST' }}
+      />,
+    );
+    const of = (id: string) =>
+      within(screen.getByTestId(`source:${id}`, HIDDEN))
+        .getAllByTestId(/^layer:/, HIDDEN)
+        .map((l) => String(l.props.testID).slice(6));
+    expect(of('cousj-route')).toEqual(['cousj-route-casing', 'cousj-route']);
+    expect(of('cousj-campus')).toEqual(['cousj-campus-pins', 'cousj-campus-block']);
+    expect(of('cousj-markers')).toEqual([
+      'cousj-stops',
+      'cousj-departure-pin',
+      'cousj-my-pickup-pin',
     ]);
   });
 

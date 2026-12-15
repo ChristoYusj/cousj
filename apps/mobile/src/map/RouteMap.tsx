@@ -1,8 +1,9 @@
 // RouteMap (05 §4.4, §4.9; 07 §5.3, §6.4; B14b part D): CousjMap with a trip drawn on it, for the trip detail,
 // the trip day and the driver's screens. Three GeoJSON sources, always mounted (empty when there is nothing to
 // draw), so their layers keep 07 §6.4's order when a stop appears later: the route on its white casing, the
-// trip's campus, then the departure, the numbered stops and my pickup (route-layers.ts). It opens framed on
-// everything it draws, inside the padding the screen's sheet leaves free. Like every map it is hidden from
+// trip's campus, then the numbered stops, the departure and my pickup (route-layers.ts). It opens framed on
+// everything it draws, once, inside the padding the screen's sheet leaves free (mount it with the route, or
+// give it a new key, to frame a route that arrives later). Like every map it is hidden from
 // screen readers: the screen's StopList beside it says the same (05 §4.9). It never asks for the position.
 // A caller passes only what the viewer may see: before acceptance another rider's stop is an approximate area
 // (07 StopArea, S0-95), never a numbered marker, so it is not a `stops` entry (05 P3).
@@ -29,6 +30,8 @@ import {
   routeFeatures,
   routeLayerStyles,
 } from './route-layers';
+
+const NO_STOPS: readonly RouteStop[] = [];
 
 export interface RouteMapProps {
   /** The driver's planned route, in order; null while it is not known. */
@@ -68,7 +71,7 @@ function layersOf(source: string, styles: Record<RouteLayerId, RouteLayerStyle>)
 export function RouteMap({
   route,
   departure,
-  stops = [],
+  stops = NO_STOPS,
   myStop,
   campus,
   padding,
