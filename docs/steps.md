@@ -84,7 +84,7 @@ when their trigger fires.
 | B40 | Console: reports and moderation | 2 | planned | | | |
 | B41 | Console: users and staff | 2 | planned | | | |
 | B42 | Console: contests | 2 | planned | | | |
-| B43 | Privacy centre: consents, export, deletion and retention | 2 | planned | | | |
+| B43 | Privacy centre: consents, export, deletion and retention | 2 | in-progress | | | part built: the small privacy page (first wave), M58 rows only and its "What CoUSJ keeps about you" list, the contact from support.contact_email; a draft privacy notice (docs/legal, not approved, not published); consents, export, deletion and retention (M59 to M61, the RPCs and jobs) are the second wave |
 | B44 | Console: campuses, places and calendar | 2 | planned | | | |
 | B45 | Console: rules, app settings and reference data | 2 | planned | | | |
 | B46 | Console: overview | 2 | planned | | | |

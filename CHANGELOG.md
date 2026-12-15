@@ -7,6 +7,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B43 (the small privacy page): `/privacy` (M58), rows only, and `/privacy/what-we-keep`, what CoUSJ keeps and
+  for how long; the data-protection contact from `support.contact_email`; a draft of the privacy notice
+  (`docs/legal/privacy-notice.md`, not approved, not published).
 - The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
   once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
