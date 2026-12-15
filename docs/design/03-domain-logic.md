@@ -1171,7 +1171,7 @@ return private.idem_finish(v_uid, p_client_request_id,
 - **Inputs:** `p_conversation_id uuid`; `p_body text` or `p_quick_reply text` (exactly one); `p_client_msg_id uuid`.
 - **Returns:** `{message_id, created_at}`.
 - **Auth:** a participant; `assert_active_member` (a suspended member reads only).
-- **Validation:** `now < read_only_at` and not blocked (`invalid_state`, `detail.reason` = `read_only` or `blocked`); the body 1–1000 characters after trimming; the quick-reply code valid for the sender's role (§3.15); ≤ 30 messages per minute per conversation per sender and ≤ 300 a day (`rate_limited`).
+- **Validation:** `now < read_only_at` and not blocked (`invalid_state`, `detail.reason` = `read_only` or `blocked`; *as built Tue 15 Dec 2026, B35 part 2a: a thread a block hides answers `not_found`, and one closed by moderation or by a lifted block answers `read_only` alone, 08 AZ-9; decisions log*); the body 1–1000 characters after trimming; the quick-reply code valid for the sender's role (§3.15); ≤ 30 messages per minute per conversation per sender and ≤ 300 a day (`rate_limited`).
 - **Effects:** insert the message (`kind` = `text` or `quick_reply`), rendered as plain text by the app; the driver's `at_pickup` quick reply also runs `signal_at_pickup`; a keyword filter (FR/EN) opens an `auto_flag` report and never blocks silently (research 04 §5.4); a Realtime broadcast to the conversation topic (trigger).
 - **Idempotency:** `unique (conversation_id, sender_id, client_msg_id)`.
 - **Notifications:** `message.new` (push `push.message`, collapsed per conversation; `dedupe_key = 'msg:' ‖ conversation ‖ ':' ‖ recipient ‖ ':' ‖ floor(epoch / 300)`).

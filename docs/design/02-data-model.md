@@ -1122,7 +1122,7 @@ create policy conversations_select on public.conversations for select to authent
 | `created_at` | timestamptz | no | now() | |
 
 - **Keys/indexes:** `(conversation_id, id desc)`; `unique (conversation_id, sender_id, client_msg_id) where client_msg_id is not null`; `(sender_id, created_at desc)` (rate limit `chat.max_per_minute`).
-- **RLS:** SELECT when `private.rls_conversation_member(conversation_id)`. No DML (`send_message` checks membership, `now() < read_only_at`, `closed_reason is null`, no block, the rate limit and the community-rules filter, section 08 §9.4; then it broadcasts `{"message_id": …}` on `conversation:<id>`, so no message text sits in `realtime.messages`).
+- **RLS:** SELECT when `private.rls_conversation_member(conversation_id)`. No DML (`send_message` checks membership, `now() < read_only_at`, `closed_reason is null` (*as built, B35 part 2a: not closed by a block or moderation; a cancellation's thread stays writable until its `read_only_at`*), no block, the rate limit and the community-rules filter, section 08 §9.4; then it broadcasts `{"message_id": …}` on `conversation:<id>`, so no message text sits in `realtime.messages`).
 ```sql
 create policy messages_select on public.messages for select to authenticated using (
   private.rls_conversation_member(conversation_id));

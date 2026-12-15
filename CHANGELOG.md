@@ -374,6 +374,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
+- B35 (part 2a, sending a message): `send_message` writes a line or a quick reply of the sender's side in one of
+  their threads, once per `client_msg_id`, within 30 a minute per thread and 300 a day, until the thread turns
+  read-only; the other member is told with a generic notification. A suspended member still reads their threads
+  but cannot write; a banned member reads none.
 - B35 (part 1b, the chat topic): the `conversation:<id>` Realtime topic. Its two members join it (nobody else, and
   neither once a block separates them), and each new message sends `message.created` with the message's id alone,
   so the text is fetched under RLS and never travels on Realtime.
