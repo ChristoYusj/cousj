@@ -43,8 +43,12 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
      once).
 8. **The name.** From a checkout of the commit, `sudo infra/scripts/dns-update.sh` once the token is in the
    file, and again whenever the VM's address changes.
-9. **Later changes to `deploy.sh` or `lib/`** are not picked up by themselves: after one lands, repeat step 5
-   (the release notes of that change say so).
+9. **GitHub (B16b, ADR 0019).** In the repository's `staging` environment, three secrets: `STAGING_SSH_KEY`
+   (the private key of step 6), `STAGING_HOST` (the host's name) and `STAGING_KNOWN_HOSTS` (the line
+   `ssh-keyscan -t ed25519 <host>` prints, checked against the VM's console). Then the repository variable
+   `STAGING_DEPLOY=on` turns the automatic deploys on (B16c).
+10. **Later changes to `deploy.sh` or `lib/`** are not picked up by themselves: after one lands, repeat step 5
+    (the release notes of that change say so).
 
 ## Verification
 

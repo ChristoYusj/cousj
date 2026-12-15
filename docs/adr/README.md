@@ -26,6 +26,7 @@ An ADR is required for:
 | [0011](0011-tab-bar.md)                           | The tab bar: `NativeTabs` (`unstable-native-tabs`) on iOS, the JS tabs with Paper's `BottomNavigation.Bar` on Android                             | accepted, Sat 28 Nov 2026 | B25                    |
 | [0013](0013-bottom-sheet.md)                      | The bottom sheet library, `@gorhom/bottom-sheet` 5.2 (JavaScript only; the `ConfirmSheet` first)                                                  | accepted, Sat 28 Nov 2026 | B33                    |
 | [0017](0017-staging-host-and-stack.md)            | The staging host (a Google Cloud trial VM, x86_64, 8 GB) and the production compose stack                                                         | accepted, Tue 15 Dec 2026 | B16a                   |
+| [0019](0019-staging-deploy-gate.md)               | The staging deploy gate: automatic after every change to main until rc.1, off until `STAGING_DEPLOY` is on                                        | accepted, Tue 15 Dec 2026 | B16b                   |
 
 ## Named by the design, not written yet
 

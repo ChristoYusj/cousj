@@ -7,8 +7,8 @@
 # ci-ok green in the newest pr-checks run; the e2e and ios-lane lanes when labelled; the critique record when
 # security-critical), and with --match-head-commit, so a later push makes GitHub refuse it. The ruleset on main
 # still applies to the merge. An issue_comment run uses main's workflow and main's code: no step checks out or
-# runs the pull request's code. A merge made with this job's token starts no push workflow, so a workflow that
-# must follow a landing listens to this one's completion (workflow_run, workflows: [land]).
+# runs the pull request's code. A merge made with this job's token starts no push workflow, so after the merge
+# this job sends a repository_dispatch (deploy-staging), which that token may start (B16b, ADR 0019).
 name: land
 
 on:
@@ -64,6 +64,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: gh pr merge "$PR_NUMBER" --squash --match-head-commit "$HEAD_SHA"
+
+      # The dispatch carries no commit: deploy-staging deploys main's head. contents: write is all it needs.
+      - name: Start the staging deploy
+        id: deploy
+        working-directory: ${{ runner.temp }}
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GH_REPO/dispatches" -f event_type=deploy-staging
 
       - name: Say that GitHub refused the merge
         if: failure() && steps.merge.outcome == 'failure'
