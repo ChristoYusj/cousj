@@ -26,13 +26,13 @@ function catalogue(): Entry[] {
     .sort()
     .reverse()
     .find((name) =>
-      /create (or replace )?function private\.push_catalogue\(/.test(
+      /create (or replace )?function private\.push_catalogue\(/i.test(
         readFileSync(join(MIGRATIONS, name), 'utf8'),
       ),
     );
   if (file === undefined) throw new Error('no migration defines private.push_catalogue');
   const sql = readFileSync(join(MIGRATIONS, file), 'utf8');
-  const body = sql.slice(sql.indexOf('function private.push_catalogue('));
+  const body = sql.slice(sql.search(/function private\.push_catalogue\(/i));
   const rows = [...body.matchAll(/\('([a-z0-9_.]+)', '([a-z0-9_.]*)', '(?:high|normal|low)'\)/g)];
   return rows.map(([, event = '', key = '']) => ({ event, key }));
 }
@@ -47,7 +47,7 @@ beforeAll(async () => {
 
 describe('inboxText: a sentence for every catalogue event (B34)', () => {
   const entries = catalogue();
-  const events = [...entries.map((entry) => entry.event), ...AMENDED];
+  const events = [...new Set([...entries.map((entry) => entry.event), ...AMENDED])];
 
   it('reads the catalogue (03 §3.20 lists more than 60 events)', () => {
     expect(events.length).toBeGreaterThan(60);
