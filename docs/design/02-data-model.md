@@ -356,6 +356,7 @@ $$;
 --   or a booking of mine on p_trip cancelled less than 24 h ago (booking_is_live): the trip row only
 -- private.rls_series_member(p_series)  = the series' driver, or a passenger with an active or paused series_booking on it
 
+-- *Amended Tue 15 Dec 2026 (the student, B39 part 2): a report is a safety act, so a block, either way, never stops one. `create_report` therefore does not call this function: it uses `private.report_context` (this rule without its block line, and with the pending-request and conversation branches only) and `private.report_conversation_member`, and `private.trip_reportable` keeps the block term only for a trip seen in search. A suspended or banned reporter is still refused (restrictive default until the student answers).*
 create function private.in_ride_context(p_viewer uuid, p_subject uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select case
