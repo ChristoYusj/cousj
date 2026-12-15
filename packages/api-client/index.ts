@@ -163,7 +163,9 @@ export {
   type RideRequestClient,
 } from './src/ride-requests.ts';
 export {
+  quoteInsert,
   quotePublish,
+  type InsertQuote,
   type PublishQuote,
   type PublishQuoteInput,
   type TripQuoteClient,
