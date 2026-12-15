@@ -63,7 +63,9 @@ export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts
 export type { TransportError, TransportErrorCode } from './src/transport-error.ts';
 export * from './src/profile-reads.ts';
 export {
+  quoteInsert,
   quotePublish,
+  type InsertQuote,
   type PublishQuote,
   type PublishQuoteInput,
   type TripQuoteClient,
