@@ -20,7 +20,9 @@ $$;
 revoke all on function private.can_report(uuid) from public, anon, authenticated, service_role;
 
 -- The three report checks of B39 part 2, with can_report for the reporter instead of is_active_member (their other
--- terms are unchanged, the trip's driver still has to be active to be seen in search).
+-- terms are unchanged, the trip's driver still has to be active to be seen in search). The search branch of
+-- trip_reportable keeps is_active_member for the viewer: a suspended member is in no search (08 §13.2), so it cannot
+-- report a trip it merely saw before, only one of its own ride context (a booking or a request).
 create or replace function private.report_context(p_viewer uuid, p_subject uuid) returns boolean
 language sql stable security definer set search_path = ''
 as $$
@@ -63,7 +65,7 @@ as $$
       and (exists (select 1 from public.bookings as b where b.trip_id = t.id and b.passenger_id = p_viewer)
         or exists (select 1 from public.ride_requests as r
                    where r.trip_id = t.id and r.passenger_id = p_viewer)
-        or (t.status = 'scheduled' and private.is_active_member(t.driver_id)
+        or (t.status = 'scheduled' and private.is_active_member(p_viewer) and private.is_active_member(t.driver_id)
           and not private.is_blocked_between(p_viewer, t.driver_id)))), false)
 $$;
 revoke all on function private.trip_reportable(uuid, uuid) from public, anon, authenticated, service_role;

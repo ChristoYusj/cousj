@@ -125,16 +125,20 @@ select is(pg_temp.out(pg_temp.report('U-ACC', 'message',
       where c.passenger_id = pg_temp.uid('U-ACC') and m.sender_id = pg_temp.uid('U-DRV')
       order by m.id desc limit 1), 'inappropriate_message', 'chat', p_keep => false)), 'ok',
   'a suspended member reports a message of its own thread');
-select is(pg_temp.out(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'harassment', 'profile',
-  null, true, p_keep => false)), 'ok', 'a suspended member reports with the conversation frozen as evidence');
+create temp table rs as select pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'discrimination', 'chat',
+  null, true) as v;
+select is((select row(x.conversation_id is not null, c.legal_hold)::text
+  from rs, pg_temp.row_of(rs.v) as x join public.conversations as c on c.id = x.conversation_id), '(t,t)',
+  'a suspended member reports with the conversation frozen as evidence and held');
 select is(pg_temp.out(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-UNR')::text, p_keep => false)), 'not_found',
   'a suspended member still needs a ride context with the target (no directory)');
-select is(pg_temp.read_as('U-ACC', $q$select jsonb_array_length(public.list_my_reports())::text$q$) <> '0', true,
-  'a suspended member reads its own list');
--- A trip seen in search by a suspended prospect (no history): the driver must be active, the viewer only not banned.
+select is(pg_temp.read_as('U-ACC', format($q$select count(*)::text from jsonb_array_elements(public.list_my_reports()) as e
+  where e ->> 'id' = %L$q$, (select v #>> '{ok,report_id}' from rs))), '1',
+  'and lists the report it filed while suspended');
+-- A suspended member is in no search (08 §13.2): a trip it only saw before is not reportable, its own ride context is.
 select is(pg_temp.out(pg_temp.report('U-SUS', 'trip',
     (select t.id::text from public.trips as t where t.status = 'scheduled' and t.driver_id = pg_temp.uid('U-DRV') limit 1),
-    'other', 'trip', p_keep => false)), 'ok', 'a suspended prospect reports a trip it could see in search');
+    'other', 'trip', p_keep => false)), 'not_found', 'a suspended prospect cannot report a trip it could not see in search');
 -- The suspension's end does not matter: account_status says suspended until a job clears it.
 update public.profile_private set suspended_until = now() - interval '1 day' where user_id = pg_temp.uid('U-ACC');
 select is(pg_temp.out(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'harassment', p_keep => false)), 'ok',
@@ -159,8 +163,10 @@ select is(pg_temp.out(pg_temp.report('U-BAN', 'trip',
 update public.profile_private set account_status = 'deleting', suspended_until = null where user_id = pg_temp.uid('U-ACC');
 select is(pg_temp.out(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'harassment', p_keep => false)),
   'account_inactive', 'a member being deleted: account_inactive');
-select is(pg_temp.out(pg_temp.report('U-NEW', 'member', pg_temp.uid('U-DRV')::text, p_keep => false)), 'not_found',
-  'a member who has not finished first run: not_found');
+update public.profile_private set account_status = 'active', onboarded_at = null where user_id = pg_temp.uid('U-ACC');
+select is(pg_temp.out(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, p_keep => false)), 'not_found',
+  'a member with a ride context but no finished first run: not_found');
+update public.profile_private set onboarded_at = now() where user_id = pg_temp.uid('U-ACC');
 
 -- 6. The subject side is unchanged: a suspended SUBJECT is still reportable, a banned or deleting one is not.
 update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-ACC');
