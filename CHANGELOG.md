@@ -12,6 +12,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   and filtered logs, the host scripts (`deploy.sh` with its rollback, `preflight.sh`, `smoke.sh`,
   `host-audit.sh`, `dns-update.sh`, `gen-secrets.sh`), the `compose-guard` check, ADR 0017 and the host
   runbook.
+- B27: `list_places` (the pin picker's Common spots for one campus) and `get_my_recent_pins` (up to 3 of the
+  member's own recent points), with their matrix rows and tests.
 - B02a: `tools/checks/migrations-order.ts`, a check that migration versions are unique and only grow (a duplicate or
   an older new file fails in `static`, `pnpm verify`, `pnpm verify:fast` and the pre-push hook).
 - The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
