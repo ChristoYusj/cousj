@@ -145,14 +145,17 @@ begin
   where b.trip_id = v.id and (p_booking_ids is null or b.id = any (p_booking_ids))
   order by b.id for update;
 
-  -- 03 §3.9 too_early, checked over every seat the tap completes (and, for the trip-level tap, the floor) before
-  -- anything is stored.
+  -- 03 §3.9 too_early, checked over every seat the tap stores an event for (the live seats and the driver_no_show
+  -- seats whose mark still waits, as the loop below) and, for the trip-level tap, the floor, before anything is
+  -- stored.
   v_floor_s := (private.setting('arrival.too_early_floor_s') #>> '{}')::integer;
   v_factor := (private.setting('arrival.too_early_leg_factor') #>> '{}')::numeric;
   v_early := (p_booking_ids is null and v_effective < v.departure_at + pg_catalog.make_interval(secs => v_floor_s))
     or exists (select 1 from public.bookings as b
       where b.trip_id = v.id and (p_booking_ids is null or b.id = any (p_booking_ids))
-        and b.status in ('confirmed', 'boarded')
+        and (b.status in ('confirmed', 'boarded') or b.status = 'driver_no_show' and exists (
+          select 1 from public.reliability_events as r where r.booking_id = b.id and r.kind = 'no_show'
+            and r.role = 'driver' and r.status = 'pending' and r.contest_until > v_now))
         and v_effective < v.departure_at
           + pg_catalog.make_interval(secs => greatest(v_floor_s, v_factor * coalesce(b.leg_duration_s, 0))));
   if v_early and not coalesce(p_confirm_early, false) then
