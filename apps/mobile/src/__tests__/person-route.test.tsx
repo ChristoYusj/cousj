@@ -2,15 +2,15 @@
 // renders the real route file, which only re-exports the feature's screen. `/person/<id>` resolves the same
 // from every state. The card's read is a fake client; the card is a fixture persona.
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { Slot } from 'expo-router';
 import Person from '../app/(app)/person/[userId]';
+import { TestRootLayout } from '../test/TestRootLayout';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 
 const MAYA_ID = '5b000000-0000-4000-8000-000000000001';
-const mockRpc = jest.fn();
+const mockRpc = jest.fn<{ abortSignal: () => Promise<unknown> }, [string, unknown]>();
 jest.mock('../lib/supabase', () => ({
   getSupabase: () => ({ rpc: (name: string, args: unknown) => mockRpc(name, args) }),
 }));
@@ -19,7 +19,7 @@ function Home() {
   return null;
 }
 const ROUTES = {
-  _layout: () => <Slot />,
+  _layout: TestRootLayout,
   index: Home,
   '(app)/person/[userId]': Person,
 };

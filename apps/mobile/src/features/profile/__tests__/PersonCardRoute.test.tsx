@@ -2,7 +2,7 @@
 // through usePersonCard (the hook has its own suite) and shows the loading, error and not-found states as the
 // other routes do. Fictitious personas only; the hook is a fake, so no client is made.
 import type { PersonCard } from '@cousj/api-client';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n } from '../../../test/render';
 import type { PersonCardQuery } from '../profile-reads-queries';
 import { PersonCardRoute } from '../screens/PersonCardRoute';
@@ -84,11 +84,20 @@ describe('PersonCardRoute: M35', () => {
     expect(mockRouter.push).toHaveBeenLastCalledWith(`/block/${MAYA_ID}`);
   });
 
-  it('while loading: the placeholder, read as "Loading ..." once', async () => {
+  it('while loading: the placeholder after 300 ms, said "Loading this member", and no actions', async () => {
+    jest.useFakeTimers();
     reads({ status: 'loading' });
     await renderWithI18n(<PersonCardRoute />);
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+      await Promise.resolve();
+    });
     expect(screen.getByTestId('person-card-loading')).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('Loading this member', { includeHiddenElements: true }),
+    ).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Report' })).toBeNull();
+    jest.useRealTimers();
   });
 
   it('a failed read is S-ERR with its mapped line; Try again reads again, and shows busy while it runs', async () => {

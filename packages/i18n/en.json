@@ -76,6 +76,7 @@
   "person.actions.block": "Block",
   "person.actions.report": "Report",
   "person.drivesThisTrip": "Drives this trip every {{days}}",
+  "person.loading.screen": "this member",
   "person.signedInWithUsj": "Signed in with a USJ account",
   "envRibbon.a11y": "{{name}} build, fictitious data",
   "envRibbon.name.development": "DEVELOPMENT",
