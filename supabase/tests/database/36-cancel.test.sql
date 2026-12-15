@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(63);
+select plan(64);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -261,10 +261,12 @@ select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.rp('a3600000-0000-4000-8000-
 select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.rp('a3600000-0000-4000-8000-0000000000b3', true, 'other'),
   'select null::jsonb', false, format($s$insert into public.blocks (blocker_id, blocked_id) values (%L, %L)$s$,
     pg_temp.uid('U-ACC'), pg_temp.uid('U-DRV')))), 'not_found', 'across a block the booking is not_found (RQ-6 is the block''s)');
-select is(pg_temp.call('U-DRV', pg_temp.rp('a3600000-0000-4000-8000-0000000000b3', false, null), 'select null::jsonb',
-  false, $s$update public.bookings set rules_snapshot = rules_snapshot || '{"cancel.driver_late_before": 1}'
-    where id = 'a3600000-0000-4000-8000-0000000000b3'$s$) #>> '{ok,late}', 'false',
-  'outside the snapshot''s driver window the removal is free, with no code and no mark');
+select is((select concat_ws(' ', r #>> '{ok,late}', r #>> '{probe,late}', coalesce(r #>> '{probe,marks}', 'no marks'))
+  from (select pg_temp.call('U-DRV', pg_temp.rp('a3600000-0000-4000-8000-0000000000b3', false, null),
+    pg_temp.booking_probe('a3600000-0000-4000-8000-0000000000b3', 'booking.removed_by_driver'), false,
+    $s$update public.bookings set rules_snapshot = rules_snapshot || '{"cancel.driver_late_before": 1}'
+      where id = 'a3600000-0000-4000-8000-0000000000b3'$s$) as r) as x), 'false false no marks',
+  'outside the snapshot''s driver window the removal is free, with no code and no mark (round 2)');
 
 -- 6. cancel_trip (TR-5): T4 in 5 h with two passengers and a pending request.
 select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.ct('a3600000-0000-4000-8000-000000000004'))),
@@ -305,6 +307,17 @@ select is((select r #> '{probe,notices}' from t1), (select jsonb_agg(u order by 
 select is((select r #>> '{probe,notice_text}' from t1), 'Sorry, fever', 'with the driver''s short reason, when late');
 select is((select r #> '{probe,marks}' from t1), jsonb_build_array(jsonb_build_object('user', pg_temp.uid('U-DRV'),
   'role', 'driver', 'booking', null, 'status', 'confirmed')), 'one driver mark for the call (03 §3.13)');
+select is((select r -> 'probe' from (select pg_temp.call('U-DRV', pg_temp.ct('a3600000-0000-4000-8000-000000000004', false,
+  'schedule_change', 'New timetable'), $p$select jsonb_build_object(
+    'late', (select t.late_cancel from public.trips as t where t.id = 'a3600000-0000-4000-8000-000000000004'),
+    'marks', (select count(*) from public.reliability_events as r where r.trip_id = 'a3600000-0000-4000-8000-000000000004'),
+    'reasons', (select count(*) from public.notifications as n where n.type = 'trip.cancelled'
+      and n.ctx ->> 'trip_id' = 'a3600000-0000-4000-8000-000000000004' and (n.ctx ? 'reason_text' or n.ctx ? 'reason_code')),
+    'notices', (select count(*) from public.notifications as n where n.type = 'trip.cancelled'
+      and n.ctx ->> 'trip_id' = 'a3600000-0000-4000-8000-000000000004'))$p$, false,
+  $s$update public.app_settings set value = '1' where key = 'cancel.driver_late_before'$s$) as r) as x),
+  '{"late": false, "marks": 0, "reasons": 0, "notices": 3}'::jsonb,
+  'outside today''s driver window (1 h here) a cancel with live bookings is free: no mark, no reason in the notices (round 2)');
 select is(pg_temp.call('U-DRV', pg_temp.ct('a3600000-0000-4000-8000-000000000005')) -> 'ok',
   '{"cancelled_trip_ids": ["a3600000-0000-4000-8000-000000000005"], "late": false, "refunded_bookings": 0}'::jsonb,
   'with no live booking it is never late (TR-5), even inside 12 h');
