@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(49);
+select plan(50);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -217,6 +217,20 @@ select is(
 -- 5. The catalogue knows both console actions (06 §17).
 select ok(private.audit_catalogue() ? 'console.access_denied', 'console.access_denied is catalogued');
 select ok(private.audit_catalogue() ? 'console.session_start', 'console.session_start is catalogued');
+-- The catalogue is replaced whole by each migration that adds to it: every earlier entry must survive, unchanged
+-- (main's list when B19 landed, #205 included; review of the merge, Tue 15 Dec 2026).
+select ok(
+  private.audit_catalogue() @> jsonb_build_object(
+    'role.grant', jsonb_build_object('fields', jsonb_build_array('role'), 'reason', true),
+    'role.revoke', jsonb_build_object('fields', jsonb_build_array('role'), 'reason', true),
+    'role.bootstrap', jsonb_build_object('fields', jsonb_build_array('role'), 'reason', true),
+    'consent.grant', jsonb_build_object('fields', jsonb_build_array('purpose'), 'reason', false),
+    'consent.withdraw', jsonb_build_object('fields', jsonb_build_array('purpose'), 'reason', false),
+    'trip.publish', jsonb_build_object('fields', jsonb_build_array('campus_id', 'direction'), 'reason', false),
+    'booking.create', jsonb_build_object('fields', jsonb_build_array('trip_id'), 'reason', false)
+  ),
+  'every entry catalogued before B19 survives unchanged'
+);
 
 select * from finish();
 rollback;
