@@ -394,6 +394,66 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
   });
 });
 
+// Tue 15 Dec 2026: every pull request run saved its own 1.3 GB copy of ~/.gradle into the repository's cache quota
+// (actions/cache saves after any miss). Only a run on main saves it; pull requests restore main's copy and never write.
+describe("Gradle's cache in static: saved on main only", () => {
+  type Step = {
+    uses?: string;
+    if?: string;
+    id?: string;
+    run?: string;
+    with?: Record<string, string>;
+  };
+  const steps =
+    (
+      parse(repoFile('.github/workflows/pr-checks.yml')) as {
+        jobs: Record<string, { steps: Step[] }>;
+      }
+    ).jobs['static']?.steps ?? [];
+  const isGradle = (step: Step): boolean => (step.with?.['path'] ?? '').includes('.gradle');
+  const restoreAt = steps.findIndex(
+    (step) => (step.uses ?? '').startsWith('actions/cache/restore@') && isGradle(step),
+  );
+  const saveAt = steps.findIndex(
+    (step) => (step.uses ?? '').startsWith('actions/cache/save@') && isGradle(step),
+  );
+  const guardAt = steps.findIndex((step) => step.run === 'pnpm native-guard');
+
+  it('no step of the workflow uses the plain actions/cache with the Gradle folders (it saves on every miss)', () => {
+    const plain = steps.filter(
+      (step) => (step.uses ?? '').startsWith('actions/cache@') && isGradle(step),
+    );
+    expect(plain).toEqual([]);
+  });
+
+  it('restores before native-guard and saves after it', () => {
+    expect(restoreAt).toBeGreaterThanOrEqual(0);
+    expect(guardAt).toBeGreaterThan(restoreAt);
+    expect(saveAt).toBeGreaterThan(guardAt);
+  });
+
+  it('saves only on a run of main that did not hit its exact key', () => {
+    const condition = steps[saveAt]?.if ?? '';
+    expect(condition).toContain("github.ref == 'refs/heads/main'");
+    expect(condition).toContain("github.event_name != 'pull_request'");
+    expect(condition).toContain("steps.gradle-cache.outputs.cache-hit != 'true'");
+    expect(steps[restoreAt]?.id).toBe('gradle-cache');
+  });
+
+  it('restore and save use the same path and key; only the restore has restore-keys', () => {
+    expect(steps[saveAt]?.with?.['path']).toBe(steps[restoreAt]?.with?.['path']);
+    expect(steps[saveAt]?.with?.['key']).toBe(steps[restoreAt]?.with?.['key']);
+    expect(steps[saveAt]?.with).not.toHaveProperty('restore-keys');
+    expect(steps[restoreAt]?.with?.['restore-keys']).toBeDefined();
+  });
+
+  it('pins both actions by commit SHA', () => {
+    for (const at of [restoreAt, saveAt]) {
+      expect(steps[at]?.uses ?? '').toMatch(/^actions\/cache\/(?:restore|save)@[0-9a-f]{40}$/);
+    }
+  });
+});
+
 describe('the security-critical label covers the merge gate', () => {
   const config = parse(repoFile('.github/labeler.yml')) as Record<
     string,
