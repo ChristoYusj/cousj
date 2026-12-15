@@ -86,7 +86,7 @@
       ],
       "webOrigins": [],
       "attributes": {
-        "post.logout.redirect.uris": "${CONSOLE_LOGIN_URL}"
+        "post.logout.redirect.uris": "${CONSOLE_LOGIN_URL}##cousj-dev://auth/signed-out##cousj-staging://auth/signed-out"
       },
       "authenticationFlowBindingOverrides": {
         "browser": "0b08b000-0000-4000-8000-00000000a5c0"
