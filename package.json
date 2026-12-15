@@ -22,6 +22,7 @@
     "cleartext-guard": "node tools/checks/cleartext-guard.ts",
     "native-guard": "node tools/checks/native-guard.ts",
     "brand:build": "node tools/brand/brand.ts",
+    "tiles:build": "node tools/tiles/build.ts",
     "tokens:build": "node packages/design-tokens/scripts/build.ts",
     "tokens:check": "node packages/design-tokens/scripts/build.ts --check",
     "tokens:test": "pnpm --filter @cousj/design-tokens test",
