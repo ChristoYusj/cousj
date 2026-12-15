@@ -1,0 +1,206 @@
+// B30's two search reads (02 §7.1; 03 §4.4 as built; 04 §2.5; 08 V-1, V-9): search_trips' ranked rows and
+// get_my_recent_campuses' list, built by 20261128180000_b30_search_trips.sql and 20261128190000_b30_stop_view.sql.
+// A malformed answer is null. A row keeps the server's order (detour, then time fit: never re-sorted) and no driver
+// id, role, faculty or date about the mark, even if the server ever sent one (S0-19, S0-20, S0-35). The stops run
+// from the trip's origin to its destination, each end `{seq, kind, label, point}`; between them each pickup or
+// drop-off is an area `{centre, radius_m, count, locality}` or, in the `snapped` and `exact` modes, a point
+// `{point, locality}`. Such a stop is read strictly: one with both a centre and a point, or with an owner, a label,
+// a seq or a time, makes the whole answer null, so a screen never draws a passenger's point from an area row.
+import { z } from 'zod';
+
+/** A trip's direction (02 `trip_direction`). */
+export const TRIP_DIRECTIONS = ['to_campus', 'from_campus'] as const;
+
+export type TripDirection = (typeof TRIP_DIRECTIONS)[number];
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+/** The trip's start or end, exact (S0-100; the campus's point is public). */
+export interface SearchEndStop {
+  type: 'end';
+  seq: number;
+  kind: 'origin' | 'destination';
+  label: string;
+  /** Null only if the stop has no point stored. */
+  point: LatLng | null;
+}
+
+/** A pickup or drop-off as a circle (08 V-9, `area`): one per cell and kind, with the count of its stops. */
+export interface SearchAreaStop {
+  type: 'area';
+  kind: 'pickup' | 'dropoff';
+  centre: LatLng;
+  radiusM: number;
+  count: number;
+  locality: string | null;
+}
+
+/** A pickup or drop-off as a point (08 V-9, `snapped` or `exact`). */
+export interface SearchPointStop {
+  type: 'point';
+  kind: 'pickup' | 'dropoff';
+  point: LatLng;
+  locality: string | null;
+}
+
+export type SearchStop = SearchEndStop | SearchAreaStop | SearchPointStop;
+
+/** One ranked row of search_trips. Times stay ISO 8601 strings with their offset. */
+export interface SearchTrip {
+  tripId: string;
+  routeVersion: number;
+  direction: TripDirection;
+  campusId: string;
+  departureAt: string;
+  /** The promise to the campus; null from it. */
+  latestArrivalAt: string | null;
+  seatsLeft: number;
+  homeLabel: string;
+  /** The encoded polyline, precision 5 (as get_trip). */
+  route: string;
+  /** The driver's full name and the earned mark, a boolean only (S0-35); no id. */
+  driver: { firstName: string; lastName: string; verified: boolean };
+  estDetourS: number;
+  timeDeltaS: number;
+  routeFraction: number;
+  /** To the campus, the estimated pickup (04 §2.5); null from it, or when the trip has no route duration. */
+  estPickupEtaAt: string | null;
+  stops: readonly SearchStop[];
+}
+
+/** One campus of the "Where to?" list's first rows (02 §7.1, S0-31). */
+export interface RecentCampus {
+  campusId: string;
+  lastChosenAt: string;
+}
+
+/** The V-1 cap: no answer holds more rows, even from a direct call. */
+export const SEARCH_MAX_RESULTS = 20;
+
+const timestamp = z.iso.datetime({ offset: true });
+const text = z.string().min(1);
+const latLng = z.strictObject({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+const middleKind = z.enum(['pickup', 'dropoff']);
+
+const endStop = z.object({
+  seq: z.int().min(0),
+  kind: z.enum(['origin', 'destination']),
+  label: text,
+  point: latLng.nullable(),
+});
+const areaStop = z.strictObject({
+  kind: middleKind,
+  centre: latLng,
+  radius_m: z.int().positive(),
+  count: z.int().positive(),
+  locality: text.nullable(),
+});
+const pointStop = z.strictObject({
+  kind: middleKind,
+  point: latLng,
+  locality: text.nullable(),
+});
+
+function readStop(stop: unknown, at: number, last: number): SearchStop | null {
+  if (at === 0 || at === last) {
+    const end = endStop.safeParse(stop);
+    if (!end.success || end.data.kind !== (at === 0 ? 'origin' : 'destination')) return null;
+    const { seq, kind, label, point } = end.data;
+    return { type: 'end', seq, kind, label, point: point === null ? null : { ...point } };
+  }
+  const area = areaStop.safeParse(stop);
+  if (area.success) {
+    const { kind, centre, radius_m: radiusM, count, locality } = area.data;
+    return { type: 'area', kind, centre: { ...centre }, radiusM, count, locality };
+  }
+  const point = pointStop.safeParse(stop);
+  if (!point.success) return null;
+  return {
+    type: 'point',
+    kind: point.data.kind,
+    point: { ...point.data.point },
+    locality: point.data.locality,
+  };
+}
+
+const row = z
+  .object({
+    trip_id: z.uuid(),
+    route_version: z.int().positive(),
+    direction: z.enum(TRIP_DIRECTIONS),
+    campus_id: z.uuid(),
+    departure_at: timestamp,
+    latest_arrival_at: timestamp.nullable(),
+    seats_left: z.int().positive(),
+    home_label: text,
+    route: text,
+    driver: z.object({ first_name: text, last_name: text, verified: z.boolean() }),
+    est_detour_s: z.int().min(0),
+    time_delta_s: z.int(),
+    route_fraction: z.number().min(0).max(1),
+    est_pickup_eta_at: timestamp.nullable(),
+    stops: z.array(z.unknown()).min(2),
+  })
+  // To a campus the trip has its promise; from it, neither the promise nor a pickup estimate (03 §4.4).
+  .refine((r) =>
+    r.direction === 'to_campus'
+      ? r.latest_arrival_at !== null
+      : r.latest_arrival_at === null && r.est_pickup_eta_at === null,
+  );
+
+const rows = z
+  .array(row)
+  .max(SEARCH_MAX_RESULTS)
+  .refine((all) => new Set(all.map((r) => r.trip_id.toLowerCase())).size === all.length);
+
+/** The ranked rows in the server's order; no result is []. */
+export function parseSearchTrips(answer: unknown): readonly SearchTrip[] | null {
+  const parsed = rows.safeParse(answer);
+  if (!parsed.success) return null;
+  const trips: SearchTrip[] = [];
+  for (const r of parsed.data) {
+    const last = r.stops.length - 1;
+    const stops = r.stops.map((stop: unknown, at) => readStop(stop, at, last));
+    if (stops.some((stop) => stop === null)) return null;
+    trips.push({
+      tripId: r.trip_id,
+      routeVersion: r.route_version,
+      direction: r.direction,
+      campusId: r.campus_id,
+      departureAt: r.departure_at,
+      latestArrivalAt: r.latest_arrival_at,
+      seatsLeft: r.seats_left,
+      homeLabel: r.home_label,
+      route: r.route,
+      driver: {
+        firstName: r.driver.first_name,
+        lastName: r.driver.last_name,
+        verified: r.driver.verified,
+      },
+      estDetourS: r.est_detour_s,
+      timeDeltaS: r.time_delta_s,
+      routeFraction: r.route_fraction,
+      estPickupEtaAt: r.est_pickup_eta_at,
+      stops: stops as SearchStop[],
+    });
+  }
+  return trips;
+}
+
+const recent = z
+  .array(z.object({ campus_id: z.uuid(), last_chosen_at: timestamp }))
+  .max(3)
+  .refine((all) => new Set(all.map((c) => c.campus_id.toLowerCase())).size === all.length);
+
+/** Up to three campuses, newest first, in the server's order; none is []. */
+export function parseRecentCampuses(answer: unknown): readonly RecentCampus[] | null {
+  const parsed = recent.safeParse(answer);
+  if (!parsed.success) return null;
+  return parsed.data.map((c) => ({ campusId: c.campus_id, lastChosenAt: c.last_chosen_at }));
+}
