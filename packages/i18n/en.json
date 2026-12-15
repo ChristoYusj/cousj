@@ -50,6 +50,7 @@
   "common.openSettings": "Open settings",
   "common.loading.a11y": "Loading {{screen}}",
   "common.review": "Review",
+  "common.offerRide": "Offer a ride",
   "common.seats.decrease.a11y": "One seat fewer",
   "common.seats.increase.a11y": "One seat more",
   "common.seats.value_one": "{{count}} seat",
