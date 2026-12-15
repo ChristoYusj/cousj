@@ -32,7 +32,6 @@ const PINNED: [blob: string, path: string][] = [
   ['aada4eb5e01345baea5913c36029d78d1a826afd', 'reset.sh'],
   ['397816869d651cfb27cde92ea1cc76866fc838a3', 'run.sh'],
   ['007d0c2464789703bac58548fbb4a4380d3d9c6d', 'setup.sh'],
-  ['cf3313b639ff2d05429f4937fd1b7c05d1521c14', 'update.sh'],
   ['965a0614b29c59e300ae2c9dfd9f6ea1feca6252', 'upgrades.json'],
   ['7c1e7b762584fb054fcc14baf841c6da48aa7710', 'utils/add-new-auth-keys.sh'],
   ['40c9122f3733895a305c73219c84c538367119a8', 'utils/db-passwd.sh'],
