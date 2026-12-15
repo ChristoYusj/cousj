@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(155);
+select plan(162);
 set local search_path = "$user", public, extensions;
 
 -- T1, its stops, bookings and request, moved so that T1 departs at p_dep (as the owner).
@@ -234,6 +234,7 @@ select is(pg_temp.events(null, 'arrived') - 1, 1, 'and one trip-level arrived ev
 select is((select status::text from public.trip_stops where booking_id = 'a3300000-0000-4000-8000-000000000001'),
   'done', 'B1''s pickup is done');
 select is((pg_temp.t1()).status::text, 'arrived', 'TR-6: no seat left on board, T1 has arrived');
+select is((pg_temp.t1()).seats_booked, 0::smallint, 'the completed seat leaves the counter (review round 1, low 2)');
 select is((pg_temp.t1()).arrived_at, now(), 'arrived_at is the tap');
 select is((pg_temp.t1()).arrival_source::text, 'driver_tap', 'by the driver''s tap');
 select is((pg_temp.t1()).started_at, now(), 'the clock started it first (TR-3)');
@@ -263,6 +264,7 @@ select is((select flags from public.arrival_events where booking_id = 'a3300000-
     and kind = 'arrived'), '{}'::public.arrival_flag[], 'a clean tap carries no flag');
 select is(pg_temp.events(null, 'arrived') - 1, 0, 'a drop-off writes no trip-level event');
 select is((pg_temp.b1()).status::text, 'boarded', 'B1 stays on board');
+select is((pg_temp.t1()).seats_booked, 1::smallint, 'one seat left on the counter after the drop-off');
 select is((pg_temp.t1()).status::text, 'in_progress', 'so T1 is still in progress');
 select is(pg_temp.verified('U-INV'), now(), 'T-VER-2: U-INV is verified');
 select matches(pg_temp.run_as('U-DRV', $$select public.confirm_arrival('a3300000-0000-4000-8000-000000000001',
@@ -281,6 +283,7 @@ select is((select source || ':' || actor_id::text from public.arrival_events
     where booking_id = 'a3300000-0000-4000-8000-000000000001' and kind = 'passenger_confirmed'),
   'passenger_tap:' || pg_temp.uid('U-ACC'), 'the passenger''s tap');
 select is((pg_temp.t1()).status::text, 'arrived', 'TR-6: the last passenger''s confirmation arrives T1');
+select is((pg_temp.t1()).seats_booked, 0::smallint, 'and none after the confirmation');
 select is((pg_temp.t1()).arrival_source::text, 'passenger_tap', 'by the passenger''s tap');
 select is(pg_temp.verified('U-ACC'), now(), 'T-VER-2: U-ACC is verified');
 select is(pg_temp.notes('U-ACC', 'arrival.recorded'), 0, 'a passenger''s own confirmation asks them nothing');
@@ -324,6 +327,13 @@ select is((pg_temp.t1()).status::text, 'arrived', 'T1 has arrived');
 select pg_temp.fresh(now() - interval '30 minutes', 'in_progress', 'confirmed');
 select is(pg_temp.run_as('U-ACC', $$select public.report_driver_no_show('a3300000-0000-4000-8000-000000000001',
     'c5000000-0000-4000-8000-000000000001')$$), 'ok', 'U-ACC reports that the driver did not come');
+select pg_temp.move_t1(now() - interval '2 minutes');
+select matches(pg_temp.run_as('U-DRV', $$select public.report_arrival('a2800000-0000-4000-8000-000000000001',
+    array['a3300000-0000-4000-8000-000000000001'::uuid], 'driver_tap', 'c6000000-0000-4000-8000-00000000000a',
+    null)$$), '^PT409:confirm_early_required$',
+  'an early claim over a driver_no_show seat also needs the confirmation (review round 1, low 1)');
+select is(pg_temp.events('a3300000-0000-4000-8000-000000000001', 'arrived'), 0, 'and stores nothing');
+select pg_temp.move_t1(now() - interval '30 minutes');
 select is(pg_temp.result_as('U-DRV', $$select public.report_arrival('a2800000-0000-4000-8000-000000000001', null,
     'driver_tap', 'c6000000-0000-4000-8000-000000000005', null)$$),
   jsonb_build_object('completed_booking_ids', '[]'::jsonb,
@@ -356,6 +366,9 @@ select is((pg_temp.t1()).arrived_at, (pg_temp.t1()).planned_arrival_at + interva
 select is(pg_temp.verified('U-ACC'), (pg_temp.t1()).planned_arrival_at + interval '121 minutes',
   'T-VER-2: U-ACC is verified at the auto-close');
 select is(private.job_auto_close((pg_temp.t1()).planned_arrival_at + interval '126 minutes'), 0, 'a second run: nothing');
+select cmp_ok((select count(*)::int from private.job_runs where job = 'auto-close' and started_at >= now()
+    and finished_at is not null and error is null), '>=', 3,
+  'each run writes a finished job_runs row (03 §6; review round 1, nit 4; pg_cron may add its own)');
 -- A running trip with no seat left on board (every passenger a no-show) is closed too.
 select pg_temp.fresh(now() - interval '30 minutes', 'in_progress', 'no_show');
 select is(private.job_auto_close((pg_temp.t1()).planned_arrival_at + interval '121 minutes'), 1,
@@ -452,6 +465,10 @@ select is(pg_temp.verified('U-ACC'), null, 'T-VER-2: nor its boarded passenger')
 -- 'other': the seats on board are cancelled by the driver, late, with one driver mark (BK-10, TR-7).
 select pg_temp.fresh(now() - interval '30 minutes', 'in_progress', 'boarded');
 select pg_temp.add_b2('confirmed');
+set local session_replication_role = replica;
+update public.ride_requests set status = 'pending', closed_reason = null, expires_at = now() + interval '1 hour'
+where id = 'a3100000-0000-4000-8000-000000000001';
+set local session_replication_role = origin;
 select is(pg_temp.result_as('U-DRV', $$select public.interrupt_trip('a2800000-0000-4000-8000-000000000001',
     'other', null, 'c8000000-0000-4000-8000-000000000002')$$) -> 'cancelled_booking_ids',
   jsonb_build_array('a3300000-0000-4000-8000-000000000001', 'a3300000-0000-4000-8000-0000000000b2'),
@@ -466,6 +483,9 @@ select is(pg_temp.notes('U-ACC', 'trip.cancelled') + pg_temp.notes('U-INV', 'tri
   'both passengers are told trip.cancelled');
 select is((select count(*)::int from public.disputes where trip_id = 'a2800000-0000-4000-8000-000000000001'), 0,
   'and nothing is disputed');
+select is((select status::text || '/' || closed_reason from public.ride_requests
+    where id = 'a3100000-0000-4000-8000-000000000001'), 'cancelled/trip_cancelled',
+  'the pending request RQ1 is cancelled with the trip (review round 1, low 3)');
 
 select * from finish();
 rollback;
