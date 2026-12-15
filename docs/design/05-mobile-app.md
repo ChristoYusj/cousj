@@ -1169,6 +1169,7 @@ All wallet screens show the TEST MODE banner (§4.7) and suffix amounts with "(t
 - **Route** `app/(account)/privacy/consents.tsx` · **Reads** `list_my_consents()`, OS permission states · **Writes** `record_consent(purpose, version, granted)`.
 - **Rows** Community charter (version, date; "Accepting is needed to use CoUSJ"), Privacy notice (acknowledged version, date), Location for pins (app consent + OS state "Allowed while using" / "Not allowed" + **Open settings**), Live location sharing (Core since S0-58: last consent version, "Required to offer rides: your booked passengers see your position from Start trip until the trip ends"; withdrawing it stops you publishing new trips, and a published trip asks again at Start trip), Notifications (OS state + **Open settings**).
 - **Accept** withdrawing the location consent records the withdrawal and shows how to revoke the OS permission (apps cannot revoke it themselves).
+- *As built Tue 15 Dec 2026 (B43; decisions log):* the route is `(account)/privacy/consents`; rows read the app consent's state until the app reads the OS states (B27, B25); live location not given is a disabled row (asked when offering a ride); the withdrawal sheets say what it costs.
 
 #### M60 · Download my data · Core
 - **Route** `app/(account)/privacy/export.tsx` · **Writes** `request_data_export()` → `{ export_id }` · **Reads** `get_data_export(export_id)` → `{ status: 'preparing' | 'ready' | 'expired' | 'failed', ready_at, url? (signed, 24 h), next_allowed_at }`.

@@ -7,6 +7,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B43: `/privacy/consents` (M59), each consent with its state; location for pins and live location can be
+  withdrawn after a confirmation; `recordConsent`, the typed write of `record_consent`.
 - B43 part a: `list_my_consents()`, the caller's consents for the Consents page (each purpose's latest state and
   version beside its current version), and its typed read `listMyConsents`.
 - B43 (the small privacy page): `/privacy` (M58), rows only, and `/privacy/what-we-keep`, what CoUSJ keeps and

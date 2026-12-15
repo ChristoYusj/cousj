@@ -239,7 +239,7 @@ steps:
     notes: 'part built: the Navigate URL builders (04 §4.4.2); the trip-day database waits for its matrix cells'
   B43:
     status: in-progress
-    notes: 'part built: the small privacy page (first wave), M58 rows only and its "What CoUSJ keeps about you" list, the contact from support.contact_email; a draft privacy notice (docs/legal, not approved, not published); list_my_consents and its typed read (part a); the Consents, export and deletion pages (M59 to M61), their RPCs and the retention jobs to come'
+    notes: 'part built: the small privacy page (first wave), M58 rows only and its "What CoUSJ keeps about you" list, the contact from support.contact_email; a draft privacy notice (docs/legal, not approved, not published); list_my_consents and its typed read (part a); the Consents page M59 with its withdrawals; the export and deletion pages (M60, M61), their RPCs and the retention jobs to come'
   B62:
     notes: 'moved to B38a (S0-58); nothing is built under this id'
   B63:
