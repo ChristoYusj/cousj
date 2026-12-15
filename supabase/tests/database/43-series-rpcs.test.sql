@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(68);
+select plan(79);
 set local search_path = "$user", public, extensions;
 
 -- The reference holidays could fall inside the weeks these tests use; each test names its own.
@@ -189,6 +189,25 @@ select is(pg_temp.out(pg_temp.drv(format('select public.skip_series_date(%L, %L)
   'invalid_state', 'an ended series takes no skip');
 rollback to savepoint ended_skip;
 
+-- Review round 1 (part 2a): a date or a pause end that is not a real day is refused.
+select is(pg_temp.out(pg_temp.drv(format('select public.skip_series_date(%L, %L)', pg_temp.s1(), 'infinity'))),
+  'invalid_input local_date outside_series', 'an infinite date is no series date');
+select is(pg_temp.out(pg_temp.drv(format('select public.pause_trip_series(%L, %L)', pg_temp.s1(), 'infinity'))),
+  'invalid_input until date', 'nor an infinite pause end');
+-- Review round 1: another driver (attested) never learns of S1.
+savepoint second_driver;
+insert into public.attestations (user_id, kind, text_version, valid_until)
+select pg_temp.uid('U-ACC'), 'driver_licence_insurance', 'driver_licence_insurance@v1', now() + interval '1 year';
+insert into public.consents (user_id, purpose, action, text_version)
+select pg_temp.uid('U-ACC'), 'live_location', 'grant', 'live_location@v2';
+select is(pg_temp.out(pg_temp.call('U-ACC', format('select public.resume_trip_series(%L)', pg_temp.s2()))), 'not_found series_id',
+  'another driver''s resume is not_found');
+select is(pg_temp.out(pg_temp.call('U-ACC', format('select public.restore_series_date(%L, %L)', pg_temp.s1(), '2027-07-05'))),
+  'not_found series_id', 'and its restore');
+select is(pg_temp.out(pg_temp.call('U-ACC', format('select public.update_trip_series(%L, 1, %L)', pg_temp.s1(), '{"seats_total": 2}'))),
+  'not_found series_id', 'and its update');
+rollback to savepoint second_driver;
+
 -- 6. restore_series_date: the skip goes; a holiday the series skips becomes the driver's again.
 select is(pg_temp.drv(format('select public.restore_series_date(%L, %L)', pg_temp.s1(), pg_temp.first_day(14, 20, '{1,2,3,4,5}')), true) -> 'ok',
   jsonb_build_object('series_id', pg_temp.s1(), 'local_date', pg_temp.first_day(14, 20, '{1,2,3,4,5}'), 'trip_ids', '[]'::jsonb),
@@ -211,6 +230,29 @@ select is((select array_agg(x.kind::text order by x.kind) from public.trip_serie
 select is((select t.occurrence_date from public.trips as t where t.id = (select (o -> 'trip_ids' ->> 0)::uuid from h)),
   pg_temp.first_day(3, 6, '{1,2,3,4,5}'), 'on that date');
 rollback to savepoint holiday;
+-- Review round 1: a holiday the driver had also skipped: restoring it drives on the holiday.
+savepoint skip_and_holiday;
+insert into public.holidays (local_date, campus_id, name, kind) values (pg_temp.first_day(3, 6, '{1,2,3,4,5}'), null, 'Test holiday', 'public');
+delete from public.trips where series_id = pg_temp.s1() and occurrence_date = pg_temp.first_day(3, 6, '{1,2,3,4,5}');
+insert into public.trip_series_exceptions (series_id, local_date, kind, created_by)
+values (pg_temp.s1(), pg_temp.first_day(3, 6, '{1,2,3,4,5}'), 'skip', pg_temp.uid('U-DRV'));
+select is(jsonb_array_length(pg_temp.drv(format('select public.restore_series_date(%L, %L)', pg_temp.s1(),
+    pg_temp.first_day(3, 6, '{1,2,3,4,5}')), true) #> '{ok,trip_ids}'), 1, 'a skipped holiday restored is made');
+select is((select array_agg(x.kind::text order by x.kind) from public.trip_series_exceptions as x
+    where x.series_id = pg_temp.s1() and x.local_date = pg_temp.first_day(3, 6, '{1,2,3,4,5}')), array['holiday_override'],
+  'with its holiday_override');
+rollback to savepoint skip_and_holiday;
+-- Review round 1: get_trip_series shows only the skips of the current rule.
+savepoint stale_skips;
+insert into public.trip_series_exceptions (series_id, local_date, kind)
+values (pg_temp.s1(), pg_temp.first_day(20, 26, '{6}'), 'conflict_skip'),
+       (pg_temp.s1(), pg_temp.first_day(20, 26, '{1,2,3,4,5}'), 'holiday_skip');
+update public.trip_series set skip_holidays = false where id = pg_temp.s1();
+select is((select count(*)::int from jsonb_array_elements(pg_temp.drv(format('select public.get_trip_series(%L)',
+    pg_temp.s1())) #> '{ok,skipped}') as e
+    where (e ->> 'local_date')::date in (pg_temp.first_day(20, 26, '{6}'), pg_temp.first_day(20, 26, '{1,2,3,4,5}'))), 0,
+  'a skip on a day no longer in the rule, or a holiday skip the series no longer makes, is not shown');
+rollback to savepoint stale_skips;
 select is(pg_temp.out(pg_temp.call('U-ACC', format('select public.restore_series_date(%L, %L)', pg_temp.s1(), '2027-07-05'))),
   'driver_attestation_required', 'a member who may not drive is refused first');
 
@@ -219,7 +261,10 @@ create function pg_temp.upd(p_patch text, p_seq int default 1, p_more text defau
 language sql as $$
   select pg_temp.out(pg_temp.drv(format('select public.update_trip_series(%L, %s, %L%s)', pg_temp.s1(), p_seq, p_patch, p_more)))
 $$;
-select is(pg_temp.upd('{"seats_total": 2}', 7), 'version_conflict edit_seq', 'a stale edit_seq is version_conflict');
+select is(pg_temp.drv(format('select public.update_trip_series(%L, 7, %L)', pg_temp.s1(), '{"seats_total": 2}')) -> 'detail',
+  '{"edit_seq": 1}'::jsonb, 'a stale edit_seq is version_conflict, naming the stored one (03 §1.3)');
+select is(pg_temp.out(pg_temp.drv(format('select public.update_trip_series(%L, null, %L)', pg_temp.s1(), '{"seats_total": 2}'))),
+  'version_conflict', 'a missing one too');
 select is(pg_temp.upd('{"campus_id": "x"}'), 'invalid_input campus_id not_editable', 'the campus never changes (T-CAMP-10)');
 select is(pg_temp.upd('{"direction": "from_campus"}'), 'invalid_input direction not_editable', 'nor the direction');
 select is(pg_temp.upd('{"pin": {}}'), 'invalid_input pin not_available', 'a new pin comes with part 2b');
@@ -250,8 +295,17 @@ select is((select coalesce(array_agg(extract(isodow from t.occurrence_date)::int
 select is((select count(*)::int from public.trips as t where t.series_id = pg_temp.s1()
     and extract(isodow from t.occurrence_date) between 1 and 5 and to_char(t.departure_at at time zone 'Asia/Beirut', 'HH24:MI') = '07:30'),
   (select n from made), 'the dates already made keep their times (part 2b applies a change to them)');
-select is(pg_temp.upd('{"seats_total": 3}', 1), 'version_conflict edit_seq', 'the old edit_seq is stale now');
+select is(pg_temp.upd('{"seats_total": 3}', 1), 'version_conflict', 'the old edit_seq is stale now');
 rollback to savepoint updated;
+savepoint ends_null;
+update public.trip_series set ends_on = pg_temp.d(30) where id = pg_temp.s1();
+select is(pg_temp.upd('{"ends_on": null}'), 'ok', 'ends_on can be cleared');
+rollback to savepoint ends_null;
+savepoint paused_update;
+update public.trip_series set status = 'paused' where id = pg_temp.s1();
+select is(pg_temp.drv(format('select public.update_trip_series(%L, 1, %L)', pg_temp.s1(), '{"weekdays": [1, 2, 3, 4, 5, 6]}')) #> '{ok,trip_ids}',
+  '[]'::jsonb, 'a paused series makes nothing on an update');
+rollback to savepoint paused_update;
 
 -- 8. get_my_recent_campuses (02 §7.1): a series counts when the driver chose its campus.
 savepoint recent;
