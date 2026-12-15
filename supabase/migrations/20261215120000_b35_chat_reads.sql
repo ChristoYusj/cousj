@@ -70,7 +70,8 @@ grant execute on function public.list_conversations() to authenticated;
 comment on function public.list_conversations() is
   'B35, 05 M14: the caller''s threads, open first, newest first, with the other member, the trip and the unread count.';
 
--- 05 M42: a page of one of the caller's threads, newest first: p_before for older messages, p_after for newer ones;
+-- 05 M42: a page of one of the caller's threads, newest first: p_before for older messages, p_after for newer ones
+-- (the oldest p_limit after it, has_more when more follow);
 -- the header is the thread as list_conversations shows it. Another member's client_msg_id is never shown.
 create function public.list_messages(
   p_conversation_id uuid,
@@ -95,22 +96,24 @@ begin
     raise exception using errcode = 'PT404', message = 'not_found',
       detail = json_build_object('field', 'conversation_id')::text, hint = 'errors.not_found';
   end if;
-  select jsonb_agg(x.v order by x.id desc), count(*) into v_rows, v_count
+  -- The page is the p_limit messages next to the cursor: older ones going back (p_before or no cursor), newer ones
+  -- going forward from p_after (review round 1, F2), so a gap wider than a page is walked in order. Newest first.
+  select jsonb_agg(x.v order by x.id desc) filter (where x.n <= p_limit), count(*) into v_rows, v_count
   from (
-    select m.id, jsonb_build_object('id', m.id, 'kind', m.kind, 'body', m.body, 'quick_reply_code', m.quick_reply_code,
+    select m.id, row_number() over (order by case when p_after is not null then m.id else -m.id end) as n,
+      jsonb_build_object('id', m.id, 'kind', m.kind, 'body', m.body, 'quick_reply_code', m.quick_reply_code,
       'created_at', m.created_at, 'is_mine', m.sender_id is not distinct from v_uid,
       'client_msg_id', case when m.sender_id = v_uid then m.client_msg_id end) as v
     from public.messages as m
     where m.conversation_id = v_conv.id
       and (p_before is null or m.id < p_before)
       and (p_after is null or m.id > p_after)
-    order by m.id desc
+    order by case when p_after is not null then m.id else -m.id end
     limit p_limit + 1
   ) as x;
   return jsonb_build_object(
     'conversation', private.conversation_view(v_uid, v_conv),
-    'messages', coalesce((select jsonb_agg(e order by (e ->> 'id')::bigint desc)
-      from jsonb_array_elements(v_rows) with ordinality as a (e, n) where n <= p_limit), '[]'),
+    'messages', coalesce(v_rows, '[]'),
     'has_more', coalesce(v_count, 0) > p_limit);
 end;
 $$;
