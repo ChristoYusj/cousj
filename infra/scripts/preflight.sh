@@ -140,6 +140,7 @@ for p in keycloak azure; do
     refuse "${upper}_ENABLED must be true exactly when AUTH_ALLOWED_PROVIDERS holds $p"
 done
 other_than "$tids" "$guid" && refuse 'AUTH_ALLOWED_TIDS must hold lower-case tenant GUIDs'
+tenant=''
 if has "$providers" azure; then
   tenant="$(env_get AZURE_TENANT_URL)"
   tenant="${tenant#https://login.microsoftonline.com/}"
@@ -157,6 +158,10 @@ if [[ "$app_env" == production ]]; then
 else
   has "$providers" keycloak || refuse 'staging must allow keycloak (AUTH_ALLOWED_PROVIDERS)'
   has "$tids" "$usj_tid" && refuse "staging must never allow USJ's tenant (AUTH_ALLOWED_TIDS; 08 §5.1)"
+  # The realm's fixed tenant, plus the test directory's when azure is on (01 §8.1's table): no third one.
+  others="$(grep -vxF -- "${tenant:-none}" <<<"$tids" | sed '/^$/d')"
+  [[ "$(wc -l <<<"$others")" -le 1 ]] ||
+    refuse "AUTH_ALLOWED_TIDS on staging: the realm's tenant, and the test directory's with azure (no other)"
   # Two populations on disjoint domains, so GoTrue can never link a Keycloak persona to an Entra user.
   kc_domains="$(grep -xE 'demo\.usj\.test|net\.demo\.usj\.test' <<<"$domains")"
   az_domains="$(grep -xE '[a-z0-9-]+\.onmicrosoft\.com' <<<"$domains")"
@@ -169,6 +174,8 @@ else
   fi
 fi
 # Exact entries only, with this environment's app scheme (08 §5.3: a staging build never gets a production code).
+has "$(list_of ADDITIONAL_REDIRECT_URLS)" "$scheme://auth/callback" ||
+  refuse "ADDITIONAL_REDIRECT_URLS must hold $scheme://auth/callback"
 for entry in $(list_of ADDITIONAL_REDIRECT_URLS); do
   [[ "$entry" == "$scheme://auth/callback" || "$entry" == "https://console.$domain/auth/callback" ]] && continue
   refuse "ADDITIONAL_REDIRECT_URLS may hold $scheme://auth/callback and https://console.<PUBLIC_BASE_DOMAIN>/auth/callback only"

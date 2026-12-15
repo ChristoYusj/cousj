@@ -10,7 +10,7 @@
 // The launcher is security/config-check.ts, where the design names it.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { isMap, isScalar, isSeq, parseDocument } from 'yaml';
+import { isAlias, isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import { repoRoot } from '../checks/lib/repo.ts';
 
 export interface SqlFile {
@@ -115,7 +115,7 @@ function tomlValue(text: string): TomlValue {
  * The TOML subset supabase/config.toml uses: `[section]` headers, `key = value` with strings, numbers,
  * booleans and arrays (one line or several). Enough for the auth rules; not a general TOML parser.
  */
-export function parseToml(text: string): Toml {
+export function parseToml(text: string, unreadable: string[] = []): Toml {
   const out: Toml = {};
   let section = '';
   let pending = '';
@@ -132,8 +132,19 @@ export function parseToml(text: string): Toml {
     // A multi-line array goes on until the line that closes it.
     if (/=\s*\[/.test(pending) && !pending.endsWith(']')) continue;
     const at = pending.indexOf('=');
-    if (at > 0)
-      (out[section] ??= {})[pending.slice(0, at).trim()] = tomlValue(pending.slice(at + 1));
+    const key = at > 0 ? pending.slice(0, at).trim() : '';
+    // A quoted or dotted key, an inline table, a line with no `=`: reported, never guessed.
+    if (
+      /^[A-Za-z0-9_-]+$/.test(key) &&
+      !pending
+        .slice(at + 1)
+        .trim()
+        .startsWith('{')
+    ) {
+      (out[section] ??= {})[key] = tomlValue(pending.slice(at + 1));
+    } else {
+      unreadable.push(`[${section}] ${pending}`);
+    }
     pending = '';
   }
   return out;
@@ -148,10 +159,14 @@ const GLOB = /[*?[\]{}]/;
 
 /** supabase/config.toml: the local and CI profile, where keycloak is the one provider (08 §5.1). */
 export function localAuthFindings(text: string): string[] {
-  const toml = parseToml(text);
+  const unreadable: string[] = [];
+  const toml = parseToml(text, unreadable);
   const auth = toml['auth'] ?? {};
   const where = 'supabase/config.toml';
   const findings: string[] = [];
+  for (const line of unreadable.filter((entry) => /^\[auth[.\]]/.test(entry))) {
+    findings.push(`${where}: ${line.replace('] ', '] cannot be read: ')}`);
+  }
   const providers = Object.keys(toml)
     .filter((section) => section.startsWith('auth.external.'))
     .map((section) => ({
@@ -218,6 +233,9 @@ export function localAuthFindings(text: string): string[] {
   return findings;
 }
 
+/** Set when an environment uses a Compose tag, an alias or a merge key: the plain merge would guess. */
+const NOT_PLAIN = '<not a plain map>';
+
 /** One service's environment, map or list form, as strings. */
 function serviceEnv(text: string, service: string): Record<string, string> {
   const env = parseDocument(text, { logLevel: 'error' }).getIn(
@@ -225,8 +243,13 @@ function serviceEnv(text: string, service: string): Record<string, string> {
     true,
   );
   const out: Record<string, string> = {};
+  const tagged = (node: unknown): boolean =>
+    isAlias(node) || ((isMap(node) || isSeq(node)) && node.tag !== undefined);
+  if (tagged(env)) out[NOT_PLAIN] = 'true';
   if (isMap(env)) {
     for (const pair of env.items) {
+      if (isAlias(pair.value) || (isScalar(pair.key) && pair.key.value === '<<'))
+        out[NOT_PLAIN] = 'true';
       if (!isScalar(pair.key)) continue;
       const value: unknown = isScalar(pair.value) ? pair.value.value : '';
       out[String(pair.key.value)] =
@@ -264,6 +287,11 @@ const DEPLOYED_PROVIDERS = ['KEYCLOAK', 'AZURE'];
 export function deployedAuthFindings(env: Record<string, string>): string[] {
   const where = 'compose auth';
   const findings: string[] = [];
+  if (NOT_PLAIN in env) {
+    findings.push(
+      `${where}: the environment must be a plain map (no !override, !reset, alias or merge key)`,
+    );
+  }
   for (const name of PINNED_OFF) {
     if (env[name] !== 'false') {
       findings.push(
