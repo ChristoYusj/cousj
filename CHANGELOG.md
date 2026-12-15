@@ -653,6 +653,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
   `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
   wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
+- B15 (part 5b, trip-quote's insert mode, the Edge Function, 03 §3.7, §4.3): `POST {mode: "insert",
+request_id}` checks the driver through `begin_insert_quote`, tries the request's pin at every position of the
+  trip's live stops (one OSRM route each, the existing order kept), keeps the earliest last arrival, then the
+  smallest largest shift, then the earliest position, plans the times with the existing promises, and stores the
+  quote with its detour, campus arrival, promise check and shifts; OSRM down gives the straight-line estimate.
 - B15 (part 5a, trip-quote's insert mode, database side, 03 §4.3): `public.begin_insert_quote`, the driver's own
   call before an insert quote (the request pending on a trip it drives, never across a block, a free seat, the
   shared 30-a-minute limit), and `svc.insert_quote_context`, the function's read of the trip, its live stops and

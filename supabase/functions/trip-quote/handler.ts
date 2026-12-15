@@ -1,12 +1,14 @@
-// trip-quote's HTTP shell (B15 part 3d; 03 §4.3): POST with the member's token. Mode `publish` only for now; the
-// other modes come with their steps. Order: the body's shape; public.begin_trip_quote with the member's own token
-// (PostgREST checks the token; the caller, the campus, the pin's area and the limit are checked in SQL);
-// svc.quote_context and, after the computation, svc.store_route_quote with the server's key; the answer. An error
+// trip-quote's HTTP shell (B15 parts 3d and 5b; 03 §4.3): POST with the member's token. Modes `publish` and
+// `insert`; the other modes come with their steps. Order: the body's shape; the member's own call with the member's
+// token, public.begin_trip_quote or public.begin_insert_quote (PostgREST checks the token; the caller, the campus or
+// the request, the pin's area and the limit are checked in SQL); svc.quote_context or svc.insert_quote_context and,
+// after the computation, svc.store_route_quote with the server's key; the answer. An error
 // is 03 §1.3's body {code, message, details, hint}, so the app reads it as an RPC's. The one log line holds the
 // outcome only, never a coordinate, a token or a body (04 §3.1 PV-2, CLAUDE.md).
 import { osrmClient, type Osrm } from '../_shared/osrm.ts';
 import { round5 } from '../_shared/geo.ts';
 import { publishQuote, QuoteError, type Direction, type QuoteContext } from './quote.ts';
+import { insertQuote, readInsertContext } from './insert.ts';
 
 export interface TripQuoteConfig {
   supabaseUrl: string | undefined;
@@ -44,6 +46,7 @@ function instant(text: string): Date | null {
   return Number.isNaN(at.getTime()) ? null : at;
 }
 const KEYS = new Set(['mode', 'campus_id', 'direction', 'point', 'departure_at']);
+const INSERT_KEYS = new Set(['mode', 'request_id']);
 const DAY_MS = 86_400_000;
 
 const json = (status: number, body: unknown): Response =>
@@ -53,6 +56,7 @@ const invalid = (field: string, rule: string): QuoteError =>
 const present = (v: string | undefined): v is string => v !== undefined && v !== '';
 
 interface Parsed {
+  mode: 'publish';
   campusId: string;
   direction: Direction;
   lat: number;
@@ -60,14 +64,25 @@ interface Parsed {
   departureAt: Date;
 }
 
-function parse(raw: unknown, now: number): Parsed {
+interface ParsedInsert {
+  mode: 'insert';
+  requestId: string;
+}
+
+function parse(raw: unknown, now: number): Parsed | ParsedInsert {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
     throw invalid('body', 'object');
   const body = raw as Record<string, unknown>;
+  const keys = body.mode === 'insert' ? INSERT_KEYS : KEYS;
   const unknown = Object.keys(body)
-    .filter((k) => !KEYS.has(k))
+    .filter((k) => !keys.has(k))
     .sort()[0];
   if (unknown !== undefined) throw invalid(unknown, 'unknown_key');
+  if (body.mode === 'insert') {
+    if (typeof body.request_id !== 'string' || !UUID.test(body.request_id))
+      throw invalid('request_id', 'uuid');
+    return { mode: 'insert', requestId: body.request_id.toLowerCase() };
+  }
   if (body.mode !== 'publish') throw invalid('mode', 'one_of');
   if (typeof body.campus_id !== 'string' || !UUID.test(body.campus_id))
     throw invalid('campus_id', 'uuid');
@@ -93,6 +108,7 @@ function parse(raw: unknown, now: number): Parsed {
   if (departureAt.getTime() < now - DAY_MS || departureAt.getTime() > now + 31 * DAY_MS)
     throw invalid('departure_at', 'range');
   return {
+    mode: 'publish',
     campusId: body.campus_id.toLowerCase(),
     direction: body.direction,
     lat,
@@ -101,8 +117,15 @@ function parse(raw: unknown, now: number): Parsed {
   };
 }
 
+interface ErrorBody {
+  code: string | null;
+  message: string | null;
+  details: string | null;
+  hint: string | null;
+}
+
 /** A PostgREST error body, its four fields only (never anything else it might carry). */
-async function passThrough(response: Response): Promise<Response> {
+async function errorBody(response: Response): Promise<ErrorBody> {
   let body: Record<string, unknown> = {};
   try {
     const raw = (await response.json()) as unknown;
@@ -112,15 +135,40 @@ async function passThrough(response: Response): Promise<Response> {
   }
   const pick = (k: string): string | null =>
     typeof body[k] === 'string' ? (body[k] as string) : null;
-  return json(response.status, {
+  return {
     code: pick('code'),
     message: pick('message'),
     details: pick('details'),
     hint: pick('hint'),
-  });
+  };
+}
+
+async function passThrough(response: Response): Promise<Response> {
+  return json(response.status, await errorBody(response));
 }
 
 class Fault extends Error {}
+
+/** A service call's refusal: a fault (500) unless the caller maps it (insert mode, below). */
+class SvcRefusal extends Fault {
+  readonly status: number;
+  readonly body: ErrorBody;
+  constructor(name: string, status: number, body: ErrorBody) {
+    super(`svc.${name}: HTTP ${String(status)}`);
+    this.status = status;
+    this.body = body;
+  }
+  /** The `{field, rule}` of an invalid_input refusal, if it is one. */
+  rule(): { field?: unknown; rule?: unknown } {
+    if (this.status !== 400 || this.body.message !== 'invalid_input') return {};
+    try {
+      const d = JSON.parse(this.body.details ?? '') as unknown;
+      return typeof d === 'object' && d !== null ? (d as { field?: unknown; rule?: unknown }) : {};
+    } catch {
+      return {};
+    }
+  }
+}
 
 export function tripQuoteHandler(
   options: TripQuoteOptions,
@@ -146,18 +194,77 @@ export function tripQuoteHandler(
       body: JSON.stringify(args),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new Fault(`svc.${name}: HTTP ${String(response.status)}`);
-    }
+    if (!response.ok) throw new SvcRefusal(name, response.status, await errorBody(response));
     return (await response.json()) as T;
   }
 
+  const done = (response: Response, outcome: string): Response => {
+    log(`trip-quote: ${outcome} ${String(response.status)}`);
+    return response;
+  };
+
+  /**
+   * Mode `insert` (B15 part 5b; 03 §3.7, §4.3): the trip's driver quotes one pending request. begin_insert_quote with
+   * the member's token checks the caller, the request, the seat and the limit; the context and the store use the ids
+   * it answered. A context refusal (the request or the trip changed in between) goes back as the member call's would;
+   * a store that finds the route moved is route_changed, so the app quotes again, and one that finds the request no
+   * longer pending is invalid_state; any other refusal is a fault.
+   */
+  async function insert(requestId: string, auth: string): Promise<Response> {
+    const begun = await fetcher(
+      `${supabaseUrl!.replace(/\/+$/, '')}/rest/v1/rpc/begin_insert_quote`,
+      {
+        method: 'POST',
+        headers: { apikey: publicKey!, authorization: auth, 'content-type': 'application/json' },
+        body: JSON.stringify({ p_request_id: requestId }),
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!begun.ok) return done(await passThrough(begun), 'refused');
+    const ids = (await begun.json()) as { requested_by?: unknown; trip_id?: unknown };
+    if (
+      typeof ids.requested_by !== 'string' ||
+      !UUID.test(ids.requested_by) ||
+      typeof ids.trip_id !== 'string' ||
+      !UUID.test(ids.trip_id)
+    )
+      throw new Fault('begin');
+
+    let raw: unknown;
+    try {
+      raw = await svc<unknown>('insert_quote_context', { p_request_id: requestId });
+    } catch (error) {
+      if (error instanceof SvcRefusal && (error.status === 404 || error.status === 409))
+        return done(json(error.status, error.body), 'refused');
+      throw error;
+    }
+    const ctx = readInsertContext(raw);
+    if (
+      ctx.trip_id.toLowerCase() !== ids.trip_id.toLowerCase() ||
+      ctx.request.id.toLowerCase() !== requestId
+    )
+      throw new Fault('context');
+    const quote = await insertQuote(ctx, osrm, ids.requested_by);
+    let stored: { quote_id: string; expires_at: string };
+    try {
+      stored = await svc<{ quote_id: string; expires_at: string }>('store_route_quote', {
+        p_quote: quote.stored,
+      });
+    } catch (error) {
+      const r = error instanceof SvcRefusal ? error.rule() : {};
+      if (r.field === 'route_version' && r.rule === 'stale')
+        throw new QuoteError(409, 'route_changed', { field: 'request_id' });
+      if (r.field === 'subject_request_id' && r.rule === 'pending_request_on_trip')
+        throw new QuoteError(409, 'invalid_state', { field: 'request_id' });
+      throw error;
+    }
+    return done(
+      json(200, { quote_id: stored.quote_id, expires_at: stored.expires_at, ...quote.view }),
+      quote.view.estimated ? 'ok_estimated' : 'ok',
+    );
+  }
+
   return async (request) => {
-    const done = (response: Response, outcome: string): Response => {
-      log(`trip-quote: ${outcome} ${String(response.status)}`);
-      return response;
-    };
     if (request.method !== 'POST') {
       return done(
         json(405, new QuoteError(405, 'invalid_input', { field: 'method', rule: 'post' }).body()),
@@ -179,7 +286,9 @@ export function tripQuoteHandler(
       } catch {
         throw invalid('body', 'json');
       }
-      const input = parse(raw, now());
+      const parsed = parse(raw, now());
+      if (parsed.mode === 'insert') return await insert(parsed.requestId, auth);
+      const input = parsed;
       const lat = round5(input.lat);
       const lng = round5(input.lng);
 

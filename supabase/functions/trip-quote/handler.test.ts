@@ -565,6 +565,21 @@ Deno.test('the route moved before the store: route_changed, so the app quotes ag
   assert.deepEqual(logs, ['trip-quote: route_changed 409']);
 });
 
+Deno.test('the request closed before the store: invalid_state', async () => {
+  const closed = Response.json(
+    {
+      code: 'PT400',
+      message: 'invalid_input',
+      details: '{"field": "subject_request_id", "rule": "pending_request_on_trip"}',
+      hint: 'errors.invalid_input',
+    },
+    { status: 400 },
+  );
+  const { response } = await runInsert(insertBody(), fakeApi({ store: closed }));
+  assert.equal(response.status, 409);
+  assert.equal(((await response.json()) as Record<string, string>).message, 'invalid_state');
+});
+
 Deno.test(
   'an insert fault is a bare 500: another trip, a bad context, a store refusal',
   async () => {
