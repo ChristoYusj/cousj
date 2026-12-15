@@ -620,6 +620,13 @@ All notable changes to CoUSJ are recorded here. The format follows
   tabs exist), and unreachable moves nowhere (M01's splash comes with B08b). `/restricted` (#165) and
   `/charter` (#170) have their routes; `/update-required` and `/welcome` do not yet, so on a phone those two states
   show M68 "This page isn't available" until their route files land; the layout test stands blanks in for them.
+- B08b (part 2a, the sign-in screens): `expo-web-browser` 57.0.3 (the student's answer Q77, ADR 0008);
+  the sign-in flow in the system browser's auth session (cancelled, refused, network and unknown as
+  `errors.*` codes, one exchange per code); Sign out, which always clears the stored session and, on the
+  test login server only (`EXPO_PUBLIC_IDP_END_SESSION_URL`, never in production), also opens Keycloak's
+  logout page so the next persona signs in cleanly; M02's sign-in page (offline for a network failure)
+  and M03's "Signing you in…" as pure screens; the build's values read at boot, a bad one showing M01's
+  problem state.
 - B33 part 1 (the Requests cards, M13): `ToAnswerCard`, `SentCard` and `HistoryCard` in
   `src/features/requests`, fed by typed rows. A To answer card is one button that opens the request, with
   the full name, the check when earned, the day and, to a campus, the stop's effect or the pickup, and a
@@ -793,6 +800,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Security
 
+- B28 (03 §4.2 step 3): `publish_trip` refuses a route quote made for another departure (`invalid_input`
+  `quote_mismatch`), so a quiet-hour quote can no longer publish a rush-hour trip with too short a drive.
 - map-lab moves to maplibre-gl 6.4.1 (#43), which fixes GHSA-jrc7-96c5-q579 (critical, in the design tool
   only), and to puppeteer-core 25.16 with zod 4 (#68).
 - The advisories disclosed in late October 2026 (#60): decode-uri-component 0.5.1, node-forge 1.4.1 and
