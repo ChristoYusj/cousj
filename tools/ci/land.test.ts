@@ -617,6 +617,14 @@ describe('land.yml wiring', () => {
     expect(steps.indexOf(merge as Step)).toBeLessThan(steps.indexOf(dispatch as Step));
   });
 
+  // Review round 1: a failed dispatch leaves a merged PR and a red run; the comment says the merge happened.
+  it('says on the PR when the merge went in but the deploy did not start', () => {
+    const said = steps.find((step) => step.if === "failure() && steps.deploy.outcome == 'failure'");
+    expect(said?.run).toContain('merged, but the staging deploy did not start');
+    expect(said?.run).toContain('deploy-staging');
+    expect(said?.run).not.toContain('${{');
+  });
+
   it('never merges through the REST merge endpoint', () => {
     expect(text).not.toMatch(/\/merge\b|gh api[^\n]*-X\s*PUT/);
   });

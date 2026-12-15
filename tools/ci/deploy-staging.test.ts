@@ -61,6 +61,12 @@ describe('when it runs', () => {
     expect(text()).not.toMatch(/workflow_run|pull_request_target|zizmor: ignore/);
   });
 
+  // Review round 1: the real control is the staging environment's branch rule (runbook step 9); this keeps
+  // main's copy of the workflow from deploying when someone dispatches it on another branch.
+  it('deploys only from main: a dispatch on another branch is skipped', () => {
+    expect(job().if?.replace(/\s+/g, ' ')).toContain("github.ref == 'refs/heads/main'");
+  });
+
   it('stays off until the student turns it on for the ready host (no approval prompt per merge before B16c)', () => {
     expect(job().if?.replace(/\s+/g, ' ')).toMatch(/^vars\.STAGING_DEPLOY == 'on' && /);
   });

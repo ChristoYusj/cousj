@@ -282,7 +282,7 @@ describe('preflight.sh (01 §5.4.4)', () => {
     const env = join(h.root, '.env');
     writeFileSync(
       env,
-      `${readFileSync(env, 'utf8')}\n# a comment\n\n  TRUSTED_PROXY_CIDRS=0.0.0.0/0\nexport APP_ENV=${SECRET}\nnot a setting\n`,
+      `${readFileSync(env, 'utf8')}\n# a comment\n\n  # an indented comment (Compose reads it as one)\n  TRUSTED_PROXY_CIDRS=0.0.0.0/0\nexport APP_ENV=${SECRET}\nnot a setting\n`,
     );
     const lines = readFileSync(env, 'utf8').split('\n').length;
     const { status, out } = h.run('preflight.sh');
@@ -290,7 +290,8 @@ describe('preflight.sh (01 §5.4.4)', () => {
     for (const n of [lines - 3, lines - 2, lines - 1]) {
       expect(out).toContain(`line ${String(n)} of the environment file is not NAME=value`);
     }
-    expect(out).not.toContain(`line ${String(lines - 4)} of`);
+    for (const n of [lines - 4, lines - 5, lines - 6])
+      expect(out).not.toContain(`line ${String(n)} of`);
     expect(out).not.toContain(SECRET);
   });
 
