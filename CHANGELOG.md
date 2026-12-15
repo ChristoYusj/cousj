@@ -709,6 +709,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B31 (issue #202): a pending request past its expiry that the minute tick has not closed yet is gone for the
+  writes too, as it already was for the reads. `create_ride_request` expires it inline instead of answering
+  `duplicate_request`, the pending cap no longer counts it, `search_trips` no longer hides its trip, and
+  `withdraw_ride_request` returns `status: 'expired'` instead of writing `withdrawn` and telling the driver.
 - B15 (the route quotes, #200): `svc.store_route_quote` reads the route line only when it has the members
   `type` and `coordinates` alone and every position is two JSON numbers. PostGIS took null and "abc" as 0, true
   as 1 and "35.6" as 35.6, and honoured a `crs` member; `publish_trip` copies the line into the trip, so a NaN
