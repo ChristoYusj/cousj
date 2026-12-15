@@ -154,8 +154,9 @@ begin
   end if;
   v_start := (private.setting('trip.local_time_window') ->> 'start')::time;
   v_end := (private.setting('trip.local_time_window') ->> 'end')::time;
+  -- The minute is what counts (seconds are dropped below), against the setting and the column's own bounds.
   if p_local_time < v_start or date_trunc('minute', p_local_time::interval)::time > v_end
-    or not (p_local_time between '05:00' and '22:59') then
+    or not (date_trunc('minute', p_local_time::interval)::time between '05:00' and '22:59') then
     perform private.invalid_input('local_time', 'local_time_window');
   end if;
   -- 7. Inside [now, the publish horizon], on the day first so no date outside the timestamp range is built.

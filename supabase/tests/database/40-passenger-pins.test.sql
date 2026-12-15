@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(51);
+select plan(54);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -161,16 +161,19 @@ select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.post_sql(p_days => -2))), 'h
   'a day in the past');
 select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.post_sql(p_days => 60))), 'horizon_exceeded local_date horizon',
   'a day past the publish horizon');
--- A needed time 10 minutes ahead would be born expired (its expiry is 15 min before it): too_late.
-select is(pg_temp.call('U-UNR', format($s$select public.create_passenger_request(p_direction => 'to_campus',
-    p_campus_id => %L, p_pin_lat => 33.9235, p_pin_lng => 35.5951, p_pin_label => 'Jal el Dib roundabout',
-    p_local_date => %L::date, p_local_time => %L::time)$s$, pg_temp.campus('CST'),
-    ((now() + interval '10 minutes') at time zone 'Asia/Beirut')::date,
-    to_char((now() + interval '10 minutes') at time zone 'Asia/Beirut', 'HH24:MI'))) ->> 'message',
-  case when ((now() + interval '10 minutes') at time zone 'Asia/Beirut')::time between '05:00' and '22:59'
-       and ((now() + interval '10 minutes') at time zone 'Asia/Beirut')::date = (now() at time zone 'Asia/Beirut')::date
-    then 'too_late' else 'invalid_input' end,
-  'a pin needed within 15 minutes is too_late (DL-11), or outside the window at night');
+-- A needed time 10 minutes ahead would be born expired (its expiry is 15 min before it): too_late. Only when that
+-- minute is today and inside the local window; at night the case cannot be built, and is skipped, not passed.
+select case when ((now() + interval '10 minutes') at time zone 'Asia/Beirut')::time between '05:00' and '22:59'
+         and ((now() + interval '10 minutes') at time zone 'Asia/Beirut')::date = (now() at time zone 'Asia/Beirut')::date
+  then is(pg_temp.call('U-UNR', format($s$select public.create_passenger_request(p_direction => 'to_campus',
+      p_campus_id => %L, p_pin_lat => 33.9235, p_pin_lng => 35.5951, p_pin_label => 'Jal el Dib roundabout',
+      p_local_date => %L::date, p_local_time => %L::time)$s$, pg_temp.campus('CST'),
+      ((now() + interval '10 minutes') at time zone 'Asia/Beirut')::date,
+      to_char((now() + interval '10 minutes') at time zone 'Asia/Beirut', 'HH24:MI'))) ->> 'message',
+    'too_late', 'a pin needed within 15 minutes is too_late (DL-11)')
+  else skip('no minute 10 min ahead is inside today''s local window', 1) end;
+select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.post_sql(p_time => '22:59:59.9'))), 'ok',
+  'the minute counts, not the seconds: 22:59:59.9 is 22:59');
 
 -- DL-18: a live seat for the same need (same direction, same Beirut date, time within ±30 min, any campus).
 -- U-ACC holds a confirmed seat on T1, to CST tomorrow, promised 07:55.
@@ -186,6 +189,21 @@ select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.post_sql(p_direction => 'fro
   'ok', 'the other direction is another need');
 select is(pg_temp.out(pg_temp.call('U-CXL', pg_temp.post_sql(p_days => 1, p_time => '08:00'))), 'ok',
   'a cancelled seat holds nothing');
+-- From a campus the seat's departure counts: U-ACC also holds a seat on U-DRV's trip leaving CST tomorrow at 17:30.
+insert into public.trips (occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
+  planned_arrival_at, window_end_at, seats_total)
+values (pg_temp.day(1), pg_temp.uid('U-DRV'), pg_temp.campus('CST'), 'from_campus', 'SRID=4326;POINT(35.6267 33.9817)',
+  'Kaslik', (pg_temp.day(1) + time '17:30') at time zone 'Asia/Beirut', (pg_temp.day(1) + time '17:55') at time zone 'Asia/Beirut',
+  (pg_temp.day(1) + time '18:30') at time zone 'Asia/Beirut', 3);
+insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+  edit_seq_seen)
+select t.id, pg_temp.uid('U-ACC'), t.driver_id, 'confirmed', 'Jal el Dib roundabout', t.departure_at, t.window_end_at, 1
+from public.trips as t where t.direction = 'from_campus' and t.occurrence_date = pg_temp.day(1)
+  and t.driver_id = pg_temp.uid('U-DRV');
+select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.post_sql(p_direction => 'from_campus', p_days => 1, p_time => '17:55'))),
+  'booking_conflict', 'from a campus, a seat leaving within 30 min of the need is a conflict (its departure, not its arrival)');
+select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.post_sql(p_direction => 'from_campus', p_days => 1, p_time => '18:05'))),
+  'ok', 'and 35 min after its departure is another need, though the seat''s drive ends at 17:55');
 
 -- The caps: 5 open (pin.max_open_per_passenger), then 10 created a day (pin.max_created_per_day).
 do $$
