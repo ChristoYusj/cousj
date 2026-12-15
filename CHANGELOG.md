@@ -7,6 +7,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B43 part b: the data export's database side: `data_exports`, the private `exports` bucket,
+  `request_data_export` and `get_data_export` (one a day, a failed export not counted), and `svc.export_account`,
+  `svc.export_mark_ready` and `svc.export_mark_failed` for the coming `export-my-data`.
 - B43: `/privacy/consents` (M59), each consent with its state; location for pins and live location can be
   withdrawn after a confirmation; `recordConsent`, the typed write of `record_consent`.
 - B43 part a: `list_my_consents()`, the caller's consents for the Consents page (each purpose's latest state and

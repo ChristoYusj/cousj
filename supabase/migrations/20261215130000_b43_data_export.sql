@@ -77,7 +77,7 @@ begin
     raise exception using
       errcode = 'PT409',
       message = 'invalid_state',
-      detail = json_build_object('state', p_from, 'allowed', v_allowed)::text,
+      detail = json_build_object('table', p_table, 'state', p_from, 'to', p_to, 'allowed', v_allowed)::text,
       hint = 'errors.invalid_state';
   end if;
 end;
@@ -378,6 +378,8 @@ comment on function svc.export_account(uuid) is
 
 -- 03 §4.10: the file is stored. Only at {user_id}/{export_id}.zip (01 §11), only once; ready for 24 h, and the
 -- member is told (export.ready, in the inbox and as a push for when the app was closed).
+-- Refused (invalid_state) once the export has failed, a build past its window included: export-my-data then
+-- deletes the file it stored, so no file outlives its row's state (review round 1).
 create function svc.export_mark_ready(p_export_id uuid, p_object_path text) returns jsonb
 language plpgsql volatile security definer set search_path = ''
 as $$

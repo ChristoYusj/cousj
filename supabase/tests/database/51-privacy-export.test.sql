@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(67);
+select plan(68);
 set local search_path = "$user", public, extensions;
 
 -- A persona's account id.
@@ -242,11 +242,12 @@ select pg_temp.request('U-INV') as v \gset fail3_
 select is(:'fail3_v'::jsonb ->> 'status', 'preparing', 'a third after a second failure');
 select is(pg_temp.svc(format('select svc.export_mark_failed(%L, %L)', :'fail3_v'::jsonb ->> 'export_id', 'too_large')) ->> 'status',
   'failed', 'set-up: and the third');
-select is(pg_temp.request('U-INV') - 'hint',
-  '{"state": "PT429", "message": "rate_limited", "detail": {"limit": 3, "retry_after_s": null}}'::jsonb
-    || jsonb_build_object('detail', jsonb_build_object('limit', 3, 'retry_after_s',
-      pg_temp.request('U-INV') -> 'detail' -> 'retry_after_s')),
-  'but the attempts of a day are capped at the limit plus two, three, even when all failed');
+select pg_temp.request('U-INV') as v \gset cap_
+select is(:'cap_v'::jsonb - 'detail',
+  '{"state": "PT429", "message": "rate_limited", "hint": "errors.rate_limited"}'::jsonb,
+  'but the attempts of a day are capped, even when all failed');
+select ok((:'cap_v'::jsonb -> 'detail' ->> 'limit')::int = 3 and (:'cap_v'::jsonb -> 'detail' ->> 'retry_after_s')::int > 0,
+  'at the limit plus two, three, until the next Beirut day');
 
 -- An export left unfinished past the build time (15 minutes) is failed: the member is not kept waiting a day.
 insert into public.data_exports (user_id, status, requested_at, next_allowed_at)
