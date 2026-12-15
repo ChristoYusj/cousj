@@ -3267,7 +3267,7 @@ entries:
     purpose: "the request's latest insert quote (no FK: quotes are purged daily)"
     sensitivity: M
     source: system
-    visible_to: [self (the passenger), the trip's driver]
+    visible_to: [the trip's driver, through a definer RPC]
     legal_basis: membership
     retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
     retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
@@ -3278,7 +3278,7 @@ entries:
     purpose: "the latest quote's extra distance, shown to the driver"
     sensitivity: M
     source: system
-    visible_to: [self (the passenger), the trip's driver]
+    visible_to: [the trip's driver, through a definer RPC]
     legal_basis: membership
     retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
     retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
@@ -3289,7 +3289,7 @@ entries:
     purpose: "the latest quote's extra time, shown to the driver"
     sensitivity: M
     source: system
-    visible_to: [self (the passenger), the trip's driver]
+    visible_to: [the trip's driver, through a definer RPC]
     legal_basis: membership
     retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
     retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
@@ -3300,7 +3300,7 @@ entries:
     purpose: "the latest quote's pickup time"
     sensitivity: M
     source: system
-    visible_to: [self (the passenger), the trip's driver]
+    visible_to: [the trip's driver, through a definer RPC]
     legal_basis: membership
     retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
     retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
@@ -3311,7 +3311,7 @@ entries:
     purpose: "the latest quote's arrival at the campus"
     sensitivity: M
     source: system
-    visible_to: [self (the passenger), the trip's driver]
+    visible_to: [the trip's driver, through a definer RPC]
     legal_basis: membership
     retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
     retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
@@ -3322,7 +3322,7 @@ entries:
     purpose: "whether the latest quote arrives after the trip's promise"
     sensitivity: M
     source: system
-    visible_to: [self (the passenger), the trip's driver]
+    visible_to: [the trip's driver, through a definer RPC]
     legal_basis: membership
     retention: 'closed rows deleted 30 days after closing; an accepted one follows its booking (02 §6.4.3, 08 §20.4)'
     retention_job: 'private.job_privacy_retention, its closed-requests sub-step (08 §20.7; B43)'
