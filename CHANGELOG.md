@@ -7,6 +7,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
+  local Jest workers, and safe auto-merge for non-critical PRs.
 - B01a: the repository rails: the pnpm workspace with the release-age and build-script policies,
   shared TypeScript, ESLint and Prettier configs, the Git hooks (secrets and personal data, commit
   messages, no push to `main` or tags), the Claude Code deny rules, the licence and policy files, the
@@ -234,6 +236,17 @@ All notable changes to CoUSJ are recorded here. The format follows
   group elsewhere); the script then fails with one line that names the command and the limit. The two
   docker runs of the Semgrep gate use it first, 15 minutes each, never below the static job's own limit;
   their containers are named and removed by force at the limit.
+- B26 (part 1, the profile screens): `ProfileScreen` (M15) and `EditProfileScreen` (M44) in
+  `features/profile`, pure screens fed by props: the full name with the Verified check only when
+  `verified` is true and nothing in its place otherwise, the faculty only when the member added it, the
+  name and e-mail read-only, no role anywhere; Sign out is a prop. `ListRow` gains two forms the boards
+  draw: `overline` (a label over the value) and `destructive` (red, no chevron). The test helpers gain
+  `spokenTexts`. The Profile tab keeps B25's shell until M15's Sign out can be confirmed (07 ConfirmSheet).
+- B26 (the person card): `PersonCardScreen` (M35) in `features/profile`, a pure screen fed by props: the
+  full name, "Verified" and its line as one focus stop only when `verified` is true and nothing in their
+  place otherwise, "Signed in with a USJ account" as plain text for every member, the faculty only when
+  the member added it, this trip's weekly day for a series, no role; Report and Block side by side,
+  Report alone for a prospect.
 - B08b (part 1b, the error texts): `lib/errors.ts` turns a parsed RPC error or one of the app's own codes
   into its `errors.*` key and parameters (a code the build has never seen reads as `errors.unknown` with its
   caller's reference); every code of the server's catalogue has its `errors.<code>` string, eleven of them
@@ -258,6 +271,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   faculty and home campus), `list_faculties`, `update_my_profile` (sets or clears the faculty and home
   campus), `update_my_preferences` (language, "Drivers may invite me") and `get_person_card` (the name,
   `verified`, the optional faculty; `not_found` outside the caller's ride context). No phone column anywhere.
+- B27 (part 1, the location guard; 08 L-2, PT-LIVE-06): a lint rule in the app's shared config refuses
+  `requestBackgroundPermissionsAsync`, its hook `useBackgroundPermissions` and `startGeofencingAsync` in every
+  app TypeScript file (a member, a destructured or imported name, a string or template key); a planted call
+  turns lint red.
 - B28 (part 1, the trip tables): `trips` and `trip_stops` with their CHECKs, the driver's overlap exclusion,
   the status edges of 02 §9 and the trip link helpers (the driver alone until B31 and B33); read through RLS
   only, a stop's owner never granted; no client write.
@@ -302,6 +319,44 @@ All notable changes to CoUSJ are recorded here. The format follows
   inactive caller `account_inactive` (suggested, waiting for the student);
   `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
   database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
+  live stop at its exact point, the driver's name and mark) and anyone else `not_found`;
+  `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
+  database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
+- B30 (part 1a, the search's database part): `search_trips` finds the trips to or from one campus a
+  passenger can ask to join (E1–E8 and E11: requestable, same campus and direction, ±30 min, a free seat, a
+  route within 3 km, not one's own, not blocked either way, an active driver; the pin inside Lebanon and
+  1–100 km from the campus), ranked by the detour estimate, then the time fit, at most 20, 60 per 10 minutes
+  and 400 a day; each row has no driver id and only the trip's two ends. `get_my_recent_campuses` gives up to
+  three campuses the caller chose. New settings: `match.detour_bucket_s`, `match.max_results`,
+  `limits.search_per_10min`, `limits.search_per_day`, `visibility.stops_before_acceptance` and
+  `visibility.departure_pin_before_acceptance`.
+- B30 (part 1b, the stops a searcher sees): `search_trips` now returns each pickup or drop-off between the
+  two ends as `visibility.stops_before_acceptance` says: an area by default (the student's Q33: the cell the stop
+  falls in, about 410 m in a busy town and 820 m elsewhere, drawn as a 500 m or 1,000 m circle whose centre lies
+  26 m outside the cell, so never on a pin; the stops of one cell counted together; the nearest public place's
+  locality), the nearest public place within 1 km or a 500 m grid point (`snapped`), or the point
+  (`exact`); never the passenger's name, label or times.
+- B31 (part 1a, the seat request's table): `ride_requests`, read by its passenger and driver only. A pending
+  request links the requester to the trip row (no stop row; `get_trip` gives it the ends from part 1c), unless either
+  side blocks the other or the requester is not an active member; and it links the two members to each other's
+  profile and card, unless a block, an inactive viewer or a banned or deleting subject. Suspension and ban close
+  pending requests with RQ-6 (B40). No RPC writes it yet (part 1b).
+- B31 (part 1b, asking for a seat): `create_ride_request` asks for a seat on a visible, scheduled trip from a pickup
+  pin with an optional note (the pin rounded, the texts normalised, 5 pending and 20 a day), refusing a late, full,
+  duplicate or clashing request and the driver's own trip (`own_trip`), and tells the driver (a push);
+  `withdraw_ride_request` takes a pending request back and tells the driver in-app. The search no longer shows a
+  trip the member has already asked for, while that request is pending or accepted (04 E9).
+- B31 (part 1c, the request reads): `get_trip` gives a pending requester the trip with its two ends, the other
+  stops as a searcher sees them (no stop's legs, order or ETAs), its own request and the estimated pickup, and the
+  driver the count of pending requests;
+  `get_ride_request` gives a request to its two members; `list_ride_requests` the boxes to answer, sent and the
+  last 7 days' history, 50 rows a box, no row across a block; in the boxes and in get_trip a suspended, banned or deleting member shows no
+  name or mark. `get_my_recent_campuses` also counts the campuses of the member's own requests.
+- B31 (part 1d, the request expiry): the minute job `trip-tick` expires the pending requests past their expiry and
+  tells the passenger (a push); one `job_runs` row a tick, a failing sub-step recorded without stopping the others.
+- B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
+  (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
+  overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
@@ -327,6 +382,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   Verified check only when earned and the time of the last message, then the last message ("You: " for
   mine), in the stronger weight with the red count while unread; a read-only row greyed (the time too;
   still unread, it keeps the weight and the count), starting "Read-only · ". The whole row is one button read as one ("Karim Haddad, Verified, 1 unread, …, 07:12").
+- B35 (the conversation screen M42; typed props, no server call): `ChatHeader` (Back, one header
+  button with the name, the Verified check and the trip line that opens the person card, the trip as its
+  accessibility action, More), the read-only banner with the deletion date or "Kept for a report" and no
+  composer, the thread scrolled to the newest, the quick replies of the member's side only from T−60 until
+  arrival (`quickRepliesOpen`), the composer, and a polite announcement of each new message from the other
+  member while the screen is focused.
 - B25 (part 1 of the inbox, the row; a pure component): `NotificationRow` is one inbox row (05 M43,
   S0-121): the 40 dp disc of its kind (teal only for good news), the title on one line, the
   description with the time at its end, and while the row is new the stronger title, the navy dot and
@@ -358,6 +419,26 @@ All notable changes to CoUSJ are recorded here. The format follows
   answer with error codes. Waiting for the student, so not built: the rows' leading marks (the tokens have
   no `history` icon name and no 36 dp mark size). 07 §5.2 and 04 §4.5 now say that "All campuses" lists
   every campus, and 05 M18 that the promise is `≥` the departure plus the drive.
+- B28 (part 1, the publish form and its fields): the publish form state (`features/publish/form.ts`: a
+  new campus or direction clears the times; M16's Next only when the step is complete and draft.ts finds
+  no fault), the Beirut days (`when.ts`: today and the next 7 days, the instant of a Beirut date and
+  time across the clock changes), `DateChips` (one radio
+  group of chips) and `TimeField` (a read-only field that opens the phone's own time picker, 24 hours, in
+  Asia/Beirut). New dependency: `@react-native-community/datetimepicker` 9.1.0 (native; ADR 0012).
+- B28 (part 2, the first publish screens), fed by props (no server call, no map yet): M16, route and
+  time (the driver's `RouteCard` with the car mark and 05's empty prompts, an empty campus row while no
+  campus is chosen that opens the `CampusPicker`, the day chips, the time fields of the direction, the
+  usual drive to a campus, draft.ts's faults in 05's copy under their field, Next off until the step is
+  complete and clean), and M19, the Seats row (3 by default) and Next, each under the step's top bar ("1
+  of 3", "2 of 3"; Android's small bar, the iPhone's round back button and centred title).
+- B30 (part 2, "Where to?"), fed by props (no server call yet): M22, the `CampusPicker` until a campus is
+  chosen, then on the same page the passenger's `RouteCard`, the day chips, "Arrive at {{campus}} by"
+  or "Leave {{campus}} at", and Search, off until the campus, the point and the time are set; the
+  passenger's empty point row is named by its caption.
+- B30 (part 3, the results), fed by props (no server call, no map yet): M23's list, the count heading,
+  each result a `TripCard` in the server's order, the card opening the trip and the driver row the
+  person card, the empty line naming the window and the campus, the error state, and Post my request
+  in the bar; `EmptyState` gains a spoken form for its line.
 - B25 (part 2 of the inbox, the screen M43; a pure screen, no server call): Today, then Earlier, in
   Beirut days; each row's words rendered on the phone from its type's key and its ctx, for the four
   types the copy draft words (a seat request, the hour-before reminder, a driver's change, an accepted
@@ -422,6 +503,14 @@ All notable changes to CoUSJ are recorded here. The format follows
   BR-10.2), and carries its parsed URL and host; any other link, raw HTML, an image, an autolink or an
   unclosed marker stays text, written as it came. A 100,000-character text is read in linear time. No
   screen uses it yet: M66's renderer and route come with M66.
+- B26 (M66, the legal document viewer): `/legal/charter`, `/legal/privacy_notice` and `/legal/licences`
+  (`apps/mobile/src/app/(public)/legal/[doc].tsx`, 05 §3.2) open `LegalDocumentRoute`; any other kind is M68.
+  Signed in, it reads `get_legal_document` under a 10 s abort and shows the title, "Version · date" (Beirut)
+  and the body; loading is S-LOAD, a failure S-ERR with Try again, `not_found` M68. With no session it calls
+  nothing (02 DM-2) and shows M68 until the bundled copy exists. `LegalMarkdown`
+  (`src/features/legal/components/`) draws the parsed text as plain React Native text, no WebView: headers,
+  body, bullets, bold, and https links that ask first, naming the host, and open the system browser only on
+  Open (08 BR-10.2).
 - B24, the environment ribbon (part P2): `EnvRibbon` (05 §4.7, 07 §5.9 UI-9), the full-width bar of every
   build whose `APP_ENV` is not production: "STAGING · fictitious data" in labelMedium, `onEnvRibbon` on
   `envRibbon`, at least `envRibbonHeight` (24 dp) and growing with the text, one element named "Staging
@@ -447,6 +536,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   closed", and back to the index when the suspension has ended. Download my data, Delete my account and
   Help & contact open `/privacy/export`, `/privacy/delete` and `/help` (M68 until those pages are built);
   Sign out signs out on this phone, then goes to the index. No reason is shown until B40.
+- B38 (part 1, the Navigate URL builders of 04 §4.4.2): Google Maps' universal URL with every remaining
+  stop it takes (9 waypoints in the app, 3 in a browser, cut after the limit so no stop is skipped), Waze
+  and Android's `geo:` intent with the next stop; coordinates only, never a member's name.
 - B31: the PersonRow, SectionHeader and Divider primitives (07 §5.13): the full name with the Verified
   check only when earned, one 48 dp button to the person card; no role and no faculty.
 - B18b (part 1, the shared components of 06 §8.2): the console's `StatusBadge` (five tones from the token
@@ -518,6 +610,35 @@ All notable changes to CoUSJ are recorded here. The format follows
   tabs exist), and unreachable moves nowhere (M01's splash comes with B08b). `/restricted` (#165) and
   `/charter` (#170) have their routes; `/update-required` and `/welcome` do not yet, so on a phone those two states
   show M68 "This page isn't available" until their route files land; the layout test stands blanks in for them.
+- B33 part 1 (the Requests cards, M13): `ToAnswerCard`, `SentCard` and `HistoryCard` in
+  `src/features/requests`, fed by typed rows. A To answer card is one button that opens the request, with
+  the full name, the check when earned, the day and, to a campus, the stop's effect or the pickup, and a
+  late risk as a red line with the clock (from a campus, an invite says when the trip leaves); a Sent card (your ride request, a request to a driver) ends in Remove my request
+  or Withdraw in red text, busy while the call runs; a History card is one line. Days and times are Beirut
+  time. `AppButton` gains the `destructiveText` variant (07 §5.1's as-built row).
+- B33 part 2 (the Requests screen, M13): `RequestsScreen`, a pure screen fed by typed rows: To answer,
+  Sent and History in one list, each card's action routed with its id; skeleton rows on a first load, the
+  error form with Try again, the one empty state with Find a ride when all three are empty, and an empty
+  To answer or Sent with its own line. The "Couldn't refresh." strip over rows loaded earlier comes with
+  the data layer.
+- B33 part 3 (the confirmation sheet, 07 §5.10): `ConfirmSheet` in `src/ui`, a modal sheet from the
+  bottom over the scrim with the title as a header, the body, the action over the outlined way out
+  (filled or destructive, 56 dp); Cancel, the scrim, back and a swipe down keep, and nothing closes it
+  while the action is busy; focus moves to the title. `@gorhom/bottom-sheet` 5.2.14, JavaScript only
+  (ADR 0013), with `SheetHost` in the root layout.
+- B33 part 4 (answering a request or an invite, M29): `RequestDetailScreen`, fed by typed props: who
+  asks and what as one header with the check when earned, the day and campus, the stop and what it
+  changes or the pickup range, a late risk as a red line with the clock, the note as a quote; Decline
+  beside Accept in the bar (`ActionBar` gains an outlined action at its start); a late risk asks "Accept
+  anyway?" in the `ConfirmSheet` first. The map, the price and the stale and closed states come later.
+- B15 (part 3b, outbound calls): `@cousj/net`'s `safeFetch` (08 §15.5): an origin allowlist per call, HTTPS
+  except a listed internal origin (OSRM on the Docker network), no redirect, a 5 s timeout, a 1 MiB cap, the
+  expected content type only, and errors that never carry the path or the query; `_shared/traffic-provider.ts`
+  with 04 §3.6.2's interface and `none` only.
+- B34 (the Android channels, 05 §10.2 step 1): `notify-dispatch` names a channel on every push (Expo's
+  `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
+  `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
+  wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
 
 ### Changed
 
@@ -597,6 +718,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B15 (the route quotes, #200): `svc.store_route_quote` reads the route line only when it has the members
+  `type` and `coordinates` alone and every position is two JSON numbers. PostGIS took null and "abc" as 0, true
+  as 1 and "35.6" as 35.6, and honoured a `crs` member; `publish_trip` copies the line into the trip, so a NaN
+  that `trip-quote` writes as null would have put a point at longitude 0 on a published route.
 - B23 (the demo seed's integration test): the seed is loaded at the moment the test runs, not at a fixed
   Wed 2 Dec 2026, 08:00 UTC. The helpers read its rows against the database's clock, so Tarek's 7-day
   suspension ran out at 08:00 UTC on Wed 9 Dec, and every `db` job failed from then on.
@@ -632,6 +757,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   empty or holds a character outside `[A-Za-z0-9_.-]`, so `&=access_token=T` or `&=code=Y` beside a code
   is never read as a code; a token still answers error first. One leading '?' of the fragment is dropped,
   as the deep-link parser does; the query keeps WHATWG's reading, so `??code=X` has no code.
+- B31: an `ActionBar` with two actions (M29's Decline beside Accept) stacks them, full width each, from
+  160 % text or once a label would take a second line side by side, so no label breaks inside a word
+  ("Decl / ine", "Accep / t" at 320 dp and 200 %).
 - B25 (issue #120): `parseLink` refuses a link whose query or fragment pair has a decoded name that is
   empty or holds a character outside `[A-Za-z0-9_.-]` (a '?' or '=' among them), so `&=access_token=T` is
   never passed over as a plain pair.
@@ -645,6 +773,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   the `Avatar` initials keep their 100 % size on the circle's own line height, so they are never cut to
   "K…". Both caps are a design change, kept by the student's answer of Wed 9 Dec 2026 (decisions log, Tue 1 Dec
   2026).
+- B28 (found by the pre-push checks of the publish screens): the console's error sentence reads a code whose
+  sentence names a value (`{{minutes}}`) as `errors.unknown` with the reference, since the console is given
+  the code and no details: it never shows a raw placeholder. The test sorts every `errors.*` key: its own
+  sentence, a case key or a sentence that needs a value.
 
 ### Security
 
