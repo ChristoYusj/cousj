@@ -1300,6 +1300,7 @@ private:
     # B39 part 1, 03 DL-9 (drafted by Claude from 02 §5.1's internal-helper family): the shared future active
     # bookings of a pair, the one predicate block_user and get_block_effects share.
     - private.block_shared_bookings(uuid, uuid, timestamp with time zone)
+    - private.check_block_target(uuid, uuid) # the target check block_user and get_block_effects share
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
