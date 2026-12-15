@@ -267,14 +267,17 @@ class Sender {
     return { id, at: performance.now() };
   }
 
-  /** Sends trip.updated on a trip: topic (B28); the trip id is a UUID made here. Returns when it was sent. */
-  sendTrip(tripId: string, editSeq: number): { at: number } {
+  /**
+   * Sends trip.updated on a trip: topic (B28) with the trip row's own counters, which private.broadcast requires;
+   * the trip id is a UUID made here. Returns when it was sent.
+   */
+  sendTrip(tripId: string, editSeq: number, routeVersion: number): { at: number } {
     const failure = this.failure();
     if (failure !== undefined) throw new Error(failure);
     const topic = `trip:${tripId}`;
     this.topics.add(topic);
     this.psql.stdin.write(
-      `select private.broadcast('${topic}', 'trip.updated', '{"trip_id": "${tripId}", "edit_seq": ${String(editSeq)}, "route_version": 1}');\n`,
+      `select private.broadcast('${topic}', 'trip.updated', '{"trip_id": "${tripId}", "edit_seq": ${String(editSeq)}, "route_version": ${String(routeVersion)}}');\n`,
     );
     return { at: performance.now() };
   }
@@ -693,14 +696,15 @@ describe('the trip: topic, live (B28; 02 §7.2; 08 §6.8, PT-RT-01 trip part)', 
     await expect(join(maya, `trip:${tripId}`)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
     const driver = await join(karim, `trip:${tripId}`);
     const other = await join(maya, `user:${mayaId}`);
-    sender.sendTrip(tripId, 2);
+    // The planted row's own counters (edit_seq 1, route_version 0): private.broadcast refuses any others.
+    sender.sendTrip(tripId, 1, 0);
     await until(() => driver.received.length === 1, 'the trip broadcast');
     expect(driver.received[0]?.event).toBe('trip.updated');
     // Realtime adds the message id to the payload it delivers.
     expect(driver.received[0]?.payload).toMatchObject({
       trip_id: tripId,
-      edit_seq: 2,
-      route_version: 1,
+      edit_seq: 1,
+      route_version: 0,
     });
     await new Promise((resolve) => setTimeout(resolve, 1500));
     expect(other.received).toHaveLength(0);
