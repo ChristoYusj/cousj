@@ -22,10 +22,10 @@ import {
 import { publishQuoter } from './publish-server';
 import {
   usePublishQuote,
-  type PublishQuote,
   type PublishQuoter,
   type PublishQuoteRequest,
   type PublishQuoteState,
+  type QuoteOutcome,
 } from './quote';
 import { beirutInstant } from './when';
 
@@ -40,7 +40,7 @@ export interface PublishDraftValue {
   campuses: CampusesQuery;
   retryCampuses: () => void;
   quote: PublishQuoteState;
-  fresh: (options?: { force?: boolean }) => Promise<PublishQuote | null>;
+  fresh: (options?: { force?: boolean }) => Promise<QuoteOutcome>;
   published: PublishedDraft | null;
   setPublished: (published: PublishedDraft | null) => void;
 }

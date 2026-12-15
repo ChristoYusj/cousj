@@ -36,6 +36,8 @@ export function PublishRouteRoute() {
   const purpose: PinPurpose = form.direction === 'to_campus' ? 'departure' : 'destination';
   useFocusEffect(
     useCallback(() => {
+      // A point for the other direction (flipped while M17 was open) is dropped, never kept for later.
+      takePinResult(purpose === 'departure' ? 'destination' : 'departure');
       const point = takePinResult(purpose);
       if (point !== null) {
         dispatch({ type: 'place', place: { label: point.label, lat: point.lat, lng: point.lng } });

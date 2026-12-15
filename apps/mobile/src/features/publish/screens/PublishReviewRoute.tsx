@@ -4,7 +4,7 @@
 // Share my location records that version and publishes again; a notice or a grant that fails shows in the sheet
 // with Try again. driver_attestation_required opens M08 (05 M08, S0-81), and the flow waits for the next tap.
 // Any other refusal is a snackbar with its sentence (05 M20 States: the field errors on M16 come later; decisions
-// log). Once published, the trip goes to the draft and M21 replaces this page.
+// log). Once published, the trip goes to the draft and M21 replaces the whole stack (review round 1).
 import { publishTrip, recordConsent, type PublishedTrip, type RpcResult } from '@cousj/api-client';
 import { randomUUID } from 'expo-crypto';
 import { useRouter } from 'expo-router';
@@ -96,6 +96,8 @@ export function PublishReviewRoute() {
     handled.current = state;
     if (state.step === 'published') {
       setPublished({ tripId: state.tripId, form });
+      // M21 alone in the stack: back from it leaves the flow, never to a review that publishes again.
+      if (router.canDismiss()) router.dismissAll();
       router.replace('/publish/done');
     } else if (state.step === 'attestation') {
       reset();
