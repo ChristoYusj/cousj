@@ -10,6 +10,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B18b part 2: the console's shadcn/ui base (button, dialog, sheet, fields), the shared `ReasonDialog`,
   `DetailSheet`, `Toaster` and `MoneyText`, and the start-up read of `get_public_config()`; the R-1 bundle
   check refuses real-shaped secret keys (ADR 0018).
+- B18b part 4: the console's `DataTable` (keyset pages of 25 or 50) and `CampusFilter`, and the `--success` and
+  `--warning` token variables.
 - The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
   once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
