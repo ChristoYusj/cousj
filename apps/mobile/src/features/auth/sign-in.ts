@@ -192,16 +192,41 @@ export interface SignOutDeps {
   storageKey: string;
   /** Keycloak's logout page (endSessionFor) in the system browser's auth session; null with Entra. */
   endSession: { browser: AuthBrowser; url: string; redirectTo: string } | null;
+  /**
+   * The boot gate's re-run, useBoot().retry (M01). Called only when this function removed a stored session
+   * itself: auth-js then emits no SIGNED_OUT, so BootProvider would keep the signed-in state (#209).
+   */
+  rerunBoot: () => Promise<unknown>;
+}
+
+/** Starts the boot gate's re-run without waiting for it; its failure cannot undo the sign-out. */
+function startBoot(rerunBoot: () => Promise<unknown>): void {
+  try {
+    rerunBoot().catch(() => undefined);
+  } catch {
+    // The stored session is gone already; the next boot reads none.
+  }
 }
 
 // What supabase-js 2.118 stores under the session's key: the session, the user, and the PKCE verifiers of
 // its sign-in flows with their index (auth-js lib/helpers.ts). Removed here when supabase-js could not.
 const FLOW_ID = /^[A-Za-z0-9-]{1,64}$/;
 
+/**
+ * Removes the stored session, its user and the PKCE verifiers. Its answer: whether a session was still
+ * stored, which only this removal ended (auth-js emits SIGNED_OUT when it removed it itself, 2.118
+ * `_signOut`, even when it then answers an error); a store that cannot be read counts as one.
+ */
 async function removeStoredSession(
   store: Pick<SupportedStorage, 'getItem' | 'removeItem'>,
   key: string,
-): Promise<void> {
+): Promise<boolean> {
+  let stored: boolean;
+  try {
+    stored = (await store.getItem(key)) !== null;
+  } catch {
+    stored = true;
+  }
   const index = `${key}-flows-code-verifier`;
   let flows: unknown;
   try {
@@ -215,13 +240,15 @@ async function removeStoredSession(
   const keys = [key, `${key}-user`, `${key}-code-verifier`];
   for (const id of ids) keys.push(`${key}-flow-${id}-code-verifier`);
   for (const name of [...keys, index]) await store.removeItem(name);
+  return stored;
 }
 
 /**
  * Sign out (05 §6.1; 08 §5.7). The session always ends in the app: GoTrue ends this session's refresh
  * token when it can be reached, and supabase-js removes the stored session; when supabase-js answers an
  * error (an expired access token whose refresh cannot reach GoTrue returns before anything is removed,
- * auth-js 2.118), the session's key and ciphertext are removed here. Then, on the test server only, the
+ * auth-js 2.118), the session's key and ciphertext are removed here and the boot gate is run again, since
+ * auth-js emits no SIGNED_OUT for that removal (#209). Then, on the test server only, the
  * app opens Keycloak's logout page, so the next persona gets a clean sign-in form; a cancelled or failed
  * page changes nothing, the app is already signed out. With Microsoft Entra the provider's session stays in
  * the phone's browser, so Sign out does not protect a phone shared with someone else. The push token, the
@@ -239,7 +266,8 @@ export async function signOut(deps: SignOutDeps): Promise<void> {
   } catch {
     ended = false;
   }
-  if (!ended) await removeStoredSession(deps.store, deps.storageKey);
+  // No SIGNED_OUT follows a removal made here, so the gate is run here, as SIGNED_OUT would have (05 §6.1).
+  if (!ended && (await removeStoredSession(deps.store, deps.storageKey))) startBoot(deps.rerunBoot);
   if (deps.endSession === null) return;
   const { browser, url, redirectTo } = deps.endSession;
   try {
