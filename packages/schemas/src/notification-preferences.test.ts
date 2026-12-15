@@ -60,8 +60,8 @@ describe('parseMemberFlags', () => {
 
   it('answers undefined for a name the rows lack, an Object member name included', () => {
     const flags = parseMemberFlags([{ key: 'features.wallet', value: true }]);
-    expect(flags?.['constructor']).toBeUndefined();
-    expect(flags?.['toString']).toBeUndefined();
+    expect(Object.getPrototypeOf(flags)).toBeNull();
+    expect('constructor' in (flags ?? {})).toBe(false);
     expect(flags?.['wallet']).toBe(true);
   });
 
