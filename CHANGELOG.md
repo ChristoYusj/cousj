@@ -7,6 +7,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B02a: `tools/checks/migrations-order.ts`, a check that migration versions are unique and only grow (a duplicate or
+  an older new file fails in `static`, `pnpm verify`, `pnpm verify:fast` and the pre-push hook).
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
   local Jest workers, and safe auto-merge for non-critical PRs.
 - B01a: the repository rails: the pnpm workspace with the release-age and build-script policies,
