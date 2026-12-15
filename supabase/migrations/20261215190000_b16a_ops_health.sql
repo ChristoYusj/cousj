@@ -2,10 +2,12 @@
 -- Function ops-health with its header token; the function calls this with the server's key and decides what is
 -- stale. Counts, times and job names only: never a member's data, a job's command text or an error text.
 --   outbox_lag_s       how long the oldest due push row (pending, or failed and due to retry) has waited
---   outbox_failed_24h  push rows that gave up (dead), created in the 24 hours before p_now
+--   outbox_failed_24h  push rows created in the 24 hours before p_now that have given up (dead); the outbox
+--                      keeps no time of death, and the figure is reported, not a threshold
 --   jobs               every pg_cron job: its name, schedule and active flag; its last success (a finished
 --                      private.job_runs row with no error, up to p_now); its failed runs of the last 24 hours
---                      (job_runs rows with an error, and pg_cron runs that failed)
+--                      (job_runs rows with an error, and pg_cron runs that failed). A job must write job_runs
+--                      under its pg_cron name, or ops-health calls it stale: every later job does (03 §6).
 create function svc.ops_health(p_now timestamptz) returns jsonb
 language sql stable security definer set search_path = ''
 as $$
