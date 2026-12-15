@@ -84,6 +84,8 @@ export interface SheetAction {
   busy?: boolean;
   /** The action cannot run yet (what it confirms has not come). */
   disabled?: boolean;
+  /** The name read in place of the label (05 M31: a destructive action repeats its consequence). */
+  accessibilityLabel?: string;
 }
 
 export interface ConfirmSheetProps {
@@ -227,6 +229,7 @@ export function ConfirmSheet({
               size="lg"
               variant={confirm.destructive === true ? 'destructive' : 'primary'}
               label={confirm.label}
+              accessibilityLabel={confirm.accessibilityLabel}
               icon={confirm.icon}
               loading={busy}
               disabled={confirm.disabled}

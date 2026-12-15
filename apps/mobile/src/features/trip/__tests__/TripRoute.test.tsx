@@ -23,9 +23,18 @@ const mockPassenger = jest.fn<null, [Record<string, unknown>]>(() => null);
 let mockFocus: (() => void) | undefined;
 let mockKeys = 0;
 
-// The library's modal draws its children in place (the ConfirmSheet tests cover the sheet itself).
-function MockBottomSheetModal({ ref, children }: { ref?: Ref<unknown>; children?: ReactNode }) {
-  useImperativeHandle(ref, () => ({ present: jest.fn(), dismiss: jest.fn() }));
+// The library's modal draws its children in place and, once dismissed, says so as the library does at the end
+// of its closing animation (the ConfirmSheet tests cover the sheet itself).
+function MockBottomSheetModal({
+  ref,
+  children,
+  onDismiss,
+}: {
+  ref?: Ref<unknown>;
+  children?: ReactNode;
+  onDismiss?: () => void;
+}) {
+  useImperativeHandle(ref, () => ({ present: jest.fn(), dismiss: () => onDismiss?.() }));
   return createElement(Fragment, null, children);
 }
 jest.mock('@gorhom/bottom-sheet', () => ({

@@ -41,6 +41,9 @@ export interface AppButtonProps {
   /** The label stays, a spinner replaces the icon, and the button is busy and disabled. */
   loading?: boolean;
   accessibilityHint?: string;
+  /** The name read in place of the label, when it must say more (05 M31: a destructive action repeats its
+   * consequence). The label is still what is drawn. */
+  accessibilityLabel?: string;
   testID?: string;
 }
 
@@ -53,6 +56,7 @@ export function AppButton({
   disabled = false,
   loading = false,
   accessibilityHint,
+  accessibilityLabel,
   testID = 'app-button',
 }: AppButtonProps) {
   const theme = useAppTheme();
@@ -99,7 +103,7 @@ export function AppButton({
           disabled={inactive}
           rippleColor={withAlpha(theme.colors[look.ink], RIPPLE)}
           accessibilityRole="button"
-          accessibilityLabel={label}
+          accessibilityLabel={accessibilityLabel ?? label}
           accessibilityHint={accessibilityHint}
           accessibilityState={{ disabled: inactive, busy: loading }}
           style={[{ borderRadius: theme.radius.full }, content]}

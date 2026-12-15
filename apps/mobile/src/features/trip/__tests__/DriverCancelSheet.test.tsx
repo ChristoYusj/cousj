@@ -5,8 +5,16 @@
 // Keep my trip. The terms are the server's: until they come, and when they could not be read, Cancel trip
 // cannot run (the failure has Try again). Fed by props; the page sends the cancel.
 import type { CancelTerms } from '@cousj/api-client';
-import { fireEvent, screen } from '@testing-library/react-native';
-import { createElement, Fragment, useImperativeHandle, type ReactNode, type Ref } from 'react';
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import {
+  createElement,
+  Fragment,
+  useEffect,
+  useImperativeHandle,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { renderWithI18n } from '../../../test/render';
 import { DriverCancelSheet, type DriverCancelSheetProps } from '../screens/DriverCancelSheet';
 
@@ -49,6 +57,17 @@ function props(patch: Partial<DriverCancelSheetProps> = {}): DriverCancelSheetPr
   };
 }
 
+/** Draws the sheet with props a test changes later (show), inside the providers of the first render. */
+const host: { show?: (next: DriverCancelSheetProps) => void } = {};
+function Host({ initial }: { initial: DriverCancelSheetProps }) {
+  const [shown, setShown] = useState(initial);
+  useEffect(() => {
+    host.show = setShown;
+  }, []);
+  return <DriverCancelSheet {...shown} />;
+}
+const show = (next: DriverCancelSheetProps) => host.show?.(next);
+
 const REFUND_2 = '2 passengers will be notified and fully refunded.';
 const LATE = 'This counts as a late cancellation on your record.';
 
@@ -62,16 +81,14 @@ describe('DriverCancelSheet (M31, the driver)', () => {
   });
 
   it('says so when no passenger has a seat, and when one has', async () => {
-    const { rerender } = await renderWithI18n(
-      <DriverCancelSheet
-        {...props({ terms: { status: 'ready', terms: { ...free, passengersAffected: 0 } } })}
+    await renderWithI18n(
+      <Host
+        initial={props({ terms: { status: 'ready', terms: { ...free, passengersAffected: 0 } } })}
       />,
     );
     expect(screen.getByText('No passenger has a seat on this trip.')).toBeOnTheScreen();
-    await rerender(
-      <DriverCancelSheet
-        {...props({ terms: { status: 'ready', terms: { ...free, passengersAffected: 1 } } })}
-      />,
+    await act(() =>
+      show(props({ terms: { status: 'ready', terms: { ...free, passengersAffected: 1 } } })),
     );
     expect(screen.getByText('1 passenger will be notified and fully refunded.')).toBeOnTheScreen();
   });
@@ -99,7 +116,9 @@ describe('DriverCancelSheet (M31, the driver)', () => {
       name: `Cancel trip: 1 passenger will be notified and fully refunded. ${LATE}`,
     });
     expect(confirm).toBeDisabled();
-    expect(screen.getByRole('radiogroup', { name: 'Reason' })).toBeOnTheScreen();
+    const group = screen.getByTestId('trip.cancel.reasons');
+    expect(group).toHaveProp('accessibilityRole', 'radiogroup');
+    expect(group).toHaveProp('accessibilityLabel', 'Reason');
     expect(screen.getAllByRole('radio').map((r) => r.props.accessibilityLabel as string)).toEqual([
       'Car problem',
       'Illness',
@@ -135,10 +154,11 @@ describe('DriverCancelSheet (M31, the driver)', () => {
 
   it('starts again with no reason each time it opens', async () => {
     const p = props({ terms: { status: 'ready', terms: late } });
-    const { rerender } = await renderWithI18n(<DriverCancelSheet {...p} />);
+    await renderWithI18n(<Host initial={p} />);
     await fireEvent.press(screen.getByRole('radio', { name: 'Other' }));
-    await rerender(<DriverCancelSheet {...p} visible={false} />);
-    await rerender(<DriverCancelSheet {...p} visible />);
+    expect(screen.getByRole('radio', { name: 'Other' })).toBeChecked();
+    await act(() => show({ ...p, visible: false }));
+    await act(() => show({ ...p, visible: true }));
     expect(screen.getByRole('radio', { name: 'Other' })).not.toBeChecked();
   });
 
@@ -163,9 +183,7 @@ describe('DriverCancelSheet (M31, the driver)', () => {
       <DriverCancelSheet {...props({ submitting: true, error: 'Something went wrong.' })} />,
     );
     expect(screen.getByText('Something went wrong.')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: /^Cancel trip/ })).toHaveAccessibilityState({
-      busy: true,
-    });
+    expect(screen.getByRole('button', { name: /^Cancel trip/ })).toBeBusy();
     expect(screen.getByRole('button', { name: 'Keep my trip' })).toBeDisabled();
   });
 });

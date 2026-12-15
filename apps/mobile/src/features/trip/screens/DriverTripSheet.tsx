@@ -3,8 +3,10 @@
 // 07:30 · at CST by 08:10", read as one sentence; from a campus "Leaves CST 17:30"), the passengers' header
 // with the seats left ("Passengers · 1 seat left", "Passengers · Full"), and the requests waiting as a row
 // that opens the Requests tab (05 M26: the driver's Requests). Fed by props; calls no server. The passengers'
-// rows come with B33's bookings; Edit trip and Cancel trip with B36; Find passengers with M28 (B32); the map,
-// the three heights and the stop list with B14b.
+// rows come with B33's bookings; Find passengers with M28 (B32); the map, the three heights and the stop list
+// with B14b. At the foot (S0-110, T1; B36 part 4c): Edit trip (→ M30) while the trip is scheduled, and Cancel
+// trip (red, last; → M31) while it is scheduled or boarding, as get_cancel_terms allows; each only when the
+// screen gives its action.
 import type { DriverTrip } from '@cousj/api-client';
 import { tokens } from '@cousj/design-tokens';
 import { View } from 'react-native';
@@ -20,9 +22,16 @@ export interface DriverTripSheetProps {
   now: Date;
   /** Opens the requests waiting (the Requests tab). */
   onRequests: () => void;
+  /** Opens M30, Edit trip. */
+  onEdit?: () => void;
+  /** Opens M31, the driver's Cancel trip sheet. */
+  onCancel?: () => void;
 }
 
-export function DriverTripSheet({ trip, now, onRequests }: DriverTripSheetProps) {
+const EDITABLE: ReadonlySet<DriverTrip['status']> = new Set(['scheduled']);
+const CANCELLABLE: ReadonlySet<DriverTrip['status']> = new Set(['scheduled', 'boarding']);
+
+export function DriverTripSheet({ trip, now, onRequests, onEdit, onCancel }: DriverTripSheetProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const departure = new Date(trip.departureAt);
@@ -91,6 +100,17 @@ export function DriverTripSheet({ trip, now, onRequests }: DriverTripSheetProps)
           title={t('trip.driver.requests', { count: trip.pendingRequestsCount })}
           onPress={onRequests}
           testID="trip.driver.requests"
+        />
+      ) : null}
+      {onEdit !== undefined && EDITABLE.has(trip.status) ? (
+        <ListRow title={t('trip.driver.edit')} onPress={onEdit} testID="trip.driver.edit" />
+      ) : null}
+      {onCancel !== undefined && CANCELLABLE.has(trip.status) ? (
+        <ListRow
+          title={t('trip.driver.cancel')}
+          destructive
+          onPress={onCancel}
+          testID="trip.driver.cancel"
         />
       ) : null}
     </View>
