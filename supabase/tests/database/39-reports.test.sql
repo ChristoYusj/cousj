@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(87);
+select plan(89);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -259,7 +259,7 @@ select is((select x.evidence #> '{target,faculty}' from r4, pg_temp.row_of(r4.v)
 select is(pg_temp.out(pg_temp.report('U-DRV', 'trip', 'a2800000-0000-4000-8000-000000000001', p_keep => false)),
   'not_found', 'the driver cannot report its own trip');
 select is(pg_temp.out(pg_temp.report('U-BLK', 'trip', 'a2800000-0000-4000-8000-000000000002', p_keep => false)),
-  'not_found', 'U-BLK cannot report a trip of U-DRV, who blocked it (the block is never revealed)');
+  'ok', 'U-BLK, who holds a seat on T2, may report it though U-DRV blocked it (the student, 15 Dec: a block never stops a report)');
 update public.trips set status = 'cancelled' where id = 'a2800000-0000-4000-8000-000000000002';
 select is(pg_temp.out(pg_temp.report('U-PIN', 'trip', 'a2800000-0000-4000-8000-000000000002', p_keep => false)),
   'not_found', 'a cancelled trip is in no search: an unlinked member cannot report it');
@@ -301,8 +301,8 @@ select is(pg_temp.out(pg_temp.report('U-ACC', 'message',
     (select id::text from public.messages where body = 'Great, see you there.'), p_keep => false)), 'not_found',
   'a message the caller wrote cannot be reported');
 select is(pg_temp.out(pg_temp.report('U-DRV', 'message',
-    (select id::text from public.messages where body = 'Hello, where is the pickup?'), p_keep => false)), 'not_found',
-  'U-DRV cannot report U-BLK''s message across its block (Cblk)');
+    (select id::text from public.messages where body = 'Hello, where is the pickup?'), p_keep => false)), 'ok',
+  'U-DRV may report U-BLK''s message across its own block (Cblk)');
 select is(pg_temp.out(pg_temp.report('U-UNR', 'message', (select id::text from msg), p_keep => false)), 'not_found',
   'a stranger cannot report a message of C1');
 select is(pg_temp.out(pg_temp.report('U-ACC', 'message', 'not-a-number', p_keep => false)), 'invalid_input',
@@ -311,10 +311,16 @@ select is(pg_temp.out(pg_temp.report('U-ACC', 'message', 'not-a-number', p_keep 
 -- 9. No ride context, a block, an inactive caller, staff: not_found (never a block or a directory, 03 §4.9).
 select is(pg_temp.out(pg_temp.report('U-UNR', 'member', pg_temp.uid('U-DRV')::text, p_keep => false)), 'not_found',
   'U-UNR has met U-DRV nowhere');
-select is(pg_temp.out(pg_temp.report('U-BLK', 'member', pg_temp.uid('U-DRV')::text, p_keep => false)), 'not_found',
-  'U-BLK, blocked by U-DRV: not_found, the block never revealed');
-select is(pg_temp.out(pg_temp.report('U-DRV', 'member', pg_temp.uid('U-BLK')::text, p_keep => false)), 'not_found',
-  'U-DRV, who blocked U-BLK: not_found too');
+select is(pg_temp.out(pg_temp.report('U-BLK', 'member', pg_temp.uid('U-DRV')::text, p_keep => false)), 'ok',
+  'U-BLK, blocked by U-DRV, may still report U-DRV (the student, 15 Dec)');
+select is(pg_temp.out(pg_temp.report('U-DRV', 'member', pg_temp.uid('U-BLK')::text, p_keep => false)), 'ok',
+  'U-DRV, who blocked U-BLK, may report U-BLK too');
+-- A block changes nobody's answer: U-PIN has no history with U-DRV, and a block between them stays not_found.
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-PIN'), pg_temp.uid('U-DRV'));
+select is(pg_temp.out(pg_temp.report('U-PIN', 'member', pg_temp.uid('U-DRV')::text, p_keep => false)), 'not_found',
+  'no history is not_found with a block as it is without one: the block is never revealed');
+select is(pg_temp.out(pg_temp.report('U-DRV', 'member', pg_temp.uid('U-PIN')::text, p_keep => false)), 'not_found',
+  'the same the other way round');
 select is(pg_temp.out(pg_temp.report('U-DRV', 'member', pg_temp.uid('U-DRV')::text, p_keep => false)), 'not_found',
   'nobody reports itself');
 select is(pg_temp.out(pg_temp.report('MOD', 'member', pg_temp.uid('U-DRV')::text, p_keep => false)), 'not_found',

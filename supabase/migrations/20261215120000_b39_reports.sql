@@ -138,22 +138,58 @@ as $$
   }'::jsonb
 $$;
 
+-- The student's answer of Tue 15 Dec 2026 (02 §5.3, 03 §4.9): a report is a safety act, so a block, either way, never
+-- stops it. May p_viewer report p_subject? private.in_ride_context's rule without its block line: an active reporter, a
+-- subject that is not banned or deleting, and a pending request or a conversation the two shared (every booking opens
+-- one). The answer is the same with or without a block, so it reveals none, and it never lists members (no directory).
+create function private.report_context(p_viewer uuid, p_subject uuid) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select case
+    when p_viewer is null or p_subject is null or p_subject = p_viewer then false
+    when not private.is_active_member(p_viewer) then false
+    when exists (select 1 from public.profile_private as t
+                 where t.user_id = p_subject and t.account_status in ('banned', 'deleting')) then false
+    else exists (
+      select 1 from public.ride_requests as r
+      where r.status = 'pending'
+        and ((r.driver_id = p_viewer and r.passenger_id = p_subject)
+          or (r.passenger_id = p_viewer and r.driver_id = p_subject)))
+      or exists (
+        select 1 from public.conversations as c
+        where (c.driver_id = p_viewer and c.passenger_id = p_subject)
+           or (c.passenger_id = p_viewer and c.driver_id = p_subject))
+  end
+$$;
+revoke all on function private.report_context(uuid, uuid) from public, anon, authenticated, service_role;
+
+-- A message: private.conversation_member's rule without its block terms (an active member, one of the thread's two).
+create function private.report_conversation_member(p_viewer uuid, p_conv uuid) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(private.is_active_member(p_viewer) and exists (
+    select 1 from public.conversations as c
+    where c.id = p_conv and (c.driver_id = p_viewer or c.passenger_id = p_viewer)), false)
+$$;
+revoke all on function private.report_conversation_member(uuid, uuid) from public, anon, authenticated, service_role;
+
 -- 03 §4.9: may p_viewer report the trip? A ride context with it (a booking of the viewer on it, in any state, or a
--- pending request), or a trip the viewer could see in search right now (scheduled, its driver active); never the
--- viewer's own trip, never across a block either way, never a banned or deleting driver (02 §5.3's subject rule).
+-- pending request), whatever a block says; or a trip the viewer could see in search right now (scheduled, its driver
+-- active, no block either way), so a prospect can report an offensive trip note. Never the viewer's own trip, never
+-- one whose driver is banned or deleting (02 §5.3's subject rule).
 create function private.trip_reportable(p_viewer uuid, p_trip uuid) returns boolean
 language sql stable security definer set search_path = ''
 as $$
   select coalesce(private.is_active_member(p_viewer) and exists (
     select 1 from public.trips as t
     where t.id = p_trip and t.driver_id is not null and t.driver_id <> p_viewer
-      and not private.is_blocked_between(p_viewer, t.driver_id)
       and not exists (select 1 from public.profile_private as pp
                       where pp.user_id = t.driver_id and pp.account_status in ('banned', 'deleting'))
-      and ((t.status = 'scheduled' and private.is_active_member(t.driver_id))
-        or exists (select 1 from public.bookings as b where b.trip_id = t.id and b.passenger_id = p_viewer)
+      and (exists (select 1 from public.bookings as b where b.trip_id = t.id and b.passenger_id = p_viewer)
         or exists (select 1 from public.ride_requests as r
-                   where r.trip_id = t.id and r.passenger_id = p_viewer and r.status = 'pending'))), false)
+                   where r.trip_id = t.id and r.passenger_id = p_viewer and r.status = 'pending')
+        or (t.status = 'scheduled' and private.is_active_member(t.driver_id)
+          and not private.is_blocked_between(p_viewer, t.driver_id)))), false)
 $$;
 revoke all on function private.trip_reportable(uuid, uuid) from public, anon, authenticated, service_role;
 
@@ -256,12 +292,12 @@ begin
 
   if p_target_kind = 'member' then
     v_target := p_target_id::uuid;
-    if v_target = v_uid or not private.in_ride_context(v_uid, v_target) then
+    if v_target = v_uid or not private.report_context(v_uid, v_target) then
       raise exception using errcode = 'PT404', message = 'not_found',
         detail = json_build_object('field', 'target_id')::text, hint = 'errors.not_found';
     end if;
     if v_include then
-      -- The pair's latest thread the caller can read (a block already ended the context above).
+      -- The pair's latest thread, whatever a block says (a report is a safety act).
       select c.id into v_conv from public.conversations as c
       where (c.driver_id = v_uid and c.passenger_id = v_target) or (c.passenger_id = v_uid and c.driver_id = v_target)
       order by coalesce(c.last_message_at, c.opened_at) desc, c.id
@@ -289,7 +325,7 @@ begin
     -- A message the caller can read in its own thread (02 §5.4), written by the other member, not removed.
     select * into v_message from public.messages as m where m.id = p_target_id::bigint;
     if not found or v_message.sender_id is null or v_message.sender_id = v_uid or v_message.hidden_at is not null
-      or not private.conversation_member(v_uid, v_message.conversation_id) then
+      or not private.report_conversation_member(v_uid, v_message.conversation_id) then
       raise exception using errcode = 'PT404', message = 'not_found',
         detail = json_build_object('field', 'target_id')::text, hint = 'errors.not_found';
     end if;
