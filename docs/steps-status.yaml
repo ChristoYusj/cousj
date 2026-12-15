@@ -193,6 +193,9 @@ steps:
   B16a:
     status: in-progress
     notes: 'part 1: the production compose (upstream self-host compose vendored at d65dacdb, our override with every image pinned), the Caddy edge with rate limits, the host scripts (deploy with rollback, preflight, smoke, host-audit, dns-update, gen-secrets), compose-guard and ADR 0017; the stack first boots on the real host at B16c; ops-health and the config check staging rules to come'
+  B16b:
+    status: done
+    notes: "deploy-staging.yml: after a push to main, a successful land run (main's head) or a dispatch, off until the repository variable STAGING_DEPLOY is on (B16c); no repository code on the runner, one forced-command key; preflight refuses a line that is not NAME=value; ADR 0019; staging-e2e comes with its first user (B23)"
   B18:
     status: in-progress
   B18a:
