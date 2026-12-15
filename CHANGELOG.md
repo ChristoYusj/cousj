@@ -652,6 +652,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
   `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
   wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
+- feat(db): B39 follow-ups: a suspended member may report (a banned one may not), and the report category `charter`,
+  so "Didn't respect the charter" stops being filed as `other`; design 02, 03, 05, 06 and 08 amended to match.
 
 ### Changed
 

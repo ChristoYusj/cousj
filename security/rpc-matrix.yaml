@@ -489,11 +489,14 @@ rpcs:
     deny:
       anon: '42501'
       svc: '42501'
-    # U-DRV itself, U-SUS, U-BAN, U-NEW (not active: in_ride_context is false for them, 02 §5.3),
-    # MOD, ADM and the unlinked members: not_found, never revealing a block or a directory (03 §4.9)
+    # U-DRV itself, U-SUS, U-BAN, U-NEW, MOD, ADM and the unlinked members: not_found, never revealing a block or a
+    # directory (03 §4.9). U-SUS, U-BAN and U-NEW have no ride context with U-DRV here; a suspended member WITH one
+    # may report (B39 follow-ups, 15 Dec), a banned one and one before first run may not (39-reports-followups.test.sql)
     others: not_found
     rules:
       no_ride_context: not_found # a block, either way, changes nothing (the student, 15 Dec)
+      a_suspended_caller_with_a_ride_context: the report is filed # B39 follow-ups (the student's card, 15 Dec)
+      a_banned_caller_or_one_before_first_run: not_found
       a_trip_not_linked_and_not_scheduled_with_an_active_driver: not_found
       a_message_the_caller_wrote_or_cannot_read: not_found
       the_11th_of_a_beirut_day: rate_limited # limits.reports_per_day
