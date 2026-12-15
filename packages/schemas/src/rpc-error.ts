@@ -17,6 +17,7 @@ export const RPC_ERROR_CODES = [
   'already_has_role',
   'booking_conflict',
   'driver_attestation_required',
+  'duplicate_request',
   'forbidden',
   'horizon_exceeded',
   'idempotency_key_reused',
@@ -33,6 +34,8 @@ export const RPC_ERROR_CODES = [
   'reauth_required',
   'self_action_forbidden',
   'target_not_active',
+  'too_late',
+  'trip_full',
 ] as const;
 
 export type RpcErrorCode = (typeof RPC_ERROR_CODES)[number];
