@@ -139,7 +139,7 @@ as $$
 $$;
 
 -- The student's answer of Tue 15 Dec 2026 (02 §5.3, 03 §4.9): a report is a safety act, so a block, either way, never
--- stops it. May p_viewer report p_subject? private.in_ride_context's rule without its block line: an active reporter, a
+-- stops it. May p_viewer report p_subject? private.in_ride_context's rule without its block line and its request state: an active reporter, a
 -- subject that is not banned or deleting, and a request (any state) or a conversation the two shared (every booking opens
 -- one). The answer is the same with or without a block, so it reveals none, and it never lists members (no directory).
 create function private.report_context(p_viewer uuid, p_subject uuid) returns boolean
@@ -175,7 +175,7 @@ $$;
 revoke all on function private.report_conversation_member(uuid, uuid) from public, anon, authenticated, service_role;
 
 -- 03 §4.9: may p_viewer report the trip? A ride context with it (a booking of the viewer on it, in any state, or a
--- pending request), whatever a block says; or a trip the viewer could see in search right now (scheduled, its driver
+-- request of the viewer's, in any state), whatever a block says; or a trip the viewer could see in search right now (scheduled, its driver
 -- active, no block either way), so a prospect can report an offensive trip note. Never the viewer's own trip, never
 -- one whose driver is banned or deleting (02 §5.3's subject rule).
 create function private.trip_reportable(p_viewer uuid, p_trip uuid) returns boolean
