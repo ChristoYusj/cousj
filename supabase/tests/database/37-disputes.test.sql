@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(49);
+select plan(50);
 set local search_path = "$user", public, extensions;
 
 -- 1. The enums (02 §4), narrowed to what the core writes before B38c and X6.
@@ -73,30 +73,35 @@ select is((select count(*)::int from unnest(array['select', 'insert', 'update', 
     where has_table_privilege('anon', 'public.disputes', p)), 0, 'anon gets nothing');
 
 -- 5. The checks (02 §6.8.2).
-select throws_ok($$insert into public.disputes (subject, trip_id, booking_id, opened_role, window_ends_at, status)
+select throws_like($$insert into public.disputes (subject, trip_id, booking_id, opened_role, window_ends_at, status, resolved_at)
     values ('passenger_no_show', 'a2800000-0000-4000-8000-000000000001', 'a3300000-0000-4000-8000-000000000002',
-      'system', now(), 'decided')$$,
-  '23514', null, 'decided needs a decision and resolved_at');
-select throws_ok($$insert into public.disputes (subject, trip_id, booking_id, opened_role, window_ends_at, decision)
+      'system', now(), 'decided', now())$$,
+  '%"disputes_decision_chk"%', 'decided needs a decision (resolved_at set)');
+select throws_like($$insert into public.disputes (subject, trip_id, booking_id, opened_role, window_ends_at, status, decision)
+    values ('passenger_no_show', 'a2800000-0000-4000-8000-000000000001', 'a3300000-0000-4000-8000-000000000002',
+      'system', now(), 'decided', 'void')$$,
+  '%"disputes_resolved_at_chk"%', 'decided needs resolved_at (decision set)');
+select throws_like($$insert into public.disputes (subject, trip_id, booking_id, opened_role, window_ends_at, decision)
     values ('passenger_no_show', 'a2800000-0000-4000-8000-000000000001', 'a3300000-0000-4000-8000-000000000002',
       'system', now(), 'void')$$,
-  '23514', null, 'an open dispute carries no decision');
-select throws_ok($$insert into public.disputes (subject, trip_id, booking_id, opened_role, window_ends_at, resolved_at)
+  '%"disputes_decision_chk"%', 'an open dispute carries no decision');
+select throws_like($$insert into public.disputes (subject, trip_id, booking_id, opened_role, window_ends_at, resolved_at)
     values ('passenger_no_show', 'a2800000-0000-4000-8000-000000000001', 'a3300000-0000-4000-8000-000000000002',
       'system', now(), now())$$,
-  '23514', null, 'an open dispute carries no resolved_at');
-select throws_ok($$insert into public.disputes (subject, trip_id, booking_id, opened_role, window_ends_at, reason_code)
+  '%"disputes_resolved_at_chk"%', 'an open dispute carries no resolved_at');
+select throws_like($$insert into public.disputes (subject, trip_id, booking_id, opened_role, window_ends_at, reason_code)
     values ('passenger_no_show', 'a2800000-0000-4000-8000-000000000001', 'a3300000-0000-4000-8000-000000000002',
       'system', now(), 'because')$$,
-  '23514', null, 'reason_code is one of 02''s list');
-select throws_ok($$insert into public.disputes (subject, trip_id, booking_id, opened_role, window_ends_at, note)
+  '%"disputes_reason_code_chk"%', 'reason_code is one of 02''s list');
+select throws_like($$insert into public.disputes (subject, trip_id, booking_id, opened_role, window_ends_at, note)
     values ('passenger_no_show', 'a2800000-0000-4000-8000-000000000001', 'a3300000-0000-4000-8000-000000000002',
       'system', now(), repeat('x', 501))$$,
-  '23514', null, 'note is clean text of at most 500 characters');
+  '%"disputes_note_chk"%', 'note is clean text of at most 500 characters');
 select throws_ok($$insert into public.disputes (subject, trip_id, booking_id, opened_role, window_ends_at)
     values ('passenger_no_show', 'a2800000-0000-4000-8000-000000000001', 'a3300000-0000-4000-8000-000000000001',
       'system', now())$$,
-  '23505', null, 'a second open dispute on B1 is refused');
+  '23505', 'duplicate key value violates unique constraint "disputes_open_booking_key"',
+  'a second open dispute on B1 is refused');
 select lives_ok($$insert into public.disputes (subject, trip_id, booking_id, opened_role, window_ends_at, status,
       decision, resolved_at, resolution_reason)
     values ('conflicting_no_show', 'a2800000-0000-4000-8000-000000000001', 'a3300000-0000-4000-8000-000000000001',
