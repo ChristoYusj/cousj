@@ -440,7 +440,7 @@ describe('CI caches: a pull request run restores only, a run on main saves', () 
       ...owner,
       step,
       at,
-      where: `${owner.file} ${owner.job} #${at}`,
+      where: `${owner.file} ${owner.job} #${String(at)}`,
     })),
   );
   const restores = all.filter(({ step }) => (step.uses ?? '').startsWith('actions/cache/restore@'));
@@ -507,7 +507,7 @@ describe('CI caches: a pull request run restores only, a run on main saves', () 
       ).toBeDefined();
       expect(save.step.with?.['path'], save.where).toBe(restore?.step.with?.['path']);
       expect(save.step.with?.['key'], save.where).toBe(
-        `\${{ steps.${restore?.step.id}.outputs.cache-primary-key }}`,
+        `\${{ steps.${restore?.step.id ?? '?'}.outputs.cache-primary-key }}`,
       );
       expect(save.step.with, save.where).not.toHaveProperty('restore-keys');
     }
@@ -520,7 +520,7 @@ describe('CI caches: a pull request run restores only, a run on main saves', () 
           candidate.file === restore.file &&
           candidate.job === restore.job &&
           candidate.at > restore.at &&
-          (candidate.step.if ?? '').includes(`steps.${restore.step.id}.outputs.cache-hit`),
+          (candidate.step.if ?? '').includes(`steps.${restore.step.id ?? '?'}.outputs.cache-hit`),
       );
       expect(save, restore.where).toBeDefined();
     }
