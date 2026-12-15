@@ -682,6 +682,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   in-app explainer and Continue (Q8b; 05 §10.1; 08 BR-07.1), never on Home or at app start, and the map
   still works when it is refused; `native-guard` and `cleartext-guard` allow fine and coarse location only, and
   `native-guard` refuses an iOS "always" key or a `location` background mode (08 §16.2, L-2).
+- B14b (part 4, the map settings; security-critical): `CousjMap` reads `map.tiles_source`, `map.tiles_url`,
+  `map.glyphs_url` and `map.sprite_url` once per launch through `getMapConfig` (`@cousj/api-client`), parsed by
+  `parseMapConfig` (`@cousj/schemas`) apart from the boot's config; `openfreemap` switches to OpenFreeMap's
+  public set with no app update (07 §6.5, 04 §4.1); an unset or unreadable config draws no map and never falls
+  back to a third-party host on its own (01 AR-6).
 - Process: CLAUDE.md slimmed for the cloud project (its hard, database, security, app and console rules kept word
   for word but for the matrix cells, automatic staging deploys and the merge rule); design 09 and `CONTRIBUTING.md`
   become background on process; the repository is public (APP-CONCEPT §2, design 09).

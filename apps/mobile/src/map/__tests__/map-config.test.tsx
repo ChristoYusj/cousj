@@ -117,12 +117,12 @@ describe('readMapConfig', () => {
 
 describe('useMapUrls', () => {
   it('is null while the config is read, then the URLs', async () => {
-    mockRpc.mockResolvedValue({
-      data: { ...ROWS, 'map.tiles_source': 'openfreemap' },
-      error: null,
-    });
+    // The answer is held until the first render is checked (RNTL 14's render settles resolved promises)
+    let answer: (value: { data: unknown; error: unknown }) => void = () => undefined;
+    mockRpc.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const { result } = await renderHook(() => useMapUrls());
     expect(result.current).toBeNull();
+    answer({ data: { ...ROWS, 'map.tiles_source': 'openfreemap' }, error: null });
     await settle();
     expect(result.current).toEqual(OPENFREEMAP_URLS);
   });

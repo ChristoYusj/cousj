@@ -4,6 +4,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n } from '../../test/render';
 import { CousjMap } from '../CousjMap';
 import type { MapLocationPorts } from '../map-location';
+import { forgetMapConfig } from '../map-config';
 import type { MapUrls } from '../map-style';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -18,6 +19,12 @@ jest.mock('@maplibre/maplibre-react-native', () => {
     LocationManager: { requestPermissions: jest.fn() },
   };
 });
+
+// Without `urls`, the map reads get_public_config() through the app's client (B14b part C)
+const mockRpc = jest.fn<Promise<{ data: unknown; error: unknown }>, [string]>();
+jest.mock('../../lib/supabase', () => ({
+  getSupabase: () => ({ rpc: (name: string) => ({ abortSignal: () => mockRpc(name) }) }),
+}));
 
 const URLS: MapUrls = {
   tilesUrl: 'https://tiles.example.test/planet',
@@ -166,5 +173,67 @@ describe('CousjMap', () => {
     );
     expect(screen.queryByTestId('maplibre-map', HIDDEN)).toBeNull();
     expect(fake.calls).toEqual([]);
+  });
+
+  describe('without URLs, from the public config (B14b part C)', () => {
+    beforeEach(() => {
+      forgetMapConfig();
+      mockRpc.mockReset();
+    });
+
+    it('draws our own tiles with `self`', async () => {
+      mockRpc.mockResolvedValue({
+        data: {
+          'map.tiles_source': 'self',
+          'map.tiles_url': 'pmtiles://https://tiles.example.test/lebanon-20261214.pmtiles',
+          'map.glyphs_url': 'https://tiles.example.test/fonts',
+          'map.sprite_url': 'https://tiles.example.test/sprites/ofm_f384/ofm',
+        },
+        error: null,
+      });
+      await renderWithI18n(<CousjMap center={CENTER} locationPorts={fakePorts(false).ports} />);
+      await settle();
+      const style = JSON.stringify(screen.getByTestId('maplibre-map', HIDDEN).props.mapStyle);
+      expect(style).toContain('pmtiles://https://tiles.example.test/lebanon-20261214.pmtiles');
+      expect(style).not.toContain('openfreemap');
+      expect(mockRpc).toHaveBeenCalledWith('get_public_config');
+    });
+
+    it('draws the OpenFreeMap fallback when the setting names it', async () => {
+      mockRpc.mockResolvedValue({ data: { 'map.tiles_source': 'openfreemap' }, error: null });
+      await renderWithI18n(<CousjMap center={CENTER} locationPorts={fakePorts(false).ports} />);
+      await settle();
+      const style = JSON.stringify(screen.getByTestId('maplibre-map', HIDDEN).props.mapStyle);
+      expect(style).toContain('https://tiles.openfreemap.org/planet');
+      expect(style).toContain('https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf');
+      expect(screen.getByText(CREDIT)).toBeOnTheScreen();
+    });
+
+    it('draws no map, only the credit, when the config is unset or unreadable, and never asks', async () => {
+      for (const answer of [
+        { data: { 'map.tiles_source': 'self', 'map.tiles_url': '' }, error: null },
+        { data: null, error: { code: '500' } },
+      ]) {
+        forgetMapConfig();
+        mockRpc.mockResolvedValue(answer);
+        const fake = fakePorts(true);
+        const view = await renderWithI18n(
+          <CousjMap center={CENTER} locationPorts={fake.ports} askLocation />,
+        );
+        await settle();
+        expect(screen.queryByTestId('maplibre-map', HIDDEN)).toBeNull();
+        expect(screen.getByText(CREDIT)).toBeOnTheScreen();
+        expect(fake.calls).toEqual([]);
+        await view.unmount();
+      }
+    });
+
+    it('reads nothing when it is given its URLs', async () => {
+      await renderWithI18n(
+        <CousjMap center={CENTER} urls={URLS} locationPorts={fakePorts(false).ports} />,
+      );
+      await settle();
+      expect(mockRpc).not.toHaveBeenCalled();
+    });
   });
 });
