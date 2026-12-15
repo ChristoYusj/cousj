@@ -744,7 +744,7 @@ private:
     - private.assert_driver(uuid)
     - private.idem_begin(uuid, text, uuid, jsonb)
     - private.idem_finish(uuid, uuid, jsonb)
-    - private.emit(text, uuid, jsonb, text, timestamp with time zone)
+    - private.emit(text, uuid, jsonb, text, timestamp with time zone, text)
     - private.setting(text)
     - private.feature(text)
     - private.lock_key(text, uuid)
