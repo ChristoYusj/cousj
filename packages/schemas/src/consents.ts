@@ -1,7 +1,7 @@
 // list_my_consents()'s answer (B43 part a; 05 M59; 08 §20.8): the caller's consents, one entry per purpose in
 // the order the page shows them, each with the latest row's state, version and time and the purpose's current
 // version (null while no text of it is published). Built by 20261215120000_b43_list_my_consents.sql. A
-// malformed answer, a repeated purpose or an entry whose state and version disagree is null.
+// malformed answer, a repeated purpose or an entry whose state, version and up_to_date disagree is null.
 import { z } from 'zod';
 
 /** The consent purposes (the consent_purpose enum, in its order). */
@@ -46,7 +46,14 @@ export function parseConsents(answer: unknown): Consent[] | null {
   const consents: Consent[] = [];
   for (const e of parsed.data) {
     const hasRow = e.state !== 'none';
-    if (seen.has(e.purpose) || hasRow !== (e.version !== null) || hasRow !== (e.at !== null)) {
+    const current =
+      e.state === 'granted' && e.current_version !== null && e.version === e.current_version;
+    if (
+      seen.has(e.purpose) ||
+      hasRow !== (e.version !== null) ||
+      hasRow !== (e.at !== null) ||
+      e.up_to_date !== current
+    ) {
       return null;
     }
     seen.add(e.purpose);
