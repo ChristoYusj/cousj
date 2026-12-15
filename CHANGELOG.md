@@ -7,6 +7,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B30: Home reads `get_home` (`getHome`, `parseHome`): the attention line on top of the Where to? card (one kind
+  opens its page, several a list sheet) and the next ride (a booked seat's TripCard with no seats chip, or the
+  trip driven with its passengers). `Card` gains an outlined form, `TripCard` a null seats count.
 - B30: Home's "Where to?" card at rest (M11, `WhereToCard`): Where to? opens M22 and Offer a ride the publish
   flow. The map, the bell, the next ride and the attention line come later (B14b, the inbox, get_home).
 - B31: the trip page for a passenger (M26): a trip of the results with Request a seat, which opens M27 in a sheet

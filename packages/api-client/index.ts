@@ -176,3 +176,12 @@ export {
   type MyProfileUpdate,
   type UpdateMyProfileClient,
 } from './src/my-profile.ts';
+// B30: Home's read.
+export type {
+  BookingStatus,
+  DrivingOccurrence,
+  Home,
+  HomeOccurrence,
+  RidingOccurrence,
+} from '@cousj/schemas';
+export { getHome, type HomeClient } from './src/home.ts';
