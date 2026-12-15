@@ -1,9 +1,22 @@
 # Container images by digest (design 01 §3, 09 §2.3): one `<image>:<tag>@sha256:<digest>` per line, the
 # multi-architecture index digest (the same on Docker Hub and public.ecr.aws). The Supabase CLI's
 # Postgres image comes first: tools/checks/stack-parity.ts fails when the CLI runs another one (01 §6.5).
-# B03a pins the CLI's image (newer than 01's 17.6.1.136 of 27 Sep 2026); B16 adds the compose stack's.
+# B03a pins the CLI's image (newer than 01's 17.6.1.136 of 27 Sep 2026); the compose stack runs it too (B16a).
 supabase/postgres:17.12.0.002@sha256:0b64586fb84124b9070525a6528616594a1aa84a75d84cd4c3d43acc8de3ba92
 # Keycloak, the realm usj-dev (docker-compose.dev.yml, B07; 01 §3, §8.2).
 quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
 # The sidecar placeholder (docker-compose.dev.yml) until B15 (OSRM).
 busybox:1.38.0@sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
+
+# The staging and production stack (docker-compose.cousj.yml, B16a): upstream's images at the vendored
+# commit of infra/supabase-docker/VERSION. Caddy and its builder follow with B16a part 2.
+supabase/studio:2026.11.30-sha-2135b29@sha256:4f8a96d736c1bfb5a5459c4027961b40ea5d58c8326cf7ccdd161a8f9a818925
+envoyproxy/envoy:v1.39.6@sha256:1fde8efee875e4e4f6a39a90fe49d9338e1caacce5762034ef9fb4bbb9ad6aed
+supabase/gotrue:v2.199.0@sha256:85c8323c05854ba911a8b2968c513e7e1b4cf7ebf75a30124ae923e7127cf01f
+postgrest/postgrest:v14.18@sha256:c7cd7e265a85b05248abf53f4473fcec7e327c282d0bd0cf60f1551996d09fcf
+supabase/realtime:v2.177.1@sha256:d7592d8b5dc9dff915ffe4494b32b55cd3e3453f8a60a36ca24e0a97d46b600d
+supabase/storage-api:v1.98.7@sha256:4d72e2a446855a8c5e9c91b5772b39a28e9f492ef032bb30f2bb9e9749efca6f
+ghcr.io/imgproxy/imgproxy:v4.0.25@sha256:cad8bfc8031d75efaeab622454f62a3e10dd1fe3a21056d40ab67aed812388cb
+supabase/postgres-meta:v0.100.1@sha256:fb86956e979d155e44db9ab3a410177de84030472f71ef9119969c2cd50cc025
+supabase/edge-runtime:v1.79.2@sha256:24e7dcf98a5da18ee8bbb2f7ed9de8852bdc482a276d07a4a28312fc12b91deb
+supabase/supavisor:2.10.2@sha256:f3b520dbbb6cac7963d82a59c853346e69d0fe1d1900128cfe104a1a0b0832cf
