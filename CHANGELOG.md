@@ -7,6 +7,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B27: `list_places` (the pin picker's Common spots for one campus) and `get_my_recent_pins` (up to 3 of the
+  member's own recent points), with their matrix rows and tests.
+- B02a: `tools/checks/migrations-order.ts`, a check that migration versions are unique and only grow (a duplicate or
+  an older new file fails in `static`, `pnpm verify`, `pnpm verify:fast` and the pre-push hook).
 - The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
   once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
@@ -687,6 +691,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   `parseMapConfig` (`@cousj/schemas`) apart from the boot's config; `openfreemap` switches to OpenFreeMap's
   public set with no app update (07 §6.5, 04 §4.1); an unset or unreadable config draws no map and never falls
   back to a third-party host on its own (01 AR-6).
+- B02a: CI caches (the pnpm store, Gradle, Jest) are restored on every run but saved only by runs on `main`
+  (the nightly, a manual dispatch or a push), so pull request runs no longer fill the 10 GB Actions cache.
 - Process: CLAUDE.md slimmed for the cloud project (its hard, database, security, app and console rules kept word
   for word but for the matrix cells, automatic staging deploys and the merge rule); design 09 and `CONTRIBUTING.md`
   become background on process; the repository is public (APP-CONCEPT §2, design 09).
@@ -766,6 +772,13 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B08b (Sign out, #209): when supabase-js cannot end the session and `signOut` removes the stored session
+  itself, auth-js emits no `SIGNED_OUT`, so `signOut` now runs the boot gate again (`rerunBoot`, the
+  caller's `useBoot().retry`) and the app lands on Welcome with no restart.
+- B08b (M01, #208): the root layout draws M01's splash while the first boot runs ("Starting…" after 3 s) and
+  the unreachable state ("We can't reach CoUSJ right now.", Try again, Get help) over any guarded route, so a
+  member never sits on the tabs while the server does not answer; the routes under it are hidden from screen
+  readers, and help and the legal pages stay reachable.
 - B15 (the route quotes, #200): `svc.store_route_quote` reads the route line only when it has the members
   `type` and `coordinates` alone and every position is two JSON numbers. PostGIS took null and "abc" as 0, true
   as 1 and "35.6" as 35.6, and honoured a `crs` member; `publish_trip` copies the line into the trip, so a NaN
@@ -828,6 +841,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Security
 
+- B28 (03 §4.2 step 3): `publish_trip` refuses a route quote made for another departure (`invalid_input`
+  `quote_mismatch`), so a quiet-hour quote can no longer publish a rush-hour trip with too short a drive.
 - map-lab moves to maplibre-gl 6.4.1 (#43), which fixes GHSA-jrc7-96c5-q579 (critical, in the design tool
   only), and to puppeteer-core 25.16 with zod 4 (#68).
 - The advisories disclosed in late October 2026 (#60): decode-uri-component 0.5.1, node-forge 1.4.1 and

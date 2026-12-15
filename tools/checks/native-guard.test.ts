@@ -564,6 +564,31 @@ describe('mergedManifest: pin, run Gradle, read what it merged (B04d review)', (
   });
 });
 
+// The student's answer of Tue 15 Dec 2026 (option A, PR #232): MapLibre's own manifest also asks for the
+// network state, which its connectivity check reads, and the Wi-Fi state. The network state joins 08 §16.2's
+// list; the Wi-Fi state is removed by app.config.ts and stays refused if a library brings it back.
+describe('B14b: the network state MapLibre brings (08 §16.2, 15 Dec)', () => {
+  it('accepts ACCESS_NETWORK_STATE in the merged release manifest', () => {
+    expect(
+      mergedManifestProblems(
+        'production',
+        merged('<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />'),
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses ACCESS_WIFI_STATE in the merged release manifest', () => {
+    expect(
+      mergedManifestProblems(
+        'staging',
+        merged('<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />'),
+      ),
+    ).toEqual([
+      'staging: the merged release manifest asks for android.permission.ACCESS_WIFI_STATE, which 08 §16.2 does not list',
+    ]);
+  });
+});
+
 // Q8b (the student's answer of Wed 9 Dec 2026, relayed by the Orchestrator): MapLibre's own manifest asks for
 // foreground location, fine and coarse, which 08 §16.2 lists ("requested just in time"); nothing else joins.
 describe('B14b: the foreground location MapLibre brings (08 §16.2, Q8b)', () => {

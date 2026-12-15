@@ -121,6 +121,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // never sets: the session key is guarded by the device lock alone (08 §5.7; B08a, native-guard).
       'android.permission.USE_BIOMETRIC',
       'android.permission.USE_FINGERPRINT',
+      // Added by MapLibre's library with the network state it does need (08 §16.2, amended Tue 15 Dec 2026);
+      // nothing in CoUSJ reads Wi-Fi details, so it is removed (the student's answer, option A).
+      'android.permission.ACCESS_WIFI_STATE',
     ],
   },
   updates: { enabled: false },
