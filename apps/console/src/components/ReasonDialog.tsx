@@ -37,8 +37,16 @@ export interface ReasonDialogProps {
 }
 
 export function ReasonDialog({ open, onOpenChange, ...props }: ReasonDialogProps) {
+  // While the mutation runs the dialog stays open (Esc, the overlay and Cancel do nothing), so a reopening
+  // cannot make a second request id for the same decision (06 §5.5; review round 1). The id is kept for the
+  // dialog's life, as §5.5 asks: a retry after an error replays the same request, even with an edited reason.
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next || props.pending !== true) onOpenChange(next);
+      }}
+    >
       {/* Mounted only while open, so each opening starts empty with a new request id. */}
       {open ? <ReasonForm {...props} /> : null}
     </Dialog>
@@ -118,7 +126,7 @@ function ReasonForm({
               aria-invalid={reason !== '' && !reasonOk}
             />
           </label>
-          <span id={reasonCount} className="text-xs text-muted-foreground" aria-live="polite">
+          <span id={reasonCount} className="text-xs text-muted-foreground">
             {t('console.reason.counter', { count: trimmed.length, max: REASON_MAX })}
           </span>
         </div>
@@ -135,7 +143,7 @@ function ReasonForm({
                 aria-invalid={!messageOk}
               />
             </label>
-            <span id={messageCount} className="text-xs text-muted-foreground" aria-live="polite">
+            <span id={messageCount} className="text-xs text-muted-foreground">
               {t('console.reason.counter', { count: message.length, max: USER_MESSAGE_MAX })}
             </span>
           </div>
@@ -153,7 +161,9 @@ function ReasonForm({
         )}
         <div className="flex justify-end gap-2">
           <DialogClose asChild>
-            <Button variant="outline">{t('console.reason.cancel')}</Button>
+            <Button variant="outline" disabled={pending}>
+              {t('console.reason.cancel')}
+            </Button>
           </DialogClose>
           <Button type="submit" disabled={!canConfirm}>
             {confirmLabel}

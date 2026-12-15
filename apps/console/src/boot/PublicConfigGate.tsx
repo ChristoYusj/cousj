@@ -8,6 +8,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../components/ui/Button';
 
 /** The app's boot limit too (packages/api-client/src/public-config.ts). */
+// Its query key, ['public-config'], is public data: the sign-out paths of B19 clear the query cache, which
+// reads it again once, through this gate (review round 1).
 export const PUBLIC_CONFIG_TIMEOUT_MS = 10_000;
 
 const PublicConfigContext = createContext<PublicConfig | null>(null);

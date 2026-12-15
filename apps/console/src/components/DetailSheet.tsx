@@ -10,7 +10,7 @@ export interface DetailSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  /** A short line under the title for screen readers and sighted users; hidden when absent. */
+  /** A short line under the title; without one the sheet has no description (Radix's aria-describedby off). */
   description?: string;
   children: ReactNode;
 }
@@ -26,12 +26,14 @@ export function DetailSheet({
   const opener = useRef<HTMLElement | null>(null);
   // Runs before Radix moves focus into the sheet (its focus scope does that in a passive effect).
   useLayoutEffect(() => {
-    if (open && document.activeElement instanceof HTMLElement)
-      opener.current = document.activeElement;
+    // A mouse click in Safari focuses no button, so the body is not kept: Radix's own return applies.
+    const active = document.activeElement;
+    if (open && active instanceof HTMLElement && active !== document.body) opener.current = active;
   }, [open]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <SheetContent
+        {...(description === undefined ? { 'aria-describedby': undefined } : {})}
         onCloseAutoFocus={(event) => {
           const target = opener.current;
           opener.current = null;
@@ -47,9 +49,7 @@ export function DetailSheet({
             <Button variant="ghost">{t('console.sheet.close')}</Button>
           </DialogClose>
         </div>
-        <DialogDescription className={description === undefined ? 'sr-only' : undefined}>
-          {description ?? title}
-        </DialogDescription>
+        {description === undefined ? null : <DialogDescription>{description}</DialogDescription>}
         {children}
       </SheetContent>
     </Dialog>
