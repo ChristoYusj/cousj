@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(25);
+select plan(33);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -99,6 +99,20 @@ select is(pg_temp.say('quel cretinzz'), 'invalid_input community_rules', 'a list
 update public.app_settings set value = '["zzslur", "eleve zz"]'::jsonb where key = 'moderation.denylist';
 select is(pg_temp.say('ÉLÈVE zz!'), 'invalid_input community_rules', 'a listed plain term refuses its accented spelling (F2)');
 select is(lower('É'), 'é', 'the database lowercases accented letters (the matcher''s locale)');
+
+-- 4. Review round 2 (Opus). F6: look-alike letter forms fold to the plain letter (NFKD, then lowercase: full-width
+-- and mathematical letters), and invisible or combining characters outside round 1's ranges do not split a word
+-- (variation selectors, combining marks of other blocks, tag characters, Hangul fillers, the Arabic letter mark,
+-- Arabic vowel marks and the tatweel). A whole word still has to match.
+update public.app_settings set value = '["zzslur", "ززسلر"]'::jsonb where key = 'moderation.denylist';
+select is(pg_temp.say('ＺＺＳＬＵＲ'), 'invalid_input community_rules', 'full-width capitals (F6)');
+select is(pg_temp.say(E'\U0001D419\U0001D419\U0001D412\U0001D40B\U0001D414\U0001D411'), 'invalid_input community_rules', 'mathematical bold capitals (F6)');
+select is(pg_temp.say(E'zz️sl\U000E0041ur'), 'invalid_input community_rules', 'a variation selector and a tag character (F6)');
+select is(pg_temp.say(E'zz⃝sl᷀ur'), 'invalid_input community_rules', 'combining marks outside U+0300-036F (F6)');
+select is(pg_temp.say(E'zzㅤslﾠur'), 'invalid_input community_rules', 'Hangul fillers (F6)');
+select is(pg_temp.say(E'انت ززِسـلر'), 'invalid_input community_rules', 'an Arabic vowel mark and a tatweel (F6)');
+select is(pg_temp.say(E'زز؜سلر'), 'invalid_input community_rules', 'the Arabic letter mark (F6)');
+select is(pg_temp.say('ＺＺＳＬＵＲＲＹ is fine'), 'ok', 'a longer full-width word is still not a whole-word match (F6)');
 create function pg_temp.member_rows() returns integer
 language plpgsql as $$
 declare
