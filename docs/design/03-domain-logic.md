@@ -1017,7 +1017,7 @@ Format of each entry: **inputs** (PostgREST JSON body; coordinates always as `la
   1. idempotency; lock the trip; take the caller's advisory lock;
   2. the trip is visible to the caller (`scheduled`, not blocked; else `not_found`);
   3. `expires_at = least(departure_at − 15 min, now + 12 h) > now` (else `too_late`, DL-11);
-  4. a free seat (`seat_unavailable`, as accept answers);
+  4. a free seat (`trip_full`);
   5. `weekly` only on a series occurrence;
   6. the pin is inside `trip.pin_distance_km` (1–100 km) of the trip's campus, the same rule as every other pin (`pin_out_of_area`, 04 §1.4);
   7. no pending or accepted request or invite for this pair (`duplicate_request`);
