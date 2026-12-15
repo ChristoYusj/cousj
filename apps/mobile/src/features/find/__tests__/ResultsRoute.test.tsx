@@ -12,6 +12,14 @@ let mockRedirect: string | null = null;
 let mockQuery: unknown = { status: 'loading' };
 const mockAsked: unknown[] = [];
 
+// The find session listens for a sign-out on the app's client: a client with only that.
+jest.mock('../../../lib/supabase', () => ({
+  getSupabase: () => ({
+    auth: {
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: jest.fn() } } }),
+    },
+  }),
+}));
 jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
   useRouter: () => ({ push: mockPush, back: jest.fn() }),
@@ -112,6 +120,18 @@ describe('ResultsRoute (M23 wired)', () => {
       [{ pathname: '/trip/[tripId]', params: { tripId: SECOND.tripId } }],
       [{ pathname: '/trip/[tripId]', params: { tripId: FIRST.tripId, show: 'driver' } }],
     ]);
+  });
+
+  // Review (Tue 15 Dec 2026): a row is read in the asked direction; a to-campus row with no promise is not shown
+  // as a departure from the campus.
+  it('drops a to-campus row that has no promise', async () => {
+    startSearch(SEARCH);
+    mockQuery = { status: 'ready', trips: [FIRST, { ...SECOND, latestArrivalAt: null }] };
+    await renderWithI18n(<ResultsRoute />);
+    expect(
+      screen.getByRole('header', { name: '1 driver going to CXA North Hill' }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/Leaves/)).toBeNull();
   });
 
   it("shows the server's error with Try again", async () => {
