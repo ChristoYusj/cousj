@@ -190,6 +190,7 @@ describe('RPC_ERROR_CODES', () => {
       'invalid_state',
       'last_admin',
       'live_consent_required',
+      'mfa_required',
       'not_found',
       'pin_out_of_area',
       'promise_impossible',
