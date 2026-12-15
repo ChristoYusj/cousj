@@ -690,6 +690,9 @@ private:
     - private.conversation_member(uuid, uuid)
     - private.open_conversation()
     - private.close_conversation_on_cancel()
+    # B35 part 1b, 02 §7.2, 03 §4.8 (drafted by Claude from 02 §5.1's internal-helper family): the trigger that sends
+    # message.created {message_id} on conversation:<id> when a message is written.
+    - private.broadcast_message_created()
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
@@ -707,6 +710,9 @@ private:
     - private.rls_trip_topic(text)
     # B35 part 1a, 02 §5.1, §6.5.1 (02 :285-287): the policy helper of conversations and messages.
     - private.rls_conversation_member(uuid)
+    # B35 part 1b, 02 §5.1, §7.2 (the trip: branch's form, B28 part 2b): the conversation: branch of realtime_select,
+    # which runs as the joining member (topic_uuid itself is the owner's).
+    - private.rls_conversation_topic(text)
   # The auth hooks (08 §5.5): GoTrue's role only.
   supabase_auth_admin:
     - private.hook_before_user_created(jsonb)

@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(263);
+select plan(269);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -236,6 +236,9 @@ select ok(not has_function_privilege('service_role', 'private.open_conversation(
 select ok(not has_function_privilege('anon', 'private.close_conversation_on_cancel()', 'execute'), 'anon may not execute private.close_conversation_on_cancel()');
 select ok(not has_function_privilege('authenticated', 'private.close_conversation_on_cancel()', 'execute'), 'authenticated may not execute private.close_conversation_on_cancel()');
 select ok(not has_function_privilege('service_role', 'private.close_conversation_on_cancel()', 'execute'), 'service_role may not execute private.close_conversation_on_cancel()');
+select ok(not has_function_privilege('anon', 'private.broadcast_message_created()', 'execute'), 'anon may not execute private.broadcast_message_created()');
+select ok(not has_function_privilege('authenticated', 'private.broadcast_message_created()', 'execute'), 'authenticated may not execute private.broadcast_message_created()');
+select ok(not has_function_privilege('service_role', 'private.broadcast_message_created()', 'execute'), 'service_role may not execute private.broadcast_message_created()');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');
@@ -260,6 +263,9 @@ select ok(not has_function_privilege('service_role', 'private.rls_trip_topic(tex
 select ok(has_function_privilege('authenticated', 'private.rls_conversation_member(uuid)', 'execute'), 'authenticated may execute private.rls_conversation_member(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_conversation_member(uuid)', 'execute'), 'anon may not execute private.rls_conversation_member(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_conversation_member(uuid)', 'execute'), 'service_role may not execute private.rls_conversation_member(uuid)');
+select ok(has_function_privilege('authenticated', 'private.rls_conversation_topic(text)', 'execute'), 'authenticated may execute private.rls_conversation_topic(text)');
+select ok(not has_function_privilege('anon', 'private.rls_conversation_topic(text)', 'execute'), 'anon may not execute private.rls_conversation_topic(text)');
+select ok(not has_function_privilege('service_role', 'private.rls_conversation_topic(text)', 'execute'), 'service_role may not execute private.rls_conversation_topic(text)');
 select ok(has_function_privilege('supabase_auth_admin', 'private.hook_before_user_created(jsonb)', 'execute'), 'supabase_auth_admin may execute private.hook_before_user_created(jsonb)');
 select ok(not has_function_privilege('anon', 'private.hook_before_user_created(jsonb)', 'execute'), 'anon may not execute private.hook_before_user_created(jsonb)');
 select ok(not has_function_privilege('authenticated', 'private.hook_before_user_created(jsonb)', 'execute'), 'authenticated may not execute private.hook_before_user_created(jsonb)');
