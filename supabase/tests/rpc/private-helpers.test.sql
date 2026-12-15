@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(323);
+select plan(326);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -287,6 +287,9 @@ select ok(not has_function_privilege('service_role', 'private.job_close_contest_
 select ok(not has_function_privilege('anon', 'private.complete_booking(uuid, arrival_source, timestamp with time zone)', 'execute'), 'anon may not execute private.complete_booking(uuid, arrival_source, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.complete_booking(uuid, arrival_source, timestamp with time zone)', 'execute'), 'authenticated may not execute private.complete_booking(uuid, arrival_source, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.complete_booking(uuid, arrival_source, timestamp with time zone)', 'execute'), 'service_role may not execute private.complete_booking(uuid, arrival_source, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.mark_verified_all(uuid[], timestamp with time zone)', 'execute'), 'anon may not execute private.mark_verified_all(uuid[], timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.mark_verified_all(uuid[], timestamp with time zone)', 'execute'), 'authenticated may not execute private.mark_verified_all(uuid[], timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.mark_verified_all(uuid[], timestamp with time zone)', 'execute'), 'service_role may not execute private.mark_verified_all(uuid[], timestamp with time zone)');
 select ok(not has_function_privilege('anon', 'private.arrive_trip(uuid, arrival_source, timestamp with time zone)', 'execute'), 'anon may not execute private.arrive_trip(uuid, arrival_source, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.arrive_trip(uuid, arrival_source, timestamp with time zone)', 'execute'), 'authenticated may not execute private.arrive_trip(uuid, arrival_source, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.arrive_trip(uuid, arrival_source, timestamp with time zone)', 'execute'), 'service_role may not execute private.arrive_trip(uuid, arrival_source, timestamp with time zone)');

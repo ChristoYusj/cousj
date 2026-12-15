@@ -15,28 +15,39 @@
 -- has no event for yet (decisions log).
 
 -- BK-6 on one seat the caller holds locked with its trip: a live seat (confirmed or boarded) is completed at p_now by
--- p_source, leaves the seat counter (03 §3.5: seats_booked counts the live seats), its pending stops are done, and
--- its passenger's Verified milestone is recorded once (DL-19). Returns false when the seat was not live.
+-- p_source, leaves the seat counter (03 §3.5: seats_booked counts the live seats) and its pending stops are done.
+-- Returns whether the seat was live. The caller records the passenger's Verified milestone (DL-19) last in its
+-- transaction, in ascending id (03 §1.8 level 10), through private.mark_verified_all.
 create function private.complete_booking(p_booking_id uuid, p_source public.arrival_source, p_now timestamptz)
 returns boolean
 language plpgsql volatile set search_path = ''
 as $$
 declare
   v_trip uuid;
-  v_passenger uuid;
 begin
   update public.bookings as b set status = 'completed', completed_at = p_now, arrival_source = p_source
   where b.id = p_booking_id and b.status in ('confirmed', 'boarded')
-  returning b.trip_id, b.passenger_id into v_trip, v_passenger;
+  returning b.trip_id into v_trip;
   if not found then
     return false;
   end if;
   update public.trip_stops as s set status = 'done' where s.booking_id = p_booking_id and s.status = 'pending';
   update public.trips as t set seats_booked = t.seats_booked - 1 where t.id = v_trip;
-  if v_passenger is not null then
-    perform private.mark_verified(v_passenger, p_now);
-  end if;
   return true;
+end;
+$$;
+
+-- DL-19, 03 §1.8 level 10: records the Verified milestone of each member, at p_at, in ascending id; called last in
+-- the transaction by the completing transitions, which collect the members they mark.
+create function private.mark_verified_all(p_uids uuid[], p_at timestamptz) returns void
+language plpgsql volatile set search_path = ''
+as $$
+declare
+  v_uid uuid;
+begin
+  for v_uid in select distinct x.id from unnest(p_uids) as x (id) where x.id is not null order by x.id loop
+    perform private.mark_verified(v_uid, p_at);
+  end loop;
 end;
 $$;
 
@@ -87,6 +98,7 @@ declare
   v_mark public.reliability_events;
   v_completed uuid[] := '{}'::uuid[];
   v_disputed uuid[] := '{}'::uuid[];
+  v_verify uuid[] := '{}'::uuid[];
 begin
   perform private.assert_not_deleted(v_uid);
   if p_client_event_id is null then
@@ -190,6 +202,7 @@ begin
     else
       perform private.complete_booking(v_id, 'driver_tap', v_now);
       v_completed := v_completed || v_id;
+      v_verify := v_verify || v_passenger;
       if v_passenger is not null then
         perform private.emit('arrival.recorded', v_passenger, jsonb_build_object('trip_id', v.id, 'booking_id', v_id,
           'campus_id', v.campus_id, 'direction', v.direction), 'arrival.recorded:' || v_id::text);
@@ -207,6 +220,7 @@ begin
   v.status := private.arrive_trip(v.id, 'driver_tap', v_now);
   perform private.broadcast('trip:' || v.id::text, 'trip.updated', jsonb_build_object('trip_id', v.id,
     'edit_seq', v.edit_seq, 'route_version', (select t.route_version from public.trips as t where t.id = v.id)));
+  perform private.mark_verified_all(v_verify, v_now);
   return jsonb_build_object('completed_booking_ids', to_jsonb(v_completed), 'disputed_booking_ids',
     to_jsonb(v_disputed), 'trip_status', v.status, 'late_status', null);
 end;
@@ -267,6 +281,7 @@ begin
     v_trip.status := private.arrive_trip(v.trip_id, 'passenger_tap', v_now);
     perform private.broadcast('trip:' || v.trip_id::text, 'trip.updated', jsonb_build_object('trip_id', v.trip_id,
       'edit_seq', v_trip.edit_seq, 'route_version', v_trip.route_version));
+    perform private.mark_verified_all(array[v.passenger_id], v_now);
   end if;
   return jsonb_build_object('booking_id', v.id, 'status', 'completed', 'trip_status', v_trip.status,
     'release_at', null);
@@ -341,8 +356,10 @@ begin
   perform 1 from public.bookings as b where b.trip_id = v.id and b.status in ('confirmed', 'boarded')
   order by b.id for update;
 
+  -- Late (BK-10) only for 'other' with a seat on board, as the mark below.
   update public.trips as t set status = 'cancelled', cancelled_at = v_now, cancelled_by = 'member',
-    cancel_reason_code = 'interrupted', late_cancel = p_reason = 'other'
+    cancel_reason_code = 'interrupted', late_cancel = p_reason = 'other' and exists (select 1
+      from public.bookings as b where b.trip_id = v.id and b.status in ('confirmed', 'boarded'))
   where t.id = v.id;
   insert into public.arrival_events (trip_id, booking_id, kind, source, actor_id, client_event_id, received_at)
   values (v.id, null, 'interrupted', 'driver_tap', v_uid, p_client_event_id, v_now);
@@ -398,6 +415,9 @@ declare
   v_run bigint;
   v_trip uuid;
   v_id uuid;
+  v_passenger uuid;
+  v_closed uuid[];
+  v_verify uuid[] := '{}'::uuid[];
   v_rows integer := 0;
   v_errors text[] := '{}'::text[];
 begin
@@ -410,13 +430,16 @@ begin
     for update skip locked
   loop
     begin
-      for v_id in
-        select b.id from public.bookings as b where b.trip_id = v_trip and b.status in ('confirmed', 'boarded')
+      v_closed := '{}'::uuid[];
+      for v_id, v_passenger in
+        select b.id, b.passenger_id from public.bookings as b
+        where b.trip_id = v_trip and b.status in ('confirmed', 'boarded')
         order by b.id for update
       loop
         insert into public.arrival_events (trip_id, booking_id, kind, source, received_at)
         values (v_trip, v_id, 'auto_closed', 'cron', p_now);
         perform private.complete_booking(v_id, 'cron', p_now);
+        v_closed := v_closed || v_passenger;
       end loop;
       insert into public.arrival_events (trip_id, booking_id, kind, source, received_at)
       values (v_trip, null, 'auto_closed', 'cron', p_now);
@@ -425,11 +448,13 @@ begin
       end if;
       perform private.broadcast('trip:' || v_trip::text, 'trip.updated', (select jsonb_build_object('trip_id', t.id,
         'edit_seq', t.edit_seq, 'route_version', t.route_version) from public.trips as t where t.id = v_trip));
+      v_verify := v_verify || v_closed; -- only once this trip's block has succeeded
     exception when others then
       v_errors := v_errors || (v_trip::text || ': ' || sqlstate);
       raise warning 'job_auto_close: trip % skipped (%)', v_trip, sqlstate;
     end;
   end loop;
+  perform private.mark_verified_all(v_verify, p_now);
   update private.job_runs as r set finished_at = pg_catalog.clock_timestamp(), rows = v_rows,
     error = nullif(array_to_string(v_errors, '; '), '')
   where r.id = v_run;
@@ -448,6 +473,7 @@ declare
   v_window constant interval := pg_catalog.make_interval(mins => (private.setting('contest.window') #>> '{}')::integer);
   v_trip uuid;
   v_driver uuid;
+  v_verify uuid[] := '{}'::uuid[];
   v_rows integer := 0;
 begin
   for v_trip in
@@ -467,13 +493,14 @@ begin
       returning t.driver_id into v_driver;
       if v_driver is not null and exists (select 1 from public.bookings as b
           where b.trip_id = v_trip and b.status = 'completed') then
-        perform private.mark_verified(v_driver, p_now);
+        v_verify := v_verify || v_driver;
       end if;
       v_rows := v_rows + 1;
     exception when others then
       raise warning 'job_complete_trips: trip % skipped (%)', v_trip, sqlstate;
     end;
   end loop;
+  perform private.mark_verified_all(v_verify, p_now);
   return v_rows;
 end;
 $$;
@@ -518,6 +545,7 @@ $$;
 
 revoke all on function private.complete_booking(uuid, public.arrival_source, timestamptz)
   from public, anon, authenticated, service_role;
+revoke all on function private.mark_verified_all(uuid[], timestamptz) from public, anon, authenticated, service_role;
 revoke all on function private.arrive_trip(uuid, public.arrival_source, timestamptz)
   from public, anon, authenticated, service_role;
 revoke all on function private.job_auto_close(timestamptz) from public, anon, authenticated, service_role;

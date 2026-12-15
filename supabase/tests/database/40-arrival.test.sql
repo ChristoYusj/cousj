@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(171);
+select plan(173);
 set local search_path = "$user", public, extensions;
 
 -- T1, its stops, bookings and request, moved so that T1 departs at p_dep (as the owner).
@@ -362,6 +362,7 @@ select is(pg_temp.events('a3300000-0000-4000-8000-000000000001', 'arrived'), 0, 
 
 -- 6. The auto-close (03 §6 auto-close, TR-6 by the cron, T-ARR-6's auto-close part, T-VER-2).
 select pg_temp.fresh(now() - interval '30 minutes', 'in_progress', 'boarded');
+select pg_temp.add_b2('confirmed');
 select is(private.job_auto_close((pg_temp.t1()).planned_arrival_at + interval '119 minutes'), 0,
   'before the planned arrival + 2 h nothing closes');
 select is((pg_temp.t1()).status::text, 'in_progress', 'T1 still runs');
@@ -376,6 +377,9 @@ select is((pg_temp.t1()).arrival_source::text, 'cron', 'by the cron');
 select is((pg_temp.t1()).arrived_at, (pg_temp.t1()).planned_arrival_at + interval '121 minutes', 'at p_now');
 select is(pg_temp.verified('U-ACC'), (pg_temp.t1()).planned_arrival_at + interval '121 minutes',
   'T-VER-2: U-ACC is verified at the auto-close');
+select is(pg_temp.verified('U-INV'), (pg_temp.t1()).planned_arrival_at + interval '121 minutes',
+  'and so is U-INV, whose confirmed seat was closed too (every marked member, last, ascending id)');
+select is((pg_temp.b2()).arrival_source::text, 'cron', 'B2 by the cron too');
 select is(private.job_auto_close((pg_temp.t1()).planned_arrival_at + interval '126 minutes'), 0, 'a second run: nothing');
 select cmp_ok((select count(*)::int from private.job_runs where job = 'auto-close' and started_at >= now()
     and finished_at is not null and error is null), '>=', 3,
