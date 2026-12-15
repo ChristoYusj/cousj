@@ -9,7 +9,7 @@ import { DIRECTIONS, palettes, iconSvg, converge, roadPin, ROAD, NAVY, SKY, WHIT
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DESIGN = join(here, '..', '..');
-const SCR = process.env.COUSJ_SCRATCH ?? join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
+const SCR = process.env.COUSJ_SCRATCH || join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
 const SRC = `${SCR}/preview/S2-Logo-options.src.html`;
 const DIRS = join(DESIGN, 'brand', 'directions');
 const H = Number(process.env.BOARD_H || 3000);

@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { palettes, iconSvg, roadLine, roadPin, gradCar3, monogram2 } from './marks.mjs';
 
-const SCR = process.env.COUSJ_SCRATCH ?? join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
+const SCR = process.env.COUSJ_SCRATCH || join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
 const OUT = `${SCR}/preview/logo-variants.html`;
 const V = [
   { name: "Now: one road, closed loop", fn: (p) => roadLine(p, { sw: 11, ring: "sky" }) },

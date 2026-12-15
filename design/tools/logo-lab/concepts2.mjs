@@ -6,7 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const SCR = process.env.COUSJ_SCRATCH ?? join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
+const SCR = process.env.COUSJ_SCRATCH || join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
 const OUT = `${SCR}/preview/logo-u3.html`;
 const NAVY = '#212D6A', TAUPE = '#A49484', RED = '#AB1D38', WHITE = '#FFFFFF';
 

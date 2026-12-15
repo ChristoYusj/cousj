@@ -1888,7 +1888,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['expo-notifications', { icon: './assets/notification-icon.png' }],
     ['expo-location', { /* §10.4; the core live task's flags (S0-58) */ }],
     '@maplibre/maplibre-react-native'],
-  extra: { eas: { projectId: process.env.EAS_PROJECT_ID }, appEnv: ENV },
+  owner: 'cousj',   // the Expo org; the project id is public and written in the file (15 Dec 2026), not read from the environment
+  extra: { eas: { projectId: '4f07cd67-1253-4597-a119-b313c1df8ba3' }, appEnv: ENV },
 });
 ```
 
@@ -2123,7 +2124,7 @@ Proposed to the owners of 02, 03 and 07 (02 and 03 own the final field and rule 
 | App identifiers | bundle/package `app.cousj.dev`, `app.cousj.staging` (01 §7.3) and `lb.edu.usj.cousj` (production, USJ accounts only); schemes `cousj`, `cousj-staging`, `cousj-dev`; display names CoUSJ / CoUSJ Staging / CoUSJ Dev / CoUSJ E2E |
 | Android channels | `trip_updates`, `requests`, `reminders`, `messages`, `account`, `wallet` (X6), `live_location` (Core since S0-58) |
 | Push `data` payload | `{ notification_id, type, url }` |
-| Env vars | `APP_ENV`, `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EAS_PROJECT_ID` (the auth provider, map URLs, environment label and support e-mail come from `get_public_config()`) |
+| Env vars | `APP_ENV`, `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the auth provider, map URLs, environment label and support e-mail come from `get_public_config()`) |
 | Device storage keys | `install_id`, `account_state_cache`, `prefs.navApp`, `prefs.pinHintSeen`, `prefs.notifBannerDismissedAt`, `offline.v1` (X7) |
 | Screen ids | M01–M71 plus nine "b" screens (M05b, M06b, M15b, M43b, M55b, M56b, M62b, M63b, M66b) = **80 IDs** (M06b, M15b and M43b added S0-160); M05b retired on 2 Oct 2026, M43b is drawn by the phone, M18 merged into M16 (S0-100), M25 retired (S0-99), M33 and M34 retired (S0-111), so **74 screens** are built (this file) |
 

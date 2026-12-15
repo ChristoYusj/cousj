@@ -8,7 +8,7 @@ import { car, u3Tile, setIdPrefix, NAVY, TAUPE, RED, WHITE } from './u3.mjs';
 import { maskShape } from './marks.mjs';
 
 setIdPrefix('c4');
-const SCR = process.env.COUSJ_SCRATCH ?? join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
+const SCR = process.env.COUSJ_SCRATCH || join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
 const FULL = `file:///${SCR}/upload/usj-logo-fr-colour.png`;
 const OUT = `${SCR}/preview/logo-full-big.html`;
 const LB = { x: 116, y: 77, w: 398, h: 162 }, AR = LB.h / LB.w;

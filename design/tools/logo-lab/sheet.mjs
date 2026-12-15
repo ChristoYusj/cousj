@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DIRECTIONS, palettes, iconSvg, converge } from './marks.mjs';
 
-const SCR = process.env.COUSJ_SCRATCH ?? join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
+const SCR = process.env.COUSJ_SCRATCH || join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
 const OUT = `${SCR}/preview/logo-sheet.html`;
 const today = { key: 't', name: 'Converge (today)', fn: converge, scale: 0.86 };
 const rows = [today, ...DIRECTIONS].map((d) => `

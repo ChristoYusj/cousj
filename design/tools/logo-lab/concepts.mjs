@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { palettes, iconSvg, roadToCampus, roadC, NAVY, SKY, WHITE } from './marks.mjs';
 
-const SCR = process.env.COUSJ_SCRATCH ?? join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
+const SCR = process.env.COUSJ_SCRATCH || join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
 const LOGO = `file:///${SCR}/upload/usj-logo-white-en.png`;   // 602 x 260, white on transparent
 const OUT = `${SCR}/preview/logo-concepts.html`;
 
