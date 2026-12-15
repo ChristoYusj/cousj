@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(227);
+select plan(251);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -173,6 +173,30 @@ select ok(not has_function_privilege('service_role', 'private.invalid_input(text
 select ok(not has_function_privilege('anon', 'private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)', 'execute'), 'anon may not execute private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)', 'execute'), 'authenticated may not execute private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)', 'execute'), 'service_role may not execute private.check_publish_quote(uuid, uuid, uuid, trip_direction, geography, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.check_insert_quote(uuid, uuid, uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.check_insert_quote(uuid, uuid, uuid, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.check_insert_quote(uuid, uuid, uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.check_insert_quote(uuid, uuid, uuid, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.check_insert_quote(uuid, uuid, uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.check_insert_quote(uuid, uuid, uuid, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.rules_snapshot()', 'execute'), 'anon may not execute private.rules_snapshot()');
+select ok(not has_function_privilege('authenticated', 'private.rules_snapshot()', 'execute'), 'authenticated may not execute private.rules_snapshot()');
+select ok(not has_function_privilege('service_role', 'private.rules_snapshot()', 'execute'), 'service_role may not execute private.rules_snapshot()');
+select ok(not has_function_privilege('anon', 'private.user_has_overlap(uuid, timestamp with time zone, timestamp with time zone, uuid)', 'execute'), 'anon may not execute private.user_has_overlap(uuid, timestamp with time zone, timestamp with time zone, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.user_has_overlap(uuid, timestamp with time zone, timestamp with time zone, uuid)', 'execute'), 'authenticated may not execute private.user_has_overlap(uuid, timestamp with time zone, timestamp with time zone, uuid)');
+select ok(not has_function_privilege('service_role', 'private.user_has_overlap(uuid, timestamp with time zone, timestamp with time zone, uuid)', 'execute'), 'service_role may not execute private.user_has_overlap(uuid, timestamp with time zone, timestamp with time zone, uuid)');
+select ok(not has_function_privilege('anon', 'private.user_has_booking_same_need(uuid, trip_direction, date)', 'execute'), 'anon may not execute private.user_has_booking_same_need(uuid, trip_direction, date)');
+select ok(not has_function_privilege('authenticated', 'private.user_has_booking_same_need(uuid, trip_direction, date)', 'execute'), 'authenticated may not execute private.user_has_booking_same_need(uuid, trip_direction, date)');
+select ok(not has_function_privilege('service_role', 'private.user_has_booking_same_need(uuid, trip_direction, date)', 'execute'), 'service_role may not execute private.user_has_booking_same_need(uuid, trip_direction, date)');
+select ok(not has_function_privilege('anon', 'private.expire_request(uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.expire_request(uuid, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.expire_request(uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.expire_request(uuid, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.expire_request(uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.expire_request(uuid, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.cancel_request(uuid, text, timestamp with time zone)', 'execute'), 'anon may not execute private.cancel_request(uuid, text, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.cancel_request(uuid, text, timestamp with time zone)', 'execute'), 'authenticated may not execute private.cancel_request(uuid, text, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.cancel_request(uuid, text, timestamp with time zone)', 'execute'), 'service_role may not execute private.cancel_request(uuid, text, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.withdraw_siblings(uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.withdraw_siblings(uuid, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.withdraw_siblings(uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.withdraw_siblings(uuid, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.withdraw_siblings(uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.withdraw_siblings(uuid, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.apply_insertion_quote(uuid, uuid, uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.apply_insertion_quote(uuid, uuid, uuid, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.apply_insertion_quote(uuid, uuid, uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.apply_insertion_quote(uuid, uuid, uuid, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.apply_insertion_quote(uuid, uuid, uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.apply_insertion_quote(uuid, uuid, uuid, timestamp with time zone)');
 select ok(not has_function_privilege('anon', 'private.has_consent(uuid, consent_purpose, text)', 'execute'), 'anon may not execute private.has_consent(uuid, consent_purpose, text)');
 select ok(not has_function_privilege('authenticated', 'private.has_consent(uuid, consent_purpose, text)', 'execute'), 'authenticated may not execute private.has_consent(uuid, consent_purpose, text)');
 select ok(not has_function_privilege('service_role', 'private.has_consent(uuid, consent_purpose, text)', 'execute'), 'service_role may not execute private.has_consent(uuid, consent_purpose, text)');
