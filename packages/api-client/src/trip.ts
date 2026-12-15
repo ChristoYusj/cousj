@@ -11,11 +11,13 @@ import {
   parseCampuses,
   parseConsentRecord,
   parseDriverTrip,
+  parseRequesterTrip,
   parsePublishedTrip,
   type Campus,
   type ConsentPurpose,
   type ConsentRecord,
   type DriverTrip,
+  type RequesterTrip,
   type PublishedTrip,
   type TripDirectionValue,
 } from '@cousj/schemas';
@@ -100,15 +102,16 @@ export async function publishTrip(
   });
 }
 
-/** The driver's own trip page; the page of another trip than the one asked for is a fault. */
+/** The trip page, the driver's or a requester's (B31); the page of another trip than the one asked for is a fault. */
 export async function getTrip(
   client: TripClient,
   tripId: string,
   signal: AbortSignal,
-): Promise<RpcResult<DriverTrip>> {
+): Promise<RpcResult<DriverTrip | RequesterTrip>> {
   const answer = await client.rpc('get_trip', { p_trip_id: tripId }).abortSignal(signal);
   return settle(answer, signal, (data) => {
-    const trip = parseDriverTrip(data);
+    // B31: a member with a pending request on the trip reads the requester's page (05 M26).
+    const trip = parseDriverTrip(data) ?? parseRequesterTrip(data);
     return trip !== null && trip.id === tripId.toLowerCase() ? trip : null;
   });
 }
