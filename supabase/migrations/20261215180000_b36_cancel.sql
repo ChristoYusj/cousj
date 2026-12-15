@@ -111,7 +111,7 @@ revoke all on function private.check_driver_reason(public.cancel_reason, text, b
 
 -- 03 §4.2, §4.6: only the occurrence scope until B37 (weekly) and B29 (series_future) re-create the RPCs.
 create function private.check_cancel_scope(p_scope text) returns void
-language plpgsql immutable set search_path = ''
+language plpgsql stable set search_path = ''
 as $$
 begin
   if p_scope is distinct from 'occurrence' then
@@ -160,8 +160,10 @@ $$;
 revoke all on function private.driver_cancel_is_late(timestamptz, integer, timestamptz)
   from public, anon, authenticated, service_role;
 
+-- The raising helpers are stable, as private.invalid_input: plpgsql_check folds an immutable call with constant
+-- arguments and would report the raise as the caller's error (pnpm db:lint).
 create function private.not_found(p_field text) returns void
-language plpgsql immutable set search_path = ''
+language plpgsql stable set search_path = ''
 as $$
 begin
   raise exception using errcode = 'PT404', message = 'not_found', detail = json_build_object('field', p_field)::text,
@@ -171,7 +173,7 @@ $$;
 revoke all on function private.not_found(text) from public, anon, authenticated, service_role;
 
 create function private.late_not_acknowledged() returns void
-language plpgsql immutable set search_path = ''
+language plpgsql stable set search_path = ''
 as $$
 begin
   -- X6 fills fee_minor; until then a late cancel moves no money.
