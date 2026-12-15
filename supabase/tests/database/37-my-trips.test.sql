@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(27);
+select plan(30);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -120,6 +120,9 @@ select is(pg_temp.ids(pg_temp.list('U-DRV', now(), (select departure_at from pub
     where id = 'a2800000-0000-4000-8000-000000000001'))), 'driving:a2',
   'the range takes its start and leaves out its end');
 select is(pg_temp.ids(pg_temp.list('U-DRV', now(), now() + interval '7 days', 'riding')), '-', 'U-DRV rides nothing');
+select is(pg_temp.ids(pg_temp.list('U-DRV', (select departure_at from public.trips
+    where id = 'a2800000-0000-4000-8000-000000000001'), now() + interval '7 days')), 'driving:01 driving:02',
+  'the range takes a departure at its start');
 
 -- 3. A driving row: T1, one passenger (B1), RQ1 pending.
 select is(pg_temp.pick(pg_temp.list('U-DRV', now(), now() + interval '7 days'), 'a2800000-0000-4000-8000-000000000001')
@@ -179,6 +182,18 @@ select is((select concat_ws(' ', r ->> 'status', r ->> 'pickup_eta_at', r ->> 'p
 select is(pg_temp.ids(pg_temp.list('U-CXL', now(), now() + interval '7 days', 'all',
     $s$update public.bookings set cancelled_at = now() - interval '25 hours' where id = 'a3300000-0000-4000-8000-000000000002'$s$)),
   '-', 'and leaves the list after 24 h');
+select is(pg_temp.pick(pg_temp.list('U-CXL', now(), now() + interval '7 days', 'all', format(
+    $s$insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at,
+       window_end_at, confirmed_at, edit_seq_seen, created_at)
+     select t.id, %L, t.driver_id, 'confirmed', 'Jounieh highway exit', t.departure_at, t.window_end_at,
+       now() - interval '2 days', t.edit_seq, now() - interval '2 days'
+     from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001'$s$, pg_temp.uid('U-CXL'))),
+    'a2800000-0000-4000-8000-000000000001') ->> 'status',
+  'confirmed', 'one row a trip: the live seat wins over a newer cancelled one');
+select is(pg_temp.pick(pg_temp.list('U-PAST', now(), now() + interval '7 days', 'all',
+    $s$update public.bookings set cancel_reason_code = 'moderation' where id = 'a3700000-0000-4000-8000-0000000000b2'$s$),
+    'a3700000-0000-4000-8000-0000000000a2') ->> 'cancel_reason_code',
+  'other', 'a seat cancelled by another member''s sanction or a block reads other (02 §7.1)');
 
 -- 5. Blocks and strangers.
 select is(pg_temp.ids(pg_temp.list('U-BLK', now(), now() + interval '7 days')), '-',

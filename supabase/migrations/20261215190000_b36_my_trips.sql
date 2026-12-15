@@ -4,8 +4,10 @@
 -- after it is made (05 M12 Accept: "cancelled occurrences stay visible for 24 h"); once its departure has passed it
 -- stays with Past, which keeps the last 30 days (M12 Shows). A row carries a TripRow's data: the trip's times, the
 -- campus, the state, the counts a driver sees, and the driver of a ride with the pickup's planned and promised times
--- (S0-58), never a place or a reason text. Across a block a seat is left out, as bookings_select (DM-7), and a
--- request across a block is not counted, as the Requests tab. The range is at most 31 days, so a page is bounded.
+-- (S0-58) unless the seat was cancelled, never a place or a reason text. Across a block a seat is left out, as
+-- bookings_select (DM-7), and a request across a block is not counted, as the Requests tab. A seat cancelled by a
+-- block or another member's sanction reads `other` (02 §7.1: a block or a sanction is never revealed). The range is
+-- at most 31 days, so a page is bounded.
 -- `weekly` is false until B29 and B37 give trips and seats their series.
 create function public.list_my_trips(p_from timestamptz, p_to timestamptz, p_role text default 'all')
 returns jsonb
@@ -55,7 +57,9 @@ begin
           'status', b.status, 'trip_status', t.status,
           'passengers', null, 'seats_left', null, 'seats_total', null, 'pending_requests', null,
           'weekly', false, 'changed', b.status = 'confirmed' and b.edit_seq_seen < t.edit_seq,
-          'cancel_reason_code', b.cancel_reason_code, 'late_cancel', b.late_cancel,
+          'cancel_reason_code', case when b.cancel_reason_code in ('safety_block', 'moderation') then 'other'
+            else b.cancel_reason_code::text end,
+          'late_cancel', b.late_cancel,
           'driver', private.person(v_uid, t.driver_id),
           'pickup_eta_at', s.planned_eta_at, 'promised_pickup_at', s.promised_at)
       from (

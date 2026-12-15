@@ -556,6 +556,7 @@ rpcs:
       a_booking_across_a_block: left out # as bookings_select (DM-7)
       a_departure_older_than_30_days: left out
       a_cancellation_ahead_older_than_24_h: left out # 05 M12 Accept
+      a_seat_cancelled_by_a_block_or_another_members_sanction: reason reads other # 02 §7.1
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
