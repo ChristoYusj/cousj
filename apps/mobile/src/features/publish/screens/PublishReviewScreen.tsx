@@ -4,17 +4,16 @@
 // the form's, drawn as 05 M20 lists them: the driver's point and the campus, "Leave 07:25 · at CST by 08:05"
 // or "Leave CST at 17:30", the seats. While the publish runs, Publish is busy and pressed again does nothing
 // (the route sends one idempotency key per Publish, 05 M20 Accept). No price, car or instant booking before
-// B71, B57 and B90.
+// B71, B57 and B90. A weekly trip's day reads "Tue 15 Dec, then every Tuesday" (B29).
 import { tokens } from '@cousj/design-tokens';
 import type { ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { formatDate } from '../../../lib/time';
 import { useAppTheme } from '../../../theme/theme';
 import { ActionBar, AppText } from '../../../ui';
 import { PublishTopBar } from '../components/PublishTopBar';
 import type { PublishForm } from '../form';
-import { beirutInstant } from '../when';
+import { repeatLine } from '../repeat-line';
 
 export interface PublishReviewScreenProps {
   form: PublishForm;
@@ -82,7 +81,7 @@ export function PublishReviewScreen({
             <Fact caption={t('route.to.destination')} value={place} />
           </>
         )}
-        <Fact value={formatDate(beirutInstant(form.day, '12:00'))} />
+        <Fact value={repeatLine(t, form.day, form.weekly)} />
         <Fact value={times} />
         <Fact value={t('common.seats.value', { count: form.seats })} />
         <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>

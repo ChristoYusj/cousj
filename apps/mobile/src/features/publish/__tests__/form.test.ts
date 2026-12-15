@@ -49,7 +49,7 @@ describe('the point', () => {
 });
 
 describe('initialPublishForm', () => {
-  it('starts to the campus before noon, today, with 3 seats and no point or time', () => {
+  it('starts to the campus before noon, today, with 3 seats, no point or time, and not weekly', () => {
     expect(initialPublishForm(NOW, 'cst')).toEqual({
       campusId: 'cst',
       direction: 'to_campus',
@@ -58,6 +58,7 @@ describe('initialPublishForm', () => {
       leaveAt: null,
       arriveBy: null,
       seats: SEATS_DEFAULT,
+      weekly: false,
     });
     expect(SEATS_DEFAULT).toBe(3);
   });
@@ -112,6 +113,7 @@ describe('publishFormReducer', () => {
       leaveAt: '08:00',
       arriveBy: '08:30',
       seats: 2,
+      weekly: false,
     });
   });
 });

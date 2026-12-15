@@ -7,6 +7,7 @@ export { AppIconButton, type AppIconButtonProps } from './AppIconButton';
 export { AppProgress, type AppProgressProps } from './AppProgress';
 export { AppSnackbar, type AppSnackbarProps, type SnackbarAction } from './AppSnackbar';
 export { AppTabs } from './AppTabs';
+export { AppSwitch, type AppSwitchProps } from './AppSwitch';
 export { AppText, type AppTextProps, type TextRole } from './AppText';
 export { AppTextField, type AppTextFieldProps } from './AppTextField';
 export { AttestationItem, type AttestationItemProps } from './AttestationItem';

@@ -4,8 +4,15 @@
 // Share my location records that version and publishes again; a notice or a grant that fails shows in the sheet
 // with Try again. driver_attestation_required opens M08 (05 M08, S0-81), and the flow waits for the next tap.
 // Any other refusal is a snackbar with its sentence (05 M20 States: the field errors on M16 come later; decisions
-// log). Once published, the trip goes to the draft and M21 replaces the whole stack (review round 1).
-import { publishTrip, recordConsent, type PublishedTrip, type RpcResult } from '@cousj/api-client';
+// log). Once published, the trip goes to the draft and M21 replaces the whole stack (review round 1). A weekly
+// draft (05 M16's "Every week", B29) is publish_trip with p_repeat, through publishWeeklyTrip.
+import {
+  publishTrip,
+  publishWeeklyTrip,
+  recordConsent,
+  type PublishedTrip,
+  type RpcResult,
+} from '@cousj/api-client';
 import { randomUUID } from 'expo-crypto';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -17,7 +24,7 @@ import { useLegalDocument } from '../../legal';
 import { LiveConsentSheet, type LiveConsentText } from '../components/LiveConsentSheet';
 import { PageSnackbar } from '../components/PageSnackbar';
 import { usePublishFlow, type PublishFlowDeps } from '../publish-flow';
-import { tripInput } from '../publish-server';
+import { tripInput, weeklyTripInput } from '../publish-server';
 import { usePublishDraft } from '../PublishDraftProvider';
 import { PublishReviewScreen } from './PublishReviewScreen';
 
@@ -76,6 +83,12 @@ export function PublishReviewRoute() {
     () => ({
       fresh,
       publish: (quoteId, clientRequestId, signal) => {
+        if (form.weekly) {
+          const weekly = weeklyTripInput(form, quoteId, clientRequestId);
+          return weekly === null
+            ? Promise.resolve(INCOMPLETE)
+            : publishWeeklyTrip(getSupabase(), weekly, signal);
+        }
         const input = tripInput(form, quoteId, clientRequestId);
         return input === null
           ? Promise.resolve(INCOMPLETE)

@@ -66,6 +66,60 @@ export interface PublishTripInput {
   clientRequestId: string;
 }
 
+/**
+ * What M16 to M20 collected for a weekly trip (05 M16 "Every week", S0-101; B29): the one weekday the chosen day
+ * is, repeated from that day, at the times the driver typed (Beirut, "HH:MM"); no one-off instant (03 §4.2).
+ */
+export interface PublishWeeklyTripInput extends Omit<
+  PublishTripInput,
+  'departureAt' | 'latestArrivalAt'
+> {
+  repeat: {
+    /** 1 = Monday … 7 = Sunday. */
+    weekday: number;
+    /** The first day, "YYYY-MM-DD" (Beirut). */
+    startsOn: string;
+    leaveAt: string;
+    /** The promise of a trip to the campus; null for a trip from it. */
+    arriveBy: string | null;
+  };
+}
+
+/** The most dates a new series makes at once: today and the same weekday 7 days on (03 §3.2's horizon). */
+const SERIES_FIRST_DATES_MAX = 2;
+
+/** Publishes a weekly trip; the answer names its series and the dates made now, maybe none yet. */
+export async function publishWeeklyTrip(
+  client: PublishTripClient,
+  input: PublishWeeklyTripInput,
+  signal: AbortSignal,
+): Promise<RpcResult<PublishedTrip>> {
+  const { repeat } = input;
+  const args: Functions['publish_trip']['Args'] = {
+    p_direction: input.direction,
+    p_campus_id: input.campusId,
+    p_pin_lat: input.pin.lat,
+    p_pin_lng: input.pin.lng,
+    p_pin_label: input.pin.label,
+    p_repeat: {
+      weekdays: [repeat.weekday],
+      local_departure_time: repeat.leaveAt,
+      ...(repeat.arriveBy === null ? {} : { local_latest_arrival_time: repeat.arriveBy }),
+      starts_on: repeat.startsOn,
+    },
+    p_seats: input.seats,
+    p_route_quote_id: input.routeQuoteId,
+    p_client_request_id: input.clientRequestId,
+  };
+  const answer = await client.rpc('publish_trip', args).abortSignal(signal);
+  return settle(answer, signal, (data) => {
+    const trip = parsePublishedTrip(data);
+    return trip !== null && trip.seriesId !== null && trip.tripIds.length <= SERIES_FIRST_DATES_MAX
+      ? trip
+      : null;
+  });
+}
+
 /** Publishes one one-off trip; the answer names that one trip, and no series. */
 export async function publishTrip(
   client: PublishTripClient,
@@ -94,6 +148,7 @@ export async function publishTrip(
     return trip !== null &&
       trip.seriesId === null &&
       trip.tripIds.length === 1 &&
+      trip.firstDepartureAt !== null &&
       Date.parse(trip.firstDepartureAt) === input.departureAt.getTime()
       ? trip
       : null;

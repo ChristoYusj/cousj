@@ -30,7 +30,8 @@ import {
 import { beirutInstant } from './when';
 
 export interface PublishedDraft {
-  tripId: string;
+  /** The first date made; null for a weekly trip whose series made none yet (B29). */
+  tripId: string | null;
   form: PublishForm;
 }
 

@@ -7,7 +7,8 @@
 // for it. The usual drive sits under the promise: to a campus only, and not while a time is in error (the
 // S7-Time error frames). Fed by props: the form and its dispatch, the active campuses,
 // the clock (`now`) and the settings; the point comes from M17 (B27) and the drive time from `trip-quote`.
-// Not built here: the "Every week" switch (B29), the drive line's car-clock glyph and Next's arrow (no icon
+// Last, the "Every week" switch (S0-101; B29): it repeats the chosen day's weekday, with no line under it
+// (S0-142b), shown with the times once a campus is chosen. Not built here: the drive line's car-clock glyph and Next's arrow (no icon
 // token), and copy for the window and span faults (none in en.draft.json), nor for an arrival before the
 // departure while the route has no usual drive yet (the promise sentence needs its minutes): Next stays off
 // for them, with no message.
@@ -20,6 +21,7 @@ import { formatDate, formatTime } from '../../../lib/time';
 import { useAppTheme } from '../../../theme/theme';
 import {
   ActionBar,
+  AppSwitch,
   AppText,
   CampusPicker,
   DateChips,
@@ -191,6 +193,14 @@ export function PublishRouteScreen({
           <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
             {t('publish.time.usualDrive', { minutes: Math.ceil(usualDurationS / 60) })}
           </AppText>
+        )}
+        {campus === undefined ? null : (
+          <AppSwitch
+            label={t('publish.time.everyWeek')}
+            value={form.weekly}
+            onChange={(weekly) => dispatch({ type: 'weekly', weekly })}
+            testID="publish-weekly"
+          />
         )}
       </ScrollView>
       <ActionBar

@@ -37,8 +37,8 @@ export interface PublishedTrip {
   /** null for a one-off trip; a series id comes with the weekly repeat (B29). */
   seriesId: string | null;
   tripIds: string[];
-  /** ISO 8601. */
-  firstDepartureAt: string;
+  /** ISO 8601; null only for a series that made no date yet (a holiday, a clash: B29). */
+  firstDepartureAt: string | null;
 }
 
 /** record_consent's answer: recorded is false when the same grant was already the latest (03 §4.1). */
@@ -95,11 +95,19 @@ export interface DriverTrip {
 const instant = z.iso.datetime({ offset: true });
 const count = z.number().int().min(0);
 
-const published = z.object({
-  series_id: z.uuid().nullable(),
-  trip_ids: z.array(z.uuid()).min(1),
-  first_departure_at: instant,
-});
+// A one-off publish made exactly one trip; a series (B29) made the dates inside the horizon now, maybe none, and
+// names a first departure exactly when it made one.
+const published = z
+  .object({
+    series_id: z.uuid().nullable(),
+    trip_ids: z.array(z.uuid()),
+    first_departure_at: instant.nullable(),
+  })
+  .refine((p) =>
+    p.series_id === null
+      ? p.trip_ids.length === 1 && p.first_departure_at !== null
+      : (p.trip_ids.length === 0) === (p.first_departure_at === null),
+  );
 
 const consent = z.object({
   purpose: z.enum(CONSENT_PURPOSES),

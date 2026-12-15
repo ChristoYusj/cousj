@@ -52,6 +52,12 @@ export function publishDays(now: Date, horizonDays: number): LocalDate[] {
   return Array.from({ length: horizonDays + 1 }, (_, index) => addDays(today, index));
 }
 
+/** The ISO weekday of a date, 1 = Monday … 7 = Sunday (03 §4.2's `p_repeat.weekdays`; B29). */
+export function isoWeekday(date: LocalDate): number {
+  const day = new Date(utcMidnight(date)).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
 /** The instant of a Beirut date and time ("HH:MM"). */
 export function beirutInstant(date: LocalDate, time: string): Date {
   const [hour, minute] = time.split(':').map(Number);
