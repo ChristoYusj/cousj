@@ -386,6 +386,11 @@ All notable changes to CoUSJ are recorded here. The format follows
   meanwhile). Each edit is recorded (`trip_changes`), frees the passengers' cancellation until the departure and
   tells the passengers and pending requesters. A passenger reads what changed (`get_last_trip_change`) and keeps
   their seat (`acknowledge_trip_change`). The departure, the latest arrival and the pin follow with part 3b.
+- B36 (part 3b, trip edits with a quote): the driver moves the departure, the latest arrival or the start (the end
+  from the campus) of a scheduled trip with an edit quote for its current route, under the publishing rules (a
+  15-minute lead for a new departure); a route that misses the promise needs a confirmation. Every pickup is
+  promised again at its new time, the seats moved by more than 5 minutes are recorded, a moved pin is recorded as a
+  distance only, and the pending requests' expiry follows the new departure. A passenger reads their pickup's new time.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
