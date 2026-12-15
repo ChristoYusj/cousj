@@ -68,9 +68,14 @@ begin
     order by t.departure_at, t.id
     for update skip locked
   loop
-    if private.advance_trip(v_id, p_now) is distinct from v_before then
-      v_rows := v_rows + 1;
-    end if;
+    -- One trip that fails is skipped and its error named, and the others still move (round 1, low 4).
+    begin
+      if private.advance_trip(v_id, p_now) is distinct from v_before then
+        v_rows := v_rows + 1;
+      end if;
+    exception when others then
+      raise warning 'job_advance_trips: trip % skipped (%)', v_id, sqlstate;
+    end;
   end loop;
   return v_rows;
 end;
@@ -198,9 +203,18 @@ begin
 end;
 $$;
 
+-- 03 §1.4 for the trip-day taps: the client_event_id already stored on this booking's timeline, by any tap (the
+-- replay key arrival_events_replay_key ignores the kind), so the call is a replay and returns the current state.
+create function private.trip_day_replay(p_trip_id uuid, p_booking_id uuid, p_client_event_id uuid) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (select 1 from public.arrival_events as e where e.trip_id = p_trip_id
+    and e.booking_id is not distinct from p_booking_id and e.client_event_id = p_client_event_id)
+$$;
+
 -- 03 §4.7 signal_at_pickup (« I'm here », 03 §3.11 step 1): the trip's driver, for a confirmed seat, from the
--- pickup − 15 min, while the trip boards or runs. An at_pickup event; at_pickup_at set once; driver.at_pickup to the
--- passenger once per booking. A replay of the same client_event_id stores nothing.
+-- pickup − 15 min, while the trip boards or runs. One at_pickup event and at_pickup_at per booking; driver.at_pickup
+-- to the passenger once. A replay of the same client_event_id, or a second signal, stores nothing.
 create function public.signal_at_pickup(p_booking_id uuid, p_client_event_id uuid) returns jsonb
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -214,13 +228,17 @@ begin
   perform private.assert_active_member(v_uid);
   v := private.trip_day_booking(p_booking_id, p_client_event_id, false, v_now);
   select * into v_trip from public.trips as t where t.id = v.trip_id;
-  if exists (select 1 from public.arrival_events as e where e.trip_id = v.trip_id and e.booking_id = v.id
-      and e.client_event_id = p_client_event_id) then
+  -- A replay (the id already stored on this booking, by any tap) or, below, a second signal stores nothing: one
+  -- at_pickup event per booking, so a member cannot grow the timeline (security review, low 1).
+  if private.trip_day_replay(v.trip_id, v.id, p_client_event_id) then
     return jsonb_build_object('booking_id', v.id, 'status', v.status, 'at_pickup_at', v.at_pickup_at);
   end if;
   if v.status <> 'confirmed' then
     raise exception using errcode = 'PT409', message = 'invalid_state',
       detail = json_build_object('state', v.status, 'allowed', array['confirmed'])::text, hint = 'errors.invalid_state';
+  end if;
+  if v.at_pickup_at is not null then
+    return jsonb_build_object('booking_id', v.id, 'status', v.status, 'at_pickup_at', v.at_pickup_at);
   end if;
   v_opens := private.pickup_at(v.id) - interval '15 minutes';
   if v_now < v_opens then
@@ -261,7 +279,7 @@ begin
   perform private.assert_active_member(v_uid);
   v := private.trip_day_booking(p_booking_id, p_client_event_id, true, v_now);
   select * into v_trip from public.trips as t where t.id = v.trip_id;
-  if v.status = 'boarded' then
+  if private.trip_day_replay(v.trip_id, v.id, p_client_event_id) or v.status = 'boarded' then
     return jsonb_build_object('booking_id', v.id, 'status', v.status, 'boarded_at', v.boarded_at);
   end if;
   if v.status <> 'confirmed' then
@@ -294,6 +312,7 @@ revoke all on function private.advance_trip(uuid, timestamptz) from public, anon
 revoke all on function private.job_advance_trips(timestamptz) from public, anon, authenticated, service_role;
 revoke all on function private.job_trip_tick(timestamptz) from public, anon, authenticated, service_role;
 revoke all on function private.pickup_at(uuid) from public, anon, authenticated, service_role;
+revoke all on function private.trip_day_replay(uuid, uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function private.trip_day_booking(uuid, uuid, boolean, timestamptz)
   from public, anon, authenticated, service_role;
 revoke all on function public.start_trip(uuid) from public, anon, service_role;

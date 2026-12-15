@@ -498,7 +498,7 @@ rpcs:
       booking_not_confirmed: invalid_state
       before_pickup_minus_15_min: too_early
       trip_not_boarding_or_in_progress_after_advance: invalid_state
-      same_client_event_id: ok # a replay stores nothing more
+      same_client_event_id_or_a_second_signal: ok # a replay or a repeat stores nothing more (one per booking)
   mark_boarded: # 03 §4.7 BK-5: the trip's driver or the booking's passenger
     call: "public.mark_boarded('a3300000-0000-4000-8000-000000000001', 'c2000000-0000-4000-8000-0000000000aa')"
     allow: []
@@ -752,6 +752,7 @@ private:
     # booking's pickup instant and the checks and locks the trip-day taps share.
     - private.pickup_at(uuid)
     - private.trip_day_booking(uuid, uuid, boolean, timestamp with time zone)
+    - private.trip_day_replay(uuid, uuid, uuid)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
