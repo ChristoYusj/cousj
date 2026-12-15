@@ -1,0 +1,151 @@
+// M23 wired (05 M23, S0-94; B30): the `(app)/find/results` route's screen. It reads the search M22 asked (the
+// find session) through useSearchTrips (faked here), shows the rows in the server's order, keeps them for the trip
+// page, and opens the trip or its driver's card by the trip id. With no search it goes back to M22.
+import { fireEvent, screen } from '@testing-library/react-native';
+import type { SearchTrip } from '@cousj/api-client';
+import { renderWithI18n } from '../../../test/render';
+import { forgetFind, prospectTrip, startSearch, type FindSearch } from '../session';
+import { ResultsRoute } from '../screens/ResultsRoute';
+
+const mockPush = jest.fn<undefined, [unknown]>();
+let mockRedirect: string | null = null;
+let mockQuery: unknown = { status: 'loading' };
+const mockAsked: unknown[] = [];
+
+// The find session listens for a sign-out on the app's client: a client with only that.
+jest.mock('../../../lib/supabase', () => ({
+  getSupabase: () => ({
+    auth: {
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: jest.fn() } } }),
+    },
+  }),
+}));
+jest.mock('expo-router', () => ({
+  ...jest.requireActual<object>('expo-router'),
+  useRouter: () => ({ push: mockPush, back: jest.fn() }),
+  Redirect: ({ href }: { href: string }) => {
+    mockRedirect = href;
+    return null;
+  },
+}));
+jest.mock('../search-queries', () => ({
+  useSearchTrips: (query: unknown) => {
+    mockAsked.push(query);
+    return { query: mockQuery, retry: jest.fn() };
+  },
+}));
+
+const CAMPUS_ID = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+const SEARCH: FindSearch = {
+  query: {
+    direction: 'to_campus',
+    campusId: CAMPUS_ID,
+    pin: { lat: 33.96512, lng: 35.61234 },
+    localDate: '2026-12-16',
+    localTime: '07:55',
+  },
+  campus: { shortName: 'CXA North Hill', code: 'CXA' },
+  place: { label: 'Zouk Mosbeh, main road', lat: 33.96512, lng: 35.61234 },
+};
+
+const trip = (id: string, name: [string, string], eta: string | null): SearchTrip => ({
+  tripId: id,
+  routeVersion: 1,
+  direction: 'to_campus',
+  campusId: CAMPUS_ID,
+  departureAt: '2026-12-16T05:20:00+00:00',
+  latestArrivalAt: '2026-12-16T05:55:00+00:00',
+  seatsLeft: 2,
+  homeLabel: 'Jounieh',
+  routeParts: ['wyzmEssnyE_@?'],
+  driver: { firstName: name[0], lastName: name[1], verified: false },
+  estDetourS: 60,
+  timeDeltaS: 0,
+  routeFraction: 0.4,
+  estPickupEtaAt: eta,
+  stops: [],
+});
+const FIRST = trip(
+  '7a1d0c3e-5b2f-4c1a-9e8d-1f2a3b4c5d6e',
+  ['Maya', 'Khoury'],
+  '2026-12-16T05:41:00+00:00',
+);
+// No pickup estimate (no route duration): the card shows the departure as the pickup, 07:18 – 07:22.
+const SECOND = trip('8b2e1d4f-6c3a-4d2b-8f9e-2a3b4c5d6e7f', ['Rami', 'Nassar'], null);
+
+describe('ResultsRoute (M23 wired)', () => {
+  beforeEach(() => {
+    mockPush.mockClear();
+    mockRedirect = null;
+    mockAsked.length = 0;
+    mockQuery = { status: 'loading' };
+    forgetFind();
+  });
+
+  it('goes back to M22 when there is no search', async () => {
+    await renderWithI18n(<ResultsRoute />);
+    expect(mockRedirect).toBe('/find');
+    expect(mockAsked).toEqual([]);
+  });
+
+  it('asks the search M22 kept, and shows the loading rows while it runs', async () => {
+    startSearch(SEARCH);
+    await renderWithI18n(<ResultsRoute />);
+    expect(mockAsked[0]).toEqual(SEARCH.query);
+    expect(
+      await screen.findByLabelText('Loading drivers to CXA North Hill', {}, { timeout: 1000 }),
+    ).toBeOnTheScreen();
+  });
+
+  it("shows the rows in the server's order, keeps them for the trip page, and opens the trip or its driver", async () => {
+    startSearch(SEARCH);
+    mockQuery = { status: 'ready', trips: [FIRST, SECOND] };
+    await renderWithI18n(<ResultsRoute />);
+    expect(
+      screen.getByRole('header', { name: '2 drivers going to CXA North Hill' }),
+    ).toBeOnTheScreen();
+    const cards = screen
+      .getAllByRole('button')
+      .map((b) => String(b.props.accessibilityLabel))
+      .filter((name) => name.startsWith('Pickup between'));
+    expect(cards).toEqual([
+      'Pickup between 07:39 and 07:43, arrives by 07:55 at CXA North Hill.',
+      'Pickup between 07:18 and 07:22, arrives by 07:55 at CXA North Hill.',
+    ]);
+    expect(prospectTrip(SECOND.tripId.toUpperCase())?.trip.driver.firstName).toBe('Rami');
+    expect(prospectTrip(FIRST.tripId)?.place.label).toBe('Zouk Mosbeh, main road');
+    await fireEvent.press(screen.getByRole('button', { name: cards[1] }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Maya Khoury, 2 seats left' }));
+    expect(mockPush.mock.calls).toEqual([
+      [{ pathname: '/trip/[tripId]', params: { tripId: SECOND.tripId } }],
+      [{ pathname: '/trip/[tripId]', params: { tripId: FIRST.tripId, show: 'driver' } }],
+    ]);
+  });
+
+  // Review (Tue 15 Dec 2026): a row is read in the asked direction; a to-campus row with no promise is not shown
+  // as a departure from the campus.
+  it('drops a to-campus row that has no promise', async () => {
+    startSearch(SEARCH);
+    mockQuery = { status: 'ready', trips: [FIRST, { ...SECOND, latestArrivalAt: null }] };
+    await renderWithI18n(<ResultsRoute />);
+    expect(
+      screen.getByRole('header', { name: '1 driver going to CXA North Hill' }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/Leaves/)).toBeNull();
+  });
+
+  it("shows the server's error with Try again", async () => {
+    startSearch(SEARCH);
+    mockQuery = { status: 'error', error: { code: 'rate_limited', params: {} }, retrying: false };
+    await renderWithI18n(<ResultsRoute />);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeOnTheScreen();
+  });
+
+  it('draws no Post my request until M24 exists (B32)', async () => {
+    startSearch(SEARCH);
+    mockQuery = { status: 'ready', trips: [] };
+    await renderWithI18n(<ResultsRoute />);
+    expect(screen.queryByRole('button', { name: 'Post my request' })).toBeNull();
+    expect(screen.getByText(/No driver matches yet/)).toBeOnTheScreen();
+  });
+});

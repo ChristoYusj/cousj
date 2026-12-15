@@ -1,0 +1,145 @@
+// M20 wired, with M38 over it (05 M20, M21, S0-103; 08 §20.8; B28 part 2b): what `(app)/publish/review.tsx`
+// shows. Publish runs publish-flow.ts with the draft's fresh quote, publish_trip for the draft and a new UUID as
+// its key. live_consent_required opens M38 with the published live-location notice (read when the sheet opens):
+// Share my location records that version and publishes again; a notice or a grant that fails shows in the sheet
+// with Try again. driver_attestation_required opens M08 (05 M08, S0-81), and the flow waits for the next tap.
+// Any other refusal is a snackbar with its sentence (05 M20 States: the field errors on M16 come later; decisions
+// log). Once published, the trip goes to the draft and M21 replaces the whole stack (review round 1).
+import { publishTrip, recordConsent, type PublishedTrip, type RpcResult } from '@cousj/api-client';
+import { randomUUID } from 'expo-crypto';
+import { useRouter } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { errorText, type AppError } from '../../../lib/errors';
+import { getSupabase } from '../../../lib/supabase';
+import { useLegalDocument } from '../../legal';
+import { LiveConsentSheet, type LiveConsentText } from '../components/LiveConsentSheet';
+import { PageSnackbar } from '../components/PageSnackbar';
+import { usePublishFlow, type PublishFlowDeps } from '../publish-flow';
+import { tripInput } from '../publish-server';
+import { usePublishDraft } from '../PublishDraftProvider';
+import { PublishReviewScreen } from './PublishReviewScreen';
+
+const REF = 'M20';
+const CONSENT_REF = 'M38';
+
+// A draft that lost a part cannot be sent; M16's Next keeps this from happening.
+const INCOMPLETE: RpcResult<PublishedTrip> = {
+  data: null,
+  error: { code: 'invalid_input', params: {}, hint: null },
+};
+
+interface ConsentHostProps {
+  recording: boolean;
+  grantError: AppError | undefined;
+  onAccept: (version: string) => void;
+  onNotNow: () => void;
+}
+
+/** M38 while it is open: the notice is read when the sheet opens. */
+function ConsentHost({ recording, grantError, onAccept, onNotNow }: ConsentHostProps) {
+  const { t } = useTranslation();
+  const { query, retry } = useLegalDocument('live_location_notice');
+  let text: LiveConsentText;
+  let onRetry = retry;
+  if (query.status === 'loading') text = { status: 'loading' };
+  else if (query.status === 'error') {
+    const failure = errorText(query.error, CONSENT_REF);
+    text = { status: 'error', message: t(failure.key, failure.params) };
+  } else if (grantError !== undefined) {
+    const failure = errorText(grantError, CONSENT_REF);
+    text = { status: 'error', message: t(failure.key, failure.params) };
+    const { version } = query.document;
+    onRetry = () => onAccept(version);
+  } else {
+    text = { status: 'ready', version: query.document.version, bodyMd: query.document.bodyMd };
+  }
+  return (
+    <LiveConsentSheet
+      visible
+      text={text}
+      recording={recording}
+      onAccept={onAccept}
+      onNotNow={onNotNow}
+      onRetry={onRetry}
+    />
+  );
+}
+
+export function PublishReviewRoute() {
+  const router = useRouter();
+  const { t } = useTranslation();
+  const { form, campuses, fresh, setPublished } = usePublishDraft();
+
+  const deps = useMemo<PublishFlowDeps>(
+    () => ({
+      fresh,
+      publish: (quoteId, clientRequestId, signal) => {
+        const input = tripInput(form, quoteId, clientRequestId);
+        return input === null
+          ? Promise.resolve(INCOMPLETE)
+          : publishTrip(getSupabase(), input, signal);
+      },
+      grant: (version, signal) => recordConsent(getSupabase(), 'live_location', version, signal),
+      newKey: () => randomUUID(),
+    }),
+    [fresh, form],
+  );
+  const flow = usePublishFlow(deps);
+  const { state, reset } = flow;
+
+  // Each outcome leads on once, whatever else re-renders the page.
+  const handled = useRef<typeof state | null>(null);
+  useEffect(() => {
+    if (handled.current === state) return;
+    handled.current = state;
+    if (state.step === 'published') {
+      setPublished({ tripId: state.tripId, form });
+      // M21 alone in the stack: back from it leaves the flow, never to a review that publishes again.
+      if (router.canDismiss()) router.dismissAll();
+      router.replace('/publish/done');
+    } else if (state.step === 'attestation') {
+      reset();
+      router.push('/driver');
+    }
+  }, [state, form, reset, router, setPublished]);
+
+  // The refusal's sentence stays while the snackbar fades out.
+  const [refusal, setRefusal] = useState<AppError | null>(null);
+  const failed = state.step === 'failed' ? state.error : null;
+  if (failed !== null && failed !== refusal) setRefusal(failed);
+  const shown = refusal === null ? null : errorText(refusal, REF);
+
+  const campus =
+    campuses.status === 'ready'
+      ? campuses.campuses.find(({ id }) => id === form.campusId)
+      : undefined;
+  if (campus === undefined) return null;
+  const consentOpen = state.step === 'consent' || state.step === 'granting';
+  return (
+    <View style={{ flex: 1 }}>
+      <PublishReviewScreen
+        form={form}
+        campus={campus}
+        publishing={state.step === 'publishing' || state.step === 'granting'}
+        onBack={() => router.back()}
+        onPublish={() => void flow.publish()}
+      />
+      {consentOpen ? (
+        <ConsentHost
+          recording={state.step === 'granting'}
+          grantError={state.step === 'consent' ? state.error : undefined}
+          onAccept={(version) => void flow.accept(version)}
+          onNotNow={flow.notNow}
+        />
+      ) : null}
+      <PageSnackbar
+        visible={state.step === 'failed'}
+        message={shown === null ? '' : t(shown.key, shown.params)}
+        onDismiss={reset}
+        testID="publish-refusal"
+      />
+    </View>
+  );
+}

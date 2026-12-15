@@ -1,0 +1,130 @@
+// M26 for the trip's driver (05 M26, S0-67, S0-110; B28 part 4): the sheet's title (the day and the campus),
+// a strip for a cancelled or completed trip, the driver's time line ("Leaves 07:30 · at CST by 08:10", read
+// "Leaves at 07:30, promises arrival at CST by 08:10"; from a campus "Leaves CST 17:30"), the passengers'
+// header with the seats left, and the requests waiting, a row that opens the Requests tab. No role, no
+// coordinate, no price. The edit and cancel rows (B36), Find passengers (B32), the map and the stop list
+// (B14b) come with their steps. Fed by props: the trip as @cousj/schemas parsed it, and the clock.
+import type { DriverTrip } from '@cousj/api-client';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { renderWithI18n, visibleTexts } from '../../../test/render';
+import { DriverTripSheet } from '../screens/DriverTripSheet';
+
+// Mon 14 Dec 2026, 18:00 in Beirut (UTC+2).
+const NOW = new Date('2026-12-14T16:00:00Z');
+const trip = (patch: Partial<DriverTrip> = {}): DriverTrip => ({
+  relation: 'driver',
+  id: '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f',
+  status: 'scheduled',
+  isFull: false,
+  direction: 'to_campus',
+  campus: { id: '0b5a3c1e-7d2f-4e8a-9c6b-1f2e3d4c5b6a', code: 'CST', shortName: 'CST Mar Roukoz' },
+  departureAt: '2026-12-15T05:30:00Z', // 07:30 tomorrow
+  latestArrivalAt: '2026-12-15T06:10:00Z', // 08:10
+  plannedArrivalAt: '2026-12-15T05:52:00Z',
+  seatsTotal: 3,
+  seatsLeft: 3,
+  editSeq: 1,
+  routeVersion: 0,
+  routeStatus: 'ready',
+  notes: null,
+  route: null,
+  driver: {
+    id: '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f',
+    firstName: 'Maya',
+    lastName: 'Khoury',
+    verified: false,
+  },
+  stops: [],
+  pendingRequestsCount: 0,
+  ...patch,
+});
+
+describe('DriverTripSheet (M26, the driver)', () => {
+  it('titles the sheet with the day and the campus', async () => {
+    await renderWithI18n(<DriverTripSheet trip={trip()} now={NOW} onRequests={jest.fn()} />);
+    expect(screen.getByRole('header', { name: 'Tomorrow · To CST Mar Roukoz' })).toBeOnTheScreen();
+  });
+
+  it("shows a trip to the campus as the driver's time line and promise", async () => {
+    await renderWithI18n(<DriverTripSheet trip={trip()} now={NOW} onRequests={jest.fn()} />);
+    expect(screen.getByText('Leaves 07:30 · at CST by 08:10')).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('Leaves at 07:30, promises arrival at CST by 08:10'),
+    ).toBeOnTheScreen();
+  });
+
+  it('shows a trip from the campus as the time it leaves', async () => {
+    await renderWithI18n(
+      <DriverTripSheet
+        trip={trip({
+          direction: 'from_campus',
+          departureAt: '2026-12-15T15:30:00Z',
+          latestArrivalAt: null,
+          plannedArrivalAt: null,
+        })}
+        now={NOW}
+        onRequests={jest.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole('header', { name: 'Tomorrow · From CST Mar Roukoz' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('Leaves CST 17:30')).toBeOnTheScreen();
+  });
+
+  it('says how many seats are left', async () => {
+    await renderWithI18n(
+      <DriverTripSheet trip={trip({ seatsLeft: 1 })} now={NOW} onRequests={jest.fn()} />,
+    );
+    expect(screen.getByRole('header', { name: 'Passengers · 1 seat left' })).toBeOnTheScreen();
+  });
+
+  it('says when the car is full', async () => {
+    await renderWithI18n(
+      <DriverTripSheet
+        trip={trip({ seatsLeft: 0, isFull: true })}
+        now={NOW}
+        onRequests={jest.fn()}
+      />,
+    );
+    expect(screen.getByText('Passengers · Full')).toBeOnTheScreen();
+  });
+
+  it('shows the requests waiting as a row that opens them, and none when there are none', async () => {
+    const onRequests = jest.fn();
+    await renderWithI18n(
+      <DriverTripSheet
+        trip={trip({ pendingRequestsCount: 2 })}
+        now={NOW}
+        onRequests={onRequests}
+      />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: /2 requests waiting/ }));
+    expect(onRequests).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws no requests row with no request waiting', async () => {
+    await renderWithI18n(<DriverTripSheet trip={trip()} now={NOW} onRequests={jest.fn()} />);
+    expect(screen.queryByRole('button', { name: /request/ })).toBeNull();
+  });
+
+  it('marks a cancelled trip', async () => {
+    await renderWithI18n(
+      <DriverTripSheet trip={trip({ status: 'cancelled' })} now={NOW} onRequests={jest.fn()} />,
+    );
+    expect(screen.getByText('Cancelled')).toBeOnTheScreen();
+  });
+
+  it('marks a completed trip', async () => {
+    await renderWithI18n(
+      <DriverTripSheet trip={trip({ status: 'completed' })} now={NOW} onRequests={jest.fn()} />,
+    );
+    expect(screen.getByText('Completed')).toBeOnTheScreen();
+  });
+
+  it('shows no role, no coordinate and no price', async () => {
+    await renderWithI18n(<DriverTripSheet trip={trip()} now={NOW} onRequests={jest.fn()} />);
+    const texts = visibleTexts().join(' ');
+    expect(texts).not.toMatch(/student|teacher|staff|\$|\d+\.\d{3}/i);
+  });
+});

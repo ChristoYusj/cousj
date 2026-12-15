@@ -6,6 +6,7 @@ import {
   canLeaveRouteStep,
   initialPublishForm,
   publishFormReducer,
+  returnTripForm,
   routeStepIssues,
   SEATS_DEFAULT,
   type PublishForm,
@@ -23,11 +24,28 @@ const DRIVE_22 = 22 * 60;
 
 const filled = (patch: Partial<PublishForm> = {}): PublishForm => ({
   ...initialPublishForm(NOW, 'cst'),
-  place: 'Zouk Mosbeh, main road',
+  place: { label: 'Zouk Mosbeh, main road', lat: 33.95, lng: 35.62 },
   day: '2026-10-13',
   leaveAt: '07:30',
   arriveBy: '07:55',
   ...patch,
+});
+
+describe('the point', () => {
+  it('is kept to 5 decimals, the value trip-quote and publish_trip both receive', () => {
+    const form = publishFormReducer(initialPublishForm(NOW, 'cst'), {
+      type: 'place',
+      place: { label: 'Kaslik exit', lat: 33.981234567, lng: 35.617654321 },
+    });
+    expect(form.place).toEqual({ label: 'Kaslik exit', lat: 33.98123, lng: 35.61765 });
+  });
+
+  it('stays when the campus or the direction changes (the drive is quoted again)', () => {
+    let form = filled();
+    form = publishFormReducer(form, { type: 'campus', campusId: 'csh' });
+    form = publishFormReducer(form, { type: 'direction', direction: 'from_campus' });
+    expect(form.place).toEqual(filled().place);
+  });
 });
 
 describe('initialPublishForm', () => {
@@ -78,7 +96,10 @@ describe('publishFormReducer', () => {
 
   it('sets the point, the day, each time and the seats', () => {
     let form = initialPublishForm(NOW, 'cst');
-    form = publishFormReducer(form, { type: 'place', place: 'Jounieh, the port' });
+    form = publishFormReducer(form, {
+      type: 'place',
+      place: { label: 'Jounieh, the port', lat: 33.98, lng: 35.61 },
+    });
     form = publishFormReducer(form, { type: 'day', day: '2026-10-14' });
     form = publishFormReducer(form, { type: 'leaveAt', time: '08:00' });
     form = publishFormReducer(form, { type: 'arriveBy', time: '08:30' });
@@ -86,7 +107,7 @@ describe('publishFormReducer', () => {
     expect(form).toEqual({
       campusId: 'cst',
       direction: 'to_campus',
-      place: 'Jounieh, the port',
+      place: { label: 'Jounieh, the port', lat: 33.98, lng: 35.61 },
       day: '2026-10-14',
       leaveAt: '08:00',
       arriveBy: '08:30',
@@ -152,5 +173,22 @@ describe('canLeaveRouteStep (05 M16 Accept: Next is off until the step is comple
 
   it('stays off while a field is in error (S0-101)', () => {
     expect(ok(filled({ arriveBy: '07:40' }))).toBe(false);
+  });
+});
+
+describe('returnTripForm (05 M21 Add the return trip)', () => {
+  it('leaves the same campus for the same point on the same day, with no time and the same seats', () => {
+    const there = filled({ seats: 2 });
+    expect(returnTripForm(there)).toEqual({
+      ...there,
+      direction: 'from_campus',
+      leaveAt: null,
+      arriveBy: null,
+    });
+  });
+
+  it('is a new form the reducer can take whole', () => {
+    const back = returnTripForm(filled());
+    expect(publishFormReducer(filled(), { type: 'replace', form: back })).toBe(back);
   });
 });

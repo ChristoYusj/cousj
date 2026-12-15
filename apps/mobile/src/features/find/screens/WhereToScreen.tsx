@@ -95,7 +95,7 @@ export function WhereToScreen({
         <RouteCard
           direction={form.direction}
           campus={campus.short_name}
-          place={form.place}
+          place={form.place?.label ?? null}
           onChangeDirection={(direction) => dispatch({ type: 'direction', direction })}
           onPressPlace={onPressPlace}
           onPressCampus={() => setChoosingCampus(true)}

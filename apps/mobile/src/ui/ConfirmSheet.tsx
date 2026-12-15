@@ -82,12 +82,16 @@ export interface SheetAction {
   destructive?: boolean;
   /** The action runs: its spinner shows and the sheet stays open. */
   busy?: boolean;
+  /** The action cannot run yet (what it confirms has not come). */
+  disabled?: boolean;
 }
 
 export interface ConfirmSheetProps {
   visible: boolean;
   title: string;
   body?: string;
+  /** Drawn under the body: what a plain sentence cannot hold (M38's scrolling notice). */
+  content?: ReactNode;
   confirm: SheetAction;
   cancelLabel: string;
   /** Cancel, the scrim, back and a swipe down. */
@@ -99,6 +103,7 @@ export function ConfirmSheet({
   visible,
   title,
   body,
+  content,
   confirm,
   cancelLabel,
   onCancel,
@@ -216,6 +221,7 @@ export function ConfirmSheet({
               {body}
             </AppText>
           )}
+          {content}
           <View style={{ gap: theme.space['3'], marginTop: theme.space['2'] }}>
             <AppButton
               size="lg"
@@ -223,6 +229,7 @@ export function ConfirmSheet({
               label={confirm.label}
               icon={confirm.icon}
               loading={busy}
+              disabled={confirm.disabled}
               onPress={confirm.onPress}
               testID={`${testID}-confirm`}
             />
