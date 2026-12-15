@@ -15,9 +15,26 @@ export function haversineM(a: LngLat, b: LngLat): number {
   return 2 * EARTH_R_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** A coordinate rounded to 5 decimals (about 1 m), as publish_trip rounds the pin (02 §1.2, 04 §1.1). */
+/**
+ * A coordinate rounded to 5 decimals (about 1 m) exactly as publish_trip rounds the pin (02 §1.2, 04 §1.1):
+ * Postgres's round(v::numeric, 5) reads the double at 15 significant digits, then rounds half away from zero.
+ * Math.round(v * 1e5) differs on ties such as 33.767635, and the quote's pin must match publish_trip's to 1 m.
+ */
 export function round5(value: number): number {
-  return Number((Math.round(value * 1e5) / 1e5).toFixed(5));
+  const m = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(value.toPrecision(15));
+  if (!m) return Number.NaN;
+  const [, sign, whole, frac = '', exp = '0'] = m;
+  const digits = BigInt(whole + frac);
+  const shift = Number(exp) - frac.length + 5;
+  let scaled: bigint;
+  if (shift >= 0) {
+    scaled = digits * 10n ** BigInt(shift);
+  } else {
+    const d = 10n ** BigInt(-shift);
+    scaled = digits / d + (2n * (digits % d) >= d ? 1n : 0n);
+  }
+  if (scaled === 0n) return 0;
+  return (sign === '-' ? -1 : 1) * (Number(scaled) / 1e5);
 }
 
 /** 04 §3.7: the fallback when OSRM is down: the straight line × 1.4, driven at 30 km/h. */

@@ -159,7 +159,10 @@ export function tripQuoteHandler(
       return response;
     };
     if (request.method !== 'POST') {
-      return done(json(405, invalid('method', 'post').body()), 'method');
+      return done(
+        json(405, new QuoteError(405, 'invalid_input', { field: 'method', rule: 'post' }).body()),
+        'method',
+      );
     }
     if (!present(supabaseUrl) || !present(publicKey) || !present(serverKey)) {
       return done(json(500, { message: 'not_configured' }), 'not_configured');
@@ -169,8 +172,7 @@ export function tripQuoteHandler(
       return done(json(401, { message: 'unauthorized' }), 'unauthorized');
     }
     try {
-      const text = await request.text();
-      if (text.length > MAX_BODY) throw invalid('body', 'max_length');
+      const text = await readCapped(request);
       let raw: unknown;
       try {
         raw = JSON.parse(text);
@@ -231,4 +233,38 @@ export function tripQuoteHandler(
       return done(json(500, { message: 'internal' }), 'internal');
     }
   };
+}
+
+/**
+ * The body as text, at most MAX_BODY bytes: a larger declared length is refused unread, and a stream is read only
+ * up to the cap (review round 1: verify_jwt is off, so the body is read before PostgREST sees the token).
+ */
+async function readCapped(request: Request): Promise<string> {
+  const declared = Number(request.headers.get('content-length') ?? '0');
+  if (!Number.isFinite(declared) || declared > MAX_BODY) throw invalid('body', 'max_length');
+  if (request.body === null) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY) {
+      await reader.cancel();
+      throw invalid('body', 'max_length');
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(all);
+  } catch {
+    throw invalid('body', 'json');
+  }
 }

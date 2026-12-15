@@ -225,9 +225,67 @@ Deno.test('the body is checked before any call', async () => {
   }
 });
 
+// Review round 1 (B15 part 3d): with verify_jwt off, a body is read before the token is checked, so a large body
+// is refused by its declared length without being read, and a body without one stops at the cap.
+Deno.test('a large body is refused without being read whole', async () => {
+  let pulled = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulled += 1;
+      if (pulled > 100) controller.close();
+      else controller.enqueue(new Uint8Array(1_024).fill(32));
+    },
+  });
+  const streamed = await run(
+    new Request('http://fn/trip-quote', {
+      method: 'POST',
+      headers: { authorization: TOKEN, 'content-type': 'application/json' },
+      body: stream,
+    }),
+  );
+  assert.equal(streamed.response.status, 400);
+  assert.deepEqual(
+    JSON.parse(((await streamed.response.json()) as Record<string, string>).details!),
+    {
+      field: 'body',
+      rule: 'max_length',
+    },
+  );
+  assert.ok(pulled < 10, `read ${String(pulled)} chunks`);
+  const declared = await run(
+    new Request('http://fn/trip-quote', {
+      method: 'POST',
+      headers: {
+        authorization: TOKEN,
+        'content-type': 'application/json',
+        'content-length': '100000',
+      },
+      body: '{}',
+    }),
+  );
+  assert.equal(declared.response.status, 400);
+  assert.equal(declared.calls.length, 0);
+  const notUtf8 = await run(
+    new Request('http://fn/trip-quote', {
+      method: 'POST',
+      headers: { authorization: TOKEN, 'content-type': 'application/json' },
+      body: new Uint8Array([0x7b, 0xff, 0x7d]),
+    }),
+  );
+  assert.equal(notUtf8.response.status, 400);
+  assert.deepEqual(
+    JSON.parse(((await notUtf8.response.json()) as Record<string, string>).details!),
+    {
+      field: 'body',
+      rule: 'json',
+    },
+  );
+});
+
 Deno.test('POST only, a bearer token, and the configuration', async () => {
   const get = await run(new Request('http://fn/trip-quote', { headers: { authorization: TOKEN } }));
   assert.equal(get.response.status, 405);
+  assert.equal(((await get.response.json()) as Record<string, string>).code, 'PT405');
   for (const auth of [null, 'Basic abc', 'Bearer ']) {
     const r = await run(post(body(), auth));
     assert.equal(r.response.status, 401);

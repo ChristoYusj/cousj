@@ -124,7 +124,10 @@ export async function publishQuote(
   const departureAt = input.departureAt.toISOString();
   const campusEtaAt = toCampus ? arrivalAt : null;
   const simplified = simplify(line, s.simplify_tolerance_m);
-  const version = estimated || !DATASET.test(s.dataset_version) ? null : s.dataset_version;
+  const version =
+    estimated || s.dataset_version === 'unset' || !DATASET.test(s.dataset_version)
+      ? null
+      : s.dataset_version;
   const labels = toCampus ? [ctx.home_label, ctx.campus.label] : [ctx.campus.label, ctx.home_label];
 
   const stored = {

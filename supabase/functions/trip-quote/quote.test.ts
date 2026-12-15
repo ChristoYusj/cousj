@@ -240,6 +240,16 @@ Deno.test('a dataset version the store would refuse is sent as null', async () =
   assert.equal(q.stored.osrm_dataset_version, null);
 });
 
+Deno.test('the seed value "unset" (no OSRM build yet) is sent as null', async () => {
+  const q = await publishQuote(
+    { campusId: 'c', direction: 'to_campus', point: PIN, departureAt: ETA1 },
+    ctx({ dataset_version: 'unset' }),
+    fakeOsrm(),
+    ME,
+  );
+  assert.equal(q.stored.osrm_dataset_version, null);
+});
+
 Deno.test('the inputs hash follows the inputs', async () => {
   const one = (direction: 'to_campus' | 'from_campus', at = ETA1) =>
     publishQuote(

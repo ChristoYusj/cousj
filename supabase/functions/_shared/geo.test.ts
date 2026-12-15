@@ -17,6 +17,20 @@ Deno.test('round5 rounds to 5 decimals as publish_trip does', () => {
   assert.equal(round5(34.700004), 34.7);
 });
 
+// Review round 1 (B15 part 3d): Postgres's round(v::numeric, 5) takes the double at 15 significant digits, then
+// rounds half away from zero; Math.round(v * 1e5) misses ties, since v * 1e5 is not exact.
+// Expected values read from the local Postgres 17 (select round(v::float8::numeric, 5)).
+Deno.test('round5 matches Postgres on ties and at 15 significant digits', () => {
+  assert.equal(round5(33.767635), 33.76764);
+  assert.equal(round5(-33.767635), -33.76764);
+  assert.equal(round5(33.7676349999999), 33.76763);
+  assert.equal(round5(33.76763499999999), 33.76764);
+  assert.equal(round5(0.000005), 0.00001);
+  assert.equal(round5(5e-7), 0);
+  assert.equal(round5(180), 180);
+  assert.ok(Object.is(round5(-0.000004), 0));
+});
+
 Deno.test('fallbackLeg is the straight line x 1.4 at 30 km/h (04 §3.7)', () => {
   const a: LngLat = [35.5, 33.0];
   const b: LngLat = [35.5, 33.1];
