@@ -40,8 +40,22 @@ const mockGetToken = jest.fn<Promise<{ type: string; data: string }>, [unknown]>
 const mockRemove = jest.fn();
 let mockTokenListener: ((token: unknown) => void) | null = null;
 const mockTokenListeners = new Set<(token: unknown) => void>();
+let mockResponseListener: ((response: unknown) => void) | null = null;
+const mockResponseRemove = jest.fn();
+let mockLastResponse: unknown = null;
+const mockClearLast = jest.fn(() => {
+  mockLastResponse = null;
+  return Promise.resolve();
+});
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 5, HIGH: 6 },
+  DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
+  addNotificationResponseReceivedListener: (listener: (response: unknown) => void) => {
+    mockResponseListener = listener;
+    return { remove: mockResponseRemove };
+  },
+  getLastNotificationResponseAsync: () => Promise.resolve(mockLastResponse),
+  clearLastNotificationResponseAsync: () => mockClearLast(),
   setNotificationChannelAsync: (id: string, channel: unknown) => mockSetChannel(id, channel),
   getPermissionsAsync: () => mockGetPermissions(),
   requestPermissionsAsync: (options: unknown) => mockRequestPermissions(options),
@@ -90,7 +104,13 @@ jest.mock('./supabase', () => ({
 }));
 
 // Imported after the mocks are declared (jest hoists them anyway).
-import { appPushRegistrar, expoPushPort, readProjectId, unregisterPush } from './push-native';
+import {
+  appPushRegistrar,
+  expoPushPort,
+  expoTapPort,
+  readProjectId,
+  unregisterPush,
+} from './push-native';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -265,5 +285,50 @@ describe('part 3 review round 1: a sign-out on a cold start (finding 3)', () => 
     });
     await fresh?.unregisterPush();
     expect(mockCalls).toEqual([{ name: 'unregister_push_token', args: { p_token: TOKEN } }]);
+  });
+});
+
+// A tapped push (05 §11 Tap; B25): the tap's data and its delivery's id, never a dismissal.
+describe('expoTapPort: the taps on delivered pushes', () => {
+  const DEFAULT = 'expo.modules.notifications.actions.DEFAULT';
+  const response = (identifier: string, data: unknown, actionIdentifier = DEFAULT) => ({
+    actionIdentifier,
+    notification: { request: { identifier, content: { data } } },
+  });
+
+  it('hands each tap on a push to the listener, with its delivery id and its data', () => {
+    const seen: unknown[] = [];
+    const subscription = expoTapPort().onTap((tap) => seen.push(tap));
+    mockResponseListener?.(response('delivery-1', { type: 'request.created', id: 'x' }));
+    expect(seen).toEqual([{ key: 'delivery-1', data: { type: 'request.created', id: 'x' } }]);
+    subscription.remove();
+    expect(mockResponseRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes over a response that is not a tap on the push itself (an action button, a dismissal)', () => {
+    const seen: unknown[] = [];
+    expoTapPort().onTap((tap) => seen.push(tap));
+    mockResponseListener?.(
+      response('delivery-2', { id: 'x' }, 'expo.modules.notifications.actions.DISMISS'),
+    );
+    expect(seen).toEqual([]);
+  });
+
+  it('takes the tap that opened the app once: it is cleared as it is read', async () => {
+    mockLastResponse = response('launch-1', { type: 'reminder.t60', id: 'y' });
+    const port = expoTapPort();
+    await expect(port.takeLaunchTap()).resolves.toEqual({
+      key: 'launch-1',
+      data: { type: 'reminder.t60', id: 'y' },
+    });
+    expect(mockClearLast).toHaveBeenCalledTimes(1);
+    await expect(port.takeLaunchTap()).resolves.toBeNull();
+  });
+
+  it('is null when no tap opened the app, or the library fails', async () => {
+    mockLastResponse = null;
+    await expect(expoTapPort().takeLaunchTap()).resolves.toBeNull();
+    mockLastResponse = { notification: null };
+    await expect(expoTapPort().takeLaunchTap()).resolves.toBeNull();
   });
 });
