@@ -9,6 +9,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 - B19 part 1: the console's staff gate in the database: `private.require_staff` (a staff role in good
   standing and MFA), `admin_whoami`, `admin_session_start`, and the MFA check on the role RPCs.
+- B18b part 2: the console's shadcn/ui base (button, dialog, sheet, fields), the shared `ReasonDialog`,
+  `DetailSheet`, `Toaster` and `MoneyText`, and the start-up read of `get_public_config()`; the R-1 bundle
+  check refuses real-shaped secret keys (ADR 0018).
 - The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
   once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
