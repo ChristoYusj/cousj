@@ -8,6 +8,16 @@ import { cousjTheme } from '../../../theme/theme';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { PersonCardScreen, type PersonCardScreenProps } from '../index';
 
+// The feature's index also exports ProfileTab, whose shell reads the boot gate (its cache is AsyncStorage) and
+// registers push at each boot (B25): AsyncStorage's mock and a registrar that does nothing (test/push-stub.ts).
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock(
+  '../../../lib/push-native',
+  () => jest.requireActual<{ pushNativeStub: object }>('../../../test/push-stub').pushNativeStub,
+);
+
 const KARIM: PersonCardScreenProps = {
   fullName: 'Karim Haddad',
   verified: true,
