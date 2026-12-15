@@ -54,8 +54,10 @@ jest.mock('expo-notifications', () => ({
     mockResponseListener = listener;
     return { remove: mockResponseRemove };
   },
-  getLastNotificationResponseAsync: () => Promise.resolve(mockLastResponse),
-  clearLastNotificationResponseAsync: () => mockClearLast(),
+  getLastNotificationResponse: () => mockLastResponse,
+  clearLastNotificationResponse: () => {
+    void mockClearLast();
+  },
   setNotificationChannelAsync: (id: string, channel: unknown) => mockSetChannel(id, channel),
   getPermissionsAsync: () => mockGetPermissions(),
   requestPermissionsAsync: (options: unknown) => mockRequestPermissions(options),
@@ -323,6 +325,24 @@ describe('expoTapPort: the taps on delivered pushes', () => {
     });
     expect(mockClearLast).toHaveBeenCalledTimes(1);
     await expect(port.takeLaunchTap()).resolves.toBeNull();
+  });
+
+  it('never hands over one delivery twice: a tap the listener opened is not the launch tap of a later sign-in', async () => {
+    const port = expoTapPort();
+    const seen: unknown[] = [];
+    port.onTap((tap) => seen.push(tap));
+    // A warm tap: the listener opens it, and the library keeps it as its last response.
+    const warm = response('delivery-3', { type: 'request.created', id: 'z' });
+    mockLastResponse = warm;
+    mockResponseListener?.(warm);
+    expect(seen).toHaveLength(1);
+    // The member signs out and another signs in: the shell asks for the launch tap again.
+    await expect(port.takeLaunchTap()).resolves.toBeNull();
+    // And a launch tap read first is not handed over again by the listener.
+    mockLastResponse = response('launch-2', { id: 'w' });
+    await expect(port.takeLaunchTap()).resolves.toEqual({ key: 'launch-2', data: { id: 'w' } });
+    mockResponseListener?.(response('launch-2', { id: 'w' }));
+    expect(seen).toHaveLength(1);
   });
 
   it('is null when no tap opened the app, or the library fails', async () => {
