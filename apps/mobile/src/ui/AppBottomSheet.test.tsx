@@ -81,11 +81,17 @@ describe('AppBottomSheet', () => {
     expect(screen.getByTestId('app-bottom-sheet-bar')).toContainElement(
       screen.getByTestId('the-bar'),
     );
-    // Drawn after the sheet in the same layer, so it is above the sheet in z-order
-    const layer = screen.getByTestId('app-bottom-sheet').children as {
-      props: { testID?: string };
-    }[];
-    const order = layer.map((child) => child.props.testID);
+    // Drawn after the sheet's content (depth first), so it is above the sheet in z-order
+    const order: string[] = [];
+    const walk = (node: unknown): void => {
+      if (node === null || typeof node !== 'object') return;
+      if (Array.isArray(node)) return node.forEach(walk);
+      const { props, children } = node as { props: { testID?: string }; children: unknown };
+      if (typeof props.testID === 'string') order.push(props.testID);
+      walk(children);
+    };
+    walk(screen.toJSON());
+    expect(order.indexOf('app-bottom-sheet-content')).toBeGreaterThanOrEqual(0);
     expect(order.indexOf('app-bottom-sheet-bar')).toBeGreaterThan(
       order.indexOf('app-bottom-sheet-content'),
     );
