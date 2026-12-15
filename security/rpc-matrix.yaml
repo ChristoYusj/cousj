@@ -349,7 +349,18 @@ rpcs:
     rules:
       not_active: invalid_state
       until_not_after_today: invalid_input
-      cancel_materialised: invalid_input # part 2b, with B36's cancel
+      late_without_ack: late_fee_not_acknowledged # with p_cancel_materialised (part 2b, B36's cancel core)
+  end_trip_series:
+    call: "public.end_trip_series('a2900000-0000-4000-8000-000000000001')"
+    allow: [U-DRV]
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found # a suspended or banned member passes assert_not_deleted, then owns no series
+    rules:
+      ended: invalid_state
+      late_without_ack: late_fee_not_acknowledged
+      late_without_code: invalid_input
   resume_trip_series:
     call: "public.resume_trip_series('a2900000-0000-4000-8000-000000000002')"
     allow: [U-DRV]
@@ -911,6 +922,9 @@ private:
     - private.check_series_date(trip_series, date, timestamp with time zone)
     - private.series_state(trip_series, text[])
     - private.series_card(trip_series, timestamp with time zone)
+    # B29 part 2b, 03 SE-2, SE-4, §4.2 series_future (drafted by Claude from 02 §5.1's internal-helper family): the
+    # series' made live dates from a departure on, cancelled through B36's private.cancel_trip_core.
+    - private.cancel_series_dates(uuid, uuid, timestamp with time zone, cancel_reason, text, boolean, timestamp with time zone)
     - private.materialise_series(uuid, timestamp with time zone)
     - private.job_materialise_series(timestamp with time zone)
     # B29 part 1c, 03 §4.2 step 7 (drafted by Claude from 03 §1.1's internal family): a repeat's date, read by

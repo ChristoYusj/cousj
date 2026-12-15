@@ -121,13 +121,14 @@ select is(pg_temp.out(pg_temp.call('U-ACC', format('select public.pause_trip_ser
 select is(pg_temp.out(pg_temp.drv(format('select public.pause_trip_series(%L, %L)', pg_temp.s1(), pg_temp.d(0)))),
   'invalid_input until after_today', 'until must be after today');
 select is(pg_temp.out(pg_temp.drv(format('select public.pause_trip_series(%L, p_cancel_materialised => true)', pg_temp.s1()))),
-  'invalid_input cancel_materialised not_available', 'cancelling the made dates comes with part 2b');
+  'ok', 'pausing may cancel the made dates (part 2b: 44-series-cancels)');
 select is(pg_temp.out(pg_temp.drv(format('select public.pause_trip_series(%L)', pg_temp.s2()))), 'invalid_state',
   'a paused series cannot be paused');
 savepoint paused;
 select is(pg_temp.drv(format('select public.pause_trip_series(%L, %L, p_client_request_id => %L)', pg_temp.s1(), pg_temp.d(10),
     'c2900000-0000-4000-8000-0000000000a1'), true) -> 'ok',
-  jsonb_build_object('series_id', pg_temp.s1(), 'status', 'paused', 'paused_until', pg_temp.d(10), 'cancelled_trip_ids', '[]'::jsonb),
+  jsonb_build_object('series_id', pg_temp.s1(), 'status', 'paused', 'paused_until', pg_temp.d(10), 'cancelled_trip_ids', '[]'::jsonb,
+    'late', false, 'refunded_bookings', 0),
   'U-DRV pauses S1 for ten days');
 select is((select s.status::text || ' ' || s.paused_until from public.trip_series as s where s.id = pg_temp.s1()),
   'paused ' || pg_temp.d(10), 'stored');
@@ -173,8 +174,8 @@ select is(pg_temp.out(pg_temp.drv(format('select public.skip_series_date(%L, %L)
   'invalid_input local_date outside_series', 'nor a day past ends_on');
 rollback to savepoint ends_on;
 select is((pg_temp.drv(format('select public.skip_series_date(%L, %L)', pg_temp.s1(),
-    (select t.occurrence_date from public.trips as t where t.series_id = pg_temp.s1() and t.status = 'scheduled' limit 1)))) #>> '{detail,state}',
-  'materialised', 'a made live date waits for part 2b (cancel_trip''s logic)');
+    (select t.occurrence_date from public.trips as t where t.series_id = pg_temp.s1() and t.status = 'scheduled' limit 1)))) #>> '{ok,cancelled_trip_ids,0}' is not null,
+  true, 'a made live date is cancelled (part 2b: 44-series-cancels)');
 select is(pg_temp.out(pg_temp.drv(format('select public.skip_series_date(%L, %L)', pg_temp.s1(), pg_temp.first_day(14, 20, '{1,2,3,4,5}')), true)),
   'ok', 'U-DRV skips a weekday two weeks on');
 select is((select x.kind::text || ' ' || (x.created_by = pg_temp.uid('U-DRV')) from public.trip_series_exceptions as x

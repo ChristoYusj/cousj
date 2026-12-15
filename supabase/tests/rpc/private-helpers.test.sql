@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(317);
+select plan(320);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -245,6 +245,9 @@ select ok(not has_function_privilege('service_role', 'private.series_state(trip_
 select ok(not has_function_privilege('anon', 'private.series_card(trip_series, timestamp with time zone)', 'execute'), 'anon may not execute private.series_card(trip_series, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.series_card(trip_series, timestamp with time zone)', 'execute'), 'authenticated may not execute private.series_card(trip_series, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.series_card(trip_series, timestamp with time zone)', 'execute'), 'service_role may not execute private.series_card(trip_series, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.cancel_series_dates(uuid, uuid, timestamp with time zone, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'anon may not execute private.cancel_series_dates(uuid, uuid, timestamp with time zone, cancel_reason, text, boolean, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.cancel_series_dates(uuid, uuid, timestamp with time zone, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'authenticated may not execute private.cancel_series_dates(uuid, uuid, timestamp with time zone, cancel_reason, text, boolean, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.cancel_series_dates(uuid, uuid, timestamp with time zone, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'service_role may not execute private.cancel_series_dates(uuid, uuid, timestamp with time zone, cancel_reason, text, boolean, timestamp with time zone)');
 select ok(not has_function_privilege('anon', 'private.materialise_series(uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.materialise_series(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.materialise_series(uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.materialise_series(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.materialise_series(uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.materialise_series(uuid, timestamp with time zone)');
