@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(44);
+select plan(51);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -133,6 +133,11 @@ select is((select jsonb_array_length(pg_temp.msgs('U-ACC', 'a3500000-0000-4000-8
   'and reads its messages');
 update public.profile_private set account_status = 'banned', suspended_until = null where user_id = pg_temp.uid('U-ACC');
 select is(pg_temp.err(pg_temp.call('U-ACC', 'select public.list_conversations()')), 'account_inactive', 'banned: account_inactive');
+select is(pg_temp.err(pg_temp.msgs('U-ACC', 'a3500000-0000-4000-8000-000000000001')), 'account_inactive',
+  'banned: list_messages account_inactive (review round 1, F4)');
+select is(pg_temp.err(pg_temp.call('U-ACC', format('select public.mark_conversation_read(%L, %s)',
+  'a3500000-0000-4000-8000-000000000001', (select max(id) from public.messages where conversation_id = 'a3500000-0000-4000-8000-000000000001')))),
+  'account_inactive', 'banned: mark_conversation_read account_inactive');
 rollback to savepoint sus;
 
 -- 6. list_messages (05 M42): newest first, 30 by default; before for older pages, after for newer ones (the
@@ -155,6 +160,20 @@ select is((select jsonb_array_length(pg_temp.msgs('U-ACC', 'a3500000-0000-4000-8
 select is((select jsonb_array_length(pg_temp.msgs('U-ACC', 'a3500000-0000-4000-8000-000000000001',
     format(', p_after => %s', (select min(id) from public.messages where conversation_id = 'a3500000-0000-4000-8000-000000000001')))
   #> '{ok,messages}')), 2, 'after the oldest: the two newer');
+select is((select jsonb_build_array(r #>> '{ok,messages,0,id}', r #>> '{ok,has_more}')
+    from pg_temp.msgs('U-ACC', 'a3500000-0000-4000-8000-000000000001',
+      format(', p_after => %s, p_limit => 1', (select min(id) from public.messages where conversation_id = 'a3500000-0000-4000-8000-000000000001'))) as r),
+  (select jsonb_build_array((select id from public.messages where conversation_id = 'a3500000-0000-4000-8000-000000000001'
+    order by id offset 1 limit 1)::text, 'true')),
+  'after with a smaller limit: the next message forward, and more to come (review round 1, F2)');
+select ok(not (pg_temp.msgs('U-ACC', 'a3500000-0000-4000-8000-000000000001') #> '{ok,conversation}' ?| array['closed_reason', 'legal_hold']),
+  'the header never names closed_reason or legal_hold (F4)');
+savepoint cmid;
+update public.messages set client_msg_id = gen_random_uuid() where conversation_id = 'a3500000-0000-4000-8000-000000000001';
+select is((select jsonb_agg(jsonb_build_array(m ->> 'is_mine', m ? 'client_msg_id' and m ->> 'client_msg_id' is not null) order by m ->> 'id')
+  from jsonb_array_elements(pg_temp.msgs('U-ACC', 'a3500000-0000-4000-8000-000000000001') #> '{ok,messages}') as m),
+  '[["false", false], ["true", true], ["true", true]]'::jsonb, 'only my own messages carry their client_msg_id (F4)');
+rollback to savepoint cmid;
 select is(pg_temp.err(pg_temp.msgs('U-ACC', 'a3500000-0000-4000-8000-000000000001', ', p_limit => 0')), 'invalid_input range', 'p_limit 0: invalid_input');
 select is(pg_temp.err(pg_temp.msgs('U-ACC', 'a3500000-0000-4000-8000-000000000001', ', p_limit => 101')), 'invalid_input range', 'p_limit 101: invalid_input');
 select is(pg_temp.err(pg_temp.msgs('U-UNR', 'a3500000-0000-4000-8000-000000000001')), 'not_found', 'U-UNR: not_found');
@@ -184,6 +203,11 @@ select is(pg_temp.err(pg_temp.call('U-DRV', format('select public.mark_conversat
 select is(pg_temp.err(pg_temp.call('U-UNR', format('select public.mark_conversation_read(%L, %s)',
   'a3500000-0000-4000-8000-000000000001', (select max(id) from public.messages where conversation_id = 'a3500000-0000-4000-8000-000000000001')))),
   'not_found', 'U-UNR: not_found');
+select is(pg_temp.err(pg_temp.call('U-BLK', format('select public.mark_conversation_read(%L, %s)',
+  'a3500000-0000-4000-8000-000000000003', (select max(id) from public.messages where conversation_id = 'a3500000-0000-4000-8000-000000000003')))),
+  'not_found', 'Cblk, the blocked member: not_found (F4)');
+select is(pg_temp.err(pg_temp.call('U-DRV', format('select public.mark_conversation_read(%L, null)',
+  'a3500000-0000-4000-8000-000000000001'))), 'not_found', 'a null message id: not_found (F4)');
 
 select * from finish();
 rollback;
