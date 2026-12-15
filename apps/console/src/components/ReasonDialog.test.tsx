@@ -153,6 +153,28 @@ describe('ReasonDialog', () => {
     expect(confirm()).toHaveProperty('disabled', true);
   });
 
+  it('cannot be closed while the mutation is pending, so a retry keeps its request id (review round 1)', () => {
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+    render(
+      <I18nextProvider i18n={consoleI18n}>
+        <ReasonDialog
+          open
+          onOpenChange={onOpenChange}
+          title={TITLE}
+          confirmLabel={CONFIRM}
+          onConfirm={() => {}}
+          pending
+        />
+      </I18nextProvider>,
+    );
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: t('console.reason.cancel') })).toHaveProperty(
+      'disabled',
+      true,
+    );
+  });
+
   it('shows the consequence summary', () => {
     open({ consequence: <p>{CONSEQUENCE}</p> });
     expect(screen.getByText(CONSEQUENCE)).toBeTruthy();

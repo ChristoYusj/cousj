@@ -28,6 +28,12 @@ function Harness() {
 }
 
 describe('DetailSheet', () => {
+  it('has no description that repeats the title', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: ROW }));
+    expect(screen.getByRole('dialog').getAttribute('aria-describedby')).toBeNull();
+  });
+
   it('opens as a labelled dialog with its content and a Close button', () => {
     render(<Harness />);
     const row = screen.getByRole('button', { name: ROW });
