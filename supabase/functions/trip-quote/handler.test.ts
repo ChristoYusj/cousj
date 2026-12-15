@@ -15,6 +15,54 @@ const ME = '5b000000-0000-4000-8000-000000000001';
 const CAMPUS = 'c0000000-0000-4000-8000-000000000001';
 const NOW = Date.parse('2026-10-05T10:00:00Z');
 const TOKEN = 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.sig';
+const TRIP = '7a000000-0000-4000-8000-000000000001';
+const REQ = '9e000000-0000-4000-8000-000000000001';
+// svc.insert_quote_context's answer for a trip with no rider yet (B15 part 5b).
+const INSERT_CTX = {
+  campus: { point: [35.5635, 33.8654], label: 'CST Mar Roukoz' },
+  settings: {
+    tod_factors: { windows: [], otherwise: 1 },
+    slice_s: 900,
+    dwell_s: 60,
+    max_snap_m: 500,
+    min_distance_m: 1000,
+    simplify_tolerance_m: 10,
+    dataset_version: 'unset',
+  },
+  holidays: [],
+  trip_id: TRIP,
+  route_version: 1,
+  direction: 'to_campus',
+  departure_at: '2026-10-06T04:00:00+00:00',
+  latest_arrival_at: '2026-10-06T05:00:00+00:00',
+  route_distance_m: 15_000,
+  route_duration_s: 1_500,
+  stops: [
+    {
+      id: '50000000-0000-4000-8000-000000000000',
+      seq: 0,
+      kind: 'origin',
+      point: [35.6, 33.95],
+      label: 'Fixture O',
+      planned_eta_at: '2026-10-06T04:00:00+00:00',
+      promised_at: null,
+      leg_distance_m: null,
+      leg_duration_s: null,
+    },
+    {
+      id: '50000000-0000-4000-8000-000000000009',
+      seq: 1,
+      kind: 'destination',
+      point: [35.5635, 33.8654],
+      label: 'CST Mar Roukoz',
+      planned_eta_at: '2026-10-06T04:25:00+00:00',
+      promised_at: null,
+      leg_distance_m: 15_000,
+      leg_duration_s: 1_500,
+    },
+  ],
+  request: { id: REQ, point: [35.595, 33.935], label: 'Fixture Pickup' },
+};
 
 interface Call {
   path: string;
@@ -22,7 +70,15 @@ interface Call {
   body: Record<string, unknown>;
 }
 
-function fakeApi(over: { begin?: Response; ctx?: Response; store?: Response } = {}) {
+function fakeApi(
+  over: {
+    begin?: Response;
+    ctx?: Response;
+    store?: Response;
+    beginInsert?: Response;
+    insertCtx?: Response;
+  } = {},
+) {
   const calls: Call[] = [];
   const respond = (input: string | URL | Request, init?: RequestInit): Response => {
     const url = new URL(String(input));
@@ -52,6 +108,10 @@ function fakeApi(over: { begin?: Response; ctx?: Response; store?: Response } = 
             holidays: [],
           })
         );
+      case '/rest/v1/rpc/begin_insert_quote':
+        return over.beginInsert ?? Response.json({ requested_by: ME, trip_id: TRIP });
+      case '/rest/v1/rpc/insert_quote_context':
+        return over.insertCtx ?? Response.json(INSERT_CTX);
       case '/rest/v1/rpc/store_route_quote':
         return (
           over.store ??
@@ -201,7 +261,7 @@ Deno.test('the body is checked before any call', async () => {
   const cases: [string, string, string][] = [
     ['not json', 'body', 'json'],
     ['[]', 'body', 'object'],
-    [body({ mode: 'insert' }), 'mode', 'one_of'],
+    [body({ mode: 'refine' }), 'mode', 'one_of'],
     [body({ campus_id: 'CST' }), 'campus_id', 'uuid'],
     [body({ direction: 'campus' }), 'direction', 'one_of'],
     [body({ point: { lat: 'x', lng: 35.5 } }), 'pin', 'lat_lng'],
@@ -332,5 +392,201 @@ Deno.test(
     });
     assert.deepEqual(logs, ['trip-quote: pin_off_road 400']);
     assert.ok(!logs.join(' ').includes('33.9') && !logs.join(' ').includes('35.5'));
+  },
+);
+
+// B15 part 5b: mode `insert`, the driver's quote for one pending request (03 §3.7, §4.3).
+const insertBody = (over: Record<string, unknown> = {}) =>
+  JSON.stringify({ mode: 'insert', request_id: REQ, ...over });
+
+const legOsrm: Osrm = {
+  nearest: () => Promise.resolve(10),
+  route: (points) => {
+    const legs = points.slice(1).map(() => ({ distanceM: 8_000, durationS: 800 }));
+    return Promise.resolve({
+      distanceM: 8_000 * legs.length,
+      durationS: 800 * legs.length,
+      legs,
+      line: points,
+    });
+  },
+};
+
+function runInsert(text: string, api = fakeApi(), o: Osrm = legOsrm) {
+  const logs: string[] = [];
+  const handler = tripQuoteHandler({
+    config: CONFIG,
+    fetch: api.fetcher,
+    osrm: o,
+    now: () => NOW,
+    log: (l) => logs.push(l),
+  });
+  return handler(post(text)).then((response) => ({ response, logs, calls: api.calls }));
+}
+
+Deno.test(
+  'an insert quote: begin_insert_quote with the member token, then svc with the server key, then the answer',
+  async () => {
+    const { response, logs, calls } = await runInsert(insertBody());
+    assert.equal(response.status, 200);
+    const out = (await response.json()) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(out).sort(), [
+      'breaks_promise',
+      'campus_eta_at',
+      'detour_m',
+      'detour_s',
+      'estimated',
+      'expires_at',
+      'late_by_s',
+      'new_stop_eta_at',
+      'quote_id',
+      'route',
+      'route_version',
+      'shifts',
+      'stops',
+    ]);
+    assert.equal(out.quote_id, 'q0000000-0000-4000-8000-000000000001');
+    assert.equal(out.detour_s, 100, '1,600 s against 1,500 s');
+    assert.equal(out.new_stop_eta_at, '2026-10-06T04:13:20.000Z');
+    assert.deepEqual(
+      calls.map((c) => c.path),
+      [
+        '/rest/v1/rpc/begin_insert_quote',
+        '/rest/v1/rpc/insert_quote_context',
+        '/rest/v1/rpc/store_route_quote',
+      ],
+    );
+    const [begin, ctx, store] = calls as [Call, Call, Call];
+    assert.equal(begin.headers.authorization, TOKEN);
+    assert.equal(begin.headers.apikey, 'sb_publishable_fixture');
+    assert.deepEqual(begin.body, { p_request_id: REQ });
+    for (const c of [ctx, store]) {
+      assert.equal(c.headers.apikey, 'sb_secret_fixture');
+      assert.equal(c.headers['content-profile'], 'svc');
+      assert.equal(c.headers.authorization, undefined);
+    }
+    assert.deepEqual(ctx.body, { p_request_id: REQ });
+    const quote = store.body.p_quote as Record<string, unknown>;
+    assert.equal(quote.mode, 'insert');
+    assert.equal(quote.requested_by, ME);
+    assert.equal(quote.trip_id, TRIP);
+    assert.equal(quote.subject_request_id, REQ);
+    assert.deepEqual(logs, ['trip-quote: ok 200']);
+    assert.ok(!logs.join(' ').includes('33.9') && !logs.join(' ').includes('35.5'));
+  },
+);
+
+Deno.test('an insert body: the mode and a request id, nothing else, before any call', async () => {
+  const cases: [string, string, string][] = [
+    [insertBody({ request_id: 'R1' }), 'request_id', 'uuid'],
+    [JSON.stringify({ mode: 'insert' }), 'request_id', 'uuid'],
+    [insertBody({ campus_id: '' }), 'campus_id', 'unknown_key'],
+    [insertBody({ point: { lat: 33.9, lng: 35.5 } }), 'point', 'unknown_key'],
+  ];
+  for (const [text, field, rule] of cases) {
+    const { response, calls } = await runInsert(text);
+    assert.equal(response.status, 400, text);
+    const out = (await response.json()) as Record<string, string>;
+    assert.deepEqual(JSON.parse(out.details!), { field, rule }, text);
+    assert.equal(calls.length, 0);
+  }
+});
+
+Deno.test(
+  'begin_insert_quote refuses: its four fields pass through, nothing else is called',
+  async () => {
+    const refusal = Response.json(
+      {
+        code: 'PT404',
+        message: 'not_found',
+        details: '{"field":"request_id"}',
+        hint: 'errors.not_found',
+        x: 1,
+      },
+      { status: 404 },
+    );
+    const { response, calls, logs } = await runInsert(
+      insertBody(),
+      fakeApi({ beginInsert: refusal }),
+    );
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), {
+      code: 'PT404',
+      message: 'not_found',
+      details: '{"field":"request_id"}',
+      hint: 'errors.not_found',
+    });
+    assert.equal(calls.length, 1);
+    assert.deepEqual(logs, ['trip-quote: refused 404']);
+  },
+);
+
+Deno.test(
+  'the request changed between the two calls: the context refusal passes through, nothing is stored',
+  async () => {
+    const refusal = Response.json(
+      {
+        code: 'PT409',
+        message: 'seat_unavailable',
+        details: '{"trip_id":"x"}',
+        hint: 'errors.seat_unavailable',
+      },
+      { status: 409 },
+    );
+    const { response, calls, logs } = await runInsert(
+      insertBody(),
+      fakeApi({ insertCtx: refusal }),
+    );
+    assert.equal(response.status, 409);
+    assert.equal(((await response.json()) as Record<string, string>).message, 'seat_unavailable');
+    assert.equal(calls.length, 2);
+    assert.deepEqual(logs, ['trip-quote: refused 409']);
+  },
+);
+
+Deno.test('the route moved before the store: route_changed, so the app quotes again', async () => {
+  const stale = Response.json(
+    {
+      code: 'PT400',
+      message: 'invalid_input',
+      details: '{"field": "route_version", "rule": "stale"}',
+      hint: 'errors.invalid_input',
+    },
+    { status: 400 },
+  );
+  const { response, logs } = await runInsert(insertBody(), fakeApi({ store: stale }));
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), {
+    code: 'PT409',
+    message: 'route_changed',
+    details: '{"field":"request_id"}',
+    hint: 'errors.route_changed',
+  });
+  assert.deepEqual(logs, ['trip-quote: route_changed 409']);
+});
+
+Deno.test(
+  'an insert fault is a bare 500: another trip, a bad context, a store refusal',
+  async () => {
+    const other = { ...INSERT_CTX, trip_id: '7a000000-0000-4000-8000-000000000002' };
+    const otherRequest = { ...INSERT_CTX, request: { ...INSERT_CTX.request, id: TRIP } };
+    for (const over of [
+      { insertCtx: Response.json(other) },
+      { insertCtx: Response.json(otherRequest) },
+      { insertCtx: Response.json({ ...INSERT_CTX, stops: [] }) },
+      { insertCtx: new Response('boom', { status: 500 }) },
+      { beginInsert: Response.json({ requested_by: ME }) },
+      {
+        store: Response.json(
+          { code: 'PT400', message: 'invalid_input', details: '{"field":"stops","rule":"label"}' },
+          { status: 400 },
+        ),
+      },
+    ]) {
+      const { response, logs } = await runInsert(insertBody(), fakeApi(over));
+      assert.equal(response.status, 500, JSON.stringify(Object.keys(over)));
+      assert.deepEqual(await response.json(), { message: 'internal' });
+      assert.deepEqual(logs, ['trip-quote: internal 500']);
+    }
   },
 );
