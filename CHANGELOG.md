@@ -653,6 +653,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
   `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
   wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
+- B33 (part B, M29 with the insert quote): M29 for the driver (`RequestAnswer`) asks for the insert quote when it
+  opens, shows the stop's detour and campus arrival from it, keeps Accept off until it is in, sends its id with the
+  accept, and after `route_changed` or `quote_expired` asks for a new one and says the trip changed.
 - B33 (part A, the insert quote in the app's client): `quoteInsert` in `@cousj/api-client` asks trip-quote's insert
   mode for one pending request, and `parseInsertQuote` in `@cousj/schemas` reads the answer (the detour, the new
   stop's and the campus times, the promise check, the route and the stops), refusing one that does not hold together.

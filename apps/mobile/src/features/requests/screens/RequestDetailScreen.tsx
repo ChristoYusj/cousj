@@ -6,20 +6,42 @@
 // little wider); declining asks no reason; a late risk asks "Accept anyway?" in a ConfirmSheet first, and
 // only that sends the late risk acknowledged. While the sheet is open the screen behind is hidden from the
 // reader (a11y-annotations P9). A pure screen fed by typed props; the map, the back button, the X3 price and
-// the stale and closed states come later (decisions log, B33).
+// the closed states come later (decisions log, B33). A request on my trip whose insert quote is not in yet
+// (B33, RequestAnswer) shows the stop, then "Working out your detour" or the quote's error with Try again, in
+// place of the effect lines, and Accept waits for the quote; after S-STALE a line says the trip changed.
 import type { AppIconName } from '@cousj/design-tokens/icons';
 import { tokens } from '@cousj/design-tokens';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
 import { useAppTheme } from '../../../theme/theme';
-import { ActionBar, AppIcon, AppText, Avatar, ConfirmSheet } from '../../../ui';
+import { errorText, type AppError } from '../../../lib/errors';
+import {
+  ActionBar,
+  AppButton,
+  AppIcon,
+  AppProgress,
+  AppText,
+  Avatar,
+  ConfirmSheet,
+} from '../../../ui';
 import { beirutDay, beirutTime } from '../beirut';
 import { MemberName } from '../components/parts';
-import type { RequestDetail } from '../types';
+import type { RequestDetail, RequestToQuote } from '../types';
+
+/** A request on my trip before its insert quote is in, or after it was refused. */
+export type QuotePending = { status: 'loading' } | { status: 'error'; error: AppError };
+export type AwaitingQuote = RequestToQuote & { pending: QuotePending };
+
+/** The reference `errors.unknown` shows for a refused insert quote. */
+const QUOTE_REF = 'M29-quote';
 
 export interface RequestDetailScreenProps {
-  detail: RequestDetail;
+  detail: RequestDetail | AwaitingQuote;
+  /** Asks for the insert quote again, after its error. */
+  onRetryQuote?: () => void;
+  /** The trip changed while the driver looked (S-STALE): the numbers shown are new. */
+  stale?: boolean;
   /** The answer being sent: its button is busy and the other disabled. */
   busy?: 'accept' | 'decline';
   /** `ackLateRisk` is true only after "Accept anyway" (03 §4.5 `p_ack_late_risk`). */
@@ -63,6 +85,8 @@ function Line(props: {
 
 export function RequestDetailScreen({
   detail,
+  onRetryQuote,
+  stale = false,
   busy,
   onAccept,
   onDecline,
@@ -95,12 +119,16 @@ export function RequestDetailScreen({
       : otherMember.verified
         ? t('request.detail.title.invite.a11y_verified', name)
         : t('request.detail.title.invite.a11y', name);
-  const lateMinutes = detail.kind === 'request' && toCampus ? detail.lateMinutes : undefined;
+  const pending = 'pending' in detail ? detail.pending : undefined;
+  const lateMinutes =
+    detail.kind === 'request' && !('pending' in detail) && toCampus
+      ? detail.lateMinutes
+      : undefined;
 
   const lines: { icon: AppIconName; text: string; label?: string; late?: boolean }[] = [];
   if (detail.kind === 'request') {
     lines.push({ icon: 'pickup', text: detail.stopLabel });
-    if (toCampus) {
+    if (!('pending' in detail) && toCampus) {
       const values = {
         minutes: detail.extraMinutes,
         campusCode: trip.campusCode,
@@ -176,6 +204,7 @@ export function RequestDetailScreen({
               </AppText>
             </View>
           </View>
+          {stale ? <Line icon="status.info" text={t('request.detail.stale')} /> : null}
           {lines.map((line) => (
             <Line
               key={line.icon}
@@ -183,6 +212,31 @@ export function RequestDetailScreen({
               testID={line.late === true ? 'request-detail-late-icon' : undefined}
             />
           ))}
+          {pending?.status === 'loading' ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['3'] }}>
+              <AppProgress />
+              <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
+                {t('request.detail.quoting')}
+              </AppText>
+            </View>
+          ) : null}
+          {pending?.status === 'error'
+            ? (() => {
+                const { key, params } = errorText(pending.error, QUOTE_REF);
+                return (
+                  <View style={{ alignItems: 'flex-start', gap: theme.space['1'] }}>
+                    <Line icon="status.error" late text={t(key, params)} />
+                    {onRetryQuote === undefined ? null : (
+                      <AppButton
+                        variant="text"
+                        label={t('common.tryAgain')}
+                        onPress={onRetryQuote}
+                      />
+                    )}
+                  </View>
+                );
+              })()
+            : null}
           {detail.note === undefined ? null : (
             <View
               style={{
@@ -213,7 +267,7 @@ export function RequestDetailScreen({
             icon: 'accept',
             onPress: accept,
             loading: busy === 'accept',
-            disabled: busy === 'decline',
+            disabled: busy === 'decline' || pending !== undefined,
           }}
         />
       </View>
@@ -221,7 +275,7 @@ export function RequestDetailScreen({
         visible={confirming}
         title={t('request.acceptLate.title')}
         body={
-          detail.kind === 'request' && lateMinutes !== undefined
+          detail.kind === 'request' && !('pending' in detail) && lateMinutes !== undefined
             ? t('request.acceptLate.body', {
                 name: otherMember.name,
                 campus: trip.campus,

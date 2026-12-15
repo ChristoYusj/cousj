@@ -225,6 +225,9 @@ steps:
   B31:
     status: in-progress
     notes: 'part merged: the trip sheet and the request sheet (#145); the request database and screens to come'
+  B33:
+    status: in-progress
+    notes: 'built: quoteInsert and its schema; M29 for the driver wired to the insert quote (RequestAnswer); the M29 route, get_ride_request and the accept client to come'
   B34:
     status: in-progress
     notes: 'part merged: each push names its Android channel (notify-dispatch sends channelId); the reminder and trip jobs wait for B33'
