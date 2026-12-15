@@ -207,6 +207,18 @@ describe('localAuthFindings: supabase/config.toml, the local and CI profile (08 
     ]);
   });
 
+  // Review round 1 (low 6): a line the subset parser cannot read is refused, never read as "off".
+  it('refuses an auth line it cannot read, such as a quoted key', () => {
+    expect(
+      localAuthFindings(
+        LOCAL_TOML.replace(
+          '[auth.external.apple]\nenabled = false',
+          '[auth.external.apple]\n"enabled" = true',
+        ),
+      ),
+    ).toEqual(['supabase/config.toml: [auth.external.apple] cannot be read: "enabled" = true']);
+  });
+
   it('passes on the committed supabase/config.toml', () => {
     expect(localAuthFindings(readFileSync(join(repoRoot, 'supabase/config.toml'), 'utf8'))).toEqual(
       [],
@@ -288,6 +300,24 @@ describe('deployedAuthFindings: the staging and production auth service (08 §5.
       'compose auth: GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN must be on with pg-functions://postgres/private/hook_custom_access_token',
       'compose auth: GOTRUE_SESSIONS_TIMEBOX must be set (the 30-day re-SSO)',
     ]);
+  });
+
+  // Review round 1 (low 4): a merge key, an alias or a Compose tag in the environment is refused, not guessed.
+  it('refuses an auth environment it cannot merge plainly', () => {
+    const env = composeAuthEnv(
+      UPSTREAM_AUTH,
+      OVERRIDE_AUTH.replace('    environment:\n', '    environment: !override\n'),
+    );
+    expect(deployedAuthFindings(env)).toContain(
+      'compose auth: the environment must be a plain map (no !override, !reset, alias or merge key)',
+    );
+    const merged = composeAuthEnv(
+      UPSTREAM_AUTH,
+      OVERRIDE_AUTH.replace("      GOTRUE_SMS_AUTOCONFIRM: 'false'\n", '      <<: *defaults\n'),
+    );
+    expect(deployedAuthFindings(merged)).toContain(
+      'compose auth: the environment must be a plain map (no !override, !reset, alias or merge key)',
+    );
   });
 
   it('passes the committed compose files', () => {

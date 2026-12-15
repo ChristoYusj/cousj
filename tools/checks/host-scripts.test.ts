@@ -401,6 +401,22 @@ describe('preflight.sh (01 §5.4.4)', () => {
     }
   });
 
+  // Review round 1 (lows 1 and 2): staging allows the realm's tenant and, with Entra, the directory's only;
+  // the redirect list holds this environment's app scheme.
+  it('refuses a third staging tenant and a redirect list without the app scheme', () => {
+    const { status, out } = host(
+      stagingEnv({
+        AUTH_ALLOWED_TIDS: `${TENANT},${TEST_DIRECTORY}`,
+        ADDITIONAL_REDIRECT_URLS: `https://console.${DOMAIN}/auth/callback`,
+      }),
+    ).run('preflight.sh');
+    expect(status).toBe(1);
+    expect(out).toContain(
+      "AUTH_ALLOWED_TIDS on staging: the realm's tenant, and the test directory's with azure (no other)",
+    );
+    expect(out).toContain('ADDITIONAL_REDIRECT_URLS must hold cousj-staging://auth/callback');
+  });
+
   it('accepts narrow proxy lists', () => {
     const { status } = host(
       stagingEnv({ TRUSTED_PROXY_CIDRS: '10.0.0.0/8 192.168.1.10/32 2001:db8::/32' }),
