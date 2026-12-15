@@ -378,6 +378,7 @@ grant execute on function public.admin_dismiss_report(uuid, text) to authenticat
 }
 ```
 - This block lives in section 01's template `infra/caddy/Caddyfile.tmpl`; the headers on every site (01 §7.2) are a subset of these.
+- *Amended Tue 15 Dec 2026 (B18b part 3, as built):* the site body lives in `infra/caddy/sites/console.caddy`, which staging's `Caddyfile.tmpl` and the local prod-like `infra/caddy/console-local.Caddyfile` both import, with the API origin as its argument (`{args[0]}` in place of `{$API_ORIGIN}`); `{$ERRORS_ORIGIN}` is gone (no error tracking). `header @html Cache-Control "no-store"` above never matched `/` or a deep link, since `header` runs before `try_files` rewrites the path (console-e2e found `index.html` served with no `Cache-Control`): the file matches the response instead (`Content-Type text/html*`). `tools/checks/console-site.test.ts` pins the rules and `apps/console/e2e/headers.spec.ts` checks what Caddy sends.
 - **No `wss://` (amended Wed 7 Oct 2026, ADD-SEC-RECON; the earlier text wrongly said that 01 lists it):** 01 §7.2 and this block both leave `wss://api.<domain>` out of `connect-src`, and 08 §16.3, which had it, now copies this block; this section owns the console CSP; the console uses no Realtime (AC-4), so it is left out (RQ-6). `'self'` is not needed in `connect-src` either (the console fetches nothing from its own origin).
 - In CI and the local prod-like run (plain `http://localhost:8088` against an `http://127.0.0.1:54321` API), `CSP_UPGRADE` is set to an empty string, because `upgrade-insecure-requests` would rewrite the API calls to `https`. Browsers ignore HSTS on plain HTTP, so that header can stay. Staging and production leave `CSP_UPGRADE` unset (the default applies).
 - `connect-src` lists only the API origin and the GlitchTip ingest origin (`errors.<domain>`, `ERRORS_ORIGIN`, empty locally): no third party. The IdP redirect is a navigation and needs no CSP entry.
@@ -440,7 +441,7 @@ Counters use the same mechanism as the app's limits (03 `limits.*`).
 | `console-unit` | Vitest | green |
 | `console-build` | build script (§7.2) | green |
 | `console-headers` | start Caddy with `dist/`; `curl -I` checks every header of §6.2; two requests give two different nonces; the nonce in the header equals the `<meta>` nonce in the body | all pass |
-| `console-e2e` | Playwright against Caddy + local Supabase + Keycloak; Chromium, Firefox and WebKit; 1280×800 and 768×1024 | green, 0 CSP violations, axe 0 serious/critical |
+| `console-e2e` | Playwright against Caddy + local Supabase + Keycloak; Chromium, Firefox and WebKit; 1280×800 and 768×1024 *(amended Tue 15 Dec 2026, B18b: steps of the `db` job, which alone starts the stack (C3), `pnpm e2e:console`; Chromium on pull requests, all three browsers on the nightly; `console-headers` is `e2e/headers.spec.ts` in the same run)* | green, 0 CSP violations, axe 0 serious/critical |
 | `db` (existing) | pgTAP incl. the `admin_*` role matrix (§13.1) | green |
 | `zap` (weekly from B50, and before every gate and release tag; 09 §5.4 `weekly.yml`; amended Wed 7 Oct 2026, ADD-SEC-RECON: was `zap-baseline`, nightly) | ZAP baseline against staging console | 0 High/Medium |
 

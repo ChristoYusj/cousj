@@ -14,16 +14,18 @@ dialog, the sheet and the toasts of 06 §8.2, and the read of `get_public_config
 
 ## Decision
 
-| Package (in `apps/console`, `dependencies`) | Version (locked) | Used for                                                              | Licence    | Cost |
-| ------------------------------------------- | ---------------- | --------------------------------------------------------------------- | ---------- | ---- |
-| `@radix-ui/react-dialog`                    | 1.3.4            | `Dialog`, `ReasonDialog`, `DetailSheet` (focus trap, Esc, focus back) | MIT        | $0   |
-| `@radix-ui/react-toast`                     | 1.3.4            | `Toaster` (06 §3.1: sonner is banned, it injects a stylesheet)        | MIT        | $0   |
-| `@tanstack/react-query`                     | 5.108.7          | server state; no persistence plugin (R-5)                             | MIT        | $0   |
-| `lucide-react`                              | 1.89.0           | the console's icons (06 §3.1)                                         | ISC        | $0   |
-| `class-variance-authority`                  | 0.7.1            | shadcn/ui's component variants                                        | Apache-2.0 | $0   |
-| `clsx`                                      | 2.1.1            | shadcn/ui's class joining (`cn`)                                      | MIT        | $0   |
-| `tailwind-merge`                            | 3.7.3            | shadcn/ui's class merging (`cn`)                                      | MIT        | $0   |
-| `@cousj/api-client`                         | workspace        | supabase-js through the one package that may import it (09 §2.6)      | Apache-2.0 | $0   |
+| Package (in `apps/console`, `dependencies`) | Version (locked) | Used for                                                               | Licence    | Cost |
+| ------------------------------------------- | ---------------- | ---------------------------------------------------------------------- | ---------- | ---- |
+| `@radix-ui/react-dialog`                    | 1.3.4            | `Dialog`, `ReasonDialog`, `DetailSheet` (focus trap, Esc, focus back)  | MIT        | $0   |
+| `@radix-ui/react-toast`                     | 1.3.4            | `Toaster` (06 §3.1: sonner is banned, it injects a stylesheet)         | MIT        | $0   |
+| `@tanstack/react-query`                     | 5.108.7          | server state; no persistence plugin (R-5)                              | MIT        | $0   |
+| `lucide-react`                              | 1.89.0           | the console's icons (06 §3.1)                                          | ISC        | $0   |
+| `class-variance-authority`                  | 0.7.1            | shadcn/ui's component variants                                         | Apache-2.0 | $0   |
+| `clsx`                                      | 2.1.1            | shadcn/ui's class joining (`cn`)                                       | MIT        | $0   |
+| `tailwind-merge`                            | 3.7.3            | shadcn/ui's class merging (`cn`)                                       | MIT        | $0   |
+| `@cousj/api-client`                         | workspace        | supabase-js through the one package that may import it (09 §2.6)       | Apache-2.0 | $0   |
+| `@playwright/test` (`devDependencies`)      | 1.63.0           | console-e2e (part 3; approved Mon 14 Dec 2026)                         | Apache-2.0 | $0   |
+| `@axe-core/playwright` (`devDependencies`)  | 4.14.1           | axe in console-e2e (part 3; approved Mon 14 Dec 2026), with `axe-core` | MPL-2.0    | $0   |
 
 1. **The shadcn/ui sources are written by hand into `src/components/ui/`** (Button, Dialog with its sheet,
    Input and Textarea), following shadcn's own source and themed only through the token variables: the
@@ -35,7 +37,10 @@ dialog, the sheet and the toasts of 06 §8.2, and the read of `get_public_config
 3. **R-1 and supabase-js:** supabase-js holds the literal `sb_secret_` in its key-type test, so the bundle
    check refuses a secret key (`sb_secret_` and at least 8 key characters) instead of the bare prefix (the
    student's answer of Tue 15 Dec 2026; decisions log).
-4. Every version passed pnpm's 7-day `minimumReleaseAge` and `trustPolicy: no-downgrade` at install.
+4. **Part 3 (console-e2e):** Playwright and axe are test-only (never in the bundle); the browsers are
+   downloaded by `playwright install` in CI from Playwright's own hosts and cached by the nightly. axe-core's
+   MPL-2.0 is a file-level copyleft on axe's own files, which the project neither changes nor ships.
+5. Every version passed pnpm's 7-day `minimumReleaseAge` and `trustPolicy: no-downgrade` at install.
 
 ## Consequences
 
