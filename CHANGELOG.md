@@ -7,6 +7,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
+  once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
   local Jest workers, and safe auto-merge for non-critical PRs.
 - B01a: the repository rails: the pnpm workspace with the release-age and build-script policies,
@@ -319,9 +321,6 @@ All notable changes to CoUSJ are recorded here. The format follows
   inactive caller `account_inactive` (suggested, waiting for the student);
   `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
   database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
-  live stop at its exact point, the driver's name and mark) and anyone else `not_found`;
-  `svc.get_trip_for_quote` (the service only); the `trip:` topic for the driver and `trip.updated` in the
-  database's status-only broadcast, proven live in the integration suite (PT-RT-01, the trip part).
 - B30 (part 1a, the search's database part): `search_trips` finds the trips to or from one campus a
   passenger can ask to join (E1–E8 and E11: requestable, same campus and direction, ±30 min, a free seat, a
   route within 3 km, not one's own, not blocked either way, an active driver; the pin inside Lebanon and
@@ -354,6 +353,26 @@ All notable changes to CoUSJ are recorded here. The format follows
   name or mark. `get_my_recent_campuses` also counts the campuses of the member's own requests.
 - B31 (part 1d, the request expiry): the minute job `trip-tick` expires the pending requests past their expiry and
   tells the passenger (a push); one `job_runs` row a tick, a failing sub-step recorded without stopping the others.
+- B33 (part 1a, the bookings table): `bookings`, one seat on one trip, read by its passenger and driver only, and
+  by neither while a block separates them, with one live seat per member and trip and no two live bookings of one
+  member at once; its status edges; a pickup or drop-off names its booking; an accepted request names its booking.
+  The fixtures gain U-ACC's booking on T1, U-CXL's cancelled one and U-BLK's cancelled one on T2. Accepting a
+  request comes in later parts.
+- B33 (part 2a, the insert quote): the quote service also stores a driver's insert quote for a pending request (the
+  trip's stops in order plus the new pickup or drop-off, the legs and the shifts) and shows its detour and times on the
+  request; the check the accept will run refuses another request's quote, a changed route, a mismatched stop and an
+  expired quote.
+- B33 (part 2b, accepting a request): the driver accepts a pending request with its insert quote. The passenger gets
+  a confirmed seat and a stop on the route (a pickup promised at its time, or a drop-off), the trip one seat less
+  and a new route; the passenger's other pending requests for the same outing are withdrawn and their drivers told;
+  a passenger whose pickup moves more than 5 minutes later may cancel for free and is told, and no promised pickup
+  ever moves earlier. An expired request expires, an unavailable passenger's request is cancelled; a full trip, a
+  clash with the passenger's other plans, a stale or wrong quote and an unacknowledged late arrival are refused.
+  For now (doc item 19 (f)), only the driver sees the route once a rider is on it, the trip leaves search, and a
+  requester gets no estimated pickup on it.
+- B33 (part 2c, declining a request): the driver declines a pending request and the passenger is told; an expired
+  request expires instead, and an unavailable passenger's request is cancelled. A request once accepted can no longer
+  be declined or withdrawn.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
@@ -610,6 +629,13 @@ All notable changes to CoUSJ are recorded here. The format follows
   extract (checked by its MD5), the Noto Sans glyphs and OpenFreeMap's `ofm_f384` sprite (each by SHA-256); an
   archive whose bounds miss a campus is refused. `--settings` prints the host's four `map.*` values. The style
   now passes `gl-style-validate` (`@maplibre/maplibre-gl-style-spec` 26.11.0) in the tools tests.
+- B08b (part 2a, the sign-in screens): `expo-web-browser` 57.0.3 (the student's answer Q77, ADR 0008);
+  the sign-in flow in the system browser's auth session (cancelled, refused, network and unknown as
+  `errors.*` codes, one exchange per code); Sign out, which always clears the stored session and, on the
+  test login server only (`EXPO_PUBLIC_IDP_END_SESSION_URL`, never in production), also opens Keycloak's
+  logout page so the next persona signs in cleanly; M02's sign-in page (offline for a network failure)
+  and M03's "Signing you in…" as pure screens; the build's values read at boot, a bad one showing M01's
+  problem state.
 - B33 part 1 (the Requests cards, M13): `ToAnswerCard`, `SentCard` and `HistoryCard` in
   `src/features/requests`, fed by typed rows. A To answer card is one button that opens the request, with
   the full name, the check when earned, the day and, to a campus, the stop's effect or the pickup, and a
@@ -642,6 +668,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Changed
 
+- Process: CLAUDE.md slimmed for the cloud project (its hard, database, security, app and console rules kept word
+  for word but for the matrix cells, automatic staging deploys and the merge rule); design 09 and `CONTRIBUTING.md`
+  become background on process; the repository is public (APP-CONCEPT §2, design 09).
 - ESLint 10; the shared ESLint module is `packages/config/eslint.js`, so ESLint 10 never takes it as a
   folder's (empty) config; `@types/node` stays on the Node 24 line.
 - S0-163: the lean step loop. A step's evidence is in its step record
@@ -780,6 +809,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Security
 
+- B28 (03 §4.2 step 3): `publish_trip` refuses a route quote made for another departure (`invalid_input`
+  `quote_mismatch`), so a quiet-hour quote can no longer publish a rush-hour trip with too short a drive.
 - map-lab moves to maplibre-gl 6.4.1 (#43), which fixes GHSA-jrc7-96c5-q579 (critical, in the design tool
   only), and to puppeteer-core 25.16 with zod 4 (#68).
 - The advisories disclosed in late October 2026 (#60): decode-uri-component 0.5.1, node-forge 1.4.1 and
