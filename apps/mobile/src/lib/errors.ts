@@ -21,7 +21,7 @@ export const CLIENT_ERROR_CODES = [
 
 export type ClientErrorCode = (typeof CLIENT_ERROR_CODES)[number];
 
-/** What errorText reads: a parsed RPC error, or or a client code with its values. */
+/** What errorText reads: a parsed RPC error, or a client code with its values. */
 export interface AppError {
   code: RpcError['code'] | ClientErrorCode;
   params?: Record<string, unknown>;
@@ -42,6 +42,7 @@ const KEYS = {
   invalid_input: tk('errors.invalid_input'),
   invalid_state: tk('errors.invalid_state'),
   last_admin: tk('errors.last_admin'),
+  late_risk_not_acknowledged: tk('errors.late_risk_not_acknowledged'),
   live_consent_required: tk('errors.live_consent_required'),
   not_found: tk('errors.not_found'),
   pin_out_of_area: tk('errors.pin_out_of_area'),
@@ -50,6 +51,8 @@ const KEYS = {
   rate_limited: tk('errors.rate_limited'),
   reason_required: tk('errors.reason_required'),
   reauth_required: tk('errors.reauth_required'),
+  route_changed: tk('errors.route_changed'),
+  seat_unavailable: tk('errors.seat_unavailable'),
   self_action_forbidden: tk('errors.self_action_forbidden'),
   target_not_active: tk('errors.target_not_active'),
   too_late: tk('errors.too_late'),

@@ -391,8 +391,8 @@ describe("BootProvider with the app's own client (auth-js 2.118, 05 §7.1's opti
       supabaseUrl: 'http://api.cousj.test',
       supabasePublishableKey: 'sb_publishable_0000000000000000',
     };
-    // supabase-js's storage key for that URL; checked below, so another key fails rather than passes.
-    const key = 'sb-api-auth-token';
+    // The key the app pins for the stored session (SESSION_STORAGE_KEY, lib/supabase.ts; B08b); checked below, so another key fails rather than passes.
+    const key = 'sb-cousj-auth-token';
     const now = Math.floor(Date.now() / 1000);
     const stored = new Map<string, string>([
       [
@@ -459,7 +459,7 @@ describe("BootProvider with the app's own client (auth-js 2.118, 05 §7.1's opti
 
 describe("BootProvider with the app's own client while it runs (auth-js 2.118)", () => {
   const { createSupabase } = jest.requireActual<typeof SupabaseModule>('../../../lib/supabase');
-  const key = 'sb-api-auth-token';
+  const key = 'sb-cousj-auth-token';
   const json = (body: unknown, status: number) =>
     Promise.resolve(
       new Response(JSON.stringify(body), {
