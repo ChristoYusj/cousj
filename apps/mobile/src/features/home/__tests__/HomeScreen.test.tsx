@@ -1,8 +1,10 @@
-// M11 Home at rest (05 M11, S0-84, S0-85; B30): the Where to? card opens M22 ('/find') and Offer a ride opens
-// the publish flow ('/publish', which sends a member who has not attested to M08 itself). The map, the next ride
-// and what needs attention come later (B14b; get_home).
+// M11 Home (05 M11, S0-84 to S0-87; B30): the Where to? card opens M22 ('/find') and Offer a ride the publish flow
+// ('/publish', which sends a member who has not attested to M08 itself). On top of the field, from get_home: the
+// attention line when something waits, then the next ride. The read is faked; the map and the bell come later.
+import type { Home } from '@cousj/api-client';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n } from '../../../test/render';
+import type { HomeQuery } from '../home-queries';
 import { HomeScreen } from '../screens/HomeScreen';
 
 const mockPush = jest.fn();
@@ -10,24 +12,168 @@ jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
   useRouter: () => ({ push: mockPush, back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
 }));
+let mockQuery: HomeQuery = { status: 'loading' };
+jest.mock('../home-queries', () => ({ useHome: () => mockQuery }));
+
+const TRIP = '7a1d0c3e-5b2f-4c1a-9e8d-1f2a3b4c5d6e';
+const NOW = new Date('2026-12-15T16:00:00Z');
+const campus = {
+  id: '0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e',
+  code: 'CST',
+  shortName: 'CST Mar Roukoz',
+};
+const none = { requestsToAnswer: 0, invites: 0, tripChanges: 0 };
+
+const riding: Home = {
+  firstName: 'Rana',
+  next: {
+    side: 'riding',
+    tripId: TRIP,
+    bookingId: '9f8e7d6c-5b4a-4f3e-8d2c-1b0a9f8e7d6c',
+    departsAt: '2026-12-16T05:20:00+00:00',
+    latestArrivalAt: '2026-12-16T05:55:00+00:00',
+    direction: 'to_campus',
+    campus,
+    status: 'confirmed',
+    tripStatus: 'scheduled',
+    passengers: null,
+    seatsLeft: null,
+    changed: false,
+    driver: {
+      id: '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f',
+      firstName: 'Maya',
+      lastName: 'Khoury',
+      verified: true,
+    },
+    pickupEtaAt: '2026-12-16T05:41:00+00:00',
+    promisedPickupAt: null,
+  },
+  attention: none,
+};
+
+const driving: Home = {
+  firstName: 'Karim',
+  next: {
+    side: 'driving',
+    tripId: TRIP,
+    bookingId: null,
+    departsAt: '2026-12-16T14:30:00+00:00',
+    latestArrivalAt: null,
+    direction: 'from_campus',
+    campus,
+    status: 'scheduled',
+    tripStatus: 'scheduled',
+    passengers: 2,
+    seatsLeft: 1,
+    changed: false,
+    driver: null,
+    pickupEtaAt: null,
+    promisedPickupAt: null,
+  },
+  attention: none,
+};
+
+const render = () => renderWithI18n(<HomeScreen now={NOW} />);
 
 describe('HomeScreen (M11)', () => {
-  beforeEach(() => mockPush.mockReset());
+  beforeEach(() => {
+    mockPush.mockReset();
+    mockQuery = { status: 'loading' };
+  });
 
   it('opens Where to? (M22)', async () => {
-    await renderWithI18n(<HomeScreen />);
+    await render();
     await fireEvent.press(screen.getByRole('button', { name: 'Where to?' }));
     expect(mockPush.mock.calls).toEqual([['/find']]);
   });
 
   it('opens the publish flow from Offer a ride', async () => {
-    await renderWithI18n(<HomeScreen />);
+    await render();
     await fireEvent.press(screen.getByRole('button', { name: 'Offer a ride' }));
     expect(mockPush.mock.calls).toEqual([['/publish']]);
   });
 
-  it('shows no member role and no other member', async () => {
-    await renderWithI18n(<HomeScreen />);
-    expect(screen.queryByText(/student|teacher|staff/i)).toBeNull();
+  it('draws the card at rest while the read runs or when it fails', async () => {
+    await render();
+    expect(screen.queryByTestId('home.nextRide')).toBeNull();
+    expect(screen.queryByTestId('home.attention')).toBeNull();
+    await screen.unmount();
+    mockQuery = { status: 'error' };
+    await render();
+    expect(screen.getByRole('button', { name: 'Where to?' })).toBeOnTheScreen();
+    expect(screen.queryByTestId('home.nextRide')).toBeNull();
+  });
+
+  it('a booked seat: the title line, the card with no seats chip; it opens the trip, its driver row the card', async () => {
+    mockQuery = { status: 'ready', home: riding };
+    await render();
+    expect(screen.getByRole('header', { name: 'Tomorrow · To CST Mar Roukoz' })).toBeOnTheScreen();
+    expect(screen.queryByTestId('home.nextRide.card-seats')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Maya Khoury, Verified' }));
+    await fireEvent.press(screen.getByTestId('home.nextRide.card'));
+    expect(mockPush.mock.calls).toEqual([
+      [{ pathname: '/trip/[tripId]', params: { tripId: TRIP, show: 'driver' } }],
+      [{ pathname: '/trip/[tripId]', params: { tripId: TRIP } }],
+    ]);
+  });
+
+  it('a seat whose driver the server hides draws no next ride', async () => {
+    mockQuery = {
+      status: 'ready',
+      home: {
+        ...riding,
+        next: riding.next === null ? null : { ...riding.next, driver: null },
+      },
+    };
+    await render();
+    expect(screen.queryByTestId('home.nextRide')).toBeNull();
+  });
+
+  it('a trip driven: Leaves, the passengers line, one button that opens the trip', async () => {
+    mockQuery = { status: 'ready', home: driving };
+    await render();
+    expect(screen.getByText('Leaves')).toBeOnTheScreen();
+    expect(screen.queryByText('Arrives by')).toBeNull();
+    expect(screen.getByText('2 passengers, 1 seat left')).toBeOnTheScreen();
+    await fireEvent.press(
+      screen.getByRole('button', {
+        name: /^Tomorrow · From CST Mar Roukoz, leaves at .*, 2 passengers, 1 seat left$/,
+      }),
+    );
+    expect(mockPush.mock.calls).toEqual([
+      [{ pathname: '/trip/[tripId]', params: { tripId: TRIP } }],
+    ]);
+  });
+
+  it('one kind waiting: the line names it and opens its page', async () => {
+    mockQuery = {
+      status: 'ready',
+      home: { ...driving, next: null, attention: { ...none, requestsToAnswer: 2 } },
+    };
+    await render();
+    await fireEvent.press(screen.getByRole('button', { name: /2 requests to answer/ }));
+    expect(mockPush.mock.calls).toEqual([['/requests']]);
+  });
+
+  it('several kinds: one line joined by " · ", then a list sheet whose rows open their pages', async () => {
+    mockQuery = {
+      status: 'ready',
+      home: {
+        ...riding,
+        next: null,
+        attention: { requestsToAnswer: 0, invites: 1, tripChanges: 2 },
+      },
+    };
+    await render();
+    await fireEvent.press(screen.getByRole('button', { name: /1 invite · 2 trips changed/ }));
+    expect(mockPush).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: '2 trips changed' }));
+    expect(mockPush.mock.calls).toEqual([['/trips']]);
+  });
+
+  it('nothing waits: no line', async () => {
+    mockQuery = { status: 'ready', home: { ...riding, next: null } };
+    await render();
+    expect(screen.queryByTestId('home.attention')).toBeNull();
   });
 });

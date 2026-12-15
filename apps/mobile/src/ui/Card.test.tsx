@@ -37,6 +37,19 @@ describe('Card (05 §4.6)', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it('outlined: a 1 dp outlineVariant border, white, at radius 16', async () => {
+    await renderWithI18n(
+      <Card outlined accessibilityLabel={NAME} onPress={jest.fn()}>
+        {body}
+      </Card>,
+    );
+    expect(screen.getByTestId('card-container')).toHaveStyle({
+      backgroundColor: sys.surface,
+      borderColor: sys.outlineVariant,
+      borderRadius: tokens.radius.md,
+    });
+  });
+
   it('is white (not the tonal level 1) at radius 16, its content padded 16', async () => {
     await renderWithI18n(
       <Card accessibilityLabel={NAME} onPress={jest.fn()}>
