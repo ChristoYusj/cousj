@@ -203,4 +203,24 @@ describe('usePublishQuote', () => {
       error: { code: 'unknown', params: {} },
     });
   });
+
+  // Review round 2 (B28 part 2b): a quoter that throws before it answers.
+  it('asks again after a quoter that threw at once', async () => {
+    const quoter = mockQuoter()
+      .mockImplementationOnce(() => {
+        throw new Error('client threw');
+      })
+      .mockResolvedValueOnce({ data: quote('q1'), error: null });
+    const { result } = await renderHook(() => usePublishQuote(quoter, request));
+    let fresh: QuoteOutcome | null = null;
+    await act(async () => {
+      fresh = await result.current.fresh();
+    });
+    expect(fresh).toEqual({ quote: null, error: { code: 'unknown', params: {} } });
+    await act(async () => {
+      fresh = await result.current.fresh();
+    });
+    expect(fresh).toEqual({ quote: quote('q1'), error: null });
+    expect(quoter).toHaveBeenCalledTimes(2);
+  });
 });
