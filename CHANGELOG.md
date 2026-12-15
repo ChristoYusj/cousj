@@ -7,6 +7,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
+  once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
   local Jest workers, and safe auto-merge for non-critical PRs.
 - B01a: the repository rails: the pnpm workspace with the release-age and build-script policies,
