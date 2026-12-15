@@ -50,7 +50,7 @@ create temp table p1 as select (pg_temp.t1('U-ACC') -> 'ok') as v;
 select is((select v ->> 'relation' from p1), 'passenger', 'U-ACC, booked on T1, reads it as a passenger (02 §7.1)');
 select is((select array_agg(k order by k) from p1, jsonb_object_keys(v) as k),
   array['campus', 'co_riders', 'departure_at', 'direction', 'driver', 'edit_seq', 'id', 'is_full', 'latest_arrival_at',
-    'my_booking', 'notes', 'relation', 'route', 'route_version', 'seats_left', 'stops', 'status'],
+    'my_booking', 'notes', 'relation', 'route', 'route_version', 'seats_left', 'status', 'stops'],
   'the passenger''s keys and nothing more: no request, ends, request count, route status, badge, e-mail or faculty');
 select is((select row(v ->> 'id', v ->> 'status', v ->> 'direction', v #>> '{campus,short_name}', v ->> 'seats_left',
     v ->> 'edit_seq', v ->> 'route_version', v ->> 'is_full')::text from p1),

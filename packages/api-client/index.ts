@@ -71,10 +71,14 @@ export type {
   ConsentPurpose,
   ConsentRecord,
   DriverTrip,
+  PassengerBookingStatus,
+  PassengerTrip,
+  PassengerTripStop,
   PublishedTrip,
   TripDirectionValue,
   TripPoint,
   TripStatus,
+  TripPerson,
   TripStop,
 } from '@cousj/schemas';
 export {
