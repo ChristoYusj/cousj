@@ -170,32 +170,71 @@ export interface ConversationTopicHandlers {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Joins the thread's conversation: topic; null, joining nothing, when `conversationId` is not a UUID. */
+// The removals still running, per client and topic. realtime-js hands back the channel it still holds for a topic
+// (RealtimeClient.channel), and removeChannel closes it only once its leave is answered, so a thread opened again
+// before that (a remount, StrictMode's second mount, leaving and coming back) would get the closing channel and
+// lose its live messages without a word (review round 1, F1). A new join waits for the old removal.
+const removing = new WeakMap<ConversationTopicClient, Map<string, Promise<unknown>>>();
+
+/**
+ * Joins the thread's conversation: topic; null, joining nothing, when `conversationId` is not a UUID. One
+ * subscriber per thread at a time: a second one of the same thread, both live, would share one channel. A client
+ * that throws while joining reads as `lost`.
+ */
 export function subscribeConversation(
   client: ConversationTopicClient,
   conversationId: string,
   handlers: ConversationTopicHandlers,
 ): { unsubscribe(): void } | null {
   if (!UUID.test(conversationId)) return null;
+  const topic = `conversation:${conversationId}`;
+  let pending = removing.get(client);
+  if (pending === undefined) {
+    pending = new Map();
+    removing.set(client, pending);
+  }
+  const removals = pending;
   let live = true;
-  const channel = client.channel(`conversation:${conversationId}`, { config: { private: true } });
-  channel.on('broadcast', { event: 'message.created' }, ({ event, payload }) => {
-    if (!live || event !== 'message.created') return;
-    const created = parseMessageCreated(payload);
-    if (created !== null) handlers.onMessageCreated(created.messageId);
-  });
-  channel.subscribe((status) => {
+  let channel: ConversationChannel | undefined;
+
+  const join = () => {
     if (!live) return;
-    if (status === 'SUBSCRIBED') handlers.onStatus('joined');
-    else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+    try {
+      channel = client.channel(topic, { config: { private: true } });
+      channel.on('broadcast', { event: 'message.created' }, ({ event, payload }) => {
+        if (!live || event !== 'message.created') return;
+        const created = parseMessageCreated(payload);
+        if (created !== null) handlers.onMessageCreated(created.messageId);
+      });
+      channel.subscribe((status) => {
+        if (!live) return;
+        if (status === 'SUBSCRIBED') handlers.onStatus('joined');
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          handlers.onStatus('lost');
+        }
+      });
+    } catch {
       handlers.onStatus('lost');
     }
-  });
+  };
+
+  const before = removals.get(topic);
+  if (before === undefined) join();
+  else void before.then(join);
+
   return {
     unsubscribe() {
       if (!live) return;
       live = false;
-      void client.removeChannel(channel);
+      const held = channel;
+      if (held === undefined) return;
+      const removal = Promise.resolve()
+        .then(() => client.removeChannel(held))
+        .catch(() => undefined);
+      removals.set(topic, removal);
+      void removal.then(() => {
+        if (removals.get(topic) === removal) removals.delete(topic);
+      });
     },
   };
 }

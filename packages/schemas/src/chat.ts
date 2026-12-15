@@ -121,7 +121,12 @@ const body = z
   .string()
   .min(1)
   .max(2000)
-  .refine((text) => [...text].length <= 1000);
+  .refine((text) => codePoints(text) <= 1000);
+
+/** The length in code points, as char_length counts it: a pair of surrogates is one. */
+function codePoints(text: string): number {
+  return text.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '.').length;
+}
 
 const person = z.object({
   id: z.uuid(),
