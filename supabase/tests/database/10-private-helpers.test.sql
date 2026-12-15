@@ -83,7 +83,7 @@ select is(
      and p.proname in ('assert_active_member', 'assert_not_deleted', 'assert_driver', 'idem_begin', 'idem_finish',
        'emit', 'setting', 'lock_key', 'feature', 'rl_hit')),
   array['private.assert_active_member(uuid)', 'private.assert_driver(uuid)', 'private.assert_not_deleted(uuid)',
-    'private.emit(text,uuid,jsonb,text,timestamp with time zone)', 'private.feature(text)',
+    'private.emit(text,uuid,jsonb,text,timestamp with time zone,text)', 'private.feature(text)',
     'private.idem_begin(uuid,text,uuid,jsonb)', 'private.idem_finish(uuid,uuid,jsonb)', 'private.lock_key(text,uuid)',
     'private.rl_hit(text,text,integer,interval)', 'private.setting(text)'],
   'the 03 §1 helpers exist once each, with the signatures of 03 §1.2, §1.4, §1.6, §1.7, §1.8 and 08 §14');
@@ -267,7 +267,7 @@ select is(pg_temp.error_of(format('select private.emit(%L, %L, %L, %L)', 'reques
 select is(pg_temp.error_of(format('select private.emit(%L, %L, %L, %L, %L)', 'reminder.t15', pg_temp.uid('U-ACC'),
     '{}', 'reminder.t15:b1', now() + interval '1 hour')) ->> 'state',
   'none', 'emit: the stub accepts a not_before');
-select is((select p.prorettype::regtype::text from pg_catalog.pg_proc as p where p.oid = 'private.emit(text,uuid,jsonb,text,timestamptz)'::regprocedure),
+select is((select p.prorettype::regtype::text from pg_catalog.pg_proc as p where p.oid = 'private.emit(text,uuid,jsonb,text,timestamptz,text)'::regprocedure),
   'void', 'emit returns void');
 
 -- ---------------------------------------------------------------------------------------------------------
