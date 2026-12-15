@@ -19,6 +19,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '../theme/theme';
 import { hiddenFromAccessibility } from './state';
 
+/** No label: null removes the library's English "Bottom Sheet" (an absent one keeps it, "" names it). */
+const NO_LABEL = null;
+
 function ModalLayer({ children }: { children?: ReactNode }) {
   return (
     <View accessibilityViewIsModal pointerEvents="box-none" style={StyleSheet.absoluteFill}>
@@ -116,7 +119,7 @@ export function ModalSheet({
       enablePanDownToClose={!busy}
       accessible={false}
       accessibilityRole={null}
-      accessibilityLabel={null}
+      accessibilityLabel={NO_LABEL}
       containerComponent={ModalLayer}
       handleComponent={Handle}
       backgroundComponent={Background}
