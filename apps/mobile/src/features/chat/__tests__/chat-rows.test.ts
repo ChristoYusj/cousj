@@ -107,6 +107,9 @@ describe('chatSections (05 M14)', () => {
   it('shows a removed message as the app own line, never its text', () => {
     const removed = withLast({ kind: 'text', excerpt: null, removed: true });
     expect(chatSections([removed], t)[0]?.rows[0]?.message).toBe('chats.row.removed');
+    // Even one of mine that a moderator removed reads without "You: ".
+    const mineRemoved = withLast({ kind: 'text', excerpt: null, removed: true, mine: true });
+    expect(chatSections([mineRemoved], t)[0]?.rows[0]).toMatchObject({ mine: false });
   });
 
   it('shows a thread nobody wrote in yet with its own line, timed at the opening', () => {

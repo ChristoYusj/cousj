@@ -156,4 +156,29 @@ describe('useChats (B35 3b)', () => {
     await settleCall(() => calls[0]?.answer(ok([rawThread])));
     expect(result.current.query).toEqual({ status: 'loading' });
   });
+
+  it('refresh() reads again without clearing the list, aborting a read still running, and shows the new list', async () => {
+    const { result } = await renderHook(() => useChats());
+    await settleCall(() => calls[0]?.answer(ok([])));
+    await waitFor(() => expect(result.current.query.status).toBe('ready'));
+    await act(() => {
+      result.current.refresh();
+    });
+    expect(calls).toHaveLength(2);
+    // Still the empty list while the new read runs: no flash of the placeholder.
+    expect(result.current.query).toEqual({ status: 'ready', conversations: [] });
+    await settleCall(() => calls[1]?.answer(ok([rawThread])));
+    await waitFor(() =>
+      expect(
+        result.current.query.status === 'ready' && result.current.query.conversations.length,
+      ).toBe(1),
+    );
+    await act(() => {
+      result.current.refresh();
+    });
+    await act(() => {
+      result.current.refresh();
+    });
+    expect(calls[2]?.signal.aborted).toBe(true);
+  });
 });

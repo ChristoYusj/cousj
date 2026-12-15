@@ -40,18 +40,32 @@ export function ChatsList({ state, now, onOpen }: ChatsListProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
 
+  // The shell's page padding for the states that are no list: 60 dp under the title bar, as the boards draw.
+  const padded = {
+    paddingTop: theme.space['9'] + theme.space['3'],
+    paddingHorizontal: theme.space['4'],
+  } as const;
+
   if (state.kind === 'loading') {
     return (
-      <View testID="chats.loading">
+      <View testID="chats.loading" style={padded}>
         <Skeleton screen={t('chats.title')} rows={LOADING_ROWS} />
       </View>
     );
   }
   if (state.kind === 'error') {
-    return <ErrorState text={state.text} onRetry={state.onRetry} retrying={state.retrying} />;
+    return (
+      <View style={padded}>
+        <ErrorState text={state.text} onRetry={state.onRetry} retrying={state.retrying} />
+      </View>
+    );
   }
   if (state.sections.length === 0) {
-    return <EmptyState icon="tab.chats" text={t('chats.empty')} testID="chats.empty" />;
+    return (
+      <View style={padded}>
+        <EmptyState icon="tab.chats" text={t('chats.empty')} testID="chats.empty" />
+      </View>
+    );
   }
 
   const timeOf = (at: Date): string => {

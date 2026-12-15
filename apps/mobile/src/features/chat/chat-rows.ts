@@ -49,7 +49,8 @@ function toRow(thread: Conversation, t: Translate): ChatRow | null {
     verified: other.verified,
     at: new Date(thread.lastMessage?.at ?? thread.openedAt),
     message: messageText(thread, t),
-    mine: thread.lastMessage?.mine ?? false,
+    // A removed message is the app's own line, not mine to own: no "You: ".
+    mine: !(thread.lastMessage?.removed ?? true) && thread.lastMessage?.mine === true,
     unreadCount: thread.unreadCount,
     readOnly: thread.state === 'read_only',
   };
