@@ -951,6 +951,56 @@ rpcs:
     others: not_found
     rules:
       account_deleting: account_inactive
+  # B39 part 1 (03 §3.17, §4.9, DL-9, RQ-6, BK-11; 02 DM-7, §6.7.1; 05 M63, M63b; 08 §6.6, §14): drafted by Claude from
+  # those rows. The shared history is private.report_context's (a pending request or a shared conversation, a block
+  # ignored), so the members in a ride context with U-DRV may block it: C1, RQ1, Ccx and Cblk (U-BLK, whom U-DRV
+  # blocked, may block back). The rules rows are proven by supabase/tests/database/40-block.test.sql.
+  block_user: # 03 §4.9: an active member, with a shared history with the target
+    call: "public.block_user('5b000000-0000-4000-8000-000000000001', null)"
+    allow: [U-ACC, U-REQ, U-CXL, U-BLK] # C1, RQ1, Ccx, Cblk
+    deny:
+      anon: '42501'
+      U-DRV: invalid_input # not oneself
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # no shared history: never a directory (08 §6.6)
+    rules:
+      no_shared_history_or_an_unknown_id: not_found
+      a_block_the_other_way: no effect on the answer # report_context ignores blocks
+      the_51st_of_a_beirut_day: rate_limited # limits.blocks_per_day
+      an_existing_block: '{blocked: true, cancelled_bookings: 0, cancelled_requests: 0}'
+      same_key_other_arguments: idempotency_key_reused
+    audit: block.create # and booking.block_cancel {trip_id, booking_id} per cancelled booking (DL-9)
+  unblock_user: # 03 §4.9: the blocker; nothing is restored
+    call: "public.unblock_user('5b000000-0000-4000-8000-000000000007')"
+    allow: [members] # not deleted (03 §1.2): a suspended or banned member may unblock
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found
+    rules:
+      no_such_block: '{unblocked: true}' # idempotent
+      a_null_target: invalid_input
+  list_blocked_users: # 05 M63b: the caller's own blocks, newest first, {user_id, display_name, blocked_at}
+    call: 'public.list_blocked_users()'
+    allow: [members] # not deleted (03 §1.2)
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found
+  get_block_effects: # 05 M63: the shared future active bookings block_user would cancel; read only
+    call: "public.get_block_effects('5b000000-0000-4000-8000-000000000001')"
+    allow: [U-ACC, U-REQ, U-CXL, U-BLK] # as block_user
+    deny:
+      anon: '42501'
+      U-DRV: invalid_input
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
@@ -1247,6 +1297,9 @@ private:
     - private.report_context(uuid, uuid)
     - private.report_conversation_member(uuid, uuid)
     - private.reports_evidence_frozen()
+    # B39 part 1, 03 DL-9 (drafted by Claude from 02 §5.1's internal-helper family): the shared future active
+    # bookings of a pair, the one predicate block_user and get_block_effects share.
+    - private.block_shared_bookings(uuid, uuid, timestamp with time zone)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
