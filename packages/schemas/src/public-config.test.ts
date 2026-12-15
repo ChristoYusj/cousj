@@ -18,8 +18,24 @@ describe('parsePublicConfig', () => {
       provider: 'keycloak',
       minVersion: { android: '0.0.0', ios: '0.0.0' },
       maintenance: false,
+      supportEmail: null,
     });
     expect(parsePublicConfig({ ...rows, 'auth.provider': 'azure' })?.provider).toBe('azure');
+  });
+
+  // B43 (05 M58's "Contact the data-protection contact", a mailto from config): `support.contact_email`, a
+  // public row that is empty until set (06 OQ-C5). Anything but one plain address is null, never a failed
+  // config: the boot must not stop on the contact line.
+  it('reads the support contact address, or null when it is empty, missing or not one address', () => {
+    const contact = (value: unknown) =>
+      parsePublicConfig({ ...rows, 'support.contact_email': value })?.supportEmail;
+    expect(contact('support@demo.usj.test')).toBe('support@demo.usj.test');
+    expect(contact('')).toBeNull();
+    expect(contact('not an address')).toBeNull();
+    expect(contact('a@demo.usj.test?cc=b@demo.usj.test')).toBeNull();
+    expect(contact('a@demo.usj.test,b@demo.usj.test')).toBeNull();
+    expect(contact(42)).toBeNull();
+    expect(parsePublicConfig(rows)?.supportEmail).toBeNull();
   });
 
   it('refuses a provider outside keycloak and azure, or a missing row', () => {
