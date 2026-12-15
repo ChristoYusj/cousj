@@ -14,6 +14,12 @@ function MockBottomSheetModal({ ref, children }: { ref?: Ref<unknown>; children?
   useImperativeHandle(ref, () => ({ present: jest.fn(), dismiss: jest.fn() }));
   return createElement(Fragment, null, children);
 }
+// The legal feature's index also holds M66's route, which reaches the boot's cache and the Supabase client:
+// neither is used here.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('../../../lib/supabase', () => ({ getSupabase: jest.fn() }));
 jest.mock('@gorhom/bottom-sheet', () => ({
   ...jest.requireActual<Record<string, unknown>>('@gorhom/bottom-sheet/mock'),
   BottomSheetModal: MockBottomSheetModal,

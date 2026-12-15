@@ -1,0 +1,104 @@
+// M20, the review (05 M20, S0-102, S0-103; the S7-Seats F1 board): the top bar ("3 of 3"), the route's map
+// when the caller has one (the map comes with B14b, so the slot is empty until then), the facts as rows (where
+// the trip starts and ends, the day, the times, the seats), the visibility notice and Publish. The facts are
+// the form's, drawn as 05 M20 lists them: the driver's point and the campus, "Leave 07:25 · at CST by 08:05"
+// or "Leave CST at 17:30", the seats. While the publish runs, Publish is busy and pressed again does nothing
+// (the route sends one idempotency key per Publish, 05 M20 Accept). No price, car or instant booking before
+// B71, B57 and B90.
+import { tokens } from '@cousj/design-tokens';
+import type { ReactNode } from 'react';
+import { ScrollView, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { formatDate } from '../../../lib/time';
+import { useAppTheme } from '../../../theme/theme';
+import { ActionBar, AppText } from '../../../ui';
+import { PublishTopBar } from '../components/PublishTopBar';
+import type { PublishForm } from '../form';
+import { beirutInstant } from '../when';
+
+export interface PublishReviewScreenProps {
+  form: PublishForm;
+  /** The chosen campus's row. */
+  campus: { code: string; short_name: string };
+  /** The route's small map, once B14b's map exists. */
+  map?: ReactNode;
+  /** The publish is running. */
+  publishing?: boolean;
+  onBack: () => void;
+  onPublish: () => void;
+}
+
+/** One fact: its small muted caption over the value. */
+function Fact({ caption, value }: { caption?: string; value: string }) {
+  const theme = useAppTheme();
+  return (
+    <View style={{ gap: theme.space['1'], minHeight: tokens.layout.listRowOneLine }}>
+      {caption === undefined ? null : (
+        <AppText role="caption" style={{ color: theme.colors.onSurfaceVariant }}>
+          {caption}
+        </AppText>
+      )}
+      <AppText role="body" style={{ color: theme.colors.onSurface }}>
+        {value}
+      </AppText>
+    </View>
+  );
+}
+
+export function PublishReviewScreen({
+  form,
+  campus,
+  map,
+  publishing = false,
+  onBack,
+  onPublish,
+}: PublishReviewScreenProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const toCampus = form.direction === 'to_campus';
+  const place = form.place ?? '';
+  const leaveAt = form.leaveAt ?? '';
+  const times = toCampus
+    ? t('publish.review.times.to', {
+        time: leaveAt,
+        campusCode: campus.code,
+        promise: form.arriveBy ?? '',
+      })
+    : t('publish.review.times.from', { campusCode: campus.code, time: leaveAt });
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <PublishTopBar step={3} onBack={onBack} />
+      <ScrollView contentContainerStyle={{ padding: tokens.layout.gutter, gap: theme.space['4'] }}>
+        {map}
+        {toCampus ? (
+          <>
+            <Fact caption={t('route.from.start')} value={place} />
+            <Fact caption={t('route.to.campus')} value={campus.short_name} />
+          </>
+        ) : (
+          <>
+            <Fact caption={t('route.from.campus')} value={campus.short_name} />
+            <Fact caption={t('route.to.destination')} value={place} />
+          </>
+        )}
+        <Fact value={formatDate(beirutInstant(form.day, '12:00'))} />
+        <Fact value={times} />
+        <Fact value={t('common.seats.value', { count: form.seats })} />
+        <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
+          {t('publish.visibility_notice')}
+        </AppText>
+      </ScrollView>
+      <ActionBar
+        primary={{
+          label: t('publish.review.publish'),
+          onPress: () => {
+            if (!publishing) onPublish();
+          },
+          loading: publishing,
+        }}
+        testID="publish-review-action"
+      />
+    </View>
+  );
+}

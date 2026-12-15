@@ -3,7 +3,7 @@
 // visibility notice and Publish. While the publish runs, Publish is busy and pressed again does nothing; the
 // screen never shows a price, a car or instant booking before their steps.
 import { fireEvent, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { View } from 'react-native';
 import { renderWithI18n } from '../../../test/render';
 import { initialPublishForm, type PublishForm } from '../form';
 import { PublishReviewScreen } from '../screens/PublishReviewScreen';
@@ -71,25 +71,26 @@ describe('PublishReviewScreen (M20)', () => {
       <PublishReviewScreen
         form={toCampus}
         campus={campus}
-        map={<Text>route map</Text>}
+        map={<View testID="route-map" />}
         {...handlers}
       />,
     );
-    expect(screen.getByText('route map')).toBeOnTheScreen();
+    expect(screen.getByTestId('route-map')).toBeOnTheScreen();
   });
 
-  it('publishes once with Publish, and is busy while the publish runs', async () => {
-    const view = await renderWithI18n(
-      <PublishReviewScreen form={toCampus} campus={campus} {...handlers} />,
-    );
+  it('publishes once with Publish', async () => {
+    await renderWithI18n(<PublishReviewScreen form={toCampus} campus={campus} {...handlers} />);
     await fireEvent.press(screen.getByRole('button', { name: 'Publish' }));
     expect(handlers.onPublish).toHaveBeenCalledTimes(1);
-    await view.rerender(
+  });
+
+  it('is busy while the publish runs, and pressed again does nothing', async () => {
+    await renderWithI18n(
       <PublishReviewScreen form={toCampus} campus={campus} publishing {...handlers} />,
     );
     const publish = screen.getByRole('button', { name: 'Publish' });
     expect(publish).toBeBusy();
     await fireEvent.press(publish);
-    expect(handlers.onPublish).toHaveBeenCalledTimes(1);
+    expect(handlers.onPublish).not.toHaveBeenCalled();
   });
 });
