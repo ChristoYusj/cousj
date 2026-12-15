@@ -2,7 +2,8 @@
 // counter, an optional message to the member of at most 300, quick-pick templates that stay editable, an
 // optional typed confirmation, and a client_request_id made when the dialog opens and kept on retry.
 // Queried by role and name (09 §4.10).
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { consoleI18n } from '../i18n';
@@ -173,6 +174,35 @@ describe('ReasonDialog', () => {
       'disabled',
       true,
     );
+  });
+
+  it('gives focus back to the button that opened it (review round 2, 06 §8.3)', async () => {
+    const OPEN = 'Open';
+    function Harness() {
+      const [isOpen, setOpen] = useState(false);
+      return (
+        <I18nextProvider i18n={consoleI18n}>
+          <button type="button" onClick={() => setOpen(true)}>
+            {OPEN}
+          </button>
+          <ReasonDialog
+            open={isOpen}
+            onOpenChange={setOpen}
+            title={TITLE}
+            confirmLabel={CONFIRM}
+            onConfirm={() => {}}
+          />
+        </I18nextProvider>
+      );
+    }
+    render(<Harness />);
+    const opener = screen.getByRole('button', { name: OPEN });
+    opener.focus();
+    fireEvent.click(opener);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(opener);
+    });
   });
 
   it('shows the consequence summary', () => {
