@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(31);
+select plan(32);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.cid(p_code text) returns uuid
@@ -157,6 +157,10 @@ select pg_temp.place('TooClose', 'landmark', pg_temp.at(pg_temp.campus_at('CSH')
 select pg_temp.place('JustOut', 'landmark', pg_temp.at(pg_temp.campus_at('CSH'), 1800, 45));
 select is(pg_temp.names(pg_temp.ctx(pg_temp.cid('CSH'), (select g from near_at))), 'JustOut@500',
   'a place under 1 km from the chosen campus is not offered');
+update public.app_settings set value = '{"min": 1, "max": 1.5}' where key = 'trip.pin_distance_km';
+select is(pg_temp.names(pg_temp.ctx(pg_temp.cid('CSH'), (select g from near_at))), '',
+  'nor one past trip.pin_distance_km''s max (lowered here so a place 1.8 km out is past it)');
+update public.app_settings set value = '{"min": 1, "max": 100}' where key = 'trip.pin_distance_km';
 
 -- 6. The rest of the answer.
 select is(pg_temp.ctx(pg_temp.cid('CST'), (select g from pin_at)) #>> '{ok,place_label}', 'Fixture One',
