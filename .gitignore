@@ -51,3 +51,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+# Playwright's output (console-e2e, B18b)
+apps/console/test-results/
+apps/console/playwright-report/

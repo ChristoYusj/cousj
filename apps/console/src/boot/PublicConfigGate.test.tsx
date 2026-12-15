@@ -65,6 +65,24 @@ describe('PublicConfigGate', () => {
     expect(alert.textContent).not.toContain('secret detail');
   });
 
+  it('names the page while loading and when unavailable (axe document-title; console-e2e)', async () => {
+    let fail: (error: Error) => void = () => {};
+    renderGate(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        }),
+    );
+    await screen.findByRole('status');
+    expect(document.title).toBe(t('console.shell.productName'));
+    document.title = '';
+    act(() => {
+      fail(new Error('down'));
+    });
+    await screen.findByRole('alert');
+    expect(document.title).toBe(t('console.shell.productName'));
+  });
+
   it('gives up after the time limit and aborts the call', async () => {
     vi.useFakeTimers();
     let seen: AbortSignal | undefined;

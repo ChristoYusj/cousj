@@ -1,0 +1,82 @@
+// The console's Caddy site (design 06 §6.2, R-7; B18b): infra/caddy/sites/console.caddy holds the site body that
+// staging (infra/caddy/Caddyfile.tmpl, B16a) and the local prod-like run (infra/caddy/console-local.Caddyfile,
+// :8088, the console-e2e run) both import, with the API origin as its one argument, so the two never drift. These tests pin what an edit must not lose;
+// the Playwright header test (apps/console/e2e) checks the headers Caddy really sends.
+import { describe, expect, it } from 'vitest';
+import { read } from './lib/repo.ts';
+
+const code = (text: string): string =>
+  text
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line))
+    .join('\n');
+
+const site = code(read('infra/caddy/sites/console.caddy'));
+const local = code(read('infra/caddy/console-local.Caddyfile'));
+const csp = /Content-Security-Policy "([^"]*)"/.exec(site)?.[1] ?? '';
+const directive = (name: string): string =>
+  csp
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part === name || part.startsWith(`${name} `)) ?? '';
+
+describe('the console CSP (06 §6.2, R-7)', () => {
+  it('has one, with neither unsafe-inline nor unsafe-eval in any directive', () => {
+    expect(csp).not.toBe('');
+    expect(csp).not.toMatch(/unsafe-inline|unsafe-eval|unsafe-hashes|strict-dynamic/);
+  });
+
+  it.each([
+    ['default-src', "default-src 'none'"],
+    ['script-src', "script-src 'self'"],
+    ['style-src', "style-src 'self' 'nonce-{http.request.uuid}'"],
+    ['img-src', "img-src 'self' data: {args[0]}"],
+    ['font-src', "font-src 'self'"],
+    ['connect-src', 'connect-src {args[0]}'],
+    ['base-uri', "base-uri 'none'"],
+    ['form-action', "form-action 'self'"],
+    ['frame-ancestors', "frame-ancestors 'none'"],
+    ['object-src', "object-src 'none'"],
+  ])('%s is exactly as 06 §6.2 writes it', (name, expected) => {
+    expect(directive(name)).toBe(expected);
+  });
+
+  it('lets nothing connect but the API: no wss://, no third party (06 §6.2, RQ-6)', () => {
+    expect(csp).not.toContain('wss:');
+    expect(directive('connect-src').split(/\s+/)).toEqual(['connect-src', '{args[0]}']);
+  });
+
+  it('upgrades insecure requests unless CSP_UPGRADE is set (to empty, on plain-HTTP localhost only)', () => {
+    expect(csp.trim().endsWith('{$CSP_UPGRADE:upgrade-insecure-requests}')).toBe(true);
+  });
+});
+
+describe('the other console headers (06 §6.2)', () => {
+  it.each([
+    'Strict-Transport-Security "max-age=31536000; includeSubDomains"',
+    'X-Content-Type-Options "nosniff"',
+    'Referrer-Policy "no-referrer"',
+    'Cross-Origin-Opener-Policy "same-origin"',
+    'Cross-Origin-Resource-Policy "same-origin"',
+    'X-Robots-Tag "noindex, nofollow"',
+    '-Server',
+  ])('%s', (header) => {
+    expect(site).toContain(header);
+  });
+
+  it('renders the nonce only into index.html, which is never cached; hashed assets are', () => {
+    expect(site).toMatch(/@html path \/index\.html/);
+    expect(site).toContain('header @html Cache-Control "no-store"');
+    expect(site).toContain('templates @html');
+    expect(site).toContain('header /assets/* Cache-Control "public, max-age=31536000, immutable"');
+    expect(site).toContain('try_files {path} /index.html');
+  });
+});
+
+describe('the local prod-like site (06 §7.1)', () => {
+  it('serves the shared site body on :8088, with no admin API', () => {
+    expect(local).toMatch(/^\s*admin off$/m);
+    expect(local).toMatch(/^:8088 \{/m);
+    expect(local).toContain('import sites/console.caddy {$API_ORIGIN}');
+  });
+});
