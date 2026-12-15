@@ -1,7 +1,7 @@
 // M63b, Blocked members (05 M63 "full name only, no mark" and an Unblock button per row). A pure screen fed
 // by props. Fictitious personas only (02 §12.1).
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { renderWithI18n, visibleTexts } from '../../../test/render';
+import { renderWithI18n, spokenTexts, visibleTexts } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { BlockedMembersScreen, type BlockedMembersScreenProps } from '../index';
 
@@ -23,8 +23,9 @@ describe('BlockedMembersScreen (M63b)', () => {
 
   it('lists each blocked member by full name with an Unblock button, and nothing else', async () => {
     await renderWithI18n(<BlockedMembersScreen {...props(ready)} />);
-    expect(visibleTexts()).toEqual(['Karim Haddad', 'Unblock', 'Georges Abi Nader', 'Unblock']);
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(spokenTexts()).toEqual(['Karim Haddad', 'Unblock', 'Georges Abi Nader', 'Unblock']);
+    expect(screen.getByTestId('blocked-member-u1')).toHaveProp('role', 'listitem');
+    expect(screen.getByTestId('blocked-member-u2')).toHaveProp('role', 'listitem');
   });
 
   it('shows no Verified mark and no role, even for a member who had one', async () => {

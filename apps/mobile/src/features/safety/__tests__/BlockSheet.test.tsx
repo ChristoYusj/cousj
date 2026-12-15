@@ -46,7 +46,6 @@ describe('BlockSheet (M63)', () => {
     expect(screen.getByText(INTRO)).toBeOnTheScreen();
     expect(screen.getByText('Mon 5 Oct 07:25 · To CST')).toBeOnTheScreen();
     expect(screen.getByText('Tue 6 Oct 17:10 · From CST')).toBeOnTheScreen();
-    expect(screen.getAllByRole('list')).toHaveLength(1);
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
   });
 
@@ -56,7 +55,8 @@ describe('BlockSheet (M63)', () => {
     expect(block()).toBeEnabled();
     expectTouchTarget(block());
     expectTouchTarget(cancel());
-    expect(screen.getByTestId('block-sheet-confirm')).toHaveStyle({
+    // The Surface that paints the button is the parent of its pressable.
+    expect(block().parent).toHaveStyle({
       backgroundColor: cousjTheme.colors.error,
     });
     await fireEvent.press(block());

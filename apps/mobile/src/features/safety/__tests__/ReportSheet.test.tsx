@@ -51,7 +51,9 @@ describe('ReportSheet, step 1 (S11-Safety F1)', () => {
 
   it('shows Payment problem, before Other, only when X6 is on', async () => {
     await renderWithI18n(<ReportSheet {...props({ showPaymentCategory: true })} />);
-    const names = screen.getAllByRole('button').map((button) => button.props.accessibilityLabel);
+    const names = screen
+      .getAllByRole('button')
+      .map((button) => button.props.accessibilityLabel as string);
     expect(names.indexOf('Payment problem')).toBe(names.indexOf('Other') - 1);
     expect(names).toHaveLength(CATEGORIES.length + 2);
   });

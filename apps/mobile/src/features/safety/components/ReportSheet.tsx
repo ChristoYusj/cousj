@@ -1,0 +1,196 @@
+// M62, Report (05 M62 as amended by S0-127; a11y-annotations M62 and P9; copy-notes §M62): two steps in one
+// component, drawn over the screen it opens from. Step 1: "Report <full name>", "What happened?" and the
+// categories as rows. Step 2: the chosen category as the title, the optional note (at most 1,000
+// characters; its counter shows only near the limit), the "Also block <full name>" checkbox, the line
+// "A moderator reviews every report. <full name> isn't told who reported.", and Send report. Each step has
+// a visible Close (checklist G8, P9: no drag-only way out); step 2 also has Back to the list. Payment
+// problem is a row only when X6 is on. It is the sheet's content only: the modal, the scrim and the focus
+// on the title come from the sheet host the route wraps it in (as PersonCardScreen). A pure component: the
+// caller sends the report and says how it went (`status`); the note goes to `onSubmit` and nowhere else,
+// never to a log (08).
+import { tokens } from '@cousj/design-tokens';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useAppTheme } from '../../../theme/theme';
+import {
+  AppButton,
+  AppIconButton,
+  AppText,
+  AppTextField,
+  ListRow,
+  StatusStrip,
+  ToggleChip,
+} from '../../../ui';
+import { CATEGORY_LABEL, PAYMENT_CATEGORY, PICKABLE_CATEGORIES } from '../categories';
+import type { ReportCategory, ReportSendStatus, ReportSubmission } from '../types';
+
+/** The note's limit (05 M62; 03 `create_report` `p_note` ≤ 1000). */
+export const REPORT_NOTE_MAX = 1000;
+/** The counter appears from here: 90 % of the limit. */
+const COUNTER_FROM = 900;
+
+export interface ReportSheetProps {
+  /** The member's full name (05 identity rules: a ride context shows the full name). */
+  subjectName: string;
+  /** Sends the report; the caller then sets `status`. */
+  onSubmit: (report: ReportSubmission) => void;
+  /** Close, on either step. */
+  onClose: () => void;
+  status: ReportSendStatus;
+  /** Payment problem (X6) is listed only when the wallet is on. */
+  showPaymentCategory?: boolean;
+  /** False when there is nothing to block (a trip or a message of nobody blockable): no checkbox. */
+  canBlock?: boolean;
+}
+
+function Heading({ text }: { text: string }) {
+  const theme = useAppTheme();
+  return (
+    <View accessible accessibilityRole="header" accessibilityLabel={text} style={{ flex: 1 }}>
+      <AppText
+        role="screenTitle"
+        accessibilityRole="none"
+        style={{ color: theme.colors.onSurface }}
+      >
+        {text}
+      </AppText>
+    </View>
+  );
+}
+
+export function ReportSheet({
+  subjectName,
+  onSubmit,
+  onClose,
+  status,
+  showPaymentCategory = false,
+  canBlock = true,
+}: ReportSheetProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const [category, setCategory] = useState<ReportCategory | null>(null);
+  const [note, setNote] = useState('');
+  const [alsoBlock, setAlsoBlock] = useState(false);
+  const sending = status === 'sending';
+  const page = {
+    paddingHorizontal: tokens.layout.gutter,
+    paddingTop: theme.space['2'],
+    paddingBottom: theme.space['3'],
+    gap: theme.space['3'],
+  };
+  const close = (
+    <AppButton
+      size="lg"
+      variant="tertiary"
+      label={t('common.close')}
+      disabled={sending}
+      onPress={onClose}
+      testID="report-close"
+    />
+  );
+
+  if (category === null) {
+    const rows: ReportCategory[] = showPaymentCategory
+      ? [...PICKABLE_CATEGORIES.slice(0, -1), PAYMENT_CATEGORY, 'other']
+      : [...PICKABLE_CATEGORIES];
+    return (
+      <View testID="report-sheet" style={page}>
+        <Heading text={t('report.title', { name: subjectName })} />
+        <AppText role="body" style={{ color: theme.colors.onSurfaceVariant }}>
+          {t('report.question')}
+        </AppText>
+        <View style={{ marginHorizontal: -tokens.layout.gutter }}>
+          {rows.map((row) => (
+            <ListRow
+              key={row}
+              title={t(CATEGORY_LABEL[row])}
+              onPress={() => {
+                setCategory(row);
+              }}
+              testID={`report-category-${row}`}
+            />
+          ))}
+        </View>
+        {close}
+      </View>
+    );
+  }
+
+  const submit = () => {
+    const trimmed = note.trim();
+    onSubmit({
+      category,
+      note: trimmed === '' ? null : trimmed,
+      alsoBlock: canBlock && alsoBlock,
+    });
+  };
+  const counted = { count: note.length, max: REPORT_NOTE_MAX };
+  return (
+    <View testID="report-sheet" style={page}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['2'] }}>
+        <AppIconButton
+          icon="back"
+          accessibilityLabel={t('common.back.a11y')}
+          disabled={sending}
+          onPress={() => {
+            setCategory(null);
+            setNote('');
+            setAlsoBlock(false);
+          }}
+          testID="report-back"
+        />
+        <Heading text={t(CATEGORY_LABEL[category])} />
+      </View>
+      <View>
+        {/* AppTextField's own counter shows at every length, so the limit is kept here and the counter drawn
+            only near it (05 M62: "Note ≤ 1,000 characters"; the design asks for no always-on counter). */}
+        <AppTextField
+          label={t('report.details.label')}
+          value={note}
+          onChangeText={(text) => {
+            setNote(text.slice(0, REPORT_NOTE_MAX));
+          }}
+          multiline
+          readOnly={sending}
+          testID="report-note"
+        />
+        {note.length < COUNTER_FROM ? null : (
+          <AppText
+            role="caption"
+            accessibilityLabel={t('common.field.counter.a11y', counted)}
+            style={{ alignSelf: 'flex-end', color: theme.colors.onSurfaceVariant }}
+          >
+            {t('common.field.counter', counted)}
+          </AppText>
+        )}
+      </View>
+      {canBlock ? (
+        <ToggleChip
+          label={t('report.alsoBlock', { name: subjectName })}
+          checked={alsoBlock}
+          onChange={setAlsoBlock}
+          disabled={sending}
+          testID="report-also-block"
+        />
+      ) : null}
+      <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
+        {t('report.moderatorNote', { name: subjectName })}
+      </AppText>
+      {status === 'error' ? (
+        <StatusStrip kind="error" text={t('report.error.sendFailed')} testID="report-status" />
+      ) : status === 'rate_limited' ? (
+        <StatusStrip kind="warning" text={t('report.error.rateLimited')} testID="report-status" />
+      ) : null}
+      <AppButton
+        size="lg"
+        label={t('report.send')}
+        loading={sending}
+        disabled={status === 'rate_limited'}
+        onPress={submit}
+        testID="report-send"
+      />
+      {close}
+    </View>
+  );
+}
