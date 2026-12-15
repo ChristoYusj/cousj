@@ -100,6 +100,43 @@ describe('useRequestSeat', () => {
     ]);
   });
 
+  it('starts a new key when the retry asks something else (an edited note), so the server does not refuse it', async () => {
+    const answers = [refused('rate_limited', 429), created];
+    mockRespond = () => Promise.resolve(answers.shift() as Answer);
+    const { result } = await renderHook(() => useRequestSeat());
+    await act(async () => {
+      await result.current.request({ tripId: TRIP, pickup: PICKUP, note: 'A' });
+    });
+    await act(async () => {
+      await result.current.request({ tripId: TRIP, pickup: PICKUP, note: 'B' });
+    });
+    expect(mockCalls.map((c) => c.args['p_client_request_id'])).toEqual([
+      '00000001-0000-4000-8000-000000000000',
+      '00000002-0000-4000-8000-000000000000',
+    ]);
+  });
+
+  it('sends once for two taps while the first is running', async () => {
+    let finish: (answer: Answer) => void = () => undefined;
+    mockRespond = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+    const { result } = await renderHook(() => useRequestSeat());
+    let second: unknown = 'not yet';
+    let first: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      first = result.current.request({ tripId: TRIP, pickup: PICKUP, note: '' });
+      second = await result.current.request({ tripId: TRIP, pickup: PICKUP, note: '' });
+    });
+    expect(second).toBeNull();
+    await act(async () => {
+      finish(created);
+      await first;
+    });
+    expect(mockCalls).toHaveLength(1);
+  });
+
   it('drops the answer of a page left while it runs, and aborts the call', async () => {
     mockRespond = (call) =>
       new Promise((resolve) => call.signal.addEventListener('abort', () => resolve(created)));
