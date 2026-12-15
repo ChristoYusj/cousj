@@ -11,6 +11,8 @@ import {
   type PushPermission,
   type PushPort,
   type PushRegistrar,
+  type PushTap,
+  type PushTapPort,
 } from './push';
 import { getSupabase } from './supabase';
 
@@ -92,6 +94,52 @@ export function expoPushPort(): PushPort {
       };
     },
   };
+}
+
+/** A response that is a tap on the push itself (not an action button or a dismissal), as a PushTap. */
+function tapOf(response: unknown): PushTap | null {
+  if (typeof response !== 'object' || response === null) return null;
+  const { actionIdentifier, notification } = response as {
+    actionIdentifier?: unknown;
+    notification?: { request?: { identifier?: unknown; content?: { data?: unknown } } } | null;
+  };
+  if (actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return null;
+  const identifier = notification?.request?.identifier;
+  if (typeof identifier !== 'string') return null;
+  return { key: identifier, data: notification?.request?.content?.data ?? null };
+}
+
+/** The taps on delivered pushes (05 §11 Tap; B25): the push's data is read by the shell, never logged. */
+export function expoTapPort(): PushTapPort {
+  return {
+    onTap(listener) {
+      const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+        const tap = tapOf(response);
+        if (tap !== null) listener(tap);
+      });
+      return {
+        remove: () => {
+          subscription.remove();
+        },
+      };
+    },
+    async takeLaunchTap() {
+      try {
+        const tap = tapOf(await Notifications.getLastNotificationResponseAsync());
+        if (tap !== null) await Notifications.clearLastNotificationResponseAsync();
+        return tap;
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
+let sharedTaps: PushTapPort | null = null;
+/** The app's tap port, made on first use. */
+export function appPushTaps(): PushTapPort {
+  sharedTaps ??= expoTapPort();
+  return sharedTaps;
 }
 
 /** The EAS project of the build (app.config.ts `extra.eas.projectId`), or null where it has none. */
