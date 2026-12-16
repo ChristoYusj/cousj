@@ -73,10 +73,11 @@ select is(pg_temp.upd('U-DRV', '{"campus_id": "a2800000-0000-4000-8000-000000000
   'a campus cannot change (T-CAMP-10)');
 select is(pg_temp.upd('U-DRV', '{"direction": "from_campus"}'), 'invalid_input unknown_key',
   'nor a direction (T-CAMP-10)');
-select is(pg_temp.upd('U-DRV', '{"departure_at": "2030-01-01T07:00:00Z"}'), 'invalid_input not_available',
-  'the departure needs its quote (part 3b)');
-select is(pg_temp.upd('U-DRV', '{"pin": {"lat": 33.98, "lng": 35.62, "label": "Kaslik"}}'), 'invalid_input not_available',
-  'so does the pin (part 3b)');
+select is(pg_temp.upd('U-DRV', format('{"departure_at": "%s"}', (select to_jsonb(departure_at - interval '10 minutes') #>> '{}'
+    from public.trips where id = 'a2800000-0000-4000-8000-000000000001'))), 'invalid_input required',
+  'the departure needs its quote (39-trip-edit-quotes)');
+select is(pg_temp.upd('U-DRV', '{"pin": {"lat": 33.98, "lng": 35.62, "label": "Kaslik"}}'), 'invalid_input required',
+  'so does the pin');
 select is(pg_temp.upd('U-DRV', '{"price_cap_minor": 100}'), 'invalid_input not_available',
   'an extra''s key while its feature is off (X3)');
 select is(pg_temp.upd('U-DRV', '{"notes": "x"}', 1, 'a2800000-0000-4000-8000-000000000001', 'series_future'),
@@ -202,9 +203,9 @@ select is((pg_temp.call('U-ACC', $s$select public.get_last_trip_change('a3300000
     'select null::jsonb', $s$update public.trips set edit_seq = 2, seats_total = 4 where id = 'a2800000-0000-4000-8000-000000000001';
       insert into public.trip_changes (trip_id, edit_seq, changed_by, actor, fields)
       select t.id, 2, t.driver_id, 'member', '{"seats_total": [3, 4]}' from public.trips as t
-      where t.id = 'a2800000-0000-4000-8000-000000000001'$s$) -> 'ok') - 'change_id' - 'created_at',
+      where t.id = 'a2800000-0000-4000-8000-000000000001'$s$) -> 'ok') - 'change_id' - 'created_at' - 'new_pickup_eta_at',
   '{"edit_seq": 2, "acknowledged": false, "fields": [{"name": "seats_total", "old": 3, "new": 4}]}'::jsonb,
-  'the passenger reads what changed, old and new, and that they have not kept their seat yet');
+  'the passenger reads what changed, old and new, and that they have not kept their seat yet (the pickup time: 39)');
 select is(pg_temp.call('U-ACC', $s$select public.get_last_trip_change('a3300000-0000-4000-8000-000000000001')$s$) -> 'ok',
   'null'::jsonb, 'no change: null');
 select is(pg_temp.call('U-ACC', $s$select public.acknowledge_trip_change('a3300000-0000-4000-8000-000000000001', 2)$s$,

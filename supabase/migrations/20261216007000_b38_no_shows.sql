@@ -393,3 +393,12 @@ grant execute on function public.mark_absent(uuid, uuid) to authenticated;
 grant execute on function public.report_driver_no_show(uuid, uuid) to authenticated;
 grant execute on function public.open_contest(uuid, text, text, text, uuid) to authenticated;
 grant execute on function public.withdraw_contest(uuid) to authenticated;
+
+comment on function public.mark_absent(uuid, uuid) is
+  'B38, 03 §4.7 (BK-7): the trip''s driver marks a passenger absent; a replayed client_event_id changes nothing.';
+comment on function public.report_driver_no_show(uuid, uuid) is
+  'B38, 03 §4.7 (BK-8): the booking''s passenger reports that the driver did not come; a replayed client_event_id changes nothing.';
+comment on function public.open_contest(uuid, text, text, text, uuid) is
+  'B38, 03 §4.7 (BK-12, §3.12): the marked side contests its no-show mark inside the window, once per mark.';
+comment on function public.withdraw_contest(uuid) is
+  'B38, 03 §3.12: the opener withdraws an open contest; the mark waits again, or is confirmed once its window has passed.';

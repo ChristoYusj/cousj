@@ -321,3 +321,10 @@ revoke all on function public.mark_boarded(uuid, uuid) from public, anon, servic
 grant execute on function public.start_trip(uuid) to authenticated;
 grant execute on function public.signal_at_pickup(uuid, uuid) to authenticated;
 grant execute on function public.mark_boarded(uuid, uuid) to authenticated;
+
+comment on function public.start_trip(uuid) is
+  'B38, 03 §4.7 (TR-3): the trip''s driver starts the trip, from departure minus trip.boarding_lead, with a live seat.';
+comment on function public.signal_at_pickup(uuid, uuid) is
+  'B38, 03 §4.7, §3.11 step 1: the driver''s « I''m here » for a confirmed seat, from the pickup minus 15 min, once per booking.';
+comment on function public.mark_boarded(uuid, uuid) is
+  'B38, 03 §4.7 (BK-5): the trip''s driver or the booking''s passenger records boarding, from the pickup minus 15 min.';
