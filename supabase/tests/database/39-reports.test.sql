@@ -267,7 +267,7 @@ select is((select pg_temp.report('U-UNR', 'trip', 'a2800000-0000-4000-8000-00000
     p_keep => false) #>> '{ok,report_id}' = r4b.v #>> '{ok,report_id}' from r4b), true,
   'a prospect repeating a trip report with the conversation yes returns the same report (no thread to add)');
 select is((select y.conversation_id from r4b, pg_temp.row_of(r4b.v) as y), null, 'and it holds no conversation');
-update public.trips set status = 'cancelled' where id = 'a2800000-0000-4000-8000-000000000002';
+update public.trips set status = 'cancelled', cancelled_at = now() where id = 'a2800000-0000-4000-8000-000000000002';
 select is(pg_temp.out(pg_temp.report('U-PIN', 'trip', 'a2800000-0000-4000-8000-000000000002', p_keep => false)),
   'not_found', 'a cancelled trip is in no search: an unlinked member cannot report it');
 select is(pg_temp.out(pg_temp.report('U-CXL', 'trip', 'a2800000-0000-4000-8000-000000000001', p_keep => false)),

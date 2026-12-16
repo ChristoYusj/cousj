@@ -133,6 +133,7 @@ as $$
     "consent.grant": {"fields": ["purpose"], "reason": false},
     "consent.withdraw": {"fields": ["purpose"], "reason": false},
     "trip.publish": {"fields": ["campus_id", "direction"], "reason": false},
+    "trip.edit": {"fields": ["edit_seq", "changed"], "reason": false},
     "booking.create": {"fields": ["trip_id"], "reason": false},
     "report.create": {"fields": ["target_kind"], "reason": false}
   }'::jsonb
