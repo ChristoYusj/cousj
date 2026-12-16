@@ -1,5 +1,8 @@
 // The chat feature's public API (05 §2): what other features and the routes may import.
 export { ChatHeader, type ChatHeaderProps, type ChatTrip } from './components/ChatHeader';
+export { ChatsList, type ChatsListProps, type ChatsListState } from './components/ChatsList';
+export { chatSections, type ChatRow, type ChatSection } from './chat-rows';
+export { CHATS_READ_TIMEOUT_MS, useChats, type ChatsQuery } from './queries';
 export { ConversationRow, type ConversationRowProps } from './components/ConversationRow';
 export {
   MessageThread,
