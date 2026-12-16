@@ -7,10 +7,6 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
-- B24: the sign-in routes: `(auth)/welcome` (M02) runs the system-browser sign-in from the signed-out
-  state (busy until the answer, cancelled, refused, offline or S-ERR with Try again) and `auth/callback` (M03)
-  completes a callback the router receives, once, then goes where the boot gate says; neither keeps the splash
-  up past the gate's 10 s limit. Signed out now shows M02 instead of M68.
 - The landing checks (B02a, process): `/land` now refuses any pull request without an `Author:` line and an
   owner `Critique:` line by the other model that says clean on the exact head SHA, and a security-critical one
   without its Round 2 and `/security-review` lines; `docs:check` refuses a pull request or a merge on its
