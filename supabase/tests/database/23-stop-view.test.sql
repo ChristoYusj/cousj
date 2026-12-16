@@ -332,9 +332,9 @@ select is(pg_temp.sv(2, 'exact') -> 2,
     st_x(pg_temp.g('G')::geometry)), 'locality', 'Kaslik'), 'exact: G''s own point, near Kaslik');
 
 -- 10. Through search_trips (03 §4.4). B30 part 1b put X's pickups between its two ends in the mode the setting
--- names; but until the student answers doc item 19 (f) (B33 part 2b; interim, fail closed; 28-accept), a trip with
--- any pickup or drop-off ever written is not in search at all, so X is found in no mode, by nobody, and its pickups'
--- views are the ones proved above. Once its pickups are gone (deleted inside a rolled-back block), its two ends are.
+-- names. B33 part 2b's interim hid such a trip from search; since part 2d (doc item 19 (f)) it is found again, its
+-- line cut inside every circle (21-search-trips), and its pickups are the views proved above, whoever searches. Once
+-- its pickups are gone (deleted inside a rolled-back block), its two ends are.
 create function pg_temp.stops(p_mode text, p_code text default 'U-ACC') returns jsonb
 language plpgsql as $$
 declare
@@ -368,10 +368,14 @@ begin
   return v;
 end;
 $$;
-select is(pg_temp.stops('area'), '[]'::jsonb, 'X, with four pickups, is not in search (interim, doc item 19 (f))');
-select is(pg_temp.stops('area', 'U-REQ'), '[]'::jsonb, 'whoever searches');
-select is(pg_temp.stops('snapped'), '[]'::jsonb, 'nor when the setting says snapped');
-select is(pg_temp.stops('exact'), '[]'::jsonb, 'nor exact: no mode lets a pickup out through search');
+select is(jsonb_path_query_array(pg_temp.stops('area') -> 0, '$[*] ? (@.kind == "pickup")'),
+  private.stop_view('c3100000-0000-4000-8000-000000000001', 'area'), 'X, with four pickups, is in search, its pickups as stop_view''s areas (19 (f))');
+select is(jsonb_path_query_array(pg_temp.stops('area', 'U-REQ') -> 0, '$[*] ? (@.kind == "pickup")'),
+  private.stop_view('c3100000-0000-4000-8000-000000000001', 'area'), 'whoever searches');
+select is(jsonb_path_query_array(pg_temp.stops('snapped') -> 0, '$[*] ? (@.kind == "pickup")'),
+  private.stop_view('c3100000-0000-4000-8000-000000000001', 'snapped'), 'snapped when the setting says snapped');
+select is(jsonb_path_query_array(pg_temp.stops('exact') -> 0, '$[*] ? (@.kind == "pickup")'),
+  private.stop_view('c3100000-0000-4000-8000-000000000001', 'exact'), 'and exact when it says exact (21-search-trips proves the line is cut in every mode)');
 select is((select string_agg(e ->> 'kind', ',' order by o) from jsonb_array_elements(pg_temp.ends_only() -> 0)
     with ordinality as s (e, o)), 'origin,destination', 'with its pickups gone, X is found again, with its two ends');
 
