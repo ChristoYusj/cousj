@@ -487,6 +487,7 @@ function handEdits(
   expected: string[],
   head: string[],
   owners: Map<string, string>,
+  notes: Map<string, number>,
 ): string[] {
   const left = new Map<string, number>();
   for (const key of expected) left.set(key, (left.get(key) ?? 0) + 1);
@@ -508,8 +509,11 @@ function handEdits(
         `${path}: a row written by hand (write it in a note under ${NOTES_DIR}/): ${quote(key)}`,
       );
   }
-  for (const key of missing)
-    if (!base.has(key))
+  // A folded note's row is owed in full, even when the base held the same row (a dropped base row is shared-logs.ts's).
+  const owed = new Map<string, number>();
+  for (const key of missing) owed.set(key, (owed.get(key) ?? 0) + 1);
+  for (const [key, count] of owed)
+    for (let lost = Math.min(count, notes.get(key) ?? 0); lost > 0; lost -= 1)
       found.push(
         `${path}: loses a row of the folded note ${owners.get(key) ?? '?'}: ${quote(key)}`,
       );
@@ -568,6 +572,7 @@ export function checkNotes(
   const owners = new Map<string, string>();
   for (const note of folded)
     for (const entry of note.entries) owners.set(entry.key, where(note.name));
+  const fences = (text: string): number => blocks(text).filter((b) => b.kind === 'fence').length;
   for (const path of LOGS) {
     const before = commitText(git, mergeBase, path);
     let expected: string;
@@ -577,8 +582,17 @@ export function checkNotes(
       found.push((error as Error).message);
       continue;
     }
+    const after = headText(path);
+    if (fences(after) > fences(expected))
+      found.push(
+        `${path}: a code block written by hand (the logs hold rows; write them in a note under ${NOTES_DIR}/)`,
+      );
+    const counts = new Map<string, number>();
+    for (const note of folded)
+      for (const entry of note.entries.filter((e) => e.path === path))
+        counts.set(entry.key, (counts.get(entry.key) ?? 0) + 1);
     found.push(
-      ...handEdits(path, rowKeys(before), rowKeys(expected), rowKeys(headText(path)), owners),
+      ...handEdits(path, rowKeys(before), rowKeys(expected), rowKeys(after), owners, counts),
     );
   }
   try {

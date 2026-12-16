@@ -638,3 +638,28 @@ describe('the edges of the git cases', { timeout: GIT_CASE_MS }, () => {
     );
   });
 });
+
+describe('round 1 findings', { timeout: GIT_CASE_MS }, () => {
+  it('refuses a code block written into a log by hand, closed or not, since it hides rows', () => {
+    mainWithLogs();
+    write(CHANGES, changes('', '```text', '- B30: hidden in a block.', '```'));
+    write(USAGE, `${usage()}\n\`\`\`\n| Wed 16 Dec 2026 | B30 | hidden |\n`);
+    commit('docs: rows hidden in code blocks');
+    expect(checkNotes(root, 'main', 'HEAD', env)).toEqual([
+      'docs/AI-USAGE.md: a code block written by hand (the logs hold rows; write them in a note under docs/notes/)',
+      'CHANGELOG.md: a code block written by hand (the logs hold rows; write them in a note under docs/notes/)',
+    ]);
+  });
+
+  it('refuses a fold that loses a note row which the log already held word for word', () => {
+    mainWithLogs(true);
+    write('docs/notes/twin.md', '## AI-USAGE\n\n| Mon 14 Dec 2026 | B01 | the rails |\n');
+    commit('docs: a twin row lands as a note');
+    git('branch', '--force', 'main');
+    rmSync(join(root, 'docs/notes/twin.md'));
+    commit('docs: the twin note deleted without its fold');
+    expect(checkNotes(root, 'main', 'HEAD', env)).toEqual([
+      'docs/AI-USAGE.md: loses a row of the folded note docs/notes/twin.md: "|Mon 14 Dec 2026|B01|the rails|"',
+    ]);
+  });
+});
