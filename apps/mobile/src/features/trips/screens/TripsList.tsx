@@ -16,8 +16,23 @@ import { AppText, DateChips, Skeleton, TripRow, type StatusVisual } from '../../
 import { tripDay } from '../../trip';
 
 export type TripsFilter = 'all' | 'driving' | 'riding';
-/** The states this list draws so far (07 §5.7); the others join with their copy. */
-export type TripsStatus = 'confirmed' | 'open' | 'cancelled_by_driver' | 'completed';
+/** The states this list draws (07 §5.7): a driven trip's, or the member's seat's (B36 part 4b). */
+export type TripsStatus =
+  | 'open'
+  | 'boarding'
+  | 'on_the_way'
+  | 'arrived'
+  | 'completed'
+  | 'cancelled'
+  | 'lapsed'
+  | 'confirmed'
+  | 'changed'
+  | 'on_board'
+  | 'absent'
+  | 'driver_absent'
+  | 'under_review'
+  | 'you_cancelled'
+  | 'cancelled_by_driver';
 
 interface TripsItemBase {
   id: string;
@@ -30,10 +45,12 @@ interface TripsItemBase {
 
 export type TripsItem = TripsItemBase &
   (
-    | ({ side: 'riding'; driver: { name: string; verified: boolean } } & (
-        | { direction: 'to_campus'; pickupEtaAt: Date; promisedPickupAt?: Date }
-        | { direction: 'from_campus' }
-      ))
+    | ({ side: 'riding'; driver: { name: string; verified: boolean } } &
+        // A seat to a campus has its pickup times while its stop is live; a cancelled one has none.
+        (
+          | { direction: 'to_campus'; pickupEtaAt?: Date; promisedPickupAt?: Date }
+          | { direction: 'from_campus' }
+        ))
     | {
         side: 'driving';
         direction: 'to_campus' | 'from_campus';
@@ -62,12 +79,23 @@ const FILTERS: { filter: TripsFilter; key: string }[] = [
   { filter: 'riding', key: tk('trips.filter.riding') },
 ];
 
-// 07 §5.7's rows for these states.
+// 07 §5.7's rows for these states; "Changed · review" is 05 M12's (its look: B36 part 4b, decisions log).
 const STATUS: Record<TripsStatus, Omit<StatusVisual, 'label'> & { key: string }> = {
-  confirmed: { ink: 'success', icon: 'status.ok', key: tk('trips.status.confirmed') },
   open: { ink: 'neutral', icon: 'seats', key: tk('trips.status.open') },
-  cancelled_by_driver: { ink: 'error', icon: 'cancel', key: tk('trips.status.cancelledByDriver') },
+  boarding: { ink: 'primary', icon: 'time', key: tk('trips.status.boarding') },
+  on_the_way: { ink: 'primary', icon: 'pin.driver', key: tk('trips.status.onTheWay') },
+  arrived: { ink: 'success', icon: 'arrived', key: tk('trips.status.arrived') },
   completed: { ink: 'primary', icon: 'arrived', key: tk('trips.status.completed') },
+  cancelled: { ink: 'neutral', icon: 'cancel', key: tk('trips.status.cancelled') },
+  lapsed: { ink: 'neutral', icon: 'status.expired', key: tk('trips.status.lapsed') },
+  confirmed: { ink: 'success', icon: 'status.ok', key: tk('trips.status.confirmed') },
+  changed: { ink: 'warning', icon: 'edit', key: tk('trips.status.changed') },
+  on_board: { ink: 'primary', icon: 'seats', key: tk('trips.status.onBoard') },
+  absent: { ink: 'warning', icon: 'absent', key: tk('trips.status.absent') },
+  driver_absent: { ink: 'warning', icon: 'absent', key: tk('trips.status.driverAbsent') },
+  under_review: { ink: 'info', icon: 'status.info', key: tk('trips.status.underReview') },
+  you_cancelled: { ink: 'neutral', icon: 'cancel', key: tk('trips.status.youCancelled') },
+  cancelled_by_driver: { ink: 'error', icon: 'cancel', key: tk('trips.status.cancelledByDriver') },
 };
 
 const INITIAL = 24;
@@ -101,7 +129,7 @@ function byDay(items: TripsItem[], part: string): DaySection[] {
 
 /** The row's time line, shown and spoken: a past completed trip "Left", else the plan. */
 function timeLine(t: TFunction, item: TripsItem, past: boolean) {
-  if (item.side === 'riding' && item.direction === 'to_campus') {
+  if (item.side === 'riding' && item.direction === 'to_campus' && item.pickupEtaAt !== undefined) {
     const range = pickupRange(item.pickupEtaAt, item.promisedPickupAt);
     const times = { from: formatTime(range.from), to: formatTime(range.to) };
     return { time: t('trips.row.pickup', times), timeSpoken: t('trip.pickupRange.a11y', times) };

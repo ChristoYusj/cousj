@@ -1,11 +1,82 @@
 // M12's empty Upcoming (05 M12 States, 07 §5.11; S0-59; B28 with B30): "No trips in the next 7 days." with
 // Find a ride, which opens M22 "Where to?", and Offer a ride, which opens M16; both screens exist now, so
 // no dead link (05 M12, amended Sat 28 Nov 2026). Rendered in a router whose find and publish pages are stubs.
-import { cleanup, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+// B36 part 4b wires the list: list_my_trips for Upcoming (the next 31 days) and Past (the last 30), the chips
+// asking the server for their side, a row opening its trip (M26), and Try again after a failed read. The
+// Supabase client is a fake that answers as postgrest-js does; queried by role and name.
+import { router } from 'expo-router';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderRouter,
+  screen,
+  waitFor,
+} from 'expo-router/testing-library';
 import { View } from 'react-native';
 import { TestRootLayout } from '../../../test/TestRootLayout';
 import { TabStack } from '../../shell';
 import { TripsScreen } from '../screens/TripsScreen';
+
+type Answer = { data: unknown; error: unknown; status: number };
+type Call = {
+  name: string;
+  args: { p_from: string; p_to: string; p_role: string };
+  signal: AbortSignal;
+};
+
+const mockCalls: Call[] = [];
+let mockRespond: (call: Call) => Promise<Answer>;
+
+jest.mock('../../../lib/supabase', () => ({
+  getSupabase: () => ({
+    rpc: (name: string, args: Call['args']) => ({
+      abortSignal: (signal: AbortSignal) => {
+        const call = { name, args, signal };
+        mockCalls.push(call);
+        return mockRespond(call);
+      },
+    }),
+  }),
+}));
+
+const NOW = new Date('2026-12-15T10:00:00Z');
+const TRIP = '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f';
+const CAMPUS = {
+  id: '0b5a3c1e-7d2f-4e8a-9c6b-1f2e3d4c5b6a',
+  code: 'CST',
+  short_name: 'CST Mar Roukoz',
+};
+const drive = {
+  side: 'driving',
+  trip_id: TRIP,
+  booking_id: null,
+  departs_at: '2026-12-16T15:30:00+00:00',
+  latest_arrival_at: null,
+  direction: 'from_campus',
+  campus: CAMPUS,
+  status: 'scheduled',
+  trip_status: 'scheduled',
+  passengers: 2,
+  seats_left: 1,
+  seats_total: 3,
+  pending_requests: 0,
+  weekly: false,
+  changed: false,
+  driver: null,
+  pickup_eta_at: null,
+  promised_pickup_at: null,
+};
+const ok = (data: unknown) => Promise.resolve({ data, error: null, status: 200 });
+/** Upcoming answers `upcoming`, Past answers []. */
+const answerUpcoming = (upcoming: unknown[]) => (call: Call) =>
+  ok(Date.parse(call.args.p_from) >= NOW.getTime() - 1000 ? upcoming : []);
+
+beforeEach(() => {
+  jest.useFakeTimers({ now: NOW, doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+  mockCalls.length = 0;
+  mockRespond = answerUpcoming([]);
+});
 
 /** The router's render promise, with expo-router's helpers attached: keep it, and await it (SDK 57). */
 function renderTrips() {
@@ -16,6 +87,7 @@ function renderTrips() {
       'trips/index': TripsScreen,
       'find/index': () => <View testID="find-stub" />,
       'publish/index': () => <View testID="publish-stub" />,
+      'trip/[tripId]/index': () => <View testID="trip-stub" />,
     },
     { initialUrl: '/trips' },
   );
@@ -23,13 +95,14 @@ function renderTrips() {
 
 afterEach(async () => {
   await cleanup();
+  jest.useRealTimers();
 });
 
 describe('TripsScreen (M12) with no trip', () => {
   it('opens "Where to?" with Find a ride', async () => {
     const rendered = renderTrips();
     await Promise.resolve(rendered);
-    expect(screen.getByText('No trips in the next 7 days.')).toBeOnTheScreen();
+    expect(await screen.findByText('No trips in the next 7 days.')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Find a ride' }));
     expect(rendered.getPathname()).toBe('/find');
     expect(screen.getByTestId('find-stub')).toBeOnTheScreen();
@@ -38,8 +111,61 @@ describe('TripsScreen (M12) with no trip', () => {
   it('opens the publish flow with Offer a ride', async () => {
     const rendered = renderTrips();
     await Promise.resolve(rendered);
-    await fireEvent.press(screen.getByRole('button', { name: 'Offer a ride' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Offer a ride' }));
     expect(rendered.getPathname()).toBe('/publish');
     expect(screen.getByTestId('publish-stub')).toBeOnTheScreen();
+  });
+});
+
+describe('TripsScreen (M12) wired to list_my_trips', () => {
+  it("reads Upcoming and Past for all sides, and opens a row's trip", async () => {
+    mockRespond = answerUpcoming([drive]);
+    const rendered = renderTrips();
+    await Promise.resolve(rendered);
+    const row = await screen.findByRole('button', { name: /From CST Mar Roukoz/ });
+    expect(mockCalls.map((c) => c.args)).toEqual(
+      expect.arrayContaining([
+        { p_from: '2026-12-15T10:00:00.000Z', p_to: '2027-01-15T10:00:00.000Z', p_role: 'all' },
+        { p_from: '2026-11-15T10:00:00.000Z', p_to: '2026-12-15T10:00:00.000Z', p_role: 'all' },
+      ]),
+    );
+    await fireEvent.press(row);
+    expect(rendered.getPathname()).toBe(`/trip/${TRIP}`);
+  });
+
+  it('asks the server again for the chosen side', async () => {
+    mockRespond = answerUpcoming([drive]);
+    const rendered = renderTrips();
+    await Promise.resolve(rendered);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Riding' }));
+    await waitFor(() => expect(mockCalls.some((c) => c.args.p_role === 'riding')).toBe(true));
+  });
+
+  it('reads again when the tab comes back into view, as after publishing a trip (review round 1)', async () => {
+    const rendered = renderTrips();
+    await Promise.resolve(rendered);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Offer a ride' }));
+    expect(rendered.getPathname()).toBe('/publish');
+    mockRespond = answerUpcoming([drive]);
+    await act(async () => {
+      router.back();
+      await Promise.resolve();
+    });
+    expect(await screen.findByRole('button', { name: /From CST Mar Roukoz/ })).toBeOnTheScreen();
+  });
+
+  it('shows the failure with Try again, then the rows', async () => {
+    mockRespond = () =>
+      Promise.resolve({
+        data: null,
+        error: { code: 'PGRST301', message: 'x', details: null, hint: null },
+        status: 500,
+      });
+    const rendered = renderTrips();
+    await Promise.resolve(rendered);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    mockRespond = answerUpcoming([drive]);
+    await fireEvent.press(retry);
+    expect(await screen.findByRole('button', { name: /From CST Mar Roukoz/ })).toBeOnTheScreen();
   });
 });
