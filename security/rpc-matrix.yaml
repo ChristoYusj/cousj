@@ -715,6 +715,9 @@ private:
     # B23 part b1, 03 §3.2 (drafted by Claude from 02 §5.1's internal-helper family): whether a date is a
     # holiday or a closure of the campus, read by the series job and cancel_trip's late rule.
     - private.is_holiday(date, uuid)
+    # B38 part 1a, 02 §5.5 (design: "revoke execute … from public, anon, authenticated"; no private.rls_* wrapper,
+    # T-FN-2): the Verified milestone's writer, called only inside the completing transitions (03 DL-19).
+    - private.mark_verified(uuid, timestamp with time zone)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
@@ -730,6 +733,9 @@ private:
     # B28 part 2b, 02 §5.1, §7.2 (drafted by Claude from 02 §5.1's RLS-helper family): the trip: branch of
     # realtime_select, which runs as the joining member (topic_uuid itself is the owner's).
     - private.rls_trip_topic(text)
+    # B38 part 1c, 02 §5.3: a live seat of the caller on the trip (no awaiting_funds before X6); arrival_events_select
+    # only until B33 part 1b wires it into rls_trip_participant.
+    - private.rls_trip_passenger(uuid)
   # The auth hooks (08 §5.5): GoTrue's role only.
   supabase_auth_admin:
     - private.hook_before_user_created(jsonb)

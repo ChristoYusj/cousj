@@ -202,6 +202,27 @@ update public.bookings as b set pickup_stop_id = s.id
 from public.trip_stops as s where s.booking_id = b.id and b.id::text like 'a3300000-%';
 update public.trips set seats_booked = 1, route_version = 2 where id = 'a2800000-0000-4000-8000-000000000001';
 
+-- B38 part 1b (02 §6.8.1): RE1, U-CXL's confirmed late cancellation of their seat on T1 (bx), stamped at the
+-- cancellation. Planted for the matrix: bx was cancelled hours before departure, which BK-9 would not count as late,
+-- so lead_s is a fixed 90 minutes, under 03 BK-9's 2 h, as a real late cancel's would be (review round 1, F1); whether a cancellation is late
+-- is the cancel function's rule (B36), not the table's. A late cancel never touches the Verified mark (S0-38).
+insert into public.reliability_events (user_id, role, kind, trip_id, booking_id, lead_s, status, created_at)
+select b.passenger_id, 'passenger', 'late_cancel', b.trip_id, b.id, 5400, 'confirmed', b.cancelled_at
+from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000002';
+
+-- B38 part 1c (02 §6.10.2): the matrix's timeline rows, planted on T1 (the writers come with B38's RPCs), stamped on
+-- T1's own day in its order, though T1 has not run (the policy reads no time; review round 1, F3): AE2 and AE3,
+-- U-DRV's "at the pickup" on B1 (U-ACC's seat) and on bx (U-CXL's, which U-CXL then cancelled) at the pickup's
+-- time; AE1, T1's trip-level arrival tapped by U-DRV. Coarse buckets only, never a position.
+insert into public.arrival_events (trip_id, booking_id, kind, source, actor_id, received_at, evidence)
+select 'a2800000-0000-4000-8000-000000000001', v.booking_id::uuid, v.kind, 'driver_tap', t.driver_id,
+  t.departure_at + v.after, '{"dist_bucket": "le150", "acc_bucket": "le20"}'
+from (values ('a3300000-0000-4000-8000-000000000001', 'at_pickup', interval '11 minutes'),
+             ('a3300000-0000-4000-8000-000000000002', 'at_pickup', interval '11 minutes'),
+             (null, 'arrived', interval '40 minutes'))
+  as v (booking_id, kind, after)
+cross join public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
+
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it. It is for the departure
 -- the publish tests send, in three days at 07:30 Beirut time: publish_trip refuses a quote made for another

@@ -696,6 +696,14 @@ All notable changes to CoUSJ are recorded here. The format follows
   `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
   `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
   wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
+- B38 (part 1a, the trip-day columns): trips and bookings get the times of the trip day (boarding, start, arrival,
+  completion, at the pickup, boarded, absent, the driver reported as a no-show) and who marked the arrival, read by
+  the same members as the rest of their row; `private.mark_verified` sets a member's ✓ Verified mark once, owner only.
+- B38 (part 1b, the reliability marks): `reliability_events` records late cancellations and no-shows; each member
+  reads only their own marks (others will see counts), never who settled one, and no client writes them.
+- B38 (part 1c, the trip-day timeline): `arrival_events`, an append-only record of each trip-day tap with coarse
+  evidence buckets and never a position, read by the driver, the booking's passenger and, for trip-level events,
+  the trip's passengers.
 
 ### Changed
 
