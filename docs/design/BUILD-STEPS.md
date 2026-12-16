@@ -550,6 +550,7 @@ Each core step extends the seed with the rows its feature needs, adds its Maestr
 - **Goal:** driver ↔ passenger chat that opens on acceptance, quick replies, no photos, read-only 24 h after the trip, deleted after 30 days unless under report.
 - **Scope:** tables `conversations`, `messages`; the `conversation:` topic (`message.created {message_id}`); acceptance opens the conversation; `in_ride_context` branch (2) conversations (§0); `send_message` (limits, idempotent `client_msg_id`, `chat.max_chars` 1000), `mark_conversation_read`, `list_conversations`, `list_messages`; quick-reply codes (02); the read-only rule (trip + 24 h, cancel + 2 h); the community-rules filter (08 §9.4); screens **M14**, **M42**.
 - **Done when:** Realtime tests pass (a non-member gets 0; access ends after a cancellation); RU-CHAT passes; script payloads render inert (PT-XSS); `chat-01`, `chat-02` pass.
+- **Amended Tue 15 Dec 2026 (B35 part 1b; decisions log):** "access ends after a cancellation" reads with 08 §6.8 (:650, the two members while the thread is not purged): after a cancellation the members may still join `conversation:<id>`, and access to new content ends with the writable window (cancel + `chat.read_only_after_cancel`), after which `send_message` refuses, so nothing more is sent on the topic; a block refuses a new join at once (`35-conversation-topic`, the integration suite).
 
 #### B36 · My trips, edits and cancellations
 - **Phase** 2 · **Depends on** B35 · **Refs** 03 §3.5, §3.8, §4.2, §4.6, DL-2, DL-3; 04 C-5; 05 M12, M30–M32, MOB-10 · security-critical
