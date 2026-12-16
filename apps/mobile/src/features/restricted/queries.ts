@@ -5,6 +5,7 @@
 // screen never calls Supabase itself (05 §2's module rules).
 import { getMyAccountState, type AccountState, type ReadError } from '@cousj/api-client';
 import { useCallback, useEffect, useState } from 'react';
+import { unregisterPush } from '../../lib/push-native';
 import { getSupabase } from '../../lib/supabase';
 
 /** The read's time limit: the boot's 10 s (05 §6.1). */
@@ -53,11 +54,13 @@ export function useAccountState(): { read: AccountStateRead; retry: () => void }
 }
 
 /**
- * 05 §6.1's step 3 alone, the local sign-out (this phone only). It settles even when the call fails, so the
- * page can still go to the index. B08b's signOut (the six steps) replaces it when it merges.
+ * 05 §6.1's steps 1 and 3: the push token's unregister, then the local sign-out (this phone only). It
+ * settles even when a call fails, so the page can still go to the index. B08b's signOut (the six steps) replaces it when it merges.
  */
-export function signOutHere(): Promise<void> {
-  return getSupabase()
+export async function signOutHere(): Promise<void> {
+  // Step 1 first (B25): this phone's push token, best effort under 3 s, while the session still holds it.
+  await unregisterPush();
+  await getSupabase()
     .auth.signOut({ scope: 'local' })
     .then(
       () => undefined,
