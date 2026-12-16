@@ -53,9 +53,13 @@ here and must never be copied in.
   pull request when together they stay under about 600 changed lines. Keep about eight pull requests open at most:
   with strict status checks each merge makes the others update. A red or waiting pull request is skipped, not
   waited on.
-- Shared files (`docs/decisions-log.md`, `CHANGELOG.md`, `docs/steps-status.yaml`, the English i18n file,
-  `docs/AI-USAGE.md`, `apps/mobile/src/app/_layout.tsx`) are edited last, after the final update from `main`, with
-  duplicate rows removed. Generated files are regenerated (`pnpm docs:gen`, `pnpm rls:gen`, `pnpm db:types`), never
+- The shared logs (`CHANGELOG.md`, `docs/AI-USAGE.md`, `docs/decisions-log.md`, `docs/steps-status.yaml`) are never
+  edited by hand: each pull request writes its own note, `docs/notes/<name>.md` (format in `docs/notes/README.md`),
+  and only a fold pull request (`pnpm docs:fold`) appends the landed notes to them; `docs:check` refuses a row or a
+  status written by hand. Fold before a release's version bump and before a gate's records. A branch with
+  hand-written rows moves them into a note with `pnpm docs:adopt <name>`. The other shared files (the English i18n
+  file, `apps/mobile/src/app/_layout.tsx`) are edited last, after the final update from `main`, with duplicate rows
+  removed. Generated files are regenerated (`pnpm docs:gen`, `pnpm rls:gen`, `pnpm db:types`), never
   merged by hand.
 - An unmerged migration's version is a draft: when it lands it takes a version after the newest on `main`.
 - Docs that need only the designs can be written any time; the feature freeze ends feature work, not docs.
@@ -91,8 +95,9 @@ here and must never be copied in.
   simulator video.
 - The pull request's description: the step, the red output, the review findings with their proofs, the critique,
   and what was seen on a device when there was a run; at most 40 lines for a normal change and 150 for a critical
-  one. Set the step's `status` in `docs/steps-status.yaml` and run `pnpm docs:gen`; add the `CHANGELOG.md` line and a
-  few "notes as built" lines where the design and the code now differ.
+  one. The pull request's note (`docs/notes/<name>.md`) holds its `CHANGELOG.md` line, its `docs/AI-USAGE.md` row, its
+  decisions-log rows and the step's `status` (the `steps-status` fragment); run `pnpm docs:gen`, and add a few "notes
+  as built" lines where the design and the code now differ.
 
 ### Landing a pull request
 
@@ -234,6 +239,7 @@ that fires is the guard working: never route around it.
 | `pnpm e2e:android -- --suite <name>`, `pnpm e2e:console`                | Maestro on the running emulator or phone; Playwright (`e2e:console` from a later B18 part)                                                       |
 | `pnpm rls:gen`, `pnpm golden:gen`, `pnpm db:types`, `pnpm tokens:build` | regenerate after changing their sources (`golden:gen` from B15)                                                                                  |
 | `pnpm docs:gen`, `pnpm docs:check`                                      | regenerate and check the docs                                                                                                                    |
+| `pnpm docs:fold`, `pnpm docs:adopt <name>`                              | append the landed notes to the shared logs (a fold pull request only); move a branch's hand-written log rows into a note                         |
 | `pnpm security:all`                                                     | every local security tool; report in `security/reports/<date>/` (from B50)                                                                       |
 
 ## Environment
@@ -281,5 +287,5 @@ that fires is the guard working: never route around it.
 
 ## Logging
 
-- One line per session in `docs/AI-USAGE.md`: date, step, what you did.
-- Decisions go in `docs/decisions-log.md` or an ADR, never silently.
+- One line per session in `docs/AI-USAGE.md`: date, step, what you did, written in the pull request's note.
+- Decisions go in `docs/decisions-log.md` (through the note) or an ADR, never silently.
