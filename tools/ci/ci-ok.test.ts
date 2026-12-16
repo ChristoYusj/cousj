@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { decide, editOnly, type PriorJob } from './ci-ok.ts';
+import {
+  decide,
+  editOnly,
+  MISSING_LIMIT_MS,
+  POLL_MS,
+  RUNNING_LIMIT_MS,
+  settle,
+  type PriorJob,
+} from './ci-ok.ts';
 
 const green = {
   static: { result: 'success' },
@@ -200,6 +208,176 @@ describe('decide, any other event', () => {
           prior: allGreen(),
         }),
       ).toEqual([`ci-ok decides pull_request and merge_group events only, not "${event}"`]);
+    }
+  });
+});
+
+// Wed 16 Dec 2026 (#300): a title or description edit made while the code run on the same head was still going
+// started an edit-only run whose ci-ok failed at once ("still in_progress"). Its check suite was the newest on the
+// head, so GitHub read that red ci-ok and the queue waited, though the code run's own ci-ok went green 6 minutes
+// later. settle() makes the edit-only run wait for that code run and then decide on its result: still no pass
+// without a green run of every job on this head commit.
+describe('settle, an edit while the code run on the same head is still going (#300)', () => {
+  const edit = {
+    event: 'pull_request',
+    draft: false,
+    action: 'edited',
+    baseChanged: false,
+    needs: skipped,
+  };
+  // #300's own first read (run 49842111563, job 153578252279): static queued, unit and db in progress.
+  const going: PriorJob[] = [
+    job('static', null, '2026-12-16T16:09:21Z', 'queued'),
+    job('unit', null, '2026-12-16T16:09:01Z'),
+    job('db', null, '2026-12-16T16:09:01Z'),
+  ];
+
+  /** A fake clock: sleep() moves now(); reads hand out the snapshots in turn, the last one for ever. */
+  function harness(snapshots: PriorJob[][]) {
+    let clock = 0;
+    let reads = 0;
+    const slept: number[] = [];
+    const lines: string[] = [];
+    return {
+      readPrior: () => {
+        const snapshot = snapshots[Math.min(reads, snapshots.length - 1)] ?? [];
+        reads += 1;
+        return Promise.resolve(snapshot);
+      },
+      wait: {
+        now: () => clock,
+        sleep: (ms: number) => {
+          slept.push(ms);
+          clock += ms;
+          return Promise.resolve();
+        },
+        log: (line: string) => {
+          lines.push(line);
+        },
+      },
+      reads: () => reads,
+      slept,
+      lines,
+    };
+  }
+
+  it('waits for the running code run and passes once every job of it succeeded', async () => {
+    const h = harness([going, going, allGreen('2026-12-16T16:09:01Z')]);
+    expect(await settle(edit, h.readPrior, h.wait)).toEqual([]);
+    expect(h.slept).toEqual([POLL_MS, POLL_MS]);
+    expect(h.lines[0]).toContain('static, unit, db');
+  });
+
+  it('fails when the code run it waited for failed: the wait never turns a red run green', async () => {
+    const done = [...allGreen('2026-12-16T16:09:01Z')].map((j) =>
+      j.name === 'unit' ? job('unit', 'failure', j.startedAt) : j,
+    );
+    const h = harness([going, done]);
+    expect(await settle(edit, h.readPrior, h.wait)).toEqual([
+      'unit: failure in the newest earlier run on this head commit',
+    ]);
+  });
+
+  it('fails when the code run it waited for was cancelled', async () => {
+    const done = [...allGreen('2026-12-16T16:09:01Z')].map((j) =>
+      j.name === 'db' ? job('db', 'cancelled', j.startedAt) : j,
+    );
+    const h = harness([going, done]);
+    expect(await settle(edit, h.readPrior, h.wait)).toEqual([
+      'db: cancelled in the newest earlier run on this head commit',
+    ]);
+  });
+
+  it('fails closed at the time limit while the code run is still going', async () => {
+    const h = harness([going]);
+    expect(await settle(edit, h.readPrior, h.wait)).toEqual([
+      'static: still queued in the newest earlier run on this head commit',
+      'unit: still in_progress in the newest earlier run on this head commit',
+      'db: still in_progress in the newest earlier run on this head commit',
+    ]);
+    expect(h.slept.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(RUNNING_LIMIT_MS);
+    expect(h.slept.reduce((a, b) => a + b, 0)).toBeLessThan(RUNNING_LIMIT_MS + POLL_MS);
+  });
+
+  // #276 (run 49786188510): the edit's run started a second before the push's run, and read no job at all.
+  it('waits a short while for a code run that is not visible yet, then decides on it', async () => {
+    const h = harness([[], going, allGreen('2026-12-16T11:29:40Z')]);
+    expect(await settle(edit, h.readPrior, h.wait)).toEqual([]);
+  });
+
+  it('fails after the short limit when no code run of this head ever shows', async () => {
+    const h = harness([[]]);
+    expect(await settle(edit, h.readPrior, h.wait)).toEqual([
+      'static: no earlier run on this head commit',
+      'unit: no earlier run on this head commit',
+      'db: no earlier run on this head commit',
+    ]);
+    const waited = h.slept.reduce((a, b) => a + b, 0);
+    expect(waited).toBeGreaterThanOrEqual(MISSING_LIMIT_MS);
+    expect(waited).toBeLessThan(MISSING_LIMIT_MS + POLL_MS);
+    expect(MISSING_LIMIT_MS).toBeLessThan(RUNNING_LIMIT_MS);
+  });
+
+  it('does not wait when the head already has its green run (an edit after the code run ended)', async () => {
+    const h = harness([allGreen()]);
+    expect(await settle(edit, h.readPrior, h.wait)).toEqual([]);
+    expect(h.slept).toEqual([]);
+    expect(h.reads()).toBe(1);
+  });
+
+  it('does not wait when the newest earlier run already failed', async () => {
+    const h = harness([[...allGreen(), job('db', 'failure', '2026-12-09T11:00:00Z')]]);
+    expect(await settle(edit, h.readPrior, h.wait)).toEqual([
+      'db: failure in the newest earlier run on this head commit',
+    ]);
+    expect(h.slept).toEqual([]);
+  });
+
+  it('does not wait when a job of this run failed instead of being skipped', async () => {
+    const h = harness([going]);
+    expect(
+      await settle(
+        { ...edit, needs: { ...skipped, unit: { result: 'failure' } } },
+        h.readPrior,
+        h.wait,
+      ),
+    ).toContain('unit: failure in this run');
+    expect(h.slept).toEqual([]);
+  });
+
+  // Review round 1: a failed read of the earlier runs (a GitHub API 5xx) is read again, not a red ci-ok at once.
+  it('reads again after a failed read, and decides on the next read that works', async () => {
+    const h = harness([going, allGreen('2026-12-16T16:09:01Z')]);
+    let calls = 0;
+    const flaky = () => {
+      calls += 1;
+      return calls === 2 ? Promise.reject(new Error('GitHub API /repos: 502')) : h.readPrior();
+    };
+    expect(await settle(edit, flaky, h.wait)).toEqual([]);
+    expect(h.lines.some((line) => line.includes('GitHub API /repos: 502'))).toBe(true);
+  });
+
+  it('fails when the reads keep failing past the limit', async () => {
+    const h = harness([]);
+    const broken = () => Promise.reject(new Error('GitHub API /repos: 503'));
+    await expect(settle(edit, broken, h.wait)).rejects.toThrow('GitHub API /repos: 503');
+    const waited = h.slept.reduce((a, b) => a + b, 0);
+    expect(waited).toBeGreaterThanOrEqual(MISSING_LIMIT_MS);
+    expect(waited).toBeLessThan(MISSING_LIMIT_MS + POLL_MS);
+  });
+
+  it('never reads earlier runs or waits on a code event, a merge group or a draft', async () => {
+    for (const input of [
+      { ...edit, action: 'synchronize', needs: green },
+      { ...edit, baseChanged: true, needs: skipped },
+      { ...edit, event: 'merge_group', action: 'checks_requested', needs: green },
+      { ...edit, draft: true },
+    ]) {
+      const h = harness([going]);
+      const expected = decide({ ...input, prior: [] });
+      expect(await settle(input, h.readPrior, h.wait)).toEqual(expected);
+      expect(h.reads()).toBe(0);
+      expect(h.slept).toEqual([]);
     }
   });
 });
