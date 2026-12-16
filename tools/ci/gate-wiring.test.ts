@@ -569,6 +569,7 @@ describe('CI caches: a pull request run restores only, a run on main saves', () 
     ['.github/actions/setup-pnpm/action.yml', '(composite)', 'pnpm install --frozen-lockfile'],
     ['.github/workflows/pr-checks.yml', 'static', 'pnpm native-guard'],
     ['.github/workflows/pr-checks.yml', 'unit', 'pnpm test'],
+    ['.github/workflows/main-caches.yml', 'gradle', 'pnpm native-guard'],
   ])('%s %s: restores before `%s` and saves after it', (file, job, run) => {
     const steps = owners.find((owner) => owner.file === file && owner.job === job)?.steps ?? [];
     const runAt = steps.findIndex((step) => step.run === run);
@@ -606,6 +607,82 @@ describe('CI caches: a pull request run restores only, a run on main saves', () 
         }
       }
     }
+  });
+});
+
+// Wed 16 Dec 2026 (B02a): the merge queue's first run restored a Gradle cache from 10 Dec. Only a run on main
+// saves (the guard above), and until now only the nightly's pr-suite ran native-guard on main: it skips the nights
+// when main has not moved, so main kept no newer copy, and a pull request's or a merge group's own entries are not
+// visible to the other runs. main-caches.yml saves main's copy after each change lands on main.
+describe("main-caches.yml: main's Gradle cache after each change lands", () => {
+  type Step = {
+    name?: string;
+    id?: string;
+    uses?: string;
+    if?: string;
+    run?: string;
+    with?: Record<string, unknown>;
+  };
+  type Job = { steps?: Step[]; permissions?: unknown; 'timeout-minutes'?: number };
+  const file = '.github/workflows/main-caches.yml';
+  const present = existsSync(fileURLToPath(new URL(`../../${file}`, import.meta.url)));
+  const workflow = parse(present ? repoFile(file) : 'jobs: {}') as {
+    on: unknown;
+    permissions?: unknown;
+    concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
+    jobs: Record<string, Job>;
+  };
+  const steps = workflow.jobs['gradle']?.steps ?? [];
+  const restore = steps.find((step) => (step.uses ?? '').startsWith('actions/cache/restore@'));
+  const guard = `steps.${restore?.id ?? '?'}.outputs.cache-hit != 'true'`;
+  const prChecks = (
+    parse(repoFile('.github/workflows/pr-checks.yml')) as { jobs: Record<string, Job> }
+  ).jobs['static']?.steps?.find((step) => (step.uses ?? '').startsWith('actions/cache/restore@'));
+
+  it('runs on a push to main only: no pull request, merge group, tag or other branch', () => {
+    expect(workflow.on).toEqual({ push: { branches: ['main'] } });
+  });
+
+  it('has the gradle job alone, with read access to the code and nothing else', () => {
+    expect(Object.keys(workflow.jobs)).toEqual(['gradle']);
+    expect(workflow.permissions).toEqual({ contents: 'read' });
+    expect(workflow.jobs['gradle']?.permissions).toEqual({ contents: 'read' });
+    expect(workflow.jobs['gradle']?.['timeout-minutes']).toBeLessThanOrEqual(20);
+  });
+
+  it('keeps one run at a time: a newer push cancels an older run', () => {
+    expect(workflow.concurrency).toEqual({ group: 'main-caches', 'cancel-in-progress': true });
+  });
+
+  it("restores the same path under the same key as static's restore, so pull requests and merge groups read it", () => {
+    expect(restore?.with?.['path']).toBe(prChecks?.with?.['path']);
+    expect(restore?.with?.['key']).toBe(prChecks?.with?.['key']);
+  });
+
+  it('keys the cache on the init script too, in both workflows', () => {
+    for (const key of [restore?.with?.['key'], prChecks?.with?.['key']]) {
+      expect(key).toBe(
+        "gradle-${{ runner.os }}-${{ hashFiles('tools/checks/native-guard.ts', 'tools/checks/gradle/**', 'pnpm-lock.yaml') }}",
+      );
+    }
+  });
+
+  it('only looks the key up: an exact hit downloads nothing, a miss builds a clean copy with no older entry under it', () => {
+    expect(restore?.with?.['lookup-only']).toBe(true);
+    expect(restore?.with).not.toHaveProperty('restore-keys');
+  });
+
+  it('installs and runs native-guard only when the exact key is missing', () => {
+    const install = steps.find((step) => (step.uses ?? '').endsWith('/.github/actions/setup-pnpm'));
+    const nativeGuard = steps.find((step) => step.run === 'pnpm native-guard');
+    expect(install?.if).toBe(guard);
+    expect(nativeGuard?.if).toBe(guard);
+  });
+
+  it('checks out without keeping the token, as every other job does', () => {
+    const checkout = steps[0];
+    expect(checkout?.uses ?? '').toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
+    expect(checkout?.with?.['persist-credentials']).toBe(false);
   });
 });
 

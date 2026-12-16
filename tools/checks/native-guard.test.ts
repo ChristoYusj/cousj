@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { introspect } from './cleartext-guard.ts';
 import { cmdArgs } from './lib/windows.ts';
@@ -419,11 +420,25 @@ describe('the iOS declarations in app.config.ts (05 §18.2; research 13; ADR 000
 
 describe('gradleMerge: the Gradle run behind the merged-manifest check (B04d)', () => {
   const dir = join('cache', 'staging');
+  // Wed 16 Dec 2026 (B02a): repo.maven.apache.org answered 429 to the shared runners. Every run reads Maven Central
+  // through Google's mirror (the init script) and waits longer between retries of a refused download: 5 tries,
+  // 2, 4, 8 and 16 s apart, instead of Gradle's 3 tries, 1 and 2 s apart.
+  const rateLimitArgs = [
+    '--init-script',
+    fileURLToPath(new URL('./gradle/maven-central-mirror.init.gradle', import.meta.url)),
+    '-Dorg.gradle.internal.repository.max.tentatives=5',
+    '-Dorg.gradle.internal.repository.initial.backoff=2000',
+  ];
 
   it('runs the wrapper with the release manifest task and the profile in APP_ENV (Linux and macOS)', () => {
     const run = gradleMerge(dir, 'staging', 'linux', { ANDROID_HOME: '/sdk' });
     expect(run.command).toBe(join(dir, 'android', 'gradlew'));
-    expect(run.args).toEqual([':app:processReleaseMainManifest', '--quiet', '--console=plain']);
+    expect(run.args).toEqual([
+      ':app:processReleaseMainManifest',
+      '--quiet',
+      '--console=plain',
+      ...rateLimitArgs,
+    ]);
     expect(run.cwd).toBe(join(dir, 'android'));
     expect(run.env).toMatchObject({ APP_ENV: 'staging', ANDROID_HOME: '/sdk' });
   });
@@ -438,6 +453,7 @@ describe('gradleMerge: the Gradle run behind the merged-manifest check (B04d)', 
         ':app:processReleaseMainManifest',
         '--quiet',
         '--console=plain',
+        ...rateLimitArgs,
       ]),
     );
     expect(run.windowsVerbatimArguments).toBe(true);
@@ -647,5 +663,51 @@ describe('B14b: the foreground location MapLibre brings (08 §16.2, Q8b)', () =>
         '<key>UIBackgroundModes</key><array><string>remote-notification</string></array>',
     );
     expect(iosProblems('production', info, privacy)).toEqual([]);
+  });
+});
+
+// Wed 16 Dec 2026 (B02a): HTTP 429 from repo.maven.apache.org failed native-guard in static on the merge queue.
+// The init script's behaviour was proven with Gradle 9.3.1 on a scratch build (the pull request has the runs); these
+// tests keep its wiring: the mirror, the fallback and every repository list it reaches.
+describe('the Maven Central mirror init script (B02a)', () => {
+  const path = fileURLToPath(new URL('./gradle/maven-central-mirror.init.gradle', import.meta.url));
+  const script = existsSync(path) ? readFileSync(path, 'utf8') : '';
+
+  it("reads Maven Central from Google's mirror, over https", () => {
+    expect(script).toContain(
+      "final String MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'",
+    );
+  });
+
+  it('moves only the https Maven Central repositories to it, by host', () => {
+    expect(script).toContain(
+      "final Set<String> CENTRAL_HOSTS = ['repo.maven.apache.org', 'repo1.maven.org'] as Set",
+    );
+    expect(script).toContain(
+      "if (central == null || central.scheme != 'https' || !CENTRAL_HOSTS.contains(central.host)) return",
+    );
+  });
+
+  it('keeps the real Maven Central as a fallback, once per list, at the URL the build named', () => {
+    expect(script).toContain("final String FALLBACK = 'MavenCentralFallback'");
+    expect(script).toContain('if (repositories.findByName(FALLBACK) == null) {');
+    expect(script).toContain('fallback.url = central');
+  });
+
+  it("covers the settings' lists and each project's lists", () => {
+    for (const list of [
+      'settings.buildscript.repositories',
+      'settings.pluginManagement.repositories',
+      'settings.dependencyResolutionManagement.repositories',
+      'project.buildscript.repositories',
+      'project.repositories',
+    ]) {
+      expect(script).toContain(`mirrorCentral(${list})`);
+    }
+  });
+
+  it('adds no http URL and no other host', () => {
+    const urls = script.match(/https?:\/\/[^\s'"]+/g) ?? [];
+    expect(urls).toEqual(['https://maven-central.storage-download.googleapis.com/maven2/']);
   });
 });
