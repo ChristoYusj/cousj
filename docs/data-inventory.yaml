@@ -3288,6 +3288,105 @@ entries:
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
     on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
+  - table: public.trips
+    column: cancelled_at
+    purpose: 'when the trip was cancelled (B36, 03 TR-5)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: 'with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)'
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: cancelled_by
+    purpose: 'who cancelled the trip: member (the driver), moderator, admin or system (B36)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: 'with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)'
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: cancel_reason_code
+    purpose: "the cancellation's reason code, the driver's chip or the system's (B36, 03 §4.2)"
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: 'with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)'
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: cancel_reason_text
+    purpose: "the driver's short reason, at most 140 characters, shown to the passengers (B36, 03 §4.2)"
+    sensitivity: M
+    source: member
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: 'with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)'
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: late_cancel
+    purpose: 'whether the driver cancelled under 12 h with a live booking (B36, 03 TR-5)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: 'with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)'
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.bookings
+    column: cancel_reason_code
+    purpose: "why the booking was cancelled: member_choice, the driver's chip, trip_cancelled or the system's (B36)"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
+    tag: Core
+  - table: public.bookings
+    column: cancel_reason_text
+    purpose: "the driver's short reason for a removal or a trip cancel, at most 140 characters (B36, 03 BK-10)"
+    sensitivity: M
+    source: member
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
+    tag: Core
+  - table: public.bookings
+    column: cancel_lead_s
+    purpose: 'seconds between the cancellation and the departure (B36, 02 §6.4.5)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
+    tag: Core
+  - table: public.bookings
+    column: late_cancel
+    purpose: "whether the cancellation was late under the booking's rules (B36, 03 BK-9, BK-10)"
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
+    tag: Core
   - table: public.bookings
     column: absent_marked_at
     purpose: 'when the driver marked the passenger absent (B38)'

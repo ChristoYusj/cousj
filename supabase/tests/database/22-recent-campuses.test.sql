@@ -51,11 +51,12 @@ create function pg_temp.mk(p_driver text, p_campus text, p_day int, p_after int,
 returns void
 language sql as $$
   insert into public.trips (occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
-    latest_arrival_at, window_end_at, seats_total, status, created_at)
+    latest_arrival_at, window_end_at, seats_total, status, created_at, cancelled_at)
   select (now() at time zone 'Asia/Beirut')::date + p_day, pg_temp.uid(p_driver), c.id, 'to_campus',
     'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik', now() + make_interval(days => p_day),
     now() + make_interval(days => p_day, mins => 30), now() + make_interval(days => p_day, mins => 60), 3,
-    p_status::public.trip_status, now() + make_interval(secs => p_after)
+    p_status::public.trip_status, now() + make_interval(secs => p_after),
+    case when p_status = 'cancelled' then now() end
   from public.campuses as c where c.code = p_campus
 $$;
 
