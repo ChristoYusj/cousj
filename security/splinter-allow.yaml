@@ -74,6 +74,12 @@ allow:
     cache_key: authenticated_security_definer_function_executable_public_get_my_recent_campuses_
     reason: by design (02 §7.1), the "Where to?" recent campuses are derived from the caller's own rows only (its trips as driver until B29, B31, B32 and B37), an active caller, at most 3 active campus ids with a date, proved by 22-recent-campuses and the generated matrix (B30)
   - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_list_places_p_campus_id uuid
+    reason: by design (05 M17; 02 §6.2.2), the pin picker's Common spots, a reference list every member already reads through places_select; any member but a deleting one, the active places that can be a point for one active campus (no campus gate, inside trip.pin_distance_km), a fixed set of fields, proved by 45-places-pins and the generated matrix (B27)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_my_recent_pins_
+    reason: by design (05 M17; 02 §7.1), the pin picker's Recent pins are derived from the caller's own rows only (its trips as driver and its requests until B29, B32 and B37), an active caller, at most 3 points with their labels and a date, proved by 45-places-pins and the generated matrix (B27)
+  - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_create_ride_request_p_trip_id uuid, p_pickup_lat double precision, p_pickup_lng double precision, p_pickup_label text, p_note text, p_scope text, p_passenger_request_id uuid, p_expected_price_minor bigint, p_client_request_id uuid
     reason: by design (03 §1.1, §4.5; 02 DM-1), a member asks for a seat through this SECURITY DEFINER RPC since ride_requests has no client write; the caller is an active auth.uid(), the trip must be visible to it (scheduled, an active driver, no block), with the caps and the pin's area checked, proved by 24-request-rpcs and the generated matrix (B31)
   - name: authenticated_security_definer_function_executable
@@ -91,3 +97,57 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_decline_ride_request_p_request_id uuid, p_client_request_id uuid
     reason: by design (03 §1.1, §4.5 RQ-3; 02 DM-1), the driver declines a pending request through this SECURITY DEFINER RPC since ride_requests has no client write; the caller is an active auth.uid() and the request's trip's driver, else not_found, proved by 29-decline and the generated matrix (B33)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_cancel_booking_p_booking_id uuid, p_scope text, p_ack_late boolean, p_client_request_id uuid
+    reason: by design (03 §1.1, §3.10 BK-9; 02 DM-1), the passenger cancels their own seat through this SECURITY DEFINER RPC since bookings and trip_stops have no client write; the caller is a not-deleted auth.uid() and the booking's passenger, else not_found, proved by 36-cancel and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_remove_passenger_p_booking_id uuid, p_scope text, p_reason_code public.cancel_reason, p_reason_text text, p_ack_late boolean, p_client_request_id uuid
+    reason: by design (03 §1.1, §3.10 BK-10; 02 DM-1), the driver removes a passenger through this SECURITY DEFINER RPC since bookings and trip_stops have no client write; the caller is a not-deleted auth.uid() and the booking's driver, not across a block, else not_found, proved by 36-cancel and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_cancel_trip_p_trip_id uuid, p_scope text, p_reason_code public.cancel_reason, p_reason_text text, p_ack_late boolean, p_client_request_id uuid
+    reason: by design (03 §1.1, §3.10 TR-5; 02 DM-1), the driver cancels their own trip through this SECURITY DEFINER RPC since trips, bookings and ride_requests have no client write; the caller is a not-deleted auth.uid() and the trip's driver, else not_found, proved by 36-cancel and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_cancel_terms_p_booking_id uuid, p_trip_id uuid, p_scope text
+    reason: by design (05 M31), the cancel sheet's terms for the caller's own booking or trip only, through this SECURITY DEFINER read; a not-deleted auth.uid() as the passenger, or the driver not across a block, anyone else not_found, proved by 36-cancel and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_list_my_trips_p_from timestamp with time zone, p_to timestamp with time zone, p_role text
+    reason: by design (05 M12), the caller's own trips only, as driver or passenger, in a range of 31 days at most, no row across a block, through this SECURITY DEFINER read since bookings and trips are read per row; proved by 37-my-trips and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_update_trip_p_trip_id uuid, p_expected_edit_seq integer, p_patch jsonb, p_scope text, p_route_quote_id uuid, p_ack_late_risk boolean, p_client_request_id uuid
+    reason: by design (03 §1.1, §3.8, §4.2; 02 DM-1), the driver edits their own trip through this SECURITY DEFINER RPC since trips, trip_changes and bookings have no client write; the caller is an active, attested auth.uid() and the trip's driver, else not_found, proved by 38-trip-edits and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_last_trip_change_p_booking_id uuid
+    reason: by design (05 M32), the last change of a trip read through the caller's own booking, as its passenger (only a change after their seat was confirmed) or its driver, else not_found, also across a block, proved by 38-trip-edits and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_acknowledge_trip_change_p_booking_id uuid, p_edit_seq integer
+    reason: by design (05 M32 "Keep my seat"; 02 DM-1), the passenger marks a change seen on their own confirmed booking through this SECURITY DEFINER RPC since bookings has no client write; anyone else not_found, also across a block, proved by 38-trip-edits and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_start_trip_p_trip_id uuid
+    reason: by design (03 §1.1, §3.1 TR-3, §4.7; 02 DM-1), the driver starts their own trip through this SECURITY DEFINER RPC since trips has no client write; the caller is an active auth.uid() and the trip's driver, else not_found, from T−boarding_lead with a live seat, proved by 38-trip-day-start and the generated matrix (B38)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_signal_at_pickup_p_booking_id uuid, p_client_event_id uuid
+    reason: by design (03 §1.1, §3.11 step 1, §4.7; 02 DM-1), the driver's « I'm here » through this SECURITY DEFINER RPC since arrival_events and bookings have no client write; the caller is an active auth.uid() and the booking's trip's driver, else not_found, one event per booking, proved by 38-trip-day-start and the generated matrix (B38)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_mark_boarded_p_booking_id uuid, p_client_event_id uuid
+    reason: by design (03 §1.1, §3.5 BK-5, §4.7; 02 DM-1), boarding is recorded through this SECURITY DEFINER RPC since arrival_events and bookings have no client write; the caller is an active auth.uid() and the booking's trip's driver or its passenger, else not_found, proved by 38-trip-day-start and the generated matrix (B38)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_mark_absent_p_booking_id uuid, p_client_event_id uuid
+    reason: by design (03 §1.1, §3.5 BK-7, BK-13, §4.7; 02 DM-1), the driver marks a passenger absent through this SECURITY DEFINER RPC since bookings, arrival_events and reliability_events have no client write; the caller is an active auth.uid() and the booking's trip's driver, else not_found, from the pickup + noshow.absent_after_pickup, proved by 39-no-shows and the generated matrix (B38)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_report_driver_no_show_p_booking_id uuid, p_client_event_id uuid
+    reason: by design (03 §1.1, §3.5 BK-8, BK-13, §4.7; 02 DM-1), the passenger reports the driver's no-show through this SECURITY DEFINER RPC since bookings, arrival_events and reliability_events have no client write; the caller is an active auth.uid() and the booking's passenger, else not_found, proved by 39-no-shows and the generated matrix (B38)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_open_contest_p_booking_id uuid, p_subject text, p_reason_code text, p_note text, p_client_request_id uuid
+    reason: by design (03 §1.1, §3.5 BK-12, §3.12, §4.7; 02 DM-1), the marked side contests its own no_show mark through this SECURITY DEFINER RPC since disputes and reliability_events have no client write; the caller is a not-deleted auth.uid() and the booking's passenger or its trip's driver, else not_found, the subject only that side's (forbidden), inside the window, once per mark, proved by 39-no-shows and the generated matrix (B38)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_withdraw_contest_p_dispute_id uuid
+    reason: by design (03 §1.1, §3.12; 02 DM-1), the opener withdraws their own open contest through this SECURITY DEFINER RPC since disputes has no client write; the caller is a not-deleted auth.uid() and the dispute's opener (another party forbidden, anyone else not_found), proved by 39-no-shows and the generated matrix (B38)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_report_arrival_p_trip_id uuid, p_booking_ids uuid[], p_source text, p_client_event_id uuid, p_client_ts timestamp with time zone, p_evidence jsonb, p_confirm_early boolean
+    reason: by design (03 §1.1, §4.7), the driver's « Arrived » and « Dropped off » go through this SECURITY DEFINER RPC, since bookings, trips and arrival_events have no client write (02 DM-1); only the trip's driver, from the departure, with buckets-only evidence, proved by supabase/tests/database/40-arrival.test.sql and the generated rpc/report_arrival test (B38 part 2c)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_confirm_arrival_p_booking_id uuid, p_client_event_id uuid, p_client_ts timestamp with time zone
+    reason: the same template for the passenger's « I've arrived safely » (03 §4.7); only the booking's passenger, from the departure, proved by the same pgTAP files (B38 part 2c)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_interrupt_trip_p_trip_id uuid, p_reason text, p_note text, p_client_event_id uuid
+    reason: the same template for the driver's interrupt of a running trip (03 §4.7 TR-7); only the trip's driver, while it is in progress, proved by the same pgTAP files (B38 part 2c)

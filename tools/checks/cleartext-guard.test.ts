@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALLOWED_PERMISSIONS,
   checkRepo,
   cleartextProblems,
   introspect,
@@ -206,6 +207,65 @@ describe('review round 2 (Codex)', () => {
     };
     expect(permissionProblems('staging', config)).toEqual([
       'staging: the Android manifest asks for android.permission.CAMERA, which 08 §16.2 does not list',
+    ]);
+  });
+});
+
+describe('B14b: foreground location joins the list (08 §16.2, Q8b)', () => {
+  const manifest = (names: string[]) => ({
+    _internal: {
+      modResults: {
+        android: {
+          manifest: {
+            manifest: {
+              'uses-permission': names.map((name) => ({
+                $: { 'android:name': `android.permission.${name}` },
+              })),
+            },
+          },
+        },
+      },
+    },
+  });
+
+  it('accepts fine and coarse location', () => {
+    expect(
+      permissionProblems(
+        'production',
+        manifest(['INTERNET', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']),
+      ),
+    ).toEqual([]);
+  });
+
+  it('still refuses background location and any other permission', () => {
+    expect(
+      permissionProblems(
+        'production',
+        manifest(['ACCESS_FINE_LOCATION', 'ACCESS_BACKGROUND_LOCATION', 'POST_NOTIFICATIONS']),
+      ),
+    ).toEqual([
+      'production: the Android manifest asks for android.permission.ACCESS_BACKGROUND_LOCATION, which 08 §16.2 does not list',
+      'production: the Android manifest asks for android.permission.POST_NOTIFICATIONS, which 08 §16.2 does not list',
+    ]);
+  });
+
+  it('holds exactly the permissions the steps so far need', () => {
+    expect([...ALLOWED_PERMISSIONS].sort()).toEqual([
+      'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.ACCESS_FINE_LOCATION',
+      'android.permission.ACCESS_NETWORK_STATE',
+      'android.permission.INTERNET',
+    ]);
+  });
+
+  // The student's answer of Tue 15 Dec 2026 (option A): MapLibre's connectivity check needs the network
+  // state; its Wi-Fi state is removed in app.config.ts and stays refused here.
+  it('accepts the network state MapLibre needs and refuses its Wi-Fi state', () => {
+    expect(
+      permissionProblems('production', manifest(['INTERNET', 'ACCESS_NETWORK_STATE'])),
+    ).toEqual([]);
+    expect(permissionProblems('production', manifest(['ACCESS_WIFI_STATE']))).toEqual([
+      'production: the Android manifest asks for android.permission.ACCESS_WIFI_STATE, which 08 §16.2 does not list',
     ]);
   });
 });

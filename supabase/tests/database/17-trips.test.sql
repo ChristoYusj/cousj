@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(78);
+select plan(79);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -56,8 +56,8 @@ create function pg_temp.trip_sql(p_over jsonb default '{}') returns text
 language sql stable as $$
   select format(
     'insert into public.trips (occurrence_date, driver_id, campus_id, direction, home_pin, home_label, '
-    || 'departure_at, latest_arrival_at, window_end_at, seats_total, seats_booked, notes, status) values '
-    || '(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
+    || 'departure_at, latest_arrival_at, window_end_at, seats_total, seats_booked, notes, status, cancelled_at) values '
+    || '(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
     coalesce(p_over ->> 'occurrence_date', '(now() at time zone ''Asia/Beirut'')::date + 10'),
     coalesce(p_over ->> 'driver_id', quote_literal(pg_temp.uid('U-UNR'))),
     coalesce(p_over ->> 'campus_id', '(select id from public.campuses where code = ''CST'')'),
@@ -70,7 +70,9 @@ language sql stable as $$
     coalesce(p_over ->> 'seats_total', '3'),
     coalesce(p_over ->> 'seats_booked', '0'),
     coalesce(p_over ->> 'notes', 'null'),
-    coalesce(p_over ->> 'status', '''scheduled''')
+    coalesce(p_over ->> 'status', '''scheduled'''),
+    -- B36 (02 §6.3.3 trips_cancelled_chk): a cancelled trip carries its cancelled_at.
+    case when p_over ->> 'status' = '''cancelled''' then 'now()' else 'null' end
   )
 $$;
 
@@ -93,7 +95,8 @@ $$;
 
 create function pg_temp.move(p_status text, p_day int, p_to text) returns text
 language sql as $$
-  select pg_temp.state(format('update public.trips set status = %L where id = %L', p_to, pg_temp.trip_in(p_status, p_day)))
+  select pg_temp.state(format('update public.trips set status = %L, cancelled_at = case when %L = ''cancelled'' then now() end where id = %L',
+    p_to, p_to, pg_temp.trip_in(p_status, p_day)))
 $$;
 
 -- Structure (02 §4, §6.3.3, §6.3.4).
@@ -111,8 +114,11 @@ select col_type_is('public', 'trip_stops', 'point', 'geography(Point,4326)', 'a 
 select is((select a.attgenerated::text from pg_catalog.pg_attribute as a
   where a.attrelid = 'public.trips'::regclass and a.attname = 'is_full'), 's', 'is_full is a stored generated column');
 select is((select row(t.status::text, t.edit_seq, t.route_status::text, t.seats_booked, t.route_version)::text
-  from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002'), '(scheduled,1,ready,0,1)',
-  'a trip starts scheduled, at edit_seq 1, with its route ready and no seat booked');
+  from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002'), '(scheduled,2,ready,0,1)',
+  'a trip starts scheduled, with its route ready and no seat booked (T2 is at edit_seq 2 since B36''s TC1)');
+select is((select pg_catalog.pg_get_expr(d.adbin, d.adrelid) from pg_catalog.pg_attrdef as d
+    join pg_catalog.pg_attribute as a on a.attrelid = d.adrelid and a.attnum = d.adnum
+    where d.adrelid = 'public.trips'::regclass and a.attname = 'edit_seq'), '1', 'a trip starts at edit_seq 1');
 
 -- The trip CHECKs (02 §6.3.3; 03 DL-6).
 select is(pg_temp.state(pg_temp.trip_sql()), 'ok', 'a to-campus trip with a promise 40 min after departure is accepted');

@@ -21,7 +21,7 @@ export const CLIENT_ERROR_CODES = [
 
 export type ClientErrorCode = (typeof CLIENT_ERROR_CODES)[number];
 
-/** What errorText reads: a parsed RPC error, or or a client code with its values. */
+/** What errorText reads: a parsed RPC error, or a client code with its values. */
 export interface AppError {
   code: RpcError['code'] | ClientErrorCode;
   params?: Record<string, unknown>;
@@ -34,6 +34,7 @@ const KEYS = {
   account_inactive: tk('errors.account_inactive'),
   already_has_role: tk('errors.already_has_role'),
   booking_conflict: tk('errors.booking_conflict'),
+  confirm_early_required: tk('errors.confirm_early_required'),
   driver_attestation_required: tk('errors.driver_attestation_required'),
   duplicate_request: tk('errors.duplicate_request'),
   forbidden: tk('errors.forbidden'),
@@ -42,6 +43,7 @@ const KEYS = {
   invalid_input: tk('errors.invalid_input'),
   invalid_state: tk('errors.invalid_state'),
   last_admin: tk('errors.last_admin'),
+  late_fee_not_acknowledged: tk('errors.late_fee_not_acknowledged'),
   late_risk_not_acknowledged: tk('errors.late_risk_not_acknowledged'),
   live_consent_required: tk('errors.live_consent_required'),
   not_found: tk('errors.not_found'),
@@ -55,8 +57,10 @@ const KEYS = {
   seat_unavailable: tk('errors.seat_unavailable'),
   self_action_forbidden: tk('errors.self_action_forbidden'),
   target_not_active: tk('errors.target_not_active'),
+  too_early: tk('errors.too_early'),
   too_late: tk('errors.too_late'),
   trip_full: tk('errors.trip_full'),
+  version_conflict: tk('errors.version_conflict'),
   not_eligible: tk('errors.not_eligible'),
   'auth.cancelled': tk('errors.auth.cancelled'),
   'auth.session_expired': tk('errors.auth.session_expired'),

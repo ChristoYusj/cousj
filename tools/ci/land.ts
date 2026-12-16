@@ -17,9 +17,11 @@
 //   node tools/ci/land.ts
 import { appendFileSync } from 'node:fs';
 
-const COMMAND = /^\/land ([0-9a-f]{40})$/;
+// The first line exactly, then a line break or the end: the cloud's GitHub tooling appends a footer to every
+// comment it posts, so what follows the first line is ignored (no `m` flag: `^` is the start of the comment).
+const COMMAND = /^\/land ([0-9a-f]{40})(?:\r?\n|$)/;
 
-/** The head SHA of an exact `/land <40-hex SHA>` comment, or nothing. */
+/** The head SHA of a comment whose first line is exactly `/land <40-hex SHA>`, or nothing. */
 export const parseCommand = (body: string): string | undefined => COMMAND.exec(body)?.[1];
 
 export interface Run {
