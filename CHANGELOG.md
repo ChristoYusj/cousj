@@ -7,8 +7,6 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
-- B36 (part 4a, typed calls): `listMyTrips`, `getCancelTerms`, `cancelBooking`, `cancelTrip`, `updateTrip`,
-  `getLastTripChange` and `acknowledgeTripChange` in `@cousj/api-client`, each answer parsed by `@cousj/schemas`.
 - The landing checks (B02a, process): `/land` now refuses any pull request without an `Author:` line and an
   owner `Critique:` line by the other model that says clean on the exact head SHA, and a security-critical one
   without its Round 2 and `/security-review` lines; `docs:check` refuses a pull request or a merge on its
