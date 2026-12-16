@@ -127,4 +127,39 @@ describe('DriverTripSheet (M26, the driver)', () => {
     const texts = visibleTexts().join(' ');
     expect(texts).not.toMatch(/student|teacher|staff|\$|\d+\.\d{3}/i);
   });
+
+  describe('Edit trip, a row at the foot of the sheet (S0-110; B36 part 4c)', () => {
+    it('shows Edit trip, last, on a scheduled trip, and opens it', async () => {
+      const onEdit = jest.fn();
+      await renderWithI18n(
+        <DriverTripSheet
+          trip={trip({ pendingRequestsCount: 1 })}
+          now={NOW}
+          onRequests={jest.fn()}
+          onEdit={onEdit}
+        />,
+      );
+      const buttons = screen
+        .getAllByRole('button')
+        .map((b) => b.props.accessibilityLabel as string);
+      expect(buttons.at(-1)).toBe('Edit trip');
+      await fireEvent.press(screen.getByRole('button', { name: 'Edit trip' }));
+      expect(onEdit).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['boarding', 'in_progress', 'arrived', 'completed', 'cancelled', 'lapsed'] as const)(
+      'draws no Edit trip on a trip that is %s',
+      async (status) => {
+        await renderWithI18n(
+          <DriverTripSheet
+            trip={trip({ status })}
+            now={NOW}
+            onRequests={jest.fn()}
+            onEdit={jest.fn()}
+          />,
+        );
+        expect(screen.queryByRole('button', { name: 'Edit trip' })).toBeNull();
+      },
+    );
+  });
 });
