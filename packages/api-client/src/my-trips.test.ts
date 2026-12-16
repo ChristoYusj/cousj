@@ -1,0 +1,313 @@
+// B36's typed calls (03 §4.2, §4.6; 05 M12, M30, M31, M32; 09 §2.6): each is one call under the caller's abort
+// signal, sends only what the member chose (never a fee or a price), and refuses an answer about another booking
+// or trip than the one sent.
+import { describe, expect, it } from 'vitest';
+import {
+  acknowledgeTripChange,
+  cancelBooking,
+  cancelTrip,
+  getCancelTerms,
+  getLastTripChange,
+  listMyTrips,
+  updateTrip,
+  type MyTripsClient,
+} from '../index.ts';
+
+type Answer = () => Promise<{ data: unknown; error: unknown; status: number }>;
+
+const TRIP = '7a1d0c3e-5b2f-4c1a-9e8d-1f2a3b4c5d6e';
+const OTHER = '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
+const CAMPUS = '0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e';
+const BOOKING = '9f8e7d6c-5b4a-4f3e-8d2c-1b0a9f8e7d6c';
+const IDEMPOTENCY = '4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a';
+
+function rpcClient(answer: Answer) {
+  const sent: { name: string; args: unknown; signal: AbortSignal }[] = [];
+  const client = {
+    rpc: (name: string, args?: unknown) => ({
+      abortSignal: (signal: AbortSignal) => {
+        sent.push({ name, args, signal });
+        return answer();
+      },
+    }),
+  } as unknown as MyTripsClient;
+  return { client, sent };
+}
+
+const ok =
+  (data: unknown): Answer =>
+  () =>
+    Promise.resolve({ data, error: null, status: 200 });
+const signal = () => new AbortController().signal;
+
+const row = {
+  side: 'driving',
+  trip_id: TRIP,
+  booking_id: null,
+  departs_at: '2026-12-16T05:20:00+00:00',
+  latest_arrival_at: '2026-12-16T05:55:00+00:00',
+  direction: 'to_campus',
+  campus: { id: CAMPUS, code: 'CST', short_name: 'CST Mar Roukoz' },
+  status: 'scheduled',
+  trip_status: 'scheduled',
+  passengers: 0,
+  seats_left: 3,
+  seats_total: 3,
+  pending_requests: 0,
+  weekly: false,
+};
+const range = {
+  from: new Date('2026-12-15T00:00:00Z'),
+  to: new Date('2026-12-22T00:00:00Z'),
+  role: 'all' as const,
+};
+
+describe('listMyTrips', () => {
+  it('sends the range and the role and reads the rows', async () => {
+    const { client, sent } = rpcClient(ok([row]));
+    const s = signal();
+    const result = await listMyTrips(client, { ...range, role: 'driving' }, s);
+    expect(sent).toEqual([
+      {
+        name: 'list_my_trips',
+        args: {
+          p_from: '2026-12-15T00:00:00.000Z',
+          p_to: '2026-12-22T00:00:00.000Z',
+          p_role: 'driving',
+        },
+        signal: s,
+      },
+    ]);
+    expect(result.error).toBeNull();
+    expect(result.data?.[0]).toMatchObject({ tripId: TRIP, side: 'driving' });
+  });
+
+  it('refuses a row outside the range or of the other side', async () => {
+    const late = {
+      ...row,
+      departs_at: '2026-12-22T00:00:00+00:00',
+      latest_arrival_at: '2026-12-22T00:30:00+00:00',
+    };
+    expect((await listMyTrips(rpcClient(ok([late])).client, range, signal())).error).toEqual({
+      code: 'unknown',
+      params: {},
+      hint: null,
+    });
+    const r = await listMyTrips(
+      rpcClient(ok([row])).client,
+      { ...range, role: 'riding' },
+      signal(),
+    );
+    expect(r.error?.code).toBe('unknown');
+  });
+
+  it('passes the server error on', async () => {
+    const failed: Answer = () =>
+      Promise.resolve({
+        data: null,
+        error: {
+          code: '22023',
+          message: 'invalid_input',
+          details: '{"field":"range"}',
+          hint: 'errors.invalid_input',
+        },
+        status: 400,
+      });
+    const result = await listMyTrips(rpcClient(failed).client, range, signal());
+    expect(result.data).toBeNull();
+    expect(result.error?.code).toBe('invalid_input');
+  });
+});
+
+const terms = {
+  free: true,
+  reason: 'window',
+  counts_as_late: false,
+  fee_pct: null,
+  fee_minor: null,
+  reason_required: false,
+  passengers_affected: null,
+};
+
+describe('getCancelTerms', () => {
+  it('asks by booking or by trip, for one day', async () => {
+    const { client, sent } = rpcClient(ok(terms));
+    await getCancelTerms(client, { bookingId: BOOKING }, signal());
+    await getCancelTerms(client, { tripId: TRIP }, signal());
+    expect(sent.map((c) => c.args)).toEqual([
+      { p_booking_id: BOOKING, p_scope: 'occurrence' },
+      { p_trip_id: TRIP, p_scope: 'occurrence' },
+    ]);
+    expect((await getCancelTerms(client, { tripId: TRIP }, signal())).data).toMatchObject({
+      free: true,
+    });
+  });
+});
+
+describe('cancelBooking', () => {
+  const done = {
+    booking_id: BOOKING,
+    status: 'cancelled_by_passenger',
+    late: false,
+    fee_minor: null,
+  };
+
+  it('sends the booking, the acknowledgement and the key, never a fee', async () => {
+    const { client, sent } = rpcClient(ok(done));
+    const result = await cancelBooking(
+      client,
+      { bookingId: BOOKING, ackLate: true, clientRequestId: IDEMPOTENCY },
+      signal(),
+    );
+    expect(sent[0]?.args).toEqual({
+      p_booking_id: BOOKING,
+      p_scope: 'occurrence',
+      p_ack_late: true,
+      p_client_request_id: IDEMPOTENCY,
+    });
+    expect(result.data).toEqual({ bookingId: BOOKING, late: false });
+  });
+
+  it('refuses an answer about another booking', async () => {
+    const { client } = rpcClient(ok({ ...done, booking_id: OTHER }));
+    const result = await cancelBooking(
+      client,
+      { bookingId: BOOKING, ackLate: false, clientRequestId: IDEMPOTENCY },
+      signal(),
+    );
+    expect(result.error?.code).toBe('unknown');
+  });
+});
+
+describe('cancelTrip', () => {
+  const done = { cancelled_trip_ids: [TRIP], late: true, refunded_bookings: 1 };
+
+  it('sends the reason only when there is one', async () => {
+    const { client, sent } = rpcClient(ok(done));
+    const base = { tripId: TRIP, ackLate: false, clientRequestId: IDEMPOTENCY };
+    await cancelTrip(client, { ...base, reasonCode: null, reasonText: '' }, signal());
+    await cancelTrip(
+      client,
+      { ...base, reasonCode: 'car_problem', reasonText: 'Flat tyre' },
+      signal(),
+    );
+    expect(sent.map((c) => c.args)).toEqual([
+      {
+        p_trip_id: TRIP,
+        p_scope: 'occurrence',
+        p_ack_late: false,
+        p_client_request_id: IDEMPOTENCY,
+      },
+      {
+        p_trip_id: TRIP,
+        p_scope: 'occurrence',
+        p_reason_code: 'car_problem',
+        p_reason_text: 'Flat tyre',
+        p_ack_late: false,
+        p_client_request_id: IDEMPOTENCY,
+      },
+    ]);
+  });
+
+  it('refuses an answer about another trip', async () => {
+    const { client } = rpcClient(ok({ ...done, cancelled_trip_ids: [OTHER] }));
+    const input = {
+      tripId: TRIP,
+      reasonCode: null,
+      reasonText: '',
+      ackLate: false,
+      clientRequestId: IDEMPOTENCY,
+    };
+    expect((await cancelTrip(client, input, signal())).error?.code).toBe('unknown');
+  });
+});
+
+describe('updateTrip', () => {
+  const done = { trip_ids: [TRIP], edit_seq: 3, notified: 2 };
+  const base = {
+    tripId: TRIP,
+    expectedEditSeq: 2,
+    routeQuoteId: null,
+    ackLateRisk: false,
+    clientRequestId: IDEMPOTENCY,
+  };
+
+  it('sends the seats and the note with the edit_seq seen, and no quote', async () => {
+    const { client, sent } = rpcClient(ok(done));
+    const result = await updateTrip(
+      client,
+      { ...base, patch: { seatsTotal: 2, notes: null } },
+      signal(),
+    );
+    expect(sent[0]?.args).toEqual({
+      p_trip_id: TRIP,
+      p_expected_edit_seq: 2,
+      p_patch: { seats_total: 2, notes: null },
+      p_scope: 'occurrence',
+      p_ack_late_risk: false,
+      p_client_request_id: IDEMPOTENCY,
+    });
+    expect(result.data).toEqual({ tripIds: [TRIP], editSeq: 3, notified: 2 });
+  });
+
+  it('sends the times and the pin with the quote', async () => {
+    const { client, sent } = rpcClient(ok(done));
+    const patch = {
+      departureAt: new Date('2026-12-16T05:30:00Z'),
+      latestArrivalAt: new Date('2026-12-16T06:05:00Z'),
+      pin: { lat: 33.94123, lng: 35.59456, label: 'Dbayeh' },
+    };
+    await updateTrip(client, { ...base, patch, routeQuoteId: OTHER, ackLateRisk: true }, signal());
+    expect(sent[0]?.args).toMatchObject({
+      p_patch: {
+        departure_at: '2026-12-16T05:30:00.000Z',
+        latest_arrival_at: '2026-12-16T06:05:00.000Z',
+        pin: { lat: 33.94123, lng: 35.59456, label: 'Dbayeh' },
+      },
+      p_route_quote_id: OTHER,
+      p_ack_late_risk: true,
+    });
+  });
+
+  it('refuses an answer about another trip or an older edit', async () => {
+    const other = await updateTrip(
+      rpcClient(ok({ ...done, trip_ids: [OTHER] })).client,
+      { ...base, patch: { seatsTotal: 2 } },
+      signal(),
+    );
+    expect(other.error?.code).toBe('unknown');
+    const stale = await updateTrip(
+      rpcClient(ok({ ...done, edit_seq: 2 })).client,
+      { ...base, patch: { seatsTotal: 2 } },
+      signal(),
+    );
+    expect(stale.error?.code).toBe('unknown');
+  });
+});
+
+describe('the last change and its acknowledgement', () => {
+  it('reads no change as { change: null }, and a malformed one as unknown', async () => {
+    expect((await getLastTripChange(rpcClient(ok(null)).client, BOOKING, signal())).data).toEqual({
+      change: null,
+    });
+    expect((await getLastTripChange(rpcClient(ok({})).client, BOOKING, signal())).error?.code).toBe(
+      'unknown',
+    );
+  });
+
+  it('keeps the seat up to the edit seen', async () => {
+    const { client, sent } = rpcClient(ok({ booking_id: BOOKING, edit_seq_seen: 3 }));
+    const result = await acknowledgeTripChange(
+      client,
+      { bookingId: BOOKING, editSeq: 3 },
+      signal(),
+    );
+    expect(sent[0]?.args).toEqual({ p_booking_id: BOOKING, p_edit_seq: 3 });
+    expect(result.data).toEqual({ bookingId: BOOKING, editSeqSeen: 3 });
+    const behind = rpcClient(ok({ booking_id: BOOKING, edit_seq_seen: 2 }));
+    expect(
+      (await acknowledgeTripChange(behind.client, { bookingId: BOOKING, editSeq: 3 }, signal()))
+        .error?.code,
+    ).toBe('unknown');
+  });
+});

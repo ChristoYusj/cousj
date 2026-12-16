@@ -1423,6 +1423,16 @@ export type Database = {
         Args: { p_has_insurance: boolean; p_has_licence: boolean; p_version: string };
         Returns: Json;
       };
+      begin_trip_quote: {
+        Args: {
+          p_campus_id: string;
+          p_direction: string;
+          p_mode: string;
+          p_pin_lat: number;
+          p_pin_lng: number;
+        };
+        Returns: Json;
+      };
       cancel_booking: {
         Args: {
           p_ack_late?: boolean;
