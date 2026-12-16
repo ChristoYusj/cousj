@@ -1428,6 +1428,7 @@ export type Database = {
       get_trip: { Args: { p_trip_id: string }; Returns: Json };
       get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
       list_faculties: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_my_trips: { Args: { p_from: string; p_role?: string; p_to: string }; Returns: Json };
       list_notifications: {
         Args: { p_after?: string; p_before?: string; p_limit?: number };
         Returns: Json;

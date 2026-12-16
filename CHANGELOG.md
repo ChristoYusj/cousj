@@ -392,6 +392,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   cancels a trip not yet started (`cancel_trip`; late under 12 h with a booked passenger, with a confirmation and a
   reason), and the app reads the terms first (`get_cancel_terms`). Each cancel frees the seat and the stop, marks the
   route for a recompute, tells the other side, and records one confirmed late-cancel mark when late. No money moves.
+- B36 (part 2, the Trips tab's read): `list_my_trips` returns the member's own trips in a range of departures (at
+  most 31 days), as driver and as passenger, soonest first, with the All, Driving and Riding filter. A cancellation
+  still ahead stays listed for 24 h, a past trip for 30 days; a seat across a block is left out.
 - B33 (part 3a, your own seats): publishing a trip, or asking for a seat, is refused when you already hold a seat
   at that time, or (when asking) a seat for the same outing that day.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`

@@ -109,3 +109,6 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_get_cancel_terms_p_booking_id uuid, p_trip_id uuid, p_scope text
     reason: by design (05 M31), the cancel sheet's terms for the caller's own booking or trip only, through this SECURITY DEFINER read; a not-deleted auth.uid() as the passenger, or the driver not across a block, anyone else not_found, proved by 36-cancel and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_list_my_trips_p_from timestamp with time zone, p_to timestamp with time zone, p_role text
+    reason: by design (05 M12), the caller's own trips only, as driver or passenger, in a range of 31 days at most, no row across a block, through this SECURITY DEFINER read since bookings and trips are read per row; proved by 37-my-trips and the generated matrix (B36)
