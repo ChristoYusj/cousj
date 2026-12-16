@@ -3,6 +3,7 @@
 // "Confirm this point" stays in the bar below the sheet. The screen draws what its route gives it.
 import BottomSheet from '@gorhom/bottom-sheet';
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import type { Ref } from 'react';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { PinPickerScreen, type PinPickerScreenProps } from '../screens/PinPickerScreen';
 
@@ -16,7 +17,7 @@ jest.mock('@maplibre/maplibre-react-native', () => {
   const { useImperativeHandle } = jest.requireActual<typeof import('react')>('react');
   return {
     Map: (props: Record<string, unknown>) => <View testID="maplibre-map" {...props} />,
-    Camera: ({ ref }: { ref?: import('react').Ref<unknown> }) => {
+    Camera: ({ ref }: { ref?: Ref<unknown> }) => {
       useImperativeHandle(ref, () => ({ easeTo: mockEaseTo, zoomTo: mockZoomTo }));
       return <View testID="maplibre-camera" />;
     },
