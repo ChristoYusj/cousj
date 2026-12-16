@@ -1139,6 +1139,8 @@ On a `v*` tag created by the student, after approval in the `release` environmen
 
 *Amended Wed 16 Dec 2026 (the merge queue's first run restored a Gradle cache from 10 Dec, and Maven Central answered HTTP 429): `main-caches.yml` saves main's Gradle cache after each push to main, under `static`'s exact key, since the nightly skips the nights when main has not moved. native-guard's Gradle reads Maven Central through Google's mirror (`tools/checks/gradle/maven-central-mirror.init.gradle`: only the URL of each Maven Central repository changes, so its content filters still hold) and retries a refused download 5 times, 2 to 16 s apart.*
 
+*Amended Wed 16 Dec 2026 (auth.docker.io answered HTTP 429 to the static job's Semgrep pull): `tools/ci/semgrep.ts` pulls the pinned image itself, by its digest, through mirror.gcr.io (Google's public cache of Docker Hub) first and Docker Hub after, retried 3 times 10 to 60 s apart, and runs it with `--pull=never`; docker checks the digest on every pull, so the pin still names the content. `tools/ci/fetch-tool.ts` retries a download that answered a 5xx or a 429, or whose connection failed, 3 times 5 to 45 s apart; a 404 fails at once and the SHA-256 check is unchanged.*
+
 ### 5.10 Minute budgets
 
 Estimates are [I]; B02, B06 and B21 measure the real figures, and the TD's CI chapter records them. 01 §5.3 estimated about 1,300 Linux minutes for its four jobs; the lanes this section adds (console E2E, the compatibility lane, the pseudo-locale run, Trivy, ZAP, the docs build) bring the total higher.
