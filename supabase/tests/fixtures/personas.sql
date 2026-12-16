@@ -230,7 +230,9 @@ from (values
   ('a3500000-0000-4000-8000-000000000003', 'U-BLK', 'text', 'Hello, where is the pickup?', null, '40 hours'),
   ('a3500000-0000-4000-8000-000000000003', 'U-DRV', 'text', 'At the highway exit.', null, '39 hours')
 ) as v (conv, code, kind, body, code_qr, ago)
-join tests.personas as p on p.code = v.code;
+join tests.personas as p on p.code = v.code
+-- B35 part 2b: ids in the order of the times, as sending gives them (the reads page by id).
+order by now() - v.ago::interval;
 update public.conversations as c set last_message_at = m.last
 from (select conversation_id, max(created_at) as last from public.messages group by conversation_id) as m
 where m.conversation_id = c.id;
