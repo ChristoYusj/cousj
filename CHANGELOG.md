@@ -7,7 +7,6 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
-- B02a: the app is linked to the Expo project `@cousj/cousj` (`owner` and `extra.eas.projectId` in `app.config.ts`).
 - The landing checks (B02a, process): `/land` now refuses any pull request without an `Author:` line and an
   owner `Critique:` line by the other model that says clean on the exact head SHA, and a security-critical one
   without its Round 2 and `/security-review` lines; `docs:check` refuses a pull request or a merge on its
