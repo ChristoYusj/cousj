@@ -4,6 +4,7 @@
 import { tokens } from '@cousj/design-tokens';
 import {
   MARKER_IMAGE,
+  PIN_TIP_OFFSET,
   ROUTE_LAYER_IDS,
   campusFeatures,
   markerFeatures,
@@ -140,6 +141,7 @@ describe('route-layers', () => {
         layout: {
           'icon-image': MARKER_IMAGE.campus,
           'icon-anchor': 'bottom',
+          'icon-offset': [0, PIN_TIP_OFFSET],
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
         },
@@ -170,7 +172,12 @@ describe('route-layers', () => {
       expect(s['cousj-my-pickup-pin']).toEqual({
         type: 'symbol',
         filter: ['==', ['get', 'kind'], 'mine'],
-        layout: { 'icon-image': ['get', 'icon'], 'icon-anchor': 'bottom', ...claim },
+        layout: {
+          'icon-image': ['get', 'icon'],
+          'icon-anchor': 'bottom',
+          'icon-offset': [0, PIN_TIP_OFFSET],
+          ...claim,
+        },
       });
     });
 

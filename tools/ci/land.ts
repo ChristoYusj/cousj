@@ -8,8 +8,13 @@
 // and no run on it is still going (S0-148); with the `e2e` label, the newest e2e-smoke check run of GitHub
 // Actions is green for each check of that name (its own job, or each `e2e-smoke / <job>` of a called workflow); the newest labeler run
 // on it has passed, so the labels read are final; with `ios-lane` (the Codemagic lane reports to no GitHub check), an owner comment line
-// says `ios-lane: green` with the SHA; with `security-critical`, an owner comment line carries `Critique:` and
-// the SHA (the review record). Otherwise it comments the reasons and nothing is merged. The ruleset on main still
+// says `ios-lane: green` with the SHA. On every pull request (CLAUDE.md, Landing a pull request): an `Author:` line, in
+// the owner's description or an owner comment, names the one model that wrote it (Opus or Sonnet: its first model
+// name), and an owner comment line `Critique: <the other model>, clean, on head <the exact 40-character SHA>` records
+// the clean critique of that head; an owner Critique line on that head that does not say clean refuses it. With
+// `security-critical`, the description or an owner comment also has a `Round 2` line and a `/security-review` line
+// (the review record). Text inside <!-- --> (the template's guidance) is never a record. Otherwise it comments the
+// reasons and nothing is merged. The ruleset on main still
 // applies to the merge itself (ci-ok required, up to date, resolved threads), and the merge step passes
 // --match-head-commit, so a push after these checks makes GitHub refuse it.
 // Imports node: modules only: the land job installs nothing (as ci-ok's).
@@ -44,6 +49,10 @@ export interface Facts {
     sameRepo: boolean;
     /** A bot opened it (Dependabot and the like): never landed this way (CLAUDE.md's merge rule). */
     bot: boolean;
+    /** The author association of whoever opened it: its description counts as a record only for the owner. */
+    association: string;
+    /** The description ('' when it has none). */
+    body: string;
   };
   /** This pull request's pr-checks runs on the commented SHA. */
   runs: Run[];
@@ -59,6 +68,96 @@ export interface Facts {
 /** The newest run, by creation time, then by id. */
 export const newest = (runs: Run[]): Run | undefined =>
   [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id)[0];
+
+/** The text without its HTML comments; an unclosed one runs to the end. No regex literal: Semgrep's TypeScript
+ * parser reads `<!--` in one as an HTML-like comment and refuses the file. */
+function withoutComments(text: string): string {
+  let out = '';
+  let from = 0;
+  for (;;) {
+    const start = text.indexOf('<!--', from);
+    if (start < 0) return out + text.slice(from);
+    out += text.slice(from, start);
+    const end = text.indexOf('-->', start + 4);
+    if (end < 0) return out;
+    from = end + 3;
+  }
+}
+
+/** The lines of a record, without the HTML comments (the template's guidance is no record). */
+const recordLines = (text: string): string[] => withoutComments(text).split(/\r?\n/);
+
+/** The lines of the owner's description and of the owner's comments; with `commentsOnly`, the comments' alone. */
+function ownerLines(facts: Facts, commentsOnly = false): string[] {
+  const texts = facts.comments
+    .filter((comment) => comment.association === 'OWNER')
+    .map((comment) => comment.body);
+  if (!commentsOnly && facts.pr.association === 'OWNER') texts.unshift(facts.pr.body);
+  return texts.flatMap(recordLines);
+}
+
+/** The rest of a `Label:` line (`- Label (note):`, `**Label:**` and `**Label**:` too), or nothing. */
+const labelled = (line: string, label: string): string | undefined =>
+  new RegExp(
+    `^\\s*(?:[-*+]\\s+)?(?:\\*\\*|__)?${label}(?:\\s*\\([^)]*\\))?(?:\\*\\*|__)?\\s*:(?:\\*\\*|__)?\\s*(.*)$`,
+    'i',
+  ).exec(line)?.[1];
+
+/** The first model a text names, lower case: the two that write and critique (CLAUDE.md), or nothing. */
+const modelOf = (text: string): string | undefined =>
+  /\b(opus|sonnet)\b/i.exec(text)?.[1]?.toLowerCase();
+
+/** The record guards of every pull request: the Author line, and the other model's clean critique of the head. */
+function critiqueReasons(sha: string, facts: Facts): string[] {
+  const reasons: string[] = [];
+  const authors = new Set(
+    ownerLines(facts)
+      .map((line) => labelled(line, 'Author'))
+      .map((rest) => (rest === undefined ? undefined : modelOf(rest)))
+      .filter((model): model is string => model !== undefined),
+  );
+  const author = authors.size === 1 ? [...authors][0] : undefined;
+  if (authors.size === 0) {
+    reasons.push(
+      'no Author line names the model that wrote the change: add an owner comment line "Author: Opus" or "Author: Sonnet"',
+    );
+  } else if (authors.size > 1) {
+    reasons.push(
+      `the Author lines name more than one writer (${[...authors].sort().join(', ')}): name the one model that wrote the change`,
+    );
+  }
+
+  const onHead = new RegExp(`(?<![0-9a-f])${sha}(?![0-9a-f])`);
+  const critiques = ownerLines(facts, true)
+    .map((line) => labelled(line, 'Critique'))
+    .filter((rest): rest is string => rest !== undefined && onHead.test(rest));
+  // The verdict is a comma- or semicolon-separated field that starts with "clean"; a field that negates "clean" (not,
+  // no longer, never, n't, "clean: no") or hedges it (clean but, except, unless, however, not) makes the line not
+  // clean (rounds 1 and 2). Fields are read up to 500 characters, so a long owner line stays linear.
+  const fields = (rest: string): string[] =>
+    rest.split(/[,;]/).map((field) => field.trim().slice(0, 500));
+  const negated =
+    /\b(?:not|never|no\s+longer|\w+n['’]t)\b[\s\w-]*\bclean\b|\bclean\s*[:?]\s*no\s*$/i;
+  const hedged = /^clean\b.*\b(?:not|but|except|unless|however)\b/i;
+  const clean = (rest: string): boolean =>
+    fields(rest).some((field) => /^clean\b/i.test(field)) &&
+    !fields(rest).some((field) => negated.test(field) || hedged.test(field));
+  if (critiques.some((rest) => !clean(rest))) {
+    reasons.push(
+      `an owner Critique line on ${sha} does not say clean: land only a head with no open high or medium finding`,
+    );
+  }
+  const other = critiques.some((rest) => {
+    const critic = modelOf(rest);
+    return clean(rest) && critic !== undefined && author !== undefined && critic !== author;
+  });
+  if (!other) {
+    reasons.push(
+      `no owner comment line "Critique: <model>, clean, on head ${sha}" by a model other than the author${author === undefined ? '' : ` (${author})`}`,
+    );
+  }
+  return reasons;
+}
 
 /** True when an owner comment has one line holding both the marker and the SHA. */
 const ownerRecord = (comments: Facts['comments'], marker: string, sha: string): boolean =>
@@ -131,10 +230,20 @@ export function decide(sha: string, facts: Facts): string[] {
       `the ios-lane label needs an owner comment line with "ios-lane: green" and ${sha}`,
     );
   }
-  if (pr.labels.includes('security-critical') && !ownerRecord(facts.comments, 'Critique:', sha)) {
-    reasons.push(
-      `the security-critical label needs an owner comment line with "Critique:" and ${sha}`,
-    );
+  reasons.push(...critiqueReasons(sha, facts));
+  if (pr.labels.includes('security-critical')) {
+    const lines = ownerLines(facts);
+    const marker = /^\s*(?:[-*+]\s+)?(?:\*\*|__)?(?:round[\s-]*2|rounds\s+1\s*(?:and|&|,)\s*2)\b/i;
+    if (!lines.some((line) => marker.test(line))) {
+      reasons.push(
+        'the security-critical label needs a "Round 2" line in the description or an owner comment (the second review round)',
+      );
+    }
+    if (!lines.some((line) => line.includes('/security-review'))) {
+      reasons.push(
+        'the security-critical label needs a "/security-review" line in the description or an owner comment',
+      );
+    }
   }
   return reasons;
 }
@@ -150,6 +259,8 @@ interface ApiPull {
   head: { sha: string; repo: { full_name: string } | null };
   labels: { name: string }[];
   user: { login: string; type: string };
+  author_association: string;
+  body: string | null;
 }
 
 interface ApiRun {
@@ -244,6 +355,8 @@ async function gather(api: Api, repo: string, number: number, sha: string): Prom
       labels,
       sameRepo: pull.head.repo?.full_name === pull.base.repo.full_name,
       bot: pull.user.type === 'Bot' || pull.user.login.endsWith('[bot]'),
+      association: pull.author_association,
+      body: pull.body ?? '',
     },
     runs,
     labeler,

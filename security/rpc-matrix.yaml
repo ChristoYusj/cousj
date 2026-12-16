@@ -833,6 +833,24 @@ rpcs:
     rules:
       unknown_booking_or_neither_member_or_across_a_block: not_found
       no_change_or_for_a_passenger_one_before_their_seat_or_a_seat_no_longer_live: 'null'
+  # B30 (05 M11 Reads, S0-86, S0-87): Home's read. The cells follow list_my_trips (B36), whose rows it reads: the
+  # caller's own rows only, an active member. Proven by 38-home.test.sql.
+  get_home: # the caller's first name, next occurrence within 7 days and what waits for them (05 M11)
+    call: 'public.get_home()'
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found
+    rules:
+      another_members_trip_booking_request_or_invite: left out
+      a_booking_or_a_request_across_a_block: left out # as bookings_select and the Requests tab (DM-7)
+      a_cancelled_trip_or_seat_or_a_scheduled_trip_already_departed: left out
+      an_occurrence_more_than_7_days_ahead: left out
+      an_expired_request_or_invite: not counted
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
