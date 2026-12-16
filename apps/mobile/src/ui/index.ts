@@ -27,6 +27,7 @@ export { Card, type CardProps } from './Card';
 export { ChatBubble, type ChatBubbleProps, type MessageState } from './ChatBubble';
 export { CHAT_MAX, ChatComposer, type ChatComposerProps } from './ChatComposer';
 export { ConfirmSheet, type ConfirmSheetProps, type SheetAction } from './ConfirmSheet';
+export { MandatorySheet, type MandatorySheetProps } from './MandatorySheet';
 export { COUNT_MAX, CountBadge, type CountBadgeProps } from './CountBadge';
 export { DateChips, type DateChipsProps } from './DateChips';
 export { EmptyState, type EmptyStateProps, type StateAction } from './EmptyState';

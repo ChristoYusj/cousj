@@ -1,13 +1,27 @@
 // pnpm docs:gen (design 09 §9.3): writes the generated docs (steps.md, the FS cards, the configuration
-// reference). Later steps add the ERD, the catalogues, the matrices and the screenshots.
-// Usage: node tools/docs/gen.ts
+// reference). Later steps add the ERD, the catalogues, the matrices and the screenshots. With --fold (`pnpm docs:fold`,
+// in a fold pull request only) it first appends the landed notes of docs/notes/ to the shared logs and deletes them
+// (notes.ts); without it, it never touches the shared logs.
+// Usage: node tools/docs/gen.ts [--fold]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { repoRoot } from '../checks/lib/repo.ts';
 import { generatedFiles } from './check.ts';
+import { foldAll } from './notes.ts';
 
 /* v8 ignore next -- @preserve */
 if (import.meta.main) {
+  if (process.argv.includes('--fold')) {
+    try {
+      const folded = await foldAll(repoRoot);
+      console.log(
+        `docs:fold: wrote ${String(folded.length)} files (${folded.join(', ') || 'no notes'})`,
+      );
+    } catch (error) {
+      console.error((error as Error).message);
+      process.exit(1);
+    }
+  }
   // Everything is generated before anything is written, so a damaged card stops the run with no file changed.
   let files: Map<string, string>;
   try {
