@@ -1,0 +1,26 @@
+# b35-community-rules
+
+The chat's community-rules filter (B35 part 2c, 08 §9.4).
+
+## CHANGELOG
+
+### Added
+
+- B35 (part 2c, the community rules): a chat line holding a term of the moderators' word list
+  (`moderation.denylist`, empty as shipped) is refused with a visible error and not stored; whole words only,
+  whatever the case, the punctuation and the spacing.
+
+## AI-USAGE
+
+| Date            | Step | What was done                                                                                                                                                                                                                                            |
+| --------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wed 16 Dec 2026 | B35  | Main thread (Claude Opus): B35 part 2c, the community-rules filter, rebuilt on part 2b by cherry-picking lane L5's commits (tests first, review rounds 1 Sonnet and 2 Opus, Sonnet critique), migration 20261216020000, pgTAP re-run on the local stack. |
+
+## decisions-log
+
+| Date            | Id  | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Recorded in full |
+| --------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| Tue 15 Dec 2026 | B35 | Decided by Claude (B35 part 2c, the community-rules filter, 08 §9.4): (1) 08's refusal (`invalid_input`, rule `community_rules`) and 03 §4.8's "never blocks silently" are read together: the send is refused with a visible error, never dropped. (2) The per-member hit counter and the automatic report after three hits in 24 h move to B39: they need its reports table, and a refused send rolls back any counter it writes, so B39 must count outside the refused call. (3) The filter on request notes (08 :877) moves to B39 too, so B31's and B33's RPCs are not re-created here.                                                |                  |
+| Tue 15 Dec 2026 | B35 | Decided by Claude (B35 part 2c, continued): (4) `moderation.denylist` ships empty (staff only, editable): moderators fill in the slurs and threats, and the demo data (B23) may seed fictitious terms. (5) The matching lowercases the text and the terms and turns every run of characters that are not letters or digits into one space, so phrases, Arabizi digits and accented letters match, whole words only.                                                                                                                                                                                                                        |                  |
+| Tue 15 Dec 2026 | B35 | Decided by Claude (B35 part 2c, review round 1, Sonnet): F1 (medium) fixed, invisible characters inside a word (soft hyphen, zero-width space and joiners, word joiner, byte-order mark) are dropped before matching; F2 fixed, accents fold both ways (NFD, combining marks dropped); F3 (a member can probe the list through refusals, unlimited) and F4 (notes unfiltered until B39) go to the B39 card's amendment; F5's tests added. Leet and spaced-out spellings pass: a small word list is a floor, not a wall.                                                                                                                    |                  |
+| Tue 15 Dec 2026 | B35 | Decided by Claude (B35 part 2c, review round 2, Opus): F6 (medium, same class as F1) fixed, look-alike letter forms and more invisible marks hid a listed term (full-width and mathematical letters, variation selectors, tag characters, combining marks outside U+0300-036F, Hangul fillers, the Arabic letter mark, Arabic vowel marks and the tatweel): the matcher now folds with NFKD before lowercasing and drops those ranges, in one expression shared by the text and the terms. Punctuation inside a word ("zz.slur") still splits it: whole-word matching is the design (row (5) above), and the probing limit stays with B39. |                  |
