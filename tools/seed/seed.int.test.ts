@@ -54,13 +54,13 @@ describe('the demo seed on the local database', () => {
     });
   });
 
-  it("records the cancelled trip's cancel time and its driver (B36's trips_cancelled_chk)", () => {
+  it("records the cancelled trip's cancel time and that a member cancelled it (B36's trips_cancelled_chk)", () => {
     expect(
       seeded(`select json_agg(json_build_object(
         'at', t.cancelled_at is not null and t.cancelled_at < t.departure_at,
-        'by_driver', t.cancelled_by = t.driver_id))
+        'by_member', t.cancelled_by = 'member'))
         from public.trips as t where t.status = 'cancelled'`),
-    ).toEqual([{ at: true, by_driver: true }]);
+    ).toEqual([{ at: true, by_member: true }]);
   });
 
   it('leaves no NULL in the auth.users text columns GoTrue reads, so a persona can sign in', () => {
