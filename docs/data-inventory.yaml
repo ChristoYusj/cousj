@@ -4194,3 +4194,91 @@ entries:
     retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
     on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
     tag: Core
+  - table: public.trip_changes
+    column: id
+    purpose: "the change's key"
+    sensitivity: M
+    source: system
+    visible_to: [the trip's driver, 'its passengers through get_last_trip_change (05 M32)']
+    legal_basis: membership
+    retention: 'with the trip (02 §6.3.5)'
+    retention_job: none
+    on_account_deletion: 'kept with the trip (changed_by has no foreign key, 02 §6.3.5)'
+    tag: Core
+  - table: public.trip_changes
+    column: trip_id
+    purpose: 'the edited trip (02 §6.3.5)'
+    sensitivity: M
+    source: system
+    visible_to: [the trip's driver, 'its passengers through get_last_trip_change (05 M32)']
+    legal_basis: membership
+    retention: 'with the trip (02 §6.3.5)'
+    retention_job: none
+    on_account_deletion: 'kept with the trip (changed_by has no foreign key, 02 §6.3.5)'
+    tag: Core
+  - table: public.trip_changes
+    column: edit_seq
+    purpose: "the trip's edit_seq after this change"
+    sensitivity: M
+    source: system
+    visible_to: [the trip's driver, 'its passengers through get_last_trip_change (05 M32)']
+    legal_basis: membership
+    retention: 'with the trip (02 §6.3.5)'
+    retention_job: none
+    on_account_deletion: 'kept with the trip (changed_by has no foreign key, 02 §6.3.5)'
+    tag: Core
+  - table: public.trip_changes
+    column: changed_by
+    purpose: 'the member who edited, the driver; null for a system edit'
+    sensitivity: M
+    source: system
+    visible_to: [the trip's driver, 'its passengers through get_last_trip_change (05 M32)']
+    legal_basis: membership
+    retention: 'with the trip (02 §6.3.5)'
+    retention_job: none
+    on_account_deletion: 'kept with the trip (changed_by has no foreign key, 02 §6.3.5)'
+    tag: Core
+  - table: public.trip_changes
+    column: actor
+    purpose: 'who edited: member, moderator, admin or system'
+    sensitivity: M
+    source: system
+    visible_to: [the trip's driver, 'its passengers through get_last_trip_change (05 M32)']
+    legal_basis: membership
+    retention: 'with the trip (02 §6.3.5)'
+    retention_job: none
+    on_account_deletion: 'kept with the trip (changed_by has no foreign key, 02 §6.3.5)'
+    tag: Core
+  - table: public.trip_changes
+    column: fields
+    purpose: "each changed field's old and new value, a moved pin as a distance, never a coordinate (B36)"
+    sensitivity: M
+    source: member
+    visible_to: [the trip's driver, 'its passengers through get_last_trip_change (05 M32)']
+    legal_basis: membership
+    retention: 'with the trip (02 §6.3.5)'
+    retention_job: none
+    on_account_deletion: 'kept with the trip (changed_by has no foreign key, 02 §6.3.5)'
+    tag: Core
+  - table: public.trip_changes
+    column: shifted_stops
+    purpose: 'the pickups moved beyond the notice threshold, by booking and seconds (03 DL-3)'
+    sensitivity: M
+    source: derived
+    visible_to: [the trip's driver, 'its passengers through get_last_trip_change (05 M32)']
+    legal_basis: membership
+    retention: 'with the trip (02 §6.3.5)'
+    retention_job: none
+    on_account_deletion: 'kept with the trip (changed_by has no foreign key, 02 §6.3.5)'
+    tag: Core
+  - table: public.trip_changes
+    column: created_at
+    purpose: 'when the edit was made'
+    sensitivity: M
+    source: system
+    visible_to: [the trip's driver, 'its passengers through get_last_trip_change (05 M32)']
+    legal_basis: membership
+    retention: 'with the trip (02 §6.3.5)'
+    retention_job: none
+    on_account_deletion: 'kept with the trip (changed_by has no foreign key, 02 §6.3.5)'
+    tag: Core

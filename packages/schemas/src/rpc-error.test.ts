@@ -207,6 +207,7 @@ describe('RPC_ERROR_CODES', () => {
       'too_early',
       'too_late',
       'trip_full',
+      'version_conflict',
     ]);
   });
 });
