@@ -181,9 +181,9 @@ select is((select row(r ->> 'message', r #>> '{detail,state}')::text
     from (select pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-000000000001'')') as r) as x),
   '(invalid_state,lapsed)', 'lapsed: invalid_state');
 insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
-  latest_arrival_at, window_end_at, seats_total, status)
+  latest_arrival_at, window_end_at, seats_total, status, cancelled_at)
 select 'a2800000-0000-4000-8000-0000000000c1', t.occurrence_date, t.driver_id, t.campus_id, t.direction, t.home_pin,
-  t.home_label, t.departure_at, t.latest_arrival_at, t.window_end_at, t.seats_total, 'cancelled'
+  t.home_label, t.departure_at, t.latest_arrival_at, t.window_end_at, t.seats_total, 'cancelled', now()
 from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002';
 select is((select row(r ->> 'message', r #>> '{detail,state}')::text
     from (select pg_temp.call('svc', 'select svc.get_trip_for_quote(''a2800000-0000-4000-8000-0000000000c1'')') as r) as x),

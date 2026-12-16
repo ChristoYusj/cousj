@@ -56,8 +56,8 @@ create function pg_temp.trip_sql(p_over jsonb default '{}') returns text
 language sql stable as $$
   select format(
     'insert into public.trips (occurrence_date, driver_id, campus_id, direction, home_pin, home_label, '
-    || 'departure_at, latest_arrival_at, window_end_at, seats_total, seats_booked, notes, status) values '
-    || '(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
+    || 'departure_at, latest_arrival_at, window_end_at, seats_total, seats_booked, notes, status, cancelled_at) values '
+    || '(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
     coalesce(p_over ->> 'occurrence_date', '(now() at time zone ''Asia/Beirut'')::date + 10'),
     coalesce(p_over ->> 'driver_id', quote_literal(pg_temp.uid('U-UNR'))),
     coalesce(p_over ->> 'campus_id', '(select id from public.campuses where code = ''CST'')'),
@@ -70,7 +70,9 @@ language sql stable as $$
     coalesce(p_over ->> 'seats_total', '3'),
     coalesce(p_over ->> 'seats_booked', '0'),
     coalesce(p_over ->> 'notes', 'null'),
-    coalesce(p_over ->> 'status', '''scheduled''')
+    coalesce(p_over ->> 'status', '''scheduled'''),
+    -- B36 (02 §6.3.3 trips_cancelled_chk): a cancelled trip carries its cancelled_at.
+    case when p_over ->> 'status' = '''cancelled''' then 'now()' else 'null' end
   )
 $$;
 
@@ -93,7 +95,8 @@ $$;
 
 create function pg_temp.move(p_status text, p_day int, p_to text) returns text
 language sql as $$
-  select pg_temp.state(format('update public.trips set status = %L where id = %L', p_to, pg_temp.trip_in(p_status, p_day)))
+  select pg_temp.state(format('update public.trips set status = %L, cancelled_at = case when %L = ''cancelled'' then now() end where id = %L',
+    p_to, p_to, pg_temp.trip_in(p_status, p_day)))
 $$;
 
 -- Structure (02 §4, §6.3.3, §6.3.4).
