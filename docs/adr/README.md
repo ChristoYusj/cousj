@@ -29,6 +29,7 @@ An ADR is required for:
 | [0013](0013-bottom-sheet.md)                      | The bottom sheet library, `@gorhom/bottom-sheet` 5.2 (JavaScript only; the `ConfirmSheet` first)                                                  | accepted, Sat 28 Nov 2026 | B33                    |
 | [0017](0017-staging-host-and-stack.md)            | The staging host (a Google Cloud trial VM, x86_64, 8 GB) and the production compose stack                                                         | accepted, Tue 15 Dec 2026 | B16a                   |
 | [0018](0018-console-ui-dependencies.md)           | The console's UI dependencies: shadcn/ui on Radix (dialog, toast), TanStack Query, lucide-react                                                   | accepted, Tue 15 Dec 2026 | B18b                   |
+| [0014](0014-push-notifications.md)                | Push notifications: expo-notifications and expo-device, their Android permissions, the DeviceID, the project id                                   | accepted, Wed 9 Dec 2026  | B25                    |
 
 ## Named by the design, not written yet
 
