@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(353);
+select plan(362);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -326,6 +326,15 @@ select ok(not has_function_privilege('service_role', 'private.job_auto_close(tim
 select ok(not has_function_privilege('anon', 'private.job_complete_trips(timestamp with time zone)', 'execute'), 'anon may not execute private.job_complete_trips(timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.job_complete_trips(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_complete_trips(timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.job_complete_trips(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_complete_trips(timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.new_pickup_code()', 'execute'), 'anon may not execute private.new_pickup_code()');
+select ok(not has_function_privilege('authenticated', 'private.new_pickup_code()', 'execute'), 'authenticated may not execute private.new_pickup_code()');
+select ok(not has_function_privilege('service_role', 'private.new_pickup_code()', 'execute'), 'service_role may not execute private.new_pickup_code()');
+select ok(not has_function_privilege('anon', 'private.pickup_code_row(uuid)', 'execute'), 'anon may not execute private.pickup_code_row(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.pickup_code_row(uuid)', 'execute'), 'authenticated may not execute private.pickup_code_row(uuid)');
+select ok(not has_function_privilege('service_role', 'private.pickup_code_row(uuid)', 'execute'), 'service_role may not execute private.pickup_code_row(uuid)');
+select ok(not has_function_privilege('anon', 'private.boarded_without_code(bookings)', 'execute'), 'anon may not execute private.boarded_without_code(bookings)');
+select ok(not has_function_privilege('authenticated', 'private.boarded_without_code(bookings)', 'execute'), 'authenticated may not execute private.boarded_without_code(bookings)');
+select ok(not has_function_privilege('service_role', 'private.boarded_without_code(bookings)', 'execute'), 'service_role may not execute private.boarded_without_code(bookings)');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');

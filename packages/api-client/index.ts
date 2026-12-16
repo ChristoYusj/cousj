@@ -180,3 +180,30 @@ export {
   type MyProfileUpdate,
   type UpdateMyProfileClient,
 } from './src/my-profile.ts';
+export type {
+  BookingCancelled,
+  BookingStatus,
+  CancelTerms,
+  DriverCancelReason,
+  MyTrip,
+  TripCancelled,
+  TripChange,
+  TripChangeAcknowledged,
+  TripChangeField,
+  TripUpdated,
+} from '@cousj/schemas';
+export { DRIVER_CANCEL_REASONS } from '@cousj/schemas';
+export {
+  acknowledgeTripChange,
+  cancelBooking,
+  cancelTrip,
+  getCancelTerms,
+  getLastTripChange,
+  listMyTrips,
+  updateTrip,
+  type CancelTripInput,
+  type MyTripsClient,
+  type MyTripsRole,
+  type TripPatch,
+  type UpdateTripInput,
+} from './src/my-trips.ts';

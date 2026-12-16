@@ -217,6 +217,7 @@ export type Database = {
           leg_duration_s: number | null;
           passenger_id: string | null;
           payment_mode: Database['public']['Enums']['payment_mode'];
+          pickup_code_at: string | null;
           pickup_label: string;
           pickup_offset_s: number | null;
           pickup_stop_id: string | null;
@@ -252,6 +253,7 @@ export type Database = {
           leg_duration_s?: number | null;
           passenger_id?: string | null;
           payment_mode?: Database['public']['Enums']['payment_mode'];
+          pickup_code_at?: string | null;
           pickup_label: string;
           pickup_offset_s?: number | null;
           pickup_stop_id?: string | null;
@@ -286,6 +288,7 @@ export type Database = {
           leg_duration_s?: number | null;
           passenger_id?: string | null;
           payment_mode?: Database['public']['Enums']['payment_mode'];
+          pickup_code_at?: string | null;
           pickup_label?: string;
           pickup_offset_s?: number | null;
           pickup_stop_id?: string | null;
@@ -1485,6 +1488,7 @@ export type Database = {
       get_my_recent_campuses: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_recent_pins: { Args: Record<PropertyKey, never>; Returns: Json };
       get_person_card: { Args: { p_user_id: string }; Returns: Json };
+      get_pickup_code: { Args: { p_booking_id: string }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
       get_ride_request: { Args: { p_request_id: string }; Returns: Json };
       get_trip: { Args: { p_trip_id: string }; Returns: Json };
@@ -1591,6 +1595,10 @@ export type Database = {
         Returns: Json;
       };
       start_trip: { Args: { p_trip_id: string }; Returns: Json };
+      submit_pickup_code: {
+        Args: { p_booking_id: string; p_client_event_id: string; p_code: string };
+        Returns: Json;
+      };
       unregister_push_token: { Args: { p_token: string }; Returns: Json };
       update_my_preferences: {
         Args: { p_accept_invites: boolean; p_locale: string };

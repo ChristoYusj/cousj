@@ -1,6 +1,8 @@
 # The cloud merge path (the student's fallback of Mon 14 Dec 2026). The cloud sessions cannot reach GitHub's
-# GraphQL API, which `gh pr merge` needs, so the owner's comment `/land <head SHA>` on a pull request asks this
-# workflow to squash-merge it. It is the approved path, not a way around the rule that no session merges
+# GraphQL API, which `gh pr merge` needs, so the lander's comment `/land <head SHA>` on a pull request asks this
+# workflow to squash-merge it (or, once main has a merge queue, to enqueue it). The lander is the student's account
+# only (tools/ci/land.ts, LANDER): OWNER on the personal repository, MEMBER on an organisation's, by login and
+# account id. It is the approved path, not a way around the rule that no session merges
 # through the REST API (.claude/settings.json): the merge happens here, only after tools/ci/land.ts has checked
 # every guard on that exact head commit (the pull request open, ready and based on main, its branch in this
 # repository and not opened by a bot; the head unchanged;
@@ -20,10 +22,14 @@ permissions: {}
 
 jobs:
   land:
-    # Only an owner's `/land ...` comment on a pull request starts the job; land.ts checks the exact form.
+    # Only the lander's `/land ...` comment on a pull request starts the job (the account of LANDER in
+    # tools/ci/land.ts, which checks it again with the exact form).
     if: >-
       github.event.issue.pull_request &&
-      github.event.comment.author_association == 'OWNER' &&
+      (github.event.comment.author_association == 'OWNER' ||
+      github.event.comment.author_association == 'MEMBER') &&
+      github.event.comment.user.login == 'ChristoYusj' &&
+      github.event.comment.user.id == 232510318 &&
       startsWith(github.event.comment.body, '/land ')
     # On the job, not the workflow: every comment starts a run, and a skipped one must not cancel a waiting landing.
     concurrency:
@@ -50,12 +56,15 @@ jobs:
         env:
           COMMENT_BODY: ${{ github.event.comment.body }}
           AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
+          COMMENT_LOGIN: ${{ github.event.comment.user.login }}
+          COMMENT_USER_ID: ${{ github.event.comment.user.id }}
           PR_NUMBER: ${{ github.event.issue.number }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_TOKEN: ${{ github.token }}
         run: node tools/ci/land.ts
 
+      # With a merge queue on main, gh enqueues the pull request at that head instead (the queue then merges it).
       - name: Squash-merge that head commit only
         id: merge
         working-directory: ${{ runner.temp }}
@@ -76,4 +85,4 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
-            -f body="\`/land\`: every guard held, but GitHub refused the merge (the ruleset, a moved head, or a workflow file this token may not merge). Run: $RUN_URL"
+            -f body="\`/land\`: every guard held, but GitHub refused to merge or enqueue it (the ruleset, a moved head, or a workflow file this token may not merge). Run: $RUN_URL"
