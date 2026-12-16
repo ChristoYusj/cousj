@@ -3,7 +3,8 @@
 // to date (steps.md, the FS cards, the configuration reference). It also counts the TODO(docs) stubs
 // (informational until G-Q).
 // Usage: node tools/docs/check.ts
-import { exists, read, walk } from '../checks/lib/repo.ts';
+import { exists, read, repoRoot, walk } from '../checks/lib/repo.ts';
+import { DEFAULT_BASE } from '../checks/migrations-immutable.ts';
 import { isStrings, rcmIds, runRcmCheck } from '../checks/rcm-check.ts';
 import { generateConfigReference } from './config.ts';
 import {
@@ -13,6 +14,7 @@ import {
   readFeaturesDoc,
   type Feature,
 } from './features.ts';
+import { checkSharedLogs, type Result as SharedLogs } from './shared-logs.ts';
 import { checkStepStatus, generateSteps, loadStepStatus, loadSteps } from './steps.ts';
 
 const LISTS = [
@@ -88,6 +90,17 @@ export function countTodos(text: string): number {
   return text.split('TODO(docs)').length - 1;
 }
 
+/** The shared-logs findings; a base that cannot be read is one too, so docs:check fails closed. */
+export function sharedLogFindings(
+  check: () => SharedLogs = () => checkSharedLogs(repoRoot, DEFAULT_BASE),
+): string[] {
+  try {
+    return check().violations;
+  } catch (error) {
+    return [(error as Error).message];
+  }
+}
+
 /** The generated docs that must equal what docs:gen would write. */
 export function generatedFiles(features: Feature[] = loadFeatures()): Map<string, string> {
   const files = new Map<string, string>([
@@ -110,6 +123,7 @@ function main(): void {
     ...checkFsCoverage(features as unknown as Record<string, unknown>[], rcmIds(), exists),
   );
   findings.push(...checkStepStatus(loadSteps(), loadStepStatus()));
+  findings.push(...sharedLogFindings());
   try {
     const generated = generatedFiles(features);
     for (const [path, text] of generated) {
