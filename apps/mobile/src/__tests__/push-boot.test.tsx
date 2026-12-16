@@ -18,6 +18,10 @@ import {
 
 const mockCalls: string[] = [];
 jest.mock('../lib/push-native', () => ({
+  appPushTaps: () => ({
+    onTap: () => ({ remove: () => undefined }),
+    takeLaunchTap: () => Promise.resolve(null),
+  }),
   appPushRegistrar: () => ({
     createChannels: () => Promise.resolve(),
     register: () => {

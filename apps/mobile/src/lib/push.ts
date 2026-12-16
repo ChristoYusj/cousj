@@ -26,6 +26,20 @@ export interface PushPermission {
   canAskAgain: boolean;
 }
 
+/** A tap on a delivered push (05 §11 Tap): the delivery's own id, so one tap opens once, and the push's data. */
+export interface PushTap {
+  key: string;
+  data: unknown;
+}
+
+/** The taps on delivered pushes, over expo-notifications in lib/push-native.ts. */
+export interface PushTapPort {
+  /** Each later tap on one of the app's pushes; never a dismissal or an action button. */
+  onTap(listener: (tap: PushTap) => void): { remove(): void };
+  /** The tap that opened the app, once: it is cleared as it is read. Null when none; never throws. */
+  takeLaunchTap(): Promise<PushTap | null>;
+}
+
 /** One Android notification channel (05 §10.2 step 1). */
 export interface PushChannel {
   id: string;
