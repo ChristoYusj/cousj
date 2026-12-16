@@ -5,7 +5,9 @@
 // trap F14; tested in src/realtime.test.ts); the typed RPC wrappers come with their steps: B08b starts them
 // with getPublicConfig, whose answer @cousj/schemas parses; B24 adds the first run's two reads and three writes;
 // B26 adds the member's own profile (getMyProfile, updateMyProfile); B30 the search (searchTrips,
-// getMyRecentCampuses); B25 adds the push token writes (registerPushToken, unregisterPushToken).
+// getMyRecentCampuses); B25 adds the push token writes (registerPushToken, unregisterPushToken); B28 the active
+// campuses, the publish write, the driver's trip page and the live-location grant (listCampuses, publishTrip,
+// getTrip, recordConsent).
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 export type {
@@ -93,6 +95,28 @@ export {
   type SearchTripsClient,
   type SearchTripsQuery,
 } from './src/search.ts';
+// B28: the publish write, the driver's trip page and the live-location grant.
+export type {
+  Campus,
+  ConsentPurpose,
+  ConsentRecord,
+  DriverTrip,
+  PublishedTrip,
+  TripDirectionValue,
+  TripPoint,
+  TripStatus,
+  TripStop,
+} from '@cousj/schemas';
+export {
+  getTrip,
+  listCampuses,
+  publishTrip,
+  recordConsent,
+  type ConsentClient,
+  type PublishTripClient,
+  type PublishTripInput,
+  type TripClient,
+} from './src/trip.ts';
 
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
 export interface RealtimeAuthTarget {
