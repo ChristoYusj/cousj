@@ -118,10 +118,21 @@ export async function settle(
     return decide({ ...input, prior: [] });
   }
   const start = wait.now();
+  // A read that fails (a GitHub API 5xx or a network fault) is read again until the limit of the last read that
+  // worked, then fails ci-ok as before (review round 1 of #300's fix: a 40-minute wait makes one more likely).
+  let limit = MISSING_LIMIT_MS;
   for (;;) {
-    const prior = await readPrior();
+    let prior: PriorJob[];
+    try {
+      prior = await readPrior();
+    } catch (error) {
+      if (wait.now() - start >= limit) throw error;
+      wait.log(`an edit only: reading the earlier runs failed (${String(error)}); reading again`);
+      await wait.sleep(POLL_MS);
+      continue;
+    }
     const { running, missing } = unsettled({ ...input, prior });
-    const limit = running.length > 0 ? RUNNING_LIMIT_MS : MISSING_LIMIT_MS;
+    limit = running.length > 0 ? RUNNING_LIMIT_MS : MISSING_LIMIT_MS;
     if ((running.length === 0 && missing.length === 0) || wait.now() - start >= limit) {
       wait.log(
         `an edit only: read ${String(prior.length)} jobs of earlier runs on this head commit`,

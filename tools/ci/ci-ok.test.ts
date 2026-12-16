@@ -345,6 +345,27 @@ describe('settle, an edit while the code run on the same head is still going (#3
     expect(h.slept).toEqual([]);
   });
 
+  // Review round 1: a failed read of the earlier runs (a GitHub API 5xx) is read again, not a red ci-ok at once.
+  it('reads again after a failed read, and decides on the next read that works', async () => {
+    const h = harness([going, allGreen('2026-12-16T16:09:01Z')]);
+    let calls = 0;
+    const flaky = () => {
+      calls += 1;
+      return calls === 2 ? Promise.reject(new Error('GitHub API /repos: 502')) : h.readPrior();
+    };
+    expect(await settle(edit, flaky, h.wait)).toEqual([]);
+    expect(h.lines.some((line) => line.includes('GitHub API /repos: 502'))).toBe(true);
+  });
+
+  it('fails when the reads keep failing past the limit', async () => {
+    const h = harness([]);
+    const broken = () => Promise.reject(new Error('GitHub API /repos: 503'));
+    await expect(settle(edit, broken, h.wait)).rejects.toThrow('GitHub API /repos: 503');
+    const waited = h.slept.reduce((a, b) => a + b, 0);
+    expect(waited).toBeGreaterThanOrEqual(MISSING_LIMIT_MS);
+    expect(waited).toBeLessThan(MISSING_LIMIT_MS + POLL_MS);
+  });
+
   it('never reads earlier runs or waits on a code event, a merge group or a draft', async () => {
     for (const input of [
       { ...edit, action: 'synchronize', needs: green },
