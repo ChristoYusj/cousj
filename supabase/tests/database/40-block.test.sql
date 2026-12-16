@@ -11,7 +11,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(73);
+select plan(74);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -296,6 +296,9 @@ select ok(not (private.audit_catalogue() ?| array['block.create', 'booking.block
 select is((select r -> 'ok' from (select pg_temp.call('U-DRV',
     pg_temp.blk(pg_temp.uid('U-ACC')::text, 'b1000000-0000-4000-8000-000000000001')) as r) as x),
   '{"blocked": true, "cancelled_bookings": 3, "cancelled_requests": 1}'::jsonb, 'the same key returns the stored answer');
+select is(pg_temp.out(pg_temp.call('U-DRV',
+    pg_temp.blk(pg_temp.uid('U-REQ')::text, 'b1000000-0000-4000-8000-000000000001'))), 'idempotency_key_reused',
+  'the same key with another member is idempotency_key_reused (the matrix rule)');
 select is((select r from (select pg_temp.call('U-DRV', pg_temp.blk(pg_temp.uid('U-ACC')::text),
     $p$select jsonb_build_object('audit', (select count(*) from private.audit_log
       where action like 'block.%'), 'blocks', (select count(*) from public.blocks))$p$)

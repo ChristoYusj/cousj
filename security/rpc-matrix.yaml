@@ -952,7 +952,7 @@ rpcs:
     rules:
       account_deleting: account_inactive
   # B39 part 1 (03 §3.17, §4.9, DL-9, RQ-6, BK-11; 02 DM-7, §6.7.1; 05 M63, M63b; 08 §6.6, §14): drafted by Claude from
-  # those rows. The shared history is private.report_context's (a pending request or a shared conversation, a block
+  # those rows. The shared history is private.report_context's (a request in any state or a shared conversation, a block
   # ignored), so the members in a ride context with U-DRV may block it: C1, RQ1, Ccx and Cblk (U-BLK, whom U-DRV
   # blocked, may block back). The rules rows are proven by supabase/tests/database/40-block.test.sql.
   block_user: # 03 §4.9: an active member, with a shared history with the target
