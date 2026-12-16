@@ -301,6 +301,7 @@ Presentation: **card** = push, **modal** = full-screen modal, **sheet** = `prese
 |---|---|---|---|
 | `_layout.tsx` | M01 Boot gate | — | Core |
 | `auth/callback.tsx` | M03 Auth callback | card | Core |
+| `auth/signed-out.tsx` | — (*added Sat 28 Nov 2026, B08b:* the way back from the test server's logout page; redirects to M02) | — | Core |
 | `(auth)/welcome.tsx` | M02 Welcome & sign-in | card | Core |
 | `(auth)/refused.tsx` | M04 Sign-in refused | card | Core *Retired Sun 11 Oct 2026 (S0-74): not built; a refused account lands on M02 with the error box.* |
 | `update-required.tsx` | M10 Update required / maintenance | card | Core |
@@ -1090,6 +1091,7 @@ Format per screen: **Route** · i18n namespace · test-ID prefix; **Purpose**; *
 - **Accept** the stored object has no EXIF GPS; the photo appears only in ride contexts (P1).
 
 #### M46 · My cars · X1 and M47 · Car form · X1 (+X3)
+- *Amended Tue 15 Dec 2026 (B56, the X1 design pass, `docs/design/review-log.md` X1-1 to X1-5, X1-13):* the plate is one letter and up to 6 digits (the 7 below was [I]); the fallback categories are 04 §7.6's eight; twelve colour swatches from the tokens, each with its name; boards drawn from the built screens with `X` plates.
 - **Amended (S0-129, Fri 16 Oct 2026)** M46 opens from Edit profile's Car row (S0-124b, showing the default car) and from Profile's My cars row; rows: a car tile, "<model> <year>", "<colour> · <plate>", "Default" on the default car; "Add a car" (up to 3). M47 is one page with the Default car switch at the end and Save in a bottom bar.
 - **Routes** `app/(app)/profile/vehicles/index.tsx`, `[vehicleId].tsx` (`new` for create) · ns `vehicles` · `vehicles`
 - **Reads** `list_my_vehicles()`, `search_vehicle_models({ query, year })` (EPA/ADEME seed). **Writes** `upsert_vehicle({ id?, vehicle_model_id | fallback_category, year, colour_code, plate, is_default }, client_request_id)`, `delete_vehicle(id)`.
@@ -1222,6 +1224,7 @@ All wallet screens show the TEST MODE banner (§4.7) and suffix amounts with "(t
 | *Amended (S0-133)* | M71 kept (the student's choice) | top bar: stacked initials, "<Day>'s ride · N people", the trip line; sender names over incoming bubbles; listed in M14 Chats beside the 1:1 rows; read-only with the 1:1 rule (S0-126). Place-name search (M17): a floating search bar at the top of the map with results in a card under it (P1). |
 | Place-name search | inside M17 (full sheet height) | `search_places(q)` over curated `places` + OSM localities; results are labels, not addresses; never a campus as the point |
 | Instant booking | M19 switch, M27 "Book now" | the request is accepted atomically if seats remain (server) |
+| *Amended Tue 15 Dec 2026 (B89, the X7 design pass)* | M17, M19, M27, M65, M69, M70, M71 | `docs/design/review-log.md` X7-1 to X7-6 settle what the boards left open: instant booking in one call that falls back to a pending request; Saved rides' data, daily cap and generic push; the group chat beside each 1:1 chat, full names over bubbles, per-pair blocks; M65's switches by event type, all on by default; the floating place search over curated places only (the "inside M17 (full sheet height)" line above is superseded by S0-133); M69 and M70 drawn. |
 | Per-type notifications | M65 | switches stored server-side (`notification_preferences`), honoured by the outbox |
 
 ---
@@ -1254,7 +1257,7 @@ booting ──no session──────────────────�
 
 **Onboarding** M05 (18+) → M06 (charter + privacy notice) → M07 (notifications pre-prompt) → Home (M05b retired on 2 Oct 2026: no faculty or role step; faculty is optional later on M44). The driver attestation (M08) is **not** part of first run unless the member taps "Offer a ride"; it runs just in time and resumes the publish draft.
 
-**Sign-out** 1) `unregister_push_token(install_id)` (best effort, 3 s timeout; *amended Fri 13 Nov 2026, B13a review round 1: `unregister_push_token(token)`, 03 §4.1, with the token the app holds*); 2) `supabase.removeAllChannels()`; 3) `supabase.auth.signOut({ scope: 'local' })`; 4) `queryClient.clear()`; 5) delete user-scoped prefs (§7.6), keep the install id; 6) reset the navigation to M02. The Microsoft/Keycloak browser session may persist, so the next sign-in uses `prompt=select_account`.
+**Sign-out** 1) `unregister_push_token(install_id)` (best effort, 3 s timeout; *amended Fri 13 Nov 2026, B13a review round 1: `unregister_push_token(token)`, 03 §4.1, with the token the app holds*); 2) `supabase.removeAllChannels()`; 3) `supabase.auth.signOut({ scope: 'local' })`; 4) `queryClient.clear()`; 5) delete user-scoped prefs (§7.6), keep the install id; 6) reset the navigation to M02. The Microsoft/Keycloak browser session may persist, so the next sign-in uses `prompt=select_account`. *Decided Sat 28 Nov 2026, B08b (the student's answer Q85, option A; 08 §5.7):* Sign out ends the session in the app only and **does not protect a phone shared with someone else**: the provider's session stays in the phone's browser. As built in B08b, `features/auth/sign-in.ts` does steps 2 and 3; steps 1, 4, 5 and 6 join with the screens that hold a Sign out button. When supabase-js cannot end the session (an expired token, GoTrue unreachable), the app removes the stored session itself (08 §5.7). *Changed Sat 28 Nov 2026, B08b (the student, after the Keycloak finding of the same day: "B on test server only"; 08 §5.7):* on the test login server (Keycloak: the development, e2e and staging builds, which the demo uses) Sign out ends the session in the app, then opens Keycloak's logout page in the auth session (`openAuthSessionAsync`; no `id_token_hint`, the app holds none, so Keycloak asks for its "Yes, log out" confirm (iOS also shows the system alert first; unverified until the iOS lane); `client_id=cousj-supabase` and `post_logout_redirect_uri=<scheme>://auth/signed-out`, whose route `auth/signed-out.tsx`, for when the router also receives it on Android, redirects to `/welcome`; until the route-wiring part adds `(auth)/welcome.tsx` with M02, that target is missing and shows the not-found page, so the wiring part must add it), so the next persona meets a clean sign-in form; a cancelled confirm leaves the app signed out all the same. With Microsoft Entra (production) Sign out stays in the app only and **does not protect a phone shared with someone else**. The build names Keycloak's endpoint in `EXPO_PUBLIC_IDP_END_SESSION_URL` (§18.2), and only `auth.provider = keycloak` opens it.
 
 **Accept (flow)** Maestro `auth-01..04` (§19.2): a fictitious Keycloak student signs in and reaches Home after M05–M07; a guest-shaped user lands on M04; sign-out then sign-in as another user shows none of the first user's data. *Amended Sun 11 Oct 2026 (S0-74): the guest-shaped user lands on M02 with the error box, not on M04.* *Amended Sun 11 Oct 2026 (S0-77): the student reaches Home after M06 and M07.* *S0-78: after M06 alone.*
 
@@ -1527,6 +1530,8 @@ tap "Use my location" (M17)
 
 Never asked at launch, in onboarding, on Home (Home's map is framed from the member's recent pins or the campuses, never from the device position), or on the passenger's trip day. The OS strings (`app.config.ts`): iOS `NSLocationWhenInUseUsageDescription` = "CoUSJ uses your location only when you ask it to place a pickup or departure point, and, when you drive, to share your position with your booked passengers during the trip." (amended Thu 8 Oct 2026, S0-58: was "or when you choose to share your position during a trip.") Android: `ACCESS_COARSE_LOCATION` + `ACCESS_FINE_LOCATION` only.
 
+*Amended Wed 9 Dec 2026 (B14b, Q8b; the student's yes relayed by the Orchestrator chat, 08 §16.2):* MapLibre's `UserLocation` dot also asks, so the map asks at most once, the first time a map with a pin to place opens (`CousjMap askLocation`, the pin picker only), after the explainer and a tap on **Continue** (BR-07.1); **Not now** or a refusal leaves the map working and the pin placed by hand. Home and the trip day never set `askLocation`, so the launch, onboarding, Home and trip-day rule above stands. On iOS the dot shows only after a yes given on that open (an "Allow Once" grant is not reused).
+
 ### 10.2 Notifications (Core)
 
 1. Create the Android channels **before** asking (Android 13 shows the prompt only after a channel exists) [V] https://docs.expo.dev/versions/latest/sdk/notifications/ : `trip_updates` (high), `requests` (high), `reminders` (high), `messages` (high), `account` (default), `wallet` (default, X6), `live_location` (low, the foreground-service notice of the core live task, S0-58). *Amended Wed 9 Dec 2026 (B34, as built): each push names its channel as Expo's `channelId`, by its generic key (`pushChannel` in `supabase/functions/_shared/push-text.ts`): `push.request` and `push.invite` → `requests`; `push.trip_update`, `push.action_needed` and `push.rating` → `trip_updates`; `push.reminder_60` and `push.reminder_15` → `reminders`; `push.message` → `messages`; `push.account` and `push.staff` → `account`; `push.wallet` → `wallet`.*
@@ -1538,6 +1543,8 @@ Never asked at launch, in onboarding, on Home (Home's map is framed from the mem
 ### 10.3 Photos and camera (X1)
 
 System photo picker first (no permission needed on Android 13+ and with iOS PHPicker [I]); the camera permission is asked only on "Take a photo"; denied → library only, with S-PERM text.
+
+*Amended Tue 15 Dec 2026 (B56, `docs/design/review-log.md` X1-8 to X1-11): one 512 px photo, read through `get-media-url` when the DTO's `has_photo` is true, shown by `Avatar` in APP-CONCEPT's ride contexts, search results included (X1-9's search branch).*
 
 ### 10.4 Live location (Core; amended Thu 8 Oct 2026, S0-58: was X2)
 
@@ -1622,6 +1629,7 @@ Paths (the same grammar is used for push `data.url` and the inbox row's `deep_li
 | Path | Params | Screen |
 |---|---|---|
 | `/auth/callback` | `code` or `error` | M03 |
+| `/auth/signed-out` | — | M02 (*added Sat 28 Nov 2026, B08b:* the test server's post-logout redirect, §6.1 Sign-out) |
 | `/trip/{uuid}` · `/trip/{uuid}/day` · `/trip/{uuid}/changes` · `/trip/{uuid}/wrap-up` | — | M26 · M36 · M32 · M40 |
 | `/request/{uuid}` | — | M29 |
 | `/ride-request/{uuid}` | — | M25 |
@@ -1898,7 +1906,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 
 *Amended Wed 21 Oct 2026 (S0-159, B04c):* `icon`, `ios.icon` (light, dark, tinted), `android.adaptiveIcon` (foreground, monochrome, background `#FFFFFF`, or `#E3E1EC` in development) and the `expo-splash-screen` plugin take the PNGs that `pnpm brand:build` makes (07 §7.2, §7.3); staging and e2e use the TEST icons.
 
-Build-time configuration (`lib/env.ts`, zod-validated, all public): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_GLITCHTIP_DSN`. Everything else the app needs before sign-in comes from `get_public_config()` at runtime (`auth.provider`, `app.min_version`, `app.maintenance`, `app.environment_label`, `map.*`, `support.contact_email`; 01 §6.1 C4, AR-5), and the providers a build accepts are compiled from `APP_ENV` (a `production` build refuses `keycloak`, 01 §8.5). A bundled copy of **map style D** (calmed OpenFreeMap Liberty, S0-21; built from `ui-design/design/tools/map-lab/styles/variants.mjs` variant D) is the map fallback; the earlier `cousj-light` (Positron) style is retired (07 §6 is being rewritten). The Expo project id for push tokens comes from the free Expo account on the student's USJ address (accounts inventory).
+Build-time configuration (`lib/env.ts`, zod-validated, all public): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_GLITCHTIP_DSN`. *Added Sat 28 Nov 2026 (B08b):* `EXPO_PUBLIC_IDP_END_SESSION_URL`, Keycloak's end-session endpoint, set in the development, e2e and staging builds and refused in production (§6.1 Sign-out). Everything else the app needs before sign-in comes from `get_public_config()` at runtime (`auth.provider`, `app.min_version`, `app.maintenance`, `app.environment_label`, `map.*`, `support.contact_email`; 01 §6.1 C4, AR-5), and the providers a build accepts are compiled from `APP_ENV` (a `production` build refuses `keycloak`, 01 §8.5). A bundled copy of **map style D** (calmed OpenFreeMap Liberty, S0-21; built from `ui-design/design/tools/map-lab/styles/variants.mjs` variant D) is the map fallback; the earlier `cousj-light` (Positron) style is retired (07 §6 is being rewritten). The Expo project id for push tokens comes from the free Expo account on the student's USJ address (accounts inventory).
 
 ### 18.3 `eas.json` (shape)
 
@@ -2125,7 +2133,7 @@ Proposed to the owners of 02, 03 and 07 (02 and 03 own the final field and rule 
 | App identifiers | bundle/package `app.cousj.dev`, `app.cousj.staging` (01 §7.3) and `lb.edu.usj.cousj` (production, USJ accounts only); schemes `cousj`, `cousj-staging`, `cousj-dev`; display names CoUSJ / CoUSJ Staging / CoUSJ Dev / CoUSJ E2E |
 | Android channels | `trip_updates`, `requests`, `reminders`, `messages`, `account`, `wallet` (X6), `live_location` (Core since S0-58) |
 | Push `data` payload | `{ notification_id, type, url }` |
-| Env vars | `APP_ENV`, `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_GLITCHTIP_DSN`, `EAS_PROJECT_ID` (the auth provider, map URLs, environment label and support e-mail come from `get_public_config()`) |
+| Env vars | `APP_ENV`, `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_GLITCHTIP_DSN`, `EXPO_PUBLIC_IDP_END_SESSION_URL` (*added Sat 28 Nov 2026, B08b:* Keycloak's end-session endpoint, test server only, refused in production), `EAS_PROJECT_ID` (the auth provider, map URLs, environment label and support e-mail come from `get_public_config()`) |
 | Device storage keys | `install_id`, `account_state_cache`, `prefs.navApp`, `prefs.pinHintSeen`, `prefs.notifBannerDismissedAt`, `offline.v1` (X7) |
 | Screen ids | M01–M71 plus nine "b" screens (M05b, M06b, M15b, M43b, M55b, M56b, M62b, M63b, M66b) = **80 IDs** (M06b, M15b and M43b added S0-160); M05b retired on 2 Oct 2026, M43b is drawn by the phone, M18 merged into M16 (S0-100), M25 retired (S0-99), M33 and M34 retired (S0-111), so **74 screens** are built (this file) |
 

@@ -7,6 +7,20 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B30: the typed search reads (`searchTrips`, `getMyRecentCampuses`, parsed by `@cousj/schemas`; the row reads
+  `route` today and `route_parts` after B33 part 2d) and the find feature's search and recent-campus hooks.
+- B18b part 2: the console's shadcn/ui base (button, dialog, sheet, fields), the shared `ReasonDialog`,
+  `DetailSheet`, `Toaster` and `MoneyText`, and the start-up read of `get_public_config()`; the R-1 bundle
+  check refuses real-shaped secret keys (ADR 0018).
+- B16a part 1: the staging stack: the upstream Supabase compose vendored unedited with our override (every
+  image pinned by digest, ports on 127.0.0.1 but Caddy's 80 and 443), the Caddy edge with per-IP rate limits
+  and filtered logs, the host scripts (`deploy.sh` with its rollback, `preflight.sh`, `smoke.sh`,
+  `host-audit.sh`, `dns-update.sh`, `gen-secrets.sh`), the `compose-guard` check, ADR 0017 and the host
+  runbook.
+- B27: `list_places` (the pin picker's Common spots for one campus) and `get_my_recent_pins` (up to 3 of the
+  member's own recent points), with their matrix rows and tests.
+- B02a: `tools/checks/migrations-order.ts`, a check that migration versions are unique and only grow (a duplicate or
+  an older new file fails in `static`, `pnpm verify`, `pnpm verify:fast` and the pre-push hook).
 - The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
   once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
@@ -378,6 +392,8 @@ All notable changes to CoUSJ are recorded here. The format follows
   cancels a trip not yet started (`cancel_trip`; late under 12 h with a booked passenger, with a confirmation and a
   reason), and the app reads the terms first (`get_cancel_terms`). Each cancel frees the seat and the stop, marks the
   route for a recompute, tells the other side, and records one confirmed late-cancel mark when late. No money moves.
+- B33 (part 3a, your own seats): publishing a trip, or asking for a seat, is refused when you already hold a seat
+  at that time, or (when asking) a seat for the same outing that day.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
@@ -520,6 +536,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B23 (part a3, the local reset): `pnpm demo:reset --target local` resets the local database, puts back the
   local sign-in and Realtime settings, then loads the demo seed dated from that moment, each step with a time
   limit; `--target staging` waits for the staging host (B16), and every other target is refused.
+- B23 (part b1, the holiday calendar): `public.holidays` (02 §6.2.3; members read every row, no client write)
+  with the reference days of USJ's 2026-27 calendar in `supabase/seed.sql` (All Saints' Day to Eid al-Fitr,
+  the Christmas and New Year break day by day, Eid "to be confirmed"), and `private.is_holiday`, where a
+  closure of one campus is no holiday at another (T-CAMP-3).
 - B26 (the legal texts' Markdown reader, pure TypeScript): `parseMarkdownLite`
   (`apps/mobile/src/lib/markdown-lite.ts`, 05 §2) reads a legal document's `bodyMd` into headings (`#` to
   `###`), paragraphs and bullets (`-` or `*`), each a list of text, bold (`**x**`) and link spans. A link is
@@ -625,6 +645,30 @@ All notable changes to CoUSJ are recorded here. The format follows
   tabs exist), and unreachable moves nowhere (M01's splash comes with B08b). `/restricted` (#165) and
   `/charter` (#170) have their routes; `/update-required` and `/welcome` do not yet, so on a phone those two states
   show M68 "This page isn't available" until their route files land; the layout test stands blanks in for them.
+- B14a (part 1, the map style): `tools/map-style/build.ts` builds `cousj-light` (07 §6) from the pinned
+  OpenFreeMap Liberty: map style D's overrides with every colour from the map tokens, the hill shade, 3D
+  buildings and area hatching removed, names in English, POIs with a Latin name only, and no host in the
+  bundled style (the app fills the tiles, glyphs and sprite from config). NOTICE names the style's licences.
+- B14b (part 1, around the map; plain React Native, no map library yet): `MapControls`, the column of
+  48 dp round buttons (zoom in, zoom out, the whole route, my location) at elevation level 2, hidden at
+  the sheet's full height; `AttributionControl`, the always-visible credit "OpenFreeMap © OpenMapTiles
+  Data from OpenStreetMap" on its 82 % white plate, one link to the OpenStreetMap copyright page.
+- B14b (part 2, the stop list; plain React Native): `StopList`, the map's text twin (07 §5.4): one row per
+  stop read as one sentence in its visual order (P11), the approximate area with no name before acceptance
+  (S0-95), the short name after it and never "Verified", the teal You node and chip, the trip-day status
+  (Waiting, Picked up, Absent, Dropped), the campus, and the driver's promise last.
+- B14a (part 2, the map files): `pnpm tiles:build` (`tools/tiles/build.ts`, ADR 0016) writes what a host serves
+  under `tiles.<domain>/`: `lebanon-<date>.pmtiles` from Planetiler 0.11.2 (by digest) on Geofabrik's Lebanon
+  extract (checked by its MD5), the Noto Sans glyphs and OpenFreeMap's `ofm_f384` sprite (each by SHA-256); an
+  archive whose bounds miss a campus is refused. `--settings` prints the host's four `map.*` values. The style
+  now passes `gl-style-validate` (`@maplibre/maplibre-gl-style-spec` 26.11.0) in the tools tests.
+- B08b (part 2a, the sign-in screens): `expo-web-browser` 57.0.3 (the student's answer Q77, ADR 0008);
+  the sign-in flow in the system browser's auth session (cancelled, refused, network and unknown as
+  `errors.*` codes, one exchange per code); Sign out, which always clears the stored session and, on the
+  test login server only (`EXPO_PUBLIC_IDP_END_SESSION_URL`, never in production), also opens Keycloak's
+  logout page so the next persona signs in cleanly; M02's sign-in page (offline for a network failure)
+  and M03's "Signing you in…" as pure screens; the build's values read at boot, a bad one showing M01's
+  problem state.
 - B33 part 1 (the Requests cards, M13): `ToAnswerCard`, `SentCard` and `HistoryCard` in
   `src/features/requests`, fed by typed rows. A To answer card is one button that opens the request, with
   the full name, the check when earned, the day and, to a campus, the stop's effect or the pickup, and a
@@ -646,6 +690,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   changes or the pickup range, a late risk as a red line with the clock, the note as a quote; Decline
   beside Accept in the bar (`ActionBar` gains an outlined action at its start); a late risk asks "Accept
   anyway?" in the `ConfirmSheet` first. The map, the price and the stale and closed states come later.
+- B33 (the Requests cards, issue #212): a To answer card says where it goes ("Opens the request") and reads its
+  day and minutes in full; the cards and M29 take their day and time from `lib/time.ts`, and the temporary
+  `beirut.ts` is gone.
 - B15 (part 3b, outbound calls): `@cousj/net`'s `safeFetch` (08 §15.5): an origin allowlist per call, HTTPS
   except a listed internal origin (OSRM on the Docker network), no redirect, a 5 s timeout, a 1 MiB cap, the
   expected content type only, and errors that never carry the path or the query; `_shared/traffic-provider.ts`
@@ -683,6 +730,22 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Changed
 
+- B14b (part 3, the map; security-critical): MapLibre React Native 11.4.0 pinned exactly (ADR 0015);
+  `CousjMap`, map style D with its tiles, glyphs and sprite filled from the config, hidden from screen
+  readers, with our own credit; location asked once, the first time the pin picker's map opens, after an
+  in-app explainer and Continue (Q8b; 05 §10.1; 08 BR-07.1), never on Home or at app start, and the map
+  still works when it is refused; `native-guard` and `cleartext-guard` allow fine and coarse location only, and
+  `native-guard` refuses an iOS "always" key or a `location` background mode (08 §16.2, L-2).
+- B14b (part 4, the map settings; security-critical): `CousjMap` reads `map.tiles_source`, `map.tiles_url`,
+  `map.glyphs_url` and `map.sprite_url` once per launch through `getMapConfig` (`@cousj/api-client`), parsed by
+  `parseMapConfig` (`@cousj/schemas`) apart from the boot's config; `openfreemap` switches to OpenFreeMap's
+  public set with no app update (07 §6.5, 04 §4.1); an unset or unreadable config draws no map and never falls
+  back to a third-party host on its own (01 AR-6).
+- B02a: CI caches (the pnpm store, Gradle, Jest) are restored on every run but saved only by runs on `main`
+  (the nightly, a manual dispatch or a push), so pull request runs no longer fill the 10 GB Actions cache.
+- Process: CLAUDE.md slimmed for the cloud project (its hard, database, security, app and console rules kept word
+  for word but for the matrix cells, automatic staging deploys and the merge rule); design 09 and `CONTRIBUTING.md`
+  become background on process; the repository is public (APP-CONCEPT §2, design 09).
 - ESLint 10; the shared ESLint module is `packages/config/eslint.js`, so ESLint 10 never takes it as a
   folder's (empty) config; `@types/node` stays on the Node 24 line.
 - S0-163: the lean step loop. A step's evidence is in its step record
@@ -759,6 +822,13 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B08b (Sign out, #209): when supabase-js cannot end the session and `signOut` removes the stored session
+  itself, auth-js emits no `SIGNED_OUT`, so `signOut` now runs the boot gate again (`rerunBoot`, the
+  caller's `useBoot().retry`) and the app lands on Welcome with no restart.
+- B08b (M01, #208): the root layout draws M01's splash while the first boot runs ("Starting…" after 3 s) and
+  the unreachable state ("We can't reach CoUSJ right now.", Try again, Get help) over any guarded route, so a
+  member never sits on the tabs while the server does not answer; the routes under it are hidden from screen
+  readers, and help and the legal pages stay reachable.
 - B15 (the route quotes, #200): `svc.store_route_quote` reads the route line only when it has the members
   `type` and `coordinates` alone and every position is two JSON numbers. PostGIS took null and "abc" as 0, true
   as 1 and "35.6" as 35.6, and honoured a `crs` member; `publish_trip` copies the line into the trip, so a NaN
@@ -821,6 +891,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Security
 
+- B28 (03 §4.2 step 3): `publish_trip` refuses a route quote made for another departure (`invalid_input`
+  `quote_mismatch`), so a quiet-hour quote can no longer publish a rush-hour trip with too short a drive.
 - map-lab moves to maplibre-gl 6.4.1 (#43), which fixes GHSA-jrc7-96c5-q579 (critical, in the design tool
   only), and to puppeteer-core 25.16 with zod 4 (#68).
 - The advisories disclosed in late October 2026 (#60): decode-uri-component 0.5.1, node-forge 1.4.1 and
