@@ -307,6 +307,12 @@ tables:
       re1: [U-CXL] # design: 02 §6.8.1 policy (user_id = auth.uid()); the trip's driver and co-passengers see counts only; no staff branch (DM-9)
     columns:
       resolved_by: { select: [] } # design: 02 §6.8.1 Grants
+  public.trip_changes: # B36 part 3a, 02 §6.3.5: the trip's driver (rls_trip_driver); passengers through get_last_trip_change only
+    rls: required
+    rows:
+      tc1: "trip_id = 'a2800000-0000-4000-8000-000000000002'" # TC1: U-DRV's note edit of T2
+    select:
+      tc1: [U-DRV] # 02 §6.3.5 narrowed (review round 1): a replaced note never reaches a later or former passenger
   public.arrival_events: # B38 part 1c, 02 §6.10.2: the driver (whole trip), the trip's passengers (trip-level), the booking's passenger (own); append-only
     rls: required
     rows:
