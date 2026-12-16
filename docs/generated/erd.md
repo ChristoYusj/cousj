@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-30 tables in the schemas `public`, `private`, `svc` and `wallet`, 47 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+31 tables in the schemas `public`, `private`, `svc` and `wallet`, 48 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -188,6 +188,10 @@ erDiagram
     arrival_source arrival_source "nullable"
     timestamptz absent_marked_at "nullable"
     timestamptz driver_no_show_reported_at "nullable"
+    cancel_reason cancel_reason_code "nullable"
+    text cancel_reason_text "nullable"
+    int4 cancel_lead_s "nullable"
+    bool late_cancel "nullable"
   }
   public_campuses {
     uuid id PK
@@ -361,6 +365,16 @@ erDiagram
     timestamptz campus_eta_at "nullable"
     bool breaks_promise
   }
+  public_trip_changes {
+    int8 id PK
+    uuid trip_id FK, UK
+    int4 edit_seq UK
+    uuid changed_by "nullable"
+    actor_kind actor
+    jsonb fields
+    jsonb shifted_stops
+    timestamptz created_at
+  }
   public_trip_stops {
     uuid id PK
     uuid trip_id FK
@@ -412,6 +426,11 @@ erDiagram
     timestamptz arrived_at "nullable"
     timestamptz completed_at "nullable"
     arrival_source arrival_source "nullable"
+    timestamptz cancelled_at "nullable"
+    actor_kind cancelled_by "nullable"
+    cancel_reason cancel_reason_code "nullable"
+    text cancel_reason_text "nullable"
+    bool late_cancel "nullable"
   }
   public_user_roles {
     uuid user_id PK, FK
@@ -460,6 +479,7 @@ erDiagram
   public_profiles |o--o{ public_ride_requests : "ride_requests_driver_id_fkey"
   public_profiles |o--o{ public_ride_requests : "ride_requests_passenger_id_fkey"
   public_trips ||--o{ public_ride_requests : "ride_requests_trip_id_fkey"
+  public_trips ||--o{ public_trip_changes : "trip_changes_trip_id_fkey"
   public_bookings |o--o| public_trip_stops : "trip_stops_booking_id_fkey"
   public_profiles |o--o{ public_trip_stops : "trip_stops_owner_id_fkey"
   public_trips ||--o{ public_trip_stops : "trip_stops_trip_id_fkey"

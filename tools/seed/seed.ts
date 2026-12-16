@@ -440,11 +440,15 @@ ${rows(plan.blocks.map(([a, b]) => [id(a), id(b)]))};
 `);
   out.push(`insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label,
   departure_at, latest_arrival_at, planned_arrival_at, window_end_at, seats_total, status, route_line,
-  route_distance_m, route_duration_s, base_distance_m, base_duration_s, route_version, route_status)
+  route_distance_m, route_duration_s, base_distance_m, base_duration_s, route_version, route_status, cancelled_at,
+  cancelled_by)
 select v.id::uuid, v.day::date, v.driver::uuid, c.id, v.direction::public.trip_direction, v.pin::extensions.geography,
   v.label, v.dep::timestamptz, v.latest::timestamptz, v.planned::timestamptz, v.window_end::timestamptz,
   v.seats::smallint, v.status::public.trip_status, v.line::extensions.geography, v.dist, v.dur, v.dist, v.dur, 1,
-  'estimated'
+  'estimated',
+  -- B36's trips_cancelled_chk: a cancelled trip carries its cancel time; its driver (a member) cancelled it the day before.
+  case when v.status = 'cancelled' then v.dep::timestamptz - interval '1 day' end,
+  case when v.status = 'cancelled' then 'member'::public.actor_kind end
 from (values
 ${rows(
   plan.trips.map((t) => [

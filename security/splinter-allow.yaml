@@ -98,6 +98,30 @@ allow:
     cache_key: authenticated_security_definer_function_executable_public_decline_ride_request_p_request_id uuid, p_client_request_id uuid
     reason: by design (03 §1.1, §4.5 RQ-3; 02 DM-1), the driver declines a pending request through this SECURITY DEFINER RPC since ride_requests has no client write; the caller is an active auth.uid() and the request's trip's driver, else not_found, proved by 29-decline and the generated matrix (B33)
   - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_cancel_booking_p_booking_id uuid, p_scope text, p_ack_late boolean, p_client_request_id uuid
+    reason: by design (03 §1.1, §3.10 BK-9; 02 DM-1), the passenger cancels their own seat through this SECURITY DEFINER RPC since bookings and trip_stops have no client write; the caller is a not-deleted auth.uid() and the booking's passenger, else not_found, proved by 36-cancel and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_remove_passenger_p_booking_id uuid, p_scope text, p_reason_code public.cancel_reason, p_reason_text text, p_ack_late boolean, p_client_request_id uuid
+    reason: by design (03 §1.1, §3.10 BK-10; 02 DM-1), the driver removes a passenger through this SECURITY DEFINER RPC since bookings and trip_stops have no client write; the caller is a not-deleted auth.uid() and the booking's driver, not across a block, else not_found, proved by 36-cancel and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_cancel_trip_p_trip_id uuid, p_scope text, p_reason_code public.cancel_reason, p_reason_text text, p_ack_late boolean, p_client_request_id uuid
+    reason: by design (03 §1.1, §3.10 TR-5; 02 DM-1), the driver cancels their own trip through this SECURITY DEFINER RPC since trips, bookings and ride_requests have no client write; the caller is a not-deleted auth.uid() and the trip's driver, else not_found, proved by 36-cancel and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_cancel_terms_p_booking_id uuid, p_trip_id uuid, p_scope text
+    reason: by design (05 M31), the cancel sheet's terms for the caller's own booking or trip only, through this SECURITY DEFINER read; a not-deleted auth.uid() as the passenger, or the driver not across a block, anyone else not_found, proved by 36-cancel and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_list_my_trips_p_from timestamp with time zone, p_to timestamp with time zone, p_role text
+    reason: by design (05 M12), the caller's own trips only, as driver or passenger, in a range of 31 days at most, no row across a block, through this SECURITY DEFINER read since bookings and trips are read per row; proved by 37-my-trips and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_update_trip_p_trip_id uuid, p_expected_edit_seq integer, p_patch jsonb, p_scope text, p_route_quote_id uuid, p_ack_late_risk boolean, p_client_request_id uuid
+    reason: by design (03 §1.1, §3.8, §4.2; 02 DM-1), the driver edits their own trip through this SECURITY DEFINER RPC since trips, trip_changes and bookings have no client write; the caller is an active, attested auth.uid() and the trip's driver, else not_found, proved by 38-trip-edits and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_last_trip_change_p_booking_id uuid
+    reason: by design (05 M32), the last change of a trip read through the caller's own booking, as its passenger (only a change after their seat was confirmed) or its driver, else not_found, also across a block, proved by 38-trip-edits and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_acknowledge_trip_change_p_booking_id uuid, p_edit_seq integer
+    reason: by design (05 M32 "Keep my seat"; 02 DM-1), the passenger marks a change seen on their own confirmed booking through this SECURITY DEFINER RPC since bookings has no client write; anyone else not_found, also across a block, proved by 38-trip-edits and the generated matrix (B36)
+  - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_start_trip_p_trip_id uuid
     reason: by design (03 §1.1, §3.1 TR-3, §4.7; 02 DM-1), the driver starts their own trip through this SECURITY DEFINER RPC since trips has no client write; the caller is an active auth.uid() and the trip's driver, else not_found, from T−boarding_lead with a live seat, proved by 38-trip-day-start and the generated matrix (B38)
   - name: authenticated_security_definer_function_executable

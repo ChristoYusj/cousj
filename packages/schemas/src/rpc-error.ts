@@ -24,6 +24,7 @@ export const RPC_ERROR_CODES = [
   'invalid_input',
   'invalid_state',
   'last_admin',
+  'late_fee_not_acknowledged',
   'late_risk_not_acknowledged',
   'live_consent_required',
   'not_found',
@@ -40,6 +41,7 @@ export const RPC_ERROR_CODES = [
   'too_early',
   'too_late',
   'trip_full',
+  'version_conflict',
 ] as const;
 
 export type RpcErrorCode = (typeof RPC_ERROR_CODES)[number];

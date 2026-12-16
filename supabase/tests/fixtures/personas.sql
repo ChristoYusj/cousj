@@ -202,6 +202,13 @@ update public.bookings as b set pickup_stop_id = s.id
 from public.trip_stops as s where s.booking_id = b.id and b.id::text like 'a3300000-%';
 update public.trips set seats_booked = 1, route_version = 2 where id = 'a2800000-0000-4000-8000-000000000001';
 
+-- B36 part 3a (02 §6.3.5): TC1, U-DRV's edit of T2's note (edit_seq 1 to 2), after U-BLK's seat on T2 was
+-- cancelled, so nobody was told. One trip_changes row, as update_trip writes it.
+update public.trips set notes = 'Fixture note', edit_seq = 2 where id = 'a2800000-0000-4000-8000-000000000002';
+insert into public.trip_changes (trip_id, edit_seq, changed_by, actor, fields)
+select t.id, 2, t.driver_id, 'member', '{"notes": [null, "Fixture note"]}'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002';
+
 -- B38 part 1b (02 §6.8.1): RE1, U-CXL's confirmed late cancellation of their seat on T1 (bx), stamped at the
 -- cancellation. Planted for the matrix: bx was cancelled hours before departure, which BK-9 would not count as late,
 -- so lead_s is a fixed 90 minutes, under 03 BK-9's 2 h, as a real late cancel's would be (review round 1, F1); whether a cancellation is late
