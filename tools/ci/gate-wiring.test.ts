@@ -2058,8 +2058,13 @@ describe('the nightly runs the pull request suite on main (branches need not be 
     });
   });
 
-  it('pr-checks.yml can be called: pull requests and workflow_call, nothing else, with no input or secret', () => {
-    expect(Object.keys(prChecks.on).sort()).toEqual(['pull_request', 'workflow_call']);
+  // Wed 16 Dec 2026: and merge groups (the merge queue), which pass no input or secret either.
+  it('pr-checks.yml can be called: pull requests, merge groups and workflow_call, nothing else, with no input or secret', () => {
+    expect(Object.keys(prChecks.on).sort()).toEqual([
+      'merge_group',
+      'pull_request',
+      'workflow_call',
+    ]);
     expect(prChecks.on['workflow_call'] ?? null).toBeNull();
   });
 
@@ -2106,8 +2111,10 @@ describe('the nightly runs the pull request suite on main (branches need not be 
       (s.run ?? '').startsWith('node tools/checks/gitleaks-branch.ts'),
     );
     expect(step?.env).toEqual({
-      BASE_SHA: '${{ github.event.pull_request.base.sha || github.sha }}',
-      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.sha }}',
+      BASE_SHA:
+        '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}',
+      HEAD_SHA:
+        '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}',
     });
     const deep = (nightly.jobs['security-deep']?.steps ?? []).map((s) => s.run ?? '');
     expect(deep.some((run) => run.startsWith('gitleaks git ') && run.includes('--all'))).toBe(true);

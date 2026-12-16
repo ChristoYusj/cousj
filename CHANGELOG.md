@@ -754,6 +754,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Changed
 
+- B02a: `pr-checks` runs on the merge queue's merge groups; `ci-ok` there needs every job green in that run, and
+  the migration checks and gitleaks compare the group with its own parent commit.
 - B14b (part 3, the map; security-critical): MapLibre React Native 11.4.0 pinned exactly (ADR 0015);
   `CousjMap`, map style D with its tiles, glyphs and sprite filled from the config, hidden from screen
   readers, with our own credit; location asked once, the first time the pin picker's map opens, after an
