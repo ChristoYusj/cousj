@@ -419,11 +419,6 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
   (the service only; a shape check that refuses a source, a pin or a traffic value; a pinned row is never
   overwritten) and `svc.read_route` (null on a miss; a hit touches `last_used_at`).
-- B35 (part 1a, the chat tables): `conversations`, the 1:1 thread of one booking, and `messages`, text or a quick
-  reply from a fixed list, read by the thread's two members only and by neither while a block separates them. A
-  confirmed booking opens its thread, read-only a week after the trip's window (S0-126) and deleted 30 days after it; a
-  cancellation makes it read-only 2 h later. Two members with a thread see each other's profile and card. The
-  fixtures gain C1, Ccx and Cblk with their messages. Sending and reading come in later parts.
 - B30 (part 1, the trip card): `lib/time.ts` writes every time in Asia/Beirut whatever the phone's zone
   ("07:30"), a range with a thin space on each side of the en dash and kept on one line by word joiners,
   and the pickup range (the later of the ETA and the promised pickup, ± 2 min). `TripCard` is a search
