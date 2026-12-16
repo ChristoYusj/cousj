@@ -11,7 +11,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(71);
+select plan(72);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -288,6 +288,10 @@ select is((select jsonb_agg(jsonb_build_object('actor', a.actor_id, 'entity', a.
   jsonb_build_array(jsonb_build_object('actor', pg_temp.uid('U-DRV'), 'entity', 'user', 'id',
     pg_temp.uid('U-ACC')::text, 'diff', '{}'::jsonb)),
   'one block.create row: the actor and the member, no detail');
+select ok(private.audit_catalogue() ?& array['role.grant', 'role.revoke', 'role.bootstrap', 'consent.grant',
+    'consent.withdraw', 'trip.publish', 'trip.edit', 'booking.create', 'report.create', 'block.create',
+    'booking.block_cancel'],
+  'the re-created audit catalogue keeps every earlier action (B36 trip.edit, B39 part 2 report.create)');
 
 -- 8. Idempotency (03 §1.4): a replay returns the stored response; a new call on an existing block does nothing.
 select is((select r -> 'ok' from (select pg_temp.call('U-DRV',
