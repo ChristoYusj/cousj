@@ -400,6 +400,13 @@ describe('decide: every guard on the commented head commit', () => {
       expect(decide(SHA, withCritique(`<!-- Critique: Sonnet, clean, on head ${SHA} -->`))).toEqual(
         [critiqueMissing('opus')],
       );
+      // An unclosed comment hides everything after it: the record fails closed.
+      expect(
+        decide(SHA, facts({ pr: { ...facts().pr, body: 'Notes <!-- draft\nAuthor: Opus' } })),
+      ).toEqual([AUTHOR_MISSING, critiqueMissing(undefined)]);
+      expect(decide(SHA, facts({ pr: { ...facts().pr, body: '<!-- x -->Author: Opus' } }))).toEqual(
+        [],
+      );
     });
 
     it('needs the critic to be the other model than the author', () => {
@@ -949,6 +956,13 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
         SECURITY_REVIEW_MISSING,
       ],
     });
+  });
+});
+
+describe('land.ts source', () => {
+  it('holds no regex literal starting with an HTML comment: Semgrep refuses the file (static job, #269)', () => {
+    const source = readFileSync(fileURLToPath(new URL('./land.ts', import.meta.url)), 'utf8');
+    expect(source).not.toMatch(/\/<!--/);
   });
 });
 

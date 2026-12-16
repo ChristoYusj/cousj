@@ -88,9 +88,23 @@ export interface Facts {
 export const newest = (runs: Run[]): Run | undefined =>
   [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id)[0];
 
+/** The text without its HTML comments; an unclosed one runs to the end. No regex literal: Semgrep's TypeScript
+ * parser reads `<!--` in one as an HTML-like comment and refuses the file. */
+function withoutComments(text: string): string {
+  let out = '';
+  let from = 0;
+  for (;;) {
+    const start = text.indexOf('<!--', from);
+    if (start < 0) return out + text.slice(from);
+    out += text.slice(from, start);
+    const end = text.indexOf('-->', start + 4);
+    if (end < 0) return out;
+    from = end + 3;
+  }
+}
+
 /** The lines of a record, without the HTML comments (the template's guidance is no record). */
-const recordLines = (text: string): string[] =>
-  text.replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r?\n/);
+const recordLines = (text: string): string[] => withoutComments(text).split(/\r?\n/);
 
 /** The lines of the lander's description and comments ("owner" below); with `commentsOnly`, the comments' alone. */
 function ownerLines(facts: Facts, commentsOnly = false): string[] {

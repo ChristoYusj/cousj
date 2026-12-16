@@ -29,6 +29,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   member's own recent points), with their matrix rows and tests.
 - B02a: `tools/checks/migrations-order.ts`, a check that migration versions are unique and only grow (a duplicate or
   an older new file fails in `static`, `pnpm verify`, `pnpm verify:fast` and the pre-push hook).
+- B30: `get_home()`, Home's read (05 M11): the caller's first name, the next occurrence within 7 days (My trips'
+  row: a trip driven or a seat held, ahead or under way) and the counts of requests and invites to answer and
+  unseen trip edits, none across a block. Contests and ratings join with B38 and X4.
 - The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
   once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
@@ -760,6 +763,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Changed
 
+- B02a: `pr-checks` runs on the merge queue's merge groups; `ci-ok` there needs every job green in that run, and
+  the migration checks and gitleaks compare the group with its own parent commit.
 - B14b (part 3, the map; security-critical): MapLibre React Native 11.4.0 pinned exactly (ADR 0015);
   `CousjMap`, map style D with its tiles, glyphs and sprite filled from the config, hidden from screen
   readers, with our own credit; location asked once, the first time the pin picker's map opens, after an

@@ -42,7 +42,13 @@ describe('editOnly (CI minutes, Wed 9 Dec 2026)', () => {
 });
 
 describe('decide, a code event (design 09 §5.2)', () => {
-  const code = { draft: false, action: 'synchronize', baseChanged: false, prior: [] };
+  const code = {
+    event: 'pull_request',
+    draft: false,
+    action: 'synchronize',
+    baseChanged: false,
+    prior: [],
+  };
 
   it('passes when every job it needs succeeded', () => {
     expect(decide({ ...code, needs: green })).toEqual([]);
@@ -72,7 +78,7 @@ describe('decide, a code event (design 09 §5.2)', () => {
 });
 
 describe('decide, an edit of the title or description only', () => {
-  const edit = { draft: false, action: 'edited', baseChanged: false };
+  const edit = { event: 'pull_request', draft: false, action: 'edited', baseChanged: false };
 
   it('passes when the same head already passed every heavy job in an earlier run', () => {
     expect(decide({ ...edit, needs: skipped, prior: allGreen() })).toEqual([]);
@@ -135,6 +141,7 @@ describe('decide, an edit that changed the base branch', () => {
   it('is a code event: the earlier runs do not count', () => {
     expect(
       decide({
+        event: 'pull_request',
         draft: false,
         action: 'edited',
         baseChanged: true,
@@ -142,5 +149,57 @@ describe('decide, an edit that changed the base branch', () => {
         prior: allGreen(),
       }),
     ).toHaveLength(3);
+  });
+});
+
+// The merge queue (Wed 16 Dec 2026): the queue runs pr-checks.yml on its merge group commit (the PR on top of
+// main and of every PR ahead of it). That commit is new, so no earlier run can stand for it: every job ci-ok needs
+// must succeed in this run, whatever the action or the draft flag says.
+describe('decide, a merge group (the merge queue)', () => {
+  const group = {
+    event: 'merge_group',
+    draft: false,
+    action: 'checks_requested',
+    baseChanged: false,
+    prior: [],
+  };
+
+  it('passes when every job it needs succeeded in this run', () => {
+    expect(decide({ ...group, needs: green })).toEqual([]);
+  });
+
+  it('fails on a failed, cancelled or skipped job', () => {
+    for (const result of ['failure', 'cancelled', 'skipped']) {
+      expect(decide({ ...group, needs: { ...green, unit: { result } } })).toEqual([
+        `unit: ${result} in this run`,
+      ]);
+    }
+  });
+
+  it('never reads earlier runs, even for an action named edited', () => {
+    expect(decide({ ...group, action: 'edited', needs: skipped, prior: allGreen() })).toHaveLength(
+      3,
+    );
+  });
+
+  it('fails when it needs no job at all', () => {
+    expect(decide({ ...group, needs: {} })).toEqual(['ci-ok needs no job: nothing was checked']);
+  });
+});
+
+describe('decide, any other event', () => {
+  it('fails closed: ci-ok decides pull requests and merge groups only', () => {
+    for (const event of ['push', 'workflow_dispatch', 'schedule', 'pull_request_target', '']) {
+      expect(
+        decide({
+          event,
+          draft: false,
+          action: 'synchronize',
+          baseChanged: false,
+          needs: green,
+          prior: allGreen(),
+        }),
+      ).toEqual([`ci-ok decides pull_request and merge_group events only, not "${event}"`]);
+    }
   });
 });

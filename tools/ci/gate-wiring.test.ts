@@ -253,8 +253,11 @@ describe('pr-checks.yml ci-ok', () => {
 
   // Wed 9 Dec 2026: the nightly calls this workflow on main (workflow_call), where no pull request exists, so ci-ok
   // runs on every pull request event and on no other. Every event of a pull request is `pull_request`.
-  it('runs on every pull request event, drafts included, so no skipped ci-ok can count as a pass', () => {
-    expect(ciOk?.if).toBe("always() && github.event_name == 'pull_request'");
+  // Wed 16 Dec 2026 (the merge queue): and on every merge group, whose required check is this same ci-ok.
+  it('runs on every pull request event, drafts included, and on every merge group, so no skipped ci-ok can count as a pass', () => {
+    expect(ciOk?.if).toBe(
+      "always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')",
+    );
   });
 
   it('needs every other job of the workflow', () => {
@@ -269,9 +272,19 @@ describe('pr-checks.yml ci-ok', () => {
 describe('pr-checks.yml triggers', () => {
   const on = (
     parse(repoFile('.github/workflows/pr-checks.yml')) as {
-      on: { pull_request?: { types?: string[] } };
+      on: { pull_request?: { types?: string[] }; merge_group?: { types?: string[] } };
     }
   ).on;
+
+  // Wed 16 Dec 2026: the merge queue asks for checks on its merge group commit; without this trigger ci-ok never
+  // reports there and the queue waits until it times out.
+  it('runs when the merge queue asks for checks on a merge group', () => {
+    expect(on.merge_group?.types).toEqual(['checks_requested']);
+  });
+
+  it('has these triggers exactly: pull requests, merge groups and the nightly call', () => {
+    expect(Object.keys(on).sort()).toEqual(['merge_group', 'pull_request', 'workflow_call']);
+  });
 
   it('runs on these pull request events exactly: no label event', () => {
     expect(on.pull_request?.types).toEqual([
@@ -293,6 +306,7 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
     needs?: string[];
     permissions?: Record<string, string>;
     steps: {
+      if?: string;
       run?: string;
       uses?: string;
       env?: Record<string, string>;
@@ -314,9 +328,12 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
     }
   });
 
+  // Wed 16 Dec 2026: a merge group has no pull request number, so every queue run once shared the group `pr--code`
+  // and cancelled the one before it. A merge group's ref is its own (it names the PR and the commit), and a run
+  // with neither (the nightly's call) has a group of its own.
   it('keeps edits in their own concurrency group, so an edit never cancels a run of the code', () => {
     expect(workflow.concurrency.group).toBe(
-      "pr-${{ github.event.pull_request.number }}-${{ (github.event.action == 'edited' && github.event.changes.base == null) && 'edit' || 'code' }}",
+      "pr-${{ github.event.pull_request.number || github.event.merge_group.head_ref || github.run_id }}-${{ (github.event.action == 'edited' && github.event.changes.base == null) && 'edit' || 'code' }}",
     );
     expect(workflow.concurrency['cancel-in-progress']).toBe(true);
   });
@@ -329,14 +346,25 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
     expect(gate).toBeGreaterThan(title);
     expect(steps[gate]?.env).toEqual({
       RESULTS: '${{ toJSON(needs) }}',
+      EVENT: '${{ github.event_name }}',
       ACTION: '${{ github.event.action }}',
       BASE_CHANGED: '${{ github.event.changes.base != null }}',
       DRAFT: '${{ github.event.pull_request.draft }}',
-      HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}',
       RUN_ID: '${{ github.run_id }}',
       GH_TOKEN: '${{ github.token }}',
       GH_REPO: '${{ github.repository }}',
     });
+  });
+
+  // A merge group has no pull request to read a title from: the title passed ci-ok on the pull request before it
+  // could join the queue. The decision itself runs on every event.
+  it('checks the title on pull request events only, and decides on every event', () => {
+    const steps = workflow.jobs['ci-ok']?.steps ?? [];
+    const title = steps.find((step) => (step.run ?? '').includes('node tools/ci/pr-title.ts'));
+    const gate = steps.find((step) => step.run === 'node tools/ci/ci-ok.ts');
+    expect(title?.if).toBe("github.event_name == 'pull_request'");
+    expect(gate).not.toHaveProperty('if');
   });
 
   it('gives ci-ok only the read permissions it uses', () => {
@@ -560,13 +588,22 @@ describe('CI caches: a pull request run restores only, a run on main saves', () 
     const needs = workflow.jobs['ci-ok']?.needs ?? [];
     expect([...needs].sort()).toEqual(['db', 'static', 'unit']);
     const green = Object.fromEntries(needs.map((job) => [job, { result: 'success' }]));
-    const code = { draft: false, action: 'synchronize', baseChanged: false, prior: [] };
-    expect(decide({ ...code, needs: green })).toEqual([]);
-    for (const job of needs) {
-      for (const result of ['failure', 'cancelled', 'skipped']) {
-        expect(decide({ ...code, needs: { ...green, [job]: { result } } })).toEqual([
-          `${job}: ${result} in this run`,
-        ]);
+    const code = {
+      event: 'pull_request',
+      draft: false,
+      action: 'synchronize',
+      baseChanged: false,
+      prior: [],
+    };
+    const group = { ...code, event: 'merge_group', action: 'checks_requested' };
+    for (const run of [code, group]) {
+      expect(decide({ ...run, needs: green })).toEqual([]);
+      for (const job of needs) {
+        for (const result of ['failure', 'cancelled', 'skipped']) {
+          expect(decide({ ...run, needs: { ...green, [job]: { result } } }), run.event).toEqual([
+            `${job}: ${result} in this run`,
+          ]);
+        }
       }
     }
   });
@@ -1691,6 +1728,32 @@ describe('pnpm verify runs the checks that were CI only (B02a local-ci)', () => 
   });
 });
 
+// Wed 16 Dec 2026 (the merge queue): on a merge group, github.event.pull_request is empty and github.sha is the
+// merge group's head, so gitleaks' fallback range was empty and scanned nothing. It reads the merge group's parent
+// and head: the PR's own change on top of everything ahead of it in the queue.
+describe("gitleaks in static scans a merge group's own commits", () => {
+  const steps =
+    (
+      parse(repoFile('.github/workflows/pr-checks.yml')) as {
+        jobs: Record<string, { steps: { run?: string; env?: Record<string, string> }[] }>;
+      }
+    ).jobs['static']?.steps ?? [];
+
+  it('passes the PR range, else the merge group range, else the run commit (the nightly: empty)', () => {
+    const step = steps.filter((s) =>
+      (s.run ?? '').includes('node tools/checks/gitleaks-branch.ts'),
+    );
+    expect(step).toHaveLength(1);
+    expect(step[0]?.run).toBe('node tools/checks/gitleaks-branch.ts "$BASE_SHA" "$HEAD_SHA"');
+    expect(step[0]?.env).toEqual({
+      BASE_SHA:
+        '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}',
+      HEAD_SHA:
+        '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}',
+    });
+  });
+});
+
 // The audit of Mon 23 Nov 2026 (M8, INFRA-7): design 09 §5.2 names tools/checks/migrations-immutable.ts in static,
 // after no-skipped-tests and before the licence check, and 09 §6.2 says a merged migration file never changes.
 describe('the migrations-immutable check in static and pnpm verify (design 09 §5.2, §6.2)', () => {
@@ -1721,18 +1784,20 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
 
   // Round 1 review: the base is the base branch as the full-history checkout fetched it (refs/remotes/origin/*), not
   // the event's base.sha, a snapshot that can predate a migration the head already holds.
-  it('static: a step that can fail, with the base branch as fetched and the PR head SHA through env', () => {
+  // Wed 16 Dec 2026 (the merge queue): a merge group's base is its parent commit, merge_group.base_sha (main with
+  // every PR ahead of it in the queue), never a snapshot; github.base_ref is empty there, and the run's own ref is
+  // the merge group's branch, which would compare the head with itself.
+  it('static: a step that can fail, with the base branch as fetched (a merge group: its parent) and the head SHA through env', () => {
     const steps = whole.filter((_step, index) =>
       (runs[index] ?? '').includes('migrations-immutable'),
     );
     expect(steps).toHaveLength(1);
-    expect(steps[0]?.['run']).toBe(
-      'node tools/checks/migrations-immutable.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"',
-    );
+    expect(steps[0]?.['run']).toBe('node tools/checks/migrations-immutable.ts "$BASE" "$HEAD_SHA"');
     // Wed 9 Dec 2026: on the nightly's call (no pull request), the run's branch (main on the schedule) against itself, an empty range.
     expect(steps[0]?.['env']).toEqual({
-      BASE_REF: '${{ github.base_ref || github.ref_name }}',
-      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.sha }}',
+      BASE: "${{ github.event.merge_group.base_sha || format('refs/remotes/origin/{0}', github.base_ref || github.ref_name) }}",
+      HEAD_SHA:
+        '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}',
     });
     expect(steps[0]).not.toHaveProperty('if');
     expect(steps[0]).not.toHaveProperty('continue-on-error');
@@ -1742,9 +1807,9 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
   // so a tag or a branch named origin/<base> (the full-history checkout fetches every tag) would shadow the base.
   it('static: names the base by its full refname, which no tag or branch can shadow', () => {
     const step = whole.find((_step, index) => (runs[index] ?? '').includes('migrations-immutable'));
-    const run = typeof step?.['run'] === 'string' ? step['run'] : '';
-    expect(run).toContain(' "refs/remotes/origin/$BASE_REF" ');
-    expect(run).not.toMatch(/ "origin\//);
+    const base = (step?.['env'] as Record<string, string> | undefined)?.['BASE'] ?? '';
+    expect(base).toContain("format('refs/remotes/origin/{0}', ");
+    expect(base).not.toContain("'origin/");
   });
 
   it('pnpm verify: with no argument, the base is the full refname refs/remotes/origin/main', () => {
@@ -1809,15 +1874,16 @@ describe('the migrations-order check in static, pnpm verify and pnpm verify:fast
     .scripts;
   const verify = scripts['verify']?.split(' && ') ?? [];
 
-  it('static: one step that can fail, with the base branch as fetched and the PR head SHA through env', () => {
+  // Wed 16 Dec 2026 (the merge queue): a merge group's base is its parent, so a version that a PR ahead of it in
+  // the queue already took (or passed) fails here, before either lands.
+  it('static: one step that can fail, with the base branch as fetched (a merge group: its parent) and the head SHA through env', () => {
     const steps = whole.filter((_step, index) => (runs[index] ?? '').includes('migrations-order'));
     expect(steps).toHaveLength(1);
-    expect(steps[0]?.['run']).toBe(
-      'node tools/checks/migrations-order.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"',
-    );
+    expect(steps[0]?.['run']).toBe('node tools/checks/migrations-order.ts "$BASE" "$HEAD_SHA"');
     expect(steps[0]?.['env']).toEqual({
-      BASE_REF: '${{ github.base_ref || github.ref_name }}',
-      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.sha }}',
+      BASE: "${{ github.event.merge_group.base_sha || format('refs/remotes/origin/{0}', github.base_ref || github.ref_name) }}",
+      HEAD_SHA:
+        '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}',
     });
     expect(steps[0]).not.toHaveProperty('if');
     expect(steps[0]).not.toHaveProperty('continue-on-error');
@@ -1992,8 +2058,13 @@ describe('the nightly runs the pull request suite on main (branches need not be 
     });
   });
 
-  it('pr-checks.yml can be called: pull requests and workflow_call, nothing else, with no input or secret', () => {
-    expect(Object.keys(prChecks.on).sort()).toEqual(['pull_request', 'workflow_call']);
+  // Wed 16 Dec 2026: and merge groups (the merge queue), which pass no input or secret either.
+  it('pr-checks.yml can be called: pull requests, merge groups and workflow_call, nothing else, with no input or secret', () => {
+    expect(Object.keys(prChecks.on).sort()).toEqual([
+      'merge_group',
+      'pull_request',
+      'workflow_call',
+    ]);
     expect(prChecks.on['workflow_call'] ?? null).toBeNull();
   });
 
@@ -2040,8 +2111,10 @@ describe('the nightly runs the pull request suite on main (branches need not be 
       (s.run ?? '').startsWith('node tools/checks/gitleaks-branch.ts'),
     );
     expect(step?.env).toEqual({
-      BASE_SHA: '${{ github.event.pull_request.base.sha || github.sha }}',
-      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.sha }}',
+      BASE_SHA:
+        '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}',
+      HEAD_SHA:
+        '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}',
     });
     const deep = (nightly.jobs['security-deep']?.steps ?? []).map((s) => s.run ?? '');
     expect(deep.some((run) => run.startsWith('gitleaks git ') && run.includes('--all'))).toBe(true);
