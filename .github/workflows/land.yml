@@ -10,8 +10,11 @@
 # Author line and an owner `Critique:` line by the other model, clean, on that exact SHA; the Round 2 and
 # /security-review lines when security-critical), and with --match-head-commit, so a later push makes GitHub refuse it. The ruleset on main
 # still applies to the merge. An issue_comment run uses main's workflow and main's code: no step checks out or
-# runs the pull request's code. A merge made with this job's token starts no push workflow, so a workflow that
-# must follow a landing listens to this one's completion (workflow_run, workflows: [land]).
+# runs the pull request's code. The job's own token only reads and comments: an enqueue made with it starts no
+# merge_group workflow, so the group never got ci-ok (#281). The merge step alone uses a token of the student's
+# GitHub App, cousj-lander (installed on this repository only: contents and pull requests write, metadata read; no
+# workflows permission, so a pull request that changes a workflow file is still merged by the student), minted
+# only once the guards have passed, for this repository and those two scopes, and revoked when the job ends.
 name: land
 
 on:
@@ -38,8 +41,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write # the squash merge
-      pull-requests: write # the merge, and the comment that explains a refusal
+      contents: read # the checkout (the App's token merges)
+      pull-requests: write # the comment that explains a refusal
       actions: read # the pr-checks and labeler runs, and the ci-ok job
       checks: read # the e2e-smoke check runs
     steps:
@@ -64,6 +67,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node tools/ci/land.ts
 
+      # Only now, with every guard held on that head: the action masks the token in the log and revokes it when the
+      # job ends. Its scopes are the two a merge or an enqueue needs, never more than the App's installation grants.
+      - name: The lander App's token, for the merge only
+        id: app-token
+        if: steps.guards.outcome == 'success' && steps.guards.outputs.sha != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.LAND_APP_CLIENT_ID }}
+          private-key: ${{ secrets.LAND_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
       # With a merge queue on main, gh enqueues the pull request at that head instead (the queue then merges it).
       - name: Squash-merge that head commit only
         id: merge
@@ -72,7 +89,7 @@ jobs:
           PR_NUMBER: ${{ github.event.issue.number }}
           HEAD_SHA: ${{ steps.guards.outputs.sha }}
           GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: gh pr merge "$PR_NUMBER" --squash --match-head-commit "$HEAD_SHA"
 
       - name: Say that GitHub refused the merge
@@ -86,3 +103,15 @@ jobs:
         run: |
           gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
             -f body="\`/land\`: every guard held, but GitHub refused to merge or enqueue it (the ruleset, a moved head, or a workflow file this token may not merge). Run: $RUN_URL"
+
+      - name: Say that the lander App's token could not be made
+        if: failure() && steps.app-token.outcome == 'failure'
+        working-directory: ${{ runner.temp }}
+        env:
+          PR_NUMBER: ${{ github.event.issue.number }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+            -f body="\`/land\`: every guard held, but it could not get the lander App's token (its client id, key or installation), so nothing was merged. Run: $RUN_URL"
