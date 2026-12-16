@@ -270,6 +270,37 @@ describe('useConversation (B35 3c)', () => {
     expect(ready(result).pending).toEqual([]);
   });
 
+  it('a send stored above a message not read yet never moves the read cursor past it (round 1, F1)', async () => {
+    const { result } = await opened();
+    await act(() => mockTopic.onStatus('joined'));
+    await act(() => mockTopic.onStatus('lost'));
+    await act(() => result.current.send({ body: 'Still there?' }));
+    await answer(mockSend.calls[0], {
+      data: { messageId: 4, createdAt: '2026-12-16T08:04:00Z' },
+      error: null,
+    });
+    await act(() => mockTopic.onStatus('joined'));
+    expect(mockList.calls[1]?.args[2]).toEqual({ after: 2, limit: 100 });
+    const clientMsgId = '00000000-0000-4000-8000-000000000001';
+    await answer(
+      mockList.calls[1],
+      page([msg(3), msg(4, true, { body: 'Still there?', clientMsgId })]),
+    );
+    expect(ready(result).messages.map((m) => m.id)).toEqual([1, 2, 3, 4]);
+    // The next read starts after the newest id a read brought, 4.
+    await act(() => mockTopic.onMessageCreated(5));
+    expect(mockList.calls[2]?.args[2]).toEqual({ after: 4, limit: 100 });
+  });
+
+  it('a mark that failed is tried again on the next render while focused (round 1, low)', async () => {
+    const { rerender } = await opened([msg(1)], true);
+    expect(mockMark.calls).toHaveLength(1);
+    await answer(mockMark.calls[0], fail('network'));
+    await rerender({ f: false });
+    await rerender({ f: true });
+    expect(mockMark.calls[1]?.args.slice(1, 3)).toEqual([ID, 1]);
+  });
+
   it('marks a failed send, retries it under the same client_msg_id, and shows a refusal from the server', async () => {
     const { result } = await opened();
     await act(() => result.current.send({ body: 'Hello' }));
