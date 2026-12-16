@@ -867,6 +867,9 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
 
 ### Fixed
 
+- B02a: native-guard's Gradle reads Maven Central through Google's mirror and retries a refused download longer,
+  after repo.maven.apache.org answered HTTP 429 to CI; a new `main-caches` workflow saves main's Gradle cache
+  after each change lands (the nightly alone left it at 10 Dec).
 - B08b (Sign out, #209): when supabase-js cannot end the session and `signOut` removes the stored session
   itself, auth-js emits no `SIGNED_OUT`, so `signOut` now runs the boot gate again (`rerunBoot`, the
   caller's `useBoot().retry`) and the app lands on Welcome with no restart.

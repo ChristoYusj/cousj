@@ -1,0 +1,37 @@
+// native-guard's Gradle runs (tools/checks/native-guard.ts passes this file with --init-script) read Maven Central
+// through Google's mirror of it. Wed 16 Dec 2026: repo.maven.apache.org answered HTTP 429 (Too Many Requests) to
+// the shared GitHub runners and failed native-guard in static (B02a).
+//
+// Each repository that points at Maven Central (https, repo.maven.apache.org or repo1.maven.org) stays the same
+// object, in the same place, with the same name, content filters and exclusive-content rules; only its URL moves to
+// the mirror. No repository is added, removed or moved, so the build trusts the same sources for the same groups as
+// before (review round 1 refused an unfiltered fallback to the real Maven Central: it would serve a group the build
+// keeps off Maven Central). Gradle passes an init script to the builds a build includes, so this covers every list:
+// the settings' plugin and dependency repositories and their classpath's, and each project's own and its build
+// script's.
+
+import org.gradle.api.artifacts.dsl.RepositoryHandler
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+final String MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'
+final Set<String> CENTRAL_HOSTS = ['repo.maven.apache.org', 'repo1.maven.org'] as Set
+
+def mirrorCentral = { RepositoryHandler repositories ->
+  repositories.all { repository ->
+    if (!(repository instanceof MavenArtifactRepository)) return
+    URI central = repository.url
+    if (central == null || central.scheme != 'https' || !CENTRAL_HOSTS.contains(central.host)) return
+    repository.url = MIRROR
+  }
+}
+
+beforeSettings { settings ->
+  mirrorCentral(settings.buildscript.repositories)
+  mirrorCentral(settings.pluginManagement.repositories)
+  mirrorCentral(settings.dependencyResolutionManagement.repositories)
+}
+
+beforeProject { project ->
+  mirrorCentral(project.buildscript.repositories)
+  mirrorCentral(project.repositories)
+}
