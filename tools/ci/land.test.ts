@@ -384,6 +384,21 @@ describe('decide: every guard on the commented head commit', () => {
         critiqueNotClean,
         critiqueMissing('opus'),
       ]);
+      // Round 1 (low): a negated verdict is not clean, however it is worded.
+      for (const verdict of [
+        'not yet clean',
+        'no longer clean',
+        'clean: no',
+        'clean? no',
+        'NOT-clean',
+        "isn't clean",
+        'never clean',
+      ]) {
+        expect(decide(SHA, withCritique(`Critique: Sonnet, ${verdict}, on head ${SHA}`))).toEqual([
+          critiqueNotClean,
+          critiqueMissing('opus'),
+        ]);
+      }
       // A clean line does not outweigh another owner line on the same head that is not clean.
       const both = facts({
         comments: [
@@ -408,6 +423,7 @@ describe('decide: every guard on the commented head commit', () => {
         `**Critique:** Sonnet, clean, on head ${SHA}.`,
         `- Critique (lane): sonnet, clean, on ${SHA} (author Opus)`,
         `Critique: Sonnet 5.5 (the other model), clean, no high or medium, on head ${SHA}`,
+        `Critique: Sonnet, no high or medium; clean, on head ${SHA}`,
         `Notes first\r\nCritique: Sonnet, clean, on head ${SHA}\r\n`,
       ]) {
         expect(decide(SHA, withCritique(line))).toEqual([]);
