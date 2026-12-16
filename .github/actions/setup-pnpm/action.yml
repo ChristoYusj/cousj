@@ -1,5 +1,6 @@
 # Node 24 and pnpm for the CI jobs (design 09 §5.2, §2.3). pnpm comes through Corepack, which checks the
-# sha512 of the packageManager pin in package.json; the pnpm store is cached on the lockfile hash.
+# sha512 of the packageManager pin in package.json; the pnpm store is cached on the lockfile hash
+# (restored on every run, saved on main only).
 name: Node 24 and pnpm
 description: Node from .nvmrc, pnpm through Corepack, the pnpm store cache and a frozen install
 
@@ -20,7 +21,11 @@ runs:
         pnpm --version
         echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    # Tue 15 Dec 2026 (the cache quota): every run restores; only a run on main (schedule, dispatch or push) saves,
+    # after the install, when its exact key was not hit. A pull request run reads main's copy and writes nothing.
+    - name: The pnpm store, restored
+      id: pnpm-store
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.pnpm.outputs.store }}
         key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -29,3 +34,10 @@ runs:
     - name: Install
       shell: bash
       run: pnpm install --frozen-lockfile
+
+    - name: The pnpm store, saved (main only)
+      if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.pnpm-store.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm.outputs.store }}
+        key: ${{ steps.pnpm-store.outputs.cache-primary-key }}
