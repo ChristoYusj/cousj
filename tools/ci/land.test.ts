@@ -4,9 +4,15 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { type Api, decide, type Facts, land, newest, parseCommand } from './land.ts';
+import { type Api, decide, type Facts, LANDER, land, newest, parseCommand } from './land.ts';
 
 const SHA = 'a'.repeat(40);
+// The allowlisted lander (the student's account) and another account, as the facts carry them.
+const OWNER = { association: 'OWNER', login: 'ChristoYusj', userId: 232510318 } as const;
+const MEMBER = { ...OWNER, association: 'MEMBER' } as const;
+const STRANGER = { login: 'someone', userId: 1 } as const;
+// The same, as the REST API returns a comment's or a pull request's author.
+const LANDER_USER = { login: 'ChristoYusj', id: 232510318, type: 'User' } as const;
 const OTHER = 'b'.repeat(40);
 
 const facts = (over: Partial<Facts> = {}): Facts => ({
@@ -20,7 +26,7 @@ const facts = (over: Partial<Facts> = {}): Facts => ({
     labels: [],
     sameRepo: true,
     bot: false,
-    association: 'OWNER',
+    ...OWNER,
     body: 'Author: Opus',
   },
   runs: [{ id: 1, status: 'completed', conclusion: 'success', createdAt: '2026-12-15T10:00:00Z' }],
@@ -29,7 +35,7 @@ const facts = (over: Partial<Facts> = {}): Facts => ({
     { id: 2, status: 'completed', conclusion: 'success', createdAt: '2026-12-15T10:00:00Z' },
   ],
   e2e: [],
-  comments: [{ association: 'OWNER', body: `Critique: Sonnet, clean, on head ${SHA}` }],
+  comments: [{ ...OWNER, body: `Critique: Sonnet, clean, on head ${SHA}` }],
   ...over,
 });
 
@@ -49,6 +55,8 @@ const ROUND_2_MISSING =
 const SECURITY_REVIEW_MISSING =
   'the security-critical label needs a "/security-review" line in the description or an owner comment';
 // A security-critical review record, as the descriptions write it.
+const NOT_LANDER =
+  'only the allowlisted lander (the student, as repository owner or organisation member) can land a pull request';
 const REVIEWED = '- Round 2 (Sonnet, independent): clean\n- `/security-review`: no findings';
 
 describe('parseCommand', () => {
@@ -223,7 +231,7 @@ describe('decide: every guard on the commented head commit', () => {
   });
 
   describe('records by the owner: the iOS lane and the critique', () => {
-    const owner = (body: string): Facts['comments'][number] => ({ association: 'OWNER', body });
+    const owner = (body: string): Facts['comments'][number] => ({ ...OWNER, body });
 
     it('needs an owner comment saying `ios-lane: green` with the head for an ios-lane PR', () => {
       const ios = (comments: Facts['comments']): Facts =>
@@ -238,7 +246,10 @@ describe('decide: every guard on the commented head commit', () => {
       expect(decide(SHA, ios([owner(`ios-lane: green ${OTHER}`)]))).toEqual(missing);
       expect(decide(SHA, ios([owner(`ios-lane: green\n${SHA}`)]))).toEqual(missing);
       expect(
-        decide(SHA, ios([{ association: 'CONTRIBUTOR', body: `ios-lane: green ${SHA}` }])),
+        decide(
+          SHA,
+          ios([{ ...STRANGER, association: 'CONTRIBUTOR', body: `ios-lane: green ${SHA}` }]),
+        ),
       ).toEqual(missing);
       expect(
         decide(SHA, ios([owner(`Lane run:\nios-lane: green on ${SHA} https://x.test/1`)])),
@@ -258,15 +269,64 @@ describe('decide: every guard on the commented head commit', () => {
       );
       expect(decide(SHA, critical([owner(`Critique: Sonnet, clean\non ${SHA}`)]))).toEqual(missing);
       expect(
-        decide(SHA, critical([{ association: 'MEMBER', body: `Critique: clean on ${SHA}` }])),
+        decide(
+          SHA,
+          critical([{ ...STRANGER, association: 'MEMBER', body: `Critique: clean on ${SHA}` }]),
+        ),
       ).toEqual(missing);
       expect(decide(SHA, critical([owner(`Critique: Sonnet 5.5, clean on ${SHA}`)]))).toEqual([]);
       expect(decide(SHA, facts({ comments: [] }))).toEqual(missing);
     });
   });
 
+  describe('the allowlisted lander: the student, as OWNER or (on an organisation) as MEMBER', () => {
+    const full = (who: Omit<Facts['comments'][number], 'body'>): Facts =>
+      facts({
+        pr: {
+          ...facts().pr,
+          ...who,
+          labels: ['security-critical', 'ios-lane'],
+          body: `Author: Opus\n${REVIEWED}`,
+        },
+        comments: [
+          { ...who, body: `Critique: Sonnet, clean, on head ${SHA}\nios-lane: green ${SHA}` },
+        ],
+      });
+    const ALL_MISSING = [
+      `the ios-lane label needs an owner comment line with "ios-lane: green" and ${SHA}`,
+      AUTHOR_MISSING,
+      critiqueMissing(undefined),
+      ROUND_2_MISSING,
+      SECURITY_REVIEW_MISSING,
+    ];
+
+    it("counts the student's description and comments as OWNER (a personal repository)", () => {
+      expect(decide(SHA, full(OWNER))).toEqual([]);
+    });
+
+    it("counts the student's description and comments as MEMBER (an organisation's repository)", () => {
+      expect(decide(SHA, full(MEMBER))).toEqual([]);
+    });
+
+    it('counts no other account, even as OWNER or MEMBER', () => {
+      expect(decide(SHA, full({ ...STRANGER, association: 'OWNER' }))).toEqual(ALL_MISSING);
+      expect(decide(SHA, full({ ...STRANGER, association: 'MEMBER' }))).toEqual(ALL_MISSING);
+    });
+
+    it("needs the student's account id with the login: a renamed or re-registered login counts for nothing", () => {
+      expect(decide(SHA, full({ ...MEMBER, userId: 1 }))).toEqual(ALL_MISSING);
+      expect(decide(SHA, full({ ...OWNER, login: 'christoyusj-old' }))).toEqual(ALL_MISSING);
+    });
+
+    it('counts the student under no other association (collaborator, contributor, none)', () => {
+      for (const association of ['COLLABORATOR', 'CONTRIBUTOR', 'NONE', 'member', '']) {
+        expect(decide(SHA, full({ ...OWNER, association }))).toEqual(ALL_MISSING);
+      }
+    });
+  });
+
   describe('the Author line and the critique by the other model (CLAUDE.md, Landing a pull request)', () => {
-    const owner = (body: string): Facts['comments'][number] => ({ association: 'OWNER', body });
+    const owner = (body: string): Facts['comments'][number] => ({ ...OWNER, body });
     const withCritique = (line: string, body = 'Author: Opus'): Facts =>
       facts({ pr: { ...facts().pr, body }, comments: [owner(line)] });
 
@@ -298,7 +358,10 @@ describe('decide: every guard on the commented head commit', () => {
           SHA,
           facts({
             pr: { ...facts().pr, body: '' },
-            comments: [{ association: 'MEMBER', body: 'Author: Opus' }, ...facts().comments],
+            comments: [
+              { ...STRANGER, association: 'MEMBER', body: 'Author: Opus' },
+              ...facts().comments,
+            ],
           }),
         ),
       ).toEqual([AUTHOR_MISSING, critiqueMissing(undefined)]);
@@ -467,7 +530,7 @@ describe('decide: every guard on the commented head commit', () => {
   });
 
   describe('the review markers of a security-critical pull request', () => {
-    const owner = (body: string): Facts['comments'][number] => ({ association: 'OWNER', body });
+    const owner = (body: string): Facts['comments'][number] => ({ ...OWNER, body });
     const critical = (body: string, comments: Facts['comments'] = []): Facts =>
       facts({
         pr: { ...facts().pr, labels: ['security-critical'], body: `Author: Opus\n${body}` },
@@ -501,7 +564,10 @@ describe('decide: every guard on the commented head commit', () => {
         decide(SHA, critical('<!-- both rounds, /security-review -->\n<!-- Round 2 -->')),
       ).toEqual([ROUND_2_MISSING, SECURITY_REVIEW_MISSING]);
       expect(
-        decide(SHA, critical('', [{ association: 'MEMBER', body: 'Round 2\n/security-review' }])),
+        decide(
+          SHA,
+          critical('', [{ ...STRANGER, association: 'MEMBER', body: 'Round 2\n/security-review' }]),
+        ),
       ).toEqual([ROUND_2_MISSING, SECURITY_REVIEW_MISSING]);
       expect(decide(SHA, critical('Round 1: clean. Round 3 next\n/security-review'))).toEqual([
         ROUND_2_MISSING,
@@ -573,7 +639,7 @@ function fakeApi(over: Record<string, unknown> = {}): { api: Api; writes: [strin
       merged: false,
       base: { ref: 'main', repo: { full_name: 'o/r' } },
       head: { sha: SHA, repo: { full_name: 'o/r' } },
-      user: { login: 'someone', type: 'User' },
+      user: LANDER_USER,
       labels: [{ name: 'security-critical' }],
       author_association: 'OWNER',
       body: `## Review\n\n${REVIEWED}\n\nAuthor: Opus`,
@@ -624,10 +690,11 @@ function fakeApi(over: Record<string, unknown> = {}): { api: Api; writes: [strin
     },
     'GET /repos/o/r/issues/7/comments?per_page=100&page=1': Array.from({ length: 100 }, () => ({
       author_association: 'OWNER',
+      user: LANDER_USER,
       body: 'notes',
     })),
     'GET /repos/o/r/issues/7/comments?per_page=100&page=2': [
-      { author_association: 'OWNER', body: `Critique: Sonnet, clean on ${SHA}` },
+      { author_association: 'OWNER', user: LANDER_USER, body: `Critique: Sonnet, clean on ${SHA}` },
     ],
     ...over,
   };
@@ -646,6 +713,8 @@ function fakeApi(over: Record<string, unknown> = {}): { api: Api; writes: [strin
 const env = {
   COMMENT_BODY: `/land ${SHA}`,
   AUTHOR_ASSOCIATION: 'OWNER',
+  COMMENT_LOGIN: 'ChristoYusj',
+  COMMENT_USER_ID: '232510318',
   PR_NUMBER: '7',
   GH_REPO: 'o/r',
   RUN_URL: 'https://github.com/o/r/actions/runs/99',
@@ -674,7 +743,11 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
   it('lands on a /land comment that carries the cloud footer, the critique comment too', async () => {
     const { api, writes } = fakeApi({
       'GET /repos/o/r/issues/7/comments?per_page=100&page=2': [
-        { author_association: 'OWNER', body: `Critique: Sonnet, clean on ${SHA}${FOOTER}` },
+        {
+          author_association: 'OWNER',
+          user: LANDER_USER,
+          body: `Critique: Sonnet, clean on ${SHA}${FOOTER}`,
+        },
       ],
     });
     expect(await land({ ...env, COMMENT_BODY: `/land ${SHA}${FOOTER}` }, api)).toEqual({
@@ -702,7 +775,7 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
       merged: false,
       base: { ref: 'main', repo: { full_name: 'o/r' } },
       head: { sha: SHA, repo: { full_name: 'o/r' } },
-      user: { login: 'someone', type: 'User' },
+      user: LANDER_USER,
       labels: [{ name: 'e2e' }],
       author_association: 'OWNER',
       body: 'Author: Opus',
@@ -770,12 +843,62 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
     expect(JSON.stringify(writes)).not.toContain('rm -rf');
   });
 
-  it('does nothing at all for a commenter who is not the owner', async () => {
-    const { api, writes } = fakeApi();
-    expect(await land({ ...env, AUTHOR_ASSOCIATION: 'COLLABORATOR' }, api)).toEqual({
-      refused: ['only the repository owner can land a pull request'],
+  it('does nothing at all for a commenter who is not the allowlisted lander', async () => {
+    const refused = { refused: [NOT_LANDER] };
+    for (const who of [
+      { AUTHOR_ASSOCIATION: 'COLLABORATOR' },
+      { AUTHOR_ASSOCIATION: 'CONTRIBUTOR' },
+      { COMMENT_LOGIN: 'someone' },
+      { COMMENT_LOGIN: 'someone', AUTHOR_ASSOCIATION: 'MEMBER' },
+      { COMMENT_USER_ID: '1' },
+      { COMMENT_USER_ID: '232510318 ' },
+      { COMMENT_USER_ID: '0232510318' },
+      { COMMENT_LOGIN: undefined },
+      { COMMENT_USER_ID: undefined },
+      { AUTHOR_ASSOCIATION: undefined },
+    ]) {
+      const { api, writes } = fakeApi();
+      expect(await land({ ...env, ...who }, api)).toEqual(refused);
+      expect(writes).toEqual([]);
+    }
+  });
+
+  it('lands for the student as MEMBER, on an organisation, with the records written as MEMBER', async () => {
+    const asMember = (item: unknown): unknown => ({
+      ...(item as object),
+      author_association: 'MEMBER',
     });
+    const { api } = fakeApi();
+    const pull = await api('GET', '/repos/o/r/pulls/7');
+    const page1 = (await api(
+      'GET',
+      '/repos/o/r/issues/7/comments?per_page=100&page=1',
+    )) as unknown[];
+    const page2 = (await api(
+      'GET',
+      '/repos/o/r/issues/7/comments?per_page=100&page=2',
+    )) as unknown[];
+    const { api: org, writes } = fakeApi({
+      'GET /repos/o/r/pulls/7': asMember(pull),
+      'GET /repos/o/r/issues/7/comments?per_page=100&page=1': page1.map(asMember),
+      'GET /repos/o/r/issues/7/comments?per_page=100&page=2': page2.map(asMember),
+    });
+    expect(await land({ ...env, AUTHOR_ASSOCIATION: 'MEMBER' }, org)).toEqual({ sha: SHA });
     expect(writes).toEqual([]);
+  });
+
+  it('counts no record of another member, or of a deleted account, read from the API', async () => {
+    const { api } = fakeApi({
+      'GET /repos/o/r/issues/7/comments?per_page=100&page=2': [
+        {
+          author_association: 'MEMBER',
+          user: { login: 'someone', id: 1, type: 'User' },
+          body: `Critique: Sonnet, clean on ${SHA}`,
+        },
+        { author_association: 'OWNER', user: null, body: `Critique: Sonnet, clean on ${SHA}` },
+      ],
+    });
+    expect(await land(env, api)).toEqual({ refused: [critiqueMissing('opus')] });
   });
 
   it('refuses a malformed pull request number or repository before any call', async () => {
@@ -804,7 +927,7 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
         merged: false,
         base: { ref: 'main', repo: { full_name: 'o/r' } },
         head: { sha: SHA, repo: { full_name: 'o/r' } },
-        user: { login: 'someone', type: 'User' },
+        user: LANDER_USER,
         labels: [{ name: 'e2e' }, { name: 'security-critical' }],
         author_association: 'OWNER',
         body: null,
@@ -822,7 +945,7 @@ describe('land: gathers the facts from the REST API, then merges or explains', (
         ],
       },
       'GET /repos/o/r/issues/7/comments?per_page=100&page=2': [
-        { author_association: 'OWNER', body: null },
+        { author_association: 'OWNER', user: LANDER_USER, body: null },
       ],
     });
     expect(await land(env, api)).toEqual({
@@ -879,11 +1002,35 @@ describe('land.yml wiring', () => {
     expect(workflow.on).toEqual({ issue_comment: { types: ['created'] } });
   });
 
-  it('starts only for an owner `/land` comment on a pull request', () => {
+  it("starts only for the allowlisted lander's `/land` comment on a pull request", () => {
     expect(Object.keys(workflow.jobs)).toEqual(['land']);
-    expect(job?.if).toContain('github.event.issue.pull_request');
-    expect(job?.if).toContain("github.event.comment.author_association == 'OWNER'");
-    expect(job?.if).toContain("startsWith(github.event.comment.body, '/land ')");
+    const condition = (job?.if ?? '').replace(/\s+/g, ' ').trim();
+    expect(condition).toBe(
+      [
+        'github.event.issue.pull_request &&',
+        "(github.event.comment.author_association == 'OWNER' ||",
+        "github.event.comment.author_association == 'MEMBER') &&",
+        `github.event.comment.user.login == '${LANDER.login}' &&`,
+        `github.event.comment.user.id == ${String(LANDER.id)} &&`,
+        "startsWith(github.event.comment.body, '/land ')",
+      ].join(' '),
+    );
+  });
+
+  it("hands the guards the commenter's association, login and account id", () => {
+    const guards = steps.find((step) => step.id === 'guards');
+    expect(guards?.env?.['AUTHOR_ASSOCIATION']).toBe(
+      '${{ github.event.comment.author_association }}',
+    );
+    expect(guards?.env?.['COMMENT_LOGIN']).toBe('${{ github.event.comment.user.login }}');
+    expect(guards?.env?.['COMMENT_USER_ID']).toBe('${{ github.event.comment.user.id }}');
+  });
+
+  it('says, when GitHub refuses, that it could neither merge nor enqueue the pull request', () => {
+    const refusal = steps.find(
+      (step) => step.if === "failure() && steps.merge.outcome == 'failure'",
+    );
+    expect(refusal?.run).toContain('GitHub refused to merge or enqueue it');
   });
 
   it('grants nothing at the top and only what the merge needs on the job', () => {
