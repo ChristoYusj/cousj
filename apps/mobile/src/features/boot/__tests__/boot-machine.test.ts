@@ -6,6 +6,7 @@ const config = {
   provider: 'keycloak' as const,
   minVersion: { android: '1.2.0', ios: '1.1.0' },
   maintenance: false,
+  supportEmail: null,
 };
 const member = { status: 'active' as const, onboarded: true };
 const base: BootInput = {

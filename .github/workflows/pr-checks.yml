@@ -22,7 +22,7 @@ on:
     branches: [main]
     # edited: a changed title re-runs the PR-title check, so a stale green cannot outlive it. An edit that left the
     # base branch as it was runs ci-ok alone (CI minutes, Wed 9 Dec 2026): tools/ci/ci-ok.ts then reads the head
-    # commit's earlier runs of the heavy jobs.
+    # commit's earlier runs of the heavy jobs, and waits for one still going (#300, Wed 16 Dec 2026).
     # No `labeled` (C3): no job here reads a label, so a label event only ran the whole suite again on the same
     # head. A job that reads one brings the event back with it (tools/ci/gate-wiring.test.ts pins this list).
     types: [opened, synchronize, reopened, ready_for_review, edited]
@@ -338,11 +338,13 @@ jobs:
   # Pull request events and merge groups only: the nightly's call has no pull request to check; on a pull request it
   # runs on every event, drafts included, so no skipped ci-ok can stand as a pass. A merge group (the merge queue,
   # Wed 16 Dec 2026) needs ci-ok on its own commit, with every job of that run green.
+  # Wed 16 Dec 2026 (#300): an edit made while the code run on its head is still going waits for that run in
+  # tools/ci/ci-ok.ts (up to 40 minutes, RUNNING_LIMIT_MS), so the job's own limit sits above that wait.
   ci-ok:
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
     needs: [static, unit, db]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 45
     permissions:
       contents: read
       pull-requests: read # the PR-title check reads the live title
