@@ -9,10 +9,13 @@ export interface SourceFile {
 
 interface Example {
   file: string;
-  consumers: { dir: string; ext: RegExp }[];
+  /** Where the names are read; a consumer's own `usage` replaces the example's. */
+  consumers: { dir: string; ext: RegExp; usage?: RegExp }[];
   usage: RegExp;
   /** Names the runtime provides itself, so the example need not list them. */
   provided?: (name: string) => boolean;
+  /** Names the tool reads itself from the file, so no consumer file interpolates them. */
+  selfRead?: (name: string) => boolean;
 }
 
 // The names the Supabase CLI and edge runtime inject into Edge Functions [I: confirmed in B15 when
@@ -28,6 +31,24 @@ const RUNTIME_PROVIDED = new Set([
 
 export function isRuntimeProvided(name: string): boolean {
   return RUNTIME_PROVIDED.has(name);
+}
+
+/** Names Compose itself reads from the environment file (B16a); no compose file interpolates them. */
+const COMPOSE_READS = new Set(['COMPOSE_FILE', 'COMPOSE_PROFILES']);
+
+export function isComposeRead(name: string): boolean {
+  return COMPOSE_READS.has(name);
+}
+
+/** How the host scripts read the host's environment file: `env_get NAME`, never by sourcing it (B16a). */
+export const SCRIPT_USAGE = /\benv_get\s+([A-Z][A-Z0-9_]*)\b/g;
+
+/** The text without its whole-line comments: a commented-out setting uses no name (B16a). */
+export function withoutComments(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*#/.test(line))
+    .join('\n');
 }
 
 /** The .env.example files of design 01 §6.2, with the code that reads each one. */
@@ -47,11 +68,17 @@ const EXAMPLES: Example[] = [
   {
     file: 'infra/compose/.env.example',
     // The staging compose files; the local sidecar (docker-compose.dev.yml, B03a) reads none of these names.
+    // Only the vendored compose files: upstream's other YAML (Envoy, Kong, Vector) is filled by its own
+    // entrypoints, not by Compose. Caddy reads its {$NAME} placeholders from the environment the compose
+    // gives it, and the host scripts read the file with env_get (B16a).
     consumers: [
       { dir: 'infra/compose', ext: /^(?!.*docker-compose\.dev\.ya?ml$).*\.ya?ml$/ },
-      { dir: 'infra/supabase-docker', ext: /\.ya?ml$/ },
+      { dir: 'infra/supabase-docker', ext: /^infra\/supabase-docker\/docker-compose[^/]*\.ya?ml$/ },
+      { dir: 'infra/caddy', ext: /(?:Caddyfile\.tmpl|\.caddy)$/ },
+      { dir: 'infra/scripts', ext: /\.sh$/, usage: SCRIPT_USAGE },
     ],
     usage: COMPOSE_USAGE,
+    selfRead: isComposeRead,
   },
   {
     file: 'supabase/functions/.env.example',
@@ -187,10 +214,14 @@ function main(): void {
     );
     const used = new Set<string>();
     for (const path of consumerFiles) {
-      for (const name of usedNames(read(path), example.usage)) {
+      const usage =
+        example.consumers.find(({ dir, ext }) => path.startsWith(`${dir}/`) && ext.test(path))
+          ?.usage ?? example.usage;
+      for (const name of usedNames(withoutComments(read(path)), usage)) {
         if (!(example.provided?.(name) ?? false)) used.add(name);
       }
     }
+    for (const name of declared) if (example.selfRead?.(name) ?? false) used.add(name);
     findings.push(...checkUsage(example.file, declared, [...used], consumerFiles.length > 0));
   }
   const code = ['apps', 'packages', 'supabase/functions', 'tools']
