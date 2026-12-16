@@ -197,7 +197,7 @@ steps:
     notes: 'part 1, the map controls and the attribution plate; part 2, the stop list (src/ui, plain React Native); part 3, MapLibre 11.4.0 (ADR 0015), CousjMap and location asked when the pin picker first opens, after an explainer (Q8b); open: RouteMap with the markers, the settings, S-UI-2 in a development build, and the reference screenshots'
   B15:
     status: in-progress
-    notes: 'part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 4a: private.route_cache, svc.store_route and svc.read_route; OSRM, the trip-quote Edge Function, route-retry and the ETA model to come'
+    notes: 'part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 4a: private.route_cache, svc.store_route and svc.read_route; part 3b: @cousj/net (safeFetch) and the traffic adapter (none); part 3a: the ETA model (private.plan_stop_times and its helpers, the eta.* settings, _shared/eta-model.ts, the golden ETA-1 to ETA-8 in pgTAP and Deno); OSRM, the trip-quote Edge Function and route-retry to come'
   B16a:
     status: in-progress
     notes: 'part 1: the production compose (upstream self-host compose vendored at d65dacdb, our override with every image pinned), the Caddy edge with rate limits, the host scripts (deploy with rollback, preflight, smoke, host-audit, dns-update, gen-secrets), compose-guard and ADR 0017; the stack first boots on the real host at B16c; ops-health and the config check staging rules to come'
