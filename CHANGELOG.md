@@ -725,6 +725,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B38 (part 1d, the contests): `disputes`, where a no-show or a conflicting claim is contested within 24 h and
   staff decide; read by the opener, the member it is against and the booking's two sides, never staff's internal
   reason, and no client writes it.
+- B38 (part 2a, the start of the trip day): the trip clock (boarding 15 minutes before the departure with a seat
+  taken, in progress at the departure, lapsed with none and its pending requests expired), the driver's Start trip,
+  « I'm here » (the passenger is told once) and the boarding mark, each tap kept on the trip-day timeline; a repeated
+  tap changes nothing.
 
 ### Changed
 

@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(299);
+select plan(314);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -272,6 +272,21 @@ select ok(not has_function_privilege('service_role', 'private.check_edit_quote(u
 select ok(not has_function_privilege('anon', 'private.patch_instant(jsonb, text)', 'execute'), 'anon may not execute private.patch_instant(jsonb, text)');
 select ok(not has_function_privilege('authenticated', 'private.patch_instant(jsonb, text)', 'execute'), 'authenticated may not execute private.patch_instant(jsonb, text)');
 select ok(not has_function_privilege('service_role', 'private.patch_instant(jsonb, text)', 'execute'), 'service_role may not execute private.patch_instant(jsonb, text)');
+select ok(not has_function_privilege('anon', 'private.advance_trip(uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.advance_trip(uuid, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.advance_trip(uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.advance_trip(uuid, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.advance_trip(uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.advance_trip(uuid, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.job_advance_trips(timestamp with time zone)', 'execute'), 'anon may not execute private.job_advance_trips(timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.job_advance_trips(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_advance_trips(timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.job_advance_trips(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_advance_trips(timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.pickup_at(uuid)', 'execute'), 'anon may not execute private.pickup_at(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.pickup_at(uuid)', 'execute'), 'authenticated may not execute private.pickup_at(uuid)');
+select ok(not has_function_privilege('service_role', 'private.pickup_at(uuid)', 'execute'), 'service_role may not execute private.pickup_at(uuid)');
+select ok(not has_function_privilege('anon', 'private.trip_day_booking(uuid, uuid, boolean, timestamp with time zone)', 'execute'), 'anon may not execute private.trip_day_booking(uuid, uuid, boolean, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.trip_day_booking(uuid, uuid, boolean, timestamp with time zone)', 'execute'), 'authenticated may not execute private.trip_day_booking(uuid, uuid, boolean, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.trip_day_booking(uuid, uuid, boolean, timestamp with time zone)', 'execute'), 'service_role may not execute private.trip_day_booking(uuid, uuid, boolean, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.trip_day_replay(uuid, uuid, uuid)', 'execute'), 'anon may not execute private.trip_day_replay(uuid, uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.trip_day_replay(uuid, uuid, uuid)', 'execute'), 'authenticated may not execute private.trip_day_replay(uuid, uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.trip_day_replay(uuid, uuid, uuid)', 'execute'), 'service_role may not execute private.trip_day_replay(uuid, uuid, uuid)');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');

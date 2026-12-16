@@ -38,6 +38,7 @@ export const RPC_ERROR_CODES = [
   'seat_unavailable',
   'self_action_forbidden',
   'target_not_active',
+  'too_early',
   'too_late',
   'trip_full',
   'version_conflict',
