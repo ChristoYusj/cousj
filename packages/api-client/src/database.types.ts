@@ -1726,6 +1726,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      send_message: {
+        Args: {
+          p_body?: string;
+          p_client_msg_id?: string;
+          p_conversation_id: string;
+          p_quick_reply?: string;
+        };
+        Returns: Json;
+      };
       signal_at_pickup: {
         Args: { p_booking_id: string; p_client_event_id: string };
         Returns: Json;
