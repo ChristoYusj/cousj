@@ -73,7 +73,7 @@ as $$
 $$;
 
 -- 03 §1.7, DL-9 ("logged for moderators"): block.create (the actor and the member, no detail) and, per booking a block
--- cancels, booking.block_cancel {trip_id, booking_id}. The whole catalogue, as B39 part 2.
+-- cancels, booking.block_cancel {trip_id, booking_id}. The whole catalogue, as B39 part 2 (B36's trip.edit kept).
 create or replace function private.audit_catalogue() returns jsonb
 language sql immutable set search_path = ''
 as $$
@@ -84,6 +84,7 @@ as $$
     "consent.grant": {"fields": ["purpose"], "reason": false},
     "consent.withdraw": {"fields": ["purpose"], "reason": false},
     "trip.publish": {"fields": ["campus_id", "direction"], "reason": false},
+    "trip.edit": {"fields": ["edit_seq", "changed"], "reason": false},
     "booking.create": {"fields": ["trip_id"], "reason": false},
     "report.create": {"fields": ["target_kind"], "reason": false},
     "block.create": {"fields": [], "reason": false},
