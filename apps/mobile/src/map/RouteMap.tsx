@@ -1,7 +1,8 @@
 // RouteMap (05 §4.4, §4.9; 07 §5.3, §6.4; B14b part D): CousjMap with a trip drawn on it, for the trip detail,
 // the trip day and the driver's screens. Three GeoJSON sources, always mounted (empty when there is nothing to
 // draw), so their layers keep 07 §6.4's order when a stop appears later: the route on its white casing, the
-// trip's campus, then the numbered stops, the departure and my pickup (route-layers.ts). It opens framed on
+// trip's campus, then the numbered stops, the departure and my pickup (route-layers.ts), with the marker
+// images they name registered first (marker-images.ts). It opens framed on
 // everything it draws, once, inside the padding the screen's sheet leaves free (mount it with the route, or
 // give it a new key, to frame a route that arrives later). Like every map it is hidden from
 // screen readers: the screen's StopList beside it says the same (05 §4.9). It never asks for the position.
@@ -9,6 +10,7 @@
 // (07 StopArea, S0-95), never a numbered marker, so it is not a `stops` entry (05 P3).
 import {
   GeoJSONSource,
+  Images,
   Layer,
   type LayerProps,
   type ViewPadding,
@@ -16,6 +18,7 @@ import {
 import { useMemo } from 'react';
 import { useAppTheme } from '../theme/theme';
 import { CousjMap, type LatLng } from './CousjMap';
+import { MARKER_IMAGES } from './marker-images';
 import type { MapLocationPorts } from './map-location';
 import type { MapUrls } from './map-style';
 import {
@@ -109,6 +112,7 @@ export function RouteMap({
       {...(locationPorts ? { locationPorts } : {})}
       testID={testID}
     >
+      <Images images={MARKER_IMAGES} />
       <GeoJSONSource id="cousj-route" data={routeData}>
         {layersOf('cousj-route', styles)}
       </GeoJSONSource>
