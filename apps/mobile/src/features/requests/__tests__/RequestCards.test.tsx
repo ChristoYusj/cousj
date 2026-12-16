@@ -78,8 +78,10 @@ describe('ToAnswerCard (S0-107, S0-109)', () => {
     const onOpen = jest.fn();
     await renderWithI18n(<ToAnswerCard item={MAYA} onOpen={onOpen} />);
     const card = screen.getByRole('button', {
-      name: 'Maya Khoury, Verified, Asks for a seat · Mon 12 Oct, to CST, Adds 3 min · at CST about 07:55',
+      name: 'Maya Khoury, Verified, Asks for a seat, Monday 12 October, to CST, Adds 3 minutes, at CST about 07:55',
     });
+    // Issue #212: the hint of the a11y annotations (M13), and the spoken day and "minutes" in the name.
+    expect(card.props.accessibilityHint).toBe('Opens the request');
     expect(screen.getAllByRole('button')).toHaveLength(1);
     expectTouchTarget(card);
     await fireEvent.press(card);
@@ -88,12 +90,33 @@ describe('ToAnswerCard (S0-107, S0-109)', () => {
     expect(screen.queryByRole('image', { name: 'Verified' })).toBeNull();
   });
 
+  it('reads one minute in the singular, while the card shows "min" (issue #212)', async () => {
+    await renderWithI18n(
+      <ToAnswerCard
+        item={{
+          ...ELIE,
+          extraMinutes: 1,
+          lateRisk: { minutes: 1, promiseAt: '2026-10-12T04:55:00Z' },
+        }}
+        onOpen={jest.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole('button', {
+        name: 'Elie Nassar, Asks for a seat, Monday 12 October, to CST, Adds 1 minute, at CST about 07:58, 1 minute after your 07:55',
+      }),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('1 min after your 07:55')).toBeOnTheScreen();
+  });
+
   it('from a campus: no effect line and no late line, which are to-campus only', async () => {
     await renderWithI18n(
       <ToAnswerCard item={{ ...ELIE, trip: fromCst('2026-10-12T14:30:00Z') }} onOpen={jest.fn()} />,
     );
     expect(
-      screen.getByRole('button', { name: 'Elie Nassar, Asks for a seat · Mon 12 Oct, from CST' }),
+      screen.getByRole('button', {
+        name: 'Elie Nassar, Asks for a seat, Monday 12 October, from CST',
+      }),
     ).toBeOnTheScreen();
     expect(screen.queryByText(/Adds|after your/)).toBeNull();
     expect(screen.queryByTestId('to-answer-req-2-late-icon', hidden)).toBeNull();
@@ -106,7 +129,7 @@ describe('ToAnswerCard (S0-107, S0-109)', () => {
     expect(screen.getByText('Leaves CST 17:30')).toBeOnTheScreen();
     expect(
       screen.getByRole('button', {
-        name: 'Rita Saad, Invites you · Tue 13 Oct, from CST, Leaves CST Mar Roukoz at 17:30',
+        name: 'Rita Saad, Invites you, Tuesday 13 October, from CST, Leaves CST Mar Roukoz at 17:30',
       }),
     ).toBeOnTheScreen();
     expect(screen.queryByText(/Pickup/)).toBeNull();
@@ -136,7 +159,7 @@ describe('ToAnswerCard (S0-107, S0-109)', () => {
     });
     expect(
       screen.getByRole('button', {
-        name: 'Elie Nassar, Asks for a seat · Mon 12 Oct, to CST, Adds 6 min · at CST about 07:58, 3 min after your 07:55',
+        name: 'Elie Nassar, Asks for a seat, Monday 12 October, to CST, Adds 6 minutes, at CST about 07:58, 3 minutes after your 07:55',
       }),
     ).toBeOnTheScreen();
   });
@@ -149,7 +172,7 @@ describe('ToAnswerCard (S0-107, S0-109)', () => {
     ).toBeOnTheScreen();
     await fireEvent.press(
       screen.getByRole('button', {
-        name: 'Rita Saad, Invites you · Tue 13 Oct, to CST, Pickup between 07:44 and 07:48, arrives by 08:05',
+        name: 'Rita Saad, Invites you, Tuesday 13 October, to CST, Pickup between 07:44 and 07:48, arrives by 08:05',
       }),
     );
     expect(onOpen).toHaveBeenCalledTimes(1);
@@ -245,7 +268,7 @@ describe('a hyphenated name breaks after its hyphens, read as typed (device, 320
     expect(screen.getByLabelText(`${HYPHENED}, Verified`)).toBeOnTheScreen();
     expect(
       screen.getByRole('button', {
-        name: `${HYPHENED}, Verified, Asks for a seat · Mon 12 Oct, to CST, Adds 3 min · at CST about 07:55`,
+        name: `${HYPHENED}, Verified, Asks for a seat, Monday 12 October, to CST, Adds 3 minutes, at CST about 07:55`,
       }),
     ).toBeOnTheScreen();
   });
@@ -343,7 +366,7 @@ describe('at the large text sizes the avatar stacks above the name (device, 320 
     expect(screen.getByTestId('to-answer-req-1-chevron', hidden)).toBeOnTheScreen();
     expect(
       screen.getByRole('button', {
-        name: `${LONG.name}, Verified, Asks for a seat · Mon 12 Oct, to CST, Adds 3 min · at CST about 07:55`,
+        name: `${LONG.name}, Verified, Asks for a seat, Monday 12 October, to CST, Adds 3 minutes, at CST about 07:55`,
       }),
     ).toBeOnTheScreen();
   });

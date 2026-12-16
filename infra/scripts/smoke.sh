@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# smoke.sh (design 01 §5.4.5, 09 §5.7; B16a): after a deploy, checks that the stack answers as the design says,
+# through Caddy with the real certificate, before deploy.sh switches the `current` link. Exit 0 = healthy.
+# Every check prints one PASS or FAIL line; no value from the environment file is printed. The full TLS
+# grade (testssl) and the Realtime non-member test run on staging in B16c and the gates.
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RELEASE="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# shellcheck source=lib/common.sh
+. "$SCRIPT_DIR/lib/common.sh"
+
+domain="$(env_get PUBLIC_BASE_DOMAIN)"
+key="$(env_get SUPABASE_PUBLISHABLE_KEY)"
+idp="$(env_get CADDY_IDP_SITE)"
+app_env="$(env_get APP_ENV)"
+failures=0
+
+pass() { printf 'PASS %s\n' "$1"; }
+fail() {
+  printf 'FAIL %s\n' "$1"
+  failures=$((failures + 1))
+}
+
+# request HOST PATH [CURL ARGS...]: status line, headers and body of an HTTPS call to this host's Caddy.
+request() {
+  local host="$1" path="$2"
+  shift 2
+  curl -sS --max-time 15 --resolve "$host:443:127.0.0.1" -D - "$@" "https://$host$path" 2>/dev/null
+}
+status_of() { head -n 1 <<<"$1" | tr -d '\r' | awk '{print $2}'; }
+has_header() { grep -qi "^$2:" <<<"$1"; }
+sql() { compose "$RELEASE" exec -T db psql -X -At -U supabase_admin -d postgres -c "$1" 2>/dev/null; }
+
+# Caddy may still be fetching a certificate on a first deploy: wait for /healthz, two minutes by default.
+health="$(request "api.$domain" /healthz)"
+for _ in $(seq 1 $((${SMOKE_WAIT_SECONDS:-120} / 5))); do
+  [[ "$(status_of "$health")" == 200 ]] && break
+  sleep 5
+  health="$(request "api.$domain" /healthz)"
+done
+
+if [[ "$(status_of "$health")" == 200 ]]; then pass '/healthz answers 200 without a key'; else fail '/healthz does not answer 200'; fi
+if grep -qi '^cache-control: no-store' <<<"$health"; then pass '/healthz is not cached'; else fail '/healthz has no Cache-Control: no-store'; fi
+if has_header "$health" strict-transport-security; then pass 'HSTS is sent'; else fail 'no HSTS header'; fi
+if has_header "$health" server; then fail 'the Server header is sent'; else pass 'no Server header'; fi
+
+for path in / /pg/meta /analytics/v1 /project/default; do
+  if [[ "$(status_of "$(request "api.$domain" "$path")")" == 404 ]]; then
+    pass "api $path is not public"
+  else
+    fail "api $path answers (Studio and its routes must stay private)"
+  fi
+done
+
+if [[ "$(status_of "$(request "api.$domain" /rest/v1/)")" == 401 ]]; then
+  pass 'the REST API refuses a call without a key'
+else
+  fail 'the REST API answers a call without a key'
+fi
+
+# Behind the gateway: PostgREST and the database answer the one call anon may make (02 DM-2), and the
+# functions runtime serves our code (an internal function refuses a GET with 405 before any secret check).
+rpc="$(request "api.$domain" /rest/v1/rpc/get_public_config -X POST -H "apikey: $key" \
+  -H 'Content-Type: application/json' --data '{}')"
+if [[ "$(status_of "$rpc")" == 200 ]]; then
+  pass 'PostgREST answers get_public_config() with the publishable key'
+else
+  fail 'PostgREST does not answer get_public_config() with the publishable key'
+fi
+if [[ "$(status_of "$(request "api.$domain" /functions/v1/push-receipts)")" == 405 ]]; then
+  pass 'the functions runtime serves our functions'
+else
+  fail 'the functions runtime does not serve our functions'
+fi
+
+settings="$(request "api.$domain" /auth/v1/settings -H "apikey: $key" | sed '1,/^\r*$/d')"
+if python3 -c '
+import json, sys
+s = json.loads(sys.stdin.read())
+ext = s["external"]
+assert ext["email"] is False and ext["phone"] is False and ext["anonymous_users"] is False
+assert ext["keycloak"] is True or ext["azure"] is True
+' <<<"$settings" 2>/dev/null; then
+  pass 'Auth: SSO only (no e-mail, phone or anonymous sign-up)'
+else
+  fail 'Auth settings: an SSO provider must be on and e-mail, phone and anonymous sign-up off'
+fi
+
+if [[ "$(sql "select private_only from _realtime.tenants where external_id = 'realtime-dev'")" == t ]]; then
+  pass 'Realtime accepts private channels only'
+else
+  fail 'Realtime private_only is not true'
+fi
+
+if [[ "$(sql "select current_setting('app.env', true)")" == "$app_env" ]]; then
+  pass 'app.env matches APP_ENV'
+else
+  fail 'app.env does not match APP_ENV'
+fi
+
+net_open="$(sql "select count(*) from (values ('anon'), ('authenticated')) r(role)
+  where has_schema_privilege(r.role, 'net', 'usage')
+     or has_table_privilege(r.role, 'net.http_request_queue', 'select,insert,update,delete')
+     or has_table_privilege(r.role, 'net._http_response', 'select,insert,update,delete')
+     or exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                where n.nspname = 'net' and has_function_privilege(r.role, p.oid, 'execute'))")"
+if [[ "$net_open" == 0 ]]; then pass 'pg_net is closed to anon and authenticated'; else fail 'pg_net is open to members'; fi
+
+if [[ "$idp" == on ]]; then
+  discovery="$(request "idp.$domain" /realms/usj-dev/.well-known/openid-configuration | sed '1,/^\r*$/d')"
+  if grep -q "\"issuer\":\"https://idp.$domain/realms/usj-dev\"" <<<"$discovery"; then
+    pass 'Keycloak publishes the public issuer'
+  else
+    fail 'Keycloak does not publish https://idp.<domain>/realms/usj-dev as its issuer'
+  fi
+  for path in /admin/ /realms/master/.well-known/openid-configuration; do
+    if [[ "$(status_of "$(request "idp.$domain" "$path")")" == 404 ]]; then
+      pass "idp $path is not public"
+    else
+      fail "idp $path answers"
+    fi
+  done
+fi
+
+if [[ "$failures" -gt 0 ]]; then
+  printf 'smoke: %d check(s) failed\n' "$failures"
+  exit 1
+fi
+printf 'smoke: OK\n'

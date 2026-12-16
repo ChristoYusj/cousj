@@ -60,6 +60,67 @@ export type Database = {
           },
         ];
       };
+      arrival_events: {
+        Row: {
+          actor_id: string | null;
+          booking_id: string | null;
+          client_event_id: string | null;
+          client_ts: string | null;
+          effective_ts: string;
+          evidence: NonNullable<Json>;
+          flags: Database['public']['Enums']['arrival_flag'][];
+          id: number;
+          kind: string;
+          received_at: string;
+          source: string;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id?: string | null;
+          booking_id?: string | null;
+          client_event_id?: string | null;
+          client_ts?: string | null;
+          effective_ts?: never;
+          evidence?: NonNullable<Json>;
+          flags?: Database['public']['Enums']['arrival_flag'][];
+          id?: never;
+          kind: string;
+          received_at?: string;
+          source: string;
+          trip_id: string;
+        };
+        Update: {
+          actor_id?: string | null;
+          booking_id?: string | null;
+          client_event_id?: string | null;
+          client_ts?: string | null;
+          effective_ts?: never;
+          evidence?: NonNullable<Json>;
+          flags?: Database['public']['Enums']['arrival_flag'][];
+          id?: never;
+          kind?: string;
+          received_at?: string;
+          source?: string;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'arrival_events_booking_id_fkey';
+            columns: ['booking_id'];
+            isOneToOne: false;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'arrival_events_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       attestations: {
         Row: {
           attested_at: string;
@@ -381,6 +442,64 @@ export type Database = {
             columns: ['campus_id'];
             isOneToOne: false;
             referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      holidays: {
+        Row: {
+          campus_id: string | null;
+          confirmed: boolean;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          kind: Database['public']['Enums']['holiday_kind'];
+          local_date: string;
+          name: string;
+          note: string | null;
+          source_url: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          campus_id?: string | null;
+          confirmed?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind: Database['public']['Enums']['holiday_kind'];
+          local_date: string;
+          name: string;
+          note?: string | null;
+          source_url?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          campus_id?: string | null;
+          confirmed?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind?: Database['public']['Enums']['holiday_kind'];
+          local_date?: string;
+          name?: string;
+          note?: string | null;
+          source_url?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'holidays_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'holidays_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
             referencedColumns: ['id'];
           },
         ];
@@ -1192,6 +1311,7 @@ export type Database = {
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_recent_campuses: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_my_recent_pins: { Args: Record<PropertyKey, never>; Returns: Json };
       get_person_card: { Args: { p_user_id: string }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
       get_ride_request: { Args: { p_request_id: string }; Returns: Json };
@@ -1203,6 +1323,7 @@ export type Database = {
         Args: { p_after?: string; p_before?: string; p_limit?: number };
         Returns: Json;
       };
+      list_places: { Args: { p_campus_id: string }; Returns: Json };
       list_ride_requests: { Args: { p_box: string }; Returns: Json };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
       publish_trip: {
@@ -1278,6 +1399,7 @@ export type Database = {
     Enums: {
       account_status: 'active' | 'suspended' | 'banned' | 'deleting';
       actor_kind: 'member' | 'moderator' | 'admin' | 'system';
+      arrival_flag: 'too_early' | 'far' | 'mocked' | 'teleport' | 'offline_late';
       arrival_source: 'driver_tap' | 'passenger_tap' | 'cron';
       attestation_kind: 'age_18_plus' | 'driver_licence_insurance';
       badge_source: 'idp_role' | 'email_domain' | 'self_declared' | 'admin';
@@ -1319,6 +1441,7 @@ export type Database = {
         | 'wallet_terms';
       device_platform: 'android' | 'ios';
       faculty_kind: 'faculty' | 'school' | 'institute' | 'service';
+      holiday_kind: 'public' | 'usj' | 'closure';
       legal_document_kind:
         'charter' | 'privacy_notice' | 'live_location_notice' | 'wallet_terms' | 'licences';
       member_badge: 'student' | 'teacher' | 'psg';
@@ -1454,6 +1577,7 @@ export const Constants = {
     Enums: {
       account_status: ['active', 'suspended', 'banned', 'deleting'],
       actor_kind: ['member', 'moderator', 'admin', 'system'],
+      arrival_flag: ['too_early', 'far', 'mocked', 'teleport', 'offline_late'],
       arrival_source: ['driver_tap', 'passenger_tap', 'cron'],
       attestation_kind: ['age_18_plus', 'driver_licence_insurance'],
       badge_source: ['idp_role', 'email_domain', 'self_declared', 'admin'],
@@ -1498,6 +1622,7 @@ export const Constants = {
       ],
       device_platform: ['android', 'ios'],
       faculty_kind: ['faculty', 'school', 'institute', 'service'],
+      holiday_kind: ['public', 'usj', 'closure'],
       legal_document_kind: [
         'charter',
         'privacy_notice',
