@@ -1083,6 +1083,48 @@ export type Database = {
           },
         ];
       };
+      trip_changes: {
+        Row: {
+          actor: Database['public']['Enums']['actor_kind'];
+          changed_by: string | null;
+          created_at: string;
+          edit_seq: number;
+          fields: NonNullable<Json>;
+          id: number;
+          shifted_stops: NonNullable<Json>;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor: Database['public']['Enums']['actor_kind'];
+          changed_by?: string | null;
+          created_at?: string;
+          edit_seq: number;
+          fields: NonNullable<Json>;
+          id?: never;
+          shifted_stops?: NonNullable<Json>;
+          trip_id: string;
+        };
+        Update: {
+          actor?: Database['public']['Enums']['actor_kind'];
+          changed_by?: string | null;
+          created_at?: string;
+          edit_seq?: number;
+          fields?: NonNullable<Json>;
+          id?: never;
+          shifted_stops?: NonNullable<Json>;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_changes_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       trip_stops: {
         Row: {
           booking_id: string | null;
@@ -1354,6 +1396,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      acknowledge_trip_change: {
+        Args: { p_booking_id: string; p_edit_seq: number };
+        Returns: Json;
+      };
       admin_grant_role: {
         Args: {
           p_reason: string;
@@ -1417,6 +1463,7 @@ export type Database = {
         Args: { p_booking_id?: string; p_scope?: string; p_trip_id?: string };
         Returns: Json;
       };
+      get_last_trip_change: { Args: { p_booking_id: string }; Returns: Json };
       get_legal_document: { Args: { p_kind: string }; Returns: Json };
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
@@ -1428,6 +1475,7 @@ export type Database = {
       get_trip: { Args: { p_trip_id: string }; Returns: Json };
       get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
       list_faculties: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_my_trips: { Args: { p_from: string; p_role?: string; p_to: string }; Returns: Json };
       list_notifications: {
         Args: { p_after?: string; p_before?: string; p_limit?: number };
         Returns: Json;
@@ -1519,6 +1567,18 @@ export type Database = {
       };
       update_my_profile: {
         Args: { p_faculty_code: string; p_home_campus_id: string };
+        Returns: Json;
+      };
+      update_trip: {
+        Args: {
+          p_ack_late_risk?: boolean;
+          p_client_request_id?: string;
+          p_expected_edit_seq: number;
+          p_patch: Json;
+          p_route_quote_id?: string;
+          p_scope?: string;
+          p_trip_id: string;
+        };
         Returns: Json;
       };
       withdraw_contest: { Args: { p_dispute_id: string }; Returns: Json };
