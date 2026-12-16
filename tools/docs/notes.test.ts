@@ -663,3 +663,21 @@ describe('round 1 findings', { timeout: GIT_CASE_MS }, () => {
     ]);
   });
 });
+
+describe('round 2 findings', { timeout: GIT_CASE_MS }, () => {
+  it('reads a table row with no outer pipes, or no pipe at all, as a row, as GitHub renders it', () => {
+    mainWithLogs();
+    write(
+      DECISIONS,
+      decisions().replace(
+        '| --- | --- | --- |\n',
+        '| --- | --- | --- |\nWed 16 Dec 2026 | X9 | sneaky\nhidden as a one-cell row\n',
+      ),
+    );
+    commit('docs: rows without pipes');
+    expect(checkNotes(root, 'main', 'HEAD', env)).toEqual([
+      'docs/decisions-log.md: a row written by hand (write it in a note under docs/notes/): "|Wed 16 Dec 2026|X9|sneaky|"',
+      'docs/decisions-log.md: a row written by hand (write it in a note under docs/notes/): "|hidden as a one-cell row|"',
+    ]);
+  });
+});

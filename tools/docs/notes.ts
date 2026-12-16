@@ -95,7 +95,12 @@ interface Block {
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*$/;
 const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/;
-const SEPARATOR = /^\|[\s:|-]+\|?$/;
+/** A table's delimiter row, with or without its outer pipes. */
+const isSeparator = (trimmed: string): boolean =>
+  /^[\s|:-]+$/.test(trimmed) && trimmed.includes('-') && trimmed.includes('|');
+/** A table row as shared-logs.ts compares it: its cells without padding, between single pipes. */
+const tableKey = (trimmed: string): string =>
+  `|${squeeze(trimmed.replace(/^\|/, '').replace(/\|$/, '')).replace(/\s*\|\s*/g, '|')}|`;
 const squeeze = (text: string): string => text.replace(/\s+/g, ' ').trim();
 const cellsOf = (key: string): number => key.split('|').length - 2;
 const quote = (row: string): string => `"${row.length > 160 ? `${row.slice(0, 159)}…` : row}"`;
@@ -108,6 +113,9 @@ function blocks(text: string): Block[] {
   let h3: string | null = null;
   let item: Block | undefined;
   let fence: Block | undefined;
+  // GitHub renders every line after a table row as a row of that table until a blank line or another block starts,
+  // with or without pipes; so does this, so that no row hides as text.
+  let inTable = false;
   const push = (block: Omit<Block, 'h2' | 'h3' | 'level'>, level = 0): Block => {
     const full = { ...block, level, h2, h3 };
     out.push(full);
@@ -132,7 +140,21 @@ function blocks(text: string): Block[] {
       }
     }
     item = undefined;
-    if (trimmed.startsWith('```')) {
+    const wasTable = inTable;
+    inTable = false;
+    const breaksTable = heading !== null || start !== null || /^(?:```|~~~|>|<)/.test(trimmed);
+    if (trimmed !== '' && isSeparator(trimmed)) {
+      const last = out.at(-1);
+      if (last?.kind === 'text' && last.end === index - 1 && last.key.includes('|')) {
+        last.kind = 'table';
+        last.key = tableKey(last.key);
+      }
+      if (last?.kind === 'table') last.header = true;
+      inTable = true;
+    } else if (trimmed.startsWith('|') || (wasTable && trimmed !== '' && !breaksTable)) {
+      push({ kind: 'table', raw: [line], start: index, end: index, key: tableKey(trimmed) });
+      inTable = true;
+    } else if (trimmed.startsWith('```')) {
       fence = push({ kind: 'fence', raw: [], start: index, end: index, key: trimmed.slice(3) });
     } else if (heading !== null) {
       const [, hashes = '', title = ''] = heading;
@@ -142,14 +164,6 @@ function blocks(text: string): Block[] {
       push({ kind: 'heading', raw: [line], start: index, end: index, key: title }, level);
       if (level === 2) h2 = title;
       if (level === 3) h3 = title;
-    } else if (trimmed.startsWith('|')) {
-      const last = out.at(-1);
-      if (SEPARATOR.test(trimmed)) {
-        if (last?.kind === 'table') last.header = true;
-      } else {
-        const key = squeeze(trimmed).replace(/\s*\|\s*/g, '|');
-        push({ kind: 'table', raw: [line], start: index, end: index, key });
-      }
     } else if (start !== null) {
       item = push({
         kind: 'item',
