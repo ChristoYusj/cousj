@@ -3,7 +3,7 @@
 // - reads the newest 30 messages (list_messages) under 05 §4.4's 10 s and holds them oldest first, under the
 //   thread's header (the other member, the trip, open or read-only);
 // - joins the thread's topic; each message.created, and each rejoin after the topic was lost, reads what is
-//   newer than the newest id held (`after`, page after page), never the event's text, which it has none of
+//   newer than the newest id a read brought (`after`, page after page; my own stored sends never move it), never the event's text, which it has none of
 //   (02 §7.2); an event during a read reads once more after it, one during the first read once that is in;
 //   every page's header replaces the one held, so a thread that turned read-only shows it;
 // - says `reconnecting` (05 M42 S-OFF: the subtle "Reconnecting…" line) once the topic has been away 5 s;
@@ -79,6 +79,11 @@ interface Session {
   lost: boolean;
   fetching: boolean;
   again: boolean;
+  /**
+   * The newest id a read brought: the next `after`. A send's stored message never moves it, or a message of
+   * theirs with a lower id, not read yet, would be skipped (review round 1, F1).
+   */
+  cursor: number | undefined;
   /** The id the read marker was last moved to. */
   marked: number;
   controllers: Set<AbortController>;
@@ -157,13 +162,15 @@ export function useConversation(
           session.again = false;
           let more = true;
           while (more && session.alive && session.thread !== null) {
-            const after = newestId(session.thread.messages);
+            const after = session.cursor;
             const query: MessagePageQuery =
               after === undefined ? { limit: NEWER_PAGE } : { after, limit: NEWER_PAGE };
             const result = await timed(session, (signal) =>
               listMessages(getSupabase(), session.id, query, signal),
             );
             if (result.error !== null) break;
+            session.cursor =
+              Math.max(session.cursor ?? 0, ...result.data.messages.map((m) => m.id)) || undefined;
             update(session, (thread) => merged(thread, result.data));
             more = after !== undefined && result.data.hasMore;
           }
@@ -185,6 +192,7 @@ export function useConversation(
       lost: false,
       fetching: false,
       again: false,
+      cursor: undefined,
       marked: 0,
       controllers: new Set(),
     };
@@ -218,6 +226,7 @@ export function useConversation(
         setHeld({ id: conversationId, query });
         return;
       }
+      session.cursor = result.data.messages[0]?.id;
       session.thread = {
         conversation: result.data.conversation,
         messages: [...result.data.messages].reverse(),
@@ -251,10 +260,14 @@ export function useConversation(
     const theirs = messages.findLast((message) => !message.mine)?.id ?? 0;
     const newest = newestId(messages) ?? 0;
     if (theirs <= session.marked) return;
+    const before = session.marked;
     session.marked = newest;
     void timed(session, (signal) =>
       markConversationRead(getSupabase(), session.id, newest, signal),
-    );
+    ).then((result) => {
+      // A mark that failed is tried again on the next render that sees the thread focused.
+      if (result.error !== null && session.marked === newest) session.marked = before;
+    });
   }, [focused, messages]);
 
   const deliver = useCallback(
