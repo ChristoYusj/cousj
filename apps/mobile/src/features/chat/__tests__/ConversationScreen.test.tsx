@@ -4,7 +4,7 @@
 // and no composer. A new message from the other member is announced, politely, while the screen is focused.
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { useState } from 'react';
-import { AccessibilityInfo, Pressable } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import type { ChatMessage } from '../components/MessageThread';
 import { ConversationScreen, type ConversationScreenProps } from '../screens/ConversationScreen';
@@ -259,6 +259,103 @@ describe('ConversationScreen (05 M42)', () => {
     );
     await nextStep();
     expect(announce.mock.calls).toEqual([['Karim Haddad, 07:10: Leaving now.', { queue: true }]]);
+  });
+
+  it('announces their message that lands above my send still waiting for the network (3d)', async () => {
+    const waiting: ChatMessage = {
+      id: 'pending:a',
+      at: '2026-10-12T04:09:00Z',
+      mine: true,
+      side: 'passenger',
+      body: 'On the way.',
+      quickReplyCode: null,
+      state: 'sending',
+    };
+    const theirs: ChatMessage = {
+      id: 'm4',
+      at: '2026-10-12T04:10:00Z',
+      mine: false,
+      side: 'driver',
+      body: 'Leaving now.',
+      quickReplyCode: null,
+      state: 'sent',
+    };
+    await renderWithI18n(
+      <Live
+        steps={[{ messages: [...THREAD, waiting] }, { messages: [...THREAD, theirs, waiting] }]}
+      />,
+    );
+    await nextStep();
+    expect(announce.mock.calls).toEqual([['Karim Haddad, 07:10: Leaving now.', { queue: true }]]);
+  });
+
+  it('does not announce the older messages a page above the thread brings (3d)', async () => {
+    const older: ChatMessage = {
+      id: 'm0',
+      at: '2026-10-11T15:10:00Z',
+      mine: false,
+      side: 'driver',
+      body: 'Hello from last week',
+      quickReplyCode: null,
+      state: 'sent',
+    };
+    await renderWithI18n(<Live steps={[{}, { messages: [older, ...THREAD] }]} />);
+    await nextStep();
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it('offers the earlier messages above the thread, and loads them on a scroll to the top (3d)', async () => {
+    const onLoadOlder = jest.fn();
+    const view = await renderWithI18n(
+      <ConversationScreen {...props({ older: 'more', onLoadOlder })} />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Show earlier messages' }));
+    expect(onLoadOlder).toHaveBeenCalledTimes(1);
+    await fireEvent.scroll(screen.getByTestId('conversation-thread'), {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 10 },
+        contentSize: { width: 400, height: 2000 },
+        layoutMeasurement: { width: 400, height: 600 },
+      },
+    });
+    expect(onLoadOlder).toHaveBeenCalledTimes(2);
+    await view.unmount();
+    await renderWithI18n(<ConversationScreen {...props({ older: 'failed', onLoadOlder })} />);
+    expect(screen.getByText("Couldn't load earlier messages.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(onLoadOlder).toHaveBeenCalledTimes(3);
+  });
+
+  it('an older page holds the view where it was, even before any scroll (critique, low)', async () => {
+    const scrollTo = jest
+      .spyOn(ScrollView.prototype, 'scrollTo')
+      .mockImplementation(() => undefined);
+    const scrollToEnd = jest
+      .spyOn(ScrollView.prototype, 'scrollToEnd')
+      .mockImplementation(() => undefined);
+    const older: ChatMessage = {
+      ...(THREAD[1] as ChatMessage),
+      id: 'm0',
+      at: '2026-10-11T15:10:00Z',
+    };
+    await renderWithI18n(
+      <Live steps={[{ older: 'more' }, { older: 'none', messages: [older, ...THREAD] }]} />,
+    );
+    const thread = screen.getByTestId('conversation-thread');
+    await fireEvent(thread, 'contentSizeChange', 400, 500);
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
+    await nextStep();
+    await fireEvent(thread, 'contentSizeChange', 400, 700);
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 200, animated: false });
+  });
+
+  it('shows no earlier-messages control when there are none, and a busy one while they load (3d)', async () => {
+    const view = await renderWithI18n(<ConversationScreen {...props({ older: 'none' })} />);
+    expect(screen.queryByRole('button', { name: 'Show earlier messages' })).toBeNull();
+    await view.unmount();
+    await renderWithI18n(<ConversationScreen {...props({ older: 'loading' })} />);
+    expect(screen.getByRole('button', { name: 'Show earlier messages' })).toBeDisabled();
   });
 
   it('does not say an older message again when a newer one leaves the list', async () => {

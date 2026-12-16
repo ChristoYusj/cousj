@@ -617,6 +617,7 @@ Paper derives radii from `theme.roundness`: buttons use 5 × roundness and cards
 | `note` | `note-text-outline` | `notepad-text` | no |
 | `quickReply` | `message-reply-text-outline` | `reply` | yes |
 | `send` (the chat composer's send button, §5.8) | `send` | `send-horizontal` [U: to check in `lucide-static` at B05; at B18 with `lucide-react`, amended Wed 11 Nov 2026] | yes |
+| `message.read` (the read mark on my chat message, §5.8; added Wed 16 Dec 2026, B35 part 3d) | `check-all` | `check-check` | no |
 | `report` | `flag-outline` | `flag` | no |
 | `block` | `cancel` (was `account-cancel-outline` until the section 2 review; the locked S1 board draws `cancel`) | `ban` | no |
 | `privacy` | `shield-lock-outline` | `shield` | no |

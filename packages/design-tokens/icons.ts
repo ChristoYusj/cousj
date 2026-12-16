@@ -69,6 +69,8 @@ export const icons = {
   note: { mdi: 'note-text-outline', lucide: 'notepad-text', mirrorInRtl: false },
   quickReply: { mdi: 'message-reply-text-outline', lucide: 'reply', mirrorInRtl: true },
   send: { mdi: 'send', lucide: 'send-horizontal', mirrorInRtl: true },
+  // B35 part 3d: the read mark on my message (05 M42's "sent / read mark"), after `accept`'s single check.
+  'message.read': { mdi: 'check-all', lucide: 'check-check', mirrorInRtl: false },
   report: { mdi: 'flag-outline', lucide: 'flag', mirrorInRtl: false },
   block: { mdi: 'cancel', lucide: 'ban', mirrorInRtl: false },
   privacy: { mdi: 'shield-lock-outline', lucide: 'shield', mirrorInRtl: false },
