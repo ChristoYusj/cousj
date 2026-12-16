@@ -5,4 +5,5 @@ export {
   type InboxScreenProps,
   type InboxState,
 } from './screens/InboxScreen';
+export { usePushOpen } from './usePushOpen';
 export { usePushRegistration } from './usePushRegistration';

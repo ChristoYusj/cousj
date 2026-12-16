@@ -2,11 +2,13 @@
 // shell is where push registers at each boot (05 §10.2 step 3; B25).
 import { AppTabs } from '../../ui';
 import { useBoot } from '../boot';
-import { usePushRegistration } from '../notifications';
+import { usePushOpen, usePushRegistration } from '../notifications';
 import { useTabCounts } from './useTabCounts';
 
 export function TabsLayout() {
   const { state } = useBoot();
-  usePushRegistration({ active: state?.kind === 'active' });
+  const active = state?.kind === 'active';
+  usePushRegistration({ active });
+  usePushOpen({ active });
   return <AppTabs counts={useTabCounts()} />;
 }

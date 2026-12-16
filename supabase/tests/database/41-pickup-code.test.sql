@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(126);
+select plan(130);
 set local search_path = "$user", public, extensions;
 
 -- T1, its stops, bookings and request, moved so that T1 departs at p_dep (as the owner).
@@ -360,5 +360,20 @@ select is(pg_temp.run_as('U-ACC', $$select public.mark_boarded('a3300000-0000-40
 select matches(pg_temp.run_as('U-DRV', $$select public.mark_absent('a3300000-0000-4000-8000-000000000001',
     'c3000000-0000-4000-8000-000000000081')$$), '^PT409:too_early$', 'Absent before the pickup + 5 min: too_early');
 
+-- 11. A locked code takes nothing from the driver (student, 16 Dec 2026): after five wrong tries a confirmed seat
+-- can still be marked absent, as before the pickup code.
+select pg_temp.fresh(now() - interval '20 minutes', 'confirmed');
+select pg_temp.submit(c, 'c9000000-0000-4000-8000-0000000000' || (90 + n)::text)
+from unnest(array['1111', '2222', '3333', '4444', '5555']) with ordinality as w(c, n);
+select is(pg_temp.result_as('U-ACC', $$select public.get_pickup_code('a3300000-0000-4000-8000-000000000001')$$)
+  ->> 'code_state', 'locked', 'five wrong codes lock B1''s code');
+select is(pg_temp.result_as('U-DRV', $$select public.mark_absent('a3300000-0000-4000-8000-000000000001',
+    'c3000000-0000-4000-8000-000000000091')$$),
+  jsonb_build_object('booking_id', 'a3300000-0000-4000-8000-000000000001', 'status', 'no_show',
+    'outcome', 'no_show'), 'the driver still marks the confirmed seat absent: {outcome: no_show}');
+select is((pg_temp.b1()).status::text, 'no_show', 'B1 is a no-show');
+select is((select status::text || ':' || role::text from public.reliability_events
+    where booking_id = 'a3300000-0000-4000-8000-000000000001' and kind = 'no_show'), 'pending:passenger',
+  'with a passenger no-show mark open to contest');
 select * from finish();
 rollback;

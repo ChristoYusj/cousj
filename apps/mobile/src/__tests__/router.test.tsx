@@ -22,6 +22,7 @@ import RequestsLayout from '../app/(app)/(tabs)/requests/_layout';
 import Trips from '../app/(app)/(tabs)/trips';
 import TripsLayout from '../app/(app)/(tabs)/trips/_layout';
 import About from '../app/(app)/settings/about';
+import Help from '../app/(public)/help';
 import NotFound from '../app/+not-found';
 import RootLayout from '../app/_layout';
 import { fakeBootClient, none, online, present } from '../features/boot/__tests__/boot-fakes';
@@ -44,18 +45,20 @@ jest.mock('../lib/buildInfo', () => ({
   getBuildInfo: () => ({ version: '1.0.0', build: '7', commit: 'abc1234', environment: 'test' }),
 }));
 // The root layout's boot gate makes the app's client (05 §3.1): here the boot fakes' client of an active
-// member, so the gate keeps every path these tests open (boot-layout.test.tsx checks the gate itself).
+// member, so the gate keeps every path these tests open (boot-layout.test.tsx checks the gate itself). Since B36
+// part 4b, M12 reads list_my_trips: this member has no trip, so /trips shows its empty line.
 jest.mock('../lib/supabase', () => ({
   ...jest.requireActual<object>('../lib/supabase'),
-  getSupabase: () => withNoChats(mockBoot().client),
+  getSupabase: () => withNoChatsOrTrips(mockBoot().client),
 }));
-// M14 reads `list_conversations` (B35 3b): the member of these tests has no chat, so it answers [].
-const withNoChats = <C extends object>(client: C): C => {
+// M14 reads `list_conversations` (B35 3b) and M12 `list_my_trips` (B36 4b): the member of these tests has no chat
+// and no trip, so both answer [].
+const withNoChatsOrTrips = <C extends object>(client: C): C => {
   const { rpc } = client as unknown as { rpc: (name: string) => unknown };
   return {
     ...client,
     rpc: (name: string) =>
-      name === 'list_conversations'
+      name === 'list_conversations' || name === 'list_my_trips'
         ? { abortSignal: () => Promise.resolve({ data: [], error: null, status: 200 }) }
         : rpc(name),
   };
@@ -84,6 +87,7 @@ const ROUTES = {
   '(app)/(tabs)/profile/_layout': ProfileLayout,
   '(app)/(tabs)/profile/index': Profile,
   '(app)/settings/about': About,
+  '(public)/help': Help,
 };
 
 // The build's values as the root layout reads them at boot (B08b): good, unless a test says otherwise.
@@ -121,6 +125,16 @@ describe('the routes (05 §3.2)', () => {
     await Promise.resolve(rendered);
     expect(await screen.findByRole('header', { name: 'About' })).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/settings/about');
+  });
+
+  // M67 (B26): (public)/help, reached at /help from every state (05 §3.1), titled Help & contact.
+  it('reach M67 Help & contact at /help', async () => {
+    const rendered = renderRouter(ROUTES, { initialUrl: '/help' });
+    await Promise.resolve(rendered);
+    expect(await screen.findByTestId('help')).toBeOnTheScreen();
+    expect(screen.getByText('Help & contact')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'How does a ride work?' })).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/help');
   });
 
   // 07 §5.11's lines (Chats: 05 M14, S0-119), with their actions once the screens they open exist (My trips:

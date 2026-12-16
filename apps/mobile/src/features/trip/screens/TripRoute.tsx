@@ -3,24 +3,33 @@
 // tab; every other answer is the passenger's page (B31's PassengerTrip): the requester's page, or none for
 // not_found (a prospect reads the find session's row; a trip no read knows is "no longer available"). The
 // link's `show=driver` opens the driver's card there (M23). Another failure is an ErrorState with Try again.
-import { useLocalSearchParams, useRouter } from 'expo-router';
+// The page reads the trip again each time it comes back into view (after M30's Save changes; B36 part 4c), not
+// on its first focus, which is the first read's; the trip shown stays until the answer.
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { errorText } from '../../../lib/errors';
 import { useAppTheme } from '../../../theme/theme';
 import { ErrorState } from '../../../ui';
 import { useTrip } from '../useTrip';
-import { DriverTripSheet } from './DriverTripSheet';
+import { DriverTripPage } from './DriverTripPage';
 import { PassengerTrip } from './PassengerTrip';
 
 const REF = 'M26';
 
 export function TripRoute() {
-  const router = useRouter();
   const theme = useAppTheme();
   const { t } = useTranslation();
   const { tripId = '', show } = useLocalSearchParams<{ tripId?: string; show?: string }>();
   const { query, refetch } = useTrip(tripId);
+  const focused = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focused.current) refetch();
+      focused.current = true;
+    }, [refetch]),
+  );
 
   if (query.status === 'loading') {
     return <View style={{ flex: 1, backgroundColor: theme.colors.surface }} />;
@@ -39,15 +48,7 @@ export function TripRoute() {
     );
   }
   if (query.status === 'ready' && query.trip.relation === 'driver') {
-    return (
-      <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
-        <DriverTripSheet
-          trip={query.trip}
-          now={new Date()}
-          onRequests={() => router.push('/requests')}
-        />
-      </View>
-    );
+    return <DriverTripPage trip={query.trip} now={new Date()} onChanged={refetch} />;
   }
   return (
     <PassengerTrip

@@ -113,6 +113,10 @@ hooks plugin carry its rules) and `eslint-plugin-react-native-a11y` (09 §2.6: r
      istanbul-lib-instrument 5.2.1 pin the affected versions exactly, so `pnpm update` alone left them; the
      other users' ranges move with it. Both fixes are the same lines' patches, published Mon 2 Nov 2026 (past
      the 7-day rule, no exclusion needed). The overrides go once those packages ask for the fixed versions.
+   - `vite` (GHSA-p4f5-76q4-ffq7, critical, CVSS 9.1, first refused by osv in CI on Wed 16 Dec 2026), from
+     Wed 16 Dec 2026: no override; the console's range moves from ^8.3.4 to ^8.3.7, the fixed patch of the same
+     line (published Mon 9 Nov 2026, past the 7-day rule). It brings vite's own rolldown 1.2.19 (it asks for
+     ~1.2.18) with its optional WebAssembly binding. Console build tooling only, never the app.
    - `ws` (GHSA-37g9-w4hg-h9qr) and `terser` (GHSA-6jpm-p5cq-9q44), from Tue 1 Dec 2026: no override, since
      every user's range admits the fix; the lockfile moves ws 7.5.13 to 7.5.14 (React Native, Metro, its
      dev middleware and react-devtools-core ask for ^7), ws 8.22.0 to 8.23.0 (Expo's CLI and jsdom; 8.23.1
