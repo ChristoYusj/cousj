@@ -225,6 +225,7 @@
   "notifications.trip.holiday_prompt.title": "Holiday ahead: keep or skip your trip?",
   "notifications.booking.cancelled_by_passenger.title": "A passenger cancelled",
   "notifications.booking.removed_by_driver.title": "Your seat was cancelled",
+  "notifications.booking.cancelled_by_system.title": "A booking was cancelled, no fee",
   "notifications.booking.renewed.title": "Seat renewed",
   "notifications.booking.renewal_needs_funds.title": "Top up to renew your seat",
   "notifications.series_booking.ended.title": "Repeating seat ended",
