@@ -208,7 +208,7 @@ changes a workflow file is still merged by the student). Its client id is the re
 `LAND_APP_CLIENT_ID` and its private key the secret `LAND_APP_PRIVATE_KEY`, both set by the student. In `land.yml`
 only the merge step uses its token: the action below mints it only once `tools/ci/land.ts` has passed every guard,
 for this repository and those two scopes, masks it in the log and revokes it when the job ends. Every read and every
-refusal comment keeps the job's token, now `contents: read` and `pull-requests: write`.
+refusal comment keeps the job's token, now `contents: read` and `pull-requests: write`. Unlike a `GITHUB_TOKEN` merge, a merge made with the App's token starts `push` workflows on `main`, as the merge queue's own merges already do: a workflow that must follow a landing (such as B16's `deploy-staging`) listens to `push` on `main`; listening to `land`'s completion as well would start it twice.
 
 | Action                            | Version (pinned)                                                    | Used for                                                       | Licence | Cost |
 | --------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------- | ------- | ---- |
