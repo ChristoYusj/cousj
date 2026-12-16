@@ -714,6 +714,10 @@ All notable changes to CoUSJ are recorded here. The format follows
   `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
   `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
   wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
+- B15 (part 3a, the ETA model): `private.plan_stop_times` and its twin `_shared/eta-model.ts` (04 §3.4): free-flow
+  legs scaled by the time-of-day factor read in Asia/Beirut at each leg's start, long legs cut into 15-minute
+  slices, a pickup never before its promise, the dwell at each passenger stop; the settings `eta.tod_factors`
+  and `eta.long_leg_slice_s`; the golden cases ETA-1 to ETA-8 in one fixture, run in pgTAP and Deno.
 - B38 (part 1a, the trip-day columns): trips and bookings get the times of the trip day (boarding, start, arrival,
   completion, at the pickup, boarded, absent, the driver reported as a no-show) and who marked the arrival, read by
   the same members as the rest of their row; `private.mark_verified` sets a member's ✓ Verified mark once, owner only.
