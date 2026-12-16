@@ -8,14 +8,26 @@
 // map (fails closed). Without `urls`, the map takes them from the public config (B14b part C, map-config.ts):
 // our own tiles, or OpenFreeMap when an admin chose that fallback; while they are read, and with no usable
 // config, it shows no map, only the credit, and asks nothing.
+// The pin picker (M17, B27) moves the camera through the map's handle (`ref`: centre on a point, step the zoom)
+// and learns where the map came to rest (`onMoveEnd`): that is the point under its fixed centre pin.
 import {
   Camera,
   Map,
   UserLocation,
+  type CameraRef,
   type PressEvent,
   type ViewPadding,
+  type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { type NativeSyntheticEvent, StyleSheet, View } from 'react-native';
 import style from '../../assets/map/cousj-light.json';
 import { useAppTheme } from '../theme/theme';
@@ -31,6 +43,18 @@ import type { GeoBounds } from './route-layers';
 
 export type LatLng = { lat: number; lng: number };
 
+/** What a screen may do with the camera (the pin picker, B27). */
+export interface CousjMapHandle {
+  /** Centres the camera on a point, keeping the zoom. */
+  easeTo: (center: LatLng) => void;
+  /** Steps the zoom from where the map rests (+1 in, -1 out), inside 5 to 20. */
+  zoomBy: (delta: number) => void;
+}
+
+const MIN_ZOOM = 5;
+const MAX_ZOOM = 20;
+const CAMERA_MS = 300;
+
 export interface CousjMapProps {
   center: LatLng;
   /** The tile, glyph and sprite URLs; left out, they come from the public config (`map.*`). */
@@ -42,6 +66,9 @@ export interface CousjMapProps {
   padding?: ViewPadding;
   /** A tap on the map: the point, for placing a pin by hand. */
   onPress?: (point: LatLng) => void;
+  /** Where the map came to rest after a move (a pan, a zoom, or the camera's own move). */
+  onMoveEnd?: (center: LatLng) => void;
+  ref?: Ref<CousjMapHandle>;
   /** Asks for the member's position on the first open (the pin picker only, 05 §10.1); off by default. */
   askLocation?: boolean;
   /** The credit's distance from the bottom, so a screen keeps it 8 dp above its sheet (07 §5.3). */
@@ -68,6 +95,8 @@ export function CousjMap({
   bounds,
   padding,
   onPress,
+  onMoveEnd,
+  ref,
   askLocation = false,
   attributionBottom,
   children,
@@ -82,6 +111,21 @@ export function CousjMap({
     [urls?.tilesUrl, urls?.glyphsUrl, urls?.spriteUrl], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const { t } = useTranslation();
+  const camera = useRef<CameraRef>(null);
+  // The zoom the map rests at, for the zoom buttons
+  const restingZoom = useRef(zoom);
+  useImperativeHandle(
+    ref,
+    () => ({
+      easeTo: ({ lat, lng }) => camera.current?.easeTo({ center: [lng, lat], duration: CAMERA_MS }),
+      zoomBy: (delta) => {
+        const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, restingZoom.current + delta));
+        restingZoom.current = next;
+        camera.current?.zoomTo(next, { duration: CAMERA_MS });
+      },
+    }),
+    [],
+  );
   const [access, setAccess] = useState<MapLocationAccess | null>(null);
   // The explainer's answer, while it is on screen
   const [explainer, setExplainer] = useState<((go: boolean) => void) | null>(null);
@@ -128,9 +172,15 @@ export function CousjMap({
             const [lng, lat] = event.nativeEvent.lngLat;
             onPress?.({ lat, lng });
           }}
+          onRegionDidChange={(event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
+            const { center: rest, zoom: restZoom } = event.nativeEvent;
+            restingZoom.current = restZoom;
+            onMoveEnd?.({ lat: rest[1], lng: rest[0] });
+          }}
           testID="maplibre-map"
         >
           <Camera
+            ref={camera}
             initialViewState={
               bounds ? { bounds: [...bounds], padding } : { center: [center.lng, center.lat], zoom }
             }
