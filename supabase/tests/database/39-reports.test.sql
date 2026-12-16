@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(99);
+select plan(101);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -203,8 +203,17 @@ select is((select string_agg(m ->> 'sender', ',' order by (m ->> 'id')::bigint) 
 select is((select count(*)::int from r1, pg_temp.row_of(r1.v) as x, jsonb_array_elements(x.evidence -> 'messages') as m,
     jsonb_object_keys(m) as k where k not in ('id', 'sender', 'sent_at', 'body')), 0,
   'a message holds id, sender, sent_at and body only: no sender id');
+-- Timestamps (captured_at, sent_at) are wall-clock values, so a second field of 33 or 34 with a fraction looks like a
+-- Beirut latitude to the coordinate pattern (a flake, 1 run in 10-20). Strip ISO timestamps first; the coordinate
+-- pattern itself is unchanged.
+create function pg_temp.no_coordinate(p_text text) returns boolean language sql immutable as $$
+  select regexp_replace(p_text, '[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([+-][0-9]{2}(:?[0-9]{2})?|Z)?', '', 'g')
+    !~ '3[3-4]\.[0-9]{3,}'
+$$;
+select ok(pg_temp.no_coordinate('{"captured_at": "2026-12-16T12:03:33.512+00:00"}'), 'a timestamp at second 33 with a fraction is not a coordinate');
+select ok(not pg_temp.no_coordinate('{"captured_at": "2026-12-16T12:03:33.512+00:00", "x": 33.8938}'), 'a coordinate beside a timestamp is still caught');
 select ok((select position(pg_temp.uid('U-ACC')::text in x.evidence::text) = 0
-    and x.evidence::text !~ '3[3-4]\.[0-9]{3,}' and x.evidence::text !~ '"(lat|lng|lon|point|location|plate)"'
+    and pg_temp.no_coordinate(x.evidence::text) and x.evidence::text !~ '"(lat|lng|lon|point|location|plate)"'
     and position('Zouk Mosbeh' in x.evidence::text) = 0 and position('Kaslik' in x.evidence::text) = 0
     and position('Jounieh' in x.evidence::text) = 0 and position('@' in x.evidence::text) = 0
   from r1, pg_temp.row_of(r1.v) as x),
