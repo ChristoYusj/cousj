@@ -3,7 +3,7 @@
 // The fixtures below are the bodies of raises the migrations hold today; a body that is not one of the
 // catalogue's becomes `unknown` and carries nothing of what the server sent.
 import { describe, expect, it } from 'vitest';
-import { RPC_ERROR_CODES, parseRpcError } from './rpc-error.ts';
+import { FUNCTION_ERROR_CODES, RPC_ERROR_CODES, parseRpcError } from './rpc-error.ts';
 
 describe('parseRpcError', () => {
   it("reads a catalogue error: the code, the detail's values as parameters and the hint", () => {
@@ -209,5 +209,28 @@ describe('RPC_ERROR_CODES', () => {
       'trip_full',
       'version_conflict',
     ]);
+  });
+
+  it('lists the codes the Edge Functions raise, apart from the migrations', () => {
+    expect([...FUNCTION_ERROR_CODES]).toEqual(['pin_off_road', 'route_too_short']);
+    const shared = FUNCTION_ERROR_CODES.filter((code) =>
+      (RPC_ERROR_CODES as readonly string[]).includes(code),
+    );
+    expect(shared).toEqual([]);
+  });
+
+  it('reads pin_off_road, the trip-quote function raise', () => {
+    expect(
+      parseRpcError({
+        code: 'PT400',
+        message: 'pin_off_road',
+        details: '{"field":"pin"}',
+        hint: 'errors.pin_off_road',
+      }),
+    ).toStrictEqual({
+      code: 'pin_off_road',
+      params: { field: 'pin' },
+      hint: 'errors.pin_off_road',
+    });
   });
 });

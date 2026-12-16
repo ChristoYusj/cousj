@@ -12,6 +12,7 @@ export * from './src/legal-document.ts';
 export * from './src/map-config.ts';
 export * from './src/public-config.ts';
 export * from './src/rpc-error.ts';
+export * from './src/trip-quote.ts';
 export * from './src/my-profile.ts';
 export * from './src/profile-reads.ts';
 export * from './src/search.ts';

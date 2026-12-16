@@ -146,7 +146,7 @@ export function PublishRouteScreen({
           forDriver
           direction={form.direction}
           campus={campus?.short_name ?? null}
-          place={form.place}
+          place={form.place?.label ?? null}
           onChangeDirection={(direction) => dispatch({ type: 'direction', direction })}
           onPressPlace={onPressPlace}
           onPressCampus={() => setChoosingCampus(true)}

@@ -1,0 +1,270 @@
+// trip-quote's HTTP shell (B15 part 3d; 03 §4.3): POST with the member's token. Mode `publish` only for now; the
+// other modes come with their steps. Order: the body's shape; public.begin_trip_quote with the member's own token
+// (PostgREST checks the token; the caller, the campus, the pin's area and the limit are checked in SQL);
+// svc.quote_context and, after the computation, svc.store_route_quote with the server's key; the answer. An error
+// is 03 §1.3's body {code, message, details, hint}, so the app reads it as an RPC's. The one log line holds the
+// outcome only, never a coordinate, a token or a body (04 §3.1 PV-2, CLAUDE.md).
+import { osrmClient, type Osrm } from '../_shared/osrm.ts';
+import { round5 } from '../_shared/geo.ts';
+import { publishQuote, QuoteError, type Direction, type QuoteContext } from './quote.ts';
+
+export interface TripQuoteConfig {
+  supabaseUrl: string | undefined;
+  /** The publishable (anon) key PostgREST asks of a member's call. */
+  publicKey: string | undefined;
+  serverKey: string | undefined;
+  osrmUrl: string | undefined;
+}
+
+export interface TripQuoteOptions {
+  config: TripQuoteConfig;
+  fetch?: typeof fetch;
+  osrm?: Osrm;
+  now?: () => number;
+  log?: (line: string) => void;
+}
+
+const MAX_BODY = 4_096;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const INSTANT =
+  /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]{1,6})?)?(?:Z|[+-]([0-9]{2}):([0-9]{2}))$/;
+
+/** A full instant with its offset whose every field is in range: the web Date turns 30 February into 2 March. */
+function instant(text: string): Date | null {
+  const m = INSTANT.exec(text);
+  if (!m) return null;
+  const [y, mo, d, h, mi, s = '0', oh = '0', om = '0'] = m
+    .slice(1)
+    .map((v) => v ?? undefined) as string[];
+  const days = new Date(Date.UTC(Number(y), Number(mo), 0)).getUTCDate();
+  if (Number(mo) < 1 || Number(mo) > 12 || Number(d) < 1 || Number(d) > days) return null;
+  if (Number(h) > 23 || Number(mi) > 59 || Number(s) > 59 || Number(oh) > 14 || Number(om) > 59)
+    return null;
+  const at = new Date(text);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+const KEYS = new Set(['mode', 'campus_id', 'direction', 'point', 'departure_at']);
+const DAY_MS = 86_400_000;
+
+const json = (status: number, body: unknown): Response =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const invalid = (field: string, rule: string): QuoteError =>
+  new QuoteError(400, 'invalid_input', { field, rule });
+const present = (v: string | undefined): v is string => v !== undefined && v !== '';
+
+interface Parsed {
+  campusId: string;
+  direction: Direction;
+  lat: number;
+  lng: number;
+  departureAt: Date;
+}
+
+function parse(raw: unknown, now: number): Parsed {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
+    throw invalid('body', 'object');
+  const body = raw as Record<string, unknown>;
+  const unknown = Object.keys(body)
+    .filter((k) => !KEYS.has(k))
+    .sort()[0];
+  if (unknown !== undefined) throw invalid(unknown, 'unknown_key');
+  if (body.mode !== 'publish') throw invalid('mode', 'one_of');
+  if (typeof body.campus_id !== 'string' || !UUID.test(body.campus_id))
+    throw invalid('campus_id', 'uuid');
+  if (body.direction !== 'to_campus' && body.direction !== 'from_campus')
+    throw invalid('direction', 'one_of');
+  const point = body.point as Record<string, unknown> | null | undefined;
+  const lat = point?.lat;
+  const lng = point?.lng;
+  if (
+    typeof point !== 'object' ||
+    point === null ||
+    Object.keys(point).some((k) => k !== 'lat' && k !== 'lng') ||
+    typeof lat !== 'number' ||
+    typeof lng !== 'number' ||
+    !(Math.abs(lat) <= 90) ||
+    !(Math.abs(lng) <= 180)
+  ) {
+    throw invalid('pin', 'lat_lng');
+  }
+  const departureAt = typeof body.departure_at === 'string' ? instant(body.departure_at) : null;
+  if (departureAt === null) throw invalid('departure_at', 'timestamp');
+  // A sane window for the model; publish_trip checks the real horizon (DL-16).
+  if (departureAt.getTime() < now - DAY_MS || departureAt.getTime() > now + 31 * DAY_MS)
+    throw invalid('departure_at', 'range');
+  return {
+    campusId: body.campus_id.toLowerCase(),
+    direction: body.direction,
+    lat,
+    lng,
+    departureAt,
+  };
+}
+
+/** A PostgREST error body, its four fields only (never anything else it might carry). */
+async function passThrough(response: Response): Promise<Response> {
+  let body: Record<string, unknown> = {};
+  try {
+    const raw = (await response.json()) as unknown;
+    if (typeof raw === 'object' && raw !== null) body = raw as Record<string, unknown>;
+  } catch {
+    // not JSON: the status alone
+  }
+  const pick = (k: string): string | null =>
+    typeof body[k] === 'string' ? (body[k] as string) : null;
+  return json(response.status, {
+    code: pick('code'),
+    message: pick('message'),
+    details: pick('details'),
+    hint: pick('hint'),
+  });
+}
+
+class Fault extends Error {}
+
+export function tripQuoteHandler(
+  options: TripQuoteOptions,
+): (request: Request) => Promise<Response> {
+  const fetcher = options.fetch ?? fetch;
+  const now = options.now ?? Date.now;
+  const log = options.log ?? ((line: string) => console.log(line));
+  const { supabaseUrl, publicKey, serverKey, osrmUrl } = options.config;
+  const osrm =
+    options.osrm ??
+    osrmClient({ url: osrmUrl, ...(options.fetch ? { fetch: options.fetch } : {}) });
+
+  async function svc<T>(name: string, args: Record<string, unknown>): Promise<T> {
+    const response = await fetcher(`${supabaseUrl!.replace(/\/+$/, '')}/rest/v1/rpc/${name}`, {
+      method: 'POST',
+      headers: {
+        apikey: serverKey!,
+        'content-type': 'application/json',
+        'content-profile': 'svc',
+        'accept-profile': 'svc',
+        ...(serverKey!.split('.').length === 3 ? { authorization: `Bearer ${serverKey!}` } : {}),
+      },
+      body: JSON.stringify(args),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Fault(`svc.${name}: HTTP ${String(response.status)}`);
+    }
+    return (await response.json()) as T;
+  }
+
+  return async (request) => {
+    const done = (response: Response, outcome: string): Response => {
+      log(`trip-quote: ${outcome} ${String(response.status)}`);
+      return response;
+    };
+    if (request.method !== 'POST') {
+      return done(
+        json(405, new QuoteError(405, 'invalid_input', { field: 'method', rule: 'post' }).body()),
+        'method',
+      );
+    }
+    if (!present(supabaseUrl) || !present(publicKey) || !present(serverKey)) {
+      return done(json(500, { message: 'not_configured' }), 'not_configured');
+    }
+    const auth = request.headers.get('authorization') ?? '';
+    if (!/^Bearer [A-Za-z0-9._~+/=-]+$/.test(auth)) {
+      return done(json(401, { message: 'unauthorized' }), 'unauthorized');
+    }
+    try {
+      const text = await readCapped(request);
+      let raw: unknown;
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        throw invalid('body', 'json');
+      }
+      const input = parse(raw, now());
+      const lat = round5(input.lat);
+      const lng = round5(input.lng);
+
+      // 1. The member's own call: PostgREST checks the token; SQL checks the rest.
+      const begun = await fetcher(
+        `${supabaseUrl.replace(/\/+$/, '')}/rest/v1/rpc/begin_trip_quote`,
+        {
+          method: 'POST',
+          headers: { apikey: publicKey, authorization: auth, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            p_mode: 'publish',
+            p_campus_id: input.campusId,
+            p_direction: input.direction,
+            p_pin_lat: lat,
+            p_pin_lng: lng,
+          }),
+          signal: AbortSignal.timeout(10_000),
+        },
+      );
+      if (!begun.ok) return done(await passThrough(begun), 'refused');
+      const requestedBy = ((await begun.json()) as { requested_by?: unknown }).requested_by;
+      if (typeof requestedBy !== 'string' || !UUID.test(requestedBy)) throw new Fault('begin');
+
+      // 2. The context, the computation and the store, with the server's key.
+      const ctx = await svc<QuoteContext>('quote_context', {
+        p_campus_id: input.campusId,
+        p_pin_lat: lat,
+        p_pin_lng: lng,
+        p_departure_at: input.departureAt.toISOString(),
+      });
+      const quote = await publishQuote(
+        {
+          campusId: input.campusId,
+          direction: input.direction,
+          point: [lng, lat],
+          departureAt: input.departureAt,
+        },
+        ctx,
+        osrm,
+        requestedBy,
+      );
+      const stored = await svc<{ quote_id: string; expires_at: string }>('store_route_quote', {
+        p_quote: quote.stored,
+      });
+      return done(
+        json(200, { quote_id: stored.quote_id, expires_at: stored.expires_at, ...quote.view }),
+        quote.view.estimated ? 'ok_estimated' : 'ok',
+      );
+    } catch (error) {
+      if (error instanceof QuoteError) return done(json(error.status, error.body()), error.code);
+      return done(json(500, { message: 'internal' }), 'internal');
+    }
+  };
+}
+
+/**
+ * The body as text, at most MAX_BODY bytes: a larger declared length is refused unread, and a stream is read only
+ * up to the cap (review round 1: verify_jwt is off, so the body is read before PostgREST sees the token).
+ */
+async function readCapped(request: Request): Promise<string> {
+  const declared = Number(request.headers.get('content-length') ?? '0');
+  if (!Number.isFinite(declared) || declared > MAX_BODY) throw invalid('body', 'max_length');
+  if (request.body === null) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY) {
+      await reader.cancel();
+      throw invalid('body', 'max_length');
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(all);
+  } catch {
+    throw invalid('body', 'json');
+  }
+}
