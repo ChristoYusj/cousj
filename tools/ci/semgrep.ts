@@ -12,6 +12,10 @@
 // no network, the version pinned beside its digest. Both docker runs have a time limit (audit of 26 Nov
 // 2026, T2): at the limit the docker process tree is ended and the named container is removed by force
 // (`docker rm -f`), and the script fails with one line that says so. A run stopped for time never passes.
+// The image is pulled first, by this script (CI outages, Wed 16 Dec 2026: auth.docker.io answered 429): the same
+// pinned digest through mirror.gcr.io, then from Docker Hub, retried with a growing wait (ensureImage); both
+// docker runs then use `--pull=never`. A digest names the content, and docker checks it on every pull, so the
+// mirror can serve that image or nothing.
 // Usage: node tools/ci/semgrep.ts
 import { spawnSync } from 'node:child_process';
 import { bounded, limitMessage, TIME_LIMIT_EXIT } from '../checks/lib/bounded.ts';
@@ -30,6 +34,10 @@ import { pinnedImage, pinnedImageVersion } from './fetch-tool.ts';
 export const VERSION_LIMIT_MS = 15 * 60_000;
 /** The scan: under 49 s in CI, so about 18 times that. */
 export const SCAN_LIMIT_MS = 15 * 60_000;
+/** One docker pull: a cold pull is part of the 49 s above; never below the static job's own limit. */
+export const PULL_LIMIT_MS = 15 * 60_000;
+/** docker image inspect answers at once; this only ends a hung Docker. */
+const INSPECT_LIMIT_MS = 60_000;
 
 // The containers are named: ending docker.exe does not stop a container. `docker rm -f <name>`
 // ends and removes it, also one that was created but never started, which `docker kill` refuses and --rm
@@ -85,7 +93,12 @@ export function semgrepArgs(): string[] {
   ];
 }
 
-const QUIET = ['--env=SEMGREP_SEND_METRICS=off', '--env=SEMGREP_ENABLE_VERSION_CHECK=0'];
+// The image is pulled by ensureImage, bounded and retried: docker run never pulls on its own.
+const QUIET = [
+  '--pull=never',
+  '--env=SEMGREP_SEND_METRICS=off',
+  '--env=SEMGREP_ENABLE_VERSION_CHECK=0',
+];
 
 /** docker run's arguments: the repository read-only at /src, the report folder at /out, then the scan. */
 export function dockerRunArgs(root: string, out: string, image: string, name?: string): string[] {
@@ -139,14 +152,111 @@ export function versionProblem(
   return undefined;
 }
 
+/** The waits before each retry of the pull: 3 retries, each wait longer, under two minutes in all. */
+export const PULL_DELAYS_MS: readonly number[] = [10_000, 30_000, 60_000];
+
+const DOCKER_HUB = /^docker\.io\/([\w.-]+(?:\/[\w.-]+)*)(@sha256:[0-9a-f]{64})$/;
+
+/**
+ * Where a pinned image is pulled from, in order. An image of Docker Hub pinned by a digest is pulled through
+ * mirror.gcr.io (Google's public cache of Docker Hub) first, by the same digest, then from Docker Hub. Any
+ * other reference (no digest, another registry) is pulled only from where it says.
+ */
+export function pullRefs(ref: string): string[] {
+  const match = DOCKER_HUB.exec(ref);
+  if (match === null) return [ref];
+  const [, path = '', digest = ''] = match;
+  const repository = path.includes('/') ? path : `library/${path}`;
+  return [`mirror.gcr.io/${repository}${digest}`, ref];
+}
+
+interface Ran {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  error?: Error;
+}
+
+/** docker, its clock and its log line; the tests plant their own docker, so they never pull. */
+export interface PullDeps {
+  run: (args: string[], label: string, limitMs: number) => Promise<Ran>;
+  sleep: (ms: number) => Promise<void>;
+  log: (line: string) => void;
+}
+
+/** The image to run (a reference of pullRefs), or why there is none: the last failed run, or a time limit. */
+export type Pulled = { ref: string } | { failure: Ran } | { timedOut: true };
+
+/**
+ * Makes the pinned image present. An image already there under any reference of pullRefs is used as it is.
+ * Otherwise each reference is pulled in turn, and the round is retried after each wait of PULL_DELAYS_MS. Docker
+ * that cannot start, or a pull stopped at its time limit, ends it at once: neither is a passing outage.
+ */
+export async function ensureImage(pinned: string, deps: PullDeps): Promise<Pulled> {
+  const refs = pullRefs(pinned);
+  for (const ref of refs) {
+    const found = await deps.run(
+      ['image', 'inspect', '--format', '{{.Id}}', ref],
+      'semgrep: the image check (docker image inspect)',
+      INSPECT_LIMIT_MS,
+    );
+    if (found.error !== undefined) return { failure: found };
+    if (found.status === 0 && !found.timedOut) return { ref };
+  }
+  let last: Ran | undefined;
+  for (let round = 0; round <= PULL_DELAYS_MS.length; round += 1) {
+    if (round > 0) {
+      const wait = PULL_DELAYS_MS[round - 1] ?? 0;
+      deps.log(
+        `semgrep: no registry gave the image, retry ${String(round)} of ${String(PULL_DELAYS_MS.length)} in ${String(wait / 1000)} s`,
+      );
+      await deps.sleep(wait);
+    }
+    for (const ref of refs) {
+      const pulled = await deps.run(
+        ['pull', ref],
+        'semgrep: the image pull (docker pull)',
+        PULL_LIMIT_MS,
+      );
+      if (pulled.timedOut) return { timedOut: true };
+      if (pulled.error !== undefined) return { failure: pulled };
+      if (pulled.status === 0) return { ref };
+      last = pulled;
+      deps.log(
+        `semgrep: docker pull ${ref} failed (exit ${String(pulled.status)}): ${`${pulled.stdout}${pulled.stderr}`.trim().slice(-300)}`,
+      );
+    }
+  }
+  return { failure: last ?? { status: null, stdout: '', stderr: '', timedOut: false } };
+}
+
 /** At the limit: removes the named container by force. Bounded itself, and its own failure changes nothing. */
 const removeContainer = (name: string) => (): void =>
   void spawnSync('docker', dockerRemoveArgs(name), { stdio: 'ignore', timeout: 30_000 });
 
 /* v8 ignore next -- @preserve */
 async function main(): Promise<void> {
-  const image = pinnedImage('semgrep');
+  const pinnedRef = pinnedImage('semgrep');
   const pinned = pinnedImageVersion('semgrep');
+  const pulled = await ensureImage(pinnedRef, {
+    run: (args, label, limitMs) => bounded('docker', args, { label, limitMs }),
+    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    log: (line) => {
+      console.error(line);
+    },
+  });
+  if ('timedOut' in pulled) {
+    console.error(limitMessage('semgrep: the image pull (docker pull)', PULL_LIMIT_MS));
+    process.exit(TIME_LIMIT_EXIT);
+  }
+  if ('failure' in pulled) {
+    console.error(
+      versionProblem(pulled.failure, pinned, pinnedRef) ?? 'semgrep: the image pull failed',
+    );
+    process.exit(1);
+  }
+  const image = pulled.ref;
   const versionName = versionContainerName(process.pid);
   const version = await bounded('docker', semgrepVersionArgs(image, versionName), {
     label: 'semgrep: the version check (docker run)',
