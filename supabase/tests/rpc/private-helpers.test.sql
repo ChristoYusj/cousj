@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(404);
+select plan(407);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -212,6 +212,9 @@ select ok(not has_function_privilege('service_role', 'private.job_expire_request
 select ok(not has_function_privilege('anon', 'private.job_trip_tick(timestamp with time zone)', 'execute'), 'anon may not execute private.job_trip_tick(timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.job_trip_tick(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_trip_tick(timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.job_trip_tick(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_trip_tick(timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.job_enqueue_reminders(timestamp with time zone)', 'execute'), 'anon may not execute private.job_enqueue_reminders(timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.job_enqueue_reminders(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_enqueue_reminders(timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.job_enqueue_reminders(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_enqueue_reminders(timestamp with time zone)');
 select ok(not has_function_privilege('anon', 'private.clean_text(text, boolean)', 'execute'), 'anon may not execute private.clean_text(text, boolean)');
 select ok(not has_function_privilege('authenticated', 'private.clean_text(text, boolean)', 'execute'), 'authenticated may not execute private.clean_text(text, boolean)');
 select ok(not has_function_privilege('service_role', 'private.clean_text(text, boolean)', 'execute'), 'service_role may not execute private.clean_text(text, boolean)');

@@ -1156,6 +1156,9 @@ private:
     # (owner)"): the request expiry and the minute tick that runs it.
     - private.job_expire_requests(timestamp with time zone)
     - private.job_trip_tick(timestamp with time zone)
+    # B34 part 1 (03 §3.20 Reminders, §6 trip-tick; drafted by Claude from 03 §1.1 "Internal: other functions and
+    # pg_cron (owner)"): the T−60 and T−15 reminders the minute tick runs.
+    - private.job_enqueue_reminders(timestamp with time zone)
     # B28 part 2a, review round 1 (08 §15.2, 03 §4.2 step 6; drafted by Claude): the free-text normalisation
     # and the publish horizon.
     - private.clean_text(text, boolean)
