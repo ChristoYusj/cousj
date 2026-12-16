@@ -1,6 +1,7 @@
 // pnpm docs:check (design 09 §9.4): the docs gates that exist from B01b: rcm-check, fs-coverage (with the
 // shape of docs/features.yaml and no orphan card), the step status file, and the generated docs being up
-// to date (steps.md, the FS cards, the configuration reference). It also counts the TODO(docs) stubs
+// to date (steps.md, the FS cards, the configuration reference), the shared logs that only grow (shared-logs.ts)
+// and are written only from note files (notes.ts). It also counts the TODO(docs) stubs
 // (informational until G-Q).
 // Usage: node tools/docs/check.ts
 import { exists, read, repoRoot, walk } from '../checks/lib/repo.ts';
@@ -14,8 +15,9 @@ import {
   readFeaturesDoc,
   type Feature,
 } from './features.ts';
+import { checkNotes } from './notes.ts';
 import { checkSharedLogs, type Result as SharedLogs } from './shared-logs.ts';
-import { checkStepStatus, generateSteps, loadStepStatus, loadSteps } from './steps.ts';
+import { checkStepStatus, generateSteps, loadStepStatusWithNotes, loadSteps } from './steps.ts';
 
 const LISTS = [
   'actors',
@@ -101,6 +103,18 @@ export function sharedLogFindings(
   }
 }
 
+/** The note-file findings (no shared log written by hand); a base that cannot be read is one too, so docs:check
+ * fails closed. */
+export function noteFindings(
+  check: () => string[] = () => checkNotes(repoRoot, DEFAULT_BASE),
+): string[] {
+  try {
+    return check();
+  } catch (error) {
+    return [(error as Error).message];
+  }
+}
+
 /** The generated docs that must equal what docs:gen would write. */
 export function generatedFiles(features: Feature[] = loadFeatures()): Map<string, string> {
   const files = new Map<string, string>([
@@ -122,8 +136,9 @@ function main(): void {
   findings.push(
     ...checkFsCoverage(features as unknown as Record<string, unknown>[], rcmIds(), exists),
   );
-  findings.push(...checkStepStatus(loadSteps(), loadStepStatus()));
+  findings.push(...checkStepStatus(loadSteps(), loadStepStatusWithNotes()));
   findings.push(...sharedLogFindings());
+  findings.push(...noteFindings());
   try {
     const generated = generatedFiles(features);
     for (const [path, text] of generated) {
