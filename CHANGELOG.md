@@ -722,6 +722,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B38 (part 1c, the trip-day timeline): `arrival_events`, an append-only record of each trip-day tap with coarse
   evidence buckets and never a position, read by the driver, the booking's passenger and, for trip-level events,
   the trip's passengers.
+- B38 (part 1d, the contests): `disputes`, where a no-show or a conflicting claim is contested within 24 h and
+  staff decide; read by the opener, the member it is against and the booking's two sides, never staff's internal
+  reason, and no client writes it.
 
 ### Changed
 
