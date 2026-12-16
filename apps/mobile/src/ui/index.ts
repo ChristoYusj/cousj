@@ -62,3 +62,4 @@ export { VerifiedBadge, type VerifiedBadgeProps } from './VerifiedBadge';
 export { Divider, type DividerProps } from './Divider';
 export { PersonRow, type PersonRowProps } from './PersonRow';
 export { SectionHeader, type SectionHeaderProps } from './SectionHeader';
+export { WhereToCard, type WhereToCardProps } from './WhereToCard';
