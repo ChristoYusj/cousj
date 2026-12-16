@@ -72,8 +72,9 @@ as $$
   ) as c (event, key, priority) on c.event = e.event
 $$;
 
--- 03 §1.7, DL-9 ("logged for moderators"): block.create (the actor and the member, no detail) and, per booking a block
--- cancels, booking.block_cancel {trip_id, booking_id}. The whole catalogue, as B39 part 2 (B36's trip.edit kept).
+-- 03 §1.7, DL-9 ("logged for moderators"): per booking a block cancels, 08 §13.4's block.system_cancel {trip_id,
+-- booking_id}. No row for the block itself: the pair lives only in public.blocks, until the unblock (the data
+-- inventory's retention). The whole catalogue, as B39 part 2 (B36's trip.edit kept).
 create or replace function private.audit_catalogue() returns jsonb
 language sql immutable set search_path = ''
 as $$
@@ -87,8 +88,7 @@ as $$
     "trip.edit": {"fields": ["edit_seq", "changed"], "reason": false},
     "booking.create": {"fields": ["trip_id"], "reason": false},
     "report.create": {"fields": ["target_kind"], "reason": false},
-    "block.create": {"fields": [], "reason": false},
-    "booking.block_cancel": {"fields": ["trip_id", "booking_id"], "reason": false}
+    "block.system_cancel": {"fields": ["trip_id", "booking_id"], "reason": false}
   }'::jsonb
 $$;
 
@@ -140,13 +140,14 @@ revoke all on function private.check_block_target(uuid, uuid) from public, anon,
 -- the shared future active bookings ended as cancelled_by_system ('safety_block', BK-11: the seat and the stop given
 -- back, no fee, no mark). The other member is told only of each cancellation, in neutral words
 -- (booking.cancelled_by_system, in-app and push; request.cancelled in-app, as RQ-6 says), never of the block; the
--- caller, who acted, gets nothing (private.emit's rule). One audit row for the block and one per cancelled booking.
+-- caller, who acted, gets nothing (private.emit's rule). One audit row per cancelled booking (08 §13.4), none for the
+-- block itself.
 -- Returns {blocked, cancelled_bookings, cancelled_requests}. Invites and pins (B32), series and standing bookings
 -- (B29, B37) and live topics (B38a) do not exist yet: those steps re-create this function to end them too.
 -- Review round 1 (M1, 08 AZ-9): bookings and ride_requests are readable by their members once an unblock lifts the block
 -- hiding them, so their reason columns never say 'safety_block' or 'blocked': the booking's cancel_reason_code stays null
--- and the request closes as 'party_inactive'. The truth stays in the staff-only audit rows (booking.block_cancel,
--- block.create). conversations.closed_reason is not granted to members, so it keeps 'blocked'.
+-- and the request closes as 'party_inactive'. The truth stays in the staff-only block.system_cancel rows.
+-- conversations.closed_reason is not granted to members, so it keeps 'blocked'.
 create function public.block_user(p_user_id uuid, p_client_request_id uuid default null) returns jsonb
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -247,7 +248,7 @@ begin
       jsonb_build_object('booking_id', v_id, 'trip_id', v_trip.id, 'campus_id', v_trip.campus_id,
         'direction', v_trip.direction, 'departure_at', v_trip.departure_at),
       'booking.cancelled_by_system:' || v_id::text);
-    perform private.audit(v_uid, 'booking.block_cancel', 'booking', v_id::text,
+    perform private.audit(v_uid, 'block.system_cancel', 'booking', v_id::text,
       jsonb_build_object('trip_id', v_trip.id, 'booking_id', v_id));
     if not (v_trip.id = any (v_trips)) then
       v_trips := v_trips || v_trip.id;
@@ -258,7 +259,6 @@ begin
       'edit_seq', t.edit_seq, 'route_version', t.route_version) from public.trips as t where t.id = v_id));
   end loop;
 
-  perform private.audit(v_uid, 'block.create', 'user', p_user_id::text);
   return private.idem_finish(v_uid, p_client_request_id, jsonb_build_object('blocked', true,
     'cancelled_bookings', v_bookings, 'cancelled_requests', v_requests));
 end;

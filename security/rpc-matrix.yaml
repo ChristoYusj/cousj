@@ -972,7 +972,7 @@ rpcs:
       the_51st_of_a_beirut_day: rate_limited # limits.blocks_per_day
       an_existing_block: '{blocked: true, cancelled_bookings: 0, cancelled_requests: 0}'
       same_key_other_arguments: idempotency_key_reused
-    audit: block.create # and booking.block_cancel {trip_id, booking_id} per cancelled booking (DL-9)
+    audit: block.system_cancel # {trip_id, booking_id} per cancelled booking (DL-9, 08 §13.4); none for the block
   unblock_user: # 03 §4.9: the blocker; nothing is restored
     call: "public.unblock_user('5b000000-0000-4000-8000-000000000007')"
     allow: [members] # not deleted (03 §1.2): a suspended or banned member may unblock
