@@ -60,7 +60,12 @@ export function FindRoute() {
   } else if (campuses.status === 'error') {
     const shown = errorText(campuses.error, REF);
     body = (
-      <ErrorState text={t(shown.key, shown.params)} onRetry={retry} retrying={campuses.retrying} />
+      <ErrorState
+        text={t(shown.key, shown.params)}
+        onRetry={retry}
+        onHelp={() => router.push('/help')}
+        retrying={campuses.retrying}
+      />
     );
   } else {
     const list = campuses.campuses;

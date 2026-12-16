@@ -37,9 +37,11 @@ export interface WelcomeScreenProps {
   state: WelcomeState;
   /** Starts the sign-in (05 §6.1 steps 3–6); the screen ignores taps while it is busy or offline. */
   onSignIn: () => void;
+  /** Get help under the error state: opens the help screen (M67), which is public. */
+  onHelp: () => void;
 }
 
-export function WelcomeScreen({ state, onSignIn }: WelcomeScreenProps) {
+export function WelcomeScreen({ state, onSignIn, onHelp }: WelcomeScreenProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const { top, bottom } = useSafeAreaInsets();
@@ -47,7 +49,11 @@ export function WelcomeScreen({ state, onSignIn }: WelcomeScreenProps) {
   if (state.kind === 'error') {
     return (
       <View style={{ ...page, paddingTop: top, paddingBottom: bottom }}>
-        <ErrorState text={t(state.message.key, state.message.params)} onRetry={onSignIn} />
+        <ErrorState
+          text={t(state.message.key, state.message.params)}
+          onRetry={onSignIn}
+          onHelp={onHelp}
+        />
       </View>
     );
   }

@@ -71,6 +71,7 @@ function Results({ search }: { search: FindSearch }) {
             router.push({ pathname: '/trip/[tripId]', params: { tripId, show: 'driver' } })
           }
           onRetry={retry}
+          onHelp={() => router.push('/help')}
         />
       </View>
     </View>

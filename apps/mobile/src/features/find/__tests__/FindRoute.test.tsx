@@ -153,6 +153,13 @@ describe('FindRoute (M22 wired)', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeOnTheScreen();
   });
 
+  it('the campuses error has Get help, which opens M67 (B26)', async () => {
+    mockCampuses = { status: 'error', error: { code: 'network', params: {} }, retrying: false };
+    await renderWithI18n(<FindRoute />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(mockPush).toHaveBeenLastCalledWith('/help');
+  });
+
   it('goes back from the top bar', async () => {
     await renderWithI18n(<FindRoute />);
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }));

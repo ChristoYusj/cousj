@@ -2,7 +2,7 @@
 // named "Back" (07 §5.12), and the title: the document's own once loaded, its name before. Once loaded:
 // "Version 1.2 · Mon 5 Oct" (the published date in Beirut, 05 §4.3) and the body through LegalMarkdown, the
 // page scrolling as a whole. While loading: S-LOAD's placeholder (Skeleton, "Loading <name>"); on a failed
-// load: S-ERR (ErrorState, the caller's mapped line and Try again; no Get help until M67 exists, 05 §4.1).
+// load: S-ERR (ErrorState, the caller's mapped line, Try again and Get help, which opens M67, 05 §4.1).
 // What loads, and what Back and Try again do, are the caller's.
 import { Platform, ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -33,9 +33,17 @@ export interface LegalDocumentScreenProps {
   onBack: () => void;
   /** Runs the load again (S-ERR's Try again). */
   onRetry: () => void;
+  /** Get help under S-ERR: opens the help screen (M67). */
+  onHelp: () => void;
 }
 
-export function LegalDocumentScreen({ name, state, onBack, onRetry }: LegalDocumentScreenProps) {
+export function LegalDocumentScreen({
+  name,
+  state,
+  onBack,
+  onRetry,
+  onHelp,
+}: LegalDocumentScreenProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const { top, bottom } = useSafeAreaInsets();
@@ -101,7 +109,12 @@ export function LegalDocumentScreen({ name, state, onBack, onRetry }: LegalDocum
           {state.status === 'loading' ? (
             <Skeleton screen={name} rows={3} testID="legal-document-loading" />
           ) : (
-            <ErrorState text={state.text} onRetry={onRetry} testID="legal-document-error" />
+            <ErrorState
+              text={state.text}
+              onRetry={onRetry}
+              onHelp={onHelp}
+              testID="legal-document-error"
+            />
           )}
         </View>
       )}

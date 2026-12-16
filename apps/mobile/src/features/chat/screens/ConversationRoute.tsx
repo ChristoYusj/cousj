@@ -174,6 +174,7 @@ export function ConversationRoute() {
       <ErrorState
         text={t(message.key, message.params)}
         onRetry={retry}
+        onHelp={() => router.push('/help')}
         retrying={query.retrying}
         testID="conversation-error"
       />

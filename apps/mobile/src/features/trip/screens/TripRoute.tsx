@@ -5,7 +5,7 @@
 // link's `show=driver` opens the driver's card there (M23). Another failure is an ErrorState with Try again.
 // The page reads the trip again each time it comes back into view (after M30's Save changes; B36 part 4c), not
 // on its first focus, which is the first read's; the trip shown stays until the answer.
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +21,7 @@ const REF = 'M26';
 export function TripRoute() {
   const theme = useAppTheme();
   const { t } = useTranslation();
+  const router = useRouter();
   const { tripId = '', show } = useLocalSearchParams<{ tripId?: string; show?: string }>();
   const { query, refetch } = useTrip(tripId);
   const focused = useRef(false);
@@ -41,6 +42,7 @@ export function TripRoute() {
         <ErrorState
           text={t(failure.key, failure.params)}
           onRetry={refetch}
+          onHelp={() => router.push('/help')}
           retrying={query.retrying}
           testID="trip.error"
         />

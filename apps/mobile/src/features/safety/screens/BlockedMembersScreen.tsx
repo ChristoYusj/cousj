@@ -22,6 +22,8 @@ export interface BlockedMembersScreenProps {
   /** `unblock_user(id)`; the caller sets `unblockingId` while it runs. */
   onUnblock: (id: string) => void;
   onRetry: () => void;
+  /** Get help under the error: opens the help screen (M67). */
+  onHelp: () => void;
   /** The member being unblocked: that row's button is busy and disabled. */
   unblockingId?: string;
 }
@@ -30,6 +32,7 @@ export function BlockedMembersScreen({
   state,
   onUnblock,
   onRetry,
+  onHelp,
   unblockingId,
 }: BlockedMembersScreenProps) {
   const theme = useAppTheme();
@@ -49,7 +52,12 @@ export function BlockedMembersScreen({
   if (state.status === 'error') {
     return (
       <View testID="blocked-members" style={page}>
-        <ErrorState text={t('profile.blocked.error')} onRetry={onRetry} retrying={state.retrying} />
+        <ErrorState
+          text={t('profile.blocked.error')}
+          onRetry={onRetry}
+          onHelp={onHelp}
+          retrying={state.retrying}
+        />
       </View>
     );
   }

@@ -108,6 +108,13 @@ describe('PersonCardRoute: M35', () => {
     expect(mockRetry).toHaveBeenCalledTimes(1);
   });
 
+  it('a failed read has Get help, which opens M67 (B26)', async () => {
+    reads({ status: 'error', error: { code: 'network', params: {} }, retrying: false });
+    await renderWithI18n(<PersonCardRoute />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/help');
+  });
+
   it('while the retry runs, Try again is busy', async () => {
     reads({ status: 'error', error: { code: 'timeout', params: {} }, retrying: true });
     await renderWithI18n(<PersonCardRoute />);
