@@ -538,12 +538,12 @@ actioned | dismissed ──reopen (admin, reason)──▶ in_review
 ```json
 { "schema": 1, "captured_at": "2026-11-03T06:12:00Z",
   "target": { "user_id": "…", "display_name": "…", "faculty": null },
-  "trip": { "trip_id": "…", "direction": "to_campus", "departure_at": "…", "status": "completed",
+  "trip": { "trip_id": "…", "direction": "to_campus", "departure_at": "…", "status": "completed", "notes": null,
             "stops": [ { "seq": 1, "label": "Driver departure" }, { "seq": 2, "label": "Pickup 1" }, { "seq": 3, "label": "CST Mar Roukoz" } ] },
   "messages": [ { "id": "…", "sender": "target | reporter | other", "sent_at": "…", "body": "…" } ],
   "request_note": null, "photo_path": null, "rating": null }
 ```
-Stop labels are role labels, never addresses or coordinates (R-8); the campus stop carries the trip's campus `short_name` (CST here is an example; any campus appears the same way). The target block holds what the person card showed: no member role (S0-19, so no `badge` key; campus update of 2 Oct, RQ-13), and `faculty` only if the member added it to their profile, else null (S0-20). The earned "Verified" mark is **not** captured (S0-38: a milestone that never changes once earned, stored once on the profile, not on the report); staff read it, with the date it was earned, on the member detail (§9.5).
+*(Amended Tue 15 Dec 2026, B39 part 2: the trip block also carries the trip's `notes`, so an offensive trip note a prospect reported stays on record; the target's `faculty` is null when the reporter never saw the person card, for example a prospect reporting a trip.)* Stop labels are role labels, never addresses or coordinates (R-8); the campus stop carries the trip's campus `short_name` (CST here is an example; any campus appears the same way). The target block holds what the person card showed: no member role (S0-19, so no `badge` key; campus update of 2 Oct, RQ-13), and `faculty` only if the member added it to their profile, else null (S0-20). The earned "Verified" mark is **not** captured (S0-38: a milestone that never changes once earned, stored once on the profile, not on the report); staff read it, with the date it was earned, on the member detail (§9.5).
 
 **Actions and rules:**
 | Action | RPC | Who | Rules and effects (domain section implements) |

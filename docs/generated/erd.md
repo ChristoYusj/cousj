@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-34 tables in the schemas `public`, `private`, `svc` and `wallet`, 55 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+35 tables in the schemas `public`, `private`, `svc` and `wallet`, 63 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -377,6 +377,27 @@ erDiagram
     uuid resolved_by FK "nullable"
     timestamptz created_at
   }
+  public_reports {
+    uuid id PK
+    uuid reporter_id FK "nullable"
+    text target_kind
+    uuid target_user_id FK "nullable"
+    uuid trip_id FK "nullable"
+    uuid booking_id FK "nullable"
+    uuid conversation_id FK "nullable"
+    int8 message_id FK "nullable"
+    report_category category
+    report_source source
+    text note "nullable"
+    jsonb evidence
+    report_status status
+    uuid assigned_to FK "nullable"
+    text resolution_reason "nullable"
+    uuid closed_by FK "nullable"
+    timestamptz created_at
+    timestamptz updated_at
+    timestamptz closed_at "nullable"
+  }
   public_ride_requests {
     uuid id PK
     ride_request_kind kind
@@ -518,6 +539,14 @@ erDiagram
   public_profiles |o--o{ public_reliability_events : "reliability_events_resolved_by_fkey"
   public_trips ||--o{ public_reliability_events : "reliability_events_trip_id_fkey"
   public_profiles ||--o{ public_reliability_events : "reliability_events_user_id_fkey"
+  public_profiles |o--o{ public_reports : "reports_assigned_to_fkey"
+  public_bookings |o--o{ public_reports : "reports_booking_id_fkey"
+  public_profiles |o--o{ public_reports : "reports_closed_by_fkey"
+  public_conversations |o--o{ public_reports : "reports_conversation_id_fkey"
+  public_messages |o--o{ public_reports : "reports_message_id_fkey"
+  public_profiles |o--o{ public_reports : "reports_reporter_id_fkey"
+  public_profiles |o--o{ public_reports : "reports_target_user_id_fkey"
+  public_trips |o--o{ public_reports : "reports_trip_id_fkey"
   public_bookings |o--o| public_ride_requests : "ride_requests_booking_id_fkey"
   public_profiles |o--o{ public_ride_requests : "ride_requests_driver_id_fkey"
   public_profiles |o--o{ public_ride_requests : "ride_requests_passenger_id_fkey"

@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(389);
+select plan(404);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -356,6 +356,21 @@ select ok(not has_function_privilege('service_role', 'private.conversation_view(
 select ok(not has_function_privilege('anon', 'private.community_rules_hit(text)', 'execute'), 'anon may not execute private.community_rules_hit(text)');
 select ok(not has_function_privilege('authenticated', 'private.community_rules_hit(text)', 'execute'), 'authenticated may not execute private.community_rules_hit(text)');
 select ok(not has_function_privilege('service_role', 'private.community_rules_hit(text)', 'execute'), 'service_role may not execute private.community_rules_hit(text)');
+select ok(not has_function_privilege('anon', 'private.report_trip_block(uuid)', 'execute'), 'anon may not execute private.report_trip_block(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.report_trip_block(uuid)', 'execute'), 'authenticated may not execute private.report_trip_block(uuid)');
+select ok(not has_function_privilege('service_role', 'private.report_trip_block(uuid)', 'execute'), 'service_role may not execute private.report_trip_block(uuid)');
+select ok(not has_function_privilege('anon', 'private.trip_reportable(uuid, uuid)', 'execute'), 'anon may not execute private.trip_reportable(uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.trip_reportable(uuid, uuid)', 'execute'), 'authenticated may not execute private.trip_reportable(uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.trip_reportable(uuid, uuid)', 'execute'), 'service_role may not execute private.trip_reportable(uuid, uuid)');
+select ok(not has_function_privilege('anon', 'private.report_context(uuid, uuid)', 'execute'), 'anon may not execute private.report_context(uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.report_context(uuid, uuid)', 'execute'), 'authenticated may not execute private.report_context(uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.report_context(uuid, uuid)', 'execute'), 'service_role may not execute private.report_context(uuid, uuid)');
+select ok(not has_function_privilege('anon', 'private.report_conversation_member(uuid, uuid)', 'execute'), 'anon may not execute private.report_conversation_member(uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.report_conversation_member(uuid, uuid)', 'execute'), 'authenticated may not execute private.report_conversation_member(uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.report_conversation_member(uuid, uuid)', 'execute'), 'service_role may not execute private.report_conversation_member(uuid, uuid)');
+select ok(not has_function_privilege('anon', 'private.reports_evidence_frozen()', 'execute'), 'anon may not execute private.reports_evidence_frozen()');
+select ok(not has_function_privilege('authenticated', 'private.reports_evidence_frozen()', 'execute'), 'authenticated may not execute private.reports_evidence_frozen()');
+select ok(not has_function_privilege('service_role', 'private.reports_evidence_frozen()', 'execute'), 'service_role may not execute private.reports_evidence_frozen()');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');

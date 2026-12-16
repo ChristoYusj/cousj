@@ -4616,3 +4616,213 @@ entries:
     retention_job: none
     on_account_deletion: 'kept with the trip (changed_by has no foreign key, 02 §6.3.5)'
     tag: Core
+
+  - table: public.reports
+    column: id
+    purpose: 'the report id (02 §6.7.2)'
+    sensitivity: S
+    source: system
+    visible_to: [the reporter (status only), staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept (the report outlives the account; 02 §6.7.2)'
+    tag: Core
+  - table: public.reports
+    column: reporter_id
+    purpose: 'the member who filed the report; never shown to the reported member (08 §13.2)'
+    sensitivity: S
+    source: system
+    visible_to: [the reporter (status only), staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.reports
+    column: target_kind
+    purpose: 'what is reported: member, trip, message or rating'
+    sensitivity: S
+    source: member
+    visible_to: [the reporter (status only), staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept (the report outlives the account; 02 §6.7.2)'
+    tag: Core
+  - table: public.reports
+    column: target_user_id
+    purpose: 'the reported member (for a trip its driver, for a message its sender)'
+    sensitivity: S
+    source: system
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.reports
+    column: trip_id
+    purpose: 'the trip the report concerns'
+    sensitivity: S
+    source: system
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.reports
+    column: booking_id
+    purpose: 'the booking that links the reporter to the trip or the thread'
+    sensitivity: S
+    source: system
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.reports
+    column: conversation_id
+    purpose: 'the conversation held for the report (legal_hold)'
+    sensitivity: S
+    source: system
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.reports
+    column: message_id
+    purpose: 'the reported message'
+    sensitivity: S
+    source: system
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.reports
+    column: category
+    purpose: 'the reason chosen by the reporter (02 report_category)'
+    sensitivity: S
+    source: member
+    visible_to: [the reporter (status only), staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept (the report outlives the account; 02 §6.7.2)'
+    tag: Core
+  - table: public.reports
+    column: source
+    purpose: 'where in the app the report was filed (02 report_source)'
+    sensitivity: S
+    source: system
+    visible_to: [the reporter (status only), staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept (the report outlives the account; 02 §6.7.2)'
+    tag: Core
+  - table: public.reports
+    column: note
+    purpose: "the reporter's short text (at most 1000 characters, 03 §4.9)"
+    sensitivity: S
+    source: member
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept (the report outlives the account; 02 §6.7.2)'
+    tag: Core
+  - table: public.reports
+    column: evidence
+    purpose: 'the frozen server-built snapshot (06 §9.3 v1): the target card, the trip with role labels, up to 50 messages, the request note; no address, coordinate or plate'
+    sensitivity: S
+    source: system
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept (the report outlives the account; 02 §6.7.2)'
+    tag: Core
+  - table: public.reports
+    column: status
+    purpose: 'where the report stands (02 report_status)'
+    sensitivity: S
+    source: system
+    visible_to: [the reporter (status only), staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept (the report outlives the account; 02 §6.7.2)'
+    tag: Core
+  - table: public.reports
+    column: assigned_to
+    purpose: 'the moderator who took the report'
+    sensitivity: S
+    source: admin
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.reports
+    column: resolution_reason
+    purpose: 'the internal reason of the outcome'
+    sensitivity: S
+    source: admin
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept (the report outlives the account; 02 §6.7.2)'
+    tag: Core
+  - table: public.reports
+    column: closed_by
+    purpose: 'the moderator who closed the report'
+    sensitivity: S
+    source: admin
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: set_null
+    tag: Core
+  - table: public.reports
+    column: created_at
+    purpose: 'when the report was filed'
+    sensitivity: S
+    source: system
+    visible_to: [the reporter (status only), staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept (the report outlives the account; 02 §6.7.2)'
+    tag: Core
+  - table: public.reports
+    column: updated_at
+    purpose: 'when the row last changed'
+    sensitivity: S
+    source: system
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept (the report outlives the account; 02 §6.7.2)'
+    tag: Core
+  - table: public.reports
+    column: closed_at
+    purpose: 'when the report was actioned or dismissed; the retention clock starts here'
+    sensitivity: S
+    source: system
+    visible_to: [the reporter (status only), staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept (the report outlives the account; 02 §6.7.2)'
+    tag: Core
