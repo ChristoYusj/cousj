@@ -20,7 +20,10 @@ export const BOOKING_STATUSES = [
 ] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
-/** The reasons a driver may give for a cancellation (03 §4.2, private.check_driver_reason). */
+/**
+ * The reasons a driver may pick for a cancellation (05 M31's list). The server also takes `holiday`, which only a
+ * weekly trip's own skip uses (B29), so the app never offers it.
+ */
 export const DRIVER_CANCEL_REASONS = [
   'car_problem',
   'illness',
@@ -317,7 +320,8 @@ export function parseTripChange(answer: unknown): TripChange | null | undefined 
   if (!parsed.success) return undefined;
   const fields: TripChangeField[] = [];
   for (const raw of parsed.data.fields) {
-    // A field a later version adds is left out; a known one that breaks its shape fails the whole answer.
+    // A field a later version adds is left out; a known one that breaks its shape fails the whole answer. A change
+    // of only such fields keeps an empty list: the trip still changed, and the sheet says so without details.
     if (!KNOWN_FIELDS.has(raw.name)) continue;
     const field = changeField.safeParse(raw);
     if (!field.success) return undefined;
