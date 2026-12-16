@@ -1,9 +1,11 @@
-// The driver's trip writes as hooks (B36 part 4c; 05 M30): useUpdateTrip sends update_trip with the edit_seq
-// the driver saw, under 05 §4.4's 10 s. A write keeps one idempotency key per thing asked: a retry after an
-// error sends the same key (03 §4.5), a success or another ask starts a new one. A page left while a call runs
-// aborts it.
+// The driver's trip writes and the cancel terms as hooks (B36 part 4c; 05 M30, M31): useCancelTerms reads
+// get_cancel_terms for the trip each time the sheet opens (never local terms), useUpdateTrip sends update_trip
+// with the edit_seq the driver saw, useCancelTrip sends cancel_trip with the reason and the late
+// acknowledgement, each under 05 §4.4's 10 s. A write keeps one idempotency key per thing asked: a retry after
+// an error sends the same key (03 §4.5), a success or another ask starts a new one. A page left while a call
+// runs aborts it.
 import { act, renderHook } from '@testing-library/react-native';
-import { useUpdateTrip } from '../trip-writes';
+import { useCancelTerms, useCancelTrip, useUpdateTrip } from '../trip-writes';
 
 type Answer = { data: unknown; error: unknown; status: number };
 type Call = { name: string; args: Record<string, unknown>; signal: AbortSignal };
@@ -38,9 +40,95 @@ const refused = (code: string, status: number): Answer => ({
   error: { code: `PT${String(status)}`, message: code, details: '{}' },
   status,
 });
+const lateTerms = {
+  free: false,
+  reason: 'late',
+  counts_as_late: true,
+  fee_minor: null,
+  reason_required: true,
+  passengers_affected: 2,
+};
+
 beforeEach(() => {
   mockCalls.length = 0;
   mockKeys = 0;
+});
+
+describe('useCancelTerms', () => {
+  it("reads the trip's terms from the server only once the sheet opens", async () => {
+    mockRespond = () => Promise.resolve(ok(lateTerms));
+    const { result, rerender } = await renderHook(
+      ({ open }: { open: boolean }) => useCancelTerms(TRIP, open),
+      { initialProps: { open: false } },
+    );
+    expect(mockCalls).toHaveLength(0);
+    await rerender({ open: true });
+    expect(mockCalls).toEqual([
+      expect.objectContaining({
+        name: 'get_cancel_terms',
+        args: { p_trip_id: TRIP, p_scope: 'occurrence' },
+      }),
+    ]);
+    expect(result.current.query).toEqual({
+      status: 'ready',
+      terms: {
+        free: false,
+        reason: 'late',
+        countsAsLate: true,
+        feeMinor: null,
+        reasonRequired: true,
+        passengersAffected: 2,
+      },
+    });
+  });
+
+  it('reads them again each time the sheet opens, loading meanwhile', async () => {
+    mockRespond = () => Promise.resolve(ok(lateTerms));
+    const { result, rerender } = await renderHook(
+      ({ open }: { open: boolean }) => useCancelTerms(TRIP, open),
+      { initialProps: { open: true } },
+    );
+    await rerender({ open: false });
+    let release: (answer: Answer) => void = () => undefined;
+    mockRespond = () => new Promise((resolve) => (release = resolve));
+    await rerender({ open: true });
+    expect(result.current.query).toEqual({ status: 'loading' });
+    await act(async () => {
+      release(ok({ ...lateTerms, reason_required: false }));
+      await Promise.resolve();
+    });
+    expect(mockCalls).toHaveLength(2);
+    expect(result.current.query).toMatchObject({
+      status: 'ready',
+      terms: { reasonRequired: false },
+    });
+  });
+
+  it('answers a failure, and reads again on refetch', async () => {
+    mockRespond = () => Promise.resolve(refused('forbidden', 403));
+    const { result } = await renderHook(() => useCancelTerms(TRIP, true));
+    expect(result.current.query).toEqual({
+      status: 'error',
+      error: { code: 'forbidden', params: {} },
+    });
+    mockRespond = () => Promise.resolve(ok(lateTerms));
+    await act(async () => {
+      result.current.refetch();
+      await Promise.resolve();
+    });
+    expect(mockCalls).toHaveLength(2);
+    expect(result.current.query.status).toBe('ready');
+  });
+
+  it('aborts the read when the sheet closes', async () => {
+    mockRespond = () => new Promise(() => undefined);
+    const { rerender } = await renderHook(
+      ({ open }: { open: boolean }) => useCancelTerms(TRIP, open),
+      { initialProps: { open: true } },
+    );
+    await rerender({ open: false });
+    expect(mockCalls[0]?.signal.aborted).toBe(true);
+  });
 });
 
 describe('useUpdateTrip', () => {
@@ -120,5 +208,54 @@ describe('useUpdateTrip', () => {
     expect(result.current.submitting).toBe(true);
     await unmount();
     expect(mockCalls[0]?.signal.aborted).toBe(true);
+  });
+});
+
+describe('useCancelTrip', () => {
+  it('sends the reason, its text and the late acknowledgement with a key', async () => {
+    mockRespond = () =>
+      Promise.resolve(ok({ cancelled_trip_ids: [TRIP], late: true, refunded_bookings: 2 }));
+    const { result } = await renderHook(() => useCancelTrip());
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.cancel({
+        tripId: TRIP,
+        reasonCode: 'car_problem',
+        reasonText: '  Flat tyre.  ',
+        ackLate: true,
+      });
+    });
+    expect(mockCalls[0]).toMatchObject({
+      name: 'cancel_trip',
+      args: {
+        p_trip_id: TRIP,
+        p_scope: 'occurrence',
+        p_reason_code: 'car_problem',
+        p_reason_text: 'Flat tyre.',
+        p_ack_late: true,
+        p_client_request_id: KEY_1,
+      },
+    });
+    expect(outcome).toEqual({ ok: true, late: true, refundedBookings: 2 });
+  });
+
+  it('sends no reason on a free cancel, and answers a refusal', async () => {
+    mockRespond = () => Promise.resolve(refused('late_fee_not_acknowledged', 409));
+    const { result } = await renderHook(() => useCancelTrip());
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.cancel({
+        tripId: TRIP,
+        reasonCode: null,
+        reasonText: '',
+        ackLate: false,
+      });
+    });
+    expect(mockCalls[0]?.args).not.toHaveProperty('p_reason_code');
+    expect(mockCalls[0]?.args).not.toHaveProperty('p_reason_text');
+    expect(outcome).toEqual({
+      ok: false,
+      error: { code: 'late_fee_not_acknowledged', params: {} },
+    });
   });
 });
