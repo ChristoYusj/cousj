@@ -5,7 +5,7 @@
 // icon and the label in red, no fill and no chevron, as the S11-Profile board draws it. No role
 // (S0-19, S0-37) and no "New" tag (S0-35). "Your rides" holds only extras (My cars X1, Ratings X4, Wallet
 // X6, Your impact X3), all off, so the group is not drawn yet. The large title "Profile" is the tab's top
-// bar. Not yet routed: ProfileTab shows B25's shell until Sign out's confirmation sheet exists (ProfileTab.tsx).
+// bar. ProfileTab (ProfileTab.tsx) feeds it from useMyProfile and confirms Sign out in a sheet.
 import { tokens } from '@cousj/design-tokens';
 import type { AppIconName } from '@cousj/design-tokens/icons';
 import { ScrollView, View } from 'react-native';
@@ -68,7 +68,12 @@ export function ProfileScreen({
     },
   ];
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: theme.space['6'] }}>
+    <ScrollView
+      testID="profile"
+      contentInsetAdjustmentBehavior="automatic"
+      style={{ backgroundColor: theme.colors.surface }}
+      contentContainerStyle={{ paddingBottom: theme.space['6'] }}
+    >
       <View
         style={{
           alignItems: 'center',
