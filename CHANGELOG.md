@@ -734,6 +734,21 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B38 (part 1d, the contests): `disputes`, where a no-show or a conflicting claim is contested within 24 h and
   staff decide; read by the opener, the member it is against and the booking's two sides, never staff's internal
   reason, and no client writes it.
+- B38 (part 2a, the start of the trip day): the trip clock (boarding 15 minutes before the departure with a seat
+  taken, in progress at the departure, lapsed with none and its pending requests expired), the driver's Start trip,
+  « I'm here » (the passenger is told once) and the boarding mark, each tap kept on the trip-day timeline; a repeated
+  tap changes nothing.
+- B38 (part 2b, the no-shows and the contests): the driver's « Absent » from 5 minutes after the pickup and the
+  passenger's "driver didn't come" from 15 minutes after it end the seat and leave a no-show mark the other side can
+  contest within 24 hours; opposite claims on one seat go straight to staff; a contest can be withdrawn, and a window
+  that closes with no contest confirms the mark. No money moves.
+- B38 (part 2c, the arrival and the end of the trip): the driver's « Arrived » and « Dropped off », the passenger's
+  « I've arrived safely » and the auto-close two hours after the planned arrival complete the seats on board (each
+  passenger asked to confirm or contest) and arrive the trip; an arrival tapped earlier than the trip could get there
+  asks for a confirmation and is kept with a flag. A day after the arrival, with nothing left open, the trip
+  completes. The first completed ride, and the first drive in which someone rode, earn the Verified mark. The driver
+  can interrupt a running trip: a breakdown, accident or emergency goes to staff, any other reason counts as the
+  driver's late cancel. No money moves.
 
 ### Changed
 
