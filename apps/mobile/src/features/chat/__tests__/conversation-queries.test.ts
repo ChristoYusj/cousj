@@ -2,11 +2,14 @@
 // the api-client). The calls themselves are @cousj/api-client's (their suites hold the parsing and the
 // topic); here they are fakes the test answers, so what is held is the hook's own work: the newest page
 // oldest first, the reads after a message.created or a rejoin, the sends and their retries under one
-// client_msg_id, the read marker, and "Reconnecting…" after 5 s without the topic.
+// client_msg_id, the read marker, and "Reconnecting…" after 5 s without the topic. Part 3d adds the older
+// (`before`) pages and the queue of sends while offline (05 §9.1): one send at a time, in the order written; a
+// send without network or answer waits and goes again on the rejoin and every 10 s, under its client_msg_id.
 import type { Conversation, Message, MessagePage } from '@cousj/schemas';
 import { act, renderHook } from '@testing-library/react-native';
 import {
   CONVERSATION_READ_TIMEOUT_MS,
+  QUEUED_RETRY_MS,
   RECONNECTING_AFTER_MS,
   useConversation,
 } from '../conversation-queries';
@@ -301,15 +304,16 @@ describe('useConversation (B35 3c)', () => {
     expect(mockMark.calls[1]?.args.slice(1, 3)).toEqual([ID, 1]);
   });
 
-  it('marks a failed send, retries it under the same client_msg_id, and shows a refusal from the server', async () => {
+  it('marks a refused send failed with the refusal, and Retry sends it again under the same client_msg_id', async () => {
     const { result } = await opened();
     await act(() => result.current.send({ body: 'Hello' }));
-    await answer(mockSend.calls[0], fail('network'));
-    expect(ready(result).pending[0]?.failed).toBe(true);
-    expect(ready(result).refusal).toBeNull();
+    await answer(mockSend.calls[0], fail('rate_limited'));
+    expect(ready(result).pending[0]).toMatchObject({ failed: true, waiting: false });
+    expect(ready(result).refusal).toEqual({ code: 'rate_limited', params: {} });
     const clientMsgId = ready(result).pending[0]?.clientMsgId ?? '';
     await act(() => result.current.resend(clientMsgId));
     expect(ready(result).pending[0]?.failed).toBe(false);
+    expect(ready(result).refusal).toBeNull();
     expect(mockSend.calls[1]?.args[3]).toBe(clientMsgId);
     await answer(
       mockSend.calls[1],
@@ -345,6 +349,123 @@ describe('useConversation (B35 3c)', () => {
     await act(() => mockTopic.onMessageCreated(4));
     await answer(mockList.calls[1], page([msg(4)]));
     expect(mockMark.calls[1]?.args.slice(1, 3)).toEqual([ID, 4]);
+  });
+
+  it('a send without network waits, with no refusal, and goes again under its client_msg_id on the rejoin (3d)', async () => {
+    const { result } = await opened();
+    await act(() => mockTopic.onStatus('joined'));
+    await act(() => result.current.send({ body: 'Leaving now' }));
+    await act(() => mockTopic.onStatus('lost'));
+    await answer(mockSend.calls[0], fail('network'));
+    expect(ready(result).pending[0]).toMatchObject({ failed: false, waiting: true });
+    expect(ready(result).refusal).toBeNull();
+    await act(() => mockTopic.onStatus('joined'));
+    const clientMsgId = '00000000-0000-4000-8000-000000000001';
+    expect(mockSend.calls[1]?.args.slice(2, 4)).toEqual([{ body: 'Leaving now' }, clientMsgId]);
+    expect(ready(result).pending[0]?.waiting).toBe(false);
+    await answer(mockSend.calls[1], {
+      data: { messageId: 3, createdAt: '2026-12-16T08:03:00Z' },
+      error: null,
+    });
+    expect(ready(result).pending).toEqual([]);
+    expect(ready(result).messages.map((m) => m.id)).toEqual([1, 2, 3]);
+  });
+
+  it('a waiting send goes again every 10 s, also after no answer in time, and not after the screen goes (3d)', async () => {
+    const { result, unmount } = await opened();
+    await act(() => result.current.send({ body: 'Hello' }));
+    await answer(mockSend.calls[0], fail('timeout'));
+    expect(ready(result).pending[0]?.waiting).toBe(true);
+    await act(() => jest.advanceTimersByTime(QUEUED_RETRY_MS - 1));
+    expect(mockSend.calls).toHaveLength(1);
+    await act(() => jest.advanceTimersByTime(1));
+    expect(mockSend.calls).toHaveLength(2);
+    await answer(mockSend.calls[1], fail('network'));
+    await unmount();
+    await act(() => jest.advanceTimersByTime(QUEUED_RETRY_MS * 3));
+    expect(mockSend.calls).toHaveLength(2);
+  });
+
+  it('sends one at a time in the order written: a send behind a waiting one goes after it (3d)', async () => {
+    const { result } = await opened();
+    await act(() => result.current.send({ body: 'First' }));
+    await act(() => result.current.send({ body: 'Second' }));
+    expect(mockSend.calls).toHaveLength(1);
+    await answer(mockSend.calls[0], fail('network'));
+    expect(ready(result).pending.map((p) => p.waiting)).toEqual([true, true]);
+    await act(() => result.current.send({ body: 'Third' }));
+    // The new send tries the queue from its head: First again, under its own id.
+    expect(mockSend.calls[1]?.args[2]).toEqual({ body: 'First' });
+    await answer(mockSend.calls[1], {
+      data: { messageId: 3, createdAt: '2026-12-16T08:03:00Z' },
+      error: null,
+    });
+    expect(mockSend.calls[2]?.args[2]).toEqual({ body: 'Second' });
+    await answer(mockSend.calls[2], fail('rate_limited'));
+    // A refusal fails that one only: the next still goes.
+    expect(mockSend.calls[3]?.args[2]).toEqual({ body: 'Third' });
+    await answer(mockSend.calls[3], {
+      data: { messageId: 4, createdAt: '2026-12-16T08:04:00Z' },
+      error: null,
+    });
+    expect(ready(result).pending.map((p) => p.content)).toEqual([{ body: 'Second' }]);
+    expect(ready(result).messages.map((m) => m.id)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('a read that comes back sends the waiting queue at once (3d)', async () => {
+    const { result } = await opened();
+    await act(() => result.current.send({ body: 'Hello' }));
+    await answer(mockSend.calls[0], fail('network'));
+    await act(() => mockTopic.onMessageCreated(3));
+    await answer(mockList.calls[1], page([msg(3)]));
+    expect(mockSend.calls).toHaveLength(2);
+  });
+
+  it('reads older pages before the oldest id held, 30 at a time, until there are none (3d)', async () => {
+    const hook = await renderHook(() => useConversation(ID, true));
+    await answer(mockList.calls[0], page([msg(11), msg(12)], true));
+    expect(ready(hook.result).older).toBe('more');
+    await act(() => hook.result.current.loadOlder());
+    expect(mockList.calls[1]?.args[2]).toEqual({ before: 11, limit: 30 });
+    expect(ready(hook.result).older).toBe('loading');
+    await act(() => hook.result.current.loadOlder());
+    expect(mockList.calls).toHaveLength(2);
+    await answer(mockList.calls[1], page([msg(9), msg(10)], true));
+    expect(ready(hook.result).messages.map((m) => m.id)).toEqual([9, 10, 11, 12]);
+    expect(ready(hook.result).older).toBe('more');
+    await act(() => hook.result.current.loadOlder());
+    await answer(mockList.calls[2], fail('network'));
+    expect(ready(hook.result).older).toBe('failed');
+    await act(() => hook.result.current.loadOlder());
+    expect(mockList.calls[3]?.args[2]).toEqual({ before: 9, limit: 30 });
+    await answer(mockList.calls[3], page([msg(8)], false));
+    expect(ready(hook.result).older).toBe('none');
+    await act(() => hook.result.current.loadOlder());
+    expect(mockList.calls).toHaveLength(4);
+    // An older page never moves the cursor of the live reads.
+    await act(() => mockTopic.onMessageCreated(13));
+    expect(mockList.calls[4]?.args[2]).toEqual({ after: 12, limit: 100 });
+  });
+
+  it('an older page keeps the header a newer read brought: it may be older than it (critique, low)', async () => {
+    const hook = await renderHook(() => useConversation(ID, true));
+    await answer(mockList.calls[0], page([msg(11), msg(12, true)], true));
+    await act(() => hook.result.current.loadOlder());
+    await act(() => mockTopic.onMessageCreated(13));
+    const read = {
+      ...CONVERSATION,
+      otherReadAt: '2026-12-16T08:12:00Z',
+      state: 'read_only' as const,
+    };
+    await answer(mockList.calls[2], page([msg(13)], false, read));
+    await answer(mockList.calls[1], page([msg(10)], false));
+    expect(ready(hook.result).conversation).toEqual(read);
+    expect(ready(hook.result).messages.map((m) => m.id)).toEqual([10, 11, 12, 13]);
+  });
+
+  it('a first page with nothing beyond it has no older pages', async () => {
+    const { result } = await opened();
+    expect(ready(result).older).toBe('none');
   });
 
   it('leaves the topic and drops every answer when the screen goes', async () => {

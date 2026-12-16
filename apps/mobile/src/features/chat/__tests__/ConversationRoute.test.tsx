@@ -36,6 +36,7 @@ const mockHook = {
   retry: jest.fn(),
   send: jest.fn(),
   resend: jest.fn(),
+  loadOlder: jest.fn(),
 };
 const mockUseConversation = jest.fn<ConversationQuery, [string, boolean]>();
 jest.mock('../conversation-queries', () => ({
@@ -109,6 +110,7 @@ function reads(over: Partial<Extract<ConversationQuery, { status: 'ready' }>> = 
     pending: [],
     reconnecting: false,
     refusal: null,
+    older: 'none',
     ...over,
   });
 }
@@ -161,14 +163,62 @@ describe('ConversationRoute: M42', () => {
   it("shows a send's state, and Retry sends a failed one again", async () => {
     reads({
       pending: [
-        { clientMsgId: 'a', content: { body: 'First' }, at: '2026-12-16T07:50:00Z', failed: false },
-        { clientMsgId: 'b', content: { body: 'Second' }, at: '2026-12-16T07:51:00Z', failed: true },
+        {
+          clientMsgId: 'a',
+          content: { body: 'First' },
+          at: '2026-12-16T07:50:00Z',
+          failed: false,
+          waiting: false,
+        },
+        {
+          clientMsgId: 'b',
+          content: { body: 'Second' },
+          at: '2026-12-16T07:51:00Z',
+          failed: true,
+          waiting: false,
+        },
+        {
+          clientMsgId: 'c',
+          content: { body: 'Third' },
+          at: '2026-12-16T07:52:00Z',
+          failed: false,
+          waiting: true,
+        },
       ],
     });
     await renderWithI18n(<ConversationRoute />);
     expect(screen.getByText('First')).toBeOnTheScreen();
+    // A send waiting for the network is still a pending bubble (05 §9.1), with no Retry.
+    expect(screen.getByRole('text', { name: 'You, 09:52: Third, Sending' })).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     expect(mockHook.resend).toHaveBeenCalledWith('b');
+  });
+
+  it("draws the read mark on my messages up to the other member's read marker, to the microsecond (3d)", async () => {
+    const later: Message = {
+      ...(MESSAGES[1] as Message),
+      id: 4,
+      quickReplyCode: 'at_pickup',
+      createdAt: '2026-12-16T07:46:00.000500+00:00',
+      clientMsgId: '3c000000-0000-4000-8000-0000000000f2',
+    };
+    reads({
+      conversation: { ...CONVERSATION, otherReadAt: '2026-12-16T07:46:00.0004+00:00' },
+      messages: [...MESSAGES, later],
+    });
+    await renderWithI18n(<ConversationRoute />);
+    expect(screen.getByRole('text', { name: 'You, 09:40: On my way, Read' })).toBeOnTheScreen();
+    expect(
+      screen.getByRole('text', { name: "You, 09:46: I'm at the pickup, Sent" }),
+    ).toBeOnTheScreen();
+  });
+
+  it('no read marker: my messages read Sent; earlier messages load from the button (3d)', async () => {
+    reads({ older: 'more' });
+    await renderWithI18n(<ConversationRoute />);
+    expect(screen.getByRole('text', { name: 'You, 09:40: On my way, Sent' })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Show earlier messages' }));
+    expect(mockHook.loadOlder).toHaveBeenCalled();
   });
 
   it('shows a refusal and "Reconnecting…" above the composer', async () => {

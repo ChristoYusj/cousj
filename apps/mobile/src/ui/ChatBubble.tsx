@@ -2,8 +2,9 @@
 // (primaryContainer / onPrimaryContainer) with a 4 dp end-bottom corner, theirs at the start in the received
 // grey (ext.chatBubbleTheirs / onSurface); radius 20, at most 80 % of the width, the text in the body role
 // and wrapped, plain text only (no link detection, no markup). The time sits under the bubble in the caption
-// role, with my message's state after it: the clock while sending, the check once sent, the error mark when
-// it failed, with Retry under it as a button of its own. A quick reply (QuickReplyBubble) adds its icon. The
+// role, with my message's state after it: the clock while sending, the check once sent, the double check in
+// the primary ink once the other member read it (B35 part 3d), the error mark when it failed, with Retry under
+// it as a button of its own. A quick reply (QuickReplyBubble) adds its icon. The
 // bubble is one focusable element read "Karim Haddad, 07:21: I'm at the pickup" (07 §9.2), then the state.
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -13,11 +14,12 @@ import { AppIcon } from './AppIcon';
 import { AppText } from './AppText';
 import { hiddenFromAccessibility } from './state';
 
-export type MessageState = 'sending' | 'sent' | 'failed';
+export type MessageState = 'sending' | 'sent' | 'read' | 'failed';
 
 const STATE = {
   sending: { icon: 'time', color: 'onSurfaceVariant' },
   sent: { icon: 'accept', color: 'onSurfaceVariant' },
+  read: { icon: 'message.read', color: 'primary' },
   failed: { icon: 'status.error', color: 'error' },
 } as const;
 
@@ -54,6 +56,7 @@ export function ChatBubble({
   const names = {
     sending: t('chat.message.sending'),
     sent: t('chat.message.sent'),
+    read: t('chat.message.read'),
     failed: t('chat.message.failed'),
   };
   const label = t('chat.message.a11y', { name: author, time, message: text });

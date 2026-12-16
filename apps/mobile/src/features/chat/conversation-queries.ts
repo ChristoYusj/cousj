@@ -7,14 +7,20 @@
 //   (02 §7.2); an event during a read reads once more after it, one during the first read once that is in;
 //   every page's header replaces the one held, so a thread that turned read-only shows it;
 // - says `reconnecting` (05 M42 S-OFF: the subtle "Reconnecting…" line) once the topic has been away 5 s;
-// - sends a body or a quick reply at once as a pending message under a client_msg_id made once for it, so a
-//   retry, or a copy the live read brings first, is one message (02 §6.5.2); a send that failed stays, failed,
-//   for Retry; the server's refusal (anything but no network or no answer in time) is `refusal`, which the
-//   screen words (03 §4.8: "never blocks silently");
+// - shows a body or a quick reply at once as a pending message under a client_msg_id made once for it, so a
+//   retry, or a copy the live read brings first, is one message (02 §6.5.2); sends go one at a time, in the
+//   order written (B35 part 3d); one without network or without an answer in time waits, with those behind
+//   it, and goes again on each rejoin of the topic, after each read that came back, on the next send and every
+//   10 s while the screen is open (05 §9.1: "retried with the same client_msg_id when back online"); one the
+//   server refused stays, failed, for Retry, and the refusal is `refusal`, which the screen words (03 §4.8:
+//   "never blocks silently"), while those behind it still go;
+// - reads older pages (`before` the oldest id held, 30 at a time) when asked, and says whether more lie
+//   beyond them (`older`); an older page never moves the cursor of the live reads (B35 part 3d);
 // - while focused, moves the read marker up to the newest id each time a message of theirs is newer than the
 //   last mark (mark_conversation_read never moves it back).
-// Everything still running when the screen goes is aborted and its answer dropped; the topic is left.
-// 05 M42's queue of sends while offline (§9) is not built: a send without network fails and keeps Retry.
+// Everything still running when the screen goes is aborted and its answer dropped; the topic is left. The
+// queue lives with the screen: a send still waiting when it goes is not sent (X7 brings the durable queue,
+// 05 §9.3), so nothing is ever sent that its bubble did not show as pending.
 import {
   listMessages,
   markConversationRead,
@@ -32,6 +38,8 @@ import { getSupabase } from '../../lib/supabase';
 
 export const CONVERSATION_READ_TIMEOUT_MS = 10_000;
 export const RECONNECTING_AFTER_MS = 5_000;
+/** How long a send without network waits before it goes again, when nothing brought the network back first. */
+export const QUEUED_RETRY_MS = 10_000;
 const FIRST_PAGE = 30;
 const NEWER_PAGE = 100;
 
@@ -43,8 +51,14 @@ export interface PendingSend {
   content: MessageContent;
   /** When it was written, ISO 8601: the time its bubble shows. */
   at: string;
+  /** Refused by the server: it waits for Retry. */
   failed: boolean;
+  /** No network or no answer in time: it goes again by itself (B35 part 3d). */
+  waiting: boolean;
 }
+
+/** The pages older than those held: some (`more`), being read, a read that failed, or none. */
+export type OlderPages = 'more' | 'loading' | 'failed' | 'none';
 
 interface Thread {
   conversation: Conversation;
@@ -54,6 +68,7 @@ interface Thread {
   pending: readonly PendingSend[];
   /** Why the server refused the last send, for the screen to say; null once another send starts. */
   refusal: AppError | null;
+  older: OlderPages;
 }
 
 export type ConversationQuery =
@@ -86,6 +101,10 @@ interface Session {
   cursor: number | undefined;
   /** The id the read marker was last moved to. */
   marked: number;
+  /** A send is out: the next one waits for its answer. */
+  sending: boolean;
+  /** The next try of the waiting sends. */
+  retryTimer: ReturnType<typeof setTimeout> | null;
   controllers: Set<AbortController>;
 }
 
@@ -124,6 +143,16 @@ function merged(thread: Thread, page: MessagePage): Thread {
 
 const newestId = (messages: readonly Message[]) => messages.at(-1)?.id;
 
+const anyWaiting = (session: Session) => session.thread?.pending.some((p) => p.waiting) ?? false;
+
+/** The thread with one send changed. */
+function withSend(thread: Thread, clientMsgId: string, change: Partial<PendingSend>): Thread {
+  return {
+    ...thread,
+    pending: thread.pending.map((p) => (p.clientMsgId === clientMsgId ? { ...p, ...change } : p)),
+  };
+}
+
 /** Not a refusal: no network or no answer in time, which the failed bubble and its Retry already say. */
 const NO_ANSWER = new Set<string>(['network', 'timeout']);
 
@@ -135,6 +164,7 @@ export function useConversation(
   retry: () => void;
   send: (content: MessageContent) => void;
   resend: (clientMsgId: string) => void;
+  loadOlder: () => void;
 } {
   const valid = UUID.test(conversationId);
   const [held, setHeld] = useState<{ id: string; query: Held } | null>(null);
@@ -149,6 +179,66 @@ export function useConversation(
     session.thread = change(session.thread);
     setHeld({ id: session.id, query: { status: 'ready', ...session.thread } });
   }, []);
+
+  // Sends the pending messages one at a time, oldest first; see the header for what happens on a failure.
+  const pump = useCallback(
+    async (session: Session) => {
+      if (session.sending) return;
+      session.sending = true;
+      if (session.retryTimer !== null) clearTimeout(session.retryTimer);
+      session.retryTimer = null;
+      try {
+        for (;;) {
+          const next = session.thread?.pending.find((p) => !p.failed);
+          if (!session.alive || next === undefined) return;
+          if (next.waiting)
+            update(session, (thread) => withSend(thread, next.clientMsgId, { waiting: false }));
+          const result = await timed(session, (signal) =>
+            sendMessage(getSupabase(), session.id, next.content, next.clientMsgId, signal),
+          );
+          if (!session.alive) return;
+          if (result.error === null) {
+            const stored: Message = {
+              id: result.data.messageId,
+              kind: next.content.quickReply === undefined ? 'text' : 'quick_reply',
+              body: next.content.body ?? null,
+              quickReplyCode: next.content.quickReply ?? null,
+              removed: false,
+              createdAt: result.data.createdAt,
+              mine: true,
+              clientMsgId: next.clientMsgId,
+            };
+            update(session, (thread) =>
+              merged(thread, {
+                conversation: thread.conversation,
+                messages: [stored],
+                hasMore: false,
+              }),
+            );
+          } else if (NO_ANSWER.has(result.error.code)) {
+            update(session, (thread) => ({
+              ...thread,
+              pending: thread.pending.map((p) => (p.failed ? p : { ...p, waiting: true })),
+            }));
+            session.retryTimer = setTimeout(() => {
+              session.retryTimer = null;
+              void pump(session);
+            }, QUEUED_RETRY_MS);
+            return;
+          } else {
+            const refusal = result.error;
+            update(session, (thread) => ({
+              ...withSend(thread, next.clientMsgId, { failed: true }),
+              refusal,
+            }));
+          }
+        }
+      } finally {
+        session.sending = false;
+      }
+    },
+    [update],
+  );
 
   const readNewer = useCallback(
     async (session: Session) => {
@@ -172,6 +262,8 @@ export function useConversation(
             session.cursor =
               Math.max(session.cursor ?? 0, ...result.data.messages.map((m) => m.id)) || undefined;
             update(session, (thread) => merged(thread, result.data));
+            // A read that came back: the network is there, so the waiting sends go.
+            if (anyWaiting(session)) void pump(session);
             more = after !== undefined && result.data.hasMore;
           }
         } while (session.again && session.alive);
@@ -179,7 +271,7 @@ export function useConversation(
         session.fetching = false;
       }
     },
-    [update],
+    [pump, update],
   );
 
   useEffect(() => {
@@ -194,6 +286,8 @@ export function useConversation(
       again: false,
       cursor: undefined,
       marked: 0,
+      sending: false,
+      retryTimer: null,
       controllers: new Set(),
     };
     sessionRef.current = session;
@@ -212,6 +306,7 @@ export function useConversation(
         setJoinedTo(conversationId);
         setSlowFor(null);
         if (session.lost && session.thread !== null) void readNewer(session);
+        if (anyWaiting(session)) void pump(session);
       },
     });
     void timed(session, (signal) =>
@@ -232,16 +327,18 @@ export function useConversation(
         messages: [...result.data.messages].reverse(),
         pending: [],
         refusal: null,
+        older: result.data.hasMore ? 'more' : 'none',
       };
       update(session, (thread) => thread);
       if (session.missed) void readNewer(session);
     });
     return () => {
       session.alive = false;
+      if (session.retryTimer !== null) clearTimeout(session.retryTimer);
       topic?.unsubscribe();
       for (const controller of session.controllers) controller.abort();
     };
-  }, [conversationId, valid, attempt, readNewer, update]);
+  }, [conversationId, valid, attempt, pump, readNewer, update]);
 
   // "Reconnecting…" once the topic has been away 5 s (05 M42 S-OFF).
   const joined = joinedTo === conversationId;
@@ -270,42 +367,6 @@ export function useConversation(
     });
   }, [focused, messages]);
 
-  const deliver = useCallback(
-    (session: Session, send: PendingSend) => {
-      void timed(session, (signal) =>
-        sendMessage(getSupabase(), session.id, send.content, send.clientMsgId, signal),
-      ).then((result) => {
-        update(session, (thread) => {
-          if (result.error !== null) {
-            return {
-              ...thread,
-              pending: thread.pending.map((p) =>
-                p.clientMsgId === send.clientMsgId ? { ...p, failed: true } : p,
-              ),
-              refusal: NO_ANSWER.has(result.error.code) ? thread.refusal : result.error,
-            };
-          }
-          const stored: Message = {
-            id: result.data.messageId,
-            kind: send.content.quickReply === undefined ? 'text' : 'quick_reply',
-            body: send.content.body ?? null,
-            quickReplyCode: send.content.quickReply ?? null,
-            removed: false,
-            createdAt: result.data.createdAt,
-            mine: true,
-            clientMsgId: send.clientMsgId,
-          };
-          return merged(thread, {
-            conversation: thread.conversation,
-            messages: [stored],
-            hasMore: false,
-          });
-        });
-      });
-    },
-    [update],
-  );
-
   const send = useCallback(
     (content: MessageContent) => {
       const session = sessionRef.current;
@@ -315,15 +376,16 @@ export function useConversation(
         content,
         at: new Date().toISOString(),
         failed: false,
+        waiting: false,
       };
       update(session, (thread) => ({
         ...thread,
         pending: [...thread.pending, pending],
         refusal: null,
       }));
-      deliver(session, pending);
+      void pump(session);
     },
-    [deliver, update],
+    [pump, update],
   );
 
   const resend = useCallback(
@@ -333,16 +395,38 @@ export function useConversation(
         (p) => p.clientMsgId === clientMsgId && p.failed,
       );
       if (session === null || failed === undefined) return;
-      const again = { ...failed, failed: false };
       update(session, (thread) => ({
-        ...thread,
-        pending: thread.pending.map((p) => (p.clientMsgId === clientMsgId ? again : p)),
+        ...withSend(thread, clientMsgId, { failed: false }),
         refusal: null,
       }));
-      deliver(session, again);
+      void pump(session);
     },
-    [deliver, update],
+    [pump, update],
   );
+
+  const loadOlder = useCallback(() => {
+    const session = sessionRef.current;
+    const thread = session?.thread;
+    if (session === null || !thread || (thread.older !== 'more' && thread.older !== 'failed')) {
+      return;
+    }
+    const before = thread.messages[0]?.id;
+    if (before === undefined) return;
+    update(session, (held) => ({ ...held, older: 'loading' }));
+    void timed(session, (signal) =>
+      listMessages(getSupabase(), session.id, { before, limit: FIRST_PAGE }, signal),
+    ).then((result) => {
+      update(session, (held) =>
+        result.error === null
+          ? {
+              // An older page's header can be older than the one a newer read brought: keep the held one.
+              ...merged(held, { ...result.data, conversation: held.conversation }),
+              older: result.data.hasMore ? 'more' : 'none',
+            }
+          : { ...held, older: 'failed' },
+      );
+    });
+  }, [update]);
 
   const retry = useCallback(() => {
     setHeld((last) =>
@@ -357,5 +441,5 @@ export function useConversation(
   else if (query.status === 'ready') {
     shown = { ...query, reconnecting: !joined && slowFor === conversationId };
   } else shown = query;
-  return { query: shown, retry, send, resend };
+  return { query: shown, retry, send, resend, loadOlder };
 }
