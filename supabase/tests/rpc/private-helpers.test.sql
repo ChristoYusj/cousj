@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(308);
+select plan(314);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -266,6 +266,12 @@ select ok(not has_function_privilege('service_role', 'private.late_not_acknowled
 select ok(not has_function_privilege('anon', 'private.update_trip_core(uuid, uuid, jsonb, uuid, boolean, text, timestamp with time zone)', 'execute'), 'anon may not execute private.update_trip_core(uuid, uuid, jsonb, uuid, boolean, text, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.update_trip_core(uuid, uuid, jsonb, uuid, boolean, text, timestamp with time zone)', 'execute'), 'authenticated may not execute private.update_trip_core(uuid, uuid, jsonb, uuid, boolean, text, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.update_trip_core(uuid, uuid, jsonb, uuid, boolean, text, timestamp with time zone)', 'execute'), 'service_role may not execute private.update_trip_core(uuid, uuid, jsonb, uuid, boolean, text, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.check_edit_quote(uuid, trips, uuid, timestamp with time zone, geography, timestamp with time zone)', 'execute'), 'anon may not execute private.check_edit_quote(uuid, trips, uuid, timestamp with time zone, geography, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.check_edit_quote(uuid, trips, uuid, timestamp with time zone, geography, timestamp with time zone)', 'execute'), 'authenticated may not execute private.check_edit_quote(uuid, trips, uuid, timestamp with time zone, geography, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.check_edit_quote(uuid, trips, uuid, timestamp with time zone, geography, timestamp with time zone)', 'execute'), 'service_role may not execute private.check_edit_quote(uuid, trips, uuid, timestamp with time zone, geography, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.patch_instant(jsonb, text)', 'execute'), 'anon may not execute private.patch_instant(jsonb, text)');
+select ok(not has_function_privilege('authenticated', 'private.patch_instant(jsonb, text)', 'execute'), 'authenticated may not execute private.patch_instant(jsonb, text)');
+select ok(not has_function_privilege('service_role', 'private.patch_instant(jsonb, text)', 'execute'), 'service_role may not execute private.patch_instant(jsonb, text)');
 select ok(not has_function_privilege('anon', 'private.advance_trip(uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.advance_trip(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.advance_trip(uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.advance_trip(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.advance_trip(uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.advance_trip(uuid, timestamp with time zone)');
