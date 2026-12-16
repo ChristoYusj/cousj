@@ -2,11 +2,13 @@
 // The full logo with a bigger car (W1 at 50 % and 62 % of the logo width) beside the current letters-only icon (U3),
 // as wide lockups and as app icons at real sizes. Local preview only: node concepts4.mjs -> <scratch>/preview/logo-full-big.html
 import { writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { car, u3Tile, setIdPrefix, NAVY, TAUPE, RED, WHITE } from './u3.mjs';
 import { maskShape } from './marks.mjs';
 
 setIdPrefix('c4');
-const SCR = 'C:/Users/christopheryazigi/AppData/Local/cousj-design';
+const SCR = process.env.COUSJ_SCRATCH || join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
 const FULL = `file:///${SCR}/upload/usj-logo-fr-colour.png`;
 const OUT = `${SCR}/preview/logo-full-big.html`;
 const LB = { x: 116, y: 77, w: 398, h: 162 }, AR = LB.h / LB.w;

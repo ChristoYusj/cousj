@@ -7,6 +7,8 @@ import { z } from 'zod';
 
 const ENV = z.enum(['development', 'e2e', 'staging', 'production']).parse(process.env.APP_ENV);
 
+const EAS_PROJECT_ID = '4f07cd67-1253-4597-a119-b313c1df8ba3';
+
 // lb.edu.usj.cousj is USJ's, built only in USJ's store accounts (01 §7.3).
 const ID = {
   development: 'app.cousj.dev',
@@ -42,6 +44,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     production: 'CoUSJ',
   }[ENV],
   slug: 'cousj',
+  // The Expo project @cousj/cousj, so EAS builds from GitHub Actions find it. Neither value is a secret.
+  owner: 'cousj',
   scheme: {
     development: 'cousj-dev',
     e2e: 'cousj-dev',
@@ -190,5 +194,5 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Cleartext: the development build's LAN exception; none in any other profile (01 §5.2.4).
     ['./plugins/with-dev-cleartext', { development: ENV === 'development' }],
   ],
-  extra: { appEnv: ENV, commit: commit() },
+  extra: { appEnv: ENV, commit: commit(), eas: { projectId: EAS_PROJECT_ID } },
 });
