@@ -1,6 +1,8 @@
 // The cloud merge path (land.yml; the student's fallback of Mon 14 Dec 2026): GitHub's GraphQL API, which
-// `gh pr merge` needs, is refused from the cloud sessions, so the owner's comment `/land <head SHA>` asks this
-// workflow to squash-merge the pull request. It runs main's copy of this script, never the pull request's code,
+// `gh pr merge` needs, is refused from the cloud sessions, so the lander's comment `/land <head SHA>` asks this
+// workflow to squash-merge the pull request (or, with a merge queue on main, to enqueue it). The lander is the
+// student's account only (LANDER): OWNER on the personal repository, MEMBER on an organisation's; "owner" below
+// means that account. It runs main's copy of this script, never the pull request's code,
 // and reads GitHub's REST API only. It lets the merge step go on only when every guard holds on that exact head
 // commit: the pull request is open, ready and based on main, its head branch is in this repository and no bot
 // opened it (a Dependabot PR, or one another account can push to, is merged by hand), and its head is still the
@@ -18,9 +20,23 @@
 // applies to the merge itself (ci-ok required, up to date, resolved threads), and the merge step passes
 // --match-head-commit, so a push after these checks makes GitHub refuse it.
 // Imports node: modules only: the land job installs nothing (as ci-ok's).
-// Usage (the land job's env): COMMENT_BODY AUTHOR_ASSOCIATION PR_NUMBER GH_REPO RUN_URL GH_TOKEN GITHUB_OUTPUT
+// Usage (the land job's env): COMMENT_BODY AUTHOR_ASSOCIATION COMMENT_LOGIN COMMENT_USER_ID PR_NUMBER GH_REPO RUN_URL GH_TOKEN GITHUB_OUTPUT
 //   node tools/ci/land.ts
 import { appendFileSync } from 'node:fs';
+
+/**
+ * The one account that may land, and whose records count: the student's (the student, Wed 16 Dec 2026). GitHub
+ * calls it OWNER on the personal repository and MEMBER on an organisation's, so both count, but only with this
+ * login and this account id: a login can be renamed and taken by someone else, the id never passes to another
+ * account. Every other member, collaborator or contributor counts for nothing. land.yml's `if` repeats both.
+ */
+export const LANDER = { login: 'ChristoYusj', id: 232510318 } as const;
+
+/** Who wrote a comment or opened a pull request: the allowlisted lander, as OWNER or MEMBER, or not. */
+export const isLander = (who: { association: string; login: string; userId: number }): boolean =>
+  (who.association === 'OWNER' || who.association === 'MEMBER') &&
+  who.login === LANDER.login &&
+  who.userId === LANDER.id;
 
 // The first line exactly, then a line break or the end: the cloud's GitHub tooling appends a footer to every
 // comment it posts, so what follows the first line is ignored (no `m` flag: `^` is the start of the comment).
@@ -49,8 +65,10 @@ export interface Facts {
     sameRepo: boolean;
     /** A bot opened it (Dependabot and the like): never landed this way (CLAUDE.md's merge rule). */
     bot: boolean;
-    /** The author association of whoever opened it: its description counts as a record only for the owner. */
+    /** Who opened it (association, login, account id): its description counts as a record only for the lander. */
     association: string;
+    login: string;
+    userId: number;
     /** The description ('' when it has none). */
     body: string;
   };
@@ -62,7 +80,8 @@ export interface Facts {
   ciOk: { status: string; conclusion: string | null } | undefined;
   /** The e2e-smoke check runs of GitHub Actions on the commented SHA (`e2e-smoke / <job>` when it calls a workflow). */
   e2e: { id: number; name: string; status: string; conclusion: string | null }[];
-  comments: { association: string; body: string }[];
+  /** The comments, with their author: only the lander's count as records. */
+  comments: { association: string; login: string; userId: number; body: string }[];
 }
 
 /** The newest run, by creation time, then by id. */
@@ -73,12 +92,10 @@ export const newest = (runs: Run[]): Run | undefined =>
 const recordLines = (text: string): string[] =>
   text.replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r?\n/);
 
-/** The lines of the owner's description and of the owner's comments; with `commentsOnly`, the comments' alone. */
+/** The lines of the lander's description and comments ("owner" below); with `commentsOnly`, the comments' alone. */
 function ownerLines(facts: Facts, commentsOnly = false): string[] {
-  const texts = facts.comments
-    .filter((comment) => comment.association === 'OWNER')
-    .map((comment) => comment.body);
-  if (!commentsOnly && facts.pr.association === 'OWNER') texts.unshift(facts.pr.body);
+  const texts = facts.comments.filter(isLander).map((comment) => comment.body);
+  if (!commentsOnly && isLander(facts.pr)) texts.unshift(facts.pr.body);
   return texts.flatMap(recordLines);
 }
 
@@ -145,11 +162,11 @@ function critiqueReasons(sha: string, facts: Facts): string[] {
   return reasons;
 }
 
-/** True when an owner comment has one line holding both the marker and the SHA. */
+/** True when a comment of the lander has one line holding both the marker and the SHA. */
 const ownerRecord = (comments: Facts['comments'], marker: string, sha: string): boolean =>
   comments.some(
     (comment) =>
-      comment.association === 'OWNER' &&
+      isLander(comment) &&
       comment.body.split(/\r?\n/).some((line) => line.includes(marker) && line.includes(sha)),
   );
 
@@ -244,7 +261,7 @@ interface ApiPull {
   base: { ref: string; repo: { full_name: string } };
   head: { sha: string; repo: { full_name: string } | null };
   labels: { name: string }[];
-  user: { login: string; type: string };
+  user: { login: string; id: number; type: string };
   author_association: string;
   body: string | null;
 }
@@ -323,9 +340,19 @@ async function gather(api: Api, repo: string, number: number, sha: string): Prom
     const batch = (await api(
       'GET',
       `/repos/${repo}/issues/${String(number)}/comments?per_page=100&page=${String(page)}`,
-    )) as { author_association: string; body: string | null }[];
+    )) as {
+      author_association: string;
+      user: { login: string; id: number } | null;
+      body: string | null;
+    }[];
     for (const item of batch) {
-      comments.push({ association: item.author_association, body: item.body ?? '' });
+      // A deleted account's comment has no user: it is nobody's record.
+      comments.push({
+        association: item.author_association,
+        login: item.user?.login ?? '',
+        userId: item.user?.id ?? 0,
+        body: item.body ?? '',
+      });
     }
     if (batch.length < 100) break;
   }
@@ -342,6 +369,8 @@ async function gather(api: Api, repo: string, number: number, sha: string): Prom
       sameRepo: pull.head.repo?.full_name === pull.base.repo.full_name,
       bot: pull.user.type === 'Bot' || pull.user.login.endsWith('[bot]'),
       association: pull.author_association,
+      login: pull.user.login,
+      userId: pull.user.id,
       body: pull.body ?? '',
     },
     runs,
@@ -355,6 +384,8 @@ async function gather(api: Api, repo: string, number: number, sha: string): Prom
 export interface LandEnv {
   COMMENT_BODY?: string | undefined;
   AUTHOR_ASSOCIATION?: string | undefined;
+  COMMENT_LOGIN?: string | undefined;
+  COMMENT_USER_ID?: string | undefined;
   PR_NUMBER?: string | undefined;
   GH_REPO?: string | undefined;
   RUN_URL?: string | undefined;
@@ -373,9 +404,19 @@ export async function land(
   }
   const runUrl = env.RUN_URL ?? '';
   if (!/^https:\/\/[\w./-]+$/.test(runUrl)) throw new Error('land: RUN_URL is not a run link');
-  // The job's `if` already asks for the owner; this is the second lock, and it says nothing to others.
-  if (env.AUTHOR_ASSOCIATION !== 'OWNER') {
-    return { refused: ['only the repository owner can land a pull request'] };
+  // The job's `if` already asks for the lander; this is the second lock, and it says nothing to others. The id
+  // must be exactly its decimal digits, so no padded or spaced form of it passes.
+  const commenter = {
+    association: env.AUTHOR_ASSOCIATION ?? '',
+    login: env.COMMENT_LOGIN ?? '',
+    userId: env.COMMENT_USER_ID === String(LANDER.id) ? LANDER.id : 0,
+  };
+  if (!isLander(commenter)) {
+    return {
+      refused: [
+        'only the allowlisted lander (the student, as repository owner or organisation member) can land a pull request',
+      ],
+    };
   }
 
   const sha = parseCommand(env.COMMENT_BODY ?? '');

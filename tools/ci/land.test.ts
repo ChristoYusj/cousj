@@ -293,9 +293,9 @@ describe('decide: every guard on the commented head commit', () => {
         ],
       });
     const ALL_MISSING = [
+      `the ios-lane label needs an owner comment line with "ios-lane: green" and ${SHA}`,
       AUTHOR_MISSING,
       critiqueMissing(undefined),
-      `the ios-lane label needs an owner comment line with "ios-lane: green" and ${SHA}`,
       ROUND_2_MISSING,
       SECURITY_REVIEW_MISSING,
     ];
