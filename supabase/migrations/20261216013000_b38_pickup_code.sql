@@ -76,7 +76,9 @@ declare
   v_state text;
 begin
   perform private.assert_active_member(v_uid);
-  select * into v from public.bookings as b where b.id = p_booking_id;
+  -- FOR SHARE (03 §1.8: the booking before its code row): a driver's submit holding the booking FOR UPDATE then
+  -- never waits on this call's uncommitted code row while this call waits on the booking (review round 1, low 1).
+  select * into v from public.bookings as b where b.id = p_booking_id for share;
   if not found or v.passenger_id is distinct from v_uid then
     raise exception using errcode = 'PT404', message = 'not_found',
       detail = json_build_object('field', 'booking_id')::text, hint = 'errors.not_found';
