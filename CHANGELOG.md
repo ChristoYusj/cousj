@@ -7,6 +7,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- The landing checks (B02a, process): `/land` now refuses any pull request without an `Author:` line and an
+  owner `Critique:` line by the other model that says clean on the exact head SHA, and a security-critical one
+  without its Round 2 and `/security-review` lines; `docs:check` refuses a pull request or a merge on its
+  branch that drops a row of the decisions log, AI-USAGE, the changelog or the step status (#247, #258).
 - B34: every event of the notification catalogue has an inbox title of its own (no more "Trip update" for a
   row without a name), with the trip on the second line, and the T−15 and drivers' reminders.
 - B30: the typed search reads (`searchTrips`, `getMyRecentCampuses`, parsed by `@cousj/schemas`; the row reads
