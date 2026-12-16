@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(97);
+select plan(126);
 set local search_path = "$user", public, extensions;
 
 -- T1, its stops, bookings and request, moved so that T1 departs at p_dep (as the owner).
@@ -148,17 +148,19 @@ select is(has_table_privilege(r, 'private.pickup_codes', p), false, r || ' has n
 from unnest(array['anon', 'authenticated', 'service_role']) as r,
   unnest(array['select', 'insert', 'update', 'delete']) as p;
 select has_function('public', f, f || ' exists') from unnest(array['get_pickup_code', 'submit_pickup_code']) as f;
-select is((select bool_and(p.prosecdef and p.proconfig = array['search_path=""']) from pg_catalog.pg_proc as p
-    join pg_catalog.pg_namespace as n on n.oid = p.pronamespace
+select is((select bool_and(p.prosecdef = (n.nspname = 'public') and p.proconfig = array['search_path=""'])
+    from pg_catalog.pg_proc as p join pg_catalog.pg_namespace as n on n.oid = p.pronamespace
     where (n.nspname, p.proname) in (('public', 'get_pickup_code'), ('public', 'submit_pickup_code'),
-      ('private', 'pickup_code_row'))), true, 'the two RPCs and the helper are security definer, empty search_path');
+      ('private', 'pickup_code_row'), ('private', 'new_pickup_code'), ('private', 'boarded_without_code'))), true,
+  'the two RPCs are security definer, the inner steps run as their caller; all with an empty search_path');
 select is(has_function_privilege('anon', f, 'execute'), false, 'anon may not execute ' || f)
 from unnest(array['public.get_pickup_code(uuid)', 'public.submit_pickup_code(uuid, text, uuid)']) as f;
 select is(has_function_privilege('authenticated', f, 'execute'), true, 'authenticated may execute ' || f)
 from unnest(array['public.get_pickup_code(uuid)', 'public.submit_pickup_code(uuid, text, uuid)']) as f;
-select is(has_function_privilege(r, 'private.pickup_code_row(uuid)', 'execute'), false,
-  r || ' may not execute private.pickup_code_row')
-from unnest(array['anon', 'authenticated', 'service_role']) as r;
+select is(has_function_privilege(r, f, 'execute'), false, r || ' may not execute ' || f)
+from unnest(array['anon', 'authenticated', 'service_role']) as r,
+  unnest(array['private.pickup_code_row(uuid)', 'private.new_pickup_code()',
+    'private.boarded_without_code(public.bookings)']) as f;
 
 -- 2. get_pickup_code (T-PC-1): the booking's passenger only, while the seat is live.
 select pg_temp.fresh(now() + interval '1 day', 'confirmed');

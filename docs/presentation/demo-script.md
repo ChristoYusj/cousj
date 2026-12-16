@@ -260,7 +260,8 @@ then screenshots.
 - **State:** Karim's trip today with Maya's booking, departing 15 s after DS-07 starts (3:30 into the demo with X6
   on, 3:10 with X6 off; §8.1 (3)). Start trip is allowed from 15 min before departure (05 M36); an arrival only
   after departure (03 §4.7). Maya's pickup is Karim's start, Kaslik exit (02 §14.3; §9 OQ-DS-6), so she boards
-  right after Start trip. The trip is created less than 4 min ahead, after both reminder times (03 §3.20; DL-16
+  right after Start trip, by her pickup code (03 BK-5; the student's decision of Wed 16 Dec 2026: only a seat boarded
+  by code earns the "✓ Verified" mark, DL-19). The trip is created less than 4 min ahead, after both reminder times (03 §3.20; DL-16
   for the 60-minute one), so the scene does not count on the "Pickup in 15 minutes" push of S10-Push; that push
   is in the backup video.
 - **Screens:** M11, M36, M37 (the first time only), M40; with X4 M48 from the wrap-up; with X5 the M36 button
@@ -277,7 +278,8 @@ then screenshots.
   Karim", §10 #19). With X5: the Emergency button at the top end of the map, in the back button's shape (48 dp,
   white with its shadow on Android, no edge) with the red icon only (S0-113b).
 - **Taps:** Maya: Home → Open trip day. Karim: Home → Open trip day → Start trip → Navigate → Google Maps → back →
-  I'm here → (the arrival) → close the sheet. Maya: close the sheet.
+  I'm here → types Maya's 4-digit pickup code, which her trip day shows (boarded by code) → (the arrival) → close the
+  sheet. Maya: shows her code → close the sheet.
 - **Proves:** location is shared only after the driver's explicit consent, only with the booked passengers, only
   from Start trip to arrival, with a foreground service and no background-location permission, never stored
   (S0-58, 08 L-2); the promise is checked at the campus; turn-by-turn stays in the member's own map app.

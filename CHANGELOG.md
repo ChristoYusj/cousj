@@ -7,6 +7,11 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B38 pickup code (security-critical): each booking has a 4-digit code made by the server and shown only to its
+  passenger (`get_pickup_code`); the driver types it at the pickup (`submit_pickup_code`, five tries). Only a seat
+  boarded by code earns the "✓ Verified" mark, for its passenger and its driver; « Arrived », « I've arrived
+  safely » and the auto-close no longer verify a seat nobody proved. « Absent » after the passenger's « I'm on
+  board » opens a contest.
 - B34: every event of the notification catalogue has an inbox title of its own (no more "Trip update" for a
   row without a name), with the trip on the second line, and the T−15 and drivers' reminders.
 - B30: the typed search reads (`searchTrips`, `getMyRecentCampuses`, parsed by `@cousj/schemas`; the row reads

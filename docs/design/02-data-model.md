@@ -1041,6 +1041,7 @@ create policy ride_requests_select on public.ride_requests for select to authent
 | `boarded_at`, `completed_at` | timestamptz | yes | null | |
 | `arrival_source` | arrival_source | yes | null | |
 | `absent_marked_at`, `driver_no_show_reported_at` | timestamptz | yes | null | |
+| `pickup_code_at` | timestamptz | yes | null | when the driver typed the matching pickup code (section 03 BK-5 by code); only such a booking earns the Verified mark (section 03 DL-19). *Added Wed 16 Dec 2026 (the student's decision, the pickup code)* |
 | `cancelled_at` | timestamptz | yes | null | CHECK `(status in ('cancelled_by_passenger','cancelled_by_driver','cancelled_by_system')) = (cancelled_at is not null)` (explicit list: an enum-to-text cast is not immutable [I]) |
 | `cancel_reason_code` | cancel_reason | yes | null | |
 | `cancel_reason_text` | text | yes | null | `is_clean_text(cancel_reason_text, 140)` |
@@ -1073,6 +1074,20 @@ create policy bookings_select on public.bookings for select to authenticated usi
 - **Inventory:** the seat agreement, penalties, settlement · **M** · the two members · membership (+ legal for amounts from X6).
 - *As built Sat 28 Nov 2026 (B33 part 1a; decisions log):* this part's Core columns only (`series_booking_id` comes with B37; the cancellation reasons, `cancel_lead_s` and `late_cancel` with B36; the trip-day columns with B38; `late_by_s` with B38c; the X3 columns with X3), `booking_status` without `awaiting_funds` until X6-DB, so the keys and the exclusion read `status in ('confirmed', 'boarded')`. Two CHECKs are added: `pickup_label` follows the stop's `is_clean_text(…, 120)`, and `window_end_at > window_start_at` (the exclusion's range, as `trips_window_chk`).
 - *As built Sat 28 Nov 2026 (B33 part 1a, review round 2; DM-7; waits for the student, doc item 21 (j)):* `bookings_select` also excludes a block, either way, as B31 made `ride_requests_select`: each branch needs the other member null or outside `private.rls_block_set()`, so after a block neither member reads their shared bookings, past ones included. Whether a passenger keeps reading their own past booking after blocking is the student's; built B31-consistent meanwhile.
+
+#### 6.4.6 `private.pickup_codes` (private, Core, new Wed 16 Dec 2026)
+**Purpose:** each booking's 4-digit pickup code (the student's decision of Wed 16 Dec 2026; section 03 DL-19, BK-5, §4.7). The server makes it on first use and keeps it; only the booking's passenger reads it, through `get_pickup_code`; the driver only sends a guess to `submit_pickup_code`.
+
+| Column | Type | Null | Default | Constraint / note |
+|---|---|---|---|---|
+| `booking_id` | uuid | no | — | PK; FK → `bookings(id)` (cascade) |
+| `code` | text | no | — | CHECK `code ~ '^[0-9]{4}$'`; 32 random bits of `gen_random_uuid()` modulo 10 000 |
+| `wrong_tries` | smallint | no | 0 | CHECK `0..5`; after 5 the code is closed |
+| `last_client_event_id` | uuid | yes | null | a retried wrong guess costs one try only |
+| `created_at` | timestamptz | no | now() | |
+
+- **RLS:** enabled, no policy. **Grants:** none (server only).
+- **Retention:** with its booking. **Inventory:** the pickup code · **M** · system only · membership.
 
 ### 6.5 Chat
 
