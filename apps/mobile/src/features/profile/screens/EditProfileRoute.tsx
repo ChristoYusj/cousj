@@ -1,0 +1,181 @@
+// M44's route (05 M44, §3.2 `(app)/profile/edit`; B26): what the route file re-exports. A card with its own bar,
+// Back and "Edit profile" (07 §5.12), the form (EditProfileScreen: the read-only name and e-mail, Faculty
+// (optional)) and Save in the action bar. It reads the member's profile (queries.ts's useMyProfile) and the
+// faculties (profile-reads-queries.ts's useFaculties); while the profile loads, S-LOAD's placeholder; a failed
+// read is S-ERR with Try again. Save sends update_my_profile with the chosen faculty and the member's home
+// campus unchanged (the RPC writes both; a null clears one), so it waits for a change; while it runs it is busy;
+// a refusal is a snackbar with its line and the page stays; success goes back, M15 already holding the saved
+// profile (useSaveMyProfile hands it over, 05 §7.3). A faculty the member holds that the list no longer shows
+// (it closed; 02 §6.1.1 lets them keep it) is listed so it stays checked. The Home row and the campus choice
+// are not drawn (decisions log, B26).
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Platform, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { errorText } from '../../../lib/errors';
+import { useAppTheme } from '../../../theme/theme';
+import { ActionBar, AppIconButton, AppSnackbar, AppText, ErrorState, Skeleton } from '../../../ui';
+import { useFaculties } from '../profile-reads-queries';
+import { useMyProfile, useSaveMyProfile, type MyProfile } from '../queries';
+import { EditProfileScreen, type FacultyChoice } from './EditProfileScreen';
+
+/** The reference errors.unknown shows: this screen's id, until a request id exists (05 §4.4). */
+const REF = 'M44';
+
+/** The form, once the profile is read: the chosen faculty is the page's to hold until Save. */
+function EditForm({ profile, goBack }: { profile: MyProfile; goBack: () => void }) {
+  const { t } = useTranslation();
+  const faculties = useFaculties();
+  const saving = useSaveMyProfile();
+  const current = profile.faculty?.code ?? null;
+  // undefined until the member chooses: the profile's own faculty shows until then.
+  const [choice, setChoice] = useState<string | null | undefined>(undefined);
+  const [hidden, setHidden] = useState(false);
+  const selected = choice === undefined ? current : choice;
+
+  let faculty: FacultyChoice;
+  const query = faculties.query;
+  if (query.status === 'ready') {
+    const listed = query.faculties.map(({ code, name }) => ({ code, name }));
+    const kept =
+      profile.faculty === null || listed.some(({ code }) => code === profile.faculty?.code)
+        ? []
+        : [profile.faculty];
+    faculty = {
+      status: 'ready',
+      options: [...kept, ...listed],
+      selected,
+      onSelect: setChoice,
+    };
+  } else if (query.status === 'error') {
+    const message = errorText(query.error, REF);
+    faculty = {
+      status: 'error',
+      text: t(message.key, message.params),
+      retrying: query.retrying,
+      onRetry: () => faculties.retry(),
+    };
+  } else {
+    faculty = { status: 'loading' };
+  }
+
+  const onSave = () => {
+    setHidden(false);
+    void saving
+      .save({ facultyCode: selected, homeCampusId: profile.homeCampusId })
+      .then((saved) => {
+        if (saved !== null) goBack();
+      });
+  };
+  const refusal = saving.error === null ? null : errorText(saving.error, REF);
+  return (
+    <>
+      <View style={{ flex: 1 }}>
+        <EditProfileScreen
+          fullName={`${profile.firstName} ${profile.lastName}`}
+          email={profile.email}
+          faculty={faculty}
+        />
+        {/* Above the action bar: at the bottom of the form's own area. */}
+        <View
+          pointerEvents="box-none"
+          style={{ position: 'absolute', start: 0, end: 0, bottom: 0 }}
+        >
+          <AppSnackbar
+            visible={refusal !== null && !hidden}
+            message={refusal === null ? '' : t(refusal.key, refusal.params)}
+            onDismiss={() => setHidden(true)}
+            testID="profile-edit-refusal"
+          />
+        </View>
+      </View>
+      <ActionBar
+        primary={{
+          label: t('profile.edit.save'),
+          onPress: onSave,
+          disabled: selected === current || query.status !== 'ready',
+          loading: saving.busy,
+        }}
+      />
+    </>
+  );
+}
+
+export function EditProfileRoute() {
+  const router = useRouter();
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const { top, bottom } = useSafeAreaInsets();
+  const profile = useMyProfile();
+  const { state } = profile;
+
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
+
+  let body;
+  if (state.kind === 'ready') {
+    body = <EditForm profile={state.profile} goBack={goBack} />;
+  } else {
+    const message = state.kind === 'error' ? errorText(state.error, REF) : null;
+    body = (
+      <View
+        style={{
+          flex: 1,
+          paddingHorizontal: theme.space['4'],
+          paddingBottom: bottom + theme.space['4'],
+        }}
+      >
+        {state.kind === 'error' && message !== null ? (
+          <ErrorState
+            text={t(message.key, message.params)}
+            onRetry={() => profile.retry()}
+            retrying={state.retrying}
+            testID="profile-edit-error"
+          />
+        ) : (
+          <Skeleton
+            screen={t('profile.edit')}
+            rows={3}
+            layout="profile"
+            testID="profile-edit-loading"
+          />
+        )}
+      </View>
+    );
+  }
+  return (
+    <View testID="profile-edit" style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <View
+        style={{
+          paddingTop: top,
+          paddingHorizontal: theme.space['1'],
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space['1'],
+        }}
+      >
+        <AppIconButton
+          icon="back"
+          accessibilityLabel={t('common.back.a11y')}
+          onPress={goBack}
+          color="onSurface"
+          testID="profile-edit-back"
+        />
+        {/* Navy on Android, the label colour on the iPhone (07 §5.12, S0-62). */}
+        <AppText
+          role="screenTitle"
+          style={{
+            flex: 1,
+            color: Platform.OS === 'ios' ? theme.colors.onSurface : theme.colors.primary,
+          }}
+        >
+          {t('profile.edit')}
+        </AppText>
+      </View>
+      {body}
+    </View>
+  );
+}

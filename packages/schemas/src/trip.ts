@@ -6,8 +6,9 @@
 // so it is never taken for the driver's. A malformed answer is null.
 import { z } from 'zod';
 
-/** One USJ campus and one direction per trip (03 DL-18). */
-export const TRIP_DIRECTIONS = ['to_campus', 'from_campus'] as const;
+import { TRIP_DIRECTIONS } from './search.ts';
+
+/** One USJ campus and one direction per trip (03 DL-18); the directions are B30's, from search.ts. */
 export type TripDirectionValue = (typeof TRIP_DIRECTIONS)[number];
 
 /** The trip_status enum, in its order. */
