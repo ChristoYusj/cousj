@@ -81,7 +81,13 @@ describe('EditProfileScreen: Faculty (optional)', () => {
     await renderWithI18n(
       <EditProfileScreen
         {...BASE}
-        faculty={{ status: 'error', text: 'No connection.', retrying: false, onRetry }}
+        faculty={{
+          status: 'error',
+          text: 'No connection.',
+          retrying: false,
+          onRetry,
+          onHelp: jest.fn(),
+        }}
       />,
     );
     expect(screen.getByText('No connection.')).toBeOnTheScreen();

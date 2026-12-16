@@ -445,7 +445,7 @@ select is(
    where s.visibility = 'staff' and s.key not like 'fixture.%'),
   array['arrival.too_early_floor_s', 'arrival.too_early_leg_factor', 'chat.max_per_minute', 'chat.purge_after_trip',
     'chat.read_only_after_cancel', 'chat.read_only_after_trip', 'eta.long_leg_slice_s', 'eta.tod_factors',
-    'invite.max_detour_growth_s', 'invite.max_pending_per_trip',
+    'invite.max_detour_growth_s', 'invite.max_pending_per_trip', 'limits.blocks_per_day',
     'limits.consents_per_day', 'limits.exports_per_day', 'limits.push_tokens_per_day', 'limits.quotes_per_min',
     'limits.reports_per_day',
     'limits.search_per_10min', 'limits.search_per_day', 'limits.trip_edits_per_day', 'limits.trips_per_day',

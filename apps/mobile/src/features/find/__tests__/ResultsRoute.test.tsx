@@ -141,6 +141,14 @@ describe('ResultsRoute (M23 wired)', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeOnTheScreen();
   });
 
+  it('the search error has Get help, which opens M67 (B26)', async () => {
+    startSearch(SEARCH);
+    mockQuery = { status: 'error', error: { code: 'rate_limited', params: {} }, retrying: false };
+    await renderWithI18n(<ResultsRoute />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(mockPush).toHaveBeenLastCalledWith('/help');
+  });
+
   it('draws no Post my request until M24 exists (B32)', async () => {
     startSearch(SEARCH);
     mockQuery = { status: 'ready', trips: [] };

@@ -26,6 +26,7 @@ const REF = 'M44';
 /** The form, once the profile is read: the chosen faculty is the page's to hold until Save. */
 function EditForm({ profile, goBack }: { profile: MyProfile; goBack: () => void }) {
   const { t } = useTranslation();
+  const router = useRouter();
   const faculties = useFaculties();
   const saving = useSaveMyProfile();
   const current = profile.faculty?.code ?? null;
@@ -55,6 +56,7 @@ function EditForm({ profile, goBack }: { profile: MyProfile; goBack: () => void 
       text: t(message.key, message.params),
       retrying: query.retrying,
       onRetry: () => faculties.retry(),
+      onHelp: () => router.push('/help'),
     };
   } else {
     faculty = { status: 'loading' };
@@ -132,6 +134,7 @@ export function EditProfileRoute() {
           <ErrorState
             text={t(message.key, message.params)}
             onRetry={() => profile.retry()}
+            onHelp={() => router.push('/help')}
             retrying={state.retrying}
             testID="profile-edit-error"
           />

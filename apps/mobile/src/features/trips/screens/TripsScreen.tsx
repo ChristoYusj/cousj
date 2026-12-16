@@ -58,6 +58,7 @@ export function TripsScreen() {
           <ErrorState
             text={t(failure.key, failure.params)}
             onRetry={refetch}
+            onHelp={() => router.push('/help')}
             retrying={query.retrying}
             testID="trips.error"
           />

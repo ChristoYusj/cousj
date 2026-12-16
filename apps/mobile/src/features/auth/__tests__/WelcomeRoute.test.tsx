@@ -50,6 +50,12 @@ jest.mock('expo-constants', () => ({
   },
 }));
 
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({
+  ...jest.requireActual<object>('expo-router'),
+  useRouter: () => ({ push: mockPush }),
+}));
+
 let mockBoot: BootState | null = null;
 const mockRetry = jest.fn(() => Promise.resolve(mockBoot));
 jest.mock('../../boot', () => ({
@@ -135,6 +141,14 @@ describe('WelcomeRoute: M02 wired to the sign-in (05 §6.1)', () => {
     expect(await screen.findByText('Signing you in…')).toBeOnTheScreen();
     expect(mockAuth.exchangeCodeForSession).toHaveBeenCalledWith('fixture-code-1');
     expect(screen.queryByRole('button', { name: BUTTON })).toBeNull();
+  });
+
+  it('an IdP or Auth error has Get help, which opens M67 (B26)', async () => {
+    mockOpen.mockResolvedValue({ type: 'success', url: `${REDIRECT}?error=server_error` });
+    await renderWithI18n(<WelcomeRoute />);
+    await fireEvent.press(button());
+    await fireEvent.press(await screen.findByRole('button', { name: 'Get help' }));
+    expect(mockPush).toHaveBeenLastCalledWith('/help');
   });
 
   it('an IdP or Auth error is S-ERR whose Try again signs in again', async () => {

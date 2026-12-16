@@ -14,7 +14,7 @@ function props(
   state: BlockedMembersScreenProps['state'],
   rest: Partial<BlockedMembersScreenProps> = {},
 ): BlockedMembersScreenProps {
-  return { state, onUnblock: jest.fn(), onRetry: jest.fn(), ...rest };
+  return { state, onUnblock: jest.fn(), onRetry: jest.fn(), onHelp: jest.fn(), ...rest };
 }
 const ready = { status: 'ready', members: MEMBERS } as const;
 
@@ -69,6 +69,13 @@ describe('BlockedMembersScreen (M63b)', () => {
     await renderWithI18n(<BlockedMembersScreen {...props({ status: 'loading' })} />);
     await act(() => jest.advanceTimersByTime(300));
     expect(screen.getByLabelText('Loading Blocked members')).toBeOnTheScreen();
+  });
+
+  it('a failed load has Get help, which calls onHelp (B26)', async () => {
+    const p = props({ status: 'error' });
+    await renderWithI18n(<BlockedMembersScreen {...p} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(p.onHelp).toHaveBeenCalledTimes(1);
   });
 
   it('a failed load says so and retries with Try again', async () => {

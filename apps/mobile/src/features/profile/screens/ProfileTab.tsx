@@ -83,6 +83,7 @@ export function ProfileTab() {
           <ErrorState
             text={t(message.key, message.params)}
             onRetry={() => profile.retry()}
+            onHelp={() => router.push('/help')}
             retrying={state.retrying}
             testID="profile-error"
           />

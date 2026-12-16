@@ -257,6 +257,17 @@ describe('ConversationRoute: M42', () => {
     expect(mockRouter.back).toHaveBeenCalled();
   });
 
+  it('a failed read has Get help, which opens M67 (B26)', async () => {
+    mockUseConversation.mockReturnValue({
+      status: 'error',
+      error: { code: 'network', params: {} },
+      retrying: false,
+    });
+    await renderWithI18n(<ConversationRoute />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/help');
+  });
+
   it('loading, error with Try again, and not found (also a hidden member or a list param) as M68', async () => {
     mockUseConversation.mockReturnValue({ status: 'loading' });
     const loading = await renderWithI18n(<ConversationRoute />);

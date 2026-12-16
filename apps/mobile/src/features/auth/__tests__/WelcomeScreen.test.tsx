@@ -16,9 +16,9 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 
 const BUTTON = 'Sign in with your USJ account';
 
-async function draw(state: WelcomeState) {
+async function draw(state: WelcomeState, onHelp: () => void = jest.fn()) {
   const onSignIn = jest.fn();
-  await renderWithI18n(<WelcomeScreen state={state} onSignIn={onSignIn} />);
+  await renderWithI18n(<WelcomeScreen state={state} onSignIn={onSignIn} onHelp={onHelp} />);
   return onSignIn;
 }
 
@@ -114,6 +114,16 @@ describe('WelcomeScreen (M02)', () => {
     expect(screen.queryByRole('button', { name: BUTTON })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(onSignIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('error: Get help calls onHelp (B26)', async () => {
+    const onHelp = jest.fn();
+    await draw(
+      { kind: 'error', message: { key: 'errors.unknown', params: { ref: 'R-1' } } },
+      onHelp,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(onHelp).toHaveBeenCalledTimes(1);
   });
 
   it('never shows a badge, a role, a field or the word "students"', async () => {

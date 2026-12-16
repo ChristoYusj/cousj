@@ -19,7 +19,7 @@ const ROWS: MyReportRow[] = [
 ];
 
 function props(state: MyReportsScreenProps['state']): MyReportsScreenProps {
-  return { state, onRetry: jest.fn() };
+  return { state, onRetry: jest.fn(), onHelp: jest.fn() };
 }
 
 describe('MyReportsScreen (M62b)', () => {
@@ -103,6 +103,13 @@ describe('MyReportsScreen (M62b)', () => {
     await renderWithI18n(<MyReportsScreen {...props({ status: 'ready', reports: [] })} />);
     expect(screen.getByText("You haven't sent any reports.")).toBeOnTheScreen();
     expect(screen.queryAllByRole('listitem')).toEqual([]);
+  });
+
+  it('a failed load has Get help, which calls onHelp (B26)', async () => {
+    const p = props({ status: 'error' });
+    await renderWithI18n(<MyReportsScreen {...p} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(p.onHelp).toHaveBeenCalledTimes(1);
   });
 
   it('a failed load says so and retries with Try again', async () => {
