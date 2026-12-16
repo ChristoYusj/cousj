@@ -5,43 +5,55 @@
 // The effect, the pickup range and the promise are to-campus lines (copy notes; 03: breaks_promise is
 // to_campus only): from a campus an invite says when the trip leaves the campus (`trip.leavesCampus`), and a
 // request shows no effect line, whose from-campus sentence waits for the student (decisions log, B33). The
-// button's name holds every visible text, an estimate read "about" and the range "between" (05 §4.3).
+// button's name holds every visible text, an estimate read "about" and the range "between" (05 §4.3), the day
+// read in full and "minutes" in words (a11y annotations, M13); its hint says where it goes (issue #212).
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../../../theme/theme';
 import { AppIcon, AppText, Card } from '../../../ui';
-import { beirutDay, beirutTime } from '../beirut';
+import { formatDate, formatSpokenDate, formatTime } from '../../../lib/time';
 import type { ToAnswerItem } from '../types';
 import { MemberRow } from './parts';
 
 interface Lines {
   asked: string;
+  askedSpoken: string;
   effect?: string;
   effectSpoken?: string;
   late?: string;
+  lateSpoken?: string;
 }
 
 function useLines(item: ToAnswerItem): Lines {
   const { t } = useTranslation();
   const { trip } = item;
-  const ask = { date: beirutDay(trip.departureAt), campusCode: trip.campusCode };
+  const departure = new Date(trip.departureAt);
+  const ask = { date: formatDate(departure), campusCode: trip.campusCode };
+  const askSpoken = { date: formatSpokenDate(departure), campusCode: trip.campusCode };
   if (trip.direction === 'from_campus') {
-    if (item.kind === 'request') return { asked: t('requests.row.asksForSeat.from', ask) };
-    const time = beirutTime(trip.departureAt);
+    if (item.kind === 'request') {
+      return {
+        asked: t('requests.row.asksForSeat.from', ask),
+        askedSpoken: t('requests.row.asksForSeat.from.a11y', askSpoken),
+      };
+    }
+    const time = formatTime(departure);
     return {
       asked: t('requests.row.invitesYou.from', ask),
+      askedSpoken: t('requests.row.invitesYou.from.a11y', askSpoken),
       effect: t('trip.leavesCampus', { campusCode: trip.campusCode, time }),
       effectSpoken: t('trip.leavesCampus.a11y', { campus: trip.campus, time }),
     };
   }
   if (item.kind === 'invite') {
     const values = {
-      from: beirutTime(item.pickupFrom),
-      to: beirutTime(item.pickupTo),
-      time: beirutTime(item.arrivesBy),
+      from: formatTime(new Date(item.pickupFrom)),
+      to: formatTime(new Date(item.pickupTo)),
+      time: formatTime(new Date(item.arrivesBy)),
     };
     return {
       asked: t('requests.row.invitesYou.to', ask),
+      askedSpoken: t('requests.row.invitesYou.to.a11y', askSpoken),
       effect: t('invite.pickupLine', values),
       effectSpoken: t('invite.pickupLine.a11y', values),
     };
@@ -49,20 +61,26 @@ function useLines(item: ToAnswerItem): Lines {
   const values = {
     minutes: item.extraMinutes,
     campusCode: trip.campusCode,
-    time: beirutTime(item.campusEtaAt),
+    time: formatTime(new Date(item.campusEtaAt)),
   };
   // Drawn "at CST about 07:58" only on the card that breaks the promise (the S8-Requests board); read
   // "about" on every card, since the arrival is one estimate (05 §4.3 Estimates).
   const estimate = t('requests.row.effectEstimate', values);
   const { lateRisk } = item;
+  const promise = lateRisk === undefined ? undefined : formatTime(new Date(lateRisk.promiseAt));
   return {
     asked: t('requests.row.asksForSeat.to', ask),
+    askedSpoken: t('requests.row.asksForSeat.to.a11y', askSpoken),
     effect: lateRisk === undefined ? t('requests.row.effect', values) : estimate,
-    effectSpoken: estimate,
+    effectSpoken: t('requests.row.effectEstimate.a11y', { ...values, count: item.extraMinutes }),
     late:
       lateRisk === undefined
         ? undefined
-        : t('promise.lateBy', { minutes: lateRisk.minutes, time: beirutTime(lateRisk.promiseAt) }),
+        : t('promise.lateBy', { minutes: lateRisk.minutes, time: promise }),
+    lateSpoken:
+      lateRisk === undefined
+        ? undefined
+        : t('promise.lateBy.a11y', { count: lateRisk.minutes, time: promise }),
   };
 }
 
@@ -70,19 +88,24 @@ export function ToAnswerCard({ item, onOpen }: { item: ToAnswerItem; onOpen: () 
   const theme = useAppTheme();
   const { t } = useTranslation();
   const { otherMember } = item;
-  const { asked, effect, effectSpoken, late } = useLines(item);
+  const { asked, askedSpoken, effect, effectSpoken, late, lateSpoken } = useLines(item);
   const name = [
     otherMember.name,
     otherMember.verified ? t('common.verified') : undefined,
-    asked,
+    askedSpoken,
     effectSpoken,
-    late,
+    lateSpoken,
   ]
     .filter((part) => part !== undefined)
     .join(', ');
 
   return (
-    <Card accessibilityLabel={name} onPress={onOpen} testID={`to-answer-${item.id}`}>
+    <Card
+      accessibilityLabel={name}
+      accessibilityHint={t('requests.row.hint')}
+      onPress={onOpen}
+      testID={`to-answer-${item.id}`}
+    >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['3'] }}>
         <MemberRow member={otherMember} style={{ flex: 1 }}>
           <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
