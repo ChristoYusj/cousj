@@ -1,0 +1,32 @@
+{
+  "$comment": "The pinned inputs of pnpm tiles:build (B14a; design 01 §9.3, 07 §6.1, §6.5). Every download is checked: the glyphs and the sprite by SHA-256 (recomputed from the download on Tue 15 Dec 2026), the Lebanon extract by the MD5 file Geofabrik publishes beside it (the extract changes daily, so it cannot be pinned), and Planetiler by image digest. Planetiler fetches its own reference sources (water polygons, lake centre lines, Natural Earth) into the sources folder on its first run. Bump by hand in a PR.",
+  "planetiler": {
+    "image": "ghcr.io/onthegomap/planetiler",
+    "version": "0.11.2",
+    "digest": "sha256:8700aa6806247a3272fca820f99559ff3ec8b313bb54192edad9565c9880b3cc",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/onthegomap/planetiler"
+  },
+  "osm": {
+    "url": "https://download.geofabrik.de/asia/lebanon-latest.osm.pbf",
+    "md5": "https://download.geofabrik.de/asia/lebanon-latest.osm.pbf.md5",
+    "licence": "ODbL-1.0 (OpenStreetMap contributors)"
+  },
+  "glyphs": {
+    "url": "https://github.com/openmaptiles/fonts/releases/download/v2.0/noto-sans.zip",
+    "sha256": "d117316544b43a5dde7ee761b36e17701e9f85574e181d76a74814240fdbaf34",
+    "fontstacks": ["Noto Sans Regular", "Noto Sans Italic", "Noto Sans Bold"],
+    "licence": "OFL-1.1 (Noto Sans)"
+  },
+  "sprite": {
+    "base": "https://tiles.openfreemap.org/sprites/ofm_f384/",
+    "folder": "ofm_f384",
+    "files": {
+      "ofm.json": "73e75e58d8c7bb62cc25d9d150660500552f4d04f6eac5efa4e236076773c356",
+      "ofm.png": "8996a519d218dc5f98015267709dae272a77bb74ef0ecc5a0992dcf276c1be4c",
+      "ofm@2x.json": "82a4aaeed2c5ce6e98553915754dbe394ee66fd9a2aacc4318d25cdd74e8730b",
+      "ofm@2x.png": "3793faf7dc47960636e4b6b1039978fa6925e6c90a7cb49ef23b37e153635c9b"
+    },
+    "licence": "CC0-1.0 (Maki), BSD-3-Clause and CC-BY-4.0 (OSM Liberty, OSM Bright), MIT (OpenFreeMap styles); 07 §6.1"
+  }
+}

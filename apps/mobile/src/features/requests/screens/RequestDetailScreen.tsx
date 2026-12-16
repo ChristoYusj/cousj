@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
 import { useAppTheme } from '../../../theme/theme';
 import { ActionBar, AppIcon, AppText, Avatar, ConfirmSheet } from '../../../ui';
-import { beirutDay, beirutTime } from '../beirut';
+import { formatDate, formatTime } from '../../../lib/time';
 import { MemberName } from '../components/parts';
 import type { RequestDetail } from '../types';
 
@@ -79,7 +79,7 @@ export function RequestDetailScreen({
 
   const { otherMember, trip } = detail;
   const toCampus = trip.direction === 'to_campus';
-  const day = { date: beirutDay(trip.departureAt), campusCode: trip.campusCode };
+  const day = { date: formatDate(new Date(trip.departureAt)), campusCode: trip.campusCode };
   // One t() per key, so the i18n check sees each key used.
   const asked =
     detail.kind === 'request' ? t('request.detail.asksForSeat') : t('request.detail.invitesYou');
@@ -104,8 +104,8 @@ export function RequestDetailScreen({
       const values = {
         minutes: detail.extraMinutes,
         campusCode: trip.campusCode,
-        time: beirutTime(detail.campusEtaAt),
-        promise: beirutTime(detail.promiseAt),
+        time: formatTime(new Date(detail.campusEtaAt)),
+        promise: formatTime(new Date(detail.promiseAt)),
       };
       // As drawn: the late frame writes the arrival as an estimate and no promise on this line.
       lines.push({
@@ -124,9 +124,9 @@ export function RequestDetailScreen({
     }
   } else if (toCampus) {
     const values = {
-      from: beirutTime(detail.pickupFrom),
-      to: beirutTime(detail.pickupTo),
-      time: beirutTime(detail.arrivesBy),
+      from: formatTime(new Date(detail.pickupFrom)),
+      to: formatTime(new Date(detail.pickupTo)),
+      time: formatTime(new Date(detail.arrivesBy)),
     };
     lines.push({
       icon: 'time',
@@ -134,7 +134,7 @@ export function RequestDetailScreen({
       label: t('invite.pickupLine.a11y', values),
     });
   } else {
-    const time = beirutTime(trip.departureAt);
+    const time = formatTime(new Date(trip.departureAt));
     lines.push({
       icon: 'time',
       text: t('trip.leavesCampus', { campusCode: trip.campusCode, time }),
@@ -225,9 +225,9 @@ export function RequestDetailScreen({
             ? t('request.acceptLate.body', {
                 name: otherMember.name,
                 campus: trip.campus,
-                time: beirutTime(detail.campusEtaAt),
+                time: formatTime(new Date(detail.campusEtaAt)),
                 minutes: lateMinutes,
-                promise: beirutTime(detail.promiseAt),
+                promise: formatTime(new Date(detail.promiseAt)),
               })
             : undefined
         }

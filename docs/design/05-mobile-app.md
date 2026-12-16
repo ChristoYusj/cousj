@@ -1091,6 +1091,7 @@ Format per screen: **Route** · i18n namespace · test-ID prefix; **Purpose**; *
 - **Accept** the stored object has no EXIF GPS; the photo appears only in ride contexts (P1).
 
 #### M46 · My cars · X1 and M47 · Car form · X1 (+X3)
+- *Amended Tue 15 Dec 2026 (B56, the X1 design pass, `docs/design/review-log.md` X1-1 to X1-5, X1-13):* the plate is one letter and up to 6 digits (the 7 below was [I]); the fallback categories are 04 §7.6's eight; twelve colour swatches from the tokens, each with its name; boards drawn from the built screens with `X` plates.
 - **Amended (S0-129, Fri 16 Oct 2026)** M46 opens from Edit profile's Car row (S0-124b, showing the default car) and from Profile's My cars row; rows: a car tile, "<model> <year>", "<colour> · <plate>", "Default" on the default car; "Add a car" (up to 3). M47 is one page with the Default car switch at the end and Save in a bottom bar.
 - **Routes** `app/(app)/profile/vehicles/index.tsx`, `[vehicleId].tsx` (`new` for create) · ns `vehicles` · `vehicles`
 - **Reads** `list_my_vehicles()`, `search_vehicle_models({ query, year })` (EPA/ADEME seed). **Writes** `upsert_vehicle({ id?, vehicle_model_id | fallback_category, year, colour_code, plate, is_default }, client_request_id)`, `delete_vehicle(id)`.
@@ -1223,6 +1224,7 @@ All wallet screens show the TEST MODE banner (§4.7) and suffix amounts with "(t
 | *Amended (S0-133)* | M71 kept (the student's choice) | top bar: stacked initials, "<Day>'s ride · N people", the trip line; sender names over incoming bubbles; listed in M14 Chats beside the 1:1 rows; read-only with the 1:1 rule (S0-126). Place-name search (M17): a floating search bar at the top of the map with results in a card under it (P1). |
 | Place-name search | inside M17 (full sheet height) | `search_places(q)` over curated `places` + OSM localities; results are labels, not addresses; never a campus as the point |
 | Instant booking | M19 switch, M27 "Book now" | the request is accepted atomically if seats remain (server) |
+| *Amended Tue 15 Dec 2026 (B89, the X7 design pass)* | M17, M19, M27, M65, M69, M70, M71 | `docs/design/review-log.md` X7-1 to X7-6 settle what the boards left open: instant booking in one call that falls back to a pending request; Saved rides' data, daily cap and generic push; the group chat beside each 1:1 chat, full names over bubbles, per-pair blocks; M65's switches by event type, all on by default; the floating place search over curated places only (the "inside M17 (full sheet height)" line above is superseded by S0-133); M69 and M70 drawn. |
 | Per-type notifications | M65 | switches stored server-side (`notification_preferences`), honoured by the outbox |
 
 ---
@@ -1528,6 +1530,8 @@ tap "Use my location" (M17)
 
 Never asked at launch, in onboarding, on Home (Home's map is framed from the member's recent pins or the campuses, never from the device position), or on the passenger's trip day. The OS strings (`app.config.ts`): iOS `NSLocationWhenInUseUsageDescription` = "CoUSJ uses your location only when you ask it to place a pickup or departure point, and, when you drive, to share your position with your booked passengers during the trip." (amended Thu 8 Oct 2026, S0-58: was "or when you choose to share your position during a trip.") Android: `ACCESS_COARSE_LOCATION` + `ACCESS_FINE_LOCATION` only.
 
+*Amended Wed 9 Dec 2026 (B14b, Q8b; the student's yes relayed by the Orchestrator chat, 08 §16.2):* MapLibre's `UserLocation` dot also asks, so the map asks at most once, the first time a map with a pin to place opens (`CousjMap askLocation`, the pin picker only), after the explainer and a tap on **Continue** (BR-07.1); **Not now** or a refusal leaves the map working and the pin placed by hand. Home and the trip day never set `askLocation`, so the launch, onboarding, Home and trip-day rule above stands. On iOS the dot shows only after a yes given on that open (an "Allow Once" grant is not reused).
+
 ### 10.2 Notifications (Core)
 
 1. Create the Android channels **before** asking (Android 13 shows the prompt only after a channel exists) [V] https://docs.expo.dev/versions/latest/sdk/notifications/ : `trip_updates` (high), `requests` (high), `reminders` (high), `messages` (high), `account` (default), `wallet` (default, X6), `live_location` (low, the foreground-service notice of the core live task, S0-58). *Amended Wed 9 Dec 2026 (B34, as built): each push names its channel as Expo's `channelId`, by its generic key (`pushChannel` in `supabase/functions/_shared/push-text.ts`): `push.request` and `push.invite` → `requests`; `push.trip_update`, `push.action_needed` and `push.rating` → `trip_updates`; `push.reminder_60` and `push.reminder_15` → `reminders`; `push.message` → `messages`; `push.account` and `push.staff` → `account`; `push.wallet` → `wallet`.*
@@ -1539,6 +1543,8 @@ Never asked at launch, in onboarding, on Home (Home's map is framed from the mem
 ### 10.3 Photos and camera (X1)
 
 System photo picker first (no permission needed on Android 13+ and with iOS PHPicker [I]); the camera permission is asked only on "Take a photo"; denied → library only, with S-PERM text.
+
+*Amended Tue 15 Dec 2026 (B56, `docs/design/review-log.md` X1-8 to X1-11): one 512 px photo, read through `get-media-url` when the DTO's `has_photo` is true, shown by `Avatar` in APP-CONCEPT's ride contexts, search results included (X1-9's search branch).*
 
 ### 10.4 Live location (Core; amended Thu 8 Oct 2026, S0-58: was X2)
 
