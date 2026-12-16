@@ -1,0 +1,184 @@
+// AppBottomSheet (05 §4.9, MOB-05; 07 §5.1; S0-66, S0-93; B27): the sheet of the map screens (M17, M23, M26,
+// M28, M36), at three heights, over the map. Peek fits its content (the handle row, then the screen's summary);
+// half puts the sheet's top at mid-screen; full puts it under the back button and the attribution. The sheet
+// and the screen's ActionBar are one white slab: the bar is pinned at the bottom outside the sheet and above
+// it in z-order, so the sheet's content scrolls under it and no part of the sheet ever covers it; its 1 dp
+// line is the bar's own top edge. The handle is the button (S0-93: no chevron): a 48 dp row around the grabber
+// that steps peek → half → full → peek, named "Show more", or "Show less" at full. Dragging still works.
+// `enableDynamicSizing` is off so the snap points stay three (the open point of B27's S0-66 bullet). Top
+// corners: 28 dp (`radius.xl`); the iPhone's 34 pt and the sheet's upward shadow have no token yet (open).
+import BottomSheet, {
+  BottomSheetScrollView,
+  type BottomSheetBackgroundProps,
+} from '@gorhom/bottom-sheet';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
+import { useAppTheme } from '../theme/theme';
+import { hiddenFromAccessibility } from './state';
+
+export type SheetIndex = 0 | 1 | 2;
+
+/** The handle row's height: Material 3's drag handle centred in a 48 dp row (S0-66). */
+const HANDLE_ROW = 48;
+const GRABBER_WIDTH = 32;
+const GRABBER_HEIGHT = 4;
+/** Before the bar and the peek are measured: the 104 dp Android bar, one line of peek. */
+const FIRST_BAR = 104;
+const FIRST_PEEK = 56;
+
+export interface SnapInput {
+  /** The window's height. */
+  screen: number;
+  /** The status bar's height (the safe area's top inset). */
+  insetTop: number;
+  /** The ActionBar's height, its bottom inset included. */
+  bar: number;
+  /** The peek content's height, under the handle row. */
+  peek: number;
+}
+
+/**
+ * The sheet's three heights, from the bottom of the screen (the bar is under the sheet's lower part): the
+ * fitted peek; the half, its top at mid-screen; the full, its top under the 48 dp back button and the
+ * attribution line (the status bar + 8 + 48 + 8 + 24 + 8 = 96: 120 of 800 on Android, as drawn). They stay in
+ * order when the peek is tall (large text).
+ */
+export function sheetSnapPoints({
+  screen,
+  insetTop,
+  bar,
+  peek,
+}: SnapInput): [number, number, number] {
+  const peekHeight = Math.round(HANDLE_ROW + peek + bar);
+  const full = Math.max(Math.round(screen - insetTop - 96), peekHeight + 2);
+  const half = Math.min(Math.max(Math.round(screen / 2), peekHeight + 1), full - 1);
+  return [peekHeight, half, Math.min(full, screen)];
+}
+
+/** The sheet's surface, drawn only: the library's own is an accessible "Bottom Sheet" in English. */
+function Background({ pointerEvents, style }: BottomSheetBackgroundProps) {
+  return <View pointerEvents={pointerEvents} style={style} {...hiddenFromAccessibility} />;
+}
+
+export interface AppBottomSheetProps {
+  /** The peek's content, fitted: the screen's one-line summary (M17: the place and the drive time). */
+  peek: ReactNode;
+  /** The screen's ActionBar, pinned under the sheet at every height. */
+  bar: ReactNode;
+  /** The half and full content (lists), scrolling under the bar. */
+  children?: ReactNode;
+  /** The height it opens at: peek, or full when the map cannot load (M17 States). */
+  initialIndex?: SheetIndex;
+  /** The height it settled on, with that height in dp: the screen hides its map buttons at full. */
+  onIndexChange?: (index: SheetIndex, height: number) => void;
+  testID?: string;
+}
+
+export function AppBottomSheet({
+  peek,
+  bar,
+  children,
+  initialIndex = 0,
+  onIndexChange,
+  testID = 'app-bottom-sheet',
+}: AppBottomSheetProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const { height: screen } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const sheet = useRef<BottomSheet>(null);
+  const [index, setIndex] = useState<SheetIndex>(initialIndex);
+  const [barHeight, setBarHeight] = useState(FIRST_BAR);
+  const [peekHeight, setPeekHeight] = useState(FIRST_PEEK);
+  const snapPoints = sheetSnapPoints({
+    screen,
+    insetTop: insets.top,
+    bar: barHeight,
+    peek: peekHeight,
+  });
+
+  // The screen hears the height the sheet rests at, again when a measure changes it.
+  const height = snapPoints[index];
+  useEffect(() => {
+    onIndexChange?.(index, height);
+  }, [index, height]); // eslint-disable-line react-hooks/exhaustive-deps
+  const settle = (next: SheetIndex) => setIndex(next);
+  const step = () => {
+    const next = ((index + 1) % 3) as SheetIndex;
+    sheet.current?.snapToIndex(next);
+    settle(next);
+  };
+  const measure = (set: (height: number) => void) => (event: LayoutChangeEvent) => {
+    const height = Math.ceil(event.nativeEvent.layout.height);
+    if (height > 0) set(height);
+  };
+
+  return (
+    <View testID={testID} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      <BottomSheet
+        ref={sheet}
+        index={initialIndex}
+        snapPoints={snapPoints}
+        enableDynamicSizing={false}
+        onChange={(next: number) => {
+          if (next === 0 || next === 1 || next === 2) settle(next);
+        }}
+        handleComponent={null}
+        backgroundComponent={Background}
+        backgroundStyle={{
+          backgroundColor: theme.colors.surface,
+          borderTopStartRadius: theme.radius.xl,
+          borderTopEndRadius: theme.radius.xl,
+        }}
+        accessible={false}
+      >
+        <View testID={`${testID}-content`} style={{ flex: 1 }}>
+          <Pressable
+            testID={`${testID}-handle`}
+            accessibilityRole="button"
+            accessibilityLabel={index === 2 ? t('sheet.collapse.a11y') : t('sheet.expand.a11y')}
+            onPress={step}
+            style={{
+              height: HANDLE_ROW,
+              minWidth: HANDLE_ROW,
+              paddingHorizontal: theme.space['4'],
+              alignSelf: 'center',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <View
+              style={{
+                width: GRABBER_WIDTH,
+                height: GRABBER_HEIGHT,
+                borderRadius: theme.radius.full,
+                backgroundColor: theme.colors.onSurfaceVariant,
+              }}
+            />
+          </Pressable>
+          <View testID={`${testID}-peek`} onLayout={measure(setPeekHeight)}>
+            {peek}
+          </View>
+          <BottomSheetScrollView contentContainerStyle={{ paddingBottom: barHeight }}>
+            {children}
+          </BottomSheetScrollView>
+        </View>
+      </BottomSheet>
+      <View
+        testID={`${testID}-bar`}
+        onLayout={measure(setBarHeight)}
+        style={{ position: 'absolute', start: 0, end: 0, bottom: 0 }}
+      >
+        {bar}
+      </View>
+    </View>
+  );
+}
