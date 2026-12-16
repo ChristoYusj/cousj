@@ -154,3 +154,6 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_interrupt_trip_p_trip_id uuid, p_reason text, p_note text, p_client_event_id uuid
     reason: the same template for the driver's interrupt of a running trip (03 §4.7 TR-7); only the trip's driver, while it is in progress, proved by the same pgTAP files (B38 part 2c)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_home_
+    reason: by design (05 M11 Reads), Home's read of the caller's own next trip, first name and counts only, no coordinate, none across a block, through this SECURITY DEFINER read since trips, bookings, ride_requests and invites are read per row; an active auth.uid() only, proved by 38-home and the generated matrix (B30)

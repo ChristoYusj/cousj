@@ -3,3 +3,5 @@ export { CousjMap, type CousjMapProps, type LatLng } from './CousjMap';
 export { locationOnMapOpen, type MapLocationAccess, type MapLocationPorts } from './map-location';
 export { useMapUrls } from './map-config';
 export { type MapUrls, resolveMapStyle } from './map-style';
+export { RouteMap, type RouteMapProps } from './RouteMap';
+export { type GeoBounds, type RouteStop, type TripCampus } from './route-layers';

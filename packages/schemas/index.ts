@@ -4,7 +4,9 @@
 // nothing of a refused input in its answer: no token, no authorisation code, no server text.
 export * from './src/account-state.ts';
 export * from './src/auth-callback.ts';
+export * from './src/campuses.ts';
 export * from './src/first-run-writes.ts';
+export * from './src/push-tokens.ts';
 export * from './src/inbox.ts';
 export * from './src/legal-document.ts';
 export * from './src/map-config.ts';
@@ -14,3 +16,4 @@ export * from './src/trip-quote.ts';
 export * from './src/my-profile.ts';
 export * from './src/profile-reads.ts';
 export * from './src/search.ts';
+export * from './src/trip.ts';
