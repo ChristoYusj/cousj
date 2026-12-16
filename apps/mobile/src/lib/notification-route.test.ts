@@ -70,6 +70,7 @@ const table: [type: string, result: LinkResult][] = [
   ['series.conflict_skipped', ok(trip)],
   ['booking.cancelled_by_passenger', ok(trip)],
   ['booking.removed_by_driver', ok(trip)],
+  ['booking.cancelled_by_system', ok(trip)],
   ['booking.renewed', ok(trip)],
   ['booking.renewal_needs_funds', ok(trip)],
   ['series_booking.ended', ok(trip)],
