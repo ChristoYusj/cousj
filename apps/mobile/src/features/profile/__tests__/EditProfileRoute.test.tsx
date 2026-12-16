@@ -28,7 +28,12 @@ const FACULTIES: readonly Faculty[] = [
   { code: 'SFIX', name: 'School of Fixtures', kind: 'school', campusId: null },
 ];
 
-const mockRouter = { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() };
+const mockRouter = {
+  back: jest.fn(),
+  canGoBack: jest.fn(() => true),
+  replace: jest.fn(),
+  push: jest.fn(),
+};
 jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
   useRouter: () => mockRouter,
@@ -165,5 +170,19 @@ describe('EditProfileRoute: M44', () => {
     await renderWithI18n(<EditProfileRoute />);
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(mockRetryFaculties).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed profile read and a failed faculty list each have Get help, which opens M67 (B26)', async () => {
+    mockProfile = { kind: 'error', error: { code: 'network', params: {} }, retrying: false };
+    await renderWithI18n(<EditProfileRoute />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/help');
+    mockRouter.push.mockClear();
+    mockProfile = { kind: 'ready', profile: MAYA } as typeof mockProfile;
+    mockFaculties = { status: 'error', error: { code: 'network', params: {} }, retrying: false };
+    await screen.unmount();
+    await renderWithI18n(<EditProfileRoute />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/help');
   });
 });

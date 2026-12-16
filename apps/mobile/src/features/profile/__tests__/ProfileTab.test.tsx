@@ -111,6 +111,13 @@ describe("ProfileTab: M15 with the member's own profile", () => {
     expect(mockRetry).toHaveBeenCalledTimes(1);
   });
 
+  it('a failed read has Get help, which opens M67 (B26)', async () => {
+    mockState = { kind: 'error', error: { code: 'network', params: {} }, retrying: false };
+    const rendered = await open();
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(rendered.getPathname()).toBe('/help');
+  });
+
   it('while Try again runs it is busy', async () => {
     mockState = { kind: 'error', error: { code: 'timeout', params: {} }, retrying: true };
     await open();

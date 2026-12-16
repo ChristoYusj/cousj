@@ -15,6 +15,7 @@ type Call = { name: string; args: Record<string, unknown>; signal: AbortSignal }
 const mockCalls: Call[] = [];
 let mockRespond: (call: Call) => Promise<Answer>;
 const mockBack = jest.fn();
+const mockPush = jest.fn();
 let mockParams: Record<string, string> = {};
 let mockKeys = 0;
 
@@ -37,7 +38,7 @@ jest.mock('expo-crypto', () => ({
 }));
 jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
-  useRouter: () => ({ push: jest.fn(), back: mockBack, canGoBack: () => true }),
+  useRouter: () => ({ push: mockPush, back: mockBack, canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,
 }));
 
@@ -247,5 +248,17 @@ describe('EditTripRoute (M30)', () => {
     mockRespond = byName({ get_trip: () => ok(driverPage) });
     await fireEvent.press(retry);
     expect(await screen.findByRole('header', { name: 'Edit trip' })).toBeOnTheScreen();
+  });
+
+  it('a failed read has Get help, which opens M67 (B26)', async () => {
+    mockRespond = () =>
+      Promise.resolve({
+        data: null,
+        error: { message: 'TypeError: Network request failed' },
+        status: 0,
+      });
+    await renderWithI18n(<EditTripRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Get help' }));
+    expect(mockPush).toHaveBeenLastCalledWith('/help');
   });
 });
