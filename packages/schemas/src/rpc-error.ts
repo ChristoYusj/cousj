@@ -16,6 +16,7 @@ export const RPC_ERROR_CODES = [
   'account_inactive',
   'already_has_role',
   'booking_conflict',
+  'confirm_early_required',
   'driver_attestation_required',
   'duplicate_request',
   'forbidden',
