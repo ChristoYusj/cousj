@@ -4615,6 +4615,7 @@ entries:
     retention: 'with the trip (02 §6.3.5)'
     retention_job: none
     on_account_deletion: 'kept with the trip (changed_by has no foreign key, 02 §6.3.5)'
+    tag: Core
 
   - table: public.reports
     column: id

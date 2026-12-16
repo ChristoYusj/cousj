@@ -121,6 +121,15 @@ create trigger reports_status before update of status on public.reports
 create trigger reports_touch before update on public.reports
   for each row execute function private.touch_updated_at();
 
+-- Critique (Opus, 16 Dec 2026, L2): create_report sets conversations.legal_hold, and both members read updated_at
+-- (B35's column grant), so a hold alone must not move it: the reported member never sees a report land on their
+-- thread (08 :587). Any other change still touches it.
+create or replace trigger conversations_touch before update on public.conversations
+  for each row
+  when ((pg_catalog.to_jsonb(old) - 'legal_hold' - 'updated_at') is distinct from
+        (pg_catalog.to_jsonb(new) - 'legal_hold' - 'updated_at'))
+  execute function private.touch_updated_at();
+
 -- 08 §13.4, 03 §1.7: the trail accepts report.create {target_kind} (suggested; waits for the student). Never the
 -- note, the category or the target: a report can be data about an offence (08 §13.2). The whole catalogue, as B33.
 create or replace function private.audit_catalogue() returns jsonb
@@ -355,8 +364,13 @@ begin
     and (p_target_kind <> 'trip' or r.trip_id = v_trip)
     and (p_target_kind <> 'message' or r.message_id = v_message.id)
     -- Review round 1 (L2): a repeat that adds the reporter's yes to the conversation is not identical to a report
-    -- that left it out, since the held thread is what the snapshot and the legal hold need.
-    and (v_conv is null or r.conversation_id is not null)
+    -- that left it out, since the held thread is what the snapshot and the legal hold need. Critique (16 Dec, L1):
+    -- the same thread, not any thread, so a newer thread is captured and held; and a message report holds its
+    -- neighbours only if it was made with the yes (its snapshot has more than the message), or none exist.
+    and (v_conv is null or r.conversation_id = v_conv)
+    and (p_target_kind <> 'message' or not v_include or jsonb_array_length(r.evidence -> 'messages') > 1
+      or not exists (select 1 from public.messages as x
+                     where x.conversation_id = v_conv and x.hidden_at is null and x.id <> v_message.id))
   order by r.created_at, r.id limit 1;
   if v_id is not null then
     return private.idem_finish(v_uid, p_client_request_id, jsonb_build_object('report_id', v_id));
