@@ -493,21 +493,6 @@ All notable changes to CoUSJ are recorded here. The format follows
   usual drive to a campus, draft.ts's faults in 05's copy under their field, Next off until the step is
   complete and clean), and M19, the Seats row (3 by default) and Next, each under the step's top bar ("1
   of 3", "2 of 3"; Android's small bar, the iPhone's round back button and centred title).
-- B28 (part 3a, the typed calls): `listCampuses` (the active campuses by `sort`, the picker's columns only),
-  `publishTrip` (one-off; no price, car, instant booking, notes or repeat is sent), `getTrip` (the driver's
-  page) and `recordConsent` (a grant at the text version shown), each answer parsed by `@cousj/schemas`.
-- B28 (part 3b, the last publish pages), fed by props: M20, the review ("3 of 3", the facts as rows, the
-  visibility notice, Publish busy while it runs), M38, the live-location consent sheet (the published notice in
-  full in a scrolling box, Share my location only once it has come, Not now records nothing) and M21, the
-  Published page (Find passengers now and Add the return trip only where their screens exist). `ConfirmSheet`
-  takes a content slot and a disabled action.
-- B28 (part 3c, the publish logic): M17's point comes back through `lib/pin-result.ts` (to 5 decimals); the
-  publish quote is asked after 500 ms of quiet and belongs to its request only; Publish keeps one key across
-  the consent, a new quote and a retry, opens M38 on `live_consent_required` and M08 on
-  `driver_attestation_required`; `useActiveCampuses` in a new `campuses` feature, shared with M22.
-- B28 (part 3d, the publish routes): `(app)/publish` (M16, M19, M20, M21) on one draft in memory, wired to
-  `publish_trip` and `record_consent`; M21 replaces the stack, so back never reaches a second Publish; Done
-  opens the trip and Add the return trip starts M16 from the campus. The quote waits for B15's client.
 - B30 (part 2, "Where to?"), fed by props (no server call yet): M22, the `CampusPicker` until a campus is
   chosen, then on the same page the passenger's `RouteCard`, the day chips, "Arrive at {{campus}} by"
   or "Leave {{campus}} at", and Search, off until the campus, the point and the time are set; the
