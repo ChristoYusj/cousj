@@ -563,3 +563,89 @@ describe('mergedManifest: pin, run Gradle, read what it merged (B04d review)', (
     }
   });
 });
+
+// The student's answer of Tue 15 Dec 2026 (option A, PR #232): MapLibre's own manifest also asks for the
+// network state, which its connectivity check reads, and the Wi-Fi state. The network state joins 08 §16.2's
+// list; the Wi-Fi state is removed by app.config.ts and stays refused if a library brings it back.
+describe('B14b: the network state MapLibre brings (08 §16.2, 15 Dec)', () => {
+  it('accepts ACCESS_NETWORK_STATE in the merged release manifest', () => {
+    expect(
+      mergedManifestProblems(
+        'production',
+        merged('<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />'),
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses ACCESS_WIFI_STATE in the merged release manifest', () => {
+    expect(
+      mergedManifestProblems(
+        'staging',
+        merged('<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />'),
+      ),
+    ).toEqual([
+      'staging: the merged release manifest asks for android.permission.ACCESS_WIFI_STATE, which 08 §16.2 does not list',
+    ]);
+  });
+});
+
+// Q8b (the student's answer of Wed 9 Dec 2026, relayed by the Orchestrator): MapLibre's own manifest asks for
+// foreground location, fine and coarse, which 08 §16.2 lists ("requested just in time"); nothing else joins.
+describe('B14b: the foreground location MapLibre brings (08 §16.2, Q8b)', () => {
+  const location =
+    '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />';
+
+  it('accepts fine and coarse location in the merged release manifest and in the source sets', () => {
+    expect(mergedManifestProblems('staging', merged(location))).toEqual([]);
+    expect(
+      androidProblems('production', [
+        manifest('android:usesCleartextTraffic="false"', [
+          'INTERNET',
+          'ACCESS_FINE_LOCATION',
+          'ACCESS_COARSE_LOCATION',
+        ]),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('still refuses background location and any other new permission beside them', () => {
+    const extra = `${location}
+  <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+  <uses-permission android:name="android.permission.CAMERA" />`;
+    expect(mergedManifestProblems('staging', merged(extra))).toEqual(
+      [
+        'ACCESS_BACKGROUND_LOCATION',
+        'FOREGROUND_SERVICE_LOCATION',
+        'ACCESS_MEDIA_LOCATION',
+        'CAMERA',
+      ].map(
+        (p) =>
+          `staging: the merged release manifest asks for android.permission.${p}, which 08 §16.2 does not list`,
+      ),
+    );
+  });
+
+  it('refuses an Info.plist that asks for location always or runs location in the background (08 L-2)', () => {
+    const info = plist(
+      '<key>NSLocationWhenInUseUsageDescription</key><string>x</string>' +
+        '<key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>x</string>' +
+        '<key>NSLocationAlwaysUsageDescription</key><string>x</string>' +
+        '<key>UIBackgroundModes</key><array><string>remote-notification</string><string>location</string></array>',
+    );
+    expect(iosProblems('production', info, privacy)).toEqual([
+      'production: Info.plist asks for location always (NSLocationAlwaysAndWhenInUseUsageDescription), not only in use (08 L-2)',
+      'production: Info.plist asks for location always (NSLocationAlwaysUsageDescription), not only in use (08 L-2)',
+      'production: Info.plist runs location in the background (UIBackgroundModes location; 08 L-2)',
+    ]);
+  });
+
+  it('accepts location in use only, with other background modes', () => {
+    const info = plist(
+      '<key>NSLocationWhenInUseUsageDescription</key><string>x</string>' +
+        '<key>UIBackgroundModes</key><array><string>remote-notification</string></array>',
+    );
+    expect(iosProblems('production', info, privacy)).toEqual([]);
+  });
+});

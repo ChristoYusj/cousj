@@ -2,7 +2,9 @@
 -- publish_trip takes a weekly repeat. The repeat's checks are step 7; a repeat takes no one-off time (step 6)
 -- and no publish-time overlap check (step 8: private.materialise_series checks each date); the trip_series row
 -- comes from the caller's publish quote and its dates inside the horizon are made inline (SE-1). The function is
--- re-created whole (forward-only); its one-off path is B28's, unchanged.
+-- re-created whole (forward-only); its one-off path is main's latest body (20261215233000_b33_own_seats: B28's
+-- step 6b quote-departure check and B33's own-seats check, which stays on the one-off path: a series checks the
+-- same per date with private.user_has_overlap), merged three ways at landing (Wed 16 Dec 2026).
 
 -- 03 §4.2 step 7: a repeat's date, "YYYY-MM-DD" and a real day, else invalid_input (p_field, date). A JSON null
 -- or a missing key is null.
@@ -214,6 +216,12 @@ begin
     end if;
   end if;
 
+  -- 6b. The quote is for this departure (B28 quote-departure check): its first stop leaves at p_departure_at, to the
+  -- second, since a quote made for another departure has another drive (04 §3.4). A missing time fails closed.
+  if coalesce(abs(extract(epoch from p_departure_at - (v_quote.stops -> 0 ->> 'eta_at')::timestamptz)) >= 1, true) then
+    perform private.invalid_input('p_route_quote_id', 'quote_mismatch');
+  end if;
+
   -- 7. The weekly repeat (B29; 03 §4.2 step 7, DL-6): an object of the known keys only; the weekdays a
   -- non-empty list of distinct whole numbers 1 (Monday) to 7, stored in order; the local times "HH:MM" in
   -- 05:00–22:59; to the campus a latest arrival at least the quote's drive and at most trip.max_promise_span
@@ -302,8 +310,8 @@ begin
   -- planned arrival) meets [departure − 30 min, planned arrival + 30 min]. The planned arrival is the quote's
   -- drive shifted to the departure. The other trip's stored window_end_at already holds its own 30 min, so
   -- comparing with it would count the margin twice, and only when the later trip is published second (review
-  -- of Wed 9 Dec 2026); the exclusion below stays the backstop. The driver's own bookings join with B33. A
-  -- series checks each date as it makes it (03 §3.2, private.materialise_series). Review round 1 (B29 part 1c):
+  -- of Wed 9 Dec 2026); the exclusion below stays the backstop. The caller's own bookings follow below (B33). A series
+  -- checks each date as it makes it (03 §3.2, private.materialise_series). Review round 1 (B29 part 1c):
   -- both paths take the driver's lock here, before step 9's rate-limit row, so publish_trip's lock order is
   -- always the driver's lock, the counter row, then (a series) the new series row; materialise_series takes the
   -- lock again, which changes nothing. In the old order a series held the counter row and waited for the lock
@@ -316,6 +324,21 @@ begin
     v_window_end := coalesce(p_latest_arrival_at, v_planned) + interval '30 minutes';
     select * into v_conflict from public.trips as t
     where t.driver_id = v_uid and t.status in ('scheduled', 'boarding', 'in_progress')
+      and tstzrange(t.departure_at, coalesce(t.planned_arrival_at, t.window_end_at))
+        && tstzrange(p_departure_at - interval '30 minutes', v_planned + interval '30 minutes')
+    order by t.departure_at, t.id
+    limit 1;
+    if found then
+      raise exception using errcode = 'PT409', message = 'booking_conflict',
+        detail = json_build_object('trip_id', v_conflict.id, 'departure_at', v_conflict.departure_at)::text,
+        hint = 'errors.booking_conflict';
+    end if;
+    -- The caller's own live seats count too (DL-18, person level): a confirmed or boarded booking whose trip's drive
+    -- meets the same range. The exclusion on trips cannot see a trip that another member drives. A series checks
+    -- the same with private.user_has_overlap as it makes each date (B29, materialise_series).
+    select t.* into v_conflict from public.bookings as b join public.trips as t on t.id = b.trip_id
+    where b.passenger_id = v_uid and b.status in ('confirmed', 'boarded')
+      and t.status in ('scheduled', 'boarding', 'in_progress')
       and tstzrange(t.departure_at, coalesce(t.planned_arrival_at, t.window_end_at))
         && tstzrange(p_departure_at - interval '30 minutes', v_planned + interval '30 minutes')
     order by t.departure_at, t.id

@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(125);
+select plan(130);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -27,12 +27,12 @@ language sql stable as $$
 $$;
 
 -- A publish quote of p_code, as svc.store_route_quote stores one: the driver's pin (lng, lat) and the campus's
--- reference point, origin then destination in the trip's direction, p_duration seconds apart; created p_age ago
--- and valid 10 minutes from then. Written as the owner.
+-- reference point, origin then destination in the trip's direction, the origin at p_departure and the
+-- destination p_duration seconds later; created p_age ago and valid 10 minutes from then. Written as the owner.
 create function pg_temp.quote(p_code text, p_campus text, p_direction text default 'to_campus',
   p_lng float8 default 35.6267, p_lat float8 default 33.9817, p_duration int default 1320,
   p_age interval default '0', p_provider text default 'osrm', p_estimated boolean default false,
-  p_label text default 'Kaslik') returns uuid
+  p_label text default 'Kaslik', p_departure timestamptz default pg_temp.at(3, '07:30')) returns uuid
 language plpgsql as $$
 declare
   v uuid;
@@ -49,9 +49,9 @@ begin
     detour_m, detour_s, provider, estimated, base_distance_m, base_duration_s, created_at, expires_at)
   values ('publish', pg_temp.uid(p_code), repeat('c', 64), jsonb_build_array(
       (case when p_direction = 'to_campus' then v_home else v_campus end)
-        || jsonb_build_object('seq', 0, 'kind', 'origin', 'eta_at', now() + interval '1 day'),
+        || jsonb_build_object('seq', 0, 'kind', 'origin', 'eta_at', p_departure),
       (case when p_direction = 'to_campus' then v_campus else v_home end)
-        || jsonb_build_object('seq', 1, 'kind', 'destination', 'eta_at', now() + interval '1 day' + make_interval(secs => p_duration))),
+        || jsonb_build_object('seq', 1, 'kind', 'destination', 'eta_at', p_departure + make_interval(secs => p_duration))),
     v_line, 20300, p_duration, 0, 0, p_provider, p_estimated, 20300, p_duration, now() - p_age, now() - p_age + interval '10 minutes')
   returning id into v;
   return v;
@@ -60,7 +60,9 @@ $$;
 
 -- The call of publish_trip with the named arguments replaced by the given SQL expressions, each evaluated
 -- here as the owner, so the persona's statement holds literals only. The default: U-DRV's Q0 trip from the
--- Kaslik corner to CST in three days, 07:30 with the promise 08:15, 3 seats.
+-- Kaslik corner to CST in three days, 07:30 with the promise 08:15, 3 seats. A call that moves the departure
+-- and names no quote gets U-DRV's CST quote for that departure, as the app quotes the time it publishes (the
+-- quote must be for the same departure, B28 quote-departure check).
 create function pg_temp.pub(p_over jsonb default '{}') returns text
 language plpgsql as $$
 declare
@@ -76,6 +78,10 @@ declare
   v_lit text;
   v_parts text[] := '{}';
 begin
+  if p_over ? 'p_departure_at' and not p_over ? 'p_route_quote_id' then
+    v_args := v_args || jsonb_build_object('p_route_quote_id',
+      format('pg_temp.quote(''U-DRV'', ''CST'', p_departure => (%s)::timestamptz)', p_over ->> 'p_departure_at'));
+  end if;
   for v_key in select k from jsonb_object_keys(v_args) as k order by k loop
     execute format('select quote_nullable((%s)::%s)', v_args ->> v_key, c_types ->> v_key) into v_lit;
     v_parts := v_parts || format('%s => %s::%s', v_key, v_lit, c_types ->> v_key);
@@ -148,7 +154,8 @@ select ok(not has_function_privilege('authenticated', 'private.has_consent(uuid,
 
 -- 2. The happy path: U-DRV to CST in four days with Q0, kept (03 §4.2 Effects; 02 §6.3.3, §6.3.4). The other
 -- calls default to day 3 and are rolled back.
-create temp table happy as select '{"p_client_request_id": "''c2800000-0000-4000-8000-000000000001''", "p_departure_at": "pg_temp.at(4, ''07:30'')", "p_latest_arrival_at": "pg_temp.at(4, ''08:15'')"}'::jsonb as o;
+create temp table happy as select '{"p_client_request_id": "''c2800000-0000-4000-8000-000000000001''", "p_departure_at": "pg_temp.at(4, ''07:30'')", "p_latest_arrival_at": "pg_temp.at(4, ''08:15'')"}'::jsonb
+  || jsonb_build_object('p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CST', p_departure => pg_temp.at(4, '07:30')))) as o;
 create temp table published as select pg_temp.call('U-DRV', pg_temp.pub((select o from happy)), true) as r;
 select is((select r #>> '{ok,series_id}' from published), null, 'a one-off publish has no series');
 select is((select jsonb_array_length(r #> '{ok,trip_ids}') from published), 1, 'it returns one trip id');
@@ -172,7 +179,7 @@ select ok((select st_distance(t.home_pin, st_setsrid(st_makepoint(35.6267, 33.98
 create temp table rounded as select pg_temp.call('U-DRV', pg_temp.pub(jsonb_build_object('p_pin_lat', '33.981712',
   'p_pin_lng', '35.626712', 'p_departure_at', 'pg_temp.at(3, ''12:00'')', 'p_latest_arrival_at', 'pg_temp.at(3, ''12:45'')',
   'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CST', p_lng => 35.626712, p_lat => 33.981712,
-    p_provider => 'fallback', p_estimated => true)))), true) as r;
+    p_provider => 'fallback', p_estimated => true, p_departure => pg_temp.at(3, '12:00'))))), true) as r;
 select is((select row(st_y(tr.home_pin::geometry), st_x(tr.home_pin::geometry), tr.route_status)::text
     from public.trips as tr where tr.id = (select (r #>> '{ok,trip_ids,0}')::uuid from rounded)),
   '(33.98171,35.62671,estimated)', 'the pin is stored to 5 decimals (02 §1.2), and an estimated quote''s route is estimated (round 1)');
@@ -230,6 +237,24 @@ select is(pg_temp.try('{"p_campus_id": "pg_temp.cid(''CSM'')"}'), 'invalid_input
   'a quote computed for another campus never passes');
 select is(pg_temp.try(jsonb_build_object('p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CST', p_age => '11 minutes')))),
   'quote_expired', 'an expired quote');
+-- The quote's drive is the one for its own departure (04 §3.4: the time of day and the holidays change it), so a
+-- quote made for another departure never passes (security review of B15 part 3d; B28 quote-departure check).
+select is(pg_temp.try(jsonb_build_object('p_departure_at', 'pg_temp.at(3, ''07:45'')',
+  'p_latest_arrival_at', 'pg_temp.at(3, ''08:30'')', 'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CST')))),
+  'invalid_input quote_mismatch', 'a quote made for another departure never passes');
+select is(pg_temp.try(jsonb_build_object('p_route_quote_id',
+  quote_literal(pg_temp.quote('U-DRV', 'CST', p_departure => pg_temp.at(3, '07:30') + interval '1 second')))),
+  'invalid_input quote_mismatch', 'one second apart is another departure');
+select is(pg_temp.try(jsonb_build_object('p_route_quote_id',
+  quote_literal(pg_temp.quote('U-DRV', 'CST', p_departure => pg_temp.at(3, '07:30') + interval '0.5 second')))),
+  'ok', 'the same second is the same departure');
+select is(pg_temp.try(jsonb_build_object('p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CST',
+  p_departure => (pg_temp.at(3, '07:30') at time zone 'UTC') at time zone 'Asia/Beirut')))),
+  'invalid_input quote_mismatch', 'the departure is an instant: the same wall time in another zone is another departure');
+select is(pg_temp.try(jsonb_build_object('p_departure_at', 'pg_temp.at(3, ''07:45'')',
+  'p_latest_arrival_at', 'pg_temp.at(3, ''08:30'')', 'p_campus_id', 'pg_temp.cid(''CSM'')',
+  'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CSM')))),
+  'invalid_input quote_mismatch', 'whatever the campus');
 
 -- 7. The pin's area (03 §4.2 step 4; 04 E11).
 create temp table area as select
@@ -295,7 +320,7 @@ create temp table fq as select pg_temp.quote('U-DRV', 'CST', 'from_campus') as i
 create function pg_temp.from_at(p_dep text) returns jsonb
 language sql as $$
   select jsonb_build_object('p_direction', '''from_campus''', 'p_departure_at', p_dep, 'p_latest_arrival_at', 'null',
-    'p_route_quote_id', quote_literal((select id from fq)))
+    'p_route_quote_id', format('pg_temp.quote(''U-DRV'', ''CST'', ''from_campus'', p_departure => (%s)::timestamptz)', p_dep))
 $$;
 create temp table lead as select pg_temp.call('U-DRV', pg_temp.pub(pg_temp.from_at('now() + interval ''29 minutes'''))) as r;
 select is((select pg_temp.out(r) from lead), 'horizon_exceeded min_lead', 'now + 29 min is refused (min_lead)');
@@ -464,22 +489,26 @@ language sql stable as $$
 $$;
 delete from private.rate_limit_counters where subject = pg_temp.uid('U-DRV')::text;
 select pg_temp.set('limits.trips_per_day', '2');
+-- One quote for the first publish and its replay: the quote id is part of the idempotency key.
+create temp table q6 as select pg_temp.quote('U-DRV', 'CST', p_departure => pg_temp.at(6, '07:30')) as id;
 select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub(('{"p_departure_at": "pg_temp.at(6, ''07:30'')", '
-  || '"p_latest_arrival_at": "pg_temp.at(6, ''08:15'')", "p_client_request_id": "''c2800000-0000-4000-8000-000000000006''"}')::jsonb), true)),
+  || '"p_latest_arrival_at": "pg_temp.at(6, ''08:15'')", "p_client_request_id": "''c2800000-0000-4000-8000-000000000006''"}')::jsonb
+  || jsonb_build_object('p_route_quote_id', quote_literal((select id from q6)))), true)),
   'ok', 'the first publish of the day');
 select is(pg_temp.hits(), '(1,t)', 'one hit, in the window that starts at Beirut midnight');
 select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub('{"p_price_mode": "''free''"}'), true)), 'invalid_input not_available',
   'a call refused after the hit (step 10)');
 select is(pg_temp.hits(), '(1,t)', 'leaves the counter as it was');
 select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub(('{"p_departure_at": "pg_temp.at(6, ''07:30'')", '
-  || '"p_latest_arrival_at": "pg_temp.at(6, ''08:15'')", "p_client_request_id": "''c2800000-0000-4000-8000-000000000006''"}')::jsonb), true)),
+  || '"p_latest_arrival_at": "pg_temp.at(6, ''08:15'')", "p_client_request_id": "''c2800000-0000-4000-8000-000000000006''"}')::jsonb
+  || jsonb_build_object('p_route_quote_id', quote_literal((select id from q6)))), true)),
   'ok', 'a replay of the first');
 select is(pg_temp.hits(), '(1,t)', 'is not counted');
 select is(pg_temp.out(pg_temp.call('U-DRV', pg_temp.pub(('{"p_departure_at": "pg_temp.at(6, ''12:30'')", '
   || '"p_latest_arrival_at": "pg_temp.at(6, ''13:15'')"}')::jsonb), true)), 'ok', 'the second publish of the day');
 select is(pg_temp.hits(), '(2,t)', 'two hits');
 select is(pg_temp.try(jsonb_build_object('p_campus_id', 'pg_temp.cid(''CSM'')', 'p_departure_at', 'pg_temp.at(6, ''17:30'')',
-  'p_latest_arrival_at', 'pg_temp.at(6, ''18:15'')', 'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CSM')))),
+  'p_latest_arrival_at', 'pg_temp.at(6, ''18:15'')', 'p_route_quote_id', quote_literal(pg_temp.quote('U-DRV', 'CSM', p_departure => pg_temp.at(6, '17:30'))))),
   'rate_limited', 'the third in the Beirut day is rate_limited, at another campus too (every campus together)');
 
 select * from finish();
