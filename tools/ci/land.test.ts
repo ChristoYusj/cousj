@@ -1033,10 +1033,10 @@ describe('land.yml wiring', () => {
     expect(refusal?.run).toContain('GitHub refused to merge or enqueue it');
   });
 
-  it('grants nothing at the top and only what the merge needs on the job', () => {
+  it("grants nothing at the top and the job's own token only reads and comments: the App's token merges", () => {
     expect(workflow.permissions).toEqual({});
     expect(job?.permissions).toEqual({
-      contents: 'write',
+      contents: 'read',
       'pull-requests': 'write',
       actions: 'read',
       checks: 'read',
@@ -1076,6 +1076,64 @@ describe('land.yml wiring', () => {
     expect(merge?.env?.['HEAD_SHA']).toBe('${{ steps.guards.outputs.sha }}');
     expect(merge?.run).toBe('gh pr merge "$PR_NUMBER" --squash --match-head-commit "$HEAD_SHA"');
     expect(steps.indexOf(guards as Step)).toBeLessThan(steps.indexOf(merge as Step));
+  });
+
+  // The student's GitHub App (cousj-lander, Wed 16 Dec 2026): an enqueue made with the job's own GITHUB_TOKEN starts
+  // no merge_group workflow, so the group never gets ci-ok (#281). Only the merge step holds the App's token, and
+  // it is minted only once the guards have passed on that head.
+  const APP_TOKEN_ACTION =
+    'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc';
+  const APP_TOKEN = '${{ steps.app-token.outputs.token }}';
+
+  it("mints the App's token with the pinned action, for this repository and the two scopes a merge needs", () => {
+    const mint = steps.find((step) => step.id === 'app-token');
+    expect(mint?.uses).toBe(APP_TOKEN_ACTION);
+    expect(mint?.with).toEqual({
+      'client-id': '${{ vars.LAND_APP_CLIENT_ID }}',
+      'private-key': '${{ secrets.LAND_APP_PRIVATE_KEY }}',
+      owner: '${{ github.repository_owner }}',
+      repositories: '${{ github.event.repository.name }}',
+      'permission-contents': 'write',
+      'permission-pull-requests': 'write',
+    });
+    expect(mint?.env).toBeUndefined();
+    expect(mint?.run).toBeUndefined();
+  });
+
+  it('mints it only after the guards passed with a head, and right before the merge', () => {
+    const guards = steps.find((step) => step.id === 'guards');
+    const mint = steps.find((step) => step.id === 'app-token');
+    const merge = steps.find((step) => step.id === 'merge');
+    expect(mint?.if).toBe("steps.guards.outcome == 'success' && steps.guards.outputs.sha != ''");
+    expect(steps.indexOf(guards as Step)).toBeLessThan(steps.indexOf(mint as Step));
+    expect(steps.indexOf(mint as Step) + 1).toBe(steps.indexOf(merge as Step));
+  });
+
+  it("gives the App's token to the merge step only; every read and comment keeps the job's token", () => {
+    const merge = steps.find((step) => step.id === 'merge');
+    expect(merge?.env?.['GH_TOKEN']).toBe(APP_TOKEN);
+    for (const step of steps.filter((s) => s.id !== 'merge')) {
+      expect(JSON.stringify(step)).not.toContain('steps.app-token');
+      if (step.env?.['GH_TOKEN'] !== undefined) {
+        expect(step.env['GH_TOKEN']).toBe('${{ github.token }}');
+      }
+    }
+    expect(text.split('steps.app-token.outputs.token').length - 1).toBe(1);
+  });
+
+  it("reads the App's private key in the mint step only, and holds no other secret", () => {
+    expect(text.match(/secrets\.[A-Za-z_]+/g)).toEqual(['secrets.LAND_APP_PRIVATE_KEY']);
+    for (const step of steps.filter((s) => s.id !== 'app-token')) {
+      expect(JSON.stringify(step)).not.toContain('secrets.');
+    }
+  });
+
+  it("says so, with the job's token, when the App's token could not be made", () => {
+    const said = steps.find(
+      (step) => step.if === "failure() && steps.app-token.outcome == 'failure'",
+    );
+    expect(said?.env?.['GH_TOKEN']).toBe('${{ github.token }}');
+    expect(said?.run).toContain("could not get the lander App's token");
   });
 
   it('never merges through the REST merge endpoint', () => {
