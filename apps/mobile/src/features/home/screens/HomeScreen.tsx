@@ -10,7 +10,7 @@ import { useCallback, useRef } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import { useAppTheme } from '../../../theme/theme';
 import { MandatorySheet, WhereToCard } from '../../../ui';
-import { hiddenIf } from '../../../ui/state';
+import { hiddenFromAccessibility } from '../../../ui/state';
 import { HowItWorksSheet } from '../components/HowItWorksSheet';
 import { useHowItWorksIntro } from '../how-it-works-intro';
 
@@ -26,7 +26,7 @@ export function HomeScreen() {
     <View style={{ flex: 1 }}>
       <View
         testID="home"
-        {...hiddenIf(intro.visible)}
+        {...(intro.visible ? hiddenFromAccessibility : {})}
         style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: theme.colors.background }}
       >
         <WhereToCard

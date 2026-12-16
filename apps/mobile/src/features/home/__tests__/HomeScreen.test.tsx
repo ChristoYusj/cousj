@@ -26,6 +26,11 @@ describe('HomeScreen (M11)', () => {
     expect(mockPush.mock.calls).toEqual([['/publish']]);
   });
 
+  it('does not group the card into one screen-reader element when the sheet is closed', async () => {
+    await renderWithI18n(<HomeScreen />);
+    expect(screen.getByTestId('home').props.accessible).not.toBe(true);
+  });
+
   it('shows no member role and no other member', async () => {
     await renderWithI18n(<HomeScreen />);
     expect(screen.queryByText(/student|teacher|staff/i)).toBeNull();
