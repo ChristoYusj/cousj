@@ -7,6 +7,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B36 (part 4a, typed calls): `listMyTrips`, `getCancelTerms`, `cancelBooking`, `cancelTrip`, `updateTrip`,
+  `getLastTripChange` and `acknowledgeTripChange` in `@cousj/api-client`, each answer parsed by `@cousj/schemas`.
 - B34: every event of the notification catalogue has an inbox title of its own (no more "Trip update" for a
   row without a name), with the trip on the second line, and the T−15 and drivers' reminders.
 - B30: the typed search reads (`searchTrips`, `getMyRecentCampuses`, parsed by `@cousj/schemas`; the row reads
