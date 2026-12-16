@@ -17,6 +17,7 @@ import {
 } from '@cousj/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppError } from '../../lib/errors';
+import { unregisterPush } from '../../lib/push-native';
 import { getSupabase } from '../../lib/supabase';
 import { DRIVER_WORDING_VERSION } from './driver-wording';
 import {
@@ -183,11 +184,13 @@ export function useAttestDriver(): {
 }
 
 /**
- * Ends the session on this phone only (05 §6.1 Sign-out, step 3, the one step whose pieces are on main).
+ * Ends the session on this phone only (05 §6.1 Sign-out, steps 1 and 3: the push token, then the session).
  * B08b's sign-out, which runs every step, takes its place when the sign-in branches merge.
  */
 export function useSignOut(): () => Promise<void> {
   return useCallback(async () => {
+    // Step 1 first (B25): this phone's push token, best effort under 3 s, while the session still holds it.
+    await unregisterPush();
     await getSupabase().auth.signOut({ scope: 'local' });
   }, []);
 }

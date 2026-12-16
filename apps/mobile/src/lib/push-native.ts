@@ -1,0 +1,131 @@
+// The phone's side of push (B25; 05 §10.2; ADR 0012): the PushPort over expo-notifications and expo-device,
+// the EAS project id the build was made for, and the app's one registrar, shared by the shell's registration
+// at each boot and sign-out's step 1, so sign-out unregisters the token boot registered.
+import Constants from 'expo-constants';
+import * as Device from 'expo-device';
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
+import { getBuildInfo } from './buildInfo';
+import {
+  createPushRegistrar,
+  type PushPermission,
+  type PushPort,
+  type PushRegistrar,
+} from './push';
+import { getSupabase } from './supabase';
+
+/** Expo's push API, the library's own default, named so that it never registers the device itself (ADR 0012). */
+const EXPO_API = 'https://exp.host/--/api/v2/';
+
+function toPermission(answer: { status: string; canAskAgain: boolean }): PushPermission {
+  const status =
+    answer.status === 'granted' || answer.status === 'denied' ? answer.status : 'undetermined';
+  return { status, canAskAgain: answer.canAskAgain };
+}
+
+/** The device token's text, or null for a shape that has none (the web's). */
+function deviceText(token: { data: unknown }): string | null {
+  return typeof token.data === 'string' ? token.data : null;
+}
+
+export function expoPushPort(): PushPort {
+  // iOS sends the token event for each of the app's own token fetches too (expo-notifications'
+  // PushTokenModule.didRegister), which would start another fetch and registration, and so on (critical
+  // review round 1 of part 3, finding 2). An event while a fetch runs, or with the device token already
+  // seen, is not a new token. Memory only, like the Expo token.
+  let lastDevice: string | null = null;
+  let fetching = 0;
+  return {
+    async setChannel({ id, name, importance }) {
+      await Notifications.setNotificationChannelAsync(id, {
+        name,
+        importance:
+          importance === 'high'
+            ? Notifications.AndroidImportance.HIGH
+            : Notifications.AndroidImportance.DEFAULT,
+      });
+    },
+    async getPermission() {
+      return toPermission(await Notifications.getPermissionsAsync());
+    },
+    async requestPermission() {
+      // CoUSJ shows no badge count, so iOS is not asked for one.
+      return toPermission(
+        await Notifications.requestPermissionsAsync({
+          ios: { allowAlert: true, allowSound: true, allowBadge: false },
+        }),
+      );
+    },
+    async getToken(projectId) {
+      // A simulator gets no push token (05 §10.2 step 5): Expo is not asked.
+      if (!Device.isDevice) throw new Error('no push token on a simulator');
+      fetching += 1;
+      try {
+        // The device token first, handed to Expo, so the library does not fetch it a second time.
+        const devicePushToken = await Notifications.getDevicePushTokenAsync();
+        lastDevice = deviceText(devicePushToken);
+        // Naming Expo's server keeps the library's own registration off: without it the library posts the
+        // device token to Expo at every launch, before the boot gate (part 3 review round 2, finding 1).
+        const { data } = await Notifications.getExpoPushTokenAsync({
+          projectId,
+          devicePushToken,
+          baseUrl: EXPO_API,
+        });
+        return data;
+      } finally {
+        fetching -= 1;
+      }
+    },
+    onTokenChange(listener) {
+      // The listener is handed the phone's own FCM or APNs token, which the server refuses: it is not passed
+      // on; the registrar fetches Expo's token afresh.
+      const subscription = Notifications.addPushTokenListener((token) => {
+        const text = deviceText(token);
+        const own = fetching > 0 || (text !== null && text === lastDevice);
+        lastDevice = text;
+        if (!own) listener();
+      });
+      return {
+        remove: () => {
+          subscription.remove();
+        },
+      };
+    },
+  };
+}
+
+/** The EAS project of the build (app.config.ts `extra.eas.projectId`), or null where it has none. */
+export function readProjectId(): string | null {
+  const extra: Record<string, unknown> = Constants.expoConfig?.extra ?? {};
+  const eas = extra['eas'];
+  if (typeof eas !== 'object' || eas === null) return null;
+  const projectId: unknown = (eas as Record<string, unknown>)['projectId'];
+  return typeof projectId === 'string' && projectId !== '' ? projectId : null;
+}
+
+let shared: PushRegistrar | null = null;
+
+/** The app's registrar, made on first use; one for the whole run, across sign-ins. */
+export function appPushRegistrar(): PushRegistrar {
+  shared ??= createPushRegistrar({
+    port: expoPushPort(),
+    client: getSupabase(),
+    platform: Platform.OS === 'ios' ? 'ios' : 'android',
+    appVersion: getBuildInfo().version,
+    projectId: readProjectId(),
+  });
+  return shared;
+}
+
+/**
+ * Sign-out's step 1 (05 §6.1): best effort under 3 s; never throws, never holds sign-out up. It makes the
+ * registrar if the shell never did (a cold start that signs out from M09 or the charter), which then fetches
+ * this install's token to unregister it (critical review round 1 of part 3, finding 3).
+ */
+export async function unregisterPush(): Promise<void> {
+  try {
+    await appPushRegistrar().unregister();
+  } catch {
+    // Best effort: sign-out goes on.
+  }
+}

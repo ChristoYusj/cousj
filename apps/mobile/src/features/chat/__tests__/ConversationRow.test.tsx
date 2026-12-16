@@ -10,10 +10,15 @@ import { renderWithI18n } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { ConversationRow, type ConversationRowProps } from '../index';
 
-// The barrel also exports the Chats screen, whose hook reaches the client and its session store (AsyncStorage):
-// its own Jest stand-in, as the storage suites use (the native module is absent under Jest).
+// The shell's TabsLayout reads the boot gate (B25 part 3 review round 1), whose cache is AsyncStorage, and the
+// barrel's Chats screen reaches the client and its session store (AsyncStorage) too.
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+// The shell registers push at each boot (B25): a registrar that does nothing here (test/push-stub.ts).
+jest.mock(
+  '../../../lib/push-native',
+  () => jest.requireActual<{ pushNativeStub: object }>('../../../test/push-stub').pushNativeStub,
 );
 
 const { sys } = tokens.color;

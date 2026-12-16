@@ -7,6 +7,17 @@ import { nativeHeader } from '../../../test/native-header';
 import { TestRootLayout } from '../../../test/TestRootLayout';
 import { TabShell, TabStack } from '..';
 
+// The shell registers push at each boot (B25): a registrar that does nothing here (test/push-stub.ts).
+jest.mock(
+  '../../../lib/push-native',
+  () => jest.requireActual<{ pushNativeStub: object }>('../../../test/push-stub').pushNativeStub,
+);
+
+// TabsLayout reads the boot gate (B25 part 3 review round 1), whose cache is AsyncStorage: its stand-in.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 const { sys } = tokens.color;
 const TITLE = 'Trips';
 const LINE = 'No trips in the next 7 days.';
