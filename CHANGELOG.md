@@ -7,11 +7,6 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
-- B38 pickup code (security-critical): each booking has a 4-digit code made by the server and shown only to its
-  passenger (`get_pickup_code`); the driver types it at the pickup (`submit_pickup_code`, five tries). Only a seat
-  boarded by code earns the "✓ Verified" mark, for its passenger and its driver; « Arrived », « I've arrived
-  safely » and the auto-close no longer verify a seat nobody proved. « Absent » after the passenger's « I'm on
-  board » opens a contest.
 - The landing checks (B02a, process): `/land` now refuses any pull request without an `Author:` line and an
   owner `Critique:` line by the other model that says clean on the exact head SHA, and a security-critical one
   without its Round 2 and `/security-review` lines; `docs:check` refuses a pull request or a merge on its
