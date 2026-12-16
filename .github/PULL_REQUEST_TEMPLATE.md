@@ -23,6 +23,12 @@ Closes #
 
 Critique:
 
+## Note
+
+<!-- The path of this pull request's note, docs/notes/<name>.md (docs/notes/README.md): its CHANGELOG line, AI-USAGE row, decisions-log rows and steps-status fragment. The shared logs are never edited by hand; a fold pull request (pnpm docs:fold) says so here instead. -->
+
+Note:
+
 ## Labels
 
 <!-- One line per label on this PR, with its reason: `security-critical` (the labeler adds it from the .github/labeler.yml paths; it is added by hand only when the change is critical by its card, its subject, a rule file or a check), `e2e`, `ios-lane` (a PR with either is merged only once the lane is green), `docs:n/a` (why no doc changes). Write "none" if there is none. After the `label` job, the labels are read again before any merge. -->

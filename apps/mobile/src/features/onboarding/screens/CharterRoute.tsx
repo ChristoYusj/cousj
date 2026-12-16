@@ -3,7 +3,7 @@
 // ErrorState with lib/errors.ts's sentence and Try again; a member with nothing to accept (the first run
 // already done) goes to the index. Loaded, it is CharterScreen with the published texts, each body split into
 // paragraphs on its blank lines: a plain interim until the legal renderer (lib/markdown-lite.ts) is on main.
-// Continue accepts the texts shown and confirms 18+, then goes to the index. Both ways to the index first run
+// Continue accepts the texts shown and confirms 18+, asks Home for "How CoUSJ works" (S0-88), then goes to the index. Both ways to the index first run
 // the boot again (05 §6.1: it re-runs on an account change) and go only once that run lets the member there:
 // the gate still at needsOnboarding would send them back here, and this page home, in a loop. A refusal is
 // a snackbar with its sentence, and the boxes unlock as they were. A refusal a newer text explains (03 §4.1's
@@ -19,6 +19,7 @@ import { errorText, type AppError, type ErrorText } from '../../../lib/errors';
 import { useAppTheme } from '../../../theme/theme';
 import { AppProgress, AppSnackbar, ErrorState } from '../../../ui';
 import { isAllowed, useBoot } from '../../boot';
+import { showHowItWorksOnce } from '../../home';
 import { useAcceptFirstRun, useFirstRunTexts, useSignOut } from '../queries';
 import { CharterScreen, type LegalText } from './CharterScreen';
 
@@ -53,11 +54,18 @@ export function CharterRoute() {
   const [refused, setRefused] = useState(false);
 
   // A run that gives another state, or that a newer one superseded, leaves the gate to route.
-  const goHome = useCallback(() => {
-    void rerunBoot().then((next) => {
-      if (next !== null && isAllowed(next, '/')) router.replace('/');
-    });
-  }, [rerunBoot, router]);
+  // `arriving` runs only when the member does go home (Continue's "How CoUSJ works", 05 M11 S0-88).
+  const goHome = useCallback(
+    (arriving?: () => void) => {
+      void rerunBoot().then((next) => {
+        if (next !== null && isAllowed(next, '/')) {
+          arriving?.();
+          router.replace('/');
+        }
+      });
+    },
+    [rerunBoot, router],
+  );
 
   const onboarded = texts.status === 'onboarded';
   useEffect(() => {
@@ -101,7 +109,8 @@ export function CharterRoute() {
     setRefused(false);
     void accept(awaiting, documents).then((result) => {
       if (result.ok) {
-        goHome();
+        // Home opens with "How CoUSJ works" up, once (05 M11 S0-88).
+        goHome(showHowItWorksOnce);
         return;
       }
       setRefusal(errorText(result.error, REF));

@@ -4,8 +4,9 @@
 # through the REST API (.claude/settings.json): the merge happens here, only after tools/ci/land.ts has checked
 # every guard on that exact head commit (the pull request open, ready and based on main, its branch in this
 # repository and not opened by a bot; the head unchanged;
-# ci-ok green in the newest pr-checks run; the e2e and ios-lane lanes when labelled; the critique record when
-# security-critical), and with --match-head-commit, so a later push makes GitHub refuse it. The ruleset on main
+# ci-ok green in the newest pr-checks run; the e2e and ios-lane lanes when labelled; on every pull request, the
+# Author line and an owner `Critique:` line by the other model, clean, on that exact SHA; the Round 2 and
+# /security-review lines when security-critical), and with --match-head-commit, so a later push makes GitHub refuse it. The ruleset on main
 # still applies to the merge. An issue_comment run uses main's workflow and main's code: no step checks out or
 # runs the pull request's code. A merge made with this job's token starts no push workflow, so a workflow that
 # must follow a landing listens to this one's completion (workflow_run, workflows: [land]).
