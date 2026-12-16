@@ -7,6 +7,10 @@ import {
   containerName,
   dockerRemoveArgs,
   dockerRunArgs,
+  ensureImage,
+  PULL_DELAYS_MS,
+  PULL_LIMIT_MS,
+  pullRefs,
   SCAN_LIMIT_MS,
   semgrepArgs,
   semgrepVersionArgs,
@@ -116,6 +120,7 @@ describe('the local Semgrep run (B02a local-ci)', () => {
       'run',
       '--rm',
       '--network=none',
+      '--pull=never',
       '--env=SEMGREP_SEND_METRICS=off',
       '--env=SEMGREP_ENABLE_VERSION_CHECK=0',
       image,
@@ -205,5 +210,136 @@ describe('the time limits of the Semgrep run (B02a time limits)', () => {
     expect(jobMs).toBeGreaterThan(0);
     expect(VERSION_LIMIT_MS).toBeGreaterThanOrEqual(jobMs);
     expect(SCAN_LIMIT_MS).toBeGreaterThanOrEqual(jobMs);
+    expect(PULL_LIMIT_MS).toBeGreaterThanOrEqual(jobMs);
+  });
+});
+
+// CI outages (Wed 16 Dec 2026): auth.docker.io answered 429 and every static job failed on the image pull. The
+// same pinned digest is pulled through mirror.gcr.io first, Docker Hub after, with retries; content cannot change.
+describe('the pinned image pull (CI outages, Wed 16 Dec 2026)', () => {
+  const digest = `sha256:${'a'.repeat(64)}`;
+  const hub = `docker.io/semgrep/semgrep@${digest}`;
+  const mirror = `mirror.gcr.io/semgrep/semgrep@${digest}`;
+  type Ran = {
+    status: number | null;
+    stdout: string;
+    stderr: string;
+    timedOut: boolean;
+    error?: Error;
+  };
+  const ok: Ran = { status: 0, stdout: '', stderr: '', timedOut: false };
+  const refused: Ran = {
+    status: 1,
+    stdout: '',
+    stderr:
+      'failed to fetch oauth token: unexpected status from POST request to https://auth.docker.io/token: 429 Too Many Requests',
+    timedOut: false,
+  };
+  /** A planted docker: answers each call from `script` by its first two arguments, and records every call. */
+  const fakeDocker = (script: (args: string[], call: number) => Ran) => {
+    const calls: string[][] = [];
+    const waits: number[] = [];
+    const lines: string[] = [];
+    return {
+      calls,
+      waits,
+      lines,
+      deps: {
+        run: (args: string[], _label: string, limitMs: number) => {
+          expect(limitMs).toBeGreaterThan(0);
+          calls.push(args);
+          return Promise.resolve(script(args, calls.length));
+        },
+        sleep: (ms: number) => {
+          waits.push(ms);
+          return Promise.resolve();
+        },
+        log: (line: string) => void lines.push(line),
+      },
+    };
+  };
+  const isInspect = (args: string[]): boolean => args[0] === 'image' && args[1] === 'inspect';
+
+  it('pulls a Docker Hub image by the same digest through mirror.gcr.io first, then Docker Hub', () => {
+    expect(pullRefs(hub)).toEqual([mirror, hub]);
+    expect(pullRefs(`docker.io/postgres@${digest}`)).toEqual([
+      `mirror.gcr.io/library/postgres@${digest}`,
+      `docker.io/postgres@${digest}`,
+    ]);
+  });
+
+  it('never mirrors a reference with no digest, or one from another registry', () => {
+    expect(pullRefs('docker.io/semgrep/semgrep:1.179.0')).toEqual([
+      'docker.io/semgrep/semgrep:1.179.0',
+    ]);
+    expect(pullRefs(`ghcr.io/owner/tool@${digest}`)).toEqual([`ghcr.io/owner/tool@${digest}`]);
+    expect(pullRefs(`docker.io/semgrep/semgrep@sha256:${'a'.repeat(63)}`)).toEqual([
+      `docker.io/semgrep/semgrep@sha256:${'a'.repeat(63)}`,
+    ]);
+  });
+
+  it('uses an image already present, by either reference, and pulls nothing', async () => {
+    const docker = fakeDocker((args) => (isInspect(args) && args.at(-1) === hub ? ok : refused));
+    expect(await ensureImage(hub, docker.deps)).toEqual({ ref: hub });
+    expect(docker.calls.every(isInspect)).toBe(true);
+  });
+
+  it('falls back to Docker Hub when the mirror refuses', async () => {
+    const docker = fakeDocker((args) => (args[0] === 'pull' && args[1] === hub ? ok : refused));
+    expect(await ensureImage(hub, docker.deps)).toEqual({ ref: hub });
+    expect(docker.calls.filter((args) => args[0] === 'pull')).toEqual([
+      ['pull', mirror],
+      ['pull', hub],
+    ]);
+    expect(docker.waits).toEqual([]);
+  });
+
+  // The planted failure of #307: Docker Hub answers 429 every time, and the mirror only on its second round.
+  it('retries both registries with a growing wait, and takes the first that answers', async () => {
+    let mirrorPulls = 0;
+    const docker = fakeDocker((args) => {
+      if (args[0] !== 'pull') return refused;
+      if (args[1] !== mirror) return refused;
+      mirrorPulls += 1;
+      return mirrorPulls === 2 ? ok : refused;
+    });
+    expect(await ensureImage(hub, docker.deps)).toEqual({ ref: mirror });
+    expect(docker.calls.filter((args) => args[0] === 'pull')).toEqual([
+      ['pull', mirror],
+      ['pull', hub],
+      ['pull', mirror],
+    ]);
+    expect(docker.waits).toEqual([PULL_DELAYS_MS[0]]);
+    expect(docker.lines.join('\n')).toContain(`semgrep: docker pull ${hub} failed (exit 1)`);
+  });
+
+  it('gives up after 3 retries with the last pull, which then names the cause', async () => {
+    const docker = fakeDocker(() => refused);
+    const got = await ensureImage(hub, docker.deps);
+    expect(got).toEqual({ failure: refused });
+    expect(docker.calls.filter((args) => args[0] === 'pull')).toHaveLength(8);
+    expect(docker.waits).toEqual([...PULL_DELAYS_MS]);
+    expect(PULL_DELAYS_MS).toHaveLength(3);
+    expect(PULL_DELAYS_MS[1]).toBeGreaterThan(PULL_DELAYS_MS[0] ?? 0);
+    expect(PULL_DELAYS_MS[2]).toBeGreaterThan(PULL_DELAYS_MS[1] ?? 0);
+  });
+
+  it('stops at once when docker cannot start, or when a pull reaches its time limit', async () => {
+    const missing: Ran = { ...refused, status: null, error: new Error('spawn docker ENOENT') };
+    const noDocker = fakeDocker(() => missing);
+    expect(await ensureImage(hub, noDocker.deps)).toEqual({ failure: missing });
+    expect(noDocker.calls).toHaveLength(1);
+    const stuck: Ran = { ...refused, status: null, timedOut: true };
+    const slow = fakeDocker((args) => (args[0] === 'pull' ? stuck : refused));
+    expect(await ensureImage(hub, slow.deps)).toEqual({ timedOut: true });
+    expect(slow.calls.filter((args) => args[0] === 'pull')).toHaveLength(1);
+  });
+
+  // The pull is ours, bounded and retried: docker run must never pull on its own, from any registry.
+  it('runs the version check and the scan with --pull=never', () => {
+    expect(semgrepVersionArgs(mirror)).toContain('--pull=never');
+    expect(dockerRunArgs('/repo', '/tmp/x', mirror)).toContain('--pull=never');
+    const args = dockerRunArgs('/repo', '/tmp/x', mirror);
+    expect(args.indexOf('--pull=never')).toBeLessThan(args.indexOf(mirror));
   });
 });

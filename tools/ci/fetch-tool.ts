@@ -364,11 +364,68 @@ export function pinFindings(
 }
 
 /**
+ * The waits before each retry of a download (CI outages, Wed 16 Dec 2026): 3 retries, each wait longer, about
+ * a minute in all. Only a passing outage is retried: a 5xx, a 429 or a connection that failed.
+ */
+export const RETRY_DELAYS_MS: readonly number[] = [5_000, 15_000, 45_000];
+
+/** The waits, the clock and the log line of download(); the tests give their own, so they never wait. */
+export interface Retry {
+  delaysMs: readonly number[];
+  sleep: (ms: number) => Promise<void>;
+  log: (line: string) => void;
+}
+
+const RETRY: Retry = {
+  delaysMs: RETRY_DELAYS_MS,
+  sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+  log: (line) => {
+    console.error(line);
+  },
+};
+
+/** A status that a later try may not get: the server failed (5xx) or asked the client to slow down (429). */
+const passing = (status: number): boolean => status === 429 || status >= 500;
+
+/**
+ * The bytes at `url`. A 5xx, a 429, or a connection that failed before the whole body came is retried after
+ * each wait of `retry.delaysMs`; any other failed status (a 404: the pin names a file that is not there) fails
+ * at once. The caller checks the SHA-256 of the bytes, exactly as before: a retry never changes what passes.
+ * The log line names the tool, the status and the wait, never the body or a header.
+ */
+async function download(url: string, name: string, retry: Retry): Promise<Uint8Array> {
+  const tries = retry.delaysMs.length + 1;
+  for (let attempt = 1; ; attempt += 1) {
+    let response: Response | undefined;
+    let cause: string;
+    try {
+      response = await fetch(url, { redirect: 'follow' });
+      if (response.ok) return new Uint8Array(await response.arrayBuffer());
+      cause = `HTTP ${String(response.status)}`;
+    } catch (error) {
+      cause = `connection failed: ${(error as Error).message}`;
+    }
+    if (response !== undefined && !response.ok && !passing(response.status)) {
+      throw new Error(`${name}: download failed, ${cause}`);
+    }
+    if (attempt === tries) {
+      throw new Error(`${name}: download failed, ${cause} (${String(tries)} tries)`);
+    }
+    const wait = retry.delaysMs[attempt - 1] ?? 0;
+    retry.log(
+      `fetch-tool: ${name}: download failed (${cause}), retry ${String(attempt)} of ${String(tries - 1)} in ${String(wait / 1000)} s`,
+    );
+    await retry.sleep(wait);
+  }
+}
+
+/**
  * Downloads one pinned tool into binDir; a SHA-256 that differs from the pin is refused before any write.
  * `extractTar` unpacks a .tar.gz, extractTarGz by default (B01b, #100: the unit test gives a fake one).
  * `keepArchive` (a PC, never CI) also writes the verified archive beside the binary, for pinFindings: the
  * archive first and the binary last, so an install that stops half-way leaves no binary without its archive.
  * `write` writes the files, writeFileSync by default (the unit test reads the order and the modes).
+ * `retry` sets the waits before a retried download (download), RETRY_DELAYS_MS by default.
  */
 export async function install(
   doc: unknown,
@@ -377,12 +434,11 @@ export async function install(
   extractTar: typeof extractTarGz = extractTarGz,
   keepArchive = false,
   write: Write = writeFileSync,
+  retry: Retry = RETRY,
 ): Promise<string> {
   const asset = selectAsset(doc, name, platform);
   if (asset === undefined) throw new Error(`versions.json pins no ${name} for ${platform}`);
-  const response = await fetch(asset.url, { redirect: 'follow' });
-  if (!response.ok) throw new Error(`${name}: download failed, HTTP ${String(response.status)}`);
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const bytes = await download(asset.url, name, retry);
   const actual = sha256Hex(bytes);
   if (actual !== asset.sha256) {
     throw new Error(`${name}: SHA-256 mismatch (expected ${asset.sha256}, got ${actual}); refused`);
