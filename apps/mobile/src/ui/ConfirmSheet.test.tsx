@@ -331,6 +331,23 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
       borderTopEndRadius: tokens.radius.xl,
     });
   });
+
+  it('draws its content under the body, and an action that cannot run yet is disabled (M38)', async () => {
+    const onPress = jest.fn();
+    await renderWithI18n(
+      <ConfirmSheet
+        {...props({
+          content: <View testID="sheet-extra" />,
+          confirm: { label: CONFIRM, onPress, disabled: true },
+        })}
+      />,
+    );
+    expect(screen.getByTestId('sheet-extra')).toBeOnTheScreen();
+    const action = screen.getByRole('button', { name: CONFIRM });
+    expect(action).toBeDisabled();
+    await fireEvent.press(action);
+    expect(onPress).not.toHaveBeenCalled();
+  });
 });
 
 interface HostNode {
