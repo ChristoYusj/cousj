@@ -42,6 +42,7 @@ export function TripRoute() {
         <ErrorState
           text={t(failure.key, failure.params)}
           onRetry={refetch}
+          onHelp={() => router.push('/help')}
           retrying={query.retrying}
           testID="trip.error"
         />

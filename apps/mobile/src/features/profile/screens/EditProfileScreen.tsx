@@ -23,6 +23,8 @@ export type FacultyChoice =
       text: string;
       retrying: boolean;
       onRetry: () => void;
+      /** Opens the help (M67). */
+      onHelp: () => void;
     }
   | {
       status: 'ready';
@@ -111,6 +113,7 @@ function FacultySection({ choice }: { choice: FacultyChoice }) {
           <ErrorState
             text={choice.text}
             onRetry={choice.onRetry}
+            onHelp={choice.onHelp}
             retrying={choice.retrying}
             testID="profile-edit-faculty-error"
           />

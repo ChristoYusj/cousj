@@ -9,6 +9,7 @@
 // clears (the button works again), and the gate's own offline (no provider known) asks the gate again.
 // Signed in but the gate still signed out after its 10 s limit: S-ERR, never a splash with no way out.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { AppState } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { getSupabase } from '../../../lib/supabase';
@@ -36,6 +37,7 @@ function fromBoot(state: BootState | null): WelcomeState {
 }
 
 export function WelcomeRoute() {
+  const router = useRouter();
   const { state: boot, retry } = useBoot();
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const running = useRef(false);
@@ -99,5 +101,5 @@ export function WelcomeRoute() {
   }, [known]);
 
   if (shown.kind === 'signedIn') return <SigningInScreen />;
-  return <WelcomeScreen state={shown} onSignIn={onSignIn} />;
+  return <WelcomeScreen state={shown} onSignIn={onSignIn} onHelp={() => router.push('/help')} />;
 }

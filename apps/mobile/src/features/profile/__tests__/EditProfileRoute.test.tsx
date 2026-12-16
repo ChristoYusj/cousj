@@ -178,7 +178,7 @@ describe('EditProfileRoute: M44', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
     expect(mockRouter.push).toHaveBeenLastCalledWith('/help');
     mockRouter.push.mockClear();
-    mockProfile = { kind: 'ready', profile: MAYA } as typeof mockProfile;
+    mockProfile = { kind: 'ready', profile: MAYA };
     mockFaculties = { status: 'error', error: { code: 'network', params: {} }, retrying: false };
     await screen.unmount();
     await renderWithI18n(<EditProfileRoute />);
