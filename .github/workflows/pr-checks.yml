@@ -86,6 +86,8 @@ jobs:
       # native-guard's Gradle merge (B04d) downloads Gradle and the Android build's libraries: cached, keyed on
       # the Gradle pin (native-guard.ts) and the lockfile (B04d review round 2). Tue 15 Dec 2026 (the cache quota):
       # restored on every run (a pull request reads main's copy); saved after native-guard on main only.
+      # Wed 16 Dec 2026: main-caches.yml saves main's copy after each change lands, under this same key (the nightly
+      # alone left it at 10 Dec), and the key covers the Maven Central mirror's init script.
       - name: Gradle's downloads, restored
         id: gradle-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -93,7 +95,7 @@ jobs:
           path: |
             ~/.gradle/wrapper
             ~/.gradle/caches
-          key: gradle-${{ runner.os }}-${{ hashFiles('tools/checks/native-guard.ts', 'pnpm-lock.yaml') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('tools/checks/native-guard.ts', 'tools/checks/gradle/**', 'pnpm-lock.yaml') }}
           restore-keys: gradle-${{ runner.os }}-
 
       - name: native-guard, the generated Android and iOS files (01 §5.2.4, 08 §16.2, 05 §18.2)

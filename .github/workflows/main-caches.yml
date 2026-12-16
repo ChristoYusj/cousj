@@ -1,0 +1,62 @@
+# main's copy of native-guard's Gradle downloads, saved after each change lands on main (B02a, Wed 16 Dec 2026).
+# Only a run on main saves a cache (pr-checks.yml, Tue 15 Dec 2026: the cache quota), and a pull request or a merge
+# group reads main's copy alone. Until now only the nightly's pr-suite saved it, and the nightly skips the nights when
+# main has not moved, so the merge queue's first run restored a copy from 10 Dec and fetched what it lacked from
+# Maven Central, which answered HTTP 429. This job saves under static's exact key (tools/ci/gate-wiring.test.ts):
+# when main already has that key it stops after the lookup; otherwise it runs native-guard on a clean Gradle home and
+# saves what it downloaded. It never runs on a pull request, a merge group, a tag or another branch.
+name: main-caches
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push makes an older run's copy stale before it is saved: one run at a time, the newest wins.
+concurrency:
+  group: main-caches
+  cancel-in-progress: true
+
+jobs:
+  gradle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # lookup-only: an exact hit downloads nothing; a miss restores nothing either (no restore-keys), so the saved
+      # copy holds this lockfile's downloads only, not every older entry's.
+      - name: Gradle's downloads, looked up
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: gradle-${{ runner.os }}-${{ hashFiles('tools/checks/native-guard.ts', 'tools/checks/gradle/**', 'pnpm-lock.yaml') }}
+          lookup-only: true
+
+      - if: steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: $/.github/actions/setup-pnpm
+
+      - name: native-guard, which fills Gradle's downloads
+        if: steps.gradle-cache.outputs.cache-hit != 'true'
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          GRADLE_OPTS: '-Dorg.gradle.daemon=false'
+        run: pnpm native-guard
+
+      - name: Gradle's downloads, saved (main only)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}

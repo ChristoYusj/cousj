@@ -7,6 +7,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- The landing checks (B02a, process): `/land` now refuses any pull request without an `Author:` line and an
+  owner `Critique:` line by the other model that says clean on the exact head SHA, and a security-critical one
+  without its Round 2 and `/security-review` lines; `docs:check` refuses a pull request or a merge on its
+  branch that drops a row of the decisions log, AI-USAGE, the changelog or the step status (#247, #258).
 - B34: every event of the notification catalogue has an inbox title of its own (no more "Trip update" for a
   row without a name), with the trip on the second line, and the T−15 and drivers' reminders.
 - B30: Home's "Where to?" card at rest (M11, `WhereToCard`): Where to? opens M22 and Offer a ride the publish
@@ -640,6 +644,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   new ones keep their dot; retry and older pages, a `not_found` cursor being the end of the list), its
   `markAllSeen` (every row read, once per visit, best effort, sent only once the newest page has answered or the
   inbox has closed) and Home's bell `useBellCount`. No screen uses them yet.
+- B25 (push registration, part 1, the typed calls): `@cousj/schemas` parses register_push_token's and
+  unregister_push_token's answers (`parsePushRegistration`: the registration confirmed, else malformed;
+  `parsePushUnregistration`: removed true or false, both answers), and `@cousj/api-client` calls them as
+  `registerPushToken(client, { token, platform, appVersion }, signal)` and `unregisterPushToken(client, token,
+signal)`, settled as the other writes: the parsed answer, the server's error (invalid_input, rate_limited,
+  account_inactive) or a fault on the way, never both. Nothing logs or keeps the token.
 - B26: the own profile's data hooks for M15 and M44 (`apps/mobile/src/features/profile/queries.ts`):
   `useMyProfile` (loading, error with retrying, ready; retry; 10 s limit; aborted on unmount) and
   `useSaveMyProfile` (busy and error; a second tap ignored; the saved profile handed to M15). Not wired into a
@@ -859,6 +869,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B02a: native-guard's Gradle reads Maven Central through Google's mirror and retries a refused download longer,
+  after repo.maven.apache.org answered HTTP 429 to CI; a new `main-caches` workflow saves main's Gradle cache
+  after each change lands (the nightly alone left it at 10 Dec).
 - B08b (Sign out, #209): when supabase-js cannot end the session and `signOut` removes the stored session
   itself, auth-js emits no `SIGNED_OUT`, so `signOut` now runs the boot gate again (`rerunBoot`, the
   caller's `useBoot().retry`) and the app lands on Welcome with no restart.
