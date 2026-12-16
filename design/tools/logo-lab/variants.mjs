@@ -1,8 +1,11 @@
 // Round 2 variant sheet: node variants.mjs -> <scratch>/preview/logo-variants.html
 import { writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { palettes, iconSvg, roadLine, roadPin, gradCar3, monogram2 } from './marks.mjs';
 
-const OUT = 'C:/Users/christopheryazigi/AppData/Local/cousj-design/preview/logo-variants.html';
+const SCR = process.env.COUSJ_SCRATCH || join(homedir(), 'AppData', 'Local', 'cousj-design').replaceAll('\\', '/');
+const OUT = `${SCR}/preview/logo-variants.html`;
 const V = [
   { name: "Now: one road, closed loop", fn: (p) => roadLine(p, { sw: 11, ring: "sky" }) },
   { name: "New: outlined pin, inner r 7", fn: (p) => roadPin(p, {}) },

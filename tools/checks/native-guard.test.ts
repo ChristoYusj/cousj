@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { introspect } from './cleartext-guard.ts';
+import { BADGE_PERMISSIONS, introspect } from './cleartext-guard.ts';
 import { cmdArgs } from './lib/windows.ts';
 import {
   androidProblems,
@@ -232,6 +232,35 @@ describe('mergedManifestProblems: the Gradle-merged release manifest (B04d; 08 �
   });
 });
 
+// B25: what expo-notifications brings into the merged manifest (its own manifest, firebase-messaging's and
+// ShortcutBadger's), and what 08 §16.2 allows of it (amended Wed 9 Dec 2026: the student's yes, via the
+// Orchestrator's chat): the prompt and Firebase's three, never the boot start or a launcher's badge.
+const PUSH_ALLOWED = [
+  'android.permission.POST_NOTIFICATIONS',
+  'android.permission.WAKE_LOCK',
+  'android.permission.ACCESS_NETWORK_STATE',
+  'com.google.android.c2dm.permission.RECEIVE',
+];
+const uses = (name: string) => `<uses-permission android:name="${name}" />`;
+
+describe('mergedManifestProblems: the push permissions (B25; 08 §16.2, amended Wed 9 Dec 2026)', () => {
+  it("accepts the notification prompt and Firebase Cloud Messaging's three permissions", () => {
+    expect(mergedManifestProblems('staging', merged(PUSH_ALLOWED.map(uses).join('\n  ')))).toEqual(
+      [],
+    );
+  });
+
+  it("still refuses the boot start and every launcher's badge permission", () => {
+    const refused = ['android.permission.RECEIVE_BOOT_COMPLETED', ...BADGE_PERMISSIONS];
+    expect(mergedManifestProblems('production', merged(refused.map(uses).join('\n  ')))).toEqual(
+      refused.map(
+        (name) =>
+          `production: the merged release manifest asks for ${name}, which 08 §16.2 does not list`,
+      ),
+    );
+  });
+});
+
 describe('iosTarget: the iOS project file decides which Info.plist is checked (review round 2)', () => {
   // the shape of Expo SDK 57's template (expo-template-bare-minimum): one application target
   const target = (name: string, plist: string) =>
@@ -351,6 +380,27 @@ describe('iosProblems: the generated Info.plist and privacy manifest', () => {
     ]);
   });
 
+  it('refuses any background mode, background push and location included (08 L-2; B25 round 2)', () => {
+    for (const modes of [['remote-notification'], ['location'], ['fetch', 'processing']]) {
+      const info = plist(
+        `<key>UIBackgroundModes</key><array>${modes.map((mode) => `<string>${mode}</string>`).join('')}</array>`,
+      );
+      expect(iosProblems('production', info, privacy).join('\n'), modes.join()).toContain(
+        'UIBackgroundModes',
+      );
+    }
+    expect(
+      iosProblems(
+        'production',
+        plist('<key>UIBackgroundModes</key><string>remote-notification</string>'),
+        privacy,
+      ).join('\n'),
+    ).toContain('UIBackgroundModes is not a list');
+    expect(
+      iosProblems('production', plist('<key>UIBackgroundModes</key><array></array>'), privacy),
+    ).toEqual([]);
+  });
+
   it('refuses a missing privacy manifest, or one that tracks', () => {
     expect(iosProblems('staging', plist(''), null)).toEqual([
       'staging: no PrivacyInfo.xcprivacy was generated (05 §18.2)',
@@ -378,7 +428,7 @@ describe('the app as it stands (expo prebuild, staging and production)', () => {
 });
 
 describe('the iOS declarations in app.config.ts (05 §18.2; research 13; ADR 0006)', () => {
-  it('declares the Required Reason APIs of the linked packages, no tracking, no data collected yet', () => {
+  it('declares the Required Reason APIs of the linked packages, no tracking, and the device id push collects', () => {
     const config = introspect('production') as {
       ios?: {
         privacyManifests?: {
@@ -394,7 +444,16 @@ describe('the iOS declarations in app.config.ts (05 §18.2; research 13; ADR 000
     };
     const manifest = config.ios?.privacyManifests;
     expect(manifest?.NSPrivacyTracking).toBe(false);
-    expect(manifest?.NSPrivacyCollectedDataTypes).toEqual([]);
+    // ADR 0006: each data type joins with the feature that collects it; the push token is the DeviceID (B25),
+    // linked to the member for sending them their notifications, never tracking.
+    expect(manifest?.NSPrivacyCollectedDataTypes).toEqual([
+      {
+        NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeDeviceID',
+        NSPrivacyCollectedDataTypeLinked: true,
+        NSPrivacyCollectedDataTypeTracking: false,
+        NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+      },
+    ]);
     expect(
       Object.fromEntries(
         (manifest?.NSPrivacyAccessedAPITypes ?? []).map((entry) => [
@@ -410,12 +469,50 @@ describe('the iOS declarations in app.config.ts (05 §18.2; research 13; ADR 000
     });
   }, 180_000);
 
+  // B25 part 3, critical review round 2 (cross-checked): ADR 0014's push entitlement and "no background mode"
+  // had no check. Apple's production push service in staging and production, its sandbox in development, no
+  // other entitlement, and no background mode in any profile (08 L-2: foreground only).
+  it('pushes through the production service in staging and production, the sandbox in development, with no background mode', () => {
+    for (const [env, aps] of [
+      ['development', 'development'],
+      ['staging', 'production'],
+      ['production', 'production'],
+    ] as const) {
+      const config = introspect(env) as {
+        ios?: { entitlements?: Record<string, unknown> };
+        _internal?: { modResults?: { ios?: { infoPlist?: Record<string, unknown> } } };
+      };
+      expect(config.ios?.entitlements, env).toEqual({ 'aps-environment': aps });
+      expect(
+        config._internal?.modResults?.ios?.infoPlist?.['UIBackgroundModes'],
+        env,
+      ).toBeUndefined();
+    }
+  }, 600_000);
+
   it('says the app uses no non-exempt encryption (ADR 0006)', () => {
     const config = introspect('production') as {
       ios?: { config?: { usesNonExemptEncryption?: boolean } };
     };
     expect(config.ios?.config?.usesNonExemptEncryption).toBe(false);
   }, 180_000);
+});
+
+// Tue 15 Dec 2026: the app is linked to the Expo project @cousj/cousj (owner cousj), so EAS builds from Actions find
+// it. Neither value is a secret; the access token stays outside the repository.
+describe('the Expo project link in app.config.ts (hand-over, 15 Dec 2026)', () => {
+  it.each(['development', 'staging'])(
+    '%s: owner cousj and the project id',
+    (env) => {
+      const config = introspect(env) as {
+        owner?: string;
+        extra?: { eas?: { projectId?: string } };
+      };
+      expect(config.owner).toBe('cousj');
+      expect(config.extra?.eas?.projectId).toBe('4f07cd67-1253-4597-a119-b313c1df8ba3');
+    },
+    180_000,
+  );
 });
 
 describe('gradleMerge: the Gradle run behind the merged-manifest check (B04d)', () => {
@@ -654,15 +751,29 @@ describe('B14b: the foreground location MapLibre brings (08 §16.2, Q8b)', () =>
       'production: Info.plist asks for location always (NSLocationAlwaysAndWhenInUseUsageDescription), not only in use (08 L-2)',
       'production: Info.plist asks for location always (NSLocationAlwaysUsageDescription), not only in use (08 L-2)',
       'production: Info.plist runs location in the background (UIBackgroundModes location; 08 L-2)',
+      'production: Info.plist UIBackgroundModes asks to run in the background (remote-notification)',
     ]);
   });
 
-  it('accepts location in use only, with other background modes', () => {
+  // B25 (08 L-2, foreground only): no other background mode is accepted beside location in use either.
+  it('accepts location in use only, with no background mode', () => {
     const info = plist(
       '<key>NSLocationWhenInUseUsageDescription</key><string>x</string>' +
-        '<key>UIBackgroundModes</key><array><string>remote-notification</string></array>',
+        '<key>UIBackgroundModes</key><array></array>',
     );
     expect(iosProblems('production', info, privacy)).toEqual([]);
+    expect(
+      iosProblems(
+        'production',
+        plist(
+          '<key>NSLocationWhenInUseUsageDescription</key><string>x</string>' +
+            '<key>UIBackgroundModes</key><array><string>remote-notification</string></array>',
+        ),
+        privacy,
+      ),
+    ).toEqual([
+      'production: Info.plist UIBackgroundModes asks to run in the background (remote-notification)',
+    ]);
   });
 });
 

@@ -187,7 +187,6 @@
 | `date-fns` 4 + `@date-fns/tz` | 4.x | Asia/Beirut display arithmetic | Core |
 | `i18next` + `react-i18next` + `expo-localization` | 26.4.x, 17.0.x, SDK 57 | i18n | Core |
 | `expo-file-system` + `expo-sharing` | SDK 57 | "Download my data" | Core |
-| `@sentry/react-native` | current | crash reports to the self-hosted **GlitchTip** DSN, PII scrubbed (§15) | Core |
 | `expo-image` | SDK 57 | avatar and car photos | X1 |
 | `expo-image-picker` + `expo-image-manipulator` | SDK 57 | photo pick/crop; re-encoding strips EXIF (incl. GPS) | X1 |
 | `@tanstack/react-query-persist-client` + `@tanstack/query-async-storage-persister` | 5.104.x | encrypted offline trip card | X7 |
@@ -480,7 +479,7 @@ The server shapes every read model so that these rules hold without client filte
 | `deletion_blocked` | delete | — | back to the M61 checklist |
 | `reauth_required` | delete | — | step-up sign-in (§6.13) |
 | `network` / `timeout` (client) | any | "No connection. Check your network and try again." | S-OFF or retry |
-| `edge_blocked` (client; added Wed 7 Oct 2026, ADD-SEC) | any call whose answer is not JSON, or is `text/html`: a WAF in front of the API blocked it (01 §7.4); the support ID is read from the JSON 403 (`support_id`) or found in the page, else absent | "Blocked by USJ network security. If this keeps happening, contact help with support ID {{supportId}}." ("…contact help." when there is no ID) | S-ERR with Try again and Help; never retried automatically; reported to GlitchTip with the status, the host and the support ID, never the body |
+| `edge_blocked` (client; added Wed 7 Oct 2026, ADD-SEC) | any call whose answer is not JSON, or is `text/html`: a WAF in front of the API blocked it (01 §7.4); the support ID is read from the JSON 403 (`support_id`) or found in the page, else absent | "Blocked by USJ network security. If this keeps happening, contact help with support ID {{supportId}}." ("…contact help." when there is no ID) | S-ERR with Try again and Help; never retried automatically; never logged with its body |
 | `unknown` | any | "Something went wrong. Try again, or contact help with code {{ref}}." | S-ERR |
 
 ### 4.5 Feature flags and the one-extra-at-a-time rule
@@ -1803,7 +1802,7 @@ Applies to every Core screen and to each extra before its gate (APP-CONCEPT §2 
 | Certificate pinning | not in v1 (research 05 §7.4.1); documented as a production step |
 | Root/jailbreak detection | not in v1 (server enforces everything; research 05 §7.4.2) |
 | Screenshots | allowed (research 09 T5: blocking breaks accessibility and our demo recordings) |
-| Logs and crash reports | `logger` strips to warn/error in release; `@sentry/react-native` → GlitchTip with `sendDefaultPii: false`, `beforeSend`/`beforeBreadcrumb` removing URLs' query strings, request bodies, and any key matching `lat\|lng\|coord\|token\|body\|name\|note\|plate`; user context = UUID only; no session replay |
+| Logs | `logger` strips to warn/error in release; no crash-reporting or error-tracking service in v1 (no Sentry, no GlitchTip; the student, 15 Dec 2026). User context in a log = UUID only |
 | Clipboard | the app never writes personal data to the clipboard |
 | Backups | `android:allowBackup="false"`; iOS: only the Keychain item (accessibility `WHEN_UNLOCKED_THIS_DEVICE_ONLY` for the AES key) [I] |
 | Photos | EXIF stripped by re-encoding before upload (X1) |
@@ -1870,7 +1869,6 @@ iOS 16.4 (the deployment target) cannot be exercised on the current CI images; t
 | Wallet provider (X6) | mock | mock | mock (TEST MODE) | partner (mock refused unless `WALLET_ALLOW_MOCK=true` server-side) |
 | Env ribbon | yes | yes | yes | no |
 | Developer menu | yes | no | yes | no |
-| Crash reports | off | off | GlitchTip staging DSN | GlitchTip production DSN |
 | Distribution | local | CI artefact (APK; iOS simulator `.app`) | signed APK (internal), TestFlight if the Apple team exists | stores via USJ accounts |
 | OTA updates | off | off | off | off |
 
@@ -1899,8 +1897,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['expo-localization', { supportsRTL: false }],
     ['expo-notifications', { icon: './assets/notification-icon.png' }],
     ['expo-location', { /* §10.4; the core live task's flags (S0-58) */ }],
-    '@maplibre/maplibre-react-native', '@sentry/react-native/expo'],
-  extra: { eas: { projectId: process.env.EAS_PROJECT_ID }, appEnv: ENV },
+    '@maplibre/maplibre-react-native'],
+  owner: 'cousj',   // the Expo org; the project id is public and written in the file (15 Dec 2026), not read from the environment
+  extra: { eas: { projectId: '4f07cd67-1253-4597-a119-b313c1df8ba3' }, appEnv: ENV },
 });
 ```
 
@@ -1908,7 +1907,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 
 *Amended Wed 21 Oct 2026 (S0-159, B04c):* `icon`, `ios.icon` (light, dark, tinted), `android.adaptiveIcon` (foreground, monochrome, background `#FFFFFF`, or `#E3E1EC` in development) and the `expo-splash-screen` plugin take the PNGs that `pnpm brand:build` makes (07 §7.2, §7.3); staging and e2e use the TEST icons.
 
-Build-time configuration (`lib/env.ts`, zod-validated, all public): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_GLITCHTIP_DSN`. *Added Sat 28 Nov 2026 (B08b):* `EXPO_PUBLIC_IDP_END_SESSION_URL`, Keycloak's end-session endpoint, set in the development, e2e and staging builds and refused in production (§6.1 Sign-out). Everything else the app needs before sign-in comes from `get_public_config()` at runtime (`auth.provider`, `app.min_version`, `app.maintenance`, `app.environment_label`, `map.*`, `support.contact_email`; 01 §6.1 C4, AR-5), and the providers a build accepts are compiled from `APP_ENV` (a `production` build refuses `keycloak`, 01 §8.5). A bundled copy of **map style D** (calmed OpenFreeMap Liberty, S0-21; built from `ui-design/design/tools/map-lab/styles/variants.mjs` variant D) is the map fallback; the earlier `cousj-light` (Positron) style is retired (07 §6 is being rewritten). The Expo project id for push tokens comes from the free Expo account on the student's USJ address (accounts inventory).
+Build-time configuration (`lib/env.ts`, zod-validated, all public): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. *Added Sat 28 Nov 2026 (B08b):* `EXPO_PUBLIC_IDP_END_SESSION_URL`, Keycloak's end-session endpoint, set in the development, e2e and staging builds and refused in production (§6.1 Sign-out). Everything else the app needs before sign-in comes from `get_public_config()` at runtime (`auth.provider`, `app.min_version`, `app.maintenance`, `app.environment_label`, `map.*`, `support.contact_email`; 01 §6.1 C4, AR-5), and the providers a build accepts are compiled from `APP_ENV` (a `production` build refuses `keycloak`, 01 §8.5). A bundled copy of **map style D** (calmed OpenFreeMap Liberty, S0-21; built from `ui-design/design/tools/map-lab/styles/variants.mjs` variant D) is the map fallback; the earlier `cousj-light` (Positron) style is retired (07 §6 is being rewritten). The Expo project id for push tokens comes from the free Expo account on the student's USJ address (accounts inventory).
 
 ### 18.3 `eas.json` (shape)
 
@@ -2135,7 +2134,7 @@ Proposed to the owners of 02, 03 and 07 (02 and 03 own the final field and rule 
 | App identifiers | bundle/package `app.cousj.dev`, `app.cousj.staging` (01 §7.3) and `lb.edu.usj.cousj` (production, USJ accounts only); schemes `cousj`, `cousj-staging`, `cousj-dev`; display names CoUSJ / CoUSJ Staging / CoUSJ Dev / CoUSJ E2E |
 | Android channels | `trip_updates`, `requests`, `reminders`, `messages`, `account`, `wallet` (X6), `live_location` (Core since S0-58) |
 | Push `data` payload | `{ notification_id, type, url }` |
-| Env vars | `APP_ENV`, `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_GLITCHTIP_DSN`, `EXPO_PUBLIC_IDP_END_SESSION_URL` (*added Sat 28 Nov 2026, B08b:* Keycloak's end-session endpoint, test server only, refused in production), `EAS_PROJECT_ID` (the auth provider, map URLs, environment label and support e-mail come from `get_public_config()`) |
+| Env vars | `APP_ENV`, `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_IDP_END_SESSION_URL` (*added Sat 28 Nov 2026, B08b:* Keycloak's end-session endpoint, test server only, refused in production) (the auth provider, map URLs, environment label and support e-mail come from `get_public_config()`) |
 | Device storage keys | `install_id`, `account_state_cache`, `prefs.navApp`, `prefs.pinHintSeen`, `prefs.notifBannerDismissedAt`, `offline.v1` (X7) |
 | Screen ids | M01–M71 plus nine "b" screens (M05b, M06b, M15b, M43b, M55b, M56b, M62b, M63b, M66b) = **80 IDs** (M06b, M15b and M43b added S0-160); M05b retired on 2 Oct 2026, M43b is drawn by the phone, M18 merged into M16 (S0-100), M25 retired (S0-99), M33 and M34 retired (S0-111), so **74 screens** are built (this file) |
 

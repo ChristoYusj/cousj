@@ -84,18 +84,51 @@ function androidManifest(config: unknown): Manifest | undefined {
     ?.manifest?.manifest;
 }
 
-// 08 §16.2's permission list, as far as the steps so far need it: notifications and the foreground service
-// join with their steps (review round 1). Foreground location, fine and coarse, joined with B14b: MapLibre's
-// own manifest asks for both, and the app asks the member the first time a map opens (Q8b, the student's
-// answer of Wed 9 Dec 2026). Background location never joins (08 L-2). The network state joined with B14b
-// too (the student's answer of Tue 15 Dec 2026, option A): MapLibre's connectivity check reads it; its
-// Wi-Fi state does not join and app.config.ts removes it.
+// 08 §16.2's permission list, as far as the steps so far need it: the foreground service joins with its step
+// (review round 1). Foreground location, fine and coarse, joined with B14b: MapLibre's own manifest asks for
+// both, and the app asks the member the first time a map opens (Q8b, the student's answer of Wed 9 Dec 2026).
+// Background location never joins (08 L-2). The network state joined with B14b too (the student's answer of
+// Tue 15 Dec 2026, option A): MapLibre's connectivity check reads it; its Wi-Fi state does not join and
+// app.config.ts removes it. B25 adds push (08 §16.2, amended Wed 9 Dec 2026 with the student's yes): the
+// notification prompt, and the three that Firebase Cloud Messaging's library declares to receive pushes
+// (the network state among them, already on the list).
 export const ALLOWED_PERMISSIONS = new Set([
   'android.permission.INTERNET',
   'android.permission.ACCESS_FINE_LOCATION',
   'android.permission.ACCESS_COARSE_LOCATION',
   'android.permission.ACCESS_NETWORK_STATE',
+  'android.permission.POST_NOTIFICATIONS',
+  'android.permission.WAKE_LOCK',
+  'com.google.android.c2dm.permission.RECEIVE',
 ]);
+
+/**
+ * The launcher badge permissions of ShortcutBadger 1.1.22, which expo-notifications links (its AAR's manifest,
+ * read from Maven Central, B25). 08 §16.2 allows none of them: app.config.ts removes each one, and the tests
+ * check that the real staging and production manifests do.
+ */
+export const BADGE_PERMISSIONS: readonly string[] = [
+  'com.android.launcher.permission.READ_SETTINGS',
+  'com.android.launcher.permission.WRITE_SETTINGS',
+  'com.android.launcher.permission.INSTALL_SHORTCUT',
+  'com.android.launcher.permission.UNINSTALL_SHORTCUT',
+  'com.sec.android.provider.badge.permission.READ',
+  'com.sec.android.provider.badge.permission.WRITE',
+  'com.htc.launcher.permission.READ_SETTINGS',
+  'com.htc.launcher.permission.UPDATE_SHORTCUT',
+  'com.sonyericsson.home.permission.BROADCAST_BADGE',
+  'com.sonymobile.home.permission.PROVIDER_INSERT_BADGE',
+  'com.anddoes.launcher.permission.UPDATE_COUNT',
+  'com.majeur.launcher.permission.UPDATE_BADGE',
+  'com.huawei.android.launcher.permission.CHANGE_BADGE',
+  'com.huawei.android.launcher.permission.READ_SETTINGS',
+  'com.huawei.android.launcher.permission.WRITE_SETTINGS',
+  'android.permission.READ_APP_BADGE',
+  'com.oppo.launcher.permission.READ_SETTINGS',
+  'com.oppo.launcher.permission.WRITE_SETTINGS',
+  'me.everything.badger.permission.BADGE_COUNT_READ',
+  'me.everything.badger.permission.BADGE_COUNT_WRITE',
+];
 
 /**
  * Every permission the Android manifest asks for that 08 §16.2 does not list. Expo's template adds a few

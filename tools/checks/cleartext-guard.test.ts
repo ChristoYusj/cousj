@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_PERMISSIONS,
+  BADGE_PERMISSIONS,
   checkRepo,
   cleartextProblems,
   introspect,
@@ -241,11 +242,11 @@ describe('B14b: foreground location joins the list (08 §16.2, Q8b)', () => {
     expect(
       permissionProblems(
         'production',
-        manifest(['ACCESS_FINE_LOCATION', 'ACCESS_BACKGROUND_LOCATION', 'POST_NOTIFICATIONS']),
+        manifest(['ACCESS_FINE_LOCATION', 'ACCESS_BACKGROUND_LOCATION', 'RECEIVE_BOOT_COMPLETED']),
       ),
     ).toEqual([
       'production: the Android manifest asks for android.permission.ACCESS_BACKGROUND_LOCATION, which 08 §16.2 does not list',
-      'production: the Android manifest asks for android.permission.POST_NOTIFICATIONS, which 08 §16.2 does not list',
+      'production: the Android manifest asks for android.permission.RECEIVE_BOOT_COMPLETED, which 08 §16.2 does not list',
     ]);
   });
 
@@ -255,6 +256,9 @@ describe('B14b: foreground location joins the list (08 §16.2, Q8b)', () => {
       'android.permission.ACCESS_FINE_LOCATION',
       'android.permission.ACCESS_NETWORK_STATE',
       'android.permission.INTERNET',
+      'android.permission.POST_NOTIFICATIONS',
+      'android.permission.WAKE_LOCK',
+      'com.google.android.c2dm.permission.RECEIVE',
     ]);
   });
 
@@ -268,4 +272,64 @@ describe('B14b: foreground location joins the list (08 §16.2, Q8b)', () => {
       'production: the Android manifest asks for android.permission.ACCESS_WIFI_STATE, which 08 §16.2 does not list',
     ]);
   });
+});
+
+describe("B25: the push permissions (08 §16.2, amended Wed 9 Dec 2026, the student's yes)", () => {
+  const manifest = (names: string[]) => ({
+    _internal: {
+      modResults: {
+        android: {
+          manifest: {
+            manifest: { 'uses-permission': names.map((name) => ({ $: { 'android:name': name } })) },
+          },
+        },
+      },
+    },
+  });
+
+  // The whole list is pinned by B14b's 'holds exactly the permissions the steps so far need' above.
+  it("allows the notification prompt and Firebase Cloud Messaging's three", () => {
+    expect(
+      permissionProblems(
+        'production',
+        manifest([
+          'android.permission.INTERNET',
+          'android.permission.POST_NOTIFICATIONS',
+          'android.permission.WAKE_LOCK',
+          'android.permission.ACCESS_NETWORK_STATE',
+          'com.google.android.c2dm.permission.RECEIVE',
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("names ShortcutBadger 1.1.22's twenty launcher permissions, none of them allowed", () => {
+    expect(BADGE_PERMISSIONS).toHaveLength(20);
+    expect(new Set(BADGE_PERMISSIONS).size).toBe(20);
+    expect(BADGE_PERMISSIONS.filter((name) => ALLOWED_PERMISSIONS.has(name))).toEqual([]);
+  });
+
+  it('removes the boot start and every badge permission in the real staging and production manifests', () => {
+    for (const env of ['staging', 'production']) {
+      const config = introspect(env) as {
+        _internal?: {
+          modResults?: {
+            android?: {
+              manifest?: {
+                manifest?: { 'uses-permission'?: { $?: Record<string, string> }[] };
+              };
+            };
+          };
+        };
+      };
+      const removed = new Set(
+        (config._internal?.modResults?.android?.manifest?.manifest?.['uses-permission'] ?? [])
+          .filter((element) => element.$?.['tools:node'] === 'remove')
+          .map((element) => element.$?.['android:name']),
+      );
+      for (const name of ['android.permission.RECEIVE_BOOT_COMPLETED', ...BADGE_PERMISSIONS]) {
+        expect([env, name, removed.has(name)]).toEqual([env, name, true]);
+      }
+    }
+  }, 360_000);
 });

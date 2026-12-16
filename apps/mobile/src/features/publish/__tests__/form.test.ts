@@ -6,6 +6,7 @@ import {
   canLeaveRouteStep,
   initialPublishForm,
   publishFormReducer,
+  returnTripForm,
   routeStepIssues,
   SEATS_DEFAULT,
   type PublishForm,
@@ -172,5 +173,22 @@ describe('canLeaveRouteStep (05 M16 Accept: Next is off until the step is comple
 
   it('stays off while a field is in error (S0-101)', () => {
     expect(ok(filled({ arriveBy: '07:40' }))).toBe(false);
+  });
+});
+
+describe('returnTripForm (05 M21 Add the return trip)', () => {
+  it('leaves the same campus for the same point on the same day, with no time and the same seats', () => {
+    const there = filled({ seats: 2 });
+    expect(returnTripForm(there)).toEqual({
+      ...there,
+      direction: 'from_campus',
+      leaveAt: null,
+      arriveBy: null,
+    });
+  });
+
+  it('is a new form the reducer can take whole', () => {
+    const back = returnTripForm(filled());
+    expect(publishFormReducer(filled(), { type: 'replace', form: back })).toBe(back);
   });
 });

@@ -45,7 +45,9 @@ export type PublishFormAction =
   | { type: 'day'; day: LocalDate }
   | { type: 'leaveAt'; time: string }
   | { type: 'arriveBy'; time: string }
-  | { type: 'seats'; seats: number };
+  | { type: 'seats'; seats: number }
+  /** A whole new draft: M21's return trip (05 M21). */
+  | { type: 'replace'; form: PublishForm };
 
 export function initialPublishForm(now: Date, campusId: string | null): PublishForm {
   const today = beirutDate(now);
@@ -93,7 +95,17 @@ export function publishFormReducer(form: PublishForm, action: PublishFormAction)
       return { ...form, arriveBy: action.time };
     case 'seats':
       return { ...form, seats: action.seats };
+    case 'replace':
+      return action.form;
   }
+}
+
+/**
+ * M21's Add the return trip (05 M21 Accept): from the same campus to the same point, on the same day with the
+ * same seats, the time empty (never copied: the driver chooses it).
+ */
+export function returnTripForm(form: PublishForm): PublishForm {
+  return withoutTimes({ ...form, direction: 'from_campus' });
 }
 
 /** draft.ts's faults of the chosen times; none before the departure is chosen. */

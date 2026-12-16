@@ -163,11 +163,20 @@ export function iosProblems(
       );
     }
   }
+  // Foreground only (08 L-2): no background mode at all, background push and location included (B25)
   const modes = info['UIBackgroundModes'];
   if (Array.isArray(modes) && modes.includes('location')) {
     problems.push(
       `${env}: Info.plist runs location in the background (UIBackgroundModes location; 08 L-2)`,
     );
+  }
+  const others = Array.isArray(modes) ? modes.filter((mode) => mode !== 'location') : [];
+  if (others.length > 0) {
+    problems.push(
+      `${env}: Info.plist UIBackgroundModes asks to run in the background (${others.join(', ')})`,
+    );
+  } else if (modes !== undefined && !Array.isArray(modes)) {
+    problems.push(`${env}: Info.plist UIBackgroundModes is not a list`);
   }
   if (privacyManifest === null) {
     problems.push(`${env}: no PrivacyInfo.xcprivacy was generated (05 §18.2)`);
