@@ -234,7 +234,9 @@ delete from public.messages where conversation_id = 'a3500000-0000-4000-8000-000
 select is((select jsonb_build_array(r #> '{ok,messages}', r #> '{ok,has_more}', r #> '{ok,conversation,last_message}',
     r #> '{ok,conversation,unread_count}') from pg_temp.msgs('U-DRV', 'a3500000-0000-4000-8000-000000000002') as r),
   '[[], false, null, 0]'::jsonb, 'a thread with no message: empty, nothing more, no last message, 0 unread (N2)');
-rollback to savepoint r2;
 
+-- No `rollback to savepoint` here: pgTAP keeps its running test number in a table, so a rollback to a savepoint taken
+-- before the last assertions rewinds it and finish() reports "planned 55 tests but ran 51" (pg_prove still says ok,
+-- since the printed numbers come from a sequence). The closing rollback below undoes everything.
 select * from finish();
 rollback;
