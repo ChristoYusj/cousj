@@ -5,7 +5,8 @@ import { screen, within } from '@testing-library/react-native';
 import { renderWithI18n } from '../../test/render';
 import type { MapLocationPorts } from '../map-location';
 import type { MapUrls } from '../map-style';
-import { ROUTE_LAYER_IDS, routeLayerStyles } from '../route-layers';
+import { MARKER_IMAGES } from '../marker-images';
+import { MARKER_IMAGE, ROUTE_LAYER_IDS, routeLayerStyles } from '../route-layers';
 import { RouteMap } from '../RouteMap';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -22,6 +23,7 @@ jest.mock('@maplibre/maplibre-react-native', () => {
     Map: (props: Record<string, unknown>) => <View testID="maplibre-map" {...props} />,
     Camera: (props: Record<string, unknown>) => <View testID="maplibre-camera" {...props} />,
     UserLocation: () => null,
+    Images: (props: Record<string, unknown>) => <View testID="maplibre-images" {...props} />,
     GeoJSONSource: named('source:'),
     Layer: named('layer:'),
     LocationManager: { requestPermissions: jest.fn() },
@@ -82,6 +84,30 @@ describe('RouteMap', () => {
       'stop',
       'mine',
     ]);
+  });
+
+  it('registers the marker images the layers name, before the sources that draw them (part E)', async () => {
+    await renderWithI18n(
+      <RouteMap
+        urls={URLS}
+        locationPorts={NEVER_ASKED}
+        route={null}
+        campus={{ at: CST, code: 'CST' }}
+      />,
+    );
+    const images = screen.getByTestId('maplibre-images', HIDDEN).props.images as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(images).sort()).toEqual(
+      [
+        MARKER_IMAGE.departure,
+        MARKER_IMAGE.mine,
+        MARKER_IMAGE.campus,
+        MARKER_IMAGE.campusBlock,
+      ].sort(),
+    );
+    expect(images).toBe(MARKER_IMAGES);
   });
 
   it('draws each layer from its own source (review round 1)', async () => {

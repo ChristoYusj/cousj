@@ -773,6 +773,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B14b (part 5, the route map): `RouteMap` draws a trip on `CousjMap`: the route navy on its white casing, the
   trip's campus pin and the departure, numbered stops and my pickup as symbol layers in 07 §6.4's order, framed
   on open inside the padding its screen gives. The marker images and the chips come with the next parts.
+- B14b (part 6, the marker images): the driver's start, my pickup and the campus pin, and the invisible campus
+  block, as PNGs at @1x, @2x and @3x drawn from SVG by `tools/markers` (`--check` re-renders and compares), and
+  registered by `RouteMap` through MapLibre's `Images`.
 - Process: CLAUDE.md slimmed for the cloud project (its hard, database, security, app and console rules kept word
   for word but for the matrix cells, automatic staging deploys and the merge rule); design 09 and `CONTRIBUTING.md`
   become background on process; the repository is public (APP-CONCEPT §2, design 09).
