@@ -261,8 +261,35 @@ describe('ConversationScreen (05 M42)', () => {
     expect(announce.mock.calls).toEqual([['Karim Haddad, 07:10: Leaving now.', { queue: true }]]);
   });
 
+  it('announces their message that lands above my send still waiting for the network (3d)', async () => {
+    const waiting: ChatMessage = {
+      id: 'pending:a',
+      at: '2026-10-12T04:09:00Z',
+      mine: true,
+      side: 'passenger',
+      body: 'On the way.',
+      quickReplyCode: null,
+      state: 'sending',
+    };
+    const theirs: ChatMessage = {
+      id: 'm4',
+      at: '2026-10-12T04:10:00Z',
+      mine: false,
+      side: 'driver',
+      body: 'Leaving now.',
+      quickReplyCode: null,
+      state: 'sent',
+    };
+    await renderWithI18n(
+      <Live
+        steps={[{ messages: [...THREAD, waiting] }, { messages: [...THREAD, theirs, waiting] }]}
+      />,
+    );
+    await nextStep();
+    expect(announce.mock.calls).toEqual([['Karim Haddad, 07:10: Leaving now.', { queue: true }]]);
+  });
+
   it('does not announce the older messages a page above the thread brings (3d)', async () => {
-    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
     const older: ChatMessage = {
       id: 'm0',
       at: '2026-10-11T15:10:00Z',
@@ -275,7 +302,6 @@ describe('ConversationScreen (05 M42)', () => {
     await renderWithI18n(<Live steps={[{}, { messages: [older, ...THREAD] }]} />);
     await nextStep();
     expect(announce).not.toHaveBeenCalled();
-    announce.mockRestore();
   });
 
   it('offers the earlier messages above the thread, and loads them on a scroll to the top (3d)', async () => {

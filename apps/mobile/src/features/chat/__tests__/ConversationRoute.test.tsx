@@ -196,7 +196,7 @@ describe('ConversationRoute: M42', () => {
 
   it("draws the read mark on my messages up to the other member's read marker, to the microsecond (3d)", async () => {
     const later: Message = {
-      ...MESSAGES[1]!,
+      ...(MESSAGES[1] as Message),
       id: 4,
       quickReplyCode: 'at_pickup',
       createdAt: '2026-12-16T07:46:00.000500+00:00',

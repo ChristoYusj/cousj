@@ -9,7 +9,10 @@
 // thread whose other member is hidden (a block, a sanction, a deletion) are M68, which never says why (05
 // M68, 08 §6.4). The header opens M35 and, by its action, M26; ⋯ opens M35 too, which holds 05 section 11's
 // Report and Block, until the menu sheet comes with B39's routes. The clock moves every 30 s, so the chips
-// appear at T−60 on an open screen.
+// appear at T−60 on an open screen. B35 part 3d: my stored message reads "Read" (the double check) once the
+// other member's read marker (`other_read_at`, the time of the newest message they read) reaches its time, to
+// the microsecond; a send waiting for the network is a pending bubble like one being sent (05 §9.1); the
+// earlier messages load from the top of the thread.
 import type { Conversation, Message } from '@cousj/schemas';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -45,12 +48,29 @@ function useNow(): Date {
   return now;
 }
 
+/**
+ * An ISO 8601 instant as [whole seconds since the epoch, microseconds], so two server times that share a
+ * millisecond still compare (Date keeps milliseconds; Postgres keeps microseconds).
+ */
+function instant(iso: string): [number, number] {
+  const fraction = /\.(\d+)/.exec(iso)?.[1] ?? '';
+  const seconds = Math.floor(Date.parse(iso.replace(/\.\d+/, '')) / 1000);
+  return [seconds, Number(fraction.slice(0, 6).padEnd(6, '0'))];
+}
+
+function notAfter(a: string, b: string): boolean {
+  const [as, au] = instant(a);
+  const [bs, bu] = instant(b);
+  return as < bs || (as === bs && au <= bu);
+}
+
 /** The screen's messages: the stored ones, then my pending sends, each in the words of its sender's side. */
 function chatMessages(
   side: RideSide,
   messages: readonly Message[],
   pending: readonly PendingSend[],
   removed: string,
+  otherReadAt: string | null,
 ): ChatMessage[] {
   const theirs: RideSide = side === 'driver' ? 'passenger' : 'driver';
   return [
@@ -61,7 +81,10 @@ function chatMessages(
       side: m.mine ? side : theirs,
       body: m.removed ? removed : m.body,
       quickReplyCode: m.removed ? null : m.quickReplyCode,
-      state: 'sent' as const,
+      state:
+        m.mine && otherReadAt !== null && notAfter(m.createdAt, otherReadAt)
+          ? ('read' as const)
+          : ('sent' as const),
     })),
     ...pending.map((p) => ({
       id: `${PENDING}${p.clientMsgId}`,
@@ -84,7 +107,7 @@ export function ConversationRoute() {
   // A list or no value is no id: useConversation answers notFound for it without a call.
   const conversationId = typeof params.conversationId === 'string' ? params.conversationId : '';
   const focused = useIsFocused();
-  const { query, retry, send, resend } = useConversation(conversationId, focused);
+  const { query, retry, send, resend, loadOlder } = useConversation(conversationId, focused);
   const now = useNow();
   const [draft, setDraft] = useState('');
 
@@ -111,6 +134,7 @@ export function ConversationRoute() {
           query.messages,
           query.pending,
           t('chat.message.removed'),
+          conversation.otherReadAt,
         )}
         now={now}
         quickReplies={
@@ -136,6 +160,8 @@ export function ConversationRoute() {
         focused={focused}
         refusal={refusal === undefined ? undefined : t(refusal.key, refusal.params)}
         reconnecting={query.reconnecting}
+        older={query.older}
+        onLoadOlder={loadOlder}
       />
     );
   }
