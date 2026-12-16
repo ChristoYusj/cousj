@@ -8,7 +8,8 @@
 //   (default: the merge base with refs/remotes/origin/main and HEAD; with no head, the working tree and the index,
 //   so an edit counts staged or not, and staged then undone on the disk too). CI passes the base branch as fetched,
 //   never the event's base.sha: an older base counts a migration merged after it as an addition. The base is named
-//   by its full refname: git reads a short "origin/main" as a tag or a local branch of that name first.
+//   by its full refname: git reads a short "origin/main" as a tag or a local branch of that name first. On a merge
+//   group (the merge queue), CI passes merge_group.base_sha, the group's parent commit, which is never stale.
 import { execFileSync } from 'node:child_process';
 import { repoRoot } from './lib/repo.ts';
 
