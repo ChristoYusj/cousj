@@ -399,6 +399,29 @@ describe('checkSharedLogs: the shared logs only grow', { timeout: GIT_CASE_MS },
     );
   });
 
+  it('names an unreadable blob once, and skips one that only a commit on the way held', () => {
+    mergedMain();
+    write(STATUS, 'steps: [\n');
+    commit('wip: broken yaml');
+    write(STATUS, status('B01'));
+    commit('docs: yaml fixed');
+    mainGainsRowB();
+    git('merge', '--quiet', '--no-ff', '-m', 'merge main', 'main');
+    git('checkout', '--quiet', 'HEAD~1');
+    git('checkout', '--quiet', '-b', 'second');
+    write(STATUS, 'steps: [\n');
+    commit('wip: broken again');
+    git('merge', '--quiet', '--no-ff', '-m', 'merge main', 'main');
+    // Round 2 (low): the head reads, so a broken step on the way is no finding.
+    git('checkout', '--quiet', 'step');
+    expect(checkSharedLogs(root, 'main', 'HEAD').violations).toEqual([]);
+    // The head does not read: one line, not one per merge and parent.
+    git('checkout', '--quiet', 'second');
+    expect(checkSharedLogs(root, 'main', 'HEAD').violations).toEqual([
+      expect.stringMatching(/^docs\/steps-status\.yaml: cannot read its rows at the head: /),
+    ]);
+  });
+
   it('throws when the base cannot be read', () => {
     mergedMain();
     expect(() => checkSharedLogs(root, 'refs/remotes/origin/main', 'HEAD')).toThrow(

@@ -393,6 +393,10 @@ describe('decide: every guard on the commented head commit', () => {
         'NOT-clean',
         "isn't clean",
         'never clean',
+        // Round 2 (low): a verdict hedged after "clean" is not clean either.
+        'clean (not really)',
+        'clean except one high finding open',
+        'clean but a medium is open',
       ]) {
         expect(decide(SHA, withCritique(`Critique: Sonnet, ${verdict}, on head ${SHA}`))).toEqual([
           critiqueNotClean,
@@ -424,10 +428,22 @@ describe('decide: every guard on the commented head commit', () => {
         `- Critique (lane): sonnet, clean, on ${SHA} (author Opus)`,
         `Critique: Sonnet 5.5 (the other model), clean, no high or medium, on head ${SHA}`,
         `Critique: Sonnet, no high or medium; clean, on head ${SHA}`,
+        // Round 2 (low): "clean: no open findings" is a clean verdict.
+        `Critique: Sonnet, clean: no open findings, on head ${SHA}`,
+        `Critique: Sonnet, clean (no high or medium), on head ${SHA}`,
         `Notes first\r\nCritique: Sonnet, clean, on head ${SHA}\r\n`,
       ]) {
         expect(decide(SHA, withCritique(line))).toEqual([]);
       }
+    });
+
+    it('stays fast on a long owner line (round 2: the negation pattern was quadratic)', () => {
+      const started = performance.now();
+      decide(
+        SHA,
+        withCritique(`Critique: Sonnet, ${'not a '.repeat(12_000)}clean, on head ${SHA}`),
+      );
+      expect(performance.now() - started).toBeLessThan(100);
     });
 
     it('reads the critique from owner comments only, never the description', () => {

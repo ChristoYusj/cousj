@@ -9,7 +9,8 @@
 // does not count); for docs/steps-status.yaml, each step and each split part by its id (its status and notes may
 // change). Headings and paragraphs are not rows. A row may be reworded (`reworded`: the same date and step, most of
 // its words kept), as when an ADR or a draft migration is renumbered; it is never dropped.
-// Usage: docs:check runs it (base refs/remotes/origin/main, head the working tree); the base is the base branch as
+// Usage: docs:check runs it (base refs/remotes/origin/main; rule 1 reads the working tree, rule 2 the merges up to
+// HEAD); the base is the base branch as
 // fetched, by its full refname (git reads a short "origin/main" as a tag or a local branch of that name first).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -28,7 +29,7 @@ export interface Result {
   base: string;
   /** The merge commits between the base and the head that were checked. */
   merges: number;
-  /** One line for each dropped row, in the order of SHARED_LOGS, the merge base's first. */
+  /** One line for each dropped row: rule 1's first (in the order of SHARED_LOGS), then each merge's, oldest first. */
   violations: string[];
 }
 
@@ -104,6 +105,9 @@ function split(row: string): { anchor: string; rest: string[] } {
   }
   return { anchor: row, rest: [] };
 }
+
+/** The anchor of a row (see `split`). */
+const anchorOf = (row: string): string => split(row).anchor;
 
 /**
  * True when `after` is `before` reworded, not another row: the same anchor, and at least 70 % of the words after it in
@@ -206,11 +210,13 @@ export function checkSharedLogs(root: string, base: string, head?: string): Resu
     }
     return found;
   };
-  // Rows read at one place; a file that does not parse is a violation of its own.
+  // Rows read at one place. A log that does not parse is a violation of its own at the merge base or the head (named
+  // once); on a commit between them (`quiet`), it is skipped: a broken work-in-progress commit is no lost row.
   const rows = (
     path: string,
     revision: string | undefined,
     where: string,
+    quiet = false,
   ): Set<string> | undefined => {
     let found: Set<string> | Error;
     if (revision === undefined) {
@@ -223,22 +229,33 @@ export function checkSharedLogs(root: string, base: string, head?: string): Resu
           : parsed(`${blob}:${path}`, path, () => git(root, ['cat-file', 'blob', blob]));
     }
     if (found instanceof Error) {
-      violations.push(
-        `${path}: cannot read its rows at ${where}: ${found.message.split('\n')[0] ?? ''}`,
-      );
+      const line = `${path}: cannot read its rows at ${where}: ${found.message.split('\n')[0] ?? ''}`;
+      if (!quiet && !violations.includes(line)) violations.push(line);
       return undefined;
     }
     return found;
   };
-  // A row is lost when `after` holds neither it nor a reworded form of it, and neither does the head (`kept`).
+  // A row is lost when `after` holds neither it nor a reworded form of it, and neither does the head (`kept`). The
+  // reworded forms are looked for among the rows of the same anchor only, so a large deletion stays quick.
+  const anchors = new WeakMap<Set<string>, Map<string, string[]>>();
+  const byAnchor = (set: Set<string>): Map<string, string[]> => {
+    let map = anchors.get(set);
+    if (map === undefined) {
+      map = new Map();
+      for (const row of set) {
+        const key = anchorOf(row);
+        map.set(key, [...(map.get(key) ?? []), row]);
+      }
+      anchors.set(set, map);
+    }
+    return map;
+  };
+  const holds = (set: Set<string> | undefined, row: string): boolean =>
+    set !== undefined &&
+    (set.has(row) ||
+      (byAnchor(set).get(anchorOf(row)) ?? []).some((other) => reworded(row, other)));
   const lost = (before: Set<string>, after: Set<string>, kept?: Set<string>): string[] =>
-    [...before].filter(
-      (row) =>
-        !after.has(row) &&
-        ![...after].some((other) => reworded(row, other)) &&
-        !(kept?.has(row) ?? false) &&
-        ![...(kept ?? [])].some((other) => reworded(row, other)),
-    );
+    [...before].filter((row) => !holds(after, row) && !holds(kept, row));
 
   // 1. The head keeps every row of the merge base.
   const final = new Map<string, Set<string> | undefined>();
@@ -273,10 +290,10 @@ export function checkSharedLogs(root: string, base: string, head?: string): Resu
       .split(' ')
       .slice(1);
     for (const path of SHARED_LOGS) {
-      const after = rows(path, merge, short(merge));
+      const after = rows(path, merge, short(merge), true);
       if (after === undefined) continue;
       for (const parent of parents) {
-        const before = rows(path, parent, short(parent));
+        const before = rows(path, parent, short(parent), true);
         if (before === undefined) continue;
         for (const row of lost(before, after, final.get(path))) {
           violations.push(

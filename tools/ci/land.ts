@@ -118,12 +118,16 @@ function critiqueReasons(sha: string, facts: Facts): string[] {
     .map((line) => labelled(line, 'Critique'))
     .filter((rest): rest is string => rest !== undefined && onHead.test(rest));
   // The verdict is a comma- or semicolon-separated field that starts with "clean"; a field that negates "clean" (not,
-  // no longer, never, n't, "clean: no") makes the line not clean (round 1).
-  const fields = (rest: string): string[] => rest.split(/[,;]/).map((field) => field.trim());
-  const negated = /\b(?:not|never|no\s+longer|\w+n['’]t)\b[\s\w-]*\bclean\b|\bclean\s*[:?]\s*no\b/i;
+  // no longer, never, n't, "clean: no") or hedges it (clean but, except, unless, however, not) makes the line not
+  // clean (rounds 1 and 2). Fields are read up to 500 characters, so a long owner line stays linear.
+  const fields = (rest: string): string[] =>
+    rest.split(/[,;]/).map((field) => field.trim().slice(0, 500));
+  const negated =
+    /\b(?:not|never|no\s+longer|\w+n['’]t)\b[\s\w-]*\bclean\b|\bclean\s*[:?]\s*no\s*$/i;
+  const hedged = /^clean\b.*\b(?:not|but|except|unless|however)\b/i;
   const clean = (rest: string): boolean =>
     fields(rest).some((field) => /^clean\b/i.test(field)) &&
-    !fields(rest).some((field) => negated.test(field));
+    !fields(rest).some((field) => negated.test(field) || hedged.test(field));
   if (critiques.some((rest) => !clean(rest))) {
     reasons.push(
       `an owner Critique line on ${sha} does not say clean: land only a head with no open high or medium finding`,
