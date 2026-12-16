@@ -458,19 +458,23 @@ describe('B33 races (03 §1.8, §5; T-RACE)', () => {
   // Member 21 drives trip 9 from CST at 17:00 (window to 17:55) with member 22's request, whose quote ends at 18:30
   // (window to 19:00), and publishes a trip to CST at 18:40 (its checked range from 18:10): it meets the longer
   // window only. Both calls take the driver's lock (03 §1.8 level 4), so the second sees the first's trip.
+  // The publish quote is made for this departure: publish_trip refuses a quote whose first stop leaves at another
+  // time (step 6b, the B28 quote-departure check, 20261215080000).
+  const departure =
+    "(((now() at time zone 'Asia/Beirut')::date + 3 + time '18:40') at time zone 'Asia/Beirut')";
   const publish = (): string => `select public.publish_trip(p_direction => 'to_campus',
     p_campus_id => (select id from public.campuses where code = 'CST'), p_pin_lat => 33.9817, p_pin_lng => 35.6267,
-    p_departure_at => ((now() at time zone 'Asia/Beirut')::date + 3 + time '18:40') at time zone 'Asia/Beirut',
+    p_departure_at => ${departure},
     p_latest_arrival_at => ((now() at time zone 'Asia/Beirut')::date + 3 + time '19:20') at time zone 'Asia/Beirut',
     p_seats => 3::smallint, p_route_quote_id => '${quote(100)}')`;
   const publishQuote = (driver: string): string => `
 insert into private.route_quotes (id, mode, requested_by, inputs_hash, stops, route_line, distance_m, duration_s,
   detour_m, detour_s, provider, base_distance_m, base_duration_s, expires_at)
 select '${quote(100)}', 'publish', '${driver}', repeat('c', 64), jsonb_build_array(
-    jsonb_build_object('seq', 0, 'kind', 'origin', 'point', '[35.6267, 33.9817]'::jsonb, 'label', 'Kaslik', 'eta_at', now() + interval '1 day'),
+    jsonb_build_object('seq', 0, 'kind', 'origin', 'point', '[35.6267, 33.9817]'::jsonb, 'label', 'Kaslik', 'eta_at', ${departure}),
     jsonb_build_object('seq', 1, 'kind', 'destination', 'point',
       jsonb_build_array(extensions.st_x(c.location::extensions.geometry), extensions.st_y(c.location::extensions.geometry)),
-      'label', c.short_name, 'eta_at', now() + interval '1 day 22 minutes')),
+      'label', c.short_name, 'eta_at', ${departure} + interval '22 minutes')),
   extensions.st_makeline(extensions.st_setsrid(extensions.st_makepoint(35.6267, 33.9817), 4326), c.location::extensions.geometry)::extensions.geography,
   20300, 1320, 0, 0, 'osrm', 20300, 1320, now() + interval '10 minutes'
 from public.campuses as c where c.code = 'CST';`;
@@ -560,8 +564,14 @@ end $c$;`);
   });
 
   it('the tick expires the request, then an accept: the accept waits, then invalid_state naming expired', async () => {
+    // The request runs out on its TTL (03 DL-11: least(departure - 15 min, sent + request.ttl)), an hour before its
+    // 07:00 departure and before trip 11's 07:30: since B38 (20261216006000) the tick also locks and advances every
+    // trip inside its boarding lead, so at the usual departure - 15 min it would lock this trip and advance trip 11,
+    // and neither the wait below nor the tick's count would be the request's alone.
     psql(
-      ownerSql.trip(12, member(15), 'to_campus', 2, '10:00') + ownerSql.request(13, 12, member(16)),
+      ownerSql.trip(12, member(15), 'to_campus', 2, '07:00') +
+        ownerSql.request(13, 12, member(16)) +
+        `update public.ride_requests set expires_at = expires_at - interval '45 minutes' where id = '${request(13)}';`,
     );
     const tick = open('s11-tick');
     const a = open('s11-accept');
