@@ -49,8 +49,10 @@ here and must never be copied in.
 - Test first: the failing tests come first and their red output goes in the pull request's description. Then the
   smallest change that passes. Stay inside the step: no drive-by refactors, renames or reformatting.
 - Small pull requests. Split anything over about 600 changed lines at a natural seam, where each part is green and
-  useful on its own. Never bundle risky work. Keep about four pull requests open at most: with strict status checks
-  each merge makes the others update. A red or waiting pull request is skipped, not waited on.
+  useful on its own. Never bundle unrelated risky work; a step's database part may ship with its own screen in one
+  pull request when together they stay under about 600 changed lines. Keep about eight pull requests open at most:
+  with strict status checks each merge makes the others update. A red or waiting pull request is skipped, not
+  waited on.
 - Shared files (`docs/decisions-log.md`, `CHANGELOG.md`, `docs/steps-status.yaml`, the English i18n file,
   `docs/AI-USAGE.md`, `apps/mobile/src/app/_layout.tsx`) are edited last, after the final update from `main`, with
   duplicate rows removed. Generated files are regenerated (`pnpm docs:gen`, `pnpm rls:gen`, `pnpm db:types`), never
