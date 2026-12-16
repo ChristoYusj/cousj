@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(45);
+select plan(47);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -116,8 +116,12 @@ select is(pg_temp.err(pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-00000000000
 select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', '<script>alert(1)</script>', null, null,
   'select to_jsonb((select body from public.messages order by id desc limit 1))') #>> '{probe}'), '<script>alert(1)</script>',
   'a script tag is stored as plain text (the app renders it inert, PT-XSS)');
-select is(pg_temp.err(pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'Hi' || chr(7) || 'there')), 'ok',
+select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'Hi' || chr(7) || 'there', null, null,
+  'select to_jsonb((select body from public.messages order by id desc limit 1))') #>> '{probe}'), 'Hithere',
   'a control character is cleaned, not refused');
+select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 'abc' || chr(8238) || 'def', null, null,
+  'select to_jsonb((select body from public.messages order by id desc limit 1))') #>> '{probe}'), 'abcdef',
+  'a bidirectional override (U+202E) is stripped, so a line cannot display reversed (round 2)');
 
 -- 5. Quick replies (03 §3.15, amended Sat 28 Nov 2026): the code is checked against the sender's side.
 select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', null, 'boarded', null,
@@ -126,6 +130,7 @@ select is((select pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', 
 select is(pg_temp.err(pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', null, 'on_my_way')), 'ok',
   'the passenger''s on_my_way (the amendment)');
 select is(pg_temp.err(pg_temp.send('U-DRV', 'a3500000-0000-4000-8000-000000000001', null, 'at_pickup')), 'ok', 'the driver''s at_pickup');
+select is(pg_temp.err(pg_temp.send('U-DRV', 'a3500000-0000-4000-8000-000000000001', null, 'on_my_way')), 'ok', 'the driver''s on_my_way (round 2)');
 select is(pg_temp.err(pg_temp.send('U-DRV', 'a3500000-0000-4000-8000-000000000001', null, 'boarded')), 'invalid_input role',
   'boarded is the passenger''s: the driver is refused');
 select is(pg_temp.err(pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-000000000001', null, 'hello')), 'invalid_input one_of',
