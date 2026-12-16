@@ -23,6 +23,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   member's own recent points), with their matrix rows and tests.
 - B02a: `tools/checks/migrations-order.ts`, a check that migration versions are unique and only grow (a duplicate or
   an older new file fails in `static`, `pnpm verify`, `pnpm verify:fast` and the pre-push hook).
+- B30: `get_home()`, Home's read (05 M11): the caller's first name, the next occurrence within 7 days (My trips'
+  row: a trip driven or a seat held, ahead or under way) and the counts of requests and invites to answer and
+  unseen trip edits, none across a block. Contests and ratings join with B38 and X4.
 - The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
   once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
@@ -772,6 +775,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B14b (part 5, the route map): `RouteMap` draws a trip on `CousjMap`: the route navy on its white casing, the
   trip's campus pin and the departure, numbered stops and my pickup as symbol layers in 07 §6.4's order, framed
   on open inside the padding its screen gives. The marker images and the chips come with the next parts.
+- B14b (part 6, the marker images): the driver's start, my pickup and the campus pin, and the invisible campus
+  block, as PNGs at @1x, @2x and @3x drawn from SVG by `tools/markers` (`--check` re-renders and compares), and
+  registered by `RouteMap` through MapLibre's `Images`.
 - Process: CLAUDE.md slimmed for the cloud project (its hard, database, security, app and console rules kept word
   for word but for the matrix cells, automatic staging deploys and the merge rule); design 09 and `CONTRIBUTING.md`
   become background on process; the repository is public (APP-CONCEPT §2, design 09).

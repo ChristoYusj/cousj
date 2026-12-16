@@ -4,9 +4,9 @@
 // campus, never clustered (item 5: its pin always draws, with no collision box of its own, and an invisible
 // 30 x 40 box above it drops the base labels under it), then the numbered stops, the departure and my pickup
 // last (item 7: always drawn, each claiming its space). Widths are `size.mapRoute`, linear from z10 to z16.
-// The images are named here; they are registered on the map by a later part (the marker images, and the chip
-// helper for the numbered stops, 07 §6.4 "Chip images"). The campus label chip, the time chips, the label
-// barrier and the live car come with them. A coordinate is never logged (CLAUDE.md).
+// The images are named here and registered by RouteMap from marker-images.ts (part E); the chip helper for the
+// numbered stops (07 §6.4 "Chip images"), the campus label chip, the time chips, the label barrier and the live
+// car come in later parts. A coordinate is never logged (CLAUDE.md).
 import type { tokens } from '@cousj/design-tokens';
 import type { LatLng } from './CousjMap';
 
@@ -37,6 +37,13 @@ export const MARKER_IMAGE = {
   /** A numbered stop; the viewer's own in the teal "you" variant. */
   stop: (n: number, mine: boolean) => (mine ? `mk-stop-you-${n}` : `mk-stop-${n}`),
 } as const;
+
+/**
+ * A teardrop image has a transparent margin for its shadow below the tip (tools/markers/markers.ts), so with
+ * `icon-anchor: bottom` the layer shifts it down by this many dp to put the tip on the point. A test keeps it
+ * equal to the generator's number.
+ */
+export const PIN_TIP_OFFSET = 7;
 
 export type MarkerKind = 'departure' | 'stop' | 'mine';
 
@@ -140,6 +147,7 @@ export type RouteLayerStyle =
       layout: {
         'icon-image': string | Expression;
         'icon-anchor': 'center' | 'bottom';
+        'icon-offset'?: readonly [x: number, y: number];
         'icon-allow-overlap': true;
         'icon-ignore-placement': boolean;
       };
@@ -171,6 +179,10 @@ function symbol(
     layout: {
       'icon-image': icon,
       'icon-anchor': anchor,
+      // the teardrops' tip is above the image's bottom edge (PIN_TIP_OFFSET); a circle is centred
+      ...(anchor === 'bottom' && icon !== MARKER_IMAGE.campusBlock
+        ? { 'icon-offset': [0, PIN_TIP_OFFSET] as const }
+        : {}),
       'icon-allow-overlap': true,
       'icon-ignore-placement': ignorePlacement,
     },
