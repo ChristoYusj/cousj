@@ -161,7 +161,7 @@ describe('InboxScreen (05 M43)', () => {
     ).toBeOnTheScreen();
   });
 
-  it('writes "Trip update" for a type it has no sentence for, and for a row whose ctx lacks its name', async () => {
+  it('writes "Trip update" for a type it has no sentence for, and the title without a name for a row whose ctx lacks it (B34)', async () => {
     await show(
       ready([
         row('staff.something_new', {}, at('2026-10-12T04:00:00Z')),
@@ -169,7 +169,9 @@ describe('InboxScreen (05 M43)', () => {
         row('request.created', { request_id: REQUEST }, at('2026-10-12T02:00:00Z')),
       ]),
     );
-    expect(screen.getAllByText('Trip update')).toHaveLength(3);
+    expect(screen.getAllByText('Trip update')).toHaveLength(1);
+    expect(screen.getByText('Request accepted')).toBeOnTheScreen();
+    expect(screen.getByText('New seat request')).toBeOnTheScreen();
     expect(screen.queryByText(/asks for a seat/)).toBeNull();
   });
 

@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(338);
+select plan(353);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -230,6 +230,21 @@ select ok(not has_function_privilege('service_role', 'private.stop_view(uuid, te
 select ok(not has_function_privilege('anon', 'private.is_holiday(date, uuid)', 'execute'), 'anon may not execute private.is_holiday(date, uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_holiday(date, uuid)', 'execute'), 'authenticated may not execute private.is_holiday(date, uuid)');
 select ok(not has_function_privilege('service_role', 'private.is_holiday(date, uuid)', 'execute'), 'service_role may not execute private.is_holiday(date, uuid)');
+select ok(not has_function_privilege('anon', 'private.tod_factor(timestamp with time zone)', 'execute'), 'anon may not execute private.tod_factor(timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.tod_factor(timestamp with time zone)', 'execute'), 'authenticated may not execute private.tod_factor(timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.tod_factor(timestamp with time zone)', 'execute'), 'service_role may not execute private.tod_factor(timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.eta_leg_end(timestamp with time zone, integer)', 'execute'), 'anon may not execute private.eta_leg_end(timestamp with time zone, integer)');
+select ok(not has_function_privilege('authenticated', 'private.eta_leg_end(timestamp with time zone, integer)', 'execute'), 'authenticated may not execute private.eta_leg_end(timestamp with time zone, integer)');
+select ok(not has_function_privilege('service_role', 'private.eta_leg_end(timestamp with time zone, integer)', 'execute'), 'service_role may not execute private.eta_leg_end(timestamp with time zone, integer)');
+select ok(not has_function_privilege('anon', 'private.plan_stop_times(jsonb, timestamp with time zone, text[], timestamp with time zone[])', 'execute'), 'anon may not execute private.plan_stop_times(jsonb, timestamp with time zone, text[], timestamp with time zone[])');
+select ok(not has_function_privilege('authenticated', 'private.plan_stop_times(jsonb, timestamp with time zone, text[], timestamp with time zone[])', 'execute'), 'authenticated may not execute private.plan_stop_times(jsonb, timestamp with time zone, text[], timestamp with time zone[])');
+select ok(not has_function_privilege('service_role', 'private.plan_stop_times(jsonb, timestamp with time zone, text[], timestamp with time zone[])', 'execute'), 'service_role may not execute private.plan_stop_times(jsonb, timestamp with time zone, text[], timestamp with time zone[])');
+select ok(not has_function_privilege('anon', 'private.json_double(jsonb, numeric, numeric)', 'execute'), 'anon may not execute private.json_double(jsonb, numeric, numeric)');
+select ok(not has_function_privilege('authenticated', 'private.json_double(jsonb, numeric, numeric)', 'execute'), 'authenticated may not execute private.json_double(jsonb, numeric, numeric)');
+select ok(not has_function_privilege('service_role', 'private.json_double(jsonb, numeric, numeric)', 'execute'), 'service_role may not execute private.json_double(jsonb, numeric, numeric)');
+select ok(not has_function_privilege('anon', 'private.eta_factor_hundredths(jsonb)', 'execute'), 'anon may not execute private.eta_factor_hundredths(jsonb)');
+select ok(not has_function_privilege('authenticated', 'private.eta_factor_hundredths(jsonb)', 'execute'), 'authenticated may not execute private.eta_factor_hundredths(jsonb)');
+select ok(not has_function_privilege('service_role', 'private.eta_factor_hundredths(jsonb)', 'execute'), 'service_role may not execute private.eta_factor_hundredths(jsonb)');
 select ok(not has_function_privilege('anon', 'private.mark_verified(uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.mark_verified(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.mark_verified(uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.mark_verified(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.mark_verified(uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.mark_verified(uuid, timestamp with time zone)');
