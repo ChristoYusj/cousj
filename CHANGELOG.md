@@ -648,24 +648,6 @@ All notable changes to CoUSJ are recorded here. The format follows
   `registerPushToken(client, { token, platform, appVersion }, signal)` and `unregisterPushToken(client, token,
 signal)`, settled as the other writes: the parsed answer, the server's error (invalid_input, rate_limited,
   account_inactive) or a fault on the way, never both. Nothing logs or keeps the token.
-- B25 (push registration, part 2, the app's logic): `apps/mobile/src/lib/push.ts` creates Android's five core
-  channels before any prompt (trip updates, requests, reminders and messages high; account default), registers
-  at each boot only when notifications are already on (never a prompt of its own), asks just in time (channels,
-  the phone's prompt unless denied for good, then the registration), fetches Expo's token afresh when the phone's
-  token changes, and unregisters at sign-out, best effort under 3 s, after letting a registration on its way
-  land (and holding only the newest token); nothing registers while a sign-out runs, and a second sign-out
-  joins the first. The native module is a port, so the adapter
-  over expo-notifications and the wiring come with part 3. The token is held in memory only.
-- B25 (push registration, part 3, the native side; ADR 0012): the app depends on expo-notifications 57.0.25
-  and expo-device 57.0.2. 08 §16.2 is amended with the student's yes: the guards allow exactly `INTERNET`,
-  `POST_NOTIFICATIONS` and Firebase Cloud Messaging's `WAKE_LOCK`, `ACCESS_NETWORK_STATE` and c2dm `RECEIVE`;
-  `app.config.ts` removes `RECEIVE_BOOT_COMPLETED` and ShortcutBadger's twenty badge permissions. The iOS
-  privacy manifest declares the `DeviceID`, and the build reads the EAS project id from
-  `EXPO_PUBLIC_EAS_PROJECT_ID`.
-- B25 (push registration, part 3, the app side): `lib/push-native.ts` is the PushPort over expo-notifications
-  (no token on a simulator; iOS is never asked for the badge) and the app's one registrar; the signed-in shell
-  registers at each boot (`usePushRegistration`), and both interim sign-outs unregister the token first (05
-  §6.1 step 1). Suites that render the shell take a do-nothing registrar (`src/test/push-stub.ts`).
 - B26: the own profile's data hooks for M15 and M44 (`apps/mobile/src/features/profile/queries.ts`):
   `useMyProfile` (loading, error with retrying, ready; retry; 10 s limit; aborted on unmount) and
   `useSaveMyProfile` (busy and error; a second tap ignored; the saved profile handed to M15). Not wired into a
