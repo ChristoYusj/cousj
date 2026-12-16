@@ -1102,7 +1102,7 @@ create policy bookings_select on public.bookings for select to authenticated usi
 | `driver_id` | uuid | yes | — | FK → `profiles(id)` (set null) |
 | `passenger_id` | uuid | yes | — | FK → `profiles(id)` (set null) |
 | `opened_at` | timestamptz | no | now() | |
-| `read_only_at` | timestamptz | no | — | `arrived_at + chat.read_only_after_trip` (24 h), or cancellation + `chat.read_only_after_cancel` (2 h); a block sets it to now |
+| `read_only_at` | timestamptz | no | — | `arrived_at + chat.read_only_after_trip` (24 h; a week since S0-126, as built in B35), or cancellation + `chat.read_only_after_cancel` (2 h); a block sets it to now |
 | `purge_after` | timestamptz | no | — | trip end + `chat.purge_after_trip` (30 days); fixed at completion (section 03 TR-8) |
 | `closed_reason` | text | yes | null | `in ('booking_cancelled','blocked','moderation')` |
 | `legal_hold` | boolean | no | false | true while a report on it is `open`, `in_review` or `escalated` (maintained by the report and moderation functions) |
@@ -1119,6 +1119,7 @@ create policy conversations_select on public.conversations for select to authent
 - **Grants:** `select` on all columns.
 - **Retention:** deleted with its messages at `purge_after` unless `legal_hold`; a held thread is deleted 30 days after its last report closes.
 - **Inventory:** coordination · **P** · the two members · membership.
+- *As built Wed 9 Dec 2026 (B35 part 1a; decisions log):* the table also has `updated_at` (default now(), `touch_updated_at`; 02 §1's rule) and `conversations_window_chk check (read_only_at <= purge_after)`. No function inserts it: an AFTER INSERT trigger on `bookings` (`private.open_conversation`, for a `confirmed` row) opens the thread with `read_only_at = window_end_at + chat.read_only_after_trip` and `purge_after = window_end_at + chat.purge_after_trip` (the booking's window end, §10.1's trip end, until B38 re-fixes both at arrival), and an AFTER UPDATE OF status trigger (`private.close_conversation_on_cancel`) sets `read_only_at = least(read_only_at, cancelled_at + chat.read_only_after_cancel)` and `closed_reason = coalesce(closed_reason, 'booking_cancelled')`.
 
 #### 6.5.2 `messages` (public, Core)
 **Purpose:** chat messages: text or a quick reply ("I'm at the pickup", "5 min late"); no photos (APP-CONCEPT §2).

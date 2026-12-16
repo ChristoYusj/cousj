@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-32 tables in the schemas `public`, `private`, `svc` and `wallet`, 49 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+34 tables in the schemas `public`, `private`, `svc` and `wallet`, 55 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -223,6 +223,23 @@ erDiagram
     text source
     timestamptz created_at
   }
+  public_conversations {
+    uuid id PK
+    uuid trip_id FK
+    uuid booking_id FK, UK
+    uuid driver_id FK "nullable"
+    uuid passenger_id FK "nullable"
+    timestamptz opened_at
+    timestamptz read_only_at
+    timestamptz purge_after
+    text closed_reason "nullable"
+    bool legal_hold
+    timestamptz last_message_at "nullable"
+    timestamptz driver_read_at "nullable"
+    timestamptz passenger_read_at "nullable"
+    timestamptz created_at
+    timestamptz updated_at
+  }
   public_disputes {
     uuid id PK
     dispute_subject subject
@@ -274,6 +291,17 @@ erDiagram
     bool requires_reacceptance
     timestamptz published_at "nullable"
     uuid created_by FK "nullable"
+    timestamptz created_at
+  }
+  public_messages {
+    int8 id PK
+    uuid conversation_id FK
+    uuid sender_id FK "nullable"
+    message_kind kind
+    text body
+    text quick_reply_code "nullable"
+    uuid client_msg_id "nullable"
+    timestamptz hidden_at "nullable"
     timestamptz created_at
   }
   public_notifications {
@@ -463,6 +491,10 @@ erDiagram
   public_trip_stops |o--o{ public_bookings : "bookings_pickup_stop_id_fkey"
   public_ride_requests |o--o| public_bookings : "bookings_ride_request_id_fkey"
   public_trips ||--o{ public_bookings : "bookings_trip_id_fkey"
+  public_bookings ||--o| public_conversations : "conversations_booking_id_fkey"
+  public_profiles |o--o{ public_conversations : "conversations_driver_id_fkey"
+  public_profiles |o--o{ public_conversations : "conversations_passenger_id_fkey"
+  public_trips ||--o{ public_conversations : "conversations_trip_id_fkey"
   public_profiles |o--o{ public_disputes : "disputes_against_user_id_fkey"
   public_bookings |o--o{ public_disputes : "disputes_booking_id_fkey"
   public_profiles |o--o{ public_disputes : "disputes_opened_by_fkey"
@@ -473,6 +505,8 @@ erDiagram
   public_campuses |o--o{ public_holidays : "holidays_campus_id_fkey"
   public_profiles |o--o{ public_holidays : "holidays_created_by_fkey"
   public_profiles |o--o{ public_legal_documents : "legal_documents_created_by_fkey"
+  public_conversations ||--o{ public_messages : "messages_conversation_id_fkey"
+  public_profiles |o--o{ public_messages : "messages_sender_id_fkey"
   public_profiles ||--o{ public_notifications : "notifications_user_id_fkey"
   public_campuses |o--o{ public_places : "places_campus_id_fkey"
   public_profiles ||--o| public_profile_private : "profile_private_user_id_fkey"

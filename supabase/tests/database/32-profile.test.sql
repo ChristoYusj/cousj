@@ -203,7 +203,8 @@ update public.profiles set verified_at = null, faculty_code = null where id = pg
 select is(pg_temp.card('U-DRV', pg_temp.uid('U-DRV')) - 'id',
   '{"first_name": "Karim", "last_name": "Haddad", "verified": false, "faculty": null, "is_demo": false}'::jsonb,
   'without the mark and with no faculty: false and null, with the same keys');
-select is(pg_temp.card('U-ACC', pg_temp.uid('U-DRV')),
+-- B35: U-UNR, since C1 (branch (2)) links U-ACC and U-DRV.
+select is(pg_temp.card('U-UNR', pg_temp.uid('U-DRV')),
   '{"state": "PT404", "message": "not_found", "detail": null, "hint": "errors.not_found"}'::jsonb,
   'an unrelated member reads nothing: not_found');
 select is(pg_temp.card('U-REQ', pg_temp.uid('U-PAST')) ->> 'message', 'not_found',
@@ -212,7 +213,7 @@ select is(pg_temp.card('U-DRV', pg_temp.uid('U-BLK')) ->> 'message', 'not_found'
   'nor U-DRV the member it blocked');
 select is(pg_temp.card('ADM', pg_temp.uid('U-ACC')) ->> 'message', 'not_found',
   'staff get no member card through the app (DM-9)');
-select is(pg_temp.card('U-ACC', '00000000-0000-4000-8000-0000000000ff'), pg_temp.card('U-ACC', pg_temp.uid('U-DRV')),
+select is(pg_temp.card('U-UNR', '00000000-0000-4000-8000-0000000000ff'), pg_temp.card('U-UNR', pg_temp.uid('U-DRV')),
   'an unknown id answers exactly as a hidden member: no existence oracle (rule unknown_or_null_member)');
 select is(pg_temp.run_as('U-ACC', 'select public.get_person_card(null)') ->> 'message', 'not_found',
   'no id: not_found');

@@ -73,7 +73,7 @@ Console core pages: C00 shell, C01 sign-in and MFA (sign-in), C02 overview (oper
 | **F-04 Request pin and invite** | M23 (empty: "Post a ride request") → M24 → M25 ⇢ driver: M21 or M26 → M28 → Invite ⇢ passenger: M13 To answer → M29 → Accept | §6.3, §6.5 |
 | **F-05 Trip day** | push T−60 → M36 → M37 Navigate · chat quick replies · [pickup + 5 min] M39 "Absent" (driver) / "Driver didn't come" (passenger) → "Arrived" / "I've arrived" → M40 | §6.7, §6.8 |
 | **F-06 Edit, cancel, contest** | Driver M26 → M30 → save ⇢ passengers: M32 "Keep my seat" / "Cancel for free". Cancel: M26 → M31 (passenger: the late notice before the confirm under 2 h; driver: the reason under 12 h). Contest: M40 or M43 → M41 (24 h) → console C04 → outcome in M43 | §6.6, §6.8 |
-| **F-07 Chat** | Acceptance → M14 → M42 (text + quick replies) → read-only 24 h after the trip | §6.9 |
+| **F-07 Chat** | Acceptance → M14 → M42 (text + quick replies) → read-only 24 h (a week since S0-126, as built in B35) after the trip | §6.9 |
 | **F-08 Report and block** | M35, M42 or M26 → M62 → M62b status ⇢ console C03 → sanction → M09 for the member. Block: M35 or M42 → M63 → shared trips cancelled without penalty → M63b | §6.12 |
 | **F-09 Privacy centre and deletion** | M15 → M58 → M59 consents · M60 export → push "export ready" · M61 delete: settle-first checklist → sign in again → deleted → M02 | §6.12, §6.13 |
 
