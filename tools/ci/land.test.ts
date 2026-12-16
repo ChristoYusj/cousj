@@ -247,7 +247,10 @@ describe('decide: every guard on the commented head commit', () => {
 
     it('needs an owner comment line with `Critique:` and the head on every pull request', () => {
       const critical = (comments: Facts['comments']): Facts =>
-        facts({ pr: { ...facts().pr, labels: ['security-critical'], body: REVIEWED }, comments });
+        facts({
+          pr: { ...facts().pr, labels: ['security-critical'], body: `Author: Opus\n${REVIEWED}` },
+          comments,
+        });
       const missing = [critiqueMissing('opus')];
       expect(decide(SHA, critical([]))).toEqual(missing);
       expect(decide(SHA, critical([owner(`Critique: Sonnet, clean on ${OTHER}`)]))).toEqual(

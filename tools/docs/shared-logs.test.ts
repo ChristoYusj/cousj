@@ -6,7 +6,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { checkSharedLogs, markdownRows, report, SHARED_LOGS, yamlRows } from './shared-logs.ts';
+import {
+  checkSharedLogs,
+  markdownRows,
+  report,
+  reworded,
+  SHARED_LOGS,
+  yamlRows,
+} from './shared-logs.ts';
 
 const DECISIONS = 'docs/decisions-log.md';
 const USAGE = 'docs/AI-USAGE.md';
@@ -40,6 +47,33 @@ describe('markdownRows: the rows of a log', () => {
     expect([...markdownRows('# Log\n\nSome text\nwrapped.\n\n1. A numbered item\n')]).toEqual([
       '- A numbered item',
     ]);
+  });
+});
+
+describe('reworded: the same row in other words, or another row', () => {
+  const row = (text: string): string => `|Wed 9 Dec 2026|B25|${text}|`;
+  const long =
+    'Decided by Claude (B25 part 3): the app depends on expo-notifications 57.0.25 through ADR 0012, with the native side behind PushPort';
+
+  it('keeps a row whose number or file changed, or that lost a duplicated tail', () => {
+    expect(reworded(row(long), row(long.replace('0012', '0014')))).toBe(true);
+    expect(reworded(row(`${long}|a.sql`), row(`${long}|b.sql`))).toBe(true);
+    expect(reworded(row(`${long} the app depends on expo`), row(long))).toBe(true);
+    expect(reworded(`- B25 ${long}`, `- B25 ${long.replace('0012', '0014')}`)).toBe(true);
+    expect(reworded('step B01', 'step B01')).toBe(true);
+    expect(reworded('|Date|Id|', '|Date|Id|')).toBe(true);
+  });
+
+  it('tells apart another row of the same day and step, or of another day or step', () => {
+    expect(
+      reworded(
+        row('Cloud lane 3: B38 part 1a, the trip-day columns of trips and bookings'),
+        row('Cloud lane 3: B38 part 1d, the contests table and its rules for disputes'),
+      ),
+    ).toBe(false);
+    expect(reworded(row(long), `|Thu 10 Dec 2026|B25|${long}|`)).toBe(false);
+    expect(reworded(`- B25 ${long}`, `- B26 ${long}`)).toBe(false);
+    expect(reworded('step B01', 'step B02')).toBe(false);
   });
 });
 
@@ -130,6 +164,11 @@ function mainGainsRowB(): string {
   return moved;
 }
 
+/** Starts merging main into `step`; both sides added a table row, so git stops on a conflict to fix by hand. */
+function mergeByHand(): void {
+  expect(() => git('merge', '--quiet', '--no-ff', '--no-commit', 'main')).toThrow();
+}
+
 function openRepo(): void {
   const dir = mkdtempSync(join(tmpdir(), 'cousj-sharedlogs-'));
   dirs.push(dir);
@@ -199,7 +238,7 @@ describe('checkSharedLogs: the shared logs only grow', { timeout: GIT_CASE_MS },
 
   it('refuses a branch that drops or rewords a row of the base, in any of the four logs', () => {
     const base = mergedMain();
-    write(DECISIONS, table('| Mon 14 Dec 2026 | A | the first decision, reworded |'));
+    write(DECISIONS, table('| Mon 14 Dec 2026 | A | another matter entirely |'));
     write(USAGE, usage());
     write(CHANGES, changes());
     write(STATUS, status());
@@ -211,6 +250,67 @@ describe('checkSharedLogs: the shared logs only grow', { timeout: GIT_CASE_MS },
       `${CHANGES}: drops a row the base holds (merge base ${since}): "- B01: the rails."`,
       `${STATUS}: drops a row the base holds (merge base ${since}): "step B01"`,
     ]);
+  });
+
+  it('quotes a long dropped row by its first 159 characters', () => {
+    const long = `| Tue 15 Dec 2026 | L | ${'word '.repeat(60)}|`;
+    write(DECISIONS, table(ROW_A, long));
+    commit('docs: a long row on main');
+    git('checkout', '--quiet', '-b', 'step');
+    write(DECISIONS, table(ROW_A));
+    commit('docs: the long row lost');
+    const [violation] = checkSharedLogs(root, 'main', 'HEAD').violations;
+    expect(violation).toMatch(/: "\|Tue 15 Dec 2026\|L\|word word .{100,}…"$/);
+  });
+
+  it('accepts a base row reworded in place: a renumbered ADR keeps most of its words', () => {
+    write(
+      DECISIONS,
+      table('| Mon 14 Dec 2026 | A | the first decision, recorded in ADR 0012 with its reasons |'),
+    );
+    commit('docs: a row with an ADR');
+    git('checkout', '--quiet', '-b', 'step');
+    write(
+      DECISIONS,
+      table('| Mon 14 Dec 2026 | A | the first decision, recorded in ADR 0014 with its reasons |'),
+    );
+    commit('docs: the ADR renumbered');
+    expect(checkSharedLogs(root, 'main', 'HEAD').violations).toEqual([]);
+  });
+
+  it("accepts a merge that keeps main's landed wording of the branch's stacked row", () => {
+    const stacked =
+      '| Tue 15 Dec 2026 | C | the branch decision, in ADR 0012, with its reasons and its tests |';
+    const landed =
+      '| Tue 15 Dec 2026 | C | the branch decision, in ADR 0014, with its reasons and its tests |';
+    mergedMain();
+    write(DECISIONS, table(ROW_A, stacked));
+    commit('docs: C, stacked');
+    git('checkout', '--quiet', 'main');
+    write(DECISIONS, table(ROW_A, landed));
+    commit('docs: C landed and renumbered');
+    git('checkout', '--quiet', 'step');
+    mergeByHand();
+    write(DECISIONS, table(ROW_A, landed));
+    git('add', '--all');
+    git('commit', '--quiet', '--no-edit');
+    const result = checkSharedLogs(root, 'main', 'HEAD');
+    expect(result.violations).toEqual([]);
+    expect(result.merges).toBe(1);
+  });
+
+  it('accepts a row a merge lost when a later commit puts it back', () => {
+    mergedMain();
+    write(DECISIONS, table(ROW_A, ROW_C));
+    commit('docs: C');
+    mainGainsRowB();
+    mergeByHand();
+    write(DECISIONS, table(ROW_A, ROW_B));
+    git('add', '--all');
+    git('commit', '--quiet', '--no-edit');
+    write(DECISIONS, table(ROW_A, ROW_B, ROW_C));
+    commit('docs: C put back');
+    expect(checkSharedLogs(root, 'main', 'HEAD').violations).toEqual([]);
   });
 
   it('refuses a deleted log', () => {
@@ -248,7 +348,7 @@ describe('checkSharedLogs: the shared logs only grow', { timeout: GIT_CASE_MS },
     write(DECISIONS, table(ROW_A, ROW_C));
     const own = commit('docs: C');
     mainGainsRowB();
-    git('merge', '--quiet', '--no-ff', '--no-commit', 'main');
+    mergeByHand();
     write(DECISIONS, table(ROW_A, ROW_B));
     git('add', '--all');
     git('commit', '--quiet', '--no-edit');
@@ -263,7 +363,7 @@ describe('checkSharedLogs: the shared logs only grow', { timeout: GIT_CASE_MS },
     write(DECISIONS, table(ROW_A, ROW_C));
     commit('docs: C');
     mainGainsRowB();
-    git('merge', '--quiet', '--no-ff', '--no-commit', 'main');
+    mergeByHand();
     write(DECISIONS, table(ROW_A, ROW_B, ROW_C));
     git('add', '--all');
     git('commit', '--quiet', '--no-edit');
