@@ -1,0 +1,23 @@
+# The fictitious identity provider, Keycloak realm usj-dev (design 01 §7.1, §7.2; 08 §5.1). Staging only:
+# CADDY_IDP_SITE=on goes with the idp-dev profile, and preflight refuses it in production.
+idp.{$PUBLIC_BASE_DOMAIN} {
+	import headers
+	import access_log
+	# The admin console and the master realm are never public (01 §7.2, 08 §5.1).
+	@admin path /admin /admin/* /realms/master /realms/master/*
+	respond @admin 404
+	# Sign-in attempts per client IP, as on the api site (Keycloak's own brute-force lock is per user). Only the
+	# browser's pages count: GoTrue's own token and key calls come from the stack's private network.
+	rate_limit {
+		zone idp {
+			match {
+				path /realms/usj-dev/protocol/openid-connect/auth /realms/usj-dev/login-actions/*
+				not remote_ip private_ranges
+			}
+			key {client_ip}
+			events {$EDGE_RATE_AUTH_PER_MIN}
+			window 1m
+		}
+	}
+	reverse_proxy keycloak:8080
+}

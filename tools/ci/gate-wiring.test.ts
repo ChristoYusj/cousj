@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { LOCAL_CLIENT_SECRET } from '../keycloak/realm.ts';
+import { decide } from './ci-ok.ts';
 import config from '../vitest.config.ts';
 
 const repoFile = (path: string): string =>
@@ -50,6 +51,7 @@ const PINNED: [path: string, name: string, body: string][] = [
   ['package.json', 'cleartext-guard', 'node tools/checks/cleartext-guard.ts'],
   ['package.json', 'native-guard', 'node tools/checks/native-guard.ts'],
   ['package.json', 'profile-guard', 'node tools/checks/profile-guard.ts'],
+  ['package.json', 'compose-guard', 'node tools/checks/compose-guard.ts'],
   [
     'package.json',
     'idp:test',
@@ -70,6 +72,7 @@ const PINNED: [path: string, name: string, body: string][] = [
   ['package.json', 'docs:pdf', 'node tools/docs/pdf.ts'],
   ['package.json', 'env:check', 'node tools/checks/env-check.ts'],
   ['package.json', 'i18n:check', 'node tools/checks/i18n.ts'],
+  ['package.json', 'migrations-order', 'node tools/checks/migrations-order.ts'],
   ['package.json', 'tokens:check', 'node packages/design-tokens/scripts/build.ts --check'],
   ['package.json', 'test', 'pnpm -r --if-present test'],
   [
@@ -371,7 +374,8 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
     const steps = workflow.jobs['unit']?.steps ?? [];
     const cache = steps.findIndex(
       (step) =>
-        (step.uses ?? '').startsWith('actions/cache@') && step.with?.['path'] === '/tmp/jest_*',
+        (step.uses ?? '').startsWith('actions/cache/restore@') &&
+        step.with?.['path'] === '/tmp/jest_*',
     );
     const tests = steps.findIndex((step) => step.run === 'pnpm test');
     expect(cache).toBeGreaterThanOrEqual(0);
@@ -388,9 +392,183 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
     const steps = workflow.jobs['unit']?.steps ?? [];
     const cache = steps.find(
       (step) =>
-        (step.uses ?? '').startsWith('actions/cache@') && step.with?.['path'] === '/tmp/jest_*',
+        (step.uses ?? '').startsWith('actions/cache/restore@') &&
+        step.with?.['path'] === '/tmp/jest_*',
     );
     expect(cache?.with).not.toHaveProperty('restore-keys');
+  });
+});
+
+// Tue 15 Dec 2026: the repository's Actions cache stood at 10.4 GB of its 10 GB, and the entries that each pull
+// request run saved for itself (the pnpm store, Gradle's 1.3 GB, Jest's transforms) evicted main's. A pull request
+// run now only restores (main's copy, which every branch may read); a run on main that is a schedule, a manual
+// dispatch or a push saves, when its exact key was not hit. This replaces step/ci-gradle-cache-main-only.
+describe('CI caches: a pull request run restores only, a run on main saves', () => {
+  type Step = {
+    name?: string;
+    id?: string;
+    uses?: string;
+    if?: string;
+    run?: string;
+    with?: Record<string, unknown>;
+  };
+  type Owner = { file: string; job: string; steps: Step[] };
+
+  const GUARD =
+    "github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || " +
+    "github.event_name == 'workflow_dispatch' || github.event_name == 'push')";
+
+  const owners: Owner[] = [];
+  for (const name of readdirSync(
+    fileURLToPath(new URL('../../.github/workflows', import.meta.url)),
+  )) {
+    if (!/\.ya?ml$/.test(name)) continue;
+    const file = `.github/workflows/${name}`;
+    const jobs =
+      (parse(repoFile(file)) as { jobs?: Record<string, { steps?: Step[] }> }).jobs ?? {};
+    for (const [job, body] of Object.entries(jobs))
+      owners.push({ file, job, steps: body.steps ?? [] });
+  }
+  for (const name of readdirSync(
+    fileURLToPath(new URL('../../.github/actions', import.meta.url)),
+  )) {
+    const file = `.github/actions/${name}/action.yml`;
+    const runs = (parse(repoFile(file)) as { runs?: { steps?: Step[] } }).runs;
+    owners.push({ file, job: '(composite)', steps: runs?.steps ?? [] });
+  }
+  const all = owners.flatMap((owner) =>
+    owner.steps.map((step, at) => ({
+      ...owner,
+      step,
+      at,
+      where: `${owner.file} ${owner.job} #${String(at)}`,
+    })),
+  );
+  const restores = all.filter(({ step }) => (step.uses ?? '').startsWith('actions/cache/restore@'));
+  const saves = all.filter(({ step }) => (step.uses ?? '').startsWith('actions/cache/save@'));
+
+  /** Evaluates the save guard's grammar only: `a == 'x' && (b == 'y' || c == 'z')`; anything else throws. */
+  function guardHolds(expression: string, context: { ref: string; event: string }): boolean {
+    const term = (text: string): boolean => {
+      const inner = /^\((.*)\)$/.exec(text);
+      if (inner) return (inner[1] ?? '').split(' || ').some(term);
+      const equal = /^github\.(ref|event_name) == '([^']*)'$/.exec(text);
+      if (!equal) throw new Error(`not in the guard's grammar: ${text}`);
+      return (equal[1] === 'ref' ? context.ref : context.event) === equal[2];
+    };
+    return expression.split(' && ').every(term);
+  }
+
+  it('the guard is false on every pull request event, and on a branch other than main', () => {
+    const refused: [ref: string, event: string][] = [
+      ['refs/pull/7/merge', 'pull_request'],
+      ['refs/heads/main', 'pull_request'],
+      ['refs/heads/main', 'pull_request_target'],
+      ['refs/heads/main', 'pull_request_review'],
+      ['refs/heads/main', 'issue_comment'],
+      ['refs/heads/main', 'merge_group'],
+      ['refs/heads/main', 'workflow_run'],
+      ['refs/heads/step/x', 'workflow_dispatch'],
+      ['refs/heads/step/x', 'push'],
+      ['refs/tags/v1.0.0', 'push'],
+    ];
+    for (const [ref, event] of refused)
+      expect(guardHolds(GUARD, { ref, event }), `${event} ${ref}`).toBe(false);
+    for (const event of ['schedule', 'workflow_dispatch', 'push']) {
+      expect(guardHolds(GUARD, { ref: 'refs/heads/main', event }), event).toBe(true);
+    }
+  });
+
+  it('no step uses the plain actions/cache: it saves after every miss, on any event', () => {
+    const plain = all.filter(({ step }) => /^actions\/cache@/.test(step.uses ?? ''));
+    expect(plain.map(({ where }) => where)).toEqual([]);
+  });
+
+  it('no setup action caches by itself (its cache input saves on any event too)', () => {
+    const cached = all.filter(
+      ({ step }) => /\/setup-[\w-]+@/.test(step.uses ?? '') && step.with?.['cache'] !== undefined,
+    );
+    expect(cached.map(({ where }) => where)).toEqual([]);
+  });
+
+  it('every save runs only under the guard, when its restore missed the exact key, with its path and key', () => {
+    expect(saves.length).toBeGreaterThan(0);
+    for (const save of saves) {
+      const restore = restores.find(
+        (candidate) =>
+          candidate.file === save.file &&
+          candidate.job === save.job &&
+          candidate.at < save.at &&
+          candidate.step.id !== undefined &&
+          save.step.if === `${GUARD} && steps.${candidate.step.id}.outputs.cache-hit != 'true'`,
+      );
+      expect(
+        restore,
+        `${save.where}: if must be the guard and its restore's cache-hit`,
+      ).toBeDefined();
+      expect(save.step.with?.['path'], save.where).toBe(restore?.step.with?.['path']);
+      expect(save.step.with?.['key'], save.where).toBe(
+        `\${{ steps.${restore?.step.id ?? '?'}.outputs.cache-primary-key }}`,
+      );
+      expect(save.step.with, save.where).not.toHaveProperty('restore-keys');
+    }
+  });
+
+  it('every restore has its save, so main keeps a copy for the pull requests to read', () => {
+    for (const restore of restores) {
+      const save = saves.find(
+        (candidate) =>
+          candidate.file === restore.file &&
+          candidate.job === restore.job &&
+          candidate.at > restore.at &&
+          (candidate.step.if ?? '').includes(`steps.${restore.step.id ?? '?'}.outputs.cache-hit`),
+      );
+      expect(save, restore.where).toBeDefined();
+    }
+  });
+
+  it('pins restore and save by the same commit SHA', () => {
+    const pins = new Set(
+      [...restores, ...saves].map(({ step }) => (step.uses ?? '').split('@')[1] ?? ''),
+    );
+    expect(pins.size).toBe(1);
+    expect([...pins][0]).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  // Each save comes after the step whose output it keeps, so a failed install, Gradle merge or test run saves
+  // nothing (a step's default `if` adds success()).
+  it.each([
+    ['.github/actions/setup-pnpm/action.yml', '(composite)', 'pnpm install --frozen-lockfile'],
+    ['.github/workflows/pr-checks.yml', 'static', 'pnpm native-guard'],
+    ['.github/workflows/pr-checks.yml', 'unit', 'pnpm test'],
+  ])('%s %s: restores before `%s` and saves after it', (file, job, run) => {
+    const steps = owners.find((owner) => owner.file === file && owner.job === job)?.steps ?? [];
+    const runAt = steps.findIndex((step) => step.run === run);
+    const restoreAt = steps.findIndex((step) =>
+      (step.uses ?? '').startsWith('actions/cache/restore@'),
+    );
+    const saveAt = steps.findIndex((step) => (step.uses ?? '').startsWith('actions/cache/save@'));
+    expect(restoreAt).toBeGreaterThanOrEqual(0);
+    expect(runAt).toBeGreaterThan(restoreAt);
+    expect(saveAt).toBeGreaterThan(runAt);
+  });
+
+  // The proof asked for this change: ci-ok's needs are unchanged, and a planted failure of any one of them, or a
+  // cancel or a skip, still fails ci-ok on a code event.
+  it('ci-ok still fails when any one job it needs fails, is cancelled or is skipped', () => {
+    const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as Workflow;
+    const needs = workflow.jobs['ci-ok']?.needs ?? [];
+    expect([...needs].sort()).toEqual(['db', 'static', 'unit']);
+    const green = Object.fromEntries(needs.map((job) => [job, { result: 'success' }]));
+    const code = { draft: false, action: 'synchronize', baseChanged: false, prior: [] };
+    expect(decide({ ...code, needs: green })).toEqual([]);
+    for (const job of needs) {
+      for (const result of ['failure', 'cancelled', 'skipped']) {
+        expect(decide({ ...code, needs: { ...green, [job]: { result } } })).toEqual([
+          `${job}: ${result} in this run`,
+        ]);
+      }
+    }
   });
 });
 
@@ -699,12 +877,13 @@ describe('the B03a db job, its static checks and the local stack', () => {
     expect(workflow.jobs['db']?.['timeout-minutes']).toBeLessThanOrEqual(25);
   });
 
-  it.each(['node tools/checks/sql-conventions.ts', 'node tools/checks/stack-parity.ts'])(
-    'runs %s in static',
-    (command) => {
-      expect(runs('static').some((run) => run.includes(command))).toBe(true);
-    },
-  );
+  it.each([
+    'node tools/checks/sql-conventions.ts',
+    'node tools/checks/stack-parity.ts',
+    'pnpm compose-guard',
+  ])('runs %s in static', (command) => {
+    expect(runs('static').some((run) => run.includes(command))).toBe(true);
+  });
 
   it('has the commands of design 01 §5.2.5', () => {
     expect(scripts['dev:up']).toContain('supabase start -x vector,logflare');
@@ -1381,6 +1560,7 @@ describe('the pre-push hook', () => {
       'profile-guard',
       'tokens:check',
       'i18n:check',
+      'migrations-order',
     ]);
   }, 30_000);
 
@@ -1401,6 +1581,7 @@ describe('the pre-push hook', () => {
       'profile-guard',
       'tokens:check',
       'i18n:check',
+      'migrations-order',
     ]);
   }, 30_000);
 
@@ -1448,7 +1629,9 @@ describe('the pre-push hook', () => {
     const hook = lines.join('\n');
     expect(hook).toContain('refs/heads/main)');
     expect(hook).toContain('refs/tags/*)');
-    expect(hook).toContain('pnpm profile-guard && pnpm tokens:check && pnpm i18n:check');
+    expect(hook).toContain(
+      'pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm migrations-order',
+    );
     expect(
       (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> }).scripts[
         'verify:fast'
@@ -1597,6 +1780,71 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
   });
 
   it.each(['tools/checks/migrations-immutable.ts', 'tools/checks/migrations-immutable.test.ts'])(
+    'labels %s security-critical (.github/labeler.yml)',
+    (path) => {
+      const labeler = parse(repoFile('.github/labeler.yml')) as Record<
+        string,
+        { 'changed-files': { 'any-glob-to-any-file': string[] }[] }[]
+      >;
+      const globs = (labeler['security-critical'] ?? []).flatMap((rule) =>
+        rule['changed-files'].flatMap((entry) => entry['any-glob-to-any-file']),
+      );
+      expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
+    },
+  );
+});
+
+// Tue 15 Dec 2026 (the migration-order check): two files with one migration version, or a new file older than a merged
+// one, are skipped or refused by `supabase db push`. The check runs in static, pnpm verify, pnpm verify:fast and the
+// pre-push hook, and a change to it is security-critical like migrations-immutable.
+describe('the migrations-order check in static, pnpm verify and pnpm verify:fast', () => {
+  const whole =
+    (
+      parse(repoFile('.github/workflows/pr-checks.yml')) as {
+        jobs: Record<string, { steps: Record<string, unknown>[] }>;
+      }
+    ).jobs['static']?.steps ?? [];
+  const runs = whole.map((step) => (typeof step['run'] === 'string' ? step['run'] : ''));
+  const scripts = (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> })
+    .scripts;
+  const verify = scripts['verify']?.split(' && ') ?? [];
+
+  it('static: one step that can fail, with the base branch as fetched and the PR head SHA through env', () => {
+    const steps = whole.filter((_step, index) => (runs[index] ?? '').includes('migrations-order'));
+    expect(steps).toHaveLength(1);
+    expect(steps[0]?.['run']).toBe(
+      'node tools/checks/migrations-order.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"',
+    );
+    expect(steps[0]?.['env']).toEqual({
+      BASE_REF: '${{ github.base_ref || github.ref_name }}',
+      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.sha }}',
+    });
+    expect(steps[0]).not.toHaveProperty('if');
+    expect(steps[0]).not.toHaveProperty('continue-on-error');
+  });
+
+  it('static: runs right after migrations-immutable', () => {
+    const immutable = runs.findIndex((run) => run.includes('migrations-immutable'));
+    const order = runs.findIndex((run) => run.includes('migrations-order'));
+    expect(immutable).toBeGreaterThanOrEqual(0);
+    expect(order).toBe(immutable + 1);
+  });
+
+  it('pnpm verify and pnpm verify:fast run it with no argument', () => {
+    expect(verify).toContain('node tools/checks/migrations-order.ts');
+    expect(verify.indexOf('node tools/checks/migrations-order.ts')).toBe(
+      verify.indexOf('node tools/checks/migrations-immutable.ts') + 1,
+    );
+    expect(scripts['verify:fast']?.split(' && ')).toContain('pnpm migrations-order');
+  });
+
+  it('names the base by its full refname by default, which no tag or branch can shadow', () => {
+    const tool = repoFile('tools/checks/migrations-order.ts');
+    expect(tool).toContain('checkOrder(repoRoot, base ?? DEFAULT_BASE, head)');
+    expect(tool).not.toContain("'origin/main'");
+  });
+
+  it.each(['tools/checks/migrations-order.ts', 'tools/checks/migrations-order.test.ts'])(
     'labels %s security-critical (.github/labeler.yml)',
     (path) => {
       const labeler = parse(repoFile('.github/labeler.yml')) as Record<
