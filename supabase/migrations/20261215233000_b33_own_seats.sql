@@ -5,12 +5,13 @@
 -- caller drives. Both are re-created unchanged but for one block after that check:
 --   publish_trip refuses a live seat whose trip's drive (departure to planned arrival, else its live window end)
 --   meets [departure - 30 min, planned arrival + 30 min), as 20261128170000_b28_review_fixes.sql reads the driver's
---   own trips; create_ride_request refuses a live seat for the same need (the same direction on the same Beirut
+--   own trips (the body is 20261215080000_b28_quote_departure.sql's, its quote-departure check kept);
+--   create_ride_request refuses a live seat for the same need (the same direction on the same Beirut
 --   date, any campus) or on a trip whose window meets the requested one, as accept would (private.user_has_overlap).
 -- Each names the seat's trip, the caller's own. The person's advisory lock (03 §1.8 level 4) is held before either
 -- read. A merged migration never changes (02 §13.1 rule 2), so both functions are re-created here.
 
--- 03 §4.2: publish_trip, as 20261128170000_b28_review_fixes.sql made it, with the driver's seats (above).
+-- 03 §4.2: publish_trip, as 20261215080000_b28_quote_departure.sql made it, with the driver's seats (above).
 create or replace function public.publish_trip(
   p_direction text,
   p_campus_id uuid,
@@ -171,6 +172,12 @@ begin
     end if;
   elsif p_latest_arrival_at is not null then
     perform private.invalid_input('latest_arrival_at', 'from_campus_has_no_promise');
+  end if;
+
+  -- 6b. The quote is for this departure (B28 quote-departure check): its first stop leaves at p_departure_at, to the
+  -- second, since a quote made for another departure has another drive (04 §3.4). A missing time fails closed.
+  if coalesce(abs(extract(epoch from p_departure_at - (v_quote.stops -> 0 ->> 'eta_at')::timestamptz)) >= 1, true) then
+    perform private.invalid_input('p_route_quote_id', 'quote_mismatch');
   end if;
 
   -- 7. A weekly repeat comes with B29.

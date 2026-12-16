@@ -102,6 +102,11 @@ values ('FXTC', 'Fixture Campus', 'Fixture Campus', 'Fixture address', 'SRID=432
 insert into public.places (name, kind, location, locality, district, active) values
   ('Fixture corner, Kaslik', 'landmark', 'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik', 'Kesrouan', true),
   ('Fixture old meeting point', 'meeting_point', 'SRID=4326;POINT(35.5600 33.8700)', 'Mkalles', 'Metn', false);
+-- B23 part b1 (02 §6.2.3): a fixture day off for every campus and a closure of the fixture campus, on dates the
+-- reference seed does not use.
+insert into public.holidays (local_date, campus_id, name, kind) values ('2027-06-30', null, 'Fixture day off', 'usj');
+insert into public.holidays (local_date, campus_id, name, kind)
+select '2027-06-29', c.id, 'Fixture closure', 'closure' from public.campuses as c where c.code = 'FXTC';
 
 -- B11b (02 §6.13.1, §6.13.2): a finished idempotency key of U-DRV and a rate-limit counter.
 insert into private.idempotency_keys (user_id, key, rpc, args_hash, response)
@@ -198,16 +203,19 @@ from public.trip_stops as s where s.booking_id = b.id and b.id::text like 'a3300
 update public.trips set seats_booked = 1, route_version = 2 where id = 'a2800000-0000-4000-8000-000000000001';
 
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
--- the owner, as svc.store_route_quote would write it; nobody but the server reads it.
+-- the owner, as svc.store_route_quote would write it; nobody but the server reads it. It is for the departure
+-- the publish tests send, in three days at 07:30 Beirut time: publish_trip refuses a quote made for another
+-- departure (B28 quote-departure check).
 insert into private.route_quotes (id, mode, requested_by, inputs_hash, stops, route_line, distance_m, duration_s,
   detour_m, detour_s, provider, base_distance_m, base_duration_s, expires_at)
 select 'a1500000-0000-4000-8000-000000000001', 'publish', p.user_id, repeat('a', 64),
   jsonb_build_array(
     jsonb_build_object('seq', 0, 'kind', 'origin', 'point', '[35.6267, 33.9817]'::jsonb, 'label', 'Kaslik',
-      'eta_at', now() + interval '1 day'),
+      'eta_at', ((now() at time zone 'Asia/Beirut')::date + 3 + time '07:30') at time zone 'Asia/Beirut'),
     jsonb_build_object('seq', 1, 'kind', 'destination',
       'point', jsonb_build_array(extensions.st_x(c.location::extensions.geometry), extensions.st_y(c.location::extensions.geometry)),
-      'label', c.short_name, 'eta_at', now() + interval '1 day 22 minutes')),
+      'label', c.short_name,
+      'eta_at', ((now() at time zone 'Asia/Beirut')::date + 3 + time '07:52') at time zone 'Asia/Beirut')),
   extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
   20300, 1320, 0, 0, 'osrm', 20300, 1320, now() + interval '10 minutes'
 from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
