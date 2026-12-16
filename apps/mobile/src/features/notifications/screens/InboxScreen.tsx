@@ -43,6 +43,8 @@ export interface InboxScreenProps {
   campusCodes: ReadonlyMap<string, string>;
   /** Called once, the first time the rows or the empty state show: the route marks everything read. */
   onSeen: () => void;
+  /** Opens Help & contact (M67), from the error's "Get help". */
+  onHelp: () => void;
   /** A tap on a row: notificationRoute's answer for its type and ctx. */
   onOpen: (destination: LinkResult) => void;
 }
@@ -56,7 +58,7 @@ type Item =
   | { kind: 'header'; key: string; label: string }
   | { kind: 'row'; key: string; notification: InboxRow; today: boolean };
 
-export function InboxScreen({ state, now, campusCodes, onSeen, onOpen }: InboxScreenProps) {
+export function InboxScreen({ state, now, campusCodes, onSeen, onOpen, onHelp }: InboxScreenProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const seen = useRef(false);
@@ -80,7 +82,12 @@ export function InboxScreen({ state, now, campusCodes, onSeen, onOpen }: InboxSc
   if (state.kind === 'error') {
     return (
       <View style={[page, { justifyContent: 'center', padding: theme.space['4'] }]}>
-        <ErrorState text={state.text} onRetry={state.onRetry} retrying={state.retrying} />
+        <ErrorState
+          text={state.text}
+          onRetry={state.onRetry}
+          retrying={state.retrying}
+          onHelp={onHelp}
+        />
       </View>
     );
   }

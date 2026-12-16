@@ -4,7 +4,7 @@
 // board's drawing, S0-59) with no Find a ride: M22 has no route until B30, and a dead link is not allowed
 // (05 M13, 07 §5.11 as amended Sat 28 Nov 2026); B30 gives the action with its navigation test. With no
 // rows, no card's action can be pressed.
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { RequestsState } from '../types';
 import { RequestsScreen } from './RequestsScreen';
@@ -14,6 +14,7 @@ const noRow = () => undefined;
 
 export function RequestsTab() {
   const { t } = useTranslation();
+  const router = useRouter();
   return (
     <>
       <Stack.Screen options={{ title: t('requests.title') }} />
@@ -23,6 +24,7 @@ export function RequestsTab() {
         onWithdraw={noRow}
         onRemoveRideRequest={noRow}
         onRetry={noRow}
+        onHelp={() => router.push('/help')}
       />
     </>
   );

@@ -38,10 +38,16 @@ export function ChatsScreen() {
     if (query.status === 'loading') return { kind: 'loading' };
     if (query.status === 'error') {
       const { key, params } = errorText(query.error, REF);
-      return { kind: 'error', text: t(key, params), onRetry: retry, retrying: query.retrying };
+      return {
+        kind: 'error',
+        text: t(key, params),
+        onRetry: retry,
+        onHelp: () => router.push('/help'),
+        retrying: query.retrying,
+      };
     }
     return { kind: 'ready', sections: chatSections(query.conversations, t) };
-  }, [query, retry, t]);
+  }, [query, retry, router, t]);
 
   return (
     <>

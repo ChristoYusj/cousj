@@ -215,6 +215,13 @@ describe('TripRoute (M26 wired)', () => {
     expect(mockCalls).toHaveLength(2);
   });
 
+  it('an error has Get help, which opens M67 (B26)', async () => {
+    mockRespond = () => Promise.resolve(noAnswer);
+    await renderWithI18n(<TripRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Get help' }));
+    expect(mockPush).toHaveBeenLastCalledWith('/help');
+  });
+
   describe("the driver's Edit trip and Cancel trip (B36 part 4c)", () => {
     const lateTerms = {
       free: false,
