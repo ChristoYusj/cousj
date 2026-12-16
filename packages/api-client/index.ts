@@ -7,7 +7,8 @@
 // B26 adds the member's own profile (getMyProfile, updateMyProfile); B30 the search (searchTrips,
 // getMyRecentCampuses); B25 adds the push token writes (registerPushToken, unregisterPushToken); B28 the active
 // campuses, the publish write, the driver's trip page and the live-location grant (listCampuses, publishTrip,
-// getTrip, recordConsent).
+// getTrip, recordConsent); B31 the requester's trip page and the request writes (createRideRequest,
+// withdrawRideRequest).
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 export type {
@@ -117,6 +118,20 @@ export {
   type PublishTripInput,
   type TripClient,
 } from './src/trip.ts';
+// B31: the requester's trip page (through getTrip) and the request writes.
+export type {
+  MyRideRequest,
+  RequesterTrip,
+  RequesterTripEnd,
+  RideRequestCreated,
+  RideRequestWithdrawn,
+} from '@cousj/schemas';
+export {
+  createRideRequest,
+  withdrawRideRequest,
+  type CreateRideRequestInput,
+  type RideRequestClient,
+} from './src/ride-requests.ts';
 export {
   quotePublish,
   type PublishQuote,

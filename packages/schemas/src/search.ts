@@ -111,13 +111,11 @@ const pointStop = z.strictObject({
   locality: text.nullable(),
 });
 
-function readStop(stop: unknown, at: number, last: number): SearchStop | null {
-  if (at === 0 || at === last) {
-    const end = endStop.safeParse(stop);
-    if (!end.success || end.data.kind !== (at === 0 ? 'origin' : 'destination')) return null;
-    const { seq, kind, label, point } = end.data;
-    return { type: 'end', seq, kind, label, point: point === null ? null : { ...point } };
-  }
+/**
+ * Another rider's pickup or drop-off as the stop view gives it (08 V-9): an area, or a point in the `snapped` or
+ * `exact` mode; anything else (an owner, a label, a time, both forms) is null. get_trip's requester page reads it too.
+ */
+export function parseMiddleStop(stop: unknown): SearchAreaStop | SearchPointStop | null {
   const area = areaStop.safeParse(stop);
   if (area.success) {
     const { kind, centre, radius_m: radiusM, count, locality } = area.data;
@@ -131,6 +129,16 @@ function readStop(stop: unknown, at: number, last: number): SearchStop | null {
     point: { ...point.data.point },
     locality: point.data.locality,
   };
+}
+
+function readStop(stop: unknown, at: number, last: number): SearchStop | null {
+  if (at === 0 || at === last) {
+    const end = endStop.safeParse(stop);
+    if (!end.success || end.data.kind !== (at === 0 ? 'origin' : 'destination')) return null;
+    const { seq, kind, label, point } = end.data;
+    return { type: 'end', seq, kind, label, point: point === null ? null : { ...point } };
+  }
+  return parseMiddleStop(stop);
 }
 
 const row = z
