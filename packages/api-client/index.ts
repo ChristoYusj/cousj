@@ -117,6 +117,12 @@ export {
   type PublishTripInput,
   type TripClient,
 } from './src/trip.ts';
+export {
+  quotePublish,
+  type PublishQuote,
+  type PublishQuoteInput,
+  type TripQuoteClient,
+} from './src/trip-quote.ts';
 
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
 export interface RealtimeAuthTarget {
