@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(314);
+select plan(323);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -287,6 +287,15 @@ select ok(not has_function_privilege('service_role', 'private.trip_day_booking(u
 select ok(not has_function_privilege('anon', 'private.trip_day_replay(uuid, uuid, uuid)', 'execute'), 'anon may not execute private.trip_day_replay(uuid, uuid, uuid)');
 select ok(not has_function_privilege('authenticated', 'private.trip_day_replay(uuid, uuid, uuid)', 'execute'), 'authenticated may not execute private.trip_day_replay(uuid, uuid, uuid)');
 select ok(not has_function_privilege('service_role', 'private.trip_day_replay(uuid, uuid, uuid)', 'execute'), 'service_role may not execute private.trip_day_replay(uuid, uuid, uuid)');
+select ok(not has_function_privilege('anon', 'private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)', 'execute'), 'anon may not execute private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)', 'execute'), 'authenticated may not execute private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)', 'execute'), 'service_role may not execute private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.job_close_contest_windows(timestamp with time zone)', 'execute'), 'anon may not execute private.job_close_contest_windows(timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.job_close_contest_windows(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_close_contest_windows(timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.job_close_contest_windows(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_close_contest_windows(timestamp with time zone)');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');

@@ -544,6 +544,72 @@ rpcs:
       trip_not_boarding_or_in_progress_after_advance: invalid_state
       before_pickup_minus_15_min: too_early
       already_boarded: ok # natural: no second event
+  # B38 part 2b (03 §1.3, §1.8, §3.5 BK-7, BK-8, BK-12, BK-13, §3.11, §3.12, §4.7): the no-shows and the contests.
+  # In the fixtures B1 is confirmed and its pickup is tomorrow, so the claim's side gets the time guard's code, and
+  # B1 is no no-show yet, so a contest on it is refused on the booking's state. DP1 is U-ACC's planted open contest
+  # on B1. The rules rows are proven by supabase/tests/database/39-no-shows.test.sql. Who may call each is 03 §4.7's.
+  mark_absent: # 03 §4.7 BK-7: the trip's driver, from the pickup + 5 min (DL-1)
+    call: "public.mark_absent('a3300000-0000-4000-8000-000000000001', 'c3000000-0000-4000-8000-0000000000aa')"
+    allow: []
+    deny:
+      anon: '42501'
+      svc: '42501'
+      U-DRV: too_early # B1's pickup is tomorrow (detail.opens_at)
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+    others: not_found # B1's passenger included: only the driver marks « Absent »
+    rules:
+      no_client_event_id: invalid_input
+      not_confirmed: invalid_state # a boarded seat or a second « Absent » included
+      on_a_driver_no_show_booking: outcome disputed # BK-13, a system dispute at once
+      replay_of_the_same_client_event_id: ok # the current state, nothing stored
+  report_driver_no_show: # 03 §4.7 BK-8: the booking's passenger, from the pickup + 15 min
+    call: "public.report_driver_no_show('a3300000-0000-4000-8000-000000000001', 'c5000000-0000-4000-8000-0000000000aa')"
+    allow: []
+    deny:
+      anon: '42501'
+      svc: '42501'
+      U-ACC: too_early # B1's pickup is tomorrow (detail.opens_at)
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+    others: not_found # the driver included
+    rules:
+      no_client_event_id: invalid_input
+      not_confirmed_or_an_arrived_event: invalid_state
+      on_a_no_show_booking_with_a_pending_mark: outcome disputed # BK-13, a system dispute at once
+      replay_of_the_same_client_event_id: ok
+  open_contest: # 03 §4.7 BK-12: the marked side, inside the mark's 24 h; suspended members too (03 §1.2)
+    call:
+      "public.open_contest('a3300000-0000-4000-8000-000000000001', 'passenger_no_show', 'i_was_there', null,
+      'c4000000-0000-4000-8000-0000000000aa')"
+    allow: []
+    deny:
+      anon: '42501'
+      svc: '42501'
+      U-ACC: invalid_state # B1 is confirmed, not a no-show
+      U-DRV: forbidden # the driver's side contests driver_no_show, not passenger_no_show
+    others: not_found # a co-passenger, U-SUS and U-BAN included: no part in B1 (assert_not_deleted lets them call)
+    rules:
+      unknown_subject_or_a_reason_outside_the_subjects_list: invalid_input # 05 M41's lists
+      late_arrival_before_b38c_or_payment_before_x6: invalid_input
+      the_other_sides_subject: forbidden
+      booking_not_in_the_subjects_state_or_already_disputed: invalid_state
+      a_second_contest_on_the_same_mark: invalid_state # also after a withdrawal
+      past_the_marks_contest_until_or_mark_confirmed: too_late # detail.closed_at
+      same_key_other_arguments: idempotency_key_reused
+  withdraw_contest: # 03 §3.12: the opener only
+    call: "public.withdraw_contest('a3800000-0000-4000-8000-0000000000d1')"
+    allow: [U-ACC] # DP1's opener
+    deny:
+      anon: '42501'
+      svc: '42501'
+      U-DRV: forbidden # DP1's other side reads it but cannot withdraw it
+    others: not_found
+    rules:
+      not_open: invalid_state
+      a_system_dispute: forbidden # nobody opened it
   # B33 part 2c (03 §1.3, §1.4, §3.4 RQ-3, RQ-5, RQ-6, §4.5): the driver declines a pending request. The rules rows
   # are proven by supabase/tests/database/29-decline.test.sql. Who may call it: suggested; waits for the student
   # (doc item 21). No reason code is taken: it would sit where the passenger reads it (waits for the student).
@@ -925,6 +991,11 @@ private:
     - private.pickup_at(uuid)
     - private.trip_day_booking(uuid, uuid, boolean, timestamp with time zone)
     - private.trip_day_replay(uuid, uuid, uuid)
+    # B38 part 2b, 03 §3.11, §3.12 (drafted by Claude from 02 §5.1's internal-helper family): a dispute's opening and
+    # its notices, the conflicting claim (BK-13), and the minute job that confirms the marks whose window closed.
+    - private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)
+    - private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)
+    - private.job_close_contest_windows(timestamp with time zone)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
